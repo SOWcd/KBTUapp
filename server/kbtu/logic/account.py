@@ -390,8 +390,8 @@ def ms_claim(con, v: Viewer, secret: str) -> bool:
 
 def staff_row(con, uid: int, first: str, last: str, school: str | None = None, consent: str = "staff") -> None:
     """A KBTU staff member acts as a student: no student ID of theirs exists, so a placeholder no real one can
-    match (`staff<id>`). consent 'staff': typed in by the creator (kbtu.admin staff), no policy gate; else the version
-    the person accepted at the sign-in (staff_ok's way)."""
+    match (`staff<id>`). The 'staff' admission marker is set by the creator (kbtu.admin staff). A Microsoft sign-in
+    via staff_ok supplies the accepted policy version instead."""
     t = core.now()
     con.execute("""INSERT INTO students (user_id, student_id, first_name, last_name, school, consent_version, consent_at,
         verified_at, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (uid, f"staff{uid}", first, last, school, consent, t, t, t))
@@ -586,6 +586,7 @@ def me(con, v: Viewer) -> dict:
         u = one(con, "SELECT * FROM users WHERE id = ?", v.id)
     return {
         "id": u["id"], "tg": {"id": u["tg_id"], "username": u["tg_username"], "firstName": u["tg_first_name"], "lastName": u["tg_last_name"]},
+        "consentAccepted": u["policy_version"] == CONSENT or bool(s and not s["manual"] and s["consent_version"] == CONSENT),
         "avatar": avatar_of(name_row), "name": shown_name(name_row), **name_i18n(name_row), "nick": u["nick"],
         "photo": {"telegram": bool(u["avatar_tg"]), "tg": avatar_of({**name_row, "own_photo": None}), "own": f"media/{own['path']}.t.webp" if own else None},
         "student": {"studentId": s["student_id"], "firstName": s["first_name"], "lastName": s["last_name"], "middleName": s["middle_name"], "email": s["email"],
@@ -1106,10 +1107,10 @@ def _paid_ahead(con, uid: int) -> bool:
 
 def _may_delete(con, v: Viewer) -> None:
     """A student's account, or one an Apple sign-in made or reaches (App Store 5.1.1(v): an account the app creates can
-    be deleted in it), or a Telegram-only donor's (their linked payment data must be erasable too); any other Telegram
-    guest has nothing of an account to delete."""
+    be deleted in it), a Telegram-only donor's, or a guest with a recorded policy acceptance."""
     if not v.student and not one(con, """SELECT 1 FROM identities WHERE user_id = ? UNION ALL SELECT 1 FROM donations WHERE user_id = ?
-                                         UNION ALL SELECT 1 FROM sponsor_consents WHERE user_id = ?""", v.id, v.id, v.id):
+                                         UNION ALL SELECT 1 FROM sponsor_consents WHERE user_id = ?
+                                         UNION ALL SELECT 1 FROM users WHERE id = ? AND policy_version IS NOT NULL""", v.id, v.id, v.id, v.id):
         need_student(v)
 
 
@@ -1135,7 +1136,7 @@ def delete_info(con, v: Viewer) -> dict:
     return {"photos": one(con, "SELECT COUNT(*) FROM event_photos WHERE added_by = ?", v.id)[0], "paid": _paid_ahead(con, v.id)}
 
 
-CONSENT = "2026-11-unified1"  # web/src/lib/legal.ts says the same. One policy by data categories, one version, whatever the flags;
+CONSENT = "2026-11-28"  # web/src/lib/legal.ts says the same. One policy by data categories, one version, whatever the flags;
 # a new category of personal data asks its own consent inside its feature (appeals.CONSENT), never a suffix here
 
 
@@ -1144,12 +1145,20 @@ def ai_on(cfg) -> bool:
     return cfg.forum or cfg.board == "all" or bool(cfg.tgc_chat) or bool(cfg.forum_channel)
 
 
-CONSENT_VOL = "+vol1"  # with VOLUNTEERS: the ledger's part of the policy, agreed to only by the people it concerns (logic/vol.py concerned)
+CONSENT_VOL = "+vol1"  # historical volunteer-ledger consent, retained during re-acceptance
+LEGACY_VOL_POLICY = "2026-11-unified1" + CONSENT_VOL
 
 
 def on_policy(version: object, current: str) -> bool:
-    """A consent to the policy in force: with or without the volunteers ledger's section, which only some are asked."""
-    return version in (current, current + CONSENT_VOL)
+    """The earlier policy could also be accepted with its volunteer-ledger suffix."""
+    return version == current or (current != CONSENT and version == current + CONSENT_VOL)
+
+
+def accepted(con, uid: int, current: str = CONSENT) -> bool:
+    """An explicit acceptance via the account gate or verified student sign-up."""
+    r = one(con, """SELECT u.policy_version, s.consent_version FROM users u
+        LEFT JOIN students s ON s.user_id = u.id AND s.manual = 0 WHERE u.id = ?""", uid)
+    return bool(r) and (r[0] == current or on_policy(r[1], current))
 
 
 def agreed(s) -> bool:
@@ -1158,13 +1167,15 @@ def agreed(s) -> bool:
 
 
 def consent(con, v: Viewer, version: object, current: str = CONSENT) -> dict:
-    """The privacy policy changed: a student agrees again once; staff and students
-    added by hand keep their marks."""
-    need_student(v)
+    """Record explicit acceptance while preserving staff and admin admission markers."""
     if version != current:
         raise ApiError("bad_input")
-    con.execute("UPDATE students SET consent_version = ?, consent_at = ? WHERE user_id = ? AND consent_version NOT IN ('staff', 'admin')",
-                (version, core.now(), v.id))
+    t = core.now()
+    with tx(con):
+        con.execute("UPDATE users SET policy_version = ?, policy_at = ? WHERE id = ? AND policy_version IS NOT ?",
+                    (version, t, v.id, version))
+        con.execute("UPDATE students SET consent_version = ?, consent_at = ? WHERE user_id = ? AND consent_version NOT IN (?, 'staff', 'admin')",
+                    (version, t, v.id, version))
     chatsync.check_later(con, v.id)  # agreed: a club chat they're in already counts now
     return me(con, v)
 
@@ -1632,7 +1643,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("""UPDATE users SET bio = '', showcase = '', qr_code = NULL, link_code = NULL, cal_token = NULL, nick = NULL, avatar_tg = 1,
             avatar_file_id = NULL, tg_username = NULL, tg_first_name = '', tg_last_name = '', tg_photo_url = NULL, tg_photo_path = NULL, tg_photo_src = NULL, tg_photo_at = NULL, mark = NULL,
             skin_org = NULL, skin_pick = NULL, skin_look = NULL, frame = NULL, card_no = NULL, delete_at = NULL, city = NULL, city_hidden = 0, referred_by = NULL, announce_ok = NULL,
-            role = 'user', is_founder = 0, forum_seen_msg = 0, notification_undo = '{}' WHERE id = ?""", (v.id,))  # a burnt number isn't given again
+            policy_version = NULL, policy_at = NULL, role = 'user', is_founder = 0, forum_seen_msg = 0,
+            notification_undo = '{}' WHERE id = ?""", (v.id,))  # a burnt number isn't given again
         con.execute("UPDATE roster_pending SET claimed_by = NULL WHERE claimed_by = ?", (v.id,))
         # what a moderator took down of mine, kept for an undo: gone now with its files, no 30 days
         kept = [r[0] for r in rows(con, "DELETE FROM takedowns WHERE user_id = ? RETURNING file_id", v.id)]

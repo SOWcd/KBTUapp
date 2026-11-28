@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export const CONSENT = 'lib1'; // the feature's own consent (server library.CONSENT), asked on the first seat or report
+  export const CONSENT = 'lib2'; // the feature's own consent (server library.CONSENT), asked on the first seat or report
   export const PREFIX = 'KBTU-LIB-'; // a table's sticker: a bare code, only this scanner takes it (server library.PREFIX)
 </script>
 
@@ -42,7 +42,7 @@
 
   function settle(r: LibAct | LibState) {
     if ('table' in r) { table = r.table; data.library = r.state; } else data.library = r;
-    if (session.me?.library && data.library?.consent) session.me.library.consent = true;
+    if (session.me?.library && data.library?.consent) session.me.library = { consent: true };
   }
   function fail(e: unknown) {
     haptic.error();
@@ -133,8 +133,8 @@
     if (!(await sheets.ask({ title: t('lib.withdrawAsk'), text: t('lib.withdrawText'), ok: t('lib.withdrawOk'), cancel: t('common.cancel'), danger: true }))) return;
     try {
       await api.libWithdraw();
-      if (session.me?.library) session.me.library.consent = false;
-      if (data.library) { data.library.consent = false; data.library.mine = null; data.library.report = null; }
+      if (session.me?.library) session.me.library = { consent: false };
+      if (data.library) { data.library.consent = false; delete data.library.legacy; data.library.mine = null; data.library.report = null; }
       table = null; code = '';
       say(t('lib.withdrawn'), 'waving_hand_3d_default');
     } catch (e) { fail(e); }
@@ -199,7 +199,7 @@
     {/if}
     {#if blocked}<p class="t-foot fine">{t('lib.blocked', { date: dayMonth(blocked) })}</p>{/if}
     <p class="t-foot fine">{t('lib.privacy')}</p>
-    {#if lib?.consent}<button class="t-foot fine link" onclick={withdraw}>{t('lib.withdraw')}</button>{/if}
+    {#if lib?.consent || lib?.legacy}<button class="t-foot fine link" onclick={withdraw}>{t('lib.withdraw')}</button>{/if}
   </div>
 
   {#snippet footer()}

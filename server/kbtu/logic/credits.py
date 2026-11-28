@@ -44,7 +44,7 @@ from .core import PERSON_COLS, ApiError, Viewer, one, person_ref, rows
 
 KINDS = ("idea", "find", "code")
 LINE_MAX = 90     # a line is a few words; the CLI refuses more
-CONSENT = "cr2"   # the sheet's text (web: cr.ask*); a reworded sheet is a new version, the app shows it once again
+CONSENT = "cr3"   # the sheet's text (web: cr.ask*); a reworded sheet is a new version, the app shows it once again
 REMIND = "lines are OUR words: gender-neutral, no name, handle, link or identifying detail (shown under \"Student\")"
 
 # the one rule of who may be named, answer and be asked: a signed-in student (not a typed-in row), not banned.

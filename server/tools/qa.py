@@ -47,7 +47,7 @@ def seed(path: str, admissions: bool = False) -> None:
         con.execute("""INSERT INTO users (id, tg_id, tg_username, tg_first_name, tg_last_name, lang, can_dm, created_at, seen_at, qr_code, card_no)
             VALUES (?, ?, ?, ?, ?, 'ru', 1, ?, ?, ?, ?)""", (uid, tg, first.lower(), first, last, now - 30 * day, now, f"QAQAQAQAQ{'ABC'[uid - 1]}", uid))  # a badge code as the app makes them (10 of A-Z2-7: core.PROFILE_QR), so the door can scan it
         con.execute("""INSERT INTO students (user_id, student_id, first_name, last_name, email, course, school, consent_version, consent_at, verified_at, synced_at)
-            VALUES (?, ?, ?, ?, ?, 2, 'SITE', 'qa', ?, ?, ?)""", (uid, f"24B{100000 + uid}", first, last, f"{first.lower()}@kbtu.kz", now, now, now))
+            VALUES (?, ?, ?, ?, ?, 2, 'SITE', ?, ?, ?, ?)""", (uid, f"24B{100000 + uid}", first, last, f"{first.lower()}@kbtu.kz", logic.CONSENT, now, now, now))
     con.execute("""INSERT INTO orgs (id, slug, kind, name, short, description, emoji, official, created_at)
         VALUES (1, 'openmic', 'club', 'Open Mic Club', 'OM', 'Stand-up and music nights.', 'microphone_3d', 1, ?)""", (now - 60 * day,))
     for rn, color, lv in logic.OFFICIAL_ROLES:  # what create_org makes
@@ -203,8 +203,8 @@ def big(path: str, n: int = 2000) -> None:
     con.executemany("INSERT INTO vol_shifts (id, vol_id, session_id, in_at, out_at) VALUES (?, ?, 1, ?, ?)",
                     [(i, i, now - 6 * 3600 + i * 5, now - 2 * 3600 if i % 10 == 0 else None) for i in ids])
     con.executemany("INSERT INTO vol_edits (vol_id, what, ref, by, at) VALUES (?, 'resolve', ?, 1, ?)", [(i, i, now - 1800) for i in ids if i % 10 == 0])
-    # the ledger's part of the policy agreed to, so its gate doesn't cover the lists
-    con.execute("UPDATE students SET consent_version = ?", (logic.account.CONSENT + logic.account.CONSENT_VOL,))
+    # QA accounts have accepted the current policy.
+    con.execute("UPDATE students SET consent_version = ?", (logic.account.CONSENT,))
     con.commit()
     con.close()
 

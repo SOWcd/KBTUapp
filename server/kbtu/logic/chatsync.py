@@ -40,18 +40,18 @@ def _consents() -> tuple[str, str]:
 
 # who the sync may act on: a verified student (not typed in by hand, not staff), not banned or leaving, on the policy in force
 OK = f"""u.tg_id > 0 AND u.banned_at IS NULL AND u.delete_at IS NULL AND s.manual = 0 AND NOT {core.staff_sql()}
-    AND s.consent_version IN (?, ?)"""  # not 'admin' (made a student by hand): they never agreed to the section
+    AND (s.consent_version IN (?, ?) OR u.policy_version = ?)"""
 
 
 def _student(con, tg_id: int) -> int | None:
-    r = one(con, f"SELECT u.id FROM users u JOIN students s ON s.user_id = u.id WHERE u.tg_id = ? AND {OK}", tg_id, *_consents())
+    r = one(con, f"SELECT u.id FROM users u JOIN students s ON s.user_id = u.id WHERE u.tg_id = ? AND {OK}", tg_id, *_consents(), POLICY)
     return r[0] if r else None
 
 
 def _eligible(con, uid: int) -> bool:
     """Still someone the sync may act on, checked inside the transaction that acts (deleted, banned, consent taken back
     while a lookup was in flight: nothing)."""
-    return bool(one(con, f"SELECT 1 FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = ? AND {OK}", uid, *_consents()))
+    return bool(one(con, f"SELECT 1 FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = ? AND {OK}", uid, *_consents(), POLICY))
 
 
 def _held(con, link, uid: int) -> int:
@@ -165,7 +165,7 @@ def _candidates(con, link, after: int, n: int) -> list:
     members = link["kind"] == "dept" or link["sweep"] == "night"
     return rows(con, f"""SELECT u.id, u.tg_id FROM users u JOIN students s ON s.user_id = u.id
         {"JOIN org_members m ON m.user_id = u.id AND m.org_id = " + str(int(link["org_id"])) if members else ""}
-        WHERE {OK} AND u.id > ? ORDER BY u.id LIMIT ?""", *_consents(), after, n)
+        WHERE {OK} AND u.id > ? ORDER BY u.id LIMIT ?""", *_consents(), POLICY, after, n)
 
 
 async def step(con, call, bot_id: int, n: int = STEP) -> bool:

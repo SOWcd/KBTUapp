@@ -382,13 +382,13 @@ def test_ask_once(env, capsys, monkeypatch):
     assert _yes(c, tg["two"]).status_code == 200
     assert outbox._render(con, m) is None  # answered before it went out: quiet
     # a reworded sheet: those with a yes to the old text are asked once for the new one; the no stays unasked
-    monkeypatch.setattr(credits, "CONSENT", "cr3")
-    monkeypatch.setattr(credits, "_ASKABLE", credits._ASKABLE.replace("'cr2'", "'cr3'"))
-    assert credits.ask(con, dry=True) == 3 and credits.ask(con) == 3  # two, old, muse (her ask was for cr2)
+    monkeypatch.setattr(credits, "CONSENT", "cr4")
+    monkeypatch.setattr(credits, "_ASKABLE", credits._ASKABLE.replace("'cr3'", "'cr4'"))
+    assert credits.ask(con, dry=True) == 3 and credits.ask(con) == 3  # two, old, muse (her ask was for cr3)
     assert credits.ask(con) == 0
     assert ids["said"] not in sent() and sent().count(ids["old"]) == 1 and sent().count(ids["two"]) == 2
     # the count is of rows queued, not of people looked at: a row already there (another run got in first) is not counted
-    con.execute("DELETE FROM bot_outbox WHERE kind = 'credit_ask' AND ref = 'cra:cr3' AND user_id != ?", (ids["old"],))
+    con.execute("DELETE FROM bot_outbox WHERE kind = 'credit_ask' AND ref = 'cra:cr4' AND user_id != ?", (ids["old"],))
     con.commit()
     monkeypatch.setattr(credits, "rows", lambda con_, sql, *a: [{"id": ids["old"]}, {"id": ids["two"]}] if "bot_outbox" in sql else logic.rows(con_, sql, *a))
     assert credits.ask(con) == 1

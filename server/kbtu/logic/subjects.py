@@ -57,10 +57,10 @@ def term_end(t: int) -> int:
 
 def may_read(con, uid: int) -> bool:
     """The subject listings are find-people data (the policy's section 3): a student Microsoft confirmed, on the policy
-    in force (staff and admins' own rows are exempt), as app.subj_reader asks. For the routes that only reach them
+    in force, as app.subj_reader asks. For the routes that only reach them
     through a report (forum.may_touch_ask) and for a write the AI made wait (join)."""
-    s = one(con, "SELECT manual, consent_version FROM students WHERE user_id = ?", uid)
-    return bool(s) and not s["manual"] and (on_policy(s["consent_version"], CONSENT) or s["consent_version"] in ("staff", "admin"))
+    s = one(con, "SELECT manual FROM students WHERE user_id = ?", uid)
+    return bool(s) and not s["manual"] and accepted(con, uid)
 
 
 _SEEN = """a.subject IS NOT NULL AND a.status = 'live' AND a.expires_at > :now AND a.user_id != :me
@@ -245,4 +245,4 @@ def offer_delivered(con, cid: int, uid: int, chat: int, mid: int) -> None:
 from . import core  # noqa: E402
 from .forum import _link, contact  # noqa: E402
 from .oversight import _mod  # noqa: E402
-from .account import CONSENT, on_policy  # noqa: E402
+from .account import accepted  # noqa: E402
