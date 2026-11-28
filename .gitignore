@@ -15,6 +15,7 @@ server/media/
 
 # test runs that point TMPDIR here (pytest-of-*)
 server/tmp/
+pytest-of-*/
 
 # local copies of the repo (old worktrees) and agents' scratch: never tracked, and searches (rg, Grep) skip them
 /wt-*/

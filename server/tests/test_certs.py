@@ -6,7 +6,9 @@ from __future__ import annotations
 import dataclasses
 import io
 import json
+import os
 import re
+import time
 import zipfile
 from pathlib import Path
 
@@ -216,6 +218,22 @@ def test_downloads_are_signed_links_of_the_org(env, monkeypatch):
     assert [(r[0], json.loads(r[1])) for r in redeemed] == [(None, {"f": cid}), (None, {"z": rid})]
     set_clock(monkeypatch, lambda: t0 + certs.LINK_TTL + 1)
     assert c.get(url).status_code == 404
+
+
+def test_a_run_zip_is_drawn_in_ako_folder_where_orphans_are_swept(env, monkeypatch):
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    rid = _run(c, oid, _template(c, oid), _csv("Erlan S,Mini MBA,28.11.2026,AKO-2")).json()["run"]
+    made, real = [], certs.tempfile.mkstemp
+    monkeypatch.setattr(certs.tempfile, "mkstemp", lambda **kw: made.append(real(**kw)) or made[-1])
+    assert c.get(c.get(f"/api/orgs/{oid}/certs/runs/{rid}/link", headers=tma(HEAD)).json()["url"]).status_code == 200
+    (_, tmp), = made
+    root = certs.ako.root_of(con)
+    assert Path(tmp).parent == root and Path(tmp).name.startswith(".zip-")  # ako._orphans' glob, not the system /tmp
+    Path(tmp).write_bytes(b"left by a send that died")
+    old = time.time() - 2 * 86400
+    os.utime(tmp, (old, old))
+    certs.ako._orphans(con)
+    assert not Path(tmp).exists()
 
 
 def test_templates_in_use_stay_and_revoked_certificates_go(env, monkeypatch):
