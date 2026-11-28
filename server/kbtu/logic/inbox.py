@@ -205,5 +205,5 @@ from .clubs import club_applications, official_requests, undo_club_refusal, undo
 from .core import ADMIN_DONE, DECISIONS, MOD_DONE, UNDOES, decided, same_targets  # noqa: E402
 from .forum import may_touch_ask  # noqa: E402
 from .moderation import report_queue, restore  # noqa: E402
-from .organizing import undo_delete_event  # noqa: E402
+from .evgone import undo_delete_event  # noqa: E402
 from .oversight import _mod  # noqa: E402
