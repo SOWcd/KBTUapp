@@ -63,8 +63,7 @@ def chat_opened(con, v: Viewer, cid: int) -> None:
 
 def chat_input(v: Viewer, body: dict) -> str:
     """Checks a new chat before the app looks it up on t.me; returns its link."""
-    if v.role not in ("admin", "moderator"):
-        raise ApiError("forbidden")
+    _mod(v)
     title, url, kind = str(body.get("title") or "").strip(), str(body.get("url") or "").strip(), body.get("kind")
     school = str(body.get("school") or "").strip() or None
     course = body.get("course")
@@ -216,8 +215,7 @@ def chat_asked_too(con, uid: int, url: str, tg_chat: int | None) -> None:
 
 def approve_chat(con, v: Viewer, cid: int) -> dict:
     """A suggested chat goes into the catalog; each who suggested it hears so once (if they let the bot write)."""
-    if v.role not in ("admin", "moderator"):
-        raise ApiError("forbidden")
+    _mod(v)
     with tx(con):
         c = one(con, "SELECT * FROM chats WHERE id = ? AND status = 'pending'", cid)
         if not c:
@@ -255,8 +253,7 @@ def sort_save(con, cid: int, section: str) -> None:
 
 def set_chat_section(con, v: Viewer, cid: int, section: object) -> dict:
     """Admin: a chat's section by staff, checked from now on (the AI's mark goes)."""
-    if v.role not in ("admin", "moderator"):
-        raise ApiError("forbidden")
+    _mod(v)
     if section not in SECTIONS:
         raise ApiError("bad_input")
     with tx(con):
@@ -271,8 +268,7 @@ def delete_chat(con, v: Viewer, cid: int) -> None:
     """A chat out of the catalog, or a suggestion declined, with an Undo for CHAT_UNDO (Admin → Done): the row is kept
     in meta (`chatdel:<id>`), its avatar stays on disk till then (chats_gone). Who suggested or asked for it isn't kept: declined,
     nobody is told (quietly). A second decline of the same suggestion is a conflict."""
-    if v.role not in ("admin", "moderator"):
-        raise ApiError("forbidden")
+    _mod(v)
     with tx(con):
         c = one(con, "SELECT * FROM chats WHERE id = ? AND status IN ('live', 'pending')", cid)
         if not c:
@@ -292,8 +288,7 @@ CHAT_UNDO = 7 * 86400
 def undo_chat(con, v: Viewer, cid: int) -> None:
     """A declined suggestion back in the waiting list, a removed chat back in the catalog, as they were (the opens and
     the askers aside). Not when the same chat came back meanwhile."""
-    if v.role not in ("admin", "moderator"):
-        raise ApiError("forbidden")
+    _mod(v)
     with tx(con):
         by = one(con, "SELECT actor_id FROM audit_log WHERE target = ? AND action IN ('chat_decline', 'chat_remove') ORDER BY id DESC LIMIT 1", f"chat:{cid}")
         if by and by[0] != v.id and v.role != "admin":  # a moderator takes back his own; the admin anyone's
@@ -831,5 +826,6 @@ def photo_free(con, path: str) -> bool:
 # when a function runs
 from . import chatmod, core  # noqa: E402
 from .clubs import orgs  # noqa: E402
+from .oversight import _mod  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
 from .teams import invite  # noqa: E402
