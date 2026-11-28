@@ -29,6 +29,7 @@ from . import ai, media
 from .logic import ApiError, now, one, photo_free, rows, tx, wipe_post
 from .logic import autoev
 from .logic.clubs import stories_open
+from .logic.core import per_minute
 
 FIRST_TAKE = 5            # on a first link: at most the last 5 posts ...
 FIRST_DAYS = 30           # ... of the last 30 days
@@ -526,16 +527,6 @@ def parse_video(page: str) -> dict | None:
     return {"src": src, "poster": poster if poster and _CDN.fullmatch(poster) else None}
 
 
-def _asked(uid: int, t: float) -> None:
-    if len(_asks) > 5000:
-        for k in [k for k, x in _asks.items() if x[-1] <= t - 60]:
-            del _asks[k]
-    recent = [x for x in _asks.get(uid, ()) if x > t - 60]
-    if len(recent) >= VIDEO_PER_MIN:
-        raise ApiError("rate_limited")
-    _asks[uid] = [*recent, t]
-
-
 def _video_url(con, pid: int) -> str | None:
     p = one(con, """SELECT p.tg_url FROM posts p JOIN orgs o ON o.id = p.org_id
         WHERE p.id = ? AND p.tg_media = 'video' AND p.hidden_at IS NULL AND o.status != 'hidden'""", pid)
@@ -550,7 +541,7 @@ async def video(con, uid: int, pid: int, http: httpx.AsyncClient) -> dict:
     t = time.monotonic()
     if (hit := _videos.get(url)) and hit[0] > t:
         return hit[1]
-    _asked(uid, t)
+    per_minute(_asks, uid, VIDEO_PER_MIN, t)
     try:
         async with http.stream("GET", url, follow_redirects=False) as r:
             page = b""
