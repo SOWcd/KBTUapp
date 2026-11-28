@@ -1,12 +1,16 @@
 {
  "App.svelte": {
+  "hex": 1,
+  "rawColor": 2
+ },
+ "AppAccessStatus.svelte": {
   "font": 1,
-  "radius": 0,
-  "hex": 3,
   "mix": 1,
-  "weight": 1,
-  "legacy": 0,
-  "rawColor": 16
+  "weight": 1
+ },
+ "AppTabs.svelte": {
+  "hex": 2,
+  "rawColor": 14
  },
  "screens/ConsentGate.svelte": {
   "rawColor": 8
