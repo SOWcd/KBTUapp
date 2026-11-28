@@ -9,7 +9,7 @@ from .. import texts
 from . import profiles
 from ..db import tx
 from .core import PERSON, one, rows, short_name
-from .fchannel import COMMENT_GAP, _unpost
+from .fchannel import COMMENT_GAP
 
 
 # ---- the bot's side (tgc.py): what to send, what was sent, what to take down
@@ -311,3 +311,4 @@ from .seats import notify  # noqa: E402
 from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from .fchannel_polls import _poll_closes, expire_help, words  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402
+from .fchannel_post import _unpost  # noqa: E402

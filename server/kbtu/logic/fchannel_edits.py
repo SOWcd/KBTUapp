@@ -5,7 +5,7 @@ import json
 
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, log_action, need_student, one, person_ref, rows
-from .fchannel import CHECK_OVER, _clean, _meaningful, _mod_at, _next_id, _nick, _pics, _repeat, next_post
+from .fchannel import CHECK_OVER, _clean, _meaningful, _mod_at, _nick, _repeat
 
 
 # ---- my own live post edited: the words (and photos) through the same gates and the same AI look as a new post; its
@@ -199,3 +199,4 @@ from .oversight import _mod, _owner  # noqa: E402
 from .fchannel_photos import CAPTION_MAX, _has_photos, _photos, _pic  # noqa: E402
 from .fchannel_polls import _expired, _is_poll  # noqa: E402
 from .fchannel_bot import _sign  # noqa: E402
+from .fchannel_post import _next_id, _pics, next_post  # noqa: E402

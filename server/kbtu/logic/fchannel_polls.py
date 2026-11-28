@@ -5,7 +5,7 @@ import json
 
 from ..db import tx
 from .core import ApiError, PERSON_COLS, Viewer, need_student, one, person_ref, rows
-from .fchannel import _linky, _visible, _wipe
+from .fchannel import _linky, _visible
 
 
 # ---- polls: a post (its body the question) with 2-6 options, signed or anonymous. The AI reads the question and the
@@ -191,3 +191,4 @@ def expire_help(con) -> None:
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
+from .fchannel_post import _wipe  # noqa: E402

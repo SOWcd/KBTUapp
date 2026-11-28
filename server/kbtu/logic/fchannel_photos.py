@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from ..db import tx
 from .core import ApiError, Viewer, log_action, need_student, one, rows
-from .fchannel import _unpost
 
 
 # Photos on a post: up to PHOTOS_MAX, re-encoded by media (EXIF and every other byte of the phone's file
@@ -94,3 +93,4 @@ from . import core  # noqa: E402
 from . import fchannel  # noqa: E402  (its knobs: tests tune them there)
 from .fchannel_edits import _edits_off  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402
+from .fchannel_post import _unpost  # noqa: E402

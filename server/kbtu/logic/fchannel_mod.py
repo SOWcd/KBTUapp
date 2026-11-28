@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, log_action, one, person_ref, rows
-from .fchannel import CHECK_OVER, MOD_RECENT, UNDO_WINDOW, _mod_at, _nick, _poll_texts, _shape, _unpost
+from .fchannel import CHECK_OVER, MOD_RECENT, UNDO_WINDOW, _mod_at, _nick, _poll_texts, _shape
 
 
 # ---- moderators: held posts, recent live ones; the owner's reveal
@@ -199,3 +199,4 @@ from .fchannel_photos import _photos  # noqa: E402
 from .fchannel_polls import _expired  # noqa: E402
 from .fchannel_edits import _edits_off, edit_mod_queue  # noqa: E402
 from .fchannel_replies import _drop, _post_off  # noqa: E402
+from .fchannel_post import _unpost  # noqa: E402
