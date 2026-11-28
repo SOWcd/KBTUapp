@@ -264,3 +264,18 @@ test('Spy, the reveal', async ({ open }) => {
     result: { spy: 3, accused: 3, guess: 'coworking', winner: 'locals', why: 'wrong_guess', votes: [{ from: 1, to: 3 }, { from: 2, to: 3 }, { from: 3, to: 4 }, { from: 4, to: 3 }, { from: 5, to: 2 }] } });
   await shot(p, 'spy-reveal', undefined, true);
 });
+
+test.describe('the creator', () => {
+  test.use({ qaArgs: ['--owner'] }); // Dana is the creator, with made-up AI accounts (qa.py owner)
+
+  test('AI accounts: the top of the list, and its end', async ({ open }) => {
+    const p = await settled(await open('Dana'));
+    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+    await p.page.getByRole('button', { name: tr('me.ai'), exact: true }).click();
+    const sheet = p.page.getByRole('dialog').filter({ hasText: 'Codex B' });
+    await expect(sheet).toBeVisible();
+    await shot(p, 'ai-accounts');
+    await sheet.locator('.acc').last().scrollIntoViewIfNeeded();
+    await shot(p, 'ai-accounts-end');
+  });
+});

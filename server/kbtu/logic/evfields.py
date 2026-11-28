@@ -1,0 +1,318 @@
+"""The event editor's fields, checked: questions at sign-up, the campus place, online, a meeting's "For whom", the
+covers, the price and the partner, the club's own translations (organizing.py is the map)."""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+
+from .core import ApiError, RANK, TWO_GIS, Viewer, can, log_action, one, overseer, role_in
+
+
+QUESTIONS_MAX, QUESTION_MAX, OPTION_MAX = 5, 80, 40
+
+
+def clean_questions(raw: object) -> str | None:
+    """The editor's questions at sign-up, checked: up to 5, each its words (2-80), text or a choice of 2-8 options
+    (1-40 each, no repeats), required or not. None: no questions. Kept as JSON."""
+    if raw is None or raw == []:
+        return None
+    if not isinstance(raw, list) or len(raw) > QUESTIONS_MAX:
+        raise ApiError("bad_input", "questions")
+    out = []
+    for q in raw:
+        if not isinstance(q, dict):
+            raise ApiError("bad_input", "questions")
+        label, kind = " ".join(str(q.get("label") or "").split()), q.get("kind")
+        opts = [" ".join(str(o).split()) for o in q.get("options") or []] if kind == "choice" else []
+        if not 2 <= len(label) <= QUESTION_MAX or kind not in ("text", "choice") or not isinstance(q.get("required", False), bool) \
+                or kind == "choice" and not (2 <= len(opts) <= 8 and len(set(opts)) == len(opts) and all(1 <= len(o) <= OPTION_MAX for o in opts)):
+            raise ApiError("bad_input", "questions")
+        out.append({"label": label, "kind": kind, **({"options": opts} if opts else {}), "required": bool(q.get("required"))})
+    if len({q["label"].lower() for q in out}) != len(out):  # one column each in the table: no two the same
+        raise ApiError("bad_input", "questions")
+    return json.dumps(out, ensure_ascii=False)
+
+
+# Main-building sides and the floors on each. Keep the aliases in sync with web/src/lib/campusPlace.ts.
+_CAMPUS_SIDES = (
+    (r"\u0442\u0431|tb|t[oö]le(?: bi)?|\u0442[\u043e\u04e9]\u043b\u0435(?: \u0431\u0438)?", "\u0422\u0411", 0, 5),
+    (r"\u0430\u0431|ab|ab[yi]la[yi](?: khan)?|\u0430\u0431\u044b\u043b\u0430\u0439(?: \u0445\u0430\u043d\u0430?)?", "\u0410\u0411", 0, 4),
+    (r"\u043f\u0444|pf|panfilov(?:a)?|\u043f\u0430\u043d\u0444\u0438\u043b\u043e\u0432\u0430?", "\u041f\u0424", 0, 4),
+    (r"\u043a\u0431|kb|[kq]azybek(?: bi)?|[\u043a\u049b]\u0430\u0437\u044b\u0431\u0435\u043a(?: \u0431\u0438)?", "\u041a\u0411", 1, 4),
+)
+_CAMPUS_PLACE = re.compile(
+    r"([^0-9·,]+?)\s*(?:[·,]\s*)?(?:floor\s+)?([0-9])(?:st|nd|rd|th)?"
+    r"(?:\s*-?\s*(?:floor|\u044d\u0442\u0430\u0436|\u049b\u0430\u0431\u0430\u0442))?(?:\s*·\s*(.+))?", re.I,
+)
+
+
+def campus_place(place: str) -> str | None:
+    """Canonical main-building side and floor, optionally followed by a room."""
+    m = _CAMPUS_PLACE.fullmatch(" ".join(place.split()))
+    if not m:
+        return None
+    floor, room = int(m[2]), m[3]
+    for aliases, code, low, high in _CAMPUS_SIDES:
+        if low <= floor <= high and re.fullmatch(aliases, m[1], re.I):
+            label = f"{code} · {floor} \u044d\u0442\u0430\u0436"
+            return f"{label} · {room}" if room else label
+    return None
+
+
+def clean_event(i: dict, oversee: bool = False) -> dict:
+    """The editor's input, checked. A leaders meeting only from an oversight org
+    (DMP), with the lowest role invited."""
+    try:
+        title, place = str(i["title"]).strip(), str(i["place"]).strip()
+        description = str(i.get("description") or "").strip()
+        url = (str(i.get("placeUrl") or "")).strip() or None
+        starts, ends = int(i["startsAt"]), (int(i["endsAt"]) if i.get("endsAt") is not None else None)
+        # capacity is chosen, never a default: a number, or null for no limit; left out is refused (an editor that
+        # forgot the field would publish an unlimited event by accident)
+        if "seats" not in i:
+            raise ApiError("bad_input", "seats")
+        seats = i["seats"]
+        if not (seats is None or isinstance(seats, int) and not isinstance(seats, bool)):
+            raise ApiError("bad_input", "seats")
+        reg_until = int(i["regUntil"]) if i.get("regUntil") is not None else None
+        emoji, color = str(i["emoji"]), str(i["color"])
+        visibility = None if i.get("visibility") is None else str(i["visibility"])  # left out: kept as it is
+        leaders = str(i.get("leadersFrom") or "president") if visibility == "leaders" else None
+        meeting = i.get("meeting") is True  # a club meeting: team-only, someone's tag or the whole club expected
+        # "For whom": one of the club's tags on any team-only event, required or not (_meeting_ok checks it)
+        tag = int(i["meetingTag"]) if i.get("meetingTag") is not None else None
+        board = i.get("forBoard") is True  # "For whom": the board (Head+), a built-in choice beside the tags
+        vol = int(i["volunteers"]) if i.get("volunteers") else None  # how many volunteers it needs; none: off
+        late = i.get("lateSignup") is True  # sign-up stays open until the end; no deadline then (_partner_ok checks the rest)
+    except (KeyError, TypeError, ValueError):
+        raise ApiError("bad_input")
+    campus = campus_place(place) if len(place) <= 80 else None
+    if campus:
+        place, url = campus, None
+    ok = (0 < len(title) <= 80 and len(place) <= 80 and len(description) <= 2000  # no place: to be confirmed (a room asked of DMP)
+          and (ends is None or starts < ends <= starts + 31 * 86400)  # Cap the span in days because the door stays open for the whole event.
+          and (seats is None or 0 < seats <= 5000) and (url is None or TWO_GIS.match(url)) and (reg_until is None or reg_until <= starts)
+          and re.fullmatch(r"#[0-9a-fA-F]{6}", color) and re.fullmatch(r"[a-z0-9_]{1,40}", emoji) and visibility in (None, "public", "members", *(("leaders",) if oversee else ()))
+          and leaders in (None, "president", "vice", "head") and (not meeting or visibility == "members" and seats is None)
+          and (vol is None or 1 <= vol <= 500 and not meeting) and not (board and tag))
+    if not ok:
+        raise ApiError("bad_input")
+    return {"title": title, "description": description, "starts_at": starts, "ends_at": ends, "place": place, "place_url": url,
+            "emoji": emoji, "color": color, "seats": seats, "reg_until": None if late else reg_until, "late_signup": int(late), "first_year": int(bool(i.get("firstYear"))),
+            "needs_phone": int(i.get("needsPhone") is True),  # Keep the phone number so the next event can use it at sign-up.
+            **({"questions": clean_questions(i["form"])} if "form" in i else {}),  # the questions at sign-up; left out: kept as they are
+            "meeting": int(meeting), "meeting_tag": tag, "for_board": int(board), "volunteers": vol, "volunteers_senior": int(bool(vol and i.get("volunteersSenior"))),
+            **({"visibility": visibility, "leaders_from": leaders} if visibility else {})}
+
+
+def online_fields(i: dict, was: str | None) -> dict:
+    """An online event, resolved against the saved one (`was`: events.online; None for a new event):
+    - `online` left out: kept as it is (`onlineUrl` alone is refused: which way it was meant is unclear);
+    - `online: true`: online; `onlineUrl` a link typed by the organizer (any https host, core.online_url), null or ''
+      for none yet, left out to keep the saved link;
+    - `online: false` (or anything but true): not online, the link gone.
+    Online has no place: place and its 2GIS link are cleared whenever the event stays online."""
+    if "online" not in i:
+        if "onlineUrl" in i:
+            raise ApiError("bad_input", "online")
+        online = was
+    elif i["online"] is not True:
+        online = None
+    elif "onlineUrl" not in i:
+        online = was or ""
+    else:
+        raw = i["onlineUrl"]
+        if raw is not None and not isinstance(raw, str):
+            raise ApiError("bad_input", "online")
+        link = core.online_url(raw, typed=True)
+        if (raw or "").strip() and not link:
+            raise ApiError("bad_input", "online")
+        online = link or ""
+    return {"online": online, **({"place": "", "place_url": None} if online is not None else {})}
+
+
+def _meeting_ok(con, v: Viewer, oid: int, f: dict, priced: bool, was: tuple | None = None, vis: str = "public") -> None:
+    """A meeting has no price. "For whom" (the tag) is one of the club's own, on a team-only event only (a meeting or
+    not: a department's get-together today, its required meeting tomorrow). A Head with a department calls only that
+    department; `was` (meeting, tag, board) before an edit: what someone else set stays as it is. `vis`: the
+    event's visibility after the edit."""
+    if f["meeting"] and priced or (f["meeting_tag"] or f["for_board"]) and f.get("visibility", vis) != "members" \
+            or f["meeting_tag"] and not one(con, "SELECT 1 FROM org_tags WHERE id = ? AND org_id = ?", f["meeting_tag"], oid):
+        raise ApiError("bad_input")
+    if (f["meeting"] or f["meeting_tag"] or f["for_board"]) and (f["meeting"], f["meeting_tag"], f["for_board"]) != was \
+            and RANK[role_in(con, v, oid) or "member"] < RANK["vice"]:
+        own = depts_scope(con, oid, v.id)
+        if own is not None and f["meeting_tag"] not in own:
+            raise ApiError("forbidden", "dept")
+
+
+def _cover(con, v: Viewer, body: dict, keep: int | None) -> int | None:
+    """The editor's coverId: absent keeps the current photo, null removes it, an id must be the caller's upload."""
+    if "coverId" not in body:
+        return keep
+    if body["coverId"] is None:
+        return None
+    try:
+        f = one(con, "SELECT id FROM files WHERE id = ? AND kind = 'event_cover' AND owner_id = ?", int(body["coverId"]), v.id)
+    except (TypeError, ValueError):
+        f = None
+    if not f:
+        raise ApiError("bad_input")
+    return f["id"]
+
+
+def _focus(body: dict, keep: str | None) -> str | None:
+    """The editor's coverFocus: the point of the photo every frame keeps in view, [x, y] from 0 to 1; absent keeps it."""
+    if "coverFocus" not in body:
+        return keep
+    if body["coverFocus"] is None:
+        return None
+    try:
+        x, y = (float(c) for c in body["coverFocus"])
+    except (TypeError, ValueError):
+        raise ApiError("bad_input")
+    if not (0 <= x <= 1 and 0 <= y <= 1):  # NaN fails here too
+        raise ApiError("bad_input")
+    return f"{x:.3f},{y:.3f}"
+
+
+FORMATS = ("feed", "card", "list")
+
+
+def _cover_by(con, v: Viewer, body: dict, eid: int, cover: int | None, was: int | None) -> None:
+    """The editor's coverFormats: {format: {focus} | {id, focus} | null}, a format's own crop or its own photo over the one
+    cover (the Feed's tall slide, the event's card, a list's thumbnail). Absent keeps them, a format's null goes back to
+    the cover; a photo must be on that format already (a co-organizer's) or the caller's upload. No cover: none; another
+    cover and nothing said: the crops made for the old one go."""
+    if cover is None:
+        con.execute("DELETE FROM event_covers WHERE event_id = ?", (eid,))
+    elif body.get("coverFormats") is None:
+        if cover != was:
+            con.execute("DELETE FROM event_covers WHERE event_id = ? AND file_id IS NULL", (eid,))
+    else:
+        by = body["coverFormats"]
+        if not isinstance(by, dict) or set(by) - set(FORMATS):
+            raise ApiError("bad_input")
+        for k, x in by.items():
+            if x is not None and not isinstance(x, dict):
+                raise ApiError("bad_input")
+            fid, focus = (x.get("id"), _focus({"coverFocus": x.get("focus")}, None)) if x else (None, None)
+            if fid is not None and (not isinstance(fid, int) or isinstance(fid, bool) or fid == cover or not one(
+                    con, """SELECT 1 FROM event_covers WHERE event_id = ? AND format = ? AND file_id = ?
+                    UNION ALL SELECT 1 FROM files WHERE id = ? AND kind = 'event_cover' AND owner_id = ?""", eid, k, fid, fid, v.id)):
+                raise ApiError("bad_input")
+            if fid is None and focus is None:
+                con.execute("DELETE FROM event_covers WHERE event_id = ? AND format = ?", (eid, k))
+            else:
+                con.execute("INSERT OR REPLACE INTO event_covers (event_id, format, file_id, focus) VALUES (?, ?, ?, ?)", (eid, k, fid, focus))
+    core._SHARED.pop(("event", eid), None)  # the Afisha's card shows them
+
+
+def _pay(con, v: Viewer, body: dict, org: sqlite3.Row, e: sqlite3.Row | None = None) -> dict:
+    """The price and where students send it: only an official club's Vice+ set them (the creator from Admin too, logged) (any club's Vice+ makes it free), and they are fixed once the
+    first receipt is in. Absent keeps them; a null price makes the event free. The phone is kept as +7XXXXXXXXXX.
+    freeFirst: how many 1st-year students come free (the first ones to register); it can change any time.
+    ponytail: a raised freeFirst doesn't turn 1st-years already holding a seat free; they pay or let it go."""
+    if not any(k in body for k in ("price", "payToName", "payPhone", "freeFirst")):
+        return {}
+    price, name, phone, first = body.get("price"), None, None, None
+    if price is not None:
+        name = " ".join(str(body.get("payToName") or "").split())
+        phone = kz_phone(body.get("payPhone"))
+        first = body.get("freeFirst") or None
+        if (not isinstance(price, int) or isinstance(price, bool) or not 1 <= price <= 1_000_000
+                or not 2 <= len(name) <= 80 or not phone
+                or not (first is None or (isinstance(first, int) and not isinstance(first, bool) and 1 <= first <= 5000))):
+            raise ApiError("bad_input")
+    new = {"price": price, "pay_to_name": name, "pay_phone": phone, "free_first": first}
+    old = {k: e[k] for k in new} if e else dict.fromkeys(new)
+    if new == old:
+        return {}
+    if not (org["official"] or org["top_at"] or price is None) or not can(con, v, org["id"], "money"):  # a club that lost the ✓ may still go free
+        raise ApiError("forbidden", "price")
+    if e and any(new[k] != old[k] for k in ("price", "pay_to_name", "pay_phone")) \
+            and one(con, "SELECT 1 FROM receipts c JOIN registrations r ON r.id = c.registration_id WHERE r.event_id = ?", e["id"]):
+        raise ApiError("conflict", "paid")  # someone has paid by these details already
+    if v.lent_full and v.staff_org == org["id"] and price is not None and (new["pay_to_name"], new["pay_phone"]) != (old["pay_to_name"], old["pay_phone"]):
+        # Record the change without copying the payee's personal details into a permanent log.
+        log_action(con, v.id, "staff_kaspi", f"org:{org['id']}", json.dumps({"event": e["id"] if e else None,
+            "changed": [label for label, key in (("name", "pay_to_name"), ("phone", "pay_phone")) if new[key] != old[key]]}))
+    return new
+
+
+# a partner's name must not pass for KBTU's own: KBTU, DMP, a council, a school (en, ru)
+GUEST_BANNED = re.compile(r"kbtu|\u043a\u0431\u0442\u0443|dmp|\u0434\u043c\u043f|council|\u0441\u043e\u0432\u0435\u0442|school", re.I)
+HTTPS = re.compile(r"https://[^\s/?#]+\.[^\s/?#]+(?:[/?#]\S*)?")
+
+
+def _partner(con, v: Viewer, body: dict, org: sqlite3.Row, e: sqlite3.Row | None = None) -> dict:
+    """A partner's event (such as the Incubator's Halloween party): guestHost names the outside host, shown as
+    "With <host>" (the club stays the one accountable), externalUrl is where people sign up. Only an official club's
+    organizers or DMP set it, and not once people have signed up here. Absent keeps both."""
+    if "guestHost" not in body:
+        return {}
+    host = " ".join(str(body.get("guestHost") or "").split()) or None
+    url = str(body.get("externalUrl") or "").strip() or None
+    if host and not (len(host) <= 60 and not GUEST_BANNED.search(host) and url and len(url) <= 500 and HTTPS.fullmatch(url)):
+        raise ApiError("bad_input", "partner")
+    # off again: its link goes with it; an older event's own external_url stays
+    new = {"guest_host": host, "external_url": url if host else None if e is None or e["guest_host"] else e["external_url"]}
+    old = {k: e[k] for k in new} if e else dict.fromkeys(new)
+    if new == old:
+        return {}
+    if not (org["official"] or org["top_at"] or overseer(con, v) or host is None):  # off again needs no ✓ (a club that lost it)
+        raise ApiError("forbidden", "partner")
+    if host and e and one(con, "SELECT 1 FROM registrations WHERE event_id = ?", e["id"]):
+        raise ApiError("conflict", "taken")
+    return new
+
+
+def _partner_ok(f: dict, e: sqlite3.Row | None = None) -> None:
+    """A partner's event has no tickets: no price, public, not a meeting (the link out is the only way in). Late sign-up
+    likewise: free, uncapped, public, ours (no receipt judged at the door, no waitlist nobody leaves)."""
+    get = lambda k: f[k] if k in f else e[k] if e else None  # noqa: E731
+    if get("guest_host") and (get("price") or get("meeting") or (get("visibility") or "public") != "public"):
+        raise ApiError("bad_input", "partner")
+    if get("late_signup") and (get("price") or get("seats") is not None or get("meeting") or (get("visibility") or "public") != "public"
+                               or get("guest_host") or get("external_url")):
+        raise ApiError("bad_input", "late")
+
+
+def _school_only(org: sqlite3.Row, on: object) -> str | None:
+    """"Only for <school>": a school's own org alone, and only its own school (its slug, account.school_slug's);
+    off (None) is always allowed, so it can be switched off later."""
+    if not isinstance(on, bool):
+        raise ApiError("bad_input")
+    if not on:
+        return None
+    if org["kind"] != "school" or org["slug"] not in {s["slug"] for s in SCHOOLS}:
+        raise ApiError("forbidden", "school")
+    return org["slug"]
+
+
+def _own_tr(body: dict, f: dict) -> dict:
+    """The announcement came in all three languages (the fill's `tr`, assistant.filled): the club's own texts are kept
+    as the event's translations, so the AI never translates it. Only all three and only for the very text being saved
+    (the editor drops `tr` once the title or description is retyped); anything else: nothing, the AI's turn as ever."""
+    tr, langs = body.get("tr"), ("ru", "kk", "en")
+    if not isinstance(tr, dict) or tr.get("lang") not in langs:
+        return {}
+    out = {}
+    for k in langs:
+        if k == tr["lang"]:
+            continue
+        x = tr.get(k)
+        title, desc = (x.get("title"), x.get("description")) if isinstance(x, dict) else (None, None)
+        if not isinstance(title, str) or not isinstance(desc, str) or not title.strip():
+            return {}
+        out[k] = {"title": " ".join(title.split())[:80], "description": desc.strip()[:2000] if f["description"] else ""}
+    return {"i18n": json.dumps(out, ensure_ascii=False), "lang": tr["lang"]}
+
+
+# the other domains' and organizing's, imported last (as organizing.py does): each needs their names only
+# when a function runs
+from . import core  # noqa: E402
+from .clubs import SCHOOLS  # noqa: E402
+from .teams import depts_scope  # noqa: E402
+from .organizing import kz_phone  # noqa: E402

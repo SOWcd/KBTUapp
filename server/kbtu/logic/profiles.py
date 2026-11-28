@@ -1082,7 +1082,7 @@ def friend_joined(con, v: Viewer, since: int) -> dict:
 from . import core, pymk  # noqa: E402
 from .account import FRAMES, _skin, _skin_ok, creator_look, me  # noqa: E402
 from .clubs import people  # noqa: E402
-from .organizing import _ask_rating  # noqa: E402
+from .evextras import _ask_rating  # noqa: E402
 from .oversight import _admin, _owner  # noqa: E402
 from .seats import _hidden_orgs, _visible, notify  # noqa: E402
 from .teams import team  # noqa: E402
