@@ -323,6 +323,28 @@ ABOUT = ("\u0412\u0435\u0447\u0435\u0440 \u0441\u0442\u0435\u043d\u0434\u0430\u0
          "\u041d\u0430\u0447\u0438\u043d\u0430\u0435\u043c \u0440\u043e\u0432\u043d\u043e \u0432 18:30.")
 
 
+def owner(path: str) -> None:
+    """--owner: Dana is the creator (ADMIN_TG_IDS below), with made-up AI accounts in every state of the limits sheet
+    (logic/ailimits.py): on pace, slow, too late, turned off, a low target, no data."""
+    from kbtu.logic import ailimits
+    con, now = db.connect(path), int(time.time())
+    con.execute("UPDATE users SET is_founder = 1, role = 'admin' WHERE tg_id = 1001")
+    at = lambda h: time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(now + h * 3600))  # noqa: E731
+    acc = lambda name, group, who, five, week, left, **more: {  # noqa: E731
+        "name": name, "group": group, "owner": who, "five": five and {"pct": five, "reset": at(2.5)}, "week": week and {"pct": week, "reset": at(left)}, **more}
+    ailimits.store(con, json.dumps({"at": at(-0.05), "accounts": [
+        acc("Claude A", "me", None, 62, 48, 96, extra={"label": "Fable", "pct": 71}, target=100, projected=100),
+        acc("Codex A", "ours", None, 28, 77, 120, target=100, projected=100),
+        acc("Codex B", "ours", None, 5, 34, 70, target=100, projected=60, level="pace", start_by=at(26)),
+        acc("Codex C", "ours", None, 100, 100, 50, target=100, projected=100),
+        acc("Codex D", "ours", None, None, None, 0, error="HTTPError"),
+        acc("Claude B", "owned", "Bota A.", 17, 41, 30, target=90, projected=49, level="late", start_by=at(-20)),
+        acc("Claude C", "owned", "Ali N.", 1, 10, 100, status="off"),
+        acc("Codex E", "owned", "Dana S.", None, 12, 150, target=20, projected=18),
+    ]}).encode())
+    con.close()
+
+
 def shift_clock() -> None:
     """--now: every time.time() runs QA_CLOCK seconds off the real one (the server's rules read time.time())."""
     off, real = float(os.environ.get("QA_CLOCK", "0")), time.time
@@ -373,6 +395,7 @@ def main() -> None:
     ap.add_argument("--big", action="store_true", help="2000 more people on the long lists (big); Dana is the app's admin")
     ap.add_argument("--clubs", action="store_true", help="a dozen real-looking clubs for the Clubs tab (clubs)")
     ap.add_argument("--now", type=int, help="the clock starts at this Unix time (stable screens for snapshots)")
+    ap.add_argument("--owner", action="store_true", help="Dana is the creator, with made-up AI accounts (owner)")
     ap.add_argument("--ako", action="store_true", help="the Academy of Corporate Education takes applications (ako)")
     a = ap.parse_args()
     if a.now:
@@ -383,6 +406,8 @@ def main() -> None:
         big(a.db)
     if a.clubs:
         clubs(a.db)
+    if a.owner:
+        owner(a.db)
     for _, tg, first, _ in PEOPLE:
         print(f"{first}: {link(a.port, tg, first)}", flush=True)
     if a.ako:  # the admissions' pages open in any browser, no Telegram: a manager's prefilled link, a sent package, the website's start
@@ -390,7 +415,7 @@ def main() -> None:
         print(f"AKO sent: /ako#{AKO_SENT}", flush=True)
         print("AKO start: /ako/o/ako", flush=True)
     env = {**os.environ, "DB_PATH": a.db, "BOT_TOKEN": BOT, "TOKEN_KEY": base64.b64encode(os.urandom(32)).decode(), "BACKGROUND": "0",
-           "ADMIN_TG_IDS": os.environ.get("QA_ADMIN_TG_IDS", "1001" if a.big else ""), "WEB_DIST": str(SERVER.parent / "web" / "dist"),
+           "ADMIN_TG_IDS": os.environ.get("QA_ADMIN_TG_IDS", "1001" if a.big or a.owner else ""), "WEB_DIST": str(SERVER.parent / "web" / "dist"),
            "BOARD": os.environ.get("BOARD", "1"), "FORUM_CHANNEL": os.environ.get("FORUM_CHANNEL", "-1001"), "FORUM_GROUP": os.environ.get("FORUM_GROUP", "-1002"),
            "APPEALS": os.environ.get("APPEALS", "1"), "ASK": os.environ.get("ASK", "1"), "GALLERY": os.environ.get("GALLERY", "1"),  # the student forum on, as it will be after its policy part
            "VOLUNTEERS": os.environ.get("VOLUNTEERS", "openmic" if a.big else "")}  # --big: the volunteers' door (big)

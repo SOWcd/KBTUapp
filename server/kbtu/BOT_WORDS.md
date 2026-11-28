@@ -36,3 +36,6 @@ The iPhone app's notifications (`kbtu/apns.py`) are the same rendered bot messag
 instead of Telegram (never both): they add no words and no exception.
 
 The CSV exports use template captions and go to the requester's private chat with the bot. Attendee exports may contain sign-up answers. Team log exports include attendance comments for people with current report consent and require the club's `reports` right.
+
+The creator's AI limit warnings (`ai_limit`, `logic/ailimits.py`) name an account as his own machine named it in the blob
+it pushed through the CLI (`admin ai-limits`): escaped, to the creator alone, nobody else's words.

@@ -257,6 +257,9 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     if kind in ("anon_feedback", "helper_offer"):  # afb:<day> | ho:<id>, to the creator: the template only, the words are read in Admin
         boss = one(con, "SELECT 1 FROM users WHERE id = ? AND is_founder = 1 AND role = 'admin'", m["user_id"])  # still the creator
         return (*texts.bot_message(lang, kind), "voices") if boss else None
+    if kind == "ai_limit":  # ail:<level>:<week>:<name>, to the creator: his own accounts' numbers, from his own machine (logic/ailimits.py)
+        boss, f = one(con, "SELECT 1 FROM users WHERE id = ? AND is_founder = 1 AND role = 'admin'", m["user_id"]), json.loads(m["payload"])
+        return (*texts.bot_message(lang, f"ai_{ref[1]}", name=f["name"], pct=f["pct"], by=texts.when(f["by"], lang)), "ai") if boss else None
     if kind == "club_application":  # capp:<id>, to moderators and the admin while it waits
         a = one(con, "SELECT name, status FROM club_applications WHERE id = ?", int(ref[1]))
         return (*texts.bot_message(lang, kind, name=a["name"]), "capps") if a and a["status"] == "pending" else None
