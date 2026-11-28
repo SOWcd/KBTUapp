@@ -169,6 +169,7 @@ def test_queued_rating_reminder_waits_for_the_new_fallback_end(env, monkeypatch)
     c, cfg = env
     uid = login(c, 90, "pres")["id"]
     con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (uid,))  # reminders go only to those the bot may write
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     start = logic.now() - 4 * 3600
     con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
