@@ -316,8 +316,14 @@
   "backdrop": 4,
   "rawColor": 6
  },
- "screens/sheets/EventSheet.svelte": {
-  "rawColor": 10
+ "screens/sheets/EventAlbum.svelte": {
+  "rawColor": 1
+ },
+ "screens/sheets/EventFooter.svelte": {
+  "rawColor": 1
+ },
+ "screens/sheets/EventHero.svelte": {
+  "rawColor": 4
  },
  "screens/sheets/InstallSheet.svelte": {
   "rawColor": 1
