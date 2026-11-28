@@ -16,6 +16,9 @@ async function shot(p: Phone, name: string) {
   await expect(p.page).toHaveScreenshot(`${name}.png`, { style: '* { --gx: 0 !important; --gy: 0 !important; }' });
 }
 
+// a computer that has seen the launch's "made for a phone" hint (App.svelte computerHint): it would open over the home screen
+test.beforeEach(({ page }) => page.addInitScript(() => { try { localStorage.setItem('kb-pc2', '1'); } catch { /* no storage */ } }));
+
 test('the home screen', async ({ open }) => {
   const p = await settled(await open('Ali'));
   await expect(p.page.locator('html')).toHaveAttribute('data-pills', '');
