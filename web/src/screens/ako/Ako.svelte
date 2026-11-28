@@ -222,15 +222,15 @@
     position: fixed; inset: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg); color: var(--text);
     font: 450 var(--fs-row)/1.45 var(--font-text); letter-spacing: -0.011em; -webkit-text-size-adjust: 100%; }
   .col { display: flex; flex-direction: column; min-height: 100%; max-width: 560px; margin: 0 auto; padding: 0 var(--s-4); }
-  main { flex: 1; display: flex; flex-direction: column; }
+  main { flex: 1; display: flex; flex-direction: column; padding-top: var(--s-2); }
 
   /* glass pills over the content, the web app's bar (ui/StandaloneBar): Back, the mark with the step, the language */
   .top { position: sticky; top: 0; z-index: var(--z-nav); display: flex; align-items: center; gap: var(--s-2);
     padding: calc(var(--safe-top) + var(--s-2)) 0 var(--s-3); pointer-events: none; }
   @media (min-width: 700px) { .top { padding-top: var(--s-6); } }
-  /* the scroll edge: what scrolls goes into the ground in a short soft edge around the pills' lower edge (12 px each
-     side of it), so words never run through them and the glass still has something to bend */
-  .top::before { content: ''; position: absolute; inset: 0 calc(-1 * var(--s-4)); z-index: -1; background: linear-gradient(var(--bg) calc(100% - var(--s-6)), transparent); }
+  /* the scroll edge: the ground is whole down to the pills' lower edge and lets go in a short soft edge under it, so
+     words never run through the pills or peek between them */
+  .top::before { content: ''; position: absolute; inset: 0 calc(-1 * var(--s-4)) calc(-1 * var(--s-2)); z-index: -1; background: linear-gradient(var(--bg) calc(100% - var(--s-5)), transparent); }
   .pill { flex: none; display: flex; align-items: center; height: 44px; border-radius: var(--r-full); color: var(--text); pointer-events: auto;
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; }
   .rnd { justify-content: center; width: 44px; -webkit-tap-highlight-color: transparent; transition: transform var(--t-base) var(--ease-bounce); }
@@ -243,7 +243,7 @@
 
   .org { margin-bottom: var(--s-3); max-width: 24em; text-wrap: balance; font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); }
 
-  .step { flex: 1; padding: var(--s-2) 0 0; animation: slide var(--t-slow) var(--ease) both; }
+  .step { flex: 1; animation: slide var(--t-slow) var(--ease) both; }
   @keyframes slide { from { opacity: 0; transform: translateX(calc(var(--dx, 1) * 28px)); } }
 
   /* a program: its name, what it is, how long and how; the foot row has the price and the university's page. Picked:
