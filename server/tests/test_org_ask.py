@@ -77,17 +77,8 @@ def test_reject_with_a_reason_names_it(paid):
     assert con.execute("SELECT status, cancel_reason FROM registrations WHERE event_id = ? AND user_id = ?", (eid, _uid(con, 10))).fetchone()[1] == "receipt_rejected"
 
 
-def test_reject_without_a_reason_keeps_the_old_text(paid):
-    c, con, eid, _ = paid
-    rid = _seat(c, con, eid, 10)
-    assert _review(c, rid, reject=True).status_code == 204
-    m = _rejected(con, 10)
-    assert m["payload"] == "{}"
-    assert outbox._render(con, m)[0] == texts.bot_message("ru", "receipt_rejected", title="Case Cup", org="IT Club")[0]
-
-
 @pytest.mark.parametrize("body", [{"reject": True, "why": "rude"}, {"reject": True, "why": 1}, {"reject": False, "why": "short"},
-                                  {"reject": True, "why": ""}])
+                                  {"reject": True, "why": ""}, {"reject": True}])
 def test_reason_codes_are_checked(paid, body):
     c, con, eid, _ = paid
     rid = _seat(c, con, eid, 10)

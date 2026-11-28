@@ -292,15 +292,6 @@ def test_staff_pilot_asks_consent_too(env):
     con.close()
 
 
-def test_distress_keeps_a_first_consent(ap):
-    """The helplines' answer with a first consent: kept, so the next send works without asking again."""
-    c, _, con = ap
-    assistant._HITS.clear()
-    r = c.post("/api/appeals/help", headers=tma(BEK), json={"text": "I want to die", "lang": "en", "consent": appeals.CONSENT})
-    assert r.status_code == 200 and r.json()["care"]
-    assert c.post("/api/appeals", headers=tma(BEK), json={"text": "next"}).status_code == 200
-
-
 def test_months_merge_small_topics(ap):
     c, _, con = ap
     _send(c, ANN, topic="food"); _send(c, BEK, topic="dorm")

@@ -94,8 +94,7 @@ def test_attach_on_the_albums_rules(env):
                 (ahead, c.ids[AL]))
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 'G-4', 0, 0)",
                 (went, c.ids[BO]))  # signed up, never came
-    assert c.get("/api/gallery", headers=tma(AL)).json()["post"] == {
-        "events": [{"id": went, "title": "Went"}], "placeConsent": None}  # its album is open now
+    assert c.get("/api/gallery", headers=tma(AL)).json()["post"] == {"placeConsent": None}
     for eid in (ahead, old):  # not yet open, or closed; any student may add to an open album (owner)
         assert _post(c, AL, 1, event=eid).status_code == 403
     p = _post(c, AL, 1, event=went).json()
@@ -428,8 +427,8 @@ def test_gallery_rejects_original_metadata(env):
     assert con.execute("SELECT taken_at FROM files WHERE id = ?", (fid,)).fetchone()[0] is None
 
 
-def test_legacy_picker_observes_event_visibility(env):
+def test_posting_observes_event_visibility(env):
     c, con, oid = _app(env)
     eid = _event(con, c, oid, visibility="members")
     _came(con, c, eid, AL, "T-1")  # still checked in after leaving the club
-    assert c.get("/api/gallery", headers=tma(AL)).json()["post"]["events"] == []
+    assert _post(c, AL, 1, event=eid).status_code == 404
