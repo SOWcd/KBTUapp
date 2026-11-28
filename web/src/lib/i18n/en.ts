@@ -1312,6 +1312,7 @@ const en: Dict = {
   'login.sidTaken': "Another student has this ID. Check yours: if it's right, we've asked them to check theirs, and the bot will message you when it frees up.",
   'me.settings': "Settings",
   'me.admin': "Admin panel",
+  'me.ai': "AI accounts",
   'fo.title': "Find people",
   'fo.skillsOf': "Skills",
   'fo.offers': "Offers",

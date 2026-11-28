@@ -498,6 +498,20 @@ const ru = {
   'ed.fmtCrop': "свой кадр",
   'ed.fmtPhoto': "своё фото",
   'ed.fmtSame': "Это и есть обложка: кадр можно просто подвинуть",
+  'ail.updated': "Обновлено {when}",
+  'ail.none': "Данных пока нет",
+  'ail.me': "Мои",
+  'ail.ours': "Наши",
+  'ail.owned': "Чужие",
+  'ail.five': "5 часов",
+  'ail.week': "Неделя",
+  'ail.target': "цель {n}%",
+  'ail.until': "до {when}",
+  'ail.off': "Выключен",
+  'ail.error': "Нет данных",
+  'ail.pace': "В таком темпе: {pct}% к сбросу · начать до {by}",
+  'ail.act': "Пора начинать: в таком темпе {pct}% к сбросу",
+  'ail.late': "Уже не успеть: к сбросу будет около {pct}%",
 } as const;
 
 type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Plural };
