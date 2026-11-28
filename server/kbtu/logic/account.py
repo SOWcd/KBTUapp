@@ -641,6 +641,7 @@ def me(con, v: Viewer) -> dict:
             JOIN qr_sessions s ON s.id = h.session_id WHERE h.user_id = ? AND h.revoked_at IS NULL AND s.ended_at IS NULL""", v.id)
             else "qr" if c and c["helper"] else None,
         "androidApp": bool(one(con, "SELECT 1 FROM android_app WHERE user_id = ?", v.id)),  # Profile's Google Play row goes
+        "game": rooms.mine(con, v.id),  # a game I'm still in: the app opens it again at launch (web App.svelte)
     }
 
 

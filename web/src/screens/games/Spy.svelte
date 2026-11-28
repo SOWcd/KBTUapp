@@ -37,7 +37,7 @@
   import Avatar from '../../ui/Avatar.svelte';
   import '../../lib/qrnow'; // the room's code in the first frame
 
-  let { overlay, code }: { overlay: Overlay; code?: string } = $props();
+  let { overlay, code, back: rid }: { overlay: Overlay; code?: string; back?: Id } = $props(); // back: the launch's own (server rooms.mine)
   let room = $state<Room | null>(null);
   let typed = $state(''), minutes = $state(5), shown = $state(false), busy = $state<'create' | 'join' | null>(null), err = $state('');
   let pick = $state<Id | null>(null); // my vote from the tap, until the server's room says it
@@ -64,7 +64,7 @@
     room = r; skew = r.now - Date.now() / 1000;
     keep(r.id); // through the reveal too: the host may start one more round in it
   }
-  // out on this phone: at the reveal the server keeps the seat until a rematch drops whoever stopped polling
+  // out on this phone (the server's leave: at the reveal it keeps the seat for the others' result, marked away)
   function forget() { room = null; typed = ''; keep(null); clearTimeout(timer); }
   function schedule() { clearTimeout(timer); if (alive && room) timer = setTimeout(poll, room.live ? 1000 : 5000); }
   async function poll() {
@@ -127,7 +127,7 @@
   const hold = (on: boolean) => { if (on !== shown) { shown = on; if (on) haptic.soft(); } };
 
   onMount(() => {
-    const back = code ? null : kept();
+    const back = code ? null : rid ?? kept();
     if (code) { typed = code; void enter(api.roomJoin(code), 'join'); }
     else if (back) void enter(api.room(back).then((r) => r ?? Promise.reject(new Error('empty'))), 'join', true);
     const tick = setInterval(() => { clock = Date.now() / 1000; }, 250);
@@ -344,7 +344,7 @@
     {:else if room?.phase === 'reveal'}
       <!-- one more round in the same room, everyone still in it: the host's -->
       <div class="dock">
-        <Button kind="glass" size="l" onclick={forget}>{gw('spy.leave')}</Button>
+        <Button kind="glass" size="l" onclick={() => move({ type: 'leave' })}>{gw('spy.leave')}</Button>
         <div class="island glass glass-pill">
           {#if room.me === room.host}<Button size="l" full lit onclick={() => move({ type: 'again' })}>{gw('spy.again')}</Button>
           {:else}<p class="note">{gw('spy.waitAgain')}</p>{/if}

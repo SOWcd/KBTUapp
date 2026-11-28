@@ -298,3 +298,30 @@ def test_locations_match_the_app():
     assert tuple(listed) == logic.spy.LOCATIONS
     words = (web / "i18n/games.ts").read_text()  # ru, kk, en in one file
     assert all(words.count(f"'spy.loc.{x}':") == 3 for x in listed)
+
+
+def test_the_app_opens_a_game_still_in_play(env, monkeypatch):
+    """/api/me names the game a player is still in (the launch opens it again): not once it is over, idle, or left."""
+    c, cfg = env
+    t0 = int(time.time())
+    set_clock(monkeypatch, lambda: t0)
+    game = lambda tg: c.get("/api/me", headers=tma(tg)).json()["game"]  # noqa: E731
+    assert game(HOST) is None
+    lobby = _room(c, (HOST, P2, P3))
+    assert game(P2) == {"game": "spy", "id": lobby["id"]} and game(P4) is None
+    left = _act(c, P3, lobby, "leave-0001", type="leave").json()  # leaving the lobby: out for good
+    assert left["room"] is None and game(P3) is None
+    room = _start(c, c.post("/api/rooms/join", headers=tma(P3), json={"code": lobby["code"]}).json(), minutes=1)
+    assert game(P3) == {"game": "spy", "id": room["id"]}  # mid-round: back into it
+    set_clock(monkeypatch, lambda: t0 + 60 + logic.spy.VOTE_S + 1)
+    assert game(HOST) is None  # its deadlines passed while nobody looked: over, without a write
+    assert _state(cfg, room["id"])["phase"] == "play"
+    end = _get(c, HOST, room["id"]).json()
+    assert end["phase"] == "reveal"
+    # leaving at the reveal keeps the seat for the others' result, and a rematch drops it
+    assert _act(c, P2, end, "leave-0002", type="leave").json() == {"applied": True, "room": None}
+    assert len(_get(c, HOST, room["id"]).json()["players"]) == 3 and _get(c, P3, room["id"]).status_code == 200  # P3 still looks
+    again = _act(c, HOST, _get(c, HOST, room["id"]).json(), "again-0001", type="again").json()["room"]
+    assert len(again["players"]) == 2 and game(P2) is None and game(HOST) == {"game": "spy", "id": room["id"]}
+    set_clock(monkeypatch, lambda: t0 + 60 + logic.spy.VOTE_S + 1 + logic.rooms.BACK + 1)
+    assert game(HOST) is None  # not looked at for a long while: never comes back

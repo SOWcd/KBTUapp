@@ -45,7 +45,7 @@ vi.mock('../map', () => ({ warmMap: () => {} }));
 vi.mock('../stats', () => ({ count: () => {}, timed: () => {} }));
 vi.mock('../../ui/burst', () => ({ burst: () => {} }));
 
-import { openDeepLink } from './openers';
+import { openDeepLink, resumeGame } from './openers';
 
 const H10 = 'ABCDEFGHIJ', H16 = '0123456789abcdef', H24 = '0123456789abcdef01234567', H32 = H16 + H16;
 const app = {
@@ -216,3 +216,13 @@ it(`the table opens exactly what main's patterns took (${corpus.length} links, i
     }
   }
 }, 30_000);
+
+it('a game I am still in opens again at launch; a link or a failed /api/me leaves it', () => {
+  h.log.splice(0);
+  expect(resumeGame({ game: 'spy', id: 9 }, 'ev_5', false)).toBe(false);
+  expect(resumeGame({ game: 'spy', id: 9 }, undefined, true)).toBe(false);
+  expect(resumeGame(null, undefined, false)).toBe(false);
+  expect(h.log).toEqual([]);
+  expect(resumeGame({ game: 'spy', id: 9 }, '', false)).toBe(true);
+  expect(h.log.splice(0)).toEqual([['sheets.spy', undefined, 9]]);
+});

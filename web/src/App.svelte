@@ -41,7 +41,7 @@
   import type { CiKind } from './screens/sheets/CheckinResult.svelte';
   import { warmMap } from './lib/map';
   // after lib/map: imported before it, the map's place names (i18n/spots) became a chunk of their own at the start
-  import { chunks, dropLazy, lazy, openCheckin, openDeepLink, warm } from './lib/state/openers';
+  import { chunks, dropLazy, lazy, openCheckin, openDeepLink, resumeGame, warm } from './lib/state/openers';
   import { count, crashed, launchedFrom, painted, timed } from './lib/stats';
   import { offerDue } from './lib/androidTest';
   let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null }> } = $props();
@@ -702,6 +702,8 @@
       if (session.banned || session.revoked) return;
       void settled.then(() => { if (!session.banned && !session.revoked) void loadSupport(); });
       requestAnimationFrame(() => setTimeout(warmNavigation));
+      // a game I'm still in: straight back into it (a sheet like a tap's: the launch's moments wait behind it)
+      const game = resumeGame(session.me?.game, tg.startParam, session.failed);
       // A Microsoft return without a start parameter can still carry a verified pending claim.
       const microsoftReturn = !!session.me?.msPending;
       if (inTelegram && !tg.startParam && session.me && !session.me.student?.ms && !microsoftReturn) {
@@ -713,7 +715,7 @@
           msBack(true);
         }, () => {});
       }
-      if (!tg.startParam && !microsoftReturn && !gated && !session.tgComment && !overlays.length) {
+      if (!tg.startParam && !microsoftReturn && !gated && !session.tgComment && !overlays.length && !game) {
         // The greeting names the next class or event, so it still waits for the agenda.
         void afisha.then(() => { if (!session.banned && !session.revoked) moment(greet); });
       }

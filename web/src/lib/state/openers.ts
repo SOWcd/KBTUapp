@@ -279,7 +279,7 @@ export const openers = {
   /** Admin → Library: rooms, tables, the sticker PDF, the live view and the big screen's link */
   libraryAdmin: () => lazy(() => import('../../screens/library/LibraryAdmin.svelte'), {}),
   /** Games: Spy, a room made or joined by its code (Profile's row; startapp=g_<code> joins at once) */
-  spy: (code?: string) => lazy(() => import('../../screens/games/Spy.svelte'), { code }),
+  spy: (code?: string, back?: Id) => lazy(() => import('../../screens/games/Spy.svelte'), { code, back }),
   /** KBTU's anthem to listen to and learn: Profile's row, startapp=anthem */
   anthem: () => lazy(() => import('../../screens/sheets/AnthemSheet.svelte'), {}),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
@@ -367,6 +367,14 @@ const ID = /^(\d+)$/;
 const REF = /^(\d+)(?:_([A-Z2-7]{10}))?$/; // an id, and a member's "My link" (ev_) or a profile QR's code (u_) after it
 
 /** `p` opened by its prefix's opener; false: no prefix here takes it. afterSignIn: deepLink run again after the sign-in */
+/** The launch: a game I'm still in (/api/me's `game`, server rooms.mine) opens again, unless a link brought me
+ *  elsewhere (the link wins) or that answer didn't come (the last launch's copy may name a game long over). */
+export function resumeGame(game: { game: 'spy'; id: Id } | null | undefined, startParam: string | undefined, failed: boolean): boolean {
+  if (!game || startParam || failed) return false;
+  void sheets[game.game](undefined, game.id);
+  return true;
+}
+
 export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boolean {
   // tm_<club>: the bot's removal messages open that club's Team over its Studio; no longer in it: the club's page
   // (the Team once the Studio pane is open: two chunk loads at once, lazy() opens only the later one, and Team reads
