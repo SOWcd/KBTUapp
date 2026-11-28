@@ -594,6 +594,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         if not cfg.play_demo:
             web_auth.revoke_demo(con)  # PLAY_DEMO off ends the reviewer's sessions for good, not until it's back on
         logic.replay_deletions(con)
+        logic.account.seed_certificate_revocations(con)
         logic.sync_levels(con)  # a new achievement or level counts what students already did
         logic.name_slugs(con)
         logic.fill_abbrs(con)
@@ -3801,9 +3802,11 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
         return {"booked": logic.ako.drop_slot(con, v, oid, sid, force, reason)}
 
     # certificates an org issues in bulk (logic/certs.py): Studio's templates and runs (head and up), a public verify page
+    _private = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"}
+
     @app.get("/api/orgs/{oid}/certs")
     def certs_desk(oid: int, con: Con, v: Me):
-        return logic.certs.desk(con, v, oid)
+        return JSONResponse(logic.certs.desk(con, v, oid), headers=_private)
 
     @app.post("/api/orgs/{oid}/certs/templates")
     async def cert_template_new(oid: int, request: Request, con: Con, v: Me, name: str = ""):
@@ -3820,18 +3823,19 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
         logic.certs.drop_template(con, v, oid, tid)
 
     @app.post("/api/orgs/{oid}/certs/runs")  # the body is the CSV file itself (Excel's cp1251 decodes here, not in a browser)
-    async def cert_run(oid: int, request: Request, con: Con, v: Me, template: int = 0, dry: bool = False):
+    async def cert_run(oid: int, request: Request, con: Con, v: Me, template: int = 0, dry: bool = False, consent: str = ""):
         await run_in_threadpool(logic.certs.team, con, v, oid)
         data = await read_upload(request, logic.certs.CSV_BYTES)
-        return await run_in_threadpool(logic.certs.run, con, v, oid, template, data, dry)
+        result = await run_in_threadpool(logic.certs.run, con, v, oid, template, data, dry, consent)
+        return JSONResponse(result, headers=_private)
 
     @app.patch("/api/orgs/{oid}/certs/{cid}", status_code=204)
     def cert_edit(oid: int, cid: int, con: Con, v: Me, body: dict = Body(...)):
         logic.certs.update_cert(con, v, oid, cid, body)
 
     @app.delete("/api/orgs/{oid}/certs/{cid}", status_code=204)
-    def cert_drop(oid: int, cid: int, con: Con, v: Me):
-        logic.certs.drop_cert(con, v, oid, cid)
+    def cert_drop(oid: int, cid: int, con: Con, v: Me, code: str = ""):
+        logic.certs.drop_cert(con, v, oid, cid, code)
 
     @app.get("/api/orgs/{oid}/certs/templates/{tid}/preview")  # the app shows it as a blob: its own headers go along
     def cert_preview(oid: int, tid: int, con: Con, v: Me):
@@ -3840,33 +3844,30 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
     # a run's ZIP, one certificate's PDF: signed five-minute links, as the AKO documents above
     @app.get("/api/orgs/{oid}/certs/runs/{rid}/link")
     def cert_zip_link(oid: int, rid: int, con: Con, v: Me):
-        return logic.certs.link(con, v, oid, "z", rid, cfg.token_key)
+        return JSONResponse(logic.certs.link(con, v, oid, "z", rid, cfg.token_key), headers=_private)
 
     @app.get("/api/orgs/{oid}/certs/{cid}/link")
-    def cert_pdf_link(oid: int, cid: int, con: Con, v: Me):
-        return logic.certs.link(con, v, oid, "f", cid, cfg.token_key)
-
-    _private = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"}
+    def cert_pdf_link(oid: int, cid: int, con: Con, v: Me, code: str = ""):
+        return JSONResponse(logic.certs.link(con, v, oid, "f", cid, cfg.token_key, code), headers=_private)
 
     @app.get("/api/certs/f/{cid}")
     def cert_pdf(cid: int, con: Con, e: str = "", s: str = ""):
-        logic.certs.signed(con, "f", cid, e, s, cfg.token_key)
-        data, name = logic.certs.pdf_of(con, cid, cfg.domain)
+        data, name = logic.certs.pdf_of(con, cid, cfg.domain, cfg.token_key, e, s)
         return Response(data, media_type="application/pdf", headers={**_private, "Content-Disposition": _attachment(name)})
 
     @app.get("/api/certs/z/{rid}")
     def cert_zip(rid: int, con: Con, e: str = "", s: str = ""):
-        logic.certs.signed(con, "z", rid, e, s, cfg.token_key)
-        path, name = logic.certs.zip_of(con, rid, cfg.domain)
+        path, name = logic.certs.zip_of(con, rid, cfg.domain, cfg.token_key, e, s)
         return FileResponse(path, media_type="application/zip", background=BackgroundTask(path.unlink, missing_ok=True),
                             headers={**_private, "Content-Disposition": _attachment(name)})
 
-    # a certificate's public page (its QR): no-cache, so a revocation shows at once; noindex, so no name lands in a search
+    # A certificate's public page (its QR) always reflects revocation and stays out of search indexes.
     @app.get("/c/{code}", include_in_schema=False)
     def cert_page(code: str, request: Request, con: Con):
+        logic.certs.throttle(logic.ako.who_of(_visitor_ip(request), cfg.token_key))
         status, body = logic.certs.page(con, code, logic.certs.lang_of(request.headers.get("accept-language", "")))
         return Response(body, status_code=status, media_type="text/html", headers={
-            "Cache-Control": "no-cache", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex",
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex",
             "Content-Security-Policy": logic.certs.CSP})
 
     # public forms (logic/forms.py): no account, nothing about the sender kept
