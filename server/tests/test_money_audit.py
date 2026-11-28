@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from kbtu import db, logic, media, receipt
-from kbtu.logic import account, organizing, seats
+from kbtu.logic import account, organizing, receipts
 from test_core import env, set_clock, tma  # noqa: F401
 from test_review_seats import _paid, _shot, _status
 
@@ -91,7 +91,7 @@ def test_erased_receipt_cannot_pay_for_a_later_hold(env, monkeypatch, audit, pro
         assert c.post(f"/api/events/{second}/seats", headers=tma(20), json={"add": 1}).status_code == 200
     else:
         assert c.post(f"/api/events/{second}/registration", headers=tma(11), json={}).json()["my"]["status"] == "hold"
-    monkeypatch.setattr(seats, "_audit", lambda: audit)
+    monkeypatch.setattr(receipts, "_audit", lambda: audit)
     assert c.post(f"/api/events/{second}/receipt", headers=tma(11), content=_shot()).status_code == 200
     row = con.execute("SELECT * FROM receipts").fetchone()
     assert row["flags"] == "partial" and row["reviewed_at"] is None

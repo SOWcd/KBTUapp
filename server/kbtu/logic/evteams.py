@@ -574,4 +574,5 @@ def cancelled(con, eid: int) -> None:
 # the other domains', imported last: they import this one too
 from . import core, fchannel  # noqa: E402
 from .organizing import _staff_event  # noqa: E402
-from .seats import _event, notify, register, sweep_holds  # noqa: E402
+from .seats import _event, notify, sweep_holds  # noqa: E402
+from .signup import register  # noqa: E402
