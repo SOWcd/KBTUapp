@@ -16,8 +16,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  ~500 entries, left ru.ts for their own chunk, lib/i18n/staff: 226,871 -> 218,711, the rest is room); +1,000 for
  *  admissions (/ako: its page, words and desk calls are lazy chunks, but a new lazy entry makes Rollup split modules the
  *  start shares with it into chunks of their own, each preloaded: 20 -> 23 files); +200 when main's Spy game and Afisha
- *  rework met admissions on one branch (220,572: 72 B over, nothing of the start itself added). */
-const MAX_START_GZIP = 220_700;
+ *  rework met admissions on one branch (220,572: 72 B over, nothing of the start itself added); +100 for App.svelte's split
+ *  into six modules (PR 530: 220,479 -> 220,747, their wrappers and props; the ban screen became a lazy chunk, -42). */
+const MAX_START_GZIP = 220_800;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
