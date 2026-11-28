@@ -365,6 +365,15 @@ def may_chats(con, v: Viewer, oid: int) -> sqlite3.Row:
     return o
 
 
+def _org_chat(con, v: Viewer, oid: int, cid: int) -> sqlite3.Row:
+    """One of this org's chats, for whoever links its chats (may_chats); else not found."""
+    may_chats(con, v, oid)
+    c = one(con, "SELECT * FROM chats WHERE id = ? AND org_id = ?", cid, oid)
+    if not c:
+        raise ApiError("not_found")
+    return c
+
+
 def add_org_chat(con, v: Viewer, oid: int, url: str, peek: dict) -> tuple[list[dict], list[str]]:
     """A chat for the org by its link (chat_link: @name, a t.me link or an invite link), looked up on its t.me page
     (peek). A chat in the catalog becomes the org's (another org's stays theirs); a new one waits out of the catalog.
@@ -401,10 +410,7 @@ def add_org_chat(con, v: Viewer, oid: int, url: str, peek: dict) -> tuple[list[d
 def main_org_chat(con, v: Viewer, oid: int, cid: int) -> list[dict]:
     """This public channel is the org's main one (the Subscribe button); the one before stays on the page."""
     with tx(con):
-        may_chats(con, v, oid)
-        c = one(con, "SELECT * FROM chats WHERE id = ? AND org_id = ?", cid, oid)
-        if not c:
-            raise ApiError("not_found")
+        c = _org_chat(con, v, oid, cid)
         if c["kind"] != "channel" or _closed(c):
             raise ApiError("bad_input", "notchannel")  # nobody can subscribe to a group or a closed channel from the page
         con.execute("UPDATE chats SET main = 0 WHERE org_id = ? AND main = 1", (oid,))
@@ -428,10 +434,7 @@ def mirror_org_chat(con, v: Viewer, oid: int, cid: int, on: object) -> list[dict
     if not isinstance(on, bool):
         raise ApiError("bad_input")
     with tx(con):
-        may_chats(con, v, oid)
-        c = one(con, "SELECT * FROM chats WHERE id = ? AND org_id = ?", cid, oid)
-        if not c:
-            raise ApiError("not_found")
+        c = _org_chat(con, v, oid, cid)
         if on and c["tg_chat_id"] is None and v.role != "admin":
             raise ApiError("bad_input", "nobot")
         con.execute("UPDATE chats SET mirror = ? WHERE id = ?", (MIRROR_VOUCHED if on and c["tg_chat_id"] is None else int(on), cid))
@@ -446,10 +449,7 @@ def news_org_chat(con, v: Viewer, oid: int, cid: int, topic: object) -> list[dic
     if topic is not None and (not isinstance(topic, int) or isinstance(topic, bool) or topic < 0):
         raise ApiError("bad_input")
     with tx(con):
-        may_chats(con, v, oid)
-        c = one(con, "SELECT * FROM chats WHERE id = ? AND org_id = ?", cid, oid)
-        if not c:
-            raise ApiError("not_found")
+        c = _org_chat(con, v, oid, cid)
         if topic is not None:
             if c["kind"] != "group" or mirror.tid(c["tg_chat_id"]) is None:
                 raise ApiError("bad_input", "nobot")  # our bot inside says which group it is
@@ -468,10 +468,7 @@ def drop_org_chat(con, v: Viewer, oid: int, cid: int) -> tuple[list[dict], list[
     """The chat off the org's page: one of its own goes, a catalog row stays in the catalog, nobody's. Studio's list and
     the avatar to remove."""
     with tx(con):
-        may_chats(con, v, oid)
-        c = one(con, "SELECT * FROM chats WHERE id = ? AND org_id = ?", cid, oid)
-        if not c:
-            raise ApiError("not_found")
+        c = _org_chat(con, v, oid, cid)
         gone = _unlink(con, c)
         _chats_audit(con, v, oid, f"drop {c['url']}")
     return org_chats(con, oid, True), [gone] if gone and photo_free(con, gone) else []
