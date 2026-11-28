@@ -34,8 +34,7 @@ test('the home screen', async ({ open }) => {
 });
 
 test('an event open', async ({ open }) => {
-  const p = await settled(await open('Ali'));
-  await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+  const p = await settled(await open('Ali', { path: '/?startapp=ev_1' })); // the Open Mic by its link
   await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' })).toBeVisible();
   await expect.poll(() => p.back.shown(), { message: 'Telegram\'s Back, in its window header' }).toBe(true);
   // one Back, Telegram's: the left pill steps aside instead of turning into ours; the right one is the event's Share
