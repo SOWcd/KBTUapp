@@ -26,6 +26,7 @@ GAMES = {"spy": spy}
 KEEP = 3 * 3600
 SEEN_EVERY = 10
 AWAY = 60  # unseen this long at a rematch: gone from the room (a phone at the reveal polls every 5 s)
+BACK = 20 * 60  # the app opened again within this of my last look at a room still in play: straight back into it (mine)
 A_DAY = 30  # rooms a person makes in a day
 MISSES = 20  # wrong codes a person may type in an hour: 10,000 codes aren't many to walk through
 ACTS_KEPT = 64  # the latest action ids each room remembers (a retry comes within seconds)
@@ -142,6 +143,8 @@ def join(con, v: Viewer, code: object) -> dict:
             con.execute("UPDATE game_rooms SET version = version + 1, updated_at = ? WHERE id = ?", (t, r["id"]))
             players.append(v.id)
             r = one(con, "SELECT * FROM game_rooms WHERE id = ?", r["id"])
+        else:  # back in by the code, after a leave at the reveal too
+            con.execute("UPDATE game_players SET seen_at = ? WHERE room_id = ? AND user_id = ?", (t, r["id"], v.id))
     r, s = _ticked(con, r, players)
     return _view(con, r, s, v.id, players)
 
@@ -153,7 +156,7 @@ def get(con, v: Viewer, rid: int, have: int | None = None) -> dict | None:
     if not seen:
         raise ApiError("not_found")
     t = core.now()
-    if seen[0] <= t - SEEN_EVERY:
+    if 0 < seen[0] <= t - SEEN_EVERY:  # 0: left at the reveal (_leave); a poll still on its way never undoes that
         db.maybe(con, con.execute, "UPDATE game_players SET seen_at = ? WHERE room_id = ? AND user_id = ?", (t, rid, v.id))
     players = _players(con, rid)
     r, s = _ticked(con, r, players)
@@ -195,7 +198,11 @@ def act(con, v: Viewer, rid: int, body: dict) -> dict:
 
 def _leave(con, r, s: dict, uid: int, players: list[int]) -> None:
     """Out of a room still open (later the game goes on without asking them); the host's leaving passes the room to who
-    came next, the last one's leaving ends it."""
+    came next, the last one's leaving ends it. Out of a round that is over: the seat is kept for the others' reveal (it
+    names them) but marked unseen, so a rematch drops it and the app never brings them back (mine)."""
+    if _game(r).over(s):
+        con.execute("UPDATE game_players SET seen_at = 0 WHERE room_id = ? AND user_id = ?", (r["id"], uid))
+        return
     if not _game(r).joinable(s):
         raise ApiError("conflict", "started")
     rest = [p for p in players if p != uid]
@@ -205,6 +212,19 @@ def _leave(con, r, s: dict, uid: int, players: list[int]) -> None:
     con.execute("DELETE FROM game_players WHERE room_id = ? AND user_id = ?", (r["id"], uid))
     con.execute("UPDATE game_rooms SET host_id = ?, version = version + 1, updated_at = ? WHERE id = ?",
                 (rest[0] if r["host_id"] == uid else r["host_id"], core.now(), r["id"]))
+
+
+def mine(con, uid: int) -> dict | None:
+    """The game I'm still in, for /api/me (the app opens it again at launch): a room alive, my look at it in the last
+    BACK seconds (an idle one never comes back), its round not over once its deadlines are resolved (read only: the
+    next poll writes them); a "leave" ends it at once (_leave)."""
+    r = one(con, """SELECT r.* FROM game_players p JOIN game_rooms r ON r.id = p.room_id
+        WHERE p.user_id = ? AND p.seen_at > ? AND r.updated_at > ? ORDER BY p.seen_at DESC LIMIT 1""", uid, core.now() - BACK, core.now() - KEEP)
+    if not r:
+        return None
+    s = json.loads(r["state"])
+    _game(r).tick(s, _players(con, r["id"]), core.now())
+    return None if _game(r).over(s) else {"game": r["game"], "id": r["id"]}
 
 
 def gone(con, uid: int) -> None:
