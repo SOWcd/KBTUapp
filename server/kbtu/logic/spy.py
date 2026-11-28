@@ -34,6 +34,11 @@ def joinable(s: dict) -> bool:
     return s["phase"] == "lobby"
 
 
+def over(s: dict) -> bool:
+    """The round is decided: nothing to come back to (rooms.mine), and leaving is allowed again."""
+    return s["phase"] == "reveal"
+
+
 def live(s: dict) -> bool:
     """A phase with a clock: the phones ask every second (else every five)."""
     return s["phase"] in LIVE

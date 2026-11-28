@@ -37,7 +37,7 @@
   import Avatar from '../../ui/Avatar.svelte';
   import '../../lib/qrnow'; // the room's code in the first frame
 
-  let { overlay, code }: { overlay: Overlay; code?: string } = $props();
+  let { overlay, code, back: rid }: { overlay: Overlay; code?: string; back?: Id } = $props(); // back: the launch's own (server rooms.mine)
   let room = $state<Room | null>(null);
   let typed = $state(''), minutes = $state(5), shown = $state(false), busy = $state<'create' | 'join' | null>(null), err = $state('');
   let pick = $state<Id | null>(null); // my vote from the tap, until the server's room says it
@@ -64,12 +64,13 @@
     room = r; skew = r.now - Date.now() / 1000;
     keep(r.id); // through the reveal too: the host may start one more round in it
   }
-  // out on this phone: at the reveal the server keeps the seat until a rematch drops whoever stopped polling
+  // out on this phone (the server's leave: at the reveal it keeps the seat for the others' result, marked away)
   function forget() { room = null; typed = ''; keep(null); clearTimeout(timer); }
   function schedule() { clearTimeout(timer); if (alive && room) timer = setTimeout(poll, room.live ? 1000 : 5000); }
   async function poll() {
     if (!room) return;
-    try { const r = await api.room(room.id, room.v); if (r) take(r); }
+    const id = room.id;
+    try { const r = await api.room(id, room.v); if (r && room?.id === id) take(r); else if (!room) return; } // left meanwhile: no more polls
     catch (e) { if (e instanceof ApiErr && e.code === 'not_found') { room = null; keep(null); say(gw('spy.gone'), 'pleading_face_3d'); return; } }
     schedule();
   }
@@ -88,6 +89,8 @@
   async function move(m: RoomMove) {
     if (!room) return;
     const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const over = room.phase === 'reveal';
+    if (m.type === 'leave') clearTimeout(timer); // no poll after the tap: it would bring the seat back
     try {
       let a = await api.roomMove(room.id, room.v, m, id);
       // (a few times: in a vote every phone moves the room twice within the same minute)
@@ -96,7 +99,8 @@
       if (a.room) take(a.room);
       schedule();
     } catch (e) {
-      if (m.type === 'leave' && e instanceof ApiErr && e.code === 'not_found') { forget(); return; } // a double tap: already out
+      // a double tap: already out; at the reveal, out on this phone whatever the network says (no game to come back to)
+      if (m.type === 'leave' && (over || e instanceof ApiErr && e.code === 'not_found')) { forget(); return; }
       pick = null; sure = called = false; haptic.error(); say(why(e), 'pleading_face_3d');
     }
   }
@@ -127,7 +131,7 @@
   const hold = (on: boolean) => { if (on !== shown) { shown = on; if (on) haptic.soft(); } };
 
   onMount(() => {
-    const back = code ? null : kept();
+    const back = code ? null : rid ?? kept();
     if (code) { typed = code; void enter(api.roomJoin(code), 'join'); }
     else if (back) void enter(api.room(back).then((r) => r ?? Promise.reject(new Error('empty'))), 'join', true);
     const tick = setInterval(() => { clock = Date.now() / 1000; }, 250);
@@ -344,7 +348,7 @@
     {:else if room?.phase === 'reveal'}
       <!-- one more round in the same room, everyone still in it: the host's -->
       <div class="dock">
-        <Button kind="glass" size="l" onclick={forget}>{gw('spy.leave')}</Button>
+        <Button kind="glass" size="l" onclick={() => move({ type: 'leave' })}>{gw('spy.leave')}</Button>
         <div class="island glass glass-pill">
           {#if room.me === room.host}<Button size="l" full lit onclick={() => move({ type: 'again' })}>{gw('spy.again')}</Button>
           {:else}<p class="note">{gw('spy.waitAgain')}</p>{/if}
