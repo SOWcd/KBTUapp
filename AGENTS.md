@@ -77,7 +77,10 @@ One line per top-level module (`logic/` is in the table above). Each module's do
 | `feeds.py` | what YouTube and Instagram share (`Feed`): linked sources, first reads, posts made, links taken off; the providers only fetch and parse |
 | `instagram.py` | clubs' Instagram posts into their news (Graph API) |
 | `youtube.py` | clubs' YouTube videos into their news (public feed) |
-| `tiktok.py` | group replies with the video for TikTok, Shorts, Instagram links |
+| `tiktok.py` | group replies with the video for TikTok, Shorts, Instagram links: the settings, which links count, the caps, the file-id cache (the map in its docstring) |
+| `clipguard.py` | those replies' safety: each source's breaker, one fetch per video, deadlines, yt-dlp's guarded connections |
+| `clipfind.py` | what a group video link holds: tikwm, yt-dlp, Instagram's session for stories (not the clubs' `instagram.py`) |
+| `clipsend.py` | a group video made ready: photos, albums, a video's versions, its download and remux (not `video.py`) |
 | `download.py` | bounded HTTPS downloads for those media providers |
 | `video.py` | event videos uploaded in the editor, compressed one at a time |
 | `media.py` | photos: decode, strip, re-encode, store by hash |
@@ -137,7 +140,7 @@ tab freezes animations and `requestAnimationFrame`: look with it visible.
   once for all rows, never card by card.
 - **The bot** sends templates with a button into the app, never a user's words. The few exceptions (forum channel posts and
   replies, `/all`, restored comments, share cards, group video replies) are listed in `server/kbtu/BOT_WORDS.md`: read
-  it before touching bot.py, bot_dm.py, bot_groups.py, outbox.py, fchannel.py, tgcomments.py or tiktok.py.
+  it before touching bot.py, bot_dm.py, bot_groups.py, outbox.py, fchannel.py, tgcomments.py or tiktok.py (and its parts `clip*.py`).
 - **Bot texts the owner sees first**: every bot message opens with an emoji (a test checks), is short (a few
   lines, emoji over words), and a new or changed one, above all a broadcast, goes to the owner as a preview
   (`admin broadcast ... @who`, or a screenshot) for his yes before anyone else gets it.
