@@ -23,7 +23,6 @@ import secrets
 import sqlite3
 import tempfile
 import threading
-import time
 import zipfile
 from pathlib import Path
 
@@ -454,16 +453,10 @@ def drop_cert(con, v: Viewer, oid: int, cid: int, code: str) -> None:
 
 
 def sweep(con) -> None:
-    """Nightly (daily.stats_day): certificates revoked REVOKED_KEEP ago; a ZIP a dropped download left behind."""
+    """Nightly (daily.stats_day): certificates revoked REVOKED_KEEP ago. A ZIP a dropped download left behind lies in
+    AKO's folder as `.zip-*`, which ako's own sweep (_orphans) removes after a day."""
     with tx(con):
         con.execute("DELETE FROM certs WHERE revoked_at <= ?", (core.now() - REVOKED_KEEP,))
-    old = time.time() - 86400  # the disk's clock, not the rules'
-    for f in Path(tempfile.gettempdir()).glob("certs-*.zip"):
-        try:
-            if f.stat().st_mtime < old:
-                f.unlink()
-        except FileNotFoundError:
-            pass
 
 
 # ---------------------------------------------------------------- downloads: signed five-minute links
@@ -533,7 +526,9 @@ def zip_of(con, rid: int, domain: str, key: bytes, e: str, s: str) -> tuple[Path
             template = one(con, "SELECT image FROM cert_templates WHERE id = ?", r["template_id"])
             certificates = rows(con, "SELECT * FROM certs WHERE run_id = ? AND revoked_at IS NULL ORDER BY id", rid)
         bg, fields, names = _bg(template["image"]), json.loads(r["fields"]), set()
-        fd, tmp = tempfile.mkstemp(prefix="certs-", suffix=".zip")
+        root = ako.root_of(con)  # beside the database, not /tmp (tmpfs, RAM): a send that dies leaves it to ako._orphans
+        root.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".zip-certs-", suffix=".zip", dir=root)
         try:
             with os.fdopen(fd, "wb") as fh, zipfile.ZipFile(fh, "w", zipfile.ZIP_STORED) as z:  # JPEG inside: compressed already
                 for c in certificates:

@@ -39,3 +39,11 @@ def test_blob_owner_only_and_one_message_per_level(env, monkeypatch):
     assert outbox._render(con, m) is None and c.get("/api/admin/ai-limits", headers=tma(1)).status_code == 403
     with pytest.raises(SystemExit, match="not the limits JSON"):
         admin.main(["ai-limits", "--gz", base64.b64encode(gzip.compress(b"[1]")).decode()])
+
+
+def test_gz_argument_inflates_no_further_than_its_cap():
+    big = gzip.compress(b"0" * (admin.EVENT_STDIN + 4096))  # ~8 KB that would be 8 MB: never inflated past the cap
+    assert len(admin._unpack_gz(base64.b64encode(big).decode(), "--gz")) == admin.EVENT_STDIN + 1
+    assert admin._unpack_gz(base64.b64encode(gzip.compress(b"{}")).decode(), "--gz") == b"{}"
+    with pytest.raises(SystemExit, match="base64 of gzip expected"):  # cut short: not a whole gzip
+        admin._unpack_gz(base64.b64encode(gzip.compress(b'{"a": 1}')[:-6]).decode(), "--gz")
