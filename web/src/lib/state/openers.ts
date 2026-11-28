@@ -366,7 +366,6 @@ type Link = [open: (...g: string[]) => unknown, student?: boolean, arg?: RegExp]
 const ID = /^(\d+)$/;
 const REF = /^(\d+)(?:_([A-Z2-7]{10}))?$/; // an id, and a member's "My link" (ev_) or a profile QR's code (u_) after it
 
-/** `p` opened by its prefix's opener; false: no prefix here takes it. afterSignIn: deepLink run again after the sign-in */
 /** The launch: a game I'm still in (/api/me's `game`, server rooms.mine) opens again, unless a link brought me
  *  elsewhere (the link wins) or that answer didn't come (the last launch's copy may name a game long over). */
 export function resumeGame(game: { game: 'spy'; id: Id } | null | undefined, startParam: string | undefined, failed: boolean): boolean {
@@ -375,6 +374,7 @@ export function resumeGame(game: { game: 'spy'; id: Id } | null | undefined, sta
   return true;
 }
 
+/** `p` opened by its prefix's opener; false: no prefix here takes it. afterSignIn: deepLink run again after the sign-in */
 export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boolean {
   // tm_<club>: the bot's removal messages open that club's Team over its Studio; no longer in it: the club's page
   // (the Team once the Studio pane is open: two chunk loads at once, lazy() opens only the later one, and Team reads

@@ -143,6 +143,8 @@ def join(con, v: Viewer, code: object) -> dict:
             con.execute("UPDATE game_rooms SET version = version + 1, updated_at = ? WHERE id = ?", (t, r["id"]))
             players.append(v.id)
             r = one(con, "SELECT * FROM game_rooms WHERE id = ?", r["id"])
+        else:  # back in by the code, after a leave at the reveal too
+            con.execute("UPDATE game_players SET seen_at = ? WHERE room_id = ? AND user_id = ?", (t, r["id"], v.id))
     r, s = _ticked(con, r, players)
     return _view(con, r, s, v.id, players)
 
@@ -154,7 +156,7 @@ def get(con, v: Viewer, rid: int, have: int | None = None) -> dict | None:
     if not seen:
         raise ApiError("not_found")
     t = core.now()
-    if seen[0] <= t - SEEN_EVERY:
+    if 0 < seen[0] <= t - SEEN_EVERY:  # 0: left at the reveal (_leave); a poll still on its way never undoes that
         db.maybe(con, con.execute, "UPDATE game_players SET seen_at = ? WHERE room_id = ? AND user_id = ?", (t, rid, v.id))
     players = _players(con, rid)
     r, s = _ticked(con, r, players)

@@ -688,6 +688,7 @@
       data.galleryPost = snap.galleryPost ?? null; // the Gallery's Add from the start (its grid takes it as it opens)
       setTimeout(() => moment(installHint)); // the last launch's word is enough to decide: at once, not after the server
     }
+    const cached = inTelegram && snap ? session.me : undefined; // still this after the load: the server's answer never came
     const account = inTelegram ? loadMe(false, true) : Promise.resolve();
     const afisha = loadAfisha();
     void afisha.then(afishaDone);
@@ -702,10 +703,11 @@
       if (session.banned || session.revoked) return;
       void settled.then(() => { if (!session.banned && !session.revoked) void loadSupport(); });
       requestAnimationFrame(() => setTimeout(warmNavigation));
-      // a game I'm still in: straight back into it (a sheet like a tap's: the launch's moments wait behind it)
-      const game = resumeGame(session.me?.game, tg.startParam, session.failed);
       // A Microsoft return without a start parameter can still carry a verified pending claim.
       const microsoftReturn = !!session.me?.msPending;
+      // a game I'm still in: straight back into it (a sheet like a tap's: the launch's moments wait behind it)
+      // (not on the last launch's copy: an /api/me that failed or was overtaken; not over a Microsoft return)
+      const game = !microsoftReturn && resumeGame(session.me?.game, tg.startParam, session.failed || session.me === cached);
       if (inTelegram && !tg.startParam && session.me && !session.me.student?.ms && !microsoftReturn) {
         void api.msClaim('').then(async () => {
           await loadMe();

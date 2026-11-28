@@ -321,6 +321,7 @@ def test_the_app_opens_a_game_still_in_play(env, monkeypatch):
     # leaving at the reveal keeps the seat for the others' result, and a rematch drops it
     assert _act(c, P2, end, "leave-0002", type="leave").json() == {"applied": True, "room": None}
     assert len(_get(c, HOST, room["id"]).json()["players"]) == 3 and _get(c, P3, room["id"]).status_code == 200  # P3 still looks
+    assert _get(c, P2, room["id"]).status_code == 200  # P2's poll still on its way: the leave holds
     again = _act(c, HOST, _get(c, HOST, room["id"]).json(), "again-0001", type="again").json()["room"]
     assert len(again["players"]) == 2 and game(P2) is None and game(HOST) == {"game": "spy", "id": room["id"]}
     set_clock(monkeypatch, lambda: t0 + 60 + logic.spy.VOTE_S + 1 + logic.rooms.BACK + 1)
