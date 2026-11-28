@@ -49,9 +49,10 @@
 <Pane {overlay} title={sw('adm.stats')}>
   {#if st}
     <div class="page stagger">
-      <div class="tiles">
-        {#each [['st.students', st.students], ['st.newToday', st.studentsToday], ['st.users', st.users]] as [string, number][] as [k, n] (k)}
-          <span class="tile"><b class="num">{n}</b><i>{t(k as 'st.day')}</i></span>
+      <!-- the three numbers on one solid surface, as on the Admin sheet's card (no tile each, no tint) -->
+      <div class="nums">
+        {#each [['st.students', st.students, false], ['st.newToday', st.studentsToday, true], ['st.users', st.users, false]] as [string, number, boolean][] as [k, n, plus] (k)}
+          <span class="n"><b class={['num', { new: plus && n > 0 }]}>{plus ? '+' : ''}{n}</b><i>{t(k as 'st.day')}</i></span>
         {/each}
       </div>
 
@@ -94,15 +95,15 @@
 
 <style>
   .page { display: flex; flex-direction: column; gap: var(--s-6); }
-  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
-  .tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px; border-radius: var(--r-l); box-shadow: var(--shadow-card);
-    background: radial-gradient(90% 70% at 15% 0%, var(--accent-soft), transparent 70%), var(--surface); }
-  .tile b { font: 750 var(--fs-t1)/1 var(--font-display); letter-spacing: -0.03em; }
-  .tile i { font: 500 var(--fs-sub)/1.2 var(--font-text); font-style: normal; color: var(--text-3); }
+  .nums { display: flex; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--shadow-card); }
+  .n { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .n b { font: 750 var(--fs-t1)/1 var(--font-display); letter-spacing: -0.03em; }
+  .n b.new { color: var(--success-text); }
+  .n i { font: 500 var(--fs-sub)/1.2 var(--font-text); font-style: normal; color: var(--text-3); }
   .chartbox { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--shadow-card); }
   .chart { display: flex; align-items: stretch; gap: 3px; height: 120px; touch-action: pan-y; }
   .chart button { flex: 1; min-width: 0; display: flex; align-items: flex-end; padding: 0; }
-  .chart span { width: 100%; border-radius: var(--r-full); background: var(--accent); opacity: 0.9; transform-origin: bottom;
+  .chart span { width: 100%; border-radius: var(--r-full); background: var(--text); opacity: 0.82; transform-origin: bottom;
     transition: opacity var(--t-base); animation: grow 560ms var(--ease-spring) backwards; }
   @keyframes grow { from { transform: scaleY(0); } }
   :global(html.lowfx) .chart span { animation: none; }
