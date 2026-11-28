@@ -4,7 +4,12 @@ comments happen in its Telegram discussion group (tgc.py). One post a day per st
 OK publishes at once (the bot's next round, seconds); anything else, or an anonymous post aimed at a person, waits for
 a moderator. Plain text only: no links, @mentions or phone numbers (the bot is the publisher, nobody pings or doxes
 through it). The author deletes, a moderator takes down, a deleted account's posts leave too: all through tg_unpost,
-which keeps only the channel's message id. Only the owner reveals an anonymous author, each look in the audit log."""
+which keeps only the channel's message id. Only the owner reveals an anonymous author, each look in the audit log.
+
+This module is the map; each part lives in its own file beside it, and every name stays importable from here:
+- fchannel.py          what the files share: the limits, what a post may say (_clean: links, phones, invisible
+                       letters; _meaningful, _repeat), a post's shape, my posts (mine), the knobs tests tune here
+- fchannel_digest.py   the Forum's week: Friday's card, counts only (digest_week, its preview)"""
 from __future__ import annotations
 
 import difflib
@@ -19,8 +24,8 @@ from heapq import merge
 from .. import texts
 from . import profiles
 from ..db import tx
-
 from .core import ApiError, PERSON, PERSON_COLS, Viewer, avatar_of, log_action, need_student, one, person_ref, rows, short_name, shown_name
+
 
 BODY_MAX = 1000
 POSTS_A_GAP, POST_GAP = 2, 10 * 60  # a pace: at most two posts in any ten minutes (no daily cap: nobody reaches one)
@@ -270,11 +275,11 @@ def feed_page(con, v: Viewer, order: str, cursor: str | None = None) -> dict:
             ids = array("q")
             ids.frombytes(snap["post_ids"])
             hearts = comments = None
-        end = min(len(ids), offset + FEED_MAX)
+        end = min(len(ids), offset + fchannel.FEED_MAX)
         ps = _feed_rows(con, v, ids[offset:end])
-        if len(ps) < FEED_MAX and end < len(ids):
+        if len(ps) < fchannel.FEED_MAX and end < len(ids):
             # Skip posts taken down since the snapshot. Fill the resulting gap in one batch.
-            need = FEED_MAX - len(ps)
+            need = fchannel.FEED_MAX - len(ps)
             extra = _feed_rows(con, v, ids[end:], need)
             end = end + extra[-1]["feed_index"] + 1 if len(extra) == need else len(ids)
             ps.extend(extra)
@@ -302,7 +307,7 @@ def feed(con, v: Viewer, before: int | None = None, *, order: str = "for_you") -
     if order == "for_you" and before is None:
         with tx(con, write=False):
             ids, hearts, comments = _feed_order(con, v, order)
-            return _feed_cards(con, v, _feed_rows(con, v, ids[:FEED_MAX]), hearts, comments)
+            return _feed_cards(con, v, _feed_rows(con, v, ids[:fchannel.FEED_MAX]), hearts, comments)
     cursor = before if isinstance(before, int) and before > 0 else (1 << 63) - 1
     # Each side contributes at most a page: the public side walks its message index, instead of sorting the whole
     # channel's history on every poll. UNION deduplicates my live posts before the final page limit.
@@ -314,7 +319,7 @@ def feed(con, v: Viewer, before: int | None = None, *, order: str = "for_you") -
             AND COALESCE(NULLIF(tg_msg, 0), 1 << 62) < ?
             ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC LIMIT ?)
         ) AND COALESCE(help_until, 1 << 62) > ? ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC LIMIT ?""",
-              cursor, FEED_MAX, v.id, cursor, FEED_MAX, core.now(), FEED_MAX)
+              cursor, fchannel.FEED_MAX, v.id, cursor, fchannel.FEED_MAX, core.now(), fchannel.FEED_MAX)
     return _feed_cards(con, v, ps)
 
 
@@ -623,7 +628,7 @@ def _faces(con, ids: list[int]) -> dict[int, list[dict]]:
         AND user_id IN (SELECT u.id FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.banned_at IS NULL
             AND (s.consent_version IN (?, ?) OR s.consent_version = 'staff' OR u.role IN ('admin', 'moderator')))
         GROUP BY post_id, user_id) f
-        JOIN users u ON u.id = f.user_id LEFT JOIN students s ON s.user_id = u.id WHERE f.n <= ? ORDER BY f.post_id, f.n""", *ids, CONSENT, CONSENT + CONSENT_VOL, FACES)
+        JOIN users u ON u.id = f.user_id LEFT JOIN students s ON s.user_id = u.id WHERE f.n <= ? ORDER BY f.post_id, f.n""", *ids, CONSENT, CONSENT + CONSENT_VOL, fchannel.FACES)
     out: dict[int, list[dict]] = {}
     for r in got:
         # name: one letter, the avatar's fallback without a photo (the name the app shows, its first letter)
@@ -724,7 +729,7 @@ def photo_room(con, v: Viewer) -> None:
         core.need_current_student(con, v)
         n = one(con, """INSERT INTO meta (key, value) VALUES (?, '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1
                         RETURNING CAST(value AS INTEGER)""", f"fchup:{v.id}:{core.now() // 3600}")[0]
-    if n > PHOTO_UPLOADS:
+    if n > fchannel.PHOTO_UPLOADS:
         raise ApiError("rate_limited", "photos")
 
 
@@ -1436,56 +1441,6 @@ def sweep(con) -> None:
     con.execute("DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND tg_msg IS NULL AND created_at < ?", (core.now() - 30 * 86400,))
 
 
-# ---- the Forum's week: one template on Friday 18:00-24:00 (Almaty), counts only, never words: the posts out this week
-# and the polls open now, with a button into the Forum and "Don't send" (its own switch, nForumDigest). Only to verified
-# students with something unread (the channel moved past what they saw); none when it's all zero; a round that missed
-# Friday evening sends nothing (once a week by its meta key, and the postman drops a card past its Saturday). Off until
-# the owner's yes: `admin forum-digest <@who>` previews it, `forum-digest on` turns it on (owner preview, AGENTS).
-DIGEST = "forum_digest"  # meta: 'on' once the owner said yes
-DIGEST_DAY, DIGEST_HOUR = 4, 18  # Friday (Monday 0), 18:00
-
-
-def digest_counts(con) -> dict:
-    t = core.now()
-    return {"posts": one(con, "SELECT COUNT(*) FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 AND posted_at > ?", t - 7 * 86400)[0],
-            "polls": one(con, """SELECT COUNT(*) FROM fchan_polls q JOIN fchan_posts p ON p.id = q.post_id
-                WHERE p.status = 'live' AND p.tg_msg > 0 AND q.closes_at > ?""", t)[0]}
-
-
-def digest_week(con) -> None:
-    """The bot's round (chores): Friday evening, once a week, the week's card queued to each reader it is for."""
-    local = core.now() + core.TZ
-    day = local // 86400
-    if (day + 3) % 7 != DIGEST_DAY or local % 86400 < DIGEST_HOUR * 3600:
-        return
-    if not one(con, "SELECT 1 FROM meta WHERE key = ? AND value = 'on'", DIGEST):
-        return
-    with tx(con):  # the week's mark and its cards commit together: a failed queue retries on the next round
-        if not core._once(con, "forum_week", str(day)):
-            return
-        counts = digest_counts(con)
-        if not counts["posts"] and not counts["polls"]:
-            return
-        con.execute("""INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after)
-            SELECT u.id, 'forum_week', ?, ?, ? FROM users u JOIN students s ON s.user_id = u.id
-            WHERE s.manual = 0 AND u.n_forum_digest = 1 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.tg_id > 0
-              AND u.forum_seen_msg < (SELECT COALESCE(MAX(tg_msg), 0) FROM fchan_posts WHERE status = 'live' AND tg_msg > 0)""",
-                    (f"fw:{day}", json.dumps(counts), core.now()))
-
-
-def digest_render(lang: str, ref: str, payload: str) -> tuple[str, str | None, str] | None:
-    """outbox._render: the card from the counts taken when it was queued; a week's card past its Saturday: nothing."""
-    when = ref.split(":")[1]
-    if when.isdigit() and (core.now() + core.TZ) // 86400 > int(when) + 1:
-        return None
-    n = json.loads(payload or "{}")
-    key = ("forum_week_polls" if n.get("posts") else "forum_week_only_polls") if n.get("polls") else "forum_week"
-    return (*texts.bot_message(lang, key, posts=n.get("posts", 0), polls=n.get("polls", 0)), "fp")
-
-
-def digest_preview(con, uid: int) -> None:
-    """The owner's look first: this week's card to one person now, on or off (its own ref each time)."""
-    notify(con, uid, "forum_week", f"fw:p{core.now()}", json.dumps(digest_counts(con)))
 
 
 def unposts(con) -> list:
@@ -1986,7 +1941,11 @@ def reply_mod_restore(con, v: Viewer, rid: int) -> None:
         log_action(con, v.id, "fchan_reply_undo" if kept else "fchan_reply_restore", f"fchanr:{rid}")
 
 
-# the other domains', imported last: they import this one too
+# the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
 from .oversight import _mod, _owner  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
+from . import fchannel  # noqa: E402  (its knobs: tests tune them there)
+# the parts split out of this module (the map above), re-exported: `from .fchannel import X` keeps working
+from .fchannel_digest import DIGEST, DIGEST_DAY, DIGEST_HOUR, digest_counts, digest_week, digest_render  # noqa: E402,F401
+from .fchannel_digest import digest_preview  # noqa: E402,F401
