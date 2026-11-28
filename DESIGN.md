@@ -47,7 +47,8 @@ screen must look like it was always part of it. Apple-level minimalism. Speed co
   (Draft/Publish on the editor).
 - A duplicated Back. Telegram's BackButton is the only Back (AGENTS.md).
 - Tinting a whole screen in the event or club colour.
-- Web-style giant visible page titles, and loose section headings floating on the ground (semantic headings stay).
+- Web-style giant visible page titles, and loose section headings floating on the ground (semantic headings stay; a small
+  quiet caption naming a set of separate cards, as over AKO's programs, is fine).
 - Endless lists in summary sections: a preview shows about 6 plus "All N". Where browsing is the screen's main task
   (search, a feed, a full list) show it all and keep the scroll position.
 - Black letterbox bars on avatars and logos. Photos fill their shape (cover, cropped around the face); logos and wordmarks
