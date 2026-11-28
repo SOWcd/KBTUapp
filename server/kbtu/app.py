@@ -2920,6 +2920,10 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         (the address only throttles, in memory, this minute)"""
         logic.stats.page_hit(con, k, _visitor_ip(request))
 
+    @app.get("/api/admin/ai-limits")  # the creator's alone: his AI accounts' limits as his machine pushed them (admin ai-limits)
+    def ai_limits(con: Con, v: Me):
+        return logic.ailimits.get(con, v)
+
     @app.get("/api/admin/stats")
     def admin_stats(con: Con, v: Me):
         return logic.admin_stats(con, v)

@@ -85,7 +85,7 @@ def test_event_doc(env):
 
 def test_a_slow_pdf_is_cut_off_and_blocks_no_receipt(env, monkeypatch):
     c, con, ids = _setup(env)
-    monkeypatch.setattr(logic.organizing, "DOC_SECONDS", 2)
+    monkeypatch.setattr(logic.evdoc, "DOC_SECONDS", 2)
     res = {}
 
     def upload():

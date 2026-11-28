@@ -68,6 +68,12 @@ export type ReportReason = 'spam' | 'insult' | 'danger' | 'other' | 'rules' | 'o
 export type TgcRule = 'abuse' | 'fake' | 'spam' | 'pdata' | 'disrupt' | 'other';
 /** The admin's queue: one row per reported thing still up. */
 /** Something the admin took down from the reports in the last 30 days, still down: Restore undoes it. */
+/** The creator's AI accounts and their limits, as his own machine pushed them (server logic/ailimits.py): times are ISO
+ *  strings; target is the share of the week to spend, projected where the week ends at this pace, level the warning. */
+export interface AiMeter { pct: number; reset: string | null }
+export interface AiAccount { name: string; group: 'me' | 'ours' | 'owned'; owner: string | null; five?: AiMeter | null; week?: AiMeter | null; extra?: { label: string; pct: number };
+  status?: 'off'; error?: string; target?: number | null; projected?: number | null; level?: 'pace' | 'act' | 'late' | null; start_by?: string | null }
+export interface AiLimits { at: string | null; accounts: AiAccount[] }
 /** The app's team: the owner (admin + founder), admins, moderators; and who is banned (why). */
 export interface StaffRow { person: PersonRef; username: string | null; role: PlatformRole; owner: boolean; banReason: string | null; banned?: boolean }
 export interface StaffMute { kind: string; on: boolean } // Admin → My notifications: a work item the bot sends me, on or off

@@ -496,6 +496,20 @@ const en: StaffDict = {
   'ed.fmtCrop': "own crop",
   'ed.fmtPhoto': "own photo",
   'ed.fmtSame': "That is the cover itself: just drag it to adjust the crop",
+  'ail.updated': "Updated {when}",
+  'ail.none': "No data yet",
+  'ail.me': "Mine",
+  'ail.ours': "Ours",
+  'ail.owned': "Borrowed",
+  'ail.five': "5 hours",
+  'ail.week': "Week",
+  'ail.target': "target {n}%",
+  'ail.until': "until {when}",
+  'ail.off': "Off",
+  'ail.error': "No data",
+  'ail.pace': "At this pace: {pct}% by the reset · start by {by}",
+  'ail.act': "Time to start: at this pace {pct}% by the reset",
+  'ail.late': "Too late: about {pct}% by the reset",
 };
 
 export default en;

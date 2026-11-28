@@ -218,5 +218,6 @@ def tell(con, e: sqlite3.Row, actor: int) -> None:
 
 # the other domains', imported last: they import this one too
 from . import core  # noqa: E402
-from .organizing import _staff_event, _tell_after, tell_followers  # noqa: E402
+from .organizing import _staff_event  # noqa: E402
+from .evlife import _tell_after, tell_followers  # noqa: E402
 from .seats import end_of, notify  # noqa: E402

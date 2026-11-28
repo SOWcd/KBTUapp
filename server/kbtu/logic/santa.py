@@ -532,7 +532,8 @@ def drop(con, uid: int, oid: int | None = None) -> None:
         promote(con, e)
 
 
-from .organizing import _staff_event, create_event, publish_event  # noqa: E402  (they import core, core imports this)
+from .organizing import _staff_event  # noqa: E402  (they import core, core imports this)
+from .evlife import create_event, publish_event  # noqa: E402
 from .tgcomments import _mods  # noqa: E402
 from .oversight import _mod  # noqa: E402
 from .seats import for_me, notify, notify_staff, promote  # noqa: E402
