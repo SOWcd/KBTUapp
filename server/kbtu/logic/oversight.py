@@ -9,7 +9,7 @@ import time
 
 from ..db import tx
 
-from .core import (STAFF_KINDS, ApiError, PERSON, PERSON_COLS, RANK, Viewer, _by_id, _org, _qs, evdel, log_action, one, org_ref, overseer, person_ref,
+from .core import (STAFF_KINDS, ApiError, PERSON, PERSON_COLS, RANK, Viewer, _admin, _by_id, _org, _qs, evdel, log_action, one, org_ref, overseer, person_ref,
     rows, short_name, shown_name)
 
 
@@ -163,11 +163,6 @@ def registry_export(con, v: Viewer) -> list[sqlite3.Row]:
 
 
 # ---------------------------------------------------------------- admin: clubs and their teams
-
-def _admin(v: Viewer) -> None:
-    if v.role != "admin":
-        raise ApiError("forbidden")
-
 
 def _mod(v: Viewer) -> None:
     """Moderators filter content: the report queue, taking things down and back; the admin too."""

@@ -8,7 +8,7 @@ import time
 
 from ..db import tx
 
-from .core import (ApiError, Viewer, _org, _qs, can, card, log_action, need_student, one, org_ref, photo, rows)
+from .core import (ApiError, Viewer, _admin, _org, _qs, can, card, log_action, need_student, one, org_ref, photo, rows)
 from . import chatmod
 
 
@@ -484,8 +484,7 @@ def drop_org_chat(con, v: Viewer, oid: int, cid: int) -> tuple[list[dict], list[
 
 def set_chat_org(con, v: Viewer, cid: int, oid: int | None) -> dict:
     """AdminChats: whose a catalog chat is (t.me/kbtusite is SITE's), or nobody's."""
-    if v.role != "admin":
-        raise ApiError("forbidden")
+    _admin(v)
     if oid is not None and (not isinstance(oid, int) or isinstance(oid, bool) or not one(con, "SELECT 1 FROM orgs WHERE id = ? AND status != 'archived'", oid)):
         raise ApiError("bad_input")
     with tx(con):

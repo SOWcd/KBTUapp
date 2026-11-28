@@ -247,6 +247,11 @@ def need_student(v: Viewer) -> None:
         raise ApiError("need_student")
 
 
+def _admin(v: Viewer) -> None:
+    if v.role != "admin":
+        raise ApiError("forbidden")
+
+
 def need_current_student(con, v: Viewer) -> None:
     """Recheck a verified account inside a write that may follow an account erasure."""
     s = one(con, "SELECT verified_at FROM students WHERE user_id = ? AND manual = 0", v.id)

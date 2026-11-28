@@ -20,7 +20,7 @@ import time
 
 from ..db import tx
 
-from .core import ApiError, PERSON, Viewer, _roles, cards, day_of, log_action, need_student, one, org_ref, person_ref, rows
+from .core import ApiError, PERSON, Viewer, _admin, _roles, cards, day_of, log_action, need_student, one, org_ref, person_ref, rows
 
 
 # Admin → Awards → Show QR: the giver's phone shows a big code the hall scans with its cameras, faster
@@ -271,7 +271,7 @@ from . import core, pymk  # noqa: E402
 from .account import FRAMES, _skin, _skin_ok, creator_look, me  # noqa: E402
 from .clubs import people  # noqa: E402
 from .evextras import _ask_rating  # noqa: E402
-from .oversight import _admin, _owner  # noqa: E402
+from .oversight import _owner  # noqa: E402
 from .seats import _hidden_orgs, _visible, notify  # noqa: E402
 from .teams import team  # noqa: E402
 

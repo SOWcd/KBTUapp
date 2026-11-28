@@ -9,7 +9,7 @@ from .. import receipt, texts
 from ..db import tx
 
 from . import notifications
-from .core import TZ, ApiError, PERSON, Viewer, _may, _once, _org, _rights_from, can, day_of, day_start, evdel, one, rows, shown_name
+from .core import TZ, ApiError, PERSON, Viewer, _admin, _may, _once, _org, _rights_from, can, day_of, day_start, evdel, one, rows, shown_name
 
 log = logging.getLogger(__name__)
 
@@ -372,7 +372,7 @@ from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
 from . import ako, appeals, assistant, certs, chatlist, chatmod, chatsync, donations, forms, helpus, library, mapflaws, research, rooms, santa, stats, web_auth  # noqa: E402
-from .oversight import _admin, _owner  # noqa: E402
+from .oversight import _owner  # noqa: E402
 from .queues import AI_TRIES, ai_state  # noqa: E402
 from .seats import notify  # noqa: E402
 from .teams import roles_backfill  # noqa: E402
