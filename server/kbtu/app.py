@@ -37,7 +37,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import ai, auth, bot, bot_dm, bot_groups, calpage, casting, checkin as qr, config, db, docs, llm, logic, media, mirror, msauth, receipt, roster, texts, video, wallet
+from . import ai, auth, bot, bot_dm, bot_groups, calpage, checkin as qr, config, db, docs, llm, logic, media, msauth, receipt, texts, video, wallet
 from .logic import ApiError, Viewer, donations
 from .logic import web_auth
 
@@ -586,6 +586,9 @@ LibraryAdmin = Annotated[Viewer, Depends(library_admin)]
 
 
 def create(cfg: config.Config | None = None) -> FastAPI:
+    # Import here while the area routers still use this module's shared HTTP dependencies.
+    from .routes import casting as casting_routes, news as news_routes, roster as roster_routes
+
     cfg = cfg or config.load()
     logic.core._SHARED.clear(); logic.profiles._RARITY[0] = 0  # per-worker caches belong to one database (tests make many)
     logic.vol.ORG = cfg.volunteers  # the volunteers ledger's club (VOLUNTEERS); empty: off
@@ -1220,26 +1223,8 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         logic.ms_claim(con, v, str(body.get("claim") or ""))
         return {"ok": True}
 
-    # ------------------------------------------------------------ the clubs' rosters (roster.py)
-
-    @app.post("/api/roster/seen", status_code=204)
-    def roster_seen(con: Con, v: Me):
-        roster.seen(con, v.id)
-
-    @app.post("/api/roster/{rid}/claim", status_code=204)
-    def roster_claim(rid: int, con: Con, v: Me):
-        logic.need_student(v)
-        roster.claim(con, v.id, rid)
-
-    @app.get("/api/roster/requests")
-    def roster_requests(con: Con, v: Me, org: int | None = None):
-        return logic.roster_requests(con, v, org)
-
-    @app.post("/api/roster/requests/{rid}", status_code=204)
-    def roster_decide(rid: int, con: Con, v: Me, body: dict = Body(...)):
-        if not isinstance(body.get("ok"), bool):
-            raise ApiError("bad_input")
-        roster.decide(con, v, rid, body["ok"])
+    # Register on the app router to keep the flat route table and its matching order.
+    roster_routes.register(app.router)
 
     @app.get("/api/me/schedule")
     def my_schedule(con: Con, v: Me):
@@ -1653,50 +1638,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     def withdraw(oid: int, con: Con, v: Me):
         return logic.withdraw(con, v, oid)
 
-    @app.get("/api/posts")
-    def list_posts(con: Con, v: Me, scope: str = "all"):
-        if scope.startswith("org:") and not (scope[4:].isascii() and scope[4:].isdigit()):  # a superscript two is a digit to isdigit, not to int()
-            raise ApiError("bad_input")
-        return logic.posts(con, v, scope)
-
-    @app.get("/api/castings")
-    def list_castings(con: Con, v: Me):
-        return logic.castings(con, v)
-
-    @app.post("/api/posts/{pid}/casting/cancel")
-    def cancel_casting(pid: int, con: Con, v: Me):
-        return logic.cancel_casting(con, v, pid)
-
-    @app.get("/api/posts/{pid}/video")
-    async def post_video(pid: int, con: Con, v: Me):
-        """A mirrored channel post's video file for the app's own player (mirror.video); not_found: the app frames
-        Telegram's widget instead."""
-        async with httpx.AsyncClient(timeout=6) as http:
-            return await mirror.video(con, v.id, pid, http)
-
-    @app.post("/api/orgs/{oid}/posts")
-    def create_post(oid: int, con: Con, v: Me, body: dict = Body(...)):
-        return logic.create_post(con, v, oid, body)
-
-    @app.patch("/api/posts/{pid}")
-    def update_post(pid: int, con: Con, v: Me, body: dict = Body(...)):
-        return logic.update_post(con, v, pid, body)
-
-    @app.delete("/api/posts/{pid}", status_code=204)
-    def hide_post(pid: int, con: Con, v: Me):
-        media.drop(photos, [p for p in logic.hide_post(con, v, pid) if logic.photo_free(con, p)])
-
-    @app.post("/api/posts/read", status_code=204)
-    def read_posts(con: Con, v: Me, body: dict = Body(...)):
-        logic.read_posts(con, v, body.get("ids") if isinstance(body.get("ids"), list) else [])
-
-    @app.put("/api/posts/{pid}/reactions/{kind}")
-    def react(pid: int, kind: str, con: Con, v: Me):
-        return logic.react(con, v, pid, kind, True)
-
-    @app.delete("/api/posts/{pid}/reactions/{kind}")
-    def unreact(pid: int, kind: str, con: Con, v: Me):
-        return logic.react(con, v, pid, kind, False)
+    news_routes.register(app.router, photos)
 
     @app.get("/api/users/{uid}")
     def person(uid: int, con: Con, v: Me, response: Response):
@@ -1755,75 +1697,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         return logic.add_by_link(con, v, code)
 
 
-    # ------------------------------------------------------------ casting: a club's recruitment round (casting.py)
-
-    @app.get("/api/orgs/{oid}/round")
-    def round_view(oid: int, con: Con, v: Me):
-        return casting.view(con, v, oid)
-
-    @app.post("/api/orgs/{oid}/round")
-    def round_open(oid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.open_round(con, v, oid, body)
-
-    @app.patch("/api/rounds/{rid}")
-    def round_update(rid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.update_round(con, v, rid, body)
-
-    @app.post("/api/rounds/{rid}/apply")
-    def round_apply(rid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.apply(con, v, rid, body)
-
-    @app.delete("/api/rounds/{rid}/apply")
-    def round_withdraw(rid: int, con: Con, v: Me):
-        return casting.withdraw(con, v, rid)
-
-    @app.get("/api/rounds/{rid}/apps")
-    def round_apps(rid: int, con: Con, v: Me):
-        return casting.apps(con, v, rid)
-
-    @app.post("/api/round-apps/{aid}/vote")
-    def round_vote(aid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.vote(con, v, aid, body)
-
-    @app.post("/api/round-apps/{aid}/decide")
-    def round_decide(aid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.decide(con, v, aid, body)
-
-    @app.get("/api/rounds/{rid}/slots")
-    def round_slots(rid: int, con: Con, v: Me):
-        return casting.slots(con, v, rid)
-
-    @app.post("/api/rounds/{rid}/slots")
-    def round_add_slots(rid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.add_slots(con, v, rid, body)
-
-    @app.delete("/api/round-slots/{sid}")
-    def round_drop_slot(sid: int, con: Con, v: Me):
-        return casting.drop_slot(con, v, sid)
-
-    @app.patch("/api/round-slots/{sid}")
-    def round_slot_place(sid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.set_place(con, v, sid, body)
-
-    @app.post("/api/round-slots/{sid}/call")
-    def round_slot_call(sid: int, con: Con, v: Me):
-        return casting.call_slot(con, v, sid)
-
-    @app.post("/api/rounds/{rid}/invite")
-    def round_invite(rid: int, con: Con, v: Me):
-        return casting.invite(con, v, rid)
-
-    @app.post("/api/rounds/{rid}/book")
-    def round_book(rid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.book(con, v, rid, body)
-
-    @app.post("/api/round-apps/{aid}/came")
-    def round_came(aid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.showed(con, v, aid, body)
-
-    @app.post("/api/rounds/{rid}/send")
-    def round_send(rid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.send(con, v, rid, body.get("final", True) is not False)
+    casting_routes.register(app.router)
 
     @app.get("/api/orgs/{oid}/memo")
     def org_memo(oid: int, con: Con, v: Me, later: bool = False):

@@ -1,5 +1,5 @@
-"""Where a route lives, without reading app.py: one line per route, `METHOD path  app.py:line  handler → the rule
-modules it calls`. Reads app.py's source (ast), imports nothing, so it runs without the venv:
+"""Where a route lives: one line per route, `METHOD path  file:line  handler → the rule modules it calls`.
+Reads app.py and routes/*.py as source (ast), imports nothing, so it runs without the venv:
 python3 tools/routes.py [text]   # only the routes whose path or handler contains `text`, e.g. `tools/routes.py tickets`"""
 import ast
 import sys
@@ -10,10 +10,10 @@ METHODS = {"get", "post", "put", "patch", "delete"}
 
 
 def _modules(tree: ast.Module) -> set[str]:
-    """The kbtu modules app.py imports (`from . import x`, `from .logic import y`): the calls worth listing."""
+    """The kbtu modules a route file imports: the calls worth listing."""
     out = set()
     for node in tree.body:
-        if isinstance(node, ast.ImportFrom) and node.level == 1:
+        if isinstance(node, ast.ImportFrom) and node.level in (1, 2):
             out |= {a.asname or a.name for a in node.names if a.name[0].islower()}
     return out
 
@@ -32,9 +32,10 @@ def _calls(fn: ast.AST, mods: set[str]) -> list[str]:
     return list(seen)
 
 
-def routes() -> list[tuple[str, str, int, str, list[str]]]:
-    tree = ast.parse(APP.read_text(encoding="utf-8"))
+def _routes(source: Path) -> list[tuple[str, str, str, int, str, list[str]]]:
+    tree = ast.parse(source.read_text(encoding="utf-8"))
     mods = _modules(tree)
+    file = source.relative_to(APP.parent).as_posix()
     consts = {t.id: n.value.value for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)
               for t in n.targets if isinstance(t, ast.Name)}   # MATCH_SCORE_ROUTE = "/api/..."
     out = []
@@ -50,12 +51,16 @@ def routes() -> list[tuple[str, str, int, str, list[str]]]:
             methods = [d.func.attr.upper()] if d.func.attr in METHODS else [  # api_route(path, methods=["GET", "HEAD"])
                 m.value for k in d.keywords if k.arg == "methods" for m in getattr(k.value, "elts", []) if m.value != "HEAD"]
             if isinstance(path, str):
-                out += [(m, path, fn.lineno, fn.name, _calls(fn, mods)) for m in methods]
-    return sorted(out, key=lambda r: r[2])
+                out += [(m, path, file, fn.lineno, fn.name, _calls(fn, mods)) for m in methods]
+    return sorted(out, key=lambda r: r[3])
+
+
+def routes() -> list[tuple[str, str, str, int, str, list[str]]]:
+    return [route for source in [APP, *sorted(APP.with_name("routes").glob("*.py"))] for route in _routes(source)]
 
 
 if __name__ == "__main__":
     want = sys.argv[1] if len(sys.argv) > 1 else ""
-    for method, path, line, name, calls in routes():
+    for method, path, source, line, name, calls in routes():
         if want in path or want in name:
-            print(f"{method:6} {path}  app.py:{line}  {name}" + (f" → {', '.join(calls)}" if calls else ""))
+            print(f"{method:6} {path}  {source}:{line}  {name}" + (f" → {', '.join(calls)}" if calls else ""))
