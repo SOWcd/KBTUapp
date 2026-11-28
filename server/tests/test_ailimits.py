@@ -47,3 +47,5 @@ def test_gz_argument_inflates_no_further_than_its_cap():
     assert admin._unpack_gz(base64.b64encode(gzip.compress(b"{}")).decode(), "--gz") == b"{}"
     with pytest.raises(SystemExit, match="base64 of gzip expected"):  # cut short: not a whole gzip
         admin._unpack_gz(base64.b64encode(gzip.compress(b'{"a": 1}')[:-6]).decode(), "--gz")
+    with pytest.raises(SystemExit, match="base64 of gzip expected"):  # two members (cat a.gz b.gz): never only the first
+        admin._unpack_gz(base64.b64encode(gzip.compress(b"[1,") + gzip.compress(b"2]")).decode(), "--gz")

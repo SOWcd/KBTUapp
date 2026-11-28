@@ -320,7 +320,7 @@ def _unpack_gz(encoded: str, label: str) -> bytes:
     try:
         d = zlib.decompressobj(wbits=31)  # gzip framing
         out = d.decompress(base64.b64decode(encoded, validate=True), EVENT_STDIN + 1)
-        if len(out) <= EVENT_STDIN and not d.eof:
+        if len(out) <= EVENT_STDIN and (not d.eof or d.unused_data):  # cut short, or a second member: refused, never half
             raise EOFError
         return out
     except (ValueError, OSError, EOFError, zlib.error):
