@@ -247,6 +247,23 @@ def need_student(v: Viewer) -> None:
         raise ApiError("need_student")
 
 
+def _admin(v: Viewer) -> None:
+    if v.role != "admin":
+        raise ApiError("forbidden")
+
+
+def per_minute(asks: dict[int, list[float]], uid: int, cap: int, t: float) -> None:
+    """A worker's own sliding minute (mirror's videos, stars' invoices): past `cap` asks of this person in the last 60 s
+    of `t` (time.monotonic), rate_limited; past 5,000 people the ones quiet for a minute are dropped first."""
+    if len(asks) > 5000:
+        for k in [k for k, x in asks.items() if x[-1] <= t - 60]:
+            del asks[k]
+    recent = [x for x in asks.get(uid, ()) if x > t - 60]
+    if len(recent) >= cap:
+        raise ApiError("rate_limited")
+    asks[uid] = [*recent, t]
+
+
 def need_current_student(con, v: Viewer) -> None:
     """Recheck a verified account inside a write that may follow an account erasure."""
     s = one(con, "SELECT verified_at FROM students WHERE user_id = ? AND manual = 0", v.id)

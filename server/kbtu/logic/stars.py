@@ -11,7 +11,7 @@ from .. import texts
 from ..config import Config
 from ..db import tx
 from . import donations, profiles
-from .core import ApiError, now, one
+from .core import ApiError, now, one, per_minute
 
 log = logging.getLogger(__name__)
 LEAST, MOST = 1, 10000
@@ -22,17 +22,6 @@ _asks: dict[int, list[float]] = {}  # ponytail: per worker and lost on restart (
 
 def _ok(amount: object) -> bool:
     return isinstance(amount, int) and not isinstance(amount, bool) and LEAST <= amount <= MOST
-
-
-def _throttle(uid: int) -> None:
-    t = time.monotonic()
-    if len(_asks) > 5000:
-        for k in [k for k, x in _asks.items() if x[-1] <= t - 60]:
-            del _asks[k]
-    recent = [x for x in _asks.get(uid, ()) if x > t - 60]
-    if len(recent) >= ASKS_A_MINUTE:
-        raise ApiError("rate_limited")
-    _asks[uid] = [*recent, t]
 
 
 def _payload(token: str, payer: int, amount: int) -> str:
@@ -46,7 +35,7 @@ async def invoice(cfg: Config, http: httpx.AsyncClient, payer: int, lang: str, a
     """A Telegram invoice for the person who requested it."""
     if not _ok(amount):
         raise ApiError("bad_input")
-    _throttle(payer)
+    per_minute(_asks, payer, ASKS_A_MINUTE, time.monotonic())
     title, text = texts.pick(texts.STARS_INVOICE, lang)
     try:
         r = (await http.post(f"https://api.telegram.org/bot{cfg.bot_token}/createInvoiceLink", timeout=10, json={

@@ -11,7 +11,7 @@ from pathlib import Path
 from .. import ai
 from ..db import tx
 
-from .core import (ApiError, LEVEL_RIGHTS, PERSON, PERSON_COLS, RANK, RIGHTS, Viewer, _may, _org, _rights_from, can,
+from .core import (ApiError, LEVEL_RIGHTS, PERSON, PERSON_COLS, RANK, RIGHTS, Viewer, _admin, _may, _org, _rights_from, can,
     log_action, need_student, one, person_ref, role_in, rows, short_name)
 
 
@@ -727,7 +727,7 @@ def map_rooms(path: str) -> dict:
 from . import core, oversight  # noqa: E402
 from .clubs import _official, org_shape  # noqa: E402
 from .forum import asks  # noqa: E402
-from .oversight import QUIET_FOR, _admin  # noqa: E402
+from .oversight import QUIET_FOR  # noqa: E402
 from .queues import AI_TRIES  # noqa: E402
 from . import santa  # noqa: E402
 from .seats import joined, notify  # noqa: E402

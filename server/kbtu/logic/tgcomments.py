@@ -15,7 +15,7 @@ import hashlib
 
 from ..db import tx
 
-from .core import ApiError, Viewer, log_action, one, rows
+from .core import ApiError, Viewer, _admin, log_action, one, rows
 
 SAVE_FOR = 3600            # a stranger's deleted text, for him alone (the policy, the bot's template: 1 hour)
 STRANGER_KEEP = 90 * 86400  # a warning or a ban on record
@@ -422,5 +422,5 @@ def sweep(con) -> None:
 # the other domains', imported last: they import this one too
 from . import core  # noqa: E402
 from .core import _once  # noqa: E402
-from .oversight import _admin, _mod  # noqa: E402
+from .oversight import _mod  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402

@@ -8,7 +8,7 @@ import time
 
 from ..db import tx
 
-from .core import (ApiError, Viewer, _org, _qs, can, card, log_action, need_student, one, org_ref, photo, rows)
+from .core import (ApiError, Viewer, _admin, _org, _qs, can, card, log_action, need_student, one, org_ref, photo, rows)
 from . import chatmod
 
 
@@ -63,8 +63,7 @@ def chat_opened(con, v: Viewer, cid: int) -> None:
 
 def chat_input(v: Viewer, body: dict) -> str:
     """Checks a new chat before the app looks it up on t.me; returns its link."""
-    if v.role not in ("admin", "moderator"):
-        raise ApiError("forbidden")
+    _mod(v)
     title, url, kind = str(body.get("title") or "").strip(), str(body.get("url") or "").strip(), body.get("kind")
     school = str(body.get("school") or "").strip() or None
     course = body.get("course")
@@ -216,8 +215,7 @@ def chat_asked_too(con, uid: int, url: str, tg_chat: int | None) -> None:
 
 def approve_chat(con, v: Viewer, cid: int) -> dict:
     """A suggested chat goes into the catalog; each who suggested it hears so once (if they let the bot write)."""
-    if v.role not in ("admin", "moderator"):
-        raise ApiError("forbidden")
+    _mod(v)
     with tx(con):
         c = one(con, "SELECT * FROM chats WHERE id = ? AND status = 'pending'", cid)
         if not c:
@@ -255,8 +253,7 @@ def sort_save(con, cid: int, section: str) -> None:
 
 def set_chat_section(con, v: Viewer, cid: int, section: object) -> dict:
     """Admin: a chat's section by staff, checked from now on (the AI's mark goes)."""
-    if v.role not in ("admin", "moderator"):
-        raise ApiError("forbidden")
+    _mod(v)
     if section not in SECTIONS:
         raise ApiError("bad_input")
     with tx(con):
@@ -271,8 +268,7 @@ def delete_chat(con, v: Viewer, cid: int) -> None:
     """A chat out of the catalog, or a suggestion declined, with an Undo for CHAT_UNDO (Admin → Done): the row is kept
     in meta (`chatdel:<id>`), its avatar stays on disk till then (chats_gone). Who suggested or asked for it isn't kept: declined,
     nobody is told (quietly). A second decline of the same suggestion is a conflict."""
-    if v.role not in ("admin", "moderator"):
-        raise ApiError("forbidden")
+    _mod(v)
     with tx(con):
         c = one(con, "SELECT * FROM chats WHERE id = ? AND status IN ('live', 'pending')", cid)
         if not c:
@@ -292,8 +288,7 @@ CHAT_UNDO = 7 * 86400
 def undo_chat(con, v: Viewer, cid: int) -> None:
     """A declined suggestion back in the waiting list, a removed chat back in the catalog, as they were (the opens and
     the askers aside). Not when the same chat came back meanwhile."""
-    if v.role not in ("admin", "moderator"):
-        raise ApiError("forbidden")
+    _mod(v)
     with tx(con):
         by = one(con, "SELECT actor_id FROM audit_log WHERE target = ? AND action IN ('chat_decline', 'chat_remove') ORDER BY id DESC LIMIT 1", f"chat:{cid}")
         if by and by[0] != v.id and v.role != "admin":  # a moderator takes back his own; the admin anyone's
@@ -370,6 +365,15 @@ def may_chats(con, v: Viewer, oid: int) -> sqlite3.Row:
     return o
 
 
+def _org_chat(con, v: Viewer, oid: int, cid: int) -> sqlite3.Row:
+    """One of this org's chats, for whoever links its chats (may_chats); else not found."""
+    may_chats(con, v, oid)
+    c = one(con, "SELECT * FROM chats WHERE id = ? AND org_id = ?", cid, oid)
+    if not c:
+        raise ApiError("not_found")
+    return c
+
+
 def add_org_chat(con, v: Viewer, oid: int, url: str, peek: dict) -> tuple[list[dict], list[str]]:
     """A chat for the org by its link (chat_link: @name, a t.me link or an invite link), looked up on its t.me page
     (peek). A chat in the catalog becomes the org's (another org's stays theirs); a new one waits out of the catalog.
@@ -406,10 +410,7 @@ def add_org_chat(con, v: Viewer, oid: int, url: str, peek: dict) -> tuple[list[d
 def main_org_chat(con, v: Viewer, oid: int, cid: int) -> list[dict]:
     """This public channel is the org's main one (the Subscribe button); the one before stays on the page."""
     with tx(con):
-        may_chats(con, v, oid)
-        c = one(con, "SELECT * FROM chats WHERE id = ? AND org_id = ?", cid, oid)
-        if not c:
-            raise ApiError("not_found")
+        c = _org_chat(con, v, oid, cid)
         if c["kind"] != "channel" or _closed(c):
             raise ApiError("bad_input", "notchannel")  # nobody can subscribe to a group or a closed channel from the page
         con.execute("UPDATE chats SET main = 0 WHERE org_id = ? AND main = 1", (oid,))
@@ -433,10 +434,7 @@ def mirror_org_chat(con, v: Viewer, oid: int, cid: int, on: object) -> list[dict
     if not isinstance(on, bool):
         raise ApiError("bad_input")
     with tx(con):
-        may_chats(con, v, oid)
-        c = one(con, "SELECT * FROM chats WHERE id = ? AND org_id = ?", cid, oid)
-        if not c:
-            raise ApiError("not_found")
+        c = _org_chat(con, v, oid, cid)
         if on and c["tg_chat_id"] is None and v.role != "admin":
             raise ApiError("bad_input", "nobot")
         con.execute("UPDATE chats SET mirror = ? WHERE id = ?", (MIRROR_VOUCHED if on and c["tg_chat_id"] is None else int(on), cid))
@@ -451,10 +449,7 @@ def news_org_chat(con, v: Viewer, oid: int, cid: int, topic: object) -> list[dic
     if topic is not None and (not isinstance(topic, int) or isinstance(topic, bool) or topic < 0):
         raise ApiError("bad_input")
     with tx(con):
-        may_chats(con, v, oid)
-        c = one(con, "SELECT * FROM chats WHERE id = ? AND org_id = ?", cid, oid)
-        if not c:
-            raise ApiError("not_found")
+        c = _org_chat(con, v, oid, cid)
         if topic is not None:
             if c["kind"] != "group" or mirror.tid(c["tg_chat_id"]) is None:
                 raise ApiError("bad_input", "nobot")  # our bot inside says which group it is
@@ -473,10 +468,7 @@ def drop_org_chat(con, v: Viewer, oid: int, cid: int) -> tuple[list[dict], list[
     """The chat off the org's page: one of its own goes, a catalog row stays in the catalog, nobody's. Studio's list and
     the avatar to remove."""
     with tx(con):
-        may_chats(con, v, oid)
-        c = one(con, "SELECT * FROM chats WHERE id = ? AND org_id = ?", cid, oid)
-        if not c:
-            raise ApiError("not_found")
+        c = _org_chat(con, v, oid, cid)
         gone = _unlink(con, c)
         _chats_audit(con, v, oid, f"drop {c['url']}")
     return org_chats(con, oid, True), [gone] if gone and photo_free(con, gone) else []
@@ -484,8 +476,7 @@ def drop_org_chat(con, v: Viewer, oid: int, cid: int) -> tuple[list[dict], list[
 
 def set_chat_org(con, v: Viewer, cid: int, oid: int | None) -> dict:
     """AdminChats: whose a catalog chat is (t.me/kbtusite is SITE's), or nobody's."""
-    if v.role != "admin":
-        raise ApiError("forbidden")
+    _admin(v)
     if oid is not None and (not isinstance(oid, int) or isinstance(oid, bool) or not one(con, "SELECT 1 FROM orgs WHERE id = ? AND status != 'archived'", oid)):
         raise ApiError("bad_input")
     with tx(con):
@@ -832,5 +823,6 @@ def photo_free(con, path: str) -> bool:
 # when a function runs
 from . import chatmod, core  # noqa: E402
 from .clubs import orgs  # noqa: E402
+from .oversight import _mod  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
 from .teams import invite  # noqa: E402

@@ -6,7 +6,7 @@ import json
 
 from ..db import tx
 
-from .core import ApiError, Viewer, can, deleting, full, log_action, one, rows
+from .core import ApiError, Viewer, _admin, can, deleting, full, log_action, one, rows
 
 
 def cancel_event(con, v: Viewer, eid: int) -> dict:
@@ -78,8 +78,7 @@ EVENT_UNDO = 86400  # Admin's delete: hidden at once, gone for good a day later 
 def admin_delete_event(con, v: Viewer, eid: int) -> None:
     """The admin deletes a club's event (a test, a mistake; paid and photographed too): hidden from everyone at once
     (hidden_at), deleted with its receipts and photos by the bot's round after EVENT_UNDO (events_gone)."""
-    if v.role != "admin":
-        raise ApiError("forbidden")
+    _admin(v)
     with tx(con):
         e = one(con, "SELECT id, title, status, hidden_at, COALESCE(ends_at, starts_at, 0) > ? AS ahead FROM events WHERE id = ?", core.now(), eid)
         if not e:
@@ -96,8 +95,7 @@ def admin_delete_event(con, v: Viewer, eid: int) -> None:
 
 
 def undo_delete_event(con, v: Viewer, eid: int) -> None:
-    if v.role != "admin":
-        raise ApiError("forbidden")
+    _admin(v)
     with tx(con):
         k = one(con, "DELETE FROM meta WHERE key = ? RETURNING value", f"evdel:{eid}")
         if not k:

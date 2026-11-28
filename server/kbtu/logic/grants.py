@@ -8,7 +8,7 @@ import secrets
 
 from ..db import tx
 
-from .core import ApiError, PERSON, PERSON_COLS, PROFILE_QR, Viewer, day_start, log_action, need_student, one, person_ref, rows
+from .core import ApiError, PERSON, PERSON_COLS, PROFILE_QR, Viewer, _admin, day_start, log_action, need_student, one, person_ref, rows
 from .medals import (ADDS_UP, BADGE_OF, BADGES, CATALOG_HIDDEN, CREATOR_ONLY, DMP_ON, GRANTABLE, ONE_BY_ONE, PRIVATE, _celebrate,
     _levels)
 
@@ -294,4 +294,4 @@ def badge_sessions(con, v: Viewer) -> list[dict]:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import core  # noqa: E402
-from .oversight import _admin, _owner  # noqa: E402
+from .oversight import _owner  # noqa: E402
