@@ -496,6 +496,9 @@ const kk: StaffDict = {
   'ed.fmtCrop': "өз кадры",
   'ed.fmtPhoto': "өз фотосы",
   'ed.fmtSame': "Бұл мұқабаның өзі: кадрды жай жылжытуға болады",
+  'studio.events': "Іс-шаралар",
+  'studio.club': "Клуб",
+  'studio.write': "Жазылушыларға пост",
 };
 
 export default kk;

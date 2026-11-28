@@ -39,12 +39,12 @@ async function studio(ph: Phone, club: string, listed = club) {
   return s;
 }
 
-/** Studio -> Create -> Event: the editor, one page (KRI's line on top, the fields under it) */
+/** Studio -> + : straight into a new event's editor, one page (KRI's line on top, the fields under it) */
 async function newEvent(dana: Phone) {
   const p = dana.page;
   const s = await studio(dana, 'Open Mic Club');
+  await dana.look('studio');
   await s.getByRole('button', { name: tr('studio.create'), exact: true }).click();
-  await p.getByRole('menu').getByRole('menuitem', { name: tr('studio.newShort') }).click();
   await expect(p.getByRole('textbox', { name: tr('ex.name') })).toBeVisible();
 }
 

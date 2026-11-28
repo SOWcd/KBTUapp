@@ -496,6 +496,9 @@ const en: StaffDict = {
   'ed.fmtCrop': "own crop",
   'ed.fmtPhoto': "own photo",
   'ed.fmtSame': "That is the cover itself: just drag it to adjust the crop",
+  'studio.events': "Events",
+  'studio.club': "Club",
+  'studio.write': "Post to followers",
 };
 
 export default en;
