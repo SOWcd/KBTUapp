@@ -1,4 +1,6 @@
 <script lang="ts">
+  // The organizing team's tools on the event sheet, one group: the door (Member+), attendees, edit (Head+), a co-host's
+  // door and leave, a door helper's Mark row. The update composer is the sheet's own (a snippet), shown under the group.
   import UserCheck from '@lucide/svelte/icons/user-check';
   import ScanLine from '@lucide/svelte/icons/scan-line';
   import QrCode from '@lucide/svelte/icons/qr-code';

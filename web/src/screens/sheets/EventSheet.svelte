@@ -1,4 +1,9 @@
 <script lang="ts">
+  // Event sheet, tinted by the poster colour, in the Afisha hero's language: what, when and where are words on the
+  // picture itself (EventHero); under it one slab of facts (the price and the seats, the way there, which friends go),
+  // then the one action in the bottom bar, alone (EventFooter). Everything secondary follows as plain rows; the
+  // organizing team's tools are one group under its own heading (EventOrganizer).
+  // `preview`: the editor's unsaved form, shown exactly as students will see it (no team tools, buttons inert).
   import Share from '@lucide/svelte/icons/share';
   import Lock from '@lucide/svelte/icons/lock';
   import HandHeart from '@lucide/svelte/icons/hand-heart';
@@ -141,7 +146,7 @@
     } catch (err) { haptic.error(); say(err instanceof ApiErr && err.code === 'rate_limited' ? t('upd.tooMany') : t('common.error'), 'warning_3d'); }
     finally { sending = false; }
   }
-  // Read the saved score before the rating controls get their first frame.
+  // my rating: EventRatings changes it at once, the loaded details set it back
   let rated = $state<number | null>(null);
   $effect(() => { if (detail) rated = detail.myRating; });
   // The album and the footer share the picker and its upload progress.
