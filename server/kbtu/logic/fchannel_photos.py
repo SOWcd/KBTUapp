@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from ..db import tx
 from .core import ApiError, Viewer, log_action, need_student, one, rows
-from .fchannel import _edits_off, _post_off, _unpost
+from .fchannel import _post_off, _unpost
 
 
 # Photos on a post: up to PHOTOS_MAX, re-encoded by media (EXIF and every other byte of the phone's file
@@ -92,3 +92,4 @@ def reported(con, pid: int) -> None:
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
 from . import fchannel  # noqa: E402  (its knobs: tests tune them there)
+from .fchannel_edits import _edits_off  # noqa: E402
