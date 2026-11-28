@@ -10,7 +10,9 @@ This module is the map; each part lives in its own file beside it, and every nam
 - fchannel.py          what the files share: the limits, what a post may say (_clean: links, phones, invisible
                        letters; _meaningful, _repeat), a post's shape, my posts (mine), the knobs tests tune here
 - fchannel_digest.py   the Forum's week: Friday's card, counts only (digest_week, its preview)
-- fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason asked after (why_post, why_reply, said)"""
+- fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason asked after (why_post, why_reply, said)
+- fchannel_photos.py   photos on a post: the hour's uploads, add_photo, how cards read them, a reported post with
+                       photos"""
 from __future__ import annotations
 
 import difflib
@@ -710,88 +712,12 @@ def _attach(con, uid: int, pid: int, pics: list[int]) -> None:
         con.execute("UPDATE fchan_photos SET post_id = ?, n = ?, user_id = NULL WHERE id = ?", (pid, i, x))
 
 
-# Photos on a post: up to PHOTOS_MAX, re-encoded by media (EXIF and every other byte of the phone's file
-# gone) under a random name (the content hash would match the same picture elsewhere, an avatar: an anonymous author's).
-# Uploaded first, each on its own (add_photo), then named in the post. A named post goes out as any (the AI reads the
-# words; it can't judge pictures); an anonymous one with photos always waits for a moderator (settle).
-PHOTOS_MAX = 4
-CAPTION_MAX = 900       # the words under photos (Telegram's caption is 1024, the signature goes under them)
+# tuned by tests through this module (PHOTO_UPLOADS): the files beside it read it here when a function runs
+# read by several of the files (CHECK_OVER)
 PHOTO_UPLOADS = 12      # uploads an hour on no post yet (the decode is the costly part): past it, wait
-PHOTO_FRESH = 3600      # an upload on no post this long is swept (picked, then not posted)
-PHOTO_HIDE_AT = 2       # distinct people's open reports that take a post with photos out at once (organizing.PHOTO_SHOWN's two)
+CHECK_OVER = 60       # a post still 'check' this long after it was written got no AI answer: a moderator's now
 
 
-def photo_room(con, v: Viewer) -> None:
-    """Before the decode: a student, and one of the hour's uploads taken, in one statement (two at once can't both
-    pass the last one). Its own count: putting photos on a post, deleting them or a failed upload give
-    nothing back. ponytail: an hour's bucket, so up to twice PHOTO_UPLOADS across its edge; a sliding window if abused"""
-    need_student(v)
-    with tx(con):
-        core.need_current_student(con, v)
-        n = one(con, """INSERT INTO meta (key, value) VALUES (?, '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1
-                        RETURNING CAST(value AS INTEGER)""", f"fchup:{v.id}:{core.now() // 3600}")[0]
-    if n > fchannel.PHOTO_UPLOADS:
-        raise ApiError("rate_limited", "photos")
-
-
-PHOTO_RATIO = 20  # Telegram's sendPhoto: neither side more than 20 times the other (a thin strip is refused for good)
-
-
-def add_photo(con, v: Viewer, saved: dict) -> dict:
-    """A processed upload (media.store under a random name) waiting for my post: its id to name, its picture to show.
-    The route took the hour's slot (photo_room) and drops the files if this refuses."""
-    need_student(v)
-    if max(saved["width"], saved["height"]) > PHOTO_RATIO * min(saved["width"], saved["height"]):
-        raise ApiError("bad_input", "photo_shape")
-    with tx(con):
-        core.need_current_student(con, v)
-        fid = con.execute("INSERT INTO fchan_photos (user_id, path, width, height, color, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                          (v.id, saved["path"], saved["width"], saved["height"], saved["color"], core.now())).lastrowid
-    return {"id": fid} | _pic(saved)
-
-
-def _pic(r) -> dict:
-    """types.ts Media."""
-    return {"url": f"media/{r['path']}.webp", "thumb": f"media/{r['path']}.t.webp", "w": r["width"], "h": r["height"], "blur": "", "color": r["color"]}
-
-
-def _photos(con, ids, own=()) -> dict[int, list[dict]]:
-    """The posts' photos in order, one query for all of them; on my own posts (own) with their ids, for Edit to name."""
-    ids = list(ids)
-    out: dict[int, list[dict]] = {}
-    for r in rows(con, f"SELECT * FROM fchan_photos WHERE post_id IN ({','.join('?' * len(ids))}) ORDER BY post_id, n", *ids) if ids else []:
-        out.setdefault(r["post_id"], []).append(_pic(r) | ({"id": r["id"]} if r["post_id"] in own else {}))
-    return out
-
-
-def _has_photos(con, pid: int) -> bool:
-    return one(con, "SELECT 1 FROM fchan_photos WHERE post_id = ?", pid) is not None
-
-
-def pics_gone(con) -> list[str]:
-    """Photo files whose rows left (the trigger of migration 152): for the disk now (the bot's round)."""
-    if not one(con, "SELECT 1 FROM meta WHERE key >= 'fchpic:' AND key < 'fchpic;'"):  # a read: a DELETE takes the write lock every round
-        return []
-    return [k[7:] for (k,) in rows(con, "DELETE FROM meta WHERE key >= 'fchpic:' AND key < 'fchpic;' RETURNING key")]
-
-
-def reported(con, pid: int) -> None:
-    """moderation.report on a post with photos: PHOTO_HIDE_AT distinct people's open reports, and no moderator kept it
-    before, take it out of the channel at once (a picture can't wait for the queue); the reports stay open, the
-    moderator's call removes it for good or brings it back (moderation.resolve_report). Words alone wait in the queue."""
-    # a moderator's keep holds for what they saw: an edit after it (new photos) is judged again
-    if not _has_photos(con, pid) or one(con, """SELECT 1 FROM reports r JOIN fchan_posts p ON p.id = r.target_id WHERE r.target = 'fpost' AND r.target_id = ?
-            AND r.status = 'dismissed' AND COALESCE(r.resolved_at, 0) >= COALESCE(p.edited_at, 0)""", pid):
-        return
-    if one(con, "SELECT COUNT(DISTINCT reporter_id) FROM reports WHERE target = 'fpost' AND target_id = ? AND status = 'open'", pid)[0] < PHOTO_HIDE_AT:
-        return
-    p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live'", pid)
-    if p:
-        _unpost(con, p, "moderator")
-        _post_off(con, pid)
-        _edits_off(con, pid)
-        con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'reports', tg_msg = NULLIF(tg_msg, 0) WHERE id = ?", (pid,))
-        log_action(con, None, "fchan_auto_hide", f"fchan:{pid}")
 
 
 def next_post(con, uid: int) -> int | None:
@@ -856,10 +782,6 @@ def _refused(pid: int, text: str) -> str:
     appeal with other words reaches a moderator labelled with the AI's word on the first ones)."""
     import hashlib
     return hashlib.sha256(f"{pid}\0{text}".encode()).hexdigest()
-
-
-# read by several of the files (CHECK_OVER)
-CHECK_OVER = 60       # a post still 'check' this long after it was written got no AI answer: a moderator's now
 
 
 
@@ -1871,3 +1793,5 @@ from .fchannel_digest import DIGEST, DIGEST_DAY, DIGEST_HOUR, digest_counts, dig
 from .fchannel_digest import digest_preview  # noqa: E402,F401
 from .fchannel_appeals import APPEALS_A_DAY, APPEAL_WINDOW, appeals_left, appeal, WHY_OF, why_post  # noqa: E402,F401
 from .fchannel_appeals import why_reply, said  # noqa: E402,F401
+from .fchannel_photos import PHOTOS_MAX, CAPTION_MAX, PHOTO_FRESH, PHOTO_HIDE_AT, photo_room  # noqa: E402,F401
+from .fchannel_photos import PHOTO_RATIO, add_photo, _pic, _photos, _has_photos, pics_gone, reported  # noqa: E402,F401
