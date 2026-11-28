@@ -27,6 +27,7 @@
   import { deskRegistry } from './lib/desk';
   import { api, ApiErr, localize, onFail } from './lib/api';
   import { dayNo, nowTs, time, at } from './lib/time';
+  import { endOf } from './lib/eventTime';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Ban from '@lucide/svelte/icons/ban';
   import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -247,12 +248,12 @@
     if (running) return { kind: 'checkin', title: running.title, at: now, emoji: 'laptop_3d', tint: 'var(--accent)', label: t('cap.checkin'), onopen: () => openCheckin(running) };
     if (anthemLive) return anthemLive;
     const today = dayNo(now);
-    const ev = data.events.find((e) => e.my?.status === 'going' && e.status !== 'cancelled' && dayNo(e.startsAt) === today && (e.endsAt ?? e.startsAt + 3 * 3600) > now
+    const ev = data.events.find((e) => e.my?.status === 'going' && e.status !== 'cancelled' && dayNo(e.startsAt) === today && endOf(e) > now
       && (e.endsAt ?? e.startsAt) - e.startsAt < 86400); // not one of several days (a casting over a week: owner, Nov 3)
     // my club hosts (or co-hosts) it: an hour before till the end, its card with the team's tools (scanner: EventSheet) (owner, Nov 15)
     const mine = new Set(session.me?.memberships.map((x) => x.org.id));
     const host = data.events.find((e) => e.status !== 'cancelled' && (mine.has(e.org.id) || (!!e.coHost && mine.has(e.coHost.id)))
-      && e.startsAt - 3600 <= now && (e.endsAt ?? e.startsAt + 3 * 3600) > now && (e.endsAt ?? e.startsAt) - e.startsAt < 86400);
+      && e.startsAt - 3600 <= now && endOf(e) > now && (e.endsAt ?? e.startsAt) - e.startsAt < 86400);
     if (host) {
       const mins = Math.ceil((host.startsAt - now) / 60);
       return { kind: 'event', title: host.title, at: host.startsAt, emoji: host.emoji ?? host.org.emoji, tint: host.tint,

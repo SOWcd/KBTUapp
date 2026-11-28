@@ -165,6 +165,22 @@ def test_ratings(env):
     assert outbox._render(con, m) is None                                                    # rated already: no question
 
 
+def test_queued_rating_reminder_waits_for_the_new_fallback_end(env, monkeypatch):
+    c, cfg = env
+    uid = login(c, 90, "pres")["id"]
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
+    start = logic.now() - 4 * 3600
+    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
+        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (start, uid))
+    logic.notify(con, uid, "rate", "rate:1", after=start + 4 * 3600)
+    monkeypatch.setattr(outbox, "now", lambda: start + 4 * 3600)
+    m, = [m for m in outbox._due(con) if m["kind"] == "rate"]
+    assert outbox._take(con, m, False, pushable=True) is None
+    assert tuple(con.execute("SELECT send_after, sent_at, error FROM bot_outbox WHERE kind = 'rate'").fetchone()) == (
+        start + logic.DOOR_LATE + 3600, None, None)
+
+
 def test_calendar_file(env):
     """"To calendar" on the ticket: the going get a signed link the phone's browser opens with no session."""
     c, cfg = env
@@ -181,7 +197,7 @@ def test_calendar_file(env):
     r = c.get(link)                                                                       # no Telegram headers
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/calendar")
     assert "SUMMARY:Hack\\; night" in r.text and "DESCRIPTION:IT Club\\, KBTU\\nhttps://t.me/" in r.text
-    assert time.strftime("DTEND:%Y%m%dT%H%M%SZ", time.gmtime(start + 3 * 3600)) in r.text  # no end: three hours
+    assert time.strftime("DTEND:%Y%m%dT%H%M%SZ", time.gmtime(start + logic.DOOR_LATE)) in r.text
     assert "LOCATION:305" in r.text
     # an online event: the word where the place was, the club and the app's link kept, never the meeting's link
     con.execute("UPDATE events SET place = '', online = 'https://zoom.us/j/123?pwd=secret' WHERE id = 1")

@@ -3,6 +3,7 @@
 // every caller keeps its web way. v is the bridge's version: a new capability or a changed message bumps it on both
 // sides, and the web checks the capability, never the version, so an old app keeps working with a new web.
 import type { EventCard } from './api';
+import { endOf } from './eventTime';
 
 type Cap = 'apple' | 'push' | 'scan' | 'tabs' | 'tickets' | 'tglink';
 interface Shell { v: number; caps: string[]; scanned?: (text: string) => boolean; tab?: (id: string) => void }
@@ -105,7 +106,7 @@ export function nativeTickets(events: EventCard[], lang: string): void {
   const now = Date.now() / 1000, seen = new Set<number>();
   sendTickets(events.filter((e) => {
     const ok = e.status !== 'cancelled' && e.my?.status === 'going' && !!e.my.ticketCode && !e.my.checkedInAt
-      && (e.endsAt ?? e.startsAt + 6 * 3600) > now && !seen.has(e.id);
+      && endOf(e) > now && !seen.has(e.id);
     seen.add(e.id);
     return ok;
   }).map((e) => ({ title: e.title, at: e.startsAt, place: e.place, qr: 'KBTU' + e.my!.ticketCode })), lang);

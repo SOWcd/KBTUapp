@@ -4,6 +4,7 @@
   import type { EventCard } from '../lib/api';
   import { t, tn, money, friendsLine } from '../lib/i18n/index.svelte';
   import { time, nowTs, multiDay, daySpan } from '../lib/time';
+  import { endOf, isLive } from '../lib/eventTime';
   import { sheets } from '../lib/state/sheets';
   import { prefetchEvent } from '../lib/state/data.svelte';
   import { touchAhead } from '../lib/touch';
@@ -23,8 +24,8 @@
   const st = $derived(e.my?.status);
   const full = $derived(e.seats != null && e.taken >= e.seats && st !== 'going' && st !== 'hold');
   const cancelled = $derived(e.status === 'cancelled');
-  const live = $derived(!cancelled && e.startsAt <= nowTs() && (e.endsAt ?? e.startsAt + 3 * 3600) > nowTs());
-  const over = $derived(!cancelled && (e.endsAt ?? e.startsAt + 3 * 3600) <= nowTs());
+  const live = $derived(!cancelled && isLive(e, nowTs()));
+  const over = $derived(!cancelled && endOf(e) <= nowTs());
 </script>
 
 <!-- a club's own event looks like one: an outline instead of a card, the team mark by its time -->

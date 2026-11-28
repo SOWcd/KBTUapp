@@ -31,6 +31,7 @@
   import { t, tn, placeOf } from '../../lib/i18n/index.svelte';
   import { sw, swn } from '../../lib/i18n/staff';
   import { relDay, time, nowTs, dayNo, dayMonth, duration, at as tsAt } from '../../lib/time';
+  import { endOf } from '../../lib/eventTime';
   import Clock from '@lucide/svelte/icons/clock';
   import { may, byRank, roleName, roleLabel, titleOf } from '../../lib/perms';
   import OrgLogo from '../../ui/OrgLogo.svelte';
@@ -153,7 +154,7 @@
   $effect(() => { void data.rev; void m?.org.id; untrack(refresh); });
   const kept = $derived(!!m && m.org.id in data.studio);
 
-  const over = (e: EventCard) => (e.endsAt ?? e.startsAt + 3 * 3600) <= nowTs();
+  const over = (e: EventCard) => endOf(e) <= nowTs();
   const upcoming = $derived(events.filter((e) => e.status !== 'draft' && !over(e)));
   const drafts = $derived(events.filter((e) => e.status === 'draft'));
   const past = $derived(events.filter((e) => e.status !== 'draft' && over(e)).reverse());

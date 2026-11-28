@@ -23,7 +23,7 @@ import sqlite3
 
 from ..db import tx
 
-from .core import ApiError, HOLD, NO_END, RANK, Viewer, _free_seat, _roles, at_least, can, STAFF_KINDS, deleting, one, role_in, rows, taken
+from .core import ApiError, HOLD, RANK, Viewer, _free_seat, _roles, at_least, can, STAFF_KINDS, deleting, end_of, one, role_in, rows, taken
 
 
 def for_me(con, v: Viewer, e: sqlite3.Row, role: str | None) -> bool:
@@ -34,10 +34,6 @@ def for_me(con, v: Viewer, e: sqlite3.Row, role: str | None) -> bool:
     if at_least(role, "vice") or can(con, v, e["org_id"], "events") or e["for_board"] and at_least(role, "head"):
         return True
     return bool(e["meeting_tag"] and one(con, "SELECT 1 FROM member_tags WHERE tag_id = ? AND user_id = ?", e["meeting_tag"], v.id))  # ponytail: a query per tagged card, rare
-
-
-def end_of(e: sqlite3.Row) -> int:
-    return e["ends_at"] or e["starts_at"] + NO_END
 
 
 def signup_open(e: sqlite3.Row) -> bool:

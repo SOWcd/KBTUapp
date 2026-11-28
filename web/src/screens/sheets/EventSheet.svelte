@@ -58,6 +58,7 @@
   import EventPlaceRow from '../../ui/EventPlaceRow.svelte';
   import { meetHost } from '../../lib/meet';
   import { eventLinks } from '../../lib/eventLinks';
+  import { endOf } from '../../lib/eventTime';
   import { api, ApiErr, translated, type AlbumPhoto, type EventCard, type DoorAudience, type EventFull, type EventUpdate, type Id, type MeetingAnswer } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { data, eventById, eventDetails, eventTeamChunk, galleryGone, goingBusy, loadGallery, toggleGoing, toggleSaved, studioChanged, phrase, declineInvite, saveEventRating } from '../../lib/state/data.svelte';
@@ -148,8 +149,7 @@
   const regNote = $derived(!!e?.regUntil && e.regUntil > nowTs() && !cancelled && !started && !e.externalUrl && st !== 'going' && st !== 'hold' && st !== 'waitlist' && !e.santa); // a Santa game: its own row names the deadline
   const freeMe = $derived(!!e?.price && !!e.freeLeft && !!session.me?.student?.freeFirst);
   const canInvite = $derived(!preview && !!session.me?.student && !!e && e.status === 'published' && !started && (e.visibility ?? 'public') === 'public');
-  const over = $derived(!!e && (e.endsAt ?? e.startsAt + 3 * 3600) <= nowTs());
-  const doorOver = $derived(!!e && (e.endsAt ?? e.startsAt + 6 * 3600) <= nowTs()); // the server's door (DOOR_LATE without an end)
+  const over = $derived(!!e && endOf(e) <= nowTs());
   const register = (runs: boolean) => e && registration(e, runs, session.me?.vol?.org);
   const shut = $derived(started && !e?.lateSignup); // late sign-up: "Going" stays until the end (over comes first)
   // the student's classes around the event that day: the last one before, any that overlap, the first one
@@ -546,7 +546,7 @@
       <Group caption={t('event.tools')}>
         {#if crew}
           {#if e.guestHost}{:else if inner(e)}<Row icon={UserCheck} title={t('studio.marks')} accessory="chevron" onclick={() => sheets.scanner(id, true)} />
-            {#if head && !doorOver}<Row icon={QrCode} title={t('scr.showQr')} accessory="chevron" onclick={() => sheets.eventQr(id)} />{/if}
+            {#if head && !over}<Row icon={QrCode} title={t('scr.showQr')} accessory="chevron" onclick={() => sheets.eventQr(id)} />{/if}
           <!-- the registration mode: the scanner and the event's QR on this phone, one switch apart -->
           {:else}<Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => register(head)} />
             {#if head && detail && !over && !e.guestHost}<Row icon={UserCheck} title={t('mk.audience')} value={t(AUD[detail.audience ?? 'both'])}
