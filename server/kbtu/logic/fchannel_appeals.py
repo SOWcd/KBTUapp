@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, need_student, one
-from .fchannel import _attach, _clean, _expired, _is_poll, _meaningful, _pics, _refused, _repeat, _shape, signature
+from .fchannel import _attach, _clean, _meaningful, _pics, _refused, _repeat, _shape, signature
 
 
 APPEALS_A_DAY = 3      # an author's "Send to a moderator" a day: a human's time is the scarce thing
@@ -95,3 +95,4 @@ def said(con, table: str, rid: int, got: dict | None) -> None:
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
 from .seats import notify_staff  # noqa: E402
+from .fchannel_polls import _expired, _is_poll  # noqa: E402
