@@ -82,7 +82,7 @@ def test_paid_events(env):
     c.post(f"/api/receipts/{att[0]['receipt']['id']}/review", headers=tma(20), json={"reject": False})
     assert c.get(f"/api/events/{eid}/attendees", headers=tma(20)).json()[0]["receipt"]["reviewed"] is True
 
-    con.execute("UPDATE events SET starts_at = ?, ends_at = NULL WHERE id = ?", (int(time.time()) - 5 * 3600, eid))  # a paid ticket ahead makes it wait (H2)
+    con.execute("UPDATE events SET starts_at = ?, ends_at = NULL WHERE id = ?", (int(time.time()) - logic.NO_END - 3600, eid))  # a paid ticket ahead makes it wait (H2)
     for uid, name in ((11, "bob"), (10, "ali")):  # the same image: it goes when the last receipt using it does
         assert list((home / "receipts").rglob("*.webp"))
         assert delete_now(c, cfg, tma(uid)) is None
