@@ -268,14 +268,18 @@ test('Spy, the reveal', async ({ open }) => {
 test.describe('the creator', () => {
   test.use({ qaArgs: ['--owner'] }); // Dana is the creator, with made-up AI accounts (qa.py owner)
 
-  test('AI accounts: the top of the list, and its end', async ({ open }) => {
+  test('AI accounts: the whole fleet on one screen, and a tile opened', async ({ open }) => {
     const p = await settled(await open('Dana'));
     await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
     await p.page.getByRole('button', { name: tr('me.ai'), exact: true }).click();
     const sheet = p.page.getByRole('dialog').filter({ hasText: 'Codex B' });
-    await expect(sheet).toBeVisible();
+    await expect(sheet.locator('.tile')).toHaveCount(14);
+    // every account is on the screen: nothing in the sheet scrolls, and the last tile ends above the screen's end
+    expect(await sheet.evaluate((el) => [el, ...el.querySelectorAll('*')].filter((x) => x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY)).length)).toBe(0);
+    expect((await sheet.locator('.tile').last().boundingBox())!.y + (await sheet.locator('.tile').last().boundingBox())!.height).toBeLessThan(p.page.viewportSize()!.height);
     await shot(p, 'ai-accounts');
-    await sheet.locator('.acc').last().scrollIntoViewIfNeeded();
-    await shot(p, 'ai-accounts-end');
+    await sheet.locator('.tile', { hasText: 'Claude B' }).click();
+    await expect(sheet.locator('.more')).toBeVisible();
+    await shot(p, 'ai-accounts-open');
   });
 });
