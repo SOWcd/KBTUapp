@@ -84,10 +84,6 @@ def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None,
             # ponytail: one HMAC per member of the club; a stored code if a club ever has thousands
             inviter = next((m["user_id"] for m in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND user_id != ?", e["org_id"], v.id)
                             if hmac.compare_digest(ev_ref(m["user_id"]), ref)), None) if isinstance(ref, str) and ref.isascii() else None
-            if inviter is None and isinstance(ref, str):  # an older event link carries the link code itself
-                by = one(con, "SELECT m.user_id FROM users u JOIN org_members m ON m.user_id = u.id AND m.org_id = ? WHERE u.link_code = ? AND u.id != ?",
-                         e["org_id"], ref, v.id)
-                inviter = by["user_id"] if by else None
             if inviter is None:  # "Bring a friend": the first friend who asked gets the credit ("Life of the party")
                 first = one(con, "SELECT from_id FROM friend_invites WHERE event_id = ? AND to_id = ? ORDER BY created_at LIMIT 1", eid, v.id)
                 inviter = first["from_id"] if first else None
