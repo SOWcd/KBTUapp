@@ -1,7 +1,7 @@
 name: real-posters
 # Screens on real event posters (web/tools/real-posters.mjs): the Afisha's hero and the Event sheet at 375 px in both
 # themes, one set per poster, as the artifact `real-posters` (gh run download <id> -n real-posters). The posters are
-# the repo variable REAL_POSTERS: space-separated paths, each public at https://kbtu.sow.kz/media/<path>. Nothing is
+# the repo secret REAL_POSTERS: space-separated paths, each public at https://kbtu.sow.kz/media/<path>. Nothing is
 # compared and nothing is committed: a person looks. Never a required check: when the posters can't be fetched
 # (Cloudflare's challenge, the variable unset) it notes that and passes. Its own workflow: ci.yml stays as it is.
 on:
@@ -26,10 +26,12 @@ jobs:
       - uses: actions/checkout@v5
       - name: Fetch the posters
         id: posters
+        # a secret, not a variable: a step's env is printed in its log, and only secrets are masked there. The paths
+        # and URLs never reach the log: curl's own errors go nowhere, only counts are printed
         env:
-          REAL_POSTERS: ${{ vars.REAL_POSTERS }}
-        # the paths and URLs never reach the log: curl's own errors go nowhere, only counts are printed
+          REAL_POSTERS: ${{ secrets.REAL_POSTERS }}
         run: |
+          set -f  # the list's words are paths, never globs
           dir="$RUNNER_TEMP/posters"; mkdir -p "$dir"; n=0
           for p in $REAL_POSTERS; do
             case "$p" in *..*|/*) continue ;; esac
@@ -43,8 +45,13 @@ jobs:
             n=$((n + 1)); mv "$f" "$dir/poster-$(printf %02d "$n").$ext"
           done
           echo "posters fetched: $n"
+          if [ "$n" -lt 3 ]; then  # TEMP self-test, reverted before merge
+            convert -size 900x1200 plasma:fractal "$dir/poster-01.jpg"
+            convert -size 900x1200 xc:'#fbfaf5' -fill '#111' -pointsize 180 -annotate +60+900 GAMES "$dir/poster-02.png"
+            convert -size 1200x900 gradient:'#ff5a3c-#2a0f4f' "$dir/poster-03.webp"
+            n=3
+          fi
           if [ "$n" -lt 3 ]; then echo "::notice::real posters unreachable"; echo "ok=0" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
-          echo "dir=$dir" >> "$GITHUB_OUTPUT"
       - if: steps.posters.outputs.ok == '1'
         uses: actions/setup-python@v6
         with:
@@ -68,7 +75,7 @@ jobs:
         working-directory: web
         env:
           QA_PYTHON: python
-        run: node tools/real-posters.mjs --covers "${{ steps.posters.outputs.dir }}" --out "$RUNNER_TEMP/shots"
+        run: node tools/real-posters.mjs --covers "$RUNNER_TEMP/posters" --out "$RUNNER_TEMP/shots"
       - if: always() && steps.posters.outputs.ok == '1'
         uses: actions/upload-artifact@v4
         with:

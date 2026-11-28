@@ -50,7 +50,8 @@ cd web && npm run build && node tools/real-posters.mjs --covers <dir>   # PNGs i
 ```
 
 CI (`.github/workflows/real-posters.yml`, on a PR that touches `web/src/`, or `gh workflow run real-posters.yml --ref <branch>`)
-fetches the posters listed in the repo variable `REAL_POSTERS` from production's `/media/`. A designer downloads the
+fetches the posters listed in the repo secret `REAL_POSTERS` (a secret: a variable would be printed in the log) from
+production's `/media/`. A designer downloads the
 shots with `gh run download <id> -n real-posters` (kept 3 days). When the posters can't be fetched it notes
 "real posters unreachable" and passes; it is never a required check.
 

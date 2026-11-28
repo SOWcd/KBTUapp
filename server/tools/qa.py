@@ -345,7 +345,7 @@ def covers(path: str, folder: str) -> None:
             VALUES (?, 'event_cover', 'image/webp', ?, ?, ?, ?, 1, ?, ?)""", (saved["sha256"], saved["bytes"], saved["width"], saved["height"],
                                                                             saved["path"], now, saved["color"])).lastrowid
         n += 1
-        start = (now // day + 1 + n) * day + 13 * 3600 + 1800  # 18:30 in Almaty, one a day from tomorrow on
+        start = (now // day + n) * day + 13 * 3600 + 1800  # 18:30 in Almaty, one a day from tomorrow on
         con.execute("""INSERT INTO events (org_id, status, title, place, starts_at, ends_at, emoji, color, tint, seats, cover_file_id,
                 created_by, created_at, updated_at, published_at) VALUES (1, 'published', ?, 'Atrium', ?, ?, 'microphone_3d', '#7A4A22', '#5C3719',
                 100, ?, 1, ?, ?, ?)""", (f"Poster {n}", start, start + 3 * 3600, fid, now - day, now - day, now - day))
