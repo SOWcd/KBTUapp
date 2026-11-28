@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import app, checkin, db, logic, outbox, roster
-from kbtu.logic import guests, organizing
+from kbtu.logic import doorlist, doorscan, guests, organizing
 from test_core import _csv, _paired, delete_now, env, login, set_clock, tma  # noqa: F401
 from test_one_qr import _crew, _setup
 from test_checkin_door import _qr, _reg
@@ -236,7 +236,7 @@ def test_m8_repeat_scan_does_not_disclose_receipt_flags_to_members(door, monkeyp
     _, _, con, _, ann, eid, host = door
     rid = _reg(con, eid, host.id, "FLAG")
     con.execute("UPDATE registrations SET checked_in_at = ? WHERE id = ?", (logic.now(), rid))
-    monkeypatch.setattr(organizing, "flagged", lambda *args: True)
+    monkeypatch.setattr(doorscan, "flagged", lambda *args: True)
     result = organizing.checkin(con, logic.Viewer(ann["id"], "user", True), eid, "FLAG")
     assert result["result"] == "already" and not result["flagged"]
 
@@ -526,8 +526,8 @@ def test_l4_team_door_excludes_registered_people_in_linear_work(door, monkeypatc
     def rows(conn, sql, *args):
         result = original(conn, sql, *args)
         return [Person(r) for r in result] if "r.door_team" in sql else result
-    monkeypatch.setattr(organizing, "rows", rows)
-    monkeypatch.setattr(organizing, "_expected", lambda *args: [ann["id"]] * 200)
+    monkeypatch.setattr(doorlist, "rows", rows)
+    monkeypatch.setattr(doorlist, "_expected", lambda *args: [ann["id"]] * 200)
     assert len(organizing.door(con, host, eid)) == 1 and len(reads) < 10
 
 
