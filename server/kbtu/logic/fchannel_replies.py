@@ -6,7 +6,7 @@ import re
 from .. import texts
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, log_action, need_student, one, rows, short_name
-from .fchannel import UNDO_WINDOW, _clean, _comment_note, _meaningful, _next_id, _nick
+from .fchannel import UNDO_WINDOW, _clean, _meaningful, _next_id, _nick
 
 
 # ---- the anonymous author's replies in the comments
@@ -285,3 +285,4 @@ def reply_drop_later(con, rid: int, msg_id: int) -> None:
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
+from .fchannel_bot import _comment_note  # noqa: E402
