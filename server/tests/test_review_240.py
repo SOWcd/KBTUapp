@@ -8,7 +8,7 @@ import time
 import pytest
 
 from kbtu import casting, db, logic, roster
-from kbtu.logic import ApiError, Viewer, organizing
+from kbtu.logic import ApiError, Viewer, evextras, organizing
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -87,7 +87,7 @@ def test_post_update_cap_counted_under_the_lock(env, monkeypatch):
     v = Viewer(pres["id"], "user", True)
     for _ in range(organizing.UPDATES_A_DAY - 1):
         con.execute("INSERT INTO event_updates (event_id, author_id, body, created_at) VALUES (1, ?, 'news', ?)", (pres["id"], logic.now()))
-    _racing(monkeypatch, organizing, lambda con: con.execute(
+    _racing(monkeypatch, evextras, lambda con: con.execute(
         "INSERT INTO event_updates (event_id, author_id, body, created_at) VALUES (1, ?, 'other tap', ?)", (pres["id"], logic.now())))
     assert _code(logic.post_update, con, v, 1, "Room changed") == "rate_limited"
     assert con.execute("SELECT COUNT(*) FROM event_updates").fetchone()[0] == organizing.UPDATES_A_DAY
@@ -100,8 +100,8 @@ def test_invite_friend_cap_counted_under_the_lock(env, monkeypatch):
     _club(con, pres["id"])
     _event(con, 1, int(time.time()) + 86400)
     con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 0)", tuple(sorted((ali["id"], f1["id"]))))
-    monkeypatch.setattr(organizing, "INVITES_A_DAY", 1)
-    _racing(monkeypatch, organizing, lambda con: con.execute(
+    monkeypatch.setattr(evextras, "INVITES_A_DAY", 1)
+    _racing(monkeypatch, evextras, lambda con: con.execute(
         "INSERT INTO friend_invites (from_id, to_id, event_id, created_at) VALUES (?, ?, 1, ?)", (ali["id"], f2["id"], logic.now())))
     assert _code(logic.invite_friend, con, Viewer(ali["id"], "user", True), 1, f1["id"]) == "rate_limited"
     assert con.execute("SELECT COUNT(*) FROM friend_invites").fetchone()[0] == 1
@@ -116,8 +116,8 @@ def test_album_room_counted_under_the_lock(env, monkeypatch):
     _event(con, 1, t - 3600, t + 3600)
     other = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at)
         VALUES ('a', 'event_photo', 'image/webp', 1, 'ab/a', ?, 0)""", (ali["id"],)).lastrowid
-    monkeypatch.setattr(organizing, "ALBUM_EACH", 1)
-    _racing(monkeypatch, organizing, lambda con: con.execute(
+    monkeypatch.setattr(evextras, "ALBUM_EACH", 1)
+    _racing(monkeypatch, evextras, lambda con: con.execute(
         "INSERT INTO event_photos (event_id, file_id, sort, added_by) VALUES (1, ?, 1, ?)", (other, ali["id"])))
     saved = {"sha256": "b", "bytes": 1, "width": 1, "height": 1, "path": "ab/b", "color": "#000000"}
     assert _code(logic.add_album_photo, con, Viewer(ali["id"], "user", True), 1, saved) == "forbidden"

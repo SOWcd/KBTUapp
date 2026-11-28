@@ -240,12 +240,12 @@ def test_event_delete_restore_ics_and_cancel_first(env):
     con.execute("UPDATE events SET hidden_at = NULL WHERE id = 1")
     con.execute("UPDATE meta SET value = json_set(value, '$.due', 0) WHERE key = 'evdel:1'")
     seen = []
-    real = logic.organizing._delete_event
-    logic.organizing._delete_event = lambda con_, eid: (seen.append(con_.execute("SELECT hidden_at FROM events WHERE id = ?", (eid,)).fetchone()[0]), real(con_, eid))[1]
+    real = logic.evgone._delete_event
+    logic.evgone._delete_event = lambda con_, eid: (seen.append(con_.execute("SELECT hidden_at FROM events WHERE id = ?", (eid,)).fetchone()[0]), real(con_, eid))[1]
     try:
         logic.events_gone(con)
     finally:
-        logic.organizing._delete_event = real
+        logic.evgone._delete_event = real
     assert seen and seen[0] is not None                                                                  # hidden again first
 
 
