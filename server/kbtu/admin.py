@@ -124,7 +124,8 @@
   .venv/bin/python -m kbtu.admin event-new <org slug or id> < event.json   publish a free guest-list event quietly.
                                 (guests and event-new also take `--gz <base64 gzip>` at the end instead of stdin)
   .venv/bin/python -m kbtu.admin reg-until <event id> <ISO time with offset>   close an event's sign-up at that time (an organizer's ask)
-  .venv/bin/python -m kbtu.admin event-link <event id> <https url>   change an event's "register elsewhere" link (an organizer's ask)
+  .venv/bin/python -m kbtu.admin event-link <event id> <https url>   set or change an event's "register elsewhere" link (an organizer's ask:
+                                tickets sold in a Telegram DM, say); its sign-up in the app closes
   .venv/bin/python -m kbtu.admin play-demo [revoke]   the store reviewers' link to the made-up demo account (PLAY_DEMO on;
                                 android/README.md); revoke signs every demo session out (after changing PLAY_DEMO)
   .venv/bin/python -m kbtu.admin play-demo seed <event id>...   a demo ticket with its QR to each coming free event
@@ -646,8 +647,8 @@ def main(args: list[str]) -> None:
         print("sign-up closes", args[2])
     elif cmd == "event-link" and len(args) == 3 and CLI_ID.fullmatch(args[1]) and re.fullmatch(r"https://\S{1,300}", args[2]):
         with db.tx(con):  # the "register elsewhere" button's link (an organizer's ask), in the audit log
-            if not con.execute("UPDATE events SET external_url = ? WHERE id = ? AND external_url IS NOT NULL", (args[2], int(args[1]))).rowcount:
-                sys.exit("no such event with an outside link")
+            if not con.execute("UPDATE events SET external_url = ? WHERE id = ?", (args[2], int(args[1]))).rowcount:
+                sys.exit("no such event")
             log_action(con, None, "event_link", f"event:{args[1]}", json.dumps({"url": args[2]}))
         print("link", args[2])
     elif cmd == "play-demo" and args[1:] in ([], ["revoke"]):
