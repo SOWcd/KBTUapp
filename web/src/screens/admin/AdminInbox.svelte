@@ -98,7 +98,16 @@
   }
 
   // ---- reports ----
-  const reasons = (r: ReportItem) => (Object.entries(r.reasons) as [string, number][]).map(([k]) => t(`rep.${k}` as Key)).join(', ');
+  // a reported forum post: anonymous or signed (and by whom, a signed one) is in the moderators' own list of the channel's
+  // posts (this week's); the report itself carries only the words. Read once, when the queue holds such a report
+  let fposts = $state<Record<number, ChannelModPost>>({});
+  const forumReports = $derived(queue.some((x) => x.kind === 'report' && x.data.target === 'fpost'));
+  $effect(() => {
+    if (forumReports) void api.channelMod().then((m) => { fposts = Object.fromEntries([...m.live, ...m.held, ...m.removed].map((x) => [x.id, x])); }).catch(() => {});
+  });
+  const reasonList = (r: ReportItem) => (Object.entries(r.reasons) as [string, number][]).map(([k, n]) => ({ k, label: t(`rep.${k}` as Key), n }));
+  const lookLabel = (r: ReportItem) => (r.target === 'tgc' || r.target === 'fpost' ? sw('adm.inChannel') : sw('adm.inPlace'));
+  const canLook = (r: ReportItem) => (r.target === 'tgc' ? !!r.where.link : r.target === 'fpost' ? !!r.where.msg : true);
   // the reporters in one word: someone often right, or an account days old (never who)
   function whoReported(r: ReportItem): string {
     const l = r.reporters ?? [];
@@ -186,7 +195,7 @@
 {/snippet}
 
 {#snippet two(main: string, onmain: () => void, other: string, onother: () => void)}
-  <div class="btns"><Button kind="gray" size="m" onclick={onother}>{other}</Button><Button kind="filled" size="m" full onclick={onmain}>{main}</Button></div>
+  <div class="btns"><Button kind="gray" size="m" onclick={onother}>{other}</Button><Button kind="primary" size="m" full onclick={onmain}>{main}</Button></div>
 {/snippet}
 
 {#snippet card(it: InboxItem)}
@@ -198,7 +207,7 @@
         {#if u}
           <Row dense title={h.text} subtitle={what(it) || undefined}>
             {#snippet lead()}<span class="ok"><CircleCheck size={22} /></span>{/snippet}
-            {#snippet trailing()}<Button kind="tinted" size="s" onclick={() => undo(u)}>{sw('adm.undo')}</Button>{/snippet}
+            {#snippet trailing()}<Button kind="gray" size="s" onclick={() => undo(u)}>{sw('adm.undo')}</Button>{/snippet}
           </Row>
         {:else}
           <Row dense title={h.text} subtitle={what(it) || undefined}>{#snippet lead()}<span class="ok"><CircleCheck size={22} /></span>{/snippet}</Row>
@@ -207,16 +216,25 @@
     </div>
   {:else if it.kind === 'report'}
     {@const r = it.data}
-    <div class="card" class:hid={it.hidden} out:fold>
+    {@const fp = r.target === 'fpost' ? fposts[r.id] : undefined}
+    <div class="card" out:fold>
       {@render head(it, [], r.target === 'tgc' ? (e) => tgcMenu(e, it, r) : undefined)}
-      {#if r.was}<i class="meta">{t('fc.repWas')}</i><p class="quote selectable">{r.was}</p>{/if}
-      <button class="body" onclick={() => look(r)}>
-        {#if r.target === 'photo'}<img class="ph" src={r.text} alt={sw('adm.rep.photo')} />{:else}<b class="clamp-3 selectable">{r.text}</b>{/if}
-        <i>{r.target === 'tgc'
-          ? [r.ai ? sw(`adm.tgcAi.${r.ai}`) : '', whoReported(r), sw('adm.ruleNow', { rule: t(`tgc.rule.${ruleOf(r)}`) })].filter(Boolean).join(' · ')
-          : `${reasons(r)}${r.count > 1 ? ' · ' + swn('adm.reports', r.count) : ''}`}</i>
-      </button>
-      <ForumPics photos={r.photos} />
+      <!-- a forum post: anonymous or under a name (a signed one's author, as the moderators' list gives it) -->
+      {#if fp}<ForumWho anon={fp.anon} nick={fp.nick} author={fp.author} />{/if}
+      <!-- the thing itself, whole, as people see it; a tap opens it where it stands -->
+      <div class="ctx">
+        {#if r.was}<i class="meta">{t('fc.repWas')}</i><p class="quote selectable">{r.was}</p>{/if}
+        {#if r.target === 'photo'}<button class="body" onclick={() => look(r)}><img class="ph" src={r.text} alt={sw('adm.rep.photo')} /></button>
+        {:else}<p class={['text', 'selectable', { 'clamp-3': r.target !== 'fpost' }]}>{r.text}</p>{/if}
+        <ForumPics photos={r.photos} />
+        {#if r.target !== 'photo' && canLook(r)}<button class="open" onclick={() => look(r)}>{lookLabel(r)}<ArrowUpRight size={15} strokeWidth={2.2} /></button>{/if}
+      </div>
+      <!-- how many reported it and why (a Telegram comment: the AI's word, the reporters' record, the rule) -->
+      {#if r.target === 'tgc'}
+        <i class="meta">{[r.ai ? sw(`adm.tgcAi.${r.ai}`) : '', whoReported(r), sw('adm.ruleNow', { rule: t(`tgc.rule.${ruleOf(r)}`) })].filter(Boolean).join(' · ')}</i>
+      {:else}
+        <div class="why"><b>{swn('adm.reports', r.count)}</b>{#each reasonList(r) as x (x.k)}<Tag>{x.label}{x.n > 1 ? ' · ' + x.n : ''}</Tag>{/each}</div>
+      {/if}
       {#each r.notes ?? [] as n, i (i)}<p class="note selectable">{n.note}</p>{/each}
       {#if r.target === 'tgc' && r.removed}{@render two(sw('adm.tgcConfirm'), () => resolve(it, r, true), sw('adm.tgcRestore'), () => resolve(it, r, false))}
       {:else if r.target === 'photo' && data.galleryPost}{@render two(sw('adm.photoDelete'), () => dropPhoto(it, r), sw('adm.photoBack'), () => resolve(it, r, false))}
@@ -224,7 +242,7 @@
     </div>
   {:else if it.kind === 'capp'}
     {@const a = it.data}
-    <div class="card" class:hid={it.hidden} out:fold>
+    <div class="card" out:fold>
       {@render head(it, more(it))}
       <button class="who" aria-expanded={opened === a.id} onclick={() => { haptic.select(); opened = opened === a.id ? null : a.id; }}>
         <OrgLogo org={{ id: 0, slug: '', name: a.name, short: a.short, emoji: a.emoji, cover: a.cover, kind: 'club', official: false }} size={44} />
@@ -270,7 +288,7 @@
     </div>
   {:else if it.kind === 'fpost'}
     {@const p = it.data as ChannelModPost}
-    <div class="card" class:hid={it.hidden} out:fold>
+    <div class="card" out:fold>
       {@render head(it, more(it))}
       <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
       {#if p.why || p.edit}<i class="meta">{[p.edit ? t('fc.editTag') : '', whyLine(p.why, p.aiWhy)].filter(Boolean).join(' · ')}</i>{/if}
@@ -288,7 +306,7 @@
     </div>
   {:else if it.kind === 'freply'}
     {@const r = it.data}
-    <div class="card" class:hid={it.hidden} out:fold>
+    <div class="card" out:fold>
       {@render head(it, more(it))}
       <ForumWho anon={r.anon} nick={r.nick} />
       {#if r.why || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
@@ -306,7 +324,7 @@
     </div>
   {:else if it.kind === 'chat'}
     {@const c = it.data}
-    <div class="card" class:hid={it.hidden} out:fold>
+    <div class="card" out:fold>
       {@render head(it, [])}
       <!-- the link itself, so a look tells a real chat from a stray one -->
       <button class="who" onclick={() => openLink(c.url)}>
@@ -319,7 +337,7 @@
     </div>
   {:else if it.kind === 'claim'}
     {@const r = it.data}
-    <div class="card" class:hid={it.hidden} out:fold>
+    <div class="card" out:fold>
       {@render head(it, [])}
       <div class="who"><Avatar person={r.person} size={44} />
         <span class="tx"><b>{r.name}</b><i>{t('ro.listed', { name: r.sheetName ?? '—' })}</i>
@@ -375,7 +393,7 @@
             {@const sub = `${d.kind === 'photo' ? '' : sw(`adm.act.${d.action}` as StaffKey) + ' · '}${d.mine ? sw('adm.you') : d.by ?? '—'} · ${ago(d.at)}${d.undone ? ' · ' + sw('adm.undone') : ''}`}
             {#if d.undo && (d.mine || admin)}
               <Row dense {title} subtitle={sub}>
-                {#snippet trailing()}<Button kind="tinted" size="s" onclick={() => undo(d)}>{sw('adm.undo')}</Button>{/snippet}
+                {#snippet trailing()}<Button kind="gray" size="s" onclick={() => undo(d)}>{sw('adm.undo')}</Button>{/snippet}
               </Row>
             {:else}<Row dense {title} subtitle={sub} />{/if}
           {/each}
@@ -389,16 +407,21 @@
   .list { display: flex; flex-direction: column; gap: var(--s-3); }
   .card { position: relative; display: flex; flex-direction: column; gap: var(--s-3); padding: 14px var(--s-4) var(--s-4); border-radius: var(--r-group);
     background: var(--surface); box-shadow: var(--shadow-card); }
-  /* already out of sight, a person waiting for the verdict: a red edge reads before the words */
-  .card.hid::before { content: ''; position: absolute; left: 0; top: var(--s-4); bottom: var(--s-4); width: 3px; border-radius: 0 var(--r-full) var(--r-full) 0; background: var(--danger); }
+  /* the reported thing in its own quiet block, apart from what the staff add around it */
+  .ctx { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-m); background: var(--fill); }
+  .ctx .text { font-weight: 450; }
+  .open { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 28px; font: var(--type-label); color: var(--text-2); }
+  .open:active { opacity: 0.5; transform: none; }
+  .why { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .why b { margin-right: 2px; font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--text); }
   .hd { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-height: 36px; margin-right: -8px; }
   /* the kind gives way first (an ellipsis), so the head stays one line at 320 */
   .kt { flex: 0 1 auto; min-width: 0; display: flex; overflow: hidden; }
   .kt :global(.chip) { flex: 0 1 auto; min-width: 0; display: block; line-height: 28px; overflow: hidden; text-overflow: ellipsis; }
   .age { flex: 1 0 auto; text-align: right; font: 500 var(--fs-sub)/1 var(--font-text); color: var(--text-3); white-space: nowrap; }
   .body { display: flex; flex-direction: column; gap: 4px; text-align: left; }
-  .body b, .text { font: 600 var(--fs-body)/1.4 var(--font-text); overflow-wrap: anywhere; white-space: pre-line; }
-  .body i, .meta { font: 450 var(--fs-sub)/1.3 var(--font-text); font-style: normal; color: var(--text-3); }
+  .text { font: 600 var(--fs-body)/1.4 var(--font-text); overflow-wrap: anywhere; white-space: pre-line; }
+  .meta { font: 450 var(--fs-sub)/1.3 var(--font-text); font-style: normal; color: var(--text-3); }
   .ph { width: 96px; height: 96px; border-radius: var(--r-m); object-fit: cover; background: var(--surface-2); }
   .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-m); background: var(--fill); font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-2); overflow-wrap: anywhere; white-space: pre-wrap; }
   .quote { padding-left: var(--s-3); box-shadow: inset 2px 0 0 var(--line); font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-3);

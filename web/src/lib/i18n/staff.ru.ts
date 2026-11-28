@@ -498,6 +498,9 @@ const ru = {
   'ed.fmtCrop': "свой кадр",
   'ed.fmtPhoto': "своё фото",
   'ed.fmtSame': "Это и есть обложка: кадр можно просто подвинуть",
+  'adm.tools': "Инструменты",
+  'adm.inChannel': "Открыть в канале",
+  'adm.inPlace': "Открыть на месте",
 } as const;
 
 type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Plural };
