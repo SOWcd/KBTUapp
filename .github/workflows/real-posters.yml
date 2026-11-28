@@ -45,23 +45,6 @@ jobs:
             n=$((n + 1)); mv "$f" "$dir/poster-$(printf %02d "$n").$ext"
           done
           echo "posters fetched: $n"
-          if [ "$n" -lt 3 ]; then  # TEMP self-test, reverted before merge
-            python3 -m venv /tmp/pv && /tmp/pv/bin/pip install -q pillow
-            /tmp/pv/bin/python - "$dir" <<'PY'
-          import random, sys
-          from PIL import Image, ImageDraw
-          d = sys.argv[1]
-          im = Image.effect_noise((900, 1200), 90).convert("RGB")
-          dr = ImageDraw.Draw(im)
-          for _ in range(60):
-              x, y = random.randint(0, 900), random.randint(0, 1200)
-              dr.rectangle((x, y, x + 200, y + 120), fill=tuple(random.randint(0, 255) for _ in range(3)))
-          im.save(f"{d}/poster-01.jpg")
-          b = Image.new("RGB", (900, 1200), (251, 250, 245)); ImageDraw.Draw(b).rectangle((60, 700, 840, 900), fill=(17, 17, 17)); b.save(f"{d}/poster-02.png")
-          Image.linear_gradient("L").resize((1200, 900)).convert("RGB").save(f"{d}/poster-03.webp")
-          PY
-            n=3
-          fi
           if [ "$n" -lt 3 ]; then echo "::notice::real posters unreachable"; echo "ok=0" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
       - if: steps.posters.outputs.ok == '1'
         uses: actions/setup-python@v6
