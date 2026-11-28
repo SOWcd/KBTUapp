@@ -27,8 +27,8 @@
 {#snippet meter(label: string, pct: number, reset?: string | null, a?: AiAccount)}
   {@const target = a?.target ?? 100}
   <div class={['m', a?.level]}>
-    <span class="ml"><span>{label}{#if target < 100} · {sw('ail.target', { n: target })}{/if}</span>
-      <span class="num"><b>{Math.round(pct)}%</b>{#if reset} · {sw('ail.until', { when: at(reset) })}{/if}</span></span>
+    <span class="ml"><span>{label}{target < 100 ? ' · ' + sw('ail.target', { n: target }) : ''}</span>
+      <span class="num"><b>{Math.round(pct)}%</b>{reset ? ' · ' + sw('ail.until', { when: at(reset) }) : ''}</span></span>
     <span class="bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
       <i style:width="{Math.min(100, pct)}%"></i>{#if target < 100}<u style:left="{target}%"></u>{/if}</span>
   </div>
