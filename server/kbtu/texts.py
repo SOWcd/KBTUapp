@@ -1644,6 +1644,13 @@ AKO_MAIL = {
            "body": "Hello,\n\nYour online interview in Microsoft Teams: {program}\n{when} (Almaty time)\n{teams}\n{ics}\n{org}", "ics": "The calendar invite is attached.\n"},
 }
 
+# The issuer confirms this for every holder in the batch; the version, issuer and time stay on cert_runs.
+CERT_CONSENT = {
+    "ru": "Подтверждаю, что АКО получила согласие каждого владельца в этом списке на обработку данных сертификата и публикацию его статуса, имени владельца, программы, даты, номера и организации, выдавшей сертификат, по ссылке или QR-коду согласно разделу 17 политики конфиденциальности.",
+    "kk": "Осы тізімдегі әрбір иесінің сертификат деректерін өңдеуге және құпиялылық саясатының 17-бөліміне сәйкес сілтеме немесе QR-код арқылы сертификаттың мәртебесін, иесінің аты-жөнін, бағдарламаны, күнін, нөмірін және сертификатты берген ұйымды жариялауға келісімін КББА алғанын растаймын.",
+    "en": "I confirm that AKO obtained each holder's consent in this list to process their certificate data and publish its status, holder name, program, date, number and issuing organisation through a link or QR code under section 17 of the privacy policy.",
+}
+
 # the public page of a certificate an org issued (logic/certs.py page, /c/<code>)
 CERT_PAGE = {
     "ru": {"title": "Проверка сертификата", "valid": "Сертификат действителен", "revoked": "Сертификат отозван",

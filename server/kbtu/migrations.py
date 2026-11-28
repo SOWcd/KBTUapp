@@ -46,4 +46,30 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX IF NOT EXISTS certs_by_run ON certs(run_id);
     CREATE INDEX IF NOT EXISTS certs_by_org ON certs(org_id, created_at);
     CREATE INDEX IF NOT EXISTS certs_by_template ON certs(template_id);"""),
+    # certs is a leaf: rebuilding it cannot cascade into another table. Keep every existing code and id.
+    (269, """ALTER TABLE cert_runs ADD COLUMN consent_version TEXT;
+    CREATE TABLE certs_new (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id      INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      run_id      INTEGER NOT NULL REFERENCES cert_runs(id) ON DELETE CASCADE,
+      template_id INTEGER NOT NULL REFERENCES cert_templates(id),
+      code        TEXT NOT NULL UNIQUE,
+      number      TEXT NOT NULL,
+      name        TEXT NOT NULL,
+      program     TEXT NOT NULL,
+      date        TEXT NOT NULL,
+      revoked_at  INTEGER,
+      created_at  INTEGER NOT NULL,
+      UNIQUE (org_id, number)
+    ) STRICT;
+    INSERT INTO certs_new SELECT * FROM certs;
+    DROP TABLE certs;
+    ALTER TABLE certs_new RENAME TO certs;
+    -- Even if old cert IDs were deleted, none exceeded the number of certificates ever issued.
+    INSERT INTO sqlite_sequence (name, seq) SELECT 'certs', 0
+      WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'certs');
+    UPDATE sqlite_sequence SET seq = MAX(seq, (SELECT COALESCE(SUM(count), 0) FROM cert_runs)) WHERE name = 'certs';
+    CREATE INDEX certs_by_run ON certs(run_id);
+    CREATE INDEX certs_by_org ON certs(org_id, created_at);
+    CREATE INDEX certs_by_template ON certs(template_id);"""),
 ]

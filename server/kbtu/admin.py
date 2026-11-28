@@ -189,9 +189,10 @@
                                 that department (logic/chatsync.py). chatsync list | chatsync unlink <chat id>
   .venv/bin/python -m kbtu.admin chatsync run <chat id> [--apply]   a sweep by the server's bot (resumes after a restart; a
                                 paused link runs again): without --apply a dry run; waits and prints counts only, never names
-  .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: the accounts deleted since
-                                are deleted again. Restore the newest deletions.log and its matching deletions.salt beside
-                                the database, even for a snapshot predating the first deletion. Startup also runs this check.
+  .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: replay erasures and certificate
+                                status changes. Before starting the app, put the newest surviving deletions.log and its
+                                matching deletions.salt beside the database, even for a snapshot from before the first
+                                deletion. The copy's own journal only covers changes present when that copy was taken.
 
 A role counts once the person has signed in with KBTU or is staff (only students act). Role changes go to
 the audit log. Prints Telegram names only, never the KBTU profile."""
