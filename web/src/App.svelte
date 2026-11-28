@@ -17,7 +17,7 @@
   import { classEmoji } from './lib/i18n/subjects';
   import { classesLeft } from './lib/classes';
   import { backButton, haptic } from './lib/tg';
-  import { localize, onFail } from './lib/api';
+  import { api, localize, onFail } from './lib/api';
   import { dayNo, nowTs, time } from './lib/time';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import AppAccessStatus from './AppAccessStatus.svelte';

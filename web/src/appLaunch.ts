@@ -8,7 +8,7 @@ import { classEmoji } from './lib/i18n/subjects';
 import { may } from './lib/perms';
 import { data, loadAfisha, loadCredits, loadSupport, loadFriends, loadMyCard, loadNews, loadRegistry, loadVol, loadAppeals, loadLibrary, loadSg, loadAsks, loadHelpq, loadStudio, loadTeam, loadMeetups, loadMeetupSetup, phrase, skipped, classKey } from './lib/state/data.svelte';
 import { loadMe, session } from './lib/state/session.svelte';
-import { chunks, lazy, warm } from './lib/state/openers';
+import { chunks, lazy, resumeGame, warm } from './lib/state/openers';
 import { sheets } from './lib/state/sheets';
 import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
 import { moment, open, overlays, say, ui } from './lib/state/ui.svelte';
@@ -128,7 +128,9 @@ export function createLaunch() {
   const afishaIn = new Promise<void>((r) => (afishaDone = r));
 
   function start({ gated, registryOpened, prebuild, warmChannel, warmNavigation, ready }: LaunchOptions) {
-    if (restoreAppCache()) setTimeout(() => moment(installHint)); // the last launch's word is enough to decide
+    const restored = restoreAppCache();
+    if (restored) setTimeout(() => moment(installHint)); // the last launch's word is enough to decide
+    const cached = inTelegram && restored ? session.me : undefined; // still this after the load: the server's answer never came
     const account = inTelegram ? loadMe(false, true) : Promise.resolve();
     const afisha = loadAfisha();
     void afisha.then(afishaDone);
@@ -145,6 +147,9 @@ export function createLaunch() {
       requestAnimationFrame(() => setTimeout(warmNavigation));
       // A Microsoft return without a start parameter can still carry a verified pending claim.
       const microsoftReturn = !!session.me?.msPending;
+      // a game I'm still in: straight back into it (a sheet like a tap's: the launch's moments wait behind it)
+      // (not on the last launch's copy: an /api/me that failed or was overtaken; not over a Microsoft return)
+      const game = !microsoftReturn && resumeGame(session.me?.game, tg.startParam, session.failed || session.me === cached);
       if (inTelegram && !tg.startParam && session.me && !session.me.student?.ms && !microsoftReturn) {
         void api.msClaim('').then(async () => {
           await loadMe();
@@ -154,7 +159,7 @@ export function createLaunch() {
           msBack(true);
         }, () => {});
       }
-      if (!tg.startParam && !microsoftReturn && !gated() && !session.tgComment && !overlays.length) {
+      if (!tg.startParam && !microsoftReturn && !gated() && !session.tgComment && !overlays.length && !game) {
         // The greeting names the next class or event, so it still waits for the agenda.
         void afisha.then(() => { if (!session.banned && !session.revoked) moment(greet); });
       }
