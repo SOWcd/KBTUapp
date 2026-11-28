@@ -32,7 +32,7 @@ from ..db import tx
 from . import core
 from .core import ApiError, Viewer, at_least, one, role_in, rows
 from .organizing import kz_phone
-from .seats import _calendar, _ics_text
+from .evcal import _calendar, _ics_text
 
 CONSENT = "ako-2"        # the applicant's own notice (web i18n ako.consent*): a new wording, a new version
 DOCS = ("cv", "diploma", "application", "id", "photo", "med", "fluoro", "work", "extra")
