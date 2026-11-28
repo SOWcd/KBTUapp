@@ -1,7 +1,12 @@
 // Telegram on a computer, the `desktop` project: the app opened the way Telegram Desktop opens it
 // (tgWebAppPlatform=tdesktop) in its Mini App window's size, with a mouse. Telegram's Close, Back and menu are in that
-// window's own header there, above the page, so the corners beside the capsule are the app's.
+// window's own header there, above the page, so the corners beside the capsule are the app's: the web app's side pills
+// stand in them (ui/StandaloneBar), and the Back stays Telegram's alone (AGENTS.md "One Back").
 import { test, expect, settled, type Phone } from './fixtures';
+import ru, { type Key } from '../src/lib/i18n/ru';
+
+const tr = (k: Key) => ru[k] as string;
+const pill = (p: Phone, k: Key) => p.page.locator('header').getByRole('button', { name: tr(k), exact: true });
 
 /** the screen checked, then (in the Linux browser) compared with its picture, as e2e/snap.spec.ts does */
 async function shot(p: Phone, name: string) {
@@ -13,7 +18,19 @@ async function shot(p: Phone, name: string) {
 
 test('the home screen', async ({ open }) => {
   const p = await settled(await open('Ali'));
+  await expect(p.page.locator('html')).toHaveAttribute('data-pills', '');
+  await expect(pill(p, 'web.search')).toBeVisible();
+  await expect(pill(p, 'web.menu')).toBeVisible();
   await shot(p, 'desktop-home');
+  // the left pill is the tab's search: it stretches into the bar's field and filters the Afisha
+  await pill(p, 'web.search').click();
+  await p.page.locator('header').getByRole('searchbox').fill('Open Mic');
+  await expect(p.page.getByRole('button', { name: 'Board games night', exact: true })).toHaveCount(0);
+  await expect(p.page.getByText('Open Mic: stand-up and music').first()).toBeVisible();
+  // quick launch opens from the right pill
+  await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
+  await pill(p, 'web.menu').click();
+  await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
 });
 
 test('an event open', async ({ open }) => {
@@ -21,5 +38,13 @@ test('an event open', async ({ open }) => {
   await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
   await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' })).toBeVisible();
   await expect.poll(() => p.back.shown(), { message: 'Telegram\'s Back, in its window header' }).toBe(true);
+  // one Back, Telegram's: the left pill steps aside instead of turning into ours; the right one is the event's Share
+  await expect(p.page.getByRole('button', { name: tr('web.back'), exact: true })).toHaveCount(0);
+  await expect(p.page.locator('header .left')).toHaveClass(/away/);
+  await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' }).locator('.acts button')).toHaveCount(1); // the save; Share is the pill
+  await expect(pill(p, 'event.share')).toBeVisible();
   await shot(p, 'desktop-event');
+  await p.back.press();
+  await expect(p.page.locator('header .left')).not.toHaveClass(/away/);
+  await expect(pill(p, 'web.menu')).toBeVisible();
 });
