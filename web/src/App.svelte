@@ -20,7 +20,6 @@
   import { api, localize, onFail } from './lib/api';
   import { dayNo, nowTs, time } from './lib/time';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import AppAccessStatus from './AppAccessStatus.svelte';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Nav from './ui/Nav.svelte';
   import Capsule, { type Live } from './ui/Capsule.svelte';
@@ -350,7 +349,8 @@
     {/if}
     <Toast />
   {:else}
-    <AppAccessStatus />
+    <!-- a chunk of its own: only a banned or revoked account sees it, so the start's bundle never carries it -->
+    {#await import('./AppAccessStatus.svelte') then m}<m.default />{:catch}{/await}
   {/if}
   <!-- a phone turned sideways in the home-screen app (iOS can't lock it; Telegram's Mini App is locked by Telegram) -->
   <div class="turn" aria-hidden="true"><Smartphone size={34} /><p class="t-callout">{t('app.turn')}</p></div>

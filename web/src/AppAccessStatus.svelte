@@ -1,5 +1,3 @@
-<svelte:options runes={true} />
-
 <script lang="ts">
   import Ban from '@lucide/svelte/icons/ban';
   import { t } from './lib/i18n/index.svelte';
