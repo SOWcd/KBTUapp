@@ -27,9 +27,9 @@ test('the home screen', async ({ open }) => {
   await shot(p, 'desktop-home');
   // the left pill is the tab's search: it stretches into the bar's field and filters the Afisha
   await pill(p, 'web.search').click();
-  await p.page.locator('header').getByRole('searchbox').fill('Open Mic');
-  await expect(p.page.getByRole('button', { name: 'Board games night', exact: true })).toHaveCount(0);
-  await expect(p.page.getByText('Open Mic: stand-up and music').first()).toBeVisible();
+  await p.page.locator('header').getByRole('searchbox').fill('Board games');
+  await expect(p.page.getByText('Open Mic: stand-up and music')).toHaveCount(0);
+  await expect(p.page.getByText('Board games night').first()).toBeVisible();
   // quick launch opens from the right pill
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await pill(p, 'web.menu').click();
