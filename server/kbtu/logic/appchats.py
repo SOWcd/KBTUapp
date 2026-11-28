@@ -7,6 +7,7 @@ from __future__ import annotations
 import time
 from typing import Awaitable, Callable
 
+from .chatsync import in_chat
 from .core import one
 
 CHATS = {"channel": "KBTUappNews", "group": "KBTUappTop"}  # their t.me names (web AppCard, lib/feedback TALK)
@@ -17,12 +18,6 @@ DAY = 86400
 def _kind(chat: dict) -> str | None:
     name = str(chat.get("username") or "").lower()
     return next((k for k, n in CHATS.items() if n.lower() == name), None)
-
-
-def _in(m: dict) -> bool:
-    """A ChatMember is in the chat (as logic.chatsync.in_chat): restricted ones too while is_member."""
-    st = m.get("status")
-    return st in ("creator", "administrator", "member") or st == "restricted" and bool(m.get("is_member"))
 
 
 def _set(con, uid: int, kind: str, member: bool) -> None:
@@ -45,7 +40,7 @@ def heard(con, upd: dict) -> bool:
     new = upd.get("new_chat_member") or {}
     tg = int((new.get("user") or {}).get("id") or 0)
     if tg > 0 and (u := one(con, "SELECT id FROM users WHERE tg_id = ?", tg)):
-        _set(con, u["id"], kind, _in(new))
+        _set(con, u["id"], kind, in_chat(new))
     return True
 
 
@@ -70,7 +65,7 @@ async def look(call: Callable[[str, dict], Awaitable[dict | None]], tg: int) -> 
     for kind, name in CHATS.items():
         r = await call("getChatMember", {"chat_id": f"@{name}", "user_id": tg})
         if r and r.get("ok"):
-            out[kind] = _in(r.get("result") or {})
+            out[kind] = in_chat(r.get("result") or {})
         elif r and r.get("error_code") == 400 and "not found" in str(r.get("description") or "").lower():
             out[kind] = False  # never was there
     return out
