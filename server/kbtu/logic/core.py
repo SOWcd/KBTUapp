@@ -519,7 +519,7 @@ def clean_nick(val: object) -> str | None:
 def clean_bio(val: object) -> str:
     """My profile's line under the name, by the nick's rule: one line, nothing invisible, no @handles or links; 150
     characters at most. Empty clears it."""
-    s = _one_line(val)[:150]
+    s = _one_line(" ".join(str(val or "").split()))[:150]  # a pasted line break is a space, not glued words
     if _AD.search(s):
         raise ApiError("bad_input", "bio")
     return s
