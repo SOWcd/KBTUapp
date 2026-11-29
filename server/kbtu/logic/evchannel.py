@@ -24,8 +24,9 @@ def channel_due(con, bot: str = "", limit: int = 3) -> list[tuple[sqlite3.Row, s
     new yes."""
     out = []
     t = core.now()
-    for e in rows(con, """SELECT e.*, o.name AS org_name, o.official AS h_off, o.kind AS h_kind, o.status AS h_status,
-            c.id AS co_id, c.name AS co_name, c.official AS co_off, f.path AS cover,
+    for e in rows(con, """SELECT e.*, CASE WHEN o.kind = 'school' THEN COALESCE(json_extract(o.i18n, '$.ru.abbr'), o.name) ELSE o.name END AS org_name,  -- a school by its Russian abbreviation
+            o.official AS h_off, o.kind AS h_kind, o.status AS h_status,
+            c.id AS co_id, CASE WHEN c.kind = 'school' THEN COALESCE(json_extract(c.i18n, '$.ru.abbr'), c.name) ELSE c.name END AS co_name, c.official AS co_off, f.path AS cover,
             e.starts_at > ? AND e.visibility = 'public' AND e.meeting = 0 AND e.hidden_at IS NULL AND e.school IS NULL
               AND e.silent_publish = 0
               AND (e.guest_host IS NULL OR e.channel_msg IS NOT NULL)  -- a partner's event isn't announced; one posted before it became one is kept in step
