@@ -193,12 +193,11 @@ export const backButton = {
   show: () => can('6.1') && tgTry((w) => w.BackButton.show()),
   hide: () => can('6.1') && tgTry((w) => w.BackButton.hide()),
   onClick(cb: () => void) {
-    if (!inTelegram) {
-      webBack = cb;
-      return () => { if (webBack === cb) webBack = undefined; };
-    }
+    webBack = cb; // also inside Telegram: on a computer the bar's own Back pill (ui/StandaloneBar) presses it too
+    const off = () => { if (webBack === cb) webBack = undefined; };
+    if (!inTelegram) return off;
     tgTry((w) => w.BackButton.onClick(cb));
-    return () => tgTry((w) => w.BackButton.offClick(cb));
+    return () => { off(); tgTry((w) => w.BackButton.offClick(cb)); };
   },
   click: () => webBack?.(),
 };

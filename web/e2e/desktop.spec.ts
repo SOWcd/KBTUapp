@@ -1,7 +1,7 @@
 // Telegram on a computer, the `desktop` project: the app opened the way Telegram Desktop opens it
 // (tgWebAppPlatform=tdesktop) in its Mini App window's size, with a mouse. Telegram's Close, Back and menu are in that
 // window's own header there, above the page, so the corners beside the capsule are the app's: the web app's side pills
-// stand in them (ui/StandaloneBar), and the Back stays Telegram's alone (AGENTS.md "One Back").
+// stand in them (ui/StandaloneBar), the same bar as the web app, its Back included (owner, Nov 29).
 import { test, expect, settled, type Phone } from './fixtures';
 import ru, { type Key } from '../src/lib/i18n/ru';
 
@@ -40,13 +40,11 @@ test('an event open', async ({ open }) => {
   const p = await settled(await open('Ali', { path: '/?startapp=ev_1' })); // the Open Mic by its link
   await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' })).toBeVisible();
   await expect.poll(() => p.back.shown(), { message: 'Telegram\'s Back, in its window header' }).toBe(true);
-  // one Back, Telegram's: the left pill steps aside instead of turning into ours; the right one is the event's Share
-  await expect(p.page.getByRole('button', { name: tr('web.back'), exact: true })).toHaveCount(0);
-  await expect(p.page.locator('header .left')).toHaveClass(/away/);
+  // exactly the web app's bar (owner, Nov 29): the left pill turns into Back; the right one is the event's Share
+  await expect(p.page.getByRole('button', { name: tr('web.back'), exact: true })).toHaveCount(1);
   await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' }).locator('.acts button')).toHaveCount(1); // the save; Share is the pill
   await expect(pill(p, 'event.share')).toBeVisible();
   await shot(p, 'desktop-event');
-  await p.back.press();
-  await expect(p.page.locator('header .left')).not.toHaveClass(/away/);
+  await p.page.getByRole('button', { name: tr('web.back'), exact: true }).click();
   await expect(pill(p, 'web.menu')).toBeVisible();
 });

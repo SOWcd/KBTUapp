@@ -106,6 +106,7 @@ def test_gate_policy_and_confirmed(subj):
     assert r.status_code == 403 and r.json()["message"] == "consent"                 # the in-place gate, never on opening
     for url in ("/api/subjects", f"/api/subjects/{sid}"):                               # nor reading who is listed
         assert c.get(url, headers=tma(1)).json()["message"] == "consent"
+    c.post("/api/me/consent", headers=tma(2), json={"version": logic.CONSENT}).raise_for_status()
     con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (p["bob"],))
     assert c.put(f"/api/subjects/{sid}/me", headers=tma(2), json={}).json()["error"] == "need_student"
 

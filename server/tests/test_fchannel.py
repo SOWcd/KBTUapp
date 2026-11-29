@@ -655,8 +655,8 @@ def test_post_faces_and_reactions(env, monkeypatch):
     k = card()
     assert k["comments"] == 5 and k["faces"] == []                                              # counted; no one agreed to show his face yet
     assert con.execute("SELECT COUNT(*) FROM fchan_comments").fetchone()[0] == 5               # recorded all the same
-    con.execute("UPDATE students SET consent_version = ? || '+vol1' WHERE user_id IN (2, 3, 5)", (logic.CONSENT,))
-    con.execute("UPDATE users SET role = 'moderator' WHERE id = 4")                             # staff: on staff terms
+    con.execute("UPDATE students SET consent_version = ? WHERE user_id IN (2, 3, 5)", (logic.CONSENT,))
+    con.execute("UPDATE users SET role = 'moderator', policy_version = ? WHERE id = 4", (logic.CONSENT,))
     names = lambda pid=p["id"]: [f["name"] for f in card(pid)["faces"]]  # noqa: E731
     k = card()
     assert k["comments"] == 5 and names() == ["B", "E", "D", "C"]                               # newest first, distinct, the stranger's never

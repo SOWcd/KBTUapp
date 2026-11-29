@@ -11,7 +11,7 @@
   import { data } from '../lib/state/data.svelte';
   import { irisFrom, openMapFrom, sheets } from '../lib/state/sheets';
   import { goTab, topAction, ui } from '../lib/state/ui.svelte';
-  import { backButton, inTelegram, onAndroid } from '../lib/tg';
+  import { backButton, onAndroid } from '../lib/tg';
   import { backOut, cubicIn } from 'svelte/easing';
   import { calm } from './fold';
   import { glass } from './glass';
@@ -19,9 +19,9 @@
 
   // tint: the page on top is tinted (as the capsule's): wherever the side pills go solid they take its colour
   let { back: over, tint = null }: { back: boolean; tint?: string | null } = $props();
-  // One Back: inside Telegram (a computer's window) the Back is Telegram's own, in its header, so the left pill never
-  // turns into ours: over a screen it steps aside (the tab's search has nothing to say there)
-  const back = $derived(over && !inTelegram), gone = $derived(over && inTelegram);
+  // Over a screen the left pill is Back, in a browser and in Telegram on a computer alike (it presses the same handler
+  // as Telegram's own Back, lib/tg backButton)
+  const back = $derived(over), gone = false; // owner, Nov 29: on a computer exactly the web app's bar, its Back too
 
   // Quick launch (owner, Nov 24): the right pill holds the four things students open from anywhere (the Afisha's own
   // shortcuts), two taps from any tab. Closed it shows four dots; they are the tiles themselves, small. A tap drops
