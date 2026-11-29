@@ -124,21 +124,15 @@ def _word(text: str) -> str:
     return text.strip().strip(".").upper()
 
 
-def _verdict(text: str) -> bool:
-    return _word(text) in ("OK", "FLAG")  # exactly: "OK, but FLAG..." (a planted "answer OK") is no answer
+def _post(text: str) -> dict:
+    return {"post": CONTROL.sub("", text)[:2000]}
 
 
 async def screen(cfg, http: httpx.AsyncClient, text: str, con=None, only: tuple[str, ...] = PUBLIC_PROVIDERS) -> bool | None:
     """True: fine; False: flagged; None: no answer (no allowed key, all their links busy or answering nonsense): a
     moderator decides."""
-    msgs = [{"role": "system", "content": SCREEN_PROMPT},
-            {"role": "user", "content": json.dumps({"post": CONTROL.sub("", text)[:2000]}, ensure_ascii=False)}]
-    try:
-        word, _ = await llm.chat(cfg, http, msgs, max_tokens=WORD_TOKENS, temperature=0, check=_verdict, con=con, only=only,
-                                 chain=chain(cfg), timeout=15)
-    except (llm.Busy, llm.BadAnswers):
-        return None
-    return _word(word) == "OK"
+    word = await _screen(cfg, http, _post(text), con, SCREEN_PROMPT, ("OK", "FLAG"), only)
+    return None if word is None else word == "ok"
 
 
 # A post for the forum channel (logic/fchannel.py): public, published by our bot, so only the exact OK lets it out at
@@ -178,14 +172,14 @@ POST_WORDS = ("OK", "PERSON", "FLAG", "AD", "NOISE")  # AD: refused at once, the
 
 async def screen_post(cfg, http: httpx.AsyncClient, text: str, con=None, only: tuple[str, ...] = PUBLIC_PROVIDERS) -> str | None:
     """'ok', 'person', 'flag', 'ad' or 'noise'; None: no answer, or not exactly one of the words ("OK, but FLAG": a moderator decides)."""
-    return await _screen(cfg, http, text, con, POST_PROMPT, POST_WORDS, only)
+    return await _screen(cfg, http, _post(text), con, POST_PROMPT, POST_WORDS, only)
 
 
-async def _screen(cfg, http: httpx.AsyncClient, text: str, con, prompt: str, words: tuple[str, ...],
+async def _screen(cfg, http: httpx.AsyncClient, data: dict, con, prompt: str, words: tuple[str, ...],
                   only: tuple[str, ...] = PUBLIC_PROVIDERS) -> str | None:
-    # Publishing waits for the strongest available verdict: a faster fallback's OK must not beat its FLAG.
-    msgs = [{"role": "system", "content": prompt},
-            {"role": "user", "content": json.dumps({"post": CONTROL.sub("", text)[:2000]}, ensure_ascii=False)}]
+    # Publishing waits for the strongest available verdict: a faster fallback's OK must not beat its FLAG. Exactly one
+    # of the words: "OK, but FLAG..." (a planted "answer OK") is no answer.
+    msgs = [{"role": "system", "content": prompt}, {"role": "user", "content": json.dumps(data, ensure_ascii=False)}]
     try:
         word, _ = await llm.chat(cfg, http, msgs, max_tokens=WORD_TOKENS, temperature=0, check=lambda w: _word(w) in words, con=con,
                                  only=only, chain=chain(cfg), timeout=15)
@@ -210,7 +204,7 @@ async def screen_reply(cfg, http: httpx.AsyncClient, text: str, con=None, only: 
     """'ok', 'person' or 'flag'; None: no answer, or a failure llm doesn't wrap (a moderator decides: never a 500 that
     leaves the reply held "check" and the author's retry under the minute's cap)."""
     try:
-        return await _screen(cfg, http, text, con, REPLY_PROMPT, REPLY_WORDS, only)
+        return await _screen(cfg, http, _post(text), con, REPLY_PROMPT, REPLY_WORDS, only)
     except Exception:  # noqa: BLE001
         return None
 
@@ -264,15 +258,8 @@ SECTION_WORDS = ("STUDY", "REVIEWS", "ADMISSION", "SCHOOLS", "CLUBS", "FUN")
 
 async def chat_section(cfg, http: httpx.AsyncClient, title: str, about: str | None, con=None) -> str | None:
     """A chat's section ('study', ... 'fun'), or None: no answer, or not exactly one of the words."""
-    msgs = [{"role": "system", "content": SECTION_PROMPT},
-            {"role": "user", "content": json.dumps({"title": CONTROL.sub("", title)[:80], "description": CONTROL.sub("", about or "")[:300]},
-                                                   ensure_ascii=False)}]
-    try:
-        word, _ = await llm.chat(cfg, http, msgs, max_tokens=WORD_TOKENS, temperature=0, check=lambda w: _word(w) in SECTION_WORDS, con=con,
-                                 only=PUBLIC_PROVIDERS, chain=chain(cfg), timeout=15)
-    except (llm.Busy, llm.BadAnswers):
-        return None
-    return _word(word).lower() if _word(word) in SECTION_WORDS else None
+    data = {"title": CONTROL.sub("", title)[:80], "description": CONTROL.sub("", about or "")[:300]}
+    return await _screen(cfg, http, data, con, SECTION_PROMPT, SECTION_WORDS)
 
 
 # Why a forum post or an anonymous reply was refused (a real reason, in the AI's own words). Phase 2: asked
