@@ -392,3 +392,19 @@ def test_admin_came_marks_an_erased_guest(door_event, monkeypatch, capsys):
         assert capsys.readouterr().out == "came\n"
     assert [tuple(r) for r in con.execute("""SELECT status, checked_in_at IS NOT NULL, checkin_manual FROM registrations
         WHERE event_id = 1 AND user_id = ?""", (uid,))] == [("going", 1, 1)]
+
+
+def test_guests_came_after_the_event(door_event, monkeypatch, capsys):
+    """An ended event's list of who came: each row is checked in at the start, now or when the student joins."""
+    c, cfg, con = door_event
+    con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = 1", (logic.now() - 7200, logic.now() - 3600))
+    uid = _student(c, con, 1, "24B030001")
+    con.execute("UPDATE students SET last_name = 'Student' WHERE user_id = ?", (uid,))
+    monkeypatch.setattr(admin.config, "load", lambda: cfg)
+    monkeypatch.setattr(guests, "KEY", b"")
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO("24B030001,,,Jane Student\n24B030009,,,Ann Later\n"))
+    admin.main(["guests", "came", "1"])
+    assert capsys.readouterr().out.splitlines()[-1] == "came 2, claimed 1"
+    start = con.execute("SELECT starts_at FROM events WHERE id = 1").fetchone()[0]
+    assert [tuple(r) for r in con.execute("SELECT user_id, checked_in_at FROM registrations WHERE event_id = 1")] == [(uid, start)]
+    assert [r[0] for r in con.execute("SELECT student_id FROM event_guests WHERE came_at = ?", (start,))] == ["24B030009"]

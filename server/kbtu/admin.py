@@ -119,6 +119,8 @@
                                 CSV: student_id,adult,username,full_name (optional header, adult 1, 0 or blank).
                                 The surname must match. A Telegram username is used only without a valid student ID.
                                 The first import for an open event closes prior app sign-ups outside the list. Counts only.
+  .venv/bin/python -m kbtu.admin guests came <event id> < list.csv   an ended event: the same CSV, of those who came;
+                                each row counts as checked in at the start (students who join later claim it too).
   .venv/bin/python -m kbtu.admin guests claim <event id>   link pending tickets to matching student accounts.
                                 After the event ends, only guests checked in at the door qualify. Counts only.
   .venv/bin/python -m kbtu.admin event-new <org slug or id> < event.json   publish a free guest-list event quietly.
@@ -215,7 +217,7 @@ from pathlib import Path
 
 from .logic.account import _DEL_GONE, PLATFORMS, staff_row
 from .logic import credits, guests
-from .logic.core import TZ, is_staff, staff_sql
+from .logic.core import NO_END, TZ, is_staff, staff_sql
 from .logic import RANK, STUDENT_ID, ApiError, Viewer, fix_identity, log_action, _slug_free, create_org, replay_deletions, find_user, notify, now, one, rows, set_role
 
 # names and notes are users' words: no control or bidi characters reach the admin's terminal (escape codes, a title,
@@ -613,13 +615,16 @@ def main(args: list[str]) -> None:
     gz = _gz_arg(args)
     if gz is not None:
         args = args[:-2]
-    if cmd == "guests" and (len(args) == 2 or (len(args) == 3 and args[1] == "claim" and gz is None)):
+    if cmd == "guests" and (len(args) == 2 or (len(args) == 3 and (args[1] == "claim" and gz is None or args[1] == "came"))):
         if not re.fullmatch(r"[0-9]{1,19}", args[-1]):
             sys.exit(__doc__)
         eid = int(args[-1])
         if eid >= 2**63:
             sys.exit("no such event")
-        if len(args) == 3:
+        came = args[1] == "came"
+        if came and not one(con, "SELECT 1 FROM events WHERE id = ? AND COALESCE(ends_at, starts_at + ?) <= ?", eid, NO_END, now()):
+            sys.exit("only for an event that has ended")
+        if len(args) == 3 and not came:
             with db.tx(con):
                 if not one(con, "SELECT 1 FROM users WHERE is_founder = 1"):
                     sys.exit("needs the creator")
@@ -637,6 +642,11 @@ def main(args: list[str]) -> None:
         except UnicodeError:
             sys.exit("guest CSV must be UTF-8")
         print(f"registered {registered}, pending {pending}, offline {offline}, bad rows {bad}")
+        if came:  # the organizer's list of who came, after the event: each row counts as let in at the start
+            with db.tx(con):
+                marked = con.execute("""UPDATE event_guests SET came_at = (SELECT starts_at FROM events WHERE id = ?)
+                    WHERE event_id = ? AND came_at IS NULL AND walk_in = 0""", (eid, eid)).rowcount
+            print(f"came {marked}, claimed {guests.claim_event(con, eid)}")
     elif cmd == "ai-limits" and len(args) == 1 and gz is not None:
         from .logic import ailimits
         try:
