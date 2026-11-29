@@ -632,6 +632,13 @@ def test_telegram_and_github(env, capsys, monkeypatch):
     assert _yes(c, 7000801).status_code == 200  # shown again
     assert cards(_get(c)) == shown
 
+    # without a yes, deleting the account never puts their lines under the login the team gave beside their Telegram
+    assert _no(c, 7000801).status_code == 200
+    delete_now(c, cfg, tma(7000801))
+    assert cards(_get(c)) == [("", "", ["en a-both"]), ("", "", ["en a-plain"]), ("", "octo", ["en a-gh"]), shown[1]]
+    assert tuple(con.execute("SELECT tg_id, gh FROM credits WHERE id = ?", (cid("a-both"),)).fetchone()) == (None, None)
+    assert con.execute("SELECT gh FROM credits WHERE en = 'en a-gh'").fetchone()[0] == "octo"  # a login-only line stays
+
 
 def test_contribution_medals(env):
     """Idea generator counts my SHIPPED idea lines (by my Telegram id), unlocked in the app with no bot card."""

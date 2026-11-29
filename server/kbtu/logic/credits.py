@@ -29,9 +29,10 @@ The creator alone is named without a yes: he is public as the creator everywhere
 support), and nothing else of his is shown here. The idea's author follows the rule.
 
 Deleting an account: its consents go (`_DEL_GONE`) and its lines lose the Telegram id (`gone`): what the app got stays
-in the list as nameless "Student" rows (a line with a login: under that login, as any such line), and nothing left
-behind points at the account. An account moved to another
-Telegram (`kbtu.admin move`) takes its lines along and is hidden (`moved` writes a no): the new profile shows only after their own yes.
+in the list as nameless "Student" rows (the login beside the Telegram id goes too: a login-only line stays under its
+login), and nothing left behind points at the account. An account moved to another
+Telegram (`kbtu.admin move`) takes its lines along and is hidden (`moved` writes a no): the new profile shows only after
+their own yes, from the list's row or Settings (a no: the bot doesn't ask again).
 """
 from __future__ import annotations
 
@@ -215,15 +216,17 @@ def asking(con, uid: int) -> int | None:
 
 
 def gone(con, tg_id: int) -> None:
-    """A deleted account: its lines stay, nameless for good (no Telegram id left on them)."""
+    """A deleted account: its lines stay, nameless for good (no Telegram id left on them). The login the team put
+    beside the Telegram id goes too: it was shown only with their yes, and a line left with a login alone would stand
+    under it, tying their lines to it without one."""
     # ponytail: credits.name (migration 246, the team's name before an account) is no longer shown or written; cleared
     # here with the rest, a migration may drop it
-    con.execute("UPDATE credits SET tg_id = NULL, name = NULL WHERE tg_id = ?", (tg_id,))
+    con.execute("UPDATE credits SET tg_id = NULL, gh = NULL, name = NULL WHERE tg_id = ?", (tg_id,))
 
 
 def moved(con, uid: int, old_tg: int, new_tg: int, merge: bool = False) -> None:
     """`kbtu.admin move`, inside its transaction: the account's lines follow it to its new Telegram, and its yes ends
-    (another name and face may stand there now: asked afresh; a merged move is not undone by moving back). Lines already written for the new Telegram id would
+    (another name and face may stand there now: their own yes again, the bot doesn't ask after this no; a merged move is not undone by moving back). Lines already written for the new Telegram id would
     come under this account too: refused unless the team says they are the same person's (`--merge-credits`)."""
     if not merge and one(con, "SELECT 1 FROM credits WHERE tg_id = ?", new_tg):
         raise ValueError("the target Telegram has its own lines in People of the app: --merge-credits if they are this person's too")

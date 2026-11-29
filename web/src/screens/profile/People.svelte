@@ -93,7 +93,8 @@
   {@const go = p ? () => open(p) : login ? () => github(login) : undefined}
   {#snippet inner()}
       <span class="av">
-        {#if p}<Avatar person={p} size={40} tappable={false} />        {:else if login}<span class="ic"><GitHubMark size={22} /></span>
+        {#if p}<Avatar person={p} size={40} tappable={false} />
+        {:else if login}<span class="ic"><GitHubMark size={22} /></span>
         {:else}<span class="ic"><UsersRound size={20} /></span>{/if}
       </span>
       <span class="bd">
