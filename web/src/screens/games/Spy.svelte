@@ -179,7 +179,7 @@
     onkeydown={(e) => { if (e.key === ' ' || e.key === 'Enter') hold(true); }} onkeyup={() => hold(false)} onblur={() => hold(false)}
     oncontextmenu={(e) => e.preventDefault()}>
     <span class="rings"></span>
-    <span class="pad">{@render print(small ? 26 : 50)}</span>
+    <span class="pad">{@render print(small ? 28 : 58)}</span>
     <span class="how"><span class="cap">{gw('spy.role')}</span><b>{gw('spy.hold')}</b></span>
     {#if shown}
       <span class="letter">
@@ -463,7 +463,7 @@
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform var(--t-spring) var(--ease-bounce); }
   .env.open { transform: scale(0.975); }
   .rings { position: absolute; inset: 0; --at: circle at 50% 104px; transition: opacity var(--t-base) var(--ease);
-    background: repeating-radial-gradient(var(--at), transparent 0, transparent 17px, var(--line-2) 18px, var(--line-2) 19px, transparent 20px);
+    background: repeating-radial-gradient(var(--at), transparent 0, transparent 17px, var(--fill-2) 18px, var(--fill-2) 19px, transparent 20px);
     -webkit-mask-image: radial-gradient(var(--at), black 46px, transparent 190px); mask-image: radial-gradient(var(--at), black 46px, transparent 190px); }
   .pad { position: absolute; left: 50%; top: 56px; display: grid; place-items: center; width: 96px; height: 96px; margin-left: -48px; border-radius: 50%;
     background: var(--text); color: var(--bg); box-shadow: 0 0 0 6px var(--surface-solid), 0 0 0 7px var(--line-2), var(--elev-2);
@@ -474,7 +474,7 @@
   .how .cap { display: none; }
   .open .pad { transform: scale(0.72); opacity: 0; }
   .open .how { opacity: 0; }
-  .open .rings { opacity: 0.5; }
+  .open .rings { opacity: 0.4; }
   .letter { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-5);
     animation: letter var(--t-slow) var(--ease) both; }
   .letter .big { font: 700 var(--fs-title)/1.08 var(--font-display); letter-spacing: -0.03em; text-wrap: balance; overflow-wrap: anywhere; }
