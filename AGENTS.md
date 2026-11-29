@@ -148,8 +148,8 @@ tab freezes animations and `requestAnimationFrame`: look with it visible.
   an admin, the creator. Staff get one extra thing, the Admin sheet; every staff and moderation control lives there
   and nowhere else (no "take down", "publish", "reveal" or role badges with actions in normal tabs). A club's own
   people managing their club in Studio is not staff. Destructive staff actions confirm first and can be undone.
-- **One Back**: Telegram's BackButton (the web/home-screen app's own Back pill outside Telegram; on a computer Telegram's
-  is in its window header, so the side pills there never show a Back of ours) is the only way out,
+- **One Back**: Telegram's BackButton (the web/home-screen app's own Back pill outside Telegram; Telegram on a computer
+  shows both, its header's and the bar's pill, by the owner's choice of Nov 29: one handler) is the only way out,
   full-screen overlays included; a full-screen photo viewer also closes with a swipe down. No "‹ Back" links, arrows,
   x or close buttons of our own. Images are never draggable (base.css; `draggable="false"` on photos and thumbnails).
 - **Svelte**: runes only. `@keyframes` are scoped per component: define the ones you use. The official Svelte MCP (`.mcp.json`) has the docs and

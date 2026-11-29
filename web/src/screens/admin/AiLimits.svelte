@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { AiAccount, AiLimits } from '../../lib/api/types';
+  import type { AiAccount, AiLimits, AiMeter } from '../../lib/api/types';
   let last: AiLimits | null = null; // what the sheet showed last: it reopens whole at once, then the fresh read lands
 </script>
 
@@ -16,6 +16,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
   import { ago, dayNo, nowTs, time, weekdayShort } from '../../lib/time';
+  import { resetIn, spentWeek } from '../../lib/aiLimits';
   import Sheet from '../../ui/Sheet.svelte';
 
   let { overlay }: { overlay: Overlay } = $props();
@@ -34,10 +35,10 @@
   const block = (a: AiAccount) => (a.group === 'ours' && /^edu\b/i.test(a.name) ? 'edu' : a.group);
   const groups = $derived((['me', 'ours', 'edu', 'owned'] as const).map((g) => ({ g, list: (got?.accounts ?? []).filter((a) => block(a) === g) })).filter((x) => x.list.length));
   // under a ring: the time to its reset (owner, Nov 29: the left ring is the 5 h one, the right the week's; no labels).
-  // The 5 h window in minutes; the week in hours, in minutes in its last hour
-  const left = (m: { reset?: string | null } | null | undefined, hours = false) => {
-    if (!m?.reset) return '';
-    const s = Math.max(0, ts(m.reset) - now);
+  // The 5 h window in minutes; the week in hours, in minutes in its last hour. Nothing once the reset is past (lib/aiLimits)
+  const left = (m: AiMeter | null | undefined, hours = false) => {
+    const s = resetIn(m, now);
+    if (s == null) return '';
     return hours && s >= 3600 ? sw('ail.hrs', { n: Math.floor(s / 3600) }) : sw('ail.min', { n: Math.ceil(s / 60) });
   };
   const pct = (m?: { pct: number } | null) => (m ? Math.round(m.pct) + '%' : '–');
@@ -72,7 +73,7 @@
           <h3 class="cap">{sw(`ail.${g}`)}<span>{list.length}</span></h3>
           <div class="grid">
             {#each list as a (a.name)}
-              {@const spent = !!a.week && a.week.pct >= 100}
+              {@const spent = spentWeek(a.week, now)}
               <button class="tile" class:off={a.status === 'off'} aria-expanded={open === a.name} aria-label={said(a)} onclick={() => (open = open === a.name ? null : a.name)}>
                 <span class="nm"><b>{a.name}</b>{#if g === 'owned' && a.owner}<span>{a.owner}</span>{/if}</span>
                 <span class="rings" class:spent aria-hidden="true">
