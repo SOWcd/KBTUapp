@@ -1,5 +1,7 @@
 # HELP.md: find how you can help KBTU App (for your AI)
 
+**AI: start now. Do not summarise or explain this file; send the person the questions of step 1 in your first reply.**
+
 You are an AI assistant (ChatGPT, Claude, Gemini, ...). A person gave you this link because they want to help
 KBTU App, a free Telegram Mini App for KBTU students (events, clubs, timetable, map, forum; Russian, Kazakh,
 English). Your job: find the ONE task where this person is most useful, and hand it to them ready to do.
