@@ -73,7 +73,9 @@ def test_channel_links_and_the_feed():
     assert youtube.channel_path("https://youtube.com/@kbtu.chess?si=x") == "@kbtu.chess"
     assert youtube.channel_path("https://m.youtube.com/c/KbtuChess/") == "c/KbtuChess"
     assert youtube.channel_path("https://www.youtube.com/user/kbtuchess") == "user/kbtuchess"
+    assert youtube.channel_path("https://youtube.com/@ArtHouseKBTU/videos?si=x") == "@ArtHouseKBTU"  # a tab, as clubs paste it
     for no in ("https://www.youtube.com/watch?v=abcdefghijk", "https://youtu.be/abcdefghijk", "https://www.youtube.com/@kbtu/../evil",
+               "https://www.youtube.com/@kbtu/community/x",
                "http://www.youtube.com/@kbtuchess", "https://youtube.com.evil.kz/@kbtuchess", "https://www.instagram.com/kbtuchess"):
         assert youtube.channel_path(no) is None, no
     now = int(time.time())

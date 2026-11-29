@@ -31,7 +31,8 @@ TIMEOUT = 10                          # seconds for a whole page, feed or thumbn
 BUDGET = 60                           # seconds a pass may start new channels in: a slow YouTube must not hold the bot's
                                       # messages for minutes; the rest wait an hour (shuffled, so none always comes last)
 
-_LINK = re.compile(r"https://(?:www\.|m\.)?youtube\.com/(channel/UC[\w-]{22}|@[\w.-]{3,30}|c/[\w.-]{1,100}|user/[\w.-]{1,100})/?(?:[?#].*)?")
+_LINK = re.compile(r"https://(?:www\.|m\.)?youtube\.com/(channel/UC[\w-]{22}|@[\w.-]{3,30}|c/[\w.-]{1,100}|user/[\w.-]{1,100})"
+                   r"(?:/(?:videos|featured|shorts|streams|playlists|about))?/?(?:[?#].*)?")  # a channel's tab is still the channel
 _ID = re.compile(r"UC[\w-]{22}")
 # the page's own canonical address names its channel (an @handle's page, a /c/ or /user/ one)
 _CANONICAL = re.compile(r'<link rel="canonical" href="https://www\.youtube\.com/channel/(UC[\w-]{22})"')

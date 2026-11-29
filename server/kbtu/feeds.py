@@ -37,6 +37,12 @@ class Feed:
                                                 if (k := known.get((oid, link))) else {"account": None, "seen": None, "checked": None})}
                 for oid, link in dict.fromkeys(links)]
 
+    def tally(self, con) -> dict[str, int]:
+        """The admin's counts: the clubs' links of this kind, those read at least once, those found an account, posts made."""
+        ws = self.wanted(con)
+        return {"links": len(ws), "read": sum(w["checked"] is not None for w in ws), "found": sum(bool(w["account"]) for w in ws),
+                "posts": one(con, f"SELECT count(*) AS n FROM {self.items} WHERE post_id IS NOT NULL")["n"]}
+
     def forget(self, con, root: Path | None = None) -> list[int]:
         """Unlinked sources: wipe their posts and rows, keeping a channel still linked another way."""
         linked = {(w["org"], w[self.link]) for w in self.wanted(con)}
