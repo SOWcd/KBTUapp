@@ -183,7 +183,7 @@ def test_paid_receipts_stay_with_the_host(env):
     assert co_view and co_view[0]["receipt"] is None  # the co-host sees the person, not the payment
     assert c.get(f"/api/events/{e['id']}/attendees", headers=tma(HOST)).json()[0]["receipt"]["sender"] == "Ali T"
     cid = con.execute("SELECT id FROM receipts").fetchone()[0]
-    assert c.post(f"/api/receipts/{cid}/review", headers=tma(CO), json={"reject": True}).status_code == 403
+    assert c.post(f"/api/receipts/{cid}/review", headers=tma(CO), json={"reject": True, "why": "unclear"}).status_code == 403
     assert c.get(f"/api/events/{e['id']}", headers=tma(CO)).json()["payPhone"] is None
 
 

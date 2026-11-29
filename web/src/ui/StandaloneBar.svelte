@@ -11,14 +11,17 @@
   import { data } from '../lib/state/data.svelte';
   import { irisFrom, openMapFrom, sheets } from '../lib/state/sheets';
   import { goTab, topAction, ui } from '../lib/state/ui.svelte';
-  import { backButton, onAndroid } from '../lib/tg';
+  import { backButton, inTelegram, onAndroid } from '../lib/tg';
   import { backOut, cubicIn } from 'svelte/easing';
   import { calm } from './fold';
   import { glass } from './glass';
   import { tabSearches, type TabSearch } from './PullSearch.svelte';
 
   // tint: the page on top is tinted (as the capsule's): wherever the side pills go solid they take its colour
-  let { back, tint = null }: { back: boolean; tint?: string | null } = $props();
+  let { back: over, tint = null }: { back: boolean; tint?: string | null } = $props();
+  // One Back: inside Telegram (a computer's window) the Back is Telegram's own, in its header, so the left pill never
+  // turns into ours: over a screen it steps aside (the tab's search has nothing to say there)
+  const back = $derived(over && !inTelegram), gone = $derived(over && inTelegram);
 
   // Quick launch (owner, Nov 24): the right pill holds the four things students open from anywhere (the Afisha's own
   // shortcuts), two taps from any tab. Closed it shows four dots; they are the tiles themselves, small. A tap drops
@@ -58,7 +61,7 @@
   // value). Profile has none: the Afisha's. An overlay over the results brings the Back face; the field is back after it.
   let field = $state(false), active = $state.raw<TabSearch | null>(null), tabAt = $state(ui.tab);
   let input = $state<HTMLInputElement>();
-  const shown = $derived(field && !back);
+  const shown = $derived(field && !over);
   const mine = () => [...tabSearches].find((s) => {
     const tab = s.node?.closest<HTMLElement>('.tab');
     return !tab || tab.classList.contains('on'); // the shown tab (App.svelte), not one away or being drawn unseen
@@ -99,7 +102,7 @@
   <!-- always there (owner, Nov 22): the capsule's glass, a step smaller than it. Its face changes, Search <-> Back: the
        old one leaves a few px towards where it came from, the new one settles in from the other side, the word a beat
        behind its icon. Or it becomes the search field (above). -->
-  <div class="glass glass-pill side left" class:back class:field={shown} class:tinted={!!tint} class:flat={onAndroid} use:glass={{ bloom: true }}>
+  <div class="glass glass-pill side left" class:back class:away={gone} inert={gone} class:field={shown} class:tinted={!!tint} class:flat={onAndroid} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span>
     <button class="face" type="button" inert={shown} aria-label={back ? t('web.back') : t('web.search')} onclick={() => (back ? backButton.click() : void search())}>
       <span class="ico" aria-hidden="true"><i class="a"><Search size={15} strokeWidth={2.4} /></i><i class="b"><ChevronLeft size={18} strokeWidth={2.4} /></i></span>
@@ -151,6 +154,7 @@
   .side :global(svg) { flex: none; }
   .more { position: absolute; right: 12px; top: 2px; display: flex; align-items: center; justify-content: center; }
   .more.away, .grid.away { opacity: 0; transform: translateX(12px) scale(.9); }
+  .left.away { opacity: 0; transform: translateX(-12px) scale(.9); }
 
   /* quick launch. The shelf waits unseen in the pill's own box and comes down from under it on a spring (a 2% breath
      past its size), 8 px under the bar: the capsule stays whole. Closing is the same gesture back, on one
@@ -234,6 +238,6 @@
   .x::after { content: ''; position: absolute; inset: -7px; } /* a 44 px target */
   @media (prefers-reduced-motion: reduce) {
     .side, .ico > i, .txt > i, .fld, .shelf, .grid, .tile, .chip, .more > :global(svg), .chip :global(svg), .lb { transition: opacity 120ms linear !important; }
-    .ico > i, .txt > i, .more.away, .grid.away, .grid.hid, .more > :global(svg) { transform: none !important; }
+    .ico > i, .txt > i, .more.away, .left.away, .grid.away, .grid.hid, .more > :global(svg) { transform: none !important; }
   }
 </style>

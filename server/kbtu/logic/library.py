@@ -16,7 +16,7 @@ import secrets
 
 from ..db import tx
 from . import core  # core.now: the tests' clock
-from .core import ApiError, Viewer, need_current_student, need_student, one, rows
+from .core import ApiError, Viewer, _admin, need_current_student, need_student, one, rows
 
 CONSENT = "lib1"            # the feature's own consent (the policy's section 16), asked on the first seat or report
 HOLD = 3 * 3600             # a seat is held this long after the scan (owner, Nov 12: three hours, then rescan)
@@ -379,11 +379,6 @@ def sweep(con) -> None:
 
 
 # ---- the admin's: rooms, tables, stickers, the live view
-
-def _admin(v: Viewer) -> None:
-    if v.role != "admin":
-        raise ApiError("forbidden")
-
 
 def _name(x: object, most: int) -> str:
     s = " ".join(str(x or "").split())

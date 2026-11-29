@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from kbtu import admin, db, receipt
-from kbtu.logic import seats
+from kbtu.logic import receipts
 from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
 from test_review_seats import _paid, _shot
 
@@ -41,7 +41,7 @@ def test_old_receipt_rejection_keeps_hand_given_seat(env, capsys, monkeypatch):
     clock = [int(time.time())]
     set_clock(monkeypatch, lambda: clock[0])
     monkeypatch.setattr(admin.config, "load", lambda: cfg)
-    monkeypatch.setattr(seats, "_audit", lambda: True)
+    monkeypatch.setattr(receipts, "_audit", lambda: True)
     monkeypatch.setattr(receipt, "read", lambda im: {"amount": 2000, "recipient": "Arman A.", "no": "123456789012345678", "paid_at": clock[0]})
     con, eid = _paid(c, cfg, start_in=86400)
     assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).json()["my"]["status"] == "hold"

@@ -63,6 +63,10 @@ export const inTelegram = !!W?.initData;
  *  window. Telegram's phone platforms are ios, android and android_x. */
 export const onComputer = inTelegram ? !/^(ios|android)/.test(W!.platform)
   : typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches; // a plain browser: a mouse, not a finger
+/** Telegram on a computer, by its own platform name (Desktop, macOS, Unigram, the web clients): its Close, Back and menu
+ *  are in the Mini App window's header, above the page, so the corners beside the capsule are empty and take the web
+ *  app's side pills (ui.pills). An unnamed platform keeps the phone's bar. */
+export const tgDesktop = inTelegram && /^(tdesktop|macos|unigram|web)/.test(W!.platform);
 /** An Android phone (Telegram's android / android_x, or a plain browser saying so): its own steps come first. */
 export const onAndroid = inTelegram ? /^android/.test(W!.platform) : typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent);
 /** Inside the installed Android app (the Google Play TWA, android/). Its launcher opens the page with the referrer
@@ -104,6 +108,7 @@ export const tg = {
   /** a computer's Mini App window to full screen (Bot API 8.0+); false where the client can't */
   canFullscreen: (): boolean => onComputer && can('8.0') && !W?.isFullscreen,
   fullscreen: (): void => tgTry((w) => w.requestFullscreen?.()),
+  isFullscreen: (): boolean => !!W?.isFullscreen,
 };
 
 let felt = 0; // when the last haptic fired: the app-wide tap below stays quiet when a handler already gave one

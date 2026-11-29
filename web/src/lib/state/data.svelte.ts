@@ -18,6 +18,7 @@ import { count } from '../stats';
 import { burst } from '../../ui/burst';
 import { SvelteSet } from 'svelte/reactivity';
 import { dayNo, nowTs } from '../time';
+import { endOf } from '../eventTime';
 import { clearCache } from './cache';
 import { castingOn } from '../posts';
 import { unreachable } from '../api/errors';
@@ -614,7 +615,7 @@ export function put(card: EventCard): void {
 export const ratingBusy = new SvelteSet<Id>();
 
 export function canAskRating(e: EventCard, now = nowTs()): boolean {
-  const end = e.endsAt ?? e.startsAt + 3 * 3600;
+  const end = endOf(e);
   return e.status === 'published' && e.my?.checkedInAt != null && e.my.rating == null && !e.my.ratingDismissed
     && end <= now && now <= end + 7 * 86400;
 }

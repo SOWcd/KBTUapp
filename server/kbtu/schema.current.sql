@@ -266,7 +266,7 @@ CREATE TABLE cert_runs (
       count       INTEGER NOT NULL,
       by          INTEGER REFERENCES users(id) ON DELETE SET NULL,
       at          INTEGER NOT NULL
-    ) STRICT;
+    , consent_version TEXT) STRICT;
 CREATE TABLE cert_templates (
       id         INTEGER PRIMARY KEY,
       org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
@@ -278,16 +278,16 @@ CREATE TABLE cert_templates (
       created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       created_at INTEGER NOT NULL
     ) STRICT;
-CREATE TABLE certs (
-      id          INTEGER PRIMARY KEY,
+CREATE TABLE "certs" (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
       org_id      INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
       run_id      INTEGER NOT NULL REFERENCES cert_runs(id) ON DELETE CASCADE,
       template_id INTEGER NOT NULL REFERENCES cert_templates(id),
-      code        TEXT NOT NULL UNIQUE,              -- the public /c/<code>
+      code        TEXT NOT NULL UNIQUE,
       number      TEXT NOT NULL,
       name        TEXT NOT NULL,
       program     TEXT NOT NULL,
-      date        TEXT NOT NULL,                     -- as the list gave it
+      date        TEXT NOT NULL,
       revoked_at  INTEGER,
       created_at  INTEGER NOT NULL,
       UNIQUE (org_id, number)

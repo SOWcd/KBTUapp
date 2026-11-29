@@ -4,6 +4,7 @@
   // everyone, Add) and my invite (RefSheet), then groups of rows; my tickets and saved events are on Afisha's list, not repeated here, the term (a strip of its weeks, the academic calendar behind it); in a group of its own KBTU's psychologist
   // (one row, a small button to their own booking page) and KBTU's anthem, and the app's card (AppCard; it stays
   // on Me, not Settings).
+  // Top left, the creator's alone: his AI accounts and their limits (screens/admin/AiLimits), one tap from the tab he opens most.
   // Top right: the admin panel's shield, the Student Government's panel and the gear (a guest's too). Settings open in place under the lanyard
   // (settings-spec-final.md): the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList, its own
   // chunk) rises under the badge, the gear turns into a check; the check, Telegram's Back (SettingsMode, an overlay) or
@@ -11,6 +12,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
+  import Gauge from '@lucide/svelte/icons/gauge';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
@@ -267,6 +269,7 @@
 </script>
 
 <div class="page scroll stagger" class:set class:mode={phase !== 'idle'} class:hold bind:this={page}>
+  {#if me?.founder && me.role === 'admin'}<span class="ai"><IconButton icon={Gauge} size="s" label={t('me.ai')} onclick={() => sheets.aiLimits()} /></span>{/if}
   <div class="gears" class:out={!me?.student && !set} class:theme-dark={!me?.student && !set}>
     {#if me?.student && (staff || sg || hd)}
       <!-- the panels (the only staff things on a normal tab), each with what waits for it: the admin's (a moderator's
@@ -413,6 +416,8 @@
   .page.set :global([data-away]) { display: none; }
   .shield { display: flex; gap: 8px; }
   .mode .shield { opacity: 0; pointer-events: none; }
+  .ai { position: absolute; top: calc(var(--page-top) - 6px); left: var(--gutter); z-index: 1; display: flex; transition: opacity var(--t-fast); }
+  .mode .ai { opacity: 0; pointer-events: none; }
   .hold { pointer-events: none; }
 
 

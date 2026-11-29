@@ -16,7 +16,7 @@ npm run e2e:snap                                       # the screen snapshots (n
 ## Screen snapshots
 
 `snap.spec.ts` takes the key screens at 375x812 in both themes (projects `snap-dark`, `snap-light`): the Afisha, an
-event (with no cover, over a dark and a near-white poster, cancelled, and its end over the island), Clubs (its top, its list, and with clubs of my own), the Forum, Profile with the badge, the anthem sheet, the
+event (with no cover, over a dark and a near-white poster, cancelled, and its end over the island), Clubs (its top, its list, and with clubs of my own), the Forum, Profile with the badge, the anthem sheet, the creator's AI accounts (qa.py `--owner`), the
 assistant's welcome, the campus map, a club's Studio, the Afisha once more at 320x568, and Spy's states (from a made-up
 room, its clock stopped). The clock is fixed
 (Wednesday 25 Nov 2026, 10:00 in Almaty: `qa.py --now` and Playwright's clock), motion is reduced, and a picture may
@@ -37,6 +37,23 @@ Without Docker (a low-memory laptop): `gh workflow run snapshots.yml --ref <bran
 `gh run download <run> -n snapshots -D web/e2e/snapshots` brings them back to commit.
 
 Look at the new pictures before committing them. A new screen: a `test` in `snap.spec.ts` that calls `shot()`.
+
+## Real posters
+
+The snapshots' posters are drawn; real ones (bright, busy, text-heavy) are what break the Afisha's hero.
+`tools/real-posters.mjs` seeds one event per picture in a folder (`qa.py --covers DIR`, stored as an upload is) and
+takes, per poster at 375 px in both themes, the Afisha's first screen with the hero on it and its Event sheet. Nothing
+is compared or committed: never commit the posters or the shots.
+
+```bash
+cd web && npm run build && node tools/real-posters.mjs --covers <dir>   # PNGs in e2e/results/real-posters
+```
+
+CI (`.github/workflows/real-posters.yml`, on a PR that touches `web/src/`, or `gh workflow run real-posters.yml --ref <branch>`)
+fetches the posters listed in the repo secret `REAL_POSTERS` (a secret: a variable would be printed in the log) from
+production's `/media/`. A designer downloads the
+shots with `gh run download <id> -n real-posters` (kept 3 days). When the posters can't be fetched it notes
+"real posters unreachable" and passes; it is never a required check.
 
 ## Accessibility
 

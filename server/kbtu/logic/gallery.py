@@ -18,7 +18,6 @@ ALBUMS = 60              # the albums the Gallery lists
 PLACES = ("main", "b2", "dorm", "away")  # where a photo was taken (gallery_photos.place): the phone names it from the EXIF, no coordinates come here
 CONSENT = "place1"       # the privacy policy's Gallery place-label clause, asked before the first upload
 DECLINE = f"{CONSENT}-no"
-MY_EVENTS = 5            # the events offered by older clients' album picker
 
 
 def on(v: Viewer) -> bool:
@@ -90,21 +89,8 @@ def feed(con, v: Viewer, before: int | None = None, limit: int = PAGE, topic: st
     if before is None and topic is None:
         out["albums"] = albums(con, v)
     if before is None and on(v):
-        out["post"] = {"events": my_events(con, v), "placeConsent": _place_consent(con, v.id)}
+        out["post"] = {"placeConsent": _place_consent(con, v.id)}
     return out
-
-
-def my_events(con, v: Viewer) -> list[dict]:
-    """The events my photo may go to: their albums take one from me now (_album_room: I came or I'm the team, from
-    the start to a week after the end, my share not used up)."""
-    # ponytail: _album_room per candidate (a few queries each, MY_EVENTS * 2 candidates at most); one query if it grows
-    found = rows(con, """SELECT e.* FROM events e WHERE e.status = 'published' AND e.hidden_at IS NULL AND e.starts_at <= ? AND e.starts_at > ?
-        AND (e.id IN (SELECT event_id FROM registrations WHERE user_id = ? AND checked_in_at IS NOT NULL)
-             OR e.org_id IN (SELECT org_id FROM org_members WHERE user_id = ?))
-        ORDER BY e.starts_at DESC LIMIT ?""", now(), now() - 60 * 86400, v.id, v.id, MY_EVENTS * 2)
-    roles, hidden = _roles(con, v), _hidden_orgs(con)
-    return [{"id": e["id"], "title": e["title"]} for e in found
-            if _visible(con, v, e, roles, hidden) and _album_room(con, v, e) > 0][:MY_EVENTS]
 
 
 def _place_consent(con, uid: int) -> bool | None:
@@ -235,4 +221,4 @@ def mine_gone(con, uid: int) -> list[int]:
 
 from .account import _drop_unused  # noqa: E402
 from .evextras import PHOTO_SHOWN, _album_room, _photo_by, attach_album_photo, event_photo_file  # noqa: E402
-from .seats import _event, _hidden_orgs, _roles, _visible, afisha_ok, on_afisha, on_afisha_args  # noqa: E402
+from .seats import _event, afisha_ok, on_afisha, on_afisha_args  # noqa: E402

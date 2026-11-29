@@ -123,6 +123,9 @@
                                 After the event ends, only guests checked in at the door qualify. Counts only.
   .venv/bin/python -m kbtu.admin event-new <org slug or id> < event.json   publish a free guest-list event quietly.
                                 (guests and event-new also take `--gz <base64 gzip>` at the end instead of stdin)
+  .venv/bin/python -m kbtu.admin ai-limits --gz <base64 gzip of JSON>   the owner's AI accounts and their limits, as his
+                                machine collected them (logic/ailimits.py): shown to the creator alone in Profile; a warning
+                                level that rose is one bot message to him. Counts only.
   .venv/bin/python -m kbtu.admin reg-until <event id> <ISO time with offset>   close an event's sign-up at that time (an organizer's ask)
   .venv/bin/python -m kbtu.admin event-link <event id> <https url>   set or change an event's "register elsewhere" link (an organizer's ask:
                                 tickets sold in a Telegram DM, say); its sign-up in the app closes
@@ -190,9 +193,10 @@
                                 that department (logic/chatsync.py). chatsync list | chatsync unlink <chat id>
   .venv/bin/python -m kbtu.admin chatsync run <chat id> [--apply]   a sweep by the server's bot (resumes after a restart; a
                                 paused link runs again): without --apply a dry run; waits and prints counts only, never names
-  .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: the accounts deleted since
-                                are deleted again. Restore the newest deletions.log and its matching deletions.salt beside
-                                the database, even for a snapshot predating the first deletion. Startup also runs this check.
+  .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: replay erasures and certificate
+                                status changes. Before starting the app, put the newest surviving deletions.log and its
+                                matching deletions.salt beside the database, even for a snapshot from before the first
+                                deletion. The copy's own journal only covers changes present when that copy was taken.
 
 A role counts once the person has signed in with KBTU or is staff (only students act). Role changes go to
 the audit log. Prints Telegram names only, never the KBTU profile."""
@@ -310,11 +314,15 @@ def _broadcast(con, name: str, url: str, target: str | None = None, platform: st
 
 
 def _unpack_gz(encoded: str, label: str) -> bytes:
+    """At most EVENT_STDIN + 1 bytes come out (a caller sees "too big"): a small bomb never inflates in memory whole."""
     import base64
-    import gzip
     import zlib
     try:
-        return gzip.decompress(base64.b64decode(encoded, validate=True))
+        d = zlib.decompressobj(wbits=31)  # gzip framing
+        out = d.decompress(base64.b64decode(encoded, validate=True), EVENT_STDIN + 1)
+        if len(out) <= EVENT_STDIN and (not d.eof or d.unused_data):  # cut short, or a second member: refused, never half
+            raise EOFError
+        return out
     except (ValueError, OSError, EOFError, zlib.error):
         sys.exit(f"{label}: base64 of gzip expected")
 
@@ -322,7 +330,7 @@ def _unpack_gz(encoded: str, label: str) -> bytes:
 def _gz_arg(args: list[str]) -> bytes | None:
     """`--gz <base64 gzip>` at the end instead of stdin: the prod gate passes arguments, not stdin (ssh claude-kbtu)."""
     if len(args) >= 2 and args[-2] == "--gz":
-        return _unpack_gz(args[-1], "--gz")[:EVENT_STDIN + 1]
+        return _unpack_gz(args[-1], "--gz")
     return None
 
 
@@ -629,6 +637,12 @@ def main(args: list[str]) -> None:
         except UnicodeError:
             sys.exit("guest CSV must be UTF-8")
         print(f"registered {registered}, pending {pending}, offline {offline}, bad rows {bad}")
+    elif cmd == "ai-limits" and len(args) == 1 and gz is not None:
+        from .logic import ailimits
+        try:
+            print(f"stored, warned {ailimits.store(con, gz)}")
+        except (ValueError, KeyError, TypeError):
+            sys.exit("ai-limits: not the limits JSON")
     elif cmd == "groups-draw" and len(args) == 4 and all(re.fullmatch(r"[0-9]{1,4}", a) for a in args[1:]):
         from .logic import tournament
         boss, e = one(con, "SELECT id FROM users WHERE is_founder = 1"), one(con, "SELECT org_id FROM events WHERE id = ?", int(args[1]))

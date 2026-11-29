@@ -3,6 +3,7 @@ import type { Casting, EventCard, Post, PostTag } from './api';
 import { SvelteSet } from 'svelte/reactivity';
 import { t } from './i18n/index.svelte';
 import { dayMonthShort, dayNo, nowTs, relDay, time } from './time';
+import { endOf } from './eventTime';
 
 export const POST_TAGS: PostTag[] = ['important', 'recruiting', 'results', 'news'];
 export const tagName = (tag: string | null): string | null =>
@@ -45,7 +46,7 @@ export function storyGroups(casts: Post[], posts: Post[], now: number, events: E
   for (const [cast, list] of [[true, casts], [false, posts]] as const)
     for (const p of list) if (p.createdAt >= now - STORY_DAYS * 86400) put(p.org, { post: p }, cast, 'p' + p.id);
   for (const e of events)
-    if (e.status === 'published' && (e.publishedAt ?? 0) >= now - EVENT_DAYS * 86400 && (e.endsAt ?? e.startsAt + 3 * 3600) > now) put(e.org, { ev: e }, false, 'e' + e.id);
+    if (e.status === 'published' && (e.publishedAt ?? 0) >= now - EVENT_DAYS * 86400 && endOf(e) > now) put(e.org, { ev: e }, false, 'e' + e.id);
   const newest = (g: StoryGroup) => Math.max(...g.items.map(at));
   for (const g of by.values()) g.items.sort((a, b) => at(a) - at(b));
   return [...by.values()].sort((a, b) => +b.cast - +a.cast || +b.unread - +a.unread || newest(b) - newest(a));

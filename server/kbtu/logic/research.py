@@ -25,8 +25,7 @@ def surveys(con, v: Viewer) -> list[dict]:
     return [{"slug": r["slug"], "title": (spec := json.loads(r["spec"]))["title"], "spec": spec,
              "about": r["about"], "answers": r["n"], "answered": bool(r["answered"])}
             for r in rows(con, """SELECT f.slug, f.spec, r.about,
-                (SELECT COUNT(*) FROM form_answers a WHERE a.form_id = f.id)
-                  + (SELECT COUNT(*) FROM research_answers a WHERE a.form_id = f.id) n,
+                (SELECT COUNT(*) FROM research_answers a WHERE a.form_id = f.id) n,
                 EXISTS(SELECT 1 FROM research_participants p WHERE p.form_id = f.id AND p.user_id = ?) answered
                 FROM research_forms r JOIN forms f ON f.id = r.form_id
                 WHERE f.closed_at IS NULL ORDER BY f.id DESC""", v.id)]
@@ -118,8 +117,7 @@ def sweep(con) -> None:
     with tx(con):
         now = core.now()
         con.execute("DELETE FROM research_requests WHERE created_at < ?", (now - KEEP,))
-        # The deadline also applies to the earlier public answers for the library survey.
-        for table in ("form_answers", "research_answers", "research_participants"):
+        for table in ("research_answers", "research_participants"):
             con.execute(f"""DELETE FROM {table} WHERE form_id IN (
                 SELECT r.form_id FROM research_forms r JOIN forms f ON f.id = r.form_id WHERE f.closed_at < ?
                 )""", (now - ANSWER_KEEP,))

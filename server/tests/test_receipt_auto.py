@@ -6,7 +6,7 @@ import time
 import pytest
 
 from kbtu import logic, receipt
-from kbtu.logic import seats
+from kbtu.logic import receipts, seats, signup
 from test_core import env, login, set_clock, tma  # noqa: F401 (env is a fixture)
 from test_event_teams import _event, _go, _list, _people
 from test_paid_teams import _rid
@@ -215,7 +215,7 @@ def test_organizer_can_open_and_reject_auto_checked_receipt(paid, monkeypatch):
     row = _send(paid, monkeypatch, tg, _fields(now))
     assert c.get(f"/api/receipts/{row['id']}/image", headers=tma(20)).status_code == 200
     assert c.post(f"/api/events/{eid}/team", headers=tma(tg), json={"name": "Vision"}).status_code == 200
-    assert c.post(f"/api/receipts/{row['id']}/review", headers=tma(20), json={"reject": True}).status_code == 204
+    assert c.post(f"/api/receipts/{row['id']}/review", headers=tma(20), json={"reject": True, "why": "unclear"}).status_code == 204
     rejected = con.execute("SELECT * FROM receipts WHERE id = ?", (row["id"],)).fetchone()
     assert rejected["status"] == "rejected" and rejected["reviewed_by"] == _uid(con, 20)
     assert con.execute("SELECT COUNT(*) FROM receipt_auto_checks").fetchone()[0] == 0
@@ -276,7 +276,7 @@ def test_spot_check_sends_one_clean_receipt_in_five_to_the_organizer(paid, monke
     # student sees a receipt awaiting a check, no warning, and the door holds them until an organizer looks
     c, con, eid, (a, b, _), now = paid
     draws = iter([True, False])
-    monkeypatch.setattr(seats, "_audit", lambda: next(draws))
+    monkeypatch.setattr(receipts, "_audit", lambda: next(draws))
     _go(c, eid, a)
     _go(c, eid, b)
     monkeypatch.setattr(receipt, "read", lambda im: _fields(now))
@@ -307,7 +307,7 @@ def test_organizer_sees_the_apps_count_and_sum(paid, monkeypatch):
     # (a) EventManage's line sums the receipts with auto: true; a person's check or a spot-checked one isn't in it
     c, _, eid, (a, b, d), now = paid
     draws = iter([False, False, True])
-    monkeypatch.setattr(seats, "_audit", lambda: next(draws))
+    monkeypatch.setattr(receipts, "_audit", lambda: next(draws))
     for i, tg in enumerate((a, b, d)):
         _go(c, eid, tg)
         _send(paid, monkeypatch, tg, _fields(now, str(123456789012345678 + i)), 240 + i)
@@ -341,7 +341,7 @@ def test_spot_receipt_answers_and_stays_like_a_checked_one(paid, monkeypatch):
     # review P1-1: a picked receipt can't be replaced (re-rolled), and a probe answers "closed" as for a checked one
     c, con, eid, (a, b, _), now = paid
     draws = iter([True, False])
-    monkeypatch.setattr(seats, "_audit", lambda: next(draws))
+    monkeypatch.setattr(receipts, "_audit", lambda: next(draws))
     for tg in (a, b):
         _go(c, eid, tg)
     monkeypatch.setattr(receipt, "read", lambda im: _fields(now, "111111111111111111"))
@@ -360,7 +360,7 @@ def test_cancel_and_sign_up_again_never_rerolls(paid, monkeypatch):
     # review P1-2: picked, cancel, sign up again, a fresh forgery: picked again (once per seat), the organizer sees it
     c, con, eid, (a, _, _), now = paid
     draws = iter([True, False])
-    monkeypatch.setattr(seats, "_audit", lambda: next(draws))
+    monkeypatch.setattr(receipts, "_audit", lambda: next(draws))
     _go(c, eid, a)
     monkeypatch.setattr(receipt, "read", lambda im: _fields(now, "111111111111111111"))
     assert _up(c, eid, a).status_code == 200
@@ -435,7 +435,7 @@ def test_rejected_then_signed_up_again_is_held(paid, monkeypatch):
     c, con, eid, (a, _, _), now = paid
     _go(c, eid, a)
     first = _send(paid, monkeypatch, a, None)
-    assert c.post(f"/api/receipts/{first['id']}/review", headers=tma(20), json={"reject": True}).status_code == 204
+    assert c.post(f"/api/receipts/{first['id']}/review", headers=tma(20), json={"reject": True, "why": "unclear"}).status_code == 204
     _go(c, eid, a)
     row = _send(paid, monkeypatch, a, _fields(now, "923456789012345678"), 241)
     assert row["flags"] == "partial,resent" and row["reviewed_at"] is None
@@ -447,7 +447,7 @@ def test_kaspi_list_ticks_off_auto_and_spot(paid, monkeypatch):
     # EventManage's "Match with Kaspi": auto: true and unreviewed spot rows; a tick is a person's review, the row leaves
     c, con, eid, (a, b, _), now = paid
     draws = iter([True, False])
-    monkeypatch.setattr(seats, "_audit", lambda: next(draws))
+    monkeypatch.setattr(receipts, "_audit", lambda: next(draws))
     for i, tg in enumerate((a, b)):
         _go(c, eid, tg)
         _send(paid, monkeypatch, tg, _fields(now, str(723456789012345678 + i)), 240 + i)
@@ -463,7 +463,7 @@ def test_unchecked_receipts_capped_per_event(paid, monkeypatch):
     # any picture with a sum turns a hold into a ticket: past the cap of unreviewed ones the event takes no new paid
     # holds (before anyone pays); OCR down and people already at the door don't count; a review frees it
     c, con, eid, (a, b, d), now = paid
-    monkeypatch.setattr(seats, "UNCHECKED_CAP", 1)
+    monkeypatch.setattr(signup, "UNCHECKED_CAP", 1)
     _go(c, eid, a)
     row = _send(paid, monkeypatch, a, {**_fields(now), "amount": 1500})
     r = _go(c, eid, b)
