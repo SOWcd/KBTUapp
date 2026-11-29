@@ -18,8 +18,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  start shares with it into chunks of their own, each preloaded: 20 -> 23 files); +200 when main's Spy game and Afisha
  *  rework met admissions on one branch (220,572: 72 B over, nothing of the start itself added); +200 for the side pills
  *  on a computer's Telegram (the switch and the bar's lazy import in main.ts; the bar itself is its own chunk); +100 for the
- *  policy gate on launch (PR 568: 220,917, its check in App.svelte). */
-const MAX_START_GZIP = 221_000;
+ *  policy gate on launch (PR 568: 220,917, its check in App.svelte); +200 for the failed calls' routes (PR 573: 221,113,
+ *  stats.ts CALLS and api/client.ts routeOf, counted by App's onFail from the first call on). */
+const MAX_START_GZIP = 221_200;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
