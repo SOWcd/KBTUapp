@@ -42,6 +42,8 @@ let running: ViewTransition | null = null; // a second tap mid-way starts over; 
  *  The moment it ends the whole page restyles (every glass's colour glides back, iOS rebuilds the backdrops): a toast
  *  that started right then stuttered for its first ~150 ms on an iPhone, so it waits this out */
 export const switching = () => running?.finished.catch(() => {}).then(() => new Promise<void>((ok) => setTimeout(ok, 380)));
+/** the running switch's circle has covered the screen (at once when there is none) */
+export const landed = (): Promise<unknown> => running?.finished.catch(() => {}) ?? Promise.resolve();
 
 // cubic-bezier(.3, 0, .2, 1), the circle's easing: the share of its duration it takes to reach progress p
 const curve = (a: number, b: number, s: number) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3;

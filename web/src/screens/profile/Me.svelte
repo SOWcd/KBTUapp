@@ -39,6 +39,7 @@
   import ActionCard from '../../ui/ActionCard.svelte';
   import { onMount } from 'svelte';
   import { haptic, on, openLink } from '../../lib/tg';
+  import { kept } from '../../lib/relaunch';
   import { may } from '../../lib/perms';
   import Hero from './Hero.svelte';
   import { myShown } from '../../lib/state/looks.svelte';
@@ -253,6 +254,15 @@
     if (tok) { removeOverlay(tok); tok = 0; }
   }
   $effect(() => { if (ui.tab !== 'profile') untrack(() => { if (phase !== 'idle') reset(); }); });
+  // straight back into the settings, no motion: the page reloaded for the status bar's new theme (lib/relaunch.ts)
+  onMount(() => {
+    if (!kept?.settings || ui.tab !== 'profile') return;
+    const r = ++run;
+    rest = true; phase = 'on';
+    tok = open(SettingsMode, { onclose: leave });
+    if (lift) liftA = lift.animate([{ transform: 'translateY(-6px)' }, { transform: 'translateY(-6px)' }], { duration: 1, fill: 'forwards' });
+    listChunk().then((m) => { if (r === run) { List = m.default; set = true; } }).catch(() => { if (r === run) reset(); });
+  });
 
   async function keepAccount() {
     try { session.me = await api.keepMe(); haptic.ok(); say(t('del.kept'), 'raising_hands_3d_default'); }

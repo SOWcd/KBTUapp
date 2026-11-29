@@ -27,6 +27,8 @@
   // the status bar's colour: this theme's ground, whichever the system's is
   var c = document.documentElement.dataset.boot === 'light' ? '#F2F2F7' : '#000000', m = document.querySelectorAll('meta[name="theme-color"]');
   for (var i = 0; i < m.length; i++) m[i].content = c;
+  // a reload for the status bar's new theme (lib/relaunch.ts): the page comes back as it was, no intro, no entrance
+  try { var k = JSON.parse(sessionStorage.getItem('kb-relaunch') || 'null'); if (k && Date.now() - k.at < 10000) document.documentElement.dataset.relaunch = ''; } catch (e) {}
   // The home-screen app on an iPhone: the launch picture covers the whole screen, the page begins under the status
   // bar (the window is shorter by it), so 45% of the window would sit lower than the picture's 45% of the screen and
   // the emblem would jump as the page takes over. There the emblem stands where the picture has it: 55% of the screen
@@ -53,6 +55,7 @@ html[data-boot]{background:#000000}
 html[data-boot=light]{background:#F2F2F7}
 #boot{display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:100;overflow:hidden;pointer-events:none;color:#F4F6FF;background:#000000;transition:opacity .3s cubic-bezier(.33,.33,.4,1)}
 [data-boot] #boot{display:block}
+[data-relaunch] #boot{display:none}
 [data-boot=light] #boot{color:#0B1433;background:#F2F2F7}
 #boot.u{z-index:auto}
 #boot.o{opacity:0}

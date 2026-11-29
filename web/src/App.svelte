@@ -43,6 +43,9 @@
   import type { CiKind } from './screens/sheets/CheckinResult.svelte';
   import { warmMap } from './lib/map';
   import { count, launchedFrom, painted, type Screen } from './lib/stats';
+  import { theme, landed } from './lib/state/theme.svelte';
+  import { homeApp, kept, relaunch, rescroll } from './lib/relaunch';
+  import SettingsMode from './screens/profile/SettingsMode.svelte';
 
   let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
@@ -360,7 +363,20 @@
   $effect(() => { count(`tab.${ui.tab}`); });
   // the app's open time ends at the first frame drawn with the first tab built and something to show (the copy or the server)
   let measured = false;
-  $effect(() => { if (measured || !built[ui.tab] || !pageReady(ui.tab) || !session.ready || !data.eventsReady) return; measured = true; requestAnimationFrame(() => setTimeout(painted)); });
+  $effect(() => { if (measured || !built[ui.tab] || !pageReady(ui.tab) || !session.ready || !data.eventsReady) return; measured = true; requestAnimationFrame(() => setTimeout(painted)); if (kept) rescroll(tabScroll, kept.y); });
+
+  // The iPhone's home-screen app: its status bar takes a new theme only at a load, so once the switch has played the
+  // page reloads where it was (lib/relaunch.ts); the tab comes back here, the scroll above, Me's settings in Me
+  const tabScroll = () => document.querySelector('.tab.on .page.scroll');
+  if (kept && (TABS as readonly string[]).includes(kept.tab)) { ui.tab = kept.tab as Tab; ui.club = kept.club; }
+  if (homeApp) {
+    let was = theme.current;
+    $effect(() => {
+      if (theme.current === was) return;
+      was = theme.current;
+      void landed().then(() => relaunch({ tab: ui.tab, club: ui.club, y: tabScroll()?.scrollTop ?? 0, settings: overlays.some((o) => o.component === SettingsMode && !o.closing) }));
+    });
+  }
   // the capsule says what the top overlay is (SPEC §8.2); a closing one lets go at once, so it morphs back with the exit.
   // It takes that overlay's own theme too (the map's switch), so it never sits light on a dark map.
   // The top overlay that speaks decides (a Pane at rest is quiet but still the top: the capsule never names the page

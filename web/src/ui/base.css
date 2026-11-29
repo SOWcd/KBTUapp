@@ -285,6 +285,8 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 .stagger > :nth-child(6) { animation-delay: 200ms; } .stagger > :nth-child(7) { animation-delay: 240ms; }
 .stagger > :nth-child(n + 8) { animation-delay: 280ms; }
 html.lowfx .stagger > * { animation: none; }
+/* reloaded in place for the status bar (lib/relaunch.ts): the page is simply there again, nothing rises or fades in */
+html[data-relaunch] .stagger > *, html[data-relaunch] .tab.on { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
