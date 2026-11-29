@@ -74,7 +74,7 @@ def _carry_door(con, g, uid: int) -> None:
             WHERE event_id = ? AND user_id = ? AND checked_in_at IS NULL""", (g["came_at"], g["event_id"], uid))
 
 
-def import_csv(con, eid: int, source: Iterable[str]) -> tuple[int, int, int, int]:
+def import_csv(con, eid: int, source: Iterable[str], age: bool = True) -> tuple[int, int, int, int]:
     from ..roster import tg_of
 
     parsed = []
@@ -111,7 +111,7 @@ def import_csv(con, eid: int, source: Iterable[str]) -> tuple[int, int, int, int
     with tx(con):
         if not one(con, "SELECT 1 FROM users WHERE is_founder = 1"):
             raise ApiError("forbidden")
-        registered, pending, offline, _ = _place(con, eid, parsed, age=True)
+        registered, pending, offline, _ = _place(con, eid, parsed, age=age)
     return registered, pending, offline, bad
 
 

@@ -97,6 +97,20 @@ def test_move_refuses_banned_source(cli):
     assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'account_move'").fetchone()
 
 
+def test_move_signs_out_both_telegrams(cli):
+    """A move puts the account on another Telegram: a browser or iPhone signed in under the old one is signed out
+    (whoever holds that Telegram now keeps no way into the account), and so is the target's own."""
+    c, con = cli
+    first = login(c, 10, "first")
+    c.get("/api/me", headers=tma(11))
+    target = con.execute("SELECT id FROM users WHERE tg_id = 11").fetchone()[0]
+    for uid, d in ((first["id"], b"a" * 32), (target, b"b" * 32)):
+        con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (?, ?, 0, 0)", (d, uid))
+    admin.main(["move", "10", "11", "--yes"])
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (first["id"],)).fetchone()[0] == 11
+    assert not con.execute("SELECT 1 FROM web_sessions").fetchone()
+
+
 @pytest.mark.parametrize("bad", [str(2**63), "\u0661", "\u00b2"])
 def test_invalid_cli_ids(cli, bad):
     date = "2030-01-01 12:00"
