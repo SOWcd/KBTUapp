@@ -63,7 +63,7 @@
   .rail { touch-action: none; }
   .rb { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--text); transition: transform 0.45s var(--ease-bounce), opacity 0.3s; }
   .rb.on { background: var(--accent); color: #fff; }
-  .rb.away, .maps.away { opacity: 0; pointer-events: none; }
+  .maps.away { opacity: 0; pointer-events: none; }
   .maps { position: relative; flex: none; transition: opacity 0.3s; }
   .menu { position: absolute; left: 0; top: 54px; min-width: 190px; padding: 6px; border-radius: 22px; display: grid; gap: 2px; }
   .menu button { text-align: left; padding: 11px 14px; border-radius: 16px; font: inherit; font-weight: 600; color: var(--text); }

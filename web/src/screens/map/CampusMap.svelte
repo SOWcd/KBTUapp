@@ -76,8 +76,9 @@
   const ROOMS = uniqRooms as unknown as Record<string, number[][]>[]; // by floor: room → where its number is printed
   const campus = untrack(() => campusPlace(place));
   const opening = campus && campusPoint(campus, ROOMS);
-  let room = $state(untrack(() => opening ? opening.room || null : roomOf(place)));
-  let cur = $state(untrack(() => opening?.f ?? floorOf(place) ?? 1)); // the floor it opens on; the switcher takes over from there
+  const named = untrack(() => (place ? spotOf(place) : null)); // a place by its name: the library is 158, the canteen a point
+  let room = $state(untrack(() => opening ? opening.room || null : roomOf(place) ?? named?.room ?? null));
+  let cur = $state(untrack(() => opening?.f ?? floorOf(place) ?? floorOf(room) ?? named?.f ?? 1)); // the floor it opens on; the switcher takes over from there
   const roomFloor = $derived(floorOf(room)); // 0: the basement's 1-99
   const onRoomFloor = $derived(!!room && cur === roomFloor);
   const title = $derived(cur === 0 ? t('map.basement') : t('map.title', { n: cur }));
@@ -92,10 +93,12 @@
   let rt = $state<RouteView>({ graph: null, route: null, step: 0 });
   /** a point of Uni-Q's plan as it stands on the map on screen */
   const onMap = <T extends { u: number; v: number }>(p: T): T => { const [u, v] = fromMain(ver, p.u, p.v); return { ...p, u, v }; };
-  // the way and a route's picked end, drawn on the map on screen (the route itself is Uni-Q's graph)
+  // the way and a route's picked end, drawn on the map on screen (the route itself is Uni-Q's graph); each brought over
+  // only when it changes (the picked end's ring drops in again whenever its point is a new one)
+  const pickAt = $derived(rt.pick?.at ? onMap(rt.pick.at) : null);
+  const legs = $derived(rt.route?.legs.map((l) => ({ ...l, pts: l.pts.map(onMap) })));
   const shown = $derived<RouteView>(ver === 'main' ? rt : {
-    ...rt, pick: rt.pick && { ...rt.pick, at: rt.pick.at && onMap(rt.pick.at) },
-    route: rt.route && { ...rt.route, legs: rt.route.legs.map((l) => ({ ...l, pts: l.pts.map(onMap) })) },
+    ...rt, pick: rt.pick && { ...rt.pick, at: pickAt }, route: rt.route && { ...rt.route, legs: legs! },
   });
   let routing = $state(false);
   let openingRoute = $state(false);
@@ -247,10 +250,10 @@
   let ghost = $state<string | null>(null), ghostEl = $state<HTMLImageElement>();
   async function goTo(n: number) {
     if (n === cur) return;
-    if (!HAS[ver].includes(n)) setVer('main'); // the route card's basement
     haptic.select(); halt();
     const up = Math.sign(idxOf(n) - idxOf(cur));
     ghost = overview(ver, look === 'dark', cur); // the floor being left, as its overview
+    if (!HAS[ver].includes(n)) setVer('main'); // the route card's basement
     cur = n; touched++;
     await tick();
     if (!ghostEl) return;
@@ -291,7 +294,7 @@
   // a found place without a number (canteen, Independence Hall); the schedule can open the map on one
   let at = $state<{ f: number; u: number; v: number; label: string } | null>(untrack(() => {
     if (opening && !room && place) return { f: opening.f, u: opening.u, v: opening.v, label: place };
-    const sp = place && !room ? spotOf(place) : null;
+    const sp = room ? null : named;
     return sp?.f != null ? { f: sp.f, u: sp.u!, v: sp.v!, label: t(`route.spot.${sp.k}` as 'route.spot.canteen') } : null;
   }));
   function openPad() {

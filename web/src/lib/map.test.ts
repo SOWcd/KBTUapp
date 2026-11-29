@@ -62,12 +62,18 @@ it('knows a named campus place however the organizer typed it, never a place in 
   expect(namedSpot('Kunaev Hall')?.k).toBe('kunaev');
   expect(namedSpot('\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430')?.k).toBe('library'); // its own name, no campus word needed
   expect(namedSpot('\u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f')?.k).toBe('canteen');
-  // the same word, somewhere else: Independence Square, Kunaev street, a room number
-  expect(namedSpot('\u041f\u043b\u043e\u0449\u0430\u0434\u044c \u041d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438')).toBe(null);
-  expect(namedSpot('Independence Square')).toBe(null);
-  expect(namedSpot('\u041a\u0443\u043d\u0430\u0435\u0432\u0430')).toBe(null);
-  expect(namedSpot('Independence Hall, 2nd floor')).toBe(null);
-  expect(namedSpot('305')).toBe(null);
+  expect(namedSpot('halyk co-working')?.k).toBe('cowork');
+  // more than its name, or the same word somewhere else: kept as typed (Independence Square and Palace, Kunaev street,
+  // the hall's foyer, another coworking, KazNU's assembly hall, a room number)
+  for (const p of ['\u041f\u043b\u043e\u0449\u0430\u0434\u044c \u041d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438', 'Independence Square',
+    '\u0414\u0432\u043e\u0440\u0435\u0446 \u041d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438', '\u041a\u0443\u043d\u0430\u0435\u0432\u0430', '\u0424\u043e\u0439\u0435 \u0437\u0430\u043b\u0430 \u041d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438',
+    '\u041a\u043e\u0432\u043e\u0440\u043a\u0438\u043d\u0433 Workinn', '\u041a\u0430\u0437\u041d\u0423 \u0438\u043c. \u0430\u043b\u044c-\u0424\u0430\u0440\u0430\u0431\u0438, \u0430\u043a\u0442\u043e\u0432\u044b\u0439 \u0437\u0430\u043b',
+    'Independence Hall, 2nd floor', '305', '\u0417\u0430\u043b'])
+    expect(namedSpot(p), p).toBe(null);
+  // a named place leads to our map, on its floor
+  expect(eventPlace('Halyk Co-working')).toEqual({ kind: 'room', floor: 1 });
+  expect(eventPlace('\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430')).toEqual({ kind: 'room', floor: 1 });
+  expect(eventPlace('\u0421\u0442\u043e\u043b\u043e\u0432\u0430\u044f')).toEqual({ kind: 'room', floor: 0 });
 });
 
 describe('nearRooms', () => {

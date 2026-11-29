@@ -11,18 +11,19 @@
   import { openLink } from '../lib/tg';
 
   let { e, pin = false }: { e: Pick<EventCard, 'place' | 'placeUrl' | 'online'>; pin?: boolean } = $props();
-  const target = $derived(e.online ? null : eventPlace(e.place, e.placeUrl));
-  const ours = $derived(target?.kind === 'room' || target?.kind === 'campus');
+  // a campus spot the map can't point at ("Atrium") stays plain text
+  const found = $derived(e.online ? null : eventPlace(e.place, e.placeUrl));
+  const target = $derived(found?.kind === 'campus' ? null : found);
   const label = $derived(target && !e.place.trim() ? t('event.route') : placeOf(e.place, e.online));
 
   function open() {
-    if (ours) sheets.map(e.place);
-    else if (target && 'url' in target) openLink(target.url);
+    if (target?.kind === 'room') sheets.map(e.place);
+    else if (target) openLink(target.url);
   }
 </script>
 
 {#snippet location()}
-  {#if pin}{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if ours}<MapIcon size={14} strokeWidth={1.75} />{:else}<MapPin size={14} strokeWidth={1.75} />{/if}{/if}
+  {#if pin}{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if target?.kind === 'room'}<MapIcon size={14} strokeWidth={1.75} />{:else}<MapPin size={14} strokeWidth={1.75} />{/if}{/if}
   <span class="ellipsis">{label}</span>
 {/snippet}
 

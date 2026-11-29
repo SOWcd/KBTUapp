@@ -144,7 +144,7 @@
   // a place that leads somewhere has a row (our map for a room or a campus spot, 2GIS, the meeting's link); the picture says it in words
   const found = $derived(e && !e.online ? eventPlace(e.place, e.placeUrl) : null);
   const leads = $derived(!e ? false : e.online ? !!(meetUrl && meetAt) : !!found);
-  const ours = $derived(found?.kind === 'room' || found?.kind === 'campus'); // on our map: its icon, not the pin
+  const ours = $derived(found?.kind === 'room'); // on our map: its icon, not the pin
   const started = $derived(!!e && e.startsAt <= nowTs());
   // the registration deadline closes "Going" for those not in yet; a 1st-year takes a paid event's free seat
   const regShut = $derived(!!e?.regUntil && e.regUntil <= nowTs() && st !== 'going' && st !== 'hold' && st !== 'waitlist');
