@@ -144,13 +144,16 @@ test('a club', async ({ open }) => {
   await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
   await p.page.getByRole('dialog').getByRole('button', { name: 'Open Mic Club', exact: true }).click();
   const sheet = p.page.getByRole('dialog').last();
-  const write = sheet.getByRole('button', { name: tr('join.write'), exact: true }), lead = sheet.getByText(tr('club.lead'), { exact: true });
+  // "Message the club" (the list's word that there is someone to write to) and the footer's own button
+  const write = sheet.getByRole('button', { name: tr('join.write'), exact: true }), apply = sheet.getByRole('button', { name: tr('join.apply'), exact: true });
+  const lead = sheet.getByText(tr('club.lead'), { exact: true });
   await expect(write).toBeVisible();
+  await expect(apply).toBeVisible();
   await expect(lead).toHaveCount(0);
-  const before = await write.boundingBox();
+  const before = [await write.boundingBox(), await apply.boundingBox()];
   land();
   await expect(lead).toBeVisible();
-  expect(await write.boundingBox()).toEqual(before);
+  expect([await write.boundingBox(), await apply.boundingBox()]).toEqual(before);
   await shot(p, 'club', sheet);
 });
 
