@@ -13,8 +13,9 @@ Ask first (the owner, Nov 29): a name and a face stand next to the lines ONLY af
 force (`_said`), while they are a signed-in student, not banned (`_CAN`). Otherwise (no answer yet, a no, a withdrawal,
 a ban, no account, a deleted or unlinked account) every line stays, each as its own "Student" row: no name, face, id or
 link, and nothing that says two nameless lines are one person's. The bot asks (`ask`); until they answer, "Student".
-A line with a GitHub login and nobody shown stands under that login (any case), its lines together (the login is
-public on GitHub). A shown person's card shows the login any of
+A login-only line (no Telegram id: a pull request's author, or a deleted account's) stands under that login (any case),
+its lines together (the login is public on GitHub); a login beside a Telegram id shows only with that person's yes,
+until then the line is a plain "Student" row. A shown person's card shows the login any of
 their lines has (the newest spelling) and takes in that login's lines that have no Telegram id: one card. Every answer
 is a row of `credit_consents` (who, when, show or hide, to which text), never replaced: the latest one counts. A yes names the latest row the app saw (`rev`) and is
 refused if a newer answer exists: a late or repeated yes never undoes a withdrawal. Asked by the bot's template once
@@ -128,7 +129,9 @@ def listing(con, v: Viewer) -> dict:
             continue
         # a named person's lines together (with a login-only line of their login), where their newest stands; a GitHub
         # login's too; a nameless line alone. A line without its person's yes never joins a named card
-        gh = r["gh"]
+        # the login the team put beside a Telegram id is theirs too: shown only with their yes; a login-only line (a
+        # pull request's author, or a deleted account's) stands under its public login
+        gh = r["gh"] if r["whose"] is None or r["whose"] in refs else None
         whose = r["whose"] if r["whose"] in refs else own.get(gh.lower()) if gh and r["whose"] is None else None
         row = people.setdefault(whose if whose is not None else ("gh", gh.lower()) if gh else ("line", r["cid"]),
                                 {"person": refs.get(whose), "gh": None, "items": [], "at": (r["shipped_on"], _tie(r["cid"]))})
