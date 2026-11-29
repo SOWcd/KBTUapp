@@ -38,6 +38,22 @@ screen must look like it was always part of it. Apple-level minimalism. Speed co
   (selection, status, a destructive red) stays, always backed by a label or shape. Semantic colour is a tint on a mark or label, never a
   saturated button fill or a coloured icon tile.
 
+- Checked against Apple's HIG (materials, toolbars, sheets, colour) and WWDC25 sessions 219 and 356, Nov 29. Apple also says:
+  - **No glass on glass.** On a glass surface (a sheet, a menu, a capsule) use fills and vibrant text, not another glass layer.
+  - **Regular glass by default.** Clear glass only over media, with a ~35% dark dim layer under it when the media is bright;
+    never mix the two in one view. Text-heavy glass (menus, popovers, alerts) is the more opaque one.
+  - **Scroll edge effect, not bars.** Where a floating island overlaps scrolling content, a soft fade/blur at that edge keeps
+    it legible: one edge style per view, never stacked, never a hard divider or a bar background.
+  - **Concentric corners.** A nested radius is the parent's radius minus the padding; capsules keep a margin from the
+    screen's edge. No pinched or flared corners.
+  - **Grouping.** Group bar actions by function and frequency, as few groups as possible, overflow into a menu; one primary
+    action (Done/Save) set apart at the trailing end. Symbols without borders; never a symbol beside a text button.
+  - **Primary action.** Apple lets the one primary action be tinted glass. Ours stays calm: ink or a muted tint of the
+    glass, one per bar, never the saturated blue the owner rejected. Colour everywhere else lives in the content.
+  - **Sheets.** A partial sheet is glass-like and turns more opaque as it is pulled up; an interrupting task dims what is
+    behind it, a parallel one doesn't; a menu or action sheet springs from the control that opened it.
+  - **At rest, nothing overlaps.** On open and when idle, the first and last rows sit clear of the floating controls.
+
 ## Never (the **(owner)** items are his own verdicts, most given more than once)
 - **(owner)** Coloured rounded-square icon tiles (iOS Settings style): "always childish". Use monochrome line icons, a 3D object, or type.
 - **(owner)** Muddy blur. A blurred copy of a poster under text turns bright posters into a brown or grey smear. Use a clean dark gradient
