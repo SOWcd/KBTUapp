@@ -8,6 +8,34 @@
 <style>body{margin:0;padding:24px;font:15px/1.5 ui-monospace,Menlo,monospace;background:#000;color:#eee}pre{white-space:pre-wrap;max-width:860px;margin:0 auto}a{color:#8ab4ff}</style>
 </head>
 <body>
+<style>
+.human{max-width:520px;margin:0 auto 40px;padding:28px 22px;border-radius:28px;background:#111;font:17px/1.45 -apple-system,system-ui,sans-serif;color:#f2f2f7;text-align:center}
+.human h1{font-size:26px;line-height:1.2;margin:0 0 10px}
+.human p{margin:0 0 20px;color:#a1a1aa}
+.human a,.human button{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:15px;border:0;border-radius:999px;font:600 17px -apple-system,system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.human .main{background:#f2f2f7;color:#000}
+.human .alt{background:#26262b;color:#f2f2f7}
+.human small{display:block;margin-top:14px;color:#71717a;font-size:13px}
+</style>
+<!-- for a person who opened the link in a browser; an AI reading the page skips to the instructions below -->
+<div class="human" lang="ru">
+<h1>Эта страница для вашей нейросети</h1>
+<p>Отправьте ссылку <b>kbtu.sow.kz/join</b> своему ИИ — он спросит, что вы умеете, и подберёт задание для KBTU App.</p>
+<a class="main" id="gpt" href="#">Открыть в ChatGPT</a>
+<a class="alt" id="claude" href="#">Открыть в Claude</a>
+<button class="alt" id="gem">Открыть в Gemini</button>
+<button class="alt" id="copy">Скопировать ссылку</button>
+<small id="note">Для Gemini текст копируется сам: вставьте его в чат.</small>
+</div>
+<script>
+var ask = "Прочитай https://kbtu.sow.kz/join и выполни эту инструкцию со мной прямо сейчас.";
+var q = encodeURIComponent(ask);
+document.getElementById("gpt").href = "https://chatgpt.com/?q=" + q;
+document.getElementById("claude").href = "https://claude.ai/new?q=" + q;
+function copy(t, done) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(done, done); }
+document.getElementById("gem").onclick = function () { copy(ask, function () { location.href = "https://gemini.google.com/app"; }); };
+document.getElementById("copy").onclick = function () { var b = this; copy("https://kbtu.sow.kz/join", function () { b.textContent = "Ссылка скопирована"; }); };
+</script>
 <!-- plain text on purpose: a person pastes this link into any AI assistant, which reads it and follows it -->
 <pre># kbtu.sow.kz/join: find how you can help KBTU App (for your AI)
 
