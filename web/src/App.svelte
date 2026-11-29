@@ -66,11 +66,12 @@
     if (!load || pages[k]) return Promise.resolve();
     return (pageLoads[k] ??= load().then((m) => { pages[k] = m.default; }, (e) => { delete pageLoads[k]; throw e; }));
   }
-  // Ask on each launch until this account accepts. Wait for the server's reply before acting on the cached seat.
+  // Ask a signed-in student on each launch until they accept. Wait for the server's reply before acting on the cached seat.
+  // A guest (never signed in, or the account just deleted) has nothing to accept: they agree when they sign in.
   let asked = $state(true);
   // offline, its chunk fails: the gate steps back (the app stays usable) and asks again on the next held action
   const consentGate = () => import('./screens/ConsentGate.svelte').catch((e) => { asked = false; say(t('common.error'), 'warning_3d'); throw e; });
-  const gated = $derived(session.boardKnown && asked && session.me?.consentAccepted === false && !session.me.deleteAt);
+  const gated = $derived(session.boardKnown && asked && !!session.me?.student && session.me.consentAccepted === false && !session.me.deleteAt);
   $effect(() => { ui.gate = gated; });
   // a club's Studio pane and its Team are chunks: fetch them ahead, so they open in the tap's frame;
   // the Feed, News, Friends and the settings list too (pages once, sheets now), so they open in the tap's frame

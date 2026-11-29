@@ -213,6 +213,7 @@ def test_legal_pages(env):
             r = c.get(f"/{doc}?lang={lang}")
             assert r.status_code == 200 and f'lang="{lang}"' in r.text and "@Sowers" in r.text
             assert "{{" not in r.text and "<!--" not in r.text and 'class="ver"' in r.text  # the unified texts: no flag markers, nothing to fill in
+    assert all("kbtuapp@sow.kz" in c.get(f"/{doc}?lang={lang}").text for doc in ("privacy", "terms") for lang in ("ru", "kk", "en"))  # data requests by mail
     assert 'href="privacy?lang=kk"' in c.get("/delete?lang=kk").text
     assert 'href="privacy?lang=en"' in c.get("/terms?lang=en").text and c.get("/privacy?lang=xx").text.count('lang="ru"') == 1
 

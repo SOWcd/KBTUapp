@@ -33,14 +33,16 @@ def in_chat(m: dict) -> bool:
     return st in ("creator", "administrator", "member") or st == "restricted" and bool(m.get("is_member"))
 
 
-def _consents() -> tuple[str, str]:
-    from .account import CONSENT_VOL
-    return POLICY, POLICY + CONSENT_VOL
+def _consents() -> tuple[str, str, str, str]:
+    """The policy in force, and the one before it: that one already named the sync, so a member who hasn't accepted
+    the rewrite yet stays synced (accepting queues a look anyway: check_later)."""
+    from .account import CONSENT_VOL, PREVIOUS
+    return POLICY, POLICY + CONSENT_VOL, PREVIOUS, PREVIOUS + CONSENT_VOL
 
 
 # who the sync may act on: a verified student (not typed in by hand, not staff), not banned or leaving, on the policy in force
 OK = f"""u.tg_id > 0 AND u.banned_at IS NULL AND u.delete_at IS NULL AND s.manual = 0 AND NOT {core.staff_sql()}
-    AND (s.consent_version IN (?, ?) OR u.policy_version = ?)"""
+    AND (s.consent_version IN (?, ?, ?, ?) OR u.policy_version = ?)"""
 
 
 def _student(con, tg_id: int) -> int | None:

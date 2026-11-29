@@ -141,8 +141,9 @@ test('Ali deletes his account: a week later his friend and his club no longer se
   }
   await dana.look('club after');
 
-  // Ali opens the app again: a guest, asked to sign in, his profile gone
+  // Ali opens the app again: a guest, asked to sign in (not to accept the policy: nothing of his is left), his profile gone
   await reload(ali.page);
+  await expect(ali.page.getByRole('dialog', { name: tr('consent.title') })).toHaveCount(0);
   await tab(ali, 'tab.profile');
   await expect(ali.page.getByRole('heading', { level: 1, name: tr('guest.title'), exact: true })).toBeVisible();
   await expect(ali.page.getByRole('button', { name: tr('guest.button'), exact: true })).toBeVisible();

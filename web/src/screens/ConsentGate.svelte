@@ -1,9 +1,7 @@
 <script lang="ts">
   // Ask each signed-in account to accept the current policy and terms. Cancel keeps account settings reachable.
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
-  import HandHeart from '@lucide/svelte/icons/hand-heart';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-  import type { Component } from 'svelte';
   import Button from '../ui/Button.svelte';
   import Group from '../ui/Group.svelte';
   import Row from '../ui/Row.svelte';
@@ -12,22 +10,13 @@
   import { api } from '../lib/api';
   import { say } from '../lib/state/ui.svelte';
   import { session } from '../lib/state/session.svelte';
-  import { t, i18n, type Key } from '../lib/i18n/index.svelte';
+  import { t, i18n } from '../lib/i18n/index.svelte';
   import { haptic, openLink } from '../lib/tg';
-  import { CONSENT_VOL } from '../lib/legal';
 
   let { oncancel }: { oncancel?: () => void } = $props();
   let busy = $state(false), done = $state(false), seal: HTMLElement;
-  // Keep the separate volunteer notice for a server still returning the historical suffix.
-  type Tone = 'accent' | 'success' | 'warning' | 'danger';
-  const PARTS: [Key, [Component<any>, Tone][]][] = [
-    ['consent.text', [[ShieldCheck, 'accent']]],
-    ['consent.textVol', [[HandHeart, 'accent']]],
-  ];
-  const vol = $derived(session.policy.endsWith(CONSENT_VOL));
-  const fresh = $derived(!vol || session.me?.student?.consent !== session.policy.slice(0, -CONSENT_VOL.length));
-  const groups = $derived(PARTS.filter(([k]) => k === 'consent.textVol' ? vol : fresh).map(([k, marks]) =>
-    t(k).split('\n').map((text, i) => ({ text, icon: marks[i]?.[0] ?? ShieldCheck, tone: marks[i]?.[1] ?? 'accent' }))));
+  // one group of Settings-like rows, a line of the text each
+  const groups = $derived([t('consent.text').split('\n').map((text) => ({ text, icon: ShieldCheck, tone: 'accent' }))]);
   const count = $derived(groups.reduce((n, g) => n + g.length, 0));
 
   async function agree() {
