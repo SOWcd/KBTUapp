@@ -31,7 +31,7 @@
   import { noClasses } from '../../lib/academic';
   import { floorOf, atDorm, DORM_2GIS, atBldg2, bldg2Room, BLDG2_2GIS, awayOf } from '../../lib/map';
   import { openLink, haptic, inTelegram, tg } from '../../lib/tg';
-  import { keptTickets } from '../../lib/offlineTickets';
+  import type { OfflineTicket } from '../../lib/offlineTickets';
   import { endOf, isLive } from '../../lib/eventTime';
   import { castingOn, tagName } from '../../lib/posts';
   import CastingCard from '../../ui/CastingCard.svelte';
@@ -264,7 +264,15 @@
   const askSched = $derived(data.scheduleReady && !!session.me?.student && !data.schedule.length);
   // opened without the network: my kept tickets first, their QR ready for the door (lib/offlineTickets)
   // (with the clock: a ticket whose event ends while the app stays open offline leaves within 30 s)
-  const kept = $derived(data.offline ? keptTickets(inTelegram ? tg.user?.id : session.me?.tg.id, now) : []);
+  // (their module is a chunk of its own, with the club looks it checks against: the start never carries it online)
+  let kept = $state<OfflineTicket[]>([]);
+  $effect(() => {
+    if (!data.offline) { kept = []; return; }
+    const who = inTelegram ? tg.user?.id : session.me?.tg.id, at = now;
+    let live = true;
+    void import('../../lib/offlineTickets').then((m) => { if (live) kept = m.keptTickets(who, at); }).catch(() => {});
+    return () => { live = false; };
+  });
 
   const past = $derived(data.past); // "Past": the last month's Afisha events, mine marked, newest first (the server's order)
   let allPast = $state(false), pastOpen = $state(false);
