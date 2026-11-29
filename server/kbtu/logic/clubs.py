@@ -50,6 +50,7 @@ def org_shapes(con, v: Viewer, found: list[sqlite3.Row], share: bool = False) ->
         "myRole": mine[o["id"]]["role"] if o["id"] in mine else None,
         **({"myTitle": mine[o["id"]]["title"], "myTitleKk": mine[o["id"]]["title_kk"], "myTitleEn": mine[o["id"]]["title_en"]} if o["id"] in mine else {"myTitle": None}),
         "myRights": _ordered(core.club_rights(mine[o["id"]]["role"], mine[o["id"]]["rights"], o)) if o["id"] in mine else [],
+        "writable": part[o["id"]]["writable"] and bool(v.student),  # as org()'s contact: to signed-in students only
     } for o in found]
 
 
@@ -94,6 +95,11 @@ def _org_parts(con, found: list[sqlite3.Row]) -> dict[int, dict]:
         AND created_at > ? GROUP BY org_id""", *ids, cut))
     rounds = {r[0] for r in rows(con, f"SELECT DISTINCT org_id FROM rounds WHERE org_id IN ({q}) AND closes_at > ?", *ids, cut)}  # open now or closed inside it
     won = awards(con, ids)
+    # has someone "Message the club" writes to (_contact's rule, its yes or no): the list carries it, so the club's sheet
+    # lays its footer out once, before its page is read
+    writable = {r[0] for r in rows(con, f"""SELECT DISTINCT m.org_id FROM org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id
+        WHERE m.org_id IN ({q}) AND o.members_hidden = 0 AND m.role IN ('president', 'vice') AND u.tg_username IS NOT NULL
+        AND u.tg_username != '' AND u.banned_at IS NULL""", *ids)}
     return {o["id"]: {
         **org_ref(con, o, files), "description": o["description"], "links": shown_links(o["links"]),
         **({"i18n": json.loads(o["i18n"])} if o["i18n"] else {}),
@@ -104,7 +110,7 @@ def _org_parts(con, found: list[sqlite3.Row]) -> dict[int, dict]:
         "recruiting": bool(o["recruiting"]), "membersHidden": bool(o["members_hidden"]), "joinQuestions": _join_qs(o),
         "canBroadcast": bool(o["can_broadcast"]), "canOversee": bool(o["can_oversee"]),
         "top": bool(o["top_at"]) and not o["official"],  # the Ascent's top: its own block in the clubs list
-        "category": o["category"], "awards": won.get(o["id"], []),
+        "category": o["category"], "awards": won.get(o["id"], []), "writable": o["id"] in writable,
         "quiet": o["kind"] == "club" and not o["official"] and o["created_at"] <= cut
         and not (events.get(o["id"]) or posts.get(o["id"]) or o["id"] in rounds),
         "rank": members.get(o["id"], 0) + 5 * events.get(o["id"], 0) + 2 * posts.get(o["id"], 0),  # Popular's order

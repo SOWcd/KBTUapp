@@ -34,10 +34,10 @@
   import Skeleton from '../../ui/Skeleton.svelte';
   import SocialIcon from '../../ui/SocialIcon.svelte';
   import { castingStatus, castingWhen } from '../../lib/posts';
-  import { api, translated, type EventCard, type Id, type Org, type Post } from '../../lib/api';
+  import { translated, type Id, type Org, type Post } from '../../lib/api';
   import { ago } from '../../lib/time';
   import { focusPos } from '../../lib/photo';
-  import { data, toggleJoin, toggleSub } from '../../lib/state/data.svelte';
+  import { clubPage, data, toggleJoin, toggleSub, type ClubPage } from '../../lib/state/data.svelte';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { t, tn, fmtNum } from '../../lib/i18n/index.svelte';
   import { roleLabel } from '../../lib/perms';
@@ -51,19 +51,25 @@
 
   let { overlay, id }: { overlay: Overlay; id: Id } = $props();
 
-  let fetched = $state<Org | null>(null);
+  // The list's card shows at once; the rest of the page (the store's clubPage: its people and chats, what's coming,
+  // Recent, the news) lands as one piece under it, so what is on screen never moves: no section comes in above one
+  // already shown. Opened before: the kept page is there in the first frame.
+  let page = $state<ClubPage | null>(null);
   let failed = $state(false);
-  let fetchedEvents = $state<EventCard[] | null>(null);
-  let past = $state<EventCard[] | null>(null); // its latest few that are over (Recent), asked with the page
+  let late = $state(false); // the page came after the sheet showed: it fades in (the kept one is simply there)
+  let reading: Promise<ClubPage> | undefined;
+  const fetched = $derived(page?.org ?? null);
+  const settled = $derived(!!page || failed); // read, or not coming: the Afisha's own events for this club still show
+  const past = $derived(page?.past ?? (failed ? [] : null)); // its latest few that are over (Recent)
   // the club's news, every post (the circles on Afisha keep 30 days): newest first here, played oldest first
-  let posts = $state<Post[] | null>(null);
+  const posts = $derived(page?.posts ?? null);
   function play(p: Post) {
     if (!o || !posts) return;
     const list = posts.filter((x) => x.title).sort((a, b) => a.createdAt - b.createdAt); // a deleted casting has nothing to open
     sheets.stories([{ org: posts[0].org, items: list.map((post) => ({ post })), unread: list.some((x) => !x.read), cast: false }], 0, list.indexOf(p));
   }
   // the afisha already holds the club's upcoming events (the server's list is the same filter): they show at once
-  const events = $derived(fetchedEvents ?? (data.eventsReady ? data.events.filter((e) => e.org.id === id || e.coHost?.id === id) : null)); // and the ones it co-hosts
+  const events = $derived(page?.events ?? (data.eventsReady ? data.events.filter((e) => e.org.id === id || e.coHost?.id === id) : null)); // and the ones it co-hosts
   // the catalog's copy when there is one, so the bell here and in Clubs is the same state
   const o = $derived(data.orgs.find((x) => x.id === id) ?? data.small.find((x) => x.id === id) ?? fetched);
   const eventRating = $derived(fetched ? fetched.eventRating : o?.eventRating);
@@ -74,20 +80,29 @@
   let raw = $state(false); // the description as typed, not the AI's translation
   function load() {
     failed = false;
-    api.org(id).then((x) => (fetched = x)).catch(() => (failed = true));
-    api.events({ org: id }).then((x) => (fetchedEvents = x)).catch(() => {}); // the afisha's copy stays
-    api.pastEvents(id).then((x) => (past = x)).catch(() => (past = []));
-    api.posts({ org: id }).then((x) => (posts = x)).catch(() => {});
+    const kept = clubPage(id), had = !!kept.page;
+    if (kept.page) page = kept.page;
+    (reading = kept.p).then((x) => { late = !had; page = x; }, () => (failed = true));
   }
   $effect(load);
   const joinable = $derived(o?.kind === 'club' || o?.kind === 'school' || o?.kind === 'council'); // a school is joined like a club
   // "Message the club": a DM to its President (or the next with a @username), the draft naming the club (lib/clubdm)
   const contact = $derived(fetched?.contact ?? null);
-  const write = () => { if (o && contact) { haptic.tap(); openLink(clubDm(contact, o, session.me?.memberships ?? [])); } };
+  // whether there is anyone to write to: the page's word once it is in, the list's until then, so the footer and the row
+  // are laid out once (the footer went from one wide button to two as the page landed)
+  const writable = $derived(fetched ? !!contact : !!o?.writable);
+  const dm = (to: string, org: Org) => openLink(clubDm(to, org, session.me?.memberships ?? []));
+  function write() {
+    const org = o;
+    if (!org) return;
+    haptic.tap();
+    if (contact) dm(contact, org);
+    else void reading?.then((x) => { if (x.org.contact) dm(x.org.contact, org); }, () => {}); // tapped before the page is in: its name comes with it
+  }
   // in the footer while the club takes no applications; otherwise a row under its links (collabs, questions)
   // the second button: apply, the pending application, or "write to the club" once it's closed
-  const join = $derived(!!o && joinable && !!(o.round || o.myRequest || o.recruiting || contact));
-  const rowWrite = $derived(!!o && !!contact && !o.myRole && (!join || !!(o.round || o.myRequest || o.recruiting)));
+  const join = $derived(!!o && joinable && !!(o.round || o.myRequest || o.recruiting || writable));
+  const rowWrite = $derived(!!o && writable && !o.myRole && (!join || !!(o.round || o.myRequest || o.recruiting)));
   const shut = $derived(!!o && joinable && !o.myRole && !o.round && !o.recruiting && !o.myRequest); // takes no applications
 </script>
 
@@ -149,6 +164,10 @@
       {/if}
       <div class="ask"><AskAi ctx={{ kind: 'club', id: o.id, title: o.name }} hint={t('as.askClub')} /></div>
 
+      <!-- the page's own part, all of it in one step (the Afisha's events for this club too: shown first, they were
+           pushed down as its chats and its people came in above them) -->
+      {#if settled}
+      <div class="more" class:late>
       {#if chats.length || o.kind === 'app'}
         <Section title={t('oc.title')}>
           <Group>
@@ -216,6 +235,8 @@
           </Group>
         </Section>
       {/if}
+      </div>
+      {/if}
     </div>
   {:else if failed}<EmptyState onretry={load} />
   {:else}<Skeleton kind="cards" n={2} />{/if}
@@ -259,7 +280,11 @@
   .stats { color: var(--text-2); }
   .tag { margin-top: var(--s-2); max-width: 100%; }
   .tag :global(.chip) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  .body { display: flex; flex-direction: column; gap: var(--gap-group); margin-top: var(--s-4); }
+  .body, .more { display: flex; flex-direction: column; gap: var(--gap-group); }
+  .body { margin-top: var(--s-4); }
+  .more:not(:has(*)) { display: none; } /* a club with nothing below: no gap after the last row */
+  .late { animation: more-in var(--t-base) ease-out; }
+  @keyframes more-in { from { opacity: 0; } }
   .trn { display: block; margin: var(--s-1) 0 0 calc(-1 * var(--s-2)); --plain-ink: var(--text-3); }
   .closed { margin-top: var(--s-2); }
   .acts { display: flex; gap: var(--s-2); }

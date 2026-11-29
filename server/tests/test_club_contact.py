@@ -30,7 +30,10 @@ def test_contact_by_rank(env):
     login(c, 30, "ali")
     con = _club(cfg, pres["id"], **{f"u{vice['id']}": "vice", f"u{head['id']}": "head"})
     name = lambda uid, u: con.execute("UPDATE users SET tg_username = ? WHERE id = ?", (u, uid))  # noqa: E731
-    contact = lambda h=tma(30): c.get("/api/orgs/1", headers=h).json()["contact"]  # noqa: E731
+    def contact(h=tma(30)):
+        o = c.get("/api/orgs/1", headers=h).json()
+        assert o["writable"] is (o["contact"] is not None)  # its yes or no, what the list carries for the sheet's footer
+        return o["contact"]
     for uid in (pres, vice, head):
         name(uid["id"], None)
     name(head["id"], "head_u")
@@ -39,7 +42,8 @@ def test_contact_by_rank(env):
     assert contact() == "vice_u"
     name(pres["id"], "pres_u")
     assert contact() == "pres_u"
-    assert c.get("/api/orgs/1", headers=tma(99, "Guest")).json()["contact"] is None
+    assert contact(tma(99, "Guest")) is None
+    assert [o["writable"] for o in c.get("/api/orgs", headers=tma(30)).json() if o["id"] == 1] == [True]
     con.execute("UPDATE orgs SET members_hidden = 1 WHERE id = 1")
     assert contact() is None
 
