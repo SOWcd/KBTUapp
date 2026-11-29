@@ -2,7 +2,7 @@
 // the deep links' table. Every sheet is its own chunk: a dynamic import here, never a static one.
 import type { Component } from 'svelte';
 import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type TeamMember, type TeamPick, type TeamSetup } from '../api';
-import { achItem, type Manual, type ShelfItem } from '../awards';
+import type { Manual, ShelfItem } from '../awards';
 import { t } from '../i18n/index.svelte';
 import { warmMap } from '../map';
 import { may } from '../perms';
@@ -445,7 +445,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
         sheets.awards();
         // an older card may name a badge's variant (aw_init26f): its badge
         const a = (await api.person(session.me!.id)).awards.achievements.find((x) => x.code === code || x.variants?.some((v) => v.code === code));
-        if (a) sheets.award(achItem(a), a.level > 0);
+        if (a) sheets.award((await import('../awards')).achItem(a), a.level > 0); // (awards: out of the start)
       });
     }, false, /^([a-z0-9_]{1,40})$/],
     ci: [() => void app.checkIn(p), false, /^\d+_\d+_[0-9a-f]{16}$/], // the big screen's QR (server checkin.py)

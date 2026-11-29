@@ -10,7 +10,6 @@
   import { session, loadMe, setLoginHook, asStudent, takeAgain, runningCheckin } from './lib/state/session.svelte';
   import { askAfterTeamMark } from './lib/reports';
   import { readCache, writeCache } from './lib/state/cache';
-  import { keepTickets } from './lib/offlineTickets';
   import { channel, channelUnread, warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
   import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadSchedule, loadCredits, loadSupport, loadGallery, loadFriends, loadMyCard, loadNews, loadInbox, loadRegistry, loadVol, loadAppeals, loadLibrary, loadSg, loadAsks, loadHelpq, loadStudio, loadTeam, loadMeetups, loadMeetupSetup, phrase, studioChanged, eventById, eventTeamChunk, toggleGoing, skipped, classKey } from './lib/state/data.svelte';
@@ -36,6 +35,7 @@
   import { TAB_ICON } from './ui/icons';
   import KbtuMark from './ui/KbtuMark.svelte';
   import Toast from './ui/Toast.svelte';
+  import { warmMenu } from './ui/menu';
   import { feedChrome, unfeed } from './ui/chrome';
   import ListPage from './screens/afisha/List.svelte';
   import type { CiKind } from './screens/sheets/CheckinResult.svelte';
@@ -494,7 +494,9 @@
       out.push(`${JSON.stringify(k)}:${json}`);
     }
     writeCache(`{${out.join(',')}}`);
-    void keepTickets(data.events, !data.offline); // the door's copy: outlives the snapshot's week (lib/offlineTickets)
+    // the door's copy: outlives the snapshot's week (lib/offlineTickets: its own chunk, with the club looks it needs)
+    const events = data.events, online = !data.offline;
+    void import('./lib/offlineTickets').then((m) => m.keepTickets(events, online)).catch(() => {});
   };
   $effect(() => {
     void [data.kept, ...Object.values(snap()), ...Object.values(data.studio), ...Object.values(data.team)]; // a club's list loaded: a new key
@@ -578,7 +580,7 @@
   function warmNavigation() {
     if (session.banned || session.revoked) return;
     void loginSheet().catch(() => {}); void askSheet().catch(() => {});
-    warm(chunks.person); warm(chunks.club);
+    warm(chunks.person); warm(chunks.club); warmMenu();
     if (inTelegram && session.me && !session.me.canDm) warm(dmSheet);
     // (the tabs' chunks: prebuild and warmChannel fetch them one per idle moment, not all in the first frame)
   }

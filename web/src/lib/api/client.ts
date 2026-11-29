@@ -8,7 +8,6 @@ import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { AiLimits } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
-import { splitVariants } from '../awards';
 import { ApiErr } from './errors';
 import type { ApiKind } from '../stats';
 import { sheets } from '../state/sheets';
@@ -327,8 +326,9 @@ export const server = {
   readPosts: (ids: Id[]): Promise<void> => call('POST', '/posts/read', { ids }), // seen in News: unread marks go
   postVideo: (id: Id): Promise<{ src: string; poster: string | null }> => call('GET', `/posts/${id}/video`), // a channel's video: its CDN file (expires); 404 → the widget
 
-  // a badge held in several variants (a performer who also volunteered): each shows
-  person: (id: Id): Promise<PersonCard> => call<PersonCard>('GET', `/users/${id}`).then((p) => (p?.awards ? { ...p, awards: { ...p.awards, achievements: splitVariants(p.awards.achievements) } } : p)),
+  // a badge held in several variants (a performer who also volunteered): each shows (awards: a chunk every card's sheet
+  // loads anyway, out of the start)
+  person: (id: Id): Promise<PersonCard> => call<PersonCard>('GET', `/users/${id}`).then(async (p) => (p?.awards ? { ...p, awards: { ...p.awards, achievements: (await import('../awards')).splitVariants(p.awards.achievements) } } : p)),
 
   // friends: a request the other one answers, or my one invite link (r_<code>) whose landing makes friends in one tap
   friends: (): Promise<Friends> => call('GET', '/friends'),

@@ -1,6 +1,10 @@
 import type { Component } from 'svelte';
 import { open } from '../lib/state/ui.svelte';
-import Menu from './Menu.svelte';
+
+// Its own chunk, out of the start: App warms it in the first idle moment, so a tap on ⋯ still opens it in that frame.
+let Menu: Component<any> | undefined;
+const load = () => import('./Menu.svelte').then((m) => (Menu = m.default));
+export const warmMenu = (): void => void load().catch(() => {});
 
 export type MenuItem = {
   label: string;
@@ -19,7 +23,9 @@ export type MenuItem = {
 
 /** An iOS pull-down at `anchor` (a row's value, a ⋯ button), for 2-6 choices and for every ⋯. It is an overlay in the
  *  stack, so a tap outside, Escape and Telegram's Back close it, never the page under it. `align`: which edge of the
- *  menu lines up with the anchor's (by default the side of the screen the anchor is on). Returns the overlay's id. */
-export function menu(anchor: Element, items: MenuItem[], align?: 'start' | 'end'): number {
-  return open(Menu, { anchor, items, align });
+ *  menu lines up with the anchor's (by default the side of the screen the anchor is on). */
+export function menu(anchor: Element, items: MenuItem[], align?: 'start' | 'end'): void {
+  if (Menu) { open(Menu, { anchor, items, align }); return; }
+  // tapped before the warm-up landed: a moment later, unless its row has gone meanwhile
+  void load().then((M) => { if (anchor.isConnected) open(M, { anchor, items, align }); }).catch(() => {});
 }
