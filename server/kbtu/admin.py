@@ -1122,7 +1122,8 @@ def main(args: list[str]) -> None:
                    else "the target is banned" if b["banned_at"] is not None
                    else "both Telegrams are on DMP's list (dmp del one first)" if one(con, "SELECT COUNT(*) FROM dmp_list WHERE tg_id IN (?, ?)", a["tg_id"], b["tg_id"])[0] == 2
                    else next((f"the target has its own {t}" for t, c in sorted(_DEL_GONE)
-                   if t not in ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions")
+                   if t not in ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions",
+                                 "app_chats", "fchan_feed_pages", "user_platforms")  # caches a first open writes
                    if one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", b["id"])), None))
             if why:
                 sys.exit(f"refused: {why}")
