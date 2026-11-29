@@ -583,9 +583,10 @@ def _take(con, m, forum_channel: bool, pushable: bool = False):
     # take it first: during a deploy the old and the new container run side by side for a few seconds, and
     # both postmen see the same queue; whoever moves send_after on gets the message (back after LEASE if lost)
     lease = logic.fchannel.COMMENT_GAP if m["kind"] == "fch_comments" else LEASE  # Telegram may receive a send whose answer is lost
+    t = now()
     if not con.execute("""UPDATE bot_outbox SET send_after = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
                        AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
-                       (now() + lease, m["id"], m["user_id"], m["kind"], m["ref"], m["send_after"])).rowcount:
+                       (t + lease, m["id"], m["user_id"], m["kind"], m["ref"], m["send_after"])).rowcount:
         return None
     if not m["can_dm"] and not pushable:
         return _mark(con, m, False, "no_dm")
@@ -596,6 +597,14 @@ def _take(con, m, forum_channel: bool, pushable: bool = False):
     if m["kind"] in ("fch_comments", "forum_week") and not forum_channel:
         return _mark(con, m, False, "gone")
     try:
+        if m["kind"] == "rate":  # a reminder queued with the old fallback may be due before ratings open
+            e = one(con, "SELECT starts_at, ends_at FROM events WHERE id = ? AND ends_at IS NULL AND starts_at IS NOT NULL",
+                    int(m["ref"].split(":")[1]))
+            if e and (after := logic.end_of(e) + 3600) > t:
+                con.execute("""UPDATE bot_outbox SET send_after = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
+                            AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
+                            (after, m["id"], m["user_id"], m["kind"], m["ref"], t + lease))
+                return None
         msg = _render(con, m)
     except sqlite3.OperationalError as exc:  # busy or locked: passing, so it stays taken and goes again after its lease
         log.warning("postman: row %s kind %s render: %s", m["id"], m["kind"], type(exc).__name__)

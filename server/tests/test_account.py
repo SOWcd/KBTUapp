@@ -179,7 +179,7 @@ def test_delete_waits_for_a_paid_ticket(env):
     assert c.get("/api/me/delete", headers=A).json()["paid"] is True
     delete_now(c, cfg, A)
     assert c.get("/api/me", headers=A).json()["student"] is not None                    # waits for the event
-    con.execute("UPDATE events SET starts_at = ?", (int(time.time()) - 5 * 3600,))
+    con.execute("UPDATE events SET starts_at = ?", (int(time.time()) - logic.NO_END - 3600,))
     chores.purge(cfg, con)
     assert c.get("/api/me", headers=A).json()["student"] is None
 

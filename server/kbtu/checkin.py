@@ -1107,7 +1107,7 @@ def _until(e) -> int:
     over, everyone gone home, the Vice marks who came the next day)."""
     if e["starts_at"] is None or e["status"] != "published" or e["hidden_at"]:
         return 0
-    end = e["ends_at"] or e["starts_at"] + logic.DOOR_LATE
+    end = logic.end_of(e)
     return ((end + 5 * 3600) // 86400 + 2) * 86400 - 5 * 3600
 
 

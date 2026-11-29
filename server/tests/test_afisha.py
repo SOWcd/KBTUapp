@@ -4,7 +4,7 @@ people's reports of an event ring the moderators at once (moderation._urgent_eve
 from __future__ import annotations
 
 from kbtu import db, logic, outbox, texts
-from test_core import env, login, tma  # noqa: F401  (env is a fixture)
+from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
 
 EV = {"place": "Atrium", "emoji": "crown_3d", "color": "#3B6BFF", "seats": 50}
 INIT, OFF, MEMBER, SIGNED, SAVER, OTHER, MOD = 20, 21, 22, 23, 24, 25, 90
@@ -74,7 +74,7 @@ def test_past_is_the_last_month_for_everyone_mine_marked(env):
     now, day = logic.core.now(), 86400
     for eid, ago in ((went, 2), (came, 29), (missed, 10), (old, 31)):
         con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (now - ago * day - 3600, now - ago * day, eid))
-    con.execute("UPDATE events SET ends_at = NULL WHERE id = ?", (missed,))  # no end: counts as 3 h long
+    con.execute("UPDATE events SET ends_at = NULL WHERE id = ?", (missed,))
 
     past = {e["id"]: e for e in c.get("/api/events/past", headers=tma(SIGNED)).json()}
     assert list(past) == [went, missed, came]  # newest first; a month and a day ago is gone
@@ -85,6 +85,21 @@ def test_past_is_the_last_month_for_everyone_mine_marked(env):
     assert [e["id"] for e in c.get("/api/events/past?attended=1", headers=tma(SIGNED)).json()] == [came]
     assert c.get("/api/events/past?attended=1", headers=tma(OTHER)).json() == []
     assert old in {e["id"] for e in c.get(f"/api/events/past?org={off}", headers=tma(OTHER)).json()}
+
+
+def test_afisha_moves_an_event_without_an_end_to_past_at_door_close(env, monkeypatch):
+    c, cfg = env
+    con, _, off = _setup(c, cfg)
+    eid = _event(c, off, OFF, "Party")
+    row = con.execute("SELECT starts_at, ends_at FROM events WHERE id = ?", (eid,)).fetchone()
+    assert row["ends_at"] is None
+    end = row["starts_at"] + logic.DOOR_LATE
+    past = lambda: {e["id"] for e in c.get("/api/events/past", headers=tma(OTHER)).json()}  # noqa: E731
+
+    set_clock(monkeypatch, lambda: end - 1)
+    assert eid in _afisha(c, OTHER) and eid not in past()
+    set_clock(monkeypatch, lambda: end)
+    assert eid not in _afisha(c, OTHER) and eid in past()
 
 
 def _report(c, who, eid):

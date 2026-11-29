@@ -31,7 +31,8 @@
   import { noClasses } from '../../lib/academic';
   import { floorOf, atDorm, DORM_2GIS, atBldg2, bldg2Room, BLDG2_2GIS, awayOf } from '../../lib/map';
   import { openLink, haptic, inTelegram, tg } from '../../lib/tg';
-  import { endOf, keptTickets } from '../../lib/offlineTickets';
+  import { keptTickets } from '../../lib/offlineTickets';
+  import { endOf, isLive } from '../../lib/eventTime';
   import { castingOn, tagName } from '../../lib/posts';
   import CastingCard from '../../ui/CastingCard.svelte';
   import { nameOf, shortOf } from '../../lib/short';
@@ -90,7 +91,7 @@
   // the events over and on now, as id strings: a row's tags follow these, so they re-render only when an event crosses its
   // start or end, not on every tick
   const overIds = $derived(data.events.filter((e) => endOf(e) <= now).map((e) => e.id).join());
-  const liveIds = $derived(data.events.filter((e) => e.startsAt <= now && endOf(e) > now).map((e) => e.id).join());
+  const liveIds = $derived(data.events.filter((e) => isLive(e, now)).map((e) => e.id).join());
   const overSet = $derived(new Set(overIds.split(',')));
   const liveSet = $derived(new Set(liveIds.split(',')));
   const today = $derived(dayNo(now));
