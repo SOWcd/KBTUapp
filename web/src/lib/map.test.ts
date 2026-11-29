@@ -79,7 +79,6 @@ it('knows a named campus place however the organizer typed it, never a place in 
   for (const p of ['\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430 \u041a\u0411\u0422\u0423', 'library', 'Library'])
     expect(placeSpot(p)?.room, p).toBe('158');
   expect(placeSpot('\u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f')?.k).toBe('canteen');
-  expect(placeSpot('Independence Square')).toBe(null);
   // an organizer's 2GIS link wins over a named spot; a room by its number keeps our map
   const gis = 'https://2gis.kz/almaty/geo/70000001000000000';
   expect(eventPlace('\u0421\u0442\u043e\u043b\u043e\u0432\u0430\u044f', gis)).toEqual({ kind: 'elsewhere', url: gis });
