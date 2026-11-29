@@ -581,6 +581,7 @@
     if (session.banned || session.revoked) return;
     void loginSheet().catch(() => {}); void askSheet().catch(() => {});
     warm(chunks.person); warm(chunks.club); warmMenu();
+    void import('./lib/offlineTickets').catch(() => {}); // ready before the app goes to the background (keep(true))
     if (inTelegram && session.me && !session.me.canDm) warm(dmSheet);
     // (the tabs' chunks: prebuild and warmChannel fetch them one per idle moment, not all in the first frame)
   }
