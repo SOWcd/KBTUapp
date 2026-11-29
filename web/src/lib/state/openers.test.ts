@@ -87,6 +87,8 @@ const cases: [string, unknown[][], string?][] = [
   ['cp_5', [['asStudent'], ['sheets.comments', 'post', 5, 'cm.title']]],
   ['cm_5', [['sheets.event', 5], ['asStudent'], ['api.event', 5], ['sheets.comments', 'event', 5, 'T']]],
   ['aw_init26f', [['asStudent'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
+  [`aw_init26f_${H10}`, [['api.refer', H10], ['asStudent'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
+  [`aw_first_in_${H10}`, [['api.refer', H10], ['asStudent'], ['sheets.awards'], ['api.person', 7]], 'profile'], // a code with _ in it
   [`ci_1_2_${H16}`, [['app.checkIn', `ci_1_2_${H16}`]]],
   [`hq_1_2_3_${H16}`, [['asStudent', `hq_1_2_3_${H16}`], ['app.helpRun', `hq_1_2_3_${H16}`]]],
   [`et_${H24}`, [['sheets.teamInvite', H24]]],
@@ -95,6 +97,7 @@ const cases: [string, unknown[][], string?][] = [
   [`sh_${H16}`, [['asStudent'], ['sheets.screens', H16]]],
   ['fp', [], 'forum'],
   ['fp_5', [], 'forum'],
+  [`fp_5_${H10}`, [['api.refer', H10]], 'forum'],
   ['sj_0123abcdef', [['sheets.subject', '0123abcdef']]],
   ['fa_5', [['asStudent'], ['sheets.forum', 5]]],
   [`r_${H10}`, [['api.refer', H10], ['api.linkCard', H10], ['sheets.person', 9, { code: H10, card: { friendship: 'none', person: { id: 9 }, registered: true }, alreadyRegistered: true }]]],
@@ -104,7 +107,7 @@ const cases: [string, unknown[][], string?][] = [
   ['tc_5', [['asStudent'], ['open', 'EventSheet', { id: 5 }, 'sheet.event', undefined], ['setTeamConsent', true]]],
   ['memo_5', [['asStudent'], ['sheets.memo', 5]]],
   ['ev_5', [['sheets.event', 5]]],
-  [`ev_5_${H10}`, [['keepRef', 5, H10], ['sheets.event', 5]]],
+  [`ev_5_${H10}`, [['keepRef', 5, H10], ['api.refer', H10], ['sheets.event', 5]]],
   ['tk_5', [['sheets.ticket', 5]]],
   [`tk_5_${H10}`, [['sheets.ticket', 5]]],
   ['cl_5', [['sheets.club', 5]]],
@@ -186,8 +189,8 @@ it.each([
 const MAIN = [
   /^join_(\d+)_([0-9a-f]{24})$/, /^pres_(\d+)_([0-9a-f]{24})$/, /^gl_([0-9a-f]{24})$/, /^bq_[0-9a-f]{24}_\d{1,12}_[0-9a-f]{16}$/,
   /^gq_([A-Za-z0-9_-]+\.[0-9a-f]{24})$/, /^ms_([\w-]{24})$/, /^apl_(\d+)$/, /^ask_(\d+)$/, /^ph_(\d+)$/, /^cp_(\d+)$/, /^cm_(\d+)$/,
-  /^aw_([a-z0-9_]{1,40})$/, /^ci_\d+_\d+_[0-9a-f]{16}$/, /^hq_\d+_\d+_\d+_[0-9a-f]{16}$/, /^et_([0-9a-f]{24})$/, /^vh_([0-9a-f]{32})$/,
-  /^meet_(\d+)$/, /^sh_([0-9a-f]{16})$/, /^fp(?:_(\d+))?$/, /^sj_([0-9a-f]{10})$/, /^fa_(\d+)$/, /^r_([A-Z2-7]{10})$/, /^ce_(\d+)$/,
+  /^aw_([a-z0-9_]{1,40})(?:_[A-Z2-7]{10})?$/, /^ci_\d+_\d+_[0-9a-f]{16}$/, /^hq_\d+_\d+_\d+_[0-9a-f]{16}$/, /^et_([0-9a-f]{24})$/, /^vh_([0-9a-f]{32})$/,
+  /^meet_(\d+)$/, /^sh_([0-9a-f]{16})$/, /^fp(?:_(\d+)(?:_[A-Z2-7]{10})?)?$/, /^sj_([0-9a-f]{10})$/, /^fa_(\d+)$/, /^r_([A-Z2-7]{10})$/, /^ce_(\d+)$/,
   /^rc_(\d+)$/, /^iv_(\d+)$/, /^tc_(\d+)$/, /^memo_(\d+)$/, /^(ev|tk|cl|jr|u|tm|st|sn|mg)_(\d+)(?:_[A-Z2-7]{10})?$/,
 ];
 const PREFIXES = ['join', 'pres', 'gl', 'bq', 'gq', 'ms', 'apl', 'ask', 'ph', 'cp', 'cm', 'aw', 'ci', 'hq', 'et', 'vh', 'meet', 'sh', 'fp', 'sj', 'fa', 'r',
@@ -196,7 +199,7 @@ const PREFIXES = ['join', 'pres', 'gl', 'bq', 'gq', 'ms', 'apl', 'ask', 'ph', 'c
 const ARGS = ['', 'abc', '1x', 'x1', '-1', '+1', '1.5', '1e3', ' 1', '1 ', '0x1f', 'NaN', 'Infinity', '١', '5\n', '05', '5', '5_',
   `5_${H10}`, `5_${H10.toLowerCase()}`, `5_${H10.slice(1)}`, `5_${H10}K`, `5_${H10}_${H10}`, `12_${H24}`, `12_${H24}_`, H10, H16, H24, H32,
   H24.toUpperCase(), `${H24}_123_${H16}`, `${H24}_1234567890123_${H16}`, `1_2_${H16}`, `1_2_3_${H16}`, `club.${H24}`, `a_b-c.${H24}`,
-  `.${H24}`, 'init26f', 'Init', 'a'.repeat(40), 'a'.repeat(41), '0123abcdef', '0123ABCDEF', 'ABCDEFGH18', 'ABCDEFGH19'];
+  `.${H24}`, 'init26f', `init26f_${H10}`, `first_in_${H10}`, `init26f_${H10.toLowerCase()}`, 'Init', 'a'.repeat(40), 'a'.repeat(41), '0123abcdef', '0123ABCDEF', 'ABCDEFGH18', 'ABCDEFGH19'];
 const corpus = PREFIXES.flatMap((k) => [k, ...ARGS.map((a) => `${k}_${a}`)]);
 
 it(`the table opens exactly what main's patterns took (${corpus.length} links, in Telegram and outside)`, async () => {

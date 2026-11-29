@@ -370,7 +370,7 @@ def test_invite_cards(env, monkeypatch):
     con.execute("INSERT INTO achievement_grants (user_id, code, created_at) VALUES (?, 'bugs', 0)", (ali["id"],))
     assert c.post("/api/share", headers=A, json={"kind": "aw", "code": "bugs"}).status_code == 200
     card = sent[-1]["result"]
-    assert card["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("startapp=aw_bugs") and "· I" in card["input_message_content"]["message_text"]
+    assert card["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=aw_bugs_{ev_ref(ali['id'])}") and "· I" in card["input_message_content"]["message_text"]
     # Admin → Badges, a link for everyone: the owner's alone; many open it, each gets the badge once
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (ali["id"],))
     assert c.post("/api/share", headers=A, json={"kind": "gl", "code": "creator_laugh"}).status_code == 403  # the creator's own: not an admin's

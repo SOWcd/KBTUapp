@@ -346,7 +346,7 @@
   // with the side pills (ui.pills): Share is the top pill (Overlay.action), the save stays on the picture; on a phone
   // inside Telegram both stay there
   $effect(() => { overlay.action = !ui.pills ? undefined : e && !preview ? { icon: Share, label: t('event.share'), run: share } : null; });
-  // "My link": the same card with my badge code in its button, so who signs up by it counts for me (EventManage's "Who brought")
+  // "My link": the same card as Share (every student's card carries their share code, server seats.ev_ref), so who signs up by it counts for me (EventManage's "Who brought")
   const myLink = $derived(!!mem && !!e && e.status === 'published' && !started && !e.guestHost && !e.externalUrl && !inner(e) && !preview);
   // the team's tools group has a row to show (a guest host's event leaves a Member nothing)
   // a door helper (server crew.py): someone a running club's President or Vice asked to help at this event's door
@@ -356,7 +356,7 @@
   function shareMine() {
     if (!e) return;
     haptic.tap(); count('do.share');
-    shareCard({ kind: 'ev', id: String(id), mine: '1' })
+    shareCard({ kind: 'ev', id: String(id) })
       .then((sent) => { if (sent) say(t('event.myLinkSent'), 'party_popper_3d'); })
       .catch(() => { haptic.error(); say(t('common.error'), 'warning_3d'); });
   }

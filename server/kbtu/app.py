@@ -3203,6 +3203,9 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             raise ApiError("bad_input") from None
         lang = logic.one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0]
         stamp = time.time_ns() // 1_000_000
+        # a student's event, post and award cards carry their share code (seats.ev_ref, never the friend link's code nor
+        # an id): an open of it is their referral (account.refer), a sign-up by it a club member's "Who brought"
+        by = f"_{logic.seats.ev_ref(v.id)}" if v.student else ""
         if kind == "ev":
             e = logic.event(con, v, ref)
             if e["status"] != "published":
@@ -3215,8 +3218,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             # no photo: the event's own poster (its colour and emoji, as in the app)
             photo = f"https://{cfg.domain}/media/{cover['path']}.jpg" if cover else \
                 f"https://{cfg.domain}/og/poster.jpg?c={(e['color'] or e['tint'] or '#3B6BFF').lstrip('#')}&e={e['emoji'] or 'sparkles_3d'}"
-            # "My link": a member of the event's club shares it with a code of its own (never the friend link's), so who came by it is theirs
-            start = f"ev_{ref}_{logic.seats.ev_ref(v.id)}" if body.get("mine") and logic.role_in(con, v, e["org"]["id"]) else f"ev_{ref}"
+            start = f"ev_{ref}{by}"
             result = {"type": "photo", "id": f"ev-{ref}-{stamp}", "photo_url": photo, "thumbnail_url": photo, "caption": caption, "parse_mode": "HTML",
                       "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp={start}"}]]}}
         elif kind in ("rf", "join", "pres", "rc", "gl"):
@@ -3261,15 +3263,16 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             title, text, button = texts.share_award(lang, a.get("variant") or code, a["level"], len(a["levels"]), a["levels"][a["level"] - 1]["rarity"])
             result = {"type": "article", "id": f"aw-{code}-{stamp}", "title": title,
                       "input_message_content": {"message_text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}},
-                      "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=aw_{code}"}]]}}
-        elif kind == "fp":  # a forum post live in the public channel: anyone may pass it on; the link carries its id only
-            p = cfg.forum_channel and logic.one(con, "SELECT body FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", ref)
+                      "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=aw_{code}{by}"}]]}}
+        elif kind == "fp":  # a forum post live in the public channel: anyone may pass it on; the link carries its id and the share code
+            # (not on my own anonymous post: the one code on all my cards would tie it to me)
+            p = cfg.forum_channel and logic.one(con, "SELECT body, anon, user_id FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", ref)
             if not p:  # one answer for every refusal (held, hidden, gone, unknown, not out yet, the channel off): nothing to tell apart
                 raise ApiError("closed")
             title, text, button, words = texts.share_post(lang, p["body"])
             result = {"type": "article", "id": f"fp-{ref}-{stamp}", "title": title, **({"description": words} if words else {}),
                       "input_message_content": {"message_text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}},
-                      "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{ref}"}]]}}
+                      "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{ref}{'' if p['anon'] and p['user_id'] == v.id else by}"}]]}}
         else:
             raise ApiError("bad_input")
         url = result["reply_markup"]["inline_keyboard"][0][0]["url"]

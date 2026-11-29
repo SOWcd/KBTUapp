@@ -4,6 +4,7 @@ that made it, once, with a button that offers it in inline mode to that account 
 from __future__ import annotations
 
 from kbtu import bot, bot_dm, db, logic, texts
+from kbtu.logic.seats import ev_ref
 from test_afisha import OFF, _event, _setup
 from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
 
@@ -49,7 +50,7 @@ def test_share_handoff(env, monkeypatch):
     # the Share button's inline query: exactly the card the Mini App would have sent, for the maker alone, never cached
     body = _inline(con, cfg, 61, "sh_" + secret)
     [card] = body["results"]
-    assert card["type"] == "article" and card["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("startapp=aw_bugs")
+    assert card["type"] == "article" and card["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=aw_bugs_{ev_ref(ali['id'])}")
     assert body["cache_time"] == 0 and body["is_personal"]
     assert _inline(con, cfg, 61, "sh_" + "x" * 22)["results"] == []          # a made-up secret
     assert _inline(con, cfg, 61, "sh_../" + secret)["results"] == []          # not a secret's shape
@@ -77,7 +78,7 @@ def test_share_handoff(env, monkeypatch):
 
     # the Mini App's own way is unchanged: no handoff, no held card
     n = con.execute("SELECT COUNT(*) FROM meta WHERE key >= 'share:' AND key < 'share;'").fetchone()[0]
-    assert c.post("/api/share", headers=A, json={"kind": "aw", "code": "bugs", "link": True}).json()["link"] == f"https://t.me/{cfg.bot_username}?startapp=aw_bugs"
+    assert c.post("/api/share", headers=A, json={"kind": "aw", "code": "bugs", "link": True}).json()["link"] == f"https://t.me/{cfg.bot_username}?startapp=aw_bugs_{ev_ref(ali['id'])}"
     assert con.execute("SELECT COUNT(*) FROM meta WHERE key >= 'share:' AND key < 'share;'").fetchone()[0] == n
 
     # deleting the account takes the held cards with it

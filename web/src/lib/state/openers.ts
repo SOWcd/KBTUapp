@@ -366,7 +366,10 @@ export type AppLinks = {
 /** open: gets the arg's groups; student: a guest signs in first (asStudent); arg: what follows `<prefix>_` (an id by default) */
 type Link = [open: (...g: string[]) => unknown, student?: boolean, arg?: RegExp];
 const ID = /^(\d+)$/;
-const REF = /^(\d+)(?:_([A-Z2-7]{10}))?$/; // an id, and a member's "My link" (ev_) or a profile QR's code (u_) after it
+const REF = /^(\d+)(?:_([A-Z2-7]{10}))?$/; // an id, and a shared card's code (ev_) or a profile QR's code (u_) after it
+// a shared card's code (server seats.ev_ref, a student's event, post and award cards): noted as the sharer's referral
+// (server account.refer: the first link, before the KBTU sign-in); it names nobody and adds no friend
+const shared = (code?: string) => { if (code) void api.refer(code).catch(() => {}); };
 
 /** The launch: a game I'm still in (/api/me's `game`, server rooms.mine) opens again, unless a link brought me
  *  elsewhere (the link wins) or that answer didn't come (the last launch's copy may name a game long over). */
@@ -439,7 +442,8 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     cp: [(id) => sheets.comments('post', Number(id), t('cm.title')), true], // the bot's "someone replied" under a post: its thread
     // the bot's question / answer card: the event and its thread
     cm: [(s) => { const id = Number(s); sheets.event(id); asStudent(() => { api.event(id).then((e) => sheets.comments('event', id, e.title)).catch(() => {}); }); }],
-    aw: [(code) => { // someone's award card: my own way to the same one
+    aw: [(code, by) => { // someone's award card: my own way to the same one
+      shared(by);
       ui.tab = 'profile';
       asStudent(async () => {
         sheets.awards();
@@ -447,7 +451,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
         const a = (await api.person(session.me!.id)).awards.achievements.find((x) => x.code === code || x.variants?.some((v) => v.code === code));
         if (a) sheets.award((await import('../awards')).achItem(a), a.level > 0); // (awards: out of the start)
       });
-    }, false, /^([a-z0-9_]{1,40})$/],
+    }, false, /^([a-z0-9_]{1,40}?)(?:_([A-Z2-7]{10}))?$/], // award codes are lowercase: the share code can't be one
     ci: [() => void app.checkIn(p), false, /^\d+_\d+_[0-9a-f]{16}$/], // the big screen's QR (server checkin.py)
     hq: [() => asStudent(() => void app.helpRun(p), p), false, /^\d+_\d+_\d+_[0-9a-f]{16}$/], // an organizer's "help me mark people" QR
     et: [(token) => sheets.teamInvite(token), false, /^([0-9a-f]{24})$/], // a captain's invite to their team at an event (server evteams.invite)
@@ -461,8 +465,8 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
       }, p);
     }],
     sh: [(code) => sheets.screens(code), true, /^([0-9a-f]{16})$/], // /show's pairing QR: only a session's organizers bind it
-    // the bot's first comment under a post: the Forum tab, that post in view (bare fp: the tab)
-    fp: [(id) => { channel.focus = id ? Number(id) : null; if (session.channel) ui.tab = 'forum'; }, false, /^(\d+)?$/],
+    // the bot's first comment under a post, or a shared post: the Forum tab, that post in view (bare fp: the tab)
+    fp: [(id, by) => { shared(by); channel.focus = id ? Number(id) : null; if (session.channel) ui.tab = 'forum'; }, false, /^(?:(\d+)(?:_([A-Z2-7]{10}))?)?$/],
     sj: [(id) => sheets.subject(id), false, /^([0-9a-f]{10})$/], // the bot: my listing on a subject was hidden: its card
     fa: [(id) => sheets.forum(Number(id)), true], // the bot's ping or "your request is hidden": the forum, that request in sight
     // someone's invite link (Nov 2: the one link): noted for them as a referral, and their card with "Add as a friend"
@@ -480,8 +484,8 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     // the bot's "agree to teams": the event with the teams consent sheet over it (the sheet over the event, not under it)
     tc: [(id) => void lazy(chunks.event, { id: Number(id) }, 'sheet.event').then(() => setTeamConsent(true)), true],
     memo: [(id) => sheets.memo(Number(id)), true], // the bot's Wednesday "next week's memo is ready"
-    // ev_<id>_<ref>: a club member's "My link": the sign-up goes to them
-    ev: [(id, ref) => { if (ref) keepRef(Number(id), ref); sheets.event(Number(id)); }, false, REF],
+    // ev_<id>_<code>: a shared event card: the sharer's referral, and a club member's sign-up credit ("Who brought")
+    ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
