@@ -3924,10 +3924,6 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
             return FileResponse(f, headers={"Cache-Control": "public, max-age=3600"})
         return FileResponse(f, headers={"Cache-Control": "public, max-age=31536000, immutable"})  # named by content hash
 
-    # the routes a failed call may be counted against (logic/stats.py ROUTES): each {param} as N, staff's left out
-    logic.stats.ROUTES = frozenset(m + " " + re.sub(r"\{[^}]+\}", "N", r.path[4:]) for r in app.routes if isinstance(r, APIRoute)
-                                   and r.path.startswith("/api/") and not r.path.startswith(("/api/admin", "/api/stats")) for m in r.methods)
-
     # HEAD too: uptime monitors (UptimeRobot) check with HEAD, and a GET-only route answers them 405
     @app.api_route("/{path:path}", methods=["GET", "HEAD"])
     def frontend(path: str, request: Request):

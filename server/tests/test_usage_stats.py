@@ -165,14 +165,18 @@ def test_failed_calls_counted_by_route_only(env):
     c, _ = env
     stats._spent.clear()
     con = db.connect(DB[0])
-    assert {"GET /me", "GET /events/N", "POST /events/N/registration"} <= stats.ROUTES
-    assert not any(" /admin" in r or " /stats" in r for r in stats.ROUTES)  # staff's would say who
+    routes = {m + " " + re.sub(r"\{[^}]+\}", "N", r.path[4:]) for r in c.app.routes if getattr(r, "path", "").startswith("/api/")
+              for m in getattr(r, "methods", ())}
+    assert set(stats.CALLS) <= routes                                      # each one a real route
+    assert not any(r.split(" ")[1].startswith(("/admin", "/sg", "/help", "/registry", "/vol", "/receipts")) for r in stats.CALLS)
     post(c, 9, {"call.GET /events/N.forbidden": 2, "call.POST /events/N/registration.network": 1,
-                "call.GET /events/12.forbidden": 1, "call.GET /nope.network": 1, "call.GET /admin/audit.forbidden": 1,
-                "call.GET /me.consent": 1, "call.GET /me.weird": 1})
+                "call.GET /events/12.forbidden": 1, "call.GET /nope.network": 1, "call.GET /admin/inbox.forbidden": 1,
+                "call.GET /forum-posts/mod.network": 1, "call.GET /me.consent": 1, "call.GET /me.weird": 1})
     assert totals(con) == {"call.GET /events/N.forbidden": 2, "call.POST /events/N/registration.network": 1}
     web = Path(__file__).parents[2] / "web/src"
-    assert "`call.${route}.${kind}`" in (web / "App.svelte").read_text(encoding="utf-8")
+    src = (web / "lib/stats.ts").read_text(encoding="utf-8")
+    assert re.findall(r"'((?:GET|POST) /[^']*)'", re.search(r"CALLS = new Set\(\[(.*?)\]\)", src, re.S).group(1)) == list(stats.CALLS)
+    assert "CALLS.has(route)) count(`call.${route}.${kind}`)" in (web / "App.svelte").read_text(encoding="utf-8")
     con.execute("DELETE FROM usage_days")
     con.executemany("INSERT INTO usage_days (day, key, n) VALUES (?, ?, ?)",
                     [(MONDAY - 1, "call.GET /events/N.forbidden", 40), (MONDAY - 1, "call.GET /me.network", 3)])

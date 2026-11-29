@@ -84,15 +84,14 @@ KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *
                   *(f"open.{p}.{b}" for p in PLATFORMS for b in range(len(BUCKETS))),
                   *(f"sess.{b}" for b in range(len(SESSIONS))), *(f"time.{b}" for b in range(len(DAY_TIMES))), *LAY_KEYS))
 ONE_A_BATCH = ("open.", "uniq.", "sess.", "time.", "lay.")  # samples, not taps
-# which call failed (web api/client.ts): call.<METHOD> <path with each id as N>.<kind>, so api.tab.afisha.forbidden names
-# its route. Only the app's own routes count (create_app fills ROUTES from its table), never /api/admin (one moderator's
-# failures would say who); the two expected kinds stay out
-ROUTES: frozenset[str] = frozenset()
-
-
-def _call(k: str) -> bool:
-    route, _, kind = k[5:].rpartition(".")
-    return k.startswith("call.") and kind in API_KINDS and kind not in EXPECTED and route in ROUTES
+# which call failed (web api/client.ts routeOf): call.<METHOD> <path with each id as N>.<kind>, so api.tab.afisha.forbidden
+# names its route. Only these, every student's own (the start's loads, an event, a club, a person, signing up, applying):
+# a staff or moderator route's failure would say who, and a path with a token never leaves the phone
+# (web/src/lib/stats.ts CALLS, the same list; a test checks)
+CALLS = ("GET /me", "GET /events", "GET /events/past", "GET /events/N", "POST /events/N/registration", "GET /orgs", "GET /orgs/N",
+         "POST /orgs/N/join-requests", "GET /me/schedule", "GET /posts", "GET /castings", "GET /users/N", "GET /friends",
+         "GET /gallery", "GET /credits", "GET /chats", "GET /donate", "GET /sponsors", "GET /library", "GET /appeals", "GET /ask")
+CALL_KEYS = frozenset(f"call.{r}.{k}" for r in CALLS for k in API_KINDS if k not in EXPECTED)
 
 KEEP_DAYS = 180
 WINDOW = 30  # what `visits` keeps
@@ -129,7 +128,7 @@ def add(con, uid: int, body: dict) -> None:
         _uniq.clear()
         _used.clear()
     counts = {k: min(n, 1 if k.startswith(ONE_A_BATCH) else MAX_IN_BATCH, KEY_DAY_CAP - _used.get((uid, k), 0))
-              for k, n in body.items() if (k in KEYS or _call(k)) and type(n) is int and n > 0 and (uid, k) not in _uniq}
+              for k, n in body.items() if (k in KEYS or k in CALL_KEYS) and type(n) is int and n > 0 and (uid, k) not in _uniq}
     counts = {k: n for k, n in counts.items() if n > 0}
     cost = sum(counts.values()) + BATCH_COST
     if not counts or _spent.get(uid, 0) + cost > DAY_BUDGET:
