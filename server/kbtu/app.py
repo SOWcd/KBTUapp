@@ -2410,7 +2410,6 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         Signs of self-harm: the helplines, with or without the model."""
         lang = body.get("lang") if body.get("lang") in ("ru", "kk", "en") else "ru"
         if logic.assistant.distress(body.get("text")):  # first, past every limit and the consent: the helplines (nothing kept)
-            await run_in_threadpool(logic.appeals.agree_given, con, v, body)
             return {"tips": [], **await run_in_threadpool(logic.assistant.care, con, lang)}
         text = await run_in_threadpool(logic.appeals.help_ok, con, v, body)
         try:

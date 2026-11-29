@@ -4,7 +4,7 @@ paid event, starts the real server on it with the postman off, and prints a link
 them: Telegram's initData rides in the link's hash, signed with a made-up bot token, the way Telegram passes it, so
 the real telegram-web-app.js reads it. Nothing leaves this machine.
 
-    cd server && .venv/bin/python tools/qa.py [--port 8790] [--db /tmp/qa.db] [--fake-ai] [--big] [--clubs] [--now 1795582800] [--ako]
+    cd server && .venv/bin/python tools/qa.py [--port 8790] [--db /tmp/qa.db] [--fake-ai] [--big] [--clubs] [--now 1795582800] [--ako] [--covers DIR]
 
 --ako: KBTU's Academy of Corporate Education takes applications (logic/ako.py): Dana runs them, Bota reviews; it
 prints the applicant pages' paths (a manager's prefilled link, a sent package, the website's start).
@@ -323,6 +323,37 @@ ABOUT = ("\u0412\u0435\u0447\u0435\u0440 \u0441\u0442\u0435\u043d\u0434\u0430\u0
          "\u041d\u0430\u0447\u0438\u043d\u0430\u0435\u043c \u0440\u043e\u0432\u043d\u043e \u0432 18:30.")
 
 
+POSTER_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".avif"}
+
+
+def covers(path: str, folder: str) -> None:
+    """--covers DIR: each picture in DIR (sorted by name) the cover of one more published Open Mic event, "Poster 1",
+    "Poster 2", ... in the Atrium on the coming days, stored as an upload is (media.save, a files row as
+    logic.add_photo makes it), for screens on real posters (web/tools/real-posters.mjs). A file that won't decode is skipped."""
+    con = db.connect(path)
+    now, day, root = int(time.time()), 86400, Path(path).resolve().parent / "media"
+    n = 0
+    for f in sorted(Path(folder).iterdir()):
+        if f.suffix.lower() not in POSTER_EXT or not f.is_file():
+            continue
+        try:
+            saved = media.save(f.read_bytes(), root)
+        except Exception as e:  # noqa: BLE001 - one bad file doesn't stop the rest
+            print(f"--covers: skipped a file that did not decode ({type(e).__name__})", file=sys.stderr, flush=True)
+            continue
+        fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at, color)
+            VALUES (?, 'event_cover', 'image/webp', ?, ?, ?, ?, 1, ?, ?)""", (saved["sha256"], saved["bytes"], saved["width"], saved["height"],
+                                                                            saved["path"], now, saved["color"])).lastrowid
+        n += 1
+        start = (now // day + n) * day + 13 * 3600 + 1800  # 18:30 in Almaty, one a day from tomorrow on
+        con.execute("""INSERT INTO events (org_id, status, title, place, starts_at, ends_at, emoji, color, tint, seats, cover_file_id,
+                created_by, created_at, updated_at, published_at) VALUES (1, 'published', ?, 'Atrium', ?, ?, 'microphone_3d', '#7A4A22', '#5C3719',
+                100, ?, 1, ?, ?, ?)""", (f"Poster {n}", start, start + 3 * 3600, fid, now - day, now - day, now - day))
+    con.commit()
+    con.close()
+    print(f"Posters: {n}", flush=True)
+
+
 def owner(path: str) -> None:
     """--owner: Dana is the creator (ADMIN_TG_IDS below), with a made-up fleet of 14 AI accounts in every state of the
     limits sheet (logic/ailimits.py): mine, ours, the Edu seats, borrowed; on pace, slow, too late, turned off, a week
@@ -399,6 +430,7 @@ def main() -> None:
     ap.add_argument("--now", type=int, help="the clock starts at this Unix time (stable screens for snapshots)")
     ap.add_argument("--owner", action="store_true", help="Dana is the creator, with made-up AI accounts (owner)")
     ap.add_argument("--ako", action="store_true", help="the Academy of Corporate Education takes applications (ako)")
+    ap.add_argument("--covers", metavar="DIR", help="each picture in DIR the cover of one more published event (covers)")
     a = ap.parse_args()
     if a.now:
         os.environ["QA_CLOCK"] = str(a.now - time.time())
@@ -410,6 +442,8 @@ def main() -> None:
         clubs(a.db)
     if a.owner:
         owner(a.db)
+    if a.covers:
+        covers(a.db, a.covers)
     for _, tg, first, _ in PEOPLE:
         print(f"{first}: {link(a.port, tg, first)}", flush=True)
     if a.ako:  # the admissions' pages open in any browser, no Telegram: a manager's prefilled link, a sent package, the website's start

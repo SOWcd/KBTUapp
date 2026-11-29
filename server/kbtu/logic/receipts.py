@@ -187,8 +187,8 @@ REJECT_WHY = ("short", "other_event", "used", "unclear")  # texts.REJECT_WHY: th
 def review_receipt(con, v: Viewer, rid: int, reject: object, why: object = None) -> None:
     """The organizer checked a receipt against their Kaspi history: fine, or rejected — then the ticket stops
     working, the seat goes to the waitlist and the bot tells the student to talk to the club. Refunds happen outside.
-    why: a rejection's reason, one of REJECT_WHY (never words); none (an old client): the bot's old text."""
-    if not isinstance(reject, bool) or why is not None and (not reject or why not in REJECT_WHY):
+    why: a rejection's reason, one of REJECT_WHY (never words), required with it (the app's menu names one)."""
+    if not isinstance(reject, bool) or (why not in REJECT_WHY if reject else why is not None):
         raise ApiError("bad_input")
     with tx(con):
         c = one(con, "SELECT c.*, r.event_id, r.user_id, r.status AS reg, r.free, r.created_at AS since FROM receipts c JOIN registrations r ON r.id = c.registration_id WHERE c.id = ?", rid)
@@ -200,12 +200,12 @@ def review_receipt(con, v: Viewer, rid: int, reject: object, why: object = None)
         con.execute("UPDATE receipts SET status = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", ("rejected" if reject else "accepted", v.id, core.now(), rid))
         con.execute("DELETE FROM receipt_auto_checks WHERE receipt_id = ?", (rid,))
         if reject:
-            log_action(con, v.id, "receipt_reject", f"receipt:{rid}", json.dumps({"why": why}) if why else "{}")
+            log_action(con, v.id, "receipt_reject", f"receipt:{rid}", json.dumps({"why": why}))
             # an old receipt from before a cancel and a new sign-up (the same row) doesn't end the new ticket: not a
             # free one (1st-year seat), not one on an event free now, not one paid by a newer receipt
             if not e["guest_list"] and c["reg"] == "going" and not c["free"] and e["price"] and c["created_at"] >= c["since"] and rid == one(con, "SELECT MAX(id) FROM receipts WHERE registration_id = ?", c["registration_id"])[0]:
                 _seat_out(con, one(con, "SELECT * FROM registrations WHERE id = ?", c["registration_id"]), "receipt_rejected")  # the captain hears it
-                notify(con, c["user_id"], "receipt_rejected", f"event:{e['id']}:{rid}", json.dumps({"why": why}) if why else "{}")
+                notify(con, c["user_id"], "receipt_rejected", f"event:{e['id']}:{rid}", json.dumps({"why": why}))
                 promote(con, e)
 
 

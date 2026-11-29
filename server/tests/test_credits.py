@@ -267,15 +267,15 @@ def test_consent_record(env):
     assert _yes(c, 7000401, None).json()["error"] == "conflict"  # no line shown, no yes
     _line(con, 7000401)
     assert _get(c, 7000401)["mine"]["consent"] is None and _get(c, 7000401)["version"] == credits.CONSENT
-    for bad in ({}, {"show": True}, {"show": True, "consent": "cr0", "rev": None}, {"show": "yes", "consent": credits.CONSENT},
+    for bad in ({}, {"show": False}, {"show": True}, {"show": True, "consent": "cr0", "rev": None}, {"show": "yes", "consent": credits.CONSENT},
                 {"show": True, "consent": credits.CONSENT, "rev": "1"}):
         assert c.put("/api/credits/consent", headers=tma(7000401), json=bad).json()["error"] == "bad_input", bad
     assert con.execute("SELECT COUNT(*) FROM credit_consents").fetchone()[0] == 0
     assert _yes(c, 7000401).json()["mine"]["consent"] is True
     assert _no(c, 7000401).json()["mine"]["consent"] is False
-    assert c.put("/api/credits/consent", headers=tma(7000401), json={"show": False}).status_code == 200  # an old app's no: never refused
+    assert c.put("/api/credits/consent", headers=tma(7000401), json={"show": False, "consent": "cr0"}).status_code == 200  # an older text's no: never refused
     got = con.execute("SELECT user_id, show, version, at FROM credit_consents ORDER BY id").fetchall()
-    assert [tuple(r)[:3] for r in got] == [(me["id"], 1, credits.CONSENT), (me["id"], 0, credits.CONSENT), (me["id"], 0, credits.CONSENT)]
+    assert [tuple(r)[:3] for r in got] == [(me["id"], 1, credits.CONSENT), (me["id"], 0, credits.CONSENT), (me["id"], 0, "cr0")]
     assert all(r[3] > 0 for r in got)
     # a yes to an older text is not an answer to this one: asked again, and shown as anyone who hasn't hidden
     con.execute("INSERT INTO credit_consents (user_id, show, version, at) VALUES (?, 1, 'cr0', 1)", (me["id"],))

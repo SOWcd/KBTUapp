@@ -11,7 +11,7 @@ import sqlite3
 
 from ..db import tx
 
-from .core import DOOR_LATE, PERSON_COLS, ApiError, Viewer, at_least, log_action, one, person_ref, role_in, rows
+from .core import PERSON_COLS, ApiError, Viewer, at_least, end_of, log_action, one, person_ref, role_in, rows
 
 CREW_MAX = 3
 KINDS = ("scan", "door")
@@ -23,7 +23,7 @@ _RUNNING = """SELECT e.org_id FROM events e JOIN orgs o ON o.id = e.org_id AND o
 
 def _open(e: sqlite3.Row) -> bool:
     """Ahead or under way: helpers can be given, and work, until the door closes (the scanner's own window)."""
-    return e["status"] != "cancelled" and e["starts_at"] is not None and core.now() <= (e["ends_at"] or e["starts_at"] + DOOR_LATE)
+    return e["status"] != "cancelled" and e["starts_at"] is not None and core.now() <= end_of(e)
 
 
 def kind(con, v: Viewer, e: sqlite3.Row) -> str | None:

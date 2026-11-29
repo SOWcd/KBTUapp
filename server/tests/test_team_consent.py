@@ -6,7 +6,7 @@ import time
 
 from kbtu import logic, outbox
 from test_core import env, set_clock, tma  # noqa: F401  (env is a fixture)
-from test_event_teams import TEAMS, _event, _go, _list, _people, _sheet, club  # noqa: F401  (club is a fixture)
+from test_event_teams import TEAMS, _event, _go, _list, _people, _seat, _sheet, club  # noqa: F401  (club is a fixture)
 from test_team_guests import PAID, _uid
 
 V = logic.evteams.CONSENT
@@ -22,12 +22,13 @@ def _asks(con, tg=None):
 
 
 def test_signup_with_the_marker_is_the_consent(club):
-    """The marker writes the row with the sign-up (any way in: no team, a team of my own, a paid hold); without it (an
-    old app) nothing is written; a bad version or a failed sign-up leaves nothing; a plain event ignores it."""
+    """The marker writes the row with the sign-up (any way in: no team, a team of my own, a paid hold); without it no
+    ticket or hold; a bad version or a failed sign-up leaves nothing; a plain event ignores it."""
     c, con = club
     a, b, x, y, z = _people(c, 5, consent=False)
     eid = _event(c, **TEAMS)
-    assert _go(c, eid, a).json()["my"]["status"] == "going" and not _consent(c, a)  # old client: as today
+    assert _go(c, eid, a).json()["message"] == "team_consent" and _sheet(c, eid, a)["my"] is None
+    assert _seat(c, con, eid, a).json()["my"]["status"] == "going" and not _consent(c, a)  # seated before teams
     r = c.post(f"/api/events/{eid}/registration", headers=tma(b), json={"teamConsent": V})
     assert r.json()["my"]["status"] == "going" and _consent(c, b)
     assert c.post(f"/api/events/{eid}/registration", headers=tma(a), json={"teamConsent": V}).status_code == 200
@@ -37,7 +38,7 @@ def test_signup_with_the_marker_is_the_consent(club):
     r = c.post(f"/api/events/{eid}/registration", headers=tma(x), json={"teamConsent": V, "team": {"create": "Owls"}})
     assert r.status_code == 200 and _consent(c, x)  # the consent comes first: the team is made in the same tap
     board = _list(c, eid)
-    assert [p["consent"] for p in board["solo"]] == [False, True]  # a (old client), b
+    assert [p["consent"] for p in board["solo"]] == [False, True]  # a (seated before teams), b
     tm = board["teams"][0]["id"]
     assert c.put(f"/api/events/{eid}/teams/people/{_uid(con, b)}", headers=tma(20), json={"team": tm}).status_code == 200  # placeable
     assert c.put(f"/api/events/{eid}/teams/people/{_uid(con, a)}", headers=tma(20), json={"team": tm}).json()["message"] == "team_consent"
@@ -51,7 +52,7 @@ def test_signup_with_the_marker_is_the_consent(club):
     assert c.post(f"/api/events/{paid}/registration", headers=tma(z), json={"teamConsent": V}).json()["my"]["status"] == "hold"
     assert _consent(c, z)  # a paid one: at the hold, not the receipt
     full = _event(c, seats=1, **TEAMS)
-    _go(c, full, a)
+    _seat(c, con, full, a)
     r = c.post(f"/api/events/{full}/registration", headers=tma(y), json={"teamConsent": V})
     assert r.json()["my"]["status"] == "waitlist" and r.json()["teamsConsent"] is False  # the waitlist: not yet
 
@@ -64,7 +65,7 @@ def test_withdraw_is_remembered(club):
     eid, other = _event(c, **TEAMS), _event(c, **TEAMS)
     r = c.post(f"/api/events/{eid}/registration", headers=tma(a), json={"teamConsent": V, "team": {"create": "Owls"}})
     assert r.json()["teamsConsent"] is True and _consent(c, a)  # the server's word comes back with the card
-    _go(c, eid, b)
+    _seat(c, con, eid, b)
     assert c.delete("/api/teams/consent", headers=tma(a)).json() == {"consent": False}
     assert _sheet(c, eid, a)["teams"]["team"] is None and _sheet(c, eid, a)["my"]["status"] == "going"
     assert con.execute("SELECT version FROM team_consents WHERE user_id = ?", (_uid(con, a),)).fetchone()[0] == "off"
@@ -88,9 +89,9 @@ def test_organizer_reminder(club, monkeypatch):
     a, b = _people(c, 2, consent=False)
     later = int(time.time()) + 3 * 86400  # still ahead a day later
     eid, other = _event(c, start=later, **TEAMS), _event(c, start=later, **TEAMS)
-    _go(c, eid, a)
-    _go(c, eid, b)
-    _go(c, other, a)
+    _seat(c, con, eid, a)
+    _seat(c, con, eid, b)
+    _seat(c, con, other, a)
     url = lambda tg, e=eid: f"/api/events/{e}/teams/people/{_uid(con, tg)}/remind"  # noqa: E731
     assert c.post(url(a), headers=tma(b)).status_code == 403  # a student: not theirs
     assert c.post(url(a), headers=tma(20)).json() == {"queued": True, "consent": False, "off": False}
@@ -124,7 +125,8 @@ def test_expired_hold_then_marked_tap(club, monkeypatch):
     c, con = club
     (w,) = _people(c, 1, consent=False)
     paid = _event(c, **PAID, **TEAMS)
-    assert _go(c, paid, w).json()["my"]["status"] == "hold" and not _consent(c, w)  # old client
+    assert _go(c, paid, w).json()["message"] == "team_consent"  # no line, no hold
+    assert _seat(c, con, paid, w).json()["my"]["status"] == "hold" and not _consent(c, w)  # seated before teams
     now = int(time.time())
     set_clock(monkeypatch, lambda: now + 31 * 60)
     r = c.post(f"/api/events/{paid}/registration", headers=tma(w), json={"teamConsent": V})
