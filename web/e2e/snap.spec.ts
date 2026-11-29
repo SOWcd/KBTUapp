@@ -169,6 +169,23 @@ test('Profile with the badge', async ({ open }) => {
   await shot(p, 'profile');
 });
 
+// About me: the bio written in its one-line sheet (the counter under it), then its row beside the nick
+test('About me, the bio', async ({ open }) => {
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+  await p.page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.aboutMe')}`) }).click();
+  const about = p.page.getByRole('region', { name: tr('set.aboutMe'), exact: true });
+  await about.getByRole('button', { name: new RegExp(`^${tr('look.bio')}`) }).click();
+  const ask = p.page.getByRole('dialog').filter({ has: p.page.getByRole('heading', { name: tr('look.bio'), exact: true }) });
+  await ask.getByRole('textbox').fill('Second year, codes at night, plays chess on Fridays');
+  await shot(p, 'bio-edit', ask);
+  await ask.getByRole('button', { name: tr('common.save'), exact: true }).click();
+  await expect(ask).toBeHidden();
+  await expect(about).toContainText('codes at night');
+  await shot(p, 'bio-row');
+});
+
 test('the anthem', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
