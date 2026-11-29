@@ -31,20 +31,30 @@ def on(cfg: Config) -> bool:
     return bool(cfg.ios_bundle and cfg.apns_key_id and cfg.apns_team_id and cfg.apns_key)
 
 
-def _b64(b: bytes) -> str:
+def b64(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def p256(pem: str) -> ec.EllipticCurvePrivateKey:
+    """A P-256 private key from its PEM text (ValueError when it isn't one)."""
+    key = serialization.load_pem_private_key(pem.encode(), None)
+    if not isinstance(key, ec.EllipticCurvePrivateKey) or key.curve.name != "secp256r1":
+        raise ValueError("not a P-256 key")
+    return key
+
+
+def es256(pem: str, head: dict, claims: dict) -> str:
+    """A JWT signed with this P-256 key (also webpush.py's VAPID token)."""
+    signed = f"{b64(json.dumps({'alg': 'ES256', **head}).encode())}.{b64(json.dumps(claims).encode())}"
+    r, s = decode_dss_signature(p256(pem).sign(signed.encode(), ec.ECDSA(hashes.SHA256())))
+    return f"{signed}.{b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}"
 
 
 def _bearer(cfg: Config) -> str:
     global _jwt
     if time.time() - _jwt[1] < 3000:
         return _jwt[0]
-    head = _b64(json.dumps({"alg": "ES256", "kid": cfg.apns_key_id}).encode())
-    claims = _b64(json.dumps({"iss": cfg.apns_team_id, "iat": int(time.time())}).encode())
-    key = serialization.load_pem_private_key(cfg.apns_key.encode(), None)
-    assert isinstance(key, ec.EllipticCurvePrivateKey)
-    r, s = decode_dss_signature(key.sign(f"{head}.{claims}".encode(), ec.ECDSA(hashes.SHA256())))
-    _jwt = (f"{head}.{claims}.{_b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}", time.time())
+    _jwt = (es256(cfg.apns_key, {"kid": cfg.apns_key_id}, {"iss": cfg.apns_team_id, "iat": int(time.time())}), time.time())
     return _jwt[0]
 
 

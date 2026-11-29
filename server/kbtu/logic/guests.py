@@ -74,11 +74,12 @@ def _carry_door(con, g, uid: int) -> None:
             WHERE event_id = ? AND user_id = ? AND checked_in_at IS NULL""", (g["came_at"], g["event_id"], uid))
 
 
-def import_csv(con, eid: int, source: Iterable[str], age: bool = True) -> tuple[int, int, int, int]:
+def parse_csv(source: Iterable[str]) -> tuple[list, int]:
+    """The list's valid rows as (student ID or None, adult, username, name words), and the count of bad rows"""
     from ..roster import tg_of
 
     parsed = []
-    registered = pending = offline = bad = 0
+    bad = 0
     for i, line in enumerate(source):
         # IDs and age flags are single-line fields. A malformed row cannot consume the next one.
         try:
@@ -104,7 +105,11 @@ def import_csv(con, eid: int, source: Iterable[str], age: bool = True) -> tuple[
             bad += 1
             continue
         parsed.append((sid, int(row[1]) if row[1] else None, username, words))
+    return parsed, bad
 
+
+def import_csv(con, eid: int, source: Iterable[str], age: bool = True) -> tuple[int, int, int, int]:
+    parsed, bad = parse_csv(source)
     if not parsed:
         raise ApiError("bad_input", "guest CSV has no valid rows")
 
