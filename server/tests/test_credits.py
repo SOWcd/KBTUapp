@@ -120,8 +120,18 @@ def test_no_name_without_a_yes(env, monkeypatch):
     assert _who(got) == [(None, ["en one"])] and "Dana" not in json.dumps(got["people"]) and got["mine"]["consent"] is None
     assert _yes(c, 7000951).status_code == 200
     assert _who(_get(c)) == [("Dana T", ["en one"])]
-    delete_now(c, cfg, tma(7000951))
-    assert con.execute("SELECT COUNT(*) FROM credits WHERE name IS NOT NULL").fetchone()[0] == 0
+
+
+def test_typed_names_are_emptied(env):
+    """A name the team typed for a Telegram id with no account (credits.name) was never agreed to and is never shown:
+    migration 272 empties it, it doesn't wait for an account (and its deletion) that may never come."""
+    c, cfg = env
+    con = _con(cfg)
+    _line(con, 7000961, word="one")  # nobody of that Telegram id ever opened the app
+    con.execute("UPDATE credits SET name = 'Dana K' WHERE tg_id = 7000961")  # an old row, from when --name existed
+    con.commit()
+    con.executescript(dict(db.MIGRATIONS)[272])
+    assert con.execute("SELECT tg_id, name FROM credits WHERE en = 'en one'").fetchone()[:] == (7000961, None)
 
 
 def test_routes_are_never_cached(env):

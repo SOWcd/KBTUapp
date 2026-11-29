@@ -219,9 +219,9 @@ def gone(con, tg_id: int) -> None:
     """A deleted account: its lines stay, nameless for good (no Telegram id left on them). The login the team put
     beside the Telegram id goes too: it was shown only with their yes, and a line left with a login alone would stand
     under it, tying their lines to it without one."""
-    # ponytail: credits.name (migration 246, the team's name before an account) is no longer shown or written; cleared
-    # here with the rest, a migration may drop it
-    con.execute("UPDATE credits SET tg_id = NULL, gh = NULL, name = NULL WHERE tg_id = ?", (tg_id,))
+    # ponytail: credits.name (migration 246, the team's name before an account) is empty since migration 272 and never
+    # written; a migration may drop the column
+    con.execute("UPDATE credits SET tg_id = NULL, gh = NULL WHERE tg_id = ?", (tg_id,))
 
 
 def moved(con, uid: int, old_tg: int, new_tg: int, merge: bool = False) -> None:
