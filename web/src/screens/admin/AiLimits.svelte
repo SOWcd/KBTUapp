@@ -72,11 +72,14 @@
           <h3 class="cap">{sw(`ail.${g}`)}<span>{list.length}</span></h3>
           <div class="grid">
             {#each list as a (a.name)}
+              {@const spent = !!a.week && a.week.pct >= 100}
               <button class="tile" class:off={a.status === 'off'} aria-expanded={open === a.name} aria-label={said(a)} onclick={() => (open = open === a.name ? null : a.name)}>
                 <span class="nm"><b>{a.name}</b>{#if g === 'owned' && a.owner}<span>{a.owner}</span>{/if}</span>
-                <span class="rings" aria-hidden="true">
+                <span class="rings" class:spent aria-hidden="true">
                   {#if a.five || !a.week}{@render ring(left(a.five), a.five)}{/if}
                   {@render ring(left(a.week, true), a.week, a.level)}
+                  <!-- the week is spent: the rings go grey and its reset time sits over them, big (owner, Nov 29) -->
+                  {#if spent}<b class="wait num">{left(a.week, true)}</b>{/if}
                 </span>
               </button>
             {/each}
@@ -114,7 +117,9 @@
   .nm > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nm b { font: var(--type-cap); }
   .nm span { font: var(--type-micro); font-weight: 450; color: var(--text-3); }
-  .rings { display: flex; justify-content: center; gap: var(--s-1); width: 100%; }
+  .rings { position: relative; display: flex; justify-content: center; gap: var(--s-1); width: 100%; }
+  .rings.spent > .rg { opacity: 0.25; filter: grayscale(1); }
+  .wait { position: absolute; inset: 0; display: grid; place-items: center; font: var(--type-heading); letter-spacing: var(--track-heading); color: var(--text); }
   .rg { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 0 1 34px; min-width: 0; }
   .ring { position: relative; width: 100%; aspect-ratio: 1; }
   .ring svg { width: 100%; height: 100%; fill: none; stroke-width: 3.5; stroke-linecap: round; }
