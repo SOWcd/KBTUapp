@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import fcntl
+import functools
 import logging
 import os
 import re
@@ -69,8 +70,7 @@ async def load_pack(cfg: Config, http: httpx.AsyncClient) -> None:
         except (httpx.HTTPError, ValueError) as exc:
             log.warning("emoji pack %s: %s", pack, type(exc).__name__)
             continue
-        stickers = (answer.get("result") or {}).get("stickers") or []
-        for st in stickers:  # the first sticker for an emoji wins
+        for st in (answer.get("result") or {}).get("stickers") or []:  # the first sticker for an emoji wins
             if st.get("custom_emoji_id") and st.get("emoji"):
                 _custom.setdefault(st["emoji"].replace("\ufe0f", ""), st["custom_emoji_id"])
         log.warning("emoji pack %s: %d in all so far%s", pack, len(_custom), "" if answer.get("ok") else f" ({answer.get('description')})")
@@ -86,15 +86,6 @@ def premium(text: str) -> str:
     return _custom_re.sub(lambda m: f'<tg-emoji emoji-id="{_custom[m.group(0).replace(chr(0xFE0F), "")]}">{m.group(0)}</tg-emoji>', text)
 
 
-def fancy(body: dict) -> dict:
-    """The pack's emoji in an HTML text or caption (premium emoji everywhere the bot writes); the same
-    dict back when nothing changes."""
-    key = "caption" if "caption" in body else "text"
-    if not body.get(key) or body.get("parse_mode") != "HTML" or (t := premium(body[key])) == body[key]:
-        return body
-    return {**body, key: t}
-
-
 async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, files: dict | None = None) -> httpx.Response:
     """A Telegram call whose text or caption (HTML) gets the pack's emoji (everywhere the bot writes, the
     channel and groups too); refused for them (400), once more plain, and the pack is off until a restart."""
@@ -105,11 +96,10 @@ async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, fil
     async def post(b: dict) -> httpx.Response:
         return await (http.post(url, data=b, files=files) if files else http.post(url, json=b))
     r = await post(fancy)
-    if fancy is not body and fancy[key] != body[key] and r.status_code == 400 and re.search(r"emoji|entit", str(r.json().get("description")), re.I):
-        why = str(r.json().get("description"))[:200]
+    if fancy is not body and fancy[key] != body[key] and r.status_code == 400 and re.search(r"emoji|entit", why := str(r.json().get("description")), re.I):
         r = await post(body)
         if r.status_code == 200:  # it was the emoji: the pack goes off (broken HTML fails plain too and leaves it on)
-            log.warning("emoji pack refused: %s", why)
+            log.warning("emoji pack refused: %s", why[:200])
             _custom_re = None
     return r
 
@@ -137,8 +127,8 @@ async def _join(cfg: Config, http: httpx.AsyncClient, con, req: dict) -> None:
     else left to the chat's admins. In a chat
     whose guard bot we are (a query_id, answered within 10 s): a student in at once, a stranger gets the app to sign up
     (POST /api/guard lets them in after), a banned person out."""
+    chat, who = req["chat"]["id"], req["from"]["id"]
     if qid := req.get("query_id"):
-        chat, who = req["chat"]["id"], req["from"]["id"]
         d = logic.guard_join(con, chat, who)
         url = f"https://{cfg.domain}/?startapp=gq_{logic.guard_token(guard_key(cfg), chat, who, qid)}"
         r = await _tg(cfg, http, "sendChatJoinRequestWebApp" if d == "app" else "answerChatJoinRequestQuery",
@@ -146,13 +136,13 @@ async def _join(cfg: Config, http: httpx.AsyncClient, con, req: dict) -> None:
         if not r.json().get("ok"):
             log.warning("guard: %s", str(r.json().get("description"))[:200])
         return
-    ok = logic.chat_join(con, req["chat"]["id"], req["from"]["id"])
+    ok = logic.chat_join(con, chat, who)
     if ok is None:  # not an event's chat: a chat linked in the app lets a confirmed student in (owner, Nov 24)
-        d = logic.guard_join(con, req["chat"]["id"], req["from"]["id"])
+        d = logic.guard_join(con, chat, who)
         if d not in ("approve", "decline"):  # someone we don't know, or a chat we don't know: its admins decide
             return
         ok = d == "approve"
-    await _tg(cfg, http, f"{'approve' if ok else 'decline'}ChatJoinRequest", {"chat_id": req["chat"]["id"], "user_id": req["from"]["id"]})
+    await _tg(cfg, http, f"{'approve' if ok else 'decline'}ChatJoinRequest", {"chat_id": chat, "user_id": who})
 
 
 INLINE_EVENTS = 5  # the empty query's upcoming events; a typed one shows up to 20 matches
@@ -265,13 +255,14 @@ def _stopping() -> bool:
     return _stop is not None and _stop.is_set()
 
 
-async def _nap(seconds: float) -> None:
-    """asyncio.sleep, cut short by stop()."""
-    if _stop is None:
+async def _nap(seconds: float, until: asyncio.Event | None = None) -> bool:
+    """asyncio.sleep, cut short by `until` (stop() by default); True when that came."""
+    if (ev := until or _stop) is None:
         await asyncio.sleep(seconds)
-        return
+        return False
     with contextlib.suppress(TimeoutError):
-        await asyncio.wait_for(_stop.wait(), seconds)
+        await asyncio.wait_for(ev.wait(), seconds)
+    return ev.is_set()
 
 
 async def _or_stop(aw):
@@ -295,27 +286,30 @@ def _save(cfg: Config, con, offset: int, busy: bool, reply: dict | None = None, 
     handled before a stop or a crash is handled again. busy: the update at `offset` has started (a crash may leave it
     half done); reply: its answer, the work behind it done, which the next process sends if this one dies sending it.
     Best effort, a second at most: a skipped write costs only this (Telegram's own confirmation at the next poll holds)."""
-    state = {"bot": cfg.bot_token.split(":")[0], "next": offset, "at": int(time.time()),
-             **({"busy": 1} if busy else {}), **({"reply": reply} if reply else {})}
+    _meta(con, "bot_offset", {"bot": cfg.bot_token.split(":")[0], "next": offset, "at": int(time.time()),
+                              **({"busy": 1} if busy else {}), **({"reply": reply} if reply else {})}, ms)
+
+
+def _meta(con, key: str, value, ms: int = 1000) -> None:
+    """meta[key] = value (JSON), best effort: skipped while a burst holds the write lock."""
     try:
-        db.maybe(con, con.execute, "INSERT INTO meta (key, value) VALUES ('bot_offset', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                 (json.dumps(state),), ms=ms)
+        db.maybe(con, con.execute, "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                 (key, json.dumps(value)), ms=ms)
     except sqlite3.Error as exc:
         log.warning("offset: %s", type(exc).__name__)
 
 
-def _keep_videos(cfg: Config, before: set[int]) -> None:
-    """The group videos started (_video_seen), kept beside the offset: a batch the next process gets again doesn't send
-    them twice."""
+def _start_videos(cfg: Config, http: httpx.AsyncClient, updates: list[dict]) -> None:
+    """The batch's group videos started, and those started (_video_seen) kept beside the offset: a batch the next process
+    gets again doesn't send them twice."""
+    from .bot_groups import _video_updates  # here: it imports bot.py
+    before = set(_video_seen)
+    _video_updates(cfg, http, updates)
     if _video_seen <= before:
         return
     try:
-        con = db.connect(cfg.db_path)  # its own: the batch's may be inside a thread's transaction right now
-        try:
-            db.maybe(con, con.execute, "INSERT INTO meta (key, value) VALUES ('bot_videos', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                     (json.dumps(sorted(_video_seen)),), ms=1000)
-        finally:
-            con.close()
+        with contextlib.closing(db.connect(cfg.db_path)) as con:  # its own: the batch's may be inside a thread's transaction right now
+            _meta(con, "bot_videos", sorted(_video_seen))
     except sqlite3.Error as exc:
         log.warning("offset: %s", type(exc).__name__)
 
@@ -328,10 +322,8 @@ def _resume(cfg: Config, con) -> tuple[int, dict | None]:
     global _replay
     _replay = None
     try:
-        got = one(con, "SELECT value FROM meta WHERE key = 'bot_offset'")
-        s = json.loads(got[0]) if got else {}
-        vids = one(con, "SELECT value FROM meta WHERE key = 'bot_videos'")
-        vids = json.loads(vids[0]) if vids else []
+        got = {k: json.loads(v) for k, v in rows(con, "SELECT key, value FROM meta WHERE key IN ('bot_offset', 'bot_videos')")}
+        s, vids = got.get("bot_offset", {}), got.get("bot_videos", [])
     except (sqlite3.Error, ValueError) as exc:
         log.warning("offset: %s", type(exc).__name__)
         return 0, None
@@ -341,10 +333,8 @@ def _resume(cfg: Config, con) -> tuple[int, dict | None]:
         except sqlite3.Error as exc:  # not forgotten: then not sent either
             log.warning("offset: %s", type(exc).__name__)
             s.pop("reply")
-    if not isinstance(s, dict) or type(s.get("next")) is not int or type(s.get("at")) is not int:
-        return 0, None
-    age = time.time() - s["at"]
-    if s.get("bot") != cfg.bot_token.split(":")[0] or not -300 <= age <= OFFSET_KEEP:
+    if (not isinstance(s, dict) or type(s.get("next")) is not int or type(s.get("at")) is not int
+            or s.get("bot") != cfg.bot_token.split(":")[0] or not -300 <= (age := time.time() - s["at"]) <= OFFSET_KEEP):
         return 0, None
     if isinstance(vids, list):
         _video_seen.update(i for i in vids if type(i) is int)
@@ -356,9 +346,7 @@ async def _drain() -> None:
     """After stop(): jobs spawned beside the ears (tgc.spawn: /all, swear warnings, group videos, the AI's looks) finish
     until the deadline; the rest are cancelled. None runs again: their updates are done (an /all cut short calls nobody
     twice, a group video isn't sent twice)."""
-    while pending := [t for t in tgc._tasks if not t.done()]:
-        if (left := _stop_by - time.monotonic()) <= 0:
-            break
+    while (pending := [t for t in tgc._tasks if not t.done()]) and (left := _stop_by - time.monotonic()) > 0:
         await asyncio.wait(pending, timeout=left)
     if pending := [t for t in tgc._tasks if not t.done()]:
         log.warning("stop: %d jobs cut", len(pending))
@@ -383,22 +371,14 @@ async def _checkout_watch(cfg: Config, http: httpx.AsyncClient, offset: int, don
     """Telegram allows 10 s for a pre-checkout and a batch can spend longer on one receipt's OCR, so while a batch runs
     this looks for new ones. getUpdates at the batch's own offset confirms nothing (they all come again to the next
     round, which only skips the answered ones), and it never overlaps the long poll: hear waits for this to end."""
-    from .bot_groups import _video_updates  # here: it imports bot.py
-    while True:
-        try:
-            await asyncio.wait_for(done.wait(), PEEK)
-            return
-        except asyncio.TimeoutError:
-            pass
+    while not await _nap(PEEK, done):
         try:
             # ponytail: getUpdates hands out the first 100 pending updates, so a pre-checkout behind a backlog of 100+ can
             # miss its 10 s and the donor taps again; upgrade: a webhook (a look past the batch would confirm what it hasn't run)
             r = await http.get(f"https://api.telegram.org/bot{cfg.bot_token}/getUpdates", params={"offset": offset, "timeout": 0, "allowed_updates": _wanted(cfg)})
             updates = r.json().get("result") or []
             if not _stopping():  # a video started now would be cut by the drain and then skipped as seen; the next process starts it
-                before = set(_video_seen)
-                _video_updates(cfg, http, updates)
-                _keep_videos(cfg, before)
+                _start_videos(cfg, http, updates)
             await _checkouts(cfg, http, updates)
         except Exception as exc:  # noqa: BLE001 - hear awaits this: nothing here may cost the batch its offset
             log.warning("checkouts: %s", type(exc).__name__)
@@ -416,7 +396,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
     """One long poll: answers what came and returns the next offset (the same one when the round failed). Each update
     handled is stored (_save) before the next starts; after stop() the poll ends at once and a batch at its next update."""
     from .bot_dm import _file, _lang, _receipt, _reply, _sched_file, _schedule, _suggest, _tapped, _welcome  # here: they import bot.py
-    from .bot_groups import _discussion_bg, _event_copy, _group, _member, _seen, _swear, _video_updates
+    from .bot_groups import _discussion_bg, _event_copy, _group, _member, _seen, _swear
     global _replay
     try:
         r = await _or_stop(http.get(f"https://api.telegram.org/bot{cfg.bot_token}/getUpdates",
@@ -438,9 +418,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
         return offset
     if cfg.tiktok:
         _video_seen.intersection_update(u["update_id"] for u in batch)
-        before = set(_video_seen)
-        _video_updates(cfg, http, batch)
-        _keep_videos(cfg, before)
+        _start_videos(cfg, http, batch)
     await _checkouts(cfg, http, batch)  # Stars' pre-checkouts need no database and have 10 s to answer
     con = db.connect(cfg.db_path)
     done = asyncio.Event()
@@ -448,19 +426,19 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
     try:  # the watcher only once connected: finally is what ends it, and a look alive past this round would clash with the next long poll (409)
         watch = asyncio.create_task(_checkout_watch(cfg, http, offset, done)) if batch else None
         # the forum channel's comments first: a stranger's comment is gone before anything slow in the batch runs
-        if mine := [u for u in answer["result"] if tgc.ours(cfg, u)]:
+        if mine := [u for u in batch if tgc.ours(cfg, u)]:
             try:
                 await tgc.gate(cfg, http, con, mine)
             except Exception as exc:  # noqa: BLE001 - the rest of the batch still goes
                 log.warning("tgc: %s", type(exc).__name__)
         # guarded join requests next, before anything slow (10 s to answer) and before the ban skip (guard_join declines)
-        for upd in answer["result"]:
+        for upd in batch:
             if (upd.get("chat_join_request") or {}).get("query_id"):
                 try:
                     await _join(cfg, http, con, upd["chat_join_request"])
                 except Exception as exc:  # noqa: BLE001 - the rest of the batch still goes
                     log.warning("guard: %s", type(exc).__name__)
-        for upd in answer["result"]:
+        for upd in batch:
             if _stopping():  # the rest of the batch goes to the next process, from here
                 offset = upd["update_id"]
                 break
@@ -530,7 +508,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                 if "my_chat_member" in upd:
                     await _member(cfg, http, con, upd["my_chat_member"])
                     continue
-                if (msg.get("chat") or {}).get("type") in ("group", "supergroup"):  # an event's group: only its linking matters
+                if group:  # an event's group: only its linking matters
                     if cut and not msg.get("migrate_to_chat_id"):  # /all or a chat's linking may have run: never twice
                         log.warning("ears: a group command cut by the last stop, skipped")
                         continue
@@ -586,11 +564,8 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
 
 async def _ears(cfg: Config, http: httpx.AsyncClient) -> None:
     """Until stop(): from where the last process stopped (_resume), the answer it died sending first."""
-    con = db.connect(cfg.db_path)
-    try:
+    with contextlib.closing(db.connect(cfg.db_path)) as con:
         offset, reply = _resume(cfg, con)
-    finally:
-        con.close()
     if reply:
         try:
             await _send(cfg, http, reply)
@@ -605,11 +580,8 @@ async def _ears(cfg: Config, http: httpx.AsyncClient) -> None:
     # stopped between updates: once more, waiting longer (the drain has time), so a write the batch skipped on a busy
     # database doesn't leave an answer to send again or a finished update marked started (an update a retry path left
     # unfinished runs again either way)
-    con = db.connect(cfg.db_path)
-    try:
+    with contextlib.closing(db.connect(cfg.db_path)) as con:
         _save(cfg, con, offset, False, ms=3000)
-    finally:
-        con.close()
 
 
 async def _postman(cfg: Config, http: httpx.AsyncClient) -> None:
@@ -642,10 +614,7 @@ async def _call(cfg: Config, http: httpx.AsyncClient, method: str, params: dict,
 async def _chat_sync(cfg: Config, http: httpx.AsyncClient) -> None:
     """Clubs mirrored from their chats (CHAT_SYNC, logic/chatsync.py): the sweeps, a step at a time at about 4 calls a
     second; a 429 waits as told. Never inside a request or the postman."""
-    bot_id = int(cfg.bot_token.split(":")[0])
-
-    async def call(method: str, params: dict) -> dict | None:
-        return await _call(cfg, http, method, params)
+    bot_id, call = int(cfg.bot_token.split(":")[0]), functools.partial(_call, cfg, http)
     con = db.connect(cfg.db_path)
     while True:
         try:
