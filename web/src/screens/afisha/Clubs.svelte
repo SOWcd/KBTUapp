@@ -185,9 +185,11 @@
           {#each mine as m (m.org.id)}
             {@const e = soon.get(m.org.id)}
             <button class="me press" onclick={() => openMine(m)} {@attach canLeave(m) && longPress(hold(m))}>
-              <span class="lg"><OrgLogo org={m.org} size={60} />{#if e}<span class="tab">{soonWhen(e)}</span>{/if}</span>
+              <span class="lg"><OrgLogo org={m.org} size={60} /></span>
               <b class="clamp-2">{shortOf(m.org)}</b>
               <small class="ellipsis">{roleLabel(m)}</small>
+              <!-- last in the button, so its name still opens with the club's -->
+              {#if e}<span class="tab">{soonWhen(e)}</span>{/if}
             </button>
           {/each}
         </div>
@@ -282,8 +284,8 @@
   /* my clubs: a shelf of marks in its card, as the medals in Awards, each name whole on two lines. No ring: a club
      with an event ahead wears its time as a small tab on the mark's foot, in the card's own ink */
   .dock { gap: var(--s-1); padding: var(--s-3) 10px 14px; scroll-padding-inline: 10px; align-items: flex-start; }
-  .me { flex: none; width: calc(var(--ctl-m) * 2); display: flex; flex-direction: column; align-items: center; scroll-snap-align: start; color: var(--text); text-align: center; }
-  .tab { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); padding: 3px 7px; border-radius: var(--r-full); background: var(--surface-solid);
+  .me { position: relative; flex: none; width: calc(var(--ctl-m) * 2); display: flex; flex-direction: column; align-items: center; scroll-snap-align: start; color: var(--text); text-align: center; }
+  .tab { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); padding: 3px 7px; border-radius: var(--r-full); background: var(--surface-solid);
     box-shadow: 0 0 0 0.5px var(--separator); font: 700 var(--fs-micro)/1.2 var(--font-text); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
   .me b { max-width: 100%; margin-top: var(--s-3); font: 600 var(--fs-cap)/1.2 var(--font-text); }
   .me small { max-width: 100%; margin-top: 3px; font: 500 var(--fs-micro)/1.2 var(--font-text); color: var(--text-3); }
