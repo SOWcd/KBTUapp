@@ -19,8 +19,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  rework met admissions on one branch (220,572: 72 B over, nothing of the start itself added); +200 for the side pills
  *  on a computer's Telegram (the switch and the bar's lazy import in main.ts; the bar itself is its own chunk); +100 for the
  *  policy gate on launch (PR 568: 220,917, its check in App.svelte); +200 for the failed calls' routes (PR 573: 221,113,
- *  stats.ts CALLS and api/client.ts routeOf, counted by App's onFail from the first call on). */
-const MAX_START_GZIP = 221_200;
+ *  stats.ts CALLS and api/client.ts routeOf, counted by App's onFail from the first call on). Then down to 213,000 (221,105 -> 212,282: the award catalog with
+ *  its club looks (awards.ts), the offline tickets that check against it and the ⋯ menu left the start for chunks of
+ *  their own; Rollup splits the shared modules finer for them, 23 -> 31 files, all preloaded at once). */
+const MAX_START_GZIP = 213_000;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
@@ -43,10 +45,6 @@ describe('the start chunk', () => {
       if (f?.type !== 'chunk') throw new Error(`${name} is not in the build`);
       gz += await gzipped(f.code);
     }
-    // TEMP diagnostic: every module in the start, by its minified size
-    const mods = start.flatMap((n) => { const f = files.get(n) as Rollup.OutputChunk; return Object.entries(f.modules).map(([id, m]) => [m.renderedLength, n, id.replace(/^.*?\/web\//, '')] as const); });
-    mods.sort((a, b) => b[0] - a[0]);
-    console.log('START MODULES\n' + mods.slice(0, 250).map(([l, n, id]) => `${l}\t${n}\t${id}`).join('\n'));
     console.log(`start JS: ${start.length} files, ${gz} B gzip (limit ${MAX_START_GZIP})`);
     expect(gz).toBeLessThanOrEqual(MAX_START_GZIP);
   }, 180_000);
