@@ -72,9 +72,9 @@
           <h3 class="cap">{sw(`ail.${g}`)}<span>{list.length}</span></h3>
           <div class="grid">
             {#each list as a (a.name)}
+              {@const spent = !!a.week && a.week.pct >= 100}
               <button class="tile" class:off={a.status === 'off'} aria-expanded={open === a.name} aria-label={said(a)} onclick={() => (open = open === a.name ? null : a.name)}>
                 <span class="nm"><b>{a.name}</b>{#if g === 'owned' && a.owner}<span>{a.owner}</span>{/if}</span>
-                {@const spent = !!a.week && a.week.pct >= 100}
                 <span class="rings" class:spent aria-hidden="true">
                   {#if a.five || !a.week}{@render ring(left(a.five), a.five)}{/if}
                   {@render ring(left(a.week, true), a.week, a.level)}
