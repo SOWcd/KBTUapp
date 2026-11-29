@@ -14,11 +14,12 @@ export const lineOf = (i: CreditItem): string => i.text[i18n.lang as Lang] || i.
 /** The list as it stands after my no (the server's own rule): my cards, the Team's and the idea's included, gone, each of
  *  my lines a nameless row of its own. */
 export function withoutMe(c: Credits, me: Id | undefined): void {
-  const lone = (p: CreditPerson) => p.items.map((i) => ({ person: null, items: [i] }));
-  const mine = [...c.team.filter((p) => p.person.id === me), ...(c.idea?.person?.id === me ? [c.idea] : [])];
+  if (me == null) return;
+  const lone = (p: CreditPerson): CreditPerson[] => p.items.map((i) => ({ person: null, items: [i] }));
+  const mine: CreditPerson[] = c.team.filter((p) => p.person.id === me);
+  if (c.idea && c.idea.person?.id === me) { mine.push(c.idea); c.idea = { person: null, items: [] }; }
   c.team = c.team.filter((p) => p.person.id !== me);
   c.people = [...c.people.flatMap((p) => (p.person?.id === me ? lone(p) : [p])), ...mine.flatMap(lone)];
-  if (c.idea?.person?.id === me) c.idea = { person: null, items: [] };
 }
 
 /** My answer; true once the server kept it. A yes shows only then (never before it is saved). A no hides me here at
