@@ -168,3 +168,34 @@ def test_org_and_auto_publish_roll_back_when_audit_fails(cli, monkeypatch):
     with pytest.raises(RuntimeError, match="audit failed"):
         admin.main(["auto-publish", "chess", "off"])
     assert con.execute("SELECT auto_publish FROM org_flags JOIN orgs ON org_id = orgs.id WHERE slug = 'chess'").fetchone()[0] == 1
+
+
+def test_feeds_counts_the_clubs_socials(cli, monkeypatch, capsys):
+    """Every YouTube channel and Instagram account among the clubs' links is a feed source by itself; `feeds` counts them,
+    each once, and the Telegram and TikTok links beside them (counts only)."""
+    from kbtu import instagram, mirror, youtube
+    _, con = cli
+    links = ["https://instagram.com/chess_kbtu", "https://www.instagram.com/chess_kbtu?igsi=x",  # the same account twice
+             "https://youtube.com/@ChessKBTU/videos", "https://t.me/chess_news", "https://t.me/+AbCdEfGh12345",
+             "https://www.tiktok.com/@chess_kbtu?_r=1"]
+    oid = create_org_with(con, "Chess Club", "CH", links)
+    other = create_org_with(con, "Go Club", "GO", ["https://t.me/go_news", "https://kashtan.online"])
+    assert [w["handle"] for w in instagram.feed.wanted(con)] == ["chess_kbtu"]
+    assert [w["path"] for w in youtube.feed.wanted(con)] == ["@ChessKBTU"]
+    monkeypatch.setattr(mirror, "wanted", lambda con: {"go_news": other})
+    for _ in range(2):  # read twice: still one source
+        youtube.feed.read(con, oid, "@ChessKBTU", "UC" + "a" * 22)
+    capsys.readouterr()
+    admin.main(["feeds"])
+    assert capsys.readouterr().out.splitlines() == [
+        "youtube: 1 link(s), 1 read, 1 found, 0 post(s)",
+        "instagram (off: IG_USER_ID, IG_TOKEN unset): 1 link(s), 0 read, 0 found, 0 post(s)",
+        "telegram: 2 public channel(s), 1 mirrored, 1 not mirrored (no main channel with the mirror on in Studio); 1 invite link(s)",
+        "tiktok: 1 link(s), not read"]
+    assert con.execute("SELECT count(*) FROM yt_channels").fetchone()[0] == 1
+
+
+def create_org_with(con, name: str, short: str, links: list[str]) -> int:
+    oid = logic.create_org(con, None, name, short, "trophy_3d", True)
+    con.execute("UPDATE orgs SET links = ? WHERE id = ?", (json.dumps(links), oid))
+    return oid

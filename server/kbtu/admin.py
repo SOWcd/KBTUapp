@@ -24,6 +24,9 @@
                                 by hand, so the AI translator never overwrites them; English, level and rights stay; not Vice or Head
   .venv/bin/python -m kbtu.admin role <@username | telegram id> <slug> <member | head | vice | president | none>
   .venv/bin/python -m kbtu.admin links <slug> [https://… …]                 the club's socials (none = clear), up to 6
+  .venv/bin/python -m kbtu.admin feeds                                  the clubs' socials in the Feed, counts only: YouTube and
+                                Instagram links (each is the feed's source by itself, read hourly/half-hourly), read, found,
+                                posts made; Telegram channels the mirror reads or not; TikTok links (none read)
   .venv/bin/python -m kbtu.admin founder <@username | telegram id> [--yes]  the Creator status (one person; card number 00000)
   .venv/bin/python -m kbtu.admin honor [--yes] <user id | @username> [reason]     give the contribution medal (reason visible on the profile)
   .venv/bin/python -m kbtu.admin honor-off [--yes] <user id | @username>          take it back; --yes confirms without stdin
@@ -1072,6 +1075,19 @@ def main(args: list[str]) -> None:
         if not con.execute("UPDATE orgs SET links = ? WHERE slug = ?", (json.dumps(links), args[1])).rowcount:
             sys.exit(f"{args[1]}: no such club")
         print(f"{args[1]}: {len(links)} link(s)")
+    elif cmd == "feeds" and len(args) == 1:
+        from . import instagram, mirror, youtube
+        for name, f in (("youtube", youtube.feed), ("instagram", instagram.feed)):
+            t = f.tally(con)
+            state = "" if name == "youtube" else " (off: IG_USER_ID, IG_TOKEN unset)" if not (cfg.ig_user_id and cfg.ig_token) \
+                else " (paused)" if instagram.paused(con, now()) else ""
+            print(f"{name}{state}: {t['links']} link(s), {t['read']} read, {t['found']} found, {t['posts']} post(s)")
+        t = mirror.socials(con)
+        print(f"telegram: {t['public']} public channel(s), {t['mirrored']} mirrored, {t['not_mirrored']} not mirrored"
+              f" (no main channel with the mirror on in Studio); {t['invites']} invite link(s)")
+        tiktok = sum(bool(re.match(r"https://(?:www\.|m\.)?tiktok\.com/@", u)) for o in rows(con, "SELECT links FROM orgs")
+                     for u in json.loads(o["links"] or "[]") if isinstance(u, str))
+        print(f"tiktok: {tiktok} link(s), not read")
     elif cmd in ("honor", "honor-off"):
         from .logic.profiles import grant, take_back
         confirmed = args[1:2] == ["--yes"]

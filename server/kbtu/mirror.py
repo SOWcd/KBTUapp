@@ -115,6 +115,25 @@ def has_channel(con, oid: int) -> bool:
     return bool(c and c["kind"] == "channel" and username(c["url"]))
 
 
+def socials(con) -> dict[str, int]:
+    """The admin's counts of the t.me links among the clubs' socials (orgs.links): public channels, those the mirror reads
+    (a club's main chat set up in Studio, wanted), the rest, and invite links (no name to read a channel by)."""
+    names, invites = set(), set()
+    for o in rows(con, "SELECT links FROM orgs"):
+        try:
+            urls = json.loads(o["links"] or "[]")
+        except ValueError:
+            continue
+        for url in urls if isinstance(urls, list) else []:
+            url = url.strip().split("?")[0] if isinstance(url, str) else ""
+            if name := username(url):
+                names.add(name)
+            elif invite(url):
+                invites.add(url)
+    read = names & set(wanted(con))
+    return {"public": len(names), "mirrored": len(read), "not_mirrored": len(names - read), "invites": len(invites)}
+
+
 def to_join(con) -> list[str]:
     have = {r[0] for r in rows(con, "SELECT username FROM tg_channels")}
     return [n for n in wanted(con) if n not in have]
