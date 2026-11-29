@@ -573,9 +573,11 @@ def _access(con, v: Viewer, oid: int) -> str | None:
     creator's lent Studio (X-Staff-Org): the documents hold health data, and only the org's own people see them."""
     if v.lent_full and v.staff_org == oid or not one(con, "SELECT 1 FROM ako_programs WHERE org_id = ? LIMIT 1", oid):
         return None
-    if at_least(role_in(con, v, oid), "head"):
+    role = role_in(con, v, oid)
+    if at_least(role, "head"):
         return "manage"
-    return "review" if v.student and one(con, "SELECT 1 FROM ako_reviewers WHERE org_id = ? AND user_id = ?", oid, v.id) else None
+    # a reviewer reads only while a member: the row alone, left behind by someone who left the org, opens nothing
+    return "review" if role and one(con, "SELECT 1 FROM ako_reviewers WHERE org_id = ? AND user_id = ?", oid, v.id) else None
 
 
 def _team(con, v: Viewer, oid: int, manage: bool = False) -> None:
