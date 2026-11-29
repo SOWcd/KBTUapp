@@ -401,7 +401,7 @@ const en: StaffDict = {
   'ed.past': "That time has passed",
   'ed.badSeats': "Fewer seats than people already signed up",
   'ed.phoneLocked': "You can only ask for phone numbers before the first sign-up",
-  'ed.regDate': "Registration until",
+  'ed.regDate': "Sign-up until",
   'ed.deadlineHint': "After it, nobody can sign up",
   'ed.lateHint': "Latecomers can sign up while it's on",
   'ed.lateOnly': "“The end” is only for free events without a seat limit",
