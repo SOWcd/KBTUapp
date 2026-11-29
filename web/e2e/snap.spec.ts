@@ -36,8 +36,25 @@ function sticksOut(page: Page): Promise<string[]> {
   });
 }
 
-/** the screen checked, then (in the Linux browser) compared with its picture: the whole screen, or only `part` */
-async function shot(p: Phone, name: string, part?: Locator, stopped = false) {
+/** `el` scrolled (to its end, or to the top of the screen), and again until the page holds still for two frames: rows,
+ *  pictures and fonts arriving after a scroll moved what it showed, a fraction of a pixel was enough to miss the picture */
+function scrolled(el: Locator, to: 'end' | 'top') {
+  return el.evaluate(async (e, to) => {
+    const frame = () => new Promise(requestAnimationFrame);
+    const where = () => `${e.scrollHeight} ${e.scrollTop} ${e.getBoundingClientRect().top}`;
+    for (let i = 0; i < 60; i++) { // ~2 s: what still moves after that fails the picture as it is
+      if (to === 'end') e.scrollTo(0, e.scrollHeight); else e.scrollIntoView({ block: 'start' });
+      const at = where();
+      await frame(); await frame();
+      if (where() === at) return;
+    }
+  }, to);
+}
+
+/** the screen checked, then (in the Linux browser) compared with its picture: the whole screen, or only `part`.
+ *  `place`: a scroll the picture needs, set first and set again once everything is in */
+async function shot(p: Phone, name: string, part?: Locator, stopped = false, place?: () => Promise<void>) {
+  await place?.();
   await p.look(name);
   expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
   if (!process.env.PW_WS) return;
@@ -57,6 +74,7 @@ async function shot(p: Phone, name: string, part?: Locator, stopped = false) {
       return Promise.all([...document.images, ...css].map(decoded));
     });
   }
+  await place?.();
   // the light on the glass and the badge's sheen (glass.ts: --gx/--gy, the phone's tilt or a slow drift) held still
   await expect(part ?? p.page).toHaveScreenshot(`${name}.png`, { style: '* { --gx: 0 !important; --gy: 0 !important; }' });
 }
@@ -104,11 +122,8 @@ async function eventSheet(p: Phone, name: string, end = false, linked = false) {
   if (!linked) await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
   const sheet = p.page.getByRole('dialog').filter({ hasText: 'Atrium' });
   await expect(sheet).toBeVisible();
-  if (end) {
-    await expect(sheet.getByRole('button', { name: tr('cm.report') })).toBeAttached(); // its last row is in
-    await sheet.locator('.body').first().evaluate((b) => b.scrollTo(0, b.scrollHeight));
-  }
-  await shot(p, name, sheet);
+  if (end) await expect(sheet.getByRole('button', { name: tr('cm.report') })).toBeAttached(); // its last row is in
+  await shot(p, name, sheet, false, end ? () => scrolled(sheet.locator('.body').first(), 'end') : undefined);
 }
 test('an event', async ({ open }) => eventSheet(await ali(open), 'event'));
 // its words lie on the picture: over a dark poster and a near-white one
@@ -128,8 +143,9 @@ test('Clubs', async ({ open }) => {
 test('Clubs, every club in its list', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
-  await p.page.getByRole('heading', { name: new RegExp(`^${tr('clubs.allClubs')}`) }).evaluate((el) => el.closest('section')!.scrollIntoView({ block: 'start' })); // the card's top clear of the capsule (its scroll margin)
-  await shot(p, 'clubs-list');
+  // the card's top clear of the capsule (its scroll margin)
+  const list = p.page.getByRole('heading', { name: new RegExp(`^${tr('clubs.allClubs')}`) }).locator('xpath=ancestor::section[1]');
+  await shot(p, 'clubs-list', undefined, false, () => scrolled(list, 'top'));
 });
 
 test('Clubs, with my own', async ({ open }) => {
