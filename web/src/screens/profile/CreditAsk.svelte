@@ -1,6 +1,6 @@
 <script lang="ts">
-  // "You're in Made together": shown by default, hide any time (server credits.CONSENT), once on its own, from the
-  // bot's one message and from Settings' switch. It shows exactly what everyone sees (my face, my name, the lines) and
+  // "Show you in Made together?": named only after this yes (server credits.CONSENT), once on its own, from the
+  // bot's one message, from the list's row and from Settings' switch. It shows exactly what everyone sees (my face, my name, the lines) and
   // takes a show or a hide.
   import UsersRound from '@lucide/svelte/icons/users-round';
   import { close, type Overlay } from '../../lib/state/ui.svelte';

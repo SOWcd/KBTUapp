@@ -3,9 +3,8 @@
   // gave. The creator, modestly; then Ideas (the idea's author first), Bugs found, Code (the Team first), Support (the
   // sponsors who agreed to be named, biggest first as the server orders them; the total only with its own yes).
   // A person with lines of several kinds stands in each of those sections, each with that section's lines.
-  // A name and a face unless that person hid them (server credits.py); a hidden person's line goes in its section's
-  // last row, "Students": no face, nothing to tap, nothing that ties two such lines together. No account yet: the
-  // name the team gave, with initials. A pull request's lines stand under its GitHub login, its row opens the profile
+  // A name and a face only after that person's yes (server credits.py); without it a line goes in its section's
+  // last row, "Students": no face, nothing to tap, nothing that ties two such lines together. A pull request's lines stand under its GitHub login, its row opens the profile
   // there; a named person known there too has the login as a link under their lines.
   // The numbers count lines, never people: nameless lines say nothing of how many people they are.
   // Both lists come with the app (data.credits, data.sponsors): the page never waits.
@@ -56,7 +55,7 @@
     // role: the Team's label (always in Code) or the idea's author's (always first in Ideas)
     const put = (r: CreditPerson, role?: string, home?: CreditKind) => {
       const of = (k: CreditKind) => r.items.filter((i) => i.kind === k);
-      if (!r.person && !r.gh && !r.name && !home) { for (const k of KINDS) anon[k].push(...of(k)); return; }
+      if (!r.person && !r.gh && !home) { for (const k of KINDS) anon[k].push(...of(k)); return; }
       // no lines and no role yet (a medal alone): in the first section
       const nowhere = !home && !r.items.length;
       let honor = r.honor;
@@ -94,14 +93,12 @@
   {@const go = p ? () => open(p) : login ? () => github(login) : undefined}
   {#snippet inner()}
       <span class="av">
-        {#if p}<Avatar person={p} size={40} tappable={false} />
-        {:else if e.name}<Avatar person={{ name: e.name }} size={40} tappable={false} />
-        {:else if login}<span class="ic"><GitHubMark size={22} /></span>
+        {#if p}<Avatar person={p} size={40} tappable={false} />        {:else if login}<span class="ic"><GitHubMark size={22} /></span>
         {:else}<span class="ic"><UsersRound size={20} /></span>{/if}
       </span>
       <span class="bd">
         <span class="tx">
-          <b class="nm">{p ? (e.role ? realOf(p) : p.name) : e.name || login || t(e.role ? 'cr.student' : 'cr.students')}</b>
+          <b class="nm">{p ? (e.role ? realOf(p) : p.name) : login || t(e.role ? 'cr.student' : 'cr.students')}</b>
           {#if e.role}<span class="rl">{e.role}</span>{/if}
           {#if e.honor}<span class="ln"><span class="ki"><Award size={14} /></span><span>{t('ach.honor.name')}</span></span>{/if}
           {@render lines(e.items)}
@@ -122,8 +119,9 @@
     {#if !c || !sections}
       <Skeleton n={6} />
     {:else}
-      <!-- I hid: my lines are here, my name isn't; showing it again one tap away (the sheet: what everyone would see) -->
-      {#if c.mine && c.mine.consent === false}
+      <!-- no yes from me (not answered yet, or a no): my lines are here, my name isn't; showing it one tap away (the
+           sheet: what everyone would see) -->
+      {#if c.mine && c.mine.consent !== true}
         <div class="up" style:--d="0"><Group footnote={t('cr.meT')}>
           <Row title={t('cr.meShow')} tone="action" accessory="chevron" onclick={() => { haptic.tap(); sheets.creditAsk(); }} />
         </Group></div>
