@@ -6,7 +6,6 @@
   import { ui, TABS, overlays, open, close, say, moment, backTo, goTab, here, type Tab } from './lib/state/ui.svelte';
   import { native, nativeTabs, nativeTickets } from './lib/native';
   import { may } from './lib/perms';
-  import { fresh } from './lib/state/assistant.svelte';
   import { session, loadMe, setLoginHook, asStudent, takeAgain, runningCheckin } from './lib/state/session.svelte';
   import { askAfterTeamMark } from './lib/reports';
   import { readCache, writeCache } from './lib/state/cache';
@@ -21,10 +20,10 @@
   import { i18n, t, subjectOf } from './lib/i18n/index.svelte';
   import { classEmoji } from './lib/i18n/subjects';
   import { classesLeft } from './lib/classes';
-  import { backButton, haptic, inTelegram, on, onAndroid, onComputer, onIos, openLink, requestWriteAccess, tg } from './lib/tg';
+  import { backButton, haptic, inTelegram, on, onAndroid, onComputer, openLink, tg } from './lib/tg';
   import { deskRegistry } from './lib/desk';
   import { api, ApiErr, localize, onFail } from './lib/api';
-  import { dayNo, nowTs, time, at } from './lib/time';
+  import { dayNo, nowTs, time } from './lib/time';
   import { endOf } from './lib/eventTime';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Ban from '@lucide/svelte/icons/ban';
@@ -108,29 +107,13 @@
     addEventListener('kb:open', open);
     return () => removeEventListener('kb:open', open);
   });
-  // a new conversation opens with the keyboard up, as every AI app does. iOS raises it only for a focus inside the tap,
-  // and the chunk may come later: a stand-in field takes the focus now, the assistant's own field takes it over as it
-  // mounts (iOS keeps the keyboard across the move) with any words typed meanwhile; a reopened conversation keeps the
-  // keyboard down to read it. The stand-in goes as it loses the focus, or soon after a failed load.
+  // the keyboard stays down on opening (owner's recordings, Nov 17: the sheet settled in three jumps as the keyboard
+  // squeezed it, twice); the greeting and the ready questions show whole, a tap on the field raises it
   const assistant = () => import('./screens/assistant/Assistant.svelte');
   sheets.assistant = (ctx) => asStudent(() => {
-    // the keyboard stays down on opening (owner's recordings, Nov 17: the sheet settled in three jumps as the keyboard
-    // squeezed it, twice); the greeting and the ready questions show whole, a tap on the field raises it. `fresh(ctx) &&`
-    // brings the old way back
-    const opener = document.activeElement as HTMLElement | null, focus = false && fresh(ctx);
-    const keyboard = focus && onIos ? standIn() : null;
-    void lazy(assistant, { ctx, focus, keyboard, opener }, 'sheet.assistant', ctx ? `${ctx.kind}:${ctx.id}` : '').then(() => setTimeout(() => keyboard?.remove(), 600));
+    const opener = document.activeElement as HTMLElement | null;
+    void lazy(assistant, { ctx, opener }, 'sheet.assistant', ctx ? `${ctx.kind}:${ctx.id}` : '');
   });
-  function standIn(): HTMLInputElement {
-    const f = document.createElement('input');
-    f.tabIndex = -1; f.maxLength = 300; f.autocomplete = 'off'; f.setAttribute('aria-hidden', 'true');
-    f.style.cssText = 'position:fixed;top:0;left:-10000px;width:1px;height:1px;opacity:0;border:0;padding:0;pointer-events:none';
-    f.style.fontSize = '16px'; // iOS zooms into a smaller one
-    document.body.append(f);
-    f.focus({ preventScroll: true });
-    f.addEventListener('blur', () => f.remove(), { once: true });
-    return f;
-  }
   const rosterWelcome = () => import('./screens/sheets/RosterWelcome.svelte'), rosterAsk = () => import('./screens/sheets/RosterAsk.svelte');
   sheets.consent = () => { asked = true; void loadMe(); };
   let registryOpened = false; // in this launch, by any path: the desk's auto-open stays off after it (lib/desk.ts)
@@ -403,7 +386,7 @@
     }
     // <prefix>_<arg>: one table (lib/state/openers.ts); a link the app doesn't know (cut, mistyped, or from something
     // since gone): said, not silently dropped (owner, Oct 30)
-    if (!openDeepLink(p, { join: joinByLink, president: presidentByLink, msBack, checkIn, helpRun, takeDoor }, afterSignIn) && p) say(t('link.unknown'), 'thinking_face_3d');
+    if (!openDeepLink(p, { join: (o, tk) => acceptLink(o, tk, false), president: (o, tk) => acceptLink(o, tk, true), msBack, checkIn, helpRun, takeDoor }, afterSignIn) && p) say(t('link.unknown'), 'thinking_face_3d');
   }
 
   // the app was closed while away at Microsoft (the page returns to plain Telegram): someone new types the student ID
@@ -504,32 +487,24 @@
     clearTimeout(keepTimer);
     keepTimer = setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(() => keep(), { timeout: 3000 }) : keep()), 1000);
   });
-  onMount(() => {
-    const away = () => { if (document.hidden) { clearTimeout(keepTimer); keep(true); } };
-    document.addEventListener('visibilitychange', away);
-    // back after 30 s or more: the app's data again, quietly (every loader keeps its last copy if it fails). Telegram's
-    // events and the page's both land here; the first one back clears leftAt, so one return is one refresh. Not the Gallery:
-    // its first page would cut the list of a viewer left open, and it reloads as it opens.
-    let leftAt = 0;
-    const left = () => { leftAt ||= Date.now(); };
-    const back = () => {
-      if (leftAt && Date.now() - leftAt >= 30_000) {
-        void loadMe(true); void loadAfisha(); loadMine(); void loadInbox(); void loadCredits();
-        if (session.channel || data.research) void loadResearch();
-        void loadResearchRequests();
-      }
-      leftAt = 0;
-    };
-    const seen = () => (document.hidden ? left() : back());
-    document.addEventListener('visibilitychange', seen);
-    const offs = [on('deactivated', left), on('activated', back)];
-    // the network gone: the kept tickets at once; back: the lists and the account again (the offline note goes with the answer)
-    const offline = () => { data.offline = true; };
-    const online = () => { if (data.offline) { void loadMe(true); void loadAfisha(); } };
-    addEventListener('offline', offline);
-    addEventListener('online', online);
-    return () => { document.removeEventListener('visibilitychange', away); document.removeEventListener('visibilitychange', seen); removeEventListener('offline', offline); removeEventListener('online', online); offs.forEach((f) => f()); };
-  });
+  // back after 30 s or more: the app's data again, quietly (every loader keeps its last copy if it fails). Telegram's
+  // events and the page's both land here; the first one back clears leftAt, so one return is one refresh. Not the Gallery:
+  // its first page would cut the list of a viewer left open, and it reloads as it opens.
+  let leftAt = 0;
+  const left = () => { leftAt ||= Date.now(); };
+  const back = () => {
+    if (leftAt && Date.now() - leftAt >= 30_000) {
+      void loadMe(true); void loadAfisha(); loadMine(); void loadInbox(); void loadCredits();
+      if (session.channel || data.research) void loadResearch();
+      void loadResearchRequests();
+    }
+    leftAt = 0;
+  };
+  // to the background: the copy written afresh, and the time away starts
+  const visibility = () => { if (!document.hidden) return back(); clearTimeout(keepTimer); keep(true); left(); };
+  // the network back: the lists and the account again (gone: the kept tickets at once; the offline note goes with the answer)
+  const online = () => { if (data.offline) { void loadMe(true); void loadAfisha(); } };
+  onMount(() => { const offs = [on('deactivated', left), on('activated', back)]; return () => offs.forEach((f) => f()); });
 
   // The API and cache already translate the first load. Walk the reactive stores only when the language changes.
   let localizedLang = untrack(() => i18n.lang);
@@ -604,31 +579,22 @@
     open(m.default, { a, ondone: done });
   }
 
-  function joinByLink(org: number, token: string) {
+  /** A club's invite link, asked first. `pres`: the admin's one-time President link: the club is mine to lead, and
+   *  Studio opens on it; else the club's page. */
+  function acceptLink(org: number, token: string, pres: boolean) {
     const club = data.orgs.find((x) => x.id === org)?.name ?? '';
+    const to = (id: number) => (pres ? toClub(id) : sheets.club(id));
     asStudent(async () => {
       // already in it (my own club's link, shared or opened again): nothing to join
-      const mine = session.me?.memberships.find((m) => m.org.id === org);
+      const mine = !pres && session.me?.memberships.find((m) => m.org.id === org);
       if (mine) { say(t('join.already', { club: mine.org.name }), 'raising_hands_3d_default'); sheets.club(org); return; }
-      if (!(await sheets.ask({ title: t('join.linkAsk', { club }), text: t('join.linkText'), ok: t('join.linkOk'), cancel: t('common.cancel') }))) return;
+      if (!(await sheets.ask({ title: t(pres ? 'pres.ask' : 'join.linkAsk', { club }), text: t(pres ? 'pres.text' : 'join.linkText'), ok: t(pres ? 'pres.ok' : 'join.linkOk'), cancel: t('common.cancel') }))) return;
       try {
         const o = await api.acceptInvite(token);
         await loadMe(); studioChanged();
-        haptic.ok(); if (!teamHi(() => sheets.club(o.id))) { say(t('join.linkDone', { club: o.name }), 'party_popper_3d'); sheets.club(o.id); }
-      } catch { haptic.error(); say(t('join.linkDead'), 'pleading_face_3d'); sheets.club(org); } // used or old: the club, to apply there
-    });
-  }
-
-  /** The admin's one-time President link: asked first; then the club is mine to lead, and Studio opens on it. */
-  function presidentByLink(org: number, token: string) {
-    const club = data.orgs.find((x) => x.id === org)?.name ?? '';
-    asStudent(async () => {
-      if (!(await sheets.ask({ title: t('pres.ask', { club }), text: t('pres.text'), ok: t('pres.ok'), cancel: t('common.cancel') }))) return;
-      try {
-        const o = await api.acceptInvite(token);
-        await loadMe(); studioChanged();
-        haptic.ok(); burst(); if (!teamHi(() => toClub(o.id))) { say(t('pres.done', { club: o.name }), 'party_popper_3d'); toClub(o.id); }
-      } catch { haptic.error(); say(t('join.linkDead'), 'pleading_face_3d'); }
+        haptic.ok(); if (pres) burst();
+        if (!teamHi(() => to(o.id))) { say(t(pres ? 'pres.done' : 'join.linkDone', { club: o.name }), 'party_popper_3d'); to(o.id); }
+      } catch { haptic.error(); say(t('join.linkDead'), 'pleading_face_3d'); if (!pres) sheets.club(org); } // used or old: the club, to apply there
     });
   }
 
@@ -670,9 +636,6 @@
     } catch { /* storage blocked */ }
     count(launchedFrom(tg.startParam));
     const offBack = backButton.onClick(() => { if (!overlays.some((o) => !o.closing) && backTo.fn) backTo.fn(); else close(); });
-    // a keyboard's Esc does what Telegram's Back does (Telegram Desktop, a plain browser)
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !gated && overlays.some((o) => !o.closing)) close(); };
-    addEventListener('keydown', esc);
     // the last copy first (the instant re-open), the server's answer replaces it
     const snap = readCache(inTelegram ? tg.user?.id : session.me?.tg.id);
     if (snap) {
@@ -682,9 +645,8 @@
       }
       data.events = snap.events; data.orgs = snap.orgs; data.schedule = snap.schedule; data.posts = snap.posts; data.castings = snap.castings ?? []; data.friends = snap.friends ?? null; data.myCard = snap.myCard ?? null; data.news = snap.news ?? null; data.studio = snap.studio ?? {}; data.team = snap.team ?? {}; data.eventsReady = true;
       data.scheduleReady = !!snap.schedule.length; data.postsReady = !!snap.posts.length;
-      data.gallery = snap.gallery ?? [];
-      data.galleryAlbums = snap.galleryAlbums ?? [];
-      data.galleryPost = snap.galleryPost ?? null; // the Gallery's Add from the start (its grid takes it as it opens)
+      // (galleryPost: the Gallery's Add from the start, its grid takes it as it opens)
+      data.gallery = snap.gallery ?? []; data.galleryAlbums = snap.galleryAlbums ?? []; data.galleryPost = snap.galleryPost ?? null;
       setTimeout(() => moment(installHint)); // the last launch's word is enough to decide: at once, not after the server
     }
     const cached = inTelegram && snap ? session.me : undefined; // still this after the load: the server's answer never came
@@ -746,13 +708,14 @@
     });
     const clockTimer = setInterval(() => (clock = nowTs()), 30000);
 
-    return () => {
-      offBack();
-      clearInterval(clockTimer);
-      removeEventListener('keydown', esc);
-    };
+    return () => { offBack(); clearInterval(clockTimer); };
   });
+  // a keyboard's Esc does what Telegram's Back does (Telegram Desktop, a plain browser)
+  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !gated && overlays.some((o) => !o.closing)) close(); };
 </script>
+
+<svelte:window onkeydown={esc} onoffline={() => (data.offline = true)} ononline={online} />
+<svelte:document onvisibilitychange={visibility} />
 
 <main class="app">
   {#if session.revoked}
@@ -849,7 +812,6 @@
      and .out rests at 0 by itself until its class goes */
   .tab.on { visibility: visible; content-visibility: visible; z-index: auto; animation: tabIn var(--t-slow) var(--ease-spring) backwards; }
   .tab.out { visibility: visible; content-visibility: visible; opacity: 0; animation: tabOut var(--t-slow) var(--ease-spring); }
-  .view.off { display: none; }
   @keyframes tabIn { from { opacity: 0; } }
   @keyframes tabOut { from { opacity: 1; } }
 </style>
