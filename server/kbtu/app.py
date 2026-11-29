@@ -423,11 +423,10 @@ AskMod = Annotated[tuple[Viewer, bool], Depends(ask_mod_viewer)]
 
 def subj_reader(request: Request, v: Me, con: Con) -> Viewer:
     """Who is listed on a subject is find-people data (the policy's section 3): read on the policy in force; an earlier
-    one gets the in-place gate (forbidden/consent), never on opening. The feature off: 404 first (no gate for nothing)."""
+    one gets the in-place gate (forbidden/consent). Check that the feature is on first."""
     logic.subjects.catalogue(request.app.state.cfg.subjects_file)
     logic.need_student(v)
-    s = logic.one(con, "SELECT consent_version FROM students WHERE user_id = ?", v.id)
-    if not s or not logic.account.on_policy(s["consent_version"], request.app.state.policy) and s["consent_version"] not in ("staff", "admin"):
+    if not logic.account.accepted(con, v.id, request.app.state.policy):
         raise ApiError("forbidden", "consent")
     return v
 
@@ -460,9 +459,7 @@ Board = Annotated[Viewer, Depends(board_viewer)]
 
 
 def _eu_only() -> None:
-    """This request's student agreed to an earlier policy, not the one in force. Nobody is asked to accept again (no
-    policy screen at all), so they still write, and their text is looked at only on the EU
-    host (ai.EU_ONLY: what every earlier policy named), never by the other providers the policy in force added."""
+    """Keep earlier-policy requests on the EU host until the person accepts the current policy."""
     (logic.core.CALLER.get() or {})["eu"] = True
 
 
@@ -486,8 +483,7 @@ def board_writer(request: Request, v: Board, con: Con) -> Viewer:
 
 def current_ai_policy(con, policy: str, uid: int) -> bool:
     """Whether the text author may use every provider named by the current policy."""
-    s = logic.one(con, "SELECT consent_version FROM students WHERE user_id = ?", uid)
-    return bool(s) and (logic.account.on_policy(s[0], policy) or s[0] in ("staff", "admin"))
+    return logic.account.accepted(con, uid, policy)
 
 
 BoardWrite = Annotated[Viewer, Depends(board_writer)]
@@ -507,10 +503,10 @@ def fchan_writer(request: Request, v: FChan, con: Con) -> Viewer:
     """Posting to the channel: a student Microsoft confirmed (a typed-in ID could be anyone's), on the policy in force
     (public posts, the AI's cross-border look)."""
     logic.need_student(v)
-    s = logic.one(con, "SELECT manual, consent_version FROM students WHERE user_id = ?", v.id)
+    s = logic.one(con, "SELECT manual FROM students WHERE user_id = ?", v.id)
     if not s or s["manual"]:
         raise ApiError("need_student")
-    if not logic.account.on_policy(s["consent_version"], request.app.state.policy) and s["consent_version"] != "admin":
+    if not current_ai_policy(con, request.app.state.policy, v.id):
         _eu_only()
     return v
 
@@ -518,17 +514,12 @@ def fchan_writer(request: Request, v: FChan, con: Con) -> Viewer:
 FChanWrite = Annotated[Viewer, Depends(fchan_writer)]
 
 
-def policy_for(con, v: Viewer, policy: str) -> str:
-    """The policy version this person is asked to agree to: with the volunteers ledger's section only for those it concerns."""
-    return policy + logic.account.CONSENT_VOL if logic.vol.concerned(con, v) else policy
-
-
 def vol_viewer(request: Request, v: Me, con: Con) -> Viewer:
-    """The volunteers ledger (logic/vol.py): someone it concerns uses it only once agreed to its part of the policy (+vol1)."""
-    s = logic.one(con, "SELECT consent_version FROM students WHERE user_id = ?", v.id)
-    want = policy_for(con, v, request.app.state.policy)
-    if s and want != request.app.state.policy and s[0] not in (want, "staff", "admin"):
-        raise ApiError("forbidden", "consent")
+    """People the ledger concerns need the current policy or the previous ledger consent during rollout."""
+    if logic.vol.concerned(con, v) and not logic.account.accepted(con, v.id, request.app.state.policy):
+        s = logic.one(con, "SELECT consent_version FROM students WHERE user_id = ?", v.id)
+        if not s or s[0] != logic.account.LEGACY_VOL_POLICY:
+            raise ApiError("forbidden", "consent")
     return v
 
 
@@ -837,7 +828,8 @@ def create(cfg: config.Config | None = None) -> FastAPI:
                 reports = {"reports": summary}
                 if report_log:
                     reports["reportLog"] = logic.evreports.own_log(con, v) if summary["consent"] else []
-        return logic.me(con, v) | {"consentNow": policy_for(con, v, policy), "board": board_on(app.state.cfg, v), "support": [] if demo else logic.account.support(con),
+        return logic.me(con, v) | {"consentNow": policy, "board": board_on(app.state.cfg, v), "support": [] if demo else logic.account.support(con),
+                                   **({"consentAccepted": True} if demo else {}),
                                    # outside Telegram: which sign-ins reach this account (Settings links the other one)
                                    **({"logins": lg} if web or lg["apple"] else {}),  # the Mini App too once Apple is linked: a link from a borrowed session is seen and undone there
                                    **({"forumChannel": True} if app.state.cfg.forum_channel else {}),
@@ -890,7 +882,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
 
     @app.post("/api/me/consent")
     def consent(request: Request, con: Con, v: Me, body: dict = Body(...)):
-        logic.consent(con, v, body.get("version"), policy_for(con, v, policy))
+        logic.consent(con, v, body.get("version"), policy)
         return me_payload(request, con, v)  # the app replaces its Me, while the personal report log lives separately
 
     @app.post("/api/me/dm")
@@ -1006,7 +998,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         names = [(" ".join(str((ms or {}).get(m) or "").split())[:40], " ".join(str(body.get(k) or "").split()))
                  for m, k in (("first", "firstName"), ("last", "lastName"))]
         first, last = (mine or typed for mine, typed in names)
-        if not logic.account.on_policy(consent, policy):
+        if consent != policy:
             raise ApiError("bad_input", "consent")  # an app opened before the policy changed: it says to reopen
         if ms and logic.account.staff_ok(con, v.id, ms):  # the creator's staff (kbtu.admin staff-ok): no student ID, the policy accepted
             if not all(mine or NAME.fullmatch(typed) for mine, typed in names):

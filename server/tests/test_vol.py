@@ -71,7 +71,7 @@ def _club(c, con):
 
 
 def _agree(c, tg):
-    """The policy as this person is asked it (with the ledger's +vol1 when it concerns them)."""
+    """Accept the version returned by the server."""
     v = c.get("/api/me", headers=tma(tg)).json()["consentNow"]
     assert c.post("/api/me/consent", headers=tma(tg), json={"version": v}).status_code == 200
     return v
@@ -353,22 +353,22 @@ def test_admin_command(zz, monkeypatch, tmp_path, capsys):
     assert "'gone': 4" in capsys.readouterr().out and con.execute("SELECT COUNT(*) FROM vol_people").fetchone()[0] == 0
 
 
-def test_consent_only_for_whom_it_concerns(zz):
-    """+vol1: asked of the people the ledger concerns (linked, granted, the President), nobody else; the routes hold it."""
+def test_one_policy_for_the_ledger(zz):
+    """Everyone is offered the same version; old ledger consent works during the rollout."""
     c, _, con, org = zz
-    plain = c.get("/api/me", headers=tma(P)).json()["consentNow"]
-    assert plain == logic.CONSENT + logic.account.CONSENT_VOL
     uid = _member(c, con, org, 3, "aru")
     login(c, 4, "other")
-    assert not c.get("/api/me", headers=tma(4)).json()["consentNow"].endswith("+vol1")      # an ordinary student: nothing new
-    assert not c.get("/api/me", headers=tma(3)).json()["consentNow"].endswith("+vol1")      # a member not linked yet: neither
+    for who in (P, 3, 4):
+        assert c.get("/api/me", headers=tma(who)).json()["consentNow"] == logic.CONSENT
     vid = con.execute("INSERT INTO vol_people (org_id, name, created_at) VALUES (?, 'A', 0)", (org,)).lastrowid
     assert c.post(f"/api/vol/people/{vid}/link", headers=tma(P), json={"user": uid}).status_code == 200
-    asked = c.get("/api/me", headers=tma(3)).json()["consentNow"]
-    assert asked.endswith("+vol1")
     r = c.get("/api/vol/mine", headers=tma(3))
-    assert r.status_code == 403 and r.json()["message"] == "consent"                         # held server-side until agreed
+    assert r.status_code == 403 and r.json()["message"] == "consent"
+    con.execute("UPDATE students SET consent_version = ? WHERE user_id = ?", (logic.account.LEGACY_VOL_POLICY, uid))
+    assert c.get("/api/me", headers=tma(3)).json()["consentAccepted"] is False
+    assert c.get("/api/vol/mine", headers=tma(3)).status_code == 200
     _agree(c, 3)
+    assert c.get("/api/me", headers=tma(3)).json()["consentAccepted"] is True
     assert c.get("/api/vol/mine", headers=tma(3)).status_code == 200
 
 

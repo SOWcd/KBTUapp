@@ -365,6 +365,7 @@ export interface Me {
   msOnly?: boolean;             // the creator's staff (kbtu.admin staff-ok): Microsoft and the policy, no student ID
   msPending?: { first: string; last: string; email: string; prefill?: { studentId: string } | null } | null; // signed in with Microsoft, the student ID still to type (prefill: an organizers' check-in list has it)
   consentNow?: string; // GET /api/me only: the policy version in force
+  consentAccepted?: boolean; // this account accepted the policy in force
   logins?: { telegram: boolean; apple: boolean }; // GET /api/me outside Telegram: which sign-ins reach this account (logic/apple.py)
   board?: boolean;     // GET /api/me only: the policy's section 12 is in force for me (the assistant, the event questions; the server's BOARD switch)
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
@@ -390,7 +391,7 @@ export interface Me {
   checkin?: MyCheckin | null;   // my running check-in: the capsule
   appeals?: { consent: boolean; sg: boolean }; // appeals to SG are on for me (APPEALS); agreed to its section; SG's queue mine
   ask?: { consent: boolean; staff: boolean };  // the help desk (KRI's "Ask a person", ASK) is on for me; its own consent; its queue mine
-  library?: { consent: boolean };              // library seats are on for me (LIBRARY); agreed to its own consent (server library.CONSENT)
+  library?: { consent: boolean; legacy?: boolean };              // library seats are on for me (LIBRARY); agreed to its own consent (server library.CONSENT)
   vol?: VolMe;                  // GET /api/me only: the volunteers ledger's club (server logic/vol.py, VOLUNTEERS); absent: nothing of it for me
   inChannel?: boolean;          // in the app's Telegram channel / topics group (server logic/appchats.py): Profile hides their rows
   inGroup?: boolean;
@@ -1050,7 +1051,7 @@ export interface LibMine { table: string; room: string; seat: number; since: Ts;
 /** my latest report: waiting for the holder (until), the holder answered (still not here? until), or the seat freed */
 export interface LibReport { id: Id; table: string; tableId: Id; seat: number; state: 'wait' | 'here' | 'freed'; until?: Ts }
 export interface LibState {
-  consent: boolean; hold: number; confirm: number;
+  consent: boolean; legacy?: boolean; hold: number; confirm: number;
   rooms: { id: Id; name: string; free: number; total: number }[];
   mine: LibMine | null; report: LibReport | null; blockedUntil: Ts | null;
 }

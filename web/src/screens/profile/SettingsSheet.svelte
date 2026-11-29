@@ -340,7 +340,7 @@
       {@render link(t('set.whoSees'), () => sheets.settings('sees'))}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}
     </Group></div>
-    {#if me && !me.deleteAt && (me.student || data.support?.total || data.support?.receipts.length || data.support?.rev != null)}
+    {#if me && !me.deleteAt && (me.student || me.consentAccepted || data.support?.total || data.support?.receipts.length || data.support?.rev != null)}
       <div class="gap"><Group>{@render act(t('me.deleteData'), deleteData, true)}</Group></div>
     {/if}
   {:else if kind === 'phone'}

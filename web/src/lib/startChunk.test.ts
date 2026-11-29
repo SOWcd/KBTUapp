@@ -17,8 +17,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  admissions (/ako: its page, words and desk calls are lazy chunks, but a new lazy entry makes Rollup split modules the
  *  start shares with it into chunks of their own, each preloaded: 20 -> 23 files); +200 when main's Spy game and Afisha
  *  rework met admissions on one branch (220,572: 72 B over, nothing of the start itself added); +200 for the side pills
- *  on a computer's Telegram (the switch and the bar's lazy import in main.ts; the bar itself is its own chunk). */
-const MAX_START_GZIP = 220_900;
+ *  on a computer's Telegram (the switch and the bar's lazy import in main.ts; the bar itself is its own chunk); +100 for the
+ *  policy gate on launch (PR 568: 220,917, its check in App.svelte). */
+const MAX_START_GZIP = 221_000;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

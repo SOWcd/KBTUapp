@@ -12,7 +12,8 @@ closing, 180 at most from sending; the author deletes theirs whenever. No drafts
 Two desks share it all (the column appeals.desk): `sg` the Student Government's appeals, `help` the questions KRI (the
 assistant) couldn't answer and the student handed to a person (ASK=1 everyone, ASK=staff the pilot).
 Each desk has its own people (appeal_staff, help_staff) and its own consent (appeal_consents, help_consents); a desk's
-people never see the other's. The help desk has no topics, no AI tips (KRI tried already) and no "Solved" feed."""
+people never see the other's. An older consent still lets the sender read or delete their submissions;
+the next send requires the current notice. The help desk has no topics, no AI tips (KRI tried already) and no "Solved" feed."""
 from __future__ import annotations
 
 import datetime as dt
@@ -29,9 +30,9 @@ TOPICS = ("study", "dorm", "food", "campus", "events", "money", "other")  # the 
 STATUSES = ("new", "work", "closed")    # Received / In progress / Closed
 MAX = 4000
 A_DAY = 3                               # sent in 24 h; deleting one gives nothing back (appeal_sends)
-CONSENT = "apl1"                        # the privacy policy's appeals section, agreed to on the first send
+CONSENT = "apl2"                        # the privacy policy's appeals section, agreed to on the first send
 AI_CONSENT = "apl-ai1"                  # the separate cross-border draft transfer prompt
-ASK_CONSENT = "ask1"                    # the help desk's own: new recipients read the question (its policy clause)
+ASK_CONSENT = "ask2"                    # the help desk's own: new recipients read the question (its policy clause)
 # a desk: its consent table and version, its people's table, the answer's bot message kind, the audit's prefix
 DESKS = {"sg": ("appeal_consents", CONSENT, "appeal_staff", "appeal_answer", "appeal"),
          "help": ("help_consents", ASK_CONSENT, "help_staff", "ask_answer", "help")}
