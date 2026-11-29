@@ -1509,7 +1509,7 @@ def main(args: list[str]) -> None:
         for b in rows(con, "SELECT * FROM vol_batches ORDER BY id"):
             print(b["id"], time.strftime("%Y-%m-%d %H:%M", time.gmtime(b["created_at"] + TZ)), "undone" if b["undone_at"] else "", b["source"], b["counts"])
     elif cmd == "vol" and len(args) == 3 and args[1] == "undo" and args[2].isdigit():
-        org =vol.org_id(con) or sys.exit("VOLUNTEERS is off or names no club")
+        org = vol.org_id(con) or sys.exit("VOLUNTEERS is off or names no club")
         try:
             print(vol.undo(con, org, int(args[2])))
         except ApiError:
