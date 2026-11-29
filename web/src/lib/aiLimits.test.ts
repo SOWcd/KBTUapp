@@ -5,7 +5,7 @@ const now = Math.floor(Date.parse('2026-11-29T12:00:00Z') / 1000);
 
 test('the time to a reset: none once it is past, none for a missing or unreadable one', () => {
   expect(resetIn({ pct: 40, reset: '2026-11-29T13:30:00Z' }, now)).toBe(5400);
-  expect(resetIn({ pct: 40, reset: '2026-11-29T17:30:00+05:00' }, now)).toBe(5400); // another zone, the same moment
+  expect(resetIn({ pct: 40, reset: '2026-11-29T18:30:00+05:00' }, now)).toBe(5400); // another zone, the same moment
   expect(resetIn({ pct: 40, reset: '2026-11-29T11:00:00Z' }, now)).toBeNull();      // already past: not "0 min" forever
   expect(resetIn({ pct: 40, reset: '2026-11-29T12:00:00Z' }, now)).toBeNull();
   expect(resetIn({ pct: 40, reset: 'soon' }, now)).toBeNull();                       // not "NaN min"
