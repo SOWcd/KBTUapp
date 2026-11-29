@@ -518,8 +518,11 @@ def clean_nick(val: object) -> str | None:
 
 def clean_bio(val: object) -> str:
     """My profile's line under the name, by the nick's rule: one line, nothing invisible, no @handles or links; 150
-    characters at most. Empty clears it."""
-    s = _one_line(" ".join(str(val or "").split()))[:150]  # a pasted line break is a space, not glued words
+    characters at most. Empty clears it. A line break is a space; the emoji joiner stays (one emoji, not its parts)."""
+    if val is not None and not isinstance(val, str):
+        raise ApiError("bad_input", "bio")
+    s = " ".join("".join(ch for ch in " ".join((val or "").split()) if ch == "‍" or unicodedata.category(ch)[0] != "C").split())
+    s = s.strip("‍ ")[:150]
     if _AD.search(s):
         raise ApiError("bad_input", "bio")
     return s

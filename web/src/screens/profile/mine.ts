@@ -68,15 +68,21 @@ export async function editBio() {
   const v = await sheets.askText({ title: t('look.bio'), placeholder: t('look.bioPh'), max: 150, line: true, count: true, value: now, ok: t('common.save'), cancel: t('common.cancel') });
   if (v != null && v !== now) void setBio(v);
 }
+// only the bio field moves (a nick or photo saved meanwhile stays), and only the latest save writes it back
+let bioSeq = 0;
+function putBio(bio: string) {
+  if (session.me) session.me = { ...session.me, bio };
+  if (data.myCard) data.myCard = { ...data.myCard, bio };
+}
 export async function setBio(bio: string) {
-  const me = session.me, card = data.myCard;
-  if (!me) return;
-  session.me = { ...me, bio };
-  if (card) data.myCard = { ...card, bio };
+  const was = session.me?.bio, n = ++bioSeq;
+  if (was == null) return;
+  putBio(bio);
   haptic.select();
-  try { session.me = await api.updateMe({ bio }); }
+  try { const m = await api.updateMe({ bio }); if (n === bioSeq) { session.me = m; putBio(m.bio); } } // the server's cleaned text
   catch (e) {
-    session.me = me; data.myCard = card; haptic.error();
+    if (n !== bioSeq) return;
+    putBio(was); haptic.error();
     say(e instanceof ApiErr && e.message === 'bio' ? t('look.badBio') : t('common.error'), 'warning_3d');
   }
 }
