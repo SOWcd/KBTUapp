@@ -824,3 +824,14 @@ def test_mirror_needs_the_channel_proven_own(env):
     assert sw(True).json()[0]["mirror"] is True and mirror.wanted(con) == {"big_news": 1}
     logic.chatlist.bot_left(con, -100700)
     assert mirror.wanted(con) == {} and sw(True).status_code == 400
+
+
+def test_channel_post_names_a_school_by_its_short_name(env):
+    _, cfg = env
+    con = db.connect(cfg.db_path)
+    oid = logic.create_org(con, None, "School of IT", "IT", "crown_3d", True, None, "school")
+    con.execute("UPDATE orgs SET i18n = ? WHERE id = ?", (json.dumps({"ru": {"abbr": "SITE"}}), oid))
+    con.execute("""INSERT INTO events (id, org_id, title, starts_at, status, created_at, updated_at)
+        VALUES (1, ?, 'Lego', ?, 'published', 0, 0)""", (oid, logic.core.now() + 3600))
+    (_, text, *_), = logic.channel_due(con)
+    assert "SITE" in text and "School of IT" not in text
