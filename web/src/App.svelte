@@ -211,7 +211,7 @@
     if (firstTab) { firstTab = false; return; }
     untrack(() => loadPage(k)).then(() => timed(`tab.${k}`, at), () => {});
   });
-  onFail.fn = (kind) => count(`api.${here()}.${kind}`);
+  onFail.fn = (kind, route) => { count(`api.${here()}.${kind}`); if (kind !== 'consent' && kind !== 'expired') count(`call.${route}.${kind}`); };
   addEventListener('error', (e) => crashed(here(), e.error ?? e.message));
   addEventListener('unhandledrejection', (e) => crashed(here(), e.reason));
   // the app's open time ends at the first frame drawn with the first tab built and something to show (the copy or the server)

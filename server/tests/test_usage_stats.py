@@ -161,6 +161,24 @@ def test_errors_timings_and_flows_counted_by_class_only(env):
                            "signup.tap": 1, "post.drop": 1, "streak.t2": 1, "do.share": 1}  # a message, the admin sheet, a page step: dropped
 
 
+def test_failed_calls_counted_by_route_only(env):
+    c, _ = env
+    stats._spent.clear()
+    con = db.connect(DB[0])
+    assert {"GET /me", "GET /events/N", "POST /events/N/registration"} <= stats.ROUTES
+    assert not any(" /admin" in r or " /stats" in r for r in stats.ROUTES)  # staff's would say who
+    post(c, 9, {"call.GET /events/N.forbidden": 2, "call.POST /events/N/registration.network": 1,
+                "call.GET /events/12.forbidden": 1, "call.GET /nope.network": 1, "call.GET /admin/audit.forbidden": 1,
+                "call.GET /me.consent": 1, "call.GET /me.weird": 1})
+    assert totals(con) == {"call.GET /events/N.forbidden": 2, "call.POST /events/N/registration.network": 1}
+    web = Path(__file__).parents[2] / "web/src"
+    assert "`call.${route}.${kind}`" in (web / "App.svelte").read_text(encoding="utf-8")
+    con.execute("DELETE FROM usage_days")
+    con.executemany("INSERT INTO usage_days (day, key, n) VALUES (?, ?, ?)",
+                    [(MONDAY - 1, "call.GET /events/N.forbidden", 40), (MONDAY - 1, "call.GET /me.network", 3)])
+    assert "  calls: GET /events/N forbidden 40 · GET /me network 3" in stats.week(con, MONDAY).split("\n")
+
+
 def test_week_digest(env):
     _, cfg = env
     con = db.connect(cfg.db_path)
