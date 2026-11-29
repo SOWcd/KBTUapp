@@ -160,6 +160,25 @@ def test_top_up_and_moved(env, monkeypatch):
     assert _ended(con, eid) == clock[0]
 
 
+def test_left_early_never_asked(env, monkeypatch):
+    """A guest who scanned out at the event's door (qr_marks.left_at) has gone home: they can't tell whether it ended."""
+    c, cfg = env
+    con = _setup(c, cfg)
+    T = int(time.time())
+    clock = [T + 10]
+    set_clock(monkeypatch, lambda: clock[0])
+    eid = _ev(c, con, T)
+    sid = con.execute("INSERT INTO qr_sessions (title, pin_hash, event_id, started_at, created_at) VALUES ('Door', 'h-left', ?, ?, 0)",
+                      (eid, T - 7200)).lastrowid
+    gone = {_uid(con, tg) for tg in (10, 11, 12)}
+    for uid in gone:
+        con.execute("INSERT INTO qr_marks (session_id, user_id, scanned_at, done_at, left_at) VALUES (?, ?, ?, ?, ?)",
+                    (sid, uid, T - 3600, T - 3600, T - 1800))
+    logic.evend.ask_round(con)
+    asked = _asked(con, eid)
+    assert len(asked) == 3 and not asked & gone                # the three still there, never the three who left
+
+
 def test_tap(env, monkeypatch):
     c, cfg = env
     con = _setup(c, cfg)

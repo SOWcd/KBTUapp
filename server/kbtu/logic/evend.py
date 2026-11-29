@@ -39,6 +39,8 @@ def ask_round(con) -> None:
             for (uid,) in rows(con, """SELECT r.user_id FROM registrations r JOIN users u ON u.id = r.user_id
                     WHERE r.event_id = ? AND r.status = 'going' AND r.checked_in_at IS NOT NULL
                       AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.n_remind = 1
+                      AND NOT EXISTS (SELECT 1 FROM qr_marks m JOIN qr_sessions q ON q.id = m.session_id  -- scanned out: gone, can't tell
+                        WHERE q.event_id = r.event_id AND m.user_id = r.user_id AND m.left_at IS NOT NULL)
                       AND NOT EXISTS (SELECT 1 FROM end_asks x WHERE x.user_id = r.user_id
                         AND (x.event_id = ? AND x.asked_at >= ? OR x.asked_at > ?))
                     ORDER BY random() LIMIT ?""", eid, eid, e["ends_at"], t - DAY, max(0, ASK - have)):
