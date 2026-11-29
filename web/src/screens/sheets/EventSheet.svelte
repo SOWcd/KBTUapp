@@ -48,6 +48,7 @@
   import Poster from '../../ui/Poster.svelte';
   import HeroArt from '../afisha/HeroArt.svelte';
   import MapPin from '@lucide/svelte/icons/map-pin';
+  import MapIcon from '@lucide/svelte/icons/map';
   import { eventPlace } from '../../lib/map';
   import Santa from './Santa.svelte';
   import Tag from '../../ui/Tag.svelte';
@@ -141,7 +142,9 @@
   const strip = $derived(!!e && !e.video?.url && !!e.cover && !!e.slides?.length);
   const still = $derived(!wide && !strip && !e?.video?.url);
   // a place that leads somewhere has a row (our map for a room or a campus spot, 2GIS, the meeting's link); the picture says it in words
-  const leads = $derived(!e ? false : e.online ? !!(meetUrl && meetAt) : !!eventPlace(e.place, e.placeUrl));
+  const found = $derived(e && !e.online ? eventPlace(e.place, e.placeUrl) : null);
+  const leads = $derived(!e ? false : e.online ? !!(meetUrl && meetAt) : !!found);
+  const ours = $derived(found?.kind === 'room' || found?.kind === 'campus'); // on our map: its icon, not the pin
   const started = $derived(!!e && e.startsAt <= nowTs());
   // the registration deadline closes "Going" for those not in yet; a 1st-year takes a paid event's free seat
   const regShut = $derived(!!e?.regUntil && e.regUntil <= nowTs() && st !== 'going' && st !== 'hold' && st !== 'waitlist');
@@ -402,7 +405,7 @@
         {#if cancelled}<p class="cancel">{t('event.cancelledLong')}</p>{/if}
         <p class="when">{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : relDay(e.startsAt)}, {time(e.startsAt)}{endTime(e.startsAt, e.endsAt) ? ' – ' + endTime(e.startsAt, e.endsAt) : ''}</p>
         <!-- words only (the slab takes no taps): the row below is the way there -->
-        {#if e.place.trim() || e.online || (!e.santa && !e.placeUrl)}<p class="where">{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else}<MapPin size={14} strokeWidth={1.75} />{/if}<span>{placeOf(e.place, e.online)}</span></p>{/if}
+        {#if e.place.trim() || e.online || (!e.santa && !e.placeUrl)}<p class="where">{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if ours}<MapIcon size={14} strokeWidth={1.75} />{:else}<MapPin size={14} strokeWidth={1.75} />{/if}<span>{placeOf(e.place, e.online)}</span></p>{/if}
         {#if e.guestHost}<p class="where">{t('event.with', { host: e.guestHost })} · {t('event.notKbtu')}</p>{/if}
       </div>
     </div>

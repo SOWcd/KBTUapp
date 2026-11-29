@@ -47,12 +47,12 @@
   import { haptic, inTelegram } from '../../lib/tg';
   import { campusPoint, roomOf, floorOf, nearRooms, spotOf } from '../../lib/map';
   import { campusPlace } from '../../lib/campusPlace';
-  import { FRAMES, HAS, widthAt, overview, roomAt, labelsOf, labelData, type Ver } from '../../lib/mapgl';
+  import { FRAMES, HAS, widthAt, overview, labelsOf, labelData, type Ver } from '../../lib/mapgl';
   import type { Map as GLMap, MapMouseEvent, GeoJSONSource } from 'maplibre-gl';
   import { pinData as pinDataOf, styleSync, makeMap } from './mapLayers';
   import 'maplibre-gl/dist/maplibre-gl.css';
   import uniqRooms from '../../assets/map/uniq-rooms.json';
-  import { UNITS, toPlan, fromPlan } from './planUnits';
+  import { UNITS, toPlan, fromPlan, fromMain, toMain, openVer, ringsOf } from './planUnits';
   import { jelly } from '../../ui/glass';
   import { floorSwipe, railGestures, liftFloor } from './floorSwipe';
   import { camera, MAX, spring } from './mapCamera';
@@ -84,11 +84,19 @@
   let own = $state<Theme | null>(null); // the map's theme while it is open; null: the app's
   const look = $derived(own ?? theme.current);
   // which map (a list at the top left): ours, the newest and the default (owner, Nov 20), Uni-Q's, the 2023 plan.
-  // Opened on a room or a place: Uni-Q's (its rooms are ringed there, the basement is only there)
+  // Opened on a room or a place too (owner, Nov 28): Uni-Q's points (rooms, places, the way) are brought over to it
+  // (planUnits.ts); only the basement, which ours doesn't draw, opens Uni-Q's
   const VERS: Ver[] = ['kbtu', 'main', 'old'];
-  let ver = $state<Ver>(untrack(() => (place || exit ? 'main' : 'kbtu')));
+  let ver = $state<Ver>(untrack(() => openVer(cur)));
   let menu = $state(false);
   let rt = $state<RouteView>({ graph: null, route: null, step: 0 });
+  /** a point of Uni-Q's plan as it stands on the map on screen */
+  const onMap = <T extends { u: number; v: number }>(p: T): T => { const [u, v] = fromMain(ver, p.u, p.v); return { ...p, u, v }; };
+  // the way and a route's picked end, drawn on the map on screen (the route itself is Uni-Q's graph)
+  const shown = $derived<RouteView>(ver === 'main' ? rt : {
+    ...rt, pick: rt.pick && { ...rt.pick, at: rt.pick.at && onMap(rt.pick.at) },
+    route: rt.route && { ...rt.route, legs: rt.route.legs.map((l) => ({ ...l, pts: l.pts.map(onMap) })) },
+  });
   let routing = $state(false);
   let openingRoute = $state(false);
   let routeUI = $state<ReturnType<typeof RouteUI>>();
@@ -96,7 +104,7 @@
   async function openRoute() {
     if (openingRoute || routing) return;
     haptic.tap();
-    if (ver !== 'main') setVer('main');
+    if (ver === 'old') setVer('kbtu');
     if (!rt.graph) {
       openingRoute = true;
       await loadGraph();
@@ -111,6 +119,7 @@
   }
   /** show a step: its floor, framed */
   async function go(f: number, pts: { u: number; v: number }[]) {
+    if (!HAS[ver].includes(f)) setVer('main'); // a step in the basement
     if (f !== cur) { halt(); cur = f; touched++; }
     framed = pts.map((p) => [p.u, p.v]);
     await tick(); // the step's card, not the tall one it replaces (the first step was framed far off)
@@ -118,8 +127,8 @@
   }
   // the step on screen: framed again whenever the stage changes size (the keyboard going away after "Lead me out" grows
   // it: else the way sits small at the top) until a finger moves the map
-  let framed: number[][] | null = null, reframeT = 0;
-  function reframe() { if (!framed || !(rt.route || rt.pick)) return; glided = false; clearTimeout(glideT); frame(framed); }
+  let framed: number[][] | null = null, reframeT = 0; // Uni-Q's points
+  function reframe() { if (!framed || !(rt.route || rt.pick)) return; glided = false; clearTimeout(glideT); frame(framed.map(([u, v]) => fromMain(ver, u, v))); }
   const routeFloors = $derived(new Set(rt.route?.legs.map((l) => l.f) ?? []));
   const AR = $derived(FRAMES[ver].ar); // the plan's height to its width
   let panel: HTMLDivElement;
@@ -201,7 +210,7 @@
     const el = e.originalEvent.target as Element, p = e.point, now = performance.now();
     if (rt.pick) { // a route's end being picked on the map: what is under the finger (a finger's reach, 24 px at this zoom); a second tap still zooms
       const [u, v] = uvAt(p.x, p.y);
-      if (u >= 0 && u <= 1 && v >= 0 && v <= 1) routeUI?.mapTap(cur, u, v, 24 / widthAt(fr, map.getZoom()));
+      if (u >= 0 && u <= 1 && v >= 0 && v <= 1) routeUI?.mapTap(cur, ...toMain(ver, u, v), (24 / widthAt(fr, map.getZoom())) * UNITS[ver] / UNITS.main);
     } else {
       const pin = Number(el.closest<HTMLElement>('[data-flaw]')?.dataset.flaw ?? 0), tinted = el.closest<HTMLElement>('[data-room]')?.dataset.room ?? '';
       if (pin || seen) { if (pin) haptic.tap(); seen = pin && pin !== seen ? pin : 0; }
@@ -238,6 +247,7 @@
   let ghost = $state<string | null>(null), ghostEl = $state<HTMLImageElement>();
   async function goTo(n: number) {
     if (n === cur) return;
+    if (!HAS[ver].includes(n)) setVer('main'); // the route card's basement
     haptic.select(); halt();
     const up = Math.sign(idxOf(n) - idxOf(cur));
     ghost = overview(ver, look === 'dark', cur); // the floor being left, as its overview
@@ -295,9 +305,9 @@
     const dn = doorNamed(rt.graph, text), sp = dn ? { f: dn.f, u: dn.u, v: dn.v } : spotOf(text);
     if (sp && sp.f != null) {
       room = null; at = { f: sp.f, u: sp.u!, v: sp.v!, label: text }; glided = false;
-      if (ver !== 'main') { ver = 'main'; reset(); }
+      if (ver === 'old' || !HAS[ver].includes(sp.f)) { ver = openVer(sp.f); reset(); }
       if (sp.f !== cur) { halt(); cur = sp.f; touched++; }
-      glideTo(sp.u!, sp.v!, 3.2, true);
+      glideTo(...fromMain(ver, sp.u!, sp.v!), 3.2, true);
       return;
     }
     const r = roomOf(text) ?? spotOf(text)?.room ?? null; // a named room: Uni-Q's library is 158
@@ -305,7 +315,7 @@
     at = null; glided = r === room; // the same room again: stay
     room = r;
     const f = floorOf(r)!;
-    if (ver === 'kbtu' || (!f && ver === 'old')) { ver = 'main'; reset(); } // rooms are ringed on Uni-Q's; the basement is there only
+    if (!HAS[ver].includes(f)) { ver = 'main'; reset(); } // the basement is on Uni-Q's only
     if (f !== cur) { halt(); cur = f; touched++; }
   }
   const dest = $derived(room ?? (at ? placeOf(at.label) : null));
@@ -333,18 +343,18 @@
     });
   }
   // where the room's number stands on this map (Uni-Q's: read off the plan; the drawn ones: their own labels); 251a is
-  // another room than 251. A named place is a point of Uni-Q's plan
-  const spots = $derived(onRoomFloor ? roomAt(ver, cur, room!) : ver === 'main' && at && at.f === cur ? [[at.u, at.v]] : []);
+  // another room than 251; ours rings Uni-Q's number where it draws none (ringsOf). A named place is a point of Uni-Q's plan
+  const spots = $derived(onRoomFloor ? ringsOf(ver, cur, room!) : ver !== 'old' && at && at.f === cur ? [fromMain(ver, at.u, at.v)] : []);
   // not numbered on the plan: its nearest numbers show roughly where it is (nearRooms)
-  const near = $derived(ver !== 'main' || !onRoomFloor || spots.length ? [] : nearRooms(ROOMS[cur], room!, AR).map(([, at]) => at));
+  const near = $derived(ver === 'old' || !onRoomFloor || spots.length ? [] : nearRooms(ROOMS[cur], room!, FRAMES.main.ar).map(([, [u, v]]) => fromMain(ver, u, v)));
   /** glide to show all of `pts` above the card (mapCamera.ts fitOf) */
   function frame(pts: number[][]) { const f = fitOf(pts); glideTo(f.u, f.v, f.zoom, true); }
   $effect(() => {
     if (!onRoomFloor) return;
     if (spots.length) glideTo(spots[0][0], spots[0][1], 3.2, true); // framed above the room's card
     else if (glided) return;
-    else if (ver === 'main' && near.length) { say(t('map.lookHere', { room: room! }), 'pleading_face_3d'); frame(near); }
-    else { glided = true; say(t(ver === 'main' ? 'map.notFound' : 'map.noRoom', { room: room! }), 'pleading_face_3d'); } // the old plan won't have it either
+    else if (near.length) { say(t('map.lookHere', { room: room! }), 'pleading_face_3d'); frame(near); }
+    else { glided = true; say(t(ver !== 'old' ? 'map.notFound' : 'map.noRoom', { room: room! }), 'pleading_face_3d'); } // the old plan won't have it either
   });
   // the panel shows at once, or with its glide when it opens on a room (glideTo; a nearly transparent panel still gets painted)
   let appeared = false, shownAt = 0, undoChrome = () => {};
@@ -372,7 +382,7 @@
     const drawn = () => { if (map.areTilesLoaded()) { map.off('render', drawn); performance.mark('map-drawn'); } };
     map.on('render', drawn);
     follow();
-    if (at) glideTo(at.u, at.v, 3.2, true);
+    if (at) glideTo(...fromMain(ver, at.u, at.v), 3.2, true);
     appear();
     const ro = new ResizeObserver(() => { clearTimeout(reframeT); reframeT = window.setTimeout(reframe, 200); });
     const d = document.documentElement.dataset;
@@ -404,7 +414,7 @@
     <div class="gl" bind:this={gl}></div>
     <div class="plan" bind:this={plan} style:aspect-ratio="1 / {AR}">
       <!-- what stands on the plan: the room found, the way, the tints, my flaws' marks -->
-      <MapMarks {rt} {cur} {ver} ar={AR} {routing} {spots} {near} {card} {cardTitle} {freeHere} {flawsHere} {okId} {seen} {draft} />
+      <MapMarks rt={shown} {cur} {ver} ar={AR} {routing} {spots} {near} {card} {cardTitle} {freeHere} {flawsHere} {okId} {seen} {draft} />
     </div>
   </div>
   <!-- the top: the maps, the floors, the look; "free now" and the original plan under them -->
@@ -419,7 +429,7 @@
   {/if}
   {#if pad}<MapPad title={t('pad.findTitle')} go={t('pad.find')} point="b" placeTab={t('pad.entranceOrPlace')} groups={[{ title: t('pad.entrances'), tiles: exitTiles(rt.graph) }, ...placeGroups()]} check={checkFind} onsubmit={found} onclose={() => (pad = false)} />{/if}
   {#if routing}
-    <RouteUI bind:this={routeUI} {rt} {cur} {pick} ar={AR} rooms={ROOMS} to={dest} {go} out={leaving} onclose={() => { routing = false; leaving = false; rt.route = null; }} />
+    <RouteUI bind:this={routeUI} {rt} {cur} {pick} ar={FRAMES.main.ar} rooms={ROOMS} to={dest} {go} out={leaving} onclose={() => { routing = false; leaving = false; rt.route = null; }} />
   {/if}
 </div>
 

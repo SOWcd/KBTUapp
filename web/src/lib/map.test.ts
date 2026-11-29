@@ -2,7 +2,7 @@
 // The Russian inputs are written as escapes (\u0410\u0443\u0434 = "Aud", \u0410\u0431\u0430\u044f = "Abaya") to keep the source English.
 import { describe, expect, it } from 'vitest';
 import ru from './i18n/ru';
-import { BLDG2_2GIS, DORM_2GIS, eventPlace, atBldg2, awayOf, bldg2Room, floorOf, nearRooms, roomOf, spotOf, adminZone, locate, tapAt } from './map';
+import { BLDG2_2GIS, DORM_2GIS, eventPlace, atBldg2, awayOf, bldg2Room, floorOf, namedSpot, nearRooms, roomOf, spotOf, adminZone, locate, tapAt } from './map';
 import uniqRooms from '../assets/map/uniq-rooms.json';
 
 it('opens campus sides and known rooms on the selected floor', () => {
@@ -53,6 +53,21 @@ it('finds the floor of a room, never of an address', () => {
   expect(roomOf('045')).toBe('45');
   expect(roomOf('43\u0430')).toBe('43a');
   expect(floorOf('12 \u043c\u043a\u0440')).toBe(null);
+});
+
+it('knows a named campus place however the organizer typed it, never a place in town', () => {
+  // Independence Hall in English, Russian ("Zal Nezavisimosti", lower case) and Kazakh: one spot, shown by one name
+  for (const p of ['Independence Hall', '\u0437\u0430\u043b \u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438', '\u0422\u04d9\u0443\u0435\u043b\u0441\u0456\u0437\u0434\u0456\u043a \u0437\u0430\u043b\u044b', ' Independence hall KBTU '])
+    expect(namedSpot(p)?.k, p).toBe('indep');
+  expect(namedSpot('Kunaev Hall')?.k).toBe('kunaev');
+  expect(namedSpot('\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430')?.k).toBe('library'); // its own name, no campus word needed
+  expect(namedSpot('\u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f')?.k).toBe('canteen');
+  // the same word, somewhere else: Independence Square, Kunaev street, a room number
+  expect(namedSpot('\u041f\u043b\u043e\u0449\u0430\u0434\u044c \u041d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438')).toBe(null);
+  expect(namedSpot('Independence Square')).toBe(null);
+  expect(namedSpot('\u041a\u0443\u043d\u0430\u0435\u0432\u0430')).toBe(null);
+  expect(namedSpot('Independence Hall, 2nd floor')).toBe(null);
+  expect(namedSpot('305')).toBe(null);
 });
 
 describe('nearRooms', () => {

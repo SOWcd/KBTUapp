@@ -2,7 +2,7 @@
 // (120, 130), Uni-Q's sheet fitted to it by its room numbers (design/map/tools/clean, median error ~9 units). A spot
 // marked on one map is found on another through these (CampusMap: switching maps, a flaw's pin on another map).
 import uniq from '../../assets/map/uniq-tiles.json';
-import type { Ver } from '../../lib/mapgl';
+import { HAS, roomAt, type Ver } from '../../lib/mapgl';
 
 const FIT = [[0.186469, 0.000447], [-0.001899, 0.196124], [9.528454, 5.881245]];
 /** each map's width in plan units */
@@ -22,4 +22,17 @@ export function fromPlan(v: Ver, X: number, Y: number): [number, number] {
   if (v === 'kbtu') return [(X - 120) / 1000, (Y - 130) / 1000];
   const [[a, c], [b, d], [e, f]] = FIT, X0 = X - e, Y0 = Y - f, det = a * d - b * c;
   return [(d * X0 - b * Y0) / det / uniq.w, (a * Y0 - c * X0) / det / uniq.h];
+}
+
+/** a point of Uni-Q's plan (rooms' numbers, named places, the routes' graph) on map `v`, and back */
+export const fromMain = (v: Ver, u: number, w: number): [number, number] => (v === 'main' ? [u, w] : fromPlan(v, ...toPlan('main', u, w)));
+export const toMain = (v: Ver, u: number, w: number): [number, number] => (v === 'main' ? [u, w] : fromPlan('main', ...toPlan(v, u, w)));
+
+/** the map a room or place opens on: ours, unless its floor is on Uni-Q's only (the basement) */
+export const openVer = (floor: number): Ver => (HAS.kbtu.includes(floor) ? 'kbtu' : 'main');
+
+/** where a room is ringed on a floor of map `v`: its own number there, else (ours) Uni-Q's number brought over */
+export function ringsOf(v: Ver, floor: number, room: string): number[][] {
+  const own = roomAt(v, floor, room);
+  return own.length || v !== 'kbtu' ? own : roomAt('main', floor, room).map(([u, w]) => fromMain(v, u, w));
 }

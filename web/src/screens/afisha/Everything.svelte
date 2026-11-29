@@ -3,7 +3,7 @@
   // map and subjects at once, as it's typed. What the app holds is matched here on every keystroke (lib/find.ts); the
   // server is asked once typing pauses, for what it doesn't hold: findable people and older forum posts (logic/search.more).
   // The best match on top, then the groups by their best; a tap opens the thing's own sheet.
-  import MapPin from '@lucide/svelte/icons/map-pin';
+  import MapIcon from '@lucide/svelte/icons/map';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import { api, type ChannelFeedPost, type ClassItem, type EventCard, type Org, type PersonRef, type Post, type SearchMore, type Subject } from '../../lib/api';
@@ -137,7 +137,7 @@
   {:else if it.kind === 'forum'}{@const p = it.x}
     <Row dense icon={MessageSquare} title={clip(p.body)} subtitle={`${p.sign} · ${dayMonth(p.at)}`} accessory="chevron" onclick={tap(() => openPost(p))} />
   {:else if it.kind === 'place'}{@const p = it.x}
-    <Row dense icon={MapPin} title={p.name} subtitle={p.floor != null ? t('map.title', { n: p.floor }) : undefined} accessory="chevron" onclick={tap(() => sheets.map(p.open))} />
+    <Row dense icon={MapIcon} title={p.name} subtitle={p.floor != null ? t('map.title', { n: p.floor }) : undefined} accessory="chevron" onclick={tap(() => sheets.map(p.open))} />
   {:else}{@const s = it.x}
     {#if s.c}{@const c = s.c}
       <Row dense title={s.name} subtitle={t('gs.mine')} accessory="chevron" onclick={tap(() => openSubject(s))}>
