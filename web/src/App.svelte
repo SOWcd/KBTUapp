@@ -98,8 +98,8 @@
   };
   const pcSheet = () => import('./screens/sheets/PcSheet.svelte');
   sheets.ask = (q) => new Promise((done) => { void askSheet().then((Ask) => open(Ask, { ...q, done }), () => { offline(); done(false); }); });
-  sheets.askText = ({ placeholder, max, tel, value, line, ...q }) => new Promise((done) => {
-    void askSheet().then((Ask) => open(Ask, { ...q, input: { placeholder, max, tel, value, line }, done: (yes: boolean, text: string) => done(yes ? text : null) }), () => { offline(); done(null); });
+  sheets.askText = ({ placeholder, max, tel, value, line, count, ...q }) => new Promise((done) => {
+    void askSheet().then((Ask) => open(Ask, { ...q, input: { placeholder, max, tel, value, line, count }, done: (yes: boolean, text: string) => done(yes ? text : null) }), () => { offline(); done(null); });
   });
   sheets.deepLink = (p) => deepLink(p);
   // the iPhone app already open: a tapped notification's "start" arrives as kb:open (ios/, its launch: ?startapp)

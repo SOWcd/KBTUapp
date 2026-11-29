@@ -1,9 +1,10 @@
-// My photo and nick, changed from two places: "About me" (SettingsSheet) and my photo on the lanyard (Me, through
+// My photo, nick and bio; the photo and nick change from two places: "About me" (SettingsSheet) and my photo on the lanyard (Me, through
 // SettingsList.photoMenu). One module so both run the same jobs, one at a time.
 import { api, ApiErr, type Me } from '../../lib/api';
 import { session } from '../../lib/state/session.svelte';
 import { say, ui } from '../../lib/state/ui.svelte';
 import { sheets } from '../../lib/state/sheets';
+import { data } from '../../lib/state/data.svelte';
 import { t } from '../../lib/i18n/index.svelte';
 import { haptic } from '../../lib/tg';
 import type { MenuItem } from '../../ui/menu';
@@ -60,3 +61,22 @@ export async function editNick() {
   if (v != null && v !== now) setNick(v);
 }
 export const setNick = (v: string | null) => void work(() => api.updateMe({ nick: v }), (m) => t(m.nick ? 'look.nickSet' : 'look.nickOff'));
+
+// ---- the bio: one line under my name on the lanyard (Hero), shown at once, put back if the server says no ----
+export async function editBio() {
+  const now = session.me?.bio ?? '';
+  const v = await sheets.askText({ title: t('look.bio'), placeholder: t('look.bioPh'), max: 150, line: true, count: true, value: now, ok: t('common.save'), cancel: t('common.cancel') });
+  if (v != null && v !== now) void setBio(v);
+}
+export async function setBio(bio: string) {
+  const me = session.me, card = data.myCard;
+  if (!me) return;
+  session.me = { ...me, bio };
+  if (card) data.myCard = { ...card, bio };
+  haptic.select();
+  try { session.me = await api.updateMe({ bio }); }
+  catch (e) {
+    session.me = me; data.myCard = card; haptic.error();
+    say(e instanceof ApiErr && e.message === 'bio' ? t('look.badBio') : t('common.error'), 'warning_3d');
+  }
+}
