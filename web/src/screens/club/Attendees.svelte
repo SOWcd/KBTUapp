@@ -24,6 +24,7 @@
   import { t, money } from '../../lib/i18n/index.svelte';
   import { hit } from '../../lib/search';
   import { time, whenLine } from '../../lib/time';
+  import { endOf } from '../../lib/eventTime';
   import Sheet from '../../ui/Sheet.svelte';
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import Avatar from '../../ui/Avatar.svelte';
@@ -77,7 +78,7 @@
   // a spot check or a receipt read in part (nothing wrong found, a person looks anyway) isn't a warning: the receipt
   // icon, tinted while nobody has looked at it
   const flagged = (a: Attendee) => !!a.receipt?.flags.some((f) => f !== 'spot' && f !== 'partial') && !a.receipt.reviewed;
-  const doorOpen = $derived(!plain && !!ev && Date.now() / 1000 >= (ev.doorAt ?? ev.startsAt - 1800) && Date.now() / 1000 <= (ev.endsAt ?? ev.startsAt + 6 * 3600));
+  const doorOpen = $derived(!plain && !!ev && Date.now() / 1000 >= (ev.doorAt ?? ev.startsAt - 1800) && Date.now() / 1000 <= endOf(ev));
   let undoFor = $state<number | null>(null);
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
   let marking = $state<Id[]>([]); // one check-in per row at a time: a second tap waits for the first
@@ -127,7 +128,7 @@
   // a seat on this event (a ticket, or a hold waiting on its receipt) until a week after the end: the host's own
   // organizer only, never a co-host or staff from Admin (server organizing.attendee_contact)
   const writable = (a: Attendee) => host && !staff && (a.status === 'going' || a.status === 'hold') && !!ev && a.person.id !== session.me?.id
-    && Date.now() / 1000 < (ev.endsAt ?? ev.startsAt + 3 * 3600) + 7 * 86400;
+    && Date.now() / 1000 < endOf(ev) + 7 * 86400;
   async function write(a: Attendee) {
     try {
       const { username, asked } = await api.attendeeContact(id, a.person.id);

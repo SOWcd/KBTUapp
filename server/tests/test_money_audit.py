@@ -49,7 +49,7 @@ def test_stale_receipt_review_cannot_touch_replacement(env, reject):
     assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot(241)).status_code == 200
     new = con.execute("SELECT * FROM receipts").fetchone()
     assert new["id"] > old
-    assert c.post(f"/api/receipts/{old}/review", headers=tma(20), json={"reject": reject}).status_code == 404
+    assert c.post(f"/api/receipts/{old}/review", headers=tma(20), json={"reject": reject, **({"why": "unclear"} if reject else {})}).status_code == 404
     assert dict(con.execute("SELECT * FROM receipts").fetchone()) == dict(new)
     assert _status(c, eid, 10) == "going" and _status(c, eid, 11) == "waitlist"
     con.execute("DELETE FROM receipts")

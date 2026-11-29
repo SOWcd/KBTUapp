@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EventCard, MyRegistration, OrgRef } from './api';
 import { ApiErr, unreachable } from './api/errors';
-import { endOf, sanitize, ticketsOf } from './offlineTickets';
+import { sanitize, ticketsOf } from './offlineTickets';
 
 vi.mock('./state/data.svelte', () => ({ data: { orgs: [] } })); // awards reads the clubs for badges
 
@@ -35,21 +35,14 @@ describe('ticketsOf', () => {
     expect(ticketsOf(events, NOW).map((t) => t.id)).toEqual([7]);
   });
 
-  it('drops what is over: by its end, or three hours after a start without one', () => {
+  it('drops what is over by its stated or fallback end', () => {
     expect(ticketsOf([ev(1, { startsAt: NOW - 7200, endsAt: NOW - 1 })], NOW)).toEqual([]);
-    expect(ticketsOf([ev(2, { startsAt: NOW - 3 * 3600, endsAt: null })], NOW)).toEqual([]);
-    expect(ticketsOf([ev(3, { startsAt: NOW - 3 * 3600 + 60, endsAt: null })], NOW).map((t) => t.id)).toEqual([3]); // still on: the door is open
+    expect(ticketsOf([ev(2, { startsAt: NOW - 6 * 3600, endsAt: null })], NOW)).toEqual([]);
+    expect(ticketsOf([ev(3, { startsAt: NOW - 6 * 3600 + 60, endsAt: null })], NOW).map((t) => t.id)).toEqual([3]);
   });
 
   it('soonest first', () => {
     expect(ticketsOf([ev(1, { startsAt: NOW + 9000 }), ev(2, { startsAt: NOW + 100 })], NOW).map((t) => t.id)).toEqual([2, 1]);
-  });
-});
-
-describe('endOf', () => {
-  it('is the event\'s own end, else three hours after its start', () => {
-    expect(endOf({ startsAt: 100, endsAt: 500 })).toBe(500);
-    expect(endOf({ startsAt: 100, endsAt: null })).toBe(100 + 3 * 3600);
   });
 });
 
@@ -97,7 +90,7 @@ describe('sanitize', () => {
 
   it('one per event, expired ones gone, twenty at most', () => {
     expect(sanitize([ok, { ...ok, code: 'ZZZZ' }], NOW)).toEqual([ok]);
-    expect(sanitize([{ ...ok, startsAt: NOW - 4 * 3600 }], NOW)).toEqual([]);
+    expect(sanitize([{ ...ok, startsAt: NOW - 7 * 3600 }], NOW)).toEqual([]);
     expect(sanitize(Array.from({ length: 30 }, (_, i) => ({ ...ok, id: i + 1, startsAt: NOW + i })), NOW)).toHaveLength(20);
   });
 });

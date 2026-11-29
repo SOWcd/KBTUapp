@@ -3,18 +3,26 @@ import './ui/tokens.css';
 import './ui/base.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
-import { boot, hapticTaps, inTelegram, onAndroid, tg } from './lib/tg';
+import { boot, hapticTaps, inTelegram, on, onAndroid, tg, tgDesktop } from './lib/tg';
 import { bootOut } from './lib/boot';
 import { native } from './lib/native';
 import { i18n, loadLang } from './lib/i18n/index.svelte';
 import { applyTheme, initialTheme } from './lib/state/theme.svelte';
+import { ui } from './lib/state/ui.svelte';
 import './lib/state/power.svelte'; // power saving's look before the first paint
 import './lib/state/keyboard.svelte'; // the app's box at its height without a keyboard, before the first paint
 
 document.documentElement.lang = i18n.lang;
 // /ako#<secret>, /ako/o/<org>: admissions (server logic/ako.py), a page of its own in any browser, never the app's web shell
 const admissions = /^\/ako(\/|$)/.test(location.pathname);
-if (!inTelegram && !admissions && !/^\/(show|screen)\/?$/.test(location.pathname)) document.documentElement.dataset.web = '';
+const web = !inTelegram && !admissions && !/^\/(show|screen)\/?$/.test(location.pathname);
+if (web) document.documentElement.dataset.web = '';
+// The side pills beside the capsule (ui/StandaloneBar): the web app's, and Telegram's on a computer, where Telegram's own
+// buttons are in the window's header (owner, Nov 28: those corners stood empty). Not in its full screen: there Telegram
+// draws its buttons over the page's corners, as on a phone.
+const pills = () => { ui.pills = web || (tgDesktop && !admissions && !tg.isFullscreen()); document.documentElement.toggleAttribute('data-pills', ui.pills); };
+pills();
+if (tgDesktop) on('fullscreenChanged', pills);
 // the iPhone app draws the tab bar itself (UITabBar): Nav keeps only its corner button (lib/native.ts 'tabs')
 if (native.has('tabs')) document.documentElement.dataset.ntabs = '';
 // Telegram on Android reports its bottom inset (the system bar, 48 px) though the web view already ends above that bar
@@ -54,7 +62,12 @@ void loadLang(i18n.lang).catch(() => {}).then(async () => {
   // the design system's lab (every ui/ component in every state): the dev server only, its own chunk, `?lab` in the URL;
   // a production build drops this branch and the chunk with it
   else if (import.meta.env.DEV && new URLSearchParams(location.search).has('lab')) bootOut(), mount((await import('./screens/lab/Lab.svelte')).default, { target: app });
-  else if (inTelegram) bootOut(), mount(App, { target: app }); // (index.html's boot screen is for outside Telegram: WebEntrance takes it over)
+  // (index.html's boot screen is for outside Telegram: WebEntrance takes it over) The pills' chunk only on a computer:
+  // a phone never loads it; without it (the network) the app opens as before
+  else if (inTelegram) {
+    const standaloneBar = tgDesktop ? await import('./ui/StandaloneBar.svelte').then((m) => m.default, () => undefined) : undefined;
+    bootOut(), mount(App, { target: app, props: { standaloneBar } });
+  }
   else mount((await import('./screens/WebEntrance.svelte')).default, { target: app });
   window.__kbStarted = true; // (the other languages load with Settings: profile/SettingsList.svelte)
 });

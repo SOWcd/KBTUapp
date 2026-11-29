@@ -173,7 +173,7 @@ def answer(con, v: Viewer, body: dict) -> dict:
     if show and (version != CONSENT or not (rev is None or type(rev) is int)):
         raise ApiError("bad_input")
     if not show and not (isinstance(version, str) and re.fullmatch(r"cr\d{1,4}", version)):
-        version = CONSENT  # an old app's no: recorded against the text in force
+        raise ApiError("bad_input")  # a no names the text it answers, an older one too
     with tx(con):
         me = _state(con, v.id)  # read again under the write lock: banned, unlinked or moved since the request began
         if not me["can"]:

@@ -122,8 +122,7 @@ def report(con, reporter_tg: int, chat: int, msg_id: int, author_tg: int, body: 
     with tx(con):
         if report_closed(con, u["id"]):
             return "closed", None
-        # Leave legacy rowids behind, including those already purged while an old moderation card was open.
-        cid = core.next_id(con, "tgc_comments", floor=1 << 32)
+        cid = core.next_id(con, "tgc_comments")
         c = one(con, """INSERT INTO tgc_comments (id, chat_id, msg_id, author_id, author_tg, body, link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (chat_id, msg_id) DO UPDATE SET body = CASE WHEN status IN ('open', 'queued') THEN excluded.body ELSE body END
             RETURNING id, status""", cid, chat, msg_id, author["id"] if author else None, author_tg, body[:4096], link, core.now())
