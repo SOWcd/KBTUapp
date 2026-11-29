@@ -38,7 +38,14 @@ type Long = Bucket | 6;
 export type LayMetric = 'safe_b' | 'safe_t' | 'content_b' | 'content_t' | 'env_b' | 'stable' | 'gap';
 type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.full.${0 | 1}`;
 type Key = Screen | Action | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
-  | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform}.${Bucket}` | Lay;
+  | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform}.${Bucket}` | Lay
+  | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)
+
+// the routes a failed call is counted by, every student's own (server stats.CALLS, the same list): a staff route's
+// failure would say who, and a path with a token never leaves the phone
+export const CALLS = new Set(['GET /me', 'GET /events', 'GET /events/past', 'GET /events/N', 'POST /events/N/registration', 'GET /orgs', 'GET /orgs/N',
+  'POST /orgs/N/join-requests', 'GET /me/schedule', 'GET /posts', 'GET /castings', 'GET /users/N', 'GET /friends',
+  'GET /gallery', 'GET /credits', 'GET /chats', 'GET /donate', 'GET /sponsors', 'GET /library', 'GET /appeals', 'GET /ask']);
 
 const EVERY = 60_000, GAP = 30_000; // GAP: hidden this long, the next showing is a new session
 const OPEN_EDGES = [1000, 2000, 3000, 5000, 8000];

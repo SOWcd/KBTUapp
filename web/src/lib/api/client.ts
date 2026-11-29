@@ -64,8 +64,10 @@ const staffOf = (method: string, path: string, event?: Id): Record<string, strin
   return {};
 };
 
-/** told of each failed call by its class only (App counts it against the screen in front, lib/stats.ts) */
-export const onFail: { fn: ((kind: ApiKind) => void) | null } = { fn: null };
+/** told of each failed call by its class and its route, each id as N (App counts it against the screen in front and
+ *  the route, lib/stats.ts) */
+export const onFail: { fn: ((kind: ApiKind, route: string) => void) | null } = { fn: null };
+export const routeOf = (method: string, path: string): string => `${method} ${path.split('?')[0].replace(/\/\d+(?=\/|$)/g, '/N')}`;
 
 // exported for lib/api/akoTeam.ts, the admissions desk's calls: kept out of the start bundle
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
@@ -102,7 +104,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
     r = await p;
     if (r.status !== 204) data = await r.json().catch(() => null);
   } catch {
-    if (!account.aborted) onFail.fn?.('network');
+    if (!account.aborted) onFail.fn?.('network', routeOf(method, path));
     throw new ApiErr('unavailable', 'network');
   } finally {
     if (fallback && timeout) {
@@ -119,7 +121,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   // held for the policy in force: the gate asks now, in place (App: sheets.consent), never on opening the app
   if (!r.ok && (data as ApiError | null)?.error === 'forbidden' && (data as ApiError | null)?.message === 'consent') sheets.consent();
   const why = r.status === 403 ? (data as ApiError | null)?.message : undefined; // a 400's 'consent' is a stale version sent: an error
-  if (!r.ok) onFail.fn?.(r.status >= 500 ? 'server' : why === 'consent' ? 'consent' : why === 'init_data' ? 'expired' : (data as ApiError | null)?.error ?? 'unavailable');
+  if (!r.ok) onFail.fn?.(r.status >= 500 ? 'server' : why === 'consent' ? 'consent' : why === 'init_data' ? 'expired' : (data as ApiError | null)?.error ?? 'unavailable', routeOf(method, path));
   if (!r.ok) throw new ApiErr((data as ApiError | null)?.error ?? 'unavailable', (data as ApiError | null)?.message || undefined, (data as Record<string, unknown> | null) ?? {});
   // an event the creator made in the Studio: its routes go as the club's from here on
   if (staffOrg.full && method === 'POST' && path === `/orgs/${staffOrg.id}/events`) staffOrg.events.add((data as { id: Id }).id);
