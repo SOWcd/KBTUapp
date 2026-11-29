@@ -481,7 +481,7 @@ export const server = {
   removePerson: (id: Id, user: Id): Promise<void> => call('DELETE', `/events/${id}/people/${user}`), // the organizer's, before the start; the bot tells them
   removeTeam: (id: Id, team: Id, people: Id[]): Promise<void> => call('DELETE', `/events/${id}/teams/${team}`, { people }), // the roster the confirm showed: changed since, refused
   teamsRemind: (id: Id, user: Id): Promise<{ queued: boolean; consent: boolean; off?: boolean }> => call('POST', `/events/${id}/teams/people/${user}/remind`), // the bot's "agree to teams", once a day
-  /** the host club's member asks its President or a Vice to come as a guest, or takes it back; they list and answer */
+  /** the host club's members' asks to come as guests (server seats.team_ask): its President and Vices list and answer */
   teamAsks: (id: Id): Promise<TeamAsk[]> => call('GET', `/events/${id}/team-asks`),
   teamDecide: (id: Id, user: Id, yes: boolean): Promise<void> => call('PUT', `/events/${id}/team-asks/${user}`, { yes }),
   /** the bot sends the attendee list as a CSV to my chat; forbidden/'no_dm' when it can't write to me */

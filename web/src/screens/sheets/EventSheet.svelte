@@ -190,8 +190,8 @@
   const coMem = $derived(e?.coHost ? session.me?.memberships.find((m) => m.org.id === e.coHost!.id) ?? null : null);
   const coCrew = $derived(!preview && !!e && e.status === 'published' && !crew && may(coMem, 'events'));
   const coLead = $derived(!preview && !!coMem && RANK[coMem.role] >= RANK.vice);
-  // the host club's own people come as guests by its President's or a Vice's yes (server seats.team_ask): ask, or
-  // take the ask back while it waits; a yes turns this back into the usual Going
+  // the host club's own people come as guests by its President's or a Vice's yes (server seats.team_ask); a yes turns
+  // this back into the usual Going
   const teamOnly = $derived(!preview && !!e && !going && st !== 'hold' && !e.guestHost && onTeam(e, session.me?.memberships));
   // ponytail: asking to come as a guest is off (owner, Nov 14, people lost at the Talent Show door): the club's own people
   // read a plain no; the ask flow (server seats.team_ask) stays for when it comes back, its button here in git history
