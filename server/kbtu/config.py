@@ -100,6 +100,10 @@ class Config:
     apns_key_id: str = ""
     apns_team_id: str = ""
     apns_key: str = field(default="", repr=False)
+    # VAPID_KEY: the Android app's Web Push key (webpush.py), a P-256 private key's PEM text (\n allowed; made by
+    # `openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt`); empty: no web push, the bot
+    # alone. A new key ends every subscription made with the old one (each phone subscribes again at its next launch)
+    vapid_key: str = field(default="", repr=False)
     seed: bool = True         # KBTU's schools at start (logic.seed_schools); tests seed only where they look at them
     # PLAY_DEMO: Google Play's reviewer signs in at /play-demo?k=<this> (logic/web_auth.py, android/README.md); empty: off,
     # and every demo session with it. 32+ random characters, or off
@@ -235,6 +239,7 @@ def load() -> Config:
         apns_key_id=env.get("APNS_KEY_ID", "").strip(),
         apns_team_id=env.get("APNS_TEAM_ID", "").strip(),
         apns_key=env.get("APNS_KEY", "").strip().replace("\\n", "\n"),
+        vapid_key=env.get("VAPID_KEY", "").strip().replace("\\n", "\n"),
         play_demo=_play_demo(env.get("PLAY_DEMO", "").strip()),
         android_certs=_certs(env.get("ANDROID_CERT_SHA256", "")),
         wallet_cert=env.get("WALLET_PASS_CERT", "").strip(),

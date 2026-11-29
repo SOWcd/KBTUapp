@@ -210,22 +210,29 @@ def add_device(con, uid: int, session: bytes, body: dict, now: int) -> None:
     token = body.get("token")
     if not isinstance(token, str) or not DEVICE.fullmatch(token):
         raise ApiError("bad_input")
+    save_device(con, uid, session, token, "apns", CONSENT, now)
+
+
+def save_device(con, uid: int, session: bytes, token: str, provider: str, consent: str, now: int) -> None:
+    """A checked push token of either app (apns, or webpush for the Android app) for this session; see add_device."""
     con.execute("DELETE FROM push_devices WHERE session = ? AND token != ?", (session, token))
-    con.execute("""INSERT INTO push_devices (token, session, user_id, consent, created_at) VALUES (?, ?, ?, ?, ?)
+    con.execute("""INSERT INTO push_devices (token, session, user_id, consent, created_at, provider) VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT (token) DO UPDATE SET session = excluded.session, user_id = excluded.user_id,
-        consent = excluded.consent, created_at = excluded.created_at, provider = 'apns', dead_at = NULL""",
-        (token, session, uid, CONSENT, now))
+        consent = excluded.consent, created_at = excluded.created_at, provider = excluded.provider, dead_at = NULL""",
+        (token, session, uid, consent, now, provider))
     con.execute("""DELETE FROM push_devices WHERE token IN (SELECT token FROM push_devices WHERE user_id = ? AND token != ?
         ORDER BY created_at DESC, token LIMIT -1 OFFSET ?)""", (uid, token, DEVICES - 1))  # never the one just seen
 
 
 def drop_device(con, uid: int, session: bytes) -> None:
-    """Notifications turned off in iOS Settings: this session's token goes (the person's other phones keep theirs)."""
+    """Notifications turned off (in iOS Settings, or the Android app's switch): this session's token goes (the person's
+    other phones keep theirs)."""
     con.execute("DELETE FROM push_devices WHERE session = ? AND user_id = ?", (session, uid))
 
 
-def keep_devices(con, uid: int, old: list[str], session: bytes, now: int) -> None:
-    """The session's push tokens carried to its replacement (a Telegram link re-issues the session)."""
-    for token in old:
-        con.execute("INSERT OR IGNORE INTO push_devices (token, session, user_id, consent, created_at) VALUES (?, ?, ?, ?, ?)",
-                    (token, session, uid, CONSENT, now))
+def keep_devices(con, uid: int, old: list, session: bytes, now: int) -> None:
+    """The session's push tokens (token, provider, consent rows) carried to its replacement (a Telegram link re-issues
+    the session)."""
+    for token, provider, consent in old:
+        con.execute("""INSERT OR IGNORE INTO push_devices (token, session, user_id, consent, created_at, provider)
+            VALUES (?, ?, ?, ?, ?, ?)""", (token, session, uid, consent, now, provider))
