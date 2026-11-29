@@ -33,6 +33,13 @@
   // test once the collector sends group "edu"
   const block = (a: AiAccount) => (a.group === 'ours' && /^edu\b/i.test(a.name) ? 'edu' : a.group);
   const groups = $derived((['me', 'ours', 'edu', 'owned'] as const).map((g) => ({ g, list: (got?.accounts ?? []).filter((a) => block(a) === g) })).filter((x) => x.list.length));
+  // under a ring: the time to its reset (owner, Nov 29: the left ring is the 5 h one, the right the week's; no labels).
+  // The 5 h window in minutes; the week in hours, in minutes in its last hour
+  const left = (m: { reset?: string | null } | null | undefined, hours = false) => {
+    if (!m?.reset) return '';
+    const s = Math.max(0, ts(m.reset) - now);
+    return hours && s >= 3600 ? sw('ail.hrs', { n: Math.floor(s / 3600) }) : sw('ail.min', { n: Math.ceil(s / 60) });
+  };
   const pct = (m?: { pct: number } | null) => (m ? Math.round(m.pct) + '%' : '–');
   const said = (a: AiAccount) => a.name + ': ' + (a.status === 'off' ? sw('ail.off') + ', ' : '')
     + (a.five || a.week ? [a.five && sw('ail.five') + ' ' + pct(a.five), a.week && sw('ail.week') + ' ' + pct(a.week)].filter(Boolean).join(', ') : sw('ail.error'));
@@ -68,8 +75,8 @@
               <button class="tile" class:off={a.status === 'off'} aria-expanded={open === a.name} aria-label={said(a)} onclick={() => (open = open === a.name ? null : a.name)}>
                 <span class="nm"><b>{a.name}</b>{#if g === 'owned' && a.owner}<span>{a.owner}</span>{/if}</span>
                 <span class="rings" aria-hidden="true">
-                  {#if a.five || !a.week}{@render ring(sw('ail.h5'), a.five)}{/if}
-                  {@render ring(sw('ail.wk'), a.week, a.level)}
+                  {#if a.five || !a.week}{@render ring(left(a.five), a.five)}{/if}
+                  {@render ring(left(a.week, true), a.week, a.level)}
                 </span>
               </button>
             {/each}
