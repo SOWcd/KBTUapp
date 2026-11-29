@@ -86,4 +86,7 @@ MIGRATIONS: list[tuple[int, str]] = [
       PRIMARY KEY (event_id, user_id)
     ) STRICT;
     CREATE INDEX end_asks_by_user ON end_asks(user_id, asked_at);"""),
+    # People of the app ask first: the name the team typed for a Telegram id with no account (credits.name) is no
+    # longer shown or written, and its owner never said yes to it: emptied, not kept until an account that may never come
+    (272, "UPDATE credits SET name = NULL WHERE name IS NOT NULL;"),
 ]
