@@ -17,10 +17,10 @@ from ..db import tx
 
 HOLD = 30 * 60          # an unpaid seat waits 30 min for the receipt
 log = logging.getLogger("kbtu.logic")
-NO_END = 3 * 3600       # an event without an end counts as 3 h long
 DOOR_AUTO = 30 * 60     # the door (check-in) opens by itself 30 min before the start …
 DOOR_EARLY = 4 * 3600   # … or earlier, from 4 h before, when the club's President or a Vice opens it (organizing.open_door) …
 DOOR_LATE = 6 * 3600    # … and, without an end, closes 6 h after the start
+NO_END = DOOR_LATE      # the event and its door use the same fallback end
 RANK = {"member": 1, "head": 2, "vice": 3, "president": 4}
 # A club role's rights: the toggles of its editor. Each needs a level; the
 # highest one a role has is its level, which ranks it for the rank rule (whom it acts on). A level without a club role,
@@ -483,6 +483,11 @@ def person_ref(p: sqlite3.Row) -> dict:
             **({"i18n": {k: {"name": x} for k, x in GONE.items()}} if not p["first_name"] and not p["tg_first_name"] else name_i18n(p) if real or not p["nick"] else {})}
 
 
+def end_of(e: sqlite3.Row) -> int:
+    end = e["ends_at"]
+    return end if end is not None else e["starts_at"] + DOOR_LATE
+
+
 def door_at(e) -> int:
     """When the event's door opens: the early opening, unless the event moved since (more than 4 h off), else T-30."""
     early = e["door_open_at"]
@@ -491,7 +496,7 @@ def door_at(e) -> int:
 
 def door_shut(e, t: int) -> str | None:
     """Why the door is shut now: "not_open" (before it opens), "closed" (after the end), None when open."""
-    return "not_open" if t < door_at(e) else "closed" if t > (e["ends_at"] or e["starts_at"] + DOOR_LATE) else None
+    return "not_open" if t < door_at(e) else "closed" if t > end_of(e) else None
 
 
 def _door_ref(p: sqlite3.Row) -> dict:

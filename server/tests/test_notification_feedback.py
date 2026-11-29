@@ -20,8 +20,8 @@ def test_feedback_from_delivery_to_admin(env, monkeypatch):
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (admin,))
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     sent_at = logic.now()
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_at, updated_at)
-        VALUES (5, 1, 'published', 'Demo', '305', ?, 'laptop_3d', '#3B6BFF', 0, 0)""", (sent_at + 86400,))
+    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_at, updated_at)
+        VALUES (5, 1, 'published', 'Demo', '305', ?, ?, 'laptop_3d', '#3B6BFF', 0, 0)""", (sent_at + 86400, sent_at + 90000))  # an end: a queued rating ask isn't deferred
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (5, ?, 'going', 'T-DEMO', 0, 0)", (uid,))
     monkeypatch.setattr(outbox, "_chores", lambda *_: None)
 

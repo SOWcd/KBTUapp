@@ -73,7 +73,7 @@ describe('hero lead', () => {
     expect(ids(all, noon)).toEqual(['today', 2]); // my ticket is 5 h away: not yet
     expect(ids(all, mine.startsAt - SOON)).toEqual(['ticket', 4]); // the clock moves it in
     expect(ids(all, mine.startsAt + H)).toEqual(['ticket', 4]); // on now
-    expect(ids([week, small], small.startsAt + 3 * H + 1)).toEqual(['week', 1]); // today's are over
+    expect(ids([week, small], small.startsAt + 6 * H)).toEqual(['week', 1]); // today's are over
     expect(ids([], noon)).toBeNull();
   });
   it("a festival of days I'm in isn't 'soon' all week; a meeting or a team's event is no one's biggest", () => {
