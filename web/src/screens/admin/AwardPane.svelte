@@ -180,13 +180,12 @@
       {/if}
       <div class="foot btns">
         {#if ran.length > 1}<Button kind="gray" size="l" full onclick={unscanAll}>{t('aw.undoAll')}</Button>{/if}
-        <Button kind="filled" size="l" full onclick={stop}>{t('aw.done')}</Button>
+        <Button kind="primary" size="l" full onclick={stop}>{t('aw.done')}</Button>
       </div>
     </div>
   {:else}
     <div class="page stagger">
       <div class="hero">
-        <span class="glow" aria-hidden="true"></span>
         {#key art}<span class="medal"><Medal a={manualMedal(a.code, art)} size={112} /></span>{/key}
         <p class="how">{how}</p>
       </div>
@@ -197,10 +196,10 @@
             items={a.variants.map((v) => ({ value: v.code, label: manualName(v.code, true) }))} />
         {/if}
         <!-- Show QR first: the hall scans one code, faster than scanning each card -->
-        {#if a.scan}<Button kind="filled" full onclick={() => { haptic.tap(); sheets.badgeQr(a, code); }}>{#snippet icon()}<QrCode size={18} />{/snippet}{t('aw.show')}</Button>{/if}
+        {#if a.scan}<Button kind="primary" full onclick={() => { haptic.tap(); sheets.badgeQr(a, code); }}>{#snippet icon()}<QrCode size={18} />{/snippet}{t('aw.show')}</Button>{/if}
         <div class="btns">
-          {#if a.scan}<Button kind="tinted" full onclick={scan}>{#snippet icon()}<ScanLine size={18} />{/snippet}{t('aw.scan')}</Button>{/if}
-          {#if a.code !== 'dmp' && !a.one}<Button kind={a.scan ? 'tinted' : 'filled'} full on={mode === 'link'} onclick={() => { haptic.select(); mode = mode === 'link' ? null : 'link'; }}>{#snippet icon()}<TelegramMark size={17} />{/snippet}{t('aw.link')}</Button>{/if}
+          {#if a.scan}<Button kind="gray" full onclick={scan}>{#snippet icon()}<ScanLine size={18} />{/snippet}{t('aw.scan')}</Button>{/if}
+          {#if a.code !== 'dmp' && !a.one}<Button kind={a.scan ? 'gray' : 'primary'} full on={mode === 'link'} onclick={() => { haptic.select(); mode = mode === 'link' ? null : 'link'; }}>{#snippet icon()}<TelegramMark size={17} />{/snippet}{t('aw.link')}</Button>{/if}
         </div>
         {#if mode === 'link'}
           <div class="form" transition:fold>
@@ -208,7 +207,7 @@
             <Segmented bind:value={uses} label={t('aw.people')} items={[1, 10, 50, 0].map((n) => ({ value: n, label: n ? String(n) : t('aw.noCap') }))} />
             <span class="lbl">{t('aw.days')}</span>
             <Segmented bind:value={days} label={t('aw.days')} items={[1, 3, 7, 14].map((n) => ({ value: n, label: t('aw.nd', { n }) }))} />
-            <Button kind="filled" full loading={sending} onclick={send}>{t('aw.send')}</Button>
+            <Button kind="primary" full loading={sending} onclick={send}>{t('aw.send')}</Button>
           </div>
         {/if}
       </div>
@@ -262,10 +261,8 @@
 
 <style>
   .page { display: flex; flex-direction: column; gap: var(--s-6); }
-  /* the medal on a soft light of its own, floating slowly (felt more than seen: 3 px) */
+  /* the medal alone on the ground (its shine stays inside it: no wash behind), floating slowly (felt more than seen: 3 px) */
   .hero { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4) 0; text-align: center; }
-  .glow { position: absolute; top: -12px; left: 50%; width: 220px; height: 160px; translate: -50% 0; pointer-events: none;
-    background: radial-gradient(closest-side, var(--accent-soft), transparent); }
   .medal { position: relative; display: inline-flex; animation: float 6s ease-in-out infinite, pop 520ms var(--ease-spring); }
   @keyframes float { 50% { transform: translate3d(0, -3px, 0); } }
   @keyframes pop { from { scale: 0.85; opacity: 0; } }
@@ -274,7 +271,7 @@
   .btns { display: flex; gap: var(--s-2); }
   .acts { display: flex; flex-direction: column; gap: var(--s-3); }
   .form { display: flex; flex-direction: column; gap: var(--s-2); }
-  .lbl { margin: 6px var(--s-4) 0; font: 450 var(--fs-sub)/1.2 var(--font-text); letter-spacing: 0.02em; text-transform: uppercase; color: var(--text-3); }
+  .lbl { margin: 6px var(--s-1) 0; font: var(--type-sub); color: var(--text-3); }
   .form > :global(.btn) { margin-top: var(--s-2); }
 
   /* the scanner: the camera, a tick with the person's face and name on each hit */

@@ -72,4 +72,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX certs_by_run ON certs(run_id);
     CREATE INDEX certs_by_org ON certs(org_id, created_at);
     CREATE INDEX certs_by_template ON certs(template_id);"""),
+    # Account-level acceptance also covers guests and rows with a staff or admin admission marker.
+    (270, """ALTER TABLE users ADD COLUMN policy_version TEXT;
+    ALTER TABLE users ADD COLUMN policy_at INTEGER;"""),
 ]
