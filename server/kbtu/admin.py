@@ -1151,6 +1151,11 @@ def main(args: list[str]) -> None:
             except ValueError as exc:
                 sys.exit(f"refused: {exc}")  # the transaction rolls back: nothing moved
             con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"ms:{a['id']}", f"ms:{b['id']}"))
+            # signed in on the web or the iPhone under the other Telegram: out, both rows (the old Telegram's holder,
+            # maybe not the student any more, keeps no way into the account; their push tokens go with the sessions)
+            from .logic import web_auth
+            for uid in (a["id"], b["id"]):
+                web_auth.revoke_all(con, uid)
             log_action(con, None, "account_move", f"user:{a['id']}", json.dumps({"other": b["id"]}))
         print(f"moved: the account is on @{b['tg_username'] or b['tg_id']} now (run move again the other way to undo)")
     elif cmd == "unlink" and len(args) == 2:  # the card number stays (users.card_no): signing in again gets it back
