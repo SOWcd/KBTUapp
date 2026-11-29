@@ -90,7 +90,8 @@
   const contact = $derived(fetched?.contact ?? null);
   // whether there is anyone to write to: the page's word once it is in, the list's until then, so the footer and the row
   // are laid out once (the footer went from one wide button to two as the page landed)
-  const writable = $derived(fetched ? !!contact : !!o?.writable);
+  // (the page not coming: no button that would have no one to open)
+  const writable = $derived(fetched ? !!contact : !failed && !!o?.writable);
   const dm = (to: string, org: Org) => openLink(clubDm(to, org, session.me?.memberships ?? []));
   function write() {
     const org = o;
