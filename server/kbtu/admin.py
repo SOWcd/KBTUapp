@@ -649,8 +649,8 @@ def main(args: list[str]) -> None:
         print(f"registered {registered}, pending {pending}, offline {offline}, bad rows {bad}")
         if came:  # the organizer's list of who came, after the event: each row counts as let in at the start
             with db.tx(con):
-                # only this list's rows: an earlier sale list's no-shows stay not-come (review part 7); read by the
-                # import's own parser, so a BOM, quotes or a header row can't drop or add a row
+                # only this list's rows: an earlier sale list's no-shows stay not-come; read by the import's own
+                # parser, so a BOM, quotes or a header row can't drop or add a row
                 sids = sorted({sid for sid, *_ in guests.parse_csv(lines)[0] if sid}) or [""]
                 marked = con.execute(f"""UPDATE event_guests SET came_at = (SELECT starts_at FROM events WHERE id = ?)
                     WHERE event_id = ? AND came_at IS NULL AND walk_in = 0 AND student_id IN ({",".join("?" * len(sids))})""",
