@@ -120,7 +120,8 @@
                                 The surname must match. A Telegram username is used only without a valid student ID.
                                 The first import for an open event closes prior app sign-ups outside the list. Counts only.
   .venv/bin/python -m kbtu.admin guests came <event id> < list.csv   an ended event: the same CSV, of those who came;
-                                each row counts as checked in at the start (students who join later claim it too).
+                                each row counts as checked in at the start; students not in the app yet are not kept
+                                (the sweep clears an ended event's list 24 h after its end).
   .venv/bin/python -m kbtu.admin guests claim <event id>   link pending tickets to matching student accounts.
                                 After the event ends, only guests checked in at the door qualify. Counts only.
   .venv/bin/python -m kbtu.admin event-new <org slug or id> < event.json   publish a free guest-list event quietly.
@@ -634,7 +635,8 @@ def main(args: list[str]) -> None:
             print(f"claimed {claimed}")
             return
         try:
-            registered, pending, offline, bad = guests.import_csv(con, eid, gz.decode("utf-8", "replace").splitlines(keepends=True) if gz is not None else sys.stdin)
+            lines = gz.decode("utf-8", "replace").splitlines(keepends=True) if gz is not None else list(sys.stdin)
+            registered, pending, offline, bad = guests.import_csv(con, eid, lines, age=not came)  # a list of who came: no 18+ check
         except ApiError as exc:
             if exc.code == "bad_input":
                 sys.exit(exc.message)
@@ -644,8 +646,11 @@ def main(args: list[str]) -> None:
         print(f"registered {registered}, pending {pending}, offline {offline}, bad rows {bad}")
         if came:  # the organizer's list of who came, after the event: each row counts as let in at the start
             with db.tx(con):
-                marked = con.execute("""UPDATE event_guests SET came_at = (SELECT starts_at FROM events WHERE id = ?)
-                    WHERE event_id = ? AND came_at IS NULL AND walk_in = 0""", (eid, eid)).rowcount
+                # only this list's rows: an earlier sale list's no-shows stay not-come (review part 7)
+                sids = sorted({x.split(",", 1)[0].strip().strip('"').upper() for x in lines})
+                marked = con.execute(f"""UPDATE event_guests SET came_at = (SELECT starts_at FROM events WHERE id = ?)
+                    WHERE event_id = ? AND came_at IS NULL AND walk_in = 0 AND student_id IN ({",".join("?" * len(sids))})""",
+                    (eid, eid, *sids)).rowcount
             print(f"came {marked}, claimed {guests.claim_event(con, eid)}")
     elif cmd == "ai-limits" and len(args) == 1 and gz is not None:
         from .logic import ailimits
