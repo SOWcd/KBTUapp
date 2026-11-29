@@ -406,5 +406,5 @@ def test_guests_came_after_the_event(door_event, monkeypatch, capsys):
     admin.main(["guests", "came", "1"])
     assert capsys.readouterr().out.splitlines()[-1] == "came 2, claimed 1"
     start = con.execute("SELECT starts_at FROM events WHERE id = 1").fetchone()[0]
-    assert con.execute("SELECT user_id, checked_in_at FROM registrations WHERE event_id = 1").fetchall() == [(uid, start)]
-    assert con.execute("SELECT student_id FROM event_guests WHERE came_at = ?", (start,)).fetchall() == [("24B030009",)]
+    assert [tuple(r) for r in con.execute("SELECT user_id, checked_in_at FROM registrations WHERE event_id = 1")] == [(uid, start)]
+    assert [r[0] for r in con.execute("SELECT student_id FROM event_guests WHERE came_at = ?", (start,))] == ["24B030009"]
