@@ -16,8 +16,8 @@
 </script>
 
 <script lang="ts">
-  // The documents: the consent line (one tap; the whole notice a tap away), then "now / later / optional", each a card
-  // with its head and the documents as its rows. A page is a tile (kind, size, a check): never a preview, the applicant
+  // The documents: the consent line (one tap; the whole notice a tap away), then "now / later / optional", each a set
+  // named on the ground with every document a card of its own. A page is a tile (kind, size, a check): never a preview, the applicant
   // can't read a page back. only='later': the status page's list of what's still without a page.
   import { fly } from 'svelte/transition';
   import Check from '@lucide/svelte/icons/check';
@@ -131,7 +131,7 @@
   {@const shown = !fold || open.includes(d) || mine.length > 0}
   {@const how = opt('ako.docHow.' + d)}
   {@const url = opt('ako.docUrl.' + d)}
-  <article class="a-row doc">
+  <article class="a-card doc">
     {#if fold}
       <button type="button" class="head" aria-expanded={shown} onclick={() => toggle(d)}>
         {@render head(d, files.length)}<span class="chev" class:up={shown}><ChevronDown size={22} /></span>
@@ -189,7 +189,6 @@
   {#if !only}
     <h1 class="a-h1">{aw('ako.docsTitle')}</h1>
     <p class="a-lead">{aw(program?.first.length ? 'ako.docsLead' : 'ako.docsLeadNone')}</p>
-    <div class="lead-gap"></div>
   {/if}
 
   {#if !view.consent && (!only || nudge)}
@@ -206,10 +205,8 @@
   {#if note}<p class="a-note bad top" role="alert">{aw(note)}</p>{/if}
 
   {#each groups as [g, list] (g)}
-    <section class="a-grp">
-      <header class="a-head"><h2>{aw(k(`ako.${g}Group`))}</h2><span>{list.filter(has).length} / {list.length}</span></header>
-      {#each list as d (d)}{@render card(d, g !== 'first')}{/each}
-    </section>
+    <header class="a-cap"><h2>{aw(k(`ako.${g}Group`))}</h2><span>{list.filter(has).length} / {list.length}</span></header>
+    {#each list as d (d)}{@render card(d, g !== 'first')}{/each}
   {/each}
 
   <input bind:this={cam} class="in" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true" onchange={picked} />
@@ -218,8 +215,8 @@
 
 <style>
   .in { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  .lead-gap { height: var(--s-5); }
-  .consent { margin-bottom: var(--s-4); padding: var(--s-2) var(--s-5) var(--s-2) var(--s-4); transition: box-shadow var(--t-base) var(--ease); }
+  .doc { padding: 0; }
+  .consent { margin-top: var(--s-5); padding: var(--s-2) var(--s-5) var(--s-2) var(--s-4); transition: box-shadow var(--t-base) var(--ease); }
   .consent.nudge { box-shadow: inset 0 0 0 1.5px var(--accent); animation: nudge var(--t-slow) var(--ease-bounce); }
   @keyframes nudge { 50% { transform: scale(1.015); } }
   .ck { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 52px; text-align: left; color: inherit;
@@ -229,7 +226,7 @@
   .links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s-4); margin: calc(-1 * var(--s-1)) 0 0 var(--s-1); }
   .links .a-quiet { min-height: 44px; font-weight: 450; font-size: var(--fs-sub); color: var(--text-3); }
   .full { margin: 0 0 var(--s-3) var(--s-1); animation: rise var(--t-base) var(--ease) both; }
-  .top { margin-bottom: var(--s-4); }
+  .top { margin-top: var(--s-4); }
 
   .head { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 68px; padding: var(--s-3) var(--s-5); text-align: left; color: inherit; -webkit-tap-highlight-color: transparent; }
   .ttl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

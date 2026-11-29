@@ -19,6 +19,7 @@ export const ui = $state({
   look: null as { skin: number | 'sower' | Archived | null; frame: string | null } | null, // my lanyard being edited in the settings (Me): shown, saved by the check
   busy: '',                // the capsule says this while a tap's work runs ("Making the link…"; no sign otherwise)
   gone: {} as Partial<Record<Tab, boolean>>, // a tab screen's large title has scrolled under the capsule (ui/title.ts)
+  pills: false,            // the top corners are ours: the side pills flank the capsule (ui/StandaloneBar; set in main.ts)
   gate: false,             // the new policy's gate is up (App, ConsentGate): the app waits behind it
 });
 onShareBusy((on) => (ui.busy = on ? t('invite.making') : '')); // every share card: the tap is answered while the server makes it
@@ -43,8 +44,8 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
   /** a tinted page (the event editor): its colour, which the sheets opened over it take (Sheet), and the capsule */
   tint?: string | null;
   /** the screen's one action in the web app's top-right pill (ui/StandaloneBar), as the capsule shows its name; null:
-   *  it has none (the app menu shows); unset: the one below decides. Inside Telegram that corner is Telegram's, so the
-   *  screen keeps its own button there (`!inTelegram` hides it where the pill has it) */
+   *  it has none (the app menu shows); unset: the one below decides. On a phone inside Telegram that corner is Telegram's, so
+   *  the screen keeps its own button there (`ui.pills`: the pill has it) */
   action?: TopAction | null;
   /** what the anonymous counters call it (lib/stats.ts); a generic error toast is counted against the top one that has it */
   stat?: Screen }

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from ..db import tx
 from . import core
-from .core import PERSON, ApiError, Viewer, need_student, one, person_ref, rows
+from .core import PERSON, ApiError, Viewer, _admin, need_student, one, person_ref, rows
 from .seats import notify
 
 CONSENT = "2026-11-24"  # the offer form's own consent line (web help.consent); a new wording: a new value
@@ -82,8 +82,7 @@ def unread(con, v: Viewer) -> int:
 def listing(con, v: Viewer) -> dict:
     """The admin's list: the anonymous lines of the days already over, newest day first, shuffled within it; the offers
     (the creator's alone) newest first. `new`: since the list was last marked read."""
-    if v.role != "admin":
-        raise ApiError("forbidden")
+    _admin(v)
     a, o = _seen(con)
     t = core.day_of(core.now())
     return {"anon": [{"body": r["body"], "day": r["day"], "new": r["day"] > a}
@@ -99,8 +98,7 @@ def listing(con, v: Viewer) -> dict:
 def seen(con, v: Viewer, body: object) -> None:
     """The list was read up to what it showed: {day: its newest anonymous day, offer: its newest offer id}.
     ponytail: one mark for all admins (the creator is the reader); per admin if there are more."""
-    if v.role != "admin":
-        raise ApiError("forbidden")
+    _admin(v)
     day, oid = (body.get("day"), body.get("offer")) if isinstance(body, dict) else (None, None)
     if type(day) is not int or type(oid) is not int:
         raise ApiError("bad_input")

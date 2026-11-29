@@ -95,13 +95,6 @@ def _agree(con, v: Viewer, body: dict, desk: str = "sg") -> None:
     con.execute(f"INSERT OR REPLACE INTO {table} (user_id, version, at) VALUES (?, ?, ?)", (v.id, version, core.now()))
 
 
-def agree_given(con, v: Viewer, body: dict) -> None:
-    """Keep an explicit desk consent from an older client on the local helplines path."""
-    if v.student and body.get("consent") == CONSENT:
-        with tx(con):
-            _agree(con, v, body)
-
-
 def _text(x: object) -> str:
     t = x.strip() if isinstance(x, str) else ""
     if not t or len(t) > MAX:

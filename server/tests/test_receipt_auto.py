@@ -215,7 +215,7 @@ def test_organizer_can_open_and_reject_auto_checked_receipt(paid, monkeypatch):
     row = _send(paid, monkeypatch, tg, _fields(now))
     assert c.get(f"/api/receipts/{row['id']}/image", headers=tma(20)).status_code == 200
     assert c.post(f"/api/events/{eid}/team", headers=tma(tg), json={"name": "Vision"}).status_code == 200
-    assert c.post(f"/api/receipts/{row['id']}/review", headers=tma(20), json={"reject": True}).status_code == 204
+    assert c.post(f"/api/receipts/{row['id']}/review", headers=tma(20), json={"reject": True, "why": "unclear"}).status_code == 204
     rejected = con.execute("SELECT * FROM receipts WHERE id = ?", (row["id"],)).fetchone()
     assert rejected["status"] == "rejected" and rejected["reviewed_by"] == _uid(con, 20)
     assert con.execute("SELECT COUNT(*) FROM receipt_auto_checks").fetchone()[0] == 0
@@ -435,7 +435,7 @@ def test_rejected_then_signed_up_again_is_held(paid, monkeypatch):
     c, con, eid, (a, _, _), now = paid
     _go(c, eid, a)
     first = _send(paid, monkeypatch, a, None)
-    assert c.post(f"/api/receipts/{first['id']}/review", headers=tma(20), json={"reject": True}).status_code == 204
+    assert c.post(f"/api/receipts/{first['id']}/review", headers=tma(20), json={"reject": True, "why": "unclear"}).status_code == 204
     _go(c, eid, a)
     row = _send(paid, monkeypatch, a, _fields(now, "923456789012345678"), 241)
     assert row["flags"] == "partial,resent" and row["reviewed_at"] is None

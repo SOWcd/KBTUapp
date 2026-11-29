@@ -17,12 +17,12 @@ import hmac
 import html
 import io
 import json
+import os
 import re
 import secrets
 import sqlite3
 import tempfile
 import threading
-import time
 import zipfile
 from pathlib import Path
 
@@ -30,7 +30,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .. import media, pdfpages, texts
 from ..db import tx
-from . import ako, core
+from . import account, ako, core
 from .core import ApiError, Viewer, one, rows
 
 TEMPLATE_BYTES = 10 * 1024 * 1024
@@ -42,11 +42,13 @@ MAX_ROWS = 300              # one run; its ZIP is drawn in one request
 CERTS_A_DAY = 1000          # certificates one org may issue in a rolling day (Zapier's plan was 750 a month)
 REVOKED_KEEP = 90 * 86400   # a revoked certificate's page says so this long, then it is gone
 LINK_TTL = 300
+CONSENT = "certs-2026-11-28"
+VERIFY_PER_MINUTE = 60
+VERIFY_TOTAL_PER_MINUTE = 6000
 FIELDS = ("name", "program", "date", "number", "link", "qr")
 COLUMNS = ("name", "program", "date", "number")
 LONGEST = {"name": 120, "program": 200, "date": 40, "number": 40}
-_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"  # no 0/O, 1/I: read off paper; 10 of them are 50 bits
-_CODE = re.compile(f"[{_ALPHABET}]{{10}}")
+_CODE = re.compile(r"(?:[0-9A-F]{32}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10})")  # printed legacy links still work
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 _FONTS = {False: ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
                   "/usr/share/fonts/noto/NotoSans-Regular.ttf"),
@@ -58,6 +60,27 @@ _zip = threading.BoundedSemaphore(1)  # one ZIP drawn at a time; another is refu
 _draw = threading.BoundedSemaphore(2)  # one PDF or preview is ~50 MB in flight: two at a time, the rest refused
 _page = threading.BoundedSemaphore(1)  # a template PDF's first page: its own child, so applicants' uploads keep ako._pdf
 _HEADERS = {k: {w.casefold() for w in ws} for k, ws in json.loads(ako.DATA.read_text(encoding="utf-8"))["certColumns"].items()}
+# ponytail: per worker, in memory for one minute; ceilings multiply by the worker count. Move to a shared limiter
+# if workers multiply. The total cap also bounds the map, including a flood of different addresses.
+_verify_lock = threading.Lock()
+_verify_minute = -1
+_verify_total = 0
+_verify_ips: dict[str, int] = {}
+
+
+def throttle(who: str) -> None:
+    """Count every public lookup, including malformed and missing codes, before reading any holder's data."""
+    global _verify_minute, _verify_total
+    with _verify_lock:
+        minute = core.now() // 60
+        if minute != _verify_minute:
+            _verify_ips.clear()
+            _verify_minute, _verify_total = minute, 0
+        count = _verify_ips.get(who, 0)
+        if count >= VERIFY_PER_MINUTE or _verify_total >= VERIFY_TOTAL_PER_MINUTE:
+            raise ApiError("rate_limited", "cert_verify")
+        _verify_ips[who] = count + 1
+        _verify_total += 1
 
 
 def team(con, v: Viewer, oid: int) -> None:
@@ -326,12 +349,12 @@ def parse(data: bytes) -> tuple[list[dict], list[dict]]:
 
 def _code(con) -> str:
     while True:
-        c = "".join(secrets.choice(_ALPHABET) for _ in range(10))
+        c = secrets.token_hex(16).upper()
         if not one(con, "SELECT 1 FROM certs WHERE code = ?", c):
             return c
 
 
-def run(con, v: Viewer, oid: int, tid: object, data: bytes, dry: bool) -> dict:
+def run(con, v: Viewer, oid: int, tid: object, data: bytes, dry: bool, consent: object = None) -> dict:
     """A list made into certificates on a template, all or none: every row is checked first (a number this org has
     issued already is an error too). dry: only the check, nothing issued (the preview before the real run)."""
     team(con, v, oid)
@@ -345,6 +368,8 @@ def run(con, v: Viewer, oid: int, tid: object, data: bytes, dry: bool) -> dict:
                     key=lambda e: e["row"])
     if dry:
         return {"rows": parsed, "errors": errors[:200]}
+    if consent != CONSENT:
+        raise ApiError("forbidden", "cert_consent")
     if errors:
         raise ApiError("bad_input", "cert_rows", {"errors": errors[:200]})
     t0 = core.now()
@@ -352,15 +377,15 @@ def run(con, v: Viewer, oid: int, tid: object, data: bytes, dry: bool) -> dict:
         _of(con, oid, t["id"])  # not deleted meanwhile (its runs' foreign key would fail as a 500)
         if one(con, "SELECT COALESCE(SUM(count), 0) FROM cert_runs WHERE org_id = ? AND at > ?", oid, t0 - 86400)[0] + len(parsed) > CERTS_A_DAY:
             raise ApiError("rate_limited", "cert_runs")  # the runs' own rows: a certificate deleted still counts for its day
-        rid = con.execute("INSERT INTO cert_runs (org_id, template_id, fields, count, by, at) VALUES (?, ?, ?, ?, ?, ?)",
-                          (oid, t["id"], t["fields"], len(parsed), v.id, t0)).lastrowid
+        rid = con.execute("INSERT INTO cert_runs (org_id, template_id, fields, count, by, at, consent_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                          (oid, t["id"], t["fields"], len(parsed), v.id, t0, CONSENT)).lastrowid
         for r in parsed:
             try:
                 con.execute("""INSERT INTO certs (org_id, run_id, template_id, code, number, name, program, date, created_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (oid, rid, t["id"], _code(con), r["number"], r["name"], r["program"], r["date"], t0))
             except sqlite3.IntegrityError:  # the same number issued meanwhile by another run
                 raise ApiError("bad_input", "cert_rows", {"errors": [{"row": r["row"], "field": "number", "why": "issued"}]}) from None
-        core.log_action(con, v.id, "cert_run", f"org:{oid}", json.dumps({"run": rid, "template": t["id"], "count": len(parsed)}))
+        core.log_action(con, v.id, "cert_run", f"org:{oid}", json.dumps({"run": rid, "template": t["id"], "count": len(parsed), "consent": CONSENT}))
     return {"run": rid, "count": len(parsed)}
 
 
@@ -379,11 +404,14 @@ def desk(con, v: Viewer, oid: int) -> dict:
             "runs": [{"id": r["id"], "template": r["template_id"], "count": r["count"], "at": r["at"]}
                      for r in rows(con, "SELECT id, template_id, count, at FROM cert_runs WHERE org_id = ? ORDER BY id DESC LIMIT 100", oid)],
             "certs": [_cert(r) for r in rows(con, "SELECT * FROM certs WHERE org_id = ? ORDER BY id DESC LIMIT 2000", oid)],
-            "maxRows": MAX_ROWS, "perDay": CERTS_A_DAY}
+            "maxRows": MAX_ROWS, "perDay": CERTS_A_DAY,
+            "consent": {"version": CONSENT, "text": texts.CERT_CONSENT}}
 
 
-def _mine(con, oid: int, cid: object):
-    c = one(con, "SELECT * FROM certs WHERE id = ? AND org_id = ?", ako._id(cid), oid) if ako._id(cid) else None
+def _mine(con, oid: int, cid: int, code: object):
+    # A saved Studio item may outlive a restored snapshot's ID sequence.
+    c = (one(con, "SELECT * FROM certs WHERE id = ? AND org_id = ? AND code = ?", cid, oid, code)
+         if ako._id(cid) and isinstance(code, str) and _CODE.fullmatch(code) else None)
     if not c:
         raise ApiError("not_found")
     return c
@@ -395,64 +423,70 @@ def update_cert(con, v: Viewer, oid: int, cid: int, body: dict) -> None:
     if not isinstance(body.get("revoked"), bool):
         raise ApiError("bad_input")
     with tx(con):
-        c = _mine(con, oid, cid)
-        con.execute("UPDATE certs SET revoked_at = ? WHERE id = ?", (core.now() if body["revoked"] else None, c["id"]))
-        core.log_action(con, v.id, "cert_revoke" if body["revoked"] else "cert_restore", f"org:{oid}", json.dumps({"cert": c["id"]}))
+        c = _mine(con, oid, cid, body.get("code"))
+        now = core.now()
+        if c["revoked_at"] is not None and c["revoked_at"] <= now - REVOKED_KEEP:
+            raise ApiError("not_found")
+        scope = f"cert_revoke:{now}" if body["revoked"] else "cert_restore"
+        dropped, at = account._certificate_log(con, c["code"], c["revoked_at"], scope)
+        if dropped:  # a deletion may have reached the journal before its database transaction committed
+            _delete(con, v, c)
+            return
+        if at == c["revoked_at"]:
+            return
+        con.execute("UPDATE certs SET revoked_at = ? WHERE id = ?", (at, c["id"]))
+        core.log_action(con, v.id, "cert_revoke" if at is not None else "cert_restore", f"org:{oid}", json.dumps({"cert": c["id"]}))
 
 
-def drop_cert(con, v: Viewer, oid: int, cid: int) -> None:
+def _delete(con, v: Viewer, c) -> None:
+    con.execute("DELETE FROM certs WHERE id = ?", (c["id"],))
+    core.log_action(con, v.id, "cert_drop", f"org:{c['org_id']}", json.dumps({"cert": c["id"]}))
+
+
+def drop_cert(con, v: Viewer, oid: int, cid: int, code: str) -> None:
     """A certificate gone for good (its holder asked, or issued by mistake): its page says there is none."""
     team(con, v, oid)
     with tx(con):
-        c = _mine(con, oid, cid)
-        con.execute("DELETE FROM certs WHERE id = ?", (c["id"],))
-        core.log_action(con, v.id, "cert_drop", f"org:{oid}", json.dumps({"cert": c["id"]}))
+        c = _mine(con, oid, cid, code)
+        account._certificate_log(con, c["code"], c["revoked_at"], "cert_drop")
+        _delete(con, v, c)
 
 
 def sweep(con) -> None:
-    """Nightly (daily.stats_day): certificates revoked REVOKED_KEEP ago; a ZIP a dropped download left behind."""
+    """Nightly (daily.stats_day): certificates revoked REVOKED_KEEP ago. A ZIP a dropped download left behind lies in
+    AKO's folder as `.zip-*`, which ako's own sweep (_orphans) removes after a day."""
     with tx(con):
-        con.execute("DELETE FROM certs WHERE revoked_at < ?", (core.now() - REVOKED_KEEP,))
-    old = time.time() - 86400  # the disk's clock, not the rules'
-    for f in Path(tempfile.gettempdir()).glob("certs-*.zip"):
-        try:
-            if f.stat().st_mtime < old:
-                f.unlink()
-        except FileNotFoundError:
-            pass
+        con.execute("DELETE FROM certs WHERE revoked_at <= ?", (core.now() - REVOKED_KEEP,))
 
 
 # ---------------------------------------------------------------- downloads: signed five-minute links
 
-def _bound(con, what: str, xid: int) -> str | None:
-    """What a link names besides the id, so an id used again later is another thing: a certificate's code, a run's org
-    and time."""
-    r = one(con, "SELECT code FROM certs WHERE id = ?", xid) if what == "f" else one(con, "SELECT org_id || ':' || at FROM cert_runs WHERE id = ?", xid)
-    return f"{what}{xid}:{r[0]}" if r else None
+def _bound(what: str, r) -> str:
+    return f"f{r['id']}:{r['code']}" if what == "f" else f"z{r['id']}:{r['org_id']}:{r['at']}"
 
 
 def _sig(key: bytes, bound: str, exp: int) -> str:
     return hmac.new(key, f"cert-dl:{bound}:{exp}".encode(), hashlib.sha256).hexdigest()[:40]
 
 
-def link(con, v: Viewer, oid: int, what: str, xid: int, key: bytes) -> dict:
+def link(con, v: Viewer, oid: int, what: str, xid: int, key: bytes, code: str = "") -> dict:
     """A link for a run's ZIP ("z") or one certificate's PDF ("f") of this org (Telegram's downloadFile and a browser tab
     send none of our headers)."""
     team(con, v, oid)
-    r = one(con, f"SELECT {'revoked_at' if what == 'f' else 'NULL'} FROM {'certs' if what == 'f' else 'cert_runs'} WHERE id = ? AND org_id = ?", xid, oid)
+    r = (_mine(con, oid, xid, code) if what == "f"
+         else one(con, "SELECT id, org_id, at FROM cert_runs WHERE id = ? AND org_id = ?", xid, oid))
     if not r:
         raise ApiError("not_found")
-    if r[0] is not None:
+    if what == "f" and r["revoked_at"] is not None:
         raise ApiError("closed", "cert_revoked")  # never printed again while its page says revoked
     exp = core.now() + LINK_TTL
     core.log_action(con, v.id, "cert_download", f"org:{oid}", json.dumps({what: xid}))
-    return {"url": f"/api/certs/{what}/{xid}?e={exp}&s={_sig(key, _bound(con, what, xid), exp)}"}
+    return {"url": f"/api/certs/{what}/{xid}?e={exp}&s={_sig(key, _bound(what, r), exp)}"}
 
 
-def signed(con, what: str, xid: int, e: object, s: object, key: bytes) -> None:
-    b = _bound(con, what, xid)
-    if not (b and isinstance(e, str) and e.isascii() and e.isdigit() and len(e) < 12 and isinstance(s, str) and s.isascii()
-            and hmac.compare_digest(s, _sig(key, b, int(e))) and int(e) >= core.now()):
+def _check_signature(what: str, r, e: str, s: str, key: bytes) -> None:
+    if not (r and len(e) < 12 and e.isascii() and e.isdigit() and int(e) >= core.now()
+            and s.isascii() and hmac.compare_digest(s, _sig(key, _bound(what, r), int(e)))):
         raise ApiError("not_found")
 
 
@@ -466,47 +500,57 @@ def _values(c, domain: str) -> dict:
     return {"name": c["name"], "program": c["program"], "date": c["date"], "number": c["number"], "link": url_of(domain, c["code"])}
 
 
-def pdf_of(con, cid: int, domain: str) -> tuple[bytes, str]:
-    """One certificate as a PDF (its link checked by signed()) and its download name."""
-    c = one(con, """SELECT c.*, r.fields, t.image FROM certs c JOIN cert_runs r ON r.id = c.run_id
-        JOIN cert_templates t ON t.id = c.template_id WHERE c.id = ? AND c.revoked_at IS NULL""", cid)
-    if not c:
-        raise ApiError("not_found")  # revoked after its link was made: never printed again
-    with _drawing():
-        return _pdf(draw(_bg(c["image"]), json.loads(c["fields"]), _values(c, domain))), _filename(c)
+def pdf_of(con, cid: int, domain: str, key: bytes, e: str, s: str) -> tuple[bytes, str]:
+    """Render only the row whose code authorizes this download."""
+    with contextlib.ExitStack() as drawing:
+        with tx(con, write=False):
+            c = one(con, "SELECT * FROM certs WHERE id = ? AND revoked_at IS NULL", cid)
+            _check_signature("f", c, e, s, key)
+            drawing.enter_context(_drawing())
+            template = one(con, """SELECT r.fields, t.image FROM cert_runs r
+                JOIN cert_templates t ON t.id = r.template_id WHERE r.id = ?""", c["run_id"])
+        pdf = _pdf(draw(_bg(template["image"]), json.loads(template["fields"]), _values(c, domain)))
+    core.log_action(con, None, "cert_download_redeem", f"org:{c['org_id']}", json.dumps({"f": cid}))
+    return pdf, _filename(c)
 
 
-def zip_of(con, rid: int, domain: str) -> tuple[Path, str]:
+def zip_of(con, rid: int, domain: str, key: bytes, e: str, s: str) -> tuple[Path, str]:
     """A run's valid certificates as one ZIP in a temporary file (the caller removes it once sent), a PDF each."""
-    r = one(con, "SELECT r.id, r.fields, t.image FROM cert_runs r JOIN cert_templates t ON t.id = r.template_id WHERE r.id = ?", rid)
-    if not r:
-        raise ApiError("not_found")
-    if not _zip.acquire(blocking=False):
-        raise ApiError("rate_limited", "cert_busy")  # the app tries again in a moment
-    try:
-        bg, fields, names = _bg(r["image"]), json.loads(r["fields"]), set()
-        fd, tmp = tempfile.mkstemp(prefix="certs-", suffix=".zip")
+    with contextlib.ExitStack() as drawing:
+        with tx(con, write=False):
+            r = one(con, "SELECT * FROM cert_runs WHERE id = ?", rid)
+            _check_signature("z", r, e, s, key)
+            if not _zip.acquire(blocking=False):
+                raise ApiError("rate_limited", "cert_busy")
+            drawing.callback(_zip.release)
+            template = one(con, "SELECT image FROM cert_templates WHERE id = ?", r["template_id"])
+            certificates = rows(con, "SELECT * FROM certs WHERE run_id = ? AND revoked_at IS NULL ORDER BY id", rid)
+        bg, fields, names = _bg(template["image"]), json.loads(r["fields"]), set()
+        root = ako.root_of(con)  # beside the database, not /tmp (tmpfs, RAM): a send that dies leaves it to ako._orphans
+        root.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".zip-certs-", suffix=".zip", dir=root)
         try:
-            with open(fd, "wb") as fh, zipfile.ZipFile(fh, "w", zipfile.ZIP_STORED) as z:  # JPEG inside: compressed already
-                for c in rows(con, "SELECT * FROM certs WHERE run_id = ? AND revoked_at IS NULL ORDER BY id", rid):
+            with os.fdopen(fd, "wb") as fh, zipfile.ZipFile(fh, "w", zipfile.ZIP_STORED) as z:  # JPEG inside: compressed already
+                for c in certificates:
                     name = _filename(c)
                     if name in names:
                         name = f"{c['id']} {name}"
                     names.add(name)
                     z.writestr(name, _pdf(draw(bg, fields, _values(c, domain))))
+            core.log_action(con, None, "cert_download_redeem", f"org:{r['org_id']}", json.dumps({"z": rid}))
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise
-    finally:
-        _zip.release()
     return Path(tmp), f"certificates {rid}.zip"
 
 
 # ---------------------------------------------------------------- the public page
 
 def page(con, code: str, lang: str) -> tuple[int, str]:
-    """(status, html) of /c/<code>: valid with whose and for what; revoked with its number only; or none (404)."""
-    c = one(con, "SELECT * FROM certs WHERE code = ?", code.upper()) if _CODE.fullmatch(code.upper()) else None
+    """(status, html) of /c/<code>: valid with its verification details; revoked with status only; or none (404)."""
+    code = code.upper()
+    c = (one(con, "SELECT * FROM certs WHERE code = ? AND (revoked_at IS NULL OR revoked_at > ?)",
+             code, core.now() - REVOKED_KEEP) if _CODE.fullmatch(code) else None)
     t, e = texts.CERT_PAGE[lang], html.escape
 
     def facts(*kv):
@@ -514,8 +558,7 @@ def page(con, code: str, lang: str) -> tuple[int, str]:
     if not c:
         body = f'<div class="none">{_SEAL % _MARK["none"]}<h1>{e(t["none"])}</h1><p>{e(t["noneLine"])}</p></div>'
     elif c["revoked_at"] is not None:
-        body = (f'<div class="obj">{_COLONNADE}<h1 class="st bad">{_SEAL % _MARK["bad"]}{e(t["revoked"])}</h1></div>'
-                + facts(("number", c["number"])))
+        body = f'<div class="obj">{_COLONNADE}<h1 class="st bad">{_SEAL % _MARK["bad"]}{e(t["revoked"])}</h1></div>'
     else:
         org = ako._org(con, c["org_id"])["name"]
         body = (f'<div class="obj">{_COLONNADE}<p class="cap">{e(t["name"])}</p><h1 class="nm">{e(c["name"])}</h1>'

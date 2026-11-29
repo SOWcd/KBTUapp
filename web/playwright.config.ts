@@ -40,7 +40,7 @@ export default defineConfig({
   // every flow in every browser, phone size and theme: 8 projects
   ...browsers.flatMap((b) => phones.flatMap((p) => themes.map((theme) => ({
     name: `${b.name}-${p.name}-${theme}`,
-    testIgnore: /(snap|a11y|android)\.spec\.ts$/,
+    testIgnore: /(snap|a11y|android|desktop)\.spec\.ts$/,
     use: {
       ...b.device,
       browserName: b.device.defaultBrowserType,
@@ -79,6 +79,19 @@ export default defineConfig({
       hasTouch: true,
     },
     metadata: { theme: 'dark', platform: 'android', cpu: 4 },
+  },
+  // Telegram Desktop (e2e/desktop.spec.ts): its platform, its Mini App window's size, a mouse; pictures on the fixed clock
+  {
+    name: 'desktop',
+    testMatch: /desktop\.spec\.ts$/,
+    use: {
+      ...devices['Desktop Chrome'],
+      viewport: { width: 384, height: 640 },
+      deviceScaleFactor: 1,
+      colorScheme: 'dark' as const,
+      reducedMotion: 'reduce' as const,
+    },
+    metadata: { theme: 'dark', platform: 'tdesktop', now: SNAP_AT },
   },
   ],
 });

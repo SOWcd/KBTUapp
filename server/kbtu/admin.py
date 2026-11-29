@@ -193,9 +193,10 @@
                                 that department (logic/chatsync.py). chatsync list | chatsync unlink <chat id>
   .venv/bin/python -m kbtu.admin chatsync run <chat id> [--apply]   a sweep by the server's bot (resumes after a restart; a
                                 paused link runs again): without --apply a dry run; waits and prints counts only, never names
-  .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: the accounts deleted since
-                                are deleted again. Restore the newest deletions.log and its matching deletions.salt beside
-                                the database, even for a snapshot predating the first deletion. Startup also runs this check.
+  .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: replay erasures and certificate
+                                status changes. Before starting the app, put the newest surviving deletions.log and its
+                                matching deletions.salt beside the database, even for a snapshot from before the first
+                                deletion. The copy's own journal only covers changes present when that copy was taken.
 
 A role counts once the person has signed in with KBTU or is staff (only students act). Role changes go to
 the audit log. Prints Telegram names only, never the KBTU profile."""
@@ -313,11 +314,15 @@ def _broadcast(con, name: str, url: str, target: str | None = None, platform: st
 
 
 def _unpack_gz(encoded: str, label: str) -> bytes:
+    """At most EVENT_STDIN + 1 bytes come out (a caller sees "too big"): a small bomb never inflates in memory whole."""
     import base64
-    import gzip
     import zlib
     try:
-        return gzip.decompress(base64.b64decode(encoded, validate=True))
+        d = zlib.decompressobj(wbits=31)  # gzip framing
+        out = d.decompress(base64.b64decode(encoded, validate=True), EVENT_STDIN + 1)
+        if len(out) <= EVENT_STDIN and (not d.eof or d.unused_data):  # cut short, or a second member: refused, never half
+            raise EOFError
+        return out
     except (ValueError, OSError, EOFError, zlib.error):
         sys.exit(f"{label}: base64 of gzip expected")
 
@@ -325,7 +330,7 @@ def _unpack_gz(encoded: str, label: str) -> bytes:
 def _gz_arg(args: list[str]) -> bytes | None:
     """`--gz <base64 gzip>` at the end instead of stdin: the prod gate passes arguments, not stdin (ssh claude-kbtu)."""
     if len(args) >= 2 and args[-2] == "--gz":
-        return _unpack_gz(args[-1], "--gz")[:EVENT_STDIN + 1]
+        return _unpack_gz(args[-1], "--gz")
     return None
 
 
