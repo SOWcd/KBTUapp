@@ -457,11 +457,26 @@ def _almaty_time(value: str) -> int:
         sys.exit("date must be YYYY-MM-DD HH:MM (Almaty)")
 
 
-def _publish_event_cover(staged: str, photos: Path, saved: dict) -> None:
-    src, dst = Path(staged) / saved["path"], photos / saved["path"]
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    for variant in src.parent.glob(f"{src.name}.*"):
-        variant.replace(dst.parent / variant.name)
+def _staged_event(con, cfg: config.Config, v: Viewer, org_id: int, body: dict, src: dict, field: str, then=None, **kw) -> int:
+    """A club's event made by the server, its picture (base64 in src[field]) staged beside the public media directory:
+    `then(eid)` runs in the same transaction, and only a kept event moves its picture into the public one."""
+    from tempfile import TemporaryDirectory
+    from .logic import add_photo, staff_create_event
+    photos = Path(cfg.db_path).resolve().parent / "media"
+    with TemporaryDirectory(dir=photos.parent) as staged:
+        saved = _event_picture(src, field, Path(staged))
+        with db.tx(con):
+            if saved:
+                body["coverId"] = add_photo(con, v, saved)["id"]
+            eid = staff_create_event(con, v, org_id, body, "server", **kw)["id"]
+            if then:
+                then(eid)
+            if saved:
+                src_, dst = Path(staged) / saved["path"], photos / saved["path"]
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                for variant in src_.parent.glob(f"{src_.name}.*"):
+                    variant.replace(dst.parent / variant.name)
+    return eid
 
 
 def _demo_seed(con, eids: list[int]) -> None:
@@ -488,8 +503,7 @@ def _demo_seed(con, eids: list[int]) -> None:
 
 
 def _event_new(con, cfg: config.Config, org_ref: str, gz: bytes | None = None) -> None:
-    from tempfile import TemporaryDirectory
-    from .logic import add_photo, publish_event, staff_create_event
+    from .logic import publish_event
     boss = one(con, "SELECT id FROM users WHERE is_founder = 1")
     if not boss:
         sys.exit("needs the creator (`founder`)")
@@ -509,19 +523,12 @@ def _event_new(con, cfg: config.Config, org_ref: str, gz: bytes | None = None) -
     if raw.get("ends_at") is not None:
         body["endsAt"] = _event_time(raw["ends_at"], "ends_at")
     v = Viewer(boss[0], "admin", True, staff_org=org[0])
-    photos = Path(cfg.db_path).resolve().parent / "media"
+
+    def publish(eid: int) -> None:
+        publish_event(con, v, eid, announce=False)
+        log_action(con, v.id, "staff_event", f"event:{eid}", json.dumps({"do": "publish", "via": "server"}))
     try:
-        with TemporaryDirectory(dir=photos.parent) as staged:
-            saved = _event_picture(raw, "poster_b64", Path(staged))
-            with db.tx(con):
-                if saved:
-                    body["coverId"] = add_photo(con, v, saved)["id"]
-                eid = staff_create_event(con, v, org[0], body, "server", guest_list=True)["id"]
-                publish_event(con, v, eid, announce=False)
-                log_action(con, v.id, "staff_event", f"event:{eid}", json.dumps({"do": "publish", "via": "server"}))
-                if saved:
-                    # A refused event leaves its poster outside the public media directory.
-                    _publish_event_cover(staged, photos, saved)
+        eid = _staged_event(con, cfg, v, org[0], body, raw, "poster_b64", publish, guest_list=True)
     except ApiError as exc:
         sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
     print(f"published {eid}")
@@ -532,17 +539,15 @@ def _vol_import(con, rest: list[str]) -> None:
     from . import xlsx
     from .logic import vol
     path, opts = rest[0], rest[1:]
-    flags = {"--apply": False}
-    vals: dict[str, str] = {}
+    apply, vals = False, {}
     while opts:
         o = opts.pop(0)
         if o == "--apply":
-            flags["--apply"] = True
+            apply = True
         elif o in ("--balance", "--source") and opts:
             vals[o] = opts.pop(0)
         else:
             sys.exit(__doc__)
-    vol.ORG = config.load().volunteers
     org = vol.org_id(con) or sys.exit("VOLUNTEERS is off or names no club")
     try:
         p = vol.plan(Path(path).read_bytes(), vals.get("--balance"))
@@ -556,7 +561,7 @@ def _vol_import(con, rest: list[str]) -> None:
     print(f"people {c['people']}, with a starting balance {c['withBalance']}, formula cells (their saved value taken) {c['formulas']}")
     for x in p["problems"]:
         print("problem:", x)
-    if not flags["--apply"]:
+    if not apply:
         print("dry run: nothing written (--apply --source \"...\" to import)")
         return
     if not vals.get("--source", "").strip():
@@ -749,12 +754,7 @@ def main(args: list[str]) -> None:
         print(f"session {sid}, {con.execute('SELECT COUNT(*) FROM qr_expected WHERE session_id = ?', (sid,)).fetchone()[0]} expected")
     elif cmd == "checkin" and len(args) in (4, 5) and args[1] == "new":
         from . import checkin
-        org = None
-        if len(args) == 5:
-            o = con.execute("SELECT id FROM orgs WHERE slug = ?", (args[4],)).fetchone()
-            if not o:
-                sys.exit(f"no club {args[4]!r} (see `orgs`)")
-            org = o[0]
+        org = (one(con, "SELECT id FROM orgs WHERE slug = ?", args[4]) or sys.exit(f"no club {args[4]!r} (see `orgs`)"))[0] if len(args) == 5 else None
         try:
             people = _checkin_people(Path(args[3]).read_text(encoding="utf-8"))
         except (ValueError, OSError, RecursionError):
@@ -899,9 +899,8 @@ def main(args: list[str]) -> None:
             print(f"#{r['id']}  user {r['user_id']}  {r['amount'] or '-'}  {'manual' if r['flags'] == 'manual' else r['source']}  {r['status']}  {day}  "
                   f"public {'yes' if donations.public(con, r['user_id']) else 'no'}")
     elif cmd == "came" and len(args) == 3 and CLI_ID.fullmatch(args[2]):  # the creator alone, on the organizers' word
-        from .db import tx
         uid, eid = _user(con, args[1])["id"], int(args[2])
-        with tx(con):
+        with db.tx(con):
             e = one(con, "SELECT starts_at FROM events WHERE id = ?", eid)
             if not e:
                 raise SystemExit("no such event")
@@ -917,10 +916,9 @@ def main(args: list[str]) -> None:
         named, added = guests.door_names(con, int(args[1]), gz.decode("utf-8", "replace").splitlines() if gz is not None else sys.stdin)
         print(f"named {named}, added {added}")
     elif cmd == "unseat" and len(args) == 3 and CLI_ID.fullmatch(args[2]):  # the creator alone, by hand: an organizer's swap of a guest
-        from .db import tx
         from .logic import seats
         uid, eid = _user(con, args[1])["id"], int(args[2])
-        with tx(con):
+        with db.tx(con):
             r = one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ? AND status != 'cancelled'", eid, uid)
             if not r:
                 raise SystemExit("no seat")
@@ -1369,21 +1367,16 @@ def main(args: list[str]) -> None:
                 sys.exit(f"line {i}: {len(PREFILL_COLS)} columns wanted, came 0 or 1; nothing imported")
         if len(got) < 2:
             sys.exit("no rows")
-        if cmd == "prefill-rest":
-            try:
-                n = prefill_rest_import(con, [dict(zip(PREFILL_COLS, r)) for r in got[1:]], args[2])
-            except ValueError:
-                sys.exit(f"list {args[2]!r}: its rest was stored already, or prefill-import never ran it (run that first)")
-            print("  ".join(f"{k} {n.get(k, 0)}" for k in ("rows", "in_prefill", "gone", "matched", "badged", "stored", "sits")))
-            print(f"{one(con, 'SELECT COUNT(*) FROM prefill_rest')[0]} rows wait in prefill_rest")
-            return
+        rest = cmd == "prefill-rest"
         try:
-            n = prefill_import(con, [dict(zip(PREFILL_COLS, r)) for r in got[1:]], args[2])
+            n = (prefill_rest_import if rest else prefill_import)(con, [dict(zip(PREFILL_COLS, r)) for r in got[1:]], args[2])
         except ValueError:
-            sys.exit(f"list {args[2]!r} was imported already: each list runs once (a deleted account's row must not come back)")
-        print("  ".join(f"{k} {n.get(k, 0)}" for k in ("rows", "kept", "same", "badged", "bad_email", "bad_id", "dup_email", "dup_id",
-                                                     "signed_up", "id_held", "bad_phone")))
-        print(f"{one(con, 'SELECT COUNT(*) FROM prefill')[0]} rows wait in prefill")
+            sys.exit(f"list {args[2]!r}: its rest was stored already, or prefill-import never ran it (run that first)" if rest
+                     else f"list {args[2]!r} was imported already: each list runs once (a deleted account's row must not come back)")
+        print("  ".join(f"{k} {n.get(k, 0)}" for k in (("rows", "in_prefill", "gone", "matched", "badged", "stored", "sits") if rest else (
+            "rows", "kept", "same", "badged", "bad_email", "bad_id", "dup_email", "dup_id", "signed_up", "id_held", "bad_phone"))))
+        table = "prefill_rest" if rest else "prefill"
+        print(f"{one(con, f'SELECT COUNT(*) FROM {table}')[0]} rows wait in {table}")
     elif cmd == "latin-names" and args[1:] in ([], ["--apply"]):  # counts only, never a name
         from .logic.account import latin_names
         n = latin_names(con, "--apply" in args)
@@ -1397,7 +1390,7 @@ def main(args: list[str]) -> None:
             token = claim_link(con, args[2], calendar.timegm(time.strptime(args[4], "%Y-%m-%d")) + 86400 - TZ)
         except (ValueError, ApiError):
             sys.exit("claim new <init26 | creator_laugh | creator_found> --until YYYY-MM-DD (today or later; the owner set: founder)")
-        print(f"https://t.me/{config.load().bot_username}?startapp=gl_{token}")
+        print(f"https://t.me/{cfg.bot_username}?startapp=gl_{token}")
         print(f"until {args[4]} 23:59 Almaty; to stop it early: claim close {token}")
     elif cmd == "claim" and len(args) == 3 and args[1] == "close":
         n = con.execute("UPDATE grant_links SET expires_at = ? WHERE token = ? AND multi = 1 AND expires_at > ?", (now(), args[2], now())).rowcount
@@ -1419,8 +1412,7 @@ def main(args: list[str]) -> None:
             sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
         print(f"published event {e['id']}")
     elif cmd == "event" and len(args) == 3 and args[1] in ("create", "publish"):
-        from tempfile import TemporaryDirectory
-        from .logic import add_photo, publish_event, staff_create_event
+        from .logic import publish_event
         boss = one(con, "SELECT id FROM users WHERE is_founder = 1")
         if not boss:
             sys.exit("needs the creator (`founder`)")
@@ -1437,18 +1429,8 @@ def main(args: list[str]) -> None:
             org = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", args[2])
             if not org:
                 sys.exit(f"no active club {args[2]!r} (see `orgs`)")
-            body = _event_input(gz)
-            v = Viewer(boss[0], "admin", True, staff_org=org[0])
-            photos = Path(cfg.db_path).resolve().parent / "media"
-            with TemporaryDirectory(dir=photos.parent) as staged:
-                saved = _event_picture(body, "cover", Path(staged))
-                with db.tx(con):  # a refused event keeps no cover row or public file
-                    if saved:
-                        body["coverId"] = add_photo(con, v, saved)["id"]
-                    eid = staff_create_event(con, v, org[0], body, "server")["id"]
-                    if saved:
-                        _publish_event_cover(staged, photos, saved)
-            print(f"draft {eid}")
+            body = _event_input(gz)  # a refused event keeps no cover row or public file
+            print(f"draft {_staged_event(con, cfg, Viewer(boss[0], 'admin', True, staff_org=org[0]), org[0], body, body, 'cover')}")
         except ApiError as exc:  # the code alone: its message may be a field's name, never the event's words
             sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
     elif cmd == "casting" and len(args) == 4 and args[1] == "from-event" and CLI_ID.fullmatch(args[2]):
@@ -1499,7 +1481,7 @@ def main(args: list[str]) -> None:
 
         async def fill():
             async with httpx.AsyncClient() as http:
-                return await ai.fill_categories(con, config.load(), http)
+                return await ai.fill_categories(con, cfg, http)
         print("filled %d, left empty %d" % asyncio.run(fill()))
     elif cmd == "photo-call" and len(args) in (2, 3) and CLI_ID.fullmatch(args[1]) and args[2:] in ([], ["--send"]):
         e = one(con, "SELECT id, title FROM events WHERE id = ? AND status = 'published'", int(args[1]))
@@ -1513,15 +1495,11 @@ def main(args: list[str]) -> None:
                 for uid in to:
                     notify(con, uid, "photo_call", f"ph2:{e['id']}")
         print(f"{e['title']!r}: came and not called yet {len(to)}" + (" (queued)" if args[2:] else " (dry run; --send queues)"))
-    elif cmd == "stats-week" and len(args) == 1:
+    elif cmd in ("stats-week", "stats-layout", "stats-usage") and len(args) <= 1 + (cmd != "stats-week") and all(a.isdigit() for a in args[1:]):
         from .logic import stats
-        print(stats.week(con))
-    elif cmd == "stats-layout" and len(args) <= 2 and all(a.isdigit() for a in args[1:]):
-        from .logic import stats
-        print(stats.layout(con, int(args[1]) if args[1:] else 7))
-    elif cmd == "stats-usage" and len(args) <= 2 and all(a.isdigit() for a in args[1:]):
-        from .logic import stats
-        print(texts.bot_message("en", "usage_week", **stats.fields(con, int(args[1]) if args[1:] else 7))[0])
+        days = int(args[1]) if args[1:] else 7
+        print(stats.week(con) if cmd == "stats-week" else stats.layout(con, days) if cmd == "stats-layout"
+              else texts.bot_message("en", "usage_week", **stats.fields(con, days))[0])
     elif cmd == "vol" and args[1:2] == ["import"] and len(args) >= 3:
         _vol_import(con, args[2:])
     elif cmd == "vol" and args[1:] == ["autolink"]:
@@ -1531,26 +1509,25 @@ def main(args: list[str]) -> None:
         for b in rows(con, "SELECT * FROM vol_batches ORDER BY id"):
             print(b["id"], time.strftime("%Y-%m-%d %H:%M", time.gmtime(b["created_at"] + TZ)), "undone" if b["undone_at"] else "", b["source"], b["counts"])
     elif cmd == "vol" and len(args) == 3 and args[1] == "undo" and args[2].isdigit():
-        from .logic import vol
-        cfg = config.load()
-        vol.ORG = cfg.volunteers
-        org = vol.org_id(con) or sys.exit("VOLUNTEERS is off or names no club")
+        org =vol.org_id(con) or sys.exit("VOLUNTEERS is off or names no club")
         try:
             print(vol.undo(con, org, int(args[2])))
         except ApiError:
             sys.exit(f"no batch {args[2]} to undo")
-    elif cmd == "appeals" and len(args) >= 2:
+    elif cmd in ("appeals", "help") and len(args) >= 2:  # SG's appeals queue, or the help desk (desk "help")
         from .logic import appeals, stats
-        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin'")
-        if not owner:
-            sys.exit("no owner (the founder admin) yet: the audit log needs who did it")
+        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin'") \
+            or sys.exit("no owner (the founder admin) yet" + (": the audit log needs who did it" if cmd == "appeals" else ""))
         if args[1] in ("grant", "revoke") and len(args) == 3:
             u = _user(con, args[2])
-            appeals.grant(con, owner[0], u["id"], args[1] == "grant")
+            appeals.grant(con, owner[0], u["id"], args[1] == "grant", "sg" if cmd == "appeals" else "help")
             print(f"{args[1]}: @{u['tg_username'] or '-'} {u['tg_first_name']}")
         elif args[1] == "list":
-            for u in rows(con, "SELECT u.tg_id, u.tg_username, u.tg_first_name FROM appeal_staff a JOIN users u ON u.id = a.user_id ORDER BY a.at"):
+            for u in rows(con, f"""SELECT u.tg_id, u.tg_username, u.tg_first_name FROM {'appeal_staff' if cmd == 'appeals' else 'help_staff'} a
+                    JOIN users u ON u.id = a.user_id ORDER BY a.at"""):
                 print(f"{u['tg_id']:>12}  @{u['tg_username'] or '-':<20} {u['tg_first_name']}")
+        elif cmd == "help":
+            sys.exit(__doc__)
         elif args[1] == "reveal" and len(args) == 3 and args[2].isdigit():
             p = appeals.reveal(con, owner[0], int(args[2])) or sys.exit(f"appeal {args[2]}: none (deleted, or its author deleted the account)")
             u = one(con, "SELECT tg_id, tg_username FROM users WHERE id = ?", p["id"])
@@ -1562,18 +1539,6 @@ def main(args: list[str]) -> None:
                 print(f"{k:<10} {one(con, 'SELECT COALESCE(SUM(n), 0) FROM usage_days WHERE key = ? AND day >= ?', k, day - days)[0]}")
             for m in appeals.months(con):
                 print(m["month"], m["total"], " ".join(f"{k} {n}" for k, n in sorted(m["topics"].items())))
-        else:
-            sys.exit(__doc__)
-    elif cmd == "help" and len(args) >= 2:
-        from .logic import appeals
-        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin'") or sys.exit("no owner (the founder admin) yet")
-        if args[1] in ("grant", "revoke") and len(args) == 3:
-            u = _user(con, args[2])
-            appeals.grant(con, owner[0], u["id"], args[1] == "grant", "help")
-            print(f"{args[1]}: @{u['tg_username'] or '-'} {u['tg_first_name']}")
-        elif args[1] == "list":
-            for u in rows(con, "SELECT u.tg_id, u.tg_username, u.tg_first_name FROM help_staff a JOIN users u ON u.id = a.user_id ORDER BY a.at"):
-                print(f"{u['tg_id']:>12}  @{u['tg_username'] or '-':<20} {u['tg_first_name']}")
         else:
             sys.exit(__doc__)
     elif cmd == "chatsync":
