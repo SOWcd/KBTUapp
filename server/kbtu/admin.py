@@ -1084,10 +1084,10 @@ def main(args: list[str]) -> None:
             print(f"{name}{state}: {t['links']} link(s), {t['read']} read, {t['found']} found, {t['posts']} post(s)")
         t = mirror.socials(con)
         print(f"telegram: {t['public']} public channel(s), {t['mirrored']} mirrored, {t['not_mirrored']} not mirrored"
-              f" (no main channel with the mirror on in Studio); {t['invites']} invite link(s)")
-        tiktok = sum(bool(re.match(r"https://(?:www\.|m\.)?tiktok\.com/@", u)) for o in rows(con, "SELECT links FROM orgs")
-                     for u in json.loads(o["links"] or "[]") if isinstance(u, str))
-        print(f"tiktok: {tiktok} link(s), not read")
+              f" (not the club's main channel with the mirror on in Studio); {t['invites']} invite link(s)")
+        tiktok = {(o["id"], u.strip().lower()) for o in rows(con, "SELECT id, links FROM orgs") for u in json.loads(o["links"] or "[]")
+                  if isinstance(u, str) and re.match(r"https://(?:[a-z]+\.)?tiktok\.com/", u.strip(), re.I)}
+        print(f"tiktok: {len(tiktok)} link(s), not read")
     elif cmd in ("honor", "honor-off"):
         from .logic.profiles import grant, take_back
         confirmed = args[1:2] == ["--yes"]

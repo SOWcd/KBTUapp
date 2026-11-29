@@ -116,20 +116,23 @@ def has_channel(con, oid: int) -> bool:
 
 
 def socials(con) -> dict[str, int]:
-    """The admin's counts of the t.me links among the clubs' socials (orgs.links): public channels, those the mirror reads
-    (a club's main chat set up in Studio, wanted), the rest, and invite links (no name to read a channel by)."""
-    names, invites = set(), set()
-    for o in rows(con, "SELECT links FROM orgs"):
+    """The admin's counts of the active clubs' Telegram channels: their channels in Studio (chats) and the t.me links
+    typed among their socials before Studio took them (orgs.links, kept unseen); public ones, those the mirror reads
+    (wanted), the rest, and invite links (no name to read a channel by)."""
+    urls = [c["url"] for c in rows(con, "SELECT c.url FROM chats c JOIN orgs o ON o.id = c.org_id WHERE c.kind = 'channel' AND o.status = 'active'")]
+    for o in rows(con, "SELECT links FROM orgs WHERE status = 'active'"):
         try:
-            urls = json.loads(o["links"] or "[]")
+            got = json.loads(o["links"] or "[]")
         except ValueError:
             continue
-        for url in urls if isinstance(urls, list) else []:
-            url = url.strip().split("?")[0] if isinstance(url, str) else ""
-            if name := username(url):
-                names.add(name)
-            elif invite(url):
-                invites.add(url)
+        urls += [u for u in got if isinstance(u, str)] if isinstance(got, list) else []
+    names, invites = set(), set()
+    for url in urls:
+        url = re.sub(r"^https?://(?:www\.)?(?:t|telegram)\.(?:me|dog)/", "https://t.me/", (url or "").strip().split("?")[0], flags=re.I)
+        if name := username(url):
+            names.add(name)
+        elif invite(url):
+            invites.add(url)
     read = names & set(wanted(con))
     return {"public": len(names), "mirrored": len(read), "not_mirrored": len(names - read), "invites": len(invites)}
 
