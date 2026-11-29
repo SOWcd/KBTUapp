@@ -128,7 +128,7 @@ def test_sign_out_and_deletion_take_the_subscription(android):
     assert c.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 204
     assert c.post("/api/web/logout", headers=WRITE).status_code == 204
     assert _rows(cfg) == []  # signed out: no more pushes to that phone
-    assert c.post("/api/web/login", headers=WRITE, json=widget(716)).status_code == 204
+    assert c.post("/api/web/login", headers=WRITE, json=widget(716, first_name="Again")).status_code == 204  # a new proof
     assert c.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 204
     delete_now(c, cfg, WRITE)
     assert _rows(cfg) == []
@@ -194,3 +194,18 @@ def test_the_postman_pushes_instead_of_the_bot(android, monkeypatch):
     _queue(cfg, uid, "wp:3")
     _postman(cfg, telegram)
     assert len(telegram) == 2 and _rows(cfg) == []
+    # made with another VAPID key (ours changed): the service says 403, and that subscription is no use to us either
+    assert c.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 204
+    status[0] = 403
+    _queue(cfg, uid, "wp:4")
+    _postman(cfg, telegram)
+    assert len(telegram) == 3 and _rows(cfg) == []
+
+
+def test_a_bad_key_is_down_never_a_crash(android):
+    _, cfg, _ = android
+    for key in ("nonsense", ec.generate_private_key(ec.SECP384R1()).private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode(),
+            VAPID.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                serialization.BestAvailableEncryption(b"pass")).decode()):
+        assert asyncio.run(webpush.send(replace(cfg, vapid_key=key), webpush.sub_token(sub()), "hi", "")) == "down"

@@ -16,6 +16,7 @@ import time
 from urllib.parse import urlsplit
 
 import httpx
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -112,7 +113,7 @@ async def send(cfg: Config, token: str, text: str, start: str) -> str:
         body = encrypt(payload(text, start), _unb64(dh), _unb64(auth))
         headers = {"authorization": f"vapid t={_vapid(cfg, f'https://{url.netloc}')}, k={public_key(cfg)}",
                    "content-encoding": "aes128gcm", "content-type": "application/octet-stream", "ttl": str(TTL)}
-    except ValueError as exc:  # our key doesn't load, or a row not made by sub_token
+    except (ValueError, TypeError, UnsupportedAlgorithm) as exc:  # our key doesn't load (TypeError: a passphrase), a bad row
         log.warning("webpush: %s", type(exc).__name__)
         return "down"
     if _http is None:
@@ -124,7 +125,9 @@ async def send(cfg: Config, token: str, text: str, start: str) -> str:
         return "down"
     if r.status_code in (200, 201, 202):
         return "ok"
-    if r.status_code in (404, 410):
-        return "gone"  # the browser unsubscribed or the app was uninstalled: its next launch subscribes again
+    if r.status_code in (403, 404, 410):
+        # unsubscribed, the app uninstalled, or (403) made for another VAPID key than ours: never usable by us again.
+        # The app's next launch subscribes again
+        return "gone"
     log.warning("webpush: %s", r.status_code)  # never the endpoint: it identifies the phone
-    return "down"  # our VAPID key, the payload, a throttle or the service: none says the subscription ended
+    return "down"  # the payload, our token's clock, a throttle or the service: none says the subscription ended
