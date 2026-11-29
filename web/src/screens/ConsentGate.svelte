@@ -1,12 +1,7 @@
 <script lang="ts">
-  // The privacy policy changed (lib/legal.ts): a signed-in student agrees again before using the app (a
-  // sheet gets swiped away unread). Full screen, not a Sheet: no swipe, not in the overlay stack, so Back can't
-  // close it. App renders it over the tabs and holds every other overlay until it's accepted. One button (no
-  // "Delete account" here); the way out is Telegram's own close, the policy one tap away.
+  // Ask each signed-in account to accept the current policy and terms. Cancel keeps account settings reachable.
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
-  import HandHeart from '@lucide/svelte/icons/hand-heart';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-  import type { Component } from 'svelte';
   import Button from '../ui/Button.svelte';
   import Group from '../ui/Group.svelte';
   import Row from '../ui/Row.svelte';
@@ -15,25 +10,13 @@
   import { api } from '../lib/api';
   import { say } from '../lib/state/ui.svelte';
   import { session } from '../lib/state/session.svelte';
-  import { t, i18n, type Key } from '../lib/i18n/index.svelte';
+  import { t, i18n } from '../lib/i18n/index.svelte';
   import { haptic, openLink } from '../lib/tg';
-  import { CONSENT_VOL } from '../lib/legal';
 
-  // oncancel: asked only when a student does what needs the policy in force (never on opening the app), so they may also not
   let { oncancel }: { oncancel?: () => void } = $props();
   let busy = $state(false), done = $state(false), seal: HTMLElement;
-  // what's asked, one short line each with its mark: the rewritten policy, and the volunteers ledger's part ("+vol1"
-  // after the version, server logic/account.py CONSENT_VOL) for the people it concerns only
-  type Tone = 'accent' | 'success' | 'warning' | 'danger';
-  const PARTS: [Key, [Component<any>, Tone][]][] = [
-    ['consent.text', [[ShieldCheck, 'accent']]],
-    ['consent.textVol', [[HandHeart, 'accent']]],
-  ];
-  const vol = $derived(session.policy.endsWith(CONSENT_VOL));
-  // already on the policy, asked the ledger's part alone: no "we rewrote" line
-  const fresh = $derived(session.me?.student?.consent !== session.policy.slice(0, vol ? -CONSENT_VOL.length : undefined));
-  const groups = $derived(PARTS.filter(([k]) => k === 'consent.textVol' ? vol : fresh).map(([k, marks]) =>
-    t(k).split('\n').map((text, i) => ({ text, icon: marks[i]?.[0] ?? ShieldCheck, tone: marks[i]?.[1] ?? 'accent' }))));
+  // one group of Settings-like rows, a line of the text each
+  const groups = $derived([t('consent.text').split('\n').map((text) => ({ text, icon: ShieldCheck, tone: 'accent' }))]);
   const count = $derived(groups.reduce((n, g) => n + g.length, 0));
 
   async function agree() {
@@ -45,7 +28,9 @@
       done = true; haptic.ok();
       const r = seal.getBoundingClientRect();
       burst(false, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, 'sparkles_3d');
-      setTimeout(() => (session.me = me), 750);
+      setTimeout(() => {
+        if (!session.revoked && !session.banned && session.me?.id === me.id) session.me = me;
+      }, 750);
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); busy = false; }
   }
 </script>
@@ -70,6 +55,7 @@
     {/each}
     <span class="lnk rise" style="--i:{count + 3}">
       <Button kind="plain" size="m" onclick={() => openLink(`${location.origin}/privacy?lang=${i18n.lang}`)}>{t('login.consentLink')}<ArrowUpRight size={16} /></Button>
+      <Button kind="plain" size="m" onclick={() => openLink(`${location.origin}/terms?lang=${i18n.lang}`)}>{t('login.terms')}<ArrowUpRight size={16} /></Button>
     </span>
   </div>
   <!-- a button, not a panel: its own width, centred, the list fading out above it -->

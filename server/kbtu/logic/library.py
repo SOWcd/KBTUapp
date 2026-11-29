@@ -6,7 +6,8 @@ the seat. One answer per report, never a second round: after it the reporter, st
 say "still not here", which frees the seat at once. The holder back on that seat within FALSE_FOR marks that report
 false; STRIKES false ones in a week and that person can't report until the oldest is a week old.
 Nobody ever sees who sits where: a seat is free, taken or reported (and mine). What happens to the things on a seat is
-not the app's business. Sits and reports go after KEEP, and with the account."""
+not the app's business. Sits and reports go after KEEP, and with the account. After a consent change, existing
+activity settles as usual, and the next sit or report asks again. The person can still withdraw without accepting."""
 from __future__ import annotations
 
 import base64
@@ -18,7 +19,7 @@ from ..db import tx
 from . import core  # core.now: the tests' clock
 from .core import ApiError, Viewer, _admin, need_current_student, need_student, one, rows
 
-CONSENT = "lib1"            # the feature's own consent (the policy's section 16), asked on the first seat or report
+CONSENT = "lib2"            # the feature's own consent (the policy's section 16), asked on the first seat or report
 HOLD = 3 * 3600             # a seat is held this long after the scan (owner, Nov 12: three hours, then rescan)
 SOON = 600                  # the bot's "your seat frees in 10 minutes" goes this long before the end
 CONFIRM = 600               # the holder's time to answer a report
@@ -47,7 +48,10 @@ def on(mode: str, v: Viewer) -> bool:
 
 def summary(con, v: Viewer) -> dict:
     """/api/me's part: agreed to the section yet."""
-    return {"consent": _agreed(con, v.id)}
+    row = one(con, "SELECT version FROM lib_consents WHERE user_id = ?", v.id)
+    if row and row["version"] != CONSENT:
+        return {"consent": False, "legacy": True}
+    return {"consent": bool(row)}
 
 
 def _agreed(con, uid: int) -> bool:
@@ -188,7 +192,7 @@ def state(con, v: Viewer) -> dict:
     t = core.now()
     with tx(con, write=False):
         rooms = _rooms(con, t)
-        return {"consent": _agreed(con, v.id), "hold": HOLD, "confirm": CONFIRM,
+        return {**summary(con, v), "hold": HOLD, "confirm": CONFIRM,
                 "rooms": [{"id": r["id"], "name": r["name"], "free": r["free"], "total": r["total"]} for r in rooms],
                 "mine": _mine(con, v, t), "report": _my_report(con, v, t), "blockedUntil": _strikes(con, v.id, t)}
 

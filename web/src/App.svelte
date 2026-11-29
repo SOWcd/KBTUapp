@@ -8,7 +8,6 @@
   import { may } from './lib/perms';
   import { fresh } from './lib/state/assistant.svelte';
   import { session, loadMe, setLoginHook, asStudent, takeAgain, runningCheckin } from './lib/state/session.svelte';
-  import { CONSENT_VOL } from './lib/legal';
   import { askAfterTeamMark } from './lib/reports';
   import { readCache, writeCache } from './lib/state/cache';
   import { keepTickets } from './lib/offlineTickets';
@@ -68,17 +67,12 @@
     if (!load || pages[k]) return Promise.resolve();
     return (pageLoads[k] ??= load().then((m) => { pages[k] = m.default; }, (e) => { delete pageLoads[k]; throw e; }));
   }
-  // the policy changed since this student agreed: nobody is asked on opening the app (owner, Nov 13); the gate comes
-  // when they do what the server holds for the policy in force (a post, the assistant: api "forbidden"/"consent" ->
-  // sheets.consent), and may be declined. Staff and students added by hand have no consent of theirs; a deletion
-  // pending is exempt. Only on the server's word (boardKnown): the launch copy's policy is the default, not the one in force.
-  let asked = $state(false);
+  // Ask a signed-in student on each launch until they accept. Wait for the server's reply before acting on the cached seat.
+  // A guest (never signed in, or the account just deleted) has nothing to accept: they agree when they sign in.
+  let asked = $state(true);
   // offline, its chunk fails: the gate steps back (the app stays usable) and asks again on the next held action
   const consentGate = () => import('./screens/ConsentGate.svelte').catch((e) => { asked = false; say(t('common.error'), 'warning_3d'); throw e; });
-  const gated = $derived.by(() => {
-    const s = session.me?.student;
-    return !!s && session.boardKnown && !session.me?.deleteAt && asked && !['staff', 'admin', session.policy, session.policy + CONSENT_VOL].includes(s.consent);
-  });
+  const gated = $derived(session.boardKnown && asked && !!session.me?.student && session.me.consentAccepted === false && !session.me.deleteAt);
   $effect(() => { ui.gate = gated; });
   // a club's Studio pane and its Team are chunks: fetch them ahead, so they open in the tap's frame;
   // the Feed, News, Friends and the settings list too (pages once, sheets now), so they open in the tap's frame

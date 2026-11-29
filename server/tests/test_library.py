@@ -59,11 +59,11 @@ def test_library_seats(env, monkeypatch):
     t0 = logic.now()
     set_clock(monkeypatch, lambda: t0)
     assert c.post("/api/library/sit", headers=tma(2), json={"code": code, "seat": 1}).status_code == 403
-    r = c.post("/api/library/sit", headers=tma(2), json={"code": code, "seat": 1, "consent": "lib1"}).json()
+    r = c.post("/api/library/sit", headers=tma(2), json={"code": code, "seat": 1, "consent": logic.library.CONSENT}).json()
     assert r["table"]["seats"] == ["mine", "free", "free", "free"] and r["state"]["mine"]["until"] == t0 + logic.library.HOLD
     assert c.get("/api/me", headers=tma(2)).json()["library"] == {"consent": True}
-    assert c.post("/api/library/sit", headers=tma(3), json={"code": code, "seat": 1, "consent": "lib1"}).status_code == 409
-    assert c.post("/api/library/sit", headers=tma(3), json={"code": code, "seat": 5, "consent": "lib1"}).status_code == 400
+    assert c.post("/api/library/sit", headers=tma(3), json={"code": code, "seat": 1, "consent": logic.library.CONSENT}).status_code == 409
+    assert c.post("/api/library/sit", headers=tma(3), json={"code": code, "seat": 5, "consent": logic.library.CONSENT}).status_code == 400
     view = c.post("/api/library/table", headers=tma(3), json={"code": code}).json()
     assert view["seats"][0] == "taken" and "ann" not in str(view).lower()                            # never who
     soon = con.execute("SELECT * FROM bot_outbox WHERE kind = 'lib_soon'").fetchone()
@@ -71,7 +71,7 @@ def test_library_seats(env, monkeypatch):
     assert outbox._render(con, {**dict(soon), "lang": "ru"})[2] == "lib"
 
     # "nobody here": the holder gets the template, the seat shows as being checked
-    r = c.post("/api/library/report", headers=tma(3), json={"code": code, "seat": 1, "consent": "lib1"}).json()  # a refused tap kept no consent
+    r = c.post("/api/library/report", headers=tma(3), json={"code": code, "seat": 1, "consent": logic.library.CONSENT}).json()  # a refused tap kept no consent
     assert r["table"]["seats"][0] == "asked" and r["state"]["report"]["state"] == "wait"
     rid = r["state"]["report"]["id"]
     assert c.post("/api/library/table", headers=tma(4), json={"code": code}).json()["seats"][0] == "reported"
@@ -79,7 +79,7 @@ def test_library_seats(env, monkeypatch):
     text, button, start = outbox._render(con, {**dict(m), "lang": "en"})
     assert m["user_id"] == ann["id"] and start == "lib" and "<b>1</b>" in text and "Ann" not in text and text.startswith("🪑")
     assert c.get("/api/library", headers=tma(2)).json()["mine"]["asked"] == t0 + logic.library.CONFIRM
-    assert c.post("/api/library/report", headers=tma(4), json={"code": code, "seat": 1, "consent": "lib1"}).status_code == 409  # once
+    assert c.post("/api/library/report", headers=tma(4), json={"code": code, "seat": 1, "consent": logic.library.CONSENT}).status_code == 409  # once
     assert c.post("/api/library/report", headers=tma(2), json={"code": code, "seat": 1}).status_code == 400  # my own seat
 
     # "I'm here" from the app answers it; the reporter may then say "still not here", once, with this table's code
@@ -99,12 +99,12 @@ def test_library_seats(env, monkeypatch):
     assert c.get("/api/library", headers=tma(3)).json()["report"] is None
     assert outbox._render(con, {**dict(still), "lang": "kk"}) is None
     # whoever sits on a seat is never evicted by a rescan (a saved photo of the sticker)
-    c.post("/api/library/sit", headers=tma(4), json={"code": code, "seat": 3, "consent": "lib1"})
+    c.post("/api/library/sit", headers=tma(4), json={"code": code, "seat": 3, "consent": logic.library.CONSENT})
     assert c.post("/api/library/sit", headers=tma(2), json={"code": code, "seat": 3}).status_code == 409
     c.post("/api/library/leave", headers=tma(4))
 
     # no answer in 10 minutes: the seat frees, and the reporter hears of it
-    c.post("/api/library/sit", headers=tma(4), json={"code": code, "seat": 2, "consent": "lib1"})
+    c.post("/api/library/sit", headers=tma(4), json={"code": code, "seat": 2, "consent": logic.library.CONSENT})
     c.post("/api/library/report", headers=tma(3), json={"code": code, "seat": 2})
     set_clock(monkeypatch, lambda: t0 + logic.library.CONFIRM + 1)
     assert c.get("/api/library", headers=tma(3)).json()["report"]["state"] == "freed"
@@ -147,7 +147,7 @@ def test_library_admin(env, monkeypatch):
     _on(c, cfg, monkeypatch)
     room = _setup(c, con, boss["id"])
     t1, t2 = room["tables"][0], room["tables"][1]
-    c.post("/api/library/sit", headers=tma(2), json={"code": t1["code"], "seat": 4, "consent": "lib1"})
+    c.post("/api/library/sit", headers=tma(2), json={"code": t1["code"], "seat": 4, "consent": logic.library.CONSENT})
     # fewer seats free the ones past the count; a removed table is no table, and comes back with Undo
     got = c.patch(f"/api/admin/library/tables/{t1['id']}", headers=tma(1), json={"seats": 2, "label": "A1"}).json()
     assert got[0]["tables"][0]["seats"] == ["free", "free"] and got[0]["tables"][0]["label"] == "A1"
@@ -198,8 +198,8 @@ def test_library_account_deletion(env, monkeypatch):
     con = db.connect(cfg.db_path)
     _on(c, cfg, monkeypatch)
     code = _setup(c, con, boss["id"])["tables"][0]["code"]
-    c.post("/api/library/sit", headers=tma(2), json={"code": code, "seat": 1, "consent": "lib1"})
-    c.post("/api/library/report", headers=tma(3), json={"code": code, "seat": 1, "consent": "lib1"})
+    c.post("/api/library/sit", headers=tma(2), json={"code": code, "seat": 1, "consent": logic.library.CONSENT})
+    c.post("/api/library/report", headers=tma(3), json={"code": code, "seat": 1, "consent": logic.library.CONSENT})
     delete_now(c, cfg, tma(3))
     delete_now(c, cfg, tma(2))
     for table, col, uid in (("lib_sits", "user_id", ann["id"]), ("lib_reports", "reporter_id", bob["id"]), ("lib_consents", "user_id", ann["id"])):

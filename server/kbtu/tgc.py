@@ -217,9 +217,9 @@ async def _judge(cfg: Config, http: httpx.AsyncClient, cid: int, fresh: bool = T
             verdict, rule = seen
         elif fresh and body.strip():  # a sticker: a moderator looks
             # commenter() doesn't ask for the policy in force: an author not yet on it gets the EU host alone
-            s = one(con, """SELECT s.consent_version FROM tgc_comments c JOIN students s ON s.user_id = c.author_id
-                WHERE c.id = ?""", cid)
-            only = ai.PUBLIC_PROVIDERS if logic.agreed(s) else ai.EU_ONLY
+            author = one(con, "SELECT author_id FROM tgc_comments WHERE id = ?", cid)
+            current = author and author[0] is not None and logic.account.accepted(con, author[0])
+            only = ai.PUBLIC_PROVIDERS if current else ai.EU_ONLY
             verdict, rule = await ai.screen_comment(cfg, http, body, con, only=only)
         else:
             verdict, rule = None, None
