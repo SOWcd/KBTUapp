@@ -71,7 +71,7 @@ export type TgcRule = 'abuse' | 'fake' | 'spam' | 'pdata' | 'disrupt' | 'other';
 /** The creator's AI accounts and their limits, as his own machine pushed them (server logic/ailimits.py): times are ISO
  *  strings; target is the share of the week to spend, projected where the week ends at this pace, level the warning. */
 export interface AiMeter { pct: number; reset: string | null }
-export interface AiAccount { name: string; group: 'me' | 'ours' | 'owned'; owner: string | null; five?: AiMeter | null; week?: AiMeter | null; extra?: { label: string; pct: number };
+export interface AiAccount { name: string; group: 'me' | 'ours' | 'edu' | 'owned'; owner: string | null; five?: AiMeter | null; week?: AiMeter | null; extra?: { label: string; pct: number };
   status?: 'off'; error?: string; target?: number | null; projected?: number | null; level?: 'pace' | 'act' | 'late' | null; start_by?: string | null }
 export interface AiLimits { at: string | null; accounts: AiAccount[] }
 /** The app's team: the owner (admin + founder), admins, moderators; and who is banned (why). */

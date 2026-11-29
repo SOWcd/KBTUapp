@@ -8,7 +8,7 @@ import sqlite3
 
 from ..db import tx
 
-from .core import ApiError, DOOR_EARLY, DOOR_LATE, door_shut, PERSON, PROFILE_QR, Viewer, _door_ref, can, full, log_action, one, role_in, rows, taken
+from .core import ApiError, DOOR_EARLY, door_shut, end_of, PERSON, PROFILE_QR, Viewer, _door_ref, can, full, log_action, one, role_in, rows, taken
 
 
 def _walk_in(con, e: sqlite3.Row, uid: int, code: str, t: int, walk: bool = True) -> sqlite3.Row | str:
@@ -211,7 +211,7 @@ def open_door(con, v: Viewer, eid: int) -> dict:
         if not e or role_in(con, v, e["org_id"]) not in ("president", "vice"):
             raise ApiError("forbidden")
         t = core.now()
-        if e["status"] != "published" or e["hidden_at"] or e["guest_host"] or t > (e["ends_at"] or e["starts_at"] + DOOR_LATE):
+        if e["status"] != "published" or e["hidden_at"] or e["guest_host"] or t > end_of(e):
             raise ApiError("closed")
         if t < e["starts_at"] - DOOR_EARLY:
             raise ApiError("closed", "early")

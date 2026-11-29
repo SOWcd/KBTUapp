@@ -37,7 +37,7 @@ def _rid(con, eid, tg):
 
 
 def _review(c, con, eid, tg, reject):
-    assert c.post(f"/api/receipts/{_rid(con, eid, tg)}/review", headers=tma(20), json={"reject": reject}).status_code == 204
+    assert c.post(f"/api/receipts/{_rid(con, eid, tg)}/review", headers=tma(20), json={"reject": reject, **({"why": "unclear"} if reject else {})}).status_code == 204
 
 
 def _team(c, eid, tg, name):
@@ -98,7 +98,7 @@ def test_paid_team_end_to_end(env):
     out = four[0]
     rid = con.execute("SELECT c.id FROM receipts c JOIN registrations r ON r.id = c.registration_id WHERE r.event_id = ? AND r.user_id = ?",
                       (eid, _uid(con, out))).fetchone()[0]
-    assert c.post(f"/api/receipts/{rid}/review", headers=tma(20), json={"reject": True}).status_code == 204
+    assert c.post(f"/api/receipts/{rid}/review", headers=tma(20), json={"reject": True, "why": "unclear"}).status_code == 204
     assert _uid(con, out) not in [p["id"] for p in _mine(c, eid, cap)["members"]] and len(_mine(c, eid, cap)["members"]) == 4
     # and a player who cancels their own ticket too
     c.delete(f"/api/events/{eid}/registration", headers=tma(four[1]))
@@ -201,7 +201,7 @@ def test_refund_is_a_reject_even_after_accept(env):
     old = _rid(con, eid, a)
     c.delete(f"/api/events/{eid}/registration", headers=tma(a))
     _pay(c, eid, a)
-    assert c.post(f"/api/receipts/{old}/review", headers=tma(20), json={"reject": True}).status_code == 204
+    assert c.post(f"/api/receipts/{old}/review", headers=tma(20), json={"reject": True, "why": "unclear"}).status_code == 204
     assert _sheet(c, eid, a)["my"]["status"] == "going"
 
 
@@ -287,7 +287,7 @@ def test_review_old_receipt_spares_a_free_ticket(env):
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**_base(c, eid), **CS2, "freeFirst": 5}).status_code == 200
     assert _go(c, eid, a).json()["my"]["status"] == "going"
     assert _team(c, eid, a, "Vision").status_code == 200
-    assert c.post(f"/api/receipts/{old}/review", headers=tma(20), json={"reject": True}).status_code == 204
+    assert c.post(f"/api/receipts/{old}/review", headers=tma(20), json={"reject": True, "why": "unclear"}).status_code == 204
     assert _sheet(c, eid, a)["my"]["status"] == "going" and _mine(c, eid, a)["name"] == "Vision"
 
 

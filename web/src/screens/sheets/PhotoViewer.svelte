@@ -19,11 +19,11 @@
   import { singleAction } from '../../ui/guard';
   import { dayMonth, nowTs, parts } from '../../lib/time';
   import type { AlbumPhoto } from '../../lib/api';
-  import { close, removeOverlay, hideChrome, type Overlay } from '../../lib/state/ui.svelte';
+  import { close, removeOverlay, hideChrome, ui, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { data } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { haptic, inTelegram } from '../../lib/tg';
+  import { haptic } from '../../lib/tg';
   import { glass } from '../../ui/glass';
 
   let { overlay, photos, start = 0, onremove, ongone, from }: {
@@ -306,9 +306,9 @@
     if (moreActs.length === 1) moreActs[0].onselect();
     else menu(e.currentTarget as Element, moreActs, 'end');
   }
-  // the web app: the top pill is the photo's one action (Report on another's), or ⋯ when it has both
+  // with the side pills (ui.pills): the top pill is the photo's one action (Report on another's), or ⋯ when it has both
   $effect(() => {
-    if (inTelegram) return;
+    if (!ui.pills) { overlay.action = undefined; return; }
     const one = moreActs.length === 1 ? moreActs[0] : null;
     overlay.action = moreActs.length ? { icon: one ? one.icon : Ellipsis, label: one ? one.label : t('common.more'), run: more } : null;
   });
@@ -363,8 +363,8 @@
         {#if p.by || p.at}<p>{#if p.by && p.uid}{@const uid = p.uid}<button class="who" onclick={() => sheets.person(uid)}>{p.by}</button>{:else if p.by}{p.by}{/if}{#if p.by && p.at}{' · '}{/if}{#if p.at}{when(p.at)}{/if}</p>{/if}
       </div>
     {/if}
-    {#if !inTelegram}
-      <!-- the web app: report and delete are the top pill's (above) -->
+    {#if ui.pills}
+      <!-- report and delete are the top pill's (above) -->
     {:else if data.galleryPost}
       {#if moreActs.length}
         {@const Icon = moreActs.length === 1 ? moreActs[0].icon : Ellipsis}

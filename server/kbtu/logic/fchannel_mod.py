@@ -1,0 +1,202 @@
+"""The forum channel's moderators (the Admin sheet): posts and replies; the owner's reveal (fchannel.py is the map)."""
+from __future__ import annotations
+
+from ..db import tx
+from .core import ApiError, PERSON, Viewer, log_action, one, person_ref, rows
+from .fchannel import CHECK_OVER, MOD_RECENT, UNDO_WINDOW, _mod_at, _nick, _poll_texts, _shape
+
+
+# ---- moderators: held posts, recent live ones; the owner's reveal
+
+def revealed(con) -> int:
+    """The trust signal shown to every student: how many anonymous authors were ever revealed (the audit log is never deleted). A count only."""
+    return one(con, "SELECT COUNT(*) FROM audit_log WHERE action = 'reveal_anon'")[0]
+
+
+def mod_queue(con, v: Viewer) -> dict:
+    """What waits (oldest first) and what went out this week (newest first, to take one down). Named posts show the
+    author's name; anonymous ones show nobody, to moderators too."""
+    _mod(v)
+    # 'check' is also the AI's look under way (seconds): shown once it's clearly over (no answer, or the server restarted)
+    held = rows(con, "SELECT * FROM fchan_posts WHERE status = 'held' AND (why != 'check' OR created_at < ?) ORDER BY id", core.now() - CHECK_OVER)
+    live = rows(con, "SELECT * FROM fchan_posts WHERE status = 'live' AND created_at > ? ORDER BY id DESC LIMIT 50", core.now() - MOD_RECENT)
+    # removed by a moderator this week (by the take-down's audit line, newest first): the way back for a wrong call
+    removed = rows(con, """SELECT p.*, MAX(a.at) AS gone_at FROM fchan_posts p
+                           JOIN audit_log a ON a.target = 'fchan:' || p.id AND a.action = 'fchan_hide'
+                           WHERE p.status = 'hidden' AND p.why = 'moderator' GROUP BY p.id HAVING gone_at > ?
+                           ORDER BY gone_at DESC LIMIT 50""", core.now() - MOD_RECENT)
+    ids = {p["user_id"] for p in held + live + removed if not p["anon"]}
+    people = {p["id"]: person_ref(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
+    me_owner = _owner(con, v)
+    pics = _photos(con, {p["id"] for p in held + live + removed})
+    polls = _poll_texts(con, [p["id"] for p in held + live + removed])
+    shape = lambda p: _shape(p) | polls.get(p["id"], {}) | {"at": _mod_at(p["anon"], p["created_at"], p["posted_at"]), "photos": pics.get(p["id"], []), "own": p["user_id"] == v.id and not me_owner, "why": p["why"], "aiWhy": p["ai_reason"], "author": None if p["anon"] else people.get(p["user_id"])}  # noqa: E731
+    return {"held": [shape(p) for p in held], "live": [shape(p) for p in live],
+            "removed": [shape(p) | {"undo": _pending(con, p["tg_msg"])} for p in removed], "replies": reply_mod_queue(con),
+            "edits": edit_mod_queue(con, v)}
+
+
+def mod_decide(con, v: Viewer, pid: int, ok: object, again: object = False) -> None:
+    """A held post goes out (ok) or is removed; a live one can only be taken down (it leaves the channel). A lost send
+    (may be in the channel already, untracked) goes out again only on again=True, as reply_mod_decide's."""
+    _mod(v)
+    if not isinstance(ok, bool):
+        raise ApiError("bad_input")
+    with tx(con):
+        p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status IN ('held', 'live')", pid)
+        if not p or p["status"] == "live" and ok:  # gone, or published meanwhile: by whom, when the log says
+            raise core.decided(con, f"fchan:{pid}") if one(con, "SELECT 1 FROM fchan_posts WHERE id = ?", pid) else ApiError("not_found")
+        if p["user_id"] == v.id and not _owner(con, v):  # their own: another moderator decides (the founder alone may)
+            raise ApiError("forbidden")
+        if ok and p["why"] == "lost" and again is not True:
+            raise ApiError("conflict", "lost")
+        if ok and _expired(p):  # an ask for help past its time: out now, it would only vanish in the next round
+            raise ApiError("conflict", "expired")
+        if ok:
+            con.execute("UPDATE fchan_posts SET status = 'live', why = NULL WHERE id = ?", (pid,))
+        else:
+            # its message stays a minute (UNDO_WINDOW), kept on the row: Undo puts it back as it was, comments and all
+            _unpost(con, p, "moderator", UNDO_WINDOW)
+            _post_off(con, pid, UNDO_WINDOW)
+            _edits_off(con, pid)  # an edit waiting: never out over a take-down (an Undo brings the post back as it was)
+            con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'moderator', tg_msg = NULLIF(tg_msg, 0) WHERE id = ?", (pid,))
+            if p["status"] == "held":  # declined before it went out: its author hears, after the undo minute (outbox.py checks it still is)
+                notify(con, p["user_id"], "fch_declined", f"fd:{pid}", after=core.now() + UNDO_WINDOW)
+        log_action(con, v.id, "fchan_release" if ok else "fchan_hide", f"fchan:{pid}")
+
+
+def _pending(con, msg_id) -> bool:
+    """Its message is still in the channel, its delete not due yet (the undo minute, or a retry after a failed one)."""
+    return bool(msg_id) and one(con, "SELECT 1 FROM tg_unpost WHERE msg_id = ? AND at > ?", msg_id, core.now()) is not None
+
+
+def mod_restore(con, v: Viewer, pid: int) -> None:
+    """A moderator's take-down undone. Inside the minute (its message still up): Undo, the pending delete dropped and the
+    message kept, comments and all. Later: live with no message, the bot's round publishes it anew (the old one was
+    deleted, or edited to the template). Same rules as mod_decide: not their own, audited."""
+    _mod(v)
+    with tx(con):
+        p = one(con, "SELECT user_id, tg_msg, help_until FROM fchan_posts WHERE id = ? AND status = 'hidden' AND why IN ('moderator', 'reports')", pid)
+        if not p:
+            raise ApiError("not_found")
+        if p["user_id"] == v.id and not _owner(con, v):
+            raise ApiError("forbidden")
+        if _expired(p):  # restored, it would be wiped next round, and the take-down's record with it
+            raise ApiError("conflict", "expired")
+        # only a delete not yet due is dropped: one the bot already took is under way, so the post goes out anew
+        kept = bool(p["tg_msg"]) and con.execute("DELETE FROM tg_unpost WHERE msg_id = ? AND at > ?", (p["tg_msg"], core.now())).rowcount > 0
+        if kept:  # an album's other photos stay with it
+            con.execute("DELETE FROM tg_unpost WHERE at > ? AND msg_id IN (SELECT msg FROM fchan_photos WHERE post_id = ?)", (core.now(), pid))
+        else:  # anew: its photos' old messages leave as they were going to
+            con.execute("UPDATE fchan_photos SET msg = NULL WHERE post_id = ?", (pid,))
+        con.execute("UPDATE fchan_posts SET status = 'live', why = NULL, tg_msg = ? WHERE id = ?", (p["tg_msg"] if kept else None, pid))
+        log_action(con, v.id, "fchan_undo" if kept else "fchan_restore", f"fchan:{pid}")
+
+
+def mod_republish(con, v: Viewer, pid: int) -> None:
+    """A live post sent anew (its channel message deleted by hand: the Bot API never says): the old message goes in the
+    bot's round (already gone: fine; too old to delete: edited to say it moved), the post, same id, goes out as a new
+    message the normal way, the bot's first comment under it. Audited."""
+    _mod(v)
+    with tx(con):
+        p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", pid)
+        if not p:
+            raise ApiError("not_found")  # not out yet (or on its way): the round sends it anyway
+        _unpost(con, p, "moderator")
+        con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", (f"fchmoved:{p['tg_msg']}",))
+        con.execute("UPDATE fchan_posts SET tg_msg = NULL, rules_msg = NULL, comments = 0 WHERE id = ?", (pid,))
+        con.execute("UPDATE fchan_photos SET msg = NULL WHERE post_id = ?", (pid,))
+        log_action(con, v.id, "fchan_republish", f"fchan:{pid}")
+
+
+def moved(con, msg_id: int) -> bool:
+    """This message's post went out anew (mod_republish): too old to delete, it says so, not "removed"."""
+    return one(con, "SELECT 1 FROM meta WHERE key = ?", f"fchmoved:{msg_id}") is not None
+
+
+def reveal(con, v: Viewer, pid: int) -> dict:
+    """The app's owner alone (the founder admin, not every admin) learns who wrote an anonymous post; the audit log,
+    which only the owner reads, keeps every look."""
+    if not _owner(con, v):
+        raise ApiError("forbidden")
+    p = one(con, "SELECT f.user_id, f.anon, u.tg_id FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.status != 'gone'", pid)
+    if not p or not p["anon"] or p["tg_id"] < 0:  # a deleted account's: its author is gone, for the owner too (policy, section 7)
+        raise ApiError("not_found")
+    log_action(con, v.id, "reveal_anon", f"fchan:{pid}")
+    return person_ref(one(con, PERSON + " WHERE u.id = ?", p["user_id"]))
+
+
+# moderators (the Admin sheet): held replies, this week's live ones (reported first), this week's take-downs
+
+def _reply_mod_shape(r) -> dict:
+    signed = r["who"] is not None  # a signed comment: not an anonymous author's, whatever its post is
+    return {"id": r["id"], "body": r["body"], "post": r["post_id"], "postBody": r["pbody"], "why": r["why"], "reports": r["reports"], "anon": bool(r["anon"]) and not signed,
+            "nick": None if signed else _nick(r),
+            "aiWhy": r["ai_reason"], "at": _mod_at(r["anon"] and not signed, r["created_at"]), "undo": bool(r["tg_msg"]) and (r["drop_at"] or 0) > core.now()}
+
+
+def reply_mod_queue(con) -> dict:
+    """Shown as anonymous posts are: the words and the post they answer, never whose (the author is the post's)."""
+    q = """SELECT r.*, p.body AS pbody, p.anon, p.nick_a, p.nick_n, (SELECT user_id FROM fchan_signed s WHERE s.reply_id = r.id) AS who, (SELECT COUNT(*) FROM fchan_reply_reports x WHERE x.reply_id = r.id) AS reports
+        FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE p.status != 'gone' AND """
+    held = rows(con, q + "r.status = 'held' AND (r.why != 'check' OR r.created_at < ?) ORDER BY r.id", core.now() - 60)
+    # reported ones whatever their age (a report must reach someone), first; then this week's
+    live = rows(con, q + """r.status = 'live' AND p.status = 'live' AND (r.created_at > ? OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))
+        ORDER BY reports DESC, r.id DESC LIMIT 50""", core.now() - MOD_RECENT)
+    removed = rows(con, q + "r.status = 'hidden' AND r.why IN ('moderator', 'reports') AND (r.created_at > ? OR r.why = 'reports') ORDER BY r.id DESC LIMIT 50", core.now() - MOD_RECENT)
+    return {"held": [_reply_mod_shape(r) for r in held], "live": [_reply_mod_shape(r) for r in live], "removed": [_reply_mod_shape(r) for r in removed]}
+
+
+def _mod_reply(con, v: Viewer, rid: int, where: str):
+    _mod(v)
+    r = one(con, """SELECT r.*, p.user_id AS post_user, s.user_id AS who FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
+                    LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ? AND """ + where, rid)
+    if not r:
+        raise core.decided(con, f"fchanr:{rid}") if one(con, "SELECT 1 FROM fchan_replies WHERE id = ?", rid) else ApiError("not_found")
+    if v.id in (r["post_user"], r["who"]) and not _owner(con, v):  # their own post's or comment: another moderator decides (the founder alone may)
+        raise ApiError("forbidden")
+    return r
+
+
+def reply_mod_decide(con, v: Viewer, rid: int, ok: object, again: object = False) -> None:
+    """A held reply goes out or is removed; a live one: ok clears its reports (kept), else it
+    is taken down (out of the group after the undo minute). A lost send (may be in the group already, the bot can't
+    tell) goes out again only on the moderator's explicit again=True, after looking at the comments. Audited."""
+    if not isinstance(ok, bool):
+        raise ApiError("bad_input")
+    with tx(con):
+        r = _mod_reply(con, v, rid, "r.status IN ('held', 'live')")
+        if ok and r["status"] == "held" and r["why"] == "lost" and again is not True:
+            raise ApiError("conflict", "lost")
+        if ok and r["status"] == "held":
+            con.execute("UPDATE fchan_replies SET status = 'live', why = NULL, send_at = ? WHERE id = ?", (core.now(), rid))
+            act = "fchan_reply_release"
+        elif ok:  # the reports were wrong: cleared (a new one brings it back)
+            con.execute("DELETE FROM fchan_reply_reports WHERE reply_id = ?", (rid,))
+            act = "fchan_reply_keep"
+        else:
+            _drop(con, r, "moderator", "hidden", UNDO_WINDOW)
+            act = "fchan_reply_hide"
+        log_action(con, v.id, act, f"fchanr:{rid}")
+
+
+def reply_mod_restore(con, v: Viewer, rid: int) -> None:
+    """A take-down undone: inside the minute the message stays as it was; later the reply goes out anew."""
+    with tx(con):
+        r = _mod_reply(con, v, rid, "r.status = 'hidden' AND r.why IN ('moderator', 'reports') AND p.status = 'live'")
+        con.execute("DELETE FROM fchan_reply_reports WHERE reply_id = ?", (rid,))
+        kept = bool(r["tg_msg"]) and (r["drop_at"] or 0) > core.now()
+        con.execute("UPDATE fchan_replies SET status = 'live', why = NULL, drop_at = NULL, send_at = ? WHERE id = ?",
+                    (r["send_at"] if kept else core.now(), rid))
+        log_action(con, v.id, "fchan_reply_undo" if kept else "fchan_reply_restore", f"fchanr:{rid}")
+
+
+# the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
+from . import core  # noqa: E402
+from .oversight import _mod, _owner  # noqa: E402
+from .seats import notify  # noqa: E402
+from .fchannel_photos import _photos  # noqa: E402
+from .fchannel_polls import _expired  # noqa: E402
+from .fchannel_edits import _edits_off, edit_mod_queue  # noqa: E402
+from .fchannel_replies import _drop, _post_off  # noqa: E402
+from .fchannel_post import _unpost  # noqa: E402

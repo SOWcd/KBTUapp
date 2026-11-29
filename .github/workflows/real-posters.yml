@@ -1,0 +1,79 @@
+name: real-posters
+# Screens on real event posters (web/tools/real-posters.mjs): the Afisha's hero and the Event sheet at 375 px in both
+# themes, one set per poster, as the artifact `real-posters` (gh run download <id> -n real-posters). The posters are
+# the repo secret REAL_POSTERS: space-separated paths, each public at https://kbtu.sow.kz/media/<path>. Nothing is
+# compared and nothing is committed: a person looks. Never a required check: when the posters can't be fetched
+# (Cloudflare's challenge, the variable unset) it notes that and passes. Its own workflow: ci.yml stays as it is.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - web/src/**
+      - web/tools/real-posters.mjs
+      - .github/workflows/real-posters.yml
+permissions:
+  contents: read
+concurrency:
+  group: real-posters-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  shots:
+    # a fork's PR never runs it (the variable, the runner's time)
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the posters
+        id: posters
+        # a secret, not a variable: a step's env is printed in its log, and only secrets are masked there. The paths
+        # and URLs never reach the log: curl's own errors go nowhere, only counts are printed
+        env:
+          REAL_POSTERS: ${{ secrets.REAL_POSTERS }}
+        run: |
+          set -f  # the list's words are paths, never globs
+          dir="$RUNNER_TEMP/posters"; mkdir -p "$dir"; n=0
+          for p in $REAL_POSTERS; do
+            case "$p" in *..*|/*) continue ;; esac
+            printf '%s' "$p" | grep -Eq '^[A-Za-z0-9._/-]+$' || continue
+            f="$dir/tmp"
+            ct=$(curl -fsS --retry 2 -m 20 -o "$f" -w '%{content_type}' "https://kbtu.sow.kz/media/$p" 2>/dev/null) || { rm -f "$f"; continue; }
+            case "$ct" in
+              image/jpeg*) ext=jpg ;; image/png*) ext=png ;; image/webp*) ext=webp ;; image/gif*) ext=gif ;; image/avif*) ext=avif ;;
+              *) rm -f "$f"; continue ;;
+            esac
+            n=$((n + 1)); mv "$f" "$dir/poster-$(printf %02d "$n").$ext"
+          done
+          echo "posters fetched: $n"
+          if [ "$n" -lt 3 ]; then echo "::notice::real posters unreachable"; echo "ok=0" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.posters.outputs.ok == '1'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - if: steps.posters.outputs.ok == '1'
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - if: steps.posters.outputs.ok == '1'
+        working-directory: web
+        run: |
+          pip install -r ../server/requirements.txt
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm run build
+      - if: steps.posters.outputs.ok == '1'
+        working-directory: web
+        env:
+          QA_PYTHON: python
+        run: node tools/real-posters.mjs --covers "$RUNNER_TEMP/posters" --out "$RUNNER_TEMP/shots"
+      - if: always() && steps.posters.outputs.ok == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-posters
+          path: ${{ runner.temp }}/shots/*.png
+          retention-days: 3
+          if-no-files-found: ignore

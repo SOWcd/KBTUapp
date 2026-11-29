@@ -202,10 +202,7 @@ def test_duplicate_ask_report_does_not_repeat_ai(env, monkeypatch):
 def test_comment_ids_and_author_notices_survive_retention(env, monkeypatch):
     c, cfg, con, _ = setup(env, monkeypatch)
     ann, bob, reporter = [student(c, con, i, name) for i, name in ((1, "ann"), (2, "bob"), (3, "reporter"))]
-    con.execute("INSERT INTO tgc_comments (id, chat_id, msg_id, author_tg, body, created_at) VALUES (10, ?, 49, 1, 'Legacy row', 0)", (G,))
-    T.sweep(con)
     _, old = T.report(con, 3, G, 50, 1, "Ann's words", None)
-    assert old > 10
     logic.notify(con, ann, "tgc_back", f"tb:{old}")
     logic.notify(con, reporter, "tgc_report_ok", "rr:999")
     con.execute("UPDATE tgc_comments SET created_at = 0")

@@ -2,6 +2,7 @@
 // QR and its card need, nothing about anyone else. They live in the account's recovery scope (state/recovery.ts): signing
 // out, a ban, deleting the account or another account on this phone drops them with the rest; a ticket goes as its event ends.
 import type { EventCard } from './api';
+import { endOf } from './eventTime';
 import { recovery, TICKETS_AGE } from './state/recovery';
 import { lookArt, QR_LOOK, skinOf, type Look } from './awards';
 
@@ -12,9 +13,6 @@ const CODE = /^[A-Z0-9]{4,8}$/; // server seats._ticket_code: 4 characters, the 
 // Only our small raster copy: a stored URL must never make an offline screen ask the network (or load an SVG).
 const logoOf = (x: unknown): string | null => typeof x === 'string' && x.length <= 32_768
   && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(x) ? x : null;
-
-/** An event's end as the ticket counts it: its own, else three hours after the start (as TicketView's late sign-up). */
-export const endOf = (t: { startsAt: number; endsAt: number | null }): number => t.endsAt ?? t.startsAt + 3 * 3600;
 
 /** Only well-formed tickets not over yet, soonest first, one per event: what was kept may be anything (an older
  *  build's, a storage edited by hand). Field by field, so nothing else ever rides along. */

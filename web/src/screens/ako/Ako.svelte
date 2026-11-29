@@ -1,8 +1,9 @@
 <script lang="ts">
   // The applicant's page (/ako#<secret>, /ako/o/<slug>, /ako for slug ako): its own root outside the app's shell, in
-  // the app's look: glass pills floating on top (Back, the step, the language), content on grouped surface cards, the
-  // one action a glass island with a calm ink capsule (the event sheet's). The program step is here; the other steps
-  // and the status page are components. Shared looks live here under :global(.ako .a-*).
+  // the app's look: glass pills floating on top (Back, the step, the language), every program and document a surface
+  // card of its own, the one action a glass island with a calm ink capsule (the event sheet's). What scrolls goes into
+  // the ground at both edges, under the pills and under the island. The program step is here; the other steps and the
+  // status page are components. Shared looks live here under :global(.ako .a-*).
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import Check from '@lucide/svelte/icons/check';
   import Video from '@lucide/svelte/icons/video';
@@ -12,6 +13,8 @@
   import WifiOff from '@lucide/svelte/icons/wifi-off';
   import Button from '../../ui/Button.svelte';
   import KbtuMark from '../../ui/KbtuMark.svelte';
+  import Segmented from '../../ui/Segmented.svelte';
+  import { glass } from '../../ui/glass';
   import { ako } from '../../lib/api/ako';
   import type { AkoStart, AkoView } from '../../lib/api/types';
   import { i18n, setLang, loadLang } from '../../lib/i18n/index.svelte';
@@ -57,6 +60,7 @@
   const kinds = $derived((['degree', 'short'] as const)
     .map((k) => ({ k, list: (data?.programs ?? []).filter((p) => p.kind === k) })).filter((g) => g.list.length));
   const k = (s: string) => s as AkoKey;
+  const langs = $derived(LANGS.map(([value, name]) => ({ value, label: aw(name) })));
 
   async function open() {
     const v = await ako.view(token);
@@ -114,16 +118,13 @@
 <div class="ako" bind:this={scroller}>
   <div class="col">
     <header class="top">
-      {#if canBack}<button type="button" class="glass glass-pill pill rnd" aria-label={aw('ako.back')} onclick={back}><ChevronLeft size={20} strokeWidth={2.4} /></button>{/if}
-      <div class="glass glass-pill pill cap" class:stepped={wizard && idx >= 0}>
+      {#if canBack}<button type="button" class="glass glass-pill pill rnd" aria-label={aw('ako.back')} onclick={back} use:glass={{ bloom: true }}><ChevronLeft size={20} strokeWidth={2.4} /></button>{/if}
+      <div class="glass glass-pill pill cap" class:stepped={wizard && idx >= 0} use:glass>
         <span class="mark"><KbtuMark size={20} /></span>
         {#if wizard && idx >= 0}<span>{aw('ako.stepOf', { n: idx + 1, all: steps.length })}</span>{/if}
       </div>
-      <nav class="glass glass-pill pill lang">
-        {#each LANGS as [l, name] (l)}
-          <button type="button" class:on={(want || i18n.lang) === l} aria-pressed={(want || i18n.lang) === l} onclick={() => lang(l)}>{aw(name)}</button>
-        {/each}
-      </nav>
+      <!-- the language: the app's segmented switch (the tab bar's lens slides to the chosen one) in a glass pill -->
+      <nav class="glass glass-pill pill lang" use:glass><Segmented items={langs} value={want || i18n.lang} onchange={lang} /></nav>
     </header>
 
     <main>
@@ -148,27 +149,32 @@
               {#if orgName}<p class="org">{orgName}</p>{/if}
               <h1 class="a-h1">{aw(view ? 'ako.step.program' : 'ako.title')}</h1>
               {#if !view}<p class="a-lead">{aw(data?.programs.some((p) => p.interview) ? 'ako.introInterview' : 'ako.intro')}</p>{/if}
-              <div class="kinds" role="radiogroup" aria-label={aw('ako.step.program')}>
+              <div role="radiogroup" aria-label={aw('ako.step.program')}>
                 {#each kinds as g (g.k)}
-                  <section class="a-grp">
-                    <header class="a-head"><h2>{aw(g.k === 'degree' ? 'ako.degree' : 'ako.short')}</h2><span>{g.list.length}</span></header>
-                    {#each g.list as p (p.key)}
-                      {@const info = p.info[i18n.lang] ?? p.info.ru}
-                      <div class="a-row prog" class:on={pick === p.key}>
-                        <button type="button" class="pk" role="radio" aria-checked={pick === p.key} onclick={() => { pick = p.key; note = ''; }}>
-                          <span class="ptx">
-                            <b class="pt">{info.title}</b>
-                            {#if info.sub}<span class="ps">{info.sub}</span>{/if}
-                            <span class="a-sub">{[info.length, info.format].filter(Boolean).join(' · ')}</span>
-                            {#if info.price}<span class="pp">{info.price}</span>{/if}
-                            <span class="a-sub pi">{#if p.interview}<Video size={18} />{/if}{aw(p.interview ? 'ako.interviewYes' : 'ako.interviewNo')}</span>
-                          </span>
-                          <span class="radio">{#if pick === p.key}<Check size={16} strokeWidth={3} />{/if}</span>
-                        </button>
-                        {#if p.url}<a class="more" href={p.url} target="_blank" rel="noopener noreferrer">{aw('ako.source')}<ArrowUpRight size={16} /></a>{/if}
-                      </div>
-                    {/each}
-                  </section>
+                  <header class="a-cap"><h2>{aw(g.k === 'degree' ? 'ako.degree' : 'ako.short')}</h2><span>{g.list.length}</span></header>
+                  {#each g.list as p (p.key)}
+                    {@const info = p.info[i18n.lang] ?? p.info.ru}
+                    <!-- a card of its own; the radio's tap area is the whole card (.pk::after), the price and the
+                         university's page a foot row over it -->
+                    <div class="a-card prog" class:on={pick === p.key}>
+                      <button type="button" class="pk" role="radio" aria-checked={pick === p.key} aria-describedby={info.price ? `pp-${p.key}` : undefined}
+                        onclick={() => { pick = p.key; note = ''; }}>
+                        <span class="ptx">
+                          <b class="pt">{info.title}</b>
+                          {#if info.sub}<span class="ps">{info.sub}</span>{/if}
+                          <span class="pm">{[info.length, info.format].filter(Boolean).join(' · ')}</span>
+                          <span class="pm pi">{#if p.interview}<Video size={16} />{/if}{aw(p.interview ? 'ako.interviewYes' : 'ako.interviewNo')}</span>
+                        </span>
+                        <span class="radio">{#if pick === p.key}<Check size={16} strokeWidth={3} />{/if}</span>
+                      </button>
+                      {#if info.price || p.url}
+                        <div class="pf">
+                          {#if info.price}<b class="pp" id="pp-{p.key}">{info.price}</b>{/if}
+                          {#if p.url}<a class="more" href={p.url} target="_blank" rel="noopener noreferrer">{aw('ako.source')}<ArrowUpRight size={16} /></a>{/if}
+                        </div>
+                      {/if}
+                    </div>
+                  {/each}
                 {/each}
               </div>
             {:else if step === 'docs'}
@@ -186,19 +192,20 @@
           </section>
         {/key}
 
-        <!-- the one action: an island over the content, there only once it can be taken (a program is picked) -->
-        {#if step !== 'send' && (step !== 'program' || pick)}
-          <div class="a-bar">
-            <div class="glass glass-pill a-island">
-              {#if note}<p class="tnote bad" role="alert">{note}</p>
-              {:else if step === 'slot' && view?.slot}
-                <p class="tnote got" role="status"><Check size={18} strokeWidth={2.6} />{aw('ako.slotPicked', { when: `${weekday(view.slot.at)}, ${dayMonth(view.slot.at)}, ${time(view.slot.at)}` })}</p>
-              {/if}
-              <Button size="l" full loading={busy} onclick={next}>{aw('ako.next')}{#snippet icon()}<ArrowRight size={20} />{/snippet}</Button>
-            </div>
+      {/if}
+      <!-- the bottom edge: a hair of fade at the page's end (a card is never cut by a line over Safari's bar), as tall as
+           the island while the one action floats there: only once it can be taken (a program is picked) -->
+      <div class="a-bar">
+        {#if wizard && step !== 'send' && (step !== 'program' || pick)}
+          <div class="glass glass-pill a-island" use:glass>
+            {#if note}<p class="tnote bad" role="alert">{note}</p>
+            {:else if step === 'slot' && view?.slot}
+              <p class="tnote got" role="status"><Check size={18} strokeWidth={2.6} />{aw('ako.slotPicked', { when: `${weekday(view.slot.at)}, ${dayMonth(view.slot.at)}, ${time(view.slot.at)}` })}</p>
+            {/if}
+            <Button size="l" full loading={busy} onclick={next}>{aw('ako.next')}{#snippet icon()}<ArrowRight size={20} />{/snippet}</Button>
           </div>
         {/if}
-      {/if}
+      </div>
     </main>
 
     <footer class="foot">
@@ -215,14 +222,15 @@
     position: fixed; inset: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg); color: var(--text);
     font: 450 var(--fs-row)/1.45 var(--font-text); letter-spacing: -0.011em; -webkit-text-size-adjust: 100%; }
   .col { display: flex; flex-direction: column; min-height: 100%; max-width: 560px; margin: 0 auto; padding: 0 var(--s-4); }
-  main { flex: 1; display: flex; flex-direction: column; }
+  main { flex: 1; display: flex; flex-direction: column; padding-top: var(--s-2); }
 
   /* glass pills over the content, the web app's bar (ui/StandaloneBar): Back, the mark with the step, the language */
   .top { position: sticky; top: 0; z-index: var(--z-nav); display: flex; align-items: center; gap: var(--s-2);
-    padding: calc(var(--safe-top) + var(--s-2)) 0 var(--s-3); pointer-events: none; }
-  @media (min-width: 700px) { .top { padding-top: var(--s-6); } }
-  /* what scrolls under the pills fades into the ground: words never run through them */
-  .top::before { content: ''; position: absolute; inset: 0 calc(-1 * var(--s-4)) calc(-1 * var(--s-3)); z-index: -1; background: linear-gradient(var(--bg) 55%, transparent); }
+    --pt: calc(var(--safe-top) + var(--s-2)); padding: var(--pt) 0 var(--s-3); pointer-events: none; }
+  @media (min-width: 700px) { .top { --pt: var(--s-6); } }
+  /* the scroll edge, iOS 26's: no ground of its own. What scrolls dims as it rises under the glass pills (whole ground
+     only above them, over the status bar) and is clear again 20 px under them, so the page reads right up to the pills */
+  .top::before { content: ''; position: absolute; inset: 0 calc(-1 * var(--s-4)) calc(-1 * var(--s-2)); z-index: -1; background: linear-gradient(var(--bg) var(--pt), transparent); }
   .pill { flex: none; display: flex; align-items: center; height: 44px; border-radius: var(--r-full); color: var(--text); pointer-events: auto;
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; }
   .rnd { justify-content: center; width: 44px; -webkit-tap-highlight-color: transparent; transition: transform var(--t-base) var(--ease-bounce); }
@@ -230,34 +238,42 @@
   .cap { gap: var(--s-2); padding: 0 var(--s-4); }
   .mark { display: inline-flex; }
   @media (max-width: 350px) { .stepped .mark { display: none; } }
-  .lang { margin-left: auto; padding: 3px; }
-  .lang button { position: relative; min-width: 40px; height: 38px; padding: 0 var(--s-2); -webkit-tap-highlight-color: transparent; border-radius: var(--r-full); font: inherit; letter-spacing: 0.02em;
-    color: var(--text-2); transition: color var(--t-base) var(--ease), background-color var(--t-base) var(--ease); }
-  .lang button::after { content: ''; position: absolute; inset: -3px 0; } /* 38 seen, 44 to the finger */
-  .lang button.on { color: var(--text); background: var(--lens); box-shadow: var(--lens-shadow); } /* the tab bar's lens */
+  /* the switch's own track is the glass */
+  .lang { margin-left: auto; padding: var(--s-1); --fill: transparent; }
 
   .org { margin-bottom: var(--s-3); max-width: 24em; text-wrap: balance; font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); }
 
-  .step { flex: 1; padding: var(--s-2) 0 var(--s-6); animation: slide var(--t-slow) var(--ease) both; }
+  .step { flex: 1; animation: slide var(--t-slow) var(--ease) both; }
   @keyframes slide { from { opacity: 0; transform: translateX(calc(var(--dx, 1) * 28px)); } }
 
-  .kinds { margin-top: var(--s-5); }
-  .prog { transition: background-color var(--t-base) var(--ease); }
-  .prog.on { background: var(--fill); }
-  .pk { display: flex; align-items: flex-start; gap: var(--s-3); width: 100%; padding: var(--s-4) var(--s-5); text-align: left; color: inherit;
+  /* a program: its name, what it is, how long and how; the foot row has the price and the university's page. Picked:
+     a hair of ink round the card and the radio filled, the card's own ground unchanged (no band of grey) */
+  .prog { position: relative; padding: 0; transition: box-shadow var(--t-base) var(--ease), transform var(--t-spring) var(--ease-bounce); }
+  .prog.on { box-shadow: inset 0 0 0 1.5px var(--text), var(--card-rim); }
+  .prog:has(.pk:active) { transform: scale(0.985); transition-duration: var(--t-base), var(--t-press); }
+  .prog:has(.pk:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pk { display: flex; align-items: flex-start; gap: var(--s-3); width: 100%; padding: var(--s-5) var(--s-5) var(--s-4); text-align: left; color: inherit;
     -webkit-tap-highlight-color: transparent; }
+  .pk::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-group); }
+  .pk:active { transform: none; opacity: 1; } /* the card gives, not the words in it */
+  .pk:focus-visible { outline: none; }
   .ptx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
-  .pt { font: 700 var(--fs-t3)/1.2 var(--font-display); letter-spacing: -0.02em; }
-  .ps { color: var(--text-2); line-height: 1.35; }
-  .pp { margin-top: var(--s-1); font-weight: 600; }
-  .pi { display: inline-flex; align-items: center; gap: var(--s-2); }
+  .pt { font: 700 var(--fs-t3)/1.2 var(--font-display); letter-spacing: -0.02em; text-wrap: balance; }
+  .ps { font: 450 var(--fs-body)/1.35 var(--font-text); }
+  .pm { font: 450 var(--fs-sub)/1.4 var(--font-text); letter-spacing: 0; color: var(--text-2); }
+  .ps + .pm, .pt + .pm { margin-top: 2px; }
+  .pi { display: flex; align-items: center; gap: 6px; }
+  .pi :global(svg) { flex: none; }
   .radio { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r-full);
     box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--on-accent); transition: background var(--t-fast); }
   .on .radio { background: var(--accent); box-shadow: none; animation: pop var(--t-base) var(--ease-bounce); }
   @keyframes pop { from { transform: scale(0.6); } }
-  /* the university's own page about the program: a quiet grey link, never the accent */
-  .more { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 44px; margin: calc(-1 * var(--s-3)) var(--s-5) var(--s-1);
-    font: 450 var(--fs-body)/1.2 var(--font-text); color: var(--text-3); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  .pf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s-4); min-height: 52px; margin: 0 var(--s-5);
+    box-shadow: inset 0 0.5px 0 var(--separator); }
+  .pp { font: 700 var(--fs-row)/1.3 var(--font-display); letter-spacing: -0.012em; font-variant-numeric: tabular-nums; }
+  /* the university's own page about the program: a quiet grey link, never the accent; over the card's tap area */
+  .more { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--s-1); min-height: 44px;
+    font: 450 var(--fs-sub)/1.2 var(--font-text); letter-spacing: 0; color: var(--text-3); text-decoration: none; -webkit-tap-highlight-color: transparent; }
   .more:active { opacity: 0.5; }
   .mine { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-3) var(--s-5); margin-bottom: var(--s-6); }
   .mtx { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -272,7 +288,7 @@
   .b.t { width: 60%; height: 26px; border-radius: var(--r-s); }
   .b.l { width: 92%; height: 14px; }
   .b.s { width: 55%; margin-bottom: var(--s-4); }
-  .b.c { height: 220px; border-radius: var(--r-group); }
+  .b.c { height: 190px; border-radius: var(--r-group); }
   @keyframes breathe { from { opacity: 1; } to { opacity: 0.45; } }
 
   .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--s-4);
@@ -295,8 +311,10 @@
   :global(.ako .a-head) { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); padding: var(--s-4) var(--s-5) var(--s-1); }
   :global(.ako .a-head h2) { min-width: 0; font: 700 var(--fs-card)/1.25 var(--font-display); letter-spacing: -0.016em; }
   :global(.ako .a-head span) { flex: none; font: 450 var(--fs-body)/1.25 var(--font-text); color: var(--text-3); font-variant-numeric: tabular-nums; }
-  :global(.ako .a-row) { position: relative; }
-  :global(.ako .a-row + .a-row::before) { content: ''; position: absolute; top: 0; left: var(--s-5); right: var(--s-5); height: 0.5px; background: var(--separator); }
+  /* a set's name on the ground over its cards (the name left, a count right): small and quiet, in line with the cards' words */
+  :global(.ako .a-cap) { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin: var(--s-6) var(--s-5) var(--s-3); }
+  :global(.ako .a-cap h2) { min-width: 0; font: 600 var(--fs-body)/1.25 var(--font-text); letter-spacing: -0.008em; color: var(--text-2); }
+  :global(.ako .a-cap span) { flex: none; font: 450 var(--fs-body)/1.25 var(--font-text); color: var(--text-3); font-variant-numeric: tabular-nums; }
   :global(.ako .a-quiet) { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 48px; font: 600 var(--fs-body)/1.2 var(--font-text);
     color: var(--text-2); text-decoration: none; -webkit-tap-highlight-color: transparent; transition: opacity var(--t-fast); }
   :global(.ako .a-quiet:active) { opacity: 0.5; }
@@ -309,10 +327,12 @@
   :global(.ako .a-two) { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: var(--s-3); } /* a narrow phone stacks them */
   :global(.ako :focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  /* the island: floats over the content at the bottom, as wide as its words need (never a bar across the screen) */
-  .a-bar { position: sticky; bottom: calc(var(--safe-bottom) + var(--s-4)); z-index: var(--z-sticky); display: flex; justify-content: center;
-    pointer-events: none; }
-  .a-island { display: flex; flex-direction: column; min-width: 208px; max-width: 100%; padding: 5px; border-radius: var(--r-xl); pointer-events: auto;
+  /* the bottom edge, iOS 26's: what scrolls dims only behind the island (clear at its top, the ground at the page's
+     end); with no island a 24 px fade, so no card is cut by a line over Safari's bar. At the page's end nothing is under
+     it. The island is as wide as its words need (never a bar across) */
+  .a-bar { position: sticky; bottom: 0; z-index: var(--z-sticky); display: flex; justify-content: center; min-height: var(--s-6); margin: 0 calc(-1 * var(--s-4));
+    padding: 0 var(--s-4); pointer-events: none; background: linear-gradient(transparent, var(--bg)); }
+  .a-island { display: flex; flex-direction: column; min-width: 208px; max-width: 100%; margin: var(--s-3) 0 calc(var(--safe-bottom) + var(--s-4)); padding: 5px; border-radius: var(--r-xl); pointer-events: auto;
     animation: grow 400ms var(--ease-bounce) both; }
   @keyframes grow { from { opacity: 0; transform: translateY(12px) scale(0.86); } }
   .tnote { display: flex; align-items: center; justify-content: center; gap: var(--s-2); margin: var(--s-2) var(--s-4); text-align: center;

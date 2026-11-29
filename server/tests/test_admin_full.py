@@ -73,7 +73,7 @@ def test_the_money_stays_the_clubs(env):
     # receipts: reviewed by the club's people alone; their routes never take the headers, the list hides them
     assert c.get(f"/api/events/{eid}/attendees", headers=_as(60, eid)).json()[0]["receipt"] is None
     for h in (_as(60, eid), _org(60), tma(60)):
-        assert c.post(f"/api/receipts/{rid}/review", headers=h, json={"reject": True}).status_code in (403, 404)
+        assert c.post(f"/api/receipts/{rid}/review", headers=h, json={"reject": True, "why": "unclear"}).status_code in (403, 404)
     assert con.execute("SELECT reviewed_by FROM receipts WHERE id = ?", (rid,)).fetchone()[0] is None
     assert c.post(f"/api/receipts/{rid}/review", headers=tma(62), json={"reject": False}).status_code == 204  # the President
 

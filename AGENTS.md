@@ -32,7 +32,7 @@ screen per PR, never slower than before, checked on a phone in both themes.
 | What | Where |
 | --- | --- |
 | API routes | `server/kbtu/app.py`; find one without reading it: `python3 server/tools/routes.py <text>` prints `METHOD path  app.py:line  handler → the rule calls` (no venv needed) |
-| Rules by area | `server/kbtu/logic/*.py` (`core` shared helpers; `seats` sign-up and tickets (the map in its docstring; its parts `afisha` the lists, `volunteering`, `evchats` an event's group, `evchannel` the channel's posts, `evcal` calendars, `teamseats` a member as a guest, `signup` seats taken and given back, `receipts` Kaspi receipts and their review); `organizing` Studio, the door (the map in its docstring; its parts `evfields` the editor's checks, `evlife` draft to published, `evgone` cancel and delete, `evdoc` the PDF rules, `evpeople` attendees, `doorscan` scanner and big screen, `doorlist` the door by name and guest lists, `evextras` ratings, invites, album, updates); `fchannel` the forum channel's posts; `tgcomments` its comments; `forum` find-people; `account` me, settings, deleting an account; `moderation` reports; `daily` the weekly DMP memo and `stats_day` (the nightly retention sweep: a new cleanup goes there; the scheduler is `chores.py::_chores`); `clubs` clubs and join requests (`join_requests`; not `club_applications` = a new club, nor `casting` = recruitment rounds); `stats` anonymous usage counters; `credits` the people of the app, its own consent; `helpus` to the creator from the app: an anonymous line (no author kept, by design) and a signed offer to help; `ailimits` the creator's AI accounts' limits: a blob his machine pushes by the CLI, his own sheet from Profile's top left) |
+| Rules by area | `server/kbtu/logic/*.py` (`core` shared helpers; `seats` sign-up and tickets (the map in its docstring; its parts `afisha` the lists, `volunteering`, `evchats` an event's group, `evchannel` the channel's posts, `evcal` calendars, `teamseats` a member as a guest, `signup` seats taken and given back, `receipts` Kaspi receipts and their review); `organizing` Studio, the door (the map in its docstring; its parts `evfields` the editor's checks, `evlife` draft to published, `evgone` cancel and delete, `evdoc` the PDF rules, `evpeople` attendees, `doorscan` scanner and big screen, `doorlist` the door by name and guest lists, `evextras` ratings, invites, album, updates); `profiles` a person's page, the First 500, the award QR (the map in its docstring; its parts `medals` achievements, streaks, levels, rarity, `grants` manual awards, their links and Undo, `friends` friend requests and the invite link); `fchannel` the forum channel's posts (the map in its docstring; its parts `fchannel_post` writing and deleting a post, `fchannel_feed` the feed, `fchannel_polls` polls and asks for help, `fchannel_photos`, `fchannel_edits`, `fchannel_appeals`, `fchannel_replies` replies and signed comments, `fchannel_mod` moderators, `fchannel_bot` the bot's side, `fchannel_digest` the Forum's week); `tgcomments` its comments; `forum` find-people; `account` me, settings, deleting an account; `moderation` reports; `daily` the weekly DMP memo and `stats_day` (the nightly retention sweep: a new cleanup goes there; the scheduler is `chores.py::_chores`); `clubs` clubs and join requests (`join_requests`; not `club_applications` = a new club, nor `casting` = recruitment rounds); `stats` anonymous usage counters; `credits` the people of the app, its own consent; `helpus` to the creator from the app: an anonymous line (no author kept, by design) and a signed offer to help; `ailimits` the creator's AI accounts' limits: a blob his machine pushes by the CLI, his own sheet from Profile's top left) |
 | Schema | read `server/kbtu/schema.current.sql` (generated: today's tables); append changes to `MIGRATIONS` in `server/kbtu/migrations.py`, starting at `BASE + 1`, then run `server/tools/schema_dump.py` |
 | Telegram bot | `server/kbtu/bot.py` (polling, the ears, the Telegram call `_tg`), `outbox.py` (the postman: `bot_outbox` rows into messages), `bot_dm.py` (private chats), `bot_groups.py` (group chats, `/all`, video links), `chores.py` (the postman's chores: backup, retention sweep, chat cards, userpics) |
 | Bot texts | `server/kbtu/texts.py` (ru, kk, en, the same placeholders in each) |
@@ -77,7 +77,10 @@ One line per top-level module (`logic/` is in the table above). Each module's do
 | `feeds.py` | what YouTube and Instagram share (`Feed`): linked sources, first reads, posts made, links taken off; the providers only fetch and parse |
 | `instagram.py` | clubs' Instagram posts into their news (Graph API) |
 | `youtube.py` | clubs' YouTube videos into their news (public feed) |
-| `tiktok.py` | group replies with the video for TikTok, Shorts, Instagram links |
+| `tiktok.py` | group replies with the video for TikTok, Shorts, Instagram links: the settings, which links count, the caps, the file-id cache (the map in its docstring) |
+| `clipguard.py` | those replies' safety: each source's breaker, one fetch per video, deadlines, yt-dlp's guarded connections |
+| `clipfind.py` | what a group video link holds: tikwm, yt-dlp, Instagram's session for stories (not the clubs' `instagram.py`) |
+| `clipsend.py` | a group video made ready: photos, albums, a video's versions, its download and remux (not `video.py`) |
 | `download.py` | bounded HTTPS downloads for those media providers |
 | `video.py` | event videos uploaded in the editor, compressed one at a time |
 | `media.py` | photos: decode, strip, re-encode, store by hash |
@@ -137,7 +140,7 @@ tab freezes animations and `requestAnimationFrame`: look with it visible.
   once for all rows, never card by card.
 - **The bot** sends templates with a button into the app, never a user's words. The few exceptions (forum channel posts and
   replies, `/all`, restored comments, share cards, group video replies) are listed in `server/kbtu/BOT_WORDS.md`: read
-  it before touching bot.py, bot_dm.py, bot_groups.py, outbox.py, fchannel.py, tgcomments.py or tiktok.py.
+  it before touching bot.py, bot_dm.py, bot_groups.py, outbox.py, fchannel*.py, tgcomments.py or tiktok.py (and its parts `clip*.py`).
 - **Bot texts the owner sees first**: every bot message opens with an emoji (a test checks), is short (a few
   lines, emoji over words), and a new or changed one, above all a broadcast, goes to the owner as a preview
   (`admin broadcast ... @who`, or a screenshot) for his yes before anyone else gets it.
@@ -145,7 +148,8 @@ tab freezes animations and `requestAnimationFrame`: look with it visible.
   an admin, the creator. Staff get one extra thing, the Admin sheet; every staff and moderation control lives there
   and nowhere else (no "take down", "publish", "reveal" or role badges with actions in normal tabs). A club's own
   people managing their club in Studio is not staff. Destructive staff actions confirm first and can be undone.
-- **One Back**: Telegram's BackButton (the web/home-screen app's own Back pill outside Telegram) is the only way out,
+- **One Back**: Telegram's BackButton (the web/home-screen app's own Back pill outside Telegram; on a computer Telegram's
+  is in its window header, so the side pills there never show a Back of ours) is the only way out,
   full-screen overlays included; a full-screen photo viewer also closes with a swipe down. No "‹ Back" links, arrows,
   x or close buttons of our own. Images are never draggable (base.css; `draggable="false"` on photos and thumbnails).
 - **Svelte**: runes only. `@keyframes` are scoped per component: define the ones you use. The official Svelte MCP (`.mcp.json`) has the docs and

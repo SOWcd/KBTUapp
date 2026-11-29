@@ -15,7 +15,7 @@ import hashlib
 
 from ..db import tx
 
-from .core import ApiError, Viewer, log_action, one, rows
+from .core import ApiError, Viewer, _admin, log_action, one, rows
 
 SAVE_FOR = 3600            # a stranger's deleted text, for him alone (the policy, the bot's template: 1 hour)
 STRANGER_KEEP = 90 * 86400  # a warning or a ban on record
@@ -122,8 +122,7 @@ def report(con, reporter_tg: int, chat: int, msg_id: int, author_tg: int, body: 
     with tx(con):
         if report_closed(con, u["id"]):
             return "closed", None
-        # Leave legacy rowids behind, including those already purged while an old moderation card was open.
-        cid = core.next_id(con, "tgc_comments", floor=1 << 32)
+        cid = core.next_id(con, "tgc_comments")
         c = one(con, """INSERT INTO tgc_comments (id, chat_id, msg_id, author_id, author_tg, body, link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (chat_id, msg_id) DO UPDATE SET body = CASE WHEN status IN ('open', 'queued') THEN excluded.body ELSE body END
             RETURNING id, status""", cid, chat, msg_id, author["id"] if author else None, author_tg, body[:4096], link, core.now())
@@ -422,5 +421,5 @@ def sweep(con) -> None:
 # the other domains', imported last: they import this one too
 from . import core  # noqa: E402
 from .core import _once  # noqa: E402
-from .oversight import _admin, _mod  # noqa: E402
+from .oversight import _mod  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402

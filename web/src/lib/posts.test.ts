@@ -17,7 +17,7 @@ describe('storyGroups', () => {
   it("a club's new event joins its circle, unseen until seen; old or over events stay out", () => {
     const now = 100 * 86400;
     const e = (id: number, org: number, pub: number, starts: number) => ({ id, org: { id: org }, status: 'published', publishedAt: pub, startsAt: starts, endsAt: null }) as unknown as EventCard;
-    const g = storyGroups([], [p(2, 5, now - 10, true)], now, [e(7, 5, now - 5, now + 3600), e(8, 6, now - 20 * 86400, now + 3600), e(9, 6, now - 60, now - 4 * 3600)]);
+    const g = storyGroups([], [p(2, 5, now - 10, true)], now, [e(7, 5, now - 5, now + 3600), e(8, 6, now - 20 * 86400, now + 3600), e(9, 6, now - 60, now - 6 * 3600)]);
     expect(g.map((x) => x.org.id)).toEqual([5]);
     expect(g[0].items.map((x) => x.ev?.id ?? x.post!.id)).toEqual([2, 7]);
     expect(g[0].unread).toBe(true);

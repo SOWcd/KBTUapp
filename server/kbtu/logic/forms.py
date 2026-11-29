@@ -201,15 +201,15 @@ def export(con, slug: str) -> str:
     w.writerow(["at"] + (["user_id", "name"] if research else []) + [safe(q["label"]) for q in qs])
     if f["closed_at"] is not None and f["closed_at"] <= core.now() - KEEP:
         return buf.getvalue()
-    # Keep legacy public answers anonymous, including the live library's earlier answers.
-    records = [dict(r) | {"user_id": None, "name": "", "day_only": False} for r in rows(con,
-        "SELECT answers, created_at FROM form_answers WHERE form_id = ? ORDER BY id", f["id"])] \
-        if f["public_end"] is not None and f["public_end"] > core.now() - KEEP else []
     if research:
-        records += [dict(r) | {"day_only": True} for r in rows(con, """SELECT a.answers, a.day created_at, a.user_id,
+        records = [dict(r) | {"day_only": True} for r in rows(con, """SELECT a.answers, a.day created_at, a.user_id,
             trim(COALESCE(s.first_name, u.tg_first_name, '') || ' ' || COALESCE(s.last_name, u.tg_last_name, '')) name
             FROM research_answers a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN students s ON s.user_id = a.user_id
             WHERE a.form_id = ? ORDER BY a.id""", f["id"])]
+    else:
+        records = [dict(r) | {"day_only": False} for r in rows(con,
+            "SELECT answers, created_at FROM form_answers WHERE form_id = ? ORDER BY id", f["id"])] \
+            if f["public_end"] is not None and f["public_end"] > core.now() - KEEP else []
     for r in records:
         a = json.loads(r["answers"])
         stamp = "" if r["created_at"] is None else time.strftime(

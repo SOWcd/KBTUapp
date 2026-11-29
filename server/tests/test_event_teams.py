@@ -41,6 +41,15 @@ def _go(c, eid, tg, team=None):
     return c.post(f"/api/events/{eid}/registration", headers=tma(tg), json={"team": team} if team is not None else {})
 
 
+def _seat(c, con, eid, tg):
+    """A ticket with no teams consent, as one signed up before the event had teams (a team event's own sign-up asks)."""
+    was = con.execute("SELECT team_max FROM events WHERE id = ?", (eid,)).fetchone()[0]
+    con.execute("UPDATE events SET team_max = NULL WHERE id = ?", (eid,))
+    r = _go(c, eid, tg)
+    con.execute("UPDATE events SET team_max = ? WHERE id = ?", (was, eid))
+    return r
+
+
 def _sheet(c, eid, tg):
     return c.get(f"/api/events/{eid}", headers=tma(tg)).json()
 
@@ -467,8 +476,8 @@ def test_banned_never_placed(club):
 
 
 def test_consent(club):
-    """Teams' own consent: /me says it; without it no team of my own, no join, no sign-up with a team (nothing left
-    behind); "I have no team" still signs up, and the organizer can't place me until I agree."""
+    """Teams' own consent: /me says it; without it no sign-up, with a team or "I have no team" (nothing left behind);
+    one seated before the event had teams can't make or join one, and the organizer can't place them until they agree."""
     c, con = club
     (cap,), (x,) = _people(c, 1), _people(c, 1, first=200, consent=False)
     eid = _event(c, **TEAMS)
@@ -479,7 +488,8 @@ def test_consent(club):
     for pick in ({"create": "Hawks"}, {"join": tok}):
         assert _go(c, eid, x, pick).json()["message"] == "team_consent" and _sheet(c, eid, x)["my"] is None
     assert c.post("/api/teams/consent", headers=tma(x), json={"consent": "old"}).status_code == 400
-    assert _go(c, eid, x).json()["my"]["status"] == "going"  # "no team": signed up, alone
+    assert _go(c, eid, x).json()["message"] == "team_consent" and _sheet(c, eid, x)["my"] is None  # nor "no team"
+    assert _seat(c, con, eid, x).json()["my"]["status"] == "going"
     assert c.post(f"/api/events/{eid}/team", headers=tma(x), json={"name": "Hawks"}).json()["message"] == "team_consent"
     assert c.post(f"/api/events/{eid}/team/join", headers=tma(x), json={"token": tok}).json()["message"] == "team_consent"
     owls = _list(c, eid)["teams"][0]["id"]

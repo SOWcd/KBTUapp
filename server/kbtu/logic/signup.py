@@ -35,10 +35,12 @@ def _answers(e: sqlite3.Row, given: object) -> str | None:
     return json.dumps(out, ensure_ascii=False)
 
 
-def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None, answers: object = None, wish: object = None) -> dict:
+def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None, answers: object = None, wish: object = None,
+             agrees: bool = False) -> dict:
     """phone: typed in the sign-up when the event asks for it and none is kept yet; it's kept (Settings shows it).
-    ref: the badge code of the club member whose link they came by ("My link", ev_<id>_<code>): the member gets the
-    credit, the organizers see it in "Who brought"."""
+    ref: the "My link" code (seats.ev_ref) of the club member whose link they came by (ev_<id>_<code>): the member gets
+    the credit, the organizers see it in "Who brought".
+    agrees: this tap carries the teams consent (evteams.signup); a team event's ticket or hold needs it or an earlier one."""
     need_student(v)
     sweep_holds(con)
     with tx(con):  # count and insert under one write lock: the last seat goes to one person
@@ -71,6 +73,8 @@ def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None,
         status = "waitlist" if is_full else "hold" if e["price"] and not free else "going"
         if status == "hold" and _unchecked(con, eid) >= max(UNCHECKED_CAP, (e["seats"] or 0) // 4):
             raise ApiError("rate_limited", "unchecked")  # before anyone pays: the organizer catches up on receipts first
+        if e["team_max"] is not None and status != "waitlist" and not agrees and not evteams.consented(con, v.id):
+            raise ApiError("forbidden", "team_consent")  # the app asks first and sends the line it showed
         hold = min(core.now() + HOLD, end_of(e)) if status == "hold" else None
         wait = core.now() if status == "waitlist" else None
         if r:
@@ -84,10 +88,6 @@ def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None,
             # ponytail: one HMAC per member of the club; a stored code if a club ever has thousands
             inviter = next((m["user_id"] for m in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND user_id != ?", e["org_id"], v.id)
                             if hmac.compare_digest(ev_ref(m["user_id"]), ref)), None) if isinstance(ref, str) and ref.isascii() else None
-            if inviter is None and isinstance(ref, str):  # an older event link carries the link code itself
-                by = one(con, "SELECT m.user_id FROM users u JOIN org_members m ON m.user_id = u.id AND m.org_id = ? WHERE u.link_code = ? AND u.id != ?",
-                         e["org_id"], ref, v.id)
-                inviter = by["user_id"] if by else None
             if inviter is None:  # "Bring a friend": the first friend who asked gets the credit ("Life of the party")
                 first = one(con, "SELECT from_id FROM friend_invites WHERE event_id = ? AND to_id = ? ORDER BY created_at LIMIT 1", eid, v.id)
                 inviter = first["from_id"] if first else None

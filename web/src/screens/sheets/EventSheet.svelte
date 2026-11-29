@@ -58,15 +58,16 @@
   import EventPlaceRow from '../../ui/EventPlaceRow.svelte';
   import { meetHost } from '../../lib/meet';
   import { eventLinks } from '../../lib/eventLinks';
+  import { endOf } from '../../lib/eventTime';
   import { api, ApiErr, translated, type AlbumPhoto, type EventCard, type DoorAudience, type EventFull, type EventUpdate, type Id, type MeetingAnswer } from '../../lib/api';
-  import { say, type Overlay } from '../../lib/state/ui.svelte';
+  import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
   import { data, eventById, eventDetails, eventTeamChunk, galleryGone, goingBusy, loadGallery, toggleGoing, toggleSaved, studioChanged, phrase, declineInvite, saveEventRating } from '../../lib/state/data.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { may, withNick, inner, onTeam, RANK } from '../../lib/perms';
   import { t, tn, money, friendsLine, fmtNum, type Key, placeOf, subjectOf } from '../../lib/i18n/index.svelte';
   import { relDay, time, nowTs, dayMonthShort, parts, at, duration, ago, multiDay, daySpan, endTime } from '../../lib/time';
   import Megaphone from '@lucide/svelte/icons/megaphone';
-  import { openLink, haptic, inTelegram, shareCard } from '../../lib/tg';
+  import { openLink, haptic, shareCard } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { sheets, registration } from '../../lib/state/sheets';
   import { coverFor, focusPos } from '../../lib/photo';
@@ -148,8 +149,7 @@
   const regNote = $derived(!!e?.regUntil && e.regUntil > nowTs() && !cancelled && !started && !e.externalUrl && st !== 'going' && st !== 'hold' && st !== 'waitlist' && !e.santa); // a Santa game: its own row names the deadline
   const freeMe = $derived(!!e?.price && !!e.freeLeft && !!session.me?.student?.freeFirst);
   const canInvite = $derived(!preview && !!session.me?.student && !!e && e.status === 'published' && !started && (e.visibility ?? 'public') === 'public');
-  const over = $derived(!!e && (e.endsAt ?? e.startsAt + 3 * 3600) <= nowTs());
-  const doorOver = $derived(!!e && (e.endsAt ?? e.startsAt + 6 * 3600) <= nowTs()); // the server's door (DOOR_LATE without an end)
+  const over = $derived(!!e && endOf(e) <= nowTs());
   const register = (runs: boolean) => e && registration(e, runs, session.me?.vol?.org);
   const shut = $derived(started && !e?.lateSignup); // late sign-up: "Going" stays until the end (over comes first)
   // the student's classes around the event that day: the last one before, any that overlap, the first one
@@ -343,8 +343,9 @@
     shareCard({ kind: 'ev', id: String(id) }).then((sent) => { if (sent) say(phrase('say.shared'), 'party_popper_3d'); })
       .catch(() => { haptic.error(); say(t('common.error'), 'warning_3d'); });
   }
-  // the web app: Share is the top pill (Overlay.action), the save stays on the picture; inside Telegram both stay there
-  $effect(() => { if (!inTelegram) overlay.action = e && !preview ? { icon: Share, label: t('event.share'), run: share } : null; });
+  // with the side pills (ui.pills): Share is the top pill (Overlay.action), the save stays on the picture; on a phone
+  // inside Telegram both stay there
+  $effect(() => { overlay.action = !ui.pills ? undefined : e && !preview ? { icon: Share, label: t('event.share'), run: share } : null; });
   // "My link": the same card with my badge code in its button, so who signs up by it counts for me (EventManage's "Who brought")
   const myLink = $derived(!!mem && !!e && e.status === 'published' && !started && !e.guestHost && !e.externalUrl && !inner(e) && !preview);
   // the team's tools group has a row to show (a guest host's event leaves a Member nothing)
@@ -390,7 +391,7 @@
       {:else}<button class="org" onclick={() => sheets.club(e.org.id)}><OrgTag org={e.org} /></button>{/if}
       <span class="acts" class:on={e.saved} inert={!!preview}>
         <IconButton icon={Bookmark} kind="glass" size="s" on={e.saved} label={e.saved ? t('event.saved') : t('event.save')} onclick={() => toggleSaved(id)} />
-        {#if inTelegram}<IconButton icon={Share} kind="glass" size="s" label={t('event.share')} onclick={share} />{/if}</span></div>
+        {#if !ui.pills}<IconButton icon={Share} kind="glass" size="s" label={t('event.share')} onclick={share} />{/if}</span></div>
       <!-- what, when, where: the words on the picture, read in one look; taps fall through to the photos -->
       <div class="slab">
         <div class="tags">
@@ -546,7 +547,7 @@
       <Group caption={t('event.tools')}>
         {#if crew}
           {#if e.guestHost}{:else if inner(e)}<Row icon={UserCheck} title={t('studio.marks')} accessory="chevron" onclick={() => sheets.scanner(id, true)} />
-            {#if head && !doorOver}<Row icon={QrCode} title={t('scr.showQr')} accessory="chevron" onclick={() => sheets.eventQr(id)} />{/if}
+            {#if head && !over}<Row icon={QrCode} title={t('scr.showQr')} accessory="chevron" onclick={() => sheets.eventQr(id)} />{/if}
           <!-- the registration mode: the scanner and the event's QR on this phone, one switch apart -->
           {:else}<Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => register(head)} />
             {#if head && detail && !over && !e.guestHost}<Row icon={UserCheck} title={t('mk.audience')} value={t(AUD[detail.audience ?? 'both'])}

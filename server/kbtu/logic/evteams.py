@@ -34,9 +34,9 @@ captain paying for others. The payment-state rule:
 The feature's own consent (CONSENT, as evreports'): one per person, for every event. Nobody is put into a team without
 it: creating, joining, Form teams and the organizer's moves all ask for it; someone signed up before an event became a
 team event waits with no team until they agree. Signing up is the consent: the app asks one who hasn't agreed
-in an alert on the sign-up tap and sends the version with it (signup's consent); a sign-up without it (an old app)
-writes none and still signs up. Those signed up without it get the bot's template (the organizer's remind once a day), never a
-consent. Withdrawing it takes me out of my teams on events not started yet.
+in an alert on the sign-up tap and sends the version with it (signup's consent); a ticket or a hold without it is
+refused. Those with a seat but no consent (signed up before the event had teams, promoted from the waitlist, a taken
+back yes) get the bot's template (the organizer's remind once a day), never a consent. Withdrawing it takes me out of my teams on events not started yet.
 
 Who sees what: a team's name and roster, the people signed up for the event (their own team) and its organizers (all);
 an invite link's holder sees the team it invites to. Other event viewers see the team settings and the names in a drawn
@@ -340,8 +340,7 @@ def signup(con, v: Viewer, eid: int, team: object, ref=None, phone=None, answers
     the team part alone.
     consent: the version (CONSENT) the app sends when its sign-up tap showed the alert on what signing up to a team
     event means (signing up is the consent). Written with a ticket or a hold this tap made, never
-    inferred: an old app without the marker, a tap on an existing sign-up, or one that lands on the waitlist writes
-    nothing."""
+    inferred: a tap on an existing sign-up, or one that lands on the waitlist, writes nothing."""
     if team is not None and not (isinstance(team, dict) and (isinstance(team.get("create"), str) or isinstance(team.get("join"), str))):
         raise ApiError("bad_input", "team")
     if consent is not None and consent != CONSENT:
@@ -350,7 +349,7 @@ def signup(con, v: Viewer, eid: int, team: object, ref=None, phone=None, answers
     sweep_holds(con)  # an expired hold isn't a sign-up: this tap makes a new one
     with tx(con):
         had = one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status IN ('going', 'hold', 'waitlist')", eid, v.id)
-        out = register(con, v, eid, ref, phone, answers, wish)
+        out = register(con, v, eid, ref, phone, answers, wish, agrees=bool(consent))
         # a ticket or a hold only: the waitlist isn't a sign-up yet (promoted later, they're "hasn't agreed" and asked)
         if consent and not had and one(con, """SELECT 1 FROM registrations r JOIN events e ON e.id = r.event_id AND e.team_max IS NOT NULL
                 WHERE r.event_id = ? AND r.user_id = ? AND r.status IN ('going', 'hold')""", eid, v.id):

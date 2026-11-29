@@ -3,6 +3,7 @@
 // this phone only: the server gets anonymous totals per kind (logic/stats.py HERO), never who or which item.
 
 import { dayNo } from './time';
+import { endOf } from './eventTime';
 
 /** In the base's order. The server's stats.HERO_KINDS has the same names (a test checks). today, week: the lead's
  *  (lead() below), never ranked. */
@@ -48,7 +49,7 @@ type Ev = { id: number; startsAt: number; endsAt: number | null; taken: number; 
   my: { status: string } | null; visibility?: string; meeting?: boolean };
 export function lead<E extends Ev>(evs: E[], now: number, no = ''): { kind: 'ticket' | 'today' | 'week'; e: E } | null {
   // begun over 12 h ago (a festival, an exhibition of weeks): on, but never the moment's, for any of the three
-  const on = evs.filter((e) => e.status === 'published' && (e.endsAt ?? e.startsAt + 3 * 3600) > now && now - e.startsAt < 12 * 3600);
+  const on = evs.filter((e) => e.status === 'published' && endOf(e) > now && now - e.startsAt < 12 * 3600);
   const mine = on.filter((e) => e.my?.status === 'going' && e.startsAt - now <= SOON)
     .sort((a, b) => a.startsAt - b.startsAt)[0];
   if (mine) return { kind: 'ticket', e: mine };
