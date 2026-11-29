@@ -1020,7 +1020,7 @@ def google_yes_now(path: str, uid: int) -> bool:
     up at its wall clock abandons its thread, which must never hold the request's pooled connection)."""
     from .. import db  # here, as llm._count
     with closing(db.connect(path)) as c:
-        return google_yes(c, uid)
+        return c.execute("SELECT 1 FROM kri_consents WHERE user_id = ? AND version = ?", (uid, GOOGLE_YES)).fetchone() is not None
 
 
 def google_withdraw(con, v: Viewer) -> dict:
