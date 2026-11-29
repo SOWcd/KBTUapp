@@ -292,7 +292,7 @@ const en: Dict = {
 
   'help.title': "Help the app",
   'help.text': "KBTU App is built by KBTU students in their free time. If you like it, help make it better.",
-  'help.credit': "Everyone who helps is named in Made together. You can hide yourself in Settings.",
+  'help.credit': "Everyone who helps is in Made together, by name once they agree. You can change it in Settings.",
   'help.bug': "A bug or an idea",
   'help.code': "Code and translations",
   'help.formT': "I want to help",
@@ -2077,7 +2077,7 @@ const en: Dict = {
   'cr.n.code': "Code",
   'cr.code': "The code is open",
   'cr.two': "{a} and {b}",
-  'cr.askT': "You're in “Made together”",
+  'cr.askT': "Show you in “Made together”?",
   'cr.askText': "People in the app can see your name, photo, profile link and the contributions shown below, including later additions and a public GitHub login if listed. Use Hide to remove your name from the list at any time.",
   'cr.askNote': "You can change it in Settings → Privacy.",
   'cr.show': "Show me",

@@ -1,5 +1,5 @@
 """The people of the app (logic/credits.py): who is named and who is "Student", the order, the bot's one ask, the
-consent's record, and that the API's JSON never carries a Telegram id, a name or a face of someone who hid."""
+consent's record, and that the API's JSON never carries a Telegram id, a name or a face of someone without a yes."""
 from __future__ import annotations
 
 import json
@@ -51,8 +51,8 @@ def _names(got):
 
 
 def test_visibility_matrix(env):
-    """Shown by default with a shipped line; hidden by a no; a ban, no student row, a deleted account or no account
-    keep the line, nameless."""
+    """Asked first (owner, Nov 29): named only after a yes; no answer, a no, a ban, no student row, a deleted account
+    or no account keep the line, nameless."""
     c, cfg = env
     con = _con(cfg)
     login(c, 900, "viewer")
@@ -80,14 +80,14 @@ def test_visibility_matrix(env):
     by_line = {p["items"][0]["text"]["en"]: p for p in got["people"]}
     assert set(by_line) == {f"en {s}" for s in tgs}  # every shipped line listed, no suggested one
     assert all(len(p["items"]) == 1 for p in got["people"])
-    assert {k for k, p in by_line.items() if p["person"]} == {"en yes", "en quiet"}
-    assert by_line["en yes"]["person"]["name"] == "Yes T" and by_line["en quiet"]["person"]["name"] == "Quiet T"
+    assert {k for k, p in by_line.items() if p["person"]} == {"en yes"}  # quiet never answered: "Student"
+    assert by_line["en yes"]["person"]["name"] == "Yes T"
     # the JSON itself: no Telegram id, no name, no avatar, no user id of anyone but the shown
     raw = json.dumps(got, ensure_ascii=False)
-    shown = {con.execute("SELECT id FROM users WHERE tg_id = ?", (tgs[s],)).fetchone()[0] for s in ("yes", "quiet")}
+    shown = {con.execute("SELECT id FROM users WHERE tg_id = ?", (tgs["yes"],)).fetchone()[0]}
     for s, tg in tgs.items():
         assert str(tg) not in raw, s
-        if s not in ("yes", "quiet", "nobody", "gone"):
+        if s not in ("yes", "nobody", "gone"):
             assert s.title() not in raw.replace(f"en {s}", ""), s
     assert "Guestname" not in raw and "tg_id" not in raw and "whose" not in raw
     assert {p["person"]["id"] for p in got["people"] if p["person"]} == shown
@@ -99,37 +99,27 @@ def test_visibility_matrix(env):
     assert ("credit_consents", "user_id") in logic.account._DEL_GONE
     # a yes again after a withdrawal names them again
     assert _yes(c, tgs["back"]).status_code == 200
-    assert _names(_get(c)) == {"Yes T", "Quiet T", "Back T"}
+    assert _names(_get(c)) == {"Yes T", "Back T"}
 
 
-def test_name_without_account(env, capsys, monkeypatch):
-    """No account yet: the creator's --name stands on their lines (one card, no face); once they open the app their
-    own profile does, and they can hide; a deleted account takes the name off its lines."""
+def test_no_name_without_a_yes(env, monkeypatch):
+    """No account yet, or an account without a yes: "Student". `--name` is gone, and a name the team once gave
+    (credits.name, migration 246) is never shown; once they open the app they are asked, and named after their yes."""
     c, cfg = env
     con = _con(cfg)
     monkeypatch.setattr(admin.config, "load", lambda: cfg)
     login(c, 900, "viewer")
-    for bad in (["credit", "add", "gh:octo", "idea", "a", "b", "c", "--name", "Octo"], ["credit", "add", "7000951", "idea", "a", "b", "c", "--name", " "],
-                ["credit", "add", "7000951", "idea", "a", "b", "c", "--name", "x" * 61], ["credit", "add", "7000951", "idea", "a", "b", "c", "--name", "A", "--name", "B"]):
-        with pytest.raises(SystemExit):
-            admin.main(bad)
-    admin.main(["credit", "add", "7000951", "idea", "ru one", "kk one", "en one", "--name", " Dana  K "])
-    admin.main(["credit", "add", "7000951", "find", "ru two", "kk two", "en two", "--gh", "dana-k", "--name", "Dana K"])
-    _line(con, 7000952, word="plain")  # no name given: "Student"
-    ids = [r[0] for r in con.execute("SELECT id FROM credits WHERE tg_id = 7000951 ORDER BY id")]
-    credits.ship(con, ids[0], "2026-11-01")
-    credits.ship(con, ids[1], "2026-11-02")
-    capsys.readouterr()
-    admin.main(["credit", "list"])
-    assert "tg 7000951 (no account) + name Dana K" in capsys.readouterr().out
-    got = _get(c)
-    assert sorted((p.get("name", ""), p.get("gh", ""), p["person"] or {}, [i["text"]["en"] for i in p["items"]]) for p in got["people"]) == [
-        ("", "", {}, ["en plain"]), ("Dana K", "dana-k", {}, ["en two", "en one"])]
-    login(c, 7000951, "dana")  # opened the app: their own profile, shown by default
+    with pytest.raises(SystemExit):
+        admin.main(["credit", "add", "7000951", "idea", "a", "b", "c", "--name", "Dana K"])
+    _line(con, 7000951, word="one")
+    con.execute("UPDATE credits SET name = 'Dana K' WHERE tg_id = 7000951")  # an old row, from when --name existed
+    con.commit()
+    assert _who(_get(c)) == [(None, ["en one"])] and "Dana" not in json.dumps(_get(c))
+    login(c, 7000951, "dana")  # opened the app: still nameless, until they say yes
     got = _get(c, 7000951)
-    assert ("Dana T", ["en two", "en one"]) in _who(got) and "Dana K" not in json.dumps(got)
-    assert _no(c, 7000951).status_code == 200  # hidden: nameless, the team's name doesn't come back
-    assert "Dana" not in json.dumps(_get(c))
+    assert _who(got) == [(None, ["en one"])] and "Dana" not in json.dumps(got["people"]) and got["mine"]["consent"] is None
+    assert _yes(c, 7000951).status_code == 200
+    assert _who(_get(c)) == [("Dana T", ["en one"])]
     delete_now(c, cfg, tma(7000951))
     assert con.execute("SELECT COUNT(*) FROM credits WHERE name IS NOT NULL").fetchone()[0] == 0
 
@@ -177,8 +167,8 @@ def test_order_and_grouping(env):
 
 def test_creator_and_idea_author(env):
     """The creator is named without a consent row, on purpose: he is public as the creator everywhere (person.founder),
-    and only his person reference is here, none of his lines. The idea's author is shown by default with her lines under
-    the idea; hidden, they stand as nameless rows."""
+    and only his person reference is here, none of his lines. The idea's author is named only after their yes, their
+    lines under the idea; without it, they stand as nameless rows."""
     c, cfg = env
     con = _con(cfg)
     boss, muse = login(c, 7000301, "boss"), login(c, 7000302, "muse")
@@ -192,8 +182,11 @@ def test_creator_and_idea_author(env):
     assert got["founder"]["id"] == boss["id"] and set(got["founder"]) <= {"id", "name", "nick", "avatar", "founder", "mark", "staff", "realName", "i18n"}
     assert "en boss" not in json.dumps(got)
     item = {"kind": "find", "text": {"ru": "ru muse", "kk": "kk muse", "en": "en muse"}, "on": "2026-11-01", "via_ai": False}
+    assert got["idea"] == {"person": None, "items": []} and got["people"] == [{"person": None, "items": [item]}]  # not asked yet
+    assert got["mine"] == {"consent": None, "rev": None, "idea": True, "items": [item]} and "Muse" not in json.dumps(_get(c, 7000301))
+    got = _yes(c, 7000302).json()
     assert got["idea"] == {"person": got["idea"]["person"], "items": [item]} and got["idea"]["person"]["id"] == muse["id"]
-    assert got["people"] == [] and got["mine"] == {"consent": None, "rev": None, "idea": True, "items": [item]}
+    assert got["people"] == []
     got = _no(c, 7000302).json()
     assert got["idea"] == {"person": None, "items": []} and got["people"] == [{"person": None, "items": [item]}]
     assert got["mine"]["consent"] is False and "Muse" not in json.dumps(_get(c, 7000301))
@@ -206,7 +199,7 @@ def _team(got):
 
 def test_team_order_and_consent(env, monkeypatch, capsys):
     """The Team (`kbtu.admin team add|del`, audited): first added first; a member's lines under their card and not
-    again below; shown by default, hidden by their no (then not in the block, their lines nameless below); a member
+    again below; named only after their yes, hidden by their no (then not in the block, their lines nameless below); a member
     with no line can answer too (the bot asks them); off the Team, their lines go back to the list."""
     c, cfg = env
     con = _con(cfg)
@@ -225,10 +218,10 @@ def test_team_order_and_consent(env, monkeypatch, capsys):
     assert capsys.readouterr().out.strip().endswith("already")
     assert [tuple(r) for r in con.execute("SELECT action, target FROM audit_log WHERE action LIKE 'team_%' ORDER BY id")] == [
         ("team_add", f"user:{u['id']}") for u in (bo, ada, shy, new)]
-    # nobody has answered: all of them, first added first, the line of one with no account nameless in the list
+    # nobody has answered: nobody in the block, every line nameless in the list
     got = _get(c)
-    assert _team(got) == [("Bo T", []), ("Ada T", ["en ada b", "en ada a"]), ("Shy T", ["en shy"]), ("New T", [])]
-    assert _who(got) == [(None, ["en other"])]
+    assert _team(got) == []
+    assert _who(got) == [(None, ["en other"]), (None, ["en ada b"]), (None, ["en shy"]), (None, ["en ada a"])]
     # the Team is something of mine to answer for, lines or not
     assert _get(c, 7000802)["mine"] == {"consent": None, "rev": None, "idea": False, "items": [], "team": True}
     con.execute("UPDATE users SET can_dm = 1")  # the bot can write to them (ask only queues reachable people)
@@ -277,11 +270,11 @@ def test_consent_record(env):
     got = con.execute("SELECT user_id, show, version, at FROM credit_consents ORDER BY id").fetchall()
     assert [tuple(r)[:3] for r in got] == [(me["id"], 1, credits.CONSENT), (me["id"], 0, credits.CONSENT), (me["id"], 0, "cr0")]
     assert all(r[3] > 0 for r in got)
-    # a yes to an older text is not an answer to this one: asked again, and shown as anyone who hasn't hidden
+    # a yes to an older text is not an answer to this one: asked again, and nameless until then
     con.execute("INSERT INTO credit_consents (user_id, show, version, at) VALUES (?, 1, 'cr0', 1)", (me["id"],))
     con.commit()
     got = _get(c, 7000401)
-    assert got["mine"]["consent"] is None and got["people"][0]["person"]["id"] == me["id"]
+    assert got["mine"]["consent"] is None and got["people"][0]["person"] is None
 
 
 def test_stale_yes_never_undoes_a_withdrawal(env):
@@ -311,7 +304,7 @@ def test_one_eligibility_rule(env):
     for tg in (7000801, 7000802, 7000803):
         _line(con, tg)
     assert _yes(c, 7000801).status_code == 200 and _yes(c, 7000802).status_code == 200
-    assert _names(_get(c, 7000802)) == {"Typed T", "Fine T", "Later T"}
+    assert _names(_get(c, 7000802)) == {"Typed T", "Fine T"}  # later never answered
     con.execute("UPDATE students SET manual = 1 WHERE user_id IN (?, ?)", (ids["typed"], ids["later"]))
     con.commit()
     assert _names(_get(c, 7000802)) == {"Fine T"}  # the old yes no longer names a typed-in row
@@ -523,8 +516,7 @@ def test_ai_tag_cli_and_api(env, capsys, monkeypatch):
     plain = con.execute("""INSERT INTO credits (tg_id, kind, ru, kk, en, shipped_on, created_at)
         VALUES (7000601, 'code', 'ru plain', 'kk plain', 'en plain', '2026-11-01', 1)""").lastrowid
     base = ["credit", "add", "7000601", "code", "ru line", "kk line", "en line"]
-    for opts in (["--ai", "--gh", "helper", "--name", "Helper"], ["--name", "Helper", "--ai", "--gh", "helper"],
-                 ["--gh", "helper", "--name", "Helper", "--ai"]):
+    for opts in (["--ai", "--gh", "helper"], ["--ai", "--gh", "helper"], ["--gh", "helper", "--ai"]):
         admin.main([*base, *opts])
     admin.main(["credit", "add", "gh:octo", "find", "ru github", "kk github", "en github", "--ai"])
     tagged = [r[0] for r in con.execute("SELECT id FROM credits WHERE via_ai = 1")]
@@ -589,7 +581,7 @@ def test_github_login(env, capsys, monkeypatch):
 
 
 def test_telegram_and_github(env, capsys, monkeypatch):
-    """One person known by both: shown, one card, their name and face with the login (and that login's own lines) in
+    """One person known by both: without a yes, the login's card and nameless rows; after it, one card, their name and face with the login (and that login's own lines) in
     it; hidden, the login's card and the nameless rows, nothing tying the two."""
     c, cfg = env
     con = _con(cfg)
@@ -622,6 +614,10 @@ def test_telegram_and_github(env, capsys, monkeypatch):
         return sorted(((p["person"] or {}).get("name", ""), p.get("gh", ""), [i["text"]["en"] for i in p["items"]]) for p in got["people"])
 
     shown = [("Alpha T", "Octo", ["en a-both", "en a-gh", "en a-plain"]), ("Bee T", "bee-dev", ["en b-both", "en b-plain"])]
+    asked = [("", "", ["en a-plain"]), ("", "", ["en b-plain"]), ("", "Octo", ["en a-both", "en a-gh"]), ("", "bee-dev", ["en b-both"])]
+    got = _get(c)
+    assert cards(got) == asked and "Alpha T" not in json.dumps(got) and "Bee T" not in json.dumps(got)  # not answered yet
+    assert _yes(c, 7000801).status_code == 200 and _yes(c, 7000802).status_code == 200
     got = _get(c)
     assert cards(got) == shown
     assert not any(x in json.dumps(got) for x in ("7000801", "7000802"))

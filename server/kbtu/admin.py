@@ -83,11 +83,11 @@
                                 card to that one person now (the owner's preview); on (after the owner's yes) every Friday
                                 at 18:00 to students with something unread; off stops it
   .venv/bin/python -m kbtu.admin team add|del <@username | telegram id>   People of the app's Team (core developers), audited
-  .venv/bin/python -m kbtu.admin credit add <telegram id | gh:login> <idea | find | code> "<ru>" "<kk>" "<en>" [--gh <login>] [--name "<name>"] [--ai]   "People of the app"
+  .venv/bin/python -m kbtu.admin credit add <telegram id | gh:login> <idea | find | code> "<ru>" "<kk>" "<en>" [--gh <login>] [--ai]   "People of the app"
                                 (logic/credits.py): a line in OUR words about what they gave (an account isn't needed;
                                 gh:login: a pull request's author, listed under the public login; --gh: the same person's
-                                login beside a Telegram id, on their named card; --name: what to call a Telegram id with
-                                no account yet, shown until they open the app; shown by default, a person can hide in Settings);
+                                login beside a Telegram id, on their named card; a name and face only after the person's own
+                                yes: `credit ask`, then the app's sheet; changed in Settings);
                                 credit gh <id> <login> puts a login on a line already written;
                                 --ai: help running our tasks with their own AI subscription, a quiet tag beside the line;
                                 credit ai <id> [0|1] toggles that tag, or sets it off/on explicitly; the line's words stay;
@@ -815,11 +815,11 @@ def main(args: list[str]) -> None:
                         sys.exit(__doc__)
                     if opt == "--ai":
                         opts[opt] = True
-                    elif opt in ("--gh", "--name") and rest and not rest[0].startswith("--"):
+                    elif opt == "--gh" and rest and not rest[0].startswith("--"):
                         opts[opt] = rest.pop(0)
                     else:
                         sys.exit(__doc__)
-                print(f"credit {credits.add(con, *args[2:7], gh=opts.get('--gh'), name=opts.get('--name'), via_ai=opts.get('--ai', False))} (suggested; `credit ship` lists it)")
+                print(f"credit {credits.add(con, *args[2:7], gh=opts.get('--gh'), via_ai=opts.get('--ai', False))} (suggested; `credit ship` lists it)")
                 print(f"check before shipping: {credits.REMIND}")
             elif args[1] == "ai" and len(args) in (3, 4) and (len(args) == 3 or args[3] in ("0", "1")):
                 on = credits.set_ai(con, int(args[2]), None if len(args) == 3 else args[3] == "1")
