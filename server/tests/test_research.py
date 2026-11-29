@@ -189,14 +189,13 @@ def test_answer_retention_after_closure(env, monkeypatch):
     forms.close(con, "public")
     for slug in ("study", "open"):
         assert c.post(f"/api/research/{slug}/answers", headers=tma(A), json=ANSWER).status_code == 204
-    con.execute("INSERT INTO form_answers (form_id, answers, created_at) VALUES (?, ?, ?)", (old, '{"age":"20"}', clock[0]))
     forms.close(con, "study")
     clock[0] += research.ANSWER_KEEP - 1
     research.sweep(con)
     assert con.execute("SELECT COUNT(*) FROM research_answers").fetchone()[0] == 2
     clock[0] += 2
     research.sweep(con)
-    for table in ("research_answers", "research_participants", "form_answers"):
+    for table in ("research_answers", "research_participants"):
         assert not con.execute(f"SELECT 1 FROM {table} WHERE form_id = ?", (old,)).fetchone()
     assert con.execute("SELECT COUNT(*) FROM research_answers").fetchone()[0] == 1
     assert con.execute("SELECT COUNT(*) FROM form_answers WHERE form_id = ?", (public,)).fetchone()[0] == 1

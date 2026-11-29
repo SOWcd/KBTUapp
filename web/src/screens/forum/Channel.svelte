@@ -47,7 +47,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { nickName } from '../../lib/i18n/nicks';
-  import { haptic, inTelegram, on, openLink, shareCard } from '../../lib/tg';
+  import { haptic, on, openLink, shareCard } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { phrase, loadResearch } from '../../lib/state/data.svelte';
   import { ago, nowTs } from '../../lib/time';
@@ -59,7 +59,7 @@
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import Marked from './Marked.svelte';
   import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
-  const TOP = inTelegram ? PULL : 0; // the pull-down search field above the feed is Telegram's only (PullSearch)
+  const TOP = $derived(ui.pills ? 0 : PULL); // the pull-down search field above the feed: not where the bar has the search (PullSearch)
   import { hit } from '../../lib/search';
   import { compose, keyOf, type Pic } from './ChannelCompose.svelte';
 

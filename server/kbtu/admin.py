@@ -314,11 +314,15 @@ def _broadcast(con, name: str, url: str, target: str | None = None, platform: st
 
 
 def _unpack_gz(encoded: str, label: str) -> bytes:
+    """At most EVENT_STDIN + 1 bytes come out (a caller sees "too big"): a small bomb never inflates in memory whole."""
     import base64
-    import gzip
     import zlib
     try:
-        return gzip.decompress(base64.b64decode(encoded, validate=True))
+        d = zlib.decompressobj(wbits=31)  # gzip framing
+        out = d.decompress(base64.b64decode(encoded, validate=True), EVENT_STDIN + 1)
+        if len(out) <= EVENT_STDIN and (not d.eof or d.unused_data):  # cut short, or a second member: refused, never half
+            raise EOFError
+        return out
     except (ValueError, OSError, EOFError, zlib.error):
         sys.exit(f"{label}: base64 of gzip expected")
 
@@ -326,7 +330,7 @@ def _unpack_gz(encoded: str, label: str) -> bytes:
 def _gz_arg(args: list[str]) -> bytes | None:
     """`--gz <base64 gzip>` at the end instead of stdin: the prod gate passes arguments, not stdin (ssh claude-kbtu)."""
     if len(args) >= 2 and args[-2] == "--gz":
-        return _unpack_gz(args[-1], "--gz")[:EVENT_STDIN + 1]
+        return _unpack_gz(args[-1], "--gz")
     return None
 
 

@@ -65,8 +65,8 @@ def test_paid_events(env):
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**paid, "price": 3000}).json()["message"] == "paid"
     assert c.patch(f"/api/events/{eid}", headers=tma(21), json={**body, "title": "Gala night"}).status_code == 200  # absent keeps
 
-    assert c.post(f"/api/receipts/{rid}/review", headers=tma(10), json={"reject": True}).status_code == 403
-    assert c.post(f"/api/receipts/{rid}/review", headers=tma(21), json={"reject": True}).status_code == 204
+    assert c.post(f"/api/receipts/{rid}/review", headers=tma(10), json={"reject": True, "why": "unclear"}).status_code == 403
+    assert c.post(f"/api/receipts/{rid}/review", headers=tma(21), json={"reject": True, "why": "unclear"}).status_code == 204
     mine = c.get(f"/api/events/{eid}", headers=tma(10)).json()["my"]
     assert (mine["status"], mine["cancelReason"], mine["ticketCode"]) == ("cancelled", "receipt_rejected", None)
     assert c.get(f"/api/events/{eid}", headers=tma(11)).json()["my"]["status"] == "hold"               # the waitlist moves
@@ -82,7 +82,7 @@ def test_paid_events(env):
     c.post(f"/api/receipts/{att[0]['receipt']['id']}/review", headers=tma(20), json={"reject": False})
     assert c.get(f"/api/events/{eid}/attendees", headers=tma(20)).json()[0]["receipt"]["reviewed"] is True
 
-    con.execute("UPDATE events SET starts_at = ?, ends_at = NULL WHERE id = ?", (int(time.time()) - 5 * 3600, eid))  # a paid ticket ahead makes it wait (H2)
+    con.execute("UPDATE events SET starts_at = ?, ends_at = NULL WHERE id = ?", (int(time.time()) - logic.NO_END - 3600, eid))  # a paid ticket ahead makes it wait (H2)
     for uid, name in ((11, "bob"), (10, "ali")):  # the same image: it goes when the last receipt using it does
         assert list((home / "receipts").rglob("*.webp"))
         assert delete_now(c, cfg, tma(uid)) is None

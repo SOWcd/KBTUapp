@@ -193,8 +193,8 @@
         {/key}
 
       {/if}
-      <!-- the bottom edge, always there: what scrolls goes into the ground before the page's end (never cut by a line).
-           On it the one action: an island over the content, there only once it can be taken (a program is picked) -->
+      <!-- the bottom edge: a hair of fade at the page's end (a card is never cut by a line over Safari's bar), as tall as
+           the island while the one action floats there: only once it can be taken (a program is picked) -->
       <div class="a-bar">
         {#if wizard && step !== 'send' && (step !== 'program' || pick)}
           <div class="glass glass-pill a-island" use:glass>
@@ -226,11 +226,11 @@
 
   /* glass pills over the content, the web app's bar (ui/StandaloneBar): Back, the mark with the step, the language */
   .top { position: sticky; top: 0; z-index: var(--z-nav); display: flex; align-items: center; gap: var(--s-2);
-    padding: calc(var(--safe-top) + var(--s-2)) 0 var(--s-3); pointer-events: none; }
-  @media (min-width: 700px) { .top { padding-top: var(--s-6); } }
-  /* the scroll edge: the ground is whole down to the pills' lower edge and lets go in a short soft edge under it, so
-     words never run through the pills or peek between them */
-  .top::before { content: ''; position: absolute; inset: 0 calc(-1 * var(--s-4)) calc(-1 * var(--s-2)); z-index: -1; background: linear-gradient(var(--bg) calc(100% - var(--s-5)), transparent); }
+    --pt: calc(var(--safe-top) + var(--s-2)); padding: var(--pt) 0 var(--s-3); pointer-events: none; }
+  @media (min-width: 700px) { .top { --pt: var(--s-6); } }
+  /* the scroll edge, iOS 26's: no ground of its own. What scrolls dims as it rises under the glass pills (whole ground
+     only above them, over the status bar) and is clear again 20 px under them, so the page reads right up to the pills */
+  .top::before { content: ''; position: absolute; inset: 0 calc(-1 * var(--s-4)) calc(-1 * var(--s-2)); z-index: -1; background: linear-gradient(var(--bg) var(--pt), transparent); }
   .pill { flex: none; display: flex; align-items: center; height: 44px; border-radius: var(--r-full); color: var(--text); pointer-events: auto;
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; }
   .rnd { justify-content: center; width: 44px; -webkit-tap-highlight-color: transparent; transition: transform var(--t-base) var(--ease-bounce); }
@@ -327,12 +327,12 @@
   :global(.ako .a-two) { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: var(--s-3); } /* a narrow phone stacks them */
   :global(.ako :focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  /* the bottom edge: the page's last strip, where what scrolls goes into the ground (solid by the island's middle, or
-     by the edge when there is no island). The island floats on it, as wide as its words need (never a bar across) */
-  .a-bar { position: sticky; bottom: 0; z-index: var(--z-sticky); display: flex; justify-content: center; margin: 0 calc(-1 * var(--s-4));
-    padding: var(--s-7) var(--s-4) calc(var(--safe-bottom) + var(--s-4)); pointer-events: none;
-    background: linear-gradient(transparent, var(--bg) min(54px, 85%)); }
-  .a-island { display: flex; flex-direction: column; min-width: 208px; max-width: 100%; padding: 5px; border-radius: var(--r-xl); pointer-events: auto;
+  /* the bottom edge, iOS 26's: what scrolls dims only behind the island (clear at its top, the ground at the page's
+     end); with no island a 24 px fade, so no card is cut by a line over Safari's bar. At the page's end nothing is under
+     it. The island is as wide as its words need (never a bar across) */
+  .a-bar { position: sticky; bottom: 0; z-index: var(--z-sticky); display: flex; justify-content: center; min-height: var(--s-6); margin: 0 calc(-1 * var(--s-4));
+    padding: 0 var(--s-4); pointer-events: none; background: linear-gradient(transparent, var(--bg)); }
+  .a-island { display: flex; flex-direction: column; min-width: 208px; max-width: 100%; margin: var(--s-3) 0 calc(var(--safe-bottom) + var(--s-4)); padding: 5px; border-radius: var(--r-xl); pointer-events: auto;
     animation: grow 400ms var(--ease-bounce) both; }
   @keyframes grow { from { opacity: 0; transform: translateY(12px) scale(0.86); } }
   .tnote { display: flex; align-items: center; justify-content: center; gap: var(--s-2); margin: var(--s-2) var(--s-4); text-align: center;
