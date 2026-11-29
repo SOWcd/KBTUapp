@@ -45,7 +45,7 @@
   import { close, removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
   import { t, i18n, placeOf } from '../../lib/i18n/index.svelte';
   import { haptic, inTelegram } from '../../lib/tg';
-  import { campusPoint, roomOf, floorOf, nearRooms, spotOf } from '../../lib/map';
+  import { campusPoint, roomOf, floorOf, nearRooms, spotOf, placeSpot } from '../../lib/map';
   import { campusPlace } from '../../lib/campusPlace';
   import { FRAMES, HAS, widthAt, overview, labelsOf, labelData, type Ver } from '../../lib/mapgl';
   import type { Map as GLMap, MapMouseEvent, GeoJSONSource } from 'maplibre-gl';
@@ -76,7 +76,7 @@
   const ROOMS = uniqRooms as unknown as Record<string, number[][]>[]; // by floor: room → where its number is printed
   const campus = untrack(() => campusPlace(place));
   const opening = campus && campusPoint(campus, ROOMS);
-  const named = untrack(() => (place ? spotOf(place) : null)); // a place by its name: the library is 158, the canteen a point
+  const named = untrack(() => (place ? placeSpot(place) : null)); // a place by its name: the library is 158, the canteen a point
   let room = $state(untrack(() => opening ? opening.room || null : roomOf(place) ?? named?.room ?? null));
   let cur = $state(untrack(() => opening?.f ?? floorOf(place) ?? floorOf(room) ?? named?.f ?? 1)); // the floor it opens on; the switcher takes over from there
   const roomFloor = $derived(floorOf(room)); // 0: the basement's 1-99

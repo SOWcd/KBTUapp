@@ -2,7 +2,7 @@
 // The Russian inputs are written as escapes (\u0410\u0443\u0434 = "Aud", \u0410\u0431\u0430\u044f = "Abaya") to keep the source English.
 import { describe, expect, it } from 'vitest';
 import ru from './i18n/ru';
-import { BLDG2_2GIS, DORM_2GIS, eventPlace, atBldg2, awayOf, bldg2Room, floorOf, namedSpot, nearRooms, roomOf, spotOf, adminZone, locate, tapAt } from './map';
+import { BLDG2_2GIS, DORM_2GIS, eventPlace, atBldg2, awayOf, bldg2Room, floorOf, namedSpot, nearRooms, placeSpot, roomOf, spotOf, adminZone, locate, tapAt } from './map';
 import uniqRooms from '../assets/map/uniq-rooms.json';
 
 it('opens campus sides and known rooms on the selected floor', () => {
@@ -74,6 +74,17 @@ it('knows a named campus place however the organizer typed it, never a place in 
   expect(eventPlace('Halyk Co-working')).toEqual({ kind: 'room', floor: 1 });
   expect(eventPlace('\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430')).toEqual({ kind: 'room', floor: 1 });
   expect(eventPlace('\u0421\u0442\u043e\u043b\u043e\u0432\u0430\u044f')).toEqual({ kind: 'room', floor: 0 });
+  // the map opens on the spot the list names, typed loosely too ("Biblioteka KBTU", "library"): the library is 158
+  expect(namedSpot('\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430 \u041a\u0411\u0422\u0423')?.k).toBe('library');
+  for (const p of ['\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430 \u041a\u0411\u0422\u0423', 'library', 'Library'])
+    expect(placeSpot(p)?.room, p).toBe('158');
+  expect(placeSpot('\u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f')?.k).toBe('canteen');
+  expect(placeSpot('Independence Square')).toBe(null);
+  // an organizer's 2GIS link wins over a named spot; a room by its number keeps our map
+  const gis = 'https://2gis.kz/almaty/geo/70000001000000000';
+  expect(eventPlace('\u0421\u0442\u043e\u043b\u043e\u0432\u0430\u044f', gis)).toEqual({ kind: 'elsewhere', url: gis });
+  expect(eventPlace('Library', gis)).toEqual({ kind: 'elsewhere', url: gis });
+  expect(eventPlace('305', gis)).toEqual({ kind: 'room', floor: 3 });
 });
 
 describe('nearRooms', () => {

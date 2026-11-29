@@ -121,6 +121,9 @@ export function namedSpot(place: string): Spot | null {
   }
   return s;
 }
+/** The spot our map opens on for a place: its exact name or pattern, else its name typed loosely ("library", "Biblioteka
+ *  KBTU"), so a place the list calls by its name never opens the map with nothing marked */
+export const placeSpot = (place: string): Spot | null => spotOf(place) ?? namedSpot(place);
 
 /** Where an event's place leads: a room on our map, the second building or the dorm in 2GIS, a place on campus the
  *  map can't point at (plain text), else 2GIS (its link, or a search for the typed name). */
@@ -128,10 +131,11 @@ export function eventPlace(place: string, url?: string | null) {
   const text = place.trim();
   if (atBldg2(text)) return { kind: 'bldg2', url: BLDG2_2GIS } as const;
   if (atDorm(text)) return { kind: 'dorm', url: DORM_2GIS } as const;
-  const floor = floorOf(text), spot = floor == null ? namedSpot(text) : null;
+  const floor = floorOf(text);
   if (floor != null) return { kind: 'room', floor } as const;
+  if (url && isGisLink(url)) return { kind: 'elsewhere', url } as const; // the organizer's own link beats a name
+  const spot = namedSpot(text);
   if (spot) return { kind: 'room', floor: spot.f ?? floorOf(spot.room) } as const; // a named place: on our map too
-  if (url && isGisLink(url)) return { kind: 'elsewhere', url } as const;
   if (spotOf(text) || CAMPUS_WORDS.test(text)) return { kind: 'campus' } as const;
   if (text) return { kind: 'elsewhere', url: `https://2gis.kz/almaty/search/${encodeURIComponent(text)}` } as const;
   return null;
