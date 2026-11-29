@@ -499,6 +499,23 @@ const kk: StaffDict = {
   'studio.events': "Іс-шаралар",
   'studio.club': "Клуб",
   'studio.write': "Жазылушыларға пост",
+  'ail.updated': "Жаңартылды: {when}",
+  'ail.none': "Әзірге дерек жоқ",
+  'ail.me': "Менікі",
+  'ail.ours': "Біздікі",
+  'ail.owned': "Уақытша алынған",
+  'ail.edu': "Edu",
+  'ail.five': "5 сағат",
+  'ail.week': "Апта",
+  'ail.h5': "5 сағ",
+  'ail.wk': "апта",
+  'ail.target': "мақсат {n}%",
+  'ail.until': "{when} дейін",
+  'ail.off': "Өшірулі",
+  'ail.error': "Дерек жоқ",
+  'ail.pace': "Осы қарқынмен: жаңарғанға дейін {pct}% · {by} дейін бастау",
+  'ail.act': "Бастайтын уақыт: осы қарқынмен жаңарғанға дейін {pct}%",
+  'ail.late': "Үлгермейді: жаңарғанға дейін шамамен {pct}% болады",
 };
 
 export default kk;

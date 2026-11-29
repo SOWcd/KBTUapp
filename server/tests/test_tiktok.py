@@ -23,8 +23,17 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from kbtu import bot, bot_groups, db, download, logic, tgc, tiktok
+from kbtu import bot, bot_groups, clipfind, clipguard, clipsend, db, download, logic, tgc, tiktok
 from test_core import env, login  # noqa: F401  (env: the fixture)
+
+
+def _patch(monkeypatch, name: str, value) -> None:
+    """A tiktok name is read in the file beside it that holds it (tiktok.py is the map): the same object goes on each
+    of them that has it, and on tiktok, where the tests and bot_groups read it."""
+    for module in (tiktok, clipguard, clipfind, clipsend):
+        if name in vars(module):
+            monkeypatch.setattr(module, name, value)
+
 
 VIDEO = b"\0\0\0\x18ftypmp42" + b"x" * 100
 URL = "https://vm.tiktok.com/ZMk8xQ/"
@@ -37,14 +46,14 @@ REEL = "https://www.instagram.com/reel/Re_123-4/"
 def _fresh(monkeypatch):
     """The per-worker memories these tests touch start empty and go back as they were: the cap's, the swear filter's,
     and chatlist's "no club holds this chat" (a chat -100 left there would read as unheld in the next test's database)."""
-    monkeypatch.setattr(tiktok, "_sent", OrderedDict())
-    monkeypatch.setattr(tiktok, "_files", OrderedDict())
-    monkeypatch.setattr(tiktok, "_health", {})
-    monkeypatch.setattr(tiktok, "_flights", {})
-    monkeypatch.setattr(tiktok, "_told", {})
-    monkeypatch.setattr(tiktok, "_session_uses", OrderedDict())
-    monkeypatch.setattr(tiktok, "_session_misses", OrderedDict())
-    monkeypatch.setattr(tiktok, "_checked", None)
+    _patch(monkeypatch, "_sent", OrderedDict())
+    _patch(monkeypatch, "_files", OrderedDict())
+    _patch(monkeypatch, "_health", {})
+    _patch(monkeypatch, "_flights", {})
+    _patch(monkeypatch, "_told", {})
+    _patch(monkeypatch, "_session_uses", OrderedDict())
+    _patch(monkeypatch, "_session_misses", OrderedDict())
+    _patch(monkeypatch, "_checked", None)
     monkeypatch.delenv(tiktok.COOKIES, raising=False)  # stories off unless a test sets its own made-up cookies
     seen = set()  # one set: the update loop (bot) and the group videos (bot_groups) share it
     monkeypatch.setattr(bot, "_video_seen", seen)
@@ -171,8 +180,8 @@ def _hear(cfg, monkeypatch, *msgs, fetched=CLIP):
         return fetched
     async def photos(http, urls):
         return [url.encode() for url in urls]
-    monkeypatch.setattr(tiktok, "fetch", fetch)
-    monkeypatch.setattr(tiktok, "photos", photos)
+    _patch(monkeypatch, "fetch", fetch)
+    _patch(monkeypatch, "photos", photos)
     http = _Http([{"update_id": m["message_id"], "message": m} for m in msgs])
 
     async def go():
@@ -335,7 +344,7 @@ def test_tikwm_without_range_support_still_sends_by_url(env, monkeypatch, movies
         reads.append(req.url.path)
         return httpx.Response(200, content=payloads[req.url.path])
 
-    monkeypatch.setattr(tiktok, "upload", lambda *_: pytest.fail("Telegram accepted the URL"))
+    _patch(monkeypatch, "upload", lambda *_: pytest.fail("Telegram accepted the URL"))
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
@@ -360,7 +369,7 @@ def test_tikwm_fallback_pins_the_source_and_counts_bytes(monkeypatch, movies, me
             version = tiktok.Version(FORMAT)
             video, thumb, tracks = await tiktok.prepare_upload(http, CLIP, version)
             assert video and thumb and (tracks["width"], tracks["height"]) == (32, 48)
-            monkeypatch.setattr(tiktok, "MAX_BYTES", len(payload) - 1)
+            _patch(monkeypatch, "MAX_BYTES", len(payload) - 1)
             assert await tiktok.prepare_upload(http, CLIP, version) is None
     asyncio.run(go())
 
@@ -418,7 +427,7 @@ def test_swear_deleted_gets_none(env, monkeypatch):
     async def fetch(http, url):
         asked.append(url)
         return CLIP
-    monkeypatch.setattr(tiktok, "fetch", fetch)
+    _patch(monkeypatch, "fetch", fetch)
     http = Rights([{"update_id": 1, "message": _msg(31, f"\u0441\u0443\u043a\u0430 {URL}")}])
 
     async def go():
@@ -449,8 +458,8 @@ def test_send_once_then_reuse_across_chats(env, monkeypatch, cache_route, caplog
                 return _Resp({"ok": False}, 400)
             return _Resp({"ok": True, "result": {"video": {"file_id": "cached-file"}}})
 
-    monkeypatch.setattr(tiktok, "fetch", fetch)
-    monkeypatch.setattr(tiktok, "prepare_upload", upload)
+    _patch(monkeypatch, "fetch", fetch)
+    _patch(monkeypatch, "prepare_upload", upload)
     caplog.set_level("INFO", logger="uvicorn.error")
     http = Telegram()
     for mid, url in enumerate((URL, URL + "?tracking=1", "https://www.tiktok.com/@x/video/123"), start=10):
@@ -468,7 +477,7 @@ def test_send_once_then_reuse_across_chats(env, monkeypatch, cache_route, caplog
 
 
 def test_lru_and_video_ids(monkeypatch):
-    monkeypatch.setattr(tiktok, "CACHE_SIZE", 2)
+    _patch(monkeypatch, "CACHE_SIZE", 2)
     assert tiktok.key(YT) == tiktok.key(SHORT) != tiktok.key(REEL)
     assert tiktok.key(REEL) == tiktok.key(REEL.replace("/reel/", "/p/"))
     tiktok.remember("a", "one", 10)
@@ -481,8 +490,8 @@ def test_lru_and_video_ids(monkeypatch):
 def test_large_video_skips_remote_fetch_and_checks_actual_size(env, monkeypatch):
     _, cfg = env
     from yt_dlp import YoutubeDL
-    monkeypatch.setattr(tiktok, "URL_BYTES", 10)
-    monkeypatch.setattr(tiktok, "MAX_BYTES", len(VIDEO) - 1)
+    _patch(monkeypatch, "URL_BYTES", 10)
+    _patch(monkeypatch, "MAX_BYTES", len(VIDEO) - 1)
     touched = []
     def transfer(dl, path, info):
         touched.append(info["format_id"])
@@ -506,8 +515,8 @@ def test_timeout_does_not_duplicate_a_reply(env, monkeypatch):
             return await super().post(url, **kw)
     async def fetch(http, url):
         return CLIP
-    monkeypatch.setattr(tiktok, "fetch", fetch)
-    monkeypatch.setattr(tiktok, "upload", lambda *args: pytest.fail("ambiguous Telegram result"))
+    _patch(monkeypatch, "fetch", fetch)
+    _patch(monkeypatch, "upload", lambda *args: pytest.fail("ambiguous Telegram result"))
     http = Telegram()
     asyncio.run(bot_groups._tiktok(cfg, http, _msg(31), URL))
     assert len(http.said("sendVideo")) == 1 and not tiktok.cached(tiktok.key(URL))
@@ -555,7 +564,7 @@ def test_links_start_while_earlier_updates_and_other_links_wait(env, monkeypatch
                 assert len(http.said("sendChatAction")) == 2
                 release.set()
 
-        monkeypatch.setattr(tiktok, "fetch", fetch)
+        _patch(monkeypatch, "fetch", fetch)
         monkeypatch.setattr(bot_groups, "_group", group)
         updates = [{"update_id": i, "message": _msg(31, url, mid=i)} for i, url in enumerate(("other", SHORT, REEL), 1)]
         http = _Http(updates)
@@ -593,7 +602,7 @@ def test_link_arriving_during_a_slow_batch(env, monkeypatch):
             if msg is first["message"]:
                 await asyncio.wait_for(sent.wait(), 3)
 
-        monkeypatch.setattr(tiktok, "fetch", fetch)
+        _patch(monkeypatch, "fetch", fetch)
         monkeypatch.setattr(bot_groups, "_group", group)
         http = Telegram()
         assert await bot.hear(cfg, http, 0) == 2 and sent.is_set()
@@ -611,7 +620,7 @@ def test_stale_file_id_resolves_again_and_respects_short_host_limit(env, monkeyp
             return _Resp({"ok": False}, 400) if kw.get("json", {}).get("video") == "expired" else r
     async def fetch(http, url):
         return tiktok.Clip(tiktok.key(SHORT), 180, [FORMAT])
-    monkeypatch.setattr(tiktok, "fetch", fetch)
+    _patch(monkeypatch, "fetch", fetch)
     http = Telegram()
     tiktok.remember(tiktok.key(SHORT), "expired", 180)
     asyncio.run(bot_groups._tiktok(cfg, http, _msg(31, YT), YT))
@@ -657,7 +666,7 @@ def test_same_video_at_once_is_fetched_once(monkeypatch, caplog):
             fetched.append(url)
             await gate.wait()
             return CLIP
-        monkeypatch.setattr(tiktok, "fetch", fetch)
+        _patch(monkeypatch, "fetch", fetch)
         http = _Telegram()
         msgs = [_msg(31 + i, url, mid=10 + i, chat={"type": "group", "id": -10 - i}) for i, url in enumerate((URL, URL, full))]
         jobs = [asyncio.create_task(bot_groups._tiktok(CFG, http, m, tiktok.link(m))) for m in msgs]
@@ -686,7 +695,7 @@ def test_dedupe_shares_nothing_there_but_not_a_failure(monkeypatch):
             if isinstance(answer, Exception):
                 raise answer
             return answer
-        monkeypatch.setattr(tiktok, "fetch", fetch)
+        _patch(monkeypatch, "fetch", fetch)
         http = _Telegram()
         jobs = [asyncio.create_task(bot_groups._tiktok(CFG, http, _msg(31 + i, mid=10 + i, chat={"type": "group", "id": -i}), URL))
                 for i in range(3)]
@@ -711,7 +720,7 @@ def test_dedupe_survives_a_cancelled_waiter_and_a_cancelled_first(monkeypatch):
             fetched.append(url)
             await gate.wait()
             return CLIP
-        monkeypatch.setattr(tiktok, "fetch", fetch)
+        _patch(monkeypatch, "fetch", fetch)
         http = _Telegram()
         start = lambda i: asyncio.create_task(bot_groups._tiktok(CFG, http, _msg(31, mid=i, chat={"type": "group", "id": -i}), URL))  # noqa: E731
         first = start(1)
@@ -748,8 +757,8 @@ def test_a_slideshow_is_downloaded_once_for_every_chat(monkeypatch):
     async def photos(http, urls):
         downloads.append(urls)
         return [b"1", b"2"]
-    monkeypatch.setattr(tiktok, "fetch", fetch)
-    monkeypatch.setattr(tiktok, "photos", photos)
+    _patch(monkeypatch, "fetch", fetch)
+    _patch(monkeypatch, "photos", photos)
     http = _Telegram()
     for i in (1, 2):
         asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, mid=i, chat={"type": "group", "id": -i}), URL))
@@ -771,7 +780,7 @@ def test_per_person_caps_and_bounded_memory(monkeypatch):
     assert tiktok.room(-4, t + 2, user=30, video="same") and tiktok.room(-3, t + tiktok.WINDOW, user=30, video="same")
     # idle keys go, and there are never more than SENT_KEYS
     assert tiktok.room(-9, t + 10 * tiktok.WINDOW, user=1) and len(tiktok._sent) == 2
-    monkeypatch.setattr(tiktok, "SENT_KEYS", 50)
+    _patch(monkeypatch, "SENT_KEYS", 50)
     for i in range(200):
         tiktok.room(-100 - i, t + 10 * tiktok.WINDOW, user=i, video=str(i))
     assert len(tiktok._sent) == 50
@@ -805,11 +814,11 @@ def test_fetch_has_a_wall_clock_limit(media_dns):
 
 def test_a_hanging_source_and_a_hanging_reply_time_out(monkeypatch, caplog):
     caplog.set_level("INFO", logger="uvicorn.error")
-    monkeypatch.setattr(tiktok, "REPLY_SECONDS", 0.2)
+    _patch(monkeypatch, "REPLY_SECONDS", 0.2)
 
     async def fetch(http, url):
         await asyncio.sleep(30)
-    monkeypatch.setattr(tiktok, "fetch", fetch)
+    _patch(monkeypatch, "fetch", fetch)
     http = _Telegram()
     start = time.monotonic()
     asyncio.run(bot_groups._tiktok(CFG, http, _msg(31), URL))
@@ -847,7 +856,7 @@ def test_a_thread_past_its_deadline_keeps_its_slot_until_it_ends(monkeypatch):
 
 
 def test_extraction_has_a_deadline(monkeypatch):
-    monkeypatch.setattr(tiktok, "EXTRACT_SECONDS", 1)
+    _patch(monkeypatch, "EXTRACT_SECONDS", 1)
     seen = []
 
     def extract(match):
@@ -855,7 +864,7 @@ def test_extraction_has_a_deadline(monkeypatch):
         while True:
             tiktok._left()
             time.sleep(0.01)
-    monkeypatch.setattr(tiktok, "_extract", extract)
+    _patch(monkeypatch, "_extract", extract)
     start = time.monotonic()
     with pytest.raises(TimeoutError):
         asyncio.run(tiktok.fetch(None, SHORT))  # asyncio.run returns once the thread has ended too
@@ -894,7 +903,7 @@ def stuck_ffmpeg(tmp_path, monkeypatch):
 
 def test_a_stuck_ffmpeg_is_killed_with_its_children_and_leaves_no_files(monkeypatch, stuck_ffmpeg):
     pids, work = stuck_ffmpeg
-    monkeypatch.setattr(tiktok, "FFMPEG_SECONDS", 2)  # time enough for the fake to start, under load too
+    _patch(monkeypatch, "FFMPEG_SECONDS", 2)  # time enough for the fake to start, under load too
     start = time.monotonic()
     assert tiktok.upload(tiktok.Version(FORMAT), VIDEO) is None
     assert time.monotonic() - start < 8
@@ -977,7 +986,7 @@ def test_photo_caps_and_types(media_dns, monkeypatch):
             return await tiktok.photos(http, [f"https://v1.tiktokcdn.com/p/{n}.jpg" for n in names])
     assert asyncio.run(go(["big", "page", "ok"])) == [b"j" * 10]  # too large, not a photo: skipped
     assert len(asyncio.run(go([str(i) for i in range(20)]))) == tiktok.ALBUM
-    monkeypatch.setattr(tiktok, "MAX_BYTES", 25)
+    _patch(monkeypatch, "MAX_BYTES", 25)
     assert asyncio.run(go(["a", "b", "c"])) == []  # the album together past the cap: nothing
 
 
@@ -1015,9 +1024,9 @@ def test_duration_cap_for_ytdlp_sources(env, monkeypatch, movies):
     from yt_dlp import YoutubeDL
     movie = movies("long", "32x48")
     monkeypatch.setattr(YoutubeDL, "dl", lambda dl, path, info: (Path(path).write_bytes(movie), (True, True))[1])
-    monkeypatch.setattr(tiktok, "MAX_SECONDS", -0.9)
+    _patch(monkeypatch, "MAX_SECONDS", -0.9)
     assert tiktok.upload(tiktok.Version(_file_format("x", acodec="aac"))) is None
-    monkeypatch.setattr(tiktok, "MAX_SECONDS", 10)
+    _patch(monkeypatch, "MAX_SECONDS", 10)
     assert tiktok.upload(tiktok.Version(_file_format("x", acodec="aac")))
 
 
@@ -1138,7 +1147,7 @@ def test_ytdlp_guard_is_installed():
 
 def test_breaker_rests_a_failing_source_and_tries_it_again(media_dns, monkeypatch, caplog):
     now = [1000.0]
-    monkeypatch.setattr(tiktok, "_clock", lambda: now[0])
+    _patch(monkeypatch, "_clock", lambda: now[0])
     hits, status = [], [503]
 
     async def handle(req):
@@ -1202,7 +1211,7 @@ def test_breaker_per_source_and_silent(monkeypatch, caplog):
     def extract(match):
         calls.append(match[0])
         raise RuntimeError("source down")
-    monkeypatch.setattr(tiktok, "_extract", extract)
+    _patch(monkeypatch, "_extract", extract)
     for _ in range(tiktok.FAILURES):
         with pytest.raises(RuntimeError):
             asyncio.run(tiktok.fetch(None, SHORT))
@@ -1250,7 +1259,7 @@ def test_a_bad_link_never_rests_a_source(monkeypatch):
     def extract(match):
         calls.append(1)
         raise _ytdlp_error("private" if len(calls) % 2 else "404")
-    monkeypatch.setattr(tiktok, "_extract", extract)
+    _patch(monkeypatch, "_extract", extract)
     for _ in range(3 * tiktok.FAILURES):
         assert asyncio.run(tiktok.fetch(None, REEL)) is None
     assert len(calls) == 3 * tiktok.FAILURES and tiktok._health["instagram"] == (0, 0.0)
@@ -1259,13 +1268,13 @@ def test_a_bad_link_never_rests_a_source(monkeypatch):
 def test_our_own_queue_is_not_a_source_failure(monkeypatch):
     """Seven links at once on a healthy source: they wait for the two extraction slots, and none of that waiting is
     the source's time or its failure."""
-    monkeypatch.setattr(tiktok, "_extractors", asyncio.Semaphore(2))
-    monkeypatch.setattr(tiktok, "EXTRACT_SECONDS", 0.3)
+    _patch(monkeypatch, "_extractors", asyncio.Semaphore(2))
+    _patch(monkeypatch, "EXTRACT_SECONDS", 0.3)
 
     def extract(match):
         time.sleep(0.2)
         return None
-    monkeypatch.setattr(tiktok, "_extract", extract)
+    _patch(monkeypatch, "_extract", extract)
 
     async def go():
         return await asyncio.gather(*(tiktok.fetch(None, SHORT) for _ in range(7)))
@@ -1275,7 +1284,7 @@ def test_our_own_queue_is_not_a_source_failure(monkeypatch):
 def test_a_cancelled_call_is_not_counted(monkeypatch):
     def extract(match):
         time.sleep(0.2)
-    monkeypatch.setattr(tiktok, "_extract", extract)
+    _patch(monkeypatch, "_extract", extract)
 
     async def go():
         job = asyncio.create_task(tiktok.fetch(None, SHORT))
@@ -1320,7 +1329,7 @@ def test_a_resting_source_still_lets_a_later_version_go_by_url(monkeypatch, capl
 
     async def fetch(http, url):
         return got
-    monkeypatch.setattr(tiktok, "fetch", fetch)
+    _patch(monkeypatch, "fetch", fetch)
     tiktok._health["youtube"] = (tiktok.FAILURES, time.monotonic() + 3600)
     http = _Telegram()
     asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, SHORT), SHORT))
@@ -1335,8 +1344,8 @@ def test_a_format_available_only_past_the_deadline_is_skipped(monkeypatch):
 
 
 def test_a_slow_tiktok_download_leaves_the_remux_its_time(monkeypatch):
-    monkeypatch.setattr(tiktok, "DOWNLOAD_SECONDS", 0.3)
-    monkeypatch.setattr(tiktok, "REMUX_SECONDS", 0.5)
+    _patch(monkeypatch, "DOWNLOAD_SECONDS", 0.3)
+    _patch(monkeypatch, "REMUX_SECONDS", 0.5)
     remux = [0.1]
 
     async def fetch(http, url, hosts, cap, **kw):
@@ -1347,7 +1356,7 @@ def test_a_slow_tiktok_download_leaves_the_remux_its_time(monkeypatch):
         time.sleep(remux[0])
         return VIDEO, b"", {}
     monkeypatch.setattr(download, "fetch", fetch)
-    monkeypatch.setattr(tiktok, "upload", upload)
+    _patch(monkeypatch, "upload", upload)
     assert asyncio.run(tiktok.prepare_upload(None, CLIP, tiktok.Version(FORMAT))) == (VIDEO, b"", {})
     remux[0] = 0.8  # a remux out of time: this version gives None, the next one is still tried
     assert asyncio.run(tiktok.prepare_upload(None, CLIP, tiktok.Version(FORMAT))) is None
@@ -1370,12 +1379,12 @@ def test_failures_log_no_link_and_no_ids(monkeypatch, caplog):
 
     async def fetch(http, url):
         raise tiktok.SourceDown("tikwm")
-    monkeypatch.setattr(tiktok, "fetch", fetch)
+    _patch(monkeypatch, "fetch", fetch)
     msg = _msg(7777123, secret, mid=4242, chat={"type": "group", "id": -100987654})
     for _ in range(3):
         asyncio.run(bot_groups._tiktok(CFG, _Telegram(), msg, secret))
-    monkeypatch.setattr(tiktok, "REPLY_SECONDS", 0.05)
-    monkeypatch.setattr(tiktok, "fetch", lambda http, url: asyncio.sleep(1))
+    _patch(monkeypatch, "REPLY_SECONDS", 0.05)
+    _patch(monkeypatch, "fetch", lambda http, url: asyncio.sleep(1))
     asyncio.run(bot_groups._tiktok(CFG, _Telegram(), msg, secret))
     for _ in range(tiktok.FAILURES):
         tiktok._report("tikwm", False)
@@ -1473,7 +1482,7 @@ def test_instagram_photo_posts_and_carousels(monkeypatch):
         if entry["id"] == "bad":
             raise ValueError("unreadable")
         return real(dl, entry, k, source)
-    monkeypatch.setattr(tiktok, "_clip", clip)
+    _patch(monkeypatch, "_clip", clip)
     elsewhere = {"_type": "url", "url": "https://instagram.com/p/Other", "thumbnail": f"{IG}/other.jpg"}
     got = _post(monkeypatch, {"_type": "playlist", "entries": [_reel("bad"), elsewhere, _shot("a"), _reel("v1")]})
     assert got.items[0] == f"{IG}/a.jpg" and len(got.items) == 2
@@ -1507,7 +1516,7 @@ def _uploads(monkeypatch, sizes: dict, fail=(), hang=(), pause=()):
             await asyncio.sleep(3600)
         size = sizes.get(name, 100)
         return None if cap and size > cap else (b"v" * size, b"t" * 10, dict(TRACKS))
-    monkeypatch.setattr(tiktok, "prepare_upload", prepare)
+    _patch(monkeypatch, "prepare_upload", prepare)
     return calls
 
 
@@ -1525,7 +1534,7 @@ def _gather(album, photos=None, monkeypatch=None):
             assert hosts == album.hosts and len(urls) == 1
             p = photos.get(urls[0])
             return [p] if p else []
-        monkeypatch.setattr(tiktok, "photos", fake)
+        _patch(monkeypatch, "photos", fake)
     return asyncio.run(tiktok.gather(None, album))
 
 
@@ -1540,7 +1549,7 @@ def test_gather_skips_what_fails_and_keeps_the_order(monkeypatch, media_dns):
             return httpx.Response(200, headers={"Content-Type": "text/html"}, content=b"<html>")
         body = files.get(req.url.path)
         return httpx.Response(200, headers={"Content-Type": "image/jpeg"}, content=body) if body else httpx.Response(404)
-    monkeypatch.setattr(tiktok, "PHOTO_BYTES", len(good) + 1)
+    _patch(monkeypatch, "PHOTO_BYTES", len(good) + 1)
     calls = _uploads(monkeypatch, {}, fail=("broken",))
     hevc = _ig_clip(_ig_format("hevc", vcodec="hevc"))
     album = tiktok.Album("ig:x", [f"{IG}/a.jpg", f"{IG}/gone.jpg", _ig_clip(_ig_format("broken")),
@@ -1559,8 +1568,8 @@ def test_gather_skips_what_fails_and_keeps_the_order(monkeypatch, media_dns):
 def test_gather_keeps_one_request_within_the_size_budget(monkeypatch):
     """Photos first; then each video gets an even share of what is left, its best version within it, and a share it
     leaves unused goes to the next. An item too large for its share is left out, never the whole album."""
-    monkeypatch.setattr(tiktok, "THUMB_BYTES", 10)
-    monkeypatch.setattr(tiktok, "ALBUM_BYTES", 3020)
+    _patch(monkeypatch, "THUMB_BYTES", 10)
+    _patch(monkeypatch, "ALBUM_BYTES", 3020)
     photo = _image()
     fmt = lambda name, size, h=1280: _ig_format(name, width=720, height=h, filesize=size)  # noqa: E731
     sizes = {"big": 5000, "hd": 2500, "sd": 900, "small": 400, "unknown": 1000}
@@ -1574,7 +1583,7 @@ def test_gather_keeps_one_request_within_the_size_budget(monkeypatch):
     assert [c for c in calls] == [("sd", left // 2 - 10), ("small", left - 910 - 10)]
     assert sum(p.size for p in parts) <= tiktok.ALBUM_BYTES
     # photos past the budget: the later ones are left out
-    monkeypatch.setattr(tiktok, "ALBUM_BYTES", 2 * len(photo))
+    _patch(monkeypatch, "ALBUM_BYTES", 2 * len(photo))
     album = tiktok.Album("ig:x", [f"{IG}/{i}.jpg" for i in range(3)])
     assert len(_gather(album, {f"{IG}/{i}.jpg": photo for i in range(3)}, monkeypatch)) == 2
 
@@ -1597,7 +1606,7 @@ def test_upload_cap_reaches_the_download(monkeypatch):
 
 
 def test_gather_sends_what_is_ready_by_its_deadline(monkeypatch):
-    monkeypatch.setattr(tiktok, "ALBUM_SECONDS", 0.2)
+    _patch(monkeypatch, "ALBUM_SECONDS", 0.2)
     _uploads(monkeypatch, {}, hang=("slow",))
     album = tiktok.Album("ig:x", [_ig_clip(_ig_format("slow")), f"{IG}/p.jpg"])
     start = time.monotonic()
@@ -1630,13 +1639,13 @@ class _AlbumTelegram(_Http):
 def _mixed(monkeypatch, *items, photos=None):
     async def fetch(http, url):
         return tiktok.Album(tiktok.key(url), list(items))
-    monkeypatch.setattr(tiktok, "fetch", fetch)
+    _patch(monkeypatch, "fetch", fetch)
     photo = _image()
     _uploads(monkeypatch, {})
 
     async def fake(http, urls, hosts=download.TIKTOK_FILES):
         return [photo] if not (photos and urls[0] not in photos) else []
-    monkeypatch.setattr(tiktok, "photos", fake)
+    _patch(monkeypatch, "photos", fake)
     return photo
 
 
@@ -1659,7 +1668,7 @@ def test_mixed_post_is_one_album_in_its_topic(monkeypatch, caplog):
     assert http.said("sendChatAction")[0][0]["message_thread_id"] == 6
     assert _routes(caplog) == ["album"] and POST not in caplog.text
     # another chat: the same album by file ids, nothing downloaded again
-    monkeypatch.setattr(tiktok, "fetch", lambda http, url: pytest.fail("fetched again"))
+    _patch(monkeypatch, "fetch", lambda http, url: pytest.fail("fetched again"))
     asyncio.run(bot_groups._tiktok(CFG, http, _msg(32, POST, mid=18, chat={"type": "group", "id": -5}), POST))
     (again, none), = [c for c in http.said("sendMediaGroup") if c[0]["chat_id"] == -5]
     assert none is None and again["reply_parameters"]["message_id"] == 18 and "caption" not in again
@@ -1738,8 +1747,8 @@ def test_the_same_post_at_once_is_gathered_once(monkeypatch):
         async def gather(http, album):
             gathered.append(album.key)
             return await real(http, album)
-        monkeypatch.setattr(tiktok, "fetch", slow)
-        monkeypatch.setattr(tiktok, "gather", gather)
+        _patch(monkeypatch, "fetch", slow)
+        _patch(monkeypatch, "gather", gather)
         http = _AlbumTelegram()
         links = (POST, "https://www.instagram.com/some.one/p/Car_0-sel/?img_index=2", POST)
         msgs = [_msg(31 + i, url, mid=10 + i, chat={"type": "group", "id": -10 - i}) for i, url in enumerate(links)]
@@ -1770,7 +1779,7 @@ def test_album_items_follow_the_breaker_rules(monkeypatch):
             if error is None:
                 return None  # too large, not H.264 after all
             raise error
-        monkeypatch.setattr(tiktok, "upload", upload)
+        _patch(monkeypatch, "upload", upload)
         clips = [_ig_clip(_ig_format(f"v{i}"), _ig_format(f"w{i}", width=480, height=854)) for i in range(3)]
         return _gather(tiktok.Album("ig:x", [*clips, f"{IG}/p.jpg"]), {f"{IG}/p.jpg": _image()}, monkeypatch)
     for gone in (ExtractorError("This post is gone", expected=True), None):
@@ -1840,7 +1849,7 @@ def _no_extraction(monkeypatch):
 
     async def threaded(*args, **kw):
         calls.append(args)
-    monkeypatch.setattr(tiktok, "_threaded", threaded)
+    _patch(monkeypatch, "_threaded", threaded)
     return calls
 
 
@@ -1885,14 +1894,14 @@ def test_the_poller_looks_at_the_file_rarely(tmp_path, monkeypatch):
     """link() runs on the event loop: unset costs no file lookup at all; a set variable's file is looked at once per
     CHECK_SECONDS (a stalled network mount would hold up the poller on every story link), again when the value changes."""
     now = [1000.0]
-    monkeypatch.setattr(tiktok, "_clock", lambda: now[0])
+    _patch(monkeypatch, "_clock", lambda: now[0])
     looks = []
     real = tiktok._cookie_path
 
     def look():
         looks.append(1)
         return real()
-    monkeypatch.setattr(tiktok, "_cookie_path", look)
+    _patch(monkeypatch, "_cookie_path", look)
     say = lambda: tiktok.link({"text": f"look {STORY}", "from": {"id": 1}})  # noqa: E731
     assert say() is None and not looks
     ok = tmp_path / "cookies.txt"
@@ -1973,7 +1982,7 @@ def test_a_story_through_the_session(jar, monkeypatch):
 
     async def fetch(http, url):
         return got
-    monkeypatch.setattr(tiktok, "fetch", fetch)
+    _patch(monkeypatch, "fetch", fetch)
     http = _Telegram()
     asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, STORY), STORY))
     ((body, files),) = http.said("sendVideo")
@@ -2100,7 +2109,7 @@ def test_a_dead_session_never_rests_reels(jar, monkeypatch, caplog):
     from yt_dlp.networking.exceptions import TransportError
     from yt_dlp.utils import ExtractorError
     now = [1000.0]
-    monkeypatch.setattr(tiktok, "_clock", lambda: now[0])
+    _patch(monkeypatch, "_clock", lambda: now[0])
     mode = ["expired"]
 
     def extract(dl, url, *, download, process):
@@ -2139,13 +2148,13 @@ def test_the_session_is_used_sparingly(jar, monkeypatch, caplog):
     SESSION_CAP for all. A link the session found nothing behind isn't asked again for MISS_SECONDS. A resting breaker
     or a file with no session takes no slot. Past a cap: no request, no reply; one hint an hour for the global one."""
     now = [1000.0]
-    monkeypatch.setattr(tiktok, "_clock", lambda: now[0])
+    _patch(monkeypatch, "_clock", lambda: now[0])
     calls, answers = [], {}
 
     def signed(match):
         calls.append(match["story"])
         return answers.get(match["story"], "clip")
-    monkeypatch.setattr(tiktok, "_signed", signed)
+    _patch(monkeypatch, "_signed", signed)
 
     def ask(user, chat=-1, story=None):
         token = tiktok.asker.set((chat, user))
@@ -2180,7 +2189,7 @@ def test_the_session_is_used_sparingly(jar, monkeypatch, caplog):
     now[0] += 3600
     assert ask(1) == "clip" and ask(5, story=gone) is None and calls.count("888") == 2
     # all chats together: SESSION_CAP (direct calls, no asker: only this cap)
-    monkeypatch.setattr(tiktok, "SESSION_CAP", len(tiktok._session_uses[("all",)]) + 2)
+    _patch(monkeypatch, "SESSION_CAP", len(tiktok._session_uses[("all",)]) + 2)
     assert [asyncio.run(tiktok.fetch(None, _another_story())) for _ in range(4)] == ["clip", "clip", None, None]
     assert len([m for m in caplog.messages if "hourly cap" in m]) == 1
 
@@ -2207,8 +2216,8 @@ def test_story_failures_are_silent_and_show_no_path_or_cookie(env, jar, monkeypa
     monkeypatch.setattr(YoutubeDL, "extract_info", extract)
     replies = []
 
-    monkeypatch.setattr(tiktok, "SESSION_USER_CAP", 100)  # the caps have their own test
-    monkeypatch.setattr(tiktok, "SESSION_CHAT_CAP", 100)
+    _patch(monkeypatch, "SESSION_USER_CAP", 100)  # the caps have their own test
+    _patch(monkeypatch, "SESSION_CHAT_CAP", 100)
 
     def ask():
         http = _Telegram()
@@ -2244,7 +2253,7 @@ def test_story_failures_are_silent_and_show_no_path_or_cookie(env, jar, monkeypa
     jar.path.unlink()  # gone between the message and the extraction: the call-time check finds nothing
     asyncio.run(bot_groups._tiktok(CFG, _Telegram(), _msg(31, STORY), STORY))
     # gone, or a FIFO, between that check and the read itself: the read's own error (it names the path) is dropped
-    monkeypatch.setattr(tiktok, "_cookie_path", lambda: str(jar.path))
+    _patch(monkeypatch, "_cookie_path", lambda: str(jar.path))
     for make in (lambda: None, lambda: os.mkfifo(jar.path)):
         make()
         tiktok._told.clear()

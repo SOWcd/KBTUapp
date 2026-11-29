@@ -1056,10 +1056,11 @@ def test_couch_critic(env, monkeypatch):
     """Couch critic (awards plan): the forum channel's posts a student commented under, several comments under one
     counting once, a taken-down one not at all; the first comment that reaches a level raises it and queues its
     card. The anonymous author's replies (the bot's, on no one's row) never count. Off by default (CRITIC_ON)."""
-    from kbtu.logic import profiles
+    from kbtu.logic import medals, profiles
     assert "critic" not in [a[0] for a in profiles.ACHIEVEMENTS]                                 # until the policy says so
-    monkeypatch.setattr(profiles, "CRITIC_ON", True)
-    monkeypatch.setattr(profiles, "ACHIEVEMENTS", [*profiles.ACHIEVEMENTS, profiles.CRITIC])
+    monkeypatch.setattr(profiles, "CRITIC_ON", True)  # fchannel.py reads it here, the counts in medals
+    monkeypatch.setattr(medals, "CRITIC_ON", True)
+    monkeypatch.setattr(medals, "ACHIEVEMENTS", [*medals.ACHIEVEMENTS, medals.CRITIC])
     c, cfg, _, _ = setup(env, monkeypatch)
     login(c, 1, "ann")
     login(c, 2, "bob")

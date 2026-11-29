@@ -10,7 +10,7 @@ from pathlib import Path
 from .. import media
 from ..db import tx
 
-from .core import (ApiError, PERSON_COLS, RANK, Viewer, _by_id, _may, _org, _qs, _roles, can, log_action,
+from .core import (ApiError, PERSON_COLS, RANK, Viewer, _admin, _by_id, _may, _org, _qs, _roles, can, log_action,
     _once, need_student, one, org_ref, overseer, person_ref, role_in, rows, short_name)
 
 
@@ -567,7 +567,7 @@ def _path_guests(con, oid: int) -> tuple[int, int]:
     by: dict[int, set[int]] = {}
     for eid, uid in con.execute("""SELECT e.id, g.user_id FROM events e JOIN registrations g ON g.event_id = e.id
             WHERE e.org_id = :o AND e.status = 'published' AND e.hidden_at IS NULL AND e.guest_host IS NULL
-            AND COALESCE(e.ends_at, e.starts_at + 3 * 3600) <= :t AND g.checked_in_at IS NOT NULL AND g.checkin_manual = 0
+            AND COALESCE(e.ends_at, e.starts_at + :fallback) <= :t AND g.checked_in_at IS NOT NULL AND g.checkin_manual = 0
             AND g.user_id IS NOT e.created_by
             AND NOT EXISTS (SELECT 1 FROM event_crew w WHERE w.event_id = e.id AND w.user_id = g.user_id)
             AND NOT EXISTS (SELECT 1 FROM qr_helpers q JOIN qr_sessions x ON x.id = q.session_id WHERE x.event_id = e.id AND q.user_id = g.user_id)
@@ -575,7 +575,7 @@ def _path_guests(con, oid: int) -> tuple[int, int]:
                 UNION ALL SELECT org_id, since FROM org_history WHERE user_id = g.user_id) h
               WHERE h.at < e.starts_at AND (h.org_id IN (e.org_id, e.co_org_id)
                 OR h.org_id IN (SELECT org_id FROM event_cohosts WHERE event_id = e.id AND status = 'accepted')))""",
-            {"o": oid, "t": core.now()}).fetchall():
+            {"o": oid, "t": core.now(), "fallback": core.NO_END}).fetchall():
         by.setdefault(eid, set()).add(uid)
     ok = [s for s in by.values() if len(s) >= PATH_GUESTS]
     reach = max((len(a | b) for i, a in enumerate(ok) for b in ok[i + 1:]), default=max(map(len, ok), default=0))  # ponytail: pairs, O(n^2) on a club's few events
@@ -1057,6 +1057,6 @@ def seed_schools(con, root: Path) -> None:
 # when a function runs
 from . import core, oversight  # noqa: E402
 from .chatlist import org_chats  # noqa: E402
-from .oversight import DMP_COLS, _admin  # noqa: E402
+from .oversight import DMP_COLS  # noqa: E402
 from .seats import joined, notify, notify_staff  # noqa: E402
 from .teams import _ordered, banned  # noqa: E402

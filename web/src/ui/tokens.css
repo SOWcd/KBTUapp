@@ -115,12 +115,14 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --tg-head: 52px;
   --head-bottom: calc(max(8px, var(--safe-top) + 4px) + 44px);
-  /* the home-screen app's two side pills (StandaloneBar): one width, a step smaller than the capsule, which sits
-     centred between them 10 px from each (12 + pill + 10 a side) */
+}
+/* the two side pills (StandaloneBar; the home-screen app, and Telegram on a computer): one width, a step smaller than
+   the capsule, which sits centred between them 10 px from each (12 + pill + 10 a side) */
+:root[data-pills] {
   --col: 100vw; /* the app column's width (base.css #app: 480 px at >= 600 px, unless data-wide) */
   --pill: clamp(78px, calc((var(--col) - 184px) / 2 - 22px), 92px);
 }
-@media (min-width: 600px) { :root[data-web]:not([data-wide]) { --col: 480px; } }
+@media (min-width: 600px) { :root[data-pills]:not([data-wide]) { --col: 480px; } }
 /* the iPhone app's own tab bar (UITabBar, 49 pt above the home indicator) in place of Nav's: pages end above it */
 :root[data-ntabs] { --nav-h: 49px; }
 

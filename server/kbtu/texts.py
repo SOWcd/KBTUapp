@@ -330,6 +330,9 @@ BOT = {
         "rate": ("💬 Как прошло <b>{title}</b>? Оцени в одно касание — клуб увидит только среднюю оценку.", "Оценить"),
         "anon_feedback": ("📝 Новый анонимный отзыв о приложении", "Открыть отзывы"),
         "helper_offer": ("🤝 Кто-то хочет помочь приложению", "Открыть"),
+        "ai_pace": ("⚠️ <b>{name}</b>: в таком темпе к сбросу будет {pct}%. Начать до {by}", "Открыть"),
+        "ai_act": ("⏰ <b>{name}</b>: пора начинать, запаса меньше суток. В таком темпе к сбросу будет {pct}%", "Открыть"),
+        "ai_late": ("🚨 <b>{name}</b>: к сбросу уже не успеть, будет около {pct}%", "Открыть"),
         "research_launch": ("📊 В KBTU App появились исследования: пройди первый опрос и предложи свой", "Исследования"),
         "club_application": ("🆕 Заявка на новый клуб: <b>{name}</b>", "Открыть заявки"),
         "club_path": ("✅ <b>{name}</b> на вершине и просит официальный статус", "Открыть заявки"),
@@ -574,6 +577,9 @@ BOT = {
         "rate": ("💬 <b>{title}</b> қалай өтті? Бір түртумен бағала — клуб тек орташа бағаны көреді.", "Бағалау"),
         "anon_feedback": ("📝 Қолданба туралы жаңа анонимді пікір", "Пікірлерді ашу"),
         "helper_offer": ("🤝 Біреу қолданбаға көмектескісі келеді", "Ашу"),
+        "ai_pace": ("⚠️ <b>{name}</b>: осы қарқынмен жаңарғанға дейін {pct}% болады. {by} дейін бастау керек", "Ашу"),
+        "ai_act": ("⏰ <b>{name}</b>: бастайтын уақыт, қор бір тәуліктен аз. Осы қарқынмен жаңарғанға дейін {pct}% болады", "Ашу"),
+        "ai_late": ("🚨 <b>{name}</b>: жаңарғанға дейін үлгермейді, шамамен {pct}% болады", "Ашу"),
         "research_launch": ("📊 KBTU App-та зерттеулер пайда болды: алғашқы сауалнамаға қатысып, өз зерттеуіңді ұсын", "Зерттеулер"),
         "club_application": ("🆕 Жаңа клубқа өтінім: <b>{name}</b>", "Өтінімдерді ашу"),
         "club_path": ("✅ <b>{name}</b> шыңда, ресми мәртебе сұрайды", "Өтінімдерді ашу"),
@@ -810,6 +816,9 @@ BOT = {
         "rate": ("💬 How was <b>{title}</b>? Rate it in one tap — the club only sees the average.", "Rate"),
         "anon_feedback": ("📝 New anonymous feedback about the app", "Open feedback"),
         "helper_offer": ("🤝 Someone wants to help the app", "Open"),
+        "ai_pace": ("⚠️ <b>{name}</b>: at this pace it will be at {pct}% by the reset. Start by {by}", "Open"),
+        "ai_act": ("⏰ <b>{name}</b>: time to start, under a day of slack. At this pace it will be at {pct}% by the reset", "Open"),
+        "ai_late": ("🚨 <b>{name}</b>: too late to finish by the reset, about {pct}% expected", "Open"),
         "research_launch": ("📊 Research is now in KBTU App: take the first survey and propose your own", "Research"),
         "club_application": ("🆕 An application for a new club: <b>{name}</b>", "Open applications"),
         "club_path": ("✅ <b>{name}</b> is at the top and is asking for official status", "Open applications"),
@@ -1642,6 +1651,13 @@ AKO_MAIL = {
            "body": "Сәлеметсіз бе!\n\nMicrosoft Teams-тегі онлайн сұхбатыңыз: {program}\n{when} (Алматы уақыты)\n{teams}\n{ics}\n{org}", "ics": "Күнтізбеге шақыру тіркемеде.\n"},
     "en": {"booked": "Interview: {program}", "d1": "Your interview is in a day: {program}", "h1": "Your interview is in an hour: {program}",
            "body": "Hello,\n\nYour online interview in Microsoft Teams: {program}\n{when} (Almaty time)\n{teams}\n{ics}\n{org}", "ics": "The calendar invite is attached.\n"},
+}
+
+# The issuer confirms this for every holder in the batch; the version, issuer and time stay on cert_runs.
+CERT_CONSENT = {
+    "ru": "Подтверждаю, что АКО получила согласие каждого владельца в этом списке на обработку данных сертификата и публикацию его статуса, имени владельца, программы, даты, номера и организации, выдавшей сертификат, по ссылке или QR-коду согласно разделу 17 политики конфиденциальности.",
+    "kk": "Осы тізімдегі әрбір иесінің сертификат деректерін өңдеуге және құпиялылық саясатының 17-бөліміне сәйкес сілтеме немесе QR-код арқылы сертификаттың мәртебесін, иесінің аты-жөнін, бағдарламаны, күнін, нөмірін және сертификатты берген ұйымды жариялауға келісімін КББА алғанын растаймын.",
+    "en": "I confirm that AKO obtained each holder's consent in this list to process their certificate data and publish its status, holder name, program, date, number and issuing organisation through a link or QR code under section 17 of the privacy policy.",
 }
 
 # the public page of a certificate an org issued (logic/certs.py page, /c/<code>)

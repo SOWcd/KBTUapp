@@ -17,7 +17,7 @@ GROWS = {"users", "students", "events", "registrations", "bot_outbox", "posts", 
          "org_members", "subscriptions", "friendships", "friend_requests", "event_ratings", "receipts", "achievement_levels",
          "saved_events", "schedule_classes", "visits", "files", "rounds", "event_photos", "chat_opens", "fchan_posts", "fchan_comments"}
 # whole-table reads that are meant: (module, function) -> the tables it may walk
-MEANT = {("logic/profiles.py", "_rarity"): {"students", "achievement_levels"}}  # how rare each badge is: every student's levels, once a minute per worker
+MEANT = {("logic/medals.py", "_rarity"): {"students", "achievement_levels"}}  # how rare each badge is: every student's levels, once a minute per worker
 HOT = ["/api/me?platform=tg", "/api/events", "/api/events/past", "/api/events/past?attended=1", "/api/orgs", "/api/me/schedule",
        "/api/posts?scope=all", "/api/posts?scope=subs", "/api/posts?scope=clubs", "/api/castings", "/api/chats", "/api/friends"]
 NAMES = re.compile(r"\b(?:FROM|JOIN|UPDATE|INTO)\s+([A-Za-z_]\w*)(?:\s+(?:AS\s+)?(?!ON\b|WHERE\b|JOIN\b|LEFT\b|INNER\b|CROSS\b|GROUP\b"

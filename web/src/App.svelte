@@ -27,6 +27,7 @@
   import { deskRegistry } from './lib/desk';
   import { api, ApiErr, localize, onFail } from './lib/api';
   import { dayNo, nowTs, time, at } from './lib/time';
+  import { endOf } from './lib/eventTime';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Ban from '@lucide/svelte/icons/ban';
   import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -247,12 +248,12 @@
     if (running) return { kind: 'checkin', title: running.title, at: now, emoji: 'laptop_3d', tint: 'var(--accent)', label: t('cap.checkin'), onopen: () => openCheckin(running) };
     if (anthemLive) return anthemLive;
     const today = dayNo(now);
-    const ev = data.events.find((e) => e.my?.status === 'going' && e.status !== 'cancelled' && dayNo(e.startsAt) === today && (e.endsAt ?? e.startsAt + 3 * 3600) > now
+    const ev = data.events.find((e) => e.my?.status === 'going' && e.status !== 'cancelled' && dayNo(e.startsAt) === today && endOf(e) > now
       && (e.endsAt ?? e.startsAt) - e.startsAt < 86400); // not one of several days (a casting over a week: owner, Nov 3)
     // my club hosts (or co-hosts) it: an hour before till the end, its card with the team's tools (scanner: EventSheet) (owner, Nov 15)
     const mine = new Set(session.me?.memberships.map((x) => x.org.id));
     const host = data.events.find((e) => e.status !== 'cancelled' && (mine.has(e.org.id) || (!!e.coHost && mine.has(e.coHost.id)))
-      && e.startsAt - 3600 <= now && (e.endsAt ?? e.startsAt + 3 * 3600) > now && (e.endsAt ?? e.startsAt) - e.startsAt < 86400);
+      && e.startsAt - 3600 <= now && endOf(e) > now && (e.endsAt ?? e.startsAt) - e.startsAt < 86400);
     if (host) {
       const mins = Math.ceil((host.startsAt - now) / 60);
       return { kind: 'event', title: host.title, at: host.startsAt, emoji: host.emoji ?? host.org.emoji, tint: host.tint,
@@ -381,6 +382,7 @@
     if (p === 'android') { void lazy(() => import('./screens/sheets/AndroidTestSheet.svelte'), {}); return; } // the bot's android_test broadcast: become a tester of the app on Google Play
     if (p === 'capps') { sheets.admin(); return; }                              // the bot: a club to check
     if (p === 'achats') { sheets.adminChats(); return; }                        // the bot: suggested chats to check
+    if (p === 'ai') { ui.tab = 'profile'; if (session.me?.founder) sheets.aiLimits(); return; } // the bot, to the creator: an AI account won't spend its week
     if (p === 'voices') { sheets.adminVoices(); return; }                       // the bot, to the creator: a line or an offer to help came
     if (p === 'newclub') { asStudent(() => sheets.createClub()); return; }      // the bot: my application's answer
     if (p === 'news') { ui.tab = 'afisha'; sheets.news(); return; } // every post: Afisha's "All"
@@ -776,7 +778,7 @@
     <div class="tgfade" aria-hidden="true"></div>
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} mark={!ui.busy && !!capOf?.mark} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
-    {#if StandaloneBar && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} />{/if}
+    {#if StandaloneBar && ui.pills && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} />{/if}
 
     {#if gated}
       {#await consentGate() then m}<m.default oncancel={() => (asked = false)} />{:catch}{/await}

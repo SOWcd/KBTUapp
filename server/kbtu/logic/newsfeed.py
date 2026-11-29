@@ -7,7 +7,7 @@ import sqlite3
 
 from ..db import tx
 
-from .core import (FULL_TOOLS, ApiError, Viewer, _by_id, _may, _org, _qs, _rights, can, log_action, media_shape, need_student, one,
+from .core import (FULL_TOOLS, ApiError, Viewer, _admin, _by_id, _may, _org, _qs, _rights, can, log_action, media_shape, need_student, one,
     org_ref, rows)
 
 
@@ -332,5 +332,4 @@ from .account import _drop_unused  # noqa: E402
 from .autoev import uncover  # noqa: E402
 from .clubs import orgs, stories_open  # noqa: E402
 from .moderation import _thread, comments  # noqa: E402
-from .oversight import _admin  # noqa: E402
 from .seats import notify  # noqa: E402

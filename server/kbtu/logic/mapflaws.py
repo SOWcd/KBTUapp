@@ -8,7 +8,7 @@ import math
 import re
 
 from ..db import tx
-from .core import ApiError, Viewer, need_student, now, one, rows
+from .core import ApiError, Viewer, _admin, need_student, now, one, rows
 
 A_DAY, A_DAY_STUDENT = 10, 3
 KEEP = 30 * 86400
@@ -40,8 +40,7 @@ def report(con, v: Viewer, body: dict, student: bool = False) -> None:
 
 def listing(con, v: Viewer) -> list[dict]:
     """The admin's list: open ones first, oldest first, then the last fixed ones."""
-    if v.role != "admin":
-        raise ApiError("forbidden")
+    _admin(v)
     return [{"id": r["id"], "ver": r["ver"], "floor": r["floor"], "u": r["u"], "v": r["v"], "px": r["px"], "py": r["py"], "body": r["body"],
              "at": r["created_at"], "done": r["done_at"]} for r in rows(con, """SELECT * FROM map_flaws
         ORDER BY done_at IS NOT NULL, CASE WHEN done_at IS NULL THEN created_at ELSE -done_at END LIMIT 200""")]
@@ -55,8 +54,7 @@ def mine(con, v: Viewer) -> list[dict]:
 
 
 def done(con, v: Viewer, fid: int, on: object = True) -> None:
-    if v.role != "admin":
-        raise ApiError("forbidden")
+    _admin(v)
     if not con.execute("UPDATE map_flaws SET done_at = ? WHERE id = ?", (now() if on is not False else None, fid)).rowcount:
         raise ApiError("not_found")
 
