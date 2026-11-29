@@ -117,6 +117,8 @@ class Config:
     # sends; off: neither, by any channel. AKO_MAIL_FROM + SMTP_HOST (SMTP_PORT, 587 by default; SMTP_USER,
     # SMTP_PASSWORD): the same by e-mail, with the invite attached; either empty: no e-mail
     ako_remind: bool = False
+    # EVENT_END=1: at an event's ends_at the bot asks a few checked-in guests whether it ended (logic/evend.py)
+    event_end: bool = False
     ako_mail_from: str = ""
     smtp_host: str = ""
     smtp_port: int = 587
@@ -240,6 +242,7 @@ def load() -> Config:
         wallet_type_id=env.get("WALLET_PASS_TYPE_ID", "").strip(),
         apple_team_id=env.get("APPLE_TEAM_ID", "").strip(),
         ako_remind=env.get("AKO_REMIND", "").strip() == "1",
+        event_end=env.get("EVENT_END", "").strip() == "1",
         ako_mail_from=env.get("AKO_MAIL_FROM", "").strip(),
         smtp_host=env.get("SMTP_HOST", "").strip(),
         smtp_port=int(p) if (p := env.get("SMTP_PORT", "").strip()).isdigit() else 587,
