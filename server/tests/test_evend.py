@@ -40,6 +40,10 @@ def _ended(con, eid):
     return con.execute("SELECT ended_at FROM events WHERE id = ?", (eid,)).fetchone()[0]
 
 
+def _answer(con, eid, uid):
+    return con.execute("SELECT answer FROM end_asks WHERE event_id = ? AND user_id = ?", (eid, uid)).fetchone()[0]
+
+
 def test_ask_answer_and_end(env, monkeypatch):
     c, cfg = env
     assert not cfg.event_end                                   # off unless EVENT_END=1
@@ -67,7 +71,7 @@ def test_ask_answer_and_end(env, monkeypatch):
     a, b, _ = sorted(first)
     assert not logic.evend.answer(con, _uid(con, 16), eid, True)  # never asked: nothing
     assert logic.evend.answer(con, a, eid, False)             # still on
-    assert not logic.evend.answer(con, a, eid, True)          # the first answer counts
+    assert logic.evend.answer(con, a, eid, True) and _answer(con, eid, a) == "n"  # the first answer counts
     clock[0] = T + 600
     logic.evend.ask_round(con)
     assert _asked(con, eid) == first                           # 30 min after the "still on", not before
@@ -82,7 +86,8 @@ def test_ask_answer_and_end(env, monkeypatch):
     assert logic.evend.answer(con, sorted(second)[0], eid, True)
     assert _ended(con, eid) == clock[0]                        # the second yes since the "still on": ended now
     assert outbox._render(con, m) is None                      # ended: an ask not yet sent goes quiet
-    assert not logic.evend.answer(con, sorted(second)[1], eid, True)
+    assert logic.evend.answer(con, sorted(second)[1], eid, True) and _answer(con, eid, sorted(second)[1]) is None
+    assert _ended(con, eid) == clock[0]
     clock[0] += 3600
     logic.evend.ask_round(con)
     assert len(_asked(con, eid)) == 6                          # ended: nobody else is asked
@@ -122,7 +127,37 @@ def test_still_on_resets_and_silence(env, monkeypatch):
     # an answer long after the end is ignored
     late = sorted(_asked(con, e3))[0]
     clock[0] = T + 86400 + 60 + logic.evend.ANSWER_BY + 1
-    assert not logic.evend.answer(con, late, e3, True)
+    assert logic.evend.answer(con, late, e3, True) and _answer(con, e3, late) is None
+
+
+def test_top_up_and_moved(env, monkeypatch):
+    """Too few reachable guests at first: topped up as more become reachable. The event moved later: the old asks and
+    answers no longer count, and at the new end the guests are asked anew."""
+    c, cfg = env
+    con = _setup(c, cfg)
+    T = int(time.time())
+    clock = [T + 10]
+    set_clock(monkeypatch, lambda: clock[0])
+    eid = _ev(c, con, T)
+    con.execute("UPDATE users SET can_dm = 0 WHERE tg_id != 10")
+    logic.evend.ask_round(con)
+    assert _asked(con, eid) == {_uid(con, 10)}
+    con.execute("UPDATE users SET can_dm = 1 WHERE tg_id = 11")
+    logic.evend.ask_round(con)
+    assert _asked(con, eid) == {_uid(con, 10), _uid(con, 11)}   # topped up
+    assert logic.evend.answer(con, _uid(con, 10), eid, True)
+    later = T + 3 * 86400
+    con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (later - 7200, later, eid))  # postponed
+    clock[0] = T + 20
+    assert logic.evend.answer(con, _uid(con, 11), eid, True) and _answer(con, eid, _uid(con, 11)) is None  # a stale ask
+    assert _ended(con, eid) is None
+    clock[0] = later + 10
+    logic.evend.ask_round(con)
+    assert _asked(con, eid) == {_uid(con, 10), _uid(con, 11)} and _answer(con, eid, _uid(con, 10)) is None  # asked anew
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'end_ask' AND sent_at IS NULL").fetchone()[0] == 2
+    for tg in (10, 11):
+        assert logic.evend.answer(con, _uid(con, tg), eid, True)
+    assert _ended(con, eid) == clock[0]
 
 
 def test_tap(env, monkeypatch):
