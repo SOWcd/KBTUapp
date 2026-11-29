@@ -21,6 +21,7 @@
   import { haptic, openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { calendarUrl } from '../../lib/calendar';
+  import { endOf } from '../../lib/eventTime';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Bell from '@lucide/svelte/icons/bell';
@@ -152,7 +153,7 @@
       {#if valid && !started}
         <button class="pill glass glass-pill round" use:glass aria-label={t('tk.calendar')} onclick={() => { count('do.calendar'); openLink(calendarUrl(e)); }}><CalendarPlus size={20} /></button>
         <button class="pill glass glass-pill danger" use:glass disabled={pending} onclick={cancelReg}>{t('event.cancelReg')}</button>
-      {:else if valid && e?.lateSignup && !my?.checkedInAt && (e.endsAt ?? e.startsAt + 3 * 3600) > nowTs()}<!-- late sign-up: one may step out until the end -->
+      {:else if valid && e?.lateSignup && !my?.checkedInAt && endOf(e) > nowTs()}<!-- late sign-up: one may step out until the end -->
         <button class="pill glass glass-pill danger" use:glass disabled={pending} onclick={cancelReg}>{t('event.cancelReg')}</button>
       {/if}
     </div>

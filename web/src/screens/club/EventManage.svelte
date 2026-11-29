@@ -27,6 +27,7 @@
   import { t, money, placeOf } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
   import { relDay, time, nowTs, dayNo, dayMonthShort } from '../../lib/time';
+  import { endOf } from '../../lib/eventTime';
   import { haptic, openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import Notice from '../../ui/Notice.svelte';
@@ -263,7 +264,7 @@
   }
   // the event's day (or under way), its door ours to work: one «Show QR»; a partner's event has no door, Admin never
   // works it (the creator as its President does); a co-host's event team works it as from the event's sheet
-  const ends = $derived(e ? e.endsAt ?? e.startsAt + 6 * 3600 : 0);
+  const ends = $derived(e ? endOf(e) : 0);
   const doorDay = $derived(!!e && live && !e.guestHost && !plain && (co ? coCrew : true) && (started || dayNo(e.startsAt) === dayNo(tick)) && ends > tick);
   let qrBusy = false; // one door per tap: a second tap would ask twice or open the screen twice
   async function showQr() {

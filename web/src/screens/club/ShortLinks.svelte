@@ -9,6 +9,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
   import { nowTs } from '../../lib/time';
+  import { endOf } from '../../lib/eventTime';
   import { haptic } from '../../lib/tg';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
@@ -23,7 +24,7 @@
   let events = $state<EventCard[]>([]);
   $effect(() => {
     api.shortLinks(org).then((l) => (links = l)).catch(() => {});
-    api.orgEvents(org).then((l) => (events = l.filter((e) => e.status === 'published' && (e.endsAt ?? e.startsAt) > nowTs()))).catch(() => {});
+    api.orgEvents(org).then((l) => (events = l.filter((e) => e.status === 'published' && endOf(e) > nowTs()))).catch(() => {});
   });
   const host = location.host;
   let slug = $state('');
