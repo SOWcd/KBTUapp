@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, outbox, webpush
-from test_core import delete_now, env, tma  # noqa: F401
+from test_core import delete_now, env, login, tma  # noqa: F401
 from test_web_auth import ORIGIN, WEB, WRITE, widget
 
 VAPID = ec.generate_private_key(ec.SECP256R1())
@@ -132,6 +132,7 @@ def test_sign_out_takes_the_subscription(android):
 
 def test_deletion_takes_the_subscription(android):
     c, cfg, _ = android
+    login(TestClient(c.app, base_url=ORIGIN), 716, "wp")  # the same account, a confirmed student: it may delete itself
     assert c.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 204
     r = c.post("/api/me/delete", headers=WRITE, json={})
     assert r.status_code == 200, r.text
