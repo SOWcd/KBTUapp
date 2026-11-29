@@ -75,4 +75,15 @@ MIGRATIONS: list[tuple[int, str]] = [
     # Account-level acceptance also covers guests and rows with a staff or admin admission marker.
     (270, """ALTER TABLE users ADD COLUMN policy_version TEXT;
     ALTER TABLE users ADD COLUMN policy_at INTEGER;"""),
+    # When an event really ended (logic/evend.py): checked-in guests asked at ends_at, their answers; two yeses set it
+    (271, """ALTER TABLE events ADD COLUMN ended_at INTEGER;
+    CREATE TABLE end_asks (
+      event_id    INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      asked_at    INTEGER NOT NULL,
+      answer      TEXT CHECK (answer IN ('y', 'n')),
+      answered_at INTEGER,
+      PRIMARY KEY (event_id, user_id)
+    ) STRICT;
+    CREATE INDEX end_asks_by_user ON end_asks(user_id, asked_at);"""),
 ]

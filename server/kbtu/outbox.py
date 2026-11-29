@@ -61,6 +61,13 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         return tgc.render(con, m, lang)
     if kind.startswith("ako_"):  # an applicant's reminder with sample data, to the owner first (admin ako-preview)
         return logic.ako.preview(kind, lang)
+    if kind == "end_ask":  # ee:<event>: has it ended? (logic/evend.py) while my ask is open; Yes / Still on, a tap each
+        e = logic.evend.open_ask(con, m["user_id"], int(ref[1]))
+        if not e:
+            return None
+        yes, no = texts.bot_message(lang, "end_ask_buttons")
+        k = f"ee:{e['id']}"
+        return texts.bot_message(lang, kind, title=logic.title_in(e, lang))[0], None, [[{"text": yes, "callback_data": f"{k}:y"}, {"text": no, "callback_data": f"{k}:n"}]]
     if kind.startswith("lib_"):  # library seats (logic/library.py): a seat's number and its table's label, never a name
         return logic.library.render(con, m, lang)
     if kind == "fch_comments":

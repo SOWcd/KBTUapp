@@ -431,6 +431,12 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
             await _tg(cfg, http, "editMessageReplyMarkup", {
                 "chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"], "reply_markup": {"inline_keyboard": kb[:1]}})
         return
+    if e := re.fullmatch(r"ee:(\d+):([yn])", data):  # has the event ended? (logic/evend.py): my own ask's answer, the first one
+        u = one(con, "SELECT id, lang FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
+        if u and msg.get("message_id") and logic.evend.answer(con, u["id"], int(e[1]), e[2] == "y"):
+            await _tg(cfg, http, "editMessageText", {"chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
+                                                     "text": texts.bot_message(u["lang"], "end_thanks")[0], "reply_markup": {"inline_keyboard": []}})
+        return
     # the forum's cards: Accept/Decline an offer, stop the pings; an: more messages like the elective's? (the tapper's own row)
     if f:
         u = one(con, "SELECT id, lang FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))

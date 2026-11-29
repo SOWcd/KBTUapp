@@ -501,6 +501,14 @@ CREATE TABLE door_misses (
         last_at INTEGER NOT NULL,
         PRIMARY KEY (event_id, user_id)
     ) STRICT;
+CREATE TABLE end_asks (
+      event_id    INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      asked_at    INTEGER NOT NULL,
+      answer      TEXT CHECK (answer IN ('y', 'n')),
+      answered_at INTEGER,
+      PRIMARY KEY (event_id, user_id)
+    ) STRICT;
 CREATE TABLE ev_group_teams (
       group_id INTEGER NOT NULL REFERENCES ev_groups(id) ON DELETE CASCADE,
       team_id INTEGER NOT NULL UNIQUE REFERENCES event_teams(id) ON DELETE CASCADE,
@@ -652,7 +660,7 @@ CREATE TABLE events (
   updated_at    INTEGER NOT NULL,
   published_at  INTEGER,
   cancelled_at  INTEGER,
-  hidden_at     INTEGER, cover_focus TEXT, reg_until INTEGER, free_first INTEGER CHECK (free_first > 0), meeting INTEGER NOT NULL DEFAULT 0, meeting_tag INTEGER REFERENCES org_tags(id) ON DELETE SET NULL, memo TEXT, album_open INTEGER NOT NULL DEFAULT 1, memo_sent_at INTEGER, memo_sent_by INTEGER REFERENCES users(id) ON DELETE SET NULL, video_id INTEGER REFERENCES videos(id) ON DELETE SET NULL, memo_only INTEGER NOT NULL DEFAULT 0, volunteers INTEGER, volunteers_senior INTEGER NOT NULL DEFAULT 0, chat_id INTEGER, chat_link TEXT, chat_token TEXT, channel_msg INTEGER, channel_photo INTEGER NOT NULL DEFAULT 0, channel_sig TEXT, channel_link TEXT, wide_video_id INTEGER REFERENCES videos(id) ON DELETE SET NULL, i18n TEXT, lang TEXT, ai_tries INTEGER NOT NULL DEFAULT 0, needs_phone INTEGER NOT NULL DEFAULT 0, guest_host TEXT, questions TEXT, late_signup INTEGER NOT NULL DEFAULT 0, channel_via INTEGER, for_board INTEGER NOT NULL DEFAULT 0, door_open_at INTEGER, team_min INTEGER, team_max INTEGER, school TEXT, door_audience TEXT CHECK (door_audience IN ('guests', 'team', 'both')), team_cap INTEGER, online TEXT, guest_list INTEGER NOT NULL DEFAULT 0, age_check INTEGER NOT NULL DEFAULT 0, silent_publish INTEGER NOT NULL DEFAULT 0, door_extra INTEGER NOT NULL DEFAULT 0 CHECK (door_extra >= 0),                            -- hidden by a moderator
+  hidden_at     INTEGER, cover_focus TEXT, reg_until INTEGER, free_first INTEGER CHECK (free_first > 0), meeting INTEGER NOT NULL DEFAULT 0, meeting_tag INTEGER REFERENCES org_tags(id) ON DELETE SET NULL, memo TEXT, album_open INTEGER NOT NULL DEFAULT 1, memo_sent_at INTEGER, memo_sent_by INTEGER REFERENCES users(id) ON DELETE SET NULL, video_id INTEGER REFERENCES videos(id) ON DELETE SET NULL, memo_only INTEGER NOT NULL DEFAULT 0, volunteers INTEGER, volunteers_senior INTEGER NOT NULL DEFAULT 0, chat_id INTEGER, chat_link TEXT, chat_token TEXT, channel_msg INTEGER, channel_photo INTEGER NOT NULL DEFAULT 0, channel_sig TEXT, channel_link TEXT, wide_video_id INTEGER REFERENCES videos(id) ON DELETE SET NULL, i18n TEXT, lang TEXT, ai_tries INTEGER NOT NULL DEFAULT 0, needs_phone INTEGER NOT NULL DEFAULT 0, guest_host TEXT, questions TEXT, late_signup INTEGER NOT NULL DEFAULT 0, channel_via INTEGER, for_board INTEGER NOT NULL DEFAULT 0, door_open_at INTEGER, team_min INTEGER, team_max INTEGER, school TEXT, door_audience TEXT CHECK (door_audience IN ('guests', 'team', 'both')), team_cap INTEGER, online TEXT, guest_list INTEGER NOT NULL DEFAULT 0, age_check INTEGER NOT NULL DEFAULT 0, silent_publish INTEGER NOT NULL DEFAULT 0, door_extra INTEGER NOT NULL DEFAULT 0 CHECK (door_extra >= 0), ended_at INTEGER,                            -- hidden by a moderator
   CHECK (status = 'draft' OR starts_at IS NOT NULL),
   CHECK (status = 'draft' OR price IS NULL OR (pay_to_name IS NOT NULL AND pay_phone IS NOT NULL))
 ) STRICT;
@@ -1869,6 +1877,7 @@ CREATE INDEX donations_by_sha ON donations(sha256) WHERE sha256 IS NOT NULL;
 CREATE INDEX donations_by_status ON donations(source, status, created_at);
 CREATE INDEX donations_by_user ON donations(user_id, created_at);
 CREATE INDEX door_guests_by_norm ON door_guests(norm) WHERE user_id IS NULL;
+CREATE INDEX end_asks_by_user ON end_asks(user_id, asked_at);
 CREATE INDEX ev_matches_away ON ev_matches(away);
 CREATE INDEX ev_matches_editor ON ev_matches(updated_by);
 CREATE INDEX ev_matches_home ON ev_matches(home);
