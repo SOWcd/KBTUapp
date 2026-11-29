@@ -535,7 +535,6 @@ def undo_club_refusal(con, v: Viewer, aid: int) -> None:
 # no ✓ (orgs.top_at, kept once reached; the owner makes its lanyard by hand). The ✓ is DMP's own decision: a club at the
 # top may ask (ask_official), the path never asks for it.
 
-PATH_STEPS = ("profile", "round", "channel", "collab", "top")
 PATH_MEMBERS = 5   # members in the app for a ready profile
 PATH_GUESTS = 5    # outside guests scanned at the door for an own event to count
 PATH_EVENTS = 2    # such events for the top
