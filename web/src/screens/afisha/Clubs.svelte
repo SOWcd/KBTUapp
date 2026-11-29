@@ -3,10 +3,11 @@
   // one 16 px rhythm. First who is recruiting now, each on the club's own badge: the very lanyard the Profile and the
   // ticket draw (ui/LanyardBand's art, its colours, its medallion top right, its strip at the foot, here with the
   // deadline and the one button); a club with no lanyard yet stands on its logo's colours in the same frame. Then my
-  // clubs, a shelf of marks in a card (a
-  // tap: Studio); then every club on one grouped card, rows with hairlines, that the chips filter in place (all by the
-  // server's rank, recruiting with Apply on each row, followed, an interest, schools), the quiet clubs dimmed at its
-  // end; last two tiles, the chats and a new club. Search (pulled down) swaps the page for what it found.
+  // clubs, a shelf of marks in a card (a tap: Studio), one with an event ahead wearing its time as a small tab; then
+  // every club on one grouped card, rows with hairlines, that the chips filter in place (all by the server's rank,
+  // recruiting with Apply on each row, followed, an interest, schools), the quiet clubs dimmed at its end; last two
+  // tiles, the chats and a new club. One ink under the badges: no coloured icons, rings or dots.
+  // Search (pulled down) swaps the page for what it found.
   import Briefcase from '@lucide/svelte/icons/briefcase';
   import Code from '@lucide/svelte/icons/code';
   import FlaskConical from '@lucide/svelte/icons/flask-conical';
@@ -16,7 +17,7 @@
   import Trophy from '@lucide/svelte/icons/trophy';
   import type { Membership, Org, OrgCategory, OrgRef, Post } from '../../lib/api';
   import { clubLook, lookVars, skinOf } from '../../lib/awards';
-  import { byWeight, clubSub, hit, nextByOrg, roundDue, service, waitsDmp } from '../../lib/clubs';
+  import { byWeight, clubSub, hit, nextLines, roundDue, service, soonByOrg, soonWhen, waitsDmp } from '../../lib/clubs';
   import { coverOf } from '../../lib/covers';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { byRank, canLeave, roleLabel } from '../../lib/perms';
@@ -29,6 +30,7 @@
   import Avatar from '../../ui/Avatar.svelte';
   import Button from '../../ui/Button.svelte';
   import ChatAvatar from '../../ui/ChatAvatar.svelte';
+  import Chip from '../../ui/Chip.svelte';
   import GovMark from '../../ui/GovMark.svelte';
   import LanyardBand from '../../ui/LanyardBand.svelte';
   import OfficeMark from '../../ui/OfficeMark.svelte';
@@ -49,7 +51,8 @@
   const clubs = $derived(data.orgs.filter((o) => !SCHOOLISH.has(o.kind)));
   const schools = $derived(data.orgs.filter((o) => SCHOOLISH.has(o.kind)).sort((a, b) => a.kind.localeCompare(b.kind) || nameOf(a).localeCompare(nameOf(b), 'ru')));
   const found = $derived(searching ? [...data.orgs, ...data.small].filter((o) => hit(o, q)).sort(byWeight) : []);
-  const next = $derived(nextByOrg([...data.events, ...Object.values(data.studio).flat()].filter((e) => e.status === 'published')));
+  const soon = $derived(soonByOrg([...data.events, ...Object.values(data.studio).flat()].filter((e) => e.status === 'published')));
+  const next = $derived(nextLines(soon));
 
   // mine: a tap opens the club's Studio whatever my role; a held press offers Leave
   const mine = $derived([...(session.me?.memberships ?? [])].sort(byRank));
@@ -88,13 +91,13 @@
   const live = $derived(clubs.filter((o) => !o.quiet));
   const alive = $derived(clubs.filter((o) => next.has(o.id)).length);
   const pulse = $derived([alive && t('clubs.aliveN', { n: alive }), calls.length && t('clubs.doorsN', { n: calls.length })].filter(Boolean).join(' · '));
-  const INTERESTS = [{ key: 'it', icon: Code, tint: 'blue' }, { key: 'art', icon: Palette, tint: 'pink' }, { key: 'sport', icon: Trophy, tint: 'orange' },
-    { key: 'business', icon: Briefcase, tint: 'indigo' }, { key: 'science', icon: FlaskConical, tint: 'teal' }, { key: 'volunteer', icon: HeartHandshake, tint: 'green' }] as const;
+  const INTERESTS = [{ key: 'it', icon: Code }, { key: 'art', icon: Palette }, { key: 'sport', icon: Trophy },
+    { key: 'business', icon: Briefcase }, { key: 'science', icon: FlaskConical }, { key: 'volunteer', icon: HeartHandshake }] as const;
   type Filter = 'all' | 'recruit' | 'follow' | 'schools' | OrgCategory;
-  type Chip = { key: Filter; label: string; n?: number; icon?: typeof Code; tint?: string };
+  type Opt = { key: Filter; label: string; n?: number; icon?: typeof Code };
   const recruiting = $derived([...new Map([...castings.flatMap((p) => data.orgs.filter((o) => o.id === p.org.id)), ...[...rounds].sort((a, b) => a.round!.closesAt - b.round!.closesAt), ...always].map((o) => [o.id, o])).values()]);
   const followed = $derived(clubs.filter((o) => o.subscribed && !memberOf.has(o.id)).sort(byWeight));
-  const chips = $derived<Chip[]>([
+  const chips = $derived<Opt[]>([
     { key: 'all', label: t('common.all') },
     ...(recruiting.length ? [{ key: 'recruit' as const, label: t('clubs.recruitingNow'), n: recruiting.length }] : []),
     ...(followed.length ? [{ key: 'follow' as const, label: t('clubs.following') }] : []),
@@ -108,15 +111,14 @@
     : filter === 'schools' ? schools : live.filter((o) => o.category === filter).sort((a, b) => b.rank - a.rank));
   const quiet = $derived(filter === 'all' ? clubs.filter((o) => o.quiet).sort(byWeight) : []);
 
-  // a row's one line: a school's full name; else the club's life (what's next or latest there, its people), a green dot
-  // when something is coming up. Recruiting is the badges' to say: a row says it only where the badges aren't, in the
-  // Recruiting filter and in search, any kind of it in the same words and colour
-  function line(o: Org): { text: string; hot: boolean; dot: boolean } {
-    if (SCHOOLISH.has(o.kind)) return { text: o.abbr && o.abbr !== nameOf(o) ? o.name : '', hot: false, dot: false };
-    const dot = !waitsDmp(o) && next.has(o.id);
+  // a row's one line: a school's full name; else the club's life (what's next or latest there, its people), in the
+  // full ink when something is coming up. Recruiting is the badges' to say: a row says it only where the badges
+  // aren't, in the Recruiting filter and in search, any kind of it in the same words and colour
+  function line(o: Org): { text: string; hot: boolean; soon: boolean } {
+    if (SCHOOLISH.has(o.kind)) return { text: o.abbr && o.abbr !== nameOf(o) ? o.name : '', hot: false, soon: false };
     if ((filter === 'recruit' || searching) && outside(o) && !waitsDmp(o) && (o.round || o.recruiting))
-      return { text: o.round ? `${t('clubs.openNow')} · ${roundDue(o.round.closesAt)}` : t('clubs.openNow'), hot: true, dot };
-    return { text: clubSub(o, next), hot: false, dot };
+      return { text: o.round ? `${t('clubs.openNow')} · ${roundDue(o.round.closesAt)}` : t('clubs.openNow'), hot: true, soon: false };
+    return { text: clubSub(o, next), hot: false, soon: !waitsDmp(o) && next.has(o.id) };
   }
 
   let dir = $state<HTMLElement>(), shelf = $state<HTMLElement>();
@@ -132,11 +134,11 @@
   {@const cta = filter === 'recruit' && !searching ? ctaOf.get(o.id) : undefined}
   <div class="row">
     <button class="rt" onclick={() => sheets.club(o.id)}>
-      <span class="lg"><OrgLogo org={o} size={46} />{#if l.dot}<i class="dot"></i>{/if}</span>
+      <span class="lg"><OrgLogo org={o} size={46} /></span>
       <span class="tx">
         <b><span class="ellipsis">{nameOf(o)}</span>{#if o.official && o.kind === 'club'}<OfficialMark size={15} />{/if}{#if o.gov}<GovMark size={14} />{/if}{#if service(o)}<OfficeMark size={14} />{/if}</b>
         <!-- my friends there: their faces lead the line (at the row's end they read as unread marks) -->
-        {#if l.text || o.friends.length}<small class={{ hot: l.hot }}>{#if o.friends.length}<span class="faces">{#each o.friends as p (p.id)}<Avatar person={p} size={18} tappable={false} />{/each}</span>{/if}<span class="ellipsis">{l.text || tn('club.members', o.members)}</span></small>{/if}
+        {#if l.text || o.friends.length}<small class={{ hot: l.hot, soon: l.soon }}>{#if o.friends.length}<span class="faces">{#each o.friends as p (p.id)}<Avatar person={p} size={18} tappable={false} />{/each}</span>{/if}<span class="ellipsis">{l.text || tn('club.members', o.members)}</span></small>{/if}
       </span>
     </button>
     {#if cta}<Button kind={cta.done ? 'neutral' : 'primary'} size="s" disabled={cta.off} onclick={cta.run}>{cta.label}</Button>{/if}
@@ -181,8 +183,9 @@
         <div class="hd"><h2>{t('clubs.mineTitle')}</h2><span class="n">{mine.length}</span></div>
         <div class="dock hscroll">
           {#each mine as m (m.org.id)}
+            {@const e = soon.get(m.org.id)}
             <button class="me press" onclick={() => openMine(m)} {@attach canLeave(m) && longPress(hold(m))}>
-              <span class={['ring', { hot: next.has(m.org.id) }]}><OrgLogo org={m.org} size={56} /></span>
+              <span class="lg"><OrgLogo org={m.org} size={60} />{#if e}<span class="tab">{soonWhen(e)}</span>{/if}</span>
               <b class="clamp-2">{shortOf(m.org)}</b>
               <small class="ellipsis">{roleLabel(m)}</small>
             </button>
@@ -196,10 +199,7 @@
       {#if pulse}<p class="pulse">{pulse}</p>{/if}
       <div class="chips hscroll">
         {#each chips as c (c.key)}
-          <button class={['chip', { on: filter === c.key }]} aria-pressed={filter === c.key} onclick={() => pick(c.key)}>
-            {#if c.icon}<span class="ic" style:--c="var(--tile-{c.tint})"><c.icon size={15} strokeWidth={2.2} /></span>{/if}
-            {c.label}{#if c.n}<i>{c.n}</i>{/if}
-          </button>
+          <Chip selected={filter === c.key} icon={c.icon} onclick={() => pick(c.key)}>{c.label}{#if c.n}<i>{c.n}</i>{/if}</Chip>
         {/each}
       </div>
       {#each rows as o (o.id)}{@render row(o)}{/each}
@@ -212,12 +212,12 @@
     <section class="duo">
       {#if data.chats?.all.length}
         <button class="tile press" onclick={() => sheets.chats(data.chats!.all)}>
-          <span class="tt"><span class="badge tg"><TelegramMark size={20} /></span><span class="faces">{#each chatFaces as c (c.id)}<ChatAvatar title={c.title} photo={c.photo} kind={c.kind} size={24} />{/each}</span></span>
+          <span class="tt"><TelegramMark size={24} /><span class="faces">{#each chatFaces as c (c.id)}<ChatAvatar title={c.title} photo={c.photo} kind={c.kind} size={24} />{/each}</span></span>
           <b>{t('chats.sheet')}</b>
         </button>
       {/if}
       <button class="tile press" onclick={() => asStudent(() => sheets.createClub(), 'newclub')}>
-        <span class="tt"><span class="badge"><Plus size={20} strokeWidth={2.4} /></span></span>
+        <span class="tt"><Plus size={24} strokeWidth={2} /></span>
         <b>{t('create.button')}</b>
       </button>
     </section>
@@ -279,38 +279,37 @@
   /* past the first ten: the rest, in the list below */
   .call.rest { width: calc(var(--ctl-l) * 2); border-radius: var(--r-l); display: grid; place-items: center; background: var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); color: var(--accent-text); font: 600 var(--fs-body)/1.2 var(--font-text); }
 
-  /* my clubs: a shelf of marks in its card, as the medals in Awards, each name whole on two lines; a green ring only
-     where something is coming up (a grey one on the rest was noise in light and nothing in dark) */
+  /* my clubs: a shelf of marks in its card, as the medals in Awards, each name whole on two lines. No ring: a club
+     with an event ahead wears its time as a small tab on the mark's foot, in the card's own ink */
   .dock { gap: var(--s-1); padding: var(--s-3) 10px 14px; scroll-padding-inline: 10px; align-items: flex-start; }
-  .me { flex: none; width: calc(var(--ctl-m) * 2); display: flex; flex-direction: column; align-items: center; gap: 3px; scroll-snap-align: start; color: var(--text); text-align: center; }
-  .ring { display: flex; padding: 3px; border-radius: var(--r-l); }
-  .ring.hot { box-shadow: inset 0 0 0 2px var(--success); }
-  .me b { max-width: 100%; margin-top: 3px; font: 600 var(--fs-cap)/1.2 var(--font-text); }
-  .me small { max-width: 100%; font: 500 var(--fs-micro)/1.2 var(--font-text); color: var(--text-3); }
+  .me { flex: none; width: calc(var(--ctl-m) * 2); display: flex; flex-direction: column; align-items: center; scroll-snap-align: start; color: var(--text); text-align: center; }
+  .tab { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); padding: 3px 7px; border-radius: var(--r-full); background: var(--surface-solid);
+    box-shadow: 0 0 0 0.5px var(--separator); font: 700 var(--fs-micro)/1.2 var(--font-text); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
+  .me b { max-width: 100%; margin-top: var(--s-3); font: 600 var(--fs-cap)/1.2 var(--font-text); }
+  .me small { max-width: 100%; margin-top: 3px; font: 500 var(--fs-micro)/1.2 var(--font-text); color: var(--text-3); }
+  /* a mark keeps its edge on any ground: a hairline over the picture (a white logo on the light card, a black one on the dark) */
+  .lg { position: relative; flex: none; display: flex; }
+  .lg :global(.logo) { position: relative; }
+  .lg :global(.logo)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 0.5px var(--separator); pointer-events: none; }
 
   /* every club: one grouped card, Settings' rows with a hairline from the name; the chips filter it in place */
   .list { overflow: hidden; }
   .dir { scroll-margin-top: var(--page-top); }
   .pulse { padding: 3px var(--s-4) 0; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); }
   /* the row runs on under the card's edge: it fades out there instead of being cut mid-word */
-  .chips { gap: var(--s-2); padding-block: var(--s-3) var(--s-1); padding-right: var(--s-8);
+  .chips { gap: var(--s-2); padding-block: var(--s-3) var(--s-2); padding-right: var(--s-8);
     -webkit-mask-image: linear-gradient(90deg, black calc(100% - var(--s-8)), transparent); mask-image: linear-gradient(90deg, black calc(100% - var(--s-8)), transparent); }
-  .chip { flex: none; display: flex; align-items: center; gap: 6px; height: var(--ctl-s); padding: 0 14px; border-radius: var(--r-full); background: var(--fill); font: 600 var(--fs-sub)/1 var(--font-text); color: var(--text-2); white-space: nowrap; scroll-snap-align: start; }
-  .chip.on { background: var(--text); color: var(--bg); }
-  .chip i { font-style: normal; font-variant-numeric: tabular-nums; color: var(--text-3); }
-  .chip.on i { color: inherit; opacity: 0.7; }
-  .ic { display: flex; color: var(--c); }
-  .on .ic { color: inherit; }
+  /* the app's own filter chip (ui/Chip): one ink, the picked one tinted; the count steps back */
+  .chips i { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.6; }
 
   .row { position: relative; display: flex; align-items: center; gap: var(--s-2); padding-inline: var(--s-4); }
   .rt { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); padding: 10px 0; text-align: left; color: var(--text); }
   .row :global(.btn) { flex: none; padding-inline: var(--s-3); font-size: var(--fs-sub); }
   .row + .row::before { content: ''; position: absolute; top: 0; left: 74px; right: 0; height: 0.5px; background: var(--separator); }
-  .lg { position: relative; flex: none; display: flex; }
-  .dot { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: var(--r-full); background: var(--success); box-shadow: 0 0 0 2.5px var(--surface-solid); }
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .tx b { display: flex; align-items: center; gap: var(--s-1); font: 600 var(--fs-body)/1.25 var(--font-text); letter-spacing: -0.01em; }
   .tx small { display: flex; align-items: center; gap: 6px; font: 450 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
+  .tx small.soon { color: var(--text); }
   .tx small.hot { font-weight: 500; color: var(--accent-text); }
   .faces { flex: none; display: flex; }
   small > .ellipsis { min-width: 0; }
@@ -324,13 +323,11 @@
   .still .tx small { color: var(--text-3); }
   .none { padding: var(--s-10) 0; text-align: center; font: 450 var(--fs-body)/1.3 var(--font-text); color: var(--text-3); }
 
-  /* the chats and a new club: two tiles, the Profile's pair under its badge */
+  /* the chats and a new club: two tiles, the Profile's pair under its badge: a plain surface, the mark in the text's ink */
   .duo { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
   .duo > :only-child { grid-column: 1 / -1; }
-  .tile { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-5); min-width: 0; padding: 14px; border-radius: var(--r-l); text-align: left;
-    background: radial-gradient(90% 70% at 15% 0%, var(--accent-soft), transparent 70%), var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); }
-  .tt { display: flex; align-items: center; justify-content: space-between; }
-  .badge { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-s); background: var(--fill); }
-  .badge.tg { background: var(--tile-blue); color: var(--on-accent); }
-  .tile b { font: 700 var(--fs-body)/1.25 var(--font-text); letter-spacing: -0.01em; }
+  .tile { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-4); min-width: 0; padding: var(--s-4); border-radius: var(--r-l); text-align: left;
+    background: var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); color: var(--text); }
+  .tt { display: flex; align-items: center; justify-content: space-between; min-height: 24px; color: var(--text-2); }
+  .tile b { font: 600 var(--fs-body)/1.25 var(--font-text); letter-spacing: -0.01em; }
 </style>
