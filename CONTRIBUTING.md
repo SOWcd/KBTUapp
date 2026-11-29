@@ -3,7 +3,7 @@
 Thanks for wanting to make KBTU App better.
 
 - **Not sure how to help?** Give your AI assistant this link and it will pick a task that suits you:
-  https://raw.githubusercontent.com/SOWcd/KBTUapp/main/HELP.md
+  https://kbtu.sow.kz/join
 - **An idea or a bug:** open an issue, or write to [@Sowers](https://t.me/Sowers).
 - **Taking a task:** comment `/take` on its issue: it is assigned to you and nobody else takes it; `/drop` gives it
   back. Already assigned to someone: pick another. AI agents: comment `/take` first, before any work. Open a draft
