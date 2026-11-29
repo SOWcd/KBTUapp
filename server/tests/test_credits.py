@@ -615,7 +615,7 @@ def test_telegram_and_github(env, capsys, monkeypatch):
 
     shown = [("Alpha T", "Octo", ["en a-both", "en a-gh", "en a-plain"]), ("Bee T", "bee-dev", ["en b-both", "en b-plain"])]
     # not answered: their logins aren't shown beside their lines (only the login-only line stands under Octo)
-    asked = [("", "", ["en a-both"]), ("", "", ["en a-plain"]), ("", "", ["en b-both"]), ("", "", ["en b-plain"]), ("", "Octo", ["en a-gh"])]
+    asked = [("", "", ["en a-both"]), ("", "", ["en a-plain"]), ("", "", ["en b-both"]), ("", "", ["en b-plain"]), ("", "octo", ["en a-gh"])]
     got = _get(c)
     assert cards(got) == asked and "Alpha T" not in json.dumps(got) and "Bee T" not in json.dumps(got)  # not answered yet
     assert _yes(c, 7000801).status_code == 200 and _yes(c, 7000802).status_code == 200
@@ -627,7 +627,7 @@ def test_telegram_and_github(env, capsys, monkeypatch):
 
     assert _no(c, 7000801).status_code == 200  # hidden: nameless rows, the login-only line under the login; nothing ties them
     got = _get(c)
-    assert cards(got) == [("", "", ["en a-both"]), ("", "", ["en a-plain"]), ("", "Octo", ["en a-gh"]), shown[1]]
+    assert cards(got) == [("", "", ["en a-both"]), ("", "", ["en a-plain"]), ("", "octo", ["en a-gh"]), shown[1]]
     assert "Alpha T" not in json.dumps(got, ensure_ascii=False)
     assert _yes(c, 7000801).status_code == 200  # shown again
     assert cards(_get(c)) == shown
