@@ -654,10 +654,10 @@
       if (gone) return;
       const next = updateDraft(was, patch);
       // what the form already says is never overwritten in passing: the new value waits for a tap ("differs"); the
-      // answer to the question asked (but the end's) does overwrite it
+      // answer to the question asked does overwrite it
       const wait: typeof differs = [];
       for (const k of ['date', 'start', 'end', 'place', 'price'] as const) {
-        if (was[k] === undefined || next[k] === undefined || String(next[k]) === String(was[k]) || asked === k && k !== 'end') continue;
+        if (was[k] === undefined || next[k] === undefined || String(next[k]) === String(was[k]) || asked === k) continue;
         wait.push({ k, v: String(next[k]) });
         Object.assign(next, { [k]: was[k] });
       }
