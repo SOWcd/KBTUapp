@@ -37,7 +37,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import ai, auth, bot, bot_dm, bot_groups, calpage, casting, checkin as qr, config, db, docs, llm, logic, media, mirror, msauth, receipt, roster, texts, video, wallet
+from . import ai, auth, bot, bot_dm, bot_groups, calpage, casting, checkin as qr, config, db, docs, llm, logic, media, mirror, msauth, receipt, roster, texts, video, wallet, webpush
 from .logic import ApiError, Viewer, donations
 from .logic import web_auth
 
@@ -783,10 +783,10 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             raise ApiError("forbidden", "web_login")
         with db.tx(con):
             web_auth.consume(con, tg, t)
-            push = logic.rows(con, "SELECT token FROM push_devices WHERE session = ?", web_auth._digest(old))
+            push = logic.rows(con, "SELECT token, provider, consent FROM push_devices WHERE session = ?", web_auth._digest(old))
             logic.apple.link_telegram(con, v.id, tg, t)  # every session of mine ends here (the tg_id trigger)
             token = web_auth.issue(con, v.id, old, t)
-            logic.apple.keep_devices(con, v.id, [r[0] for r in push], web_auth._digest(token), t)
+            logic.apple.keep_devices(con, v.id, push, web_auth._digest(token), t)
         request.state.renew_web_cookie = False
         response = Response(status_code=204, headers={"Cache-Control": "no-store"})
         _web_cookie(response, token)
@@ -801,9 +801,30 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         with db.tx(con):
             logic.apple.add_device(con, v.id, web_auth._digest(token), body, logic.now())
 
+    @app.get("/api/me/webpush")
+    def webpush_state(request: Request, con: Con, v: Me):
+        """The Android app's push (webpush.py): the key to subscribe with, and whether this session has a subscription"""
+        if not webpush.on(cfg):
+            raise ApiError("not_found")
+        on = logic.one(con, "SELECT 1 FROM push_devices WHERE session = ? AND provider = 'webpush' AND dead_at IS NULL",
+                       web_auth._digest(web_only(request)))
+        return {"key": webpush.public_key(cfg), "on": bool(on)}
+
+    @app.post("/api/me/webpush", status_code=204)
+    def add_webpush(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        """This browser's push subscription for my session here (it ends with the session), its consent with it"""
+        if not webpush.on(cfg):
+            raise ApiError("not_found")
+        if body.get("consent") != webpush.CONSENT:
+            raise ApiError("forbidden", "push_consent")  # not "consent": the web's main policy gate answers that one
+        token, sub = web_only(request), webpush.sub_token(body)
+        with db.tx(con):
+            logic.apple.save_device(con, v.id, web_auth._digest(token), sub, "webpush", webpush.CONSENT, logic.now())
+
     @app.delete("/api/me/devices", status_code=204)
     def drop_device(request: Request, con: Con, v: Me):
-        """Notifications off in iOS Settings: this session's push token goes (with IOS_BUNDLE_ID off too: a way out)"""
+        """Notifications off (iOS Settings, the Android app's switch): this session's push token or subscription goes
+        (with its provider off too: a way out)"""
         token = web_only(request)
         with db.tx(con):
             logic.apple.drop_device(con, v.id, web_auth._digest(token))

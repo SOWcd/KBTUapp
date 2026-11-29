@@ -89,4 +89,21 @@ MIGRATIONS: list[tuple[int, str]] = [
     # People of the app ask first: the name the team typed for a Telegram id with no account (credits.name) is no
     # longer shown or written, and its owner never said yes to it: emptied, not kept until an account that may never come
     (272, "UPDATE credits SET name = NULL WHERE name IS NOT NULL;"),
+    # The Android app's Web Push subscriptions beside the iPhone's tokens (webpush.py); 'fcm' was never written.
+    # push_devices is a leaf: rebuilding it cannot cascade into another table
+    (273, """CREATE TABLE push_devices_new (
+      token TEXT PRIMARY KEY,
+      session BLOB NOT NULL REFERENCES web_sessions(digest) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      provider TEXT NOT NULL DEFAULT 'apns' CHECK (provider IN ('apns', 'webpush')),
+      dead_at INTEGER
+    ) STRICT;
+    INSERT INTO push_devices_new (token, session, user_id, consent, created_at, provider, dead_at)
+      SELECT token, session, user_id, consent, created_at, provider, dead_at FROM push_devices WHERE provider = 'apns';
+    DROP TABLE push_devices;
+    ALTER TABLE push_devices_new RENAME TO push_devices;
+    CREATE INDEX push_devices_session ON push_devices(session);
+    CREATE INDEX push_devices_user ON push_devices(user_id);"""),
 ]
