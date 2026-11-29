@@ -114,7 +114,6 @@
   // the name Kaspi prints for the recipient ("Alikhan S.", my short name): mine, as the one setting it up usually takes the money
   const myKaspiName = session.me?.student && !untrack(() => asStaff) ? session.me.name : ''; // staff from Admin type the club's own
 
-  const EMOJI = PICK_EMOJI;
   // eleven around the colour wheel and night (10-12, no RGB picker); BRAND when nothing else is set
   const COLORS = ['#F2542D', '#FF8A3D', '#FFB23D', '#7CB518', '#2FBF71', '#14B8A6', '#18A9DB', '#3B6BFF', '#7C4DFF', '#AF52DE', '#FF4FA3', '#2A2340'];
   const BRAND = '#3B6BFF';
@@ -137,7 +136,7 @@
   const canPartner = $derived(!member && (full || !plain && oversee) || !!saved?.guestHost);
   // a new event starts on a random emoji and colour: fewer look alike when nobody picks
   const any = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
-  const blank = { emoji: any(EMOJI), color: any(COLORS), cover: null as Media | null, formats: {} as NonNullable<Media['formats']>, slides: [] as Media[], videoId: null as Id | null, wideVideoId: null as Id | null, title: '', date: dateInput(nowTs() + 7 * 86400), start: '18:00',
+  const blank = { emoji: any(PICK_EMOJI), color: any(COLORS), cover: null as Media | null, formats: {} as NonNullable<Media['formats']>, slides: [] as Media[], videoId: null as Id | null, wideVideoId: null as Id | null, title: '', date: dateInput(nowTs() + 7 * 86400), start: '18:00',
     end: '', endDate: '', place: '', placeUrl: '', online: false, onlineUrl: '', description: '', cap: '' as '' | 'limited' | 'unlimited', seats: '', firstYear: false, needsPhone: false, santa: false, vol: false, volN: '5', volSenior: false, teams: false, teamMin: '2', teamMax: '5', teamCap: '', teamOnly: false, leaders: false, leadersFrom: 'president' as 'president' | 'vice' | 'head',
     meeting: false, meetingTag: null as Id | null, forBoard: false,
     partner: false, host: '', link: '',
@@ -147,7 +146,6 @@
   let f = $state({ ...blank });
   const PLACE_OPTIONS = { room: 'ed.placeMain', bldg2: 'ed.placeBuilding2', dorm: 'ed.placeDorm', elsewhere: 'ed.placeElsewhere' } as const;
   type PlaceChoice = keyof typeof PLACE_OPTIONS;
-  const placeOptions = Object.keys(PLACE_OPTIONS) as PlaceChoice[];
   let placeChoice = $state<PlaceChoice | null>(null);
   // a campus spot without a room ("Atrium") is the main building's
   const placeKind = $derived.by(() => { const k = eventPlace(f.place, f.placeUrl)?.kind; return k === 'campus' ? 'room' : k; });
@@ -165,8 +163,7 @@
   }
   // a new event named like a casting, by someone who may open the club's recruitment: say that's the better tool
   // ponytail: a word list; the AI event check can tell it from the description once it runs on every event
-  const castLike = $derived(!id && /\u043a\u0430\u0441\u0442\u0438\u043d\u0433|\u043d\u0430\u0431\u043e\u0440 \u0432|recruit|casting|\u0456\u0440\u0456\u043a\u0442\u0435\u0443/i.test(f.title)
-    && may(session.me?.memberships?.find((x) => x.org.id === org), 'casting'));
+  const castLike = $derived(!id && /\u043a\u0430\u0441\u0442\u0438\u043d\u0433|\u043d\u0430\u0431\u043e\u0440 \u0432|recruit|casting|\u0456\u0440\u0456\u043a\u0442\u0435\u0443/i.test(f.title) && may(mine, 'casting'));
   let base = $state(JSON.stringify(blank)); // the form with nothing to lose
   // only after a touch of mine (an untouched new event asked "Leave without saving?"; iOS rewrites a
   // date or time input's value as it renders, so the form differed from its blank by itself): the first touch takes the
@@ -265,28 +262,32 @@
   // and colour stay as the fallback. A format's own crop or own photo lives in f.formats (as the server gives it)
   let uploading = $state<'' | 'cover' | CoverFormat>('');
   let photoIn = $state<HTMLInputElement>(), ownIn = $state<HTMLInputElement>();
-  async function upload(ev: Event): Promise<Media | null> {
-    const el = ev.currentTarget as HTMLInputElement, file = el.files?.[0];
-    el.value = '';
-    if (!file) return null;
+  // the files an input was given, the input emptied so the same file can be picked again
+  function picked(ev: Event) { const el = ev.currentTarget as HTMLInputElement, files = [...(el.files ?? [])]; el.value = ''; return files; }
+  async function sendPhoto(file: File): Promise<Media | null> {
     if (file.size > 30 * 1024 * 1024) { say(t('ed.photoBig'), 'pleading_face_3d'); return null; }
-    try { const p = await api.uploadPhoto(await shrink(file)); return { ...p, focus: await autoFocus(p.thumb) }; }
+    try { return await api.uploadPhoto(await shrink(file)); }
     catch { haptic.error(); say(t('ed.photoBad'), 'pleading_face_3d'); return null; }
   }
+  async function upload(ev: Event, k: 'cover' | CoverFormat): Promise<Media | null> {
+    const [file] = picked(ev);
+    if (!file) return null;
+    uploading = k;
+    const p = await sendPhoto(file);
+    try { return p && { ...p, focus: await autoFocus(p.thumb) }; } finally { uploading = ''; }
+  }
   async function pickPhoto(ev: Event) {
-    uploading = 'cover';
-    const p = await upload(ev);
-    uploading = '';
+    const p = await upload(ev, 'cover');
     if (!p) return;
     f.cover = p;
     // the crops made for the old photo mean nothing on this one; a format's own photo stays
     f.formats = Object.fromEntries(Object.entries(f.formats).filter(([, o]) => o.id));
-    haptic.ok(); void readColor(true);
+    haptic.ok();
+    const c = await readColor(p);
+    if (c) f.color = c;
   }
   async function pickOwn(ev: Event, k: CoverFormat) {
-    uploading = k;
-    const p = await upload(ev);
-    uploading = '';
+    const p = await upload(ev, k);
     if (!p) return;
     if (p.id === f.cover?.id) { say(sw('ed.fmtSame'), 'thinking_face_3d'); return; } // the cover itself: its crop is one drag away
     f.formats = { ...f.formats, [k]: p }; haptic.ok();
@@ -297,16 +298,12 @@
   const art = $derived({ cover: f.cover ? { ...f.cover, formats: f.formats } : null, emoji: f.emoji, color: f.color });
   const fmtTag = (k: CoverFormat) => (f.formats[k]?.id ? sw('ed.fmtPhoto') : f.formats[k] ? sw('ed.fmtCrop') : '');
 
-  // the photo's own colour (around its focus) is the first dot and gets picked with a new photo; a dot chosen on
-  // purpose stays
+  // the photo's own colour (around its focus) is the first dot and gets picked with a new photo
   let photoColor = $state<string | null>(null);
-  async function readColor(pick: boolean) {
-    const cover = f.cover;
-    if (!cover) return;
-    const was = photoColor, c = await coverColor(cover);
-    if (f.cover?.id !== cover.id) return; // another photo came meanwhile: this colour is stale
-    photoColor = c;
-    if (c && (pick || f.color === was)) f.color = c;
+  async function readColor(cover: Media) {
+    const c = await coverColor(cover);
+    if (gone || f.cover?.id !== cover.id) return; // another photo came meanwhile: this colour is stale
+    return (photoColor = c);
   }
   function dropPhoto() {
     if (f.color === photoColor) f.color = BRAND;
@@ -322,8 +319,7 @@
   let vUp = $state<Record<Slot, number>>({ tall: -1, wide: -1 }); // the upload's share done, -1 when none is running
   const stop = new AbortController(); // the editor closed: a running upload stops
   async function pickVideo(ev: Event, slot: Slot) {
-    const el = ev.currentTarget as HTMLInputElement, file = el.files?.[0];
-    el.value = '';
+    const [file] = picked(ev);
     if (!file) return;
     if (file.size > 500 * 1024 * 1024) { say(sw('ed.videoBig'), 'pleading_face_3d'); return; }
     if (slot === 'tall' && (await seconds(file)) > 60.5) { haptic.error(); say(sw('ed.videoLong'), 'pleading_face_3d'); return; }
@@ -334,15 +330,13 @@
   }
   // the length before sending hundreds of megabytes (0 when the webview can't read it: the server checks again)
   function seconds(file: Blob): Promise<number> {
-    return new Promise((done) => {
-      const v = document.createElement('video'), url = URL.createObjectURL(file);
-      const end = (n: number) => { URL.revokeObjectURL(url); done(n); };
-      v.preload = 'metadata';
-      v.onloadedmetadata = () => end(Number.isFinite(v.duration) ? v.duration : 0);
-      v.onerror = () => end(0);
-      setTimeout(() => end(0), 4000);
-      v.src = url;
-    });
+    const v = document.createElement('video'), url = URL.createObjectURL(file);
+    return new Promise<number>((done) => {
+      v.onloadedmetadata = () => done(Number.isFinite(v.duration) ? v.duration : 0);
+      v.onerror = () => done(0);
+      setTimeout(() => done(0), 4000);
+      v.preload = 'metadata'; v.src = url;
+    }).finally(() => URL.revokeObjectURL(url));
   }
   for (const slot of ['tall', 'wide'] as const) {
     $effect(() => {
@@ -351,7 +345,7 @@
       const id = x.id, timer = setInterval(() => api.video(id).then((y) => { if (vids[slot]?.id === id) vids[slot] = y; }).catch(() => {}), 3000);
       return () => clearInterval(timer);
     });
-    $effect(() => { const x = vids[slot]; if (x?.status === 'failed') { say(sw(x.error === 'too_long' ? 'ed.videoLong' : 'ed.videoBad'), 'pleading_face_3d'); vids[slot] = null; f[KEY[slot]] = null; } });
+    $effect(() => { const x = vids[slot]; if (x?.status === 'failed') { say(sw(x.error === 'too_long' ? 'ed.videoLong' : 'ed.videoBad'), 'pleading_face_3d'); dropVideo(slot); } });
   }
   function dropVideo(slot: Slot) { vids[slot] = null; f[KEY[slot]] = null; }
 
@@ -360,8 +354,7 @@
   let docUp = $state(false), docName = $state(''); // docName: the title while it uploads (the row's own words would wrap)
   let docPick = $state<HTMLInputElement>();
   async function pickDoc(ev: Event) {
-    const input = ev.currentTarget as HTMLInputElement, file = input.files?.[0];
-    input.value = '';
+    const [file] = picked(ev);
     if (!file || !saved) return;
     if (file.size > 5 * 1024 * 1024) { haptic.error(); say(sw('ed.docBig'), 'pleading_face_3d'); return; }
     const name = await sheets.askText({ title: sw('ed.docName'), placeholder: t('event.doc'), value: saved.doc?.title ?? t('event.doc'), max: 40, line: true, ok: t('common.save'), cancel: t('common.cancel') });
@@ -385,17 +378,13 @@
   const uploads = $derived(vUp.tall >= 0 || vUp.wide >= 0 || slidesUp > 0 || !!uploading);
   const dirty = $derived(uploads || !!said.trim() || touched && JSON.stringify(f) !== base);
   async function pickSlides(ev: Event) {
-    const el = ev.currentTarget as HTMLInputElement, files = [...(el.files ?? [])].slice(0, SLIDES - f.slides.length);
-    el.value = '';
+    const files = picked(ev).slice(0, SLIDES - f.slides.length);
     if (!files.length) return;
     slidesUp = files.length;
     for (const file of files) {
-      try {
-        if (file.size > 30 * 1024 * 1024) say(t('ed.photoBig'), 'pleading_face_3d');
-        // the same picture twice is the same upload: kept once, and never the cover again
-        else { const p = await api.uploadPhoto(await shrink(file)); if (p.id !== f.cover?.id && !f.slides.some((x) => x.id === p.id)) f.slides = [...f.slides, p]; }
-      }
-      catch { haptic.error(); say(t('ed.photoBad'), 'pleading_face_3d'); }
+      const p = await sendPhoto(file);
+      // the same picture twice is the same upload: kept once, and never the cover again
+      if (p && p.id !== f.cover?.id && !f.slides.some((x) => x.id === p.id)) f.slides = [...f.slides, p];
       slidesUp--;
     }
     haptic.ok();
@@ -412,7 +401,7 @@
         const e = original(got); // the text as typed, never a translation
         saved = e;
         vids = { tall: e.video ?? null, wide: e.wideVideo ?? null };
-        f = { emoji: e.emoji ?? EMOJI[0], color: e.color ?? BRAND, cover: e.cover, formats: e.cover?.formats ?? {}, slides: e.slides ?? [], videoId: e.video?.id ?? null, wideVideoId: e.wideVideo?.id ?? null, title: e.title, date: dateInput(e.startsAt), start: time(e.startsAt),
+        f = { emoji: e.emoji ?? PICK_EMOJI[0], color: e.color ?? BRAND, cover: e.cover, formats: e.cover?.formats ?? {}, slides: e.slides ?? [], videoId: e.video?.id ?? null, wideVideoId: e.wideVideo?.id ?? null, title: e.title, date: dateInput(e.startsAt), start: time(e.startsAt),
           end: endTime(e.startsAt, e.endsAt), endDate: multiDay(e.startsAt, e.endsAt) ? dateInput(e.endsAt) : '', place: e.place, placeUrl: e.placeUrl ?? '', online: !!e.online, onlineUrl: e.onlineUrl ?? '', description: e.description,
           cap: e.seats ? 'limited' : 'unlimited', seats: e.seats ? String(e.seats) : '', firstYear: e.firstYear, needsPhone: !!e.needsPhone, santa: !!e.santa, vol: !!e.volunteers, volN: String(e.volunteers?.need ?? 5), volSenior: !!e.volunteers?.senior,
           teams: !!e.teamMax, teamMin: String(e.teamMin ?? 2), teamMax: String(e.teamMax ?? 5), teamCap: e.teamCap ? String(e.teamCap) : '', teamOnly: e.visibility === 'members', leaders: e.visibility === 'leaders', leadersFrom: e.leadersFrom ?? 'president',
@@ -428,9 +417,7 @@
         restoreText();
         // a cover's tint used to be the photo's average colour: such an event starts on the photo's dot (unless changed meanwhile)
         if (!e.cover) return;
-        const c = await coverColor(e.cover);
-        if (gone || f.cover?.id !== e.cover.id) return;
-        photoColor = c;
+        const c = await readColor(e.cover);
         if (c && e.tint !== shade(f.color)) { const same = base === JSON.stringify(f); f.color = c; if (same) base = JSON.stringify(f); }
       }).catch(() => { say(t('common.error'), 'warning_3d'); base = JSON.stringify(f); close(overlay.id); });
     } else restoreText();
@@ -446,10 +433,6 @@
   }
   // Back, ✕ or a swipe: leave at once, or ask first when something would be lost
   let asking = false;
-  function discard(yes: boolean) {
-    asking = false;
-    if (yes) { discardText(); base = JSON.stringify(f); close(overlay.id); }
-  }
   $effect(() => {
     if (!overlay.closing) return;
     if (stack.length) { overlay.closing = false; back(); return; } // an open page goes first (one Back)
@@ -457,7 +440,7 @@
     overlay.closing = false;
     if (asking) return;
     asking = true;
-    sheets.ask({ title: t('ed.leaveAsk'), text: t('ed.leaveText'), ok: t('ed.leaveGo'), cancel: t('ed.stay'), danger: true }).then(discard);
+    sheets.ask({ title: t('ed.leaveAsk'), text: t('ed.leaveText'), ok: t('ed.leaveGo'), cancel: t('ed.stay'), danger: true }).then((yes) => { asking = false; if (yes) closeClean(); });
   });
 
   // "Only for <school>" (server organizing._school_only): a school's own org alone; sent once touched, else kept
@@ -465,7 +448,6 @@
   let schoolOnly = $state<boolean>();
   // the fill found the announcement in all three languages: sent with the save while its title and description stand
   let ownTr: { tr: OwnTr; title: string; description: string } | undefined;
-  const formatsOut = () => Object.fromEntries(FORMATS.map((k) => { const o = f.cover ? f.formats[k] : undefined; return [k, o ? { id: o.id ?? null, focus: o.focus ?? null } : null]; }));
   const input = (): EventInput => ({
     ...(ownTr && ownTr.title === f.title.trim() && ownTr.description === f.description.trim() ? { tr: ownTr.tr } : {}),
     ...(schoolOnly === undefined ? {} : { schoolOnly }),
@@ -479,7 +461,7 @@
     // only a changed photo, crop or format is sent: left out, the server keeps what the event has
     ...(f.cover?.id !== saved?.cover?.id || !f.cover !== !saved?.cover ? { coverId: f.cover?.id ?? null } : {}),
     ...(String(f.cover?.focus ?? '') !== String(saved?.cover?.focus ?? '') ? { coverFocus: f.cover?.focus ?? null } : {}),
-    ...(JSON.stringify(f.cover ? f.formats : {}) !== JSON.stringify(saved?.cover?.formats ?? {}) ? { coverFormats: formatsOut() } : {}),
+    ...(JSON.stringify(f.cover ? f.formats : {}) !== JSON.stringify(saved?.cover?.formats ?? {}) ? { coverFormats: Object.fromEntries(FORMATS.map((k) => { const o = f.cover ? f.formats[k] : undefined; return [k, o ? { id: o.id ?? null, focus: o.focus ?? null } : null]; })) } : {}),
     ...(f.videoId !== (saved?.video?.id ?? null) ? { videoId: f.videoId } : {}),
     ...(f.wideVideoId !== (saved?.wideVideo?.id ?? null) ? { wideVideoId: f.wideVideoId } : {}),
     ...(String(f.cover ? f.slides.map((x) => x.id) : []) !== String((saved?.slides ?? []).map((x) => x.id)) ? { slideIds: f.cover ? f.slides.map((x) => x.id!) : [] } : {}),
@@ -490,16 +472,19 @@
   // the form as students will see it once published; what's still empty shows as a dash, never as an example
   function showPreview() {
     haptic.tap();
-    const o = mine?.org ?? club!;
     const i = input();
     sheets.preview({
-      ...i, santa: i.santa ? { drawn: false } : undefined, teamMin: i.teamMin ?? undefined, teamMax: i.teamMax ?? undefined, volunteers: i.volunteers ? { need: i.volunteers, senior: !!i.volunteersSenior, taken: 0, mine: null } : null, id: saved?.id ?? 0, guestList: !!saved?.guestList, ageCheck: !!saved?.ageCheck, org: o, status: 'published', title: i.title || '—', online: !!i.online, onlineUrl: i.onlineUrl ?? null,
+      ...i, santa: i.santa ? { drawn: false } : undefined, teamMin: i.teamMin ?? undefined, teamMax: i.teamMax ?? undefined, volunteers: i.volunteers ? { need: i.volunteers, senior: !!i.volunteersSenior, taken: 0, mine: null } : null, id: saved?.id ?? 0, guestList: !!saved?.guestList, ageCheck: !!saved?.ageCheck, org: mine?.org ?? club!, status: 'published', title: i.title || '—', online: !!i.online, onlineUrl: i.onlineUrl ?? null,
       startsAt: Number.isFinite(startTs) ? startTs : nowTs() + 7 * 86400, seats: Number.isInteger(i.seats) && i.seats! > 0 ? i.seats : null,
       cover: art.cover, slides: f.cover ? f.slides : [], tint: shade(f.color), taken: saved?.taken ?? 0, freeLeft: i.freeFirst ?? null, externalUrl: i.externalUrl !== undefined ? i.externalUrl : saved?.externalUrl ?? null, guestHost: i.guestHost !== undefined ? i.guestHost : saved?.guestHost ?? null, price: i.price === undefined ? saved?.price ?? null : i.price,
       coHost: saved?.coHost ?? null, my: null, saved: false, friends: [], payToName: null, payPhone: null, badgeName: saved?.badgeName ?? null, photos: [], canAddPhotos: false, comments: 0, commentsOn: true, discuss: null, updates: [], myRating: null, canRate: false, ratings: null,
     });
   }
 
+  // the server's refusals of a save, by its message
+  const SAVE_ERR: Partial<Record<string, () => string>> = { partner: () => sw('ed.partnerBad'), taken: () => sw('ed.partnerTaken'), paid: () => t('ed.paidLocked'),
+    price: () => sw('ed.paidOfficial'), drafts: () => t('rv.limit'), cohost: () => t('co.bad'), needs_phone: () => sw('ed.phoneLocked'),
+    santa_signed: () => t('santa.locked'), santa_until: () => t('santa.badUntil'), santa_audience: () => t('santa.audience') };
   // publish: out now (a member's draft I answer: my yes); send: a member's own to the club's President and Vices
   async function submit(kind: 'publish' | 'draft' | 'save' | 'send') {
     if (id && !saved || filling) return; // the edit not read yet (a second event), or KRI still filling the card
@@ -538,22 +523,18 @@
       if (pub) e = pub;
       if (kind === 'send') e = await api.submitEvent(e.id);
       const moved = live && e.taken > 0 && (saved!.startsAt !== e.startsAt || saved!.place !== e.place);
-      discardText(sentAt);
-      base = JSON.stringify(f);
       studioChanged();
       haptic.ok();
       // a student initiative tells its followers once a week (the server's rule): the toast says if they heard, and when next
       if (kind === 'publish') { burst(); say(pub?.told === undefined || !initiative ? phrase('say.published') : sw(pub.told ? 'ed.toldNext' : 'ed.toldLater', { when: dayMonthShort(pub.tellAfter ?? nowTs() + 7 * 86400) }), 'party_popper_3d'); }
       else if (kind === 'send') say(t('rv.sent'), 'party_popper_3d');
       else say(kind === 'draft' ? phrase('say.draftSaved') : moved ? t('say.eventMoved') : phrase('say.eventSaved'), 'sparkles_3d');
-      close(overlay.id);
+      closeClean(sentAt);
       if (staff) { if (!eventById(e.id)) data.opened.push(e); sheets.manage(e.id, true); } // on to Admin's own view of it
     } catch (x) {
       haptic.error();
-      say(x instanceof ApiErr && x.message === 'partner' ? sw('ed.partnerBad') : x instanceof ApiErr && x.message === 'taken' ? sw('ed.partnerTaken')
-        : x instanceof ApiErr && x.message === 'paid' ? t('ed.paidLocked') : x instanceof ApiErr && x.message === 'price' ? sw('ed.paidOfficial')
-        : x instanceof ApiErr && x.message === 'drafts' ? t('rv.limit')
-        : x instanceof ApiErr && x.message === 'cohost' ? t('co.bad') : x instanceof ApiErr && x.message === 'needs_phone' ? sw('ed.phoneLocked') : x instanceof ApiErr && x.message === 'santa_signed' ? t('santa.locked') : x instanceof ApiErr && x.message === 'santa_until' ? t('santa.badUntil') : x instanceof ApiErr && x.message === 'santa_audience' ? t('santa.audience') : x instanceof ApiErr && x.code === 'conflict' ? sw('ed.badSeats') : t('common.error'), 'warning_3d');
+      const why = x instanceof ApiErr ? SAVE_ERR[x.message] : undefined;
+      say(why ? why() : x instanceof ApiErr && x.code === 'conflict' ? sw('ed.badSeats') : t('common.error'), 'warning_3d');
     } finally { busy = ''; }
   }
   // the club's President or a Vice sends a member's draft back: a reason from the list, never typed words
@@ -562,7 +543,7 @@
     const eid = saved?.id;
     if (!eid) return;
     menu(ev.currentTarget as Element, REASONS.map((r) => ({ label: t(`rv.why.${r}`), onselect: async () => {
-      try { await api.reviewEvent(eid, false, r); haptic.ok(); studioChanged(); say(t('rv.returnedSay'), 'sparkles_3d'); base = JSON.stringify(f); discardText(); close(overlay.id); }
+      try { await api.reviewEvent(eid, false, r); haptic.ok(); studioChanged(); say(t('rv.returnedSay'), 'sparkles_3d'); closeClean(); }
       catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
     } })), 'end');
   }
@@ -593,10 +574,12 @@
     for (const k of textFields) if (f[k] !== textBase[k]) fields[k] = { before: textBase[k], value: f[k] };
     textDraft.track(said.trim() || Object.keys(fields).length ? { fields, announcement: said } : null);
   });
-  function discardText(at?: number) {
+  // done here: the kept text goes, nothing is left to lose, the editor closes
+  function closeClean(at?: number) {
     if (textBase) textDraft.discard(at);
-    textBase = null;
-    said = '';
+    textBase = null; said = '';
+    base = JSON.stringify(f);
+    close(overlay.id);
   }
 
   // ---- KRI (with the forum's switch: its policy section names the AI host). One line, one flow: the first message is
@@ -610,22 +593,21 @@
   const str = (v: string) => v.trim() || undefined;
   // the form as facts (lib/eventFill ChatFill): only what is set; a default nobody chose is no fact
   function facts(): ChatFill {
-    const d = known;
     return {
-      ...d, title: str(f.title), description: str(f.description),
-      date: f.date && (f.date !== blank.date || d.date) ? f.date : undefined, start: f.start && (f.start !== blank.start || d.start) ? f.start : undefined,
+      ...known, title: str(f.title), description: str(f.description),
+      date: f.date && (f.date !== blank.date || known.date) ? f.date : undefined, start: f.start && (f.start !== blank.start || known.start) ? f.start : undefined,
       end: f.end || undefined, endDate: f.endDate || undefined,
       place: f.online || f.tba ? undefined : str(placeText), placeUrl: f.online || f.tba ? undefined : str(f.placeUrl),
       online: f.online || undefined, onlineUrl: f.online ? str(f.onlineUrl) : undefined, tba: f.tba && !f.online || undefined,
-      paid: f.paid ? true : d.paid === false ? false : undefined, price: f.paid && +f.price > 0 ? +f.price : undefined,
+      paid: f.paid ? true : known.paid === false ? false : undefined, price: f.paid && +f.price > 0 ? +f.price : undefined,
       payTo: f.paid ? str(f.payTo) : undefined, payPhone: f.paid ? str(f.payPhone) : undefined, freeFirst: f.paid && +f.freeFirst > 0 ? +f.freeFirst : undefined,
       seats: f.cap === 'limited' && +f.seats > 0 ? +f.seats : f.cap === 'unlimited' ? 0 : undefined,
-      registration: f.late ? 'end' : f.deadline ? 'date' : d.registration === 'start' ? 'start' : undefined,
+      registration: f.late ? 'end' : f.deadline ? 'date' : known.registration === 'start' ? 'start' : undefined,
       regDate: f.deadline ? f.regDate || undefined : undefined, regTime: f.deadline ? f.regTime || undefined : undefined,
-      teams: f.teams ? true : d.teams === false ? false : undefined, teamMin: f.teams ? +f.teamMin || undefined : undefined, teamMax: f.teams ? +f.teamMax || undefined : undefined,
-      teamCap: !f.teams ? undefined : +f.teamCap > 0 ? +f.teamCap : d.teamCap === 0 ? 0 : undefined,
-      visibility: f.leaders ? 'leaders' : f.teamOnly ? 'members' : d.visibility === 'public' ? 'public' : undefined,
-      meeting: f.teamOnly && f.meeting || undefined, partner: f.partner ? true : d.partner === false ? false : undefined,
+      teams: f.teams ? true : known.teams === false ? false : undefined, teamMin: f.teams ? +f.teamMin || undefined : undefined, teamMax: f.teams ? +f.teamMax || undefined : undefined,
+      teamCap: !f.teams ? undefined : +f.teamCap > 0 ? +f.teamCap : known.teamCap === 0 ? 0 : undefined,
+      visibility: f.leaders ? 'leaders' : f.teamOnly ? 'members' : known.visibility === 'public' ? 'public' : undefined,
+      meeting: f.teamOnly && f.meeting || undefined, partner: f.partner ? true : known.partner === false ? false : undefined,
       guestHost: f.partner ? str(f.host) : undefined, externalUrl: f.partner ? str(f.link) : undefined,
     };
   }
@@ -658,8 +640,8 @@
     memo: (v) => { if (v && full && !member && (!asStaff || lent)) f.memo = v; },
     partner: (v) => { f.partner = canPartner && !!v; }, guestHost: (v) => { if (canPartner) f.host = v ?? ''; }, externalUrl: (v) => { if (canPartner) f.link = v ?? ''; },
   };
-  // which question's answer may overwrite a row already filled; said in passing, it only waits in "differs" for a tap
-  const ANSWERS: Partial<Record<string, Differs>> = { date: 'date', start: 'start', place: 'place', price: 'price' };
+  const FILL_FACTS = ['title', 'date', 'endDate', 'start', 'end', 'place', 'description', 'paid', 'price', 'seats', 'registration', 'regDate', 'regTime', 'teams',
+    'teamMin', 'teamMax', 'teamCap', 'online', 'tba', 'visibility', 'meeting', 'partner'] as const;
   async function tell() {
     const text = said.trim();
     if (!text || filling) return;
@@ -667,15 +649,15 @@
     const asked = kriNext, was = facts();
     try {
       // only the message and the event's own facts: never the payment contacts
-      const { title, date, endDate, start, end, place, description, paid, price, seats, registration, regDate, regTime, teams, teamMin, teamMax, teamCap, online, tba, visibility, meeting, partner } = was;
-      const patch = await api.eventFill(org, text, { title, date, endDate, start, end, place, description, paid, price, seats, registration, regDate, regTime, teams,
-        teamMin, teamMax, teamCap, online, tba, visibility, meeting, partner }, asked);
+      const have = Object.fromEntries(FILL_FACTS.map((k) => [k, was[k]])) as ChatFill;
+      const patch = await api.eventFill(org, text, have, asked);
       if (gone) return;
       const next = updateDraft(was, patch);
-      // what the form already says is never overwritten in passing: the new value waits for a tap ("differs")
+      // what the form already says is never overwritten in passing: the new value waits for a tap ("differs"); the
+      // answer to the question asked (but the end's) does overwrite it
       const wait: typeof differs = [];
       for (const k of ['date', 'start', 'end', 'place', 'price'] as const) {
-        if (was[k] === undefined || next[k] === undefined || String(next[k]) === String(was[k]) || ANSWERS[asked] === k) continue;
+        if (was[k] === undefined || next[k] === undefined || String(next[k]) === String(was[k]) || asked === k && k !== 'end') continue;
         wait.push({ k, v: String(next[k]) });
         Object.assign(next, { [k]: was[k] });
       }
@@ -697,10 +679,13 @@
       else { haptic.error(); say(sw('ed.fillNone'), 'thinking_face_3d'); }
     } catch (e) {
       if (gone) return;
-      haptic.error();
-      const c = e instanceof ApiErr ? e.code : '';
-      say(sw(c === 'rate_limited' ? 'as.limit' : c === 'unavailable' ? 'as.busy' : c === 'bad_input' ? 'ed.fillShort' : 'common.error'), 'pleading_face_3d');
+      haptic.error(); fillSay(e, 'pleading_face_3d');
     } finally { filling = false; }
+  }
+  // the fill refused: a limit, a busy AI, too little to go on
+  function fillSay(e: unknown, emoji: string) {
+    const c = e instanceof ApiErr ? e.code : '';
+    say(sw(c === 'rate_limited' ? 'as.limit' : c === 'unavailable' ? 'as.busy' : c === 'bad_input' ? 'ed.fillShort' : 'common.error'), emoji);
   }
   let ai = $state<Marked[]>([]);
   let fromAi = $state(false);
@@ -734,10 +719,7 @@
   // an official co-host's yes takes an initiative's event to the afisha (server seats.on_afisha)
   const onAfisha = $derived(co?.status === 'accepted' && (co.org.official || co.org.kind !== 'club'));
   const coVal = $derived(!co || co.status === 'declined' ? t('ex.no') : co.status === 'pending' ? t('co.pendingShort', { club: coShort(co.org) }) : coShort(co.org));
-  const coFound = $derived.by(() => {
-    const q = coQ.trim();
-    return data.orgs.filter((o) => (o.kind === 'club' || o.kind === 'school') && o.id !== org && o.id !== co?.org.id && (!q || hit(o, q))).slice(0, 8);
-  });
+  const coFound = $derived(data.orgs.filter((o) => (o.kind === 'club' || o.kind === 'school') && o.id !== org && o.id !== co?.org.id && (!coQ.trim() || hit(o, coQ.trim()))).slice(0, 8));
   const coSay = (x: unknown) => say(t(x instanceof ApiErr && x.message === 'declined' ? 'co.declinedOnce' : x instanceof ApiErr && x.code === 'rate_limited' ? 'co.limit'
     : x instanceof ApiErr && x.message === 'cohost' ? 'co.bad' : 'common.error'), 'pleading_face_3d');
   async function pickCo(o: OrgRef) {
@@ -776,6 +758,7 @@
   const tickets = $derived(!isMeeting && !f.partner);
   // "Questions at sign-up": "Phone, 2 questions" / "Phone" / "No"
   const askVal = $derived([f.needsPhone ? sw('ed.formPhone') : '', f.santa ? t('santa.title') : '', f.form.length ? swn('ed.formN', f.form.length) : ''].filter(Boolean).join(', ') || t('ex.no'));
+  const seatsVal = $derived(seatsN ? String(seatsN) : f.cap === 'unlimited' ? t('ex.unlimited') : sw('ed.capPick'));
   const priceVal = $derived(f.paid && +f.price > 0 ? money(+f.price) : t('ex.free'));
   const regVal = $derived(regMode === 'end' ? t('ex.untilEnd') : regMode === 'date' && Number.isFinite(regTs) ? relDay(regTs) + ', ' + f.regTime : t('ex.untilStart'));
   // the day shows as soon as it's set, a time or not (a fill without one left it looking empty)
@@ -863,24 +846,15 @@
     try {
       const x = await api.eventFill(org, `${f.title}. ${f.description}`.trim());
       if (x.description) suggestion = x.description; else say(sw('ed.fillNone'), 'thinking_face_3d');
-    } catch (e) {
-      const c = e instanceof ApiErr ? e.code : '';
-      say(sw(c === 'rate_limited' ? 'as.limit' : c === 'unavailable' ? 'as.busy' : c === 'bad_input' ? 'ed.fillShort' : 'common.error'), 'warning_3d');
-    } finally { writing = false; }
+    } catch (e) { fillSay(e, 'warning_3d'); } finally { writing = false; }
   }
 
   async function remove() {
     if (!saved || busy) return;
     if (!(await sheets.ask({ title: sw('ed.deleteAsk'), ok: sw('ed.deleteGo'), cancel: t('tk.keep'), danger: true }))) return;
     busy = 'delete';
-    try {
-      await api.deleteEvent(saved.id);
-      discardText();
-      base = JSON.stringify(f);
-      studioChanged();
-      say(phrase('say.draftDeleted'), 'waving_hand_3d_default');
-      close(overlay.id);
-    } catch { say(t('common.error'), 'warning_3d'); } finally { busy = ''; }
+    try { await api.deleteEvent(saved.id); studioChanged(); say(phrase('say.draftDeleted'), 'waving_hand_3d_default'); closeClean(); }
+    catch { say(t('common.error'), 'warning_3d'); } finally { busy = ''; }
   }
 
   // ---- the way out: the actions sit at the page's end, after the last card, where filling it in top to bottom
@@ -989,7 +963,7 @@
       <Group caption={t('ex.tickets')} footnote={!canPrice && !isMeeting && !member ? (full ? sw('ed.paidRight') : sw('ed.paidOfficial')) : undefined}>
         {#if canPrice}<Row icon={Ticket} title={t('ex.price')} value={tried && priceBad ? '' : priceVal} invalid={tried && priceBad} accessory="chevron" onclick={() => open('price')} />
         {:else}<Row icon={Ticket} title={t('ex.price')} value={t('ex.free')} />{/if}
-        <Row icon={Users} title={sw('ed.seats')} value={tried && err.seats ? '' : seatsN ? String(seatsN) : f.cap === 'unlimited' ? t('ex.unlimited') : sw('ed.capPick')} invalid={tried && !!err.seats} accessory="chevron" onclick={() => open('seats')} />
+        <Row icon={Users} title={sw('ed.seats')} value={tried && err.seats ? '' : seatsVal} invalid={tried && !!err.seats} accessory="chevron" onclick={() => open('seats')} />
         <Row icon={Clock} title={t('ex.regUntil')} value={tried && err.reg ? '' : regVal} invalid={tried && !!err.reg} accessory="chevron" onclick={() => open('reg')} />
       </Group>
     {/if}
@@ -1081,7 +1055,7 @@
           {:else}
             {#if !f.tba}
               <Group>
-                {#each placeOptions as choice (choice)}
+                {#each Object.keys(PLACE_OPTIONS) as PlaceChoice[] as choice (choice)}
                   <Row title={sw(PLACE_OPTIONS[choice])} accessory="check" checked={placeType === choice} onclick={() => choosePlace(choice)} />
                 {/each}
               </Group>
@@ -1179,7 +1153,7 @@
               {#if tickets && !plain}<Row icon={HandHeart} title={sw('ed.vol')} value={f.vol ? f.volN : t('ex.no')} accessory="chevron" onclick={() => open('vol')} />{/if}
             </Group>
           {/if}
-          <input class="doc-in" type="file" accept="application/pdf" bind:this={docPick} onchange={pickDoc} /><!-- outside: Rows' lines need them adjacent -->
+          <input hidden type="file" accept="application/pdf" bind:this={docPick} onchange={pickDoc} /><!-- outside: Rows' lines need them adjacent -->
           <Group>
             {#if !plain}<Row icon={Clapperboard} title={sw('ed.video')} value={vidN ? String(vidN) : t('ex.no')} accessory="chevron" onclick={() => open('video')} />{/if}
             {#if saved && !plain && !member}
@@ -1298,7 +1272,7 @@
                   <Row title={sw('ed.payTo')} value={f.payTo} />
                   <Row title={sw('ed.payPhone')} value={f.payPhone} accessory="chevron" onclick={() => open('price')} />
                 {/if}
-                <Row title={sw('ed.seats')} value={seatsN ? String(seatsN) : f.cap === 'unlimited' ? t('ex.unlimited') : sw('ed.capPick')} />
+                <Row title={sw('ed.seats')} value={seatsVal} />
                 <Row title={t('ex.regUntil')} value={regVal} />
               {:else if f.partner}
                 <Row title={sw('ed.partnerHost')} value={f.host} />
@@ -1315,8 +1289,6 @@
           {:else}
             <p class="okay"><CircleCheck size={20} />{t('ex.checkOk')}</p>
           {/if}
-        {/if}
-        {#if pick === 'check'}
           <!-- the check's own way out: the action itself, at the end of what it found -->
           <div class="finish">
             <Button kind="primary" size="l" full loading={busy === goKind} onclick={() => { only(); void submit(goKind); }}>
@@ -1331,7 +1303,6 @@
 </div>
 
 <style>
-  .doc-in { display: none; }
   /* the app's own ground, solid: the event's colour stays inside its cover */
   .panel { position: absolute; inset: 0; z-index: var(--z-sheet); display: flex; flex-direction: column; overflow: hidden; background: var(--bg);
     --up: max(0px, var(--kbh, 0px) - var(--safe-bottom)); }
@@ -1341,11 +1312,9 @@
     padding: calc(max(48px, var(--top)) + var(--s-2)) var(--gutter) calc(var(--safe-bottom) + var(--s-8) + var(--up)); }
   .body > :global(*), .pg > :global(*) { flex-shrink: 0; } /* a scrolling column must not squeeze its rows */
   .body > :global(section:not(.kri)), .pg > :global(section) { margin-top: var(--s-1); }
-  .ph { color: var(--text-3); }
   .err { margin: calc(var(--s-2) * -1) var(--s-4) 0; font: 450 var(--fs-sub)/1.3 var(--font-text); color: var(--danger-text); }
   .capn { margin: calc(var(--s-2) * -1) var(--s-4) 0; }
   .hint { margin: 0 var(--s-4); font: 450 var(--fs-sub)/1.4 var(--font-text); font-style: normal; color: var(--text-3); }
-  .bad { box-shadow: inset 0 0 0 1.5px var(--danger); }
   .aim { display: inline-flex; color: var(--text-2); }
 
   /* step one, KRI: its question as the surface's head, the field under it, then what is missing or differs */
@@ -1353,9 +1322,9 @@
   .kq { display: flex; align-items: flex-start; gap: var(--s-2); font: 500 var(--fs-body)/1.35 var(--font-text); color: var(--text); }
   .kq > :global(svg) { flex: none; margin-top: 3px; color: var(--text-2); }
   .kq span { animation: say 320ms var(--ease) backwards; }
-  .kri.busy .kq span { color: var(--text-2); animation: think 1.2s ease-in-out infinite; }
+  .kri.busy .kq span { color: var(--text-2); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes say { from { opacity: 0; transform: translate3d(0, 4px, 0); } }
-  @keyframes think { 50% { opacity: 0.5; } }
+  @keyframes pulse { 50% { opacity: 0.5; } }
   .miss { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   .miss > span { font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
   .mk { padding: 6px var(--s-3); border-radius: var(--r-full); background: var(--fill); color: var(--text); font: 600 var(--fs-sub)/1 var(--font-text); }
@@ -1414,7 +1383,6 @@
   .fl > span { padding: 0 var(--s-4); font: 450 var(--fs-sub)/1.2 var(--font-text); color: var(--text-3); }
   .fl > input { width: 100%; min-width: 0; min-height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--fill); color: var(--text);
     font: 450 var(--fs-row)/1.35 var(--font-text); }
-  .fl.bad { box-shadow: none; }
   .fl.bad > input { box-shadow: inset 0 0 0 1.5px var(--danger); }
 
   /* the cover's three formats, each at its own shape and all on one baseline */
@@ -1443,8 +1411,7 @@
     background: rgba(20, 22, 32, 0.6); color: var(--on-accent); }
   .rmx::after { content: ''; position: absolute; inset: -11px; } /* 44 to the finger */
   .sl.add { display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-text); }
-  .sl.wait { animation: sl-wait 1.1s ease-in-out infinite; }
-  @keyframes sl-wait { 50% { opacity: 0.5; } }
+  .sl.wait { animation: pulse 1.1s ease-in-out infinite; }
   .tp { display: flex; align-items: center; justify-content: center; color: var(--on-accent); animation: dot 420ms cubic-bezier(.2, 1.4, .4, 1) backwards; }
   @keyframes dot { from { transform: scale(0.3); opacity: 0; } }
   .vslots { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; align-items: end; }
