@@ -103,8 +103,8 @@
     <span class="mb">
       {#if p.own}<i class="mm">{t('fc.ownPost')}</i>
       {:else}
-      {#if kind === 'held'}<Button kind="tinted" size="s" onclick={() => decide(p, true, true)}>{t('fc.release')}</Button>{/if}
-      {#if kind === 'removed'}<Button kind="tinted" size="s" onclick={() => restore(p)}>{t(p.undo ? 'fc.undo' : 'fc.restore')}</Button>
+      {#if kind === 'held'}<Button kind="primary" size="s" onclick={() => decide(p, true, true)}>{t('fc.release')}</Button>{/if}
+      {#if kind === 'removed'}<Button kind="gray" size="s" onclick={() => restore(p)}>{t(p.undo ? 'fc.undo' : 'fc.restore')}</Button>
       {:else}<Button kind="gray" size="s" onclick={() => decide(p, false, kind === 'held')}>{t('fc.takeDown')}</Button>{/if}{/if}
       {#if kind === 'live'}<Button kind="gray" size="s" onclick={() => republish(p)}>{t('fc.republish')}</Button>{/if}
       {#if owner && p.anon}<Button kind="plain" size="s" onclick={() => reveal(p)}>{t('fc.reveal')}</Button>{/if}
@@ -119,9 +119,9 @@
     <p class="mq">{r.postBody}</p>
     <p class="mt selectable">{r.body}</p>
     <span class="mb">
-      {#if kind === 'held'}<Button kind="tinted" size="s" onclick={() => replyDecide(r, true, true)}>{t(r.why === 'lost' ? 'fcr.again' : 'fc.release')}</Button>{/if}
-      {#if kind === 'live' && r.reports}<Button kind="tinted" size="s" onclick={() => replyDecide(r, true, false)}>{t('fcr.keep')}</Button>{/if}
-      {#if kind === 'removed'}<Button kind="tinted" size="s" onclick={() => replyRestore(r)}>{t(r.undo ? 'fc.undo' : 'fc.restore')}</Button>
+      {#if kind === 'held'}<Button kind="gray" size="s" onclick={() => replyDecide(r, true, true)}>{t(r.why === 'lost' ? 'fcr.again' : 'fc.release')}</Button>{/if}
+      {#if kind === 'live' && r.reports}<Button kind="gray" size="s" onclick={() => replyDecide(r, true, false)}>{t('fcr.keep')}</Button>{/if}
+      {#if kind === 'removed'}<Button kind="gray" size="s" onclick={() => replyRestore(r)}>{t(r.undo ? 'fc.undo' : 'fc.restore')}</Button>
       {:else}<Button kind="gray" size="s" onclick={() => replyDecide(r, false, kind === 'held')}>{t('fc.takeDown')}</Button>{/if}
       <!-- the reply's author is its post's: the owner's reveal goes through the post (audited as there) -->
       {#if owner && r.anon}<Button kind="plain" size="s" onclick={() => reveal({ id: r.post } as ChannelModPost)}>{t('fc.reveal')}</Button>{/if}

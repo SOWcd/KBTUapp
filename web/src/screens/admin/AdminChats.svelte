@@ -4,7 +4,7 @@
   // club's or school's page too; t.me/kbtusite is SITE's). Staff set what each chat is for (its section): the AI's
   // section shows marked unchecked until someone picks one.
   import { staffOnly } from '../../lib/state/staffGate.svelte';
-  import Plus from '@lucide/svelte/icons/plus';
+  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import X from '@lucide/svelte/icons/x';
   import { api, ApiErr, CHAT_SECTIONS, type AdminOrg, type Chat, type ChatSection } from '../../lib/api';
   import { session } from '../../lib/state/session.svelte';
@@ -17,6 +17,13 @@
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import Button from '../../ui/Button.svelte';
   import Segmented from '../../ui/Segmented.svelte';
+  import IconButton from '../../ui/IconButton.svelte';
+  import ChatAvatar from '../../ui/ChatAvatar.svelte';
+  import Group from '../../ui/Group.svelte';
+  import Row from '../../ui/Row.svelte';
+  import Section from '../../ui/Section.svelte';
+  import Field from '../../ui/Field.svelte';
+  import { fold } from '../../ui/fold';
   import { schoolShort, shortOf } from '../../lib/short';
 
   let { overlay }: { overlay: Overlay } = $props();
@@ -68,77 +75,90 @@
 
 </script>
 
+<!-- a quiet picker: the native select under a small capsule (one tap opens the phone's own list) -->
 {#snippet sec(c: Chat)}
-  <span class="secl"><select class="sec" aria-label={sw('adm.chatSection')} value={c.section ?? ''} onchange={(ev) => setSection(c, ev)}>
+  <label class="pick"><select aria-label={sw('adm.chatSection')} value={c.section ?? ''} onchange={(ev) => setSection(c, ev)}>
     {#if !c.section}<option value="">{t('chats.sec.other')}</option>{/if}
-    {#each CHAT_SECTIONS as s (s)}<option value={s}>{t(`chats.sec.${s}`)}</option>{/each}</select>
-    {#if c.sectionAi}<em class="aimark">{sw('adm.chatAi')}</em>{/if}</span>
+    {#each CHAT_SECTIONS as s (s)}<option value={s}>{t(`chats.sec.${s}`)}</option>{/each}</select><ChevronsUpDown size={12} strokeWidth={2.4} /></label>
+  <!-- the AI's own choice is marked until staff pick -->
+  {#if c.sectionAi}<em class="aimark">{sw('adm.chatAi')}</em>{/if}
 {/snippet}
 
 <Sheet {overlay} icon={TelegramMark} full title={sw('adm.chats')}>
-  <p class="t-foot lead">{sw('adm.chatsLead')}</p>
-  {#if pending.length}
-    <h3 class="t-cap gh">{sw('adm.chatPending')} · {pending.length}</h3>
-    <div class="chl surface">{#each pending as c (c.id)}<div class="chr">
-      <span class="av" class:sq={c.kind === 'forum'}>{#if c.photo}<img src={c.photo} alt="" />{/if}</span>
-      <!-- the link itself, so a look tells a real chat from a stray one -->
-      <span class="tx"><a class="pv ellipsis" href={c.url} onclick={(e) => { e.preventDefault(); openLink(c.url); }}>{c.title}<i>{c.org ? `${t('oc.whose')}: ${shortOf(c.org)} · ` : ''}{c.url.includes('/+') ? sw('adm.chatInvite') + ' · ' : ''}{c.url.replace('https://', '')} · {t(`chats.${c.kind}`)}{c.members ? ' · ' + c.members : ''}</i></a>{@render sec(c)}</span>
-      <Button kind="primary" size="s" onclick={() => approve(c)}>{sw('adm.chatApprove')}</Button>
-      <button onclick={() => decline(c)} aria-label={t('cm.delete')}><X size={16} /></button>
-    </div>{/each}</div>
-  {/if}
-  {#if chats?.length}
-    <div class="chl surface">{#each chats as c (c.id)}<div class="chr"><span class="av" class:sq={c.kind === 'forum'}>{#if c.photo}<img src={c.photo} alt="" />{/if}</span><span class="tx"><span class="ellipsis">{c.title}<i>{schoolShort(c.school)}{c.course ? ' ' + t('chats.course', { n: c.course }) : ''}</i></span>{@render sec(c)}</span>
-      {#if admin}<select class="whose" aria-label={t('oc.whose')} value={c.org ? String(c.org.id) : ''} onchange={(ev) => whose(c, ev)}>
-        <option value="">{t('oc.nobody')}</option>{#each orgs as o (o.id)}<option value={String(o.id)}>{o.abbr || o.name}</option>{/each}</select>{/if}
-      <button onclick={() => dropChat(c)} aria-label={t('cm.delete')}><X size={16} /></button></div>{/each}</div>
-  {/if}
-  {#if chatForm}
-    <form class="new" onsubmit={addChat}>
-      <label class="field"><span class="t-cap">{sw('adm.chatUrl')}</span><input bind:value={nch.url} placeholder="https://t.me/…" autocapitalize="none" spellcheck="false" /></label>
-      <label class="field"><span class="t-cap">{sw('adm.chatTitle')}</span><input bind:value={nch.title} maxlength="80" /></label>
-      <div class="kind"><Segmented items={(['group', 'forum', 'channel'] as const).map((k) => ({ value: k, label: t(`chats.${k}`) }))} bind:value={nch.kind} /></div>
-      <div class="two">
-        <label class="field"><span class="t-cap">{sw('adm.chatSchool')}</span><input bind:value={nch.school} maxlength="40" /></label>
-        <label class="field"><span class="t-cap">{sw('adm.chatCourse')}</span><select bind:value={nch.course}><option value={0}>{t('chats.everyone')}</option>{#each [1, 2, 3, 4, 5, 6] as n (n)}<option value={n}>{t('chats.course', { n })}</option>{/each}</select></label>
-      </div>
-      <div class="acts btns">
-        <Button kind="neutral" size="m" full onclick={() => (chatForm = false)}>{t('common.cancel')}</Button>
-        <Button kind="primary" size="m" full type="submit" loading={busy} disabled={!nch.url.trim()}>{sw('adm.chatAdd')}</Button>
-      </div>
-    </form>
-  {:else}
-    <button class="addchat" onclick={() => (chatForm = true)}><Plus size={16} />{sw('adm.chatAdd')}</button>
-  {/if}
+  <div class="page">
+    {#if pending.length}
+      <!-- suggested by students: what waits first -->
+      <Section title={sw('adm.chatPending')} count={pending.length}>
+        <div class="box">
+          {#each pending as c (c.id)}
+            <div class="cr">
+              <ChatAvatar title={c.title} photo={c.photo} kind={c.kind} size={36} />
+              <span class="tx">
+                <!-- the link itself, so a look tells a real chat from a stray one -->
+                <a class="tt" href={c.url} onclick={(e) => { e.preventDefault(); openLink(c.url); }}>{c.title}</a>
+                <span class="st">{c.org ? `${t('oc.whose')}: ${shortOf(c.org)} · ` : ''}{c.url.includes('/+') ? sw('adm.chatInvite') + ' · ' : ''}{c.url.replace('https://', '')} · {t(`chats.${c.kind}`)}{c.members ? ' · ' + c.members : ''}</span>
+                <span class="picks">{@render sec(c)}</span>
+                <span class="acts"><Button kind="gray" size="s" onclick={() => decline(c)}>{sw('adm.chatDecline')}</Button><Button kind="primary" size="s" onclick={() => approve(c)}>{sw('adm.chatApprove')}</Button></span>
+              </span>
+            </div>
+          {/each}
+        </div>
+      </Section>
+    {/if}
 
+    <!-- the catalog: each chat, what it is for, whose it is (the admin's to say) -->
+    <Group footnote={sw('adm.chatsLead')}>
+      {#each chats ?? [] as c (c.id)}
+        <div class="cr">
+          <ChatAvatar title={c.title} photo={c.photo} kind={c.kind} size={36} />
+          <span class="tx">
+            <span class="tt">{c.title}</span>
+            {#if c.school || c.course}<span class="st">{schoolShort(c.school)}{c.course ? ' ' + t('chats.course', { n: c.course }) : ''}</span>{/if}
+            <span class="picks">{@render sec(c)}
+              {#if admin}<label class="pick"><select aria-label={t('oc.whose')} value={c.org ? String(c.org.id) : ''} onchange={(ev) => whose(c, ev)}>
+                <option value="">{t('oc.nobody')}</option>{#each orgs as o (o.id)}<option value={String(o.id)}>{o.abbr || o.name}</option>{/each}</select><ChevronsUpDown size={12} strokeWidth={2.4} /></label>{/if}</span>
+          </span>
+          <IconButton icon={X} kind="gray" size="s" label={t('cm.delete')} onclick={() => dropChat(c)} />
+        </div>
+      {/each}
+      <Row tone="add" title={sw('adm.chatAdd')} onclick={() => { haptic.select(); chatForm = !chatForm; }} />
+    </Group>
+
+    {#if chatForm}
+      <form class="new" novalidate onsubmit={addChat} transition:fold>
+        <!-- type url: the phone's link keyboard, no capital first letter -->
+        <Field label={sw('adm.chatUrl')} type="url" bind:value={nch.url} placeholder="https://t.me/…" />
+        <Field label={sw('adm.chatTitle')} bind:value={nch.title} maxlength={80} />
+        <Segmented items={(['group', 'forum', 'channel'] as const).map((k) => ({ value: k, label: t(`chats.${k}`) }))} bind:value={nch.kind} />
+        <Field label={sw('adm.chatSchool')} bind:value={nch.school} maxlength={40} />
+        <Group><Row title={sw('adm.chatCourse')} value={nch.course ? t('chats.course', { n: nch.course }) : t('chats.everyone')}
+          menu={[0, 1, 2, 3, 4, 5, 6].map((n) => ({ label: n ? t('chats.course', { n }) : t('chats.everyone'), checked: nch.course === n, onselect: () => (nch.course = n) }))} /></Group>
+        <div class="btns">
+          <Button kind="gray" size="m" onclick={() => (chatForm = false)}>{t('common.cancel')}</Button>
+          <Button kind="primary" size="m" full type="submit" loading={busy} disabled={!nch.url.trim()}>{sw('adm.chatAdd')}</Button>
+        </div>
+      </form>
+    {/if}
+  </div>
 </Sheet>
 
 <style>
-  .lead { margin-bottom: 14px; }
-  .new { display: flex; flex-direction: column; gap: 10px; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .acts { display: flex; gap: 8px; }
-  .kind { margin: var(--s-2) 0; }
-  select { width: 100%; height: 100%; background: none; color: var(--text); font: 500 16px/1 var(--font-text); }
-  .chl { display: flex; flex-direction: column; margin-bottom: 12px; }
-  .chr { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; }
-  .chr + .chr { border-top: 1px solid var(--line); }
-  .av { flex: none; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: var(--surface-2); }
-  .av.sq { border-radius: 30%; }
-  .av img { width: 100%; height: 100%; object-fit: cover; }
-  .chr .ellipsis { flex: 1; min-width: 0; font: 600 14.5px/1.3 var(--font-text); }
-  .chr i { margin-left: 6px; font-style: normal; font-weight: 500; color: var(--text-3); }
-  .chr button { flex: none; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--text-3); }
-  .whose { flex: none; width: auto; max-width: 96px; height: 30px; padding: 0 8px; border-radius: var(--r-full); background: var(--surface-2); font: 600 12.5px/1 var(--font-text); color: var(--text-2); }
-  .addchat { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 44px; border-radius: var(--r-m); background: var(--surface-2); color: var(--accent-text); font: 620 14.5px/1 var(--font-text); }
-  .gh { margin: 4px 2px 8px; }
-  .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-  .tx > .ellipsis, .tx > .pv { flex: none; width: 100%; }
-  .tx > .pv { display: block; height: auto; }
-  /* the section: one tap opens the native picker; the AI's own choice is marked until staff pick */
-  .secl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; }
-  .sec { width: auto; max-width: 100%; height: 24px; padding: 0 10px; border: 0; appearance: none; text-overflow: ellipsis; border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent-text); font: 620 var(--fs-cap)/1 var(--font-text); }
-  .aimark { flex: none; font: 600 var(--fs-micro)/1 var(--font-text); font-style: normal; color: var(--text-3); white-space: nowrap; }
-  .pv { flex: 1; min-width: 0; text-align: left; font: 600 14.5px/1.3 var(--font-text); color: var(--text); }
-  .pv i { display: block; margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; }
+  .page { display: flex; flex-direction: column; gap: var(--s-5); }
+  .box { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-group); background: var(--surface); box-shadow: var(--elev-1); }
+  /* a chat: its picture, its name and line, the pickers under them; the hairline starts where the name does */
+  .cr { position: relative; display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); }
+  .cr + .cr::before, .cr + :global(.row)::before { content: ''; position: absolute; top: 0; left: calc(var(--s-4) + 36px + var(--s-3)); right: 0; height: 0.5px; background: var(--separator); }
+  .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-right: var(--s-2); }
+  .tt { font: 600 var(--fs-body)/1.3 var(--font-text); letter-spacing: -0.008em; color: var(--text); overflow-wrap: anywhere; }
+  .st { font: var(--type-sub); color: var(--text-3); overflow-wrap: anywhere; }
+  .picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
+  .pick { position: relative; display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 28px; padding: 0 8px 0 10px; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); }
+  .pick select { min-width: 0; max-width: 124px; height: 100%; padding: 0; border: 0; appearance: none; background: none; color: inherit; text-overflow: ellipsis; font: var(--type-label); }
+  .pick :global(svg) { flex: none; opacity: 0.7; pointer-events: none; }
+  .aimark { font: var(--type-sub); font-style: normal; color: var(--text-3); white-space: nowrap; }
+  .acts { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+  .new { display: flex; flex-direction: column; gap: var(--s-3); }
+  .btns { display: flex; gap: var(--s-2); }
+  .btns > :global(.btn) { flex: none; }
+  .btns > :global(.btn.full) { flex: 1; width: auto; min-width: 0; }
 </style>
