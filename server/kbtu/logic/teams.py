@@ -102,6 +102,7 @@ def _remove(con, actor: int | None, oid: int, uid: int, ban: bool, by: str, extr
     back by an application or the link until a Vice+ lifts it."""
     con.execute("DELETE FROM org_members WHERE org_id = ? AND user_id = ?", (oid, uid))
     santa.drop(con, uid, oid)  # out of the club's Secret Santa too: its page no longer opens for them
+    con.execute("DELETE FROM ako_reviewers WHERE org_id = ? AND user_id = ?", (oid, uid))  # coming back never reopens applicants' documents
     con.execute("DELETE FROM member_tags WHERE user_id = ? AND tag_id IN (SELECT id FROM org_tags WHERE org_id = ?)", (uid, oid))
     con.execute("UPDATE removal_requests SET status = 'done', decided_by = ?, decided_at = ? WHERE org_id = ? AND user_id = ? AND status = 'pending'",
                 (actor, core.now(), oid, uid))

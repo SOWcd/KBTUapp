@@ -273,6 +273,31 @@ def test_documents_reach_the_team_alone(env, monkeypatch):
     assert {m["org"]["id"]: m.get("ako") for m in c.get("/api/me", headers=tma(HEAD)).json()["memberships"]}[oid] == "manage"
 
 
+def test_a_reviewer_out_of_the_org_reads_nothing(env, monkeypatch):
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    tok = _new(c, oid, ready=True)
+    aid = con.execute("SELECT id FROM ako_apps").fetchone()[0]
+    fid = con.execute("SELECT id FROM ako_files LIMIT 1").fetchone()[0]
+    uid = con.execute("SELECT id FROM users WHERE tg_id = ?", (MEMBER,)).fetchone()[0]
+    paths = (f"/api/orgs/{oid}/ako", f"/api/orgs/{oid}/ako/apps/{aid}", f"/api/orgs/{oid}/ako/files/{fid}/link", f"/api/orgs/{oid}/ako/apps/{aid}/link")
+    assert all(c.get(p, headers=tma(MEMBER)).status_code == 200 for p in paths)
+    # a reviewer row left behind (named before membership checks, or by hand) opens nothing without the membership
+    con.execute("DELETE FROM org_members WHERE org_id = ? AND user_id = ?", (oid, uid))
+    con.commit()
+    assert con.execute("SELECT 1 FROM ako_reviewers WHERE user_id = ?", (uid,)).fetchone()
+    assert all(c.get(p, headers=tma(MEMBER)).status_code == 403 for p in paths)
+    # leaving the org drops the reviewer's row: coming back as a member never reopens the documents by itself
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (oid, uid, t0))
+    con.commit()
+    assert c.get(paths[0], headers=tma(MEMBER)).status_code == 200
+    assert c.delete(f"/api/orgs/{oid}/members/{uid}", headers=tma(MEMBER)).status_code in (200, 204)  # leaves
+    assert not con.execute("SELECT 1 FROM ako_reviewers WHERE user_id = ?", (uid,)).fetchone()
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (oid, uid, t0))
+    con.commit()
+    assert all(c.get(p, headers=tma(MEMBER)).status_code == 403 for p in paths)
+    assert c.get("/api/ako/a", headers={"X-Ako": tok}).status_code == 200
+
+
 def test_one_seat_one_person(env, monkeypatch):
     c, cfg, con, oid, t0 = _setup(env, monkeypatch)
     s1, s2 = _slots(c, oid, t0)

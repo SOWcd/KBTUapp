@@ -344,6 +344,7 @@ def set_role(con, actor: int | None, uid: int, oid: int, role: str, by: str) -> 
         if role == "none":
             con.execute("DELETE FROM org_members WHERE org_id = ? AND user_id = ?", (oid, uid))
             santa.drop(con, uid, oid)  # out of the club's Secret Santa too (teams._remove)
+            con.execute("DELETE FROM ako_reviewers WHERE org_id = ? AND user_id = ?", (oid, uid))  # and its admissions' reading
         else:
             con.execute("""INSERT INTO org_members (org_id, user_id, role, joined_at, role_id) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (org_id, user_id) DO UPDATE SET role = excluded.role, role_id = excluded.role_id""", (oid, uid, role, core.now(), _official(con, oid, role)))
