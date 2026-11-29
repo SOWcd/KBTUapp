@@ -123,13 +123,18 @@ def test_keys_checked(android, keys):
     assert c.post("/api/me/webpush", headers=WRITE, json={"consent": webpush.CONSENT}).status_code == 400
 
 
-def test_sign_out_and_deletion_take_the_subscription(android):
+def test_sign_out_takes_the_subscription(android):
     c, cfg, _ = android
     assert c.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 204
     assert c.post("/api/web/logout", headers=WRITE).status_code == 204
     assert _rows(cfg) == []  # signed out: no more pushes to that phone
-    assert c.post("/api/web/login", headers=WRITE, json=widget(716, first_name="Again")).status_code == 204  # a new proof
+
+
+def test_deletion_takes_the_subscription(android):
+    c, cfg, _ = android
     assert c.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 204
+    r = c.post("/api/me/delete", headers=WRITE, json={})
+    assert r.status_code == 200, r.text
     delete_now(c, cfg, WRITE)
     assert _rows(cfg) == []
 
