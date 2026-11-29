@@ -43,6 +43,10 @@ describe('the start chunk', () => {
       if (f?.type !== 'chunk') throw new Error(`${name} is not in the build`);
       gz += await gzipped(f.code);
     }
+    // TEMP diagnostic: every module in the start, by its minified size
+    const mods = start.flatMap((n) => { const f = files.get(n) as Rollup.OutputChunk; return Object.entries(f.modules).map(([id, m]) => [m.renderedLength, n, id.replace(/^.*?\/web\//, '')] as const); });
+    mods.sort((a, b) => b[0] - a[0]);
+    console.log('START MODULES\n' + mods.slice(0, 250).map(([l, n, id]) => `${l}\t${n}\t${id}`).join('\n'));
     console.log(`start JS: ${start.length} files, ${gz} B gzip (limit ${MAX_START_GZIP})`);
     expect(gz).toBeLessThanOrEqual(MAX_START_GZIP);
   }, 180_000);
