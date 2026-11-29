@@ -96,12 +96,11 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     if kind == "fch_appeal":  # fq:<hour>, to moderators: refused posts their authors sent for a look, waiting in Admin
         n = one(con, "SELECT COUNT(*) FROM fchan_posts WHERE status = 'held' AND appealed_at IS NOT NULL")[0]
         return (*texts.bot_message(lang, _appeal_kind(n), n=n), "capps") if n else None
-    if kind == "appeal_answer":  # apl:<appeal>, to its author: SG answered (a template, never the words); gone: nothing
+    if kind in ("appeal_answer", "ask_answer"):  # apl:<id>, to its author: SG answered the appeal, or a person the question
+        # KRI couldn't (a template, never the words); opens its own view; gone, or ASK off for me (its button would open nothing): nothing
         mine = one(con, "SELECT 1 FROM appeal_authors WHERE appeal_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
-        return (*texts.bot_message(lang, kind), f"apl_{int(ref[1])}") if mine else None  # that appeal's own view
-    if kind == "ask_answer":  # apl:<question>, to its author: a person answered the question KRI couldn't (a template)
-        mine = one(con, "SELECT 1 FROM appeal_authors WHERE appeal_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
-        return (*texts.bot_message(lang, kind), f"ask_{int(ref[1])}") if mine and logic.appeals.ask_open(con, m["user_id"]) else None  # that question's own view; ASK off for me: its button would open nothing
+        ok = mine and (kind == "appeal_answer" or logic.appeals.ask_open(con, m["user_id"]))
+        return (*texts.bot_message(lang, kind), f"{'apl' if kind == 'appeal_answer' else 'ask'}_{int(ref[1])}") if ok else None
     if kind == "sid_check":  # sc:<student id>, to its holder: someone else typed it; quiet once they changed theirs
         held = one(con, "SELECT 1 FROM students WHERE user_id = ? AND student_id = ?", m["user_id"], ref[1])
         return (*texts.bot_message(lang, kind, sid=ref[1]), "me") if held else None
@@ -122,9 +121,7 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         return (*texts.bot_message(lang, kind, sid=ref[1], **f), "")
     if kind == "ask_match":  # am:<request>: a project request for my skills; quiet once it's gone or my pings are off
         a = one(con, "SELECT * FROM asks WHERE id = ? AND status = 'live' AND expires_at > ?", int(ref[1]), logic.now())
-        if not a or not one(con, "SELECT ask_pings FROM users WHERE id = ?", m["user_id"])[0]:
-            return None
-        return (*texts.bot_message(lang, kind), f"fa_{a['id']}")
+        return (*texts.bot_message(lang, kind), f"fa_{a['id']}") if a and one(con, "SELECT ask_pings FROM users WHERE id = ?", m["user_id"])[0] else None
     if kind == "org_ask":  # oa:<event>:<organizer>, payload nick: write to the event's organizer (no username of mine to give
         # him). The ask's own rules (organizing._reach) again: quiet once my seat or the event is gone (cancelled, a
         # week after the end), he lost the club's right or is banned, either of us blocked the other, or his username
@@ -156,9 +153,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         return text, None, [[{"text": yes, "callback_data": f"{k}:y"}, {"text": no, "callback_data": f"{k}:n"}]]
     if kind == "contact_ok":  # co:<contact>:to|from:<token>: accepted; each side gets the other's Telegram, never a stranger's
         c = len(ref) > 3 and one(con, "SELECT * FROM contacts WHERE id = ? AND status = 'accepted' AND token = ?", int(ref[1]), ref[3])
-        if c and m["user_id"] != (c["from_id"] if ref[2] == "to" else c["to_id"]):  # rendered for its own recipient only
-            c = None
-        other = c and (c["to_id"] if ref[2] == "to" else c["from_id"])
+        mine = c and m["user_id"] == c["from_id" if ref[2] == "to" else "to_id"]  # rendered for its own recipient only
+        other = mine and c["to_id" if ref[2] == "to" else "from_id"]
         p = other and one(con, logic.PERSON + " WHERE u.id = ?", other)
         if not p:
             return None
@@ -168,9 +164,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         a = one(con, "SELECT title, why, subject FROM asks WHERE id = ? AND status = 'hidden'", int(ref[1]))
         why = texts.pick(texts.ASK_WHY, lang).get(a["why"] or "") if a else None
         return (*texts.bot_message(lang, kind, title=a["title"], why=why), f"sj_{a['subject']}" if a["subject"] else f"fa_{ref[1]}") if why else None
-    if kind in ("backup_failed", "backup_ok", "userbot_off", "userbot_ok"):  # bf/bo:<day> to the admins; uo/ub:<since> to the owner
-        return (*texts.bot_message(lang, kind), "")
-    if kind == "android_welcome":  # the installed Android app's first launch (account._play_seen), or the creator's preview
+    # bf/bo:<day> to the admins; uo/ub:<since> to the owner; the installed Android app's first launch (account._play_seen), or the creator's preview
+    if kind in ("backup_failed", "backup_ok", "userbot_off", "userbot_ok", "android_welcome"):
         return (*texts.bot_message(lang, kind), "")
     if kind in ("prefill_other_id", "prefill_id_held"):  # pf:<user>, ph:<user>:<holder>, to the owner (account.ms_link)
         return (*texts.bot_message(lang, kind, user=ref[1], holder=ref[-1]), "")
@@ -199,37 +194,29 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         return (*texts.bot_message(lang, kind, when=texts.when(at, lang).split(",")[0]), "me") if at else None
     if kind == "join_request":  # jr:<org>:<applicant>:<day>, to the club's Vice+; gone once withdrawn or answered
         o, p = one(con, "SELECT name FROM orgs WHERE id = ?", int(ref[1])), one(con, logic.PERSON + " WHERE u.id = ?", int(ref[2]))
-        if not o or not p or not one(con, "SELECT 1 FROM join_requests WHERE org_id = ? AND user_id = ? AND status = 'pending'", int(ref[1]), int(ref[2])):
-            return None
-        return (*texts.bot_message(lang, kind, org=o["name"], name=logic.short_name(p)), f"jr_{ref[1]}")
+        ok = o and p and one(con, "SELECT 1 FROM join_requests WHERE org_id = ? AND user_id = ? AND status = 'pending'", int(ref[1]), int(ref[2]))
+        return (*texts.bot_message(lang, kind, org=o["name"], name=logic.short_name(p)), f"jr_{ref[1]}") if ok else None
     if kind == "team_ask":  # ta:<event>:<member>:<day>, to the club's President and Vices; gone once answered, withdrawn or too late
         e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[2]))
-        if not e or not p or not logic.signup_open(e) or not one(con, "SELECT 1 FROM team_asks WHERE event_id = ? AND user_id = ? AND status = 'pending'", e["id"], p["id"]):
-            return None
-        return (*texts.bot_message(lang, kind, name=logic.short_name(p), title=logic.title_in(e, lang)), f"mg_{e['id']}")
+        ok = e and p and logic.signup_open(e) and one(con, "SELECT 1 FROM team_asks WHERE event_id = ? AND user_id = ? AND status = 'pending'", e["id"], p["id"])
+        return (*texts.bot_message(lang, kind, name=logic.short_name(p), title=logic.title_in(e, lang)), f"mg_{e['id']}") if ok else None
     if kind in ("team_ask_yes", "team_ask_no"):  # tad:<event>:<day>, to the member; quiet if it changed since or sign-up is over
         e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
-        if not e or not logic.signup_open(e) or not one(con, "SELECT 1 FROM team_asks WHERE event_id = ? AND user_id = ? AND status = ?",
-                                                        e["id"], m["user_id"], kind.rsplit("_", 1)[1]):
-            return None
-        return (*texts.bot_message(lang, kind, **ev(e)), f"ev_{e['id']}")
+        ok = e and logic.signup_open(e) and one(con, "SELECT 1 FROM team_asks WHERE event_id = ? AND user_id = ? AND status = ?",
+                                                e["id"], m["user_id"], kind.rsplit("_", 1)[1])
+        return (*texts.bot_message(lang, kind, **ev(e)), f"ev_{e['id']}") if ok else None
     if kind == "roster_claim":  # rq:<row>:<student>, to the club's President (or DMP): it's them under another name?
         r = one(con, "SELECT r.title, o.name FROM roster_pending r JOIN orgs o ON o.id = r.org_id WHERE r.id = ? AND r.claimed_by = ?", int(ref[1]), int(ref[2]))
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[2]))
-        if not r or not p:
-            return None
-        return (*texts.bot_message(lang, kind, org=r["name"], name=logic.short_name(p)), "rq")
+        return (*texts.bot_message(lang, kind, org=r["name"], name=logic.short_name(p)), "rq") if r and p else None
     if kind == "join_decided":  # jr:<request>:yes|no, to the applicant
         r = one(con, "SELECT j.org_id, o.name FROM join_requests j JOIN orgs o ON o.id = j.org_id WHERE j.id = ?", int(ref[1]))
-        if not r:
-            return None
-        return (*texts.bot_message(lang, "join_yes" if ref[2] == "yes" else "join_no", org=r["name"]), f"cl_{r['org_id']}")
+        return (*texts.bot_message(lang, "join_yes" if ref[2] == "yes" else "join_no", org=r["name"]), f"cl_{r['org_id']}") if r else None
     if kind == "rate":  # rate:<event>, an hour after the end, to those checked in; not if rated already or reminders are off
         e = one(con, "SELECT title, i18n FROM events WHERE id = ? AND status = 'published'", int(ref[1]))
-        if not e or not reminders() or one(con, "SELECT 1 FROM event_ratings WHERE event_id = ? AND user_id = ?", int(ref[1]), m["user_id"]):
-            return None
-        return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang)), f"ev_{ref[1]}")
+        ok = e and reminders() and not one(con, "SELECT 1 FROM event_ratings WHERE event_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
+        return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang)), f"ev_{ref[1]}") if ok else None
     if kind == "event_update":  # upd:<id>; gone if the organizer deleted it or the event is no longer on
         u = one(con, """SELECT e.id, e.title, e.i18n, o.name FROM event_updates x JOIN events e ON e.id = x.event_id JOIN orgs o ON o.id = e.org_id
             WHERE x.id = ? AND e.status = 'published' AND e.hidden_at IS NULL AND o.status != 'hidden'""", int(ref[1]))
@@ -246,9 +233,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         return (*texts.bot_message(lang, kind, org=c["name"], n=c["n"], need=logic.clubs.CLUB_MIN), f"cl_{c['id']}") if c and c["n"] < logic.clubs.CLUB_MIN else None
     if kind == "friend_request":  # fq:<asker>:<day>; gone once answered or taken back
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[1]))
-        if not p or not one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", int(ref[1]), m["user_id"]):
-            return None
-        return (*texts.bot_message(lang, kind, name=logic.shown_name(p)), "friends")
+        ok = p and one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", int(ref[1]), m["user_id"])
+        return (*texts.bot_message(lang, kind, name=logic.shown_name(p)), "friends") if ok else None
     if kind == "event_reported":  # er:<event>:<its oldest open report>, to moderators: 3 people reported it; quiet once decided or taken down
         r = one(con, "SELECT 1 FROM reports r JOIN events e ON e.id = r.target_id AND e.hidden_at IS NULL WHERE r.id = ? AND r.status = 'open'", int(ref[2]))
         return (*texts.bot_message(lang, kind), "capps") if r else None
@@ -283,10 +269,9 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         if not a or a["status"] != ("approved" if ref[2] == "yes" else "rejected"):  # an Undo since: nothing to say
             return None
         return (*texts.bot_message(lang, "club_yes" if ref[2] == "yes" else "club_no", name=a["name"]), f"cl_{a['org_id']}" if ref[2] == "yes" and a["org_id"] else "newclub")
-    if kind == "club_handover":  # ho:<org>, to the new President: the old one deleted the account (logic.account._hand_over)
-        o = one(con, "SELECT name FROM orgs WHERE id = ?", int(ref[1]))
-        return (*texts.bot_message(lang, kind, name=o["name"]), f"cl_{ref[1]}") if o else None
-    if kind == "club_emoji":  # emo:<org>, to the President: the name lost its emoji (logic.strip_emoji_names)
+    # ho:<org>, to the new President: the old one deleted the account (logic.account._hand_over); emo:<org>, to the
+    # President: the name lost its emoji (logic.strip_emoji_names)
+    if kind in ("club_handover", "club_emoji"):
         o = one(con, "SELECT name FROM orgs WHERE id = ?", int(ref[1]))
         return (*texts.bot_message(lang, kind, name=o["name"]), f"cl_{ref[1]}") if o else None
     if kind in ("club_official", "club_unofficial"):  # off:<org>, to the club's President: DMP gave the ✓ or took it (said only while still so)
@@ -324,13 +309,9 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
             return None
         return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang), org=e["name"]), f"cm_{e['id']}")
     if kind == "comment_reply":  # cr:<post|event>:<id>:<hour>, to whoever was answered; follows the reminders switch
-        if ref[1] == "event":
-            x = one(con, "SELECT title, i18n FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[2]))
-        else:
-            x = one(con, "SELECT title, i18n FROM posts WHERE id = ? AND hidden_at IS NULL", int(ref[2]))
-        if not x or not reminders():
-            return None
-        return (*texts.bot_message(lang, kind, title=logic.title_in(x, lang)), f"{'cm' if ref[1] == 'event' else 'cp'}_{ref[2]}")
+        x = one(con, "SELECT title, i18n FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL" if ref[1] == "event"
+                else "SELECT title, i18n FROM posts WHERE id = ? AND hidden_at IS NULL", int(ref[2]))
+        return (*texts.bot_message(lang, kind, title=logic.title_in(x, lang)), f"{'cm' if ref[1] == 'event' else 'cp'}_{ref[2]}") if x and reminders() else None
     if kind in ("volunteer_yes", "volunteer_no"):  # vo:<event>:<when>; quiet if the decision changed since or the event is over
         e = one(con, "SELECT e.*, o.name AS org_name FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ? AND e.status = 'published' AND e.starts_at > ?",
                 int(ref[1]), logic.now())
@@ -340,9 +321,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         return (*texts.bot_message(lang, kind, org=e["org_name"], **ev(e)), f"ev_{e['id']}")
     if kind == "team_left":  # tl:<event>:<team>:<when>, evteams.left: to its captain while the team stands and the event hasn't started
         e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL AND starts_at > ?", int(ref[1]), logic.now())
-        if not e or not one(con, "SELECT 1 FROM event_team_members WHERE team_id = ? AND user_id = ?", int(ref[2]), m["user_id"]):
-            return None
-        return (*texts.bot_message(lang, kind, **ev(e)), f"ev_{e['id']}")
+        mine = e and one(con, "SELECT 1 FROM event_team_members WHERE team_id = ? AND user_id = ?", int(ref[2]), m["user_id"])
+        return (*texts.bot_message(lang, kind, **ev(e)), f"ev_{e['id']}") if mine else None
     if kind == "team_consent":  # tc:<event>[:<when>], evteams.remind; quiet once agreed, out of the event, or it started
         e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL AND starts_at > ? AND team_max IS NOT NULL", int(ref[1]), logic.now())
         if not e or one(con, "SELECT 1 FROM team_consents WHERE user_id = ?", m["user_id"]) or not one(  # agreed, or withdrew it: never asked
@@ -360,9 +340,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     if kind in ("leaders_invite", "meeting_invite"):  # li: / mi:<event>, to everyone invited; quiet once they've answered or it's over
         e = one(con, "SELECT e.*, o.name AS org_name FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ? AND e.status = 'published' AND e.starts_at > ?",
                 int(ref[1]), logic.now())
-        if not e or one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?", e["id"], m["user_id"]):
-            return None
-        return (*texts.bot_message(lang, kind, org=e["org_name"], **ev(e)), f"ev_{e['id']}")
+        ok = e and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?", e["id"], m["user_id"])
+        return (*texts.bot_message(lang, kind, org=e["org_name"], **ev(e)), f"ev_{e['id']}") if ok else None
     if kind == "friend_invite":  # fi:<event>:<inviter>; gone if the event is off or has started, or they're in already
         e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND starts_at > ?", int(ref[1]), logic.now())
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[2]))
@@ -372,15 +351,12 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         return (*texts.bot_message(lang, kind, name=logic.shown_name(p), **ev(e)), f"ev_{e['id']}")
     if kind == "round_open":  # ro:<round>, to a club's followers who aren't in it; gone once it stops taking applications
         r = one(con, "SELECT r.*, o.name FROM rounds r JOIN orgs o ON o.id = r.org_id AND o.status = 'active' WHERE r.id = ? AND r.status = 'open' AND r.closes_at > ?", int(ref[1]), logic.now())
-        if not r or one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?", r["org_id"], m["user_id"]):
-            return None
-        return (*texts.bot_message(lang, kind, org=r["name"], until=texts.when(r["closes_at"], lang)), f"rc_{r['org_id']}")
+        ok = r and not one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?", r["org_id"], m["user_id"])
+        return (*texts.bot_message(lang, kind, org=r["name"], until=texts.when(r["closes_at"], lang)), f"rc_{r['org_id']}") if ok else None
     if kind in ("round_interview", "round_iv_nudge", "round_iv_remind"):  # iv: / ivn: / ivr:<application>[:<slot>:<when>]
-        a = one(con, """SELECT a.*, r.org_id, r.status AS rstatus, o.name FROM round_apps a JOIN rounds r ON r.id = a.round_id
-            JOIN orgs o ON o.id = r.org_id AND o.status = 'active' WHERE a.id = ?""", int(ref[1]))
-        if not a or a["stage"] == "withdrawn" or a["rstatus"] == "done" or a["sent_at"]:  # their result went out
-            return None
-        if kind == "round_iv_nudge" and a["slot_id"]:  # picked a time already
+        a = one(con, _ROUND_APP, int(ref[1]))
+        # gone, withdrawn, over or their result went out; a nudge once they picked a time
+        if not a or a["stage"] == "withdrawn" or a["rstatus"] == "done" or a["sent_at"] or kind == "round_iv_nudge" and a["slot_id"]:
             return None
         if kind == "round_iv_remind":
             s = one(con, "SELECT * FROM round_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] == int(ref[2]) else None
@@ -390,16 +366,14 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
                     f"iv_{a['org_id']}")
         return (*texts.bot_message(lang, kind, org=a["name"]), f"iv_{a['org_id']}")
     if kind == "round_place":  # ivp:<application>:<slot>:<n>, casting.set_place: that slot as it is now; quiet once decided, over, booked elsewhere, full or edited back
-        a = one(con, """SELECT a.*, r.org_id, r.status AS rstatus, o.name FROM round_apps a JOIN rounds r ON r.id = a.round_id
-            JOIN orgs o ON o.id = r.org_id AND o.status = 'active' WHERE a.id = ?""", int(ref[1]))
+        a = one(con, _ROUND_APP, int(ref[1]))
         s = a and a["stage"] == "next" and a["rstatus"] != "done" and not a["sent_at"] and casting.place_slot(con, a, int(ref[2]))
         if not s or s["place"] == json.loads(m["payload"] or "{}").get("was"):
             return None
         return (*texts.bot_message(lang, kind, org=a["name"], when=texts.when_span(s["starts_at"], s["ends"], lang),
                                    place=texts.place_or_tba(s["place"], lang)), f"iv_{a['org_id']}")
     if kind == "round_call":  # ivc:<application>:<slot>:<start>, casting.call_slot: "come over" while the window is on; quiet once decided, came or over
-        a = one(con, """SELECT a.*, r.org_id, r.status AS rstatus, o.name FROM round_apps a JOIN rounds r ON r.id = a.round_id
-            JOIN orgs o ON o.id = r.org_id AND o.status = 'active' WHERE a.id = ?""", int(ref[1]))
+        a = one(con, _ROUND_APP, int(ref[1]))
         s = a and a["rstatus"] != "done" and one(con, f"""SELECT s.*, {casting._ENDS} AS ends, (SELECT minutes FROM round_wide w WHERE w.slot_id = s.id) AS wide
             FROM round_slots s WHERE s.id = ? AND s.round_id = ? AND s.starts_at = ?""", int(ref[2]), a["round_id"], int(ref[3]))
         if not casting.call_holds(a, s):
@@ -441,9 +415,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     if kind == "friend_new":  # fn:<the other one>:<day>; gone if they're no longer friends by then
         other = int(ref[1])
         p = one(con, logic.PERSON + " WHERE u.id = ?", other)
-        if not p or not one(con, "SELECT 1 FROM friendships WHERE a = ? AND b = ?", min(other, m["user_id"]), max(other, m["user_id"])):
-            return None
-        return (*texts.bot_message(lang, kind, name=logic.shown_name(p)), f"u_{other}")
+        friends = p and one(con, "SELECT 1 FROM friendships WHERE a = ? AND b = ?", min(other, m["user_id"]), max(other, m["user_id"]))
+        return (*texts.bot_message(lang, kind, name=logic.shown_name(p)), f"u_{other}") if friends else None
     if kind == "probation_passed":  # pp:<org>:<day>, to the person, while they're still in the club
         o = one(con, "SELECT o.name FROM orgs o JOIN org_members mm ON mm.org_id = o.id AND mm.user_id = ? WHERE o.id = ?", m["user_id"], int(ref[1]))
         return (*texts.bot_message(lang, kind, org=o["name"]), f"cl_{ref[1]}") if o else None
@@ -464,9 +437,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         return _santa(con, m, lang)
     if kind in ("donation_confirmed", "donation_rejected"):
         d = one(con, "SELECT status, revision FROM donations WHERE id = ? AND user_id = ?", int(ref[1]), m["user_id"])
-        if not d or d["status"] != kind.removeprefix("donation_") or d["revision"] != int(ref[2]):
-            return None
-        return (*texts.bot_message(lang, kind), "donate")
+        still = d and d["status"] == kind.removeprefix("donation_") and d["revision"] == int(ref[2])
+        return (*texts.bot_message(lang, kind), "donate") if still else None
     if kind == "credit_ask":  # cra, kbtu.admin credit ask: "shall we name you?", once; quiet once answered or nothing shipped is theirs
         return (*texts.bot_message(lang, kind), "people") if logic.credits.asking(con, m["user_id"]) else None  # (send_due reads where to again)
     if kind == "santa_news":  # sn:<org>, to its President or Vice (queued before the announcement was retired), opens the Santa welcome over Studio: quiet once they aren't
@@ -515,6 +487,9 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     text, button = texts.bot_message(lang, kind, org=e["org_name"] + (f" × {co[0]}" if co else ""), why=why or "", **ev(e))
     return text, button, f"{'tk' if kind in ('remind_2h', 'seat_free', 'going_ok', 'door_open') else 'ev'}_{e['id']}"
 
+
+_ROUND_APP = """SELECT a.*, r.org_id, r.status AS rstatus, o.name FROM round_apps a JOIN rounds r ON r.id = a.round_id
+    JOIN orgs o ON o.id = r.org_id AND o.status = 'active' WHERE a.id = ?"""  # an application with its round and club
 
 SANTA_KINDS = frozenset({"santa_open", "santa_soon", "santa_nudge", "santa_drawn", "santa_changed", "santa_wish", "santa_two", "santa_alone", "santa_eve",
                          "santa_few", "santa_wait", "santa_late", "santa_msg", "santa_reply"})
@@ -599,9 +574,8 @@ def _take(con, m, forum_channel: bool, pushable: bool = False):
         return _mark(con, m, False, "no_dm")
     if m["banned_at"]:  # banned: the bot stops writing
         return _mark(con, m, False, "banned")
-    if (category := notifications.CATEGORY_OF.get(m["kind"])) and not notifications.allowed(con, category, m["user_id"], m["tg_id"]):
-        return _mark(con, m, False, "gone")
-    if m["kind"] in ("fch_comments", "forum_week") and not forum_channel:
+    if (category := notifications.CATEGORY_OF.get(m["kind"])) and not notifications.allowed(con, category, m["user_id"], m["tg_id"]) \
+            or m["kind"] in ("fch_comments", "forum_week") and not forum_channel:
         return _mark(con, m, False, "gone")
     try:
         if m["kind"] == "rate":  # a reminder queued with the old fallback may be due before ratings open
@@ -625,24 +599,21 @@ def _take(con, m, forum_channel: bool, pushable: bool = False):
     return msg
 
 
-def _pushed(con, m) -> None:
-    """Delivered to the iPhone app: sent, as a Telegram message would be."""
+def _pushed(con, m, at: int | None = None) -> None:
+    """Delivered (to the iPhone app now, or to Telegram at its date): marked sent and counted in its category."""
     with db.tx(con):
         _mark(con, m, True)
         if category := notifications.CATEGORY_OF.get(m["kind"]):
-            notifications.delivered(con, category, now())
+            notifications.delivered(con, category, at or now())
 
 
 def _answered(con, m, status: int, answer: dict) -> None:
     if answer.get("ok"):
         if m["kind"] == "contact_ask" and (mid := (answer.get("result") or {}).get("message_id")):
             logic.subjects.offer_delivered(con, int(m["ref"].split(":")[1]), m["user_id"], m["tg_id"], mid)
-        if category := notifications.CATEGORY_OF.get(m["kind"]):
-            with db.tx(con):
-                _mark(con, m, True)
-                result = answer.get("result")
-                sent_at = (result.get("date") if isinstance(result, dict) else None) or now()
-                notifications.delivered(con, category, sent_at)
+        if m["kind"] in notifications.CATEGORY_OF:
+            result = answer.get("result")
+            _pushed(con, m, result.get("date") if isinstance(result, dict) else None)
         else:
             _mark(con, m, True)
         tgc.sent(con, m, answer)
@@ -765,11 +736,10 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
                 _mark(con, m, False, "gone")
                 return
         body = {"chat_id": to, "text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}}
-        if isinstance(start, list):  # the whole keyboard; "start" buttons open the app there
+        if isinstance(start, list) or button:  # a whole keyboard, or one button; "start" buttons open the app there
+            keys = start if isinstance(start, list) else [[{"text": button, "start": start}]]
             body["reply_markup"] = {"inline_keyboard": [[{"text": b["text"], "url": f"https://t.me/{cfg.bot_username}?startapp={b['start']}"}
-                                                         if "start" in b else b for b in row] for row in start]}
-        elif button:
-            body["reply_markup"] = {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp={start}"}]]}
+                                                         if "start" in b else b for b in row] for row in keys]}
         if category := notifications.CATEGORY_OF.get(m["kind"]):
             # The settings may have changed while the worker rendered the card.
             if not notifications.allowed(con, category, m["user_id"], to):
