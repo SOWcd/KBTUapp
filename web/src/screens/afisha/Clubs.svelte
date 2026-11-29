@@ -327,7 +327,7 @@
 
   /* the chats and a new club: two tiles, the Profile's pair under its badge: a plain surface, the mark in the text's ink */
   .duo { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
-  .duo > :only-child { grid-column: 1 / -1; }
+  .duo > :only-child { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; align-items: center; gap: var(--s-3); } /* alone: one row, not a tall empty tile */
   .tile { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-4); min-width: 0; padding: var(--s-4); border-radius: var(--r-l); text-align: left;
     background: var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); color: var(--text); }
   .tt { display: flex; align-items: center; justify-content: space-between; min-height: 24px; color: var(--text-2); }
