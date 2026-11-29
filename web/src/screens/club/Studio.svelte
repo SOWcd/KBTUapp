@@ -36,7 +36,8 @@
   import { may, byRank, roleName, roleLabel, titleOf } from '../../lib/perms';
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import Poster from '../../ui/Poster.svelte';
-  import EventRow from '../../ui/EventRow.svelte';
+  import Section from '../../ui/Section.svelte';
+  import Tag from '../../ui/Tag.svelte';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import ReceiptIcon from '@lucide/svelte/icons/receipt';
   import HandHeart from '@lucide/svelte/icons/hand-heart';
@@ -261,11 +262,21 @@
     haptic.tap();
     if (santa) sheets.manage(santa.id); else sheets.santaHi(m.org.id);
   }
-  const creates = $derived<MenuItem[]>([
-    ...(m ? [{ label: t('studio.newShort'), icon: Plus, onselect: () => sheets.editor(m!.org.id) }] : []), // any member: theirs is a draft the President or a Vice approves
-    ...(may(m, 'posts') && !m?.storiesLocked ? [{ label: t('studio.postShort'), icon: PenLine, onselect: () => sheets.composer(m!.org.id) }] : []),
-    ...(may(m, 'posts') ? [{ label: t('casting.mark'), icon: Megaphone, onselect: () => sheets.composer(m!.org.id, undefined, true) }] : []),
-  ]);
+  // + is a new event, straight into the editor (any member: theirs is a draft the President or a Vice approves). News
+  // and a casting post are rare: one row deeper, in the club's group
+  const newEvent = () => { if (m) { haptic.tap(); sheets.editor(m.org.id); } };
+  const writes = $derived<MenuItem[]>(may(m, 'posts') ? [
+    ...(!m?.storiesLocked ? [{ label: t('studio.postShort'), icon: PenLine, onselect: () => sheets.composer(m!.org.id) }] : []),
+    { label: t('casting.mark'), icon: Megaphone, onselect: () => sheets.composer(m!.org.id, undefined, true) },
+  ] : []);
+  // the tab's events: about six, then the rest on a tap (a summary, not the whole archive at once)
+  const PEEK = 6;
+  let all = $state(false);
+  const shown = $derived(all ? list : list.slice(0, PEEK));
+  const going = (e: EventCard) => `${e.taken}${e.seats ? ' / ' + e.seats : ''}`;
+  const when = (e: EventCard) => `${relDay(e.startsAt)}, ${time(e.startsAt)} · ${placeOf(e.place, e.online)}`;
+  const todoN = $derived(coAsks.length + reviewing.length + found.length + asking.length + checking.length + volunteering.length + guesting.length
+    + (claims ? 1 : 0) + (alone ? 1 : 0) + (memoDue ? 1 : 0) + (askRecruit ? 1 : 0) + (noUser ? 1 : 0));
   // a club made by mistake (club presidents): its President deletes it while nobody else is in it and no event
   // went out (the server checks it too, logic.delete_org); otherwise the row says why
   const ownClub = $derived(m?.role === 'president' && m.org.kind === 'club' && !m.org.official);
@@ -282,31 +293,33 @@
   }
 </script>
 
+<!-- One calm page on the app's ground, the Profile's way: who we are with the one way to make something (+, a new
+     event); the event of the day as the Afisha shows it, with its door; what waits for us; our events; the club's places.
+     Each part a solid group with its own head; icons are plain grey glyphs; the only filled button is the one in sight. -->
 <div class="page stagger" class:scroll={!onTitle} class:inpane={!!onTitle}>
   {#if m}
     <header class="hd">
-      <!-- the club's name switches clubs (A3; no chips row); top right the one way to make something (no
-           full-width Create, the event of the day's QR is the screen's one main button) -->
       {#snippet who()}
-        <OrgLogo org={m.org} size={46} />
+        <OrgLogo org={m.org} size={52} />
         <span class="name"><span class="h"><h1 class="ellipsis" use:fitTitle use:largeTitle={onTitle ?? 'club'}>{nameOf(m.org)}</h1>{#if multi}<ChevronDown size={20} strokeWidth={2.6} class="chev" />{/if}</span>
           {#if asCreator}
-            <button class="t-foot role as" onclick={viewAs} disabled={!creator.roles.length}>{t('studio.asCreator')} · {roleLabel(m)}<ChevronDown size={14} strokeWidth={2.6} /></button>
+            <button class="role as" onclick={viewAs} disabled={!creator.roles.length}>{t('studio.asCreator')} · {roleLabel(m)}<ChevronDown size={14} strokeWidth={2.6} /></button>
           {:else}
-          <p class="t-foot role">{#if m.role === 'president'}<Crown size={14} strokeWidth={2.6} />{/if}{roleLabel(m)}{members ? ' · ' + tn('studio.members', members) : ''}</p>
+            <span class="role">{#if m.role === 'president'}<Crown size={14} strokeWidth={2.4} />{/if}{roleLabel(m)}{members ? ' · ' + tn('studio.members', members) : ''}</span>
           {/if}</span>
       {/snippet}
       <div class="top">
         {#if multi}
           <button class="title" aria-expanded={picking} onclick={() => { haptic.tap(); picking = !picking; }}>{@render who()}</button>
         {:else}<div class="title">{@render who()}</div>{/if}
-        {#if creates.length}<IconButton icon={Plus} kind="tinted" label={t('studio.create')} onclick={(ev) => { haptic.tap(); menu(ev.currentTarget as Element, creates); }} />{/if}
+        <!-- the screen's one way to make something: a new event, at once (the door's button is the main one on its day) -->
+        <IconButton icon={Plus} kind={qrDay ? 'gray' : 'primary'} label={t('studio.create')} onclick={newEvent} />
       </div>
       {#if picking}
         <div class="pick" transition:fold>
           <Group>
             {#each mine.filter((x) => x.org.id !== m.org.id) as x (x.org.id)}
-              <Row dense title={nameOf(x.org)} subtitle={roleLabel(x)} onclick={() => { ui.club = x.org.id; seg = 0; picking = false; }}>
+              <Row dense title={nameOf(x.org)} subtitle={roleLabel(x)} onclick={() => { ui.club = x.org.id; seg = 0; all = false; picking = false; }}>
                 {#snippet lead()}<OrgLogo org={x.org} size={30} />{/snippet}
               </Row>
             {/each}
@@ -315,128 +328,145 @@
       {/if}
     </header>
 
-    <!-- the event of the day: its row (a tap: its organizer's screen) and the one main button, the door -->
+    <!-- the event of the day as the Afisha shows it (the words on its cover; a tap: its organizer's screen), the door under it -->
     {#if today && next}
-      <div class="day">
-        <Group>
-          <Row dense whole title={next.title} subtitle="{relDay(next.startsAt)}, {time(next.startsAt)} · {placeOf(next.place, next.online)}" value="{next.taken}{next.seats ? ' / ' + next.seats : ''}" accessory="chevron" onclick={() => openRow(next)}>
-            {#snippet lead()}<Poster item={next} size={44} radius={12} />{/snippet}
-          </Row>
-          <!-- one we co-host: its people from our side (its row opens it as a student sees it) -->
-          {#if staff && !ours(next)}<Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(next.id)} />{/if}
-        </Group>
-        <!-- one we co-host: its door is our event team's alone (cohosts.py), our plain members don't work it -->
-        <!-- the door screen: one QR for guests and the team alike (the server sorts, checkin._team; the scanner a switch inside it) -->
+      <section class="day" aria-label={next.title}>
+        <button class="cover theme-dark" onclick={() => openRow(next)}>
+          <span class="art" aria-hidden="true"><Poster item={next} big radius={0} /></span>
+          <i class="veil" aria-hidden="true"></i><i class="media-rim" aria-hidden="true"></i>
+          <span class="words">
+            <span class="when">{when(next)}</span>
+            <span class="tt clamp-2">{next.title}</span>
+            <span class="num going"><UsersRound size={14} strokeWidth={2.4} />{going(next)}</span>
+          </span>
+        </button>
+        <!-- one we co-host: its people from our side (its cover opens it as a student sees it) -->
+        {#if staff && !ours(next)}<Group><Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(next.id)} /></Group>{/if}
+        <!-- the door screen: one QR for guests and the team alike (the server sorts, checkin._team; the scanner a switch inside
+             it). One we co-host: its door is our event team's alone (cohosts.py). Every member at the door: the same Mark screen -->
         {#if qrDay}<Button kind="primary" size="l" full onclick={() => (next.guestHost ? sheets.screens(undefined, undefined, undefined, undefined, next.id) : registration(next, true, session.me?.vol?.org))}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>
-        {:else if !next.guestHost && (ours(next) || staff)}<Button kind="primary" size="l" full onclick={() => registration(next, false, session.me?.vol?.org)}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>{/if}<!-- every member at the door: the same Mark screen (QR, entrance, scanner, the list), owner Nov 21 -->
-      </div>
-    {/if}
-
-    {#if todo}
-      <Group caption={t('studio.todo')}>
-        {#if noUser}<!-- "Message the club" is a DM to the President: without a @username nobody can write (lib/clubdm) -->
-          <Row icon={TriangleAlert} title={t('studio.noUserT')} subtitle={t('studio.noUserHow')} />{/if}<!-- the app reads it at launch: the line says to reopen -->
-        {#each coAsks as x (x.event.id)}
-          <Row title={x.event.title} subtitle={t('co.ask', { club: nameOf(x.host) })}>
-            <!-- a row with buttons at its end can't be a button: its picture opens the event, to read before the yes -->
-            {#snippet lead()}<button class="lb" onclick={() => sheets.event(x.event.id)} aria-label={x.event.title}>{#if x.event.cover}<img draggable="false" class="cov" src={coverFor(x.event.cover, 'list')!.thumb} alt="" />{:else}<OrgLogo org={x.host} size={30} />{/if}</button>{/snippet}
-            {#snippet trailing()}<span class="yn"><IconButton icon={X} size="s" kind="gray" label={t('co.no')} onclick={(ev) => coNo(ev, x)} />
-              <Button kind="tinted" size="s" onclick={() => coAnswer(x, true)}>{t('co.yes')}</Button></span>{/snippet}
-          </Row>
-        {/each}
-        {#each reviewing as e (e.id)}
-          <!-- a member's draft: the picture opens it in the editor; a reason from the list sends it back, yes publishes it -->
-          <Row title={e.title} subtitle={t('rv.ask')}>
-            {#snippet lead()}<button class="lb" onclick={() => openRow(e)} aria-label={t('studio.edit')}><Poster item={e} size={44} radius={12} /></button>{/snippet}
-            {#snippet trailing()}<span class="yn"><IconButton icon={X} size="s" kind="gray" label={t('rv.return')} onclick={(ev) => giveBack(ev, e)} />
-              <Button kind="tinted" size="s" onclick={() => { haptic.tap(); void answer(e); }}>{t('rv.approve')}</Button></span>{/snippet}
-          </Row>
-        {/each}
-        {#if claims}<Row icon={UsersRound} title={t('ro.reqTitle')} count={claims} accessory="chevron" onclick={() => sheets.rosterRequests(refreshClaims, claimOrg)} />{/if}
-        {#if alone}<Row icon={Crown} title={t('studio.todoPres')} accessory="chevron" onclick={presMenu} />{/if}
-        {#if memoDue}<Row icon={Mail} title={t('studio.todoMemo')} subtitle={t('studio.todoMemoBy', { n: nextWeek })} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
-        {#if askRecruit}<Row icon={UserPlus} title={t('studio.todoRecruit')} subtitle={t('studio.todoRecruitHint')} accessory="chevron" onclick={openRecruit} />{/if}
-        {#each asking as e (e.id)}
-          <Row icon={MessageCircle} title={e.title} subtitle={t('studio.questions')} count={e.questions} accessory="chevron" onclick={() => sheets.comments('event', e.id, e.title, () => void refresh())} />
-        {/each}
-        {#each checking as e (e.id)}
-          <Row icon={ReceiptIcon} title={e.title} subtitle={t('studio.toCheck')} count={e.toCheck} accessory="chevron" onclick={() => sheets.attendees(e.id)} />
-        {/each}
-        {#each volunteering as e (e.id)}
-          <Row icon={HandHeart} title={e.title} subtitle={t('studio.todoVol')} count={e.volunteersAsked} accessory="chevron" onclick={() => sheets.volunteers(e.id, e.needsVolunteers ?? 0)} />
-        {/each}
-        {#each found as e (e.id)}
-          <!-- the post's picture on it; the eye: as students will see it, the pencil: the editor (EventManage's two doors) -->
-          <Row title={e.title} subtitle={t('studio.fromPost')}>
-            {#snippet lead()}<button class="lb" onclick={() => { haptic.tap(); sheets.draftPreview(e.id); }} aria-label={t('ed.preview')}><Poster item={e} size={44} radius={12} /></button>{/snippet}
-            {#snippet trailing()}<span class="yn"><IconButton icon={Eye} size="s" label={t('ed.preview')} onclick={() => { haptic.tap(); sheets.draftPreview(e.id); }} />
-              <IconButton icon={Pencil} size="s" label={t('studio.edit')} onclick={() => openRow(e)} /></span>{/snippet}
-          </Row>
-        {/each}
-        {#each guesting as e (e.id)}
-          <Row icon={UsersRound} title={e.title} subtitle={t('ta.caption')} count={e.teamAsks} accessory="chevron" onclick={() => sheets.manage(e.id)} />
-        {/each}
-      </Group>
-    {/if}
-
-    {#if myDrafts.length}
-      <Group caption={t('rv.mine')}>
-        {#each myDrafts as e (e.id)}
-          <Row dense title={e.title} accessory="chevron" onclick={() => openRow(e)}
-            subtitle={e.review?.reason ? t('rv.returned', { why: t(`rv.why.${e.review.reason}`) }) : e.review?.askedAt ? t('rv.wait') : t('rv.draft')}>
-            {#snippet lead()}<Poster item={e} size={44} radius={12} />{/snippet}
-          </Row>
-        {/each}
-      </Group>
-    {/if}
-
-    {#if dmp}
-      <Group caption={t('tab.dmp')}>
-        <Row icon={BookUser} title={t('reg.title')} subtitle={t('reg.studioSub')} count={data.registry?.length ?? 0} accessory="chevron" onclick={() => sheets.registry()} />
-        {#if memos}<Row icon={Mail} title={t('reg.memos')} count={memos} accessory="chevron" onclick={() => sheets.registry('memos')} />{/if}
-        <Row icon={Network} title={t('ct.dmp')} subtitle={t('ct.dmpSub')} accessory="chevron" onclick={() => sheets.dmpChats()} />
-        <Row icon={FileDown} title={t('reg.export')} subtitle={t('reg.exportSub')} disabled={exporting} onclick={exportCsv} />
-      </Group>
-    {/if}
-
-    <!-- the club's places, the ones used most first; each a plain row one tap from its page (the Admin sheet's way) -->
-    <div class="tools"><Group>
-      <Row icon={Users} title={t('page.team')} subtitle={removals ? t('team.removals') : undefined} count={removals} accessory="chevron" onclick={() => sheets.team()}>
-        <!-- the faces fill what the row leaves: whole ones only (the line wraps the rest out of sight) -->
-        {#snippet detail()}<span class="faces" aria-hidden="true">{#each faces as r (r.person.id)}<Avatar person={r.person} size={28} tappable={false} />{/each}</span>
-          <span class="n num">{data.team[m.org.id]?.length ?? members}</span>{/snippet}
-      </Row>
-      {#if m.ako}<Row icon={GraduationCap} title={t('studio.ako')} accessory="chevron" onclick={() => { haptic.tap(); void import('./AkoDesk.svelte').then((x) => open(x.default, { org: m.org.id, slug: m.org.slug })); }} />{/if}
-      {#if recruitTile}<Row icon={UserPlus} title={t('cast.card')} value={fresh ? undefined : round?.open ? t('cast.until', { when: dayMonth(round.closesAt) }) : t(round ? 'cast.intakeClosed' : recruiting ? 'jr.always' : 'studio.recruitClosed')} count={fresh} accessory="chevron" onclick={openRecruit} />{/if}
-      {#if may(m, 'memo')}<Row icon={Mail} title={t('studio.memoShort')} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
-      {#if staff || m.role === 'head' || m.role === 'vice' || m.role === 'president'}<Row icon={QrCode} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, undefined, undefined, m.org.id); }} />{/if}
-      {#if staff}<Row icon={Gift} title={t('santa.title')} value={santa ? tn('santa.playing', santa.taken) : undefined} accessory="chevron" onclick={startSanta} />{/if}
-      {#if path}<Row icon={MountainSnow} title={t('op.title')} value={path.steps.top ? t('op.atTop') : t('op.level', { n: level })} accessory="chevron" onclick={openAscent} />{/if}
-      {#if may(m, 'profile')}<Row icon={Pencil} title={t('ce.title')} accessory="chevron" onclick={() => sheets.clubEdit(m.org.id)} />{/if}
-      {#if vol?.ledger}<Row icon={HandHeart} title={sw('ledg.title')} value={data.vol ? swn('ledg.count', data.vol.people.length) : undefined} accessory="chevron" onclick={() => sheets.volLedger()} />{/if}
-      {#if vol?.mine}{@const mine = vol.mine}<Row icon={Clock} title={sw('ledg.mine')} value={volLine(mine)} accessory="chevron" onclick={() => sheets.volPerson(mine.id, true)} />{/if}
-    </Group></div>
-
-    {#if canReport}
-      <section class="report-tools">
-        <h3 class="t-title">{t('evr.consentT')}</h3>
-        <Button kind="secondary" size="s" loading={sendingLog} onclick={exportLog}>{#snippet icon()}<FileDown size={16} />{/snippet}{t('evr.export')}</Button>
+        {:else if !next.guestHost && (ours(next) || staff)}<Button kind="primary" size="l" full onclick={() => registration(next, false, session.me?.vol?.org)}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>{/if}
       </section>
     {/if}
 
+    {#if todo}
+      <Section title={t('studio.todo')} count={todoN}>
+        <Group>
+          {#if noUser}<!-- "Message the club" is a DM to the President: without a @username nobody can write (lib/clubdm); the app reads it at launch -->
+            <Row icon={TriangleAlert} title={t('studio.noUserT')} subtitle={t('studio.noUserHow')} />{/if}
+          {#each coAsks as x (x.event.id)}
+            <Row title={x.event.title} subtitle={t('co.ask', { club: nameOf(x.host) })}>
+              <!-- a row with buttons at its end can't be a button: its picture opens the event, to read before the yes -->
+              {#snippet lead()}<button class="lb" onclick={() => sheets.event(x.event.id)} aria-label={x.event.title}>{#if x.event.cover}<img draggable="false" class="cov" src={coverFor(x.event.cover, 'list')!.thumb} alt="" />{:else}<OrgLogo org={x.host} size={30} />{/if}</button>{/snippet}
+              {#snippet trailing()}<span class="yn"><IconButton icon={X} size="s" kind="gray" label={t('co.no')} onclick={(ev) => coNo(ev, x)} />
+                <Button kind="secondary" size="s" onclick={() => coAnswer(x, true)}>{t('co.yes')}</Button></span>{/snippet}
+            </Row>
+          {/each}
+          {#each reviewing as e (e.id)}
+            <!-- a member's draft: the picture opens it in the editor; a reason from the list sends it back, yes publishes it -->
+            <Row title={e.title} subtitle={t('rv.ask')}>
+              {#snippet lead()}<button class="lb" onclick={() => openRow(e)} aria-label={t('studio.edit')}><Poster item={e} size={40} radius={10} /></button>{/snippet}
+              {#snippet trailing()}<span class="yn"><IconButton icon={X} size="s" kind="gray" label={t('rv.return')} onclick={(ev) => giveBack(ev, e)} />
+                <Button kind="secondary" size="s" onclick={() => { haptic.tap(); void answer(e); }}>{t('rv.approve')}</Button></span>{/snippet}
+            </Row>
+          {/each}
+          {#if claims}<Row icon={UsersRound} title={t('ro.reqTitle')} count={claims} accessory="chevron" onclick={() => sheets.rosterRequests(refreshClaims, claimOrg)} />{/if}
+          {#if alone}<Row icon={Crown} title={t('studio.todoPres')} accessory="chevron" onclick={presMenu} />{/if}
+          {#if memoDue}<Row icon={Mail} title={t('studio.todoMemo')} subtitle={t('studio.todoMemoBy', { n: nextWeek })} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
+          {#if askRecruit}<Row icon={UserPlus} title={t('studio.todoRecruit')} subtitle={t('studio.todoRecruitHint')} accessory="chevron" onclick={openRecruit} />{/if}
+          {#each asking as e (e.id)}
+            <Row icon={MessageCircle} title={e.title} subtitle={t('studio.questions')} count={e.questions} accessory="chevron" onclick={() => sheets.comments('event', e.id, e.title, () => void refresh())} />
+          {/each}
+          {#each checking as e (e.id)}
+            <Row icon={ReceiptIcon} title={e.title} subtitle={t('studio.toCheck')} count={e.toCheck} accessory="chevron" onclick={() => sheets.attendees(e.id)} />
+          {/each}
+          {#each volunteering as e (e.id)}
+            <Row icon={HandHeart} title={e.title} subtitle={t('studio.todoVol')} count={e.volunteersAsked} accessory="chevron" onclick={() => sheets.volunteers(e.id, e.needsVolunteers ?? 0)} />
+          {/each}
+          {#each found as e (e.id)}
+            <!-- the post's picture on it; the eye: as students will see it, the pencil: the editor (EventManage's two doors) -->
+            <Row title={e.title} subtitle={t('studio.fromPost')}>
+              {#snippet lead()}<button class="lb" onclick={() => { haptic.tap(); sheets.draftPreview(e.id); }} aria-label={t('ed.preview')}><Poster item={e} size={40} radius={10} /></button>{/snippet}
+              {#snippet trailing()}<span class="yn"><IconButton icon={Eye} size="s" label={t('ed.preview')} onclick={() => { haptic.tap(); sheets.draftPreview(e.id); }} />
+                <IconButton icon={Pencil} size="s" label={t('studio.edit')} onclick={() => openRow(e)} /></span>{/snippet}
+            </Row>
+          {/each}
+          {#each guesting as e (e.id)}
+            <Row icon={UsersRound} title={e.title} subtitle={t('ta.caption')} count={e.teamAsks} accessory="chevron" onclick={() => sheets.manage(e.id)} />
+          {/each}
+        </Group>
+      </Section>
+    {/if}
+
+    {#if myDrafts.length}
+      <Section title={t('rv.mine')} count={myDrafts.length}>
+        <Group>
+          {#each myDrafts as e (e.id)}
+            <Row dense title={e.title} accessory="chevron" onclick={() => openRow(e)}
+              subtitle={e.review?.reason ? t('rv.returned', { why: t(`rv.why.${e.review.reason}`) }) : e.review?.askedAt ? t('rv.wait') : t('rv.draft')}>
+              {#snippet lead()}<Poster item={e} size={40} radius={10} />{/snippet}
+            </Row>
+          {/each}
+        </Group>
+      </Section>
+    {/if}
+
+    <!-- our events: Upcoming, Drafts, Past; each a plain row (its cover small, when and where, how many come) -->
     {#if events.length}
-      <div class="events">
-        <Segmented label={t('studio.upcoming')} items={segs.map(([label, l], i) => ({ value: i, label: label + (l.length ? ' · ' + l.length : '') }))} value={at} onchange={(v) => (seg = v)} />
-        <div class="list">
-          {#each list as e (e.id)}<EventRow {e} showDate dateLine={relDay(e.startsAt)} onopen={() => openRow(e)} />
-          {:else}<EmptyState inline text={t('studio.empty')} />{/each}
-        </div>
-      </div>
+      <Section title={sw('studio.events')} count={events.length}>
+        <Segmented label={sw('studio.events')} items={segs.map(([label, l], i) => ({ value: i, label: label + (l.length ? ' · ' + l.length : '') }))} value={at} onchange={(v) => { seg = v; all = false; }} />
+        <Group>
+          {#each shown as e (e.id)}
+            <Row dense whole title={e.title} subtitle={when(e)} value={e.status === 'draft' || e.status === 'cancelled' ? undefined : going(e)} accessory="chevron" onclick={() => openRow(e)}>
+              {#snippet lead()}<Poster item={e} size={40} radius={10} dim={e.status === 'cancelled'} />{/snippet}
+              {#snippet detail()}{#if e.status === 'cancelled'}<Tag tone="danger">{t('event.cancelled')}</Tag>{:else if e.toCheck}<Tag tone="warning">{t('studio.chipCheck', { n: e.toCheck })}</Tag>{/if}{/snippet}
+            </Row>
+          {:else}
+            <Row title="" placeholder={t('studio.empty')} />
+          {/each}
+          {#if list.length > PEEK}<Row tone="action" title="{t('common.all')} · {list.length}" accessory="disclosure" open={all} onclick={() => { haptic.tap(); all = !all; }} />{/if}
+        </Group>
+      </Section>
     {:else if !kept}
       {#if failed}<EmptyState onretry={refresh} />{:else}<Skeleton kind="cards" n={2} />{/if}
     {:else}<!-- a club with no event yet: its first one is the screen's one main button (a member's: a draft for approval) -->
       <Button kind="primary" size="l" full onclick={() => sheets.editor(m.org.id)}>{#snippet icon()}<Plus size={20} />{/snippet}{sw('ed.new')}</Button>
     {/if}
+
+    {#if dmp}
+      <Section title={t('tab.dmp')}>
+        <Group>
+          <Row icon={BookUser} title={t('reg.title')} subtitle={t('reg.studioSub')} count={data.registry?.length ?? 0} accessory="chevron" onclick={() => sheets.registry()} />
+          {#if memos}<Row icon={Mail} title={t('reg.memos')} count={memos} accessory="chevron" onclick={() => sheets.registry('memos')} />{/if}
+          <Row icon={Network} title={t('ct.dmp')} subtitle={t('ct.dmpSub')} accessory="chevron" onclick={() => sheets.dmpChats()} />
+          <Row icon={FileDown} title={t('reg.export')} subtitle={t('reg.exportSub')} disabled={exporting} onclick={exportCsv} />
+        </Group>
+      </Section>
+    {/if}
+
+    <!-- the club's places, the ones used most first; each a plain row one tap from its page. Writing to followers
+         (news, a casting post) lives here, a level under the +: rarer than an event -->
+    <Section title={sw('studio.club')}>
+      <div class="tools"><Group>
+        <Row icon={Users} title={t('page.team')} subtitle={removals ? t('team.removals') : undefined} count={removals} accessory="chevron" onclick={() => sheets.team()}>
+          <!-- the faces fill what the row leaves: whole ones only (the line wraps the rest out of sight) -->
+          {#snippet detail()}<span class="faces" aria-hidden="true">{#each faces as r (r.person.id)}<Avatar person={r.person} size={28} tappable={false} />{/each}</span>
+            <span class="n num">{data.team[m.org.id]?.length ?? members}</span>{/snippet}
+        </Row>
+        {#if writes.length}<Row icon={PenLine} title={sw('studio.write')} menu={writes} />{/if}
+        {#if recruitTile}<Row icon={UserPlus} title={t('cast.card')} value={fresh ? undefined : round?.open ? t('cast.until', { when: dayMonth(round.closesAt) }) : t(round ? 'cast.intakeClosed' : recruiting ? 'jr.always' : 'studio.recruitClosed')} count={fresh} accessory="chevron" onclick={openRecruit} />{/if}
+        {#if m.ako}<Row icon={GraduationCap} title={t('studio.ako')} accessory="chevron" onclick={() => { haptic.tap(); void import('./AkoDesk.svelte').then((x) => open(x.default, { org: m.org.id, slug: m.org.slug })); }} />{/if}
+        {#if may(m, 'memo')}<Row icon={Mail} title={t('studio.memoShort')} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
+        {#if staff || m.role === 'head' || m.role === 'vice' || m.role === 'president'}<Row icon={QrCode} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, undefined, undefined, m.org.id); }} />{/if}
+        {#if staff}<Row icon={Gift} title={t('santa.title')} value={santa ? tn('santa.playing', santa.taken) : undefined} accessory="chevron" onclick={startSanta} />{/if}
+        {#if path}<Row icon={MountainSnow} title={t('op.title')} value={path.steps.top ? t('op.atTop') : t('op.level', { n: level })} accessory="chevron" onclick={openAscent} />{/if}
+        {#if vol?.ledger}<Row icon={HandHeart} title={sw('ledg.title')} value={data.vol ? swn('ledg.count', data.vol.people.length) : undefined} accessory="chevron" onclick={() => sheets.volLedger()} />{/if}
+        {#if vol?.mine}{@const mine = vol.mine}<Row icon={Clock} title={sw('ledg.mine')} value={volLine(mine)} accessory="chevron" onclick={() => sheets.volPerson(mine.id, true)} />{/if}
+        <!-- the team's log to my chat as a file (the report's own consent asks first) -->
+        {#if canReport}<Row icon={FileDown} title={t('evr.export')} subtitle={t('evr.consentT')} disabled={sendingLog} onclick={exportLog} />{/if}
+        {#if may(m, 'profile')}<Row icon={Pencil} title={t('ce.title')} accessory="chevron" onclick={() => sheets.clubEdit(m.org.id)} />{/if}
+      </Group></div>
+    </Section>
 
     <!-- a club made by mistake: shown only while it can go (nobody else in it, no event out; the server checks too) -->
     {#if ownClub && emptyClub}
@@ -447,25 +477,43 @@
 </div>
 
 <style>
+  /* the Profile's rhythm: 16 between the parts, each its own head over a solid group */
   .page { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--gap-group); padding: var(--page-top) var(--gutter) 0; }
   .page > :global(*) { flex-shrink: 0; }
   .inpane { position: static; padding: 0; } /* the pane is the scroller, with its own edges */
-  .hd p { margin-top: 2px; }
-  .title { display: flex; align-items: center; gap: var(--s-3); }
-  .name { flex: 1; min-width: 0; }
-  .name h1 { font: 800 var(--fs-sec)/1.15 var(--font-display); letter-spacing: -0.025em; }
-  .top { display: flex; align-items: center; gap: var(--s-2); }
-  .top .title { flex: 1; min-width: 0; }
+
+  .top { display: flex; align-items: center; gap: var(--s-3); }
+  .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); }
   button.title { text-align: left; }
   button.title:active { opacity: 0.7; transform: none; }
+  .name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .name h1 { font: var(--type-section); letter-spacing: var(--track-section); }
   .h { display: flex; align-items: center; gap: 4px; min-width: 0; }
   .h :global(.chev) { flex: none; color: var(--text-3); transition: transform var(--t-base) var(--ease); }
   [aria-expanded='true'] .h :global(.chev) { transform: rotate(180deg); }
   .pick { margin-top: var(--s-3); }
-  .role { display: flex; align-items: center; gap: 5px; }
-  .role :global(svg) { color: var(--gold); }
-  .as { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+  .role { display: flex; align-items: center; gap: 5px; font: var(--type-sub); color: var(--text-3); }
+  .role :global(svg) { flex: none; color: var(--text-2); }
+  .as { padding: 0; border: 0; background: none; color: var(--accent-text); cursor: pointer; }
   .as :global(svg) { color: currentColor; }
+
+  /* the event of the day: media, dark in both themes (.theme-dark: white words), the words on the cover over a clean scrim */
+  .day { display: flex; flex-direction: column; gap: var(--s-3); }
+  .cover { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; min-height: 216px;
+    padding: 0; border-radius: var(--r-group); background: var(--media); box-shadow: var(--media-lift); text-align: left; transition: transform var(--t-fast) var(--ease); }
+  .cover:active { transform: scale(0.985); }
+  .art { position: absolute; inset: 0; z-index: -2; }
+  .veil { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--media-scrim); }
+  .words { display: flex; flex-direction: column; gap: 4px; padding: 88px var(--s-5) var(--s-5); pointer-events: none; text-shadow: var(--media-text-shadow); }
+  .when { font: var(--type-sub); color: var(--text-2); }
+  .tt { font: var(--type-section); letter-spacing: var(--track-section); color: var(--text); }
+  .going { display: inline-flex; align-items: center; gap: 5px; margin-top: 2px; font: var(--type-label); color: var(--text-2); }
+
+  .yn { display: flex; align-items: center; gap: var(--s-2); }
+  .lb { display: flex; padding: 0; border: 0; background: none; cursor: pointer; }
+  .lb:active { opacity: 0.7; }
+  .cov { width: 30px; height: 30px; border-radius: var(--r-xs); object-fit: cover; }
+
   /* the Team row's faces: as many whole ones as fit (the wrap hides the rest), overlapping */
   /* engine: Row's detail taking the width the title leaves (here: the title keeps its words, the faces get the rest) */
   .tools :global(.row:has(.faces) .txt) { flex: none; max-width: 42%; }
@@ -475,13 +523,5 @@
   .faces :global(.av + .av) { margin-left: -8px; }
   @media (max-width: 359px) { .faces { display: none; } } /* no room for a whole face beside the title */
   .n { margin-left: var(--s-1); color: var(--text-3); font-weight: 450; }
-  .day { display: flex; flex-direction: column; gap: var(--s-3); }
-  .yn { display: flex; align-items: center; gap: var(--s-2); }
-  .lb { display: flex; padding: 0; border: 0; background: none; cursor: pointer; }
-  .lb:active { opacity: 0.7; }
-  .cov { width: 30px; height: 30px; border-radius: var(--r-xs); object-fit: cover; }
-  .events { display: flex; flex-direction: column; gap: var(--s-3); }
-  .report-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
-  .list { display: flex; flex-direction: column; gap: var(--s-2); }
   .tail { height: calc(var(--bottom) + 24px); }
 </style>
