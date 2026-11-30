@@ -813,9 +813,9 @@
   .tnote { margin: 6px var(--s-3) 8px; text-align: center; color: var(--text-2); font: 450 var(--fs-sub)/1.3 var(--font-text); }
   .gl { flex: 1; margin: 0; padding: var(--s-2) var(--s-4); text-wrap: pretty; }
   .ans { flex: 1; display: flex; gap: 8px; min-width: 0; }
-  .ans > :global(*) { flex: 1 1 0; min-width: 0; } /* two halves, whatever each says */
+  .ans > :global(*) { flex: 1 1 auto; min-width: 0; } /* side by side, each around its own words */
   @media (max-width: 350px) { .yes :global(svg) { display: none; } } /* the words stay on one line */
-  .yes { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; white-space: nowrap; border-radius: var(--r-full);
+  .yes { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: var(--ctl-m); padding: 0 var(--s-5); white-space: nowrap; border-radius: var(--r-full);
     background: var(--success-soft); color: var(--success-text); font: 600 var(--fs-body)/1 var(--font-text); }
 
   /* one tap after the event: bespoke (the faces), on a group's surface */
