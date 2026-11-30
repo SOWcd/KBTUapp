@@ -200,6 +200,32 @@ test('Profile with the badge', async ({ open }) => {
   await shot(p, 'profile');
 });
 
+// the cards under the badge: the weeks in a row, the two squares, the term; then the page's end (KBTU's rows, the app's card)
+for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end'], ['profile-cards-320', 'duo'], ['profile-end-320', 'end']] as const) {
+  test(`Profile, ${name}`, async ({ open, page }) => {
+    if (name.endsWith('320')) await page.setViewportSize({ width: 320, height: 568 });
+    const p = await ali(open);
+    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+    const friends = p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first();
+    await expect(p.page.getByRole('button', { name: tr('anthem.title'), exact: true })).toBeVisible();
+    await shot(p, name, undefined, false, () => friends.evaluate((el: HTMLElement, at) => el.closest('.scroll')!.scrollTo(0, at === 'end' ? 1e6 : el.offsetTop - 180), at));
+  });
+}
+
+// a guest (Ali's own answer with no student in it): the sign-in card, the gear in its corner
+test('Profile, a guest', async ({ open }) => {
+  const p = await ali(open);
+  await p.page.route((u) => u.pathname === '/api/me', async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: { ...(await r.json()), student: null } });
+  });
+  await p.page.reload();
+  await settled(p);
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await expect(p.page.getByRole('heading', { level: 1, name: tr('guest.title'), exact: true })).toBeVisible();
+  await shot(p, 'profile-guest');
+});
+
 // About me: the bio written in its one-line sheet (the counter under it), then its row beside the nick
 test('About me, the bio', async ({ open }) => {
   const p = await ali(open);

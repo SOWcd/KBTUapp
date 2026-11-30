@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The app's own block, last on Profile (only these): its channel, the bugs-and-ideas group, GitHub and
-  // the people who made it (the creator and the idea's author; a tap: Made together, People.svelte; his contact is there). One group of rows like every other on the page: a label, a grey value, an arrow out.
+  // The app's own card, last on Profile (only these), its name the card's own head: its channel, the bugs-and-ideas group, GitHub and
+  // the people who made it (the creator and the idea's author; a tap: Made together, People.svelte; his contact is there). Rows like every other on the page: a label, a grey value, an arrow out.
   // On Android, first: the Google Play app's row until the person has opened it (the tester steps' page).
   // Helping (an offer) and supporting (the donate page) are one row, HelpSheet (the sponsors are on Made together); the main admin is not here, Admin knows him.
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
@@ -44,8 +44,9 @@
   let drawn = false; // once a launch, however often Profile is drawn
 </script>
 
-<div class="appc" data-away><!-- data-away: it leaves while Me's settings are open -->
-  <Group caption="KBTU App">
+<div data-away><!-- data-away: it leaves while Me's settings are open -->
+  <Group>
+    <h2 class="hd">KBTU App</h2>
     {#if play}<Row icon={PlayMark} title={t('andr.row')} value={t('andr.rowSub')} accessory="external" onclick={playRow} />{/if}
     <!-- the channel and the group only for who isn't in them yet (server logic/appchats.py: the bot hears joins and leaves) -->
     {#if !session.me?.inChannel}<Row icon={Megaphone} title={t('app.channel')} value={t('app.channelSub')} accessory="external" onclick={() => go(TG_NEWS)} />{/if}
@@ -63,8 +64,9 @@
 </div>
 
 <style>
-  .appc { margin-top: var(--s-3); }
+  /* the card's own head, inside it (as Clubs' cards): nothing loose on the ground */
+  .hd { padding: 14px var(--s-4) 2px; font: 700 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; }
   .two { display: inline-flex; align-items: center; }
-  .b { display: inline-flex; margin-left: -12px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); }
-  .none { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); color: var(--text-3); } /* a captioned section: a step further from the group above */
+  .b { display: inline-flex; margin-left: -12px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-solid); }
+  .none { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); color: var(--text-3); }
 </style>

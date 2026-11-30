@@ -1,14 +1,14 @@
 <script lang="ts">
-  // Profile, one screen. Guest: the sign-in card.
-  // Student: my badge (the same hero as everyone else sees), two squares: my friends (the Friends sheet: requests,
-  // everyone, Add) and my invite (RefSheet), then groups of rows; my tickets and saved events are on Afisha's list, not repeated here, the term (a strip of its weeks, the academic calendar behind it); in a group of its own KBTU's psychologist
-  // (one row, a small button to their own booking page) and KBTU's anthem, and the app's card (AppCard; it stays
-  // on Me, not Settings).
-  // Top left, the creator's alone: his AI accounts and their limits (screens/admin/AiLimits), one tap from the tab he opens most.
-  // Top right: the admin panel's shield, the Student Government's panel and the gear (a guest's too). Settings open in place under the lanyard
-  // (settings-spec-final.md): the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList, its own
-  // chunk) rises under the badge, the gear turns into a check; the check, Telegram's Back (SettingsMode, an overlay) or
-  // Escape take it back.
+  // Profile, one screen: my badge (the same hero as everyone else sees) is its one object and its only colour; under
+  // it plain cards in one ink: my weeks in a row, two squares (my friends: the Friends sheet; my invite: RefSheet), the
+  // term (a strip of its weeks, the academic calendar behind it), KBTU's own rows (its psychologist, the anthem, games)
+  // and the app's card (AppCard; it stays on Me, not Settings). My tickets and saved events are on Afisha's list, not
+  // repeated here. A guest: the sign-in card.
+  // Top left, the creator's alone: his AI accounts and their limits (screens/admin/AiLimits). Top right: the panels (the
+  // admin's shield, the Student Government's, the help desk's) in one capsule, and the gear (a guest's too). Settings
+  // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
+  // its own chunk) rises under the badge, the gear turns into a check; the check, Telegram's Back (SettingsMode, an
+  // overlay) or Escape take it back.
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
@@ -17,7 +17,6 @@
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import MessageCircleHeart from '@lucide/svelte/icons/message-circle-heart';
-  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import Music from '@lucide/svelte/icons/music';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
@@ -52,6 +51,7 @@
   import AppCard from './AppCard.svelte';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
+  import Badge from '../../ui/Badge.svelte';
   import KbtuMark from '../../ui/KbtuMark.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
@@ -270,20 +270,20 @@
 
 <div class="page scroll stagger" class:set class:mode={phase !== 'idle'} class:hold bind:this={page}>
   {#if me?.founder && me.role === 'admin'}<span class="ai"><IconButton icon={Gauge} size="s" label={t('me.ai')} onclick={() => sheets.aiLimits()} /></span>{/if}
-  <div class="gears" class:out={!me?.student && !set} class:theme-dark={!me?.student && !set}>
+  <div class="gears" class:out={!me?.student && !set}>
     {#if me?.student && (staff || sg || hd)}
-      <!-- the panels (the only staff things on a normal tab), each with what waits for it: the admin's (a moderator's
-        is the content part) and the Student Government's (its queue of appeals) -->
+      <!-- the panels (the only staff things on a normal tab), grouped in one capsule, each with what waits for it: the
+        admin's (a moderator's is the content part) and the Student Government's (its queue of appeals) -->
       <span class="shield" bind:this={shield}>
-        {#if staff}<IconButton icon={ShieldCheck} size="s" label={t('me.admin')} badge={asks} onclick={() => sheets.admin()} />{/if}
-        {#if sg}<IconButton icon={Landmark} size="s" label={t('apl.sg')} badge={sgNew} onclick={() => sheets.sgQueue()} />{/if}
-        {#if hd}<IconButton icon={MessageCircleQuestion} size="s" label={t('ask.queue')} badge={hdNew} onclick={() => sheets.helpQueue()} />{/if}
+        {#if staff}<IconButton kind="plain" icon={ShieldCheck} size="s" label={t('me.admin')} badge={asks} onclick={() => sheets.admin()} />{/if}
+        {#if sg}<IconButton kind="plain" icon={Landmark} size="s" label={t('apl.sg')} badge={sgNew} onclick={() => sheets.sgQueue()} />{/if}
+        {#if hd}<IconButton kind="plain" icon={MessageCircleQuestion} size="s" label={t('ask.queue')} badge={hdNew} onclick={() => sheets.helpQueue()} />{/if}
       </span>
     {/if}
     <!-- settings in place; in them, the check that ends them (a tap while the motion runs is ignored). The round
-      Button itself (IconButton draws one icon; this one crossfades two); a guest's sits on the sign-in card: glass -->
+      Button itself (IconButton draws one icon; this one crossfades two); a guest's sits in the sign-in card's corner -->
     <span class="gear" class:done={phase === 'entering' || phase === 'on'} bind:this={gear}>
-      <Button kind={!me?.student && !set ? 'glass' : 'gray'} size="s" round label={t(phase === 'entering' || phase === 'on' ? 'me.done' : 'me.settings')}
+      <Button kind="gray" size="s" round label={t(phase === 'entering' || phase === 'on' ? 'me.done' : 'me.settings')}
         onclick={() => { if (phase === 'idle') enter(); else if (phase === 'on') { if (edit) save(); else close(tok, true); } }}>
         {#snippet icon()}<span class="gi"><SettingsIcon size={18} strokeWidth={2} /></span><span class="gi c"><Check size={18} strokeWidth={2.4} /></span>{/snippet}
       </Button></span>
@@ -297,26 +297,27 @@
     <!-- two squares: my friends as a cluster of faces, and my invite -->
     {#if rest}<div class="duo" data-away>
       <!-- its name reads as it shows ("Friends 3"), then the requests (the badge drawn in the corner, last in the DOM) -->
-      <button class="sq fr surface" onclick={() => { haptic.tap(); sheets.friends(); }}
+      <button class="sq surface" onclick={() => { haptic.tap(); sheets.friends(); }}
         aria-label={asked ? `${t('page.friends')} ${friends.length ? friends.length : t('fr.add')} ${asked}, ${t('fr.requests')}` : undefined}>
         {#if friends.length}
           <span class="cluster" aria-hidden="true">{#each faces.slice(0, SPOTS.length) as r, i (r.person.id)}
             {@const [w, x, y] = SPOTS[i]}<span class="spot" style="--i:{i};width:{w}%;left:{x}%;top:{y}%"><Avatar person={r.person} size={Math.round(w * 1.3)} tappable={false} /></span>{/each}</span>
         {:else}<span class="cluster ghost" aria-hidden="true">{#each SPOTS.slice(0, 9) as [w, x, y], i (i)}<span class="spot" style="--i:{i};width:{w}%;left:{x}%;top:{y}%">{#if !i}<Plus size={22} strokeWidth={2.4} />{/if}</span>{/each}</span>{/if}
         <span class="ft"><b>{t('page.friends')}</b> {#if friends.length}<span class="num fn">{friends.length}</span>{:else}<i>{t('fr.add')}</i>{/if}</span>
-        {#if asked}<b class="req num">{asked}</b>{/if}
+        <span class="req"><Badge n={asked} /></span>
       </button>
       {#if me.referrals}<Invite r={me.referrals} ach={card?.awards.achievements.find((a) => a.code === 'referral')} />{/if}
     </div>{/if}
   {:else if session.failed}
     <!-- the app couldn't reach us (a bad network at start): not the guest card, which reads as being signed out -->
-    <section class="failed surface" data-away>
+    <section class="lone surface" data-away>
       <p class="t-body">{t('common.offline')}</p>
-      <Button kind="secondary" size="m" onclick={() => { haptic.tap(); void loadMe(false, true); }}>{t('me.retry')}</Button>
+      <Button kind="secondary" size="m" onclick={() => void loadMe(false, true)}>{t('me.retry')}</Button>
     </section>
   {:else if session.ready}
-    <section class="guest" data-away>
-      <div class="mark"><KbtuMark /></div>
+    <!-- a guest: the app's mark in the card's ink, what signing in gives, the one calm action -->
+    <section class="lone surface" data-away>
+      <KbtuMark size={44} />
       <h1 class="t-h1">{t('guest.title')}</h1>
       <p class="t-body">{t('guest.text')}</p>
       <Button kind="primary" size="l" full onclick={() => sheets.login()}>{t('guest.button')}</Button>
@@ -335,8 +336,8 @@
        names what comes next. Under it KBTU's psychologist and the anthem -->
   <div data-away><Group>
     {#if sem}
-      <!-- one track with the term filled to this week and a glowing dot on it,
-           the midterm a gold band, the exams red at the end; the next calendar day its own row, never cut -->
+      <!-- one thin track in the card's ink, filled to this week with a knob on it; the midterm a warm band and the
+           exams red at the end, each under its own word; the next calendar day its own row, never cut -->
       {@const at = (w: number) => `${((w - 0.5) / (sem.weeks + 1)) * 100}%`}
       <!-- engine: Group takes Rows alone; kb-row (Row's own mark) gives the strip the line under it -->
       <button class="sem kb-row" onclick={() => sheets.academic()}>
@@ -376,9 +377,8 @@
 
   <!-- KBTU's own: its psychologist, the anthem, and the big screen / appeals where they show -->
   <div data-away><Group>
-    <!-- KBTU's psychologist: one quiet row, a small button to their own booking page (nothing else) -->
-    <Row icon={MessageCircleHeart} title={t('psy.kbtu')}>{#snippet trailing()}
-      <Button kind="secondary" size="s" onclick={() => openLink(PSYCHOLOGIST)}><span class="bk">{t('me.psychBook')}<ArrowUpRight size={14} strokeWidth={2.4} /></span></Button>{/snippet}</Row>
+    <!-- KBTU's psychologist: one quiet row out to their own booking page (nothing else) -->
+    <Row icon={MessageCircleHeart} title={t('psy.kbtu')} value={t('me.psychBook')} accessory="external" onclick={() => { haptic.tap(); openLink(PSYCHOLOGIST); }} />
     <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over, the app's
          admin, while a session is open: server account.me) and a helper's own QR -->
     {#if session.me?.bigScreen === 'qr' || (session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events')))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => sheets.bigScreen()} />{/if}
@@ -407,80 +407,76 @@
 </div>
 
 <style>
-  .page { position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; display: flex; flex-direction: column; gap: 16px; }
+  /* cards on the ground under the badge, 16 px apart, in one ink: the badge is the only colour on the page */
+  .page { position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; display: flex; flex-direction: column; gap: var(--s-4); }
   .page > :global(*) { flex-shrink: 0; }
-  .log-entry { display: grid; gap: 4px; padding: var(--s-3) var(--s-4); overflow-wrap: anywhere; }
+  .log-entry { display: grid; gap: var(--s-1); padding: var(--s-3) var(--s-4); overflow-wrap: anywhere; }
   .log-entry + .log-entry { border-top: 0.5px solid var(--separator); }
   .log-comment { font-size: var(--fs-sub); white-space: pre-wrap; }
   /* settings in place: what leaves is gone after the swap; the panels' buttons step aside; no taps while a fade runs */
   .page.set :global([data-away]) { display: none; }
-  .shield { display: flex; gap: 8px; }
-  .mode .shield { opacity: 0; pointer-events: none; }
-  .ai { position: absolute; top: calc(var(--page-top) - 6px); left: var(--gutter); z-index: 1; display: flex; transition: opacity var(--t-fast); }
-  .mode .ai { opacity: 0; pointer-events: none; }
+  .mode .shield, .mode .ai { opacity: 0; pointer-events: none; }
   .hold { pointer-events: none; }
 
+  /* the page's controls, in the lanyard's gap beside its strap: the creator's gauge on the left; on the right the
+     panels grouped in one capsule and the gear, a circle of its own */
+  .ai, .gears { position: absolute; top: calc(var(--page-top) - 6px); z-index: 1; display: flex; gap: var(--s-2); }
+  .ai { left: var(--gutter); transition: opacity var(--t-fast); }
+  .gears { right: var(--gutter); }
+  .shield { display: flex; border-radius: var(--r-full); background: linear-gradient(var(--fill), var(--fill)) var(--surface-solid); --plain-ink: var(--text); }
+  /* a guest's gear sits in the sign-in card's corner */
+  .gears.out { top: calc(var(--page-top) + var(--s-3)); right: calc(var(--gutter) + var(--s-3)); }
+  .gear { display: flex; }
+  /* the gear and the check stacked in one circle, crossfading (icons()) */
+  .gi { position: absolute; inset: 0; display: grid; place-items: center; }
+  .gi.c, .done .gi:not(.c) { opacity: 0; }
+  .done .gi.c { opacity: 1; }
 
-  .guest { display: flex; flex-direction: column; gap: 12px; padding: 22px 18px 18px; border-radius: var(--r-xl); background: radial-gradient(90% 80% at 20% 0%, rgba(124, 77, 255, 0.55), transparent 60%), linear-gradient(160deg, #2443B8, #101633); color: #fff; }
-  .guest p { color: rgba(255, 255, 255, 0.82); }
-  .failed { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 18px; text-align: center; }
-  .failed p { color: var(--text-2); }
-  .mark { color: #fff; width: 64px; height: 64px; border-radius: 20px; background: rgba(255, 255, 255, 0.14); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+  /* a guest's sign-in card and the "couldn't reach us" one: a plain surface, the words on the left, one action; the
+     first line keeps clear of the gear in the corner */
+  .lone { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); padding: var(--s-6) var(--s-5) var(--s-5); }
+  .lone > :first-child { margin-right: var(--ctl-m); }
+  .lone p { color: var(--text-2); }
 
-  /* my friends and my invite: two squares under the badge (Invite.svelte is the right one) */
-  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .sq { position: relative; overflow: hidden; aspect-ratio: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; border-radius: var(--r-l); text-align: left; }
+  /* my friends and my invite: two squares under the badge (Invite.svelte is the right one), plain surfaces */
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+  .sq { position: relative; overflow: hidden; aspect-ratio: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; text-align: left; }
   .sq:active { transform: scale(0.97); }
-  .fr { background: radial-gradient(90% 70% at 15% 0%, var(--accent-soft), transparent 70%), var(--surface); }
   .cluster { position: relative; display: block; width: 100%; aspect-ratio: 132 / 104; }
-  .spot { position: absolute; aspect-ratio: 1; display: flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-solid), 0 6px 14px -8px rgba(0, 0, 0, 0.45);
-    z-index: calc(10 - var(--i)); animation: pop 520ms cubic-bezier(.2, .9, .25, 1.2) backwards; animation-delay: calc(120ms + var(--i) * 55ms); }
+  .spot { position: absolute; aspect-ratio: 1; display: flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-solid);
+    z-index: calc(10 - var(--i)); animation: pop 520ms var(--ease-bounce) backwards; animation-delay: calc(120ms + var(--i) * 55ms); }
   .spot :global(.av) { width: 100% !important; height: 100% !important; }
   .spot :global(.seal) { display: none; }
   :global(html.lowfx) .spot { animation: none; }
   @keyframes pop { from { opacity: 0; transform: scale(0.6); } }
   /* no friends yet: the places waiting for them, the biggest with a plus (not a waving hand) */
-  .ghost .spot { align-items: center; justify-content: center; background: var(--fill); box-shadow: none; color: var(--accent); }
+  .ghost .spot { align-items: center; justify-content: center; background: var(--fill); box-shadow: none; color: var(--text-2); }
   .ghost .spot:not(:first-child) { opacity: 0.55; }
-  .ft { display: flex; align-items: baseline; gap: 8px; }
-  .ft b { font: 700 var(--fs-body)/1.2 var(--font-text); }
-  .ft i { font: 500 var(--fs-sub)/1.3 var(--font-text); font-style: normal; color: var(--text-2); }
-  .fn { font: 700 var(--fs-body)/1 var(--font-text); color: var(--text-3); }
-  .sq .req { position: absolute; top: 12px; right: 12px; z-index: 11; }
-  .req { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--danger); color: #fff; font: 700 12px/22px var(--font-text); text-align: center; }
-  /* the shield and the gear: in the lanyard's gap right of its strap */
-  .gears { position: absolute; top: calc(var(--page-top) - 6px); right: var(--gutter); z-index: 1; display: flex; gap: 8px; }
-  /* a guest's gear sits over the sign-in card's corner: in it, on its glass */
-  /* 320 px with all three (shield, SG, gear): clear of the strap */
-  @media (max-width: 340px) { .gears, .shield { gap: 6px; } }
-  .gears.out { top: calc(var(--page-top) + 12px); right: calc(var(--gutter) + 12px); }
-  .gear { display: flex; }
-  /* the gear and the check stacked in one circle, crossfading (icons()) */
-  .gi { position: absolute; inset: 0; display: grid; place-items: center; }
-  .gi.c, .done .gi:not(.c) { opacity: 0; }
-  .done .gi.c { opacity: 1; color: var(--accent-text); }
+  .ft { display: flex; align-items: baseline; gap: var(--s-2); font: 700 var(--fs-body)/1.2 var(--font-text); }
+  .ft i { font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
+  .fn { color: var(--text-3); }
+  .req { position: absolute; top: var(--s-3); right: var(--s-3); z-index: 11; display: flex; }
 
-  /* the term's strip of weeks, the first block of its group */
-  .sem { display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 14px; text-align: left; }
+  /* the term's strip of weeks, the first block of its card: the week and what's left as the card's head, a thin track
+     in the card's ink, its words under it */
+  .sem { display: flex; flex-direction: column; gap: var(--s-3); padding: 14px var(--s-4); text-align: left; }
   /* a <button> doesn't stretch its flex children on older iOS WebKit: the track had no width and every label sat on the
      left ("3midterms", Oct 31) */
   .sem > * { width: 100%; }
   .sem-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-  .sem-h b { font: 700 var(--fs-t3)/1.15 var(--font-display); letter-spacing: -0.02em; color: var(--text); }
-  @media (max-width: 359px) { .sem-h b { font-size: var(--fs-card); white-space: nowrap; } } /* 320 px: the week on one line beside what's left */
-  .left { flex: none; font: 600 var(--fs-cap)/1 var(--font-text); color: var(--text-3); }
-  .track { position: relative; height: 10px; margin: 6px 0 2px; border-radius: 5px; background: var(--surface-3); }
-  .track i { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
-  .band { background: rgba(245, 177, 61, 0.38); }
-  .exam { right: 0; width: calc(100% / 16); background: rgba(240, 82, 74, 0.75); }
-  .fill { left: 0; background: var(--accent); }
-  .dot { top: 50% !important; bottom: auto !important; width: 16px; height: 16px; translate: -50% -50%; border-radius: 50% !important;
-    background: #fff; box-shadow: 0 0 0 3px var(--accent), 0 2px 6px rgba(0, 0, 0, 0.25); }
-  .sem-l { position: relative; display: flex; justify-content: space-between; font: 600 var(--fs-cap)/1 var(--font-text); color: var(--text-3); }
+  .sem-h b { font: 700 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; color: var(--text); white-space: nowrap; }
+  .left, .sem-l { font: 600 var(--fs-cap)/1 var(--font-text); color: var(--text-3); }
+  .left { flex: none; }
+  .track { position: relative; height: 6px; margin-top: var(--s-1); border-radius: var(--r-full); background: var(--fill); }
+  .track i { position: absolute; top: 0; bottom: 0; border-radius: inherit; }
+  .band { background: var(--warning); opacity: 0.4; }
+  .exam { right: 0; width: calc(100% / 16); background: var(--danger); }
+  .fill { left: 0; background: var(--text); }
+  .track .dot { top: 50%; bottom: auto; width: 10px; height: 10px; translate: -50% -50%; border-radius: 50%; background: var(--surface-solid); box-shadow: 0 0 0 3px var(--text); }
+  .sem-l { position: relative; display: flex; justify-content: space-between; }
   .sem-l span:nth-child(2) { position: absolute; translate: -50% 0; color: var(--warning-text); }
   .sem-l span:last-child { color: var(--danger-text); }
-  .bk { display: inline-flex; align-items: center; gap: 3px; } /* the word and its ↗ on one line */
 
-  .tail { flex: none; height: calc(var(--bottom) + 12px); }
-  .crash { padding: 16px; color: var(--danger-text); word-break: break-word; }
+  .tail { flex: none; height: calc(var(--bottom) + var(--s-3)); }
+  .crash { padding: var(--s-4); color: var(--danger-text); word-break: break-word; }
 </style>
