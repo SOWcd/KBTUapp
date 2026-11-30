@@ -356,9 +356,9 @@
   {/if}
 {/snippet}
 
-<!-- the island's glass: the cover's own small copy lying exactly under the island, frosted once (no backdrop filter) -->
+<!-- a cover's small copy, never tapped: frosted once under the island's glass (no backdrop filter), plain on a card of the deck -->
 {#snippet frost(pic: { thumb: string; focus?: [number, number] | null } | null)}
-  {#if pic}<img class="frost" draggable="false" src={pic.thumb} alt="" decoding="async" style:object-position={focusPos(pic)} />{/if}
+  {#if pic}<img class="frost" src={pic.thumb} alt="" style:object-position={focusPos(pic)} />{/if}
 {/snippet}
 
 <!-- one hero card, any kind: the lead's slot (i 0) and the swiped-to ones -->
@@ -370,7 +370,7 @@
     {@const e = c.e}
     {@const mine = e.my?.status === 'going'}
     <!-- the card is a portrait: the organizer's tall framing (the Feed's), not the wide card's, which lost half its width here -->
-    {@const art = coverFor(e.cover, 'feed') ?? e.video?.poster ?? null}
+    {@const art = backOf(c).pic}
     <section class="hero theme-dark" class:tix={mine && i === 0} class:nopic={!art} onclickcapture={() => tap(c)}>
       <button class="hit" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={(ev) => sheets.event(e.id, ev.currentTarget.parentElement?.querySelector('.poster'))} aria-label={e.title}></button>
       <span class="art"><HeroArt pic={art} emoji={e.emoji} color={e.color ?? e.tint} first={i === 0} clean /></span>
@@ -437,8 +437,8 @@
         <!-- the lead's slot stays put; a new lead fades in over the old in the same cell (no jump, no dip to the ground) -->
         <div class="lead">
           <!-- the deck: the next two cards wait behind the first, their tops showing over it -->
-          {#each cards.slice(1, 3) as b, j (b.key)}{@const k = backOf(b)}
-            <span class="back" class:far={j === 1} style:--c={k.color} aria-hidden="true">{#if k.pic}<img draggable="false" src={k.pic.thumb} alt="" decoding="async" style:object-position={focusPos(k.pic)} />{/if}</span>
+          {#each cards.slice(1, 3) as b (b.key)}{@const k = backOf(b)}
+            <span class="back" style:--c={k.color}>{@render frost(k.pic)}</span>
           {/each}
           {#key c.key}<div class="face" in:into out:under>{@render heroCard(c, 0)}</div>{/key}</div>
       {/if}
@@ -638,10 +638,10 @@
      over the cards (--s-4), and leave with the first card on a swipe */
   .back { grid-area: 1 / 1; z-index: -1; position: relative; overflow: hidden; border-radius: var(--r-xl); background: var(--c); pointer-events: none;
     transform-origin: 50% 0; transform: translateY(-7px) scale(0.93); }
-  .back.far { z-index: -2; transform: translateY(-14px) scale(0.86); }
-  .back img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .back + .back { z-index: -2; transform: translateY(-14px) scale(0.86); } /* the third card, farther */
+  .back .frost { inset: 0; width: 100%; height: 100%; filter: none; }
   .back::after { content: ''; position: absolute; inset: 0; background: var(--media); opacity: 0.3; }
-  .back.far::after { opacity: 0.55; }
+  .back + .back::after { opacity: 0.55; }
   .face { grid-area: 1 / 1; display: flex; min-width: 0; }
   .face > .hero { flex: 1; min-width: 0; }
   .dots { display: flex; justify-content: center; gap: 6px; margin-top: var(--s-3); }
