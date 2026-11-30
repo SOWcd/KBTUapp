@@ -1,7 +1,8 @@
 <script lang="ts">
-  // An event's place inside a line (Afisha, rows, the ticket): a tap opens the room on our map or the venue in 2GIS.
-  // The event page's own row is EventPlaceRow.
+  // An event's place inside a line (Afisha, rows, the ticket): a tap opens the place on our map (its icon the map's, not
+  // the pin) or the venue in 2GIS. The event page's own row is EventPlaceRow.
   import MapPin from '@lucide/svelte/icons/map-pin';
+  import MapIcon from '@lucide/svelte/icons/map';
   import VideoCall from '@lucide/svelte/icons/video';
   import type { EventCard } from '../lib/api';
   import { t, placeOf } from '../lib/i18n/index.svelte';
@@ -22,7 +23,7 @@
 </script>
 
 {#snippet location()}
-  {#if pin}{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else}<MapPin size={14} strokeWidth={1.75} />{/if}{/if}
+  {#if pin}{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if target?.kind === 'room'}<MapIcon size={14} strokeWidth={1.75} />{:else}<MapPin size={14} strokeWidth={1.75} />{/if}{/if}
   <span class="ellipsis">{label}</span>
 {/snippet}
 

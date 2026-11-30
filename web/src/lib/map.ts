@@ -103,6 +103,28 @@ export const isGisLink = (url: string): boolean => url.match(GIS_LINK)?.[0] === 
 // online, to be confirmed (ru, kk, en): the campus's own words, never searched in 2GIS ("Atrium" is not a venue in Almaty)
 const CAMPUS_WORDS = /kbtu|[\u043a\u049b]\u0431\u0442\u0443|room|secret|campus|\u043a\u0430\u043c\u043f\u0443\u0441|hall|\u0437\u0430\u043b|\u0445\u043e\u043b\u043b|atri|\u0430\u0442\u0440\u0438\u0443\u043c|cowork|\u043a\u043e\u0432\u043e\u0440\u043a|foyer|\u0444\u043e\u0439\u0435|\u0430\u0443\u0434\u0438\u0442|\u043a\u0430\u0431\u0438\u043d\u0435\u0442|library|\u0431\u0438\u0431\u043b\u0438\u043e\u0442|\u043a\u0456\u0442\u0430\u043f\u0445\u0430\u043d|canteen|\u0441\u0442\u043e\u043b\u043e\u0432|\u0430\u0441\u0445\u0430\u043d|yard|\u0434\u0432\u043e\u0440|\u0430\u0443\u043b\u0430|online|\u043e\u043d\u043b\u0430\u0439\u043d|\u0443\u0442\u043e\u0447\u043d|tba|\u0442\u0435\u0440\u0440\u0430\u0441/i;
 
+/** The named campus place an organizer typed ("Independence Hall", "zal nezavisimosti KBTU"), so every event shows it
+ *  by one name in the reader's language: the text is one of its names (ru, kk, en), give or take the words KBTU, hall
+ *  and auditorium. Anything more ("Independence Square", "the foyer of the hall", Kunaev street) keeps its own text.
+ *  Matched once per text, not per card. The escapes: KBTU (ru, kk), zal, zaly, holl, holy, auditoriya, auditoriyasy */
+const FILLER = new Set(['kbtu', 'hall', 'auditorium', '\u043a\u0431\u0442\u0443', '\u049b\u0431\u0442\u0443', '\u0437\u0430\u043b', '\u0437\u0430\u043b\u044b',
+  '\u0445\u043e\u043b\u043b', '\u0445\u043e\u043b\u044b', '\u0430\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f', '\u0430\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f\u0441\u044b']);
+const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const core = (w: string[]) => w.filter((x) => !FILLER.has(x)).join(' ');
+const named = new Map<string, Spot | null>();
+export function namedSpot(place: string): Spot | null {
+  let s = named.get(place);
+  if (s === undefined) {
+    const w = words(place), c = core(w), whole = w.join(' '), filler = c !== whole;
+    s = !c ? null : SPOTS.find((sp) => spotNames(sp).some((n) => core(words(n)) === c && (filler || words(n).join(' ') === whole))) ?? null;
+    named.set(place, s);
+  }
+  return s;
+}
+/** The spot our map opens on for a place: its exact name or pattern, else its name typed loosely ("library", "Biblioteka
+ *  KBTU"), so a place the list calls by its name never opens the map with nothing marked */
+export const placeSpot = (place: string): Spot | null => spotOf(place) ?? namedSpot(place);
+
 /** Where an event's place leads: a room on our map, the second building or the dorm in 2GIS, a place on campus the
  *  map can't point at (plain text), else 2GIS (its link, or a search for the typed name). */
 export function eventPlace(place: string, url?: string | null) {
@@ -111,7 +133,9 @@ export function eventPlace(place: string, url?: string | null) {
   if (atDorm(text)) return { kind: 'dorm', url: DORM_2GIS } as const;
   const floor = floorOf(text);
   if (floor != null) return { kind: 'room', floor } as const;
-  if (url && isGisLink(url)) return { kind: 'elsewhere', url } as const;
+  if (url && isGisLink(url)) return { kind: 'elsewhere', url } as const; // the organizer's own link beats a name
+  const spot = namedSpot(text);
+  if (spot) return { kind: 'room', floor: spot.f ?? floorOf(spot.room) } as const; // a named place: on our map too
   if (spotOf(text) || CAMPUS_WORDS.test(text)) return { kind: 'campus' } as const;
   if (text) return { kind: 'elsewhere', url: `https://2gis.kz/almaty/search/${encodeURIComponent(text)}` } as const;
   return null;
