@@ -169,7 +169,7 @@
               <button class="me press" onclick={() => sheets.person(m.person.id)}><Avatar person={m.person} size={56} tappable={false} /><b class="ellipsis">{m.person.name}</b><small class="ellipsis">{roleLabel(m)}</small></button>
             {/each}
             {#if all > leaders.length && (!o.membersHidden || o.myRole)}
-              <button class="me press" onclick={() => sheets.people(o.id, o.name)}><span class="rest">{all}</span><b class="clamp-2">{t('club.everyone')}</b></button>
+              <button class="me press" aria-label="{t('club.everyone')} {all}" onclick={() => sheets.people(o.id, o.name)}><span class="rest">{all}</span><b class="clamp-2">{t('club.everyone')}</b></button>
             {/if}
           </div>
         </section>
