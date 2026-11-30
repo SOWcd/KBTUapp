@@ -806,7 +806,7 @@
 
   /* the footer: the one primary action, alone, in a glass island over the content. The main button is calm: white with
      ink words on the dark, ink with white words on the light (the accent's blue shouted over every poster) */
-  .island { --cta: var(--ink); display: flex; flex-direction: column; padding: 5px; border-radius: var(--r-xl); }
+  .island { --cta: var(--ink); } /* its box is base.css's .island.glass */
   :global(:root[data-theme='light']) .island { --cta: var(--on-accent); }
   .island :global(.btn.k-primary:not(.red):not(.done):not(:disabled)) { --body: var(--text); color: var(--cta); --rim-lo: rgba(11, 20, 51, 0.2); }
   .actions { display: flex; gap: 8px; align-items: center; }

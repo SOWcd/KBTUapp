@@ -21,8 +21,9 @@
 <script lang="ts">
   // The only button.
   //   kind         see above (old names map onto the family)
-  //   size         l 50 (full width, a sheet's floating action; its label may take two lines on a narrow phone) | m 44 |
-  //                s 36 (a 44 px hit area)
+  //   size         l 44 (full width, a sheet's floating action; its label may take two lines on a narrow phone; as slim
+  //                as m, in body type: at 50 with row type it sat far too big and heavy on every sheet, owner Nov 30) |
+  //                m 44 | s 36 (a 44 px hit area)
   //   destructive  red: a primary turns solid red, the others red ink. Always confirmed with the app's Ask
   //   onmedia      a primary over a photo or a poster: white with ink text in both themes
   //   on           toggled on ("Subscribed", "Applied"): the calm secondary look and aria-pressed, whatever the kind
@@ -99,7 +100,7 @@
   .btn:active:not(:disabled) { transform: scale(0.965); transition-duration: var(--t-press); }
   .btn.l:active:not(:disabled), .btn.full:active:not(:disabled) { transform: scale(0.985); } /* the same few px of give on a wide one */
   .full { width: 100%; }
-  .l { min-height: var(--ctl-l); padding: 6px var(--s-6); font-size: var(--fs-row); line-height: 1.2; white-space: normal; text-align: center; }
+  .l { min-height: var(--ctl-m); padding: 4px var(--s-5); font-size: var(--fs-body); line-height: 1.2; white-space: normal; text-align: center; }
   .m { height: var(--ctl-m); padding: 0 var(--s-5); font-size: var(--fs-body); }
   .s { height: var(--ctl-s); padding: 0 var(--s-4); font-size: var(--fs-sub); gap: 6px; }
   /* 36 seen, 44 to the finger: on the first child after .fx (not positioned, so the box is the button's; the button's
