@@ -163,4 +163,17 @@ test('Studio: a co-host club is invited from the editor and accepts in its own S
   await ali.look('co-host accepted');
   // the event is on the society's own list now
   await expect(debate.getByRole('button', { name: /Chess and jokes/ })).toBeVisible();
+  // its event team moves the event: the place alone, on the editor's place page (server cohosts.place)
+  await debate.getByRole('button', { name: /Chess and jokes/ }).first().click();
+  await ali.page.getByRole('button', { name: tr('studio.move'), exact: true }).click();
+  const room = ali.page.getByRole('textbox', { name: tr('ed.place'), exact: true });
+  await expect(room).toHaveValue('Atrium');
+  await ali.look('co-host place');
+  await room.fill('305');
+  await keyboardDown(ali.page);
+  await ali.page.getByRole('button', { name: tr('common.save'), exact: true }).click();
+  await expect(ali.page.getByText(tr('studio.moved'))).toBeVisible();
+  await expect(room, 'the sheet closed').toBeHidden();
+  await ali.look('co-host moved');
+  expect((await ali.api<{ place: string }>(`/api/events/${(await ali.api<{ id: number; title: string }[]>('/api/events')).find((e) => e.title === 'Chess and jokes')!.id}`)).place).toBe('305');
 });

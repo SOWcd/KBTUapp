@@ -159,7 +159,8 @@
 
   // questions under our events that wait for the club's answer (Head+ see the count), the soonest first
   const asking = $derived(events.filter((e) => (e.questions ?? 0) > 0 && e.status === 'published' && !over(e)));
-  // a club's own events open its organizer's screen; one we co-host opens as a student sees it, with our door tools (cohosts.py)
+  // a club's own events open its organizer's screen; one we co-host opens as a student sees it, with our door tools
+  // (cohosts.py), or, for our event team while it is ahead or on, its own screen: the door and the place to change
   const ours = (e: EventCard) => e.org.id === m?.org.id;
   const qrDay = $derived(!!next && today && staff && ours(next) && next.status === 'published');
   // Report-only roles go straight from a started event to their club's report.
@@ -169,7 +170,7 @@
   const openRow = (e: EventCard) => (e.status === 'draft' ? sheets.editor(e.org.id, e.id)
     : !staff && m && reports(e) ? sheets.eventReport(e.id, ours(e) ? undefined : m.org.id)
     : ours(e) ? (staff ? sheets.manage(e.id) : sheets.event(e.id))
-    : m && reports(e) ? sheets.manage(e.id, false, m.org.id) : sheets.event(e.id));
+    : m && (reports(e) || staff && e.status === 'published' && !over(e)) ? sheets.manage(e.id, false, m.org.id) : sheets.event(e.id));
   // a file to my chat (the team's log, DMP's rosters): one at a time each; false from send: nothing went
   const sending = $state({ log: false, csv: false });
   async function toChat(key: keyof typeof sending, send: () => Promise<boolean | undefined>, done: string, emoji: string) {
