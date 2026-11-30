@@ -517,7 +517,7 @@
   .shelf.wait { animation: wait 1.2s ease-in-out infinite; }
   @keyframes wait { 50% { opacity: 0.6; } }
   .sh { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0; margin: -6px 0; /* a taller target, same place */ font: 700 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; color: var(--text); text-align: left; }
-  .sh b { flex: 1; }
+  .sh b { flex: 1; font-weight: inherit; }
   .sh .num { font: 600 var(--fs-body)/1 var(--font-text); letter-spacing: 0; color: var(--text-3); }
   .sh :global(svg) { color: var(--text-3); }
   .row { display: flex; justify-content: space-between; margin-top: 12px; }

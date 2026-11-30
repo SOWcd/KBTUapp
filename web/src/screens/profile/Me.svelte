@@ -432,10 +432,10 @@
   .gi.c, .done .gi:not(.c) { opacity: 0; }
   .done .gi.c { opacity: 1; }
 
-  /* a guest's sign-in card and the "couldn't reach us" one: a plain surface, the words on the left, one action; the
-     first line keeps clear of the gear in the corner */
+  /* a guest's sign-in card and the "couldn't reach us" one: a plain surface, the words on the left, one action; a
+     line that opens the card keeps clear of the gear in the corner (a guest's opens with the mark, clear already) */
   .lone { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); padding: var(--s-6) var(--s-5) var(--s-5); }
-  .lone > :first-child { margin-right: var(--ctl-m); }
+  .lone > p:first-child { margin-right: var(--ctl-m); }
   .lone p { color: var(--text-2); }
 
   /* my friends and my invite: two squares under the badge (Invite.svelte is the right one), plain surfaces */
@@ -454,6 +454,7 @@
   .ghost .spot:not(:first-child) { opacity: 0.55; }
   .ft { display: flex; align-items: baseline; gap: var(--s-2); font: 700 var(--fs-body)/1.2 var(--font-text); }
   .ft i { font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
+  .ft b { font-weight: inherit; } /* a <b> in a 700 line is "bolder": 900 */
   .fn { color: var(--text-3); }
   .req { position: absolute; top: var(--s-3); right: var(--s-3); z-index: 11; display: flex; }
 

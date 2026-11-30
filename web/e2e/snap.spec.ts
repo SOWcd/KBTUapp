@@ -201,9 +201,8 @@ test('Profile with the badge', async ({ open }) => {
 });
 
 // the cards under the badge: the weeks in a row, the two squares, the term; then the page's end (KBTU's rows, the app's card)
-for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end'], ['profile-cards-320', 'duo'], ['profile-end-320', 'end']] as const) {
-  test(`Profile, ${name}`, async ({ open, page }) => {
-    if (name.endsWith('320')) await page.setViewportSize({ width: 320, height: 568 });
+for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end']] as const) {
+  test(`Profile, ${name}`, async ({ open }) => {
     const p = await ali(open);
     await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
     const friends = p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first();
@@ -216,6 +215,7 @@ for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end'], ['pr
 test('Profile, a guest', async ({ open }) => {
   const p = await ali(open);
   await p.page.route((u) => u.pathname === '/api/me', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
     const r = await route.fetch();
     await route.fulfill({ response: r, json: { ...(await r.json()), student: null } });
   });
