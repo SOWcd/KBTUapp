@@ -507,13 +507,30 @@ def _door_ref(p: sqlite3.Row) -> dict:
 def clean_nick(val: object) -> str | None:
     """2-24 characters, spaces squeezed, nothing invisible; no @handles or links (a nick is a name, not an ad). Empty
     clears it."""
-    s = " ".join("".join(ch for ch in str(val or "") if unicodedata.category(ch)[0] != "C").split())
+    s = _one_line(val)
     if not s:
         return None
     from .fchannel import anon_mark
-    if not 2 <= len(s) <= 24 or re.search(r"@|https?:|t\.me/|www\.", s, re.I) or anon_mark(s):  # nor an anonymous author's mark
+    if not 2 <= len(s) <= 24 or _AD.search(s) or anon_mark(s):  # nor an anonymous author's mark
         raise ApiError("bad_input", "nick")
     return s
+
+
+def clean_bio(val: object) -> str:
+    """My profile's line under the name, by the nick's rule: one line, nothing invisible, no @handles or links; 150
+    characters at most. Empty clears it. A line break is a space; the emoji joiner stays (one emoji, not its parts)."""
+    if val is not None and not isinstance(val, str):
+        raise ApiError("bad_input", "bio")
+    s = " ".join("".join(ch for ch in " ".join((val or "").split()) if ch == "‍" or unicodedata.category(ch)[0] != "C").split())
+    s = s.strip("‍ ")[:150]
+    if _AD.search(s):
+        raise ApiError("bad_input", "bio")
+    return s
+
+
+_AD = re.compile(r"@|https?:|t\.me/|www\.", re.I)
+def _one_line(val: object) -> str:
+    return " ".join("".join(ch for ch in str(val or "") if unicodedata.category(ch)[0] != "C").split())
 
 
 def taken(con, eid: int) -> int:

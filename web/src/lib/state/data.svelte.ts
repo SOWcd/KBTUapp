@@ -68,7 +68,7 @@ export const data = $state({
   library: null as LibState | null,           // library seats (LIBRARY on for me): with the app, never kept on the phone
   vol: null as VolLedger | null,              // a club's volunteers ledger (its President and whom she grants): with the app, never kept on the phone (contacts)
   registry: null as RegistryOrg[] | null,
-  chatTrees: null as ChatTree[] | null,       // DMP's tree of every club's groups (counts only): with the registry     // DMP's registry, this month: loaded with the app, never kept on the phone (contacts)
+  chatTrees: null as ChatTree[] | null,       // DMP's tree of every club's groups (counts only): with the registry
   inbox: null as Inbox | null,                // the staff's Admin → Inbox: loaded with the app, again each time Admin opens
   adminStats: null as AdminStats | null,      // the admins' Admin → stats card: with the inbox (moderators never see it)
   staffMutes: null as StaffMute[] | null,     // Admin → My notifications: with the inbox's first load, again as the page opens
@@ -183,12 +183,7 @@ let pendingId = -1;
 const GALLERY_CONSENT = 'place1'; // gallery.CONSENT: the policy's place-label clause
 let galleryChoice: { uid: Id; answer: Promise<boolean> } | undefined;
 const waiting = new Map<Id, { file: File; place?: Place; consent?: string }>(); // my uploads not landed yet, by their tile
-const size = (url: string) => new Promise<{ w: number; h: number }>((done) => {
-  const img = new Image();
-  img.onload = () => done({ w: img.naturalWidth, h: img.naturalHeight });
-  img.onerror = () => done({ w: 0, h: 0 });
-  img.src = url;
-});
+const fetched = (url: string): Promise<void> => new Promise((done) => { const img = new Image(); img.onload = img.onerror = () => done(); img.src = url; });
 export async function postGallery(files: File[]): Promise<void> {
   const uid = session.me?.id, stored = data.galleryPost?.placeConsent;
   if (uid === undefined) return;
@@ -229,7 +224,7 @@ async function send(p: AlbumPhoto): Promise<'ok' | 'failed' | 'stop' | 'gone'> {
   try {
     const body = await galleryJpeg(w.file, p.url).catch(() => { throw new ApiErr('bad_input', 'image'); });
     const got = await api.postGalleryPhoto(body, w.place, w.consent);
-    await size(got.thumb); // fetched before it takes the tile over: the phone's copy never gives way to a blank
+    await fetched(got.thumb); // fetched before it takes the tile over: the phone's copy never gives way to a blank
     galleryEdits++;
     data.gallery = data.gallery.filter((x) => x.id !== got.id).map((x) => (x.id === p.id ? { ...got, key: p.id } : x));
     waiting.delete(p.id);
@@ -260,63 +255,57 @@ export async function deleteGallery(p: AlbumPhoto): Promise<AlbumPhoto[] | null>
   catch { haptic.error(); say(t('common.error'), 'warning_3d'); return null; }
 }
 
-/** My card (the Profile hero's numbers, the Awards page), in the background like friends. join: a quiet refresh (the
- * app's start, Profile or Awards coming into view) takes the load already on its way, as loadNews does: a launch on
- * Profile asked for the same card three times at once. A refresh after a write never joins: it must see the write. */
-let cardLoad: Promise<void> | null = null;
-export function loadMyCard(join = false): Promise<void> {
-  if (join && cardLoad) return cardLoad;
-  const p = (async () => {
-    const me = session.me;
-    if (!me?.student) { data.myCard = null; return; }
-    try { data.myCard = await api.person(me.id); } catch { /* the last copy stays */ }
-  })();
-  cardLoad = p;
-  void p.finally(() => { if (cardLoad === p) cardLoad = null; });
-  return p;
+/** A load that a quiet refresh (join: the app's start, a page coming into view) shares with the one already on its way:
+ *  at a launch several asked at once and the same read went several times. A refresh after a write never joins: it must
+ *  see the write. latest(): this load is still the newest one. */
+function joinable(run: (latest: () => boolean) => Promise<void>): (join?: boolean) => Promise<void> {
+  let flight: Promise<void> | null = null;
+  return (join = false) => {
+    if (join && flight) return flight;
+    const p: Promise<void> = run(() => flight === p);
+    flight = p;
+    void p.finally(() => { if (flight === p) flight = null; });
+    return p;
+  };
 }
 
-/** News for a club member (broadcasts, my clubs' and followed clubs' posts), in the background like friends; their photos
- * are fetched ahead. Called again after a post is published, edited or pinned. join: a quiet refresh (the app's start, List
- * coming into view) takes the load already on its way: at a launch both asked, and the feed went twice. A refresh after a
- * write never joins: it must see the write. */
-let newsLoad: Promise<void> | null = null;
-export function loadNews(join = false): Promise<void> {
-  if (join && newsLoad) return newsLoad;
+/** My card (the Profile hero's numbers, the Awards page), in the background like friends. */
+export const loadMyCard = joinable(async () => {
   const me = session.me;
-  const p: Promise<void> = (async () => {
-    if (!me?.student) { data.news = null; return; }
-    let remaining = 6;
-    // Each side keeps its last copy on failure without discarding the other's successful response.
-    const put = (key: 'casts' | 'posts', posts: Post[]) => {
-      if (newsLoad !== p || !session.me?.student || session.me.id !== me.id) return;
-      data.news = { casts: [], posts: [], ...data.news, [key]: posts };
-      const first = posts.slice(0, remaining);
-      remaining -= first.length;
-      if (first.length) warm(first.map((p) => p.photo?.url));
-    };
-    await Promise.allSettled([
-      (me.memberships.length ? api.posts('clubs') : Promise.resolve([])).then((posts) => put('casts', posts)),
-      api.posts('subs').then((posts) => put('posts', posts)),
-    ]);
-  })();
-  newsLoad = p;
-  void p.finally(() => { if (newsLoad === p) newsLoad = null; });
-  return p;
-}
+  if (!me?.student) { data.myCard = null; return; }
+  try { data.myCard = await api.person(me.id); } catch { /* the last copy stays */ }
+});
+
+/** News for a club member (broadcasts, my clubs' and followed clubs' posts), in the background like friends; their photos
+ * are fetched ahead. Called again after a post is published, edited or pinned. */
+export const loadNews = joinable(async (latest) => {
+  const me = session.me;
+  if (!me?.student) { data.news = null; return; }
+  let remaining = 6;
+  // Each side keeps its last copy on failure without discarding the other's successful response.
+  const put = (key: 'casts' | 'posts', posts: Post[]) => {
+    if (!latest() || !session.me?.student || session.me.id !== me.id) return;
+    data.news = { casts: [], posts: [], ...data.news, [key]: posts };
+    const first = posts.slice(0, remaining);
+    remaining -= first.length;
+    if (first.length) warm(first.map((p) => p.photo?.url));
+  };
+  await Promise.allSettled([
+    (me.memberships.length ? api.posts('clubs') : Promise.resolve([])).then((posts) => put('casts', posts)),
+    api.posts('subs').then((posts) => put('posts', posts)),
+  ]);
+});
+
+/** A read into the store, in the background; a failure keeps the last copy (offline). true when it landed. */
+const quiet = (read: () => Promise<void>): Promise<boolean> => read().then(() => true, () => false);
 
 /** A club's events for Studio and its people for Team, kept per club; the club in view loads with the app, the others
  * the first time they're picked; every visit refreshes quietly. */
-export async function loadStudio(org: Id): Promise<boolean> {
-  try { data.studio[org] = await api.orgEvents(org); return true; } catch { return false; /* the last copy stays */ }
-}
+export const loadStudio = (org: Id) => quiet(async () => { data.studio[org] = await api.orgEvents(org); });
 export async function loadTeam(org: Id): Promise<void> {
   try { data.team[org] = await api.team(org); } catch { data.team[org] ??= []; /* the last copy stays; never an endless placeholder */ }
 }
-
-export async function loadMeetupSetup(org: Id): Promise<void> {
-  try { data.meetupSetup[org] = await api.teamSetup(org); } catch { /* keep the last department list */ }
-}
+export const loadMeetupSetup = (org: Id) => quiet(async () => { data.meetupSetup[org] = await api.teamSetup(org); });
 
 export async function loadMeetups(): Promise<void> {
   try {
@@ -327,7 +316,6 @@ export async function loadMeetups(): Promise<void> {
   } catch { /* keep the last list */ }
 }
 
-/** DMP's registry for this month (the overseers' main page), in the background; false when the server said no. */
 /** The ledger is no longer mine to see (access taken back, unlinked, the switch off): the copy goes and every sheet of it closes. */
 export function volGone(e: unknown): boolean {
   if (!(e instanceof ApiErr && (e.code === 'forbidden' || e.code === 'not_found'))) return false; // offline: the last copy stays
@@ -336,33 +324,18 @@ export function volGone(e: unknown): boolean {
   return true;
 }
 
-export async function loadLibrary(): Promise<void> {
-  try { data.library = await api.library(); } catch { /* offline: the last copy stays */ }
-}
-export async function loadAppeals(): Promise<void> {
-  try { const r = await api.appeals(); data.appeals = r.items; data.solved = r.solved; } catch { /* offline: the last copy stays */ }
-}
-export async function loadSg(): Promise<void> {
-  try { data.sg = await api.sgQueue(); } catch (e) { if (e instanceof ApiErr && e.code !== 'unavailable') data.sg = null; }
-}
+/** A queue the server no longer shows me (access taken back): the copy goes; offline it stays. */
+const lostQueue = (e: unknown) => e instanceof ApiErr && e.code !== 'unavailable';
 
-export async function loadAsks(): Promise<void> {
-  try { data.asks = (await api.myAsks()).items; } catch { /* offline: the last copy stays */ }
-}
-export async function loadHelpq(): Promise<void> {
-  try { data.helpq = await api.helpQueue(); } catch (e) { if (e instanceof ApiErr && e.code !== 'unavailable') data.helpq = null; }
-}
-
-export async function loadVol(): Promise<boolean> {
-  try { data.vol = await api.volLedger(); return true; } catch (e) { volGone(e); return false; }
-}
-
-export async function loadRegistry(): Promise<boolean> {
-  try { data.registry = await api.registry(0); void loadChatTrees(); return true; } catch { return false; }
-}
-export async function loadChatTrees(): Promise<void> {
-  try { data.chatTrees = await api.registryChats(); } catch { /* offline: the last copy stays */ }
-}
+export const loadLibrary = () => quiet(async () => { data.library = await api.library(); });
+export const loadAppeals = () => quiet(async () => { const r = await api.appeals(); data.appeals = r.items; data.solved = r.solved; });
+export async function loadSg(): Promise<void> { try { data.sg = await api.sgQueue(); } catch (e) { if (lostQueue(e)) data.sg = null; } }
+export const loadAsks = () => quiet(async () => { data.asks = (await api.myAsks()).items; });
+export async function loadHelpq(): Promise<void> { try { data.helpq = await api.helpQueue(); } catch (e) { if (lostQueue(e)) data.helpq = null; } }
+export async function loadVol(): Promise<boolean> { try { data.vol = await api.volLedger(); return true; } catch (e) { volGone(e); return false; } }
+/** DMP's registry for this month (the overseers' main page), in the background; false when the server said no. */
+export const loadRegistry = () => quiet(async () => { data.registry = await api.registry(0); void loadChatTrees(); });
+export const loadChatTrees = () => quiet(async () => { data.chatTrees = await api.registryChats(); });
 
 /** Pictures a page is about to show, into the browser's cache once the app is idle. */
 function warm(...lists: (string | null | undefined)[][]): void {
@@ -429,9 +402,7 @@ export async function loadPublicPosts(): Promise<void> {
 
 /** Castings not over yet, soonest first (the server's order; the phone's clock drops what ended since). */
 export const currentCastings = (now = nowTs()): Post[] => data.castings.filter((p) => p.casting && castingOn(p.casting, now));
-export async function loadCastings(): Promise<void> {
-  try { data.castings = await api.castings(); } catch { /* the last copy stays */ }
-}
+export const loadCastings = () => quiet(async () => { data.castings = await api.castings(); });
 
 /** The club calls a casting off, after a question: marked at once, back if the server says no; the post stays. */
 export async function cancelCasting(p: Post): Promise<void> {
@@ -604,6 +575,26 @@ export function noteInvited(id: Id, eid: Id): void {
   people.set(id, e);
 }
 
+// a club's page past the list's card (its people and chats, coming up, recent, news): four reads that land as one, so
+// the sheet fills in once and nothing shown moves; asked from the touch and kept for the session, so a second look
+// opens whole at once while it refreshes (as a person's card above). Only the club itself can fail it: without the
+// other three the page still shows (events null: the Afisha's copy stays)
+export interface ClubPage { org: Org; events: EventCard[] | null; past: EventCard[]; posts: Post[] | null }
+const clubs = new Map<Id, { at: number; p: Promise<ClubPage>; page?: ClubPage }>();
+export function prefetchClub(id: Id): void {
+  const a = clubs.get(id);
+  if (a && Date.now() - a.at < 10_000) return;
+  const p = Promise.all([api.org(id), api.events({ org: id }).catch(() => null), api.pastEvents(id).catch(() => []), api.posts({ org: id }).catch(() => null)])
+    .then(([org, events, past, posts]): ClubPage => ({ org, events, past, posts }));
+  const e: { at: number; p: Promise<ClubPage>; page?: ClubPage } = { at: Date.now(), p, page: a?.page };
+  p.then((c) => (e.page = c), () => (e.at = 0));
+  clubs.set(id, e);
+}
+export function clubPage(id: Id): { p: Promise<ClubPage>; page?: ClubPage } {
+  prefetchClub(id);
+  return clubs.get(id)!;
+}
+
 export function put(card: EventCard): void {
   data.kept++; taps++; // a list asked before this card is older than it
   for (const list of [data.events, data.opened]) {
@@ -629,15 +620,18 @@ function ratingWritten(id: Id, patch: Partial<Pick<MyRegistration, 'rating' | 'r
   }
 }
 
-export async function saveEventRating(id: Id, score: number, comment?: string): Promise<EventFull | undefined> {
+/** One rating write per event at a time: a second tap while one is on its way does nothing. */
+async function rating<T>(id: Id, write: () => Promise<T>): Promise<T | undefined> {
   if (ratingBusy.has(id)) return;
   ratingBusy.add(id);
-  try {
-    const fresh = await api.rate(id, score, comment);
-    ratingWritten(id, { rating: fresh.myRating });
-    return fresh;
-  } finally { ratingBusy.delete(id); }
+  try { return await write(); } finally { ratingBusy.delete(id); }
 }
+
+export const saveEventRating = (id: Id, score: number, comment?: string): Promise<EventFull | undefined> => rating(id, async () => {
+  const fresh = await api.rate(id, score, comment);
+  ratingWritten(id, { rating: fresh.myRating });
+  return fresh;
+});
 
 export async function rateFromPrompt(id: Id, score: number): Promise<void> {
   haptic.select();
@@ -648,16 +642,11 @@ export async function rateFromPrompt(id: Id, score: number): Promise<void> {
   } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
 }
 
-export async function dismissEventRating(id: Id): Promise<void> {
-  if (ratingBusy.has(id)) return;
-  ratingBusy.add(id);
+export const dismissEventRating = (id: Id): Promise<void> => rating(id, async () => {
   haptic.tap();
-  try {
-    await api.dismissRating(id);
-    ratingWritten(id, { ratingDismissed: true });
-  } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
-  finally { ratingBusy.delete(id); }
-}
+  try { await api.dismissRating(id); ratingWritten(id, { ratingDismissed: true }); }
+  catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+});
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiErr) {

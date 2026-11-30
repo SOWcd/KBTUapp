@@ -390,9 +390,12 @@ def test_monthly_cap_and_forget(ap, monkeypatch):
     day(later)
     assert c.post(f"/api/sg/solved/{ids[1]}/restore", headers=tma(SG)).status_code == 404   # a day on: no undo
     appeals.forget(con)
-    assert tuple(con.execute("SELECT raised, changed, created_by FROM appeal_solved WHERE id = ?", (ids[1],)).fetchone()) == ("", "", None)
+    left = con.execute("SELECT raised, changed, created_by FROM appeal_solved WHERE id = ?", (ids[1],)).fetchone()
     if later.month == dt.datetime.fromtimestamp(t, appeals.ALMATY).month:
+        assert tuple(left) == ("", "", None)
         assert _add(c).status_code == 429                               # its words gone, its place in the month's ten kept
+    else:
+        assert left is None                                             # run at a month's end: last month's deleted one goes whole
     nxt = dt.datetime.fromtimestamp(t, appeals.ALMATY).replace(day=28) + dt.timedelta(days=5)
     day(nxt)
     assert _add(c).status_code == 200                                   # a new month

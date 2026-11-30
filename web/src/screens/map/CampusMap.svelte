@@ -21,24 +21,16 @@
 </script>
 
 <script lang="ts">
-  // The campus map (CONTEXT): a floor of the main building full screen, pinch to zoom and drag to look around, a
-  // double tap zooms in or out, the floors 0–5 at the bottom under the thumb. Three versions, picked from a list at the top left
-  //: ours, KBTU App's, the main one, Uni-Q's plans (credited under the map), and the old one, our redraw of
-  // the 2023 plans (floors 1-5, which nobody updates, so it says so; every wall one ink, and a switch lays the plan as it was given over it). Opens on a room's floor ("Aud. 305"
-  // → 3), rings the room's number and glides in to it; a room the plan
-  // doesn't number frames its nearest numbers on the floor, "somewhere here, look yourself", or just says it couldn't
-  // find it (the old plan won't have it either).
-  // MapLibre GL moves and draws it (a ready, fast library, not our own pan and zoom): each plan is a
-  // pyramid of tiles (lib/mapgl.ts), the level the size on screen needs fading in over the coarser one, and the room
-  // numbers are its labels, at a size one can read at any zoom, as many as fit without touching, halls and bigger rooms
-  // first, fading in and out (zoomed out, the map is never empty). Opened on a room, the whole floor shows
-  // first, then it flies in. The main plans are black on white: the dark look inverts them (the
-  // colours keep their hue). The whole screen is the map's: no capsule of ours over it (overlay.bare; Telegram's own
-  // Back and menu stay). The magnifier at the top
-  // turns the whole top row into a search box (one row, not a big box), which finds a room by its number or a hall by its name (roomOf), goes to its floor and glides to it.
-  // The sun/moon at the top right turns the map light or dark, picked right on the map,
-  // the map only and for this look: the app keeps its own theme, and the map opens in it again next time (a
-  // glance at the light map, and the app stays dark). The panel carries the theme as a class (tokens.css).
+  // The campus map (CONTEXT): a floor of the main building full screen, pinch to zoom, drag, a double tap zooms in or
+  // out, the floors 0–5 under the thumb. Three versions from a list at the top left: ours (KBTU App's), the main one
+  // (Uni-Q's plans, credited under the map) and the old one, our redraw of the 2023 plans (floors 1-5, which nobody
+  // updates, so it says so; a switch lays the plan as it was given over it). Opens on a room's floor ("Aud. 305" → 3),
+  // rings its number and glides in; a room the plan doesn't number frames its nearest numbers ("somewhere here"), or
+  // it says it couldn't find it. MapLibre GL moves and draws it: each plan a pyramid of tiles (lib/mapgl.ts), the room
+  // numbers its labels, as many as fit, halls and bigger rooms first. The main plans are black on white: the dark look
+  // inverts them (hue kept). The whole screen is the map's (overlay.bare; Telegram's Back and menu stay). The search
+  // finds a room by number or a hall by name (roomOf) and glides to it. The sun/moon turns the map only light or dark
+  // for this visit; the app keeps its theme. The panel carries the theme as a class (tokens.css).
   import { onMount, tick, untrack } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import { theme, reveal, paintFor, type Theme } from '../../lib/state/theme.svelte';
@@ -89,7 +81,7 @@
   // (planUnits.ts); only the basement, which ours doesn't draw, opens Uni-Q's
   const VERS: Ver[] = ['kbtu', 'main', 'old'];
   let ver = $state<Ver>(untrack(() => openVer(cur)));
-  let menu = $state(false);
+  let menu = $state(false), routing = $state(false), openingRoute = $state(false);
   let rt = $state<RouteView>({ graph: null, route: null, step: 0 });
   /** a point of Uni-Q's plan as it stands on the map on screen */
   const onMap = <T extends { u: number; v: number }>(p: T): T => { const [u, v] = fromMain(ver, p.u, p.v); return { ...p, u, v }; };
@@ -100,30 +92,22 @@
   const shown = $derived<RouteView>(ver === 'main' ? rt : {
     ...rt, pick: rt.pick && { ...rt.pick, at: pickAt }, route: rt.route && { ...rt.route, legs: legs! },
   });
-  let routing = $state(false);
-  let openingRoute = $state(false);
   let routeUI = $state<ReturnType<typeof RouteUI>>();
   let leaving = $state(untrack(() => exit)); // opened by the "help me get out" link: everyone gets that one
   async function openRoute() {
     if (openingRoute || routing) return;
     haptic.tap();
     if (ver === 'old') setVer('kbtu');
-    if (!rt.graph) {
-      openingRoute = true;
-      await loadGraph();
-      openingRoute = false;
-    }
+    if (!rt.graph) { openingRoute = true; await loadGraph(); openingRoute = false; }
     if (overlay.closing) return;
     if (!rt.graph) { say(t('route.noGraph'), 'pleading_face_3d'); return; }
     routing = true;
   }
-  async function loadGraph() {
-    if (!rt.graph) rt.graph = await api.mapGraph().catch(() => null);
-  }
+  async function loadGraph() { if (!rt.graph) rt.graph = await api.mapGraph().catch(() => null); }
   /** show a step: its floor, framed */
   async function go(f: number, pts: { u: number; v: number }[]) {
     if (!HAS[ver].includes(f)) setVer('main'); // a step in the basement
-    if (f !== cur) { halt(); cur = f; touched++; }
+    toFloor(f);
     framed = pts.map((p) => [p.u, p.v]);
     await tick(); // the step's card, not the tall one it replaces (the first step was framed far off)
     reframe();
@@ -131,20 +115,15 @@
   // the step on screen: framed again whenever the stage changes size (the keyboard going away after "Lead me out" grows
   // it: else the way sits small at the top) until a finger moves the map
   let framed: number[][] | null = null, reframeT = 0; // Uni-Q's points
-  function reframe() { if (!framed || !(rt.route || rt.pick)) return; glided = false; clearTimeout(glideT); frame(framed.map(([u, v]) => fromMain(ver, u, v))); }
+  function reframe() { if (!framed || !(rt.route || rt.pick)) return; unglide(); frame(framed.map(([u, v]) => fromMain(ver, u, v))); }
   const routeFloors = $derived(new Set(rt.route?.legs.map((l) => l.f) ?? []));
-  const AR = $derived(FRAMES[ver].ar); // the plan's height to its width
-  let panel: HTMLDivElement;
-  let stage: HTMLDivElement;
-  let gl: HTMLDivElement;
-  let first: HTMLDivElement;
-  let plan: HTMLDivElement;
+  let panel: HTMLDivElement, stage: HTMLDivElement, gl: HTMLDivElement, first: HTMLDivElement, plan: HTMLDivElement;
   let gone = false;
 
   // the camera (mapCamera.ts): MapLibre's, the plan's scale 1 when it is as wide as the stage
-  let map: GLMap;
-  let ready = $state(false);
+  let map: GLMap, ready = $state(false);
   const fr = $derived(FRAMES[ver]);
+  const AR = $derived(fr.ar); // the plan's height to its width
   let side: HTMLElement | null = null; // the top row (MapTopRow's .side): the plan rests below where it starts
   const { W, H, scale, cam, uvAt, within, follow, head, homeK, middle, out, halt, reset, easeFit, grab, rest, free, fitOf } = camera({
     map: () => map, fr: () => fr, ver: () => ver, panel: () => panel, stage: () => stage, side: () => (side ??= panel.querySelector<HTMLElement>('.side')!), plan: () => plan, first: () => first, fingers: () => fingers(),
@@ -165,19 +144,17 @@
     const want = { ver, cur, dark: look === 'dark', fr, wk: wordsNow(), sc: ver === 'old' && orig ? cur : 0, words };
     untrack(() => { layers.sync(want); follow(); });
   });
-  // ---- fingers: MapLibre's, and ours on top (mapGestures.ts): a hold in place, the floor swipe while zoomed out; the
-  // taps (tap below) ----
+  // ---- fingers: MapLibre's, and ours on top (mapGestures.ts): a hold, the floor swipe zoomed out; taps: tap below ----
   const { down, move, up, fingers, takeHeld, cancel: cancelHold } = stageGestures({
     stage: () => stage, map: () => map, swipe: () => swipe, out,
     touch: (primary) => { menu = false; clearTimeout(glideT); touched++; framed = null; grab(primary); }, // a finger first: the glide gives way
     busy: () => !!(rt.route || rt.pick), hold: flaw, swiped: () => (lastTap = 0),
   });
   let lastTap = 0, tapAt = { x: 0, y: 0 };
-  // a long press in place: "something's wrong here" (the map's flaws marked in the app, not by screenshots),
-  // a line of text, the spot to the admin's list with its floor and the plan's units
-  // where it was marked (the spot was saved, but nothing showed where): a pin at the pressed point while the note
-  // is written, a check on it once saved, and my own open ones on the floor as small pins (myFlaws.ts); a tap on one
-  // shows its words
+  const onPlan = (u: number, v: number) => u >= 0 && u <= 1 && v >= 0 && v <= 1;
+  // a long press in place: "something's wrong here", a line of text, the spot to the admin's list with its floor and
+  // the plan's units; a pin at the pressed point while the note is written, a check on it once saved, and my own open
+  // ones on the floor as small pins (myFlaws.ts); a tap on one shows its words
   let mine = $state<Flaw[]>([]);
   let draft = $state<{ ver: Ver; f: number; u: number; v: number } | null>(null);
   let okId = $state(0), seen = $state(0), okT = 0;
@@ -193,7 +170,7 @@
   const flawsHere = $derived(flawsOn(mine, cur, ver));
   function flaw(at: { x: number; y: number }): boolean {
     const [u, v] = uvAt(at.x, at.y);
-    if (gone || u < 0 || u > 1 || v < 0 || v > 1 || !canFlaw()) return false; // a hold that fired as the map closed
+    if (gone || !onPlan(u, v) || !canFlaw()) return false; // a hold that fired as the map closed
     haptic.soft(); lastTap = 0; seen = 0;
     const [px, py] = toPlan(ver, u, v), f = cur, vr = ver;
     draft = { ver: vr, f, u, v };
@@ -213,7 +190,7 @@
     const el = e.originalEvent.target as Element, p = e.point, now = performance.now();
     if (rt.pick) { // a route's end being picked on the map: what is under the finger (a finger's reach, 24 px at this zoom); a second tap still zooms
       const [u, v] = uvAt(p.x, p.y);
-      if (u >= 0 && u <= 1 && v >= 0 && v <= 1) routeUI?.mapTap(cur, ...toMain(ver, u, v), (24 / widthAt(fr, map.getZoom())) * UNITS[ver] / UNITS.main);
+      if (onPlan(u, v)) routeUI?.mapTap(cur, ...toMain(ver, u, v), (24 / widthAt(fr, map.getZoom())) * UNITS[ver] / UNITS.main);
     } else {
       const pin = Number(el.closest<HTMLElement>('[data-flaw]')?.dataset.flaw ?? 0), tinted = el.closest<HTMLElement>('[data-room]')?.dataset.room ?? '';
       if (pin || seen) { if (pin) haptic.tap(); seen = pin && pin !== seen ? pin : 0; }
@@ -234,12 +211,9 @@
     reveal(() => (own = next), () => { if (!gone) paintFor(next); }, from);
   }
 
-  // another floor keeps the view: the floors share one frame, so the same part of the building stays on screen and
-  // only the tiles change (one's place isn't lost with each floor)
-  // ---- floors: a tap on the rail, a drag along it, or a sideways
-  // swipe on the map while it's zoomed out. The model is the route card's floor row: the plan changes floor in
-  // place, the same frame (no sliding pictures), and the knob springs over with the jelly squash. The knob
-  // follows the finger while it drags (on the map: a page turn, the finger to the left goes a floor up); the floor
+  // ---- floors: a tap on the rail, a drag along it, or a sideways swipe on the map while it's zoomed out. The floors
+  // share one frame, so another floor keeps the view and only the tiles change; the knob springs over with the jelly
+  // squash, follows the finger while it drags (on the map: a page turn, to the left goes a floor up), and the floor
   // changes on the let-go.
   let knob = $state<HTMLSpanElement>();
   let kp = $state(0), dragging = $state(false);
@@ -268,7 +242,6 @@
     const held = railFloors.slice(Math.max(0, i - 1), i + 2).map((f) => { const im = new Image(); im.src = overview(ver, dark, f); void im.decode().catch(() => {}); return im; });
     return () => { held.length = 0; };
   });
-  function pick(n: number) { void goTo(n); }
   // the gestures themselves: floorSwipe.ts (the rail's listeners too: railGestures)
   const swipe = floorSwipe({
     floors: () => railFloors, cur: () => cur, knobWidth: () => knob?.offsetWidth || 42, stageWidth: W,
@@ -280,7 +253,7 @@
     if (v === ver) return;
     haptic.select(); halt();
     const zoomed = !out(), P = toPlan(ver, ...uvAt(W() / 2, H() / 2)), k = scale() * UNITS[v] / UNITS[ver];
-    ver = v; orig = false; if (!HAS[v].includes(cur)) cur = 1; glided = false; clearTimeout(glideT); touched++;
+    ver = v; orig = false; if (!HAS[v].includes(cur)) cur = 1; unglide(); touched++;
     if (!zoomed) { reset(); return; }
     const [u, w] = fromPlan(v, ...P);
     map.jumpTo(cam(Math.min(MAX, Math.max(homeK(), k)), u, w));
@@ -288,8 +261,10 @@
 
   // the room: its number ringed wherever the plan has it, and once, a beat after the floor shows, a glide in to it
   let glided = false, glideT = 0, touched = 0;
-  // the map's controls (mockup design/mock/map.html): the search bar and the exit at the bottom, the floors as
-  // a lift panel on the right with the look button above it; every input is our keypad (MapPad), no system keyboard
+  function unglide() { glided = false; clearTimeout(glideT); }
+  /** straight to floor `f` (a step, a find): no lift */
+  function toFloor(f: number) { if (f !== cur) { halt(); cur = f; touched++; } }
+  // the search: every input is our keypad (MapPad), no system keyboard
   let pad = $state(false);
   // a found place without a number (canteen, Independence Hall); the schedule can open the map on one
   let at = $state<{ f: number; u: number; v: number; label: string } | null>(untrack(() => {
@@ -297,10 +272,7 @@
     const sp = room ? null : named;
     return sp?.f != null ? { f: sp.f, u: sp.u!, v: sp.v!, label: t(`route.spot.${sp.k}` as 'route.spot.canteen') } : null;
   }));
-  function openPad() {
-    haptic.tap(); pad = true;
-    void loadGraph();
-  }
+  function openPad() { haptic.tap(); pad = true; void loadGraph(); }
   const checkFind = (text: string) => checkFindIn(text, rt.graph, ROOMS);
   /** the keypad's answer: to its floor, ringed, glided to (the room's own effect below), the card under it */
   function found(text: string) {
@@ -309,7 +281,7 @@
     if (sp && sp.f != null) {
       room = null; at = { f: sp.f, u: sp.u!, v: sp.v!, label: text }; glided = false;
       if (ver === 'old' || !HAS[ver].includes(sp.f)) { ver = openVer(sp.f); reset(); }
-      if (sp.f !== cur) { halt(); cur = sp.f; touched++; }
+      toFloor(sp.f);
       glideTo(...fromMain(ver, sp.u!, sp.v!), 3.2, true);
       return;
     }
@@ -319,19 +291,18 @@
     room = r;
     const f = floorOf(r)!;
     if (!HAS[ver].includes(f)) { ver = 'main'; reset(); } // the basement is on Uni-Q's only
-    if (f !== cur) { halt(); cur = f; touched++; }
+    toFloor(f);
   }
   const dest = $derived(room ?? (at ? placeOf(at.label) : null));
   const cardTitle = $derived(at ? dest ?? '' : room ? roomTitle(room) : '');
   const card = $derived(!pad && !routing && !!dest);
-  function clearFound() { haptic.tap(); room = null; at = null; glided = false; clearTimeout(glideT); fit(); }
+  function clearFound() { haptic.tap(); room = null; at = null; unglide(); fit(); }
   /** the whole floor again, gliding */
   function fit() { halt(); framed = null; easeFit(middle(), 420); }
   const railFloors = $derived(HAS[ver]);
   /** the glide, to a point of the plan as fractions of its width and height, at least at `zoom` */
   function glideTo(u: number, v: number, zoom = 3.2, fit = false) {
-    if (glided) return;
-    glided = true;
+    if (glided) return; glided = true;
     glideT = window.setTimeout(async () => { // after onMount: the stage has its size
       if (gone) return;
       const ns = fit ? zoom : Math.max(scale(), zoom), { top, bottom } = fit ? free() : { top: head(), bottom: 0 };
@@ -363,8 +334,7 @@
   let appeared = false, shownAt = 0, undoChrome = () => {};
   function appear() {
     if (appeared || gone) return;
-    appeared = true; shownAt = performance.now();
-    undoChrome = hideChrome();
+    appeared = true; shownAt = performance.now(); undoChrome = hideChrome();
     if (!iris) { fadeIn(panel, overlay); return; }
     ({ under, underEl } = irisIn(iris, panel, stage, overlay, () => gone));
   }
@@ -388,9 +358,8 @@
     if (at) glideTo(...fromMain(ver, at.u, at.v), 3.2, true);
     appear();
     const ro = new ResizeObserver(() => { clearTimeout(reframeT); reframeT = window.setTimeout(reframe, 200); });
-    const d = document.documentElement.dataset;
-    d.map = ''; // the toast drops under the floor row there (Toast.svelte)
     ro.observe(stage);
+    const d = document.documentElement.dataset; d.map = ''; // the toast drops under the floor row there (Toast.svelte)
     if (leaving) void openRoute(); else void loadGraph();
     const clockT = setInterval(() => (clock = nowTs()), 60_000); // "free now" moves on with the hour
     return () => {
@@ -399,8 +368,7 @@
   });
 
   function leave() {
-    if (gone) return;
-    gone = true;
+    if (gone) return; gone = true;
     cancelHold(); // a finger still down: no note's sheet opens over the closing map
     if (!appeared) { removeOverlay(overlay.id); return; } // closed before it showed
     const a = iris ? irisOut(iris, panel, stage, under, underEl, () => { undoChrome(); undoChrome = () => {}; }) : fadeOut(panel);
@@ -422,7 +390,7 @@
   </div>
   <!-- the top: the maps, the floors, the look; "free now" and the original plan under them -->
   <MapTopRow bind:menu bind:knob bind:orig free={!!week && ver === 'main'} {freeOn} ontogglefree={toggleFree} onWay={!!rt.route} {ver} vers={VERS} onver={setVer}
-    floors={railFloors} {routeFloors} {cur} {kp} {dragging} {swipeable} swiped={railSwiped} onpick={pick} {look} onflip={flip} />
+    floors={railFloors} {routeFloors} {cur} {kp} {dragging} {swipeable} swiped={railSwiped} onpick={goTo} {look} onflip={flip} />
   <!-- the credit under the map; the bottom row: the way out, the search, the map's own button -->
   <MapDock away={pad || card || routing} busy={openingRoute} note={ver === 'main' ? t('map.noteMain') : ver === 'kbtu' ? t('map.noteKbtu') : t('map.note')}
     onexit={() => { leaving = true; void openRoute(); }} onfind={openPad} onclose={() => close(overlay.id)} />
@@ -432,7 +400,7 @@
   {/if}
   {#if pad}<MapPad title={t('pad.findTitle')} go={t('pad.find')} point="b" placeTab={t('pad.entranceOrPlace')} groups={[{ title: t('pad.entrances'), tiles: exitTiles(rt.graph) }, ...placeGroups()]} check={checkFind} onsubmit={found} onclose={() => (pad = false)} />{/if}
   {#if routing}
-    <RouteUI bind:this={routeUI} {rt} {cur} {pick} ar={FRAMES.main.ar} rooms={ROOMS} to={dest} {go} out={leaving} onclose={() => { routing = false; leaving = false; rt.route = null; }} />
+    <RouteUI bind:this={routeUI} {rt} {cur} pick={goTo} ar={FRAMES.main.ar} rooms={ROOMS} to={dest} {go} out={leaving} onclose={() => { routing = false; leaving = false; rt.route = null; }} />
   {/if}
 </div>
 
@@ -448,7 +416,6 @@
   :global(.map-glow) { position: fixed; z-index: 9998; translate: -50% -50%; border-radius: 50%; pointer-events: none;
     background: radial-gradient(circle, rgba(170, 195, 255, 0.55), rgba(120, 160, 255, 0.22) 45%, transparent 70%); }
   .panel { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--bg); overflow: hidden; }
-  /* on the way the floors are the step card's last row (one panel, not two) */
   /* the paper all round: white, or inverted with the plan in the dark look (Uni-Q's and the 2023 plan); ours has its ground */
   .panel.main { background: #fff; }
   .panel.main.theme-dark { background: #0d0d0d; }

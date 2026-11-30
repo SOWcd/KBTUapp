@@ -5,20 +5,20 @@ token rejection drops that token (the app's next launch registers it again); a t
 nothing. Group things (/all, the channel's posts, replies in groups) never come here: they stay Telegram.
 
 Providers are plain modules with on(cfg) and send(cfg, token, text, start) -> 'ok' | 'gone' | 'down'
-('down': no word about the token, e.g. the provider unreachable): apns.py for the iPhone app; the Android app's FCM
-goes in PROVIDERS beside it, nothing else changes."""
+('down': no word about the token, e.g. the provider unreachable): apns.py for the iPhone app, webpush.py for the
+Android app (any browser session of ours, in fact); push_devices.provider says whose a token is."""
 from __future__ import annotations
 
 import asyncio
 
 import anyio
 
-from . import apns
+from . import apns, webpush
 from .config import Config
 from .logic import web_auth
 from .logic.core import rows
 
-PROVIDERS = {"apns": apns}
+PROVIDERS = {"apns": apns, "webpush": webpush}
 STALE = 60 * 86400  # the app registers its token on every launch: two months unopened, the bot again
 
 # a live token: seen within STALE, and its session still signs in (web_auth.lookup's idle and age limits) at this very

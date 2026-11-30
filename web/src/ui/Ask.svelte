@@ -3,7 +3,8 @@
   // where a tap outside already says "no" made its cancel button look useless); one that asks for words stays a sheet
   // (the keyboard needs it). Back, Escape, a tap outside (and a pull, on the sheet) count as "no".
   // Destructive actions are always confirmed here, never by a system dialog. With `input`, a few words to write first (at least 2 characters), handed to `done`; with `input.tel`, a phone number (+7XXXXXXXXXX);
-  // `input.value` fills it in (an edit), `input.line` makes it one line (a nick: Enter saves). `link`: a consent's policy.
+  // `input.value` fills it in (an edit), `input.line` makes it one line (a nick: Enter saves), `input.count` shows the
+  // characters used of `max` under it (a bio). `link`: a consent's policy.
   import { calm } from './fold';
   import { onMount, untrack } from 'svelte';
   import Sheet from './Sheet.svelte';
@@ -14,7 +15,7 @@
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 
   type Props = { overlay: Overlay; title: string; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string };
-    input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean }; done: (yes: boolean, written: string) => void };
+    input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; count?: boolean }; done: (yes: boolean, written: string) => void };
   let { overlay, title, text = '', ok, cancel, danger = false, wait = 0, link, input, done }: Props = $props();
 
   // wait: "ok" stays dim this long (a second confirm: a double tap must not pass both)
@@ -83,6 +84,7 @@
   {#if input?.tel}<label class="field say"><input type="tel" inputmode="tel" autocomplete="tel" placeholder={input.placeholder} bind:value={written} oninput={() => (written = fmtPhone(written))} /></label>
   {:else if input?.line}<label class="field say"><input bind:value={written} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off"
     onkeydown={(e) => { if (e.key === 'Enter' && said.length >= 2) answer(true); }} /></label>
+    {#if input.count}<p class="t-foot left">{written.length}/{input.max}</p>{/if}
   {:else if input}<label class="field say"><textarea bind:value={written} rows="3" maxlength={input.max} placeholder={input.placeholder}></textarea></label>{/if}
   {#snippet footer()}
     <div class="row btns">
@@ -101,6 +103,7 @@
   .lnk :global(.lbl) { display: inline-flex; align-items: center; gap: 4px; }
   .say textarea { width: 100%; resize: none; }
   .say input { width: 100%; }
+  .left { margin: 6px 4px 0 0; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
   .row { display: flex; gap: 10px; }
 
   /* the alert: over every sheet, menu and toast; the page under it stays where it is */

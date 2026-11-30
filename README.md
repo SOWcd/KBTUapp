@@ -195,6 +195,10 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 - `IOS_BUNDLE_ID`: the iPhone app's bundle ID, `kz.sow.kbtu` ([ios/README.md](ios/README.md)); set, Sign in with Apple and its push
   tokens are on (`logic/apple.py`). `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY` (the APNs .p8's text, `\n` allowed): push
   through Apple instead of the bot's message for people with the app's notifications on (`kbtu/apns.py`); any empty: the bot alone.
+- `VAPID_KEY`: the Android app's Web Push key, a P-256 private key's PEM text (`\n` allowed; `openssl ecparam -name prime256v1
+  -genkey -noout | openssl pkcs8 -topk8 -nocrypt`): push through the browser's push service (FCM for Chrome) instead of the
+  bot's message for sessions that subscribed (`kbtu/webpush.py`, `/api/me/webpush`); empty: the bot alone. A new key ends
+  every subscription made with the old one.
 - `PLAY_DEMO=<32+ random characters>`: the store reviewers' code (Google Play and the App Store): typed in "Sign in with
   a code" on the sign-in page, or the link `admin play-demo` prints, it opens one made-up, read-only account that is
   never a student or staff (`android/README.md`); `admin play-demo seed <event id>...` gives it tickets. Unset: a 404

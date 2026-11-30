@@ -11,6 +11,8 @@ reported once and the userbot left off (a glitch reconnects)."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import itertools
 import logging
 import time
 from pathlib import Path
@@ -30,12 +32,8 @@ COMMENT_GAP = 7200      # a post's comments looked at again after 2 hours at mos
 MEMBERS_CAP = 1000      # a group's members listed at most (a bigger one: those, nobody forgotten)
 GROUP_GAP = 2           # between two groups' lists
 
-_ENTITY_KINDS = {
-    "MessageEntityBold": "bold", "MessageEntityItalic": "italic", "MessageEntityUnderline": "underline",
-    "MessageEntityStrike": "strike", "MessageEntitySpoiler": "spoiler", "MessageEntityCode": "code",
-    "MessageEntityPre": "pre", "MessageEntityBlockquote": "blockquote", "MessageEntityTextUrl": "text_link",
-    "MessageEntityUrl": "url",
-}
+_ENTITY_KINDS = {f"MessageEntity{k.capitalize()}": k for k in
+                 ("bold", "italic", "underline", "strike", "spoiler", "code", "pre", "blockquote", "url")} | {"MessageEntityTextUrl": "text_link"}
 
 
 def missing(cfg: Config) -> str | None:
@@ -93,10 +91,8 @@ async def run(cfg: Config) -> None:
             for t in tasks:
                 t.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            try:
+            with contextlib.suppress(Exception):
                 await client.disconnect()
-            except Exception:  # noqa: BLE001
-                pass
             try:
                 if work is not None:
                     looks = list(work.looks)  # disconnect has stopped handlers that could start another look
@@ -156,16 +152,12 @@ class Mirror:
         channel = getattr(m.peer_id, "channel_id", None)
         if not channel:
             return True
-        key = (channel, m.id)
         ok = False
         try:
             ok = await self.guard(self.post(m, advance=advance))
             return ok
-        finally:
-            if ok:
-                self.retry.discard(key)
-            else:
-                self.retry.add(key)
+        finally:  # a cancelled take is retried too
+            (self.retry.discard if ok else self.retry.add)((channel, m.id))
 
     # ponytail: mirror's writes on self.con run on the event loop (a busy database holds it up to busy_timeout); the
     # handlers share one connection, so a thread each needs its own connection or a lock: do it if the loop ever stalls
@@ -187,10 +179,8 @@ class Mirror:
             if siblings is not None:
                 got = await self.client.get_messages(m.peer_id, ids=siblings) if siblings else []
                 caption = next((x for x in got if x and (x.message or "").strip()), None)
-                if caption is not None:
+                if not (album_empty := caption is None):
                     await self.post(caption, advance=advance)
-                else:
-                    album_empty = True
         pid = mirror.take(self.con, channel, msg, album_empty=album_empty, advance=advance)
         if msg.photo and logic.photo_free(self.con, msg.photo["path"]):  # an album's second photo, an edit's same one
             self.drop(msg.photo["path"])
@@ -207,10 +197,8 @@ class Mirror:
                 and logic.clubs.stories_open(self.con, org) and mirror.needs_photo(self.con, channel, m.id, m.grouped_id):
             data = await self.client.download_media(m, bytes)
             if data and len(data) <= media.MAX_BYTES:
-                try:
+                with contextlib.suppress(media.BadImage):
                     photo = await asyncio.to_thread(media.save, data, self.root)
-                except media.BadImage:
-                    pass
         elif m.video or m.gif or m.video_note:
             kind = "video"
         elif m.media is not None and not m.photo and not getattr(m, "web_preview", None):
@@ -251,6 +239,12 @@ class Mirror:
         for ext in (".webp", ".t.webp", ".jpg"):
             (self.root / f"{path}{ext}").unlink(missing_ok=True)
 
+    async def entity(self, ref):
+        """The chat behind a name or a peer, or None (no such name, not among its dialogs)."""
+        with contextlib.suppress(ValueError, TypeError):
+            return await self.client.get_entity(ref)
+        return None
+
     async def joins(self) -> None:
         """Every few minutes one step: leave a channel that stopped being a mirror, or join the next one and take its
         last few posts. Public channels only (mirror.wanted); a megagroup or a dead name is skipped for a day. Then a
@@ -270,6 +264,7 @@ class Mirror:
         except Exception:  # noqa: BLE001
             log.exception("userbot mute sweep")
         while True:
+            key = label = None  # the channel or group this step joins: an RPCError skips it for a day
             try:
                 if out := mirror.to_leave(self.con):
                     channel, name = out[0]
@@ -284,41 +279,32 @@ class Mirror:
                     self.retry.difference_update({key for key in self.retry if key[0] == channel})
                     log.warning("userbot: left @%s", name)
                 elif todo := [n for n in mirror.to_join(self.con) if skip.get(n, 0) < time.time()]:
-                    name = todo[0]
-                    try:
-                        try:
-                            ent = await self.client.get_entity(name)
-                        except (ValueError, TypeError):
-                            ent = None
-                        if not isinstance(ent, Channel) or not ent.broadcast:
-                            skip[name] = time.time() + 86400  # no such channel, or a group: the bot keeps its card, nothing to mirror
-                        else:
-                            await self.client(JoinChannelRequest(ent))
-                            await self.mute(ent)
-                            mirror.joined(self.con, ent.id, name)
-                            log.warning("userbot: joined @%s", name)
-                            await self.first(ent)
-                    except FloodWaitError:
-                        raise  # the account's backoff still applies to every channel
-                    except RPCError as exc:
-                        skip[name] = time.time() + 86400
-                        log.warning("userbot: skipping @%s for a day (%s)", name, type(exc).__name__)
+                    key = name = todo[0]
+                    label = f"@{name}"
+                    ent = await self.entity(name)
+                    if not isinstance(ent, Channel) or not ent.broadcast:
+                        skip[name] = time.time() + 86400  # no such channel, or a group: the bot keeps its card, nothing to mirror
+                    else:
+                        await self.client(JoinChannelRequest(ent))
+                        await self.mute(ent)
+                        mirror.joined(self.con, ent.id, name)
+                        log.warning("userbot: joined @%s", name)
+                        await self.first(ent)
                 elif todo := [g for g in mirror.groups_to_join(self.con) if skip.get(f"#{g[0]}", 0) < time.time()]:
                     group, url = todo[0]
-                    try:
-                        if not await self.join_group(group, url):
-                            mirror.unpick(self.con, group)
-                            log.warning("userbot: group %d can't be a source, unpicked", group)
-                    except FloodWaitError:
-                        raise
-                    except RPCError as exc:
-                        skip[f"#{group}"] = time.time() + 86400
-                        log.warning("userbot: skipping group %d for a day (%s)", group, type(exc).__name__)
-            except FloodWaitError as exc:
+                    key, label = f"#{group}", f"group {group}"
+                    if not await self.join_group(group, url):
+                        mirror.unpick(self.con, group)
+                        log.warning("userbot: group %d can't be a source, unpicked", group)
+            except FloodWaitError as exc:  # the account's backoff still applies to every channel
                 log.warning("userbot: flood wait %ds", exc.seconds)
                 await asyncio.sleep(exc.seconds + 5)
-            except asyncio.CancelledError:
-                raise
+            except RPCError as exc:
+                if key is None:
+                    log.exception("userbot joins")
+                else:
+                    skip[key] = time.time() + 86400
+                    log.warning("userbot: skipping %s for a day (%s)", label, type(exc).__name__)
             except Exception:  # noqa: BLE001
                 log.exception("userbot joins")
             await asyncio.sleep(JOIN_GAP)
@@ -330,10 +316,7 @@ class Mirror:
         from telethon.tl.functions.channels import JoinChannelRequest, LeaveChannelRequest
         from telethon.tl.functions.messages import CheckChatInviteRequest, ImportChatInviteRequest
         from telethon.tl.types import Channel, ChatInviteAlready, PeerChannel
-        try:  # among its dialogs already (added by hand before it signed in): no link needed, even a revoked one
-            ent = await self.client.get_entity(PeerChannel(group))
-        except (ValueError, TypeError):
-            ent = None
+        ent = await self.entity(PeerChannel(group))  # among its dialogs already (added by hand before it signed in): no link needed, even a revoked one
         inside, now = isinstance(ent, Channel) and not ent.left, False
         if not inside:
             ent = None
@@ -345,10 +328,7 @@ class Mirror:
                     ent = next((c for c in (await self.client(ImportChatInviteRequest(code))).chats if isinstance(c, Channel)), None)
                     now = True
             elif name := mirror.username(url):
-                try:
-                    ent = await self.client.get_entity(name)
-                except (ValueError, TypeError):
-                    return False
+                ent = await self.entity(name)  # none: not a group, False below
                 inside = isinstance(ent, Channel) and not ent.left
                 if isinstance(ent, Channel) and ent.id == group and ent.megagroup and ent.forum and not inside:
                     await self.client(JoinChannelRequest(ent))
@@ -380,8 +360,7 @@ class Mirror:
     async def first(self, ent, topic: int | None = None, group: int = 0) -> None:
         """A first link: the channel's (or the group topic's admins') last few posts of the last month (an album is
         one), oldest first; skipped messages advance its cursor too."""
-        since, picked, groups = time.time() - mirror.FIRST_DAYS * 86400, [], set()
-        skipped = None
+        since, picked, groups, skipped = time.time() - mirror.FIRST_DAYS * 86400, [], set(), None
         async for m in self.client.iter_messages(ent, limit=mirror.FIRST_TAKE * 10, reply_to=topic):
             if m.date.timestamp() < since:
                 skipped = skipped or m
@@ -447,9 +426,7 @@ class Mirror:
                                 mirror.seen(self.con, channel, m.id)
                     if grp is None:
                         await self.translations(ent, channel)
-                    ids = sorted(set(mirror.recent(self.con, channel)) | pending)
-                    for i in range(0, len(ids), 100):
-                        chunk = ids[i:i + 100]
+                    for chunk in itertools.batched(sorted(set(mirror.recent(self.con, channel)) | pending), 100):
                         got = await self.client.get_messages(ent, ids=chunk)
                         mirror.gone(self.con, channel, [n for n, m in zip(chunk, got) if m is None], self.root)
                         for mid, m in zip(chunk, got):
@@ -463,9 +440,7 @@ class Mirror:
             except FloodWaitError as exc:
                 log.warning("userbot: flood wait %ds", exc.seconds)
                 await asyncio.sleep(exc.seconds + 5)
-            except asyncio.CancelledError:
-                raise
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 - not a CancelledError (a BaseException): a cancel still stops it
                 log.exception("userbot sweep")
             await asyncio.sleep(SWEEP_GAP)
 
@@ -495,8 +470,6 @@ class Mirror:
             except FloodWaitError as exc:
                 log.warning("userbot: flood wait %ds", exc.seconds)
                 await asyncio.sleep(exc.seconds + 5)
-            except asyncio.CancelledError:
-                raise
             except Exception:  # noqa: BLE001
                 log.exception("userbot members")
                 return
@@ -514,11 +487,7 @@ class Mirror:
 
     async def groups(self) -> dict[int, object]:
         """The groups it is in, by their Bot API id (group_id)."""
-        out = {}
-        async for d in self.client.iter_dialogs():
-            if (chat := self.group_id(d.entity)) is not None:
-                out[chat] = d.entity
-        return out
+        return {chat: d.entity async for d in self.client.iter_dialogs() if (chat := self.group_id(d.entity)) is not None}
 
     async def list_group(self, chat: int, ent) -> None:
         """One group's members into our bot's memory (chatlist.members), when our bot is there too: Telegram ids only.

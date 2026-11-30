@@ -66,6 +66,7 @@ One line per top-level module (`logic/` is in the table above). Each module's do
 | `outbox.py` | the postman: `bot_outbox` rows into messages (templates from `texts.py`) |
 | `push.py` | picks one channel per person: app push or bot message |
 | `apns.py` | the iPhone app's push through Apple |
+| `webpush.py` | the Android app's push: Web Push (VAPID), a session's subscription, the message encrypted for the browser |
 | `chores.py` | the postman's chores: nightly retention sweep, backup, chat cards, userpics, channel posts |
 | `offsite.py` | the encrypted nightly backup to R2 |
 | `texts.py` | the server's own texts (bot messages, share cards) in ru/kk/en |
