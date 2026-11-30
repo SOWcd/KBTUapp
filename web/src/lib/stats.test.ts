@@ -92,6 +92,8 @@ describe('usage counters', () => {
     const { count, crashed, timed, flush } = await launch(null);
     crashed('tab.forum', new TypeError('x of undefined'));
     crashed('tab.forum', new Error('Failed to fetch dynamically imported module: https://x/Map.js'));
+    crashed('tab.forum', new TypeError('Failed to fetch')); // Chrome: a fetch with no answer
+    crashed('tab.forum', new TypeError('Load failed')); // Safari's words for it
     crashed('tab.forum', 'weird');
     crashed('tab.forum', Object.assign(new Error('full'), { code: 'full', data: {} })); // an ApiErr: counted as the call
     crashed('tab.forum', 'ResizeObserver loop completed with undelivered notifications.'); // the browser's notice, not a crash
@@ -99,7 +101,7 @@ describe('usage counters', () => {
     timed('sheet.event', performance.now() - 300);
     vi.advanceTimersByTime(40);
     flush();
-    expect(sent()).toEqual([{ 'js.tab.forum.type': 1, 'js.tab.forum.chunk': 1, 'js.tab.forum.other': 1, 'api.sheet.pay.network': 1, 'tti.sheet.event.ios.2': 1 }]);
+    expect(sent()).toEqual([{ 'js.tab.forum.type': 1, 'js.tab.forum.chunk': 1, 'js.tab.forum.fetch': 2, 'js.tab.forum.other': 1, 'api.sheet.pay.network': 1, 'tti.sheet.event.ios.2': 1 }]);
   });
 
   it('a visit over midnight is split between the two days', async () => {
