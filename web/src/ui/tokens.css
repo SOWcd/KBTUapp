@@ -108,8 +108,7 @@
      ran down to --page-top, a dark band under the bar) */
   --edge-from: calc(var(--head-bottom) - 10px);
   --edge-to: calc(var(--head-bottom) + 4px);
-  /* ...as a mask on what scrolls, never a strip of the ground's colour over it (a band over any other ground). To 12%
-     above the edge; eased, not linear: a linear fade ends in a kink the eye reads as a hard line (owner, Nov 23) */
+  /* ...a mask on what scrolls, never a strip of the ground's colour (a band over any other ground); eased: a linear fade ends in a kink read as a hard line (owner, Nov 23) */
   --edge-mask: linear-gradient(rgba(0, 0, 0, 0.12) var(--edge-from), rgba(0, 0, 0, 0.19) calc(var(--edge-from) + 1.4px),
     rgba(0, 0, 0, 0.34) calc(var(--edge-from) + 3.5px), rgba(0, 0, 0, 0.56) calc(var(--edge-from) + 5.9px), rgba(0, 0, 0, 0.76) calc(var(--edge-from) + 8.4px),
     rgba(0, 0, 0, 0.91) calc(var(--edge-from) + 10.9px), rgba(0, 0, 0, 0.98) calc(var(--edge-from) + 12.9px), #000 var(--edge-to));
@@ -179,10 +178,9 @@
   --warning-soft: rgba(255, 178, 61, 0.16);
   /* ---- the three materials ----
      1. floating glass (base.css .glass): controls and navigation over content, the islands. The tab bar's recipe is
-        its definition; these are its values. One backdrop filter; the rest is static paint. One family, three bodies
-        that differ only in how much they hide: the bars (the tab bar, the title capsule and its pills: icons and a
-        short title), regular (every other island: buttons, toasts, sheet actions; readable over a photo too) and
-        thick (text-heavy: menus, alerts, popovers). --solid (0..1, base.css) takes each to near opaque.
+        its definition; these are its values. One backdrop filter; the rest is static paint. Three bodies that differ
+        only in how much they hide: the bars (the tab bar, the capsule and its pills), regular (every other island,
+        readable over a photo too) and thick (text-heavy: menus, alerts). --solid takes each to near opaque.
      2. solid surface: content. --surface cards on the ground, --sheet under a sheet's content.
      3. quiet fill: flat controls inside content (--fill, --fill-2 above): no rim, no fringe, no shadow. */
   --glass-bar: rgb(28 28 30 / calc(0.45 + 0.51 * var(--solid)));
