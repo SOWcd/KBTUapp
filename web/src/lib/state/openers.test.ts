@@ -20,6 +20,7 @@ const h = vi.hoisted(() => {
 vi.mock('./sheets', () => ({ sheets: h.sheets }));
 // the chunks a link opens itself (lazy() is real: it opens them with their stat and key)
 vi.mock('../../screens/sheets/EventSheet.svelte', () => ({ default: 'EventSheet' }));
+vi.mock('../../screens/sheets/PersonSheet.svelte', () => ({ default: 'PersonSheet' }));
 vi.mock('../../screens/club/StudioPane.svelte', () => ({ default: 'StudioPane' }));
 vi.mock('./session.svelte', () => ({
   session: h.session,
@@ -45,7 +46,7 @@ vi.mock('../map', () => ({ warmMap: () => {} }));
 vi.mock('../stats', () => ({ count: () => {}, timed: () => {} }));
 vi.mock('../../ui/burst', () => ({ burst: () => {} }));
 
-import { openDeepLink, resumeGame } from './openers';
+import { openDeepLink, openers, resumeGame } from './openers';
 
 const H10 = 'ABCDEFGHIJ', H16 = '0123456789abcdef', H24 = '0123456789abcdef01234567', H32 = H16 + H16;
 const app = {
@@ -125,6 +126,16 @@ const cases: [string, unknown[][], string?][] = [
   ['mg_5', [['asStudent'], ['eventDetails', 5], ['sheets.manage', 5]]],
   ['g_0427', [['sheets.spy', '0427']]], // a game room's QR: its code as typed, leading zero kept
 ];
+
+it("a person's card asks a guest to sign in first and comes back to it; an invite's landing doesn't", async () => {
+  openers.person(5);
+  await tick();
+  expect(h.log.splice(0)).toEqual([['asStudent', 'u_5'], ['open', 'PersonSheet', { id: 5 }, 'sheet.person', 5]]);
+  const invite = { code: H10 } as Parameters<typeof openers.person>[1];
+  openers.person(5, invite);
+  await tick();
+  expect(h.log.splice(0)).toEqual([['open', 'PersonSheet', { id: 5, invite }, 'sheet.person', `invite:5:${H10}`]]);
+});
 
 it.each(cases)('%s opens what it did before', async (p, calls, tab = 'afisha') => {
   const { opened, log } = await run(p);
