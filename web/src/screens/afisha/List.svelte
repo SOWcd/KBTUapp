@@ -654,10 +654,10 @@
      its corners concentric with the card's */
   .slab { position: relative; z-index: 2; /* over the card's own tap */ display: flex; flex-direction: column; margin: var(--s-2); padding: 14px 14px var(--s-3); overflow: hidden;
     border-radius: calc(var(--r-xl) - var(--s-2)); color: var(--text); pointer-events: none; }
-  /* the cover's copy under the island: the card's own box, so it lies where the cover does; a little larger so the
-     blur has no pale edge */
-  .frost { position: absolute; z-index: -2; left: calc(-1 * var(--s-2)); bottom: calc(-1 * var(--s-2)); width: calc(100% + 2 * var(--s-2)); height: var(--hh); max-width: none;
-    object-fit: cover; filter: var(--media-frost); transform: scale(1.12); transform-origin: 50% 100%; }
+  /* the cover's copy under the island, about where the cover lies. It runs well past the island on three sides: a blur
+     fades out toward the picture's own edge, and that pale edge must stay outside (the cover showed through it) */
+  .frost { position: absolute; z-index: -2; left: -56px; bottom: -56px; width: calc(100% + 112px); height: calc(var(--hh) + 56px); max-width: none;
+    object-fit: cover; filter: var(--media-frost); }
   /* contain: the words take the card's width and never ask for more. Without it a one-line label's full width (nowrap)
      is the card's min-content, and a flex card grows to it: the root of the card past the right edge (PRs 324, 328) */
   .slab { min-width: 0; contain: inline-size; }
