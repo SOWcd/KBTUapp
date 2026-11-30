@@ -1,21 +1,18 @@
 <script lang="ts">
-  // One award up close, full screen over a dimmed profile (the sheet's top cut the light
-  // behind the medal). An achievement: the medal big with the
-  // tilt light, what it takes, the way to the next level and how rare every level is; a secret one shows only its
-  // hint until earned. A badge: the event it came from. The Creator's seal: what it is, in the words everyone
-  // reads, the creator included.
+  // One award up close, full screen over a dimmed profile (a sheet's top cut the light behind the medal).
+  // An achievement: the medal big with the tilt light, what it takes, the way to the next level and how rare every
+  // level is; a secret one shows only its hint until earned. A badge: the event it came from. A seal: what it is.
   // Mine and earned: Share sends our bot's card (aw_<code>: the reader sees their own way to it).
   // ponytail: no earned date (nothing records it until the unlock moment ships).
   import { onMount } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import { achHow, activistBars, artOf, awardTier, isCoin, isDrawnPin, isMedal, isRound, layersOf, metalOf, variantHow, variantName, type ShelfItem } from '../../lib/awards';
-  import { removeOverlay, hideChrome, type Overlay } from '../../lib/state/ui.svelte';
+  import { removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { dayMonth } from '../../lib/time';
   import Share from '@lucide/svelte/icons/share';
   import { haptic, onAndroid, shareCard } from '../../lib/tg';
   import { shareInvite } from '../../lib/friends';
-  import { say } from '../../lib/state/ui.svelte';
   import { phrase } from '../../lib/state/data.svelte';
   import { glass, recenter } from '../../ui/glass';
   import Award from '../../ui/Award.svelte';
@@ -29,35 +26,30 @@
   import ShieldIcon from '@lucide/svelte/icons/shield'; // plain: a check reads as "verified"
 
   let { overlay, it, mine = false }: { overlay: Overlay; it: ShelfItem; mine?: boolean } = $props();
-  let sharing = $state(false);
-  async function shareIt() {
-    if (!it.ach) return;
-    sharing = true; haptic.tap();
-    try { if (await shareCard({ kind: 'aw', code: it.ach.code })) say(phrase('say.shared'), 'party_popper_3d'); }
-    catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
-    finally { sharing = false; }
-  }
-  // "Recruiter" is earned by my invite link: the link right here (no hunting for it on Me)
-  let inviting = $state(false);
-  const ref = $derived(mine && it.ach?.code === 'referral' ? session.me?.referrals : null);
-  async function invite() {
-    if (!ref) return;
-    inviting = true; haptic.tap();
-    try { await shareInvite(() => (inviting = false)); }
-    catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
-    finally { inviting = false; }
-  }
   const a = $derived(it.ach), b = $derived(it.badge);
+  // a pill's tap: busy until it settles, a quiet error if it fails
+  let sharing = $state(false), inviting = $state(false);
+  async function act(busy: (on: boolean) => void, run: () => Promise<unknown>) {
+    busy(true); haptic.tap();
+    try { await run(); } catch { haptic.error(); say(t('common.error'), 'warning_3d'); } finally { busy(false); }
+  }
+  const shareIt = () => act((on) => (sharing = on), async () => { if (await shareCard({ kind: 'aw', code: a!.code })) say(phrase('say.shared'), 'party_popper_3d'); });
+  // "Recruiter" is earned by my invite link: the link right here (no hunting for it on Me)
+  const ref = $derived(mine && a?.code === 'referral' ? session.me?.referrals : null);
+  const invite = () => act((on) => (inviting = on), () => shareInvite(() => (inviting = false)));
+  // Donation awards stay private; Chief activist's tier can out an anonymous writer
+  const canShare = $derived(mine && !!a && a.level > 0 && !['supporter', 'activist', 'sponsor'].includes(a.code));
   // every level side by side under the progress: a tap shows that level's medal in the hero spot, a
   // tap on it again (or on mine) comes back to mine. The hero, its light and the line over the name follow it
   let peek = $state(0);
   const shown = $derived<ShelfItem>(peek && a ? { ...it, ach: { ...a, level: peek } } : it);
   const va = $derived(shown.ach);
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = () => still() || document.documentElement.classList.contains('lowfx'); // reduced motion or power saving
   function look(level: number) {
     haptic.select();
     peek = level === peek || level === a?.level ? 0 : level;
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-      medal?.animate([{ transform: 'scale(0.9)', opacity: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.25,1)' });
+    if (!still()) medal?.animate([{ transform: 'scale(0.9)', opacity: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.25,1)' });
   }
   let seen = $state<string | null>(null); // a variant tapped to read what it means (null: mine)
   const hidden = $derived(!!a && a.secret && a.level === 0);
@@ -85,15 +77,10 @@
   const STEEL = '120, 156, 204'; // the moderator's shield (ui/Shield)
   const DRAWN: Record<string, string> = { medal_init26_2: GLOW[3], medal_init26f_2: GLOW[2], medal_init26p_2: ROSE, medal_first500: GLOW[3], medal_anthem: GLOW[3] }; // a new art gets a new name: phones keep the old file for hours
   // the 3D medal's ribbon, stripes left to right (r, g, b): its own palette per drawn medal, else its metal on deep blue
-  // (Early bird's coins: the tier medals' ribbon)
   const GOLD = '214, 170, 72', SILVER = '206, 212, 224', NAVY = '18, 22, 82', VIOLET = '62, 32, 146', ROYAL = '30, 64, 196', WHITE = '238, 240, 246', AMETHYST = '88, 34, 150';
-  const RIBBON: Record<string, string[]> = {
-    medal_init26p_2: [ROSE, AMETHYST, AMETHYST, WHITE, AMETHYST, AMETHYST, ROSE, AMETHYST, AMETHYST, WHITE, AMETHYST, AMETHYST, ROSE],
-    medal_first500: [GOLD, VIOLET, VIOLET, NAVY, NAVY, GOLD, NAVY, NAVY, VIOLET, VIOLET, GOLD],
-    medal_anthem: [GOLD, VIOLET, VIOLET, NAVY, NAVY, GOLD, NAVY, NAVY, VIOLET, VIOLET, GOLD], // its violet enamel, as First 500's
-    medal_init26_2: [GOLD, ROYAL, ROYAL, WHITE, ROYAL, ROYAL, GOLD, ROYAL, ROYAL, WHITE, ROYAL, ROYAL, GOLD],
-    medal_init26f_2: [SILVER, ROYAL, ROYAL, WHITE, ROYAL, ROYAL, SILVER, ROYAL, ROYAL, WHITE, ROYAL, ROYAL, SILVER],
-  };
+  const band = (m: string, e: string) => [m, e, e, WHITE, e, e, m, e, e, WHITE, e, e, m]; // the initiation's: metal, enamel, white
+  const VIOLETS = [GOLD, VIOLET, VIOLET, NAVY, NAVY, GOLD, NAVY, NAVY, VIOLET, VIOLET, GOLD]; // First 500's; the anthem's violet enamel too
+  const RIBBON: Record<string, string[]> = { medal_init26p_2: band(ROSE, AMETHYST), medal_init26_2: band(GOLD, ROYAL), medal_init26f_2: band(SILVER, ROYAL), medal_first500: VIOLETS, medal_anthem: VIOLETS };
   const round = $derived(a ? isRound(a) : !!it.founder || !!it.idea); // a pin is a shield: no coin's edge, no rays
   const glow = $derived(it.staff ? (it.staff === 'admin' ? GLOW[3] : STEEL) : it.founder || it.idea ? GLOW[0] : !va || !va.level ? '' : DRAWN[artOf(va)] ?? (artOf(va).startsWith('layer_zn_') ? GLOW[3] : tiers ? GLOW[metalOf(va.level, va.levels.length) + 1] : GLOW[0]));
   // the coin's edge (a real coin): its metal; the seals' silver rim, the idea's blue. None on a medal
@@ -101,10 +88,9 @@
   const edge = $derived(!round || !glow ? '' : it.founder ? GLOW[2] : it.idea ? '47, 91, 234' : glow);
   const lit = $derived((round || !!it.staff || (!!a && isDrawnPin(a))) && !!glow); // a shield stands in the light as a coin does, without its edge
   const SIZE = 220;
-  // the edge: one band of N flat facets round the coin, each a small plane square to the face (the old
-  // 22 stacked discs read as moiré stripes and broke into a striped slit edge-on). A facet spans the whole thickness,
-  // so the band is solid at every angle and meets the face (z 0) and the back (z -THICK) exactly. Each carries its
-  // place on the circle: the light from above is baked in (--d), the turn's light follows --spin/--gx in CSS (--c)
+  // the edge: one band of flat facets round the coin, each a small plane square to the face across the whole thickness
+  // (stacked discs read as moiré stripes edge-on). Each carries its place on the circle: the light from above is baked
+  // in (--d), the turn's light follows --spin/--gx in CSS (--c)
   const FACETS = 32, THICK = 23; // ~10% of the 220 px coin, a real coin's thickness; 32: the outline stays within 0.5 px of the circle
   const EDGE = Array.from({ length: FACETS }, (_, i) => {
     const a = (i * 2 * Math.PI) / FACETS;
@@ -112,12 +98,9 @@
   });
   const APO = (SIZE / 2) * Math.cos(Math.PI / FACETS); // the corners on the face's circle
   const FACET = 2 * APO * Math.tan(Math.PI / FACETS) + 1; // +1: neighbours overlap half a pixel, no hairline between them
-  // Android: the CSS coin flickered between its face and its milled edge many times a second
-  // at rest, and the capsule's title blinked empty with it. Its 24 composited 3D planes (22 edge discs, face, back,
-  // each 660 px square at 3x) re-sorted and re-rastered on every tilt step overran the WebView's GPU budget, so tiles
-  // went missing frame by frame. There the coin is one flat layer that tilts; the 3D (three.js) medals are one canvas
-  // and keep their spin. ponytail: no edge on Android; the facet band (32 small planes, not 22 full discs) is the
-  // upgrade to try there on a real phone
+  // Android: the CSS coin's composited 3D planes, re-rastered on every tilt step, overran the WebView's GPU (the coin
+  // and the capsule's title flickered). There it is one flat layer that tilts; the 3D (three.js) medals keep their spin.
+  // ponytail: no edge on Android; the facet band (32 small planes, not the old 22 full discs) is the upgrade to try there
   const layered = $derived(!!edge && !onAndroid);
   // a drawn medal's back: the coins' reverse in its own metal, the letter of its rim file (the temporary vb set
   // has none: gold, no ribbon). The rest (the coins without WebGL, the seals) keep the mirrored face
@@ -141,7 +124,7 @@
     put(); raf = requestAnimationFrame(coast);
   }
   function grab(e: PointerEvent) {
-    if (!edge || (onAndroid && !gl) || matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('lowfx')) return;
+    if (!edge || (onAndroid && !gl) || calm()) return;
     cancelAnimationFrame(raf); raf = 0;
     drag = { x: e.clientX, a: spin, t: e.timeStamp, id: e.pointerId }; vel = 0;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -160,29 +143,15 @@
     if (Math.abs(vel) > 6) haptic.tap();
     raf = requestAnimationFrame(coast);
   }
-  // a drawn medal is a real 3D coin (WebGL, three.js in its own lazy chunk; CSS layers read cheap).
-  // The flat art shows until the first frame is drawn, and stays when there is no WebGL, under power saving or reduced
-  // motion. ponytail: the tier medals and seals keep the CSS coin; a canvas-painted face for them is the upgrade
-  // The 2026 initiation's coins (isCoin) are the ones that reach it: First 500 is a pin, a shield (awards plan)
+  // a drawn coin (the 2026 initiation's) is a real 3D coin: WebGL, three.js in its own lazy chunk. The flat art shows
+  // until the first frame is drawn, and stays without WebGL, under power saving or reduced motion.
+  // ponytail: the tier medals and seals keep the CSS coin; a canvas-painted face for them is the upgrade
   const art = $derived(round && a && a.level && artOf(a).startsWith('medal_') ? artOf(a) : '');
   let gl = $state<'' | 'wait' | 'on'>('');
   // another level's coin tapped in the row (Early bird): the 3D coin is mine, so that one shows flat in its place
   const peeked = $derived(!!gl && !!va && artOf(va) !== art);
   let landed = $state(true); // the 3D entrance: the light behind fades up as the medal arrives
-  let host: HTMLSpanElement, stage: HTMLDivElement;
   const tiltOf = (k: string) => parseFloat(stage?.style.getPropertyValue(k)) || 0; // glass.ts writes --gx/--gy here
-  onMount(() => {
-    let off: (() => void) | undefined, dead = false;
-    if (art && edge && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx')) {
-      gl = 'wait'; landed = false;
-      // three.js is parsed once the scrim has faded in (its parse took frames from the opening on Android)
-      new Promise((ok) => setTimeout(ok, 300)).then(() => (dead ? Promise.reject() : import('../../ui/coin3d')))
-        .then((m) => m.mountCoin(host, { src: `emoji/${art}.webp`, tint: edge, ribbon: RIBBON[art] ?? [edge, NAVY, NAVY, edge, NAVY, NAVY, edge], size: SIZE, state: () => ({ x: tiltOf('--gx'), y: tiltOf('--gy'), spin }), watch: stage, onLand: () => { landed = true; haptic.soft(); } }))
-        .then((f) => { if (dead) f(); else { off = f; gl = 'on'; } })
-        .catch(() => { gl = ''; landed = true; }); // no WebGL: the flat medal
-    }
-    return () => { dead = true; cancelAnimationFrame(raf); off?.(); };
-  });
   // the line over the name: the event a medal is from, else the level reached; a badge: its club and day
   const kicker = $derived(a?.code === 'init26' ? (a.variant ? t('aw.init26', { variant: variantName(a.code, a.variant) }) : '') : va?.level && tiers ? t('aw.level', { tier: tierOf(va.level - 1) })
     : b ? `${nameOf(b.org)} · ${dayMonth(b.at)}` : '');
@@ -192,20 +161,29 @@
 
   // the entry pop runs on .pop, the tilt on .big inside it: a WAAPI transform on the tilted element itself hid the tilt
   // for the whole 620 ms and then jumped
-  let medal: HTMLSpanElement, scrim: HTMLDivElement, wrap: HTMLDivElement;
-  let gone = false;
+  let medal: HTMLSpanElement, scrim: HTMLDivElement, wrap: HTMLDivElement, host: HTMLSpanElement, stage: HTMLDivElement, gone = false;
   onMount(() => {
+    let off: (() => void) | undefined, dead = false;
+    if (art && edge && !calm()) {
+      gl = 'wait'; landed = false;
+      // three.js is parsed once the scrim has faded in (its parse took frames from the opening on Android)
+      new Promise((ok) => setTimeout(ok, 300)).then(() => (dead ? Promise.reject() : import('../../ui/coin3d')))
+        .then((m) => m.mountCoin(host, { src: `emoji/${art}.webp`, tint: edge, ribbon: RIBBON[art] ?? [edge, NAVY, NAVY, edge, NAVY, NAVY, edge], size: SIZE, state: () => ({ x: tiltOf('--gx'), y: tiltOf('--gy'), spin }), watch: stage, onLand: () => { landed = true; haptic.soft(); } }))
+        .then((f) => { if (dead) f(); else { off = f; gl = 'on'; } })
+        .catch(() => { gl = ''; landed = true; }); // no WebGL: the flat medal
+    }
     recenter(); // it opens face on, however the phone is held (lying on his side it opened turned away)
     haptic.soft();
     scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' });
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!still()) {
       if (!gl) medal.animate([{ transform: 'scale(0.55) rotate(-14deg)', opacity: 0 }, { transform: 'scale(1.06) rotate(3deg)', opacity: 1, offset: 0.62 }, { transform: 'none' }],
         { duration: 620, easing: 'cubic-bezier(.2,.9,.25,1)' });
       wrap.querySelector('.shade')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 620, easing: 'ease-out' });
       for (const [i, el] of [...wrap.querySelectorAll('.up')].entries())
         el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 400, delay: 260 + i * 60, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'backwards' });
     }
-    return hideChrome();
+    const chrome = hideChrome();
+    return () => { dead = true; cancelAnimationFrame(raf); off?.(); chrome(); };
   });
   function leave() {
     if (gone) return;
@@ -220,8 +198,7 @@
 <div class="wrap theme-dark" bind:this={wrap}>
   <div class="page">
   <div class="stage" bind:this={stage} class:dim={!landed} class:hangs={!!gl} class:lit={lit} class:spins={layered || !!gl} style:--glow={glow} use:glass role="presentation" onpointerdown={grab} onpointermove={move} onpointerup={drop} onpointercancel={drop}>
-    {#if lit}<span class="rays" aria-hidden="true"></span><span class="halo" aria-hidden="true"></span>{/if}
-    {#if lit}<span class="shade" aria-hidden="true"></span>{/if}
+    {#if lit}<span class="rays" aria-hidden="true"></span><span class="halo" aria-hidden="true"></span><span class="shade" aria-hidden="true"></span>{/if}
     <span class="pop" bind:this={medal}><span class="big" class:round class:coin={layered && !gl} class:flat={!!gl} style:--edge={edge || null} style:--fl={`${FACET.toFixed(2)}px`} style:--ap={`${APO.toFixed(2)}px`} style:--th={`${THICK}px`} bind:this={big}>{#if layered && !gl}{#each EDGE as f (f.i)}<i class="edge" style:--a={`${f.a}deg`} style:--c={f.c} style:--d={f.d}></i>{/each}<span class="back" class:struck={!!drawn} aria-hidden="true">{#if drawn}{#if rim}<img class="rib" src={`medals/ribbon-${rim}.svg`} alt="" draggable="false" />{/if}<canvas bind:this={backCanvas}></canvas><span class="shine"></span>{:else}<Award it={shown} size={SIZE} />{/if}</span>{/if}<span class="face" class:hid={!!gl && !peeked}><Award it={shown} size={lit ? SIZE : 176} deep /><span class="shine"></span>{#if round && glow}<span class="sweep"></span>{/if}</span></span><span class="gl" class:hid={peeked} bind:this={host}></span></span>
   </div>
   <h2 class="name up">{it.name}</h2>
@@ -301,12 +278,10 @@
   {/if}
 
   <!-- small glass pills in the medal's metal, right under it, not a wide button at the bottom -->
-  {#if ref || (mine && a && a.level > 0 && a.code !== 'supporter' && !activist && !sponsor)}<!-- Donation awards stay private; Chief activist's tier can out an anonymous writer. -->
+  {#if ref || canShare}
     <div class="acts up" style:--glow={glow || GLOW[0]}>
       {#if ref}<button class="pill glass glass-pill main" use:glass disabled={inviting} onclick={invite}><Megaphone size={17} />{t('ref.invite')}</button>{/if}
-      {#if mine && a && a.level > 0 && a.code !== 'supporter' && !activist && !sponsor}
-        <button class="pill glass glass-pill" class:main={!ref} use:glass disabled={sharing} onclick={shareIt}><Share size={17} />{t('aw.share')}</button>
-      {/if}
+      {#if canShare}<button class="pill glass glass-pill" class:main={!ref} use:glass disabled={sharing} onclick={shareIt}><Share size={17} />{t('aw.share')}</button>{/if}
     </div>
   {/if}
   </div>
@@ -319,14 +294,13 @@
     -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
   /* Android + the WebGL medal (the capsule's title, the name under the medal and the x went missing
      for seconds): a full-screen blur re-rastered under a canvas that redraws every frame overran the GPU; solid there */
-  .scrim.flat { -webkit-backdrop-filter: none; backdrop-filter: none; background: radial-gradient(70% 45% at 50% 30%, rgba(var(--glow), 0.1), transparent 70%), rgba(3, 4, 10, 0.96); }
-  :global(html.lowfx) .scrim { -webkit-backdrop-filter: none; backdrop-filter: none; background: radial-gradient(70% 45% at 50% 30%, rgba(var(--glow), 0.1), transparent 70%), rgba(3, 4, 10, 0.96); }
+  .scrim.flat, :global(html.lowfx) .scrim { -webkit-backdrop-filter: none; backdrop-filter: none; background: radial-gradient(70% 45% at 50% 30%, rgba(var(--glow), 0.1), transparent 70%), rgba(3, 4, 10, 0.96); }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; display: flex; flex-direction: column; background: none; padding-bottom: var(--safe-bottom); }
   .wrap > :global(*) { pointer-events: auto; }
   /* the scroll ends above the home bar and fades out at its end */
   .page { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; padding: calc(max(var(--top), var(--head-bottom)) + 8px) 20px 20px; /* below the capsule even where Telegram reports no header */ display: flex; flex-direction: column;
     -webkit-mask-image: linear-gradient(black calc(100% - 20px), transparent); mask-image: linear-gradient(black calc(100% - 20px), transparent); }
-  .page::-webkit-scrollbar { display: none; }
+  .page::-webkit-scrollbar, .steps::-webkit-scrollbar { display: none; }
   .page > :first-child { margin-top: auto; }
   .page > :last-child { margin-bottom: auto; }
   .acts { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
@@ -337,13 +311,12 @@
   .pill:active { transform: scale(0.96); }
   .pill:disabled { opacity: 0.6; }
   .stage { position: relative; display: flex; justify-content: center; padding: 10px 0 6px; }
-  .lit { padding: 56px 0 44px; }
+  .lit { padding: 56px 0 44px; --below: 44px; } /* --below: its padding under the coin; the coin's centre is 110 px (SIZE / 2) above that */
   .lit.hangs { padding-top: 140px; } /* the 3D medal's ribbon needs the room above, clear of the capsule */
   .spins { touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
   /* behind the coin, still, like a medal in a display case: a very faint wash of its metal round it and a soft, low
-     pool of light on the "shelf" under it (owner, Nov 1: the old wide rays read childish; then the halo and hairline
-     rays still read as a glow: quieter, more refined). Both sit on the medal's centre, whatever room the ribbon takes */
-  .lit { --below: 44px; } /* under the coin: its padding below; its centre is 110 px (SIZE / 2) above that */
+     pool of light on the "shelf" under it (owner: wide rays read childish, a glow too loud). Both sit on the medal's
+     centre, whatever room the ribbon takes */
   .halo, .rays { position: absolute; left: 50%; bottom: calc(var(--below) + 110px); border-radius: 50%; pointer-events: none; translate: -50% 50%; }
   .rays { width: 480px; aspect-ratio: 1; background: radial-gradient(closest-side, rgba(var(--glow), 0.07), rgba(var(--glow), 0.025) 55%, transparent); }
   .halo { bottom: calc(var(--below) - 36px); translate: -50% 0; width: 300px; height: 64px;
@@ -376,17 +349,16 @@
   .gl { position: absolute; inset: 0; pointer-events: none; }
   /* the face hides when it turns away; a drawn medal's back is ui/coinback's reverse; the others' the same disc, mirrored, darker and flatter */
   .face { position: relative; display: inline-flex; }
-  .coin .face { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+  .coin .face { -webkit-backface-visibility: hidden; backface-visibility: hidden; isolation: isolate; }
   .back { position: absolute; inset: 0; display: inline-flex; -webkit-backface-visibility: hidden; backface-visibility: hidden;
     transform: translateZ(calc(var(--th) * -1)) rotateY(180deg) scaleX(-1); }
   .coin .back:not(.struck) > :global(:first-child) { filter: grayscale(0.55) brightness(0.62) contrast(1.15); }
   .back canvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); } /* .back mirrors: the relief's light stays on its upper left */
   .back .rib { position: absolute; left: 0; top: 0; width: 100%; height: 125%; }
   .back::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.5), inset 0 -1px 2px rgba(255, 255, 255, 0.18); }
-  /* the edge: a facet stands on the circle, square to the face, across the full thickness (its width runs into the
-     depth, its height along the rim). The milling runs across it, six ridges a facet (so they tile round the coin),
-     soft: no shimmer when a facet is seen at a glance. Its edges, where it meets the face and the back, catch a little
-     light. A facet turned away is never drawn */
+  /* the edge: a facet stands on the circle, square to the face (its width runs into the depth, its height along the
+     rim). Soft milling across it, six ridges a facet so they tile round the coin; its edges catch a little light; a
+     facet turned away is never drawn */
   .edge { position: absolute; left: 50%; top: 50%; width: var(--th); height: var(--fl); margin: calc(var(--fl) / -2) 0 0 calc(var(--th) / -2);
     pointer-events: none; -webkit-backface-visibility: hidden; backface-visibility: hidden;
     transform: translateZ(calc(var(--th) / -2)) rotate(var(--a)) translateX(var(--ap)) rotateY(90deg);
@@ -400,13 +372,11 @@
   }
   /* the coin's body: a solid disc of the edge's metal under the art, front and back, out to the facets' circle. A seal
      paints its disc smaller (106.5 of 110 px): without it the gap to the edge showed through when tilted (Codex review) */
-  .coin .face { isolation: isolate; }
   .coin :is(.face, .back)::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 50%;
     background: linear-gradient(rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.42)), rgb(var(--edge)); }
   .coin .face > :global(:first-child), .coin :is(.face, .back) :global(img) { box-shadow: none; filter: none; }
-  /* the light slides over the metal with the tilt (round medals only: a pin's corners stay clean) */
+  /* a soft specular band that slides with the tilt, as on polished metal (round medals only: a pin's corners stay clean) */
   .shine { display: none; }
-  /* a soft specular band that slides with the tilt, as on polished metal */
   .round .shine { display: block; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; mix-blend-mode: soft-light;
     background: linear-gradient(125deg, transparent calc(28% + var(--gx, 0) * 34% + var(--gy, 0) * 14%), rgba(255, 255, 255, 0.5) calc(40% + var(--gx, 0) * 34% + var(--gy, 0) * 14%), transparent calc(54% + var(--gx, 0) * 34% + var(--gy, 0) * 14%)); }
   .name { text-align: center; margin-top: 10px; color: var(--text); font: 750 var(--fs-title)/1.12 var(--font-display); letter-spacing: -0.02em; }
@@ -436,7 +406,6 @@
 
   /* every level in a row: mine and below lit, the rest dim with what they take; the one shown in the hero raised */
   .steps { flex: none; display: flex; gap: 2px; margin: 14px -20px 0; padding: 4px 20px; overflow-x: auto; scrollbar-width: none; justify-content: safe center; }
-  .steps::-webkit-scrollbar { display: none; }
   .step { flex: 1 1 0; min-width: 34px; max-width: 52px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 0 4px; border-radius: var(--r-m);
     font: 600 var(--fs-cap)/1 var(--font-text); color: var(--text-3); transition: background-color 0.2s, color 0.2s; }
   .step > :global(.medal) { transition: transform 0.25s cubic-bezier(.2,.9,.25,1), opacity 0.2s, filter 0.2s; }

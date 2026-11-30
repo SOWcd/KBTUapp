@@ -103,10 +103,7 @@ def root_of(con) -> Path:
 
 def _unlink(root: Path, paths) -> None:
     for p in paths:
-        try:
-            (root / p).unlink()
-        except FileNotFoundError:
-            pass
+        (root / p).unlink(missing_ok=True)
 
 
 def _keys(csv: str) -> list[str]:
@@ -137,6 +134,27 @@ def _teams(con, oid: int, s) -> str | None:
     return d["teams"] if d else None
 
 
+def _found(r, why: str = ""):
+    """The row, or not_found."""
+    if not r:
+        raise ApiError("not_found", why)
+    return r
+
+
+def _phone(x: object) -> str:
+    """A phone as typed: "" for none, a Kazakhstan number normalized, else a plausible number kept as is."""
+    ph = str(x or "").strip()
+    out = kz_phone(ph) or (_line(ph, 24) if re.fullmatch(r"\+?[0-9 ()-]{7,24}", ph) else "") if ph else ""
+    if ph and not out:
+        raise ApiError("bad_input", "phone")
+    return out
+
+
+def _base(name: str | None, aid: int) -> str:
+    """A download's name from the applicant's: letters, digits, spaces, dots and dashes."""
+    return re.sub(r"[^\w .-]+", "", name or "").strip()[:60] or f"applicant {aid}"
+
+
 def _booked(con, ids) -> dict[int, int]:
     ids = list(ids)
     return {r[0]: r[1] for r in rows(con, f"SELECT slot_id, COUNT(*) FROM ako_apps WHERE slot_id IN ({core._qs(ids)}) GROUP BY slot_id", *ids)} if ids else {}
@@ -145,23 +163,18 @@ def _booked(con, ids) -> dict[int, int]:
 # ---------------------------------------------------------------- the applicant (the link is the credential)
 
 def _app(con, token: object):
-    a = one(con, "SELECT * FROM ako_apps WHERE token = ?", _digest(token)) if isinstance(token, str) and _TOKEN.fullmatch(token) else None
-    if not a:
-        raise ApiError("not_found")
-    return a
+    return _found(one(con, "SELECT * FROM ako_apps WHERE token = ?", _digest(token)) if isinstance(token, str) and _TOKEN.fullmatch(token) else None)
 
 
-def _needs(con, a) -> tuple[dict | None, bool]:
+def _needs(con, a) -> dict | None:
     p = one(con, "SELECT * FROM ako_programs WHERE id = ?", a["program_id"]) if a["program_id"] else None
-    return (_program(p) if p else None), bool(p and p["interview"])
+    return _program(p) if p else None
 
 
 def public(con, slug: str) -> dict:
     """The start page of an org's admissions (its website's link): its name and open programs; nothing is made."""
     o = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", slug) if isinstance(slug, str) and len(slug) <= 40 else None
-    programs = _programs(con, o["id"]) if o else []
-    if not programs:
-        raise ApiError("not_found")
+    programs = _found(_programs(con, o["id"]) if o else [])
     return {"org": _org(con, o["id"]), "programs": programs}
 
 
@@ -179,9 +192,7 @@ def who_of(ip: str, key: bytes) -> str:
 def start(con, slug: str, body: dict, ip: str, key: bytes) -> dict:
     """The public link's first real step: a draft with the program picked. The secret goes back once, here."""
     o = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", slug) if isinstance(slug, str) and len(slug) <= 40 else None
-    p = one(con, "SELECT id FROM ako_programs WHERE org_id = ? AND key = ? AND open = 1", o["id"], _key(body.get("program"))) if o else None
-    if not p:
-        raise ApiError("not_found")
+    p = _found(one(con, "SELECT id FROM ako_programs WHERE org_id = ? AND key = ? AND open = 1", o["id"], _key(body.get("program"))) if o else None)
     lang = body.get("lang") if body.get("lang") in LANGS else "ru"
     who = who_of(ip, key)
     token, digest = new_token()
@@ -201,7 +212,7 @@ def view(con, token: str) -> dict:
     """What the applicant's page shows: the org, its programs, my answers and documents (names only: never their
     contents), my interview with its meeting link, and the times I may book."""
     a = _app(con, token)
-    program, interview = _needs(con, a)
+    program = _needs(con, a)
     files = rows(con, "SELECT id, doc, mime, bytes, created_at FROM ako_files WHERE app_id = ? ORDER BY id", a["id"])
     slot = one(con, "SELECT * FROM ako_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] else None
     return {"org": _org(con, a["org_id"]), "programs": _programs(con, a["org_id"]), "program": program["key"] if program else None,
@@ -209,7 +220,7 @@ def view(con, token: str) -> dict:
             "consent": a["consent"] == CONSENT, "sentAt": a["sent_at"], "rebook": a["rebook"],
             "files": [{"id": f["id"], "doc": f["doc"], "mime": f["mime"], "bytes": f["bytes"], "at": f["created_at"]} for f in files],
             "slot": {"id": slot["id"], "at": slot["starts_at"], "minutes": slot["minutes"], "teams": _teams(con, a["org_id"], slot)} if slot else None,
-            "slots": _free(con, a) if interview and a["status"] in ("draft", "sent", "review") else [],
+            "slots": _free(con, a) if program and program["interview"] and a["status"] in ("draft", "sent", "review") else [],
             "maxFiles": MAX_FILES, "maxBytes": FILE_BYTES, "remind": _reach(con, a, slot)}
 
 
@@ -225,16 +236,16 @@ def _free(con, a) -> list[dict]:
     return list(out.values())
 
 
-def _editable(a) -> None:
+def _editable(a):
     if a["status"] in ("accepted", "declined"):
         raise ApiError("closed", "ako_decided")
+    return a
 
 
 def patch(con, token: str, body: dict) -> None:
     """The applicant's answers: program, name, phone, email, language, and the notice agreed to (consent: true)."""
     with tx(con):
-        a = _app(con, token)
-        _editable(a)
+        a = _editable(_app(con, token))
         sets: dict[str, object] = {}
         if "program" in body:
             p = one(con, "SELECT id, interview FROM ako_programs WHERE org_id = ? AND key = ? AND open = 1", a["org_id"], _key(body["program"]))
@@ -248,10 +259,7 @@ def patch(con, token: str, body: dict) -> None:
         if "name" in body:
             sets["name"] = _line(body["name"], 120)
         if "phone" in body:
-            ph = str(body["phone"] or "").strip()
-            sets["phone"] = "" if not ph else kz_phone(ph) or (_line(ph, 24) if re.fullmatch(r"\+?[0-9 ()-]{7,24}", ph) else None)
-            if sets["phone"] is None:
-                raise ApiError("bad_input", "phone")
+            sets["phone"] = _phone(body["phone"])
         if "email" in body:
             e = _line(body["email"], 254)
             if e and not _EMAIL.fullmatch(e):
@@ -315,8 +323,7 @@ def _may(con, token: str, doc: str):
     a = _app(con, token)
     if a["consent"] != CONSENT:
         raise ApiError("forbidden", "ako_consent")
-    _editable(a)
-    return a
+    return _editable(a)
 
 
 def may_add(con, token: str, doc: str, who: str) -> int:
@@ -341,8 +348,7 @@ def add_file(con, token: str, doc: str, data: bytes, who: str, tried: int) -> di
     (root / rel).write_bytes(body)
     try:
         with tx(con):
-            a = _app(con, token)
-            _editable(a)
+            a = _editable(_app(con, token))
             _room(con, a, who, trying=False)
             fid = con.execute("INSERT INTO ako_files (app_id, doc, path, mime, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                               (a["id"], doc, rel, mime, len(body), core.now())).lastrowid
@@ -357,11 +363,8 @@ def add_file(con, token: str, doc: str, data: bytes, who: str, tried: int) -> di
 def drop_file(con, token: str, fid: int) -> None:
     """A page taken back (a blurry photo): the applicant replaces, never reads."""
     with tx(con):
-        a = _app(con, token)
-        _editable(a)
-        f = one(con, "SELECT path, created_at FROM ako_files WHERE id = ? AND app_id = ?", _id(fid), a["id"])
-        if not f:
-            raise ApiError("not_found")
+        a = _editable(_app(con, token))
+        f = _found(one(con, "SELECT path, created_at FROM ako_files WHERE id = ? AND app_id = ?", _id(fid), a["id"]))
         if a["sent_at"] is not None and f["created_at"] <= a["sent_at"]:
             raise ApiError("closed", "ako_sent")  # what was sent stays for the team; a page added since may be replaced
         con.execute("DELETE FROM ako_files WHERE id = ?", (fid,))
@@ -369,16 +372,16 @@ def drop_file(con, token: str, fid: int) -> None:
     _unlink(root_of(con), [f["path"]])
 
 
-def _take(con, a, slot: object) -> None:
-    """Book (or move to) a slot in this transaction: a seat must be left, from CUTOFF on; the old one frees in the same write."""
-    s = one(con, "SELECT id, starts_at, cap FROM ako_slots WHERE id = ? AND org_id = ?", _id(slot), a["org_id"]) if _id(slot) else None
-    if not s:
-        raise ApiError("not_found", "ako_slot")
+def _take(con, a, slot: object, team: bool = False) -> None:
+    """Book (or move to) a slot in this transaction: a seat must be left, and from CUTOFF on unless the team books (it
+    may inside the cutoff, never over a seat); the old one frees in the same write."""
+    s = _found(one(con, "SELECT id, starts_at, cap FROM ako_slots WHERE id = ? AND org_id = ?", _id(slot), a["org_id"]) if _id(slot) else None, "ako_slot")
     if s["id"] == a["slot_id"]:
-        return
-    if s["starts_at"] <= core.now() + CUTOFF:
+        if not team:
+            return
+    elif not team and s["starts_at"] <= core.now() + CUTOFF:
         raise ApiError("closed", "ako_slot_late")
-    if one(con, "SELECT COUNT(*) FROM ako_apps WHERE slot_id = ?", s["id"])[0] >= s["cap"]:
+    elif one(con, "SELECT COUNT(*) FROM ako_apps WHERE slot_id = ?", s["id"])[0] >= s["cap"]:
         raise ApiError("full", "ako_slot_taken")
     con.execute("UPDATE ako_apps SET slot_id = ?, rebook = NULL, updated_at = ? WHERE id = ?", (s["id"], core.now(), a["id"]))
 
@@ -386,24 +389,19 @@ def _take(con, a, slot: object) -> None:
 def book(con, token: str, slot: object) -> dict:
     """The interview time picked, moved, or (None) given back. Two people on one last seat: the write lock lets one in."""
     with tx(con):
-        a = _app(con, token)
-        _editable(a)
-        program, interview = _needs(con, a)
-        if not interview:
+        a = _editable(_app(con, token))
+        program = _needs(con, a)
+        if not (program and program["interview"]):
             raise ApiError("bad_input", "ako_no_interview")
         have = {r[0] for r in rows(con, "SELECT DISTINCT doc FROM ako_files WHERE app_id = ?", a["id"])}
         if slot is not None and (a["consent"] != CONSENT or any(d not in have for d in program["first"])):
             raise ApiError("bad_input", "ako_docs_first")  # a seat is held only by a package with its first documents
+        cur = one(con, "SELECT starts_at FROM ako_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] else None
+        if cur and cur["starts_at"] <= core.now() + CUTOFF:
+            raise ApiError("closed", "ako_slot_late")  # too close to give back or move by hand: the managers move it
         if slot is None:
-            cur = one(con, "SELECT starts_at FROM ako_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] else None
-            if cur and cur["starts_at"] <= core.now() + CUTOFF:
-                raise ApiError("closed", "ako_slot_late")  # too close to give back by hand: the managers move it
             con.execute("UPDATE ako_apps SET slot_id = NULL, updated_at = ? WHERE id = ?", (core.now(), a["id"]))
         else:
-            if a["slot_id"]:
-                cur = one(con, "SELECT starts_at FROM ako_slots WHERE id = ?", a["slot_id"])
-                if cur and cur["starts_at"] <= core.now() + CUTOFF:
-                    raise ApiError("closed", "ako_slot_late")
             _take(con, a, slot)
     return view(con, token)
 
@@ -413,14 +411,14 @@ def submit(con, token: str) -> dict:
     program has one and there is a time to pick. What comes later never holds it up. Sending again changes nothing."""
     with tx(con):
         a = _app(con, token)
-        program, interview = _needs(con, a)
+        program = _needs(con, a)
         if a["status"] != "draft":
             return view(con, token)
         have = {r[0] for r in rows(con, "SELECT DISTINCT doc FROM ako_files WHERE app_id = ?", a["id"])}
         missing = [d for d in (program["first"] if program else []) if d not in have]
         if not program or not a["name"] or not a["phone"] or a["consent"] != CONSENT or missing:
             raise ApiError("bad_input", "ako_incomplete", {"missing": missing})
-        if interview and not a["slot_id"] and _free(con, a):
+        if program["interview"] and not a["slot_id"] and _free(con, a):
             raise ApiError("bad_input", "ako_slot_needed")
         con.execute("UPDATE ako_apps SET status = 'sent', sent_at = ?, updated_at = ? WHERE id = ?", (core.now(), core.now(), a["id"]))
     return view(con, token)
@@ -432,7 +430,7 @@ def ics(con, token: str) -> str:
 
 def _title(con, a) -> str:
     """The program's name in the applicant's language, from the org's catalogue (never anyone's typed words)."""
-    program, _ = _needs(con, a)
+    program = _needs(con, a)
     info = (program or {}).get("info", {}).get(a["lang"]) or (program or {}).get("info", {}).get("ru") or {}
     return " ".join(filter(None, (info.get("title"), info.get("sub"))))
 
@@ -441,9 +439,7 @@ def _invite(con, a) -> str:
     """My interview as a calendar invite, its meeting link inside and two alarms (a day and an hour before): the phone
     reminds even when our server is down. One UID per package and a SEQUENCE that only grows: a moved interview,
     opened again, moves the same event."""
-    s = one(con, "SELECT * FROM ako_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] else None
-    if not s:
-        raise ApiError("not_found")
+    s = _found(one(con, "SELECT * FROM ako_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] else None)
     org, lang = _org(con, a["org_id"]), a["lang"]
     words = texts.AKO_ICS[lang]
     teams = _teams(con, a["org_id"], s)
@@ -638,17 +634,14 @@ def desk(con, v: Viewer, oid: int) -> dict:
 
 
 def _of(con, oid: int, aid: int):
-    a = one(con, "SELECT * FROM ako_apps WHERE id = ? AND org_id = ?", aid, oid)
-    if not a:
-        raise ApiError("not_found")
-    return a
+    return _found(one(con, "SELECT * FROM ako_apps WHERE id = ? AND org_id = ?", aid, oid))
 
 
 def package(con, v: Viewer, oid: int, aid: int) -> dict:
     """One applicant's whole package for the team: answers, files (by id, to open), the interview."""
     _team(con, v, oid)
     a = _of(con, oid, aid)
-    program, _ = _needs(con, a)
+    program = _needs(con, a)
     files = rows(con, "SELECT id, doc, mime, bytes, created_at FROM ako_files WHERE app_id = ? ORDER BY doc, id", aid)
     slot = one(con, "SELECT * FROM ako_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] else None
     by = one(con, f"{core.PERSON} WHERE u.id = ?", a["created_by"]) if a["created_by"] else None
@@ -656,12 +649,6 @@ def package(con, v: Viewer, oid: int, aid: int) -> dict:
             "consentAt": a["consent_at"], "createdAt": a["created_at"], "by": core.person_ref(by) if by else None,
             "teams": _teams(con, oid, slot) if slot else None,
             "files": [{"id": f["id"], "doc": f["doc"], "mime": f["mime"], "bytes": f["bytes"], "at": f["created_at"]} for f in files]}
-
-
-def _names(con, a) -> tuple[str, dict]:
-    program, _ = _needs(con, a)
-    base = re.sub(r"[^\w .-]+", "", a["name"] or f"applicant {a['id']}").strip()[:60] or f"applicant {a['id']}"
-    return base, program or {}
 
 
 LINK_TTL = 300  # a download link the team's app opens at once (Telegram's downloadFile, a browser tab): five minutes
@@ -681,10 +668,8 @@ def link(con, v: Viewer, oid: int, what: str, xid: int, key: bytes) -> dict:
     """A download link for one file ("f") or a whole package ("z") of this org: signed, five minutes, no session in it
     (Telegram's webview and a browser tab can't send our headers on a download)."""
     _team(con, v, oid)
-    ok = one(con, "SELECT 1 FROM ako_files f JOIN ako_apps a ON a.id = f.app_id WHERE f.id = ? AND a.org_id = ?", xid, oid) if what == "f" \
-        else one(con, "SELECT 1 FROM ako_apps WHERE id = ? AND org_id = ?", xid, oid)
-    if not ok:
-        raise ApiError("not_found")
+    _found(one(con, "SELECT 1 FROM ako_files f JOIN ako_apps a ON a.id = f.app_id WHERE f.id = ? AND a.org_id = ?", xid, oid) if what == "f"
+           else one(con, "SELECT 1 FROM ako_apps WHERE id = ? AND org_id = ?", xid, oid))
     exp = core.now() + LINK_TTL
     core.log_action(con, v.id, "ako_download", f"ako:{what}{xid}")
     return {"url": f"/api/ako/{what}/{xid}?e={exp}&s={_sig(key, _bound(con, what, xid), exp)}"}
@@ -699,21 +684,15 @@ def signed(con, what: str, xid: int, e: object, s: object, key: bytes) -> None:
 
 def file_for(con, fid: int) -> tuple[Path, str, str]:
     """A document's file (its link checked by signed()), as an attachment: (path, media type, download name)."""
-    f = one(con, "SELECT f.*, a.org_id, a.name, a.id AS aid FROM ako_files f JOIN ako_apps a ON a.id = f.app_id WHERE f.id = ?", fid)
-    if not f:
-        raise ApiError("not_found")
+    f = _found(one(con, "SELECT f.*, a.org_id, a.name, a.id AS aid FROM ako_files f JOIN ako_apps a ON a.id = f.app_id WHERE f.id = ?", fid))
     n = one(con, "SELECT COUNT(*) FROM ako_files WHERE app_id = ? AND doc = ? AND id <= ?", f["aid"], f["doc"], fid)[0]
-    base = re.sub(r"[^\w .-]+", "", f["name"] or "").strip()[:60] or f"applicant {f['aid']}"
-    return root_of(con) / f["path"], f["mime"], f"{base} - {f['doc']}-{n}.{'pdf' if f['mime'] == 'application/pdf' else 'jpg'}"
+    return root_of(con) / f["path"], f["mime"], f"{_base(f['name'], f['aid'])} - {f['doc']}-{n}.{'pdf' if f['mime'] == 'application/pdf' else 'jpg'}"
 
 
 def zip_of(con, aid: int) -> tuple[Path, str]:
     """The whole package (its link checked by signed()) as one ZIP in a temporary file (the caller removes it once
     sent: a full package is a few hundred MB, never in memory), each file named by its document and page."""
-    a = one(con, "SELECT * FROM ako_apps WHERE id = ?", aid)
-    if not a:
-        raise ApiError("not_found")
-    base, _ = _names(con, a)
+    a = _found(one(con, "SELECT name FROM ako_apps WHERE id = ?", aid))
     root, seen = root_of(con), {}
     root.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".zip-", dir=root)
@@ -725,7 +704,7 @@ def zip_of(con, aid: int) -> tuple[Path, str]:
                 z.write(root / f["path"], f"{f['doc']}-{seen[f['doc']]}.{'pdf' if f['mime'] == 'application/pdf' else 'jpg'}")
             except FileNotFoundError:
                 continue
-    return out, f"{base}.zip"
+    return out, f"{_base(a['name'], aid)}.zip"
 
 
 def new_app(con, v: Viewer, oid: int, body: dict) -> dict:
@@ -735,10 +714,7 @@ def new_app(con, v: Viewer, oid: int, body: dict) -> dict:
     p = one(con, "SELECT id FROM ako_programs WHERE org_id = ? AND key = ?", oid, _key(body.get("program")))
     if not p:
         raise ApiError("bad_input", "program")
-    name, phone = _line(body.get("name"), 120), str(body.get("phone") or "").strip()
-    ph = kz_phone(phone) or (_line(phone, 24) if re.fullmatch(r"\+?[0-9 ()-]{7,24}", phone) else "") if phone else ""
-    if phone and not ph:
-        raise ApiError("bad_input", "phone")
+    name, ph = _line(body.get("name"), 120), _phone(body.get("phone"))
     token, digest = new_token()
     with tx(con):
         aid = con.execute("""INSERT INTO ako_apps (org_id, token, program_id, name, phone, lang, created_by, created_at, updated_at)
@@ -776,12 +752,7 @@ def update_app(con, v: Viewer, oid: int, aid: int, body: dict) -> dict:
                 con.execute("UPDATE ako_apps SET slot_id = NULL, rebook = ?, updated_at = ? WHERE id = ?",
                             (reason or None if a["slot_id"] else a["rebook"], core.now(), aid))
             else:
-                s = one(con, "SELECT id, cap FROM ako_slots WHERE id = ? AND org_id = ?", _id(body["slot"]), oid) if _id(body["slot"]) else None
-                if not s:
-                    raise ApiError("not_found", "ako_slot")
-                if s["id"] != a["slot_id"] and one(con, "SELECT COUNT(*) FROM ako_apps WHERE slot_id = ?", s["id"])[0] >= s["cap"]:
-                    raise ApiError("full", "ako_slot_taken")  # the team may book inside the cutoff, never over a seat
-                con.execute("UPDATE ako_apps SET slot_id = ?, rebook = NULL, updated_at = ? WHERE id = ?", (s["id"], core.now(), aid))
+                _take(con, a, body["slot"], team=True)
         if body.get("newLink") is True:
             token, digest = new_token()
             con.execute("UPDATE ako_apps SET token = ? WHERE id = ?", (digest, aid))
@@ -858,9 +829,7 @@ def update_slot(con, v: Viewer, oid: int, sid: int, body: dict) -> None:
     """A slot's own Teams link, interviewer, or seats (never under those booked)."""
     _team(con, v, oid, manage=True)
     with tx(con):
-        s = one(con, "SELECT * FROM ako_slots WHERE id = ? AND org_id = ?", sid, oid)
-        if not s:
-            raise ApiError("not_found")
+        _found(one(con, "SELECT 1 FROM ako_slots WHERE id = ? AND org_id = ?", sid, oid))
         if "teams" in body:
             con.execute("UPDATE ako_slots SET teams = ? WHERE id = ?", (_meet(body["teams"]), sid))
         if "who" in body:
@@ -878,9 +847,7 @@ def drop_slot(con, v: Viewer, oid: int, sid: int, force: bool = False, reason: o
     applicants read the reason on their page and pick again. Returns how many were booked."""
     _team(con, v, oid, manage=True)
     with tx(con):
-        s = one(con, "SELECT id FROM ako_slots WHERE id = ? AND org_id = ?", sid, oid)
-        if not s:
-            raise ApiError("not_found")
+        _found(one(con, "SELECT 1 FROM ako_slots WHERE id = ? AND org_id = ?", sid, oid))
         n = one(con, "SELECT COUNT(*) FROM ako_apps WHERE slot_id = ?", sid)[0]
         if n and not force:
             raise ApiError("conflict", "ako_slot_booked", {"booked": n})

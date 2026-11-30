@@ -19,6 +19,7 @@ import sqlite3
 import time
 import unicodedata
 from collections.abc import Callable
+from contextlib import closing
 from functools import cache
 from pathlib import Path
 
@@ -113,6 +114,15 @@ def _name(r, lang: str) -> str:
     return (r[f"name_{lang}"] if lang in LANGS else None) or r["name_en"]
 
 
+def _one_line(x: str) -> str:
+    return " ".join(x.split())
+
+
+def _paras(s: str, line: Callable[[str], str] = str.strip) -> str:
+    """Its lines tidied and its paragraphs kept, never a pile of blank lines."""
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(map(line, s.splitlines())))
+
+
 def where(r) -> str:
     """A campus fact's place: its room, its words, or both (a table row or its API shape)."""
     return ", ".join(x for x in (r["room"] and f"room {r['room']}", r["location"]) if x)
@@ -136,10 +146,8 @@ def _fact_excerpt(text: str, limit: int) -> str:
     """Keep whole tokens, including spaced phone numbers, so a cut cannot create a new contact."""
     if len(text) <= limit:
         return text
-    for part in _CONTACT_PART.finditer(text):
-        if part.end() > limit:
-            return text[:min(limit, part.start())].rstrip()
-    return text[:limit].rstrip()
+    cut = next((part.start() for part in _CONTACT_PART.finditer(text) if part.end() > limit), limit)
+    return text[:min(limit, cut)].rstrip()
 
 
 def _event_about(text: str, limit: int = 320) -> str:
@@ -174,10 +182,8 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "") -> tuple[str, set[str],
     for label, wd in (("today", local.tm_wday + 1), ("tomorrow", (local.tm_wday + 1) % 7 + 1)):
         cls = rows(con, "SELECT begins, ends, subject, kind, room FROM schedule_classes WHERE user_id = ? AND weekday = ? ORDER BY begins", v.id, wd)
         lines.append(f"Their classes {label}: " + ("; ".join(lesson(c) for c in cls) or "none (or the timetable isn't loaded)"))
-        if next_class is None:
-            upcoming = next((c for c in cls if label == "tomorrow" or c["begins"] + ':00' >= time.strftime('%H:%M:%S', local)), None)
-            if upcoming:
-                next_class = f"{label}, {lesson(upcoming)}"
+        if next_class is None and (upcoming := next((c for c in cls if label == "tomorrow" or c["begins"] + ':00' >= time.strftime('%H:%M:%S', local)), None)):
+            next_class = f"{label}, {lesson(upcoming)}"
         rooms |= {c["room"].lower() for c in cls if c["room"]}  # "260A" as the portal writes it; the answer's is lowered
     lines.insert(2, "Next class (not yet started): " + (next_class or "none today or tomorrow (or the timetable isn't loaded)"))
     # what students call a place helps match the question; a room opens on the map only in the pattern a button takes
@@ -207,10 +213,8 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "") -> tuple[str, set[str],
         if len(text) + len(line) + 1 > FACTS_MAX:
             continue
         text += "\n" + line
-        if eid is not None:
-            events.add(eid)
-        if oid is not None:
-            clubs.add(oid)
+        events |= {eid} - {None}
+        clubs |= {oid} - {None}
     return text, rooms, events, clubs
 
 
@@ -253,8 +257,7 @@ def card(con, ctx: object) -> tuple[str, int | None, set[int]] | None:
                 e["external_url"] and "registration on an outside site (its page has the link)",
                 e["reg_until"] and f"registration until {_when(e['reg_until'])}",
                 e["first_year"] and "for first-year students", e["status"] == "cancelled" and "CANCELLED"]
-        about, eid, clubs = _event_about(e["description"], 1200), e["id"], {e["oid"]} | ({e["cid"]} if e["co"] else set())
-        head = "an event's page"
+        about, eid, clubs, head = _event_about(e["description"], 1200), e["id"], {e["oid"]} | ({e["cid"]} if e["co"] else set()), "an event's page"
     else:
         o = one(con, """SELECT o.id, o.name, o.kind, o.description, o.official, o.recruiting, o.links,
               (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id) AS members,
@@ -269,8 +272,7 @@ def card(con, ctx: object) -> tuple[str, int | None, set[int]] | None:
                 else "taking join requests (the Apply button on its page)" if o["recruiting"]
                 else "not taking applications now (one can write to it with the Message the club button)",
                 (ls := shown_links(o["links"])) and f"links: {', '.join(ls)}"]
-        about, eid, clubs = o["description"], None, {o["id"]}
-        head = "a club's page"
+        about, eid, clubs, head = o["description"], None, {o["id"]}, "a club's page"
     facts = "; ".join(str(b) for b in bits if b) + (f". About: {_fact_excerpt(_one_line(about), 1200)}" if about else "")
     return _fact_excerpt(f'The student opened you from {head} in the app; "this", "it", "here", "they" mean it: {facts}', CARD_MAX), eid, clubs
 
@@ -336,7 +338,7 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     button may open. The rules in the system message; the facts (clubs' and students' words among them) in a bounded
     data message of their own, quoted, which they can't close."""
     need_student(v)
-    q = " ".join(str(body.get("q") or "").split())
+    q = _one_line(str(body.get("q") or ""))
     past = body.get("history") or []
     if not 2 <= len(q) <= Q_MAX or not isinstance(past, list):
         raise ApiError("bad_input")
@@ -406,9 +408,9 @@ def with_lang(msgs: list[dict]) -> list[dict]:
 
 def docs_query(body: dict) -> str:
     """What to search for: the question; a short one ("and when?" names nothing) with the student's turn before it."""
-    q = " ".join(str(body.get("q") or "").split())
+    q = _one_line(str(body.get("q") or ""))
     past = [m["text"] for m in body.get("history") or [] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("text"), str)]
-    return " ".join(f"{past[-1][:Q_MAX]} {q}".split()) if past and len(q.split()) < 4 else q
+    return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and len(q.split()) < 4 else q
 
 
 def with_docs(msgs: list[dict], q: str, qvec=None, year: int | None = None, *, ok: dict | None = None) -> list[dict]:
@@ -490,9 +492,8 @@ def answer(text: str, ok: dict) -> dict:
             b = {"type": "map"}
         elif k == "map" and str(a.get("room", "")).lower() in ok.get("map", ()):
             b = {"type": "map", "room": str(a["room"]).lower()}
-        elif k in ("event", "club") and type(a.get("id")) is int and a["id"] in ok.get(k, ()):  # not True (== 1)
-            b = {"type": k, "id": a["id"]}
-        elif k == "route" and type(a.get("id")) is int and a["id"] in ok.get("event", ()):  # the app shows it only where the event has a way there
+        # a route: the event's (the app shows it only where the event has a way there); an id not True (== 1)
+        elif k in ("event", "club", "route") and type(a.get("id")) is int and a["id"] in ok.get("event" if k == "route" else k, ()):
             b = {"type": k, "id": a["id"]}
         elif k in CLUB_SCREENS and ok.get(k):  # my club, filled in here (the model's id, if any, ignored)
             b = {"type": k, "id": ok[k]}
@@ -579,10 +580,6 @@ def _topic(x: object) -> str | None:
 
 def _sign(*parts: object) -> str:
     return hmac.new(KEY, "|".join(map(str, parts)).encode(), hashlib.sha256).hexdigest()[:24]
-
-
-def _one_line(x: str) -> str:
-    return " ".join(x.split())
 
 
 def reply(con, text: str, ok: dict, lang: str, q: str = "") -> dict:
@@ -688,18 +685,15 @@ _COLS = {"kind": "kind", "code": "code", "nameEn": "name_en", "nameRu": "name_ru
 _CTRL = re.compile("[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")  # one line; nothing that drives a terminal or turns text around
 
 
-def _place(r: sqlite3.Row, by: dict) -> dict:
-    return {"id": r["id"], **{k: r[c] for k, c in _COLS.items()}, "verifiedAt": r["verified_at"],
-            "stale": r["verified_at"] is None or r["verified_at"] < now() - STALE, "updatedAt": r["updated_at"], "updatedBy": by.get(r["updated_by"])}
-
-
 def places(con, v: Viewer) -> list[dict]:
     """The campus facts for the admin and moderators: deans' offices, the university's offices, the places."""
     _mod(v)
     got = rows(con, "SELECT * FROM campus_places ORDER BY kind, id")
     ids = list({r["updated_by"] for r in got} - {None})
     by = {p["id"]: person_ref(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({_qs(ids)})", *ids)} if ids else {}
-    return [_place(r, by) for r in got]
+    return [{"id": r["id"], **{k: r[c] for k, c in _COLS.items()}, "verifiedAt": r["verified_at"],
+             "stale": r["verified_at"] is None or r["verified_at"] < now() - STALE, "updatedAt": r["updated_at"], "updatedBy": by.get(r["updated_by"])}
+            for r in got]
 
 
 # ------------------------------------------------------------ an event from its announcement
@@ -751,18 +745,10 @@ HAVE = {"title": 80, "description": 2000, "place": 80}
 def _have(have: object) -> dict:
     """The form so far, as data for the model: known fields only, each in its own shape and bounds; the rest dropped."""
     h = have if isinstance(have, dict) else {}
-    out = {k: str(h[k]).strip()[:most] for k, most in HAVE.items() if isinstance(h.get(k), str) and h[k].strip()}
-    if "description" in out:
-        out["description"] = re.sub(r"\n{3,}", "\n\n", "\n".join(" ".join(line.split()) for line in out["description"].splitlines()))
-    for k in ("title", "place"):  # one line each
-        if k in out:
-            out[k] = " ".join(out[k].split())
-    for k in ("date", "endDate"):
-        if _date(h.get(k)):
-            out[k] = h[k]
-    for k in ("start", "end"):
-        if isinstance(h.get(k), str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", h[k]):
-            out[k] = h[k]
+    # the description's paragraphs kept, the title and place one line each
+    out = {k: _paras(h[k].strip()[:most], _one_line) if k == "description" else _one_line(h[k].strip()[:most])
+           for k, most in HAVE.items() if isinstance(h.get(k), str) and h[k].strip()}
+    out |= {k: h[k] for k, ok in (("date", _date), ("endDate", _date), ("start", _hhmm), ("end", _hhmm)) if ok(h.get(k))}
     if type(h.get("price")) is int and 0 < h["price"] < 1_000_000:
         out["price"] = h["price"]
     return out
@@ -815,10 +801,6 @@ def _recipient(text: str) -> str | None:
     return text if 2 <= len(text) <= 80 and re.fullmatch(r"[^\W\d_]+(?:[ .’'\-][^\W\d_]*)*", text) else None
 
 
-def _without_phones(text: str) -> str:
-    return _PHONE_OR_LINK.sub(lambda m: m[0] if m[0].startswith("http") and not _KASPI_LINK.match(m[0]) else "", text)
-
-
 def _fill_contacts(text: str, question: str) -> tuple[str, dict]:
     from .organizing import kz_phone
 
@@ -844,12 +826,10 @@ def _fill_contacts(text: str, question: str) -> tuple[str, dict]:
                     if name := _recipient(line[numbers[0].end():].strip(" ,;–—")):
                         names.add(name)
                 line = line[:kaspi.start()].rstrip(" :,;-–—")
-        lines.append(_without_phones(line))
-    local = {"payTo": next(iter(names))} if len(names) == 1 else {}
-    if len(phones) == 1:
-        local["payPhone"] = next(iter(phones))
-    if local:
-        local["paid"] = True
+        # no phone, and no link but a non-Kaspi one
+        lines.append(_PHONE_OR_LINK.sub(lambda m: m[0] if m[0].startswith("http") and not _KASPI_LINK.match(m[0]) else "", line))
+    local = {k: next(iter(got)) for k, got in (("payTo", names), ("payPhone", phones)) if len(got) == 1}
+    local |= {"paid": True} if local else {}
     safe = "\n".join(lines)
     for name in names:
         safe = re.sub(r"(?<!\w)" + re.escape(name) + r"(?!\w)", "", safe, flags=re.I)
@@ -885,10 +865,7 @@ def _chat_fields(x: dict, src: str) -> dict:
     out = {k: x[k] for k in CHAT_BOOLS if type(x.get(k)) is bool}
     out.update({k: x[k] for k, (lo, hi) in CHAT_COUNTS.items() if type(x.get(k)) is int and lo <= x[k] <= hi and (k != "teamCap" or x[k] != 1)})
     out.update({k: x[k] for k, choices in CHAT_ENUMS.items() if x.get(k) in choices})
-    if _date(x.get("regDate")):
-        out["regDate"] = x["regDate"]
-    if isinstance(x.get("regTime"), str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", x["regTime"]):
-        out["regTime"] = x["regTime"]
+    out |= {k: x[k] for k, ok in (("regDate", _date), ("regTime", _hhmm)) if ok(x.get(k))}
     # Links and organization names must come from the organizer's message.
     for k, limit in (("placeUrl", 500), ("externalUrl", 500), ("department", 80), ("cohost", 80), ("guestHost", 60)):
         v = x.get(k)
@@ -905,24 +882,23 @@ def _chat_fields(x: dict, src: str) -> dict:
             out["form"] = json.loads(clean_questions(x["form"]) or "[]")
         except (ApiError, TypeError):
             pass
-    if memo := _memo_fields(x.get("memo"), MEMO_FIELDS):
-        if len(json.dumps(memo, ensure_ascii=False)) <= 8000:
-            if "print" in memo:
-                memo["print"].setdefault("items", [])
-            if "promo" in memo:
-                memo["promo"].setdefault("dates", [])
-            out["memo"] = memo
+    if (memo := _memo_fields(x.get("memo"), MEMO_FIELDS)) and len(json.dumps(memo, ensure_ascii=False)) <= 8000:
+        for part, items in (("print", "items"), ("promo", "dates")):
+            if part in memo:
+                memo[part].setdefault(items, [])
+        out["memo"] = memo
     return out
 
 
 def _date(v: object) -> bool:
-    if not isinstance(v, str) or not re.fullmatch(r"20\d\d-[01]\d-[0-3]\d", v):
-        return False
     try:
-        time.strptime(v, "%Y-%m-%d")
-        return True
+        return isinstance(v, str) and bool(re.fullmatch(r"20\d\d-[01]\d-[0-3]\d", v)) and bool(time.strptime(v, "%Y-%m-%d"))
     except ValueError:
         return False
+
+
+def _hhmm(v: object) -> bool:
+    return isinstance(v, str) and bool(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v))
 
 
 def fill_prompt(con, v: Viewer, org: int, text: object, have: object = None, question: object = None) -> tuple[list[dict], str, dict]:
@@ -932,7 +908,7 @@ def fill_prompt(con, v: Viewer, org: int, text: object, have: object = None, que
     # the announcement's own lines kept (its paragraphs and lists help the model shape the description), spaces tidied
     if not isinstance(text, str) or question is not None and (not isinstance(question, str) or question not in CHAT_QUESTIONS):
         raise ApiError("bad_input")
-    t = re.sub(r"\n{3,}", "\n\n", "\n".join(" ".join(line.split()) for line in text.splitlines())).strip()
+    t = _paras(text, _one_line).strip()
     if not (1 if question else FILL_MIN) <= len(t) <= FILL_MAX:
         raise ApiError("bad_input")
     local = {}
@@ -952,21 +928,16 @@ def fill_prompt(con, v: Viewer, org: int, text: object, have: object = None, que
             h.update(_chat_fields({k: have[k] for k in keys if k in have}, ""))
         for key in HAVE.keys() & h.keys():
             h[key] = _fill_contacts(h[key], "event")[0]
-    if h:
-        t_prompt = "The form so far:\n" + json.dumps(h, ensure_ascii=False) + "\n\nThe new message:\n" + t
-    else:
-        t_prompt = t
     return [{"role": "system", "content": system + (FILL_MORE if h and not question else "")},
-            {"role": "user", "content": t_prompt}], t if question else text, local
+            {"role": "user", "content": f"The form so far:\n{json.dumps(h, ensure_ascii=False)}\n\nThe new message:\n{t}" if h else t}], \
+        t if question else text, local
 
 
 def fill_answered(text: str, chat: bool = False, src: str = "") -> bool:
     """Only a recognized patch ends the model fallback chain (older callers use just the announcement fields)."""
     x = _parse(text)
-    keys = {"title", "place", "description", "date", "end_date", "start", "end", "price"}
-    if chat:
-        return x is not None and (not x or bool(filled(text, src, chat=True)))
-    return x is not None and (not x or bool(x.keys() & keys))
+    return x is not None and (not x or bool(filled(text, src, chat=True) if chat else
+                                             x.keys() & {"title", "place", "description", "date", "end_date", "start", "end", "price"}))
 
 
 def filled(text: str, src: object = "", chat: bool = False) -> dict:
@@ -981,15 +952,13 @@ def filled(text: str, src: object = "", chat: bool = False) -> dict:
             value = (_fill_contacts(x[k].strip(), "event")[0] if chat else x[k].strip())[:most]
             if value:
                 out[k] = value
-    if "description" in out:  # its paragraphs kept, never a pile of blank lines
-        out["description"] = re.sub(r"\n{3,}", "\n\n", "\n".join(line.strip() for line in out["description"].splitlines()))
+    if "description" in out:
+        out["description"] = _paras(out["description"])
     if _date(x.get("date")):
         out["date"] = x["date"]
     if _date(x.get("end_date")) and (chat or "date" in out) and x["end_date"] > out.get("date", ""):
         out["endDate"] = x["end_date"]
-    for k in ("start", "end"):
-        if isinstance(x.get(k), str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", x[k]):
-            out[k] = x[k]
+    out |= {k: x[k] for k in ("start", "end") if _hhmm(x.get(k))}
     if type(x.get("price")) is int and 0 < x["price"] <= 1_000_000:
         out["price"] = x["price"]
     if isinstance(x.get("emoji"), str) and x["emoji"] in FILL_EMOJI:
@@ -1000,8 +969,8 @@ def filled(text: str, src: object = "", chat: bool = False) -> dict:
     tr, rest = x.get("tr"), set(LANGS) - {str(x.get("lang"))}
     if "title" in out and len(rest) == 2 and isinstance(tr, dict) and all(isinstance(tr.get(k), dict) and isinstance(tr[k].get("title"), str)
                                                                           and tr[k]["title"].strip() for k in rest):
-        out["tr"] = {"lang": x["lang"], **{k: {"title": tr[k]["title"].strip()[:80], "description": re.sub(
-            r"\n{3,}", "\n\n", "\n".join(line.strip() for line in str(tr[k].get("description") or "").splitlines()))[:2000]} for k in rest}}
+        out["tr"] = {"lang": x["lang"], **{k: {"title": tr[k]["title"].strip()[:80],
+                                               "description": _paras(str(tr[k].get("description") or ""))[:2000]} for k in rest}}
         if chat:
             for k in rest:
                 out["tr"][k] = {field: _fill_contacts(value, "event")[0] for field, value in out["tr"][k].items()}
@@ -1050,11 +1019,8 @@ def google_yes_now(path: str, uid: int) -> bool:
     """google_yes on its own short connection, for llm.chat's lead_ok right before each send to Google (a lead given
     up at its wall clock abandons its thread, which must never hold the request's pooled connection)."""
     from .. import db  # here, as llm._count
-    c = db.connect(path)
-    try:
+    with closing(db.connect(path)) as c:
         return c.execute("SELECT 1 FROM kri_consents WHERE user_id = ? AND version = ?", (uid, GOOGLE_YES)).fetchone() is not None
-    finally:
-        c.close()
 
 
 def google_withdraw(con, v: Viewer) -> dict:

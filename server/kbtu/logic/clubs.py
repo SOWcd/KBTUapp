@@ -50,6 +50,7 @@ def org_shapes(con, v: Viewer, found: list[sqlite3.Row], share: bool = False) ->
         "myRole": mine[o["id"]]["role"] if o["id"] in mine else None,
         **({"myTitle": mine[o["id"]]["title"], "myTitleKk": mine[o["id"]]["title_kk"], "myTitleEn": mine[o["id"]]["title_en"]} if o["id"] in mine else {"myTitle": None}),
         "myRights": _ordered(core.club_rights(mine[o["id"]]["role"], mine[o["id"]]["rights"], o)) if o["id"] in mine else [],
+        "writable": part[o["id"]]["writable"] and bool(v.student),  # as org()'s contact: to signed-in students only
     } for o in found]
 
 
@@ -57,10 +58,9 @@ def _org_parts(con, found: list[sqlite3.Row]) -> dict[int, dict]:
     """The part of each club's shape that is the same for every viewer."""
     ids = [o["id"] for o in found]
     q = _qs(ids)
-    count = lambda table, where="": dict(rows(con, f"SELECT org_id, COUNT(*) FROM {table} WHERE org_id IN ({q}) {where} GROUP BY org_id", *ids))  # noqa: E731
+    count = lambda table, where="", *at: dict(rows(con, f"SELECT org_id, COUNT(*) FROM {table} WHERE org_id IN ({q}) {where} GROUP BY org_id", *ids, *at))  # noqa: E731
     subs, members = count("subscriptions"), count("org_members")
-    upcoming = dict(rows(con, f"""SELECT org_id, COUNT(*) FROM events WHERE org_id IN ({q}) AND status = 'published' AND hidden_at IS NULL
-        AND starts_at > ? GROUP BY org_id""", *ids, core.now()))
+    upcoming = count("events", "AND status = 'published' AND hidden_at IS NULL AND starts_at > ?", core.now())
     for o, n in rows(con, f"""SELECT c.org_id, COUNT(*) FROM event_cohosts c JOIN events e ON e.id = c.event_id JOIN orgs o ON o.id = c.org_id AND o.status = 'active' WHERE c.org_id IN ({q})
             AND c.status = 'accepted' AND e.status = 'published' AND e.hidden_at IS NULL AND e.starts_at > ? GROUP BY c.org_id""", *ids, core.now()):
         upcoming[o] = upcoming.get(o, 0) + n  # and the ones it co-hosts (cohosts.py)
@@ -82,18 +82,21 @@ def _org_parts(con, found: list[sqlite3.Row]) -> dict[int, dict]:
     # a recruitment round taking applications (casting.py); whether I applied to it is mine (org_shapes)
     live = {r["org_id"]: r for r in rows(con, f"SELECT id, org_id, closes_at FROM rounds WHERE org_id IN ({q}) AND status = 'open' AND closes_at > ?", *ids, core.now())}
     # quick: nothing to answer or pick, so one tap sends it (the app skips the sheet)
-    quick = {r[0] for r in rows(con, f"""SELECT r.id FROM rounds r WHERE r.id IN ({_qs([x["id"] for x in live.values()])})
+    quick = {r[0] for r in rows(con, f"""SELECT r.id FROM rounds r WHERE r.id IN ({_qs(live)})
         AND NOT EXISTS (SELECT 1 FROM round_questions WHERE round_id = r.id) AND (SELECT COUNT(*) FROM round_departments WHERE round_id = r.id) <= 1""",
-        *[x["id"] for x in live.values()])} if live else set()
+        *(x["id"] for x in live.values()))} if live else set()
     # the last CLUB_QUIET: what makes a club quiet (no event, post or round) and what Popular's rank counts.
     # Sent to every viewer, so public ones only: the numbers must not give away a team's closed meetings or posts
     cut = core.now() - CLUB_QUIET
-    events = dict(rows(con, f"""SELECT org_id, COUNT(*) FROM events WHERE org_id IN ({q}) AND status = 'published' AND hidden_at IS NULL
-        AND visibility = 'public' AND MAX(created_at, COALESCE(starts_at, 0)) > ? GROUP BY org_id""", *ids, cut))
-    posts = dict(rows(con, f"""SELECT org_id, COUNT(*) FROM posts WHERE org_id IN ({q}) AND hidden_at IS NULL AND audience = 'public'
-        AND created_at > ? GROUP BY org_id""", *ids, cut))
+    events = count("events", "AND status = 'published' AND hidden_at IS NULL AND visibility = 'public' AND MAX(created_at, COALESCE(starts_at, 0)) > ?", cut)
+    posts = count("posts", "AND hidden_at IS NULL AND audience = 'public' AND created_at > ?", cut)
     rounds = {r[0] for r in rows(con, f"SELECT DISTINCT org_id FROM rounds WHERE org_id IN ({q}) AND closes_at > ?", *ids, cut)}  # open now or closed inside it
     won = awards(con, ids)
+    # has someone "Message the club" writes to (_contact's rule, its yes or no): the list carries it, so the club's sheet
+    # lays its footer out once, before its page is read
+    writable = {r[0] for r in rows(con, f"""SELECT DISTINCT m.org_id FROM org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id
+        WHERE m.org_id IN ({q}) AND o.members_hidden = 0 AND m.role IN ('president', 'vice') AND u.tg_username IS NOT NULL
+        AND u.tg_username != '' AND u.banned_at IS NULL""", *ids)}
     return {o["id"]: {
         **org_ref(con, o, files), "description": o["description"], "links": shown_links(o["links"]),
         **({"i18n": json.loads(o["i18n"])} if o["i18n"] else {}),
@@ -104,7 +107,7 @@ def _org_parts(con, found: list[sqlite3.Row]) -> dict[int, dict]:
         "recruiting": bool(o["recruiting"]), "membersHidden": bool(o["members_hidden"]), "joinQuestions": _join_qs(o),
         "canBroadcast": bool(o["can_broadcast"]), "canOversee": bool(o["can_oversee"]),
         "top": bool(o["top_at"]) and not o["official"],  # the Ascent's top: its own block in the clubs list
-        "category": o["category"], "awards": won.get(o["id"], []),
+        "category": o["category"], "awards": won.get(o["id"], []), "writable": o["id"] in writable,
         "quiet": o["kind"] == "club" and not o["official"] and o["created_at"] <= cut
         and not (events.get(o["id"]) or posts.get(o["id"]) or o["id"] in rounds),
         "rank": members.get(o["id"], 0) + 5 * events.get(o["id"], 0) + 2 * posts.get(o["id"], 0),  # Popular's order
@@ -140,7 +143,7 @@ def hidden_day(con) -> None:
     """11:00 (Almaty) daily: the president of a club under CLUB_MIN hears once that the registry doesn't show it
     (notify's unique key is the once). Two days' grace: a new club is still gathering its people."""
     local = core.now() + core.TZ
-    if local % 86400 < 11 * 3600 or not core._once(con, "club_hidden_day", str(local // 86400)):
+    if local % 86400 < 11 * 3600 or not _once(con, "club_hidden_day", str(local // 86400)):
         return
     for uid, oid in rows(con, """SELECT m.user_id, o.id FROM orgs o JOIN org_members m ON m.org_id = o.id AND m.role = 'president'
             WHERE o.kind = 'club' AND o.status = 'active' AND o.created_at < ?
@@ -230,17 +233,11 @@ def subscribe(con, v: Viewer, oid: int, on: bool) -> dict:
 
 # ---------------------------------------------------------------- joining a club
 
-REAPPLY = 30 * 86400    # after a decline, a new application to the same club only in 30 days
-
-
-def _my_request(con, v: Viewer, oid: int) -> str | None:
-    """'pending', 'rejected' (declined less than 30 days ago, so no new one yet) or None."""
-    if not v.student:
-        return None
-    return _request_state(one(con, "SELECT status, decided_at FROM join_requests WHERE org_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1", oid, v.id))
+REAPPLY = 30 * 86400  # after a decline (to join a club, to start one, for the ✓), a new ask only in 30 days
 
 
 def _request_state(r: sqlite3.Row | None) -> str | None:
+    """My last join request: 'pending', 'rejected' (declined less than 30 days ago, so no new one yet) or None."""
     return r["status"] if r and (r["status"] == "pending" or r["status"] == "rejected" and r["decided_at"] > core.now() - REAPPLY) else None
 
 
@@ -257,7 +254,8 @@ def apply(con, v: Viewer, oid: int, body: dict | None = None) -> dict:
             raise ApiError("conflict", "member")
         if banned(con, oid, v.id):
             raise ApiError("forbidden", "banned")
-        mine = _my_request(con, v, oid)
+        mine = _request_state(one(con, "SELECT status, decided_at FROM join_requests WHERE org_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1",
+                                  oid, v.id))
         if mine == "rejected":
             raise ApiError("rate_limited", "declined")
         if mine is None:
@@ -379,7 +377,7 @@ def update_org(con, v: Viewer, oid: int, body: dict) -> dict:
             if sets.get("slug", before["slug"]) != before["slug"]:  # the old short link stays this club's
                 if not _slug_free(con, sets["slug"], oid):
                     raise ApiError("conflict", "taken")
-                con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (f"slug:{before['slug']}", str(oid)))
+                _keep_name(con, before["slug"], oid)
             con.execute(f"UPDATE orgs SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?", (*sets.values(), oid))  # keys from the list above
         if "description" in sets and sets["description"] != before["description"]:
             con.execute("UPDATE orgs SET lang = NULL, ai_tries = 0 WHERE id = ?", (oid,))  # translated again (ai.py)
@@ -418,7 +416,6 @@ def delete_org(con, v: Viewer, oid: int) -> None:
 
 # ---------------------------------------------------------------- starting a club
 
-CLUB_REAPPLY = 30 * 86400   # after a decline, a new application in 30 days
 COVERS = 6                  # the cover palette (OrgLogo.svelte's COVERS)
 LINK = re.compile(r"https://[A-Za-z0-9.-]+\.[a-z]{2,}(/[^\s]*)?")
 # Telegram is not a social: its chats are linked in the club's Chats, and "Message the club" goes to the President
@@ -439,12 +436,20 @@ def _links_ok(ls: object) -> bool:
 def _club_app(con, a: sqlite3.Row, staff: bool) -> dict:
     out = {"id": a["id"], "name": a["name"], "short": a["short"], "description": a["description"], "emoji": a["emoji"], "cover": a["cover"],
            "links": json.loads(a["links"]), "why": a["why"], "status": a["status"], "reason": a["reason"], "orgId": a["org_id"], "createdAt": a["created_at"],
-           "decidedAt": a["decided_at"], "reapplyAt": a["decided_at"] + CLUB_REAPPLY if a["status"] == "rejected" else None}
+           "decidedAt": a["decided_at"], "reapplyAt": a["decided_at"] + REAPPLY if a["status"] == "rejected" else None}
     if staff:  # who asks: what the admin needs to judge and to write to them first
         p = one(con, f"SELECT {DMP_COLS} FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = ?", a["user_id"])
         out["applicant"] = {"person": person_ref(p), "fullName": f"{p['last_name'] or ''} {p['first_name'] or ''}".strip() or short_name(p),
                             "username": p["tg_username"], "course": p["course"], "school": p["school"]} if p else None
     return out
+
+
+def _may_ask(last: sqlite3.Row | None) -> None:
+    """One pending ask at a time; after a no, again in REAPPLY (a club application, a request for the ✓)."""
+    if last and last["status"] == "pending":
+        raise ApiError("conflict", "pending")
+    if last and last["status"] == "rejected" and last["decided_at"] + REAPPLY > core.now():
+        raise ApiError("rate_limited")
 
 
 def my_club_application(con, v: Viewer) -> dict | None:
@@ -466,11 +471,7 @@ def apply_club(con, v: Viewer, body: dict) -> dict:
             and _links_ok(links)):
         raise ApiError("bad_input")
     with tx(con):  # a double tap must not make two pending applications
-        last = one(con, "SELECT * FROM club_applications WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1", v.id)
-        if last and last["status"] == "pending":
-            raise ApiError("conflict", "pending")
-        if last and last["status"] == "rejected" and last["decided_at"] + CLUB_REAPPLY > core.now():
-            raise ApiError("rate_limited")
+        _may_ask(one(con, "SELECT * FROM club_applications WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1", v.id))
         _new_club_ok(con, name, short)
         aid = con.execute("""INSERT INTO club_applications (user_id, name, short, description, emoji, cover, links, why, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (v.id, name, short, about, emoji, cover, json.dumps(links), why, core.now())).lastrowid
@@ -581,18 +582,6 @@ def _path_guests(con, oid: int) -> tuple[int, int]:
     return len(ok), reach
 
 
-def _path_steps(con, oid: int) -> tuple[dict[str, bool], dict]:
-    """Each step done or not, any order; the top needs every other one too (and, once reached, stays)."""
-    f = dict(_path_facts(con, oid))
-    out = {"profile": bool(f["look"]) and f["members"] >= PATH_MEMBERS, "round": bool(f["round"]), "channel": bool(f["channel"]),
-           "collab": bool(f["collab"])}
-    if f["top_at"] is not None:
-        return {k: True for k in (*out, "top")}, {**f, "events": PATH_EVENTS, "guests": PATH_REACH}
-    f["events"], f["guests"] = _path_guests(con, oid)
-    out["top"] = all(out.values()) and f["events"] >= PATH_EVENTS and f["guests"] >= PATH_REACH
-    return out, f
-
-
 def stories_open(con, o: sqlite3.Row) -> bool:
     """A club may post stories (newsfeed.create_post, the channel mirror): official, not a club, or a student initiative
     past the Ascent's collab step (an official club vouched for it, it's on the afisha). Old posts stay."""
@@ -614,7 +603,7 @@ def _reached_top(con, oid: int) -> None:
 
 def _official_request(r: sqlite3.Row | None) -> dict | None:
     return r and {"id": r["id"], "status": r["status"], "reason": r["reason"], "createdAt": r["created_at"], "decidedAt": r["decided_at"],
-                  "againAt": r["decided_at"] + CLUB_REAPPLY if r["status"] == "rejected" else None}
+                  "againAt": r["decided_at"] + REAPPLY if r["status"] == "rejected" else None}
 
 
 def official_path(con, v: Viewer, oid: int) -> dict | None:
@@ -625,7 +614,15 @@ def official_path(con, v: Viewer, oid: int) -> dict | None:
     o = _org(con, oid)
     if o["official"] or o["kind"] != "club":
         return None
-    steps, f = _path_steps(con, oid)
+    # each step done or not, any order; the top needs every other one too (and, once reached, stays)
+    f = dict(_path_facts(con, oid))
+    steps = {"profile": bool(f["look"]) and f["members"] >= PATH_MEMBERS, "round": bool(f["round"]), "channel": bool(f["channel"]),
+             "collab": bool(f["collab"])}
+    if f["top_at"] is not None:
+        steps, f["events"], f["guests"] = dict.fromkeys((*steps, "top"), True), PATH_EVENTS, PATH_REACH
+    else:
+        f["events"], f["guests"] = _path_guests(con, oid)
+        steps["top"] = all(steps.values()) and f["events"] >= PATH_EVENTS and f["guests"] >= PATH_REACH
     if steps["top"] and not o["top_at"]:
         _reached_top(con, oid)
     last = one(con, "SELECT * FROM official_requests WHERE org_id = ? ORDER BY id DESC LIMIT 1", oid)
@@ -641,11 +638,7 @@ def ask_official(con, v: Viewer, oid: int) -> dict | None:
     if o["official"] or o["kind"] != "club" or o["status"] != "active":
         raise ApiError("bad_input")
     with tx(con):  # a double tap makes one request
-        last = one(con, "SELECT * FROM official_requests WHERE org_id = ? ORDER BY id DESC LIMIT 1", oid)
-        if last and last["status"] == "pending":
-            raise ApiError("conflict", "pending")
-        if last and last["status"] == "rejected" and last["decided_at"] + CLUB_REAPPLY > core.now():
-            raise ApiError("rate_limited")
+        _may_ask(one(con, "SELECT * FROM official_requests WHERE org_id = ? ORDER BY id DESC LIMIT 1", oid))
         if not o["top_at"]:
             raise ApiError("bad_input", "steps")
         # its President already leads an official organization: one post goes first; DMP's own ✓ stays free
@@ -710,8 +703,6 @@ def undo_official(con, v: Viewer, rid: int) -> None:
     core._SHARED.clear()
 
 
-
-
 def create_org(con, actor: int | None, name: str, short: str, emoji: str, official: bool, slug: str | None = None,
                kind: str = "club") -> int:
     """A club or a school, by the admin (the app or the CLI). A school (KBTU's own, a few, made by the
@@ -755,10 +746,9 @@ def slug_for(con, name: str, oid: int | None = None) -> str:
 def name_slugs(con) -> None:
     """At start: the clubs made before short links got club<N>; they take their names' slugs, once (every start would rename
     a club<N> its President chose)."""
-    if one(con, "SELECT 1 FROM meta WHERE key = 'slugs_named'"):
-        return
     with tx(con):
-        con.execute("INSERT INTO meta (key, value) VALUES ('slugs_named', '1')")
+        if not _once(con, "slugs_named", "1"):
+            return
         for o in rows(con, "SELECT id, name FROM orgs WHERE slug GLOB 'club[0-9]*'"):
             con.execute("UPDATE orgs SET slug = ? WHERE id = ?", (slug_for(con, o["name"], o["id"]), o["id"]))
 
@@ -840,8 +830,6 @@ def _looks_ok(name: str) -> None:
 # what a name may not carry: "Club" as a word ("\u041a\u043b\u0443\u0431 \u0434\u0435\u0431\u0430\u0442\u043e\u0432" can't be cut to a genitive, so it's refused), and
 # emoji (the logo is the picture; they break lists and initials)
 _CLUB_WORD = re.compile(r"(?<![^\W_])(?:club|\u043a\u043b\u0443\u0431(?:\u044b|\u0430|\u0443)?)(?![^\W_])", re.I)
-
-
 _PAIR = re.compile("[×✕✖⨯⨉⨰⤫╳]|\\s[x\u0445]\\s", re.I)  # a times sign, or x (Latin, Cyrillic) between words; on the NFKC form
 
 
@@ -853,12 +841,6 @@ def no_emoji(name: str) -> None:
     """Every org name (create, rename, application, the admin's create)."""
     if any(map(_emoji, name)):
         raise ApiError("bad_input", "emoji")
-
-
-def _plain(name: str) -> None:
-    if _CLUB_WORD.search(name):
-        raise ApiError("bad_input", "club_word")
-    no_emoji(name)
 
 
 def strip_emoji_names(con) -> None:
@@ -884,11 +866,13 @@ def strip_emoji_names(con) -> None:
 
 
 def _rename_ok(con, oid: int | None, name: str) -> None:
-    """A club's name, at application, approval and rename (the admin's create_org is the admin's): _looks_ok, _plain,
-    and not another org's in any letters or case (oid: the club itself, None before it exists). Lanyards go by slug: a
-    rename neither gains nor loses one. Names already there stay till they're changed."""
+    """A club's name, at application, approval and rename (the admin's create_org is the admin's): _looks_ok, no "Club"
+    word, no emoji, and not another org's in any letters or case (oid: the club itself, None before it exists). Lanyards go
+    by slug: a rename neither gains nor loses one. Names already there stay till they're changed."""
     _looks_ok(name)
-    _plain(name)
+    if _CLUB_WORD.search(name):
+        raise ApiError("bad_input", "club_word")
+    no_emoji(name)
     if _PAIR.search(unicodedata.normalize("NFKC", name)):  # "JCC × Crystal" would pose as a collab's signature in the channel
         raise ApiError("bad_input", "name")
     skel = _skeleton(name)
@@ -932,25 +916,17 @@ def fill_abbrs(con) -> None:
             log_action(con, None, "org_edit", f"org:{o['id']}", json.dumps({"abbr": [o["abbr"], new], "by": "rule"}))
 
 
-def org_by_slug(con, slug: str) -> int | None:
-    s = slug.lower()
-    if not SLUG.fullmatch(s):
-        return None
-    o = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", s) \
-        or one(con, "SELECT o.id FROM meta m JOIN orgs o ON o.id = CAST(m.value AS INTEGER) WHERE m.key = ? AND o.status = 'active'", f"slug:{s}")
-    return o[0] if o else None
-
-
 def start_by_slug(con, slug: str) -> str | None:
-    """What kbtu.sow.kz/<slug> opens, as the bot's startapp: a club by its slug, else a club's own short link."""
+    """What kbtu.sow.kz/<slug> opens, as the bot's startapp: a club by its slug (or one it had), else a club's own short
+    link, else the club a gone link's name still leads to (_keep_name)."""
     s = slug.lower()
-    if oid := org_by_slug(con, s):
-        return f"cl_{oid}"
-    sl = one(con, "SELECT l.* FROM short_links l JOIN orgs o ON o.id = l.org_id WHERE l.slug = ? AND o.status = 'active'", s)
-    if sl:
+    gone = lambda: one(con, "SELECT o.id FROM meta m JOIN orgs o ON o.id = CAST(m.value AS INTEGER) WHERE m.key = ? AND o.status = 'active'",  # noqa: E731
+                       f"slug:{s}")
+    if SLUG.fullmatch(s) and (o := one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", s) or gone()):
+        return f"cl_{o[0]}"
+    if sl := one(con, "SELECT l.* FROM short_links l JOIN orgs o ON o.id = l.org_id WHERE l.slug = ? AND o.status = 'active'", s):
         return {"club": f"cl_{sl['org_id']}", "event": f"ev_{sl['event_id']}", "round": f"rc_{sl['org_id']}"}[sl["kind"]]
-    gone = one(con, "SELECT o.id FROM meta m JOIN orgs o ON o.id = CAST(m.value AS INTEGER) WHERE m.key = ? AND o.status = 'active'", f"slug:{s}")
-    return f"cl_{gone[0]}" if gone else None  # a gone link's name leads to its club (_keep_name)
+    return f"cl_{o[0]}" if (o := gone()) else None
 
 
 def org_links(con, v: Viewer, oid: int) -> list[dict]:

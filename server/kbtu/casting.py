@@ -409,12 +409,19 @@ def add_slots(con, v: Viewer, rid: int, body: dict) -> list[dict]:
     return slots(con, v, rid)
 
 
-def drop_slot(con, v: Viewer, sid: int) -> list[dict]:
-    """A slot nobody booked goes (a booked one stays: the person would lose their time silently)."""
-    s = one(con, "SELECT s.*, r.org_id FROM round_slots s JOIN rounds r ON r.id = s.round_id WHERE s.id = ?", sid)
+def _team_slot(con, v: Viewer, sid: int):
+    """A slot with its round's club and status, for the club's casting team only."""
+    s = one(con, """SELECT s.*, r.org_id, r.status AS rstatus, (SELECT minutes FROM round_wide w WHERE w.slot_id = s.id) AS wide
+        FROM round_slots s JOIN rounds r ON r.id = s.round_id WHERE s.id = ?""", sid)
     if not s:
         raise ApiError("not_found")
     _may(con, v, s["org_id"], "casting")
+    return s
+
+
+def drop_slot(con, v: Viewer, sid: int) -> list[dict]:
+    """A slot nobody booked goes (a booked one stays: the person would lose their time silently)."""
+    s = _team_slot(con, v, sid)
     with tx(con):  # its waiting place notices go with it: SQLite may hand the id to the next slot made
         if one(con, "SELECT 1 FROM round_apps WHERE slot_id = ? AND stage != 'withdrawn'", sid):  # under the lock: a booking a moment ago stands
             raise ApiError("conflict")
@@ -466,11 +473,7 @@ def set_place(con, v: Viewer, sid: int, body: dict) -> dict:
     round finished or a slot ended meanwhile never slips through."""
     place = _plain_place(body.get("place"))
     with tx(con):
-        s = one(con, """SELECT s.*, r.org_id, r.status AS rstatus, (SELECT minutes FROM round_wide w WHERE w.slot_id = s.id) AS wide
-            FROM round_slots s JOIN rounds r ON r.id = s.round_id WHERE s.id = ?""", sid)
-        if not s:
-            raise ApiError("not_found")
-        _may(con, v, s["org_id"], "casting")
+        s = _team_slot(con, v, sid)
         if s["rstatus"] == "done" or s["starts_at"] + _mins(s) * 60 <= now():
             raise ApiError("closed")
         rid = s["round_id"]
@@ -524,11 +527,7 @@ def call_slot(con, v: Viewer, sid: int) -> dict:
     """The team is at the window now (a club lead, Nov 19: "I'm here, come over"): every shortlisted without a result
     hears it from the bot once per window, a fixed template (the club, the window, its place). queued: how many now."""
     with tx(con):
-        s = one(con, """SELECT s.*, r.org_id, r.status AS rstatus, (SELECT minutes FROM round_wide w WHERE w.slot_id = s.id) AS wide
-            FROM round_slots s JOIN rounds r ON r.id = s.round_id WHERE s.id = ?""", sid)
-        if not s:
-            raise ApiError("not_found")
-        _may(con, v, s["org_id"], "casting")
+        s = _team_slot(con, v, sid)
         if s["rstatus"] == "done" or not _callable(s):
             raise ApiError("closed")
         queued = 0

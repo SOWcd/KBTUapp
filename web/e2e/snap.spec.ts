@@ -133,6 +133,30 @@ test('a cancelled event', async ({ open }) => eventSheet(await covered(await ope
 // the island with a note in it (a sign-up deadline), the sheet scrolled to its end: the last row stays clear of the island
 test('an event, its end over the island', async ({ open }) => eventSheet(await changed(await open('Ali'), (e) => ({ regUntil: e.startsAt - 3600 })), 'event-end', true));
 
+// a club's sheet, opened from its event's: the list's card and the footer at once, then its page in one piece under
+// them. The page is held back first: the footer's button must already stand where it stays (it went from one wide
+// button to two as the page landed, and rows already shown were pushed down by the ones coming in above them)
+test('a club', async ({ open }) => {
+  const p = await ali(open);
+  let land = () => {};
+  const held = new Promise<void>((r) => (land = r));
+  await p.page.route((u) => u.pathname === '/api/orgs/1', async (route) => { await held; await route.continue(); });
+  await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+  await p.page.getByRole('dialog').getByRole('button', { name: 'Open Mic Club', exact: true }).click();
+  const sheet = p.page.getByRole('dialog').last();
+  // "Message the club" (the list's word that there is someone to write to) and the footer's own button
+  const write = sheet.getByRole('button', { name: tr('join.write'), exact: true }), apply = sheet.getByRole('button', { name: tr('join.apply'), exact: true });
+  const lead = sheet.getByText(tr('club.lead'), { exact: true });
+  await expect(write).toBeVisible();
+  await expect(apply).toBeVisible();
+  await expect(lead).toHaveCount(0);
+  const before = [await write.boundingBox(), await apply.boundingBox()];
+  land();
+  await expect(lead).toBeVisible();
+  expect([await write.boundingBox(), await apply.boundingBox()]).toEqual(before);
+  await shot(p, 'club', sheet);
+});
+
 test('Clubs', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
@@ -167,6 +191,23 @@ test('Profile with the badge', async ({ open }) => {
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await expect(p.page.getByRole('button', { name: tr('look.photo'), exact: true })).toBeVisible();
   await shot(p, 'profile');
+});
+
+// About me: the bio written in its one-line sheet (the counter under it), then its row beside the nick
+test('About me, the bio', async ({ open }) => {
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+  await p.page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.aboutMe')}`) }).click();
+  const about = p.page.getByRole('region', { name: tr('set.aboutMe'), exact: true });
+  await about.getByRole('button', { name: new RegExp(`^${tr('look.bio')}`) }).click();
+  const ask = p.page.getByRole('dialog').filter({ has: p.page.getByRole('heading', { name: tr('look.bio'), exact: true }) });
+  await ask.getByRole('textbox').fill('Second year, codes at night, plays chess on Fridays');
+  await shot(p, 'bio-edit', ask);
+  await ask.getByRole('button', { name: tr('common.save'), exact: true }).click();
+  await expect(ask).toBeHidden();
+  await expect(about).toContainText('codes at night');
+  await shot(p, 'bio-row');
 });
 
 test('the anthem', async ({ open }) => {

@@ -75,11 +75,15 @@ def _is_report(cfg: Config, text: str) -> bool:
     return bool(m) and (not m[1] or m[1].lower() == cfg.bot_username.lower())
 
 
-async def _call(cfg: Config, http: httpx.AsyncClient, method: str, body: dict) -> dict:
-    """bot._tg (the packs' emoji, plain again if Telegram refuses them) answered as a dict, {"ok": False} for the network."""
+async def _call(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, files: dict | None = None) -> dict:
+    """bot._tg (the packs' emoji, plain again if Telegram refuses them) answered as a dict, {"ok": False} for the network.
+    files: a Bot API call with files (multipart) instead, straight to Telegram."""
     from . import bot  # here: bot imports this module
     try:
-        r = (await bot._tg(cfg, http, method, body)).json()
+        if files is None:
+            r = (await bot._tg(cfg, http, method, body)).json()
+        else:
+            r = (await http.post(f"https://api.telegram.org/bot{cfg.bot_token}/{method}", data=body, files=files)).json()
     except (httpx.HTTPError, ValueError) as exc:
         log.warning("tgc %s: %s", method, type(exc).__name__)
         return {"ok": False}
@@ -249,25 +253,13 @@ async def tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
         await _call(cfg, http, "unbanChatMember", {"chat_id": cfg.tgc_chat, "user_id": tg, "only_if_banned": True})
 
 
-async def _upload(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, files: dict) -> dict:
-    """A Bot API call with files (multipart), answered like _call."""
-    try:
-        r = (await http.post(f"https://api.telegram.org/bot{cfg.bot_token}/{method}", data=body, files=files)).json()
-    except (httpx.HTTPError, ValueError) as exc:
-        log.warning("tgc %s: %s", method, type(exc).__name__)
-        return {"ok": False}
-    if not r.get("ok"):
-        log.warning("tgc %s: %s", method, str(r.get("description"))[:200])
-    return r
-
-
 async def _send_photos(cfg: Config, http: httpx.AsyncClient, text: str, jpgs: list[bytes]) -> dict:
     """A post with photos: one photo with the words as its caption, or an album (the caption on its first)."""
     if len(jpgs) == 1:
-        return await _upload(cfg, http, "sendPhoto", {"chat_id": cfg.forum_channel, "caption": text, "parse_mode": "HTML"}, {"photo": jpgs[0]})
+        return await _call(cfg, http, "sendPhoto", {"chat_id": cfg.forum_channel, "caption": text, "parse_mode": "HTML"}, {"photo": jpgs[0]})
     album = [{"type": "photo", "media": f"attach://p{i}", **({"caption": text, "parse_mode": "HTML"} if i == 0 else {})} for i in range(len(jpgs))]
-    return await _upload(cfg, http, "sendMediaGroup", {"chat_id": cfg.forum_channel, "media": json.dumps(album)},
-                         {f"p{i}": b for i, b in enumerate(jpgs)})
+    return await _call(cfg, http, "sendMediaGroup", {"chat_id": cfg.forum_channel, "media": json.dumps(album)},
+                       {f"p{i}": b for i, b in enumerate(jpgs)})
 
 
 def _gone(r: dict) -> bool:
@@ -295,8 +287,8 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
             kind = "fch_moved" if F.moved(con, u["msg_id"]) else "fch_gone" if u["why"] == "author" else "fch_removed"
             text = texts.bot_message("ru", kind)[0]
             if u["photo"]:  # a photo stays a photo: a blank one in its place, the template as its caption
-                e = await _upload(cfg, http, "editMessageMedia", {"chat_id": cfg.forum_channel, "message_id": u["msg_id"],
-                                                                  "media": json.dumps({"type": "photo", "media": "attach://x", "caption": text})}, {"x": media.blank_jpg()})
+                e = await _call(cfg, http, "editMessageMedia", {"chat_id": cfg.forum_channel, "message_id": u["msg_id"],
+                                                                "media": json.dumps({"type": "photo", "media": "attach://x", "caption": text})}, {"x": media.blank_jpg()})
             else:
                 e = await _call(cfg, http, "editMessageText", {"chat_id": cfg.forum_channel, "message_id": u["msg_id"], "text": text, "parse_mode": "HTML"})
             if not (e.get("ok") or _gone(e) or "not modified" in str(e.get("description"))):
@@ -326,7 +318,7 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
                 if sync:
                     done.append(x)
                 continue
-            r = await _upload(cfg, http, "editMessageMedia", {"chat_id": cfg.forum_channel, "message_id": m, "media": json.dumps(
+            r = await _call(cfg, http, "editMessageMedia", {"chat_id": cfg.forum_channel, "message_id": m, "media": json.dumps(
                 {"type": "photo", "media": "attach://x", **({"caption": text, "parse_mode": "HTML"} if n == 0 else {})})}, {"x": f.read_bytes()})
             if not (r.get("ok") or "not modified" in str(r.get("description"))):
                 lost, refused = r.get("error_code") != 400, r.get("error_code") == 400

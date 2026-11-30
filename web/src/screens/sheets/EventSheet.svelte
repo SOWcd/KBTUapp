@@ -4,6 +4,8 @@
   // action in the bottom bar, alone (Going / price / ticket / waitlist); save and share sit on the picture. Cancelling a sign-up lives on the ticket. Everything secondary follows as plain rows.
   // The organizing team's tools are one group under its own heading: the door (Member+), attendees, edit, cancel (Head+).
   // `preview`: the editor's unsaved form, shown exactly as students will see it (no team tools, buttons inert).
+  // `tall`: its header shows in the tap's frame and the rest comes after (the page a frame later, the details from the
+  // server), so the sheet has its full height from the start and the island its place: neither moves as they arrive.
   import Linked from '../../ui/Linked.svelte';
   import Bookmark from '@lucide/svelte/icons/bookmark';
   import Share from '@lucide/svelte/icons/share';
@@ -33,7 +35,6 @@
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Link from '@lucide/svelte/icons/link';
   import FileText from '@lucide/svelte/icons/file-text';
-  import { shrink } from '../../lib/photo';
   import { FACES } from '../../lib/faces';
   import { burst } from '../../ui/burst';
   import { fly } from '../../ui/fly';
@@ -59,7 +60,7 @@
   import { meetHost } from '../../lib/meet';
   import { eventLinks } from '../../lib/eventLinks';
   import { endOf } from '../../lib/eventTime';
-  import { api, ApiErr, translated, type AlbumPhoto, type EventCard, type DoorAudience, type EventFull, type EventUpdate, type Id, type MeetingAnswer } from '../../lib/api';
+  import { api, ApiErr, translated, type AlbumPhoto, type EventCard, type DoorAudience, type EventFull, type EventUpdate, type Id, type Media, type MeetingAnswer } from '../../lib/api';
   import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
   import { data, eventById, eventDetails, eventTeamChunk, galleryGone, goingBusy, loadGallery, toggleGoing, toggleSaved, studioChanged, phrase, declineInvite, saveEventRating } from '../../lib/state/data.svelte';
   import { session } from '../../lib/state/session.svelte';
@@ -70,7 +71,7 @@
   import { openLink, haptic, shareCard } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { sheets, registration } from '../../lib/state/sheets';
-  import { coverFor, focusPos } from '../../lib/photo';
+  import { coverFor, focusPos, shrink } from '../../lib/photo';
   import { nameOf, schoolName, shortOf } from '../../lib/short';
   import { service } from '../../lib/clubs';
   import Group from '../../ui/Group.svelte';
@@ -90,6 +91,11 @@
   // unset: a verified student with no school known, sent to Settings; the school picked there asks again (the read below)
   // missing: deleted, or a draft (an old bot link, a forwarded one): said so, never a blank sheet
   let onlyFor = $state(''), unset = $state(false), missing = $state(false);
+  const oops = () => { haptic.error(); say(t('common.error'), 'warning_3d'); };
+  const reload = () => api.event(id).then((d) => (detail = d)).catch(() => {});
+  const put = (p: Partial<EventFull>) => { if (detail) detail = { ...detail, ...p }; };
+  // a change on the shared card and the details at once
+  const patch = (p: Partial<EventCard>) => { const card = eventById(id); if (card) Object.assign(card, p); put(p); };
   $effect(() => {
     void session.me?.student?.school;
     if (!preview) eventDetails(id).then((d) => (detail = d)).catch((x) => { detail = null; missing = x instanceof ApiErr && x.code === 'not_found'; if (x instanceof ApiErr && x.message === 'school') { onlyFor = String(x.data.school ?? ''); unset = !!x.data.unset; } });
@@ -123,7 +129,7 @@
   let seenSt: string | null = null;
   $effect(() => {
     const now = st ?? '';
-    if (!preview && (e?.teamMax || e?.santa) && seenSt !== null && now !== seenSt) api.event(id).then((d) => (detail = d)).catch(() => {});
+    if (!preview && (e?.teamMax || e?.santa) && seenSt !== null && now !== seenSt) void reload();
     seenSt = now;
   });
   const going = $derived(st === 'going');
@@ -139,14 +145,18 @@
   // the header's still picture (HeroArt, its own scrim under the words); photos swiped sideways and a clip get the header's shade
   const art = $derived(e ? coverFor(e.cover, 'card') ?? e.video?.poster ?? null : null);
   const strip = $derived(!!e && !e.video?.url && !!e.cover && !!e.slides?.length);
+  const slides = $derived(strip ? [coverFor(e!.cover, 'card')!, ...e!.slides] : []);
+  // pictures that are no one's album photos (the header's, a document's pages) in the photo viewer
+  const viewPics = (list: Media[], i: number) => sheets.photos(list.map((x, k) => ({ ...x, id: x.id ?? -k - 1, by: null, mine: true, canDelete: false })), i);
   const still = $derived(!wide && !strip && !e?.video?.url);
   // a place that leads somewhere has a row (our map for a room or a campus spot, 2GIS, the meeting's link); the picture says it in words
   const leads = $derived(!e ? false : e.online ? !!(meetUrl && meetAt) : !!eventPlace(e.place, e.placeUrl));
   const started = $derived(!!e && e.startsAt <= nowTs());
   // the registration deadline closes "Going" for those not in yet; a 1st-year takes a paid event's free seat
-  const regShut = $derived(!!e?.regUntil && e.regUntil <= nowTs() && st !== 'going' && st !== 'hold' && st !== 'waitlist');
+  const inLine = $derived(st === 'going' || st === 'hold' || st === 'waitlist');
+  const regShut = $derived(!!e?.regUntil && e.regUntil <= nowTs() && !inLine);
   // still open and I'm not in: said right over the button (closed: the button itself says so)
-  const regNote = $derived(!!e?.regUntil && e.regUntil > nowTs() && !cancelled && !started && !e.externalUrl && st !== 'going' && st !== 'hold' && st !== 'waitlist' && !e.santa); // a Santa game: its own row names the deadline
+  const regNote = $derived(!!e?.regUntil && e.regUntil > nowTs() && !cancelled && !started && !e.externalUrl && !inLine && !e.santa); // a Santa game: its own row names the deadline
   const freeMe = $derived(!!e?.price && !!e.freeLeft && !!session.me?.student?.freeFirst);
   const canInvite = $derived(!preview && !!session.me?.student && !!e && e.status === 'published' && !started && (e.visibility ?? 'public') === 'public');
   const over = $derived(!!e && endOf(e) <= nowTs());
@@ -167,7 +177,6 @@
   });
 
   const mem = $derived(session.me?.memberships.find((m) => m.org.id === e?.org.id) ?? null);
-  const role = $derived(mem?.role ?? null);
   const crew = $derived(!preview && !!e && e.status === 'published' && may(mem, 'door'));
   const head = $derived(may(mem, 'events'));
   // whom the door records (server checkin.set_audience), right under the Mark row where the organizer lands
@@ -176,40 +185,25 @@
     if (!detail) return;
     const was = detail.audience;
     detail.audience = a; haptic.tap();
-    try { await api.setAudience(id, a); } catch { detail.audience = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
+    try { await api.setAudience(id, a); } catch { detail.audience = was; oops(); }
   }
   // a co-hosted event's other club (server cohosts.py): its event team works the door and reads the list; its Vice+
   // may leave. Editing, price and seats stay the host's
   const coMem = $derived(e?.coHost ? session.me?.memberships.find((m) => m.org.id === e.coHost!.id) ?? null : null);
   const coCrew = $derived(!preview && !!e && e.status === 'published' && !crew && may(coMem, 'events'));
   const coLead = $derived(!preview && !!coMem && RANK[coMem.role] >= RANK.vice);
-  // the host club's own people come as guests by its President's or a Vice's yes (server seats.team_ask): ask, or
-  // take the ask back while it waits; a yes turns this back into the usual Going
+  // the host club's own people come as guests by its President's or a Vice's yes (server seats.team_ask); a yes turns
+  // this back into the usual Going
   const teamOnly = $derived(!preview && !!e && !going && st !== 'hold' && !e.guestHost && onTeam(e, session.me?.memberships));
   // ponytail: asking to come as a guest is off (owner, Nov 14, people lost at the Talent Show door): the club's own people
-  // read a plain no; the ask flow (server seats.team_ask) stays for when it comes back
-  const askable = false as boolean;
+  // read a plain no; the ask flow (server seats.team_ask) stays for when it comes back, its button here in git history
   const noGuest = $derived(teamOnly && !cancelled && !over && !e?.externalUrl);
-  function setAsk(a: EventCard['teamAsk']) { const card = eventById(id); if (card) card.teamAsk = a; if (detail) detail = { ...detail, teamAsk: a }; }
-  async function teamAsk() {
-    const was = e?.teamAsk;
-    haptic.tap(); setAsk('pending'); // at once; back if the server says no
-    try { await api.teamAsk(id); haptic.ok(); say(t('ta.sent'), 'raising_hands_3d_default'); }
-    catch { setAsk(was); haptic.error(); say(t('common.error'), 'warning_3d'); }
-  }
-  async function teamUnask() {
-    if (!(await sheets.ask({ title: t('ta.unaskAsk'), ok: t('ta.unask'), cancel: t('common.cancel') }))) return;
-    setAsk(undefined);
-    try { await api.teamUnask(id); haptic.soft(); }
-    catch { setAsk('pending'); haptic.error(); say(t('common.error'), 'warning_3d'); }
-  }
   async function leaveCohost() {
     if (!e?.coHost || !(await sheets.ask({ title: t('co.leaveAsk', { club: nameOf(e.org) }), text: t('co.leaveText'), ok: t('co.leave'), cancel: t('common.cancel'), danger: true }))) return;
-    const was = e.coHost, card = eventById(id);
-    if (card) card.coHost = null; // at once; back if the server says no
-    if (detail) detail = { ...detail, coHost: null };
+    const was = e.coHost;
+    patch({ coHost: null }); // at once; back if the server says no
     try { await api.cohostEnd(id); haptic.soft(); studioChanged(); }
-    catch { if (card) card.coHost = was; if (detail) detail = { ...detail, coHost: was }; haptic.error(); say(t('common.error'), 'warning_3d'); }
+    catch { patch({ coHost: was }); oops(); }
   }
   // volunteering: a short "why", then the organizers answer
   let volWriting = $state(false), volNote = $state('');
@@ -227,7 +221,7 @@
   async function addSeats(n: number) {
     adding2 = true;
     try { detail = await api.addSeats(id, n); studioChanged(); haptic.ok(); say(t('seats.added', { n }), 'raising_hands_3d_default'); }
-    catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+    catch { oops(); }
     finally { adding2 = false; }
   }
 
@@ -256,14 +250,11 @@
   // ---- the organizer's updates: the newest under the title, the rest one tap away; Head+ write here ----
   const ups = $derived(detail?.updates ?? []);
   let allUps = $state(false);
-  let writing = $state(false);
-  let draft = $state('');
-  let sending = $state(false);
+  let writing = $state(false), draft = $state(''), sending = $state(false);
   async function sendUpdate() {
     sending = true;
     try {
-      const fresh = await api.postUpdate(id, draft.trim());
-      if (detail) detail = { ...detail, updates: fresh };
+      put({ updates: await api.postUpdate(id, draft.trim()) });
       draft = ''; writing = false;
       haptic.ok(); say(t('upd.sent'), 'party_popper_3d');
     } catch (err) { haptic.error(); say(err instanceof ApiErr && err.code === 'rate_limited' ? t('upd.tooMany') : t('common.error'), 'warning_3d'); }
@@ -272,8 +263,7 @@
   // ---- one tap after the event (checked-in people): a face sends the rating at once; a comment can follow ----
   let rated = $state<number | null>(null);
   $effect(() => { if (detail) rated = detail.myRating; });
-  let note = $state('');
-  let noted = $state(false);
+  let note = $state(''), noted = $state(false);
   let rating = $state(false); // rated before: one quiet line until tapped to change (the full faces again)
   let ratingSaving = false;
   async function rateIt(score: number, comment?: string) {
@@ -287,7 +277,7 @@
       detail = fresh;
       if (comment) { noted = true; haptic.ok(); say(t('rate.saved'), 'sparkles_3d'); }
       else say(phrase('say.rated'), FACES[score - 1]);
-    } catch { rated = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
+    } catch { rated = was; oops(); }
     finally { ratingSaving = false; }
   }
   // ---- the guests' album: who came adds photos (several at once, one upload after another); a mosaic of the first ----
@@ -313,10 +303,10 @@
   }
   async function removePhoto(p: AlbumPhoto): Promise<AlbumPhoto[] | null> {
     try { detail = await api.removeAlbumPhoto(id, p.id); galleryGone(p); return detail.photos; }
-    catch { haptic.error(); say(t('common.error'), 'warning_3d'); return null; }
+    catch { oops(); return null; }
   }
 
-  const hidePhoto = (p: AlbumPhoto) => { galleryGone(p); if (detail) detail = { ...detail, photos: detail.photos.filter((x) => x.id !== p.id) }; }; // reported: gone for me
+  const hidePhoto = (p: AlbumPhoto) => { galleryGone(p); if (detail) put({ photos: detail.photos.filter((x) => x.id !== p.id) }); }; // reported: gone for me
   // a tile opens its photo, grown out of the tile; the header, "+N" and the bar open all of them, a grid
   let mosaic = $state<HTMLDivElement>();
   const viewAlbum = (i = 0) => sheets.photos(photos, i, removePhoto, hidePhoto, (p) => mosaic?.querySelector(`[data-id="${p.id}"]`));
@@ -326,7 +316,7 @@
 
   async function removeUpdate(u: EventUpdate) {
     if (!(await sheets.ask({ title: t('upd.deleteAsk'), ok: t('upd.delete'), cancel: t('common.cancel'), danger: true }))) return;
-    try { await api.deleteUpdate(id, u.id); if (detail) detail = { ...detail, updates: detail.updates.filter((x) => x.id !== u.id) }; haptic.soft(); say(t('say.updDeleted'), 'waving_hand_3d_default'); }
+    try { await api.deleteUpdate(id, u.id); if (detail) put({ updates: detail.updates.filter((x) => x.id !== u.id) }); haptic.soft(); say(t('say.updDeleted'), 'waving_hand_3d_default'); }
     catch { say(t('common.error'), 'warning_3d'); }
   }
 
@@ -336,33 +326,28 @@
     catch { say(t('common.error'), 'warning_3d'); }
   }
 
-  function share() {
+  // mine: "My link", the same card as Share (every student's card carries their share code, server seats.ev_ref), so who signs up by it counts for me (EventManage's "Who brought")
+  function share(mine = false) {
     if (!e) return; // the Button gives the tap
+    if (mine) haptic.tap();
     count('do.share');
     // absolute date: the card is read later, when "tomorrow" is wrong
-    shareCard({ kind: 'ev', id: String(id) }).then((sent) => { if (sent) say(phrase('say.shared'), 'party_popper_3d'); })
-      .catch(() => { haptic.error(); say(t('common.error'), 'warning_3d'); });
+    shareCard({ kind: 'ev', id: String(id) })
+      .then((sent) => { if (sent) say(mine ? t('event.myLinkSent') : phrase('say.shared'), 'party_popper_3d'); })
+      .catch(oops);
   }
   // with the side pills (ui.pills): Share is the top pill (Overlay.action), the save stays on the picture; on a phone
   // inside Telegram both stay there
-  $effect(() => { overlay.action = !ui.pills ? undefined : e && !preview ? { icon: Share, label: t('event.share'), run: share } : null; });
-  // "My link": the same card as Share (every student's card carries their share code, server seats.ev_ref), so who signs up by it counts for me (EventManage's "Who brought")
+  $effect(() => { overlay.action = !ui.pills ? undefined : e && !preview ? { icon: Share, label: t('event.share'), run: () => share() } : null; });
   const myLink = $derived(!!mem && !!e && e.status === 'published' && !started && !e.guestHost && !e.externalUrl && !inner(e) && !preview);
   // the team's tools group has a row to show (a guest host's event leaves a Member nothing)
   // a door helper (server crew.py): someone a running club's President or Vice asked to help at this event's door
   const helper = $derived(!preview && !crew && !coCrew && e?.status === 'published' ? detail?.myCrew ?? null : null);
   const crewLead = $derived(!preview && detail?.crew != null && e?.status === 'published' && !over && !e.guestHost && !inner(e));
   const tooled = $derived(!!e && ((crew && (!e.guestHost || head)) || myLink || coCrew || coLead || !!helper));
-  function shareMine() {
-    if (!e) return;
-    haptic.tap(); count('do.share');
-    shareCard({ kind: 'ev', id: String(id) })
-      .then((sent) => { if (sent) say(t('event.myLinkSent'), 'party_popper_3d'); })
-      .catch(() => { haptic.error(); say(t('common.error'), 'warning_3d'); });
-  }
 </script>
 
-<Sheet {overlay} icon={CalendarHeart} title={preview ? t('ed.preview') : t('cap.event')} tint={e?.tint} float>
+<Sheet {overlay} icon={CalendarHeart} title={preview ? t('ed.preview') : t('cap.event')} tint={e?.tint} float tall>
   {#if e}
     {#if preview}<p class="pv"><Tag tone="accent"><Eye size={15} />{t('event.preview')}</Tag></p>{/if}
     <div class="hero theme-dark" class:cancelled class:deep={!still} class:nopic={still && !art} class:pics={strip} class:clip={!wide && !!e.video?.url && !cancelled} bind:this={hero}>
@@ -373,8 +358,8 @@
         <video class="wide" src={wide} poster={wv?.poster?.url} autoplay muted loop playsinline preload="none"></video>
       {:else if strip}
         <div class="strip" onscroll={(s) => (pic = Math.round(s.currentTarget.scrollLeft / s.currentTarget.clientWidth))}>
-          {#each [coverFor(e.cover, 'card')!, ...e.slides] as p, i (p.id)}
-            <button class="pic" aria-label={t('fc.photo')} onclick={() => sheets.photos([coverFor(e.cover, 'card')!, ...e.slides].map((x, k) => ({ ...x, id: x.id ?? -k, by: null, mine: true, canDelete: false })), i)}>
+          {#each slides as p, i (p.id)}
+            <button class="pic" aria-label={t('fc.photo')} onclick={() => viewPics(slides, i)}>
               <img draggable="false" src={p.url} alt="" decoding="async" loading={i ? 'lazy' : 'eager'} style:object-position={i ? null : focusPos(p)} /></button>
           {/each}
         </div>
@@ -391,7 +376,7 @@
       {:else}<button class="org" onclick={() => sheets.club(e.org.id)}><OrgTag org={e.org} /></button>{/if}
       <span class="acts" class:on={e.saved} inert={!!preview}>
         <IconButton icon={Bookmark} kind="glass" size="s" on={e.saved} label={e.saved ? t('event.saved') : t('event.save')} onclick={() => toggleSaved(id)} />
-        {#if !ui.pills}<IconButton icon={Share} kind="glass" size="s" label={t('event.share')} onclick={share} />{/if}</span></div>
+        {#if !ui.pills}<IconButton icon={Share} kind="glass" size="s" label={t('event.share')} onclick={() => share()} />{/if}</span></div>
       <!-- what, when, where: the words on the picture, read in one look; taps fall through to the photos -->
       <div class="slab">
         <div class="tags">
@@ -434,9 +419,10 @@
         {#if shown || adding}
           <div class="mosaic n{Math.min(shown, 3)}" bind:this={mosaic}>
             {#each photos.slice(0, shown) as p, i (p.id)}
-              <button class="ph" data-id={p.id} style="background-color:{p.color ?? 'var(--surface-2)'}" aria-label={i === shown - 1 && photos.length > shown ? undefined : t('fc.photo')} onclick={() => (i === shown - 1 && photos.length > shown ? allPhotos() : viewAlbum(i))}>
+              {@const more = i === shown - 1 && photos.length > shown}
+              <button class="ph" data-id={p.id} style="background-color:{p.color ?? 'var(--surface-2)'}" aria-label={more ? undefined : t('fc.photo')} onclick={() => (more ? allPhotos() : viewAlbum(i))}>
                 <img draggable="false" src={p.thumb} alt="" loading="lazy" decoding="async" />
-                {#if i === shown - 1 && photos.length > shown}<span class="more num">+{photos.length - shown}</span>{/if}
+                {#if more}<span class="more num">+{photos.length - shown}</span>{/if}
               </button>
             {/each}
             {#each { length: adding } as _, i (i)}<span class="ph wait"></span>{/each}
@@ -570,8 +556,8 @@
         {/if}
         <!-- a door helper: the same Mark screen as the club's own (QR, scanner; a «door» helper the lists too) -->
         {#if helper}<Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => (helper === 'scan' ? sheets.scannerOnly(id) : sheets.scanner(id, false, true))} />{/if}
-        {#if coLead && crewLead}<Row icon={UsersRound} title={t('crew.title')} count={detail?.crew?.length ?? 0} accessory="chevron" onclick={() => sheets.crew(id, () => void api.event(id).then((d) => (detail = d)).catch(() => {}))} />{/if}
-        {#if myLink}<Row icon={Link} title={t('event.myLink')} onclick={shareMine} />{/if}
+        {#if coLead && crewLead}<Row icon={UsersRound} title={t('crew.title')} count={detail?.crew?.length ?? 0} accessory="chevron" onclick={() => sheets.crew(id, () => void reload())} />{/if}
+        {#if myLink}<Row icon={Link} title={t('event.myLink')} onclick={() => share(true)} />{/if}
         {#if coLead}<Row tone="destructive" title={t('co.leave')} onclick={leaveCohost} />{/if}
       </Group>
       {#if head && crew && writing}
@@ -602,7 +588,7 @@
          description's addresses, each with its host; nothing when it has neither -->
     {#if detail?.doc || links.length}
       <div class="links"><Group caption={t('event.links')}>
-        {#if detail?.doc}{@const d = detail.doc}<Row icon={FileText} title={d.title ?? t('event.doc')} subtitle={tn('ed.docPages', d.pages.length)} accessory="chevron" onclick={() => sheets.photos(d.pages.map((x, k) => ({ ...x, id: -k - 1, by: null, mine: true, canDelete: false })), 0)} />{/if}
+        {#if detail?.doc}{@const d = detail.doc}<Row icon={FileText} title={d.title ?? t('event.doc')} subtitle={tn('ed.docPages', d.pages.length)} accessory="chevron" onclick={() => viewPics(d.pages, 0)} />{/if}
         {#each links as l (l.url)}<Row icon={Link} title={l.host} subtitle={l.rest || undefined} accessory="external" onclick={() => openLink(l.url)} />{/each}
       </Group></div>
     {/if}
@@ -616,10 +602,8 @@
         {#if head && crew}
           <Row title={t('vol.open')} value={vo.asked ? String(vo.asked) : undefined} accessory="chevron" onclick={() => sheets.volunteers(id, vo.need)} />
         {:else if !crew}
-          {#if vo.mine === 'asked'}
-            <Row dense title={t('vol.sent')}>{#snippet trailing()}<Button kind="gray" size="s" onclick={volLeave}>{t('vol.leave')}</Button>{/snippet}</Row>
-          {:else if vo.mine === 'yes'}
-            <Row dense title={t('vol.youAre')}>{#snippet trailing()}<Button kind="gray" size="s" onclick={volLeave}>{t('vol.stepDown')}</Button>{/snippet}</Row>
+          {#if vo.mine === 'asked' || vo.mine === 'yes'}
+            <Row dense title={t(vo.mine === 'yes' ? 'vol.youAre' : 'vol.sent')}>{#snippet trailing()}<Button kind="gray" size="s" onclick={volLeave}>{t(vo.mine === 'yes' ? 'vol.stepDown' : 'vol.leave')}</Button>{/snippet}</Row>
           {:else if vo.mine === 'no'}
             <Row dense title={t('vol.notThisTime')} />
           {:else if canAsk && !volWriting}
@@ -659,7 +643,7 @@
         {#if talkTg}<Row icon={MessageCircle} title={t('cm.titleEvent')} accessory="external" onclick={() => openLink(detail!.discuss!)} />{/if}
         {#if talkOld}
           <Row icon={MessageCircle} title={t('cm.titleEvent')} value={detail?.comments ? String(detail.comments) : undefined} accessory="chevron"
-            onclick={() => (session.me?.student ? sheets.comments('event', id, e.title, (n) => { if (detail) detail = { ...detail, comments: n }; }) : sheets.login())} />
+            onclick={() => (session.me?.student ? sheets.comments('event', id, e.title, (n) => put({ comments: n })) : sheets.login())} />
         {/if}
       </Group>
     {/if}
@@ -683,22 +667,16 @@
       <div class="island glass glass-pill" inert={!!preview}>
       {#if noGuest}<p class="tnote">{t('ta.cant')}</p>
       {:else if regNote}<p class="tnote">{t('event.regUntil', { when: relDay(e.regUntil!) + ', ' + time(e.regUntil!) })}</p>{/if}<!-- the deadline where the decision is made -->
-      {#if askable}<p class="tnote">{t(e.teamAsk === 'pending' ? 'ta.pendingNote' : 'ta.note')}</p>{/if}
       <div class="actions btns">
         {#if cancelled}
           <Button kind="neutral" size="l" full disabled>{t('event.cancelledLong')}</Button>
-        {:else if e.visibility === 'leaders' && !crew && !going && !started}
+        {:else if ((e.visibility === 'leaders' && !crew) || (e.meeting && crew)) && !going && !started}
+          <!-- a leaders meeting's invitee, or a club meeting's member: yes or no, changeable -->
+          {@const leaders = e.visibility === 'leaders' && !crew}
           {#if st === 'cancelled'}
-            <Button kind="neutral" size="l" full onclick={() => toggleGoing(id)}>{t('lead.changed')}</Button>
+            <Button kind="neutral" size="l" full onclick={() => toggleGoing(id)}>{t(leaders ? 'lead.changed' : 'meet.changed')}</Button>
           {:else}
-            <div class="ans btns"><Button kind="secondary" size="l" full onclick={() => declineInvite(id)}>{t('lead.no')}</Button>
-              <Button kind="primary" size="l" full onclick={() => toggleGoing(id)}>{t('lead.yes')}</Button></div>
-          {/if}
-        {:else if e.meeting && crew && !going && !started}
-          {#if st === 'cancelled'}
-            <Button kind="neutral" size="l" full onclick={() => toggleGoing(id)}>{t('meet.changed')}</Button>
-          {:else}
-            <div class="ans btns"><Button kind="secondary" size="l" full onclick={cantCome}>{t('lead.no')}</Button>
+            <div class="ans btns"><Button kind="secondary" size="l" full onclick={() => (leaders ? declineInvite(id) : cantCome())}>{t('lead.no')}</Button>
               <Button kind="primary" size="l" full onclick={() => toggleGoing(id)}>{t('lead.yes')}</Button></div>
           {/if}
         {:else if over && detail?.canAddPhotos && !e.meeting}
@@ -709,10 +687,6 @@
           <Button kind="neutral" size="l" full disabled>{t('event.over')}</Button>
         {:else if e.externalUrl}
           <Button kind="primary" size="l" full onclick={() => openLink(e.externalUrl!)}>{#snippet icon()}<ExternalLink size={18} />{/snippet}{t(e.externalUrl.startsWith('https://t.me/') ? 'event.externalTg' : 'event.external')}</Button>
-        {:else if teamOnly && askable && e.teamAsk === 'pending'}
-          <Button kind="neutral" size="l" full onclick={teamUnask}>{#snippet icon()}<Hourglass size={18} />{/snippet}{t('ta.pending')}</Button>
-        {:else if teamOnly && askable}
-          <Button kind="secondary" size="l" full onclick={teamAsk}>{t('ta.ask')}</Button>
         {:else if teamOnly}
           <Button kind="neutral" size="l" full disabled>{#snippet icon()}<UsersRound size={18} />{/snippet}{t('event.team')}</Button>
         {:else if going && inner(e)}
@@ -795,8 +769,7 @@
   .cancel { font: 600 var(--fs-body)/1.35 var(--font-text); color: var(--danger-text); }
   .when { font: 600 var(--fs-row)/1.25 var(--font-text); letter-spacing: -0.012em; }
   .when::first-letter { text-transform: uppercase; }
-  .where { min-width: 0; font: 500 var(--fs-body)/1.3 var(--font-text); color: var(--text-2); }
-  .where { display: flex; align-items: center; gap: 5px; }
+  .where { min-width: 0; display: flex; align-items: center; gap: 5px; font: 500 var(--fs-body)/1.3 var(--font-text); color: var(--text-2); }
   .where :global(svg) { flex: none; }
 
   /* the guests' album: the first photo big, two beside it, three under (whole blocks only) */

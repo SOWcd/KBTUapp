@@ -28,13 +28,18 @@ def _chat_ok(con, e: sqlite3.Row, uid: int) -> bool:
         UNION ALL SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?""", e["id"], uid, e["id"], uid, e["org_id"], uid))
 
 
+def _organizers(con, v: Viewer, eid: int) -> None:
+    """The event's own organizers, not the admin from Admin (a new token or link would cut the organizers' own: the
+    creator acts as its President), and not a cancelled event."""
+    if v.staff_org and not v.lent_full:
+        raise ApiError("forbidden", "staff")
+    if _staff_event(con, v, eid, "events")["status"] == "cancelled":
+        raise ApiError("closed")
+
+
 def chat_start(con, v: Viewer, eid: int) -> str:
     """The token for "Create chat" (the organizers'): a new one each time, the old link stops working."""
-    if v.staff_org and not v.lent_full:  # the admin from Admin: a new token would cut the organizers' own link (the creator: as its President)
-        raise ApiError("forbidden", "staff")
-    e = _staff_event(con, v, eid, "events")
-    if e["status"] == "cancelled":
-        raise ApiError("closed")
+    _organizers(con, v, eid)
     token = secrets.token_urlsafe(12)
     con.execute("UPDATE events SET chat_token = ? WHERE id = ?", (token, eid))
     return token
@@ -44,11 +49,7 @@ def chat_set(con, v: Viewer, eid: int, link: str | None) -> str | None:
     """"Paste the group's link": the organizers' own group by any t.me or invite link (chat_link), shown at once to
     those _chat_ok lets in; None removes it. Our bot isn't in that group, so whoever has the link gets in: a group the
     bot linked stops being the event's (its join requests no longer ours to decide). Rights as chat_start's."""
-    if v.staff_org and not v.lent_full:
-        raise ApiError("forbidden", "staff")
-    e = _staff_event(con, v, eid, "events")
-    if e["status"] == "cancelled":
-        raise ApiError("closed")
+    _organizers(con, v, eid)
     url = chat_link(link[:200]) if link else None
     if link and not url:
         raise ApiError("bad_input", "link")
