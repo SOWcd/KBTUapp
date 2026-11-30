@@ -1,11 +1,18 @@
 <script lang="ts">
   // The universal profile card: the same sheet from any avatar or name in the app, with the same
   // hero as Me. Shows only what the viewer may see — the server filters.
+  // Under the badge: the friend action as compact pills (one alone is centred, two share a row), then cards with their
+  // own heads, as on Profile. What is rarely needed (report, remove, block) is the ⋯ beside the strap, never rows on the page.
   import { roleName, titleOf } from '../../lib/perms';
   import { achKey, achName, tierName } from '../../lib/awards';
   import Sheet from '../../ui/Sheet.svelte';
   import UserRound from '@lucide/svelte/icons/user-round';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Flag from '@lucide/svelte/icons/flag';
+  import Lock from '@lucide/svelte/icons/lock';
+  import IconButton from '../../ui/IconButton.svelte';
+  import { menu, type MenuItem } from '../../ui/menu';
   import Hero from '../profile/Hero.svelte';
   import Streak from '../profile/Streak.svelte';
   import Medal from '../../ui/Medal.svelte';
@@ -13,9 +20,7 @@
   import Button from '../../ui/Button.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
-  import Section from '../../ui/Section.svelte';
   import Tag from '../../ui/Tag.svelte';
-  import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import EventRow from '../../ui/EventRow.svelte';
@@ -144,46 +149,64 @@
     if (!await act(() => api.block(id, on), () => { haptic.soft(); say(t(on ? 'person.blocked' : 'person.unblocked'), 'waving_hand_3d_default'); },
       on ? 'none' : shown.friendship, true)) p = before;
   }
+  // the ⋯: a nick, an own photo or "about me" that shouldn't be there goes to the admin's queue; the red ones ask first
+  function more(e: MouseEvent) {
+    if (!shown) return;
+    const name = shown.name, items: MenuItem[] = [{ label: t('person.report'), icon: Flag, onselect: () => sheets.report('user', id, name) }];
+    if (shown.blocked) items.push({ label: t('person.unblock'), disabled: acting, onselect: () => void block(false) });
+    if (shown.friendship === 'friends') items.push({ label: t('fr.remove'), destructive: true, disabled: acting, onselect: () => void unfriend() });
+    if (!shown.blocked) items.push({ label: t('person.block'), destructive: true, disabled: acting, onselect: () => void block(true) });
+    menu(e.currentTarget as Element, items, 'end');
+  }
+  const tg = () => openLink(`https://t.me/${encodeURIComponent(shown!.username!)}`);
 </script>
 
 <Sheet {overlay} icon={UserRound} title={t('cap.person')}>
   {#if shown}
-    <!-- no award shelf on the card here: the sheet lists every award below it, the showcase first ("Awards"
-         showed twice) -->
-    <Hero p={shown} shelf={false} />
+    <div class="top">
+      <!-- in the gap beside the strap, where Profile keeps its gear -->
+      {#if p && !me && session.me?.student}<span class="more"><IconButton icon={Ellipsis} size="s" label={t('common.more')} onclick={more} /></span>{/if}
+      <!-- no award shelf on the card here: the sheet lists every award below it, the showcase first ("Awards"
+           showed twice) -->
+      <Hero p={shown} shelf={false} />
+    </div>
 
     {#if invite && !me && !session.me?.student}<!-- a guest on the landing: the button signs in, then adds -->
       <div class="act">
-        <p class="t-foot friends">{t('fr.invitesYou')}</p>
-        <Button kind="primary" size="l" full loading={acting} onclick={addByLink}>{t('person.addFriend')}</Button>
+        <div class="pills"><Button kind="primary" size="m" loading={acting} onclick={addByLink}>{t('person.addFriend')}</Button></div>
+        <p class="t-foot quiet">{t('fr.invitesYou')}</p>
       </div>
     {:else if !me && session.me?.student}
+      {@const fr = shown.friendship}
+      <!-- the landing: one tap, friends (my waiting request too) -->
+      {@const landing = !!invite && fr !== 'friends' && fr !== 'incoming'}
       <div class="act">
-        {#if shown.friendship === 'friends'}
-          <p class="t-foot friends">{t('person.friendsSince', { date: shown.friendsSince ? dayMonth(shown.friendsSince) : '' })}</p>
-          <div class="two">
-            {#if shown.username}<Button kind="secondary" size="l" full onclick={() => openLink(`https://t.me/${encodeURIComponent(shown!.username!)}`)}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{/if}
-            <Button kind="secondary" size="l" full onclick={() => sheets.inviteTo(id, shown!.name)}>{#snippet icon()}<CalendarPlus size={18} />{/snippet}{t('inv.toButton')}</Button>
-          </div>
-        {:else if shown.username}<!-- a teammate: straight to their Telegram chat -->
-          <Button kind="secondary" size="l" full onclick={() => openLink(`https://t.me/${encodeURIComponent(shown!.username!)}`)}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.write')}</Button>
-        {/if}
-        {#if invite && shown.friendship !== 'friends' && shown.friendship !== 'incoming'}<!-- the landing: one tap, friends (my waiting request too) -->
-          <p class="t-foot friends">{t('fr.invitesYou')}</p>
-          <Button kind="primary" size="l" full loading={acting} onclick={addByLink}>{t('person.addFriend')}</Button>
-        {:else if shown.friendship === 'requested'}
-          <Button kind="neutral" size="l" full disabled>{t('person.requestSent')}</Button>
-          <span class="quiet"><Button kind="plain" size="s" disabled={acting} onclick={takeBack}>{t('fr.takeBackReq')}</Button></span>
-        {:else if shown.friendship === 'incoming'}
-          <div class="two">
-            <Button kind="neutral" size="l" full disabled={acting} onclick={decline}>{t('fr.decline')}</Button>
-            <Button kind="primary" size="l" full loading={acting} onclick={accept}>{t('fr.acceptReq')}</Button>
-          </div>
-        {:else if shown.friendship !== 'friends' && shown.closed}<!-- they take no requests: the place stays, quiet -->
-          <Button kind="neutral" size="l" full disabled>{t('fr.closed')}</Button>
-        {:else if shown.friendship !== 'friends'}
-          <Button kind="primary" size="l" full loading={acting} onclick={ask}>{t('person.addFriend')}</Button>
-        {/if}
+        <div class="pills">
+          {#if fr === 'friends'}
+            {#if shown.username}<Button kind="secondary" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{/if}
+            <Button kind="secondary" size="m" onclick={() => sheets.inviteTo(id, shown!.name)}>{#snippet icon()}<CalendarPlus size={18} />{/snippet}{t('inv.toButton')}</Button>
+          {:else}
+            <!-- a teammate: straight to their Telegram chat -->
+            {#if shown.username}<Button kind="secondary" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{/if}
+            {#if landing}
+              <Button kind="primary" size="m" loading={acting} onclick={addByLink}>{t('person.addFriend')}</Button>
+            {:else if fr === 'requested'}
+              <Button kind="neutral" size="m" disabled>{t('person.requestSent')}</Button>
+              <span class="back"><Button kind="plain" size="m" disabled={acting} onclick={takeBack}>{t('fr.takeBackReq')}</Button></span>
+            {:else if fr === 'incoming'}
+              <Button kind="neutral" size="m" disabled={acting} onclick={decline}>{t('fr.decline')}</Button>
+              <Button kind="primary" size="m" loading={acting} onclick={accept}>{t('fr.acceptReq')}</Button>
+            {:else if shown.blocked}<!-- blocked by me: the way back is right here (and in the ⋯) -->
+              <Button kind="neutral" size="m" disabled={acting} onclick={() => block(false)}>{t('person.unblock')}</Button>
+            {:else if shown.closed}<!-- they take no requests: the place stays, quiet -->
+              <Button kind="neutral" size="m" disabled>{t('fr.closed')}</Button>
+            {:else}
+              <Button kind="primary" size="m" loading={acting} onclick={ask}>{t('person.addFriend')}</Button>
+            {/if}
+          {/if}
+        </div>
+        {#if fr === 'friends'}<p class="t-foot quiet">{t('person.friendsSince', { date: shown.friendsSince ? dayMonth(shown.friendsSince) : '' })}</p>
+        {:else if landing}<p class="t-foot quiet">{t('fr.invitesYou')}</p>{/if}
       </div>
     {/if}
 
@@ -196,16 +219,20 @@
     {@const earned = showcaseFirst(p.awards.achievements.filter((a) => a.level > 0), (a) => a.code)}
     {@const badges = showcaseFirst(p.awards.badges, (b) => 'b' + b.eventId)}
     {@const streak = p.awards.achievements.find((a) => a.code === 'streak')}
+    {@const n = earned.length + badges.length}
     <div class="below">
       <!-- their weeks in a row: the server sends the run to friends only -->
       {#if streak?.now}<Streak a={streak} mine={me} />{/if}
       {#if p.going.length}
-        <Section title={t('person.goes')}>
-          <div class="going">{#each p.going as e (e.id)}<EventRow {e} />{/each}</div>
-        </Section>
+        <!-- separate cards (EventRow is one): a quiet caption names the set -->
+        <section class="set">
+          <h2 class="cap">{t('person.goes')}</h2>
+          {#each p.going as e (e.id)}<EventRow {e} />{/each}
+        </section>
       {/if}
-      <Section title={t('person.awards')} count={earned.length + badges.length}>
-        {#if earned.length + badges.length}
+      <section class="card">
+        <header class="ch"><h2 class="hd">{t('person.awards')}</h2>{#if n}<span class="num cn">{n}</span>{/if}</header>
+        {#if n}
           <div class="grid">
             {#each earned as a (achKey(a))}
               <button class="cell" onclick={() => sheets.award({ key: 'a' + a.code, ach: a, name: achName(a), sub: tierName(a) }, me)}><Medal {a} size={52} /><i>{achName(a)}{#if tierName(a)}<br />{tierName(a)}{/if}</i></button>
@@ -215,46 +242,38 @@
             {/each}
           </div>
         {:else}
-          <Group><EmptyState inline text={t('person.noAwards')} /></Group>
+          <!-- nothing yet: the shelf's empty places, as on my own badge, each fainter than the last -->
+          <div class="ghosts" aria-hidden="true">{#each { length: 6 } as _, i (i)}<i style="--i:{i}"></i>{/each}</div>
         {/if}
-      </Section>
+        <!-- one grey line at most: what a stranger can't see (their pins may be there), else that there is nothing yet -->
+        {#if p.limited}<p class="note"><Lock size={14} strokeWidth={2} /><span>{t('person.limited')}</span></p>
+        {:else if !n}<p class="note"><span>{t('person.noAwards')}</span></p>{/if}
+      </section>
       {#if p.clubs.length}
-        <Section title={t('person.clubs')}>
-          <Group>
-            {#each p.clubs as m (m.org.id)}
-              <Row dense title={nameOf(m.org)} value={m.role ? roleName(m.role, titleOf(m)) : undefined} accessory="chevron" onclick={() => sheets.club(m.org.id)}>{#snippet lead()}<OrgLogo org={m.org} size={28} />{/snippet}</Row>
-            {/each}
-          </Group>
-        </Section>
+        <Group>
+          <h2 class="hd in">{t('person.clubs')}</h2>
+          {#each p.clubs as m (m.org.id)}
+            <Row dense title={nameOf(m.org)} value={m.role ? roleName(m.role, titleOf(m)) : undefined} accessory="chevron" onclick={() => sheets.club(m.org.id)}>{#snippet lead()}<OrgLogo org={m.org} size={28} />{/snippet}</Row>
+          {/each}
+        </Group>
       {/if}
-      {#if p.limited}<p class="t-foot lim">{t('person.limited')}</p>{/if}
       {#if p.past?.length}
         <!-- where they were before, written down by itself -->
-        <Section title={t('person.past')}>
-          <Group>
-            {#each p.past as h, i (i)}
-              <Row dense accessory="chevron" onclick={() => sheets.club(h.org.id)} title={nameOf(h.org)} subtitle={(h.role ? ROLE_NAME[h.role] + ' · ' : '') + monthYear(h.since) + (monthYear(h.since) === monthYear(h.until) ? '' : ' – ' + monthYear(h.until))}>
-                {#snippet lead()}<OrgLogo org={h.org} size={28} />{/snippet}
-              </Row>
-            {/each}
-          </Group>
-        </Section>
+        <Group>
+          <h2 class="hd in">{t('person.past')}</h2>
+          {#each p.past as h, i (i)}
+            <Row dense accessory="chevron" onclick={() => sheets.club(h.org.id)} title={nameOf(h.org)} subtitle={(h.role ? ROLE_NAME[h.role] + ' · ' : '') + monthYear(h.since) + (monthYear(h.since) === monthYear(h.until) ? '' : ' – ' + monthYear(h.until))}>
+              {#snippet lead()}<OrgLogo org={h.org} size={28} />{/snippet}
+            </Row>
+          {/each}
+        </Group>
       {/if}
 
       {#if p.forum?.skills.length}
-        <Section title={t('fo.skillsOf')}>
+        <section class="card">
+          <header class="ch"><h2 class="hd">{t('fo.skillsOf')}</h2></header>
           <div class="skills">{#each p.forum.skills as s (s.id)}<Tag>{s.name}</Tag>{/each}{#if p.forum.open}<Tag tone="success">{t('fo.open')}</Tag>{/if}</div>
-        </Section>
-      {/if}
-
-      {#if !me && session.me?.student}
-        <!-- a nick, an own photo or "about me" that shouldn't be there: to the admin's queue -->
-        <div class="rep quiet">
-          <Button kind="plain" size="s" onclick={() => sheets.report('user', id, shown.name)}>{t('person.report')}</Button>
-          {#if shown.friendship === 'friends'}<Button kind="plain" size="s" destructive disabled={acting} onclick={unfriend}>{t('fr.remove')}</Button>{/if}
-          {#if shown.blocked}<Button kind="plain" size="s" disabled={acting} onclick={() => block(false)}>{t('person.unblock')}</Button>
-          {:else}<Button kind="plain" size="s" destructive disabled={acting} onclick={() => block(true)}>{t('person.block')}</Button>{/if}
-        </div>
+        </section>
       {/if}
     </div>
     {/if}
@@ -266,25 +285,43 @@
 </Sheet>
 
 <style>
-  /* a sheet's buttons stand apart ("Write" over "Decline / Accept" looks cramped, as if overlapping) */
-  .act { margin: var(--s-5) 0 var(--s-1); display: flex; flex-direction: column; align-items: center; gap: var(--s-3); }
-  .act > :global(.btn) { width: 100%; }
-  .two { display: flex; gap: var(--s-3); width: 100%; }
-  .two :global(.btn.full) { flex: 1 1 auto; width: auto; min-width: 0; }
-  .two :global(.btn.neutral.full) { flex: 0 0 auto; }
-  .quiet { --plain-ink: var(--text-3); }
-  .rep { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; }
-  .friends { text-align: center; color: var(--text-2); }
-  .below { display: flex; flex-direction: column; gap: var(--gap-group); margin-top: var(--s-6); }
+  /* the ⋯ in the lanyard's gap, at the badge's right edge (Me's gear stands there on Profile) */
+  .top { position: relative; }
+  .more { position: absolute; top: 10px; right: 0; z-index: 1; display: flex; }
+
+  /* the friend action: compact pills right under the badge, never a bar. One alone is a centred capsule round its
+     label; two share the row's width; on the narrowest phone a pair that doesn't fit stands one over the other */
+  .act { margin-top: var(--s-4); display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
+  .pills { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); width: 100%; }
+  .pills > :global(.btn) { flex: 1 1 auto; max-width: 100%; }
+  .pills > :global(.btn:only-child) { flex: 0 1 auto; min-width: min(176px, 100%); }
+  /* "Request sent" and its way back: the state fills the row, the undo quiet beside it */
+  .back { display: flex; --plain-ink: var(--text-2); }
+  .quiet { text-align: center; color: var(--text-3); }
+
+  .below { display: flex; flex-direction: column; gap: var(--s-4); margin-top: var(--s-5); }
+
+  /* a card with its own head inside it (as Profile's: nothing loose on the ground); Group's shape and rim */
+  .card { display: flex; flex-direction: column; gap: var(--s-3); padding: 14px var(--s-4) var(--s-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--elev-1); }
+  .ch { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+  .hd { min-width: 0; font: 700 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; overflow-wrap: break-word; }
+  .hd.in { padding: 14px var(--s-4) 2px; } /* a Group's first child, over its rows */
+  .cn { flex: none; font: 600 var(--fs-body)/1 var(--font-text); color: var(--text-3); }
+  /* a set of separate cards under one small caption */
+  .set { display: flex; flex-direction: column; gap: var(--s-2); }
+  .cap { margin: 0 var(--s-1); font: 600 var(--fs-sub)/1.2 var(--font-text); color: var(--text-3); }
   .skills { display: flex; flex-wrap: wrap; gap: 6px; }
-  .going { display: flex; flex-direction: column; gap: var(--s-2); }
-  .lim { margin: 0 var(--s-1); }
 
   /* the medals and pins: their art, in a grid of four */
-  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-3) 6px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-3) 6px; padding-top: var(--s-1); }
   .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; transition: transform var(--t-fast) var(--ease); }
   .cell:active { transform: scale(0.94); }
   .cell i { font: 500 var(--fs-micro)/1.2 var(--font-text); font-style: normal; color: var(--text-2); text-align: center; }
+  /* no awards: six empty places (the badge's shelf on Profile draws the same ones), each fainter than the last */
+  .ghosts { display: grid; grid-template-columns: repeat(6, 1fr); justify-items: center; gap: 6px; }
+  .ghosts i { width: 100%; max-width: 44px; aspect-ratio: 1; border-radius: var(--r-full); background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--line); opacity: calc(1 - var(--i) * 0.15); }
+  .note { display: flex; align-items: flex-start; gap: 6px; font: 450 var(--fs-sub)/1.4 var(--font-text); color: var(--text-3); }
+  .note :global(svg) { flex: none; margin-top: 2px; }
 
   .pad { padding: var(--s-5) 0; }
   /* the hero's shape while the card loads (ui/Skeleton has no avatar-and-name shape) */
