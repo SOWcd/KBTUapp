@@ -175,9 +175,11 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
 def _plan(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
     """A new message in a club's own group that looks like a plan (logic/groupev.py): its one model look beside the ears,
     one org's after another (a second message about the same plan finds the first one's draft). Never a bot's, a
-    command, an old one; never a chat no org holds (nothing leaves for the AI from there)."""
+    command, an old one; never a channel's voice or its post copied into its discussion group (the channel's posts are
+    autoev's: a second draft of the same post otherwise); never a chat no org holds (nothing leaves for the AI from there)."""
     text = str(msg.get("text") or msg.get("caption") or "")
-    if (msg.get("from") or {}).get("is_bot") or text.startswith("/") or time.time() - int(msg.get("date") or 0) > FRESH \
+    if (msg.get("from") or {}).get("is_bot") or msg.get("sender_chat") or msg.get("is_automatic_forward") \
+            or text.startswith("/") or time.time() - int(msg.get("date") or 0) > FRESH \
             or not logic.groupev.worth(text) or not (oid := logic.groupev.org_of(con, msg["chat"]["id"])):
         return
     tgc.spawn(_plan_bg(cfg, http, oid, msg["chat"]["id"], msg["message_id"], text, int(msg["date"])), f"plan:{oid}")

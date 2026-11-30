@@ -136,6 +136,7 @@ def test_unlinked_group_sends_nothing(env, monkeypatch):
     bot_groups._plan(cfg, None, con, msg(OTHER))
     assert groupev.org_of(con, OTHER) is None and spawned == []
     bot_groups._plan(cfg, None, con, {**msg(CHAT), "from": {"id": 5, "is_bot": True}})  # a bot's: never
+    bot_groups._plan(cfg, None, con, {**msg(CHAT), "is_automatic_forward": True, "sender_chat": {"id": -1002}})  # the channel's post: autoev's
     assert spawned == []
     bot_groups._plan(cfg, None, con, msg(CHAT))
     assert spawned == ["plan:1"]
