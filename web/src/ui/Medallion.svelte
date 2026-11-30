@@ -26,7 +26,7 @@
     l: { rim: ['rgb(232, 240, 255)', 'rgb(124, 204, 240)', 'rgb(110, 98, 216)', 'rgb(36, 24, 84)', 'rgb(188, 106, 198)', 'rgb(250, 208, 172)'], hi: 'rgb(255, 255, 255)', body: 'rgb(206, 198, 248)', lo: 'rgb(112, 92, 200)', deep: 'rgb(26, 16, 66)' },
   };
   const m = $derived(METALS[metal]);
-  const em = $derived.by(() => { const e = EMBLEMS[code] ?? EMBLEMS.regular; return typeof e === 'function' ? e(level) : e; });
+  const em = $derived(EMBLEMS[code] ?? EMBLEMS.regular);
   const inlay = $derived(em.e[3]);
   // a part may show only from a level, or only below one
   const layers = $derived(em.layers.map((l) => ({ ...l, p: l.p.filter((p) => level >= (p.lo ?? 0) && level < (p.hi ?? Infinity)) })));
