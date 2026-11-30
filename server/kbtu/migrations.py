@@ -106,4 +106,19 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE push_devices_new RENAME TO push_devices;
     CREATE INDEX push_devices_session ON push_devices(session);
     CREATE INDEX push_devices_user ON push_devices(user_id);"""),
+    # Plans found in a club's own group (logic/groupev.py): each draft and where it came from (the message's t.me link,
+    # never its text or author), and each model look for the org's daily cap (kept a day)
+    (274, """CREATE TABLE group_events (
+      event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+      org_id   INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      link     TEXT,
+      at       INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX group_events_org ON group_events(org_id);
+    CREATE TABLE group_looks (
+      id     INTEGER PRIMARY KEY,
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      at     INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX group_looks_org ON group_looks(org_id, at);"""),
 ]

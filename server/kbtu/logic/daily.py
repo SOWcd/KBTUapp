@@ -272,6 +272,7 @@ def stats_day(con) -> None:
                   ako.sweep,         # admissions: unsent drafts a week, sent packages a year, with their files
                   certs.sweep,       # certificates revoked 90 days ago
                   chatmod.sweep,     # swear warnings in clubs' groups: 90 days
+                  groupev.sweep,     # drafts found in clubs' groups nobody saved: once their start has passed
                   assistant.sweep,
                   santa.forget,      # its chat: 3 days after the gifts day
                   rooms.sweep,       # game rooms: 3 hours after their last change
@@ -372,7 +373,7 @@ from .account import _prune_deletion_log, me  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
-from . import ako, appeals, assistant, certs, chatlist, chatmod, chatsync, donations, evend, forms, helpus, library, mapflaws, research, rooms, santa, stats, web_auth  # noqa: E402
+from . import ako, appeals, assistant, certs, chatlist, chatmod, chatsync, donations, evend, forms, groupev, helpus, library, mapflaws, research, rooms, santa, stats, web_auth  # noqa: E402
 from .oversight import _owner  # noqa: E402
 from .queues import AI_TRIES, ai_state  # noqa: E402
 from .seats import notify  # noqa: E402
