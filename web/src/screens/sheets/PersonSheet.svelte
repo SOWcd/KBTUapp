@@ -183,11 +183,11 @@
       <div class="act">
         <div class="pills">
           {#if fr === 'friends'}
-            {#if shown.username}<Button kind="secondary" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{/if}
-            <Button kind="secondary" size="m" onclick={() => sheets.inviteTo(id, shown!.name)}>{#snippet icon()}<CalendarPlus size={18} />{/snippet}{t('inv.toButton')}</Button>
+            {#if shown.username}<Button kind="neutral" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{/if}
+            <Button kind="neutral" size="m" onclick={() => sheets.inviteTo(id, shown!.name)}>{#snippet icon()}<CalendarPlus size={18} />{/snippet}{t('inv.toButton')}</Button>
           {:else}
             <!-- a teammate: straight to their Telegram chat -->
-            {#if shown.username}<Button kind="secondary" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{/if}
+            {#if shown.username}<Button kind="neutral" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{/if}
             {#if landing}
               <Button kind="primary" size="m" loading={acting} onclick={addByLink}>{t('person.addFriend')}</Button>
             {:else if fr === 'requested'}
