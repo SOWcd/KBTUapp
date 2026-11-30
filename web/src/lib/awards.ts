@@ -79,7 +79,7 @@ export const METALS = ['bronze', 'silver', 'gold', 'legend'];
 // the level's metal
 const MEDAL_ART: Record<string, string> = { streak: 'st', soul: 'so', team: 'tm', season: 'se', referral: 'rc', sponsor: 'sp' };
 /** drawn the new way (ui/Medallion) */
-export const isMedallion = (a: { code: string }): boolean => a.code in EMBLEMS;
+export const isMedallion = (a: { code: string }): boolean => Object.prototype.hasOwnProperty.call(EMBLEMS, a.code); // never a code like "constructor"
 /** a medal (levels; Bug hunter given by hand counts too), else a pin */
 export const isMedal = (a: Pick<Achievement, 'code' | 'levels'>): boolean => a.code in MEDAL_ART || isMedallion(a) || a.levels.length > 1;
 /** the picture an achievement shows: a medal's layers at its level's metal (not earned: the first), else its emoji */
