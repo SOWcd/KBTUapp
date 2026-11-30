@@ -149,7 +149,7 @@
   :global(html:is(.lowfx, .vt-solid, .glass-wake)) .side.tinted > .tone-base, .side.flat.tinted > .tone-base,
   :global(html[data-theme='light'][data-sheet]) .side.tinted > .tone-base {
     background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
-  .side:active { transform: scale(.94); }
+  .side:active { transform: scale(var(--swell)); opacity: 1; }
   .side :global(svg) { flex: none; }
   .more { position: absolute; right: 12px; top: 2px; display: flex; align-items: center; justify-content: center; }
   .more.away, .grid.away { opacity: 0; transform: translateX(12px) scale(.9); }

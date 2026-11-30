@@ -118,7 +118,7 @@
   .nav { width: min(250px, calc(100% - 100px)); padding: 4px; display: flex; }
   .mapb { width: 54px; display: grid; place-items: center; color: var(--text); }
   .mapb > :global(svg) { position: relative; }
-  .mapb:active { transform: scale(0.94); }
+  .mapb:active { transform: scale(var(--swell)); opacity: 1; }
   .nav > .tone-base, .mapb > .tone-base { background: var(--glass-bar); }
   /* the lens: a raised glass pill behind the active tab (lighter than the bar in both themes, a soft shadow under it).
      Three properties, one each, so they compose on the compositor: `translate` slides it on the tab spring (the pages
