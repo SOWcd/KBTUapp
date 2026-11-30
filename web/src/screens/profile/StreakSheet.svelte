@@ -121,19 +121,19 @@
   .e { display: flex; }
   .n.off .e { filter: grayscale(1); opacity: 0.45; }
 
-  /* the podium: one solid card, three columns standing on its bottom edge; a step is the tab bar's lens, in one ink
-     (no medal colours), its height the place */
+  /* the podium: one solid card, three columns standing on its bottom edge; a step is a quiet fill with a lit rim, in one ink
+     (no medal colours), its height the place; one row whatever the columns' order */
   .podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: var(--s-2); padding: var(--s-5) var(--s-3) 0; overflow: hidden; }
-  .p { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+  .p { grid-row: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
   .p:active { transform: scale(0.97); }
   .nm { max-width: 100%; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--fs-sub)/1.2 var(--font-text); }
   .first .nm { font-size: var(--fs-body); }
   .rec { font: var(--type-micro); color: var(--text-3); white-space: nowrap; }
   .step { position: relative; display: flex; justify-content: center; align-self: stretch; height: 34px; margin-top: var(--s-1); padding-top: var(--s-2);
-    border-radius: var(--r-m) var(--r-m) 0 0; background: linear-gradient(var(--lens-top), transparent 70%), var(--lens); box-shadow: var(--lens-shadow); }
+    border-radius: var(--r-m) var(--r-m) 0 0; background: linear-gradient(var(--fill-2), var(--fill)); }
   .second .step { height: 52px; }
   .first .step { height: 72px; }
-  /* the lens's rim, lit from the top left as on every glass piece */
+  /* its rim, lit from the top left as on every glass piece */
   .step::after { content: ''; position: absolute; inset: 0; padding: 1px 1px 0; border-radius: inherit; pointer-events: none;
     background: radial-gradient(ellipse 70% 120% at 24% 0%, var(--lens-rim), transparent 72%);
     -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
