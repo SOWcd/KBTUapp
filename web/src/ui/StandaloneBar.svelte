@@ -142,10 +142,12 @@
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
   .side > .tone-base { background: var(--glass-bar); }
+  :global(html[data-theme='light'][data-sheet]) .side > .tone-base { background: var(--glass-solid); }
   /* the capsule's twins (ui/Capsule.svelte): no live blur on Android, and solid over a tinted page takes the page's mix */
   .side.flat { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .side.flat > .tone-base { background: var(--glass-solid); }
-  :global(html:is(.lowfx, .vt-solid, .glass-wake)) .side.tinted > .tone-base, .side.flat.tinted > .tone-base {
+  :global(html:is(.lowfx, .vt-solid, .glass-wake)) .side.tinted > .tone-base, .side.flat.tinted > .tone-base,
+  :global(html[data-theme='light'][data-sheet]) .side.tinted > .tone-base {
     background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
   .side:active { transform: scale(.94); }
   .side :global(svg) { flex: none; }
