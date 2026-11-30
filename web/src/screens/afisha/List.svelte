@@ -352,9 +352,8 @@
 
 <!-- one hero card, any kind: the lead's slot (i 0) and the swiped-to ones -->
 {#snippet heroCard(c: Card, i: number)}
-  <!-- a featured card the way the App Store's Today and Apple TV's cards are built: the picture whole and clean, then
-       three levels of words on a plate of the picture's own colour (a small caps line: when; the title; a lockup: whose
-       it is and where, the one action at its end). The same card for every kind -->
+  <!-- a featured card the way the App Store's Today cards are built: the picture clean, then three levels of words on a plate
+       of its colour (a small caps line: when; the title; a lockup: whose it is, where, the one action). One card for every kind -->
   {#if 'e' in c}
     {@const e = c.e}
     {@const mine = e.my?.status === 'going'}
@@ -362,7 +361,7 @@
     {@const art = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}
     <section class="hero theme-dark" class:tix={mine && i === 0} style:--c={art?.color ?? e.color ?? e.tint} onclickcapture={() => tap(c)}>
       <button class="hit" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={(ev) => sheets.event(e.id, ev.currentTarget.parentElement?.querySelector('.poster'))} aria-label={e.title}></button>
-      <span class="art"><HeroArt pic={art} emoji={e.emoji} first={i === 0} /></span>
+      <span class="art"><HeroArt pic={art} emoji={e.emoji} first={i === 0} clean /></span>
       <div class="media-rim"></div>
       <div class="slab">
         <span class="hsub">{@render status(e)}</span>
@@ -387,7 +386,7 @@
     <!-- news, a forum post, my next class: the same card, its picture or a 3D mark, the same three levels -->
     <section class="hero theme-dark" style:--c={v.color} onclickcapture={() => tap(c)}>
       <button class="hit" onclick={v.open} aria-label={v.title}></button>
-      <span class="art"><HeroArt pic={v.item.cover} emoji={v.item.emoji} first={i === 0} /></span>
+      <span class="art"><HeroArt pic={v.item.cover} emoji={v.item.emoji} first={i === 0} clean /></span>
       <div class="media-rim"></div>
       <div class="slab">
         <span class="eye ellipsis num">{#if v.lead}{v.lead} · {/if}{v.line}</span>
@@ -596,10 +595,9 @@
   .dh span::first-letter { text-transform: none; }
   .hit { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
 
-  /* the hero is the screen's one featured card. It stands out by what is on it (the cover whole, three levels of words),
-     never by light: no glow, no halo; a hair of edge, and on the pale ground the plain shadow any card that size throws.
-     The card's own ground is the words' plate: a solid, the picture's colour (--c) taken deep, so the cover needs no
-     veil and white words hold under a bright poster as under a dark one (.theme-dark in both themes) */
+  /* the hero is the screen's one featured card. It stands out by what is on it, never by light: no glow, no halo; a hair
+     of edge, and on the pale ground the plain shadow any card that size throws. Its own ground is the words' plate: a solid,
+     the picture's colour (--c) taken deep, so the cover needs no veil and white words hold in both themes (.theme-dark) */
   .hero { position: relative; isolation: isolate; display: flex; flex-direction: column; height: var(--hh); border-radius: var(--r-xl);
     background: linear-gradient(var(--media-plate), var(--media-plate)), var(--c); color: var(--text); box-shadow: var(--media-lift); transition: transform var(--t-fast) var(--ease); }
   .hero:has(> .hit:active) { transform: scale(0.985); }
@@ -624,10 +622,9 @@
   .dots i.on { opacity: 1; }
   /* the picture takes what the words leave, down to the plate's straight edge (the hair of edge is base.css .media-rim) */
   .art { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: var(--r-xl) var(--r-xl) 0 0; pointer-events: none; }
-  .slab { position: relative; z-index: 2; /* over the card's own tap */ display: flex; flex-direction: column; padding: 14px 18px var(--s-4); pointer-events: none; }
   /* contain: the words take the card's width and never ask for more. Without it a one-line label's full width (nowrap)
      is the card's min-content, and a flex card grows to it: the root of the card past the right edge (PRs 324, 328) */
-  .slab { min-width: 0; contain: inline-size; }
+  .slab { position: relative; z-index: 2; /* over the card's own tap */ display: flex; flex-direction: column; min-width: 0; padding: 14px 18px var(--s-4); contain: inline-size; pointer-events: none; }
   .slab > * { min-width: 0; }
   /* over media the tags are white on a clear chip (the accent's blue on a blue cover was 2:1) */
   .hsub { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
