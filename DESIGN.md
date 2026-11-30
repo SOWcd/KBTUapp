@@ -30,7 +30,7 @@ screen must look like it was always part of it. Apple-level minimalism. Speed co
   enlarged text). Essential actions stay reachable and never hide content.
 - Content is never glass. Cards, lists and text sit on solid surfaces beneath the islands. Glass on content turns muddy.
 - One material family with the tab bar's look as its benchmark, varied by size and background (a menu is more opaque
-  than a small capsule: `--menu-bg` in `tokens.css`). Every button keeps the family's look (`ui/Button.svelte`); only
+  than a small capsule: `--glass-bar`, `--glass-regular`, `--glass-thick` in `tokens.css`). Every button keeps the family's look (`ui/Button.svelte`); only
   floating controls blur what is under them.
 - Apple's own before/after (the owner's reference): a full-width toolbar with coloured icons becomes small glass CAPSULES
   (related actions grouped) and round glass BUTTONS (a single action) floating over the content, with monochrome icons.

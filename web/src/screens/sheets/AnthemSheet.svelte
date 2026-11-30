@@ -289,7 +289,7 @@
 
   /* the chip: where the emblem goes while it plays; at the top of the page, over the words */
   .chiprow { position: sticky; top: 10px; z-index: 2; height: 0; display: flex; justify-content: center; }
-  .chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 4px; border-radius: var(--r-full); background: var(--glass-pill-bg);
+  .chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 4px; border-radius: var(--r-full); background: var(--glass-regular);
     box-shadow: 0 6px 18px -8px var(--accent); opacity: 0; transform: translateY(-8px) scale(0.86); transition: opacity 450ms var(--ease), transform 550ms var(--ease); }
   .chip.shown { opacity: 1; transform: none; }
   .mini { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--grad-accent); color: var(--on-accent); }

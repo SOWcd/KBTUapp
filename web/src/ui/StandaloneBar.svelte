@@ -141,7 +141,7 @@
   .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
-  .side > .tone-base { background: var(--glass-clear); }
+  .side > .tone-base { background: var(--glass-bar); }
   :global(html[data-theme='light'][data-sheet]) .side > .tone-base { background: var(--glass-solid); }
   /* the capsule's twins (ui/Capsule.svelte): no live blur on Android, and solid over a tinted page takes the page's mix */
   .side.flat { -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -166,7 +166,7 @@
   .catch { position: fixed; inset: 0; pointer-events: auto; }
   .shelf { position: absolute; right: 12px; top: 2px; width: var(--pill); height: 34px; border-radius: var(--r-xl); opacity: 0; pointer-events: none;
     transition: transform 420ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring), opacity 180ms linear; }
-  .shelf > .tone-base { background: var(--menu-bg); }
+  .shelf > .tone-base { background: var(--glass-thick); }
   .shelf.open { width: 192px; height: 172px; transform: translateY(42px); opacity: 1; pointer-events: auto;
     transition: transform 520ms var(--spring), width 520ms var(--spring), height 520ms var(--spring), opacity 120ms var(--ease); }
   /* the pill's face: the dots leave it (they are the tiles, below), an x turns in where they were */

@@ -62,7 +62,7 @@
 {#if !input}
 <div class="layer" class:still={calm()}>
   <div class="dim-bg" onclick={() => close(overlay.id, true)} role="presentation"></div>
-  <div class="alert glass glass-sheet" bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
+  <div class="alert glass" bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
     <div class="say-it">
       <h2 class="t-h3" id="{uid}t">{title}</h2>
       {#if text}<p class="t-foot txt" id="{uid}d">{text}</p>{/if}
@@ -112,7 +112,7 @@
     animation: fade 180ms ease-out both; }
   .dim-bg { position: absolute; inset: 0; background: var(--scrim); }
   .alert { position: relative; width: 100%; max-width: 300px; max-height: 100%; display: flex; flex-direction: column; overflow: hidden;
-    border-radius: var(--r-l); background-color: var(--menu-bg); text-align: center;
+    border-radius: var(--r-l); text-align: center;
     animation: pop 180ms var(--ease-spring) both; }
   .alert:focus { outline: none; }
   .still, .still .alert { animation: none; }

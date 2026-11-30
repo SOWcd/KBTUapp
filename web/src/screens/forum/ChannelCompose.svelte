@@ -339,7 +339,7 @@
 <!-- the window ends above the keyboard (keyboard.h: the app's one number for it); its scroller keeps its own room
      (data-kb-own): a spacer the keyboard code put under the words slid them down and back while it came up -->
 <div class="cw" class:out bind:this={win} style:--kb="{keyboard.h}px" onpointerdowncapture={touch} onpointerupcapture={touch} role="dialog" aria-modal="true" aria-label={t(edit ? 'fc.editTitle' : 'fc.new')}>
-<div class="pane glass glass-sheet" use:glass bind:this={pane}>
+<div class="pane glass" use:glass bind:this={pane}>
 <div class="in" bind:this={inner}>
   <!-- the pill's own row, the same places: my face, then who it goes out as (the pill's words fade into it), Send -->
   <div class="top">
