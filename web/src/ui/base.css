@@ -148,10 +148,11 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
    The components stop their own endless motion under html.lowfx. */
 html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; } /* over the themes' own blurs */
 :root.lowfx { --solid: 1; }
-/* "Reduce transparency" in the system's settings: the same solid glass, power saving or not, a screen's own blur
-   included (Chromium reports it: Android, Windows; Safari doesn't, for fingerprinting) */
+/* "Reduce transparency" in the system's settings: solid glass, power saving or not (Chromium reports it: Android,
+   Windows; Safari doesn't, for fingerprinting). Glass alone: a screen's own blurred scrim has its darker stand-in
+   only under .lowfx, and would show the page sharp through it */
 @media (prefers-reduced-transparency: reduce) {
-  * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .glass { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   :root { --solid: 1; }
 }
 /* "Increase contrast": the glass near opaque, its whole edge a visible border in the text's colour (Apple's own answer) */
