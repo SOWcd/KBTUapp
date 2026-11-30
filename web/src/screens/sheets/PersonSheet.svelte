@@ -136,13 +136,13 @@
   const decline = () => act(() => api.answerFriend(id, false), () => { haptic.soft(); say(t('fr.declined'), 'waving_hand_3d_default'); }, 'none', true);
   const takeBack = () => act(() => api.takeBackRequest(id), () => { haptic.soft(); say(phrase('say.takenBack'), 'waving_hand_3d_default'); }, 'none', true);
   async function unfriend() {
-    if (!shown || !(await sheets.ask({ title: t('fr.removeAsk', { name: shown.name }), text: t('fr.removeText'), ok: t('fr.remove'), cancel: t('common.cancel'), danger: true }))) return;
+    if (acting || !shown || !(await sheets.ask({ title: t('fr.removeAsk', { name: shown.name }), text: t('fr.removeText'), ok: t('fr.remove'), cancel: t('common.cancel'), danger: true }))) return;
     await act(() => api.unfriend(id), () => { haptic.soft(); say(t('fr.removed'), 'waving_hand_3d_default'); }, 'none', true);
   }
   // block (the stores' UGC rule: wherever two people meet, and every avatar opens this card): friends no more, no
   // requests either way, gone from each other's forum. Asked first; Unblock undoes it in one tap
   async function block(on: boolean) {
-    if (!shown || on && !(await sheets.ask({ title: t('person.blockAsk', { name: shown.name }), text: t('person.blockText', { name: shown.name }),
+    if (acting || !shown || on && !(await sheets.ask({ title: t('person.blockAsk', { name: shown.name }), text: t('person.blockText', { name: shown.name }),
       ok: t('person.block'), cancel: t('common.cancel'), danger: true }))) return;
     const before = p;
     if (p) p = { ...p, blocked: on, closed: on || undefined };  // the card moves at once; rolled back on an error
@@ -153,9 +153,9 @@
   function more(e: MouseEvent) {
     if (!shown) return;
     const name = shown.name, items: MenuItem[] = [{ label: t('person.report'), icon: Flag, onselect: () => sheets.report('user', id, name) }];
-    if (shown.blocked) items.push({ label: t('person.unblock'), disabled: acting, onselect: () => void block(false) });
-    if (shown.friendship === 'friends') items.push({ label: t('fr.remove'), destructive: true, disabled: acting, onselect: () => void unfriend() });
-    if (!shown.blocked) items.push({ label: t('person.block'), destructive: true, disabled: acting, onselect: () => void block(true) });
+    if (shown.blocked) items.push({ label: t('person.unblock'), onselect: () => void block(false) });
+    if (shown.friendship === 'friends') items.push({ label: t('fr.remove'), destructive: true, onselect: () => void unfriend() });
+    if (!shown.blocked) items.push({ label: t('person.block'), destructive: true, onselect: () => void block(true) });
     menu(e.currentTarget as Element, items, 'end');
   }
   const tg = () => openLink(`https://t.me/${encodeURIComponent(shown!.username!)}`);
@@ -293,11 +293,11 @@
      label; two share the row's width; on the narrowest phone a pair that doesn't fit stands one over the other */
   .act { margin-top: var(--s-4); display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
   .pills { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); width: 100%; }
-  .pills > :global(.btn) { flex: 1 1 auto; max-width: 100%; }
-  .pills > :global(.btn:only-child) { flex: 0 1 auto; min-width: min(176px, 100%); }
+  .pills > :global(.btn.m) { flex: 1 1 auto; max-width: 100%; } /* (.m: over Button's own flex: none whatever the order) */
+  .pills > :global(.btn.m:only-child) { flex: 0 1 auto; min-width: min(176px, 100%); }
   /* "Request sent" and its way back: the state fills the row, the undo quiet beside it */
   .back { display: flex; --plain-ink: var(--text-2); }
-  .quiet { text-align: center; color: var(--text-3); }
+  .quiet { text-align: center; color: var(--text-2); } /* on the sheet's own grey: --text-3 is under AA there in the light theme */
 
   .below { display: flex; flex-direction: column; gap: var(--s-4); margin-top: var(--s-5); }
 

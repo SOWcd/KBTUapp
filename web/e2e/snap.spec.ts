@@ -292,6 +292,14 @@ test('a person, a friend', async ({ open }) => {
   await expect(sheet.getByRole('button', { name: tr('inv.toButton'), exact: true })).toBeVisible();
   await shot(p, 'person-friend', sheet);
 });
+// two pills share the row: Bota asked first, Ali answers
+test('a person, their request to answer', async ({ open }) => {
+  await (await open('Bota')).api('/api/friends/requests', { userId: 2 });
+  const p = await settled(await open('Ali', { path: '/?startapp=u_3' }));
+  const sheet = await person(p);
+  await expect(sheet.getByRole('button', { name: tr('fr.acceptReq'), exact: true })).toBeVisible();
+  await shot(p, 'person-incoming', sheet);
+});
 test('a person on the smallest phone', async ({ open, page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const p = await settled(await open('Ali', { path: '/?startapp=u_3' }));
