@@ -9,6 +9,7 @@
   // the oldest. A card says what it is, has one main action and one other; the rest is behind its ⋯. A decision answers
   // at once and leaves a slim line in its place with Undo (no "are you sure" for what can be undone); someone else's
   // decision first says who. Nothing waiting: one quiet line. Below, "Done": who did what lately, the Undo there too.
+  import type { Snippet } from 'svelte';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import { api, ApiErr, staffEvents, type AutoEvent, type ChannelModPost, type DoneRow, type InboxItem, type ReportItem, type TgcRule } from '../../lib/api';
@@ -139,14 +140,6 @@
     else if (r.target === 'tgc' && r.where.link) openLink(r.where.link);
     else if (r.target === 'fpost' && r.where.msg) openLink(`https://t.me/KBTUappForum/${r.where.msg}`);
   }
-  function tgcMenu(e: MouseEvent, it: InboxItem, r: ReportItem) {
-    menu(e.currentTarget as Element, [
-      ...RULES.map((k): MenuItem => ({ label: t(`tgc.rule.${k}`), checked: ruleOf(r) === k, onselect: () => (rules[r.id] = k) })),
-      { label: sw('adm.abuse'), destructive: true, onselect: async () => {
-        if (await sheets.ask({ title: sw('adm.abuseAsk'), text: sw('adm.abuseText'), ok: sw('adm.abuse'), cancel: t('common.cancel'), danger: true })) resolve(it, r, false, true);
-      } },
-    ]);
-  }
 
   // ---- club applications: Decline asks for the reason the applicant reads ----
   let refusing = $state<string | null>(null), why = $state('');  // the card's key (club and ✓ requests alike)
@@ -169,14 +162,22 @@
   const what = (it: InboxItem): string => it.kind === 'report' ? it.data.text : it.kind === 'capp' ? it.data.name : it.kind === 'opath' ? it.data.org.name : it.kind === 'chat' ? it.data.title
     : it.kind === 'claim' ? it.data.name : it.kind === 'autoev' ? it.data.title : it.data.body;
   const tagOf = (it: InboxItem): string =>
-    it.kind === 'report' ? sw(`adm.rep.${it.data.target}`) : it.kind === 'capp' ? sw('adm.cappTag') : it.kind === 'opath' ? sw('adm.k.opath') : it.kind === 'fpost' ? sw('adm.rep.fpost')
-      : it.kind === 'freply' ? sw('adm.k.freply') : it.kind === 'chat' ? sw('adm.k.chat') : it.kind === 'autoev' ? sw('adm.k.autoev') : sw('adm.k.claim');
+    sw(it.kind === 'report' ? `adm.rep.${it.data.target}` : it.kind === 'capp' ? 'adm.cappTag' : it.kind === 'fpost' ? 'adm.rep.fpost' : `adm.k.${it.kind}`);
   // an event found in a club's channel (server autoev.py): its draft opens as any event from Admin (api staffEvents);
   // Dismiss is Admin's event delete, hidden at once with Done's Undo for a day
   function openDraft(e: AutoEvent) { haptic.tap(); staffEvents.add(e.id); sheets.editor(e.org.id, e.id); }
   // the eye: the draft as students will see it once published (the editor's preview), read as the admin from Admin
   function previewDraft(e: AutoEvent) { haptic.tap(); staffEvents.add(e.id); sheets.draftPreview(e.id); }
   function more(it: InboxItem): MenuItem[] {
+    if (it.kind === 'report' && it.data.target === 'tgc') {
+      const r = it.data;
+      return [
+        ...RULES.map((k): MenuItem => ({ label: t(`tgc.rule.${k}`), checked: ruleOf(r) === k, onselect: () => (rules[r.id] = k) })),
+        { label: sw('adm.abuse'), destructive: true, onselect: async () => {
+          if (await sheets.ask({ title: sw('adm.abuseAsk'), text: sw('adm.abuseText'), ok: sw('adm.abuse'), cancel: t('common.cancel'), danger: true })) resolve(it, r, false, true);
+        } },
+      ];
+    }
     if (it.kind === 'autoev') { const u = it.data.url; return [{ label: sw('adm.autoevPost'), onselect: () => openLink(u) }]; }
     if (it.kind === 'capp' && it.data.applicant?.username) { const u = it.data.applicant.username; return [{ label: sw('adm.cappWrite'), onselect: () => openLink('https://t.me/' + u) }]; }
     if (it.kind === 'fpost' && owner && it.data.anon) { const id = it.data.id; return [{ label: t('fc.reveal'), onselect: () => reveal(id) }]; }
@@ -185,12 +186,13 @@
   }
 </script>
 
-{#snippet head(it: InboxItem, items: MenuItem[], onmore?: (e: MouseEvent) => void)}
+{#snippet head(it: InboxItem)}
+  {@const items = more(it)}
   <div class="hd">
     <!-- already hidden: the kind in red with the card's red edge (one tag, so the kind reads whole at 375) -->
     <span class="kt" title={it.hidden ? sw('adm.k.hidden') : undefined}><Tag tone={it.hidden ? 'danger' : 'neutral'}>{tagOf(it)}</Tag></span>
     <span class="age">{it.at ? ago(it.at) : ''}</span>
-    {#if onmore || items.length}<IconButton icon={Ellipsis} label={t('common.more')} kind="plain" size="s" onclick={(e) => (onmore ? onmore(e) : menu(e.currentTarget as Element, items))} />{/if}
+    {#if items.length}<IconButton icon={Ellipsis} label={t('common.more')} kind="plain" size="s" onclick={(e) => menu(e.currentTarget as Element, items)} />{/if}
   </div>
 {/snippet}
 
@@ -198,167 +200,137 @@
   <div class="btns"><Button kind="gray" size="m" onclick={onother}>{other}</Button><Button kind="primary" size="m" full onclick={onmain}>{main}</Button></div>
 {/snippet}
 
+<!-- approve, or decline with the reason the applicant reads -->
+{#snippet application(it: InboxItem, kind: 'capp' | 'opath', label: string, yes: string, target: string | undefined, send: (ok: boolean, reason?: string) => Promise<unknown>)}
+  {#if refusing === it.key}
+    <div class="cb" transition:fold>
+      <Field {label} bind:value={why} multiline rows={2} maxlength={300} />
+      <div class="btns"><Button kind="gray" size="m" full onclick={() => (refusing = null)}>{t('common.cancel')}</Button>
+        <Button kind="filled" size="m" full destructive disabled={why.trim().length < 3}
+          onclick={() => { const w = why.trim(); refusing = null; void decide(it, sw(`adm.act.${kind}_no`), `${kind}:${it.data.id}`, () => send(false, w)); }}>{sw('adm.cappRefuse')}</Button></div>
+    </div>
+  {:else}
+    {@render two(yes, () => decide(it, sw(`adm.act.${kind}_yes`), target, () => send(true)), sw('adm.cappRefuse'), () => { refusing = it.key; why = ''; })}
+  {/if}
+{/snippet}
+
+<!-- a decision made, with Undo while it can be taken back -->
+{#snippet line(title: string, subtitle: string | undefined, u: DoneRow | undefined, lead?: Snippet)}
+  {#snippet trailing()}<Button kind="gray" size="s" onclick={() => u && undo(u)}>{sw('adm.undo')}</Button>{/snippet}
+  <Row dense {title} {subtitle} {lead} trailing={u ? trailing : undefined} />
+{/snippet}
+{#snippet tick()}<span class="ok"><CircleCheck size={22} /></span>{/snippet}
+
 {#snippet card(it: InboxItem)}
   {@const h = handled[it.key]}
   {#if h}
-    {@const u = undoOf(h.target)}
-    <div class="slim" in:fold>
-      <Group>
-        {#if u}
-          <Row dense title={h.text} subtitle={what(it) || undefined}>
-            {#snippet lead()}<span class="ok"><CircleCheck size={22} /></span>{/snippet}
-            {#snippet trailing()}<Button kind="gray" size="s" onclick={() => undo(u)}>{sw('adm.undo')}</Button>{/snippet}
-          </Row>
-        {:else}
-          <Row dense title={h.text} subtitle={what(it) || undefined}>{#snippet lead()}<span class="ok"><CircleCheck size={22} /></span>{/snippet}</Row>
-        {/if}
-      </Group>
+    <div class="slim" in:fold><Group>{@render line(h.text, what(it) || undefined, undoOf(h.target), tick)}</Group></div>
+  {:else}
+    <div class="card" out:fold>
+      {@render head(it)}
+      {@render body(it)}
     </div>
-  {:else if it.kind === 'report'}
+  {/if}
+{/snippet}
+
+{#snippet body(it: InboxItem)}
+  {#if it.kind === 'report'}
     {@const r = it.data}
     {@const fp = r.target === 'fpost' ? fposts[r.id] : undefined}
-    <div class="card" out:fold>
-      {@render head(it, [], r.target === 'tgc' ? (e) => tgcMenu(e, it, r) : undefined)}
-      <!-- a forum post: anonymous or under a name (a signed one's author, as the moderators' list gives it) -->
-      {#if fp}<ForumWho anon={fp.anon} nick={fp.nick} author={fp.author} />{/if}
-      <!-- the thing itself, whole, as people see it; a tap opens it where it stands -->
-      <div class="ctx">
-        {#if r.was}<i class="meta">{t('fc.repWas')}</i><p class="quote selectable">{r.was}</p>{/if}
-        {#if r.target === 'photo'}<button class="body" onclick={() => look(r)}><img class="ph" src={r.text} alt={sw('adm.rep.photo')} /></button>
-        {:else}<p class={['text', 'selectable', { 'clamp-3': r.target !== 'fpost' }]}>{r.text}</p>{/if}
-        <ForumPics photos={r.photos} />
-        {#if r.target !== 'photo' && canLook(r)}<button class="open" onclick={() => look(r)}>{lookLabel(r)}<ArrowUpRight size={15} strokeWidth={2.2} /></button>{/if}
-      </div>
-      <!-- how many reported it and why (a Telegram comment: the AI's word, the reporters' record, the rule) -->
-      {#if r.target === 'tgc'}
-        <i class="meta">{[r.ai ? sw(`adm.tgcAi.${r.ai}`) : '', whoReported(r), sw('adm.ruleNow', { rule: t(`tgc.rule.${ruleOf(r)}`) })].filter(Boolean).join(' · ')}</i>
-      {:else}
-        <div class="why"><b>{swn('adm.reports', r.count)}</b>{#each reasonList(r) as x (x.k)}<Tag>{x.label}{x.n > 1 ? ' · ' + x.n : ''}</Tag>{/each}</div>
-      {/if}
-      {#each r.notes ?? [] as n, i (i)}<p class="note selectable">{n.note}</p>{/each}
-      {#if r.target === 'tgc' && r.removed}{@render two(sw('adm.tgcConfirm'), () => resolve(it, r, true), sw('adm.tgcRestore'), () => resolve(it, r, false))}
-      {:else if r.target === 'photo' && data.galleryPost}{@render two(sw('adm.photoDelete'), () => dropPhoto(it, r), sw('adm.photoBack'), () => resolve(it, r, false))}
-      {:else}{@render two(sw('adm.takeDown'), () => resolve(it, r, true), sw('adm.keep'), () => resolve(it, r, false))}{/if}
+    <!-- a forum post: anonymous or under a name (a signed one's author, as the moderators' list gives it) -->
+    {#if fp}<ForumWho anon={fp.anon} nick={fp.nick} author={fp.author} />{/if}
+    <!-- the thing itself, whole, as people see it; a tap opens it where it stands -->
+    <div class="ctx">
+      {#if r.was}<i class="meta">{t('fc.repWas')}</i><p class="quote selectable">{r.was}</p>{/if}
+      {#if r.target === 'photo'}<button class="body" onclick={() => look(r)}><img class="ph" src={r.text} alt={sw('adm.rep.photo')} /></button>
+      {:else}<p class={['text', 'selectable', { 'clamp-3': r.target !== 'fpost' }]}>{r.text}</p>{/if}
+      <ForumPics photos={r.photos} />
+      {#if r.target !== 'photo' && canLook(r)}<button class="open" onclick={() => look(r)}>{lookLabel(r)}<ArrowUpRight size={15} strokeWidth={2.2} /></button>{/if}
     </div>
+    <!-- how many reported it and why (a Telegram comment: the AI's word, the reporters' record, the rule) -->
+    {#if r.target === 'tgc'}
+      <i class="meta">{[r.ai ? sw(`adm.tgcAi.${r.ai}`) : '', whoReported(r), sw('adm.ruleNow', { rule: t(`tgc.rule.${ruleOf(r)}`) })].filter(Boolean).join(' · ')}</i>
+    {:else}
+      <div class="why"><b>{swn('adm.reports', r.count)}</b>{#each reasonList(r) as x (x.k)}<Tag>{x.label}{x.n > 1 ? ' · ' + x.n : ''}</Tag>{/each}</div>
+    {/if}
+    {#each r.notes ?? [] as n, i (i)}<p class="note selectable">{n.note}</p>{/each}
+    {#if r.target === 'tgc' && r.removed}{@render two(sw('adm.tgcConfirm'), () => resolve(it, r, true), sw('adm.tgcRestore'), () => resolve(it, r, false))}
+    {:else if r.target === 'photo' && data.galleryPost}{@render two(sw('adm.photoDelete'), () => dropPhoto(it, r), sw('adm.photoBack'), () => resolve(it, r, false))}
+    {:else}{@render two(sw('adm.takeDown'), () => resolve(it, r, true), sw('adm.keep'), () => resolve(it, r, false))}{/if}
   {:else if it.kind === 'capp'}
     {@const a = it.data}
-    <div class="card" out:fold>
-      {@render head(it, more(it))}
-      <button class="who" aria-expanded={opened === a.id} onclick={() => { haptic.select(); opened = opened === a.id ? null : a.id; }}>
-        <OrgLogo org={{ id: 0, slug: '', name: a.name, short: a.short, emoji: a.emoji, cover: a.cover, kind: 'club', official: false }} size={44} />
-        <span class="tx"><b>{a.name}</b><i>{a.applicant ? withNick(a.applicant.fullName, a.applicant.person) : '—'}{a.applicant?.course ? ' · ' + t('person.course', { n: a.applicant.course }) : ''}{a.applicant?.school ? ' · ' + schoolShort(a.applicant.school) : ''}</i></span>
-        <span class="turn"><ChevronDown size={18} /></span>
-      </button>
-      {#if opened === a.id}
-        <div class="cb" transition:fold>
-          <p class="selectable">{a.description}</p>
-          {#if a.why}<p class="selectable"><b>{sw('adm.cappWhy')}</b> {a.why}</p>{/if}
-          {#each a.links as l (l)}<Button kind="plain" size="s" onclick={() => openLink(l)}>{l.replace('https://', '')}</Button>{/each}
-        </div>
-      {/if}
-      {#if refusing === it.key}
-        <div class="cb" transition:fold>
-          <Field label={sw('adm.cappReason')} bind:value={why} multiline rows={2} maxlength={300} />
-          <div class="btns"><Button kind="gray" size="m" full onclick={() => (refusing = null)}>{t('common.cancel')}</Button>
-            <Button kind="filled" size="m" full destructive disabled={why.trim().length < 3}
-              onclick={() => { const w = why.trim(); refusing = null; void decide(it, sw('adm.act.capp_no'), `capp:${a.id}`, () => api.decideClubApplication(a.id, false, w)); }}>{sw('adm.cappRefuse')}</Button></div>
-        </div>
-      {:else}
-        {@render two(sw('adm.cappApprove'), () => decide(it, sw('adm.act.capp_yes'), undefined, () => api.decideClubApplication(a.id, true)), sw('adm.cappRefuse'), () => { refusing = it.key; why = ''; })}
-      {/if}
-    </div>
+    <button class="who" aria-expanded={opened === a.id} onclick={() => { haptic.select(); opened = opened === a.id ? null : a.id; }}>
+      <OrgLogo org={{ id: 0, slug: '', name: a.name, short: a.short, emoji: a.emoji, cover: a.cover, kind: 'club', official: false }} size={44} />
+      <span class="tx"><b>{a.name}</b><i>{a.applicant ? withNick(a.applicant.fullName, a.applicant.person) : '—'}{a.applicant?.course ? ' · ' + t('person.course', { n: a.applicant.course }) : ''}{a.applicant?.school ? ' · ' + schoolShort(a.applicant.school) : ''}</i></span>
+      <span class="turn"><ChevronDown size={18} /></span>
+    </button>
+    {#if opened === a.id}
+      <div class="cb" transition:fold>
+        <p class="selectable">{a.description}</p>
+        {#if a.why}<p class="selectable"><b>{sw('adm.cappWhy')}</b> {a.why}</p>{/if}
+        {#each a.links as l (l)}<Button kind="plain" size="s" onclick={() => openLink(l)}>{l.replace('https://', '')}</Button>{/each}
+      </div>
+    {/if}
+    {@render application(it, 'capp', sw('adm.cappReason'), sw('adm.cappApprove'), undefined, (ok, w) => api.decideClubApplication(a.id, ok, w))}
   {:else if it.kind === 'opath'}
     {@const r = it.data}
-    <div class="card" out:fold>
-      {@render head(it, [])}
-      <button class="who" onclick={() => sheets.club(r.org.id)}>
-        <OrgLogo org={r.org} size={44} />
-        <span class="tx"><b>{nameOf(r.org)}</b><i>{tn('studio.members', r.members)}</i></span>
-      </button>
-      {#if refusing === it.key}
-        <div class="cb" transition:fold>
-          <Field label={sw('adm.opathReason')} bind:value={why} multiline rows={2} maxlength={300} />
-          <div class="btns"><Button kind="gray" size="m" full onclick={() => (refusing = null)}>{t('common.cancel')}</Button>
-            <Button kind="filled" size="m" full destructive disabled={why.trim().length < 3}
-              onclick={() => { const w = why.trim(); refusing = null; void decide(it, sw('adm.act.opath_no'), `opath:${r.id}`, () => api.decideOfficial(r.id, false, w)); }}>{sw('adm.cappRefuse')}</Button></div>
-        </div>
-      {:else}
-        {@render two(sw('adm.opathApprove'), () => decide(it, sw('adm.act.opath_yes'), `opath:${r.id}`, () => api.decideOfficial(r.id, true)), sw('adm.cappRefuse'), () => { refusing = it.key; why = ''; })}
-      {/if}
-    </div>
+    <button class="who" onclick={() => sheets.club(r.org.id)}>
+      <OrgLogo org={r.org} size={44} />
+      <span class="tx"><b>{nameOf(r.org)}</b><i>{tn('studio.members', r.members)}</i></span>
+    </button>
+    {@render application(it, 'opath', sw('adm.opathReason'), sw('adm.opathApprove'), `opath:${r.id}`, (ok, w) => api.decideOfficial(r.id, ok, w))}
   {:else if it.kind === 'fpost'}
     {@const p = it.data as ChannelModPost}
-    <div class="card" out:fold>
-      {@render head(it, more(it))}
-      <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
-      {#if p.why || p.edit}<i class="meta">{[p.edit ? t('fc.editTag') : '', whyLine(p.why, p.aiWhy)].filter(Boolean).join(' · ')}</i>{/if}
-      <!-- an edit of a live post: the words out now above, the new ones under them; a no keeps the post as it is -->
-      {#if p.edit}<p class="quote">{p.edit.was}</p>{/if}
-      <p class="text selectable">{p.body}</p>
-      <ForumPics photos={p.photos} />
-      {#if p.own}<i class="meta">{t('fc.ownPost')}</i>
-      {:else if p.edit}{@const e = p.edit}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_edit_release'), undefined, () => api.channelEditDecide(e.id, true)),
-        t('fc.editDecline'), () => decide(it, sw('adm.act.fchan_edit_decline'), undefined, () => api.channelEditDecide(e.id, false)))}
-      {:else if p.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, p.id, true),
-        t('fc.takeDown'), () => decide(it, sw('adm.act.fchan_hide'), `fchan:${p.id}`, () => api.channelModDecide(p.id, false)))}
-      {:else}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_release'), undefined, () => api.channelModDecide(p.id, true)),
-        t('fc.takeDown'), () => decide(it, sw('adm.act.fchan_hide'), `fchan:${p.id}`, () => api.channelModDecide(p.id, false)))}{/if}
-    </div>
+    {@const hide = () => decide(it, sw('adm.act.fchan_hide'), `fchan:${p.id}`, () => api.channelModDecide(p.id, false))}
+    <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
+    {#if p.why || p.edit}<i class="meta">{[p.edit ? t('fc.editTag') : '', whyLine(p.why, p.aiWhy)].filter(Boolean).join(' · ')}</i>{/if}
+    <!-- an edit of a live post: the words out now above, the new ones under them; a no keeps the post as it is -->
+    {#if p.edit}<p class="quote">{p.edit.was}</p>{/if}
+    <p class="text selectable">{p.body}</p>
+    <ForumPics photos={p.photos} />
+    {#if p.own}<i class="meta">{t('fc.ownPost')}</i>
+    {:else if p.edit}{@const e = p.edit}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_edit_release'), undefined, () => api.channelEditDecide(e.id, true)),
+      t('fc.editDecline'), () => decide(it, sw('adm.act.fchan_edit_decline'), undefined, () => api.channelEditDecide(e.id, false)))}
+    {:else if p.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, p.id, true), t('fc.takeDown'), hide)}
+    {:else}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_release'), undefined, () => api.channelModDecide(p.id, true)), t('fc.takeDown'), hide)}{/if}
   {:else if it.kind === 'freply'}
     {@const r = it.data}
-    <div class="card" out:fold>
-      {@render head(it, more(it))}
-      <ForumWho anon={r.anon} nick={r.nick} />
-      {#if r.why || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
-      <p class="quote">{r.postBody}</p>
-      <p class="text selectable">{r.body}</p>
-      {#if it.hidden && r.why === 'lost'}
-        {@render two(t('fcr.again'), () => sendAgain(it, r.id), t('fc.takeDown'), () => decide(it, sw('adm.act.fchan_reply_hide'), `fchanr:${r.id}`, () => api.channelReplyMod(r.id, false)))}
-      {:else if it.hidden}
-        {@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_reply_release'), undefined, () => api.channelReplyMod(r.id, true)),
-          t('fc.takeDown'), () => decide(it, sw('adm.act.fchan_reply_hide'), `fchanr:${r.id}`, () => api.channelReplyMod(r.id, false)))}
-      {:else}
-        {@render two(t('fc.takeDown'), () => decide(it, sw('adm.act.fchan_reply_hide'), `fchanr:${r.id}`, () => api.channelReplyMod(r.id, false)),
-          t('fcr.keep'), () => decide(it, sw('adm.act.fchan_reply_keep'), undefined, () => api.channelReplyMod(r.id, true)))}
-      {/if}
-    </div>
+    {@const hide = () => decide(it, sw('adm.act.fchan_reply_hide'), `fchanr:${r.id}`, () => api.channelReplyMod(r.id, false))}
+    <ForumWho anon={r.anon} nick={r.nick} />
+    {#if r.why || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
+    <p class="quote">{r.postBody}</p>
+    <p class="text selectable">{r.body}</p>
+    {#if !it.hidden}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_reply_keep'), undefined, () => api.channelReplyMod(r.id, true)))}
+    {:else if r.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, r.id), t('fc.takeDown'), hide)}
+    {:else}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_reply_release'), undefined, () => api.channelReplyMod(r.id, true)), t('fc.takeDown'), hide)}{/if}
   {:else if it.kind === 'chat'}
     {@const c = it.data}
-    <div class="card" out:fold>
-      {@render head(it, [])}
-      <!-- the link itself, so a look tells a real chat from a stray one -->
-      <button class="who" onclick={() => openLink(c.url)}>
-        <ChatAvatar title={c.title} photo={c.photo} kind={c.kind} size={44} />
-        <span class="tx"><b>{c.title}</b><i>{c.url.replace('https://', '')} · {t(`chats.${c.kind}`)}{c.members ? ' · ' + c.members : ''}{c.org ? ' · ' + nameOf(c.org) : ''}</i></span>
-        <span class="turn"><ArrowUpRight size={18} /></span>
-      </button>
-      {@render two(sw('adm.chatApprove'), () => decide(it, sw('adm.act.chat_approve'), undefined, () => api.approveChat(c.id)),
-        sw('adm.chatDecline'), () => decide(it, sw('adm.act.chat_decline'), `chat:${c.id}`, () => api.deleteChat(c.id)))}
-    </div>
+    <!-- the link itself, so a look tells a real chat from a stray one -->
+    <button class="who" onclick={() => openLink(c.url)}>
+      <ChatAvatar title={c.title} photo={c.photo} kind={c.kind} size={44} />
+      <span class="tx"><b>{c.title}</b><i>{c.url.replace('https://', '')} · {t(`chats.${c.kind}`)}{c.members ? ' · ' + c.members : ''}{c.org ? ' · ' + nameOf(c.org) : ''}</i></span>
+      <span class="turn"><ArrowUpRight size={18} /></span>
+    </button>
+    {@render two(sw('adm.chatApprove'), () => decide(it, sw('adm.act.chat_approve'), undefined, () => api.approveChat(c.id)),
+      sw('adm.chatDecline'), () => decide(it, sw('adm.act.chat_decline'), `chat:${c.id}`, () => api.deleteChat(c.id)))}
   {:else if it.kind === 'claim'}
     {@const r = it.data}
-    <div class="card" out:fold>
-      {@render head(it, [])}
-      <div class="who"><Avatar person={r.person} size={44} />
-        <span class="tx"><b>{r.name}</b><i>{t('ro.listed', { name: r.sheetName ?? '—' })}</i>
-          <i>{nameOf(r.org)} · {r.title || roleName(r.role, null)}{r.dept ? ' · ' + r.dept : ''}</i></span></div>
-      {@render two(t('ro.confirm'), () => decide(it, sw('adm.act.roster_ok'), undefined, () => api.rosterDecide(r.id, true)),
-        t('ro.decline'), () => decide(it, sw('adm.act.roster_no'), undefined, () => api.rosterDecide(r.id, false)))}
-    </div>
+    <div class="who"><Avatar person={r.person} size={44} />
+      <span class="tx"><b>{r.name}</b><i>{t('ro.listed', { name: r.sheetName ?? '—' })}</i>
+        <i>{nameOf(r.org)} · {r.title || roleName(r.role, null)}{r.dept ? ' · ' + r.dept : ''}</i></span></div>
+    {@render two(t('ro.confirm'), () => decide(it, sw('adm.act.roster_ok'), undefined, () => api.rosterDecide(r.id, true)),
+      t('ro.decline'), () => decide(it, sw('adm.act.roster_no'), undefined, () => api.rosterDecide(r.id, false)))}
   {:else if it.kind === 'autoev'}
     {@const e = it.data}
-    <div class="card" out:fold>
-      {@render head(it, more(it))}
-      <div class="evr">
-        <button class="who" onclick={() => openDraft(e)}>
-          <Poster item={e} size={56} radius={14} />
-          <span class="tx"><b>{e.title}</b><i>{nameOf(e.org)} · {relDay(e.startsAt)}, {time(e.startsAt)}{e.place ? ' · ' + e.place : ''}</i></span>
-        </button>
-        <IconButton icon={Eye} kind="gray" size="s" label={t('ed.preview')} onclick={() => previewDraft(e)} />
-      </div>
-      {@render two(sw('adm.autoevOpen'), () => openDraft(e), sw('adm.autoevDismiss'),
-        () => decide(it, sw('adm.act.event_delete'), `event:${e.id}`, () => api.adminDeleteEvent(e.id)))}
+    <div class="evr">
+      <button class="who" onclick={() => openDraft(e)}>
+        <Poster item={e} size={56} radius={14} />
+        <span class="tx"><b>{e.title}</b><i>{nameOf(e.org)} · {relDay(e.startsAt)}, {time(e.startsAt)}{e.place ? ' · ' + e.place : ''}</i></span>
+      </button>
+      <IconButton icon={Eye} kind="gray" size="s" label={t('ed.preview')} onclick={() => previewDraft(e)} />
     </div>
+    {@render two(sw('adm.autoevOpen'), () => openDraft(e), sw('adm.autoevDismiss'),
+      () => decide(it, sw('adm.act.event_delete'), `event:${e.id}`, () => api.adminDeleteEvent(e.id)))}
   {/if}
 {/snippet}
 
@@ -391,11 +363,7 @@
           {#each done as d (d.id)}
             {@const title = d.kind === 'photo' ? sw(`adm.act.${d.action}` as StaffKey) : d.text}
             {@const sub = `${d.kind === 'photo' ? '' : sw(`adm.act.${d.action}` as StaffKey) + ' · '}${d.mine ? sw('adm.you') : d.by ?? '—'} · ${ago(d.at)}${d.undone ? ' · ' + sw('adm.undone') : ''}`}
-            {#if d.undo && (d.mine || admin)}
-              <Row dense {title} subtitle={sub}>
-                {#snippet trailing()}<Button kind="gray" size="s" onclick={() => undo(d)}>{sw('adm.undo')}</Button>{/snippet}
-              </Row>
-            {:else}<Row dense {title} subtitle={sub} />{/if}
+            {@render line(title, sub, d.undo && (d.mine || admin) ? d : undefined)}
           {/each}
         </Group>
       </div>
@@ -438,8 +406,7 @@
   .turn { flex: none; display: flex; color: var(--text-3); opacity: 0.6; transition: transform var(--t-base) var(--ease); }
   [aria-expanded='true'] .turn { transform: rotate(180deg); }
   .cb { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); }
-  .cb > :global(.fld) { align-self: stretch; }
-  .cb > .btns { align-self: stretch; }
+  .cb > :global(.fld), .cb > .btns { align-self: stretch; }
   .cb p { font: 450 var(--fs-body)/1.45 var(--font-text); white-space: pre-wrap; }
   .ok { display: inline-flex; color: var(--success); }
   .slim { animation: settle 260ms var(--ease-spring); }
