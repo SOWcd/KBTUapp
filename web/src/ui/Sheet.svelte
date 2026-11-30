@@ -237,7 +237,7 @@
 
 <!-- (the second tap of a double tap on what opened it lands on the new scrim: not a close) -->
 <div class="scrim" class:clear={see} bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
-<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={(heading ?? title) || undefined} tabindex="-1" style:--foot-h="{footH}px">
+<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
   {#if !full}<div class="grip" aria-hidden="true"></div>{/if}
   <!-- the scroll edge: what scrolls up fades out under the top (the grip, the capsule) instead of running into it -->
   <!-- (past the keyboard's room: the assistant's greeting lifted over the keyboard is not "scrolled under the top") -->
