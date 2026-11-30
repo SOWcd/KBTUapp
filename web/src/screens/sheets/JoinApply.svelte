@@ -1,6 +1,7 @@
 <script lang="ts">
   // Applying to a club that takes applications any time, when it has questions of its own (toggleJoin opens this;
-  // without questions Apply is one tap). The answers go with the application to the club's inbox (JoinInbox).
+  // without questions Apply is one tap): the club's mark, its questions, Send. The answers go with the application
+  // to the club's inbox (JoinInbox); sent, the sheet closes onto the club, whose button now says so.
   import { onMount, untrack } from 'svelte';
   import ClipboardPen from '@lucide/svelte/icons/clipboard-pen';
   import { api, ApiErr, type Id } from '../../lib/api';
@@ -14,6 +15,7 @@
   import { burst } from '../../ui/burst';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
+  import OrgLogo from '../../ui/OrgLogo.svelte';
   import Answers, { missing, type Answer } from './Answers.svelte';
 
   let { overlay, org }: { overlay: Overlay; org: Id } = $props();
@@ -37,10 +39,7 @@
     }).catch(() => {}).finally(() => { if (open) checkedDraft = true; });
     return () => { open = false; };
   });
-  const hasAnswers = $derived(qs.some((q) => {
-    const a = answers[q.id];
-    return Array.isArray(a) ? a.length > 0 : !!a?.trim();
-  }));
+  const hasAnswers = $derived(qs.some((q) => ((a) => Array.isArray(a) ? a.length > 0 : !!a?.trim())(answers[q.id])));
   $effect(() => { if (checkedDraft) draft.track(hasAnswers ? { questions, answers } : null); });
 
   async function discard() {
@@ -73,17 +72,19 @@
   }
 </script>
 
-<Sheet {overlay} icon={ClipboardPen} tall title={o?.name ?? t('join.apply')} hold={() => overlay.byUser === true && hasAnswers} onhold={discard}>
+<Sheet {overlay} icon={ClipboardPen} tall title={t('join.apply')} hold={() => overlay.byUser === true && hasAnswers} onhold={discard}>
   <div class="body">
-    <p class="t-foot">{t('cast.shares')}</p>
+    {#if o}<header class="who"><OrgLogo org={o} size={48} /><h2 class="t-h2">{o.name}</h2></header>{/if}
     <Answers questions={qs} bind:answers {tried} />
   </div>
   {#snippet footer()}
+    <p class="t-foot shares">{t('cast.shares')}</p>
     <Button kind="primary" size="l" full loading={busy} onclick={send}>{t('cast.send')}</Button>
   {/snippet}
 </Sheet>
 
 <style>
   .body { display: flex; flex-direction: column; gap: var(--gap-group); }
-  .body > p { margin: 0 var(--s-4); }
+  .who { display: flex; align-items: center; gap: var(--s-3); }
+  .shares { margin: 0 var(--s-4) var(--s-2); text-align: center; }
 </style>
