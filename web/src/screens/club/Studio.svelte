@@ -172,7 +172,7 @@
     : m && reports(e) ? sheets.manage(e.id, false, m.org.id) : sheets.event(e.id));
   // a file to my chat (the team's log, DMP's rosters): one at a time each; false from send: nothing went
   const sending = $state({ log: false, csv: false });
-  async function toChat(key: keyof typeof sending, send: () => Promise<boolean>, done: string, emoji: string) {
+  async function toChat(key: keyof typeof sending, send: () => Promise<boolean | undefined>, done: string, emoji: string) {
     if (sending[key]) return;
     sending[key] = true;
     try { if (await send()) { haptic.ok(); say(done, emoji); } }
