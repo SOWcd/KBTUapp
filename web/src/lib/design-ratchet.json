@@ -242,11 +242,11 @@
   "rawColor": 4
  },
  "screens/profile/Hero.svelte": {
-  "font": 8,
+  "font": 6,
   "radius": 6,
   "hex": 21,
   "mix": 0,
-  "weight": 7,
+  "weight": 4,
   "legacy": 0,
   "rawColor": 88
  },
