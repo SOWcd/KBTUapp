@@ -107,14 +107,15 @@ export function bloomAt(node: HTMLElement, e: PointerEvent) {
   b.style.left = `${e.clientX - r.left}px`;
   b.style.top = `${e.clientY - r.top}px`;
   node.prepend(fx); // after ::before (the sheen), before the content
-  // lit at once and for as long as the finger is down; it lets go as the finger lifts (a tap still sees it whole: the
-  // way out waits for the way in)
-  const lit = b.animate?.([{ opacity: 1, transform: 'scale(0.35)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
+  // lit at once and for as long as the finger is down, small enough to read as a light under the finger (at full size
+  // it greyed a round button whole); it lets go as the finger lifts (a tap still sees it whole: the way out waits for
+  // the way in)
+  const lit = b.animate?.([{ opacity: 1, transform: 'scale(0.35)' }, { opacity: 1, transform: 'scale(0.6)' }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
   if (!lit) return fx.remove();
   const ends = ['pointerup', 'pointercancel', 'contextmenu'];
   const off = () => {
     for (const t of ends) removeEventListener(t, off, true);
-    void lit.finished.then(() => b.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.25)' }], { duration: 360, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).finished)
+    void lit.finished.then(() => b.animate([{ opacity: 1, transform: 'scale(0.6)' }, { opacity: 0, transform: 'scale(1.25)' }], { duration: 360, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).finished)
       .catch(() => {}).then(() => fx.remove());
   };
   for (const t of ends) addEventListener(t, off, true);
