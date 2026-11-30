@@ -78,6 +78,9 @@ export const METALS = ['bronze', 'silver', 'gold', 'legend'];
 const MEDAL_ART: Record<string, string> = { regular: 'rg', activist: 'ac', streak: 'st', first_in: 'fi', soul: 'so', team: 'tm', season: 'se', bugs: 'bg', dmp: 'dm', critic: 'cr', referral: 'rc', sponsor: 'sp',
   // People of the app's medals: their 3D emoji on the activist's field and the level's rim (no drawn art yet)
   ideas: 'ac', coder: 'ac' };
+/** the awards' new look, its pilot (owner, Nov 30): drawn whole by ui/Medallion, one inline SVG and no layer files.
+ *  Season ticket alone until the owner picks; the rest join it here, and then MEDAL_ART's files go */
+export const isMedallion = (a: Pick<Achievement, 'code'>): boolean => a.code === 'regular';
 /** a medal (levels; Bug hunter given by hand counts too), else a pin */
 export const isMedal = (a: Pick<Achievement, 'code' | 'levels'>): boolean => a.code === 'honor' || a.code in MEDAL_ART || a.levels.length > 1;
 /** the picture an achievement shows: a medal's layers at its level's metal (not earned: the first), else its emoji */
