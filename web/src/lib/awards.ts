@@ -7,6 +7,7 @@ import { RANK, roleName, titleOf } from './perms';
 import { dayMonth } from './time';
 import { data } from './state/data.svelte';
 import { nameOf, schoolShort, shortOf } from './short';
+import { EMBLEMS } from '../ui/emblems';
 // the marks in the middle of each look's QR: the clubs' own logos cut off their grounds, the schools' shields, the
 // archive's medallions (ARCHIVE_LOOKS) and the hand-drawn looks' marks; by file name (`mark('crystal.webp')`)
 const MARKS = import.meta.glob([
@@ -72,18 +73,20 @@ export const tierLabel = (level: number, of: number): string => (level === of &&
 export const metalOf = (level: number, of: number): number => (of <= 4 ? level - 1 : level === of ? 3 : Math.floor(((level - 1) * 3) / (of - 1)));
 export const METALS = ['bronze', 'silver', 'gold', 'legend'];
 // Two kinds (awards plan, Nov 3), the shape tells them apart: a medal (round, levels, the rim the level's metal) and a
-// pin (one time, a moment: an enamel shield, ui/Pin). Every medal is drawn in layers (public/medals, made by
-// tools/medals.mjs; owner, Nov 3: crisp at any size, the art floating under a still rim with the tilt): Recruiter per
-// level (a constellation, one more friend lit each level), the rest one picture each under the rim of the level's metal
-const MEDAL_ART: Record<string, string> = { regular: 'rg', activist: 'ac', streak: 'st', first_in: 'fi', soul: 'so', team: 'tm', season: 'se', bugs: 'bg', dmp: 'dm', critic: 'cr', referral: 'rc', sponsor: 'sp',
-  // People of the app's medals: their 3D emoji on the activist's field and the level's rim (no drawn art yet)
-  ideas: 'ac', coder: 'ac' };
+// pin (one time, a moment: an enamel shield, ui/Pin). A medal is one inline drawing (ui/Medallion, its picture in
+// ui/emblems: owner, Nov 30). The ones not redrawn yet are still layer files (public/medals, made by tools/medals.mjs):
+// Recruiter per level (a constellation, one more friend lit each level), the rest one picture each under the rim of
+// the level's metal
+const MEDAL_ART: Record<string, string> = { streak: 'st', soul: 'so', team: 'tm', season: 'se', referral: 'rc', sponsor: 'sp' };
+/** drawn the new way (ui/Medallion) */
+export const isMedallion = (a: { code: string }): boolean => a.code in EMBLEMS;
 /** a medal (levels; Bug hunter given by hand counts too), else a pin */
-export const isMedal = (a: Pick<Achievement, 'code' | 'levels'>): boolean => a.code === 'honor' || a.code in MEDAL_ART || a.levels.length > 1;
+export const isMedal = (a: Pick<Achievement, 'code' | 'levels'>): boolean => a.code in MEDAL_ART || isMedallion(a) || a.levels.length > 1;
 /** the picture an achievement shows: a medal's layers at its level's metal (not earned: the first), else its emoji */
 export function artOf(a: Pick<Achievement, 'code' | 'emoji' | 'level' | 'levels'>): string {
   const c = coinOf(a);
   if (c) return c;
+  if (isMedallion(a)) return a.emoji; // no files: ui/Medal draws it by its code
   const p = MEDAL_ART[a.code], l = Math.max(1, a.level), of = Math.max(1, a.levels.length), z = ZNAKI[a.emoji];
   const v = VECTOR[a.emoji];
   if (v) return `layer_vb_${v}`;
@@ -106,22 +109,19 @@ export function layersOf(art: string): [string, number][] | null {
   // rim of its metal, round or along the shield (PIN_SHAPE)
   const z = /^layer_zn_([a-z0-9]+)_([gs])$/.exec(art);
   if (z) { const s = PIN_SHAPE === 'shield' ? 's' : ''; return [[`zn-${z[1]}-${s}field`, -1], [`zn-${z[1]}-${s}net`, 0.5], [`rc-core-${z[2]}`, 1], [`zn-${s}rim-${z[2]}`, 0]]; }
-  const activist = /^layer_ac_([bsgl])$/.exec(art);
-  if (activist) return [['se-field', -1], [`md-rim-${activist[1]}`, 0]];
   const o = /^layer_([a-z]{2})_([bsgl])$/.exec(art);
   return o ? [[`${o[1]}-field`, -1], [`${o[1]}-art-${o[2]}`, 0.5], [`${o[1]}-near-${o[2]}`, 1], [`md-rim-${o[2]}`, 0]] : null;
 }
 /** the owner's drawn coins, the 2026 initiation's three and First 500 (owner, Nov 3-4: "everyone is used to them";
  *  First 500 as a pin was "childish"): they stay exactly as they were, a round picture (public/emoji/medal_init26*_2) and the 3D coin in the award view, among the pins in Awards.
- *  Early bird (one coin per metal, not earned: bronze) and Perfect pitch are whole coins too (owner, Nov 19: a trial) */
+ *  Perfect pitch is a whole coin too (owner, Nov 19: a trial) */
 export function coinOf(a: Pick<Achievement, 'code' | 'emoji' | 'level' | 'levels'>): string | null {
   if (a.emoji.startsWith('medal_init26') || a.emoji === 'medal_first500') return a.emoji;
-  if (a.code === 'first_in') return `medal_fi_${'bsgg'[metalOf(Math.max(1, a.level), Math.max(1, a.levels.length))]}`;
   return a.code === 'anthem' ? 'medal_anthem' : null;
 }
 export const isCoin = (a: Pick<Achievement, 'code' | 'emoji' | 'level' | 'levels'>): boolean => coinOf(a) !== null;
 /** the full-size medal's engraved name round its band (ui/Medal from 160 px), for the round medals but Recruiter */
-export const legendOf = (art: string): string | null => { const o = /^layer_([a-z]{2})_([bsgl])$/.exec(art); return o && !['ac', 'sp'].includes(o[1]) ? `${o[1]}-legend-${o[2]}` : null; };
+export const legendOf = (art: string): string | null => { const o = /^layer_([a-z]{2})_([bsgl])$/.exec(art); return o && o[1] !== 'sp' ? `${o[1]}-legend-${o[2]}` : null; };
 /** a medal's metal letter at its level (its ribbon's): b, s, g, l */
 export const metalLetter = (a: Pick<Achievement, 'level' | 'levels'>): string => 'bsgl'[metalOf(Math.max(1, a.level), Math.max(1, a.levels.length))];
 /** the pin's shield in a 512 box (tools/medals.mjs SHIELD draws its frame: the two stay equal) */

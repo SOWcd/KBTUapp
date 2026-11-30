@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 
 // awards.ts reads the clubs for a lanyard (lookOf); the real state pulls in the DOM
 vi.mock('./state/data.svelte', () => ({ data: { orgs: [] } }));
-import { activistBars, artOf, awardRatio, awardTier, coinOf, isCoin, isMedal, layersOf, legendOf, hero, leftLine, weakestBar, splitVariants, ZNAKI, QR_LOOK, CLUB_LOOKS, SCHOOL_LOOKS, ARCHIVE_LOOKS, MANUAL, CATALOG, codesOf, sponsorMedal, closest } from './awards';
+import { activistBars, artOf, awardRatio, awardTier, coinOf, isCoin, isMedal, isMedallion, layersOf, legendOf, hero, leftLine, weakestBar, splitVariants, ZNAKI, QR_LOOK, CLUB_LOOKS, SCHOOL_LOOKS, ARCHIVE_LOOKS, MANUAL, CATALOG, codesOf, sponsorMedal, closest } from './awards';
 import type { Achievement, PersonCard } from './api';
 import { i18n, loadLang } from './i18n/index.svelte';
 
@@ -39,15 +39,16 @@ it("Recruiter's medal is drawn per level", () => {
   // the others: one picture, the rim the level's metal; the one-time ones are pins, not medals
   expect(layersOf(artOf({ code: 'soul', emoji: 'raising_hands_3d_default', level: 2, levels: lv.slice(0, 4) as never }))?.map(([n]) => n))
     .toEqual(['so-field', 'so-art-s', 'so-near-s', 'md-rim-s']);
-  expect(artOf({ code: 'critic', emoji: 'x', level: 7, levels: lv.slice(0, 7) as never })).toBe('layer_cr_l');
+  // the redrawn ones (ui/Medallion) have no files: their art is their emoji's name, their picture goes by the code
+  expect(['regular', 'activist', 'bugs', 'coder', 'critic', 'dmp', 'first_in', 'honor', 'ideas'].every((code) => isMedallion({ code }) && isMedal({ code, levels: [] }))).toBe(true);
+  expect([artOf({ code: 'critic', emoji: 'x', level: 7, levels: lv.slice(0, 7) as never }), layersOf('x')]).toEqual(['x', null]);
   expect(isMedal({ code: 'anthem', levels: lv.slice(0, 1) as never })).toBe(false);
   expect(isMedal({ code: 'bugs', levels: lv.slice(0, 1) as never })).toBe(true); // Admin's row of a manual one
   // the 2026 initiation's coins stay the owner's drawn pictures, among the pins
   const one = (code: string, emoji: string, level = 1) => ({ code, emoji, level, levels: lv.slice(0, 1) as never });
   expect([isCoin(one('init26', 'medal_init26p_2')), isCoin(one('first50', 'medal_first500')), isMedal({ code: 'init26', levels: lv.slice(0, 1) as never })]).toEqual([true, true, false]);
-  // whole coins: Early bird one per metal (not earned: bronze), Perfect pitch one; the rest none
-  const fi = (level: number) => coinOf({ code: 'first_in', emoji: 'high_voltage_3d', level, levels: lv.slice(0, 3) as never });
-  expect([0, 1, 2, 3].map(fi)).toEqual(['medal_fi_b', 'medal_fi_b', 'medal_fi_s', 'medal_fi_g']);
+  // a whole coin: Perfect pitch; Early bird is a medal again, the rest none
+  expect(coinOf({ code: 'first_in', emoji: 'high_voltage_3d', level: 2, levels: lv.slice(0, 3) as never })).toBeNull();
   expect([coinOf(one('anthem', 'headphone_3d', 0)), artOf(one('anthem', 'headphone_3d')), coinOf(one('soul', 'raising_hands_3d_default'))]).toEqual(['medal_anthem', 'medal_anthem', null]);
 });
 
@@ -62,7 +63,7 @@ it('every medal layer and pin glyph is drawn', async () => {
     expect(legendOf(art)).toBeNull();
     expect(closest([medal])).toBeUndefined(); // no suggestion to spend toward the next award
   }
-  for (const code of ['regular', 'streak', 'soul', 'team', 'season', 'bugs', 'dmp', 'critic', 'referral'])
+  for (const code of ['streak', 'soul', 'team', 'season', 'referral'])
     for (const n of [1, 4, 7]) {
       const art = artOf({ code, emoji: '', level: n, levels: lv.slice(0, 7) as never }), leg = legendOf(art);
       expect(layersOf(art)!.every(([f]) => has(f)) && (code === 'referral' ? leg === null : has(leg!))).toBe(true);
@@ -71,8 +72,7 @@ it('every medal layer and pin glyph is drawn', async () => {
   for (const art of ['layer_vb_laugh', 'layer_vb_hello']) expect(layersOf(art)!.every(([f]) => has(f))).toBe(true);
   for (const z of Object.values(ZNAKI)) expect(layersOf(`layer_zn_${z.glyph}_${z.metal}`)!.every(([n]) => has(n)) && has('zn-enamel') && has(`zn-frame-${z.metal}`)).toBe(true);
   for (const m of 'bsgl') expect(has(`ribbon-${m}`)).toBe(true);
-  for (const c of ['medal_fi_b', 'medal_fi_s', 'medal_fi_g', 'medal_anthem'])
-    for (const d of ['', 'sm/']) expect(fs.existsSync(new URL(`../../public/emoji/${d}${c}.webp`, import.meta.url))).toBe(true);
+  for (const d of ['', 'sm/']) expect(fs.existsSync(new URL(`../../public/emoji/${d}medal_anthem.webp`, import.meta.url))).toBe(true);
 });
 
 it('a badge held in two variants shows both', () => {
@@ -119,5 +119,5 @@ it('uses the weakest active Chief activist bar and the selected tier requirement
     expect(leftLine({ ...a, parts: { posts: 2, events: 10 } })).toBe('1 more post to level II');
   } finally { i18n.lang = previous; }
   expect(awardTier(a, 4)).toBe('IV');
-  expect(layersOf(artOf({ ...a, level: 4 }))).toEqual([['se-field', -1], ['md-rim-l', 0]]);
+  expect(isMedallion(a)).toBe(true);
 });
