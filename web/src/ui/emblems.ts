@@ -33,11 +33,16 @@ const VIOLET = ['rgb(120, 40, 168)', 'rgb(60, 16, 101)', 'rgb(17, 5, 32)', 'rgb(
 const AZURE = ['rgb(28, 96, 180)', 'rgb(12, 47, 110)', 'rgb(4, 13, 34)', 'rgb(9, 31, 74)', 'rgb(120, 196, 255)'];
 const EMBER = ['rgb(163, 49, 28)', 'rgb(95, 20, 14)', 'rgb(28, 6, 6)', 'rgb(64, 13, 10)', 'rgb(255, 170, 80)'];
 const STORM = ['rgb(48, 73, 120)', 'rgb(22, 34, 68)', 'rgb(6, 10, 22)', 'rgb(15, 23, 46)', 'rgb(255, 224, 110)'];
+const AMBER = ['rgb(152, 68, 20)', 'rgb(90, 34, 9)', 'rgb(27, 10, 3)', 'rgb(60, 23, 6)', 'rgb(255, 196, 90)'];
+const OCEAN = ['rgb(25, 76, 120)', 'rgb(11, 40, 71)', 'rgb(3, 12, 23)', 'rgb(8, 27, 48)', 'rgb(150, 210, 255)'];
+const TEAL = ['rgb(12, 104, 112)', 'rgb(6, 57, 64)', 'rgb(2, 18, 21)', 'rgb(4, 38, 43)', 'rgb(120, 240, 230)'];
+const CORAL = ['rgb(171, 60, 48)', 'rgb(103, 25, 23)', 'rgb(30, 7, 8)', 'rgb(68, 16, 15)', 'rgb(255, 180, 150)'];
 
 /** the family's star (the ticket's inlay, the last level's mark): 15 tall round 0 0 */
 export const STAR = 'M0-15 3.97-5.46 14.27-4.64 6.42 2.09 8.82 12.14 0 6.75-8.82 12.14-6.42 2.09-14.27-4.64-3.97-5.46Z';
 const TICKET = 'M-45-31H45a8 8 0 0 1 8 8V-7.5a7.5 7.5 0 0 0 0 15V23a8 8 0 0 1-8 8H-45a8 8 0 0 1-8-8V7.5a7.5 7.5 0 0 0 0-15V-23a8 8 0 0 1 8-8Z';
 const FLAME = 'M2-52C6-34 28-22 28 6a28 28 0 0 1-56 0C-28-8-20-16-15-27C-12-18-8-13-5-13C-9-28-4-42 2-52Z';
+const INNER = 'M0-4C2 6 13 10 13 21a13 13 0 0 1-26 0C-13 13-4 8 0-4Z';
 const HEART = 'M0 42C-42 14-48-10-40-27C-31-44-8-42 0-23C8-42 31-44 40-27C48-10 42 14 0 42Z';
 
 export const EMBLEMS: Record<string, Emblem> = {
@@ -208,7 +213,7 @@ export const EMBLEMS: Record<string, Emblem> = {
   // Streak: the flame kept alive
   streak: { e: EMBER, layers: [
     { z: 2.5, t: 'translate(9 2) rotate(16) scale(1.06)', p: [F(FLAME)] },
-    { z: 6, t: 'translate(-3 2)', p: [N(FLAME), A('M0-4C2 6 13 10 13 21a13 13 0 0 1-26 0C-13 13-4 8 0-4Z', 'translate(0 1)')] },
+    { z: 6, t: 'translate(-3 2)', p: [N(FLAME), A(INNER, 'translate(0 1)')] },
   ] },
   // Team-building terror: the thunderhead and its bolt
   team: { e: STORM, layers: [
@@ -217,5 +222,55 @@ export const EMBLEMS: Record<string, Emblem> = {
     ] },
     { z: 5, t: 'translate(-1 -10)', p: [N('M-30 10a17 17 0 0 1-2-34a24 24 0 0 1 44-8a19 19 0 0 1 20 42Z')] },
     { z: 8, t: 'translate(1 4)', p: [N('M5-10L-11 16H0L-7 42L17 10H5L13-10Z')] },
+  ] },
+  // Perfect pitch: the headphones, a note between them
+  anthem: { e: INDIGO, layers: [
+    { z: 2.5, t: 'translate(0 4)', p: [
+      F('M-13 22a8 8 0 1 0 16 0a8 8 0 1 0 -16 0ZM3.8 22L3.8 -8A1.8 1.8 0 0 0 0.2 -8L0.2 22A1.8 1.8 0 0 0 3.8 22ZM2-10q12 2 13 14q-6-7-13-5Z'),
+    ] },
+    { z: 6, t: 'translate(0 -4)', p: [
+      S('M-35 12V-2a35 35 0 0 1 70 0V12', 7),
+      N('M-37 4h3a9 9 0 0 1 9 9v20a9 9 0 0 1 -9 9h-3a9 9 0 0 1 -9 -9v-20a9 9 0 0 1 9 -9Z'),
+      N('M34 4h3a9 9 0 0 1 9 9v20a9 9 0 0 1 -9 9h-3a9 9 0 0 1 -9 -9v-20a9 9 0 0 1 9 -9Z'),
+    ] },
+  ] },
+  // Fuel: the drop that keeps the flame
+  supporter: { e: AMBER, layers: [
+    { z: 2.5, p: [
+      F('M38 -44Q39.6 -35.6 48 -34Q39.6 -32.4 38 -24Q36.4 -32.4 28 -34Q36.4 -35.6 38 -44ZM-42 -27Q-40.9 -21.1 -35 -20Q-40.9 -18.9 -42 -13Q-43.1 -18.9 -49 -20Q-43.1 -21.1 -42 -27ZM42 24Q43 29 48 30Q43 31 42 36Q41 31 36 30Q41 29 42 24Z'),
+    ] },
+    { z: 6, t: 'translate(0 2)', p: [N('M0-50C12-28 29-10 29 10a29 29 0 0 1-58 0C-29-10-12-28 0-50Z'), A(INNER, 'translate(0 -4) scale(1.1)')] },
+  ] },
+  // Club founder: the arch raised, its keystone set
+  club_founder: { e: OCEAN, layers: [
+    { z: 2.5, p: [F('M-52 42h104a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-104a2 2 0 0 1 -2 -2v-5a2 2 0 0 1 2 -2Z')] },
+    { z: 5, p: [
+      N('M-44 44V8a44 44 0 0 1 88 0V44H24V8a24 24 0 0 0-48 0V44Z'),
+      C('M-44 8H-24M24 8H44M-44 26H-24M24 26H44M20.8-4L38.1-14M12-12.8L22-30.1M-20.8-4L-38.1-14M-12-12.8L-22-30.1', 1.8),
+    ] },
+    { z: 8, p: [N('M-12-44H12L7.5-13H-7.5Z'), I(STAR, 'translate(0 -29) scale(0.42)')] },
+  ] },
+  // Stand-up comic: the laughing mask
+  creator_laugh: { e: TEAL, layers: [
+    { z: 2.5, p: [
+      F('M-37.1 -23.7L-45.8 -28.7A2 2 0 0 0 -47.8 -25.3L-39.1 -20.3A2 2 0 0 0 -37.1 -23.7ZM-20.3 -39.1L-25.3 -47.8A2 2 0 0 0 -28.7 -45.8L-23.7 -37.1A2 2 0 0 0 -20.3 -39.1ZM2 -44L2 -54A2 2 0 0 0 -2 -54L-2 -44A2 2 0 0 0 2 -44ZM23.7 -37.1L28.7 -45.8A2 2 0 0 0 25.3 -47.8L20.3 -39.1A2 2 0 0 0 23.7 -37.1ZM39.1 -20.3L47.8 -25.3A2 2 0 0 0 45.8 -28.7L37.1 -23.7A2 2 0 0 0 39.1 -20.3Z'),
+    ] },
+    { z: 6, t: 'rotate(-8)', p: [
+      N('M-31-30Q0-42 31-30V2a31 36 0 0 1-62 0Z'),
+      I('M-22-10q8-11 16 0q-8-5-16 0ZM6-10q8-11 16 0q-8-5-16 0Z'),
+      I('M-19 8H19a19 20 0 0 1-38 0Z'),
+    ] },
+  ] },
+  // Meeting of the century: the hand raised in hello
+  creator_found: { e: CORAL, layers: [
+    { z: 2.5, p: [L('M30-40a44 44 0 0 1 14 26', 3), L('M-36-34a44 44 0 0 0-10 22', 3)] },
+    { z: 6, t: 'translate(0 6) rotate(-10)', p: [
+      N('M-8.6 -4.6L-11.6 -32.6A5.4 5.4 0 0 0 -22.4 -31.4L-19.4 -3.4A5.4 5.4 0 0 0 -8.6 -4.6Z'),
+      N('M0.9 -6.1L0.4 -41.1A5.4 5.4 0 0 0 -10.4 -40.9L-9.9 -5.9A5.4 5.4 0 0 0 0.9 -6.1Z'),
+      N('M10.9 -5.8L12.4 -38.8A5.4 5.4 0 0 0 1.6 -39.2L0.1 -6.2A5.4 5.4 0 0 0 10.9 -5.8Z'),
+      N('M20.1 -3.2L24.1 -28.2A5.2 5.2 0 0 0 13.9 -29.8L9.9 -4.8A5.2 5.2 0 0 0 20.1 -3.2Z'),
+      N('M-13 12L-35 -1A5.8 5.8 0 0 0 -41 9L-19 22A5.8 5.8 0 0 0 -13 12Z'),
+      N('M-20-8H20V16a20 20 0 0 1-40 0Z'),
+    ] },
   ] },
 };

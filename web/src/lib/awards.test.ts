@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 
 // awards.ts reads the clubs for a lanyard (lookOf); the real state pulls in the DOM
 vi.mock('./state/data.svelte', () => ({ data: { orgs: [] } }));
-import { activistBars, artOf, awardRatio, awardTier, coinOf, isCoin, isMedal, isMedallion, layersOf, hero, leftLine, weakestBar, splitVariants, ZNAKI, QR_LOOK, CLUB_LOOKS, SCHOOL_LOOKS, ARCHIVE_LOOKS, MANUAL, CATALOG, codesOf, sponsorMedal, closest } from './awards';
+import { activistBars, artOf, awardRatio, awardTier, coinOf, isCoin, isMedal, isMedallion, isRound, hero, leftLine, weakestBar, splitVariants, QR_LOOK, CLUB_LOOKS, SCHOOL_LOOKS, ARCHIVE_LOOKS, MANUAL, CATALOG, codesOf, sponsorMedal, closest } from './awards';
 import type { Achievement, PersonCard } from './api';
 import { i18n, loadLang } from './i18n/index.svelte';
 
@@ -35,30 +35,25 @@ it('every medal is one drawing, the one-time ones are pins or coins', () => {
   const lv = Array.from({ length: 9 }, (_, i) => ({ need: i + 1, share: 0 }));
   // a medal (ui/Medallion) has no files: its art is its emoji's name, its picture goes by the code
   expect(['regular', 'activist', 'bugs', 'coder', 'critic', 'dmp', 'first_in', 'honor', 'ideas', 'referral', 'season', 'soul', 'sponsor', 'streak', 'team'].every((code) => isMedallion({ code }) && isMedal({ code, levels: [] }))).toBe(true);
-  expect([artOf({ code: 'critic', emoji: 'x', level: 7, levels: lv.slice(0, 7) as never }), layersOf('x')]).toEqual(['x', null]);
-  expect(isMedal({ code: 'anthem', levels: lv.slice(0, 1) as never })).toBe(false);
+  expect(artOf({ code: 'critic', emoji: 'x', level: 7, levels: lv.slice(0, 7) as never })).toBe('x');
+  // the app's one-time awards are drawn the same way, round, but stay pins by kind; an event's or an unknown one is a shield
+  for (const code of ['anthem', 'supporter', 'club_founder', 'creator_laugh', 'creator_found'])
+    expect([isMedallion({ code }), isMedal({ code, levels: lv.slice(0, 1) as never }), isRound({ code, emoji: 'x', levels: lv.slice(0, 1) as never })]).toEqual([true, false, true]);
+  expect(isRound({ code: 'later', emoji: 'x', levels: lv.slice(0, 1) as never })).toBe(false);
   expect(isMedal({ code: 'bugs', levels: lv.slice(0, 1) as never })).toBe(true); // Admin's row of a manual one
   // the 2026 initiation's coins stay the owner's drawn pictures, among the pins
   const one = (code: string, emoji: string, level = 1) => ({ code, emoji, level, levels: lv.slice(0, 1) as never });
   expect([isCoin(one('init26', 'medal_init26p_2')), isCoin(one('first50', 'medal_first500')), isMedal({ code: 'init26', levels: lv.slice(0, 1) as never })]).toEqual([true, true, false]);
-  // a whole coin: Perfect pitch; Early bird is a medal again, the rest none
-  expect(coinOf({ code: 'first_in', emoji: 'high_voltage_3d', level: 2, levels: lv.slice(0, 3) as never })).toBeNull();
-  expect([coinOf(one('anthem', 'headphone_3d', 0)), artOf(one('anthem', 'headphone_3d')), coinOf(one('soul', 'raising_hands_3d_default'))]).toEqual(['medal_anthem', 'medal_anthem', null]);
+  // no whole raster coins but the owner's
+  expect([coinOf({ code: 'first_in', emoji: 'high_voltage_3d', level: 2, levels: lv.slice(0, 3) as never }), coinOf(one('anthem', 'headphone_3d')), artOf(one('anthem', 'headphone_3d'))]).toEqual([null, null, 'headphone_3d']);
 });
 
-it('every pin glyph is drawn', async () => {
-  const fs = await import('node:fs' as string);
-  const has = (n: string) => fs.existsSync(new URL(`../../public/medals/${n}.svg`, import.meta.url));
+it("Patron's medal goes by its tier, and suggests nothing", () => {
   for (const level of [1, 2, 3]) {
     const medal = sponsorMedal(level);
     expect([isMedallion(medal), medal.level]).toEqual([true, level]);
     expect(closest([medal])).toBeUndefined(); // no suggestion to spend toward the next award
   }
-  // the temporary vector set (VECTOR in awards.ts): the creator's two
-  for (const art of ['layer_vb_laugh', 'layer_vb_hello']) expect(layersOf(art)!.every(([f]) => has(f))).toBe(true);
-  for (const z of Object.values(ZNAKI)) expect(layersOf(`layer_zn_${z.glyph}_${z.metal}`)!.every(([n]) => has(n)) && has('zn-enamel') && has(`zn-frame-${z.metal}`)).toBe(true);
-  for (const m of 'gs') expect(has(`ribbon-${m}`)).toBe(true);
-  for (const d of ['', 'sm/']) expect(fs.existsSync(new URL(`../../public/emoji/${d}medal_anthem.webp`, import.meta.url))).toBe(true);
 });
 
 it('a badge held in two variants shows both', () => {

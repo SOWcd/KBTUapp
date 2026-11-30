@@ -73,61 +73,25 @@ export const tierLabel = (level: number, of: number): string => (level === of &&
 export const metalOf = (level: number, of: number): number => (of <= 4 ? level - 1 : level === of ? 3 : Math.floor(((level - 1) * 3) / (of - 1)));
 export const METALS = ['bronze', 'silver', 'gold', 'legend'];
 // Two kinds (awards plan, Nov 3), the shape tells them apart: a medal (round, levels, the rim the level's metal) and a
-// pin (one time, a moment: an enamel shield, ui/Pin). A medal is one inline drawing (ui/Medallion, its picture in
-// ui/emblems: owner, Nov 30); the app's own drawn pins are still layer files (public/medals, made by tools/medals.mjs)
-/** drawn the new way (ui/Medallion) */
-export const isMedallion = (a: { code: string }): boolean => Object.prototype.hasOwnProperty.call(EMBLEMS, a.code); // never a code like "constructor"
+// pin (one time, a moment: an event's is an enamel shield, ui/Pin). The app's own awards are each one inline drawing
+// (ui/Medallion, its picture in ui/emblems: owner, Nov 30), the one-time ones round too, without a level.
+/** drawn by the app (ui/Medallion) */
+export const isMedallion = (a: { code: string }): boolean => a.code in EMBLEMS;
+/** the app's one-time awards: drawn as the medals are, but pins by kind (no level, nobody works toward them) */
+const ONE_TIME = ['anthem', 'supporter', 'club_founder', 'creator_laugh', 'creator_found'];
 /** a medal (levels; Bug hunter given by hand counts too), else a pin */
-export const isMedal = (a: Pick<Achievement, 'code' | 'levels'>): boolean => isMedallion(a) || a.levels.length > 1;
-/** the picture an achievement shows: a medal's layers at its level's metal (not earned: the first), else its emoji */
-export function artOf(a: Pick<Achievement, 'code' | 'emoji' | 'level' | 'levels'>): string {
-  const c = coinOf(a);
-  if (c) return c;
-  if (isMedallion(a)) return a.emoji; // no files: ui/Medal draws it by its code
-  const z = ZNAKI[a.emoji], v = VECTOR[a.emoji];
-  return v ? `layer_vb_${v}` : z ? `layer_zn_${z.glyph}_${z.metal}` : a.emoji;
-}
-// ponytail: a temporary swap (owner): the earlier vector set (public/medals/vb-*, from .claude/reports/badges/vector-claude)
-// in place of the shield pins for the creator's two awards.
-// Upgrade path: delete this map and the vb branches once the final art lands.
-const VECTOR: Record<string, string> = { face_with_tears_of_joy_3d: 'laugh', waving_hand_3d_default: 'hello' };
-/** a drawn pin's files back to front, each with its depth (+ near, against the tilt; - far; 0 the still rim) */
-export function layersOf(art: string): [string, number][] | null {
-  const vb = /^layer_vb_([a-z]+)$/.exec(art);
-  if (vb) return [[`vb-${vb[1]}-field`, -1], [`vb-${vb[1]}-art`, 0.5], [`vb-${vb[1]}-near`, 1], [`vb-${vb[1]}-rim`, 0]];
-  // a drawn pin, built as Recruiter's (owner, Nov 4): its own field and constellation, Recruiter's light, and the coin's
-  // rim of its metal, round or along the shield (PIN_SHAPE)
-  const z = /^layer_zn_([a-z0-9]+)_([gs])$/.exec(art);
-  if (z) { const s = PIN_SHAPE === 'shield' ? 's' : ''; return [[`zn-${z[1]}-${s}field`, -1], [`zn-${z[1]}-${s}net`, 0.5], [`rc-core-${z[2]}`, 1], [`zn-${s}rim-${z[2]}`, 0]]; }
-  return null;
-}
+export const isMedal = (a: Pick<Achievement, 'code' | 'levels'>): boolean => (isMedallion(a) && !ONE_TIME.includes(a.code)) || a.levels.length > 1;
+/** the picture file an achievement shows, for the ones that are a picture: an owner's coin, else its emoji */
+export const artOf = (a: Pick<Achievement, 'code' | 'emoji' | 'level' | 'levels'>): string => coinOf(a) ?? a.emoji;
 /** the owner's drawn coins, the 2026 initiation's three and First 500 (owner, Nov 3-4: "everyone is used to them";
- *  First 500 as a pin was "childish"): they stay exactly as they were, a round picture (public/emoji/medal_init26*_2) and the 3D coin in the award view, among the pins in Awards.
- *  Perfect pitch is a whole coin too (owner, Nov 19: a trial) */
-export function coinOf(a: Pick<Achievement, 'code' | 'emoji' | 'level' | 'levels'>): string | null {
-  if (a.emoji.startsWith('medal_init26') || a.emoji === 'medal_first500') return a.emoji;
-  return a.code === 'anthem' ? 'medal_anthem' : null;
-}
+ *  First 500 as a pin was "childish"): they stay exactly as they were, a round picture (public/emoji/medal_init26*_2) and the 3D coin in the award view, among the pins in Awards */
+export const coinOf = (a: Pick<Achievement, 'code' | 'emoji' | 'level' | 'levels'>): string | null =>
+  a.emoji.startsWith('medal_init26') || a.emoji === 'medal_first500' ? a.emoji : null;
 export const isCoin = (a: Pick<Achievement, 'code' | 'emoji' | 'level' | 'levels'>): boolean => coinOf(a) !== null;
-/** a medal's metal letter at its level (its ribbon's): b, s, g, l */
+/** a medal's metal letter at its level: b, s, g, l */
 export const metalLetter = (a: Pick<Achievement, 'level' | 'levels'>): string => 'bsgl'[metalOf(Math.max(1, a.level), Math.max(1, a.levels.length))];
-/** the pin's shield in a 512 box (tools/medals.mjs SHIELD draws its frame: the two stay equal) */
-export const SHIELD = 'M100 78Q256 44 412 78Q440 84 440 112V268Q440 398 256 480Q72 398 72 268V112Q72 84 100 78Z';
-/** the app's drawn pins as a shield or a round medal, both built as Recruiter's (owner, Nov 4: two variants, he picks) */
-export const PIN_SHAPE = 'round' as 'shield' | 'round';
-/** a drawn pin (ZNAKI): Recruiter's craft, in PIN_SHAPE */
-export const isDrawnPin = (a: Pick<Achievement, 'emoji'>): boolean => a.emoji in ZNAKI;
-/** round: a medal, an owner's coin, or a drawn pin when pins are round; the rest of the pins are shields */
-export const isRound = (a: Pick<Achievement, 'code' | 'levels' | 'emoji'>): boolean => isMedal(a) || isCoin({ ...a, level: 1 }) || (PIN_SHAPE === 'round' && isDrawnPin(a)) || artOf({ ...a, level: 1, levels: [] }).startsWith('layer_vb_');
-/** the drawn pins by their emoji name (an Admin row's variant too): the enamel, the glyph (public/medals/zn-*), the
- *  frame's metal (g gold, s silver, r rose gold), and the year of its moment if it has one */
-export const ZNAKI: Record<string, { field: string; glyph: string; metal: 'g' | 's' | 'r'; year?: number }> = {
-  headphone_3d: { field: '#3A2A9A', glyph: 'anthem', metal: 'g' },
-  face_with_tears_of_joy_3d: { field: '#0E7A86', glyph: 'laugh', metal: 'g' },
-  waving_hand_3d_default: { field: '#D2483A', glyph: 'wave', metal: 'g' },
-  fire_3d: { field: '#B4501A', glyph: 'fuel', metal: 'g' },       // Fuel: a flame of light rising from a drop, warm gold
-  rocket_3d: { field: '#1E5A8A', glyph: 'stone', metal: 's' },    // Club founder: the cornerstone laid, its keystone lit, silver
-};
+/** round: a drawing of the app's or an owner's coin; an event's pin is a shield */
+export const isRound = (a: Pick<Achievement, 'code' | 'levels' | 'emoji'>): boolean => isMedallion(a) || isMedal(a) || isCoin({ ...a, level: 1 });
 /** the year a pin shows small: its moment's, else the one it was earned in (Almaty) */
 export const yearOf = (at: number | null | undefined, fixed?: number): number | undefined =>
   fixed ?? (at ? new Date((at + 5 * 3600) * 1000).getUTCFullYear() : undefined);
