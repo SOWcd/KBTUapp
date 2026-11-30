@@ -172,7 +172,7 @@
 {#if chosen && rt.route}
   {@const n = rt.route.legs.length}
   <!-- the step on the way: glass over the plan, a bar per step; the floors are the rail's -->
-  <div class="card step glass glass-sheet" data-cover use:glass={{ bloom: true }} use:refract>
+  <div class="card step glass" data-cover use:glass={{ bloom: true }} use:refract>
     <div class="top"><span>{t('route.step', { i: rt.step + 1, n })} · {floorName(rt.route.legs[rt.step].f)} · {t('route.min', { n: mins(secs(rt.route)) })}</span>
       <button onclick={toWays} aria-label={t('common.close')}><X size={18} /></button></div>
     <div class="bars" aria-hidden="true">{#each rt.route.legs as _, i (i)}<i class:on={i <= rt.step}></i>{/each}</div>
@@ -193,7 +193,7 @@
 {:else if edit?.by === 'map'}
   {@const e = edit.end}
   <!-- an end on the map: tap a room, an entrance, a place or any point; the map stays free to move above the card -->
-  <div class="card pick glass glass-sheet pt-{e}" data-cover use:glass={{ bloom: true }} use:refract>
+  <div class="card pick glass pt-{e}" data-cover use:glass={{ bloom: true }} use:refract>
     <div class="top"><span class="dot {e}">{e === 'a' ? t('pad.a') : t('pad.b')}</span>
       <span class="grow"><b class="ellipsis">{cand ? candName : t(e === 'a' ? 'route.tapFrom' : 'route.tapTo')}</b><small class="ellipsis">{candHint}</small></span>
       <button onclick={back} aria-label={t('common.close')}><X size={18} /></button></div>

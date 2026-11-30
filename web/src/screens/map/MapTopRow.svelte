@@ -27,7 +27,7 @@
     <button class="rb glass glass-pill" class:on={menu} use:glass onclick={() => { haptic.tap(); menu = !menu; }}
       aria-label={t('map.maps')} aria-expanded={menu}><Layers size={20} /></button>
     {#if menu}
-      <div class="menu glass glass-sheet" use:glass>
+      <div class="menu glass" use:glass>
         {#each vers as v (v)}<button aria-pressed={ver === v} class:on={ver === v} onclick={() => { menu = false; onver(v); }}>{t(`map.ver.${v}` as 'map.ver.main')}</button>{/each}
       </div>
     {/if}

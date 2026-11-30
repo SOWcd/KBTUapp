@@ -127,20 +127,17 @@
     right: calc(22px + var(--pill)); width: calc(var(--col) - 44px - 2 * var(--pill)); }
   :global(:root[data-search]) .cap { opacity: 0; pointer-events: none; }
   .cap.boot { width: min(152px, calc(100vw - 230px)); }
-  .cap > .tone-base { background: var(--glass-clear); }
+  .cap > .tone-base { background: var(--glass-bar); } /* the tab bar's body */
   .cap > .tone-feed { background-color: rgb(var(--feed-rgb, 24 28 44) / 0.45); }
   :global(html.lowfx) .cap > .tone-feed { background-color: rgb(var(--feed-rgb, 24 28 44) / 0.9); } /* the Feed's slide, near solid */
   /* over the Feed (chrome.ts): dark glass tinted by the slide, the dark palette past the halfway point */
   .cap:global([data-feed]) { --text: #FFFFFF; --text-2: rgba(255, 255, 255, 0.72); --bg: #0A0F24; }
   /* over a sheet or a full-screen view it says that view's title and takes no taps */
   :global(html[data-sheet]) .cap { z-index: calc(var(--z-sheet) + 5); pointer-events: none; }
-  /* light theme under a sheet: clear glass over the dark scrim made its ink unreadable; solid glass there */
-  :global(html[data-theme='light'][data-sheet]) .cap > .tone-base { background: var(--glass-solid); }
-  /* solid over a tinted page (Android, power saving, the theme switch, glass-wake, light under a sheet): no colour comes
-     through a solid fill, so it takes the page's own mix (its tint under the ground's veil), a step lighter (--fill),
-     never plain --glass-solid (a black pill on a blue page). StandaloneBar's side pills do the same */
-  :global(html:is(.lowfx, .vt-solid, .glass-wake)) .cap.tinted > .tone-base, .cap.flat.tinted > .tone-base,
-  :global(html[data-theme='light'][data-sheet]) .cap.tinted > .tone-base {
+  /* solid over a tinted page (Android, power saving, the theme switch, glass-wake): no colour comes through a solid
+     fill, so it takes the page's own mix (its tint under the ground's veil), a step lighter (--fill), never plain
+     --glass-solid (a black pill on a blue page). StandaloneBar's side pills do the same */
+  :global(html:is(.lowfx, .vt-solid, .glass-wake)) .cap.tinted > .tone-base, .cap.flat.tinted > .tone-base {
     background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
   /* nothing to say (a tab whose large title is in view, no live status): the glass fades away */
   .cap.none { opacity: 0; transform: translateY(-4px) scale(0.94); pointer-events: none; transition: width var(--t-slow) var(--ease), opacity var(--t-base), transform var(--t-base) var(--ease); }

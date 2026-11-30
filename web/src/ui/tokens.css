@@ -73,6 +73,10 @@
   --ease-bounce: cubic-bezier(.32, 1.25, .4, 1);  /* a damped spring, 8% overshoot: the menu's pop, a press let go
      (ponytail: a bezier, not linear(): iOS < 17.2 drops the whole declaration; swap inside @supports once they're gone) */
 
+  /* how solid the glass is, 0 (clear) to 1 (near opaque): power saving, Reduce Transparency, Increase Contrast, the
+     theme switch and the app's return set it (base.css); every glass body (--glass-*) reads it */
+  --solid: 0;
+
   /* layers */
   --z-sticky: 10; --z-nav: 30; --z-capsule: 40; --z-sheet: 50; --z-toast: 60; --z-ask: 70;
 
@@ -104,6 +108,11 @@
      ran down to --page-top, a dark band under the bar) */
   --edge-from: calc(var(--head-bottom) - 10px);
   --edge-to: calc(var(--head-bottom) + 4px);
+  /* ...as a mask on what scrolls, never a strip of the ground's colour over it (a band over any other ground). To 12%
+     above the edge; eased, not linear: a linear fade ends in a kink the eye reads as a hard line (owner, Nov 23) */
+  --edge-mask: linear-gradient(rgba(0, 0, 0, 0.12) var(--edge-from), rgba(0, 0, 0, 0.19) calc(var(--edge-from) + 1.4px),
+    rgba(0, 0, 0, 0.34) calc(var(--edge-from) + 3.5px), rgba(0, 0, 0, 0.56) calc(var(--edge-from) + 5.9px), rgba(0, 0, 0, 0.76) calc(var(--edge-from) + 8.4px),
+    rgba(0, 0, 0, 0.91) calc(var(--edge-from) + 10.9px), rgba(0, 0, 0, 0.98) calc(var(--edge-from) + 12.9px), #000 var(--edge-to));
   --nav-h: 64px;
   --bottom: calc(var(--safe-bottom) + var(--nav-h) + 12px);
 }
@@ -146,9 +155,8 @@
   /* gray controls: buttons, chips, inputs, the segmented track (iOS's secondary fill); -2 pressed */
   --fill: rgba(235, 235, 245, 0.12);
   --fill-2: rgba(235, 235, 245, 0.2);
-  /* the tab bar (Opal's): a smoky body; the active tab on a raised, lighter glass pill with its
-     icon in the accent (Nov 1: the darker pill merged into the bar, you couldn't tell which tab was on) */
-  --dock: rgba(28, 28, 30, 0.45);
+  /* the tab bar's lens: the active tab on a raised, lighter glass pill with its icon in the accent (Nov 1: the darker
+     pill merged into the bar, you couldn't tell which tab was on) */
   --lens: rgba(235, 235, 245, 0.16);
   --lens-top: rgba(255, 255, 255, 0.08);
   --lens-rim: rgba(255, 255, 255, 0.62);
@@ -158,7 +166,6 @@
   --lens-lift: rgba(235, 235, 245, 0.09);
   --lens-lift-shadow: inset 0 0 10px rgba(255, 255, 255, 0.14), 0 6px 18px rgba(0, 0, 0, 0.42);
   --dock-ink: rgba(235, 235, 245, 0.5);
-  --menu-bg: rgba(36, 36, 38, 0.9); /* a Menu: thick glass, what is under it must not read through */
   --text: #FFF;
   --text-2: rgba(235, 235, 245, 0.74);
   --text-3: rgba(235, 235, 245, 0.54); /* 4.8:1 or more on every dark surface */
@@ -171,12 +178,18 @@
   --warning-text: #FFC66B;
   --warning-soft: rgba(255, 178, 61, 0.16);
   /* ---- the three materials ----
-     1. floating glass (base.css .glass.glass-pill): controls and navigation over content, the islands. The tab bar's
-        recipe is its definition; these are its values. One backdrop filter; the rest is static paint.
+     1. floating glass (base.css .glass): controls and navigation over content, the islands. The tab bar's recipe is
+        its definition; these are its values. One backdrop filter; the rest is static paint. One family, three bodies
+        that differ only in how much they hide: the bars (the tab bar, the title capsule and its pills: icons and a
+        short title), regular (every other island: buttons, toasts, sheet actions; readable over a photo too) and
+        thick (text-heavy: menus, alerts, popovers). --solid (0..1, base.css) takes each to near opaque.
      2. solid surface: content. --surface cards on the ground, --sheet under a sheet's content.
      3. quiet fill: flat controls inside content (--fill, --fill-2 above): no rim, no fringe, no shadow. */
+  --glass-bar: rgb(28 28 30 / calc(0.45 + 0.51 * var(--solid)));
+  --glass-regular: rgb(28 28 30 / calc(0.6 + 0.36 * var(--solid)));
+  --glass-thick: rgb(36 36 38 / calc(0.9 + 0.06 * var(--solid)));
   --glass-filter: blur(20px) saturate(160%) brightness(1.04);
-  --glass-filter-thick: blur(24px) saturate(190%); /* menus, alerts: large glass, near opaque (--menu-bg) */
+  --glass-filter-thick: blur(24px) saturate(190%); /* menus, alerts: large glass, near opaque (--glass-thick) */
   --glass-rim-w: 1.2px;
   --glass-rim-hi: rgba(255, 255, 255, 0.95); --glass-rim-mid: rgba(255, 255, 255, 0.35); /* the arc facing the light */
   --glass-rim-lo: rgba(255, 255, 255, 0.45); --glass-rim-base: rgba(255, 255, 255, 0.16); /* its reflection opposite; the rest of the edge */
@@ -196,14 +209,12 @@
   --elev-2: 0 2px 8px rgba(0, 0, 0, 0.32);               /* a raised control: a knob, a floating solid capsule */
   --elev-3: 0 12px 32px -10px rgba(0, 0, 0, 0.55);       /* a glass island */
   --elev-4: 0 22px 44px -14px rgba(0, 0, 0, 0.45), 0 3px 10px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(255, 255, 255, 0.12); /* a sheet, a menu */
-  --glass-bg: rgba(28, 28, 30, 0.6);
   --tint-veil: rgba(0, 0, 0, 0.5); /* the ground over a page's tint (--bg at half): the event editor and what opens over it */
-  --glass-pill-bg: rgba(28, 28, 30, 0.6);
-  --glass-clear: rgba(255, 255, 255, 0.1);
+  --glass-clear: rgba(255, 255, 255, 0.1); /* a lens on glass (a fill, never a body: clear glass is for media alone) */
   --glass-solid: rgba(28, 28, 30, 0.96);
   --glass-bloom: rgba(255, 255, 255, 0.5);
   --glass-sheen: rgba(255, 255, 255, 0.32);
-  --glass-shadow: var(--elev-4); --shadow-card: none; --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.3); /* the names from before */
+  --shadow-card: none; --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.3); /* the names from before */
   --scrim: rgba(0, 0, 0, 0.62);
   --card-rim: var(--elev-1);
   --glow: none; /* no coloured light behind pages: a plain, strict ground seen every day */
@@ -241,7 +252,6 @@
   --separator: rgba(60, 60, 67, 0.16);
   --fill: rgba(11, 20, 51, 0.075);
   --fill-2: rgba(11, 20, 51, 0.13);
-  --dock: rgba(250, 251, 255, 0.62);
   --lens: rgba(255, 255, 255, 0.92);
   --lens-top: rgba(255, 255, 255, 0);
   --lens-rim: rgba(255, 255, 255, 1);
@@ -250,7 +260,6 @@
   --lens-lift: rgba(255, 255, 255, 0.5);
   --lens-lift-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), inset 0 0 10px rgba(255, 255, 255, 0.85), 0 8px 20px rgba(0, 0, 0, 0.16);
   --dock-ink: rgba(11, 20, 51, 0.45);
-  --menu-bg: rgba(255, 255, 255, 0.9);
   --text: #0A0A0C;
   --text-2: rgba(60, 60, 67, 0.86);
   --text-3: rgba(60, 60, 67, 0.72); /* 4.56:1 or more on every light surface (AA); text-2 at 0.70 to stay apart */
@@ -262,9 +271,12 @@
   --danger-soft: rgba(240, 82, 74, 0.12);
   --warning-text: #965A00;
   --warning-soft: rgba(255, 178, 61, 0.18);
-  /* floating glass on the pale ground: white rims vanish on white, so it is clearer and shows by its shadow and a hair
-     of neutral edge the bright arc breaks like glare (a dark drawn outline read as a sticker); the fringes, faint,
-     inside the body */
+  /* floating glass on the pale ground: white rims vanish on white, so it shows by its shadow and a hair of neutral
+     edge the bright arc breaks like glare (a dark drawn outline read as a sticker); the fringes, faint, inside the
+     body. The bars' body is every island's here: dark ink on a clearer one was lost over a dark photo */
+  --glass-bar: rgb(250 251 255 / calc(0.62 + 0.35 * var(--solid)));
+  --glass-regular: var(--glass-bar);
+  --glass-thick: rgb(255 255 255 / calc(0.9 + 0.07 * var(--solid)));
   --glass-filter: blur(8px) saturate(190%);
   --glass-rim-w: 1.4px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.85);
@@ -279,14 +291,12 @@
   --elev-2: 0 3px 8px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
   --elev-3: 0 16px 32px -14px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
   --elev-4: 0 22px 44px -14px rgba(0, 0, 0, 0.22), 0 3px 10px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
-  --glass-bg: rgba(255, 255, 255, 0.78);
   --tint-veil: rgba(242, 242, 247, 0.72);
-  --glass-pill-bg: rgba(255, 255, 255, 0.34); /* a pill is clearer than a sheet: there is little to read on it */
   --glass-clear: rgba(255, 255, 255, 0.14);
   --glass-solid: rgba(255, 255, 255, 0.97);
   --glass-bloom: rgba(255, 255, 255, 0.95);
   --glass-sheen: rgba(255, 255, 255, 0.32);
-  --glass-shadow: var(--elev-4); --shadow-thumb: var(--elev-2);
+  --shadow-thumb: var(--elev-2);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 6px 18px rgba(0, 0, 0, 0.04);
   --scrim: rgba(0, 0, 0, 0.3);
   --card-rim: var(--elev-1);

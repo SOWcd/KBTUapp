@@ -294,8 +294,7 @@
   .hasfoot .body { --pb: calc(var(--s-4) + var(--foot-h, 0px)); margin-bottom: calc(var(--foot-h, 0px) * -1); }
   /* the scroll edge under the top: a mask on the body (the sheet is solid now, so on Android too) */
   .scrolled { -webkit-mask-image: linear-gradient(transparent, black 18px); mask-image: linear-gradient(transparent, black 18px); }
-  .full .scrolled { -webkit-mask-image: linear-gradient(transparent var(--edge-from), black var(--edge-to));
-    mask-image: linear-gradient(transparent var(--edge-from), black var(--edge-to)); }
+  .full .scrolled { -webkit-mask-image: var(--edge-mask); mask-image: var(--edge-mask); } /* a whole page: the tabs' own edge */
   /* the heading row: the title wraps (a long word at its soft hyphen or the edge), the actions keep their place */
   .hd { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); margin: var(--s-1) 2px var(--s-4); }
   .hdt { min-width: 0; padding-top: 8px; font: var(--type-section); letter-spacing: var(--track-section); overflow-wrap: break-word; }
