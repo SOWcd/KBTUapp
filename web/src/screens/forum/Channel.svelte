@@ -526,7 +526,6 @@
   .meta { display: flex; flex-wrap: wrap; gap: 0 6px; min-width: 0; font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); white-space: nowrap; }
   .mk { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .mk::before { content: '·'; margin-right: 6px; color: var(--text-3); }
-  .mk.accent { color: var(--accent-text); }
   .mk.warning { color: var(--warning-text); }
   .mk.hot { color: var(--warning-text); text-transform: lowercase; } /* being discussed: a quiet tinted word by the time (no emoji: it shouted) */
   .end { flex: none; display: flex; margin: -6px -10px -6px 0; --plain-ink: var(--text-3); }
