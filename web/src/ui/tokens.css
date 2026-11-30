@@ -50,16 +50,14 @@
   /* the ground under media (a hero cover, its lit mark): black in both themes */
   --media: #000;
   /* on media, the same in both themes: the dark under the words on a cover, the lighter one a drawn cover needs, the
-     words' own soft shadow, a clear tag, a hairline (the card's edge), the plain shadow a cover
-     the size of a card throws, and the dark that takes a cover's colour deep for a plate of words beside it (white
-     words hold on it even from a white cover) */
+     words' own soft shadow, a clear tag, a hairline (the card's edge, the lockup's rule), and the plain shadow a cover
+     the size of a card throws */
   --media-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.94), rgba(0, 0, 0, 0.86) 30%, rgba(0, 0, 0, 0.5) 50%, rgba(0, 0, 0, 0) 70%);
   --media-shade: linear-gradient(rgba(0, 0, 0, 0) 36%, rgba(0, 0, 0, 0.5));
   --media-text-shadow: 0 1px 8px rgba(0, 0, 0, 0.28);
   --media-chip: rgba(255, 255, 255, 0.18);
   --media-line: rgba(255, 255, 255, 0.18);
   --media-lift: 0 1px 2px rgba(0, 0, 0, 0.1), 0 22px 36px -22px rgba(0, 0, 0, 0.42);
-  --media-plate: rgba(0, 0, 0, 0.76);
 
   /* motion: transform and opacity only, never blur. The language is the context menu's (ui/Menu): things grow out of
      what was tapped on a spring with a small overshoot, opacity catches up fast, and they leave quicker than they came.

@@ -352,17 +352,18 @@
 
 <!-- one hero card, any kind: the lead's slot (i 0) and the swiped-to ones -->
 {#snippet heroCard(c: Card, i: number)}
-  <!-- a featured card the way the App Store's Today cards are built: the picture clean, then three levels of words on a plate
-       of its colour (a small caps line: when; the title; a lockup: whose it is, where, the one action). One card for every kind -->
+  <!-- a featured card the way the App Store's Today and Music's top cards are built: the picture whole, then three
+       levels of words on it (a small caps line: when; the title; a lockup under a hairline: whose it is and where, the
+       one action at its end). The same card for every kind -->
   {#if 'e' in c}
     {@const e = c.e}
     {@const mine = e.my?.status === 'going'}
-    <!-- the picture's box is wide: the organizer's card framing, the one the event's sheet opens with -->
-    {@const art = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}
-    <section class="hero theme-dark" class:tix={mine && i === 0} style:--c={art?.color ?? e.color ?? e.tint} onclickcapture={() => tap(c)}>
+    <!-- the card is a portrait: the organizer's tall framing (the Feed's), not the wide card's, which lost half its width here -->
+    {@const art = coverFor(e.cover, 'feed') ?? e.video?.poster ?? null}
+    <section class="hero theme-dark" class:tix={mine && i === 0} class:nopic={!art} onclickcapture={() => tap(c)}>
       <button class="hit" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={(ev) => sheets.event(e.id, ev.currentTarget.parentElement?.querySelector('.poster'))} aria-label={e.title}></button>
-      <span class="art"><HeroArt pic={art} emoji={e.emoji} first={i === 0} clean /></span>
-      <div class="media-rim"></div>
+      <span class="art"><HeroArt pic={art} emoji={e.emoji} color={e.color ?? e.tint} first={i === 0} /></span>
+      <div class="shade media-rim"></div>
       <div class="slab">
         <span class="hsub">{@render status(e)}</span>
         <span class="eye ellipsis num">{soon(e.startsAt, now)} · {multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)}</span>
@@ -384,10 +385,10 @@
   {:else}
     {@const v = look(c)}
     <!-- news, a forum post, my next class: the same card, its picture or a 3D mark, the same three levels -->
-    <section class="hero theme-dark" style:--c={v.color} onclickcapture={() => tap(c)}>
+    <section class="hero theme-dark" class:nopic={!v.item.cover} onclickcapture={() => tap(c)}>
       <button class="hit" onclick={v.open} aria-label={v.title}></button>
-      <span class="art"><HeroArt pic={v.item.cover} emoji={v.item.emoji} first={i === 0} clean /></span>
-      <div class="media-rim"></div>
+      <span class="art"><HeroArt pic={v.item.cover} emoji={v.item.emoji} color={v.color} first={i === 0} /></span>
+      <div class="shade media-rim"></div>
       <div class="slab">
         <span class="eye ellipsis num">{#if v.lead}{v.lead} · {/if}{v.line}</span>
         <b class="hero-tt clamp-2">{v.title}</b>
@@ -595,11 +596,11 @@
   .dh span::first-letter { text-transform: none; }
   .hit { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
 
-  /* the hero is the screen's one featured card. It stands out by what is on it, never by light: no glow, no halo; a hair
-     of edge, and on the pale ground the plain shadow any card that size throws. Its own ground is the words' plate: a solid,
-     the picture's colour (--c) taken deep, so the cover needs no veil and white words hold in both themes (.theme-dark) */
-  .hero { position: relative; isolation: isolate; display: flex; flex-direction: column; height: var(--hh); border-radius: var(--r-xl);
-    background: linear-gradient(var(--media-plate), var(--media-plate)), var(--c); color: var(--text); box-shadow: var(--media-lift); transition: transform var(--t-fast) var(--ease); }
+  /* the hero is the screen's one featured card. It stands out by what is on it (the cover whole, three levels of words),
+     never by light: no glow, no halo; a hair of edge, and on the pale ground the plain shadow any card that size throws.
+     The card is media, so it is dark in both themes (.theme-dark: white words) */
+  .hero { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; height: var(--hh);
+    border-radius: var(--r-xl); background: var(--media); color: var(--text); box-shadow: var(--media-lift); transition: transform var(--t-fast) var(--ease); }
   .hero:has(> .hit:active) { transform: scale(0.985); }
   /* the hero's cards side by side, one in view, snapped; edge to edge so the next one waits just past the gutter. A
      scroller clips, so it leaves room under the cards for their shadow (it reaches 48px under a card) and takes it
@@ -620,21 +621,24 @@
   .dots { display: flex; justify-content: center; gap: 6px; margin-top: var(--s-3); }
   .dots i { width: 6px; height: 6px; border-radius: var(--r-full); background: var(--text-3); opacity: 0.45; transition: opacity var(--t-fast) var(--ease); }
   .dots i.on { opacity: 1; }
-  /* the picture takes what the words leave, down to the plate's straight edge (the hair of edge is base.css .media-rim) */
-  .art { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: var(--r-xl) var(--r-xl) 0 0; pointer-events: none; }
+  .art { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+  /* the hair of edge is base.css .media-rim; with no cover, the field deeper toward the words */
+  .nopic .shade { background: var(--media-shade); } /* a cover has HeroArt's own scrim */
+  /* the words lie on the cover itself, no box inside the card: HeroArt darkens the picture under them */
+  .slab { position: relative; z-index: 2; /* over the card's own tap */ display: flex; flex-direction: column; padding: var(--s-10) 18px 14px; color: var(--text); pointer-events: none; text-shadow: var(--media-text-shadow); }
   /* contain: the words take the card's width and never ask for more. Without it a one-line label's full width (nowrap)
      is the card's min-content, and a flex card grows to it: the root of the card past the right edge (PRs 324, 328) */
-  .slab { position: relative; z-index: 2; /* over the card's own tap */ display: flex; flex-direction: column; min-width: 0; padding: 14px 18px var(--s-4); contain: inline-size; pointer-events: none; }
+  .slab { min-width: 0; contain: inline-size; }
   .slab > * { min-width: 0; }
   /* over media the tags are white on a clear chip (the accent's blue on a blue cover was 2:1) */
-  .hsub { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .hsub { display: flex; align-items: center; gap: 8px; margin-bottom: var(--s-3); text-shadow: none; }
   .hsub:not(:has(*)) { display: none; } /* nothing to say: no line (:empty misses it, the snippet leaves white space) */
   .hsub :global(.chip) { background: var(--media-chip); color: var(--on-accent); }
   .hsub .fr { color: var(--text-2); }
   .eye { margin-bottom: 6px; font: var(--type-cap); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
   .hero-tt { font: 700 var(--fs-t1)/1.08 var(--font-display); letter-spacing: -0.035em; }
-  /* the lockup: whose it is, where, and the one action */
-  .lock { display: flex; align-items: center; gap: 10px; min-height: var(--ctl-s); margin-top: var(--s-3); }
+  /* the lockup: whose it is, where, and the one action; a hairline over it instead of a band of blur */
+  .lock { display: flex; align-items: center; gap: 10px; min-height: var(--ctl-s); margin-top: 14px; padding-top: var(--s-3); box-shadow: inset 0 0.5px 0 var(--media-line); text-shadow: none; }
   .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font: 500 var(--fs-sub)/1.25 var(--font-text); color: var(--text-2); }
   .who > b { font: 600 var(--fs-body)/1.25 var(--font-text); color: var(--text); }
   .hero-place { display: flex; min-width: 0; }

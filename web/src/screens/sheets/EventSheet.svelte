@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Event sheet, tinted by the poster colour: what, when and where are words on the
+  // Event sheet, tinted by the poster colour, in the Afisha hero's language: what, when and where are words on the
   // picture itself; under it one slab of facts (the price and the seats, the way there, which friends go), then the one
   // action in the bottom bar, alone (Going / price / ticket / waitlist); save and share sit on the picture. Cancelling a sign-up lives on the ticket. Everything secondary follows as plain rows.
   // The organizing team's tools are one group under its own heading: the door (Member+), attendees, edit, cancel (Head+).
@@ -760,7 +760,7 @@
   .acts { flex: none; display: flex; gap: 8px; }
   .acts.on :global(.ib:first-child svg) { fill: currentColor; color: var(--warning); }
 
-  /* the words: the title in the display face, the time in white, the place a step quieter */
+  /* the words (the Afisha hero's slab): the title in the display face, the time in white, the place a step quieter */
   .slab { position: relative; z-index: 2; isolation: isolate; display: flex; flex-direction: column; gap: 3px; padding: var(--s-6) 18px var(--s-4); pointer-events: none;
     text-shadow: var(--media-text-shadow); }
   .pics .slab { padding-bottom: var(--s-6); } /* the photos' dots under the words */
