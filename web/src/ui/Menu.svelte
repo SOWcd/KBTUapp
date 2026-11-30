@@ -106,7 +106,7 @@
   .menu { position: absolute; background-color: var(--menu-bg); min-width: 220px; max-width: min(290px, calc(100% - 20px)); padding: 6px; border-radius: var(--r-l);
     overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .menu:focus { outline: none; }
-  .it { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ctl-m); padding: 10px 12px; border-radius: var(--r-m);
+  .it { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ctl-m); padding: 10px 12px; border-radius: calc(var(--r-l) - var(--s-1) * 1.5); /* concentric: the menu's radius less its 6 px of padding */
     font: 450 var(--fs-row)/1.25 var(--font-text); letter-spacing: -0.012em; color: var(--text); text-align: left; transition: background-color var(--t-fast); }
   .it.picks { padding-left: 8px; }
   .it:active:not(:disabled), .it:focus-visible { background: var(--fill); outline: none; transform: none; opacity: 1; }

@@ -1,6 +1,4 @@
 <script lang="ts" module>
-  /** was a coloured icon tile's colour; a row's icon is now always a plain monochrome glyph (DESIGN.md), the prop is accepted and ignored until the callers drop it */
-  export type Tile = 'gray' | 'indigo' | 'red' | 'orange' | 'green' | 'teal' | 'blue' | 'accent' | 'purple' | 'pink';
   let seq = 0;
 </script>
 
@@ -39,7 +37,7 @@
 
   type Props = {
     title: string; subtitle?: string; value?: string; whole?: boolean; dense?: boolean;
-    icon?: Component<any>; tile?: Tile; placeholder?: string; invalid?: boolean; lead?: Snippet; detail?: Snippet; count?: number;
+    icon?: Component<any>; placeholder?: string; invalid?: boolean; lead?: Snippet; detail?: Snippet; count?: number;
     accessory?: 'chevron' | 'external' | 'check' | 'switch' | 'disclosure' | 'none';
     checked?: boolean; open?: boolean; menu?: MenuItem[]; trailing?: Snippet;
     tone?: 'action' | 'add' | 'destructive'; disabled?: boolean;
