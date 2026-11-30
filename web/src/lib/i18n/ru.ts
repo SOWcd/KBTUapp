@@ -1151,7 +1151,7 @@ const ru = {
   'look.cropTip': "Двигай фото пальцем, увеличивай двумя",
   'look.cropDone': "Выбрать",
   'look.noNick': "Нет",
-  'look.bio': "О себе",
+  'look.bio': "Био",
   'look.bioPh': "Пара слов о тебе",
   'look.dropBio': "Убрать",
   'look.badBio': "Без @ и ссылок",

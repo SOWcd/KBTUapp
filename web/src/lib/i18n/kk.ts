@@ -1130,7 +1130,7 @@ const kk: Dict = {
   'look.cropTip': "Фотоны саусақпен жылжыт, екі саусақпен үлкейт",
   'look.cropDone': "Таңдау",
   'look.noNick': "Жоқ",
-  'look.bio': "Өзім туралы",
+  'look.bio': "Био",
   'look.bioPh': "Өзің туралы бір-екі сөз",
   'look.dropBio': "Алып тастау",
   'look.badBio': "@ және сілтемелерсіз",
