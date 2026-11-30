@@ -23,5 +23,5 @@
 <style>
   /* the tools are plain inside (the capsule is their one surface), their icons in text colour, not accent */
   .bar { position: relative; display: inline-flex; flex: none; height: var(--ctl-m); border-radius: var(--r-full); background: var(--fill); --plain-ink: var(--text); }
-  .bar.glass { background: var(--glass-pill-bg); } /* the capsule's pill glass (base.css .glass .glass-pill) */
+  .bar.glass { background: var(--glass-regular); } /* the capsule's pill glass (base.css .glass .glass-pill) */
 </style>

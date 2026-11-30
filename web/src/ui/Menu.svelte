@@ -84,7 +84,7 @@
 <div class="layer" bind:this={layer}>
   <div class="catch" onclick={() => close(overlay.id, true)} role="presentation"></div><!-- the outside tap stops here: it never reaches what's under -->
   <i class="room" bind:this={room}></i>
-  <div class="menu glass glass-sheet" role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden" onkeydown={key}>
+  <div class="menu glass" role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden" onkeydown={key}>
     {#each [actions, red] as group, g (g)}
       {#if g && group.length && actions.length}<div class="sep" role="separator"></div>{/if}
       {#each group as it, i (i)}<!-- by place: two items may share a label (a club's roles named alike), and a duplicate key threw and froze the app (owner, Nov 24) -->
@@ -103,10 +103,10 @@
   .layer { position: absolute; inset: 0; z-index: calc(var(--z-sheet) + 6); } /* over a sheet and the capsule above it */
   .catch { position: absolute; inset: 0; }
   .room { position: absolute; top: max(var(--top), var(--head-bottom)); bottom: var(--safe-bottom); left: 0; width: 0; visibility: hidden; pointer-events: none; }
-  .menu { position: absolute; background-color: var(--menu-bg); min-width: 220px; max-width: min(290px, calc(100% - 20px)); padding: 6px; border-radius: var(--r-l);
+  .menu { position: absolute; min-width: 220px; max-width: min(290px, calc(100% - 20px)); padding: 6px; border-radius: var(--r-l);
     overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .menu:focus { outline: none; }
-  .it { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ctl-m); padding: 10px 12px; border-radius: var(--r-m);
+  .it { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ctl-m); padding: 10px 12px; border-radius: calc(var(--r-l) - var(--s-1) * 1.5); /* concentric: the menu's radius less its 6 px of padding */
     font: 450 var(--fs-row)/1.25 var(--font-text); letter-spacing: -0.012em; color: var(--text); text-align: left; transition: background-color var(--t-fast); }
   .it.picks { padding-left: 8px; }
   .it:active:not(:disabled), .it:focus-visible { background: var(--fill); outline: none; transform: none; opacity: 1; }

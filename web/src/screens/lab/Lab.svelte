@@ -234,14 +234,14 @@
       <Row title="Dana Seitova" subtitle="24B100001 · SITE" lead={av} accessory="chevron" onclick={() => {}} />
     </Group>
     <Group>
-      <Row icon={Languages} tile="gray" title={t('me.guestLang')} value={LANG_FULL[i18n.lang]} menu={langItems()} />
-      <Row icon={SunMoon} tile="indigo" title={t('me.guestTheme')} value={t(theme.current === 'dark' ? 'theme.dark' : 'theme.light')} menu={themeItems(document.body)} />
+      <Row icon={Languages} title={t('me.guestLang')} value={LANG_FULL[i18n.lang]} menu={langItems()} />
+      <Row icon={SunMoon} title={t('me.guestTheme')} value={t(theme.current === 'dark' ? 'theme.dark' : 'theme.light')} menu={themeItems(document.body)} />
     </Group>
     <Group>
-      <Row icon={Bell} tile="red" title={t('me.notifications')} value="2/3" accessory="chevron" onclick={pane} />
-      <Row icon={CalendarDays} tile="orange" title={t('set.calShort')} accessory="external" onclick={() => {}} />
-      <Row icon={BatteryMedium} tile="green" title={t('power.title')} value={t('power.auto')} accessory="chevron" onclick={() => {}} />
-      <Row icon={Users} tile="blue" title={t('page.friends')} detail={faces} count={2} accessory="chevron" onclick={() => {}} />
+      <Row icon={Bell} title={t('me.notifications')} value="2/3" accessory="chevron" onclick={pane} />
+      <Row icon={CalendarDays} title={t('set.calShort')} accessory="external" onclick={() => {}} />
+      <Row icon={BatteryMedium} title={t('power.title')} value={t('power.auto')} accessory="chevron" onclick={() => {}} />
+      <Row icon={Users} title={t('page.friends')} detail={faces} count={2} accessory="chevron" onclick={() => {}} />
     </Group>
     <Group caption={t('me.guestLang')} footnote="A pick list: rows with a check (accessory check).">
       {#each LANGS as l (l)}<Row title={LANG_FULL[l]} accessory="check" checked={pick === l} onclick={() => (pick = l)} />{/each}
@@ -349,7 +349,7 @@
   </div>
   <div class="stack bottom">
     <Group caption="a row at the bottom: its menu flips up">
-      <Row icon={Lock} tile="blue" title={t('set.privacy')} value={LANG_FULL[i18n.lang]} menu={langItems()} />
+      <Row icon={Lock} title={t('set.privacy')} value={LANG_FULL[i18n.lang]} menu={langItems()} />
     </Group>
   </div>
   <div class="tail"></div>

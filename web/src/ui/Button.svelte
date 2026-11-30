@@ -105,6 +105,7 @@
   /* 36 seen, 44 to the finger: on the first child after .fx (not positioned, so the box is the button's; the button's
      own ::before and ::after are the glass's) */
   .s > :nth-child(2)::after { content: ''; position: absolute; inset: -4px 0; }
+  .round.s > :nth-child(2)::after { inset: -4px; }
   .round { width: var(--ctl-m); padding: 0; }
   .round.s { width: var(--ctl-s); }
   .round.l { width: var(--ctl-l); height: var(--ctl-l); }

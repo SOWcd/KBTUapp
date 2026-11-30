@@ -222,14 +222,6 @@
   "legacy": 0,
   "rawColor": 4
  },
- "screens/profile/AppCard.svelte": {
-  "font": 0,
-  "radius": 0,
-  "hex": 3,
-  "mix": 0,
-  "weight": 0,
-  "legacy": 0
- },
  "screens/profile/Awards.svelte": {
   "font": 12,
   "radius": 3,
@@ -250,16 +242,13 @@
   "rawColor": 4
  },
  "screens/profile/Hero.svelte": {
-  "font": 8,
+  "font": 6,
   "radius": 6,
   "hex": 21,
   "mix": 0,
-  "weight": 7,
+  "weight": 4,
   "legacy": 0,
   "rawColor": 88
- },
- "screens/profile/Invite.svelte": {
-  "rawColor": 4
  },
  "screens/profile/LookPage.svelte": {
   "font": 2,
@@ -269,15 +258,6 @@
   "weight": 1,
   "legacy": 0,
   "rawColor": 12
- },
- "screens/profile/Me.svelte": {
-  "font": 2,
-  "radius": 5,
-  "hex": 15,
-  "mix": 0,
-  "weight": 0,
-  "legacy": 0,
-  "rawColor": 8
  },
  "screens/profile/MyQr.svelte": {
   "font": 5,
