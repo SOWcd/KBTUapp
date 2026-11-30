@@ -50,7 +50,7 @@
   /* the ground under media (a hero cover, its lit mark): black in both themes */
   --media: #000;
   /* on media, the same in both themes: the dark under the words on a cover, the lighter one a drawn cover needs, the
-     words' own soft shadow, a clear tag, a hairline (the card's edge, the lockup's rule), the plain shadow a cover
+     words' own soft shadow, a clear tag, a hairline (the card's edge), the plain shadow a cover
      the size of a card throws, and the dark that takes a cover's colour deep for a plate of words beside it (white
      words hold on it even from a white cover) */
   --media-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.94), rgba(0, 0, 0, 0.86) 30%, rgba(0, 0, 0, 0.5) 50%, rgba(0, 0, 0, 0) 70%);

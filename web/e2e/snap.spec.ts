@@ -85,7 +85,7 @@ test('Afisha, the top', async ({ open }) => {
   await shot(await ali(open), 'afisha');
 });
 
-// qa.py's events have no cover: one drawn here is put on them, so the hero's glass is seen over a picture. Two posters:
+// qa.py's events have no cover: one drawn here is put on them, so the hero's plate is seen under a picture. Two posters:
 // a dark colourful one, and a near-white one (white words on the slab must hold on it)
 const POSTER = {
   cover: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a3c"/><stop offset=".55" stop-color="#c2185b"/><stop offset="1" stop-color="#2a0f4f"/></linearGradient></defs>
