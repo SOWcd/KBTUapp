@@ -1,6 +1,7 @@
 <script lang="ts">
   // Bottom sheet: a solid surface (--sheet) over a scrim, the same on every platform; the glass is in the islands on it,
   // never the sheet itself (a blurred, dimmed page read as grey mud and cost a full-screen backdrop on every open).
+  // A partial one floats clear of the screen's edges; one that takes the screen stands on its bottom edge.
   // Its footer is no bar: the actions float over the body, which scrolls under them. Closes by Telegram's Back button, a tap on the
   // scrim, or a pull down — from the grip, or from the content when it is scrolled to the top.
   // The drag writes transform directly (no reactive state per frame); exit runs, then the overlay
@@ -28,9 +29,7 @@
   // the whole screen under the capsule, closed by Back only (a pull must not drop work); LOOKING at one thing is `tall`,
   // up to the capsule; ONE DECISION is neither: as tall as its content. A sheet whose content arrives after it opens is
   // `tall` too: its height then never changes under the eye.
-  // tint: once a wash of the event's colour over the sheet's top; a sheet is never tinted now (DESIGN.md), the prop is
-  // accepted for its callers. float: every footer floats now; accepted likewise.
-  type Props = { overlay: Overlay; title?: string; heading?: string; actions?: Snippet; icon?: Component<any>; tint?: string | null; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; float?: boolean;
+  type Props = { overlay: Overlay; title?: string; heading?: string; actions?: Snippet; icon?: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean;
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void };
   let { overlay, title = '', heading, actions, icon, tall = false, full = false, see = false, shut = false, children, footer, opener, hold, onhold }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
@@ -68,7 +67,7 @@
       return;
     }
     if (!lift) {
-      height = h; lift = panel.animate([{ transform: `translate3d(0,${h}px,0)` }, { transform: 'translate3d(0,0,0)' }], motion());
+      height = h; lift = panel.animate([{ transform: `translate3d(0,${h + parseFloat(getComputedStyle(panel).bottom)}px,0)` }, { transform: 'translate3d(0,0,0)' }], motion()); // (from under the screen's edge: a floating sheet stands its gap above it)
       return;
     }
     height = h;
@@ -238,7 +237,7 @@
 
 <!-- (the second tap of a double tap on what opened it lands on the new scrim: not a close) -->
 <div class="scrim" class:clear={see} bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
-<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={title || undefined} tabindex="-1" style:--foot-h="{footH}px">
+<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={(heading ?? title) || undefined} tabindex="-1" style:--foot-h="{footH}px">
   {#if !full}<div class="grip" aria-hidden="true"></div>{/if}
   <!-- the scroll edge: what scrolls up fades out under the top (the grip, the capsule) instead of running into it -->
   <!-- (past the keyboard's room: the assistant's greeting lifted over the keyboard is not "scrolled under the top") -->
@@ -252,24 +251,26 @@
 
 <style>
   .scrim { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--scrim); animation: fade var(--t-base) ease-out both; }
-  /* never above the capsule: outside Telegram (a browser) the top band is 0, the capsule still takes 46 px */
+  /* A partial sheet floats: --gap clear of the screen's sides and bottom, every corner round. Never above the capsule:
+     outside Telegram (a browser) the top band is 0, the capsule still takes 46 px. The top edge catches the light. */
   .sheet {
-    position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-sheet);
-    max-width: 560px; margin: 0 auto; max-height: calc(100% - max(var(--top), 48px) - 10px);
+    --gap: 6px;
+    position: absolute; left: var(--gap); right: var(--gap); bottom: var(--gap); z-index: var(--z-sheet);
+    max-width: 560px; margin: 0 auto; max-height: calc(100% - max(var(--top), 48px) - 10px - var(--gap));
     display: flex; flex-direction: column; overflow: hidden; overflow: clip; /* clip: the browser's reveal of a focused field must not scroll the panel */
-    border-radius: var(--r-xl) var(--r-xl) 0 0;
-    /* solid: the top edge catches the light, and its own colour runs on 80 px below the bottom edge (off screen at
-       rest), so a sheet lifted for a moment (shorter content gliding to its new height, the keyboard's ride) never
-       shows the page under its foot */
+    border-radius: calc(var(--r-xl) + var(--gap));
     background: var(--sheet);
-    box-shadow: inset 0 1px 0 var(--line-2), 0 80px 0 var(--sheet), var(--elev-4);
+    box-shadow: inset 0 1px 0 var(--line-2), var(--elev-4);
     will-change: transform;
   }
   .under { --sheet-loop: paused; }
   .under, .under :global(*) { --gx: 0 !important; --gy: 0 !important; }
-  .tall { height: calc(100% - max(var(--top), 48px) - 10px); }
+  /* one that takes the screen stands on its bottom edge: its own colour runs on 80 px below it (off screen at rest), so
+     lifted for a moment (shorter content gliding to its new height, the keyboard's ride) it never shows the page there */
+  .tall { --gap: 0px; height: calc(100% - max(var(--top), 48px) - 10px); border-radius: var(--r-xl) var(--r-xl) 0 0;
+    box-shadow: inset 0 1px 0 var(--line-2), 0 80px 0 var(--sheet), var(--elev-4); }
   .sheet:focus { outline: none; }
-  .full { top: 0; max-height: none; max-width: none; border-radius: 0; background: var(--glow), var(--bg); box-shadow: none; }
+  .full { --gap: 0px; top: 0; max-height: none; max-width: none; border-radius: 0; background: var(--glow), var(--bg); box-shadow: none; }
   .full .body { padding-top: var(--page-top); }
   .scrim.clear { background: transparent; }
   .see { max-height: 56%; }
