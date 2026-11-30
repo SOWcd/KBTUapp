@@ -43,6 +43,18 @@
   // rounded one left the body's end on a fraction of a pixel, and the text at the scroll's end drawn a shade differently
   let footBox = $state<ResizeObserverSize[]>();
   const footH = $derived(footBox?.[0]?.blockSize ?? 0);
+  // a footer with nothing in it yet (the event sheet's island comes a frame after the sheet) or at all. Counted here, not
+  // by `.foot:not(:has(*))`: that kept the footer hidden until the browser matched the selector again, which on an iPhone
+  // at times never came once the island was in (no button to sign up with, the body running to the screen's very bottom)
+  let bare = $state(true);
+  $effect(() => {
+    if (!foot) return;
+    const see = () => (bare = !foot!.childElementCount);
+    const mo = new MutationObserver(see);
+    mo.observe(foot, { childList: true });
+    see();
+    return () => mo.disconnect();
+  });
   let room: HTMLDivElement;
   let gone = false;
   const born = performance.now();
@@ -246,7 +258,7 @@
     {@render children()}
     <div class="kbroom" bind:this={room} aria-hidden="true"></div>
   </div>
-  {#if footer}<div class="foot" bind:this={foot} bind:borderBoxSize={footBox}>{@render footer()}</div>{/if}
+  {#if footer}<div class="foot" class:bare bind:this={foot} bind:borderBoxSize={footBox}>{@render footer()}</div>{/if}
 </div>
 
 <style>
@@ -287,11 +299,13 @@
      no blur. Taps between the islands reach the content. */
   .foot { position: relative; z-index: 1; flex: none; padding: var(--s-3) calc(var(--gutter) - var(--gap)) calc(var(--s-3) + var(--safe-bottom)); pointer-events: none; }
   .foot > :global(*) { pointer-events: auto; }
+  /* a footer's one action is a compact centred pill around its label, not a bar (two side by side keep their row) */
+  .foot > :global(.btn.full:only-child) { display: flex; width: fit-content; min-width: min(160px, 100%); max-width: 100%; margin-inline: auto; }
   .foot::before { content: ''; position: absolute; inset: calc(var(--s-5) * -1) 0 0; z-index: -1; pointer-events: none;
     background: linear-gradient(transparent, var(--sheet) 55%); }
   .full .foot::before { background: linear-gradient(transparent, var(--bg) 55%); }
   /* a footer with nothing in it (its {#if} false: a club I'm in) is nothing at all: never an empty band over the bottom */
-  .foot:not(:has(*)) { display: none; }
+  .foot.bare { display: none; }
   .hasfoot .body { --pb: calc(var(--s-4) + var(--foot-h, 0px)); margin-bottom: calc(var(--foot-h, 0px) * -1); }
   /* the scroll edge under the top: a mask on the body (the sheet is solid now, so on Android too) */
   .scrolled { -webkit-mask-image: linear-gradient(transparent, black 18px); mask-image: linear-gradient(transparent, black 18px); }

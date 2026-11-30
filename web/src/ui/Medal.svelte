@@ -4,9 +4,11 @@
   // glass's --gx/--gy from above) under the still rim, whose metal is the level; from 96 px it hangs on a ribbon of that
   // metal, from 160 px (the award card, the unlock) its name is engraved round the band, as on the owner's coins, and the
   // level's numeral sits on the rim. The owner's coins and the other whole coins are one picture each (coinOf).
-  // Iridescence lives inside one object, never smeared over text.
+  // Iridescence lives inside one object, never smeared over text. Season ticket is the new look's pilot: one inline
+  // SVG (ui/Medallion), no layer files, no ribbon, its level always on it.
   import type { Achievement } from '../lib/api';
   import Emoji from './Emoji.svelte';
+  import Medallion, { isMedallion } from './Medallion.svelte';
   import Pin from './Pin.svelte';
   import { PIN_SHAPE, ZNAKI, artOf, awardTier, coinOf, isMedal, layersOf, legendOf, metalLetter, yearOf } from '../lib/awards';
   let { a, size = 64 }: { a: Achievement; size?: number } = $props();
@@ -43,6 +45,9 @@
 </script>
 
 {#if coin}<span class="medal pic" class:none={a.level === 0} style="width:{size}px;height:{size}px"><img src={`emoji/${coin}.webp`} srcset={`emoji/sm/${coin}.webp 192w, emoji/${coin}.webp 512w`} sizes="{size}px" alt="" width={size} height={size} decoding="async" draggable="false" /></span>
+{:else if isMedallion(a)}<span class="medal vec" class:none={a.level === 0} style="width:{size}px;height:{size}px">
+  <Medallion metal={metalLetter(a) as 'b' | 's' | 'g' | 'l'} tier={a.levels.length < 2 ? 0 : a.levels.length >= 4 && a.level === a.levels.length ? 'top' : (Math.min(a.level, 3) as 0 | 1 | 2 | 3)} off={a.level === 0} {size} />
+</span>
 {:else if !medal && !layers}<Pin color={zn?.field ?? 'rgb(47, 91, 234)'} emoji={a.emoji} metal={zn?.metal} year={a.level ? yearOf(a.at, zn?.year) : undefined} off={a.level === 0} {hidden} {size} />
 {:else if layers && !hidden}<span class="medal lay" class:shield={!!zn && PIN_SHAPE === 'shield'} class:none={a.level === 0} style="width:{size}px;height:{size}px">
   {#if size >= 96 && !vb && !(zn && PIN_SHAPE === 'shield')}<img class="rib" src={`medals/ribbon-${zn?.metal ?? metalLetter(a)}.svg`} alt="" draggable="false" />{/if}
@@ -65,11 +70,11 @@
   .medal { position: relative; flex: none; border-radius: 50%; display: inline-flex; }
   .glyph { position: absolute; inset: 0; display: grid; place-items: center; }
   .lay > img { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .lay:not(.none) { box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.45); }
+  .lay:not(.none), .vec:not(.none) { box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.45); }
   /* a drawn pin in its shield (PIN_SHAPE): the shadow follows the outline */
   .lay.shield { border-radius: 0; }
   .lay.shield:not(.none) { box-shadow: none; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35)); }
-  .lay.none { filter: grayscale(1); opacity: 0.38; }
+  .lay.none, .vec.none { filter: grayscale(1); opacity: 0.38; }
   /* the specular band: a soft diagonal light, its place the phone's tilt; the masks (the rim's and the relief's files)
      keep it on the metal. Screen-blended: it only lightens */
   .glint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; -webkit-mask-size: 100% 100%; mask-size: 100% 100%;

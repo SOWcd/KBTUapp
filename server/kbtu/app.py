@@ -1988,6 +1988,10 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     def cohost_end(eid: int, con: Con, v: Me):
         logic.cohosts.end(con, v, eid)
 
+    @app.put("/api/events/{eid}/cohost/place")
+    def cohost_place(eid: int, con: Con, v: Me, body: dict = Body(...)):
+        return logic.cohosts.place(con, v, eid, body)
+
     @app.post("/api/events/{eid}/cohost/answer")
     def cohost_answer(eid: int, con: Con, v: Me, body: dict = Body(...)):
         return logic.cohosts.answer(con, v, eid, body.get("yes"), body.get("mute", False))

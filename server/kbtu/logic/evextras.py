@@ -215,10 +215,11 @@ def post_update(con, v: Viewer, eid: int, body: str) -> list[dict]:
     Three a day per event at most, so it stays news and never spam."""
     e = _staff_event(con, v, eid, "events")
     text = str(body or "").strip()
-    if e["status"] != "published" or not 2 <= len(text) <= 300:
+    if e["status"] != "published" or not 2 <= len(text) <= 300 or text.startswith("📍 →"):  # that opening is a move's own line
         raise ApiError("bad_input")
     with tx(con):  # counted under the write lock: two taps at once never pass the cap together
-        if one(con, "SELECT COUNT(*) FROM event_updates WHERE event_id = ? AND created_at > ?", eid, core.now() - 86400)[0] >= UPDATES_A_DAY:
+        # a move's own line (evlife._changed) isn't the organizers' news: a co-host's moves must not use up the host's three
+        if one(con, "SELECT COUNT(*) FROM event_updates WHERE event_id = ? AND created_at > ? AND body NOT LIKE '📍 → %'", eid, core.now() - 86400)[0] >= UPDATES_A_DAY:
             raise ApiError("rate_limited")
         uid = con.execute("INSERT INTO event_updates (event_id, author_id, body, created_at) VALUES (?, ?, ?, ?)", (eid, v.id, text, core.now())).lastrowid
         for (who,) in rows(con, "SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist') AND user_id != ?", eid, v.id):
