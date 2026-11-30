@@ -14,7 +14,8 @@ screen must look like it was always part of it. Apple-level minimalism. Speed co
   cards, each with its own head (title left, count right) on a 16 px rhythm, as grouped rows with hairlines.
 - **Lanyard badges** (Profile, and the recruiting cards on top of Clubs, which he likes: a club's own badge shown while it recruits). A club with a badge always shows its REAL badge art, never a
   generated background.
-- **Afisha hero** (`web/src/screens/afisha/HeroArt.svelte`, #493 r4). Words sit on the cover itself, with no inner box.
+- **Afisha hero** (`heroCard` in `web/src/screens/afisha/List.svelte`). The cover whole and clean, nothing over it; the words on a
+  solid plate of the cover's own colour taken deep (owner, Nov 30: a dark gradient veil over the poster looks cheap).
 - **The top-right context menu.** He likes its animation. It is the base for the app's motion language (see Motion).
 - **The bottom tab bar is the gold standard of Liquid Glass**: he finds it gorgeous, juicy and beautiful. The rounded edges,
   the highlights and the rim light are the look every glass surface should reach.
