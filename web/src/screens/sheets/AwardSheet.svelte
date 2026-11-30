@@ -6,7 +6,7 @@
   // ponytail: no earned date (nothing records it until the unlock moment ships).
   import { onMount } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
-  import { achHow, activistBars, artOf, awardTier, isCoin, isDrawnPin, isMedal, isMedallion, isRound, layersOf, metalOf, variantHow, variantName, type ShelfItem } from '../../lib/awards';
+  import { achHow, activistBars, artOf, awardTier, isCoin, isDrawnPin, isMedal, isRound, layersOf, metalOf, variantHow, variantName, type ShelfItem } from '../../lib/awards';
   import { removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { dayMonth } from '../../lib/time';
@@ -18,6 +18,7 @@
   import Award from '../../ui/Award.svelte';
   import { paintCoinBack } from '../../ui/coinback';
   import MedalArt from '../../ui/Medal.svelte';
+  import { isMedallion } from '../../ui/Medallion.svelte';
   import { nameOf } from '../../lib/short';
   import { session } from '../../lib/state/session.svelte';
   import Megaphone from '@lucide/svelte/icons/megaphone';

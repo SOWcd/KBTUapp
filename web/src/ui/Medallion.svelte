@@ -1,3 +1,9 @@
+<script module lang="ts">
+  /** the medals drawn this way: Season ticket alone until the owner picks; the rest join it here, and then their
+   *  layer files (lib/awards MEDAL_ART) go */
+  export const isMedallion = (a: { code: string }): boolean => a.code === 'regular';
+</script>
+
 <script lang="ts">
   // The awards' new look, its pilot (owner, Nov 30: one medal drawn from zero, all of it vector): Season ticket. One
   // inline SVG, sharp at any size, no image files: a polished bezel in the level's metal, a recessed enamel field cut
@@ -38,7 +44,7 @@
   let glint = $state<SVGGElement>();
   $effect(() => {
     const el = glint;
-    if (!el || off || size < 160 || document.documentElement.classList.contains('lowfx') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!el || document.documentElement.classList.contains('lowfx') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let timer = 0;
     const next = () => (timer = window.setTimeout(() => {
       el.animate([{ transform: 'translate(-150px, -40px)', opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 1, offset: 0.7 }, { transform: 'translate(150px, 40px)', opacity: 0 }],
@@ -112,9 +118,11 @@
 
   <!-- the light on the enamel's glass: where it stands follows the tilt; the rare glint crosses the whole face -->
   <g clip-path="url(#{id}c)"><g class="lt"><rect x="70" y="-60" width="60" height="320" transform="rotate(32 100 100)" fill="url(#{id}g)" fill-opacity="0.6" /></g></g>
-  <g clip-path="url(#{id}a)">
-    <g class="gl" bind:this={glint}><rect x="78" y="-60" width="44" height="320" transform="rotate(32 100 100)" fill="url(#{id}g)" /></g>
-  </g>
+  {#if size >= 160 && !off}
+    <g clip-path="url(#{id}a)">
+      <g class="gl" bind:this={glint}><rect x="78" y="-60" width="44" height="320" transform="rotate(32 100 100)" fill="url(#{id}g)" /></g>
+    </g>
+  {/if}
 
   {#if tier && !off}
     <!-- the level, on its own plate over the bezel's foot -->
@@ -139,6 +147,9 @@
   .md { display: block; flex: none; }
   .lt { transform: translate(calc(-34px + var(--gx, 0) * 70px), calc(var(--gy, 0) * 40px)); }
   .gl { opacity: 0; }
+  /* a group inside an SVG is no layer of its own: a transition would repaint the face every frame of it, and glass.ts
+     smooths the tilt already */
+  .md :global(.z) { transition: none; will-change: auto; }
   :global(html.lowfx) .lt { transform: translate(-34px, 0); }
   @media (prefers-reduced-motion: reduce) { .lt { transform: translate(-34px, 0); } }
 </style>

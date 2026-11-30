@@ -8,9 +8,9 @@
   // SVG (ui/Medallion), no layer files, no ribbon, its level always on it.
   import type { Achievement } from '../lib/api';
   import Emoji from './Emoji.svelte';
-  import Medallion from './Medallion.svelte';
+  import Medallion, { isMedallion } from './Medallion.svelte';
   import Pin from './Pin.svelte';
-  import { PIN_SHAPE, ZNAKI, artOf, awardTier, coinOf, isMedal, isMedallion, layersOf, legendOf, metalLetter, yearOf } from '../lib/awards';
+  import { PIN_SHAPE, ZNAKI, artOf, awardTier, coinOf, isMedal, layersOf, legendOf, metalLetter, yearOf } from '../lib/awards';
   let { a, size = 64 }: { a: Achievement; size?: number } = $props();
 
   const hidden = $derived(a.secret && a.level === 0);
