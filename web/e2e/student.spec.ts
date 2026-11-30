@@ -174,3 +174,18 @@ test('a paid event leads to its Kaspi receipt step', async ({ open }) => {
   await expect(page.getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`) }).first()).toBeVisible();
   await ali.look('hold released');
 });
+
+// the footer's island arrives a frame after the sheet (EventSheet's `soon`): it shows every time, not only on the first
+// opens (an iPhone lost the button after a few: nobody could sign up)
+test('the event sheet keeps its footer action on screen, open after open', async ({ open }) => {
+  const ali = await open('Ali');
+  await asideLaunchMoments(ali.page);
+  const { page } = ali;
+  const ev = sheet(page, 'cap.event');
+  for (let i = 0; i < 6; i++) {
+    await card(page, i % 2 ? PAID : FREE).click();
+    await expect(ev.locator('.foot button').first()).toBeInViewport({ ratio: 1 });
+    await ali.back.press();
+    await expect(ev).toBeHidden();
+  }
+});
