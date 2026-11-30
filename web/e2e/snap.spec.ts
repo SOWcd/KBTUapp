@@ -172,6 +172,13 @@ test('Clubs, every club in its list', async ({ open }) => {
   await shot(p, 'clubs-list', undefined, false, () => scrolled(list, 'top'));
 });
 
+test('Clubs, its end', async ({ open }) => {
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('create.button'), exact: true }).evaluate((el) => el.closest('.scroll')!.scrollTo(0, 1e6)); // the quiet clubs and the two tiles
+  await shot(p, 'clubs-end');
+});
+
 test('Clubs, with my own', async ({ open }) => {
   const p = await settled(await open('Dana'));
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
