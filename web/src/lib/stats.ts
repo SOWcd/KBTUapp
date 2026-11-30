@@ -25,8 +25,9 @@ type Funnel = 'signup.tap' | 'signup.done' | 'signup.fail'
   | 'edit.open' | 'edit.saved' | 'edit.fail'
   | 'join.tap' | 'join.sent' | 'join.fail'
   | 'streak.t0' | 'streak.t1' | 'streak.t2' | 'streak.t3' | 'streak.t4' | 'streak.tap';
-// a JS error's class (by its constructor, or a chunk that didn't load), never its message (server stats.JS_KINDS)
-type JsKind = 'type' | 'ref' | 'range' | 'syntax' | 'chunk' | 'other';
+// a JS error's class (by its constructor, a chunk that didn't load, or a fetch with no answer: a TypeError too, not a
+// bug), never its message (server stats.JS_KINDS)
+type JsKind = 'type' | 'ref' | 'range' | 'syntax' | 'chunk' | 'fetch' | 'other';
 // a failed API call: no answer, a 5xx, or the server's error code (server stats.API_KINDS; api/types.ts ApiError); two
 // of forbidden's reasons are no failure, so they count apart: the policy's consent asked, Telegram's sign-in data expired
 export type ApiKind = 'network' | 'server' | 'unauthorized' | 'need_student' | 'forbidden' | 'not_found' | 'full' | 'closed' | 'conflict'
@@ -139,6 +140,7 @@ export function crashed(screen: Screen, e: unknown): void {
   // the browser's notice that some resize callbacks wait for the next frame: nothing broke (ui/fly.ts had one per open)
   if (/^ResizeObserver loop/.test(text)) return;
   const kind = /dynamically imported module|module script failed|Unable to preload/i.test(text) ? 'chunk'
+    : /^(Failed to fetch|Load failed|NetworkError|The network connection was lost|The Internet connection appears)/.test(text) ? 'fetch'
     : JS[(e as Error)?.name] ?? 'other';
   count(`js.${screen}.${kind}`);
 }

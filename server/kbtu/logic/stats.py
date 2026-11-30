@@ -55,7 +55,8 @@ FUNNELS = {
     "appeal": (("apl.open", "apl.typed", "apl.sent"), ("apl.ai", "apl.drop")),
 }
 STREAK = (*(f"streak.t{i}" for i in range(5)), "streak.tap")  # my flame drawn, by its tier (0..4), and tapped
-JS_KINDS = ("type", "ref", "range", "syntax", "chunk", "other")  # an uncaught error's class, never its message
+# an uncaught error's class, never its message ("fetch": a request with no answer, a TypeError that is no bug)
+JS_KINDS = ("type", "ref", "range", "syntax", "chunk", "fetch", "other")
 EXPECTED = ("consent", "expired")  # forbidden's two reasons that are no failure (the consent asked, initData expired)
 API_KINDS = ("network", "server", "unauthorized", "need_student", "forbidden", "not_found", "full", "closed", "conflict",
              "guest_list", "rate_limited", "bad_input", "unavailable", *EXPECTED)  # a failed call: no answer, a 5xx, or the server's code

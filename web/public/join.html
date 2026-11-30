@@ -60,7 +60,7 @@ img { -webkit-user-drag: none; user-select: none; }
 /* the title capsule: the one floating glass island, the app's mark and name (it opens the app); the page scrolls
    under it and goes in a short soft edge, not under a bar */
 body::before { content: ''; position: fixed; z-index: 9; inset: 0 0 auto; height: calc(var(--cap-top) + 58px); pointer-events: none;
-  background: linear-gradient(var(--bg) calc(var(--cap-top) + 8px), transparent); }
+  background: linear-gradient(color-mix(in srgb, var(--bg) 85%, transparent), transparent); }
 .cap { position: fixed; z-index: 10; top: var(--cap-top); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
   height: 44px; padding: 0 16px 0 10px; border-radius: 999px; color: var(--text); font: 600 14px/1 var(--font); letter-spacing: -0.01em; white-space: nowrap; }
 .cap img { display: block; border-radius: 26%; }
