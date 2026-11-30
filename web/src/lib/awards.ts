@@ -7,48 +7,14 @@ import { RANK, roleName, titleOf } from './perms';
 import { dayMonth } from './time';
 import { data } from './state/data.svelte';
 import { nameOf, schoolShort, shortOf } from './short';
-// the clubs' own logos in the middle of their QR (cut by .claude/reports/club-lanyards/make-marks.sh)
-import mkCrown from '../assets/lanyards/mk-crown.webp';
-import crystal from '../assets/lanyards/crystal.webp';
-import speRoundel from '../assets/lanyards/spe-roundel.webp';
-import aicheFlask from '../assets/lanyards/aiche-flask.webp';
-import arthouse from '../assets/lanyards/arthouse.webp';
-import qairymColor from '../assets/lanyards/qairym-people-color.webp';
-import shadeBrush from '../assets/lanyards/shade-brush-red.webp'; // their red brush on their cream (round 5: the official logo)
-import choiceLogo from '../assets/lanyards/choice-logo.webp'; // their Spartan in its gold shield (round 5b)
-import jccFlower from '../assets/lanyards/jcc-flower.webp'; // round 5: their sakura, cut from their top layer
-// new3 (.claude/reports/club-lanyards/new3/cut-new3.py): óte's wordmark keyed off its blush, a spider lily cut from the
-// anime club's own art, kbtu.mag's wordmark off its cream
-import oteMark from '../assets/lanyards/ote-mark.webp';
-import animeLily from '../assets/lanyards/anime-lily.webp';
-import magMark from '../assets/lanyards/kbtumag-mark.webp';
-// round 10 (.claude/reports/club-lanyards/round10/gen/gen.sh): seven clubs' own marks, cut off their grounds
-import enactusBird from '../assets/lanyards/enactus-bird.webp';
-import caseMark from '../assets/lanyards/case-mark.webp';
-import knlCrown from '../assets/lanyards/knl-crown.webp';
-import litTurtle from '../assets/lanyards/literature-turtle.webp';
-import tumarDombra from '../assets/lanyards/tumar-dombra.webp';
-import web3St from '../assets/lanyards/web3-st.webp';
-import zhurekHeart from '../assets/lanyards/zhurek-heart.webp';
-// round 17 (.claude/reports/club-lanyards/round17/gen): Cinema's film camera redrawn in their gold line (their AI logo set
-// aside, owner), NIS Alumni's tree in white off its navy
-import cinemaCamera from '../assets/lanyards/cinema-camera.webp';
-import nisTree from '../assets/lanyards/nis-tree.webp';
-// round 18 (.claude/reports/club-lanyards/round18/gen): CyberSport's sticker badge cut off its black
-import cyberPanther from '../assets/lanyards/cyber-panther.webp';
-// round 20 (.claude/reports/club-lanyards/round20/gen): Dice and Destiny's dragon round its two d20s, cut off their logo's white
-import ddDragon from '../assets/lanyards/dd-dragon.webp';
-// The Bay Harbor Society's drop of blood, as they drew it
-import bhDrop from '../assets/lanyards/bh-drop.webp';
-// Qoloner's frog face, redrawn from their logo (.claude/reports/lanyard-qoloner/gen.py's face_mark)
-import qolonerFrog from '../assets/lanyards/qoloner-mark.webp';
-// the archive's medallions (ARCHIVE_LOOKS), drawn with their scenes (KBTUapp-mocks/dota m1-m3)
-import dtAncient from '../assets/lanyards/dt-ancient-medal.svg?url';
-import dtClash from '../assets/lanyards/dt-clash-medal.svg?url';
-import dtRune from '../assets/lanyards/dt-rune-medal.svg?url';
-import panther from '../assets/lanyards/panther-mark.webp';
-import aperture from '../assets/lanyards/moments-aperture.svg?url';
-import facesMark from '../assets/lanyards/faces-mark.webp';
+// the marks in the middle of each look's QR: the clubs' own logos cut off their grounds, the schools' shields, the
+// archive's medallions (ARCHIVE_LOOKS) and the hand-drawn looks' marks; by file name (`mark('crystal.webp')`)
+const MARKS = import.meta.glob([
+  '../assets/lanyards/{mk-crown,crystal,spe-roundel,aiche-flask,arthouse,qairym-people-color,shade-brush-red,choice-logo,jcc-flower,ote-mark,anime-lily,kbtumag-mark,enactus-bird,case-mark,knl-crown,literature-turtle,tumar-dombra,web3-st,zhurek-heart,cinema-camera,nis-tree,cyber-panther,dd-dragon,bh-drop,qoloner-mark,panther-mark,faces-mark}.webp',
+  '../assets/lanyards/school-*.webp',
+  '../assets/lanyards/{dt-ancient-medal,dt-clash-medal,dt-rune-medal,moments-aperture}.svg',
+], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const mark = (file: string) => MARKS[`../assets/lanyards/${file}`];
 
 /** a badge's variant by name ("Performer"); its meaning ("Performed on stage at ...") */
 export const variantName = (badge: string, code: string): string => t(`ach.${badge}.v.${code}` as 'ach.init26.v.init26');
@@ -87,7 +53,6 @@ export const codesOf = (a: Manual): GrantItem['code'][] => a.variants?.map((v) =
 /** a manual award by name: a badge's variant with its badge ("Initiation 2026 · Performer"), or short (the variant alone) */
 export const manualName = (code: string, short = false): string =>
   code.startsWith('init26') ? (short ? '' : t('ach.init26.name') + ' · ') + variantName('init26', code) : t(`ach.${code}.name` as 'ach.bugs.name');
-/** what it took: a badge's own variant says what I did there */
 /** a badge held in several variants as one entry per held variant, its own medal each; the rest as they are */
 export function splitVariants(list: Achievement[]): Achievement[] {
   return list.flatMap((a) => {
@@ -315,85 +280,84 @@ export interface ClubLook {
 }
 export const CLUB_LOOKS = {
   mountainkingskbtu: { strap: 'MOUNTAIN\nKINGS', strip: 'MOUNTAIN KINGS', bg: ['#0B1660', '#1F47C2', '#060B30'],
-    straps: ['#13248A', '#3A6BEA', '#FFFFFF'], holo: ['#E4ECFA', '#AFC2E6', '#0B1660'], role: '#BCD2FF', qr: ['#12308F', '#0A1A5E'], plate: ['#2A5BE0', '#0B1660'], mark: mkCrown },
+    straps: ['#13248A', '#3A6BEA', '#FFFFFF'], holo: ['#E4ECFA', '#AFC2E6', '#0B1660'], role: '#BCD2FF', qr: ['#12308F', '#0A1A5E'], plate: ['#2A5BE0', '#0B1660'], mark: mark('mk-crown.webp') },
   crystalkbtu: { strap: 'CRYSTAL', strip: 'CRYSTAL', bg: ['#0E4652', '#0C3A46', '#05222B'],
-    straps: ['#0B3A45', '#2B7F8F', '#C6FBFF'], holo: ['#E8FDFF', '#A3DEE8', '#0B3A45'], role: '#9EF1FF', qr: ['#0C5260', '#062C36'], plate: ['#2B7F8F', '#0B3A45'], mark: crystal },
+    straps: ['#0B3A45', '#2B7F8F', '#C6FBFF'], holo: ['#E8FDFF', '#A3DEE8', '#0B3A45'], role: '#9EF1FF', qr: ['#0C5260', '#062C36'], plate: ['#2B7F8F', '#0B3A45'], mark: mark('crystal.webp') },
   spekbtu: { strap: 'SPE', strip: 'SPE', bg: ['#16427A', '#0B1E40', '#040B1C'],
-    straps: ['#0B2A55', '#2D5C94', '#D4E3F2'], holo: ['#D4E3F2', '#9AB7D6', '#0B2A55'], role: '#B4CDE6', qr: ['#0D2D5A', '#1A467E'], plate: ['#FFFFFF', '#FFFFFF'], mark: speRoundel },
+    straps: ['#0B2A55', '#2D5C94', '#D4E3F2'], holo: ['#D4E3F2', '#9AB7D6', '#0B2A55'], role: '#B4CDE6', qr: ['#0D2D5A', '#1A467E'], plate: ['#FFFFFF', '#FFFFFF'], mark: mark('spe-roundel.webp') },
   aichekbtu: { strap: 'AICHE', strip: 'AICHE', bg: ['#1767B2', '#0A4A85', '#052A52'],
-    straps: ['#0A4A85', '#2A7BC8', '#FFFFFF'], holo: ['#FFFFFF', '#DCE9F5', '#0A4A85'], role: '#C2E0FF', qr: ['#0A4A85', '#062F5A'], plate: ['#2A7BC8', '#0A4A85'], mark: aicheFlask },
+    straps: ['#0A4A85', '#2A7BC8', '#FFFFFF'], holo: ['#FFFFFF', '#DCE9F5', '#0A4A85'], role: '#C2E0FF', qr: ['#0A4A85', '#062F5A'], plate: ['#2A7BC8', '#0A4A85'], mark: mark('aiche-flask.webp') },
   arthousekbtu: { strap: 'ARTHOUSE', strip: 'ARTHOUSE', bg: ['#3A0A16', '#12030A', '#120408'],
-    straps: ['#4A1424', '#8A2E45', '#F6E3C8'], holo: ['#F6E3C8', '#D9B27C', '#3A0F1E'], role: '#FFD29A', qr: ['#6B1A2E', '#3A0F1E'], plate: ['#8A2E45', '#3A0F1E'], mark: arthouse },
+    straps: ['#4A1424', '#8A2E45', '#F6E3C8'], holo: ['#F6E3C8', '#D9B27C', '#3A0F1E'], role: '#FFD29A', qr: ['#6B1A2E', '#3A0F1E'], plate: ['#8A2E45', '#3A0F1E'], mark: mark('arthouse.webp') },
   qairymdylyqkbtu: { strap: 'QAIRYMDYLYQ', strip: 'QAIRYMDYLYQ', bg: ['#46103A', '#4A0F2C', '#2A0818'],
-    straps: ['#C2412A', '#F08A3A', '#FFFFFF'], holo: ['#FFF4DC', '#FFD27A', '#8E1F4F'], role: '#FFE3A3', qr: ['#A3203F', '#6B1640'], plate: ['#FFFFFF', '#FFFFFF'], mark: qairymColor },
+    straps: ['#C2412A', '#F08A3A', '#FFFFFF'], holo: ['#FFF4DC', '#FFD27A', '#8E1F4F'], role: '#FFE3A3', qr: ['#A3203F', '#6B1640'], plate: ['#FFFFFF', '#FFFFFF'], mark: mark('qairym-people-color.webp') },
   shadekbtu: { strap: 'SHADE', strip: 'SHADE', bg: ['#F6EEE2', '#EDE0CC', '#E4D4BC'],
     straps: ['#A60000', '#D3110F', '#F6EEE2'], holo: ['#C80000', '#9E0000', '#F6EEE2'], role: '#B00000', qr: ['#B00000', '#5E0000'], plate: ['#FBF6EE', '#EEE3D2'],
-    mark: shadeBrush, ink: ['#1F1612', 'rgba(31, 22, 18, 0.68)'] },
+    mark: mark('shade-brush-red.webp'), ink: ['#1F1612', 'rgba(31, 22, 18, 0.68)'] },
   // Japanese Culture (Nov 2, from their own layers): sakura on pink, their shanyrak; their motto on the strip as they
   // asked it, the strap and the role line just JCC (round 5)
   japanesecultureclub: { strap: 'JCC', short: 'JCC', strip: 'JCC \u00b7 \u0411\u0456\u0440 \u0448\u0430\u04a3\u044b\u0440\u0430\u049b!',
     bg: ['#E3B0C2', '#DCA2B8', '#C98AA3'], straps: ['#4A1F3A', '#7A3460', '#FFE3EC'], holo: ['#5A2448', '#3E1530', '#FFE3EC'], role: '#7A1F4A',
-    qr: ['#6B1F45', '#3E1530'], plate: ['#FFFFFF', '#F6E9EE'], mark: jccFlower, ink: ['#2A0F20', 'rgba(42, 15, 32, 0.7)'] },
+    qr: ['#6B1F45', '#3E1530'], plate: ['#FFFFFF', '#F6E9EE'], mark: mark('jcc-flower.webp'), ink: ['#2A0F20', 'rgba(42, 15, 32, 0.7)'] },
   // Choice (ambassadors; round 5b, their official logo): their near-black navy, the shield's gold, the helmet's white
   choice: { strap: 'CHOICE', strip: 'CHOICE', bg: ['#1E2340', '#141623', '#0A0B14'], straps: ['#0E1020', '#262B4A', '#E2BC72'],
-    holo: ['#F2D9A0', '#C79A48', '#141623'], role: '#E2BC72', qr: ['#141623', '#4A3610'], plate: ['#141623', '#0A0B14'], mark: choiceLogo },
+    holo: ['#F2D9A0', '#C79A48', '#141623'], role: '#E2BC72', qr: ['#141623', '#4A3610'], plate: ['#141623', '#0A0B14'], mark: mark('choice-logo.webp') },
   // óte entertainment (new3, their logo): coral on blush, a stage before the show
   teentertainmentkbtu: { strap: '\u00d3TE', strip: '\u00f3te entertainment', short: '\u00f3te', bg: ['#F8EBEA', '#F3E0E0', '#E8CACA'],
     straps: ['#B8403B', '#D5544E', '#FFF4F2'], holo: ['#D5544E', '#AE3833', '#FFF4F2'], role: '#B23A35', qr: ['#9E2E2A', '#5E1A18'], plate: ['#FBF1F0', '#F3E0E0'],
-    mark: oteMark, ink: ['#2B1212', 'rgba(43, 18, 18, 0.66)'] },
+    mark: mark('ote-mark.webp'), ink: ['#2B1212', 'rgba(43, 18, 18, 0.66)'] },
   // the anime club (new3, their own art): ink wash and red spider lilies, black ink on its light mist
   klubanimeshnikov: { strap: 'ANIME', short: 'ANIME', strip: '\u0410\u043d\u0438\u043c\u0435\u0448\u043d\u0438\u043a\u0438', bg: ['#C9C9CC', '#A9A9AE', '#7C7C83'],
     // r2 (owner: the glossy red bar fought the ink wash): the strip charcoal glass with a red hairline (LanyardHolo), the
     // photo's frame their red and ink
     straps: ['#7E1418', '#C0262D', '#FFFFFF'], holo: ['#2A2A2E', '#141416', '#F6F2F0'], role: '#A3141C', qr: ['#8E1A20', '#1A1A1C'], plate: ['#FFFFFF', '#F1F1F2'],
-    mark: animeLily, ring: 'linear-gradient(135deg, #C0262D, #1A1A1C 50%, #C0262D)', ink: ['#121214', 'rgba(18, 18, 20, 0.74)'] },
+    mark: mark('anime-lily.webp'), ring: 'linear-gradient(135deg, #C0262D, #1A1A1C 50%, #C0262D)', ink: ['#121214', 'rgba(18, 18, 20, 0.74)'] },
   // kbtu.mag (new3, their logo): cream paper, maroon ink, a page of the magazine. ponytail: `kbtumag` is a placeholder
   // slug (their org isn't in prod yet): rename it here, in logic.LANYARDS and in ClubScene/OrgMedal when it is
   kbtumag: { strap: 'MAG', strip: 'Mag', short: 'Mag', bg: ['#F3E9DB', '#EADCCB', '#DDCAB4'],
     straps: ['#3E0A12', '#6E1424', '#F3E7D7'], holo: ['#5A1220', '#3E0A12', '#F3E7D7'], role: '#7A1628', qr: ['#3E0A12', '#6E1424'], plate: ['#FBF5EC', '#EFE3D2'],
-    mark: magMark, ink: ['#24060B', 'rgba(36, 6, 11, 0.68)'] },
+    mark: mark('kbtumag-mark.webp'), ink: ['#24060B', 'rgba(36, 6, 11, 0.68)'] },
   // round 10 (Nov 6): one pass each, their colours, their mark, one quiet motif (ui/ClubScene)
   enactuskbtu: { strap: 'ENACTUS', strip: 'ENACTUS', bg: ['#121A6E', '#0A0F55', '#04072E'], straps: ['#E5A90F', '#FFC521', '#060A46'],
-    holo: ['#FFD95A', '#FFC521', '#060A46'], role: '#FFC521', qr: ['#060A46', '#1B2380'], plate: ['#121A6E', '#060A46'], mark: enactusBird },
+    holo: ['#FFD95A', '#FFC521', '#060A46'], role: '#FFC521', qr: ['#060A46', '#1B2380'], plate: ['#121A6E', '#060A46'], mark: mark('enactus-bird.webp') },
   caseclubkbtu: { strap: 'CASE', strip: 'CASE CLUB', bg: ['#1C2766', '#111A4B', '#080D29'], straps: ['#0A1035', '#25327A', '#FFFFFF'],
-    holo: ['#FFFFFF', '#D9DEEE', '#111A4B'], role: '#C9D3FF', qr: ['#111A4B', '#25327A'], plate: ['#25327A', '#111A4B'], mark: caseMark },
+    holo: ['#FFFFFF', '#D9DEEE', '#111A4B'], role: '#C9D3FF', qr: ['#111A4B', '#25327A'], plate: ['#25327A', '#111A4B'], mark: mark('case-mark.webp') },
   knlknolimits: { strap: 'KNL', strip: 'K|NO LIMITS', short: 'KNL', bg: ['#0E2460', '#071A4A', '#020A22'], straps: ['#081A4C', '#13307A', '#E3C47E'],
-    holo: ['#F3DEA6', '#C9A355', '#071A4A'], role: '#E3C47E', qr: ['#051642', '#0E2A6E'], plate: ['#0E2460', '#051642'], mark: knlCrown },
+    holo: ['#F3DEA6', '#C9A355', '#071A4A'], role: '#E3C47E', qr: ['#051642', '#0E2A6E'], plate: ['#0E2460', '#051642'], mark: mark('knl-crown.webp') },
   literatureclub: { strap: 'LITERATURE', strip: 'LITERATURE', bg: ['#F3EDE5', '#EDE6DC', '#E2D8CA'], straps: ['#4E1414', '#6B1F1F', '#EDE6DC'],
-    holo: ['#7A2424', '#5A1818', '#EDE6DC'], role: '#6B1F1F', qr: ['#6B1F1F', '#3E1010'], plate: ['#F3EDE5', '#EDE6DC'], mark: litTurtle,
+    holo: ['#7A2424', '#5A1818', '#EDE6DC'], role: '#6B1F1F', qr: ['#6B1F1F', '#3E1010'], plate: ['#F3EDE5', '#EDE6DC'], mark: mark('literature-turtle.webp'),
     ink: ['#2A0C0C', 'rgba(42, 12, 12, 0.68)'] },
   tumarorchestrakbtu: { strap: 'TUMAR', strip: 'TUMAR', short: 'Tumar', bg: ['#14388F', '#0B2470', '#04113A'], straps: ['#081C5A', '#163A96', '#E6C27A'],
-    holo: ['#F2DDA8', '#CFA24A', '#0B2470'], role: '#E6C27A', qr: ['#0B2470', '#081C5A'], plate: ['#14388F', '#0B2470'], mark: tumarDombra },
+    holo: ['#F2DDA8', '#CFA24A', '#0B2470'], role: '#E6C27A', qr: ['#0B2470', '#081C5A'], plate: ['#14388F', '#0B2470'], mark: mark('tumar-dombra.webp') },
   web: { strap: 'WEB3', strip: 'WEB3 CLUB', short: 'Web3', bg: ['#4AA3BA', '#2A7F97', '#0F4656'], straps: ['#1E6A80', '#4AA3BA', '#FFFFFF'],
-    holo: ['#FFFFFF', '#DDF1F6', '#1E6A80'], role: '#FFE98A', qr: ['#0F4656', '#174E60'], plate: ['#4AA3BA', '#2A7F97'], mark: web3St },
+    holo: ['#FFFFFF', '#DDF1F6', '#1E6A80'], role: '#FFE98A', qr: ['#0F4656', '#174E60'], plate: ['#4AA3BA', '#2A7F97'], mark: mark('web3-st.webp') },
   zhylyzhurekkbtu: { strap: 'ZHYLY\nZHUREK', strip: 'ZHYLY ZHUREK', bg: ['#FBEFEA', '#F6E2DC', '#EDCBC4'], straps: ['#B73F55', '#E06A7C', '#FFF4F0'],
-    holo: ['#E06A7C', '#B73F55', '#FFF4F0'], role: '#B23A50', qr: ['#8E2840', '#5E1626'], plate: ['#FBEFEA', '#F4EBDC'], mark: zhurekHeart,
+    holo: ['#E06A7C', '#B73F55', '#FFF4F0'], role: '#B23A50', qr: ['#8E2840', '#5E1626'], plate: ['#FBEFEA', '#F4EBDC'], mark: mark('zhurek-heart.webp'),
     ink: ['#3A1018', 'rgba(58, 16, 24, 0.66)'] },
   // round 17 (Nov 15): Cinema in their logo's navy and champagne gold; NIS Alumni in their navy and silver
   kbtucinema: { strap: 'CINEMA', strip: 'CINEMA CLUB', short: 'Cinema', bg: ['#22357A', '#16245A', '#0A1230'], straps: ['#121D4A', '#26387E', '#E8D2A0'],
-    holo: ['#F4E4BC', '#CDAE6E', '#16245A'], role: '#E8D2A0', qr: ['#16245A', '#2A3C82'], plate: ['#22357A', '#0A1230'], mark: cinemaCamera },
+    holo: ['#F4E4BC', '#CDAE6E', '#16245A'], role: '#E8D2A0', qr: ['#16245A', '#2A3C82'], plate: ['#22357A', '#0A1230'], mark: mark('cinema-camera.webp') },
   nisalumnikbtuchapter: { strap: 'NIS\nALUMNI', strip: 'NIS ALUMNI', short: 'NIS Alumni', bg: ['#2A4A75', '#1F3A5F', '#0E1E36'], straps: ['#16304F', '#2E5482', '#FFFFFF'],
-    holo: ['#F4F7FB', '#C9D3E0', '#1F3A5F'], role: '#CFE0F5', qr: ['#1F3A5F', '#0E1E36'], plate: ['#2E5482', '#16304F'], mark: nisTree },
+    holo: ['#F4F7FB', '#C9D3E0', '#1F3A5F'], role: '#CFE0F5', qr: ['#1F3A5F', '#0E1E36'], plate: ['#2E5482', '#16304F'], mark: mark('nis-tree.webp') },
   // round 18 (Nov 15): CyberSport in their badge's black-violet and one magenta neon
   cybersportkbtu: { strap: 'CYBER\nSPORT', strip: 'KBTU CYBERSPORT', bg: ['#22093F', '#110426', '#05010C'], straps: ['#10041C', '#2A0C46', '#F07CFF'],
-    holo: ['#1A0630', '#2C0B4C', '#F7A8FF'], ring: 'linear-gradient(135deg, #FFD0FF, #E85AFF 45%, #7A3CFF)', role: '#F49CFF', qr: ['#4A0F66', '#22063A'], plate: ['#2A0E46', '#07020F'], mark: cyberPanther },
+    holo: ['#1A0630', '#2C0B4C', '#F7A8FF'], ring: 'linear-gradient(135deg, #FFD0FF, #E85AFF 45%, #7A3CFF)', role: '#F49CFF', qr: ['#4A0F66', '#22063A'], plate: ['#2A0E46', '#07020F'], mark: mark('cyber-panther.webp') },
   // round 20 (Nov 16, owner's pick A; polished in round 21): Dice and Destiny by candlelight: black, blood red, bone, old
   // gold; the strip engraved brass (LanyardHolo)
   diceanddestinykbtu: { strap: 'DICE &\nDESTINY', strip: 'DICE AND DESTINY', short: 'DD', bg: ['#2E0808', '#140405', '#060203'], straps: ['#5E0E0B', '#A3191A', '#F0DDB4'],
-    holo: ['#D9B46A', '#9C7634', '#341C0A'], ring: 'linear-gradient(135deg, #F0DDB4, #C9A15A 45%, #7A1410)', role: '#E8B867', qr: ['#7A1410', '#2A0806'], plate: ['#3A0E0B', '#120504'], mark: ddDragon },
+    holo: ['#D9B46A', '#9C7634', '#341C0A'], ring: 'linear-gradient(135deg, #F0DDB4, #C9A15A 45%, #7A1410)', role: '#E8B867', qr: ['#7A1410', '#2A0806'], plate: ['#3A0E0B', '#120504'], mark: mark('dd-dragon.webp') },
   // The Bay Harbor Society (a Dexter fan club): Miami at night, clinical and cold, a drop of blood: black, blood red, light
   // grey; the strip a glass slide (LanyardHolo); BHS in the role line keeps it one line at 320 px, as DD does
   thebayharborsociety: { strap: 'DEXTER', strip: 'FAN CLUB', short: 'BHS', bg: ['#141416', '#0A0A0A', '#050505'], straps: ['#050505', '#1C1C1E', '#E6E2DA'],
-    holo: ['#F2EFEA', '#CFCAC1', '#0A0A0A'], ring: 'linear-gradient(135deg, #F4F1EB, #9A968F 45%, #B3121E)', role: '#E6E2DA', qr: ['#8E0E17', '#0A0A0A'], plate: ['#1C1C1E', '#0A0A0A'], mark: bhDrop },
+    holo: ['#F2EFEA', '#CFCAC1', '#0A0A0A'], ring: 'linear-gradient(135deg, #F4F1EB, #9A968F 45%, #B3121E)', role: '#E6E2DA', qr: ['#8E0E17', '#0A0A0A'], plate: ['#1C1C1E', '#0A0A0A'], mark: mark('bh-drop.webp') },
   // Qoloner (Nov 25, their logo): purple ink on their cream, the strip in their purple, their frog in the QR's middle
   qoloner: { strap: 'QOLONER', strip: 'QOLONER KBTU', short: 'Qoloner', bg: ['#FBF6EE', '#F8F1E7', '#EFE4D3'], straps: ['#4A3CA8', '#5A4BC2', '#F8F1E7'],
-    holo: ['#5A4BC2', '#4A3CA8', '#F8F1E7'], role: '#5A4BC2', qr: ['#4A3CA8', '#2E2470'], plate: ['#FBF6EE', '#F3EADC'], mark: qolonerFrog,
+    holo: ['#5A4BC2', '#4A3CA8', '#F8F1E7'], role: '#5A4BC2', qr: ['#4A3CA8', '#2E2470'], plate: ['#FBF6EE', '#F3EADC'], mark: mark('qoloner-mark.webp'),
     ink: ['#2A2160', 'rgba(42, 33, 96, 0.68)'] },
 } satisfies Record<string, ClubLook>;
 // the schools' (Nov 2: official shields and colours allowed), each its own students' alone (server: logic.SCHOOL_LANYARDS,
-// by students.school); the scene is ui/SchoolScene, the shield cut by .claude/reports/school-lanyards/make-shields.sh
-const SHIELDS = import.meta.glob('../assets/lanyards/school-*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const shield = (slug: string) => SHIELDS[`../assets/lanyards/school-${slug}.webp`];
+// by students.school); the scene is ui/SchoolScene
+const shield = (slug: string) => mark(`school-${slug}.webp`);
 export const SCHOOL_LOOKS = {
   site: { strap: 'SITE', strip: 'SITE', bg: ['#0A64A0', '#085B94', '#04325A'], straps: ['#064A7A', '#0A6FB5', '#F5C242'], holo: ['#F5C242', '#E2A92A', '#04325A'], role: '#FFD872', qr: ['#07507F', '#04325A'], plate: ['#085B94', '#04325A'], mark: shield('site') },
   seogi: { strap: 'SEPI', strip: 'SEPI', bg: ['#302E26', '#1E1D18', '#100F0C'], straps: ['#C9B848', '#E6D464', '#1A1A18'], holo: ['#E6D464', '#CDB94A', '#1A1A18'], role: '#F2E27A', qr: ['#3A3410', '#1A1A18'], plate: ['#1E1D18', '#100F0C'], mark: shield('seogi') },
@@ -414,13 +378,13 @@ export const SCHOOL_LOOKS = {
 export const ARCHIVE_LOOKS = {
   // obsidian and old gold, the Ancient's ember core under the medallion
   dota_ancient: { strap: 'ANCIENT', strip: 'DEFEND THE ANCIENT', bg: ['#2A0909', '#120507', '#0A0304'], straps: ['#4A0A08', '#9C1C14', '#F4CE84'],
-    holo: ['#2A0C0B', '#120405', '#F4BE6A'], ring: 'linear-gradient(135deg, #FFE7B0, #C98A2E 45%, #7A1610)', role: '#F4BE6A', qr: ['#7A1610', '#2A0806'], plate: ['#2A0807', '#0C0203'], mark: dtAncient },
+    holo: ['#2A0C0B', '#120405', '#F4BE6A'], ring: 'linear-gradient(135deg, #FFE7B0, #C98A2E 45%, #7A1610)', role: '#F4BE6A', qr: ['#7A1610', '#2A0806'], plate: ['#2A0807', '#0C0203'], mark: mark('dt-ancient-medal.svg') },
   // the Radiant's jade and the Dire's ember split by a seam of light
   dota_clash: { strap: 'GG', strip: 'RADIANT · DIRE', bg: ['#0C4238', '#062520', '#03100D'], straps: ['#0E5A48', '#13806A', '#FFF8EA'],
-    holo: ['#161A1A', '#070808', '#F4FFF9'], ring: 'linear-gradient(135deg, #B8FFE4, #2FAE86 45%, #E0451C 55%, #7A1410)', role: '#8EF5CF', qr: ['#0C4238', '#5A0E0A'], plate: ['#062520', '#160304'], mark: dtClash },
+    holo: ['#161A1A', '#070808', '#F4FFF9'], ring: 'linear-gradient(135deg, #B8FFE4, #2FAE86 45%, #E0451C 55%, #7A1410)', role: '#8EF5CF', qr: ['#0C4238', '#5A0E0A'], plate: ['#062520', '#160304'], mark: mark('dt-clash-medal.svg') },
   // the river at night, a rune over the water
   dota_rune: { strap: 'RUNE', strip: 'GG · WP', bg: ['#121C4A', '#0B1236', '#04061A'], straps: ['#10164A', '#1A2266', '#CFF8FF'],
-    holo: ['#141C4A', '#05071A', '#9FE8FF'], ring: 'linear-gradient(135deg, #E8FDFF, #5FD8FF 40%, #4A5CFF 70%, #2A1A8A)', role: '#9FE8FF', qr: ['#1A2266', '#05061A'], plate: ['#10164A', '#04061A'], mark: dtRune },
+    holo: ['#141C4A', '#05071A', '#9FE8FF'], ring: 'linear-gradient(135deg, #E8FDFF, #5FD8FF 40%, #4A5CFF 70%, #2A1A8A)', role: '#9FE8FF', qr: ['#1A2266', '#05061A'], plate: ['#10164A', '#04061A'], mark: mark('dt-rune-medal.svg') },
 } satisfies Record<Archived, ClubLook>;
 export type ClubSlug = keyof typeof CLUB_LOOKS | keyof typeof SCHOOL_LOOKS | Archived;
 const CLUBS: Record<string, ClubLook> = { ...CLUB_LOOKS, ...SCHOOL_LOOKS, ...ARCHIVE_LOOKS };
@@ -429,7 +393,7 @@ export const isArchived = (x: unknown): x is Archived => typeof x === 'string' &
 /** a school's lanyard (ui/SchoolScene), not a club's */
 export const isSchool = (look: Look) => look in SCHOOL_LOOKS;
 export const clubLook = (look: Look): ClubLook | undefined => CLUBS[look];
-const handMarks: Partial<Record<Look, string>> = { cheer: panther, moments: aperture, faces: facesMark };
+const handMarks: Partial<Record<Look, string>> = { cheer: mark('panther-mark.webp'), moments: mark('moments-aperture.svg'), faces: mark('faces-mark.webp') };
 /** The QR's image, shared by LookMark and the offline ticket copy; the other marks are inline SVG. */
 export const lookArt = (look: Look): string | undefined => clubLook(look)?.mark ?? handMarks[look];
 
@@ -457,8 +421,6 @@ export const orgOfLook = (p: PersonCard, look: Look): OrgRef | undefined =>
 export type Look = Skin | 'sower' | 'kbtu';
 const clubWords = Object.fromEntries(Object.entries(CLUBS).map(([k, c]) => [k, c.strap])) as Record<ClubSlug, string>;
 export const STRAP: Record<Look, string> = { studex: 'STUDEX', cheer: 'CHEER', knights: 'KNIGHTS', moments: 'MOMENTS', faces: 'FACES', sower: 'SOWER', kbtu: 'KBTU', ...clubWords };
-/** the looks with their own art (ui/LanyardBand): owner, Oct 20, SOWER keeps its own card; KBTU and StudEx got their
- *  art on Oct 29 */
 /** each look's QR: its dark colours (both ≥ 7:1 on the white plate; SOWER plain black) and its mark in the middle
  *  (ui/LookMark; owner, Oct 29: a club's badge had the app's colours and mark) */
 export const QR_LOOK: Record<Look, [string, string] | undefined> = { kbtu: QR_TONE, sower: undefined, studex: ['#A9271E', '#0F2350'],
