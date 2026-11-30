@@ -38,7 +38,7 @@
   import SupportMedal from './SupportMedal.svelte';
   import Row from '../../ui/Row.svelte';
   import Notice from '../../ui/Notice.svelte';
-  import { photoItems, editNick, setNick } from './mine';
+  import { photoItems, editNick, setNick, editBio, setBio } from './mine';
   import { notificationSettings } from './notificationSettings';
   import { answerCredits } from '../../lib/credits';
   import { setReportConsent } from '../../lib/reports';
@@ -276,6 +276,8 @@
       {@render link(t('set.name'), () => sheets.settings('name'), [st.firstName, st.lastName].filter(Boolean).join(' '))}
       {#if me.nick}<Row title={t('look.nick')} value={me.nick} menu={[{ label: t('look.nickEdit'), onselect: () => void editNick() }, { label: t('look.dropNick'), destructive: true, onselect: () => setNick(null) }]} />
       {:else}{@render link(t('look.nick'), () => void editNick(), t('look.noNick'))}{/if}
+      {#if me.bio}<Row title={t('look.bio')} value={me.bio} menu={[{ label: t('look.nickEdit'), onselect: () => void editBio() }, { label: t('look.dropBio'), destructive: true, onselect: () => void setBio('') }]} />
+      {:else}{@render link(t('look.bio'), () => void editBio(), t('look.noNick'))}{/if}
     </Group>
     <div class="gap">
       <Group footnote={real && !st.fixable?.includes('studentId') ? t('pd.support') : undefined}>

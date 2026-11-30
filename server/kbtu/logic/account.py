@@ -17,7 +17,7 @@ from .. import db
 from ..db import tx
 
 from . import appchats, notifications, pymk
-from .core import (_LAT, LATIN_NAME, NAME, STUDENT_ID, ApiError, NO_END, PERSON, RANK, Viewer, _rights_from, avatar_of, clean_nick, log, log_action,
+from .core import (_LAT, LATIN_NAME, NAME, STUDENT_ID, ApiError, NO_END, PERSON, RANK, Viewer, _rights_from, avatar_of, clean_bio, clean_nick, log, log_action,
     name_i18n, need_student, one, org_ref, person_ref, rows, shown_name)
 
 
@@ -977,7 +977,7 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
             raise ApiError("bad_input")
         sets["avatar_tg"] = int(bool(patch["avatarTg"]))
     if "bio" in patch:
-        sets["bio"] = str(patch["bio"])[:150]
+        sets["bio"] = clean_bio(patch["bio"])
     if "showcase" in patch:  # up to 6 keys: achievement codes and badges as b<event id>, in the order picked
         codes = {a[0] for a in ACHIEVEMENTS} - {"activist"}
         keys = [k for k in (patch["showcase"] if isinstance(patch["showcase"], list) else [])
