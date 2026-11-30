@@ -513,12 +513,12 @@
 
   .bio { margin-top: 8px; text-align: center; color: var(--text); }
   /* the award shelf: six places, the empty ones dashed */
-  .shelf { margin-top: 14px; padding: 12px 14px 14px; border-radius: var(--r-xl); }
+  .shelf { margin-top: var(--s-4); padding: var(--s-3) 14px 14px; }
   .shelf.wait { animation: wait 1.2s ease-in-out infinite; }
   @keyframes wait { 50% { opacity: 0.6; } }
-  .sh { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0; margin: -6px 0; /* a taller target, same place */ font: 650 15px/1.2 var(--font-text); color: var(--text); text-align: left; }
-  .sh b { flex: 1; font-weight: 650; }
-  .sh .num { font: 550 13.5px/1.2 var(--font-text); color: var(--text-2); }
+  .sh { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0; margin: -6px 0; /* a taller target, same place */ font: 700 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; color: var(--text); text-align: left; }
+  .sh b { flex: 1; font-weight: inherit; }
+  .sh .num { font: 600 var(--fs-body)/1 var(--font-text); letter-spacing: 0; color: var(--text-3); }
   .sh :global(svg) { color: var(--text-3); }
   .row { display: flex; justify-content: space-between; margin-top: 12px; }
   .row button { display: flex; transition: transform var(--t-fast) var(--ease); }

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The app's own block, last on Profile (only these): its channel, the bugs-and-ideas group, GitHub and
-  // the people who made it (the creator and the idea's author; a tap: Made together, People.svelte; his contact is there). One group of rows like every other on the page: a label, a grey value, an arrow out.
+  // The app's own card, last on Profile (only these), its name the card's own head: its channel, the bugs-and-ideas group, GitHub and
+  // the people who made it (the creator and the idea's author; a tap: Made together, People.svelte; his contact is there). Rows like every other on the page: a label, a grey value, an arrow out; what a row is for, too long for a value, is its second line, whole.
   // On Android, first: the Google Play app's row until the person has opened it (the tester steps' page).
   // Helping (an offer) and supporting (the donate page) are one row, HelpSheet (the sponsors are on Made together); the main admin is not here, Admin knows him.
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
@@ -44,8 +44,9 @@
   let drawn = false; // once a launch, however often Profile is drawn
 </script>
 
-<div class="appc" data-away><!-- data-away: it leaves while Me's settings are open -->
-  <Group caption="KBTU App">
+<div data-away><!-- data-away: it leaves while Me's settings are open -->
+  <Group>
+    <h2 class="hd">KBTU App</h2>
     {#if play}<Row icon={PlayMark} title={t('andr.row')} value={t('andr.rowSub')} accessory="external" onclick={playRow} />{/if}
     <!-- the channel and the group only for who isn't in them yet (server logic/appchats.py: the bot hears joins and leaves) -->
     {#if !session.me?.inChannel}<Row icon={Megaphone} title={t('app.channel')} value={t('app.channelSub')} accessory="external" onclick={() => go(TG_NEWS)} />{/if}
@@ -53,8 +54,8 @@
     <Row icon={GitHubMark} title="GitHub" value={t('app.codeSub')} accessory="external" onclick={() => go(CODE)} />
     <!-- students make the app: one row for every way to help (HelpSheet: an offer, and the donate page); a guest, who
          can't send an offer, goes straight to the donate page -->
-    <Row icon={HeartHandshake} title={t('help.title')} value={t('help.rowSub')} accessory="chevron" onclick={helpRow} />
-    <Row icon={MessageCircleWarning} title={t('fb.title')} value={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
+    <Row icon={HeartHandshake} title={t('help.title')} subtitle={t('help.rowSub')} accessory="chevron" onclick={helpRow} />
+    <Row icon={MessageCircleWarning} title={t('fb.title')} subtitle={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
     <!-- who made it: the creator and the idea's author (named after her own yes), and the way to everyone else -->
     <Row title={t('cr.title')} subtitle={names} accessory="chevron" onclick={() => { haptic.tap(); sheets.credits(); }}>
       {#snippet lead()}<span class="two">{#if creator}<Avatar person={plain(creator)} size={36} tappable={false} />{/if}{#if muse}<span class="b"><Avatar person={plain(muse)} size={36} tappable={false} /></span>{/if}{#if !creator && !muse}<span class="none"><UsersRound size={20} /></span>{/if}</span>{/snippet}
@@ -63,8 +64,9 @@
 </div>
 
 <style>
-  .appc { margin-top: var(--s-3); }
+  /* the card's own head, inside it (as Clubs' cards): nothing loose on the ground */
+  .hd { padding: 14px var(--s-4) 2px; font: 700 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; }
   .two { display: inline-flex; align-items: center; }
-  .b { display: inline-flex; margin-left: -12px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); }
-  .none { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); color: var(--text-3); } /* a captioned section: a step further from the group above */
+  .b { display: inline-flex; margin-left: -12px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-solid); }
+  .none { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); color: var(--text-3); }
 </style>
