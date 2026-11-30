@@ -106,4 +106,15 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE push_devices_new RENAME TO push_devices;
     CREATE INDEX push_devices_session ON push_devices(session);
     CREATE INDEX push_devices_user ON push_devices(user_id);"""),
+    # An announcement forwarded to the bot (logic/fwdev.py): each post looked at once (its channel and message, else its
+    # text's hash; never the text), whose it became and the draft; the sender's rows count toward their day's cap
+    (274, """CREATE TABLE fwd_events (
+      key      TEXT PRIMARY KEY,
+      user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      org_id   INTEGER REFERENCES orgs(id) ON DELETE CASCADE,
+      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+      at       INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX fwd_events_user ON fwd_events(user_id, at);
+    CREATE INDEX fwd_events_event ON fwd_events(event_id);"""),
 ]
