@@ -1,12 +1,13 @@
 <script lang="ts">
   // The hero's picture (List.svelte): the event's cover whole, or with none the club's colour as one calm field with the
   // event's 3D mark in its middle. Its own, not ui/Poster: the first card's cover is the screen's biggest picture, so it
-  // is asked for at once and first (eager, fetchpriority high); the cards a swipe away load lazily.
+  // is asked for at once and first (eager, fetchpriority high); the cards a swipe away load lazily. `clean`: no dark
+  // under the words (the Afisha's card keeps its words in a glass island; the event sheet's header writes on the cover).
   import Emoji from '../../ui/Emoji.svelte';
   import { focusPos } from '../../lib/photo';
 
   type Pic = { url: string; thumb: string; focus?: [number, number] | null };
-  let { pic, emoji, color, first = false }: { pic: Pic | null; emoji: string | null; color: string; first?: boolean } = $props();
+  let { pic, emoji, color, first = false, clean = false }: { pic: Pic | null; emoji: string | null; color: string; first?: boolean; clean?: boolean } = $props();
 </script>
 
 <!-- .poster: the event's sheet opens out of this box (sheets.event's second argument) -->
@@ -15,7 +16,7 @@
     <!-- the thumb the lists already hold, under the big one while it comes -->
     <img draggable="false" src={pic.thumb} alt="" decoding="async" style:object-position={focusPos(pic)} />
     <img draggable="false" src={pic.url} alt="" decoding="async" loading={first ? 'eager' : 'lazy'} fetchpriority={first ? 'high' : 'auto'} style:object-position={focusPos(pic)} />
-    <span class="scrim"></span>
+    {#if !clean}<span class="scrim"></span>{/if}
   {:else}
     <span class="mark"><Emoji name={emoji ?? 'sparkles_3d'} size={168} /></span>
   {/if}
