@@ -221,6 +221,19 @@ test('Forum', async ({ open }) => {
   await shot(p, 'forum');
 });
 
+// the Forum at 320 px (a post's row under the words wraps there), then its writing window out of the desk's row
+test('Forum, narrow, and writing', async ({ open, page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.forum'), exact: true }).click();
+  await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
+  await shot(p, 'forum-320');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await p.page.locator('[data-compose]').click();
+  await p.page.getByRole('dialog', { name: tr('fc.new') }).getByRole('textbox', { name: tr('fc.ph') }).fill('Does anyone have a spare laptop charger in the library today?');
+  await shot(p, 'forum-write');
+});
+
 test('Profile with the badge', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
