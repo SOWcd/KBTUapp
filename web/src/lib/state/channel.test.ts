@@ -6,7 +6,8 @@ const { setChannelHeart, channelVisit, saveVisit } = vi.hoisted(() => ({
 }));
 let answer: (v: unknown) => void = () => {};
 vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { setChannelHeart, channelVisit, markChannelSeen: saveVisit, channelFeed: () => new Promise((done) => { answer = done; }) } }));
-import { channel, channelUnread, loadChannel, loadOlder, markChannelSeen, pendingHearts, refreshChannel, selectChannelOrder, toggleHeart, touched, watchChannelVisit } from './channel.svelte';
+import { channel, channelUnread, loadChannel, markChannelSeen, refreshChannel, selectChannelOrder, touched, watchChannelVisit } from './channel.svelte';
+import { loadOlder, pendingHearts, toggleHeart } from './channelActions.svelte';
 import type { ChannelFeedPost, ChannelHeart, ChannelVisit } from '../api';
 import { hit } from '../search';
 

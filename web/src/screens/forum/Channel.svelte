@@ -38,7 +38,8 @@
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
   import { session, asStudent } from '../../lib/state/session.svelte';
   import Segmented from '../../ui/Segmented.svelte';
-  import { channel, loadChannel, loadOlder, markChannelSeen, pendingHearts, refreshChannel, removeChannelPost, selectChannelOrder, toggleComing, toggleHeart, touched } from '../../lib/state/channel.svelte';
+  import { channel, loadChannel, markChannelSeen, refreshChannel, selectChannelOrder, touched } from '../../lib/state/channel.svelte';
+  import { loadOlder, pendingHearts, removeChannelPost, toggleComing, toggleHeart } from '../../lib/state/channelActions.svelte';
   import { ui, say, overlays } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';
