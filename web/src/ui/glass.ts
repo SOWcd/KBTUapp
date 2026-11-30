@@ -98,22 +98,26 @@ export function tilt(allowed: boolean): void {
 }
 
 export function bloomAt(node: HTMLElement, e: PointerEvent) {
+  if (e.button) return; // the finger or the main button only: a right click's release goes to the system's menu
   const r = node.getBoundingClientRect();
-  const b = document.createElement('span');
+  // its own clip (.glass-fx): held at full size, it spilled past a pill that doesn't clip its content
+  const fx = document.createElement('span'), b = fx.appendChild(document.createElement('span'));
+  fx.className = 'glass-fx';
   b.className = 'glass-bloom';
   b.style.left = `${e.clientX - r.left}px`;
   b.style.top = `${e.clientY - r.top}px`;
-  node.prepend(b); // after ::before (the sheen), before the content
+  node.prepend(fx); // after ::before (the sheen), before the content
   // lit at once and for as long as the finger is down; it lets go as the finger lifts (a tap still sees it whole: the
   // way out waits for the way in)
   const lit = b.animate?.([{ opacity: 1, transform: 'scale(0.35)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
-  if (!lit) return b.remove();
+  if (!lit) return fx.remove();
+  const ends = ['pointerup', 'pointercancel', 'contextmenu'];
   const off = () => {
-    for (const t of ['pointerup', 'pointercancel']) removeEventListener(t, off, true);
-    void lit.finished.then(() => b.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.25)' }], { duration: 360, easing: 'cubic-bezier(.2,.7,.3,1)' }).finished)
-      .catch(() => {}).then(() => b.remove());
+    for (const t of ends) removeEventListener(t, off, true);
+    void lit.finished.then(() => b.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.25)' }], { duration: 360, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).finished)
+      .catch(() => {}).then(() => fx.remove());
   };
-  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, off, true);
+  for (const t of ends) addEventListener(t, off, true);
 }
 
 /** Svelte action for every glass element: tilt light, plus the touch bloom when `bloom` is set. */

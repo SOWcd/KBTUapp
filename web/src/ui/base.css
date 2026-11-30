@@ -146,9 +146,10 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 .media-rim { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 0.5px var(--media-line); }
 /* .theme-light / .theme-dark: a part of the page in a theme of its own (the map's switch); the tokens come with it */
 .theme-light, .theme-dark { color: var(--text); }
-/* the touch bloom (glass.ts): sits over the sheen, under the content */
+/* the touch bloom (glass.ts): sits over the sheen, under the content, clipped to the glass it lights */
+.glass-fx { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none; }
 .glass-bloom {
-  position: absolute; z-index: -1; width: 180px; height: 180px; margin: -90px 0 0 -90px; border-radius: 50%;
+  position: absolute; width: 180px; height: 180px; margin: -90px 0 0 -90px; border-radius: 50%;
   background: radial-gradient(closest-side, var(--glass-bloom), transparent); pointer-events: none; opacity: 0;
 }
 /* power saving (state/power.svelte.ts sets .lowfx): no live blur anywhere (it is what costs the GPU most, redrawn

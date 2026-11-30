@@ -135,7 +135,7 @@
   /* glass: the look is base.css's .glass.glass-pill (the classes are on the button); monochrome ink */
   .k-glass { color: var(--text); }
   .k-glass.red { color: var(--danger-text); }
-  .btn.k-glass:not(.full):active:not(:disabled) { transform: scale(var(--swell)); opacity: 1; }
+  .btn.k-glass:not(.full, .l:not(.round)):active:not(:disabled) { transform: scale(var(--swell)); opacity: 1; }
 
   .k-plain { background: transparent; color: var(--plain-ink, var(--accent-text)); } /* a Toolbar inks its tools with --plain-ink */
   .k-plain.red { color: var(--danger-text); }
