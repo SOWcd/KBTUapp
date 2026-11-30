@@ -76,7 +76,7 @@ export const METALS = ['bronze', 'silver', 'gold', 'legend'];
 // pin (one time, a moment: an event's is an enamel shield, ui/Pin). The app's own awards are each one inline drawing
 // (ui/Medallion, its picture in ui/emblems: owner, Nov 30), the one-time ones round too, without a level.
 /** drawn by the app (ui/Medallion) */
-export const isMedallion = (a: { code: string }): boolean => a.code in EMBLEMS;
+export const isMedallion = (a: { code: string }): boolean => Object.prototype.hasOwnProperty.call(EMBLEMS, a.code); // never a code like "constructor"
 /** the app's one-time awards: drawn as the medals are, but pins by kind (no level, nobody works toward them) */
 const ONE_TIME = ['anthem', 'supporter', 'club_founder', 'creator_laugh', 'creator_found'];
 /** a medal (levels; Bug hunter given by hand counts too), else a pin */
