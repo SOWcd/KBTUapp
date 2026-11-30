@@ -178,7 +178,8 @@ test('applying to a club', async ({ open }) => {
   const form = p.page.getByRole('dialog').filter({ has: p.page.getByRole('heading', { name: 'Spring casting' }) });
   await form.getByRole('button', { name: 'Stage', exact: true }).click();
   await form.getByLabel('Why us?').fill('I host the open mic at my dorm');
-  await shot(p, 'club-apply', form);
+  await form.getByLabel('Why us?').blur(); // no keyboard: the island back at the sheet's foot
+  await shot(p, 'club-apply', form, false, () => form.getByRole('heading', { name: 'Spring casting' }).scrollIntoViewIfNeeded());
   await form.getByRole('button', { name: tr('cast.send') }).click();
   await expect(form.getByText(tr('cast.botTells'))).toBeVisible();
   await shot(p, 'club-applied', form);

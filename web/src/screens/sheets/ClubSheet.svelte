@@ -161,15 +161,15 @@
         <div class="set"><h3>{t('oc.title')}</h3><Notice stack text={t('oc.emptyHint')} action={{ label: t('oc.linkChat'), onclick: () => sheets.clubEdit(o.id, 'chats') }} /></div>
       {/if}
       {#if leaders.length}
-        <!-- its President and Vices as faces on a shelf; everyone else behind the last tile -->
+        <!-- its President and Vices as faces on a shelf; everyone behind the last tile, which says how many -->
         <section class="card">
-          {@render head(t('club.lead'), all)}
+          {@render head(t('club.lead'))}
           <div class="team hscroll">
             {#each leaders as m (m.person.id)}
               <button class="me press" onclick={() => sheets.person(m.person.id)}><Avatar person={m.person} size={56} tappable={false} /><b class="ellipsis">{m.person.name}</b><small class="ellipsis">{roleLabel(m)}</small></button>
             {/each}
             {#if all > leaders.length && (!o.membersHidden || o.myRole)}
-              <button class="me press" onclick={() => sheets.people(o.id, o.name)}><span class="rest"><Users size={22} /></span><b class="clamp-2">{t('club.everyone')}</b></button>
+              <button class="me press" onclick={() => sheets.people(o.id, o.name)}><span class="rest">{all}</span><b class="clamp-2">{t('club.everyone')}</b></button>
             {/if}
           </div>
         </section>
@@ -255,7 +255,7 @@
   .me { flex: none; width: calc(var(--ctl-m) * 2); display: flex; flex-direction: column; align-items: center; scroll-snap-align: start; color: var(--text); text-align: center; }
   .me b { max-width: 100%; margin-top: var(--s-2); font: 600 var(--fs-cap)/1.2 var(--font-text); }
   .me small { max-width: 100%; margin-top: 2px; font: 500 var(--fs-micro)/1.2 var(--font-text); color: var(--text-3); }
-  .rest { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); }
+  .rest { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-full); background: var(--fill); font: 700 var(--fs-card)/1 var(--font-display); font-variant-numeric: tabular-nums; }
   .ask :global(.ai) { margin: 0; } /* the column's gap spaces it */
   .ph { width: 40px; height: 40px; border-radius: var(--r-xs); object-fit: cover; }
   .lock { display: inline-flex; color: var(--text-3); }
