@@ -251,8 +251,9 @@
 
 <style>
   .scrim { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--scrim); animation: fade var(--t-base) ease-out both; }
-  /* A partial sheet floats: --gap clear of the screen's sides and bottom, every corner round. Never above the capsule:
-     outside Telegram (a browser) the top band is 0, the capsule still takes 46 px. The top edge catches the light. */
+  /* A partial sheet floats: --gap clear of the screen's sides and bottom, every corner round; its content keeps the
+     page's own column (the gutter less the gap). Never above the capsule: outside Telegram (a browser) the top band is
+     0, the capsule still takes 46 px. The top edge catches the light. */
   .sheet {
     --gap: 6px;
     position: absolute; left: var(--gap); right: var(--gap); bottom: var(--gap); z-index: var(--z-sheet);
@@ -276,7 +277,7 @@
   .see { max-height: 56%; }
   .grip { position: relative; flex: none; width: 38px; height: 5px; border-radius: var(--r-full); background: var(--line-2); margin: 8px auto 4px; }
   /* isolate: the body now runs under the footer, and a z-index inside it (a card's layers) must never rise over the islands */
-  .body { position: relative; isolation: isolate; flex: 1; --pb: calc(var(--s-6) + var(--safe-bottom)); padding: 6px var(--gutter) var(--pb); scroll-padding-bottom: calc(var(--kb-room, 0px) + var(--foot-h, 0px)); }
+  .body { position: relative; isolation: isolate; flex: 1; --pb: calc(var(--s-6) + var(--safe-bottom)); padding: 6px calc(var(--gutter) - var(--gap)) var(--pb); scroll-padding-bottom: calc(var(--kb-room, 0px) + var(--foot-h, 0px)); }
   /* (scroll-padding: a scrollIntoView to the end, the newest message, stops above the raised footer) */
   /* the keyboard's room to scroll: no height in the flow (a short sheet keeps its size), its box reaching that much past
      the end, the padding included, so the scroll goes exactly --kb-room further */
@@ -285,7 +286,7 @@
      tall as before, and the body runs on under it by its height (the margin and the padding cancel: nothing moves
      when the height is first measured); what scrolls there dissolves into the sheet's own colour, a soft edge with
      no blur. Taps between the islands reach the content. */
-  .foot { position: relative; z-index: 1; flex: none; padding: var(--s-3) var(--gutter) calc(var(--s-3) + var(--safe-bottom)); pointer-events: none; }
+  .foot { position: relative; z-index: 1; flex: none; padding: var(--s-3) calc(var(--gutter) - var(--gap)) calc(var(--s-3) + var(--safe-bottom)); pointer-events: none; }
   .foot > :global(*) { pointer-events: auto; }
   .foot::before { content: ''; position: absolute; inset: calc(var(--s-5) * -1) 0 0; z-index: -1; pointer-events: none;
     background: linear-gradient(transparent, var(--sheet) 55%); }
