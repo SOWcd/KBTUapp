@@ -165,6 +165,71 @@ def test_cohost_can_scan_but_not_run(env):
     assert c.get(f"/api/events/{eid}/door", headers=tma(CO)).status_code == 403
 
 
+def test_cohost_moves_the_place_and_nothing_else(env):
+    """The accepted co-host's event team changes the place (a room, a venue with its 2GIS link, online, to be
+    confirmed) by the editor's checks; nothing else of the event; who's coming and the host's leaders hear. Not a
+    pending or declined co-host, not its plain Member, not after it ended or the event is over."""
+    c, cfg = env
+    con, host, co = _clubs(c, cfg)
+    eid = _event(c, host)["id"]
+    move = lambda who, eid=eid, **kw: c.put(f"/api/events/{eid}/cohost/place", headers=tma(who), json={"place": "", "placeUrl": None, "online": False, **kw})  # noqa: E731
+    assert move(CO_HEAD, place="305").status_code == 403  # no co-host
+    c.put(f"/api/events/{eid}/cohost", headers=tma(HOST), json={"orgId": co})
+    assert move(CO, place="305").status_code == 403  # pending
+    c.post(f"/api/events/{eid}/cohost/answer", headers=tma(CO), json={"yes": True})
+    c.post(f"/api/events/{eid}/registration", headers=tma(OTHER), json={})
+    for who in (CO_MEMBER, OTHER, HOST):  # no events right in the co-host club (the host has its own editor)
+        assert move(who, place="305").status_code == 403, who
+    # the Head (the events right): a campus room in its canonical form, and only the place is read from the body
+    r = move(CO_HEAD, place="ab 3 · 305", placeUrl="https://2gis.kz/almaty/geo/1", title="Taken over", seats=1, price=5000, startsAt=1)
+    assert r.status_code == 200 and r.json()["place"] == "\u0410\u0411 · 3 \u044d\u0442\u0430\u0436 · 305" and r.json()["placeUrl"] is None
+    e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
+    assert (e["title"], e["seats"], e["price"]) == ("Anime Quiz", 50, None) and e["starts_at"] > logic.core.now()
+    # a venue with its 2GIS link; online with its link (no place then); back to "to be confirmed"
+    r = move(CO, place="Dostyk Plaza", placeUrl="https://2gis.kz/almaty/geo/1").json()
+    assert (r["place"], r["placeUrl"], r["online"]) == ("Dostyk Plaza", "https://2gis.kz/almaty/geo/1", False)
+    r = move(CO_HEAD, place="ignored", online=True, onlineUrl="https://meet.google.com/abc-defg-hij").json()
+    assert (r["place"], r["placeUrl"], r["online"], r["onlineUrl"]) == ("", None, True, "https://meet.google.com/abc-defg-hij")
+    r = move(CO_HEAD).json()
+    assert (r["place"], r["placeUrl"], r["online"], r["onlineUrl"]) == ("", None, False, None)
+    for bad in ({"place": "x" * 81}, {"place": "Mall", "placeUrl": "https://evil.example/2gis.kz/"}, {"place": 5}, {"online": None},
+                {"online": True, "onlineUrl": "http://meet.google.com/abc"}, {"online": True, "onlineUrl": "https://t.me/joinchat"}):
+        assert move(CO_HEAD, **bad).status_code == 400, bad
+    assert c.get(f"/api/events/{eid}", headers=tma(OTHER)).json()["place"] == ""
+    # who's coming hears (the host's own notice), the host's leaders once, named by the co-host club; ours don't
+    assert move(CO_HEAD, place="Atrium").status_code == 200
+    told = lambda kind: [t[0] for t in con.execute("SELECT u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = ?", (kind,))]  # noqa: E731
+    assert told("event_changed") == [OTHER] and told("cohost_changed") == [HOST]
+    row = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'cohost_changed'").fetchone()) | {"lang": "en"}
+    text, _, start = outbox._render(con, row)
+    assert row["ref"].endswith(":co") and "JCC" in text and "Crystal" not in text and "Atrium" not in text and start == f"ev_{eid}"
+    assert con.execute("SELECT body FROM event_updates WHERE event_id = ? ORDER BY rowid DESC", (eid,)).fetchone()[0].endswith("Atrium")
+    assert move(CO_HEAD, place="Atrium").status_code == 200  # the same place: nothing changes, nothing counted
+    # a co-host club's moves in a day are capped (each one may message everyone coming)
+    con.execute("UPDATE meta SET value = ? WHERE key LIKE 'cohost_move:%'", (str(logic.cohosts.COHOST_MOVES_A_DAY),))
+    assert move(CO_HEAD, place="101").status_code == 429
+    con.execute("DELETE FROM meta WHERE key LIKE 'cohost_move:%'")
+    # a draft, a cancelled or a finished event: closed; a taken-down one: not there
+    for sql, code in (("status = 'draft'", 409), ("status = 'cancelled'", 409), ("starts_at = 1, ends_at = 2", 409), ("hidden_at = 1", 404)):
+        was = dict(con.execute("SELECT status, starts_at, ends_at, hidden_at FROM events WHERE id = ?", (eid,)).fetchone())
+        con.execute(f"UPDATE events SET {sql} WHERE id = ?", (eid,))
+        assert move(CO_HEAD, place="102").status_code == code, sql
+        con.execute("UPDATE events SET status = ?, starts_at = ?, ends_at = ?, hidden_at = ? WHERE id = ?", (*was.values(), eid))
+    # the co-host club hidden or archived: its team moves nothing; ended by the host: the same
+    con.execute("UPDATE orgs SET status = 'archived' WHERE id = ?", (co,))
+    assert move(CO_HEAD, place="102").status_code == 403
+    con.execute("UPDATE orgs SET status = 'active' WHERE id = ?", (co,))
+    assert move(CO_HEAD, place="102").status_code == 200
+    c.delete(f"/api/events/{eid}/cohost", headers=tma(HOST))
+    assert move(CO, place="103").status_code == 403
+    # declined: never
+    other = _event(c, host)["id"]
+    c.put(f"/api/events/{other}/cohost", headers=tma(HOST), json={"orgId": co})
+    c.post(f"/api/events/{other}/cohost/answer", headers=tma(CO), json={"yes": False})
+    assert move(CO, eid=other, place="103").status_code == 403
+    assert con.execute("SELECT place FROM events WHERE id = ?", (other,)).fetchone()[0] == "Atrium"
+
+
 def test_paid_receipts_stay_with_the_host(env):
     c, cfg = env
     con, host, co = _clubs(c, cfg)

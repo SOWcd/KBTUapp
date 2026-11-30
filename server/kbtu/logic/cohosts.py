@@ -1,8 +1,9 @@
 """Co-hosted events (say, "Crystal & JCC do an Anime Quiz together"): the host club (the event's org) invites one
 other club or school (faculty) of the app; its Vice+ accepts or declines. Until accepted nothing shows. Accepted, both clubs show on the
 event, it is on both clubs' pages and both clubs' followers hear of it once; the co-host's people with the "events"
-right work the door (the scanner, by name, /show) and see the attendee list without receipts. Everything else
-(editing, price, seats, receipts, cancelling, deleting) stays the host's; the money goes to the host. Either side ends
+right work the door (the scanner, by name, /show), see the attendee list without receipts and may move the event to
+another place (`place`). Everything else (editing, price, seats, receipts, cancelling, deleting) stays the host's;
+the money goes to the host. Either side ends
 it: the host removes, the co-host's Vice+ leaves. Not a partner's event (guest_host: an outside host, a link out)."""
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from .core import FULL_TOOLS, ApiError, Viewer, at_least, can, evdel, full, one,
 
 COHOST_INVITES_A_DAY = 10  # a host club's invites (each one messages the other club's leaders)
 INITIATIVE_INVITES_A_WEEK = 3  # an initiative's: its invites mostly go to official clubs' leaders
+COHOST_MOVES_A_DAY = 10  # a co-host club's changes of place (each one may message everyone coming)
 # the co-host's accepted row, its club still shown (hidden or archived later: gone from the card and the door)
 ACCEPTED = """SELECT x.*, o.name FROM event_cohosts x JOIN orgs o ON o.id = x.org_id
     WHERE x.event_id = ? AND x.status = 'accepted' AND o.status = 'active'"""
@@ -198,10 +200,48 @@ def changed(con, e: sqlite3.Row, after: sqlite3.Row) -> None:
     x = one(con, ACCEPTED, e["id"])
     if not x or all(e[k] == after[k] for k in ("starts_at", "ends_at", "price", "title", "place", "place_url", "online", "description", "cover_file_id")):
         return
-    for uid in _leaders(con, x["org_id"]):
+    _hear(con, e["id"], x["org_id"], _leaders(con, x["org_id"]))
+
+
+def _hear(con, eid: int, oid: int, leaders: list[int], mark: str = "") -> None:
+    """One cohost_changed each, edits within 10 minutes in one message. `mark` ":co": the co-host club made the change,
+    so the message names it (outbox._render)."""
+    for uid in leaders:
         if not one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'cohost_changed' AND ref LIKE ? AND sent_at IS NULL",
-                   uid, f"chc:{e['id']}:%"):
-            notify(con, uid, "cohost_changed", f"chc:{e['id']}:{x['org_id']}:{core.now()}", after=core.now() + 600)
+                   uid, f"chc:{eid}:%"):
+            notify(con, uid, "cohost_changed", f"chc:{eid}:{oid}:{core.now()}{mark}", after=core.now() + 600)
+
+
+def place(con, v: Viewer, eid: int, body: dict) -> dict:
+    """The co-host's event team moves the event (the "events" right in its accepted co-host club): a room, a venue and
+    its 2GIS link, online and its link, or "to be confirmed", by the editor's own checks, and nothing else of the
+    host's. Only an event that is out and not over. Who's coming hears as after the host's own save
+    (evlife._changed); the host's leaders hear once, as ours do of the host's edits."""
+    with tx(con):
+        e = one(con, "SELECT * FROM events WHERE id = ?", eid)
+        if not e or e["hidden_at"]:
+            raise ApiError("not_found")
+        x = one(con, ACCEPTED, eid)
+        if not (x and v.student and can(con, v, x["org_id"], "events")):
+            raise ApiError("forbidden")
+        if e["status"] != "published" or _over(e):
+            raise ApiError("closed")
+        f = place_fields(body, e["online"])
+        if all(e[k] == f[k] for k in f):
+            return full(con, v, e)
+        # each move messages who's coming: counted per co-host club and Almaty day (as the invites are)
+        day = f"cohost_move:{x['org_id']}:{core.day_of(core.now())}"
+        made = one(con, "SELECT value FROM meta WHERE key = ?", day)
+        if made and int(made[0]) >= COHOST_MOVES_A_DAY:
+            raise ApiError("rate_limited", "place")
+        con.execute("DELETE FROM meta WHERE key LIKE 'cohost_move:' || ? || ':%' AND key != ?", (x["org_id"], day))  # yesterday's
+        con.execute("INSERT INTO meta (key, value) VALUES (?, '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1", (day,))
+        con.execute("UPDATE events SET place = ?, place_url = ?, online = ? WHERE id = ?", (f["place"], f["place_url"], f["online"], eid))
+        _touch(con, eid)
+        after = one(con, "SELECT * FROM events WHERE id = ?", eid)
+        _changed(con, v, e, after)
+        _hear(con, eid, x["org_id"], [uid for uid in _leaders(con, e["org_id"]) if uid != v.id], ":co")
+    return full(con, v, after)
 
 
 def tell(con, e: sqlite3.Row, actor: int) -> None:
@@ -219,5 +259,6 @@ def tell(con, e: sqlite3.Row, actor: int) -> None:
 # the other domains', imported last: they import this one too
 from . import core  # noqa: E402
 from .organizing import _staff_event  # noqa: E402
-from .evlife import _tell_after, tell_followers  # noqa: E402
+from .evfields import place_fields  # noqa: E402
+from .evlife import _changed, _tell_after, tell_followers  # noqa: E402
 from .seats import end_of, notify  # noqa: E402

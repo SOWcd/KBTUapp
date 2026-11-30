@@ -73,8 +73,9 @@
   import { sheets } from '../../lib/state/sheets';
   import { placeOf, t, tn } from '../../lib/i18n/index.svelte';
   import { sw, swn } from '../../lib/i18n/staff';
-  import { campusPlace, EVENT_BUILDINGS } from '../../lib/campusPlace';
-  import CampusPlacePicker from './CampusPlacePicker.svelte';
+  import { campusPlace } from '../../lib/campusPlace';
+  import PlaceFields from './PlaceFields.svelte';
+  import { placeError, placeTextOf, splitGis, type PlaceChoice } from '../../lib/placeForm';
   import { hit } from '../../lib/clubs';
   import { nowTs, time, relDay, dateInput, fromInputs, weekdayShort, dayMonthShort, multiDay, endTime } from '../../lib/time';
   import { haptic } from '../../lib/tg';
@@ -89,9 +90,7 @@
   import LookPick from '../../ui/LookPick.svelte';
   import Button from '../../ui/Button.svelte';
   import { may, RANK } from '../../lib/perms';
-  import { eventPlace, GIS_LINK, isGisLink } from '../../lib/map';
   import { marked, missing, nextQuestion, updateDraft, type ChatFill, type Differs, type Marked } from '../../lib/eventFill';
-  import { ONLINE_LINK } from '../../lib/meet';
 
   // staff: Admin's "an event for a club" (a new one only): the app's admin makes the club's draft with no role in it, the
   // save and the cover going as staff (api staffOrg), then runs it as any event opened from Admin (staffEvents); never
@@ -144,23 +143,9 @@
     paid: false, price: '', payTo: myKaspiName, payPhone: '', freeFirst: '', deadline: false, late: false, regDate: '', regTime: '18:00',
     tba: false, memo: { room: { any: true, projector: false, capacity: null } } as MemoAsks };
   let f = $state({ ...blank });
-  const PLACE_OPTIONS = { room: 'ed.placeMain', bldg2: 'ed.placeBuilding2', dorm: 'ed.placeDorm', elsewhere: 'ed.placeElsewhere' } as const;
-  type PlaceChoice = keyof typeof PLACE_OPTIONS;
+  // the place page (PlaceFields; its rules in lib/placeForm): the kind tapped, null while it is read from the place
   let placeChoice = $state<PlaceChoice | null>(null);
-  // a campus spot without a room ("Atrium") is the main building's
-  const placeKind = $derived.by(() => { const k = eventPlace(f.place, f.placeUrl)?.kind; return k === 'campus' ? 'room' : k; });
-  const placeType = $derived(placeChoice ?? placeKind ?? 'room');
-  const placeText = $derived(f.place.trim() || (f.placeUrl.trim() ? '2GIS' : ''));
-  const badGis = $derived(!!f.placeUrl.trim() && (f.placeUrl.trim().length > 500 || !isGisLink(f.placeUrl.trim())));
-
-  function choosePlace(choice: PlaceChoice) {
-    haptic.select();
-    if (choice === placeType) return;
-    if (choice === 'bldg2' || choice === 'dorm') f.place = EVENT_BUILDINGS[choice];
-    else if (placeType === 'bldg2' || placeType === 'dorm') f.place = '';
-    placeChoice = choice;
-    f.placeUrl = '';
-  }
+  const placeText = $derived(placeTextOf(f));
   // a new event named like a casting, by someone who may open the club's recruitment: say that's the better tool
   // ponytail: a word list; the AI event check can tell it from the description once it runs on every event
   const castLike = $derived(!id && /\u043a\u0430\u0441\u0442\u0438\u043d\u0433|\u043d\u0430\u0431\u043e\u0440 \u0432|recruit|casting|\u0456\u0440\u0456\u043a\u0442\u0435\u0443/i.test(f.title) && may(mine, 'casting'));
@@ -229,10 +214,7 @@
   const err = $derived({
     title: f.title.trim() ? '' : t('ed.need'),
     when: !Number.isFinite(startTs) || f.endDate && endTs == null ? t('ed.need') : !live && startTs <= nowTs() ? sw('ed.past') : endTs != null && endTs <= startTs ? sw('ed.endEarly') : '',
-    // online: no place; a link, if any, https with a plain host (the server checks it again)
-    place: f.online ? (!f.onlineUrl.trim() || ONLINE_LINK.test(f.onlineUrl.trim()) ? '' : sw('ed.onlineBad')) : f.tba ? ''
-      : badGis ? sw('ed.placeLinkBad') : placeText.length > 80 ? sw('ed.placeTooLong') : !placeKind ? t('ed.need')
-      : placeType !== placeKind ? sw(placeType === 'room' ? 'ed.placeRoomBad' : 'ed.placeElsewhereBad') : '',
+    place: placeError(f, placeChoice),
     // capacity is a choice, never a default (the server refuses an event without it): a number, or no limit
     seats: isMeeting || f.partner || capSeats ? '' : !f.cap ? sw('ed.capNeed') : f.cap === 'unlimited' || Number.isInteger(+f.seats) && +f.seats > 0 ? '' : t('ed.need'),
     price: !f.paid || (Number.isInteger(+f.price) && +f.price >= 1 && +f.price <= 1_000_000) ? '' : t('ed.need'),
@@ -248,13 +230,7 @@
   });
 
   // A pasted 2GIS share can include both the address and the URL.
-  const hasCampusPlace = $derived(!!campusPlace(f.place));
-  $effect(() => {
-    const m = f.place.match(GIS_LINK);
-    if (m) f.place = f.place.replace(m[0], ' ').replace(/\s+/g, ' ').replace(/^[\s,.·-]+|[\s,.·-]+$/g, '').slice(0, 80);
-    if (m || hasCampusPlace) f.placeUrl = hasCampusPlace ? '' : (m?.[0] ?? '');
-    if (m && !hasCampusPlace) { placeChoice = 'elsewhere'; haptic.ok(); say(phrase('say.gisLink'), 'globe_with_meridians_3d'); }
-  });
+  $effect(() => { if (splitGis(f)) { placeChoice = 'elsewhere'; haptic.ok(); say(phrase('say.gisLink'), 'globe_with_meridians_3d'); } });
   // the Kaspi number written as the phone shows it, as it's typed
   $effect(() => { const v = fmtPhone(f.payPhone); if (v !== f.payPhone) f.payPhone = v; });
 
@@ -1047,30 +1023,7 @@
           <input bind:this={ownIn} type="file" accept="image/*" onchange={(ev) => pickOwn(ev, k)} hidden />
 
         {:else if pick === 'place'}
-          <!-- online or a place: one or the other, and "place unknown" only for a place -->
-          <Group><Row title={t('event.online')} accessory="switch" checked={f.online} onchange={(v) => { f.online = v; if (v) f.tba = false; }} /></Group>
-          {#if f.online}
-            <Field label={sw('ed.onlineLink')} bind:value={f.onlineUrl} type="url" inputmode="url" maxlength={500} placeholder="https://meet.google.com/…" enterkeyhint="done"
-              error={tried && err.place ? err.place : undefined} />
-          {:else}
-            {#if !f.tba}
-              <Group>
-                {#each Object.keys(PLACE_OPTIONS) as PlaceChoice[] as choice (choice)}
-                  <Row title={sw(PLACE_OPTIONS[choice])} accessory="check" checked={placeType === choice} onclick={() => choosePlace(choice)} />
-                {/each}
-              </Group>
-              {#if placeType === 'room'}
-                <CampusPlacePicker bind:value={() => f.place, (v) => { placeChoice = 'room'; f.place = v; }} placeholder="305"
-                  error={tried && err.place ? err.place : undefined} />
-              {:else if placeType === 'elsewhere'}
-                <Field label={sw('ed.placeAddress')} bind:value={() => f.place, (v) => { placeChoice = 'elsewhere'; f.place = v; }} maxlength={600} enterkeyhint="done"
-                  error={tried && err.place && !badGis ? err.place : undefined} />
-                <Field label={sw('ed.placeLink')} bind:value={f.placeUrl} type="url" inputmode="url" maxlength={500} placeholder="https://2gis.kz/…" enterkeyhint="done"
-                  error={tried && badGis ? err.place : undefined} />
-              {/if}
-            {/if}
-            <Group footnote={sw('ed.tbaHint')}><Row title={sw('ed.tba')} accessory="switch" checked={f.tba} onchange={(v) => (f.tba = v)} /></Group>
-          {/if}
+          <PlaceFields bind:f bind:choice={placeChoice} error={tried ? err.place : ''} tbaHint={sw('ed.tbaHint')} />
 
         {:else if pick === 'about'}
           <Field label={sw('ed.about')} multiline rows={7} bind:value={f.description} maxlength={2000} placeholder={sw('ed.aboutPh')} />

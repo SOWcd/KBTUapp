@@ -60,6 +60,27 @@ def campus_place(place: str) -> str | None:
     return None
 
 
+def _place(place: str, url: str | None) -> tuple[str, str | None]:
+    """A place and its 2GIS link, checked: a main-building room in its canonical form (no link then), else up to 80
+    characters; none is "to be confirmed" (a room asked of DMP)."""
+    campus = campus_place(place) if len(place) <= 80 else None
+    if campus:
+        return campus, None
+    if len(place) > 80 or url is not None and not (len(url) <= 500 and TWO_GIS.match(url)):
+        raise ApiError("bad_input")
+    return place, url
+
+
+def place_fields(i: dict, was: str | None) -> dict:
+    """The place alone, by the editor's own checks (`_place`, `online_fields`): a room, a venue and its 2GIS link,
+    online and its link, or none yet. `online` is always said here, true or false. `was`: events.online."""
+    place, url = i.get("place"), i.get("placeUrl")
+    if not isinstance(place, str) or not (url is None or isinstance(url, str)) or not isinstance(i.get("online"), bool):
+        raise ApiError("bad_input")
+    place, url = _place(place.strip(), (url or "").strip() or None)
+    return {"place": place, "place_url": url} | online_fields(i, was)
+
+
 def clean_event(i: dict, oversee: bool = False) -> dict:
     """The editor's input, checked. A leaders meeting only from an oversight org
     (DMP), with the lowest role invited."""
@@ -87,12 +108,10 @@ def clean_event(i: dict, oversee: bool = False) -> dict:
         late = i.get("lateSignup") is True  # sign-up stays open until the end; no deadline then (_partner_ok checks the rest)
     except (KeyError, TypeError, ValueError):
         raise ApiError("bad_input")
-    campus = campus_place(place) if len(place) <= 80 else None
-    if campus:
-        place, url = campus, None
-    ok = (0 < len(title) <= 80 and len(place) <= 80 and len(description) <= 2000  # no place: to be confirmed (a room asked of DMP)
+    place, url = _place(place, url)
+    ok = (0 < len(title) <= 80 and len(description) <= 2000
           and (ends is None or starts < ends <= starts + 31 * 86400)  # Cap the span in days because the door stays open for the whole event.
-          and (seats is None or 0 < seats <= 5000) and (url is None or TWO_GIS.match(url)) and (reg_until is None or reg_until <= starts)
+          and (seats is None or 0 < seats <= 5000) and (reg_until is None or reg_until <= starts)
           and re.fullmatch(r"#[0-9a-fA-F]{6}", color) and re.fullmatch(r"[a-z0-9_]{1,40}", emoji) and visibility in (None, "public", "members", *(("leaders",) if oversee else ()))
           and leaders in (None, "president", "vice", "head") and (not meeting or visibility == "members" and seats is None)
           and (vol is None or 1 <= vol <= 500 and not meeting) and not (board and tag))
