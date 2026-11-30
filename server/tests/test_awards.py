@@ -338,6 +338,11 @@ def test_streak_board(env):
     # "Show me in the leaderboard" off: gone for everyone, and no place of my own
     assert c.patch("/api/me", headers=who["dan"], json={"showBoard": False}).json()["settings"]["showBoard"] is False
     assert line(board("ali")) == [(bea["id"], 3, 3, 1), (cat["id"], 2, 2, 2)] and board("dan")["me"] is None
+    # back on: counted in at my own next look, though the ranking is kept (a worker that never heard of the switch)
+    c.patch("/api/me", headers=who["dan"], json={"showBoard": True})
+    assert board("dan")["me"] == {"place": 2} and len(line(board("ali"))) == 3
+    c.patch("/api/me", headers=who["dan"], json={"showBoard": False})
+    assert len(line(board("ali"))) == 2
     # banned or leaving since the ranking was counted (another worker's copy): never returned, counted again without them
     con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (bea["id"],))
     con.commit()
@@ -348,7 +353,8 @@ def test_streak_board(env):
     # a block either way: neither sees the other, everyone else still does
     con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (cat["id"], ali["id"]))
     con.commit()
-    assert line(board("ali")) == [] and line(board("cat")) == [(cat["id"], 2, 2, 1)] and board("cat")["me"] == {"place": 1}
+    assert board("ali") == {"top": [], "me": None, "total": 0}  # not a hole in the places: she is not on my board at all
+    assert line(board("cat")) == [(cat["id"], 2, 2, 1)] and board("cat")["me"] == {"place": 1}
 
 
 def test_badge_skin(env):

@@ -951,8 +951,6 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
         if k == "lang" and val not in ("ru", "kk", "en") or k == "theme" and val not in ("light", "dark", None):
             raise ApiError("bad_input")
         sets[col] = val if k in ("lang", "theme") else int(bool(val))
-        if k == "showBoard":
-            profiles.board_changed()  # the streak board counts me in or out on its next read
     if "bio" in patch or "showcase" in patch or "nick" in patch:
         need_student(v)
     if "suggestMe" in patch:  # People you may know: my yes to its text, or gone both ways (logic/pymk.py)
