@@ -5,7 +5,6 @@
   import Plus from '@lucide/svelte/icons/plus';
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import Gift from '@lucide/svelte/icons/gift';
-  import ScanLine from '@lucide/svelte/icons/scan-line';
   import QrCode from '@lucide/svelte/icons/qr-code';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import Users from '@lucide/svelte/icons/users';
@@ -21,7 +20,7 @@
   import { fold } from '../../ui/fold';
   import { fitTitle, largeTitle } from '../../ui/title';
   import AscentPane from './AscentPane.svelte';
-  import { api, type CohostInvite, type EventCard, type OfficialPath, type Round } from '../../lib/api';
+  import { api, ApiErr, type CohostInvite, type EventCard, type OfficialPath, type ReviewReason, type Round } from '../../lib/api';
   import { loadMe, session } from '../../lib/state/session.svelte';
   import { ui, say, open } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
@@ -30,7 +29,7 @@
   import { sheets, registration } from '../../lib/state/sheets';
   import { t, tn, placeOf } from '../../lib/i18n/index.svelte';
   import { sw, swn } from '../../lib/i18n/staff';
-  import { relDay, time, nowTs, dayNo, dayMonth, duration, at as tsAt } from '../../lib/time';
+  import { relDay, time, nowTs, dayNo, dayMonth, duration } from '../../lib/time';
   import { endOf } from '../../lib/eventTime';
   import Clock from '@lucide/svelte/icons/clock';
   import { may, byRank, roleName, roleLabel, titleOf } from '../../lib/perms';
@@ -55,7 +54,6 @@
   import BookUser from '@lucide/svelte/icons/book-user';
   import Network from '@lucide/svelte/icons/network';
   import FileDown from '@lucide/svelte/icons/file-down';
-  import { ApiErr, type ReviewReason } from '../../lib/api';
   import { coverFor } from '../../lib/photo';
   import { shareInvite } from '../../lib/invite';
   import { termJustStarted } from '../../lib/academic';
@@ -78,30 +76,24 @@
   const refreshRound = () => { const o = m?.org.id; if (o && casting) api.round(o).then((x) => { if (m?.org.id === o) round = x; }).catch(() => {}); else round = null; };
   $effect(() => { void data.rev; void m?.org.id; void casting; refreshRound(); });
 
+  // the club in view's own reads, again on each visit or change; a late answer for another club is dropped
+  function follow<T>(on: () => boolean, read: (org: number) => Promise<T>, set: (x: T | null) => void) {
+    $effect(() => {
+      const org = m?.org.id;
+      void data.rev;
+      if (org && on()) read(org).then((x) => { if (m?.org.id === org) set(x); }).catch(() => {});
+      else set(null);
+    });
+  }
   // Vice+: the applications row — how many wait, or whether the club takes them
   let waiting = $state(0);
-  $effect(() => {
-    const org = m?.org.id;
-    void data.rev;
-    if (org && vice) api.joinRequests(org).then((l) => { if (m?.org.id === org) waiting = l.length; }).catch(() => {});
-    else waiting = 0;
-  });
+  follow(() => vice, api.joinRequests, (l) => (waiting = l?.length ?? 0));
   // Vice+: the removal requests waiting on Team, on its row
   let removals = $state(0);
-  $effect(() => {
-    const org = m?.org.id;
-    void data.rev;
-    if (org && vice) api.teamSetup(org).then((x) => { if (m?.org.id === org) removals = x.removals?.length ?? 0; }).catch(() => {});
-    else removals = 0;
-  });
+  follow(() => vice, api.teamSetup, (x) => (removals = x?.removals?.length ?? 0));
   // Vice+: another club asks us to host its event together (server cohosts.py): yes or no right in To do
   let coAsks = $state<CohostInvite[]>([]);
-  $effect(() => {
-    const org = m?.org.id;
-    void data.rev;
-    if (org && vice) api.cohostInvites(org).then((l) => { if (m?.org.id === org) coAsks = l; }).catch(() => {});
-    else coAsks = [];
-  });
+  follow(() => vice, api.cohostInvites, (l) => (coAsks = l ?? []));
   // what a yes signs (collab-review S3): the description, and for an initiative's event our name on its channel post
   const clip = (s: string) => (s.length > 280 ? s.slice(0, 280).trimEnd() + '…' : s);
   async function coAnswer(x: CohostInvite, yes: boolean, mute = false) {
@@ -120,12 +112,7 @@
   }
   // Head+ of a student initiative: the Ascent (server clubs.py, official_path), its levels read on each visit
   let path = $state<OfficialPath | null>(null);
-  $effect(() => {
-    const org = m?.org.id;
-    void data.rev;
-    if (org && staff && !m?.org.official) api.officialPath(org).then((x) => { if (m?.org.id === org) path = x; }).catch(() => {});
-    else path = null;
-  });
+  follow(() => staff && !m?.org.official, api.officialPath, (x) => (path = x));
   // the creator from Admin (lib/state/creator): "view as" any role of the club's model; the server enforces it too
   const asCreator = $derived(!!m && creator.org === m.org.id);
   const viewAs = (ev: MouseEvent) => menu(ev.currentTarget as Element, creator.roles.map((r) => ({
@@ -142,8 +129,9 @@
     { label: t('co.no'), onselect: () => void coAnswer(x, false) },
     { label: t('co.mute'), destructive: true, onselect: () => void coAnswer(x, false, true) },
   ]);
-  const recruiting = $derived(data.orgs.find((x) => x.id === m?.org.id)?.recruiting ?? true);
-  const members = $derived(data.orgs.find((x) => x.id === m?.org.id)?.members ?? 0);
+  const card = $derived(data.orgs.find((x) => x.id === m?.org.id));
+  const recruiting = $derived(card?.recruiting ?? true);
+  const members = $derived(card?.members ?? 0);
   // the Team row's faces, from the roster the app loads with it; a dozen is more than a 430 px row holds
   const faces = $derived(photosFirst((m && data.team[m.org.id]) || []).slice(0, 12));
 
@@ -182,23 +170,20 @@
     : !staff && m && reports(e) ? sheets.eventReport(e.id, ours(e) ? undefined : m.org.id)
     : ours(e) ? (staff ? sheets.manage(e.id) : sheets.event(e.id))
     : m && reports(e) ? sheets.manage(e.id, false, m.org.id) : sheets.event(e.id));
-  let sendingLog = $state(false);
-  async function exportLog() {
-    if (!m || sendingLog) return;
-    const oid = m.org.id;
-    sendingLog = true;
-    try {
-      if (await withReportConsent(() => api.exportTeamLog(oid).then(() => true))) {
-        haptic.ok(); say(t('att.sent'), 'party_popper_3d');
-      }
-    } catch (e) {
-      haptic.error(); say(e instanceof ApiErr && e.message === 'no_dm' ? t('att.noDm') : t('common.error'), 'warning_3d');
-    } finally { sendingLog = false; }
+  // a file to my chat (the team's log, DMP's rosters): one at a time each; false from send: nothing went
+  const sending = $state({ log: false, csv: false });
+  async function toChat(key: keyof typeof sending, send: () => Promise<boolean>, done: string, emoji: string) {
+    if (sending[key]) return;
+    sending[key] = true;
+    try { if (await send()) { haptic.ok(); say(done, emoji); } }
+    catch (e) { haptic.error(); say(e instanceof ApiErr && e.message === 'no_dm' ? t('att.noDm') : t('common.error'), 'warning_3d'); }
+    finally { sending[key] = false; }
   }
+  const exportLog = () => { const oid = m?.org.id; if (oid) void toChat('log', () => withReportConsent(() => api.exportTeamLog(oid).then(() => true)), t('att.sent'), 'party_popper_3d'); };
   // members' drafts sent for approval (server organizing.submit_event): the President's and the Vices' to answer; a
   // member without the "events" right sees their own drafts and where each stands
   let answered = $state<number[]>([]); // answered here: gone from the list at once
-  const reviewing = $derived(m?.role === 'president' || m?.role === 'vice' ? drafts.filter((e) => e.review?.askedAt && !e.review.mine && !answered.includes(e.id)) : []);
+  const reviewing = $derived(presVice ? drafts.filter((e) => e.review?.askedAt && !e.review.mine && !answered.includes(e.id)) : []);
   const myDrafts = $derived(staff ? [] : drafts.filter((e) => e.review?.mine));
   const WHY: ReviewReason[] = ['details', 'when', 'cover', 'repeat', 'later'];
   async function answer(e: EventCard, why?: ReviewReason) {
@@ -229,25 +214,16 @@
     { label: t('studio.invitePres'), onselect: async () => { if (await sheets.ask({ title: t('studio.invitePres'), text: t('studio.todoPresHint'), ok: t('studio.invitePresGo'), cancel: t('common.cancel') })) shareInvite(org); } },
     { label: t('studio.todoPresMe'), onselect: () => iAmPres(org.id) },
   ], 'end'); };
-  const alone = $derived(m?.role === 'president' && !presOk.includes(m.org.id) && (data.orgs.find((x) => x.id === m.org.id)?.members ?? 2) <= 1);
+  const alone = $derived(m?.role === 'president' && !presOk.includes(m.org.id) && (card?.members ?? 2) <= 1);
   const noUser = $derived(m?.role === 'president' && !!session.me && !session.me.tg.username);
-  const todo = $derived(noUser || coAsks.length > 0 || claims > 0 || alone || memoDue || askRecruit || asking.length > 0 || checking.length > 0 || volunteering.length > 0 || guesting.length > 0 || found.length > 0 || reviewing.length > 0);
   // DMP picked (DMP is an org in Studio with wider rights): its registry of every club (the month's numbers,
   // rosters, the ✓, short names, the week's memos) opens from here, and every roster goes to my chat as a CSV
   const dmp = $derived(!!m?.oversee);
   let memos = $state(0);
   $effect(() => { void data.rev; if (dmp) api.registryMemos().then((l) => (memos = l.length)).catch(() => {}); else memos = 0; });
-  let exporting = $state(false);
-  async function exportCsv() {
-    if (exporting) return;
-    exporting = true; haptic.tap();
-    try { await api.registryExport(); haptic.ok(); say(t('reg.sent'), 'sparkles_3d'); }
-    catch (e) { haptic.error(); say(e instanceof ApiErr && e.message === 'no_dm' ? t('att.noDm') : t('common.error'), 'warning_3d'); }
-    finally { exporting = false; }
-  }
-  // DMP's list: students who say they're the one listed under another name, for the President (DMP: clubs
-  // with none) to confirm
-  // this club's claims; DMP's Studio, every club's without a President. An admin's fallback is in the Admin sheet
+  const exportCsv = () => void toChat('csv', () => { haptic.tap(); return api.registryExport().then(() => true); }, t('reg.sent'), 'sparkles_3d');
+  // DMP's list: students who say they're the one listed under another name, for this club's President to confirm;
+  // DMP's Studio: every club's without a President. An admin's fallback is in the Admin sheet
   const claimOrg = $derived(dmp ? undefined : m?.org.id);
   const refreshClaims = () => { if (m?.role === 'president' || dmp) api.rosterRequests(claimOrg).then((l) => (claims = l.length)).catch(() => {}); else claims = 0; };
   $effect(() => { void data.rev; void m?.org.id; void dmp; refreshClaims(); });
@@ -257,11 +233,7 @@
   // Secret Santa (server santa.py): one row. No game: its welcome (SantaHi, the one place to start it); a game running:
   // how many play, and its management
   const santa = $derived(events.find((e) => e.santa && e.status === 'published' && (e.endsAt ?? e.startsAt) > nowTs()));
-  function startSanta() {
-    if (!m) return;
-    haptic.tap();
-    if (santa) sheets.manage(santa.id); else sheets.santaHi(m.org.id);
-  }
+  const startSanta = () => { if (m) { haptic.tap(); if (santa) sheets.manage(santa.id); else sheets.santaHi(m.org.id); } };
   // + is a new event, straight into the editor (any member: theirs is a draft the President or a Vice approves). News
   // and a casting post are rare: one row deeper, in the club's group
   const newEvent = () => { if (m) { haptic.tap(); sheets.editor(m.org.id); } };
@@ -285,11 +257,8 @@
     if (!m || !emptyClub) return;
     const org = m.org;
     if (!(await sheets.ask({ title: t('studio.delAsk', { club: nameOf(org) }), text: t('studio.delText'), ok: t('studio.del'), cancel: t('common.cancel'), danger: true }))) return;
-    try {
-      await api.deleteOrg(org.id);
-      haptic.warn(); say(t('studio.deleted'), 'waving_hand_3d_default');
-      await loadMe(); studioChanged();
-    } catch { haptic.error(); say(t('studio.delNo'), 'warning_3d'); }
+    try { await api.deleteOrg(org.id); haptic.warn(); say(t('studio.deleted'), 'waving_hand_3d_default'); await loadMe(); studioChanged(); }
+    catch { haptic.error(); say(t('studio.delNo'), 'warning_3d'); }
   }
 </script>
 
@@ -344,12 +313,11 @@
         {#if staff && !ours(next)}<Group><Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(next.id)} /></Group>{/if}
         <!-- the door screen: one QR for guests and the team alike (the server sorts, checkin._team; the scanner a switch inside
              it). One we co-host: its door is our event team's alone (cohosts.py). Every member at the door: the same Mark screen -->
-        {#if qrDay}<Button kind="primary" size="l" full onclick={() => (next.guestHost ? sheets.screens(undefined, undefined, undefined, undefined, next.id) : registration(next, true, session.me?.vol?.org))}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>
-        {:else if !next.guestHost && (ours(next) || staff)}<Button kind="primary" size="l" full onclick={() => registration(next, false, session.me?.vol?.org)}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>{/if}
+        {#if qrDay || (!next.guestHost && (ours(next) || staff))}<Button kind="primary" size="l" full onclick={() => (qrDay && next.guestHost ? sheets.screens(undefined, undefined, undefined, undefined, next.id) : registration(next, qrDay, session.me?.vol?.org))}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>{/if}
       </section>
     {/if}
 
-    {#if todo}
+    {#if todoN}
       <Section title={t('studio.todo')} count={todoN}>
         <Group>
           {#if noUser}<!-- "Message the club" is a DM to the President: without a @username nobody can write (lib/clubdm); the app reads it at launch -->
@@ -439,7 +407,7 @@
           <Row icon={BookUser} title={t('reg.title')} subtitle={t('reg.studioSub')} count={data.registry?.length ?? 0} accessory="chevron" onclick={() => sheets.registry()} />
           {#if memos}<Row icon={Mail} title={t('reg.memos')} count={memos} accessory="chevron" onclick={() => sheets.registry('memos')} />{/if}
           <Row icon={Network} title={t('ct.dmp')} subtitle={t('ct.dmpSub')} accessory="chevron" onclick={() => sheets.dmpChats()} />
-          <Row icon={FileDown} title={t('reg.export')} subtitle={t('reg.exportSub')} disabled={exporting} onclick={exportCsv} />
+          <Row icon={FileDown} title={t('reg.export')} subtitle={t('reg.exportSub')} disabled={sending.csv} onclick={exportCsv} />
         </Group>
       </Section>
     {/if}
@@ -457,13 +425,13 @@
         {#if recruitTile}<Row icon={UserPlus} title={t('cast.card')} value={fresh ? undefined : round?.open ? t('cast.until', { when: dayMonth(round.closesAt) }) : t(round ? 'cast.intakeClosed' : recruiting ? 'jr.always' : 'studio.recruitClosed')} count={fresh} accessory="chevron" onclick={openRecruit} />{/if}
         {#if m.ako}<Row icon={GraduationCap} title={t('studio.ako')} accessory="chevron" onclick={() => { haptic.tap(); void import('./AkoDesk.svelte').then((x) => open(x.default, { org: m.org.id, slug: m.org.slug })); }} />{/if}
         {#if may(m, 'memo')}<Row icon={Mail} title={t('studio.memoShort')} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
-        {#if staff || m.role === 'head' || m.role === 'vice' || m.role === 'president'}<Row icon={QrCode} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, undefined, undefined, m.org.id); }} />{/if}
+        {#if staff || presVice || m.role === 'head'}<Row icon={QrCode} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, undefined, undefined, m.org.id); }} />{/if}
         {#if staff}<Row icon={Gift} title={t('santa.title')} value={santa ? tn('santa.playing', santa.taken) : undefined} accessory="chevron" onclick={startSanta} />{/if}
         {#if path}<Row icon={MountainSnow} title={t('op.title')} value={path.steps.top ? t('op.atTop') : t('op.level', { n: level })} accessory="chevron" onclick={openAscent} />{/if}
         {#if vol?.ledger}<Row icon={HandHeart} title={sw('ledg.title')} value={data.vol ? swn('ledg.count', data.vol.people.length) : undefined} accessory="chevron" onclick={() => sheets.volLedger()} />{/if}
         {#if vol?.mine}{@const mine = vol.mine}<Row icon={Clock} title={sw('ledg.mine')} value={volLine(mine)} accessory="chevron" onclick={() => sheets.volPerson(mine.id, true)} />{/if}
         <!-- the team's log to my chat as a file (the report's own consent asks first) -->
-        {#if canReport}<Row icon={FileDown} title={t('evr.export')} subtitle={t('evr.consentT')} disabled={sendingLog} onclick={exportLog} />{/if}
+        {#if canReport}<Row icon={FileDown} title={t('evr.export')} subtitle={t('evr.consentT')} disabled={sending.log} onclick={exportLog} />{/if}
         {#if may(m, 'profile')}<Row icon={Pencil} title={t('ce.title')} accessory="chevron" onclick={() => sheets.clubEdit(m.org.id)} />{/if}
       </Group></div>
     </Section>
