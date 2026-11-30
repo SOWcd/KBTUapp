@@ -1,7 +1,6 @@
 <script lang="ts">
   // A day is one card, one timeline: events and the optional timetable's classes by start time.
   import Clock from '@lucide/svelte/icons/clock';
-  import MapPin from '@lucide/svelte/icons/map-pin';
   import MapIcon from '@lucide/svelte/icons/map';
   import QrCode from '@lucide/svelte/icons/qr-code';
   import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -396,7 +395,7 @@
         {#if v.by || v.room}{@const room = v.room}
           <span class="lock">
             <span class="who"><b class="ellipsis">{v.by}</b></span>
-            {#if room}<span class="acts"><Button onmedia size="s" onclick={() => sheets.map(room)}>{#snippet icon()}<MapPin size={15} />{/snippet}{room}</Button></span>{/if}
+            {#if room}<span class="acts"><Button onmedia size="s" onclick={() => sheets.map(room)}>{#snippet icon()}<MapIcon size={15} />{/snippet}{room}</Button></span>{/if}
           </span>
         {/if}
       </div>

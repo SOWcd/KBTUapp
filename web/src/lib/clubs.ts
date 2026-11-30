@@ -15,14 +15,17 @@ export const daysLeft = (closesAt: number) => Math.max(1, Math.ceil((closesAt - 
 /** A round's deadline in words: the days in the last three, else the date. */
 export const roundDue = (closesAt: number) => (daysLeft(closesAt) <= 3 ? tn('clubs.daysLeft', daysLeft(closesAt)) : t('clubs.until', { when: dayMonth(closesAt) }));
 
-/** What's next at each club: its soonest event, as one line. */
-export function nextByOrg(events: EventCard[]): Map<number, string> {
-  const m = new Map<number, string>(), now = nowTs();
+/** Each club's soonest event still ahead. */
+export function soonByOrg(events: EventCard[]): Map<number, EventCard> {
+  const m = new Map<number, EventCard>(), now = nowTs();
   for (const e of [...events].sort((a, b) => a.startsAt - b.startsAt))
-    if (e.status !== 'cancelled' && e.startsAt > now && !m.has(e.org.id))
-      m.set(e.org.id, `${e.startsAt - now < 6 * 86400 ? weekdayShort(e.startsAt) : dayMonthShort(e.startsAt)} ${time(e.startsAt)} · ${e.title}`);
+    if (e.status !== 'cancelled' && e.startsAt > now && !m.has(e.org.id)) m.set(e.org.id, e);
   return m;
 }
+/** When it starts, short: the weekday within six days, else the date. */
+export const soonWhen = (e: EventCard) => `${e.startsAt - nowTs() < 6 * 86400 ? weekdayShort(e.startsAt) : dayMonthShort(e.startsAt)} ${time(e.startsAt)}`;
+/** What's next at each club, as one line. */
+export const nextLines = (soon: Map<number, EventCard>) => new Map([...soon].map(([id, e]) => [id, `${soonWhen(e)} · ${e.title}`]));
 /** KBTU's own official service (an office: the psychological service, DMP), not a student club: its own mark. */
 export const service = (o?: Pick<OrgRef, 'kind' | 'official'> | null) => !!o && o.kind === 'office' && o.official;
 /** An initiative at the Ascent's top: its line says it's waiting for DMP. */

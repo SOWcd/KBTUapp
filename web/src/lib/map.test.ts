@@ -2,7 +2,7 @@
 // The Russian inputs are written as escapes (\u0410\u0443\u0434 = "Aud", \u0410\u0431\u0430\u044f = "Abaya") to keep the source English.
 import { describe, expect, it } from 'vitest';
 import ru from './i18n/ru';
-import { BLDG2_2GIS, DORM_2GIS, eventPlace, atBldg2, awayOf, bldg2Room, floorOf, nearRooms, roomOf, spotOf, adminZone, locate, tapAt } from './map';
+import { BLDG2_2GIS, DORM_2GIS, eventPlace, atBldg2, awayOf, bldg2Room, floorOf, namedSpot, nearRooms, placeSpot, roomOf, spotOf, adminZone, locate, tapAt } from './map';
 import uniqRooms from '../assets/map/uniq-rooms.json';
 
 it('opens campus sides and known rooms on the selected floor', () => {
@@ -53,6 +53,37 @@ it('finds the floor of a room, never of an address', () => {
   expect(roomOf('045')).toBe('45');
   expect(roomOf('43\u0430')).toBe('43a');
   expect(floorOf('12 \u043c\u043a\u0440')).toBe(null);
+});
+
+it('knows a named campus place however the organizer typed it, never a place in town', () => {
+  // Independence Hall in English, Russian ("Zal Nezavisimosti", lower case) and Kazakh: one spot, shown by one name
+  for (const p of ['Independence Hall', '\u0437\u0430\u043b \u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438', '\u0422\u04d9\u0443\u0435\u043b\u0441\u0456\u0437\u0434\u0456\u043a \u0437\u0430\u043b\u044b', ' Independence hall KBTU '])
+    expect(namedSpot(p)?.k, p).toBe('indep');
+  expect(namedSpot('Kunaev Hall')?.k).toBe('kunaev');
+  expect(namedSpot('\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430')?.k).toBe('library'); // its own name, no campus word needed
+  expect(namedSpot('\u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f')?.k).toBe('canteen');
+  expect(namedSpot('halyk co-working')?.k).toBe('cowork');
+  // more than its name, or the same word somewhere else: kept as typed (Independence Square and Palace, Kunaev street,
+  // the hall's foyer, another coworking, KazNU's assembly hall, a room number)
+  for (const p of ['\u041f\u043b\u043e\u0449\u0430\u0434\u044c \u041d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438', 'Independence Square',
+    '\u0414\u0432\u043e\u0440\u0435\u0446 \u041d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438', '\u041a\u0443\u043d\u0430\u0435\u0432\u0430', '\u0424\u043e\u0439\u0435 \u0437\u0430\u043b\u0430 \u041d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438',
+    '\u041a\u043e\u0432\u043e\u0440\u043a\u0438\u043d\u0433 Workinn', '\u041a\u0430\u0437\u041d\u0423 \u0438\u043c. \u0430\u043b\u044c-\u0424\u0430\u0440\u0430\u0431\u0438, \u0430\u043a\u0442\u043e\u0432\u044b\u0439 \u0437\u0430\u043b',
+    'Independence Hall, 2nd floor', '305', '\u0417\u0430\u043b'])
+    expect(namedSpot(p), p).toBe(null);
+  // a named place leads to our map, on its floor
+  expect(eventPlace('Halyk Co-working')).toEqual({ kind: 'room', floor: 1 });
+  expect(eventPlace('\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430')).toEqual({ kind: 'room', floor: 1 });
+  expect(eventPlace('\u0421\u0442\u043e\u043b\u043e\u0432\u0430\u044f')).toEqual({ kind: 'room', floor: 0 });
+  // the map opens on the spot the list names, typed loosely too ("Biblioteka KBTU", "library"): the library is 158
+  expect(namedSpot('\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430 \u041a\u0411\u0422\u0423')?.k).toBe('library');
+  for (const p of ['\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430 \u041a\u0411\u0422\u0423', 'library', 'Library'])
+    expect(placeSpot(p)?.room, p).toBe('158');
+  expect(placeSpot('\u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f')?.k).toBe('canteen');
+  // an organizer's 2GIS link wins over a named spot; a room by its number keeps our map
+  const gis = 'https://2gis.kz/almaty/geo/70000001000000000';
+  expect(eventPlace('\u0421\u0442\u043e\u043b\u043e\u0432\u0430\u044f', gis)).toEqual({ kind: 'elsewhere', url: gis });
+  expect(eventPlace('Library', gis)).toEqual({ kind: 'elsewhere', url: gis });
+  expect(eventPlace('305', gis)).toEqual({ kind: 'room', floor: 3 });
 });
 
 describe('nearRooms', () => {
