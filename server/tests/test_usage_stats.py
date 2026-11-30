@@ -196,6 +196,7 @@ def test_week_digest(env):
         (last, "tti.sheet.event.ios.0", 30), (last, "tti.sheet.news.ios.5", 2),   # under 5 samples: not ranked
         (last, "api.tab.forum.network", 7), (last - 7, "api.tab.forum.network", 2), (last, "do.share", 4),
         (last, "api.tab.afisha.consent", 30), (last, "api.sheet.event.consent", 4), (last, "api.tab.afisha.expired", 9),
+        (last, "js.tab.afisha.fetch", 80), (last, "js.sheet.map.fetch", 5), (last, "js.tab.afisha.type", 3),
         (MONDAY, "sheet.event", 999)])                                      # today isn't a whole day yet
     w = stats.week(con, MONDAY).split("\n")
     assert w[0].startswith("📊 ") and all(line[:1] in "📊📈🪜🐢💥🆕 " for line in w)
@@ -206,6 +207,7 @@ def test_week_digest(env):
     assert w[slow + 1:slow + 3] == ["  sheet.studio android ≤2s (9, was ≤500ms)", "  sheet.event ios ≤100ms (30)"]
     assert "  api.tab.forum.network 7 (+250%)" in w and w[-1].startswith("🆕 Since Nov 20: share 4 · ")
     assert "  not errors: consent asked 34 · sign-in expired 9" in w and not any(".consent " in x or ".expired " in x for x in w)
+    assert "  js.tab.afisha.type 3 (new)" in w and "  no answer outside api calls: 85" in w and not any(".fetch " in x for x in w)
 
 
 def test_usage_numbers(env):

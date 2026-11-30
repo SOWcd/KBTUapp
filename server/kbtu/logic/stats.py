@@ -316,13 +316,16 @@ def week(con, upto: int | None = None) -> str:
     out.append("🐢 Slowest (p75, tap → first frame)")
     out += [f"  {s} {p} {p75} ({-n}{f', was {o}' if o and o != p75 else ''})" for _, n, s, p, p75, o in sorted(slow)[:6]] or ["  —"]
 
-    fine = tuple(f".{k}" for k in EXPECTED)
+    fine = (*(f".{k}" for k in EXPECTED), ".fetch")  # a lost network isn't a crash: one total below, never a crash's line
     errs = sorted((k for k in now if k.startswith(("js.", "api.", "err.")) and not k.endswith(fine)), key=lambda k: -now[k])
     out.append("💥 Errors (js: a crash, api: a failed call, err: the error toast)")
     out += [f"  {k} {now[k]} ({_vs(now[k], was.get(k, 0))})" for k in errs[:6]] or ["  —"]
     calls = sorted((k for k in now if k.startswith("call.")), key=lambda k: -now[k])[:6]
     if calls:
         out.append("  calls: " + " · ".join(f"{k[5:].rpartition('.')[0]} {k.rpartition('.')[2]} {now[k]}" for k in calls))
+    lost = sum(n for k, n in now.items() if k.startswith("js.") and k.endswith(".fetch"))
+    if lost:
+        out.append(f"  no answer outside api calls: {lost}")
     held = {e: sum(n for k, n in now.items() if k.startswith("api.") and k.endswith(f".{e}")) for e in EXPECTED}
     if any(held.values()):
         out.append(f"  not errors: consent asked {held['consent']} · sign-in expired {held['expired']}")
