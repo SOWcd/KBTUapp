@@ -120,7 +120,9 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   // held for the policy in force: the gate asks now, in place (App: sheets.consent), never on opening the app
   if (!r.ok && (data as ApiError | null)?.error === 'forbidden' && (data as ApiError | null)?.message === 'consent') sheets.consent();
   const why = r.status === 403 ? (data as ApiError | null)?.message : undefined; // a 400's 'consent' is a stale version sent: an error
-  if (!r.ok) onFail.fn?.(r.status >= 500 ? 'server' : why === 'consent' ? 'consent' : why === 'init_data' ? 'expired' : (data as ApiError | null)?.error ?? 'unavailable', routeOf(method, path));
+  // the launch's "did a browser sign-in wait for me?" (no secret): the usual "no" is a 403, not a failure
+  const noClaim = why === 'ms' && path === '/ms/claim' && !(body as { claim: string }).claim;
+  if (!r.ok && !noClaim) onFail.fn?.(r.status >= 500 ? 'server' : why === 'consent' ? 'consent' : why === 'init_data' ? 'expired' : (data as ApiError | null)?.error ?? 'unavailable', routeOf(method, path));
   if (!r.ok) throw new ApiErr((data as ApiError | null)?.error ?? 'unavailable', (data as ApiError | null)?.message || undefined, (data as Record<string, unknown> | null) ?? {});
   // an event the creator made in the Studio: its routes go as the club's from here on
   if (staffOrg.full && method === 'POST' && path === `/orgs/${staffOrg.id}/events`) staffOrg.events.add((data as { id: Id }).id);
