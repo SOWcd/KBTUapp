@@ -9,6 +9,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, bot, db, logic
+from kbtu.logic.seats import ev_ref
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -19,7 +20,7 @@ def _post(con, uid, body, anon=0, status="live", msg=7):
 
 def test_share_post_card_and_inline(env, monkeypatch):
     c0, cfg0 = env
-    ali, _ = login(c0, 61, "ali"), login(c0, 62, "bob")
+    ali, bob = login(c0, 61, "ali"), login(c0, 62, "bob")
     assert c0.post("/api/share", headers=tma(62), json={"kind": "fp", "id": 1}).json()["error"] == "closed"  # the channel off: none of it
     cfg = dataclasses.replace(cfg0, forum_channel=-1001)
     c = TestClient(server.create(cfg))
@@ -42,7 +43,11 @@ def test_share_post_card_and_inline(env, monkeypatch):
     card = sent[-1]["result"]
     text = card["input_message_content"]["message_text"]
     assert "A secret thought" in text and "Ali" not in json.dumps(card)
-    assert card["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=fp_{anon}")
+    assert card["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=fp_{anon}_{ev_ref(bob['id'])}")  # the sharer's code
+    c.post("/api/share", headers=tma(61), json={"kind": "fp", "id": anon})
+    assert sent[-1]["result"]["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=fp_{anon}")  # my own anonymous one: none
+    c.post("/api/share", headers=tma(61), json={"kind": "fp", "id": signed})
+    assert sent[-1]["result"]["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=fp_{signed}_{ev_ref(ali['id'])}")
     c.post("/api/share", headers=tma(62), json={"kind": "fp", "id": signed})
     assert "&lt;b&gt;tonight&lt;/b&gt;" in sent[-1]["result"]["input_message_content"]["message_text"]
     c.post("/api/share", headers=tma(62), json={"kind": "fp", "id": long})

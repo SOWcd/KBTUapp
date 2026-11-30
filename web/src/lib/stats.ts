@@ -17,7 +17,7 @@ type Action = 'do.signup' | 'do.follow' | 'do.forum' | 'do.casting' | 'do.qr' | 
 type Appeal = 'apl.open' | 'apl.typed' | 'apl.ai' | 'apl.sent' | 'apl.drop' | 'apl.del';
 // the Android tester sheet: shown, shown the second time, tapped; Profile's Google Play row: drawn, tapped (server stats.ANDROID_APP)
 type Android = 'andr.sheet' | 'andr.again' | 'andr.go' | 'andr.row' | 'andr.rowgo';
-type Source = 'from.none' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other';
+type Source = 'from.none' | 'from.share' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other';
 // the key flows' steps (a flow may start at a sheet's own count), then what ends one short (server stats.FUNNELS): counts only
 type Funnel = 'signup.tap' | 'signup.done' | 'signup.fail'
   | 'paid.file' | 'paid.sent' | 'paid.fail' | 'paid.bot'
@@ -99,6 +99,7 @@ export function flush(): void {
 /** The class of the launch's startapp parameter, for where people come from; its value never leaves this function. */
 export function launchedFrom(p: string): Source {
   if (!p) return 'from.none';
+  if (/^(ev|fp|aw)_.*_[A-Z2-7]{10}$/.test(p)) return 'from.share'; // a student's shared card (its sharer's code), not the bot's links
   if (/^(ev|ph|cm|tk|mg|tc)_/.test(p)) return 'from.event';
   if (/^(cl|rc|iv|join|st|sn|tm|jr|ce|memo)_/.test(p)) return 'from.club';
   if (/^(fr|r|u)_/.test(p)) return 'from.friend';

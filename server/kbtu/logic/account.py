@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -309,15 +310,22 @@ def prefill_import(con, got: list[dict], name: str) -> dict[str, int]:
 
 
 def refer(con, v: Viewer, code: object) -> None:
-    """Opened by someone's invite link (r_<their link code>, never a user ID) or their profile QR (u_<id>_<badge code>,
-    the same QR the invite sheet shows; both halves must match): the first link wins, and only before I signed in with
+    """Opened by someone's invite link (r_<their link code>, never a user ID), a card they shared (ev_, fp_, aw_ with
+    their share code, seats.ev_ref: it names nobody and adds no friend) or their profile QR (u_<id>_<badge code>, the
+    same QR the invite sheet shows; both halves must match): the first link wins, and only before I signed in with
     KBTU; it counts for them once I have (ms_link)."""
     m = re.fullmatch(r"(?:(\d{1,12})_)?([A-Z2-7]{10})", code) if isinstance(code, str) else None
     if not m:
         raise ApiError("bad_input")
+    if one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", v.id):
+        return  # signed in with KBTU: too late for anyone's link
     by = (one(con, "SELECT id FROM users WHERE id = ? AND qr_code = ? AND id != ?", int(m[1]), m[2], v.id) if m[1]
           else one(con, "SELECT id FROM users WHERE link_code = ? AND id != ?", m[2], v.id))
-    if by and not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", v.id):
+    if not by and not m[1]:  # a shared card's code: only students' cards carry one
+        # ponytail: one HMAC per student (microseconds each), only for someone not yet signed in; a stored code at 100k
+        by = next((s for s in rows(con, "SELECT user_id AS id FROM students WHERE user_id != ?", v.id)
+                   if hmac.compare_digest(ev_ref(s["id"]), m[2])), None)
+    if by:
         con.execute("UPDATE users SET referred_by = ? WHERE id = ? AND referred_by IS NULL", (by["id"], v.id))
 
 
@@ -610,7 +618,6 @@ def me(con, v: Viewer) -> dict:
         # notifications on one channel (push.py): my pick, and app: a live app token of mine (Settings shows the pick then)
         "notify": {"via": u["notify_via"], "app": bool(one(con, f"SELECT {push.LIVE.format('?')}", v.id, *push.bounds(core.now()))[0])},
         "founder": bool(u["is_founder"]), "mark": u["mark"], "qr": f"{v.id}_{_qr_code(con, v.id)}" if s else None,
-        "evRef": ev_ref(v.id) if s else None,  # "My link"'s code (seats.ev_ref): the plain t.me share carries it, never the badge's
         "no": (0 if u["is_founder"] else u["card_no"]) if s else None,
         "oversee": any(m["can_oversee"] and m["role"] != "member" for m in members),
         "bio": u["bio"], "showcase": [x for x in u["showcase"].split(",") if x],
@@ -791,8 +798,8 @@ def _skin_ok(con, uid: int, oid: int):
 
 
 def _qr_code(con, uid: int, col: str = "qr_code") -> str:
-    """The secret half of my badge QR, or with "link_code" my links' code (r_, ev_: posted in chats, so never the
-    badge's): made on first use, random like a ticket code."""
+    """The secret half of my badge QR, or with "link_code" my invite link's code (r_: posted in chats, so never the
+    badge's; shared cards carry seats.ev_ref instead): made on first use, random like a ticket code."""
     assert col in ("qr_code", "link_code")
     code = one(con, f"SELECT {col} FROM users WHERE id = ?", uid)[col]
     if not code:

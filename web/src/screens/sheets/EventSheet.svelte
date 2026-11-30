@@ -329,13 +329,13 @@
     catch { say(t('common.error'), 'warning_3d'); }
   }
 
-  // mine: "My link", the same card with my badge code in its button, so who signs up by it counts for me (EventManage's "Who brought")
+  // mine: "My link", the same card as Share (every student's card carries their share code, server seats.ev_ref), so who signs up by it counts for me (EventManage's "Who brought")
   function share(mine = false) {
     if (!e) return; // the Button gives the tap
     if (mine) haptic.tap();
     count('do.share');
     // absolute date: the card is read later, when "tomorrow" is wrong
-    shareCard({ kind: 'ev', id: String(id), ...(mine ? { mine: '1' } : {}) })
+    shareCard({ kind: 'ev', id: String(id) })
       .then((sent) => { if (sent) say(mine ? t('event.myLinkSent') : phrase('say.shared'), 'party_popper_3d'); })
       .catch(oops);
   }
