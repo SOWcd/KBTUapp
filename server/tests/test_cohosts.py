@@ -205,6 +205,10 @@ def test_cohost_moves_the_place_and_nothing_else(env):
     assert row["ref"].endswith(":co") and "JCC" in text and "Crystal" not in text and "Atrium" not in text and start == f"ev_{eid}"
     assert con.execute("SELECT body FROM event_updates WHERE event_id = ? ORDER BY rowid DESC", (eid,)).fetchone()[0].endswith("Atrium")
     assert move(CO_HEAD, place="Atrium").status_code == 200  # the same place: nothing changes, nothing counted
+    # a move's line in Updates doesn't use up the host's three updates a day
+    for n, place in enumerate(("201", "202", "203")):
+        assert move(CO_HEAD, place=place).status_code == 200
+    assert c.post(f"/api/events/{eid}/updates", headers=tma(HOST), json={"body": "Bring your student card"}).status_code in (200, 201, 204)
     # a co-host club's moves in a day are capped (each one may message everyone coming)
     con.execute("UPDATE meta SET value = ? WHERE key LIKE 'cohost_move:%'", (str(logic.cohosts.COHOST_MOVES_A_DAY),))
     assert move(CO_HEAD, place="101").status_code == 429
