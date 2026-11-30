@@ -30,7 +30,7 @@
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-7: 28px; --s-8: 32px; --s-10: 40px;
   --gutter: 16px; --gap-group: 22px;
 
-  /* radii; --r-group: list groups and cards share 24 */
+  /* radii; --r-group: list groups and cards share 24. Nested corners are concentric: the parent's radius less its padding (ui/Menu, base.css .island) */
   --r-xs: 8px; --r-s: 12px; --r-m: 16px; --r-l: 24px; --r-xl: 28px; --r-full: 999px;
   --r-group: 24px; --card-pad: var(--s-5);
 

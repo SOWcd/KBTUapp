@@ -153,6 +153,8 @@
   .side :global(svg) { flex: none; }
   .more { position: absolute; right: 12px; top: 2px; display: flex; align-items: center; justify-content: center; }
   .more.away, .grid.away { opacity: 0; transform: translateX(12px) scale(.9); }
+  .face::after { content: ''; position: absolute; inset: -5px 0; } /* 34 seen, 44 to the finger, on what takes the tap: the left pill's face, the right pill itself */
+  .more > .tone-base::after { content: ''; position: absolute; inset: -5px 0; pointer-events: auto; }
 
   /* quick launch. The shelf waits unseen in the pill's own box and comes down from under it on a spring (a 2% breath
      past its size), 8 px under the bar: the capsule stays whole. Closing is the same gesture back, on one
