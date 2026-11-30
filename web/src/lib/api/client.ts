@@ -398,6 +398,8 @@ export const server = {
    *  Studio (its invites) or leaves */
   cohostInvite: (id: Id, org: Id): Promise<EventFull> => call('PUT', `/events/${id}/cohost`, { orgId: org }),
   cohostEnd: (id: Id): Promise<void> => call('DELETE', `/events/${id}/cohost`),
+  /** the co-host's event team moves the event: its place alone (a room, a venue and its 2GIS link, online and its link, or none yet) */
+  cohostPlace: (id: Id, body: { place: string; placeUrl: string | null; online: boolean; onlineUrl: string | null }): Promise<EventFull> => call('PUT', `/events/${id}/cohost/place`, body),
   /** the event's rules (a PDF, 5 MB and 30 pages at most): its pages come back as pictures in `doc`; replaces the old one */
   putEventDoc: (id: Id, file: Blob, title: string): Promise<EventFull> => call('PUT', `/events/${id}/doc?title=${encodeURIComponent(title)}`, file),
   dropEventDoc: (id: Id): Promise<void> => call('DELETE', `/events/${id}/doc`),

@@ -58,8 +58,8 @@
 
   // staff: opened from Admin, the app's admin runs it as its organizers do (api staffEvents), never its door or money;
   // the creator runs it as its President would (server app.viewer), all but the club's money and reports (`plain`: the rest)
-  // org: opened from the Studio of a club co-hosting it (server cohosts.py): our own report, our door if we run it, the
-  // student's view; nothing of the host's
+  // org: opened from the Studio of a club co-hosting it (server cohosts.py): our own report, our door and the event's
+  // place if we run it, the student's view; nothing else of the host's
   let { overlay, id, staff = false, org }: { overlay: Overlay; id: Id; staff?: boolean; org?: Id } = $props();
 
   const e = $derived(eventById(id));
@@ -349,6 +349,15 @@
           <Button kind="primary" size="l" full onclick={showQr}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>
           {#if !doorOpen}<p class="t-foot">{t('door.openAt', { time: time(doorAt) })}</p>{/if}
         </div>
+      {/if}
+
+      <!-- a co-host's event team moves the event (server cohosts.place): its place alone, the editor's place page -->
+      {#if coCrew && live && ends > tick}
+        <Group>
+          <Row icon={MapPin} title={placeOf(e.place, e.online)}>
+            {#snippet trailing()}<IconButton icon={Pencil} size="s" label={t('studio.move')} onclick={() => { haptic.tap(); sheets.eventPlace(id); }} />{/snippet}
+          </Row>
+        </Group>
       {/if}
 
       {#if roomDay}
