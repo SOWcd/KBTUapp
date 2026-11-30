@@ -251,9 +251,8 @@
 
 <style>
   .scrim { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--scrim); animation: fade var(--t-base) ease-out both; }
-  /* A partial sheet floats: --gap clear of the screen's sides and bottom, every corner round; its content keeps the
-     page's own column (the gutter less the gap). Never above the capsule: outside Telegram (a browser) the top band is
-     0, the capsule still takes 46 px. The top edge catches the light. */
+  /* A partial sheet floats: --gap clear of the screen's sides and bottom, every corner round; its content keeps the page's
+     column (the gutter less the gap). Never above the capsule: outside Telegram the top band is 0, the capsule still takes 46 px. */
   .sheet {
     --gap: 6px;
     position: absolute; left: var(--gap); right: var(--gap); bottom: var(--gap); z-index: var(--z-sheet);
