@@ -17,6 +17,7 @@ from .core import (STAFF_KINDS, ApiError, PERSON, PERSON_COLS, RANK, Viewer, _ad
 
 QUIET_FOR = 60 * 86400  # "hasn't come in a while": no check-in at the club's events for this long
 DMP_COLS = PERSON_COLS + ", u.tg_username, s.student_id, s.course, s.school, s.email, s.phone, s.middle_name, s.middle_lat"
+_MEMBERS = "org_members m JOIN users u ON u.id = m.user_id JOIN students s ON s.user_id = u.id"  # club members who are students
 
 
 def _overseer_only(con, v: Viewer) -> None:
@@ -54,11 +55,9 @@ def registry_memos(con, v: Viewer) -> list[dict]:
     by = list({e["memo_sent_by"] for e in evs if e["memo_sent_by"]})
     people = {p["id"]: p for p in rows(con, PERSON + f" WHERE u.id IN ({_qs(by)})", *by)}
     for e in evs:
-        m = out.get((e["org_id"], e["memo_sent_at"]))
-        if not m:
+        if not (m := out.get(k := (e["org_id"], e["memo_sent_at"]))):
             p = people.get(e["memo_sent_by"])
-            m = out[(e["org_id"], e["memo_sent_at"])] = {"org": org_ref(con, orgs[e["org_id"]], logos), "sentAt": e["memo_sent_at"],
-                                                          "by": short_name(p) if p else None, "events": []}
+            m = out[k] = {"org": org_ref(con, orgs[e["org_id"]], logos), "sentAt": e["memo_sent_at"], "by": short_name(p) if p else None, "events": []}
         m["events"].append({"id": e["id"], "title": e["title"], "startsAt": e["starts_at"]})
     return list(out.values())
 
@@ -73,21 +72,17 @@ def registry(con, v: Viewer, back: int = 0) -> list[dict]:
     orgs = rows(con, "SELECT * FROM orgs WHERE kind IN ('club', 'school', 'council') AND status != 'archived' ORDER BY official DESC, name")
     # each fact read once for every club (grouped), not four queries per club
     pres: dict[int, sqlite3.Row] = {}
-    for p in rows(con, f"SELECT m.org_id, {DMP_COLS} FROM org_members m JOIN users u ON u.id = m.user_id JOIN students s ON s.user_id = u.id "
-                       "WHERE m.role = 'president'"):
+    for p in rows(con, f"SELECT m.org_id, {DMP_COLS} FROM {_MEMBERS} WHERE m.role = 'president'"):
         pres.setdefault(p["org_id"], p)
     stats = {r["org_id"]: r for r in rows(con, """SELECT e.org_id, COUNT(DISTINCT e.id) AS events, COUNT(r.id) AS regs, COUNT(r.checked_in_at) AS came
         FROM events e LEFT JOIN registrations r ON r.event_id = e.id AND r.status = 'going'
         WHERE e.status = 'published' AND e.guest_host IS NULL AND e.starts_at >= ? AND e.starts_at < ? GROUP BY e.org_id""", m0, m1)}  # a partner's isn't the club's work
     members = dict(rows(con, "SELECT org_id, COUNT(*) FROM org_members GROUP BY org_id"))
     logos = _by_id(con, "files", (o["logo_file_id"] for o in orgs))
-    out = []
-    for o in orgs:
-        st, p = stats.get(o["id"]), pres.get(o["id"])
-        out.append({"org": org_ref(con, o, logos), "members": members.get(o["id"], 0),
-                    "president": _dmp_person(p, "president") if p else None,
-                    "month": {"events": st["events"] if st else 0, "registrations": st["regs"] if st else 0, "came": st["came"] if st else 0}})
-    return out
+    none = {"events": 0, "regs": 0, "came": 0}
+    return [{"org": org_ref(con, o, logos), "members": members.get(o["id"], 0),
+             "president": _dmp_person(p, "president") if (p := pres.get(o["id"])) else None,
+             "month": {"events": (st := stats.get(o["id"], none))["events"], "registrations": st["regs"], "came": st["came"]}} for o in orgs]
 
 
 def registry_roster(con, v: Viewer, oid: int) -> list[dict]:
@@ -97,12 +92,10 @@ def registry_roster(con, v: Viewer, oid: int) -> list[dict]:
     if not _org(con, oid):
         raise ApiError("not_found")
     log_action(con, v.id, "registry_roster", f"org:{oid}")
-    out = []
-    for p in rows(con, f"""SELECT {DMP_COLS}, m.role, m.joined_at, (SELECT MAX(r.checked_in_at) FROM registrations r JOIN events e ON e.id = r.event_id
-            WHERE e.org_id = m.org_id AND r.user_id = u.id) AS seen FROM org_members m JOIN users u ON u.id = m.user_id JOIN students s ON s.user_id = u.id
-            WHERE m.org_id = ?""", oid):
-        out.append({**_dmp_person(p, p["role"]), "role": p["role"], "joinedAt": p["joined_at"], "lastCame": p["seen"],
-                    "quiet": (p["seen"] or p["joined_at"]) < core.now() - QUIET_FOR})
+    out = [{**_dmp_person(p, p["role"]), "role": p["role"], "joinedAt": p["joined_at"], "lastCame": p["seen"],
+            "quiet": (p["seen"] or p["joined_at"]) < core.now() - QUIET_FOR}
+           for p in rows(con, f"""SELECT {DMP_COLS}, m.role, m.joined_at, (SELECT MAX(r.checked_in_at) FROM registrations r JOIN events e ON e.id = r.event_id
+            WHERE e.org_id = m.org_id AND r.user_id = u.id) AS seen FROM {_MEMBERS} WHERE m.org_id = ?""", oid)]
     return sorted(out, key=lambda x: (-RANK[x["role"]], x["fullName"]))
 
 
@@ -114,7 +107,7 @@ def registry_search(con, v: Viewer, q: str) -> list[dict]:
         raise ApiError("bad_input")
     k = search.fold(q)
     matcher = search._Search(q)
-    found = [p for p in rows(con, f"""SELECT DISTINCT {DMP_COLS} FROM org_members m JOIN users u ON u.id = m.user_id JOIN students s ON s.user_id = u.id""")
+    found = [p for p in rows(con, f"SELECT DISTINCT {DMP_COLS} FROM {_MEMBERS}")
              if search.fold(p["student_id"]).startswith(k) or matcher.person_score(p)][:30]
     log_action(con, v.id, "registry_search", "registry", json.dumps({"found": len(found)}))  # a look at personal data
     ids = [p["id"] for p in found]
@@ -123,12 +116,8 @@ def registry_search(con, v: Viewer, q: str) -> list[dict]:
             WHERE m.user_id IN ({_qs(ids)}) ORDER BY o.name""", *ids) if ids else []:  # everyone's clubs in one query
         of.setdefault(c["member"], []).append(c)
     logos = _by_id(con, "files", (c["logo_file_id"] for cs in of.values() for c in cs))
-    out = []
-    for p in found:
-        clubs = of.get(p["id"], [])
-        top = max((c["role"] for c in clubs), key=lambda r: RANK[r], default=None)
-        out.append({**_dmp_person(p, top), "clubs": [{"org": org_ref(con, c, logos), "role": c["role"]} for c in clubs]})
-    return out
+    return [{**_dmp_person(p, max((c["role"] for c in cs), key=RANK.__getitem__, default=None)),
+             "clubs": [{"org": org_ref(con, c, logos), "role": c["role"]} for c in cs]} for p in found for cs in [of.get(p["id"], [])]]
 
 
 def set_official(con, v: Viewer, oid: int, on: object) -> dict:
@@ -153,24 +142,19 @@ def registry_export(con, v: Viewer) -> list[sqlite3.Row]:
     """Every roster at once for the CSV the bot sends (contacts of Presidents and Vices only, as on screen). Personal
     data leaving the app: every export goes to the audit log."""
     _overseer_only(con, v)
-    out = rows(con, f"""SELECT o.name AS club, m.role, m.joined_at, {DMP_COLS} FROM org_members m JOIN orgs o ON o.id = m.org_id
-        JOIN users u ON u.id = m.user_id JOIN students s ON s.user_id = u.id
+    out = rows(con, f"""SELECT o.name AS club, m.role, m.joined_at, {DMP_COLS} FROM {_MEMBERS} JOIN orgs o ON o.id = m.org_id
         WHERE o.kind IN ('club', 'school', 'council') AND o.status != 'archived' ORDER BY o.name, m.role, s.last_name""")
     log_action(con, v.id, "registry_export", "registry", json.dumps({"rows": len(out)}))
     return out
 
 
-
-
-# ---------------------------------------------------------------- admin: clubs and their teams
+# ---------------------------------------------------------------- my staff notifications (Admin -> My notifications)
 
 def _mod(v: Viewer) -> None:
     """Moderators filter content: the report queue, taking things down and back; the admin too."""
     if v.role not in ("admin", "moderator"):
         raise ApiError("forbidden")
 
-
-# ---------------------------------------------------------------- my staff notifications (Admin -> My notifications)
 
 _MOD_MUTES = ("chat_suggested", "tgc_queue", "fch_appeal", "fch_reply_queue", "event_reported")  # what moderators get; admins all of them
 
@@ -308,29 +292,21 @@ def audit(con, v: Viewer) -> list[dict]:
     """The owner's log of everything done with power: the last 200."""
     if not _owner(con, v):
         raise ApiError("forbidden")
-    out = []
     found = rows(con, "SELECT * FROM audit_log ORDER BY id DESC LIMIT 200")
     # the actors and the targets named, each read once for the page: one or two queries per row would be up to 400 for 200 rows
     ids = lambda k: {int(t) for a in found if (x := a["target"].partition(":"))[0] == k and (t := x[2]).isdigit()}  # noqa: E731
     uids = [*({a["actor_id"] for a in found if a["actor_id"]} | ids("user"))]
     people = {p["id"]: p for p in rows(con, f"{PERSON} WHERE u.id IN ({_qs(uids)})", *uids)} if uids else {}
-    orgs, events = _by_id(con, "orgs", ids("org")), _by_id(con, "events", ids("event"))
-    for a in found:
-        p = people.get(a["actor_id"]) if a["actor_id"] else None
-        kind, _, tid = a["target"].partition(":")
-        named = None  # whom or what, readable: a person or an org by name
-        if kind == "user" and tid.isdigit():
-            u = people.get(int(tid))
-            named = shown_name(u) if u else None
-        elif kind == "org" and tid.isdigit():
-            o = orgs.get(int(tid))
-            named = o["name"] if o else None
-        elif kind == "event" and tid.isdigit():
-            e = events.get(int(tid))
-            named = e["title"] if e else None
-        out.append({"id": a["id"], "actor": person_ref(p) if p else None, "action": a["action"], "target": a["target"],
-                    "targetName": named, "data": json.loads(a["data"] or "{}"), "at": a["at"]})
-    return out
+    # whom or what, readable: a person, an org or an event by name
+    names = {"user": (people, shown_name), "org": (_by_id(con, "orgs", ids("org")), lambda o: o["name"]),
+             "event": (_by_id(con, "events", ids("event")), lambda e: e["title"])}
+
+    def named(target: str) -> str | None:
+        kind, _, tid = target.partition(":")
+        known, name = names.get(kind, ({}, None))
+        return name(x) if tid.isdigit() and (x := known.get(int(tid))) else None
+    return [{"id": a["id"], "actor": person_ref(p) if (p := people.get(a["actor_id"])) else None, "action": a["action"], "target": a["target"],
+             "targetName": named(a["target"]), "data": json.loads(a["data"] or "{}"), "at": a["at"]} for a in found]
 
 
 def set_role(con, actor: int | None, uid: int, oid: int, role: str, by: str) -> None:
@@ -357,17 +333,12 @@ def find_user(con, who: str) -> sqlite3.Row | None:
     who = who.strip()
     if who.isdigit():
         return one(con, "SELECT * FROM users WHERE tg_id = ?", int(who)) if re.fullmatch(r"[0-9]{1,18}", who) else None
-    username = who.lstrip("@")
-    if not username:
+    if not (username := who.lstrip("@")):
         return None
     matches = rows(con, "SELECT * FROM users WHERE lower(tg_username) = lower(?) LIMIT 2", username)
     if len(matches) > 1:
         raise ApiError("bad_input", "ambiguous username; use the Telegram ID")
     return matches[0] if matches else None
-
-
-def _admin_org(con, o: sqlite3.Row) -> dict:
-    return _admin_orgs(con, [o])[0]
 
 
 def _admin_orgs(con, orgs: list[sqlite3.Row]) -> list[dict]:
@@ -399,20 +370,19 @@ def admin_hide_org(con, v: Viewer, oid: int, hidden: bool) -> dict:
     """Hide a club, or bring it back: never a delete, so a lost phone can't wipe the clubs. Hidden, it
     leaves the lists, search and its members' profiles, and its events and posts go with it; nothing is removed."""
     _admin(v)
-    o = one(con, "SELECT * FROM orgs WHERE id = ? AND status != 'archived'", oid)
-    if not o:
+    if not one(con, "SELECT 1 FROM orgs WHERE id = ? AND status != 'archived'", oid):
         raise ApiError("not_found")
     with tx(con):
         con.execute("UPDATE orgs SET status = ? WHERE id = ?", ("hidden" if hidden else "active", oid))
         log_action(con, v.id, "org_hide", f"org:{oid}", json.dumps({"hidden": hidden}))
-    return _admin_org(con, one(con, "SELECT * FROM orgs WHERE id = ?", oid))
+    return _admin_orgs(con, [_org(con, oid)])[0]
 
 
 def admin_set_award(con, v: Viewer, oid: int, body: dict) -> dict:
     """A club's KBTU Awards nomination added or removed from Admin's club page (clubs.set_award)."""
     _admin(v)
     clubs.set_award(con, v.id, oid, body.get("year"), body.get("title"), bool(body.get("on")))
-    return _admin_org(con, one(con, "SELECT * FROM orgs WHERE id = ?", oid))
+    return _admin_orgs(con, [_org(con, oid)])[0]
 
 
 def admin_org_events(con, v: Viewer, oid: int) -> list[dict]:
@@ -435,7 +405,7 @@ def admin_create_org(con, v: Viewer, body: dict) -> dict:
     if not (2 <= len(name) <= 60 and 1 <= len(short) <= 2 and re.fullmatch(r"[a-z0-9_]{1,40}", emoji) and body.get("kind", "club") == "club"):
         raise ApiError("bad_input")
     no_emoji(name)
-    return _admin_org(con, _org(con, create_org(con, v.id, name, short, emoji, bool(body.get("official")))))
+    return _admin_orgs(con, [_org(con, create_org(con, v.id, name, short, emoji, bool(body.get("official"))))])[0]
 
 
 def admin_set_role(con, v: Viewer, oid: int, body: dict) -> dict:
@@ -457,7 +427,7 @@ def admin_set_role(con, v: Viewer, oid: int, body: dict) -> dict:
                 raise ApiError("not_found", "who")
             uid = u["id"]
         set_role(con, v.id, uid, oid, str(body.get("role") or ""), "app")
-    return _admin_org(con, o)
+    return _admin_orgs(con, [o])[0]
 
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
@@ -465,4 +435,3 @@ def admin_set_role(con, v: Viewer, oid: int, body: dict) -> dict:
 from . import clubs, core, santa, search  # noqa: E402
 from .clubs import UNDO_WAIT, _official, create_org, no_emoji  # noqa: E402
 from .seats import joined, notify  # noqa: E402
-from .teams import team  # noqa: E402

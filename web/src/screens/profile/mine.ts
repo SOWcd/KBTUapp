@@ -1,9 +1,10 @@
-// My photo and nick, changed from two places: "About me" (SettingsSheet) and my photo on the lanyard (Me, through
+// My photo, nick and bio; the photo and nick change from two places: "About me" (SettingsSheet) and my photo on the lanyard (Me, through
 // SettingsList.photoMenu). One module so both run the same jobs, one at a time.
 import { api, ApiErr, type Me } from '../../lib/api';
 import { session } from '../../lib/state/session.svelte';
 import { say, ui } from '../../lib/state/ui.svelte';
 import { sheets } from '../../lib/state/sheets';
+import { data } from '../../lib/state/data.svelte';
 import { t } from '../../lib/i18n/index.svelte';
 import { haptic } from '../../lib/tg';
 import type { MenuItem } from '../../ui/menu';
@@ -60,3 +61,28 @@ export async function editNick() {
   if (v != null && v !== now) setNick(v);
 }
 export const setNick = (v: string | null) => void work(() => api.updateMe({ nick: v }), (m) => t(m.nick ? 'look.nickSet' : 'look.nickOff'));
+
+// ---- the bio: one line under my name on the lanyard (Hero), shown at once, put back if the server says no ----
+export async function editBio() {
+  const now = session.me?.bio ?? '';
+  const v = await sheets.askText({ title: t('look.bio'), placeholder: t('look.bioPh'), max: 150, line: true, count: true, value: now, ok: t('common.save'), cancel: t('common.cancel') });
+  if (v != null && v !== now) void setBio(v);
+}
+// only the bio field moves (a nick or photo saved meanwhile stays), and only the latest save writes it back
+let bioSeq = 0;
+function putBio(bio: string) {
+  if (session.me) session.me = { ...session.me, bio };
+  if (data.myCard) data.myCard = { ...data.myCard, bio };
+}
+export async function setBio(bio: string) {
+  const was = session.me?.bio, n = ++bioSeq;
+  if (was == null) return;
+  putBio(bio);
+  haptic.select();
+  try { const m = await api.updateMe({ bio }); if (n === bioSeq) { session.me = m; putBio(m.bio); } } // the server's cleaned text
+  catch (e) {
+    if (n !== bioSeq) return;
+    putBio(was); haptic.error();
+    say(e instanceof ApiErr && e.message === 'bio' ? t('look.badBio') : t('common.error'), 'warning_3d');
+  }
+}

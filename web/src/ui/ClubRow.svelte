@@ -6,6 +6,8 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import type { Org } from '../lib/api';
   import { sheets } from '../lib/state/sheets';
+  import { prefetchClub } from '../lib/state/data.svelte';
+  import { touchAhead } from '../lib/touch';
   import OrgLogo from './OrgLogo.svelte';
   import FriendsLine from './FriendsLine.svelte';
   import GovMark from './GovMark.svelte';
@@ -17,7 +19,7 @@
 </script>
 
 <div class="row kb-row"> <!-- kb-row: a plain Row under it draws its line -->
-  <button class="open" onclick={() => sheets.club(o.id)} aria-label={o.name}></button>
+  <button class="open" onpointerdown={(ev) => touchAhead(ev, () => prefetchClub(o.id))} onclick={() => sheets.club(o.id)} aria-label={o.name}></button>
   <OrgLogo org={o} size={40} />
   <span class="txt">
     <span class="nm"><b class="ellipsis">{name ?? o.name}</b>{#if o.official && o.kind === 'club'}<OfficialMark size={15} />{/if}{#if o.gov}<GovMark size={14} />{/if}{#if service(o)}<OfficeMark size={14} />{/if}</span>

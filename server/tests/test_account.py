@@ -243,6 +243,16 @@ def test_nick_and_photo(env):
         assert c.patch("/api/me", headers=A, json={"nick": bad}).status_code == 400
     me = c.patch("/api/me", headers=A, json={"nick": "  Ali \u200b the   Great "}).json()
     assert (me["nick"], me["name"], me["avatar"], me["photo"]["telegram"]) == ("Ali the Great", "Ali the Great", "https://t.me/i/userpic/320/ali.jpg", True)
+    # the bio by the nick's rule: one line, nothing invisible, no @ or links, 150 at most; empty clears it
+    for bad in ("@ali", "t.me/ali", "see https://x.kz", {"a": 1}, [1], 5):
+        r = c.patch("/api/me", headers=A, json={"bio": bad})
+        assert (r.status_code, r.json()["message"]) == (400, "bio")
+    assert c.patch("/api/me", headers=A, json={"bio": " Codes ​ at\nnight "}).json()["bio"] == "Codes at night"
+    assert len(c.patch("/api/me", headers=A, json={"bio": "z" * 200}).json()["bio"]) == 150
+    coder = "\U0001F468‍\U0001F4BB coder"  # one emoji held by its joiner
+    assert c.patch("/api/me", headers=A, json={"bio": coder}).json()["bio"] == coder
+    assert c.patch("/api/me", headers=A, json={"bio": ""}).json()["bio"] == ""
+    assert c.patch("/api/me", headers=A, json={"bio": None}).json()["bio"] == ""
     c.post("/api/events/1/comments", headers=A, json={"body": "Hi"})
     who = c.get("/api/events/1/comments", headers=P).json()["items"][0]["person"]
     assert (who["name"], who["realName"]) == ("Ali the Great", real)  # everyone: the nick first, the short name beside it

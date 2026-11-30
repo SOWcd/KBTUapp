@@ -1,37 +1,198 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KBTU App: join the team (instructions for your AI assistant)</title>
-<meta name="description" content="Instructions for an AI assistant: interview this person and pick one task where they help KBTU App most.">
-<style>body{margin:0;padding:24px;font:15px/1.5 ui-monospace,Menlo,monospace;background:#000;color:#eee}pre{white-space:pre-wrap;max-width:860px;margin:0 auto}a{color:#8ab4ff}</style>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>KBTU App: помочь приложению / help the app</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="description" content="How a student can help KBTU App, with or without an AI assistant. Instructions for the AI are on this page.">
+<style>
+/* The volunteers' page, in the app's own look. A static page can't import the app's tokens, so the values below are
+   copies of web/src/ui/tokens.css (light, then dark): the ground, a card and its rim, fills, text, the accent, the
+   floating glass, radii 24/12/8, controls 50, type 28/20/17/15/13/12. The glass capsule is base.css's .glass.glass-pill. */
+:root {
+  color-scheme: light dark;
+  --bg: #F2F2F7; --surface: #FFFFFF; --fill: rgba(11, 20, 51, 0.075); --fill-2: rgba(11, 20, 51, 0.13); --separator: rgba(60, 60, 67, 0.16);
+  --text: #0A0A0C; --text-2: rgba(60, 60, 67, 0.86); --text-3: rgba(60, 60, 67, 0.72);
+  --accent: #3B6BFF; --accent-text: #2A57E6; --accent-soft: rgba(59, 107, 255, 0.12);
+  --elev-1: inset 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.03), 0 10px 24px -14px rgba(0, 0, 0, 0.12);
+  --elev-3: 0 16px 32px -14px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  --glass-pill-bg: rgba(255, 255, 255, 0.34); --glass-solid: rgba(255, 255, 255, 0.97); --glass-filter: blur(8px) saturate(190%);
+  --glass-rim-w: 1.4px; --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.85); --glass-rim-lo: rgba(0, 0, 0, 0.16); --glass-rim-base: rgba(0, 0, 0, 0.09);
+  --glass-fringe-a: transparent; --glass-fringe-b: transparent; --glass-spot: rgba(255, 255, 255, 0.95); --glass-spot-size: 30% 70%; --glass-wash: transparent;
+  --glass-edge-hi: #fff; --glass-edge-lo: rgba(0, 0, 0, 0.08); --glass-in-a: rgba(255, 110, 190, 0.3); --glass-in-b: rgba(70, 170, 255, 0.34); --glass-in-w: 3px;
+  --glass-shade: rgba(0, 0, 0, 0.1); --glass-glow: transparent;
+  --gpt-bg: #000; --gpt-ink: #fff; /* ChatGPT's own black and white: the one that shows on this theme's card */
+  --ease-bounce: cubic-bezier(.32, 1.25, .4, 1);
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --cap-top: max(10px, calc(env(safe-area-inset-top, 0px) + 4px));
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000; --surface: #131314; --fill: rgba(235, 235, 245, 0.12); --fill-2: rgba(235, 235, 245, 0.2); --separator: rgba(255, 255, 255, 0.1);
+    --text: #FFF; --text-2: rgba(235, 235, 245, 0.74); --text-3: rgba(235, 235, 245, 0.54);
+    --accent-text: #8FA8FF; --accent-soft: rgba(59, 107, 255, 0.18);
+    --elev-1: inset 0 0 0 1px rgba(255, 255, 255, 0.075);
+    --elev-3: 0 12px 32px -10px rgba(0, 0, 0, 0.55);
+    --glass-pill-bg: rgba(28, 28, 30, 0.6); --glass-solid: rgba(28, 28, 30, 0.96); --glass-filter: blur(20px) saturate(160%) brightness(1.04);
+    --glass-rim-w: 1.2px; --glass-rim-hi: rgba(255, 255, 255, 0.95); --glass-rim-mid: rgba(255, 255, 255, 0.35); --glass-rim-lo: rgba(255, 255, 255, 0.45); --glass-rim-base: rgba(255, 255, 255, 0.16);
+    --glass-fringe-a: rgba(255, 120, 200, 0.4); --glass-fringe-b: rgba(90, 190, 255, 0.45); --glass-spot: rgba(255, 255, 255, 0.28); --glass-spot-size: 34% 26%; --glass-wash: rgba(255, 255, 255, 0.32);
+    --glass-edge-hi: rgba(255, 255, 255, 0.3); --glass-edge-lo: rgba(255, 255, 255, 0.1); --glass-in-a: transparent; --glass-in-b: transparent; --glass-in-w: 0px;
+    --glass-shade: transparent; --glass-glow: rgba(255, 255, 255, 0.2);
+    --gpt-bg: #fff; --gpt-ink: #000;
+  }
+}
+*, ::before, ::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; background: var(--bg); scroll-padding-top: calc(var(--cap-top) + 68px); } /* keyboard focus never lands under the capsule */
+body { margin: 0; color: var(--text); font: 450 15px/1.45 var(--font); letter-spacing: -0.008em; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+h1, h2, p, ol { margin: 0; }
+a { color: var(--accent-text); text-decoration: none; }
+img { -webkit-user-drag: none; user-select: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* the app's column: 480 px at most, a 16 px gutter; it starts under the capsule and ends clear of the home indicator */
+.wrap { max-width: 480px; margin: 0 auto; padding: calc(var(--cap-top) + 44px + 24px) 16px calc(env(safe-area-inset-bottom, 0px) + 32px); }
+
+/* the title capsule: the one floating glass island, the app's mark and name (it opens the app); the page scrolls
+   under it and goes in a short soft edge, not under a bar */
+body::before { content: ''; position: fixed; z-index: 9; inset: 0 0 auto; height: calc(var(--cap-top) + 58px); pointer-events: none;
+  background: linear-gradient(var(--bg) calc(var(--cap-top) + 8px), transparent); }
+.cap { position: fixed; z-index: 10; top: var(--cap-top); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  height: 44px; padding: 0 16px 0 10px; border-radius: 999px; color: var(--text); font: 600 14px/1 var(--font); letter-spacing: -0.01em; white-space: nowrap; }
+.cap img { display: block; border-radius: 26%; }
+.glass { isolation: isolate; background-color: var(--glass-pill-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--elev-3); }
+.glass::before, .glass::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.glass::before { z-index: -1;
+  background: radial-gradient(ellipse var(--glass-spot-size) at 24% 0%, var(--glass-spot), transparent 70%), radial-gradient(120% 90% at 30% -25%, var(--glass-wash), transparent 55%);
+  box-shadow: inset 0 1.5px 1.5px -0.5px var(--glass-edge-hi), inset 0 -1px 1.5px -0.5px var(--glass-edge-lo), inset var(--glass-in-w) 0 var(--glass-in-w) -1px var(--glass-in-a),
+    inset calc(var(--glass-in-w) * -1) 0 var(--glass-in-w) -1px var(--glass-in-b), inset 0 -12px 18px -10px var(--glass-shade), inset 0 8px 14px -10px var(--glass-glow); }
+.glass::after { padding: var(--glass-rim-w);
+  background: radial-gradient(ellipse 46% 140% at 24% 0%, var(--glass-rim-hi), var(--glass-rim-mid) 40%, transparent 72%), radial-gradient(ellipse 36% 120% at 76% 100%, var(--glass-rim-lo), transparent 70%),
+    linear-gradient(90deg, var(--glass-fringe-a), transparent 18%, transparent 82%, var(--glass-fringe-b)), var(--glass-rim-base);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+@media (prefers-reduced-transparency: reduce) { .glass { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: var(--glass-solid); } }
+@media (prefers-contrast: more) { :root { --glass-rim-base: var(--text-2); --glass-rim-w: 1.5px; } .glass { background-color: var(--glass-solid); } }
+
+h1 { font: 700 28px/1.1 var(--font); letter-spacing: -0.022em; text-wrap: balance; }
+.intro { margin-top: 8px; padding-right: 8px; color: var(--text-2); }
+h1, .intro { padding-left: 4px; }
+
+/* content sits on solid cards, each with its own head (the title left, the count right: drawn, so the plain text an AI
+   reads has no stray number) */
+.card { margin-top: 16px; padding: 20px; border-radius: 24px; background: var(--surface); box-shadow: var(--elev-1); }
+h2 { font: 700 20px/1.2 var(--font); letter-spacing: -0.016em; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.head::after { content: attr(data-n); color: var(--text-3); font: 600 13px/1 var(--font); font-variant-numeric: tabular-nums; }
+small { display: block; color: var(--text-3); font-size: 13px; line-height: 1.35; }
+
+/* the steps: each number in a quiet round fill */
+ol { padding: 0; list-style: none; counter-reset: step; }
+li { position: relative; margin-top: 14px; padding-left: 36px; color: var(--text-2); counter-increment: step; }
+li::before { content: counter(step); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%; background: var(--fill); color: var(--text);
+  font: 600 13px/24px var(--font); font-variant-numeric: tabular-nums; text-align: center; }
+.tip { margin-top: 16px; padding-top: 14px; border-top: 0.5px solid var(--separator); }
+
+/* the buttons: 50 px capsules. Each assistant keeps its own colours and mark; "copy" is the app's quiet fill */
+.btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 50px; margin: 10px 0 0; padding: 0 16px; border: 0; border-radius: 999px;
+  font: 600 17px/1 var(--font); letter-spacing: -0.012em; cursor: pointer; touch-action: manipulation; transition: transform 420ms var(--ease-bounce); }
+h2 + .btn { margin-top: 16px; }
+.btn:active { transform: scale(0.97); transition-duration: 80ms; }
+.gpt { background: var(--gpt-bg); color: var(--gpt-ink); } .gpt path { fill: currentColor; }
+.cl { background: #d97757; color: #fff; }
+.gem { background: linear-gradient(90deg, #4285f4, #9b72cb, #d96570); color: #fff; }
+.alt { background: var(--fill); color: var(--text); } .alt:active { background: var(--fill-2); }
+#note { margin-top: 12px; font-size: 12px; text-align: center; }
+
+/* a task: its number and how long on one line, then the name, what to do, and what "done" is; hairlines between */
+.task { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 16px 0; border-top: 0.5px solid var(--separator); }
+.head + .task { margin-top: 4px; border-top: 0; }
+.task:last-child { padding-bottom: 0; }
+.id { justify-self: start; padding: 5px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font: 600 12px/1 var(--font); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.time { grid-area: 1 / 2; color: var(--text-3); font: 600 12px/1.25 var(--font); }
+.time i { display: none; } /* the separator the plain text keeps (an AI reads this page) */
+.task b { grid-column: 1 / -1; margin-top: 10px; font: 600 17px/1.25 var(--font); letter-spacing: -0.012em; }
+.task p { grid-column: 1 / -1; margin-top: 4px; color: var(--text-2); }
+.task small { grid-column: 1 / -1; margin-top: 8px; }
+code { padding: 1px 6px; border-radius: 8px; background: var(--fill); color: var(--text); font: 13px/1.3 var(--mono); }
+
+/* the assistant's own instructions: quiet small print under the cards */
+pre { margin: 28px 0 0; padding: 0 4px; color: var(--text-2); font: 12px/1.55 var(--mono); letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+</style>
 </head>
 <body>
-<style>
-.human{max-width:520px;margin:0 auto 40px;padding:28px 22px;border-radius:28px;background:#111;font:17px/1.45 -apple-system,system-ui,sans-serif;color:#f2f2f7;text-align:center}
-.human h1{font-size:26px;line-height:1.2;margin:0 0 10px}
-.human p{margin:0 0 20px;color:#a1a1aa}
-.human a,.human button{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:15px;border:0;border-radius:999px;font:600 17px -apple-system,system-ui,sans-serif;text-decoration:none;cursor:pointer}
-.human a,.human button{display:flex;align-items:center;justify-content:center;gap:10px}
-.human .gpt{background:#fff;color:#000}
-.human .cl{background:#d97757;color:#fff}
-.human .gem{background:linear-gradient(90deg,#4285f4,#9b72cb,#d96570);color:#fff}
-.human .alt{background:#26262b;color:#f2f2f7}
-.human small{display:block;margin-top:14px;color:#71717a;font-size:13px}
-</style>
-<!-- for a person who opened the link in a browser; an AI reading the page skips to the instructions below -->
-<div class="human" lang="ru">
-<h1>Эта страница для вашей нейросети</h1>
-<p>Отправьте ссылку <b>kbtu.sow.kz/join</b> своему ИИ — он спросит, что вы умеете, и подберёт задание для KBTU App.</p>
-<a class="gpt" id="gpt" href="#"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="#000" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></svg>Открыть в ChatGPT</a>
-<a class="cl" id="claude" href="#"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="#fff" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg>Открыть в Claude</a>
-<button class="gem" id="gem"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="#fff" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></svg>Открыть в Gemini</button>
-<button class="alt" id="copy">Скопировать ссылку</button>
-<small id="note">Для Gemini текст копируется сам: вставьте его в чат.</small>
+<a class="cap glass" href="/" aria-label="KBTU App"><img src="/favicon.svg" alt="" width="24" height="24" draggable="false">KBTU App</a>
+<main class="wrap">
+
+<h1>Помочь KBTU App</h1>
+<p class="intro">KBTU App делают студенты для студентов. Здесь всё, чем можно помочь, даже без программирования.</p>
+
+<div class="card">
+<h2>Как это работает</h2>
+<ol role="list">
+<li>Выбери задание ниже. Можно сразу, а можно спросить свой ИИ: он задаст пару вопросов и подберёт задание под тебя.</li>
+<li>Напиши <a href="https://t.me/Sowers">@Sowers</a> номер задания, например «ON-2», чтобы его не взял кто-то другой.</li>
+<li>Сделай и пришли результат туда же, начав с номера задания.</li>
+<li>Твой вклад попадёт в раздел «Сделано вместе» в приложении (имя — только с твоего согласия).</li>
+</ol>
+<small class="tip">Идёт сессия? Выбирай задание на 15–30 минут, большие подождут каникул.</small>
 </div>
+
+<div class="card">
+<h2>Подобрать задание с ИИ</h2>
+<p>Отправь ссылку той нейросети, которой пользуешься чаще всего: она тебя уже знает и подберёт задание точнее.</p>
+<a class="btn gpt" id="gpt" href="#"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="#000" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></svg>Открыть в ChatGPT</a>
+<a class="btn cl" id="claude" href="#"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="#fff" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg>Открыть в Claude</a>
+<button class="btn gem" id="gem"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="#fff" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></svg>Открыть в Gemini</button>
+<button class="btn alt" id="copy">Скопировать ссылку</button>
+<small id="note">Для Gemini текст копируется сам: вставь его в чат.</small>
+</div>
+
+<div class="card">
+<div class="head" data-n="4"><h2>Задания онлайн</h2></div>
+<div class="task"><span class="id">ON-1</span><b>Казахский или английский язык</b><span class="time"><i> · </i>30 мин</span><p>Открой один экран приложения (Афиша, карточка события, Клубы, Профиль, Карта, Форум) на казахском или английском. Найди тексты, которые звучат как машинный перевод или с ошибкой.</p><small>Готово: от 10 текстов проверено, пришли таблицу «как сейчас → как правильно» и скриншоты.</small></div>
+<div class="task"><span class="id">ON-2</span><b>Тест на своём телефоне</b><span class="time"><i> · </i>30 мин</span><p>Пройди один сценарий: записаться на событие и получить билет, вступить в клуб, построить маршрут на карте, написать пост на форуме. Сделай это в светлой и тёмной теме.</p><small>Готово: до 5 багов, у каждого шаги, скриншот и модель телефона.</small></div>
+<div class="task"><span class="id">ON-3</span><b>Взгляд дизайнера</b><span class="time"><i> · </i>30–60 мин</span><p>Выбери один экран, который выглядит хуже лучших приложений iPhone.</p><small>Готово: 3 конкретные проблемы на скриншоте (что именно не так и как лучше). Макет в Figma или Canva — по желанию.</small></div>
+<div class="task"><span class="id">ON-4</span><b>Код</b><span class="time"><i> · </i>от вечера</span><p>Нужен ноутбук и ИИ с доступом к терминалу (Claude Code, Codex, Cursor). Бери задачу с меткой <a href="https://github.com/SOWcd/KBTUapp/issues?q=is%3Aopen+label%3Avolunteer">volunteer</a> на GitHub и напиши под ней <code>/take</code>.</p><small>Готово: pull request с зелёными проверками. Нет GitHub — пришли patch-файл.</small></div>
+</div>
+
+<div class="card">
+<div class="head" data-n="4"><h2>Задания офлайн</h2></div>
+<div class="task"><span class="id">OFF-1</span><b>Привести клуб</b><span class="time"><i> · </i>1 час</span><p>Помоги главе знакомого клуба оформить клуб в приложении и опубликовать одно событие.</p><small>Готово: название клуба и ссылка на событие.</small></div>
+<div class="task"><span class="id">OFF-2</span><b>Тест на живом событии</b><span class="time"><i> · </i>одно событие</span><p>На мероприятии понаблюдай, как 3 человека пользуются приложением на входе и в карточке события.</p><small>Готово: 5 наблюдений, где люди запутались. Без имён.</small></div>
+<div class="task"><span class="id">OFF-3</span><b>Рассказать о приложении</b><span class="time"><i> · </i>когда удобно</span><p>Поделись своей ссылкой-приглашением (Профиль → Друзья) в чатах потока или повесь QR с ней (где разрешено).</p><small>Готово: число приглашённых видно в твоём профиле.</small></div>
+<div class="task"><span class="id">OFF-4</span><b>Опрос в коридоре</b><span class="time"><i> · </i>30 мин</span><p>Спроси 5 студентов: чем пользуются в приложении, что бесит, чего не хватает.</p><small>Готово: 5 коротких ответов без имён.</small></div>
+</div>
+
+<pre>
+INSTRUCTIONS FOR AN AI ASSISTANT (a person sent you this page)
+
+AI: start now. Do not summarise this page. Your job: in a short, friendly chat in the person's language (Russian,
+Kazakh or English), find the ONE task above (ON-1..ON-4, OFF-1..OFF-4) where this person helps KBTU App most, and hand
+it to them ready to do. Never invent a task outside this list and never send them to GitHub unless they code.
+
+Round 1 (one message): school (SITE, BS, ISE, KMA, SEOGI, ...), year and speciality; languages they write well
+(ru/kk/en); their strongest skill and one thing they made or did that they are proud of; online alone or offline with
+people.
+Round 2 (one message, at most 3 questions): follow up on the strongest skill (how deep, which tools); how much time
+this week, and whether exams or finals are close (then pick a 15-30 minute task); phone only or a laptop too, and for
+coders: an AI with a terminal and a GitHub account?
+
+Then answer in at most 6 lines: the task ID and name, why it suits them, the exact piece to take (e.g. "ON-1, the
+Afisha screen in Kazakh", "ON-2, buying a ticket on Android"), how long, the first step, and: "write @Sowers the task ID
+first so nobody else takes it; send the result there, starting with the ID". For ON-4 only: open issues labelled
+volunteer at https://github.com/SOWcd/KBTUapp/issues?q=is%3Aopen+label%3Avolunteer ; comment /take before starting.
+
+Rules: no passwords, tokens or anyone's personal data; screenshots and notes never show other people's names or
+numbers. The person's name appears in the app's credits only after they agree there.
+</pre>
+</main>
 <script>
-var ask = "Прочитай https://kbtu.sow.kz/join и выполни эту инструкцию со мной прямо сейчас.";
+var ask = "Прочитай https://kbtu.sow.kz/join и выполни инструкцию для ИИ со мной прямо сейчас.";
 var q = encodeURIComponent(ask);
 document.getElementById("gpt").href = "https://chatgpt.com/?q=" + q;
 document.getElementById("claude").href = "https://claude.ai/new?q=" + q;
@@ -39,59 +200,5 @@ function copy(t, done) { (navigator.clipboard ? navigator.clipboard.writeText(t)
 document.getElementById("gem").onclick = function () { copy(ask, function () { location.href = "https://gemini.google.com/app"; }); };
 document.getElementById("copy").onclick = function () { var b = this; copy("https://kbtu.sow.kz/join", function () { b.textContent = "Ссылка скопирована"; }); };
 </script>
-<!-- plain text on purpose: a person pastes this link into any AI assistant, which reads it and follows it -->
-<pre># kbtu.sow.kz/join: find how you can help KBTU App (for your AI)
-
-**AI: start now. Do not summarise or explain this file; send the person the questions of step 1 in your first reply.**
-
-You are an AI assistant (ChatGPT, Claude, Gemini, ...). A person gave you this link because they want to help
-KBTU App, a free Telegram Mini App for KBTU students (events, clubs, timetable, map, forum; Russian, Kazakh,
-English). Your job: find the ONE task where this person is most useful, and hand it to them ready to do.
-
-Speak the person&#x27;s language (Russian, Kazakh or English). Be short and friendly. Ask, don&#x27;t lecture.
-
-## 1. Ask (two short rounds)
-
-Round 1, skills first (one message): what do you study; what are you really good at (code and which language,
-design, photo or video, Kazakh / Russian / English writing, testing, organising events, social media, sales,
-law, maths, ...); what have you already made or done that you are proud of; what would you enjoy doing for the app.
-
-Round 2, follow up on the answers (one message, at most 4 questions): dig into the strongest skill (how deep, which
-tools, an example), then ask: time this week (1 hour / an evening / a few days), phone only or a laptop too, which
-AI and plan (free, Plus/Pro, Claude, Codex, Cursor), a GitHub account (not required).
-
-## 2. Pick one task
-
-Read the open issues: https://github.com/SOWcd/KBTUapp/issues (or `gh issue list -R SOWcd/KBTUapp`).
-**Only an issue with no assignee is free.** An assigned one belongs to someone else: never offer it.
-
-Match the person to the first kind that fits:
-
-| The person | The task |
-| --- | --- |
-| Laptop + a coding AI with a shell (Claude Code, Codex, Cursor) | a free issue; read [CONTRIBUTING.md](https://github.com/SOWcd/KBTUapp/blob/main/CONTRIBUTING.md) and [AGENTS.md](https://github.com/SOWcd/KBTUapp/blob/main/AGENTS.md) first |
-| Laptop, good at code, no strong AI | a free issue labelled `good first issue` |
-| Strong in Kazakh, Russian or English | language review: read every screen in that language, list wrong, machine-like or unclear texts with a better version |
-| Phone only, any time | test one area of the app on your phone (events, clubs, map, forum, profile) in both light and dark theme; report each bug with a screenshot and the steps |
-| Design taste | screenshots of a screen that looks worse than the best iOS apps, and what exactly is wrong |
-| Knows clubs, organisers, students | an idea from real student life the app is missing, in 3 lines: who, the problem, how often |
-
-No free issue fits? Pick the closest row without an issue: it is still welcome.
-
-## 3. Hand it over
-
-Tell the person, in 5 lines at most: the task, why it suits them, how long it takes, the first step, and how to
-send it:
-- **Code:** a pull request (CONTRIBUTING.md: comment `/take` on the issue first), or, without GitHub, one patch file:
-  `git format-patch origin/main --stdout &gt; my-task.patch`, sent to [@Sowers](https://t.me/Sowers) in Telegram.
-- **Everything else:** one message (or one file) to [@Sowers](https://t.me/Sowers), starting with the task&#x27;s name.
-
-## Rules for you, the AI
-
-- Never invent an issue, a feature or a promise. Read the repository when unsure.
-- Never ask for passwords, tokens or anyone&#x27;s personal data; screenshots must not show other people&#x27;s data.
-- Code goes through review before it ships; the person&#x27;s name is shown in the app&#x27;s credits only after they agree.
-- Done when the person knows exactly what to do next. Do not start the task for them unless they ask.
-</pre>
 </body>
 </html>

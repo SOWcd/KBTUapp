@@ -411,3 +411,19 @@ def test_guests_came_after_the_event(door_event, monkeypatch, capsys):
     assert [r[0] for r in con.execute("SELECT student_id FROM event_guests WHERE came_at = ?", (start,))] == ["24B030009"]
     assert con.execute("SELECT came_at FROM event_guests WHERE student_id = '24B030008'").fetchone()[0] is None
     assert con.execute("SELECT age_check FROM events WHERE id = 1").fetchone()[0] == 0
+
+
+def test_guests_came_reads_rows_as_the_import_does(door_event, monkeypatch, capsys):
+    """Excel's UTF-8 CSV opens with a BOM and may quote fields: its first row still counts as come; a row the import
+    calls bad marks no one."""
+    c, cfg, con = door_event
+    con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = 1", (logic.now() - 7200, logic.now() - 3600))
+    monkeypatch.setattr(admin.config, "load", lambda: cfg)
+    monkeypatch.setattr(guests, "KEY", b"")
+    con.execute("INSERT INTO event_guests (event_id, student_id) VALUES (1, '24B030008')")  # the sale list's no-show
+    monkeypatch.setattr(admin.sys, "stdin", io.StringIO(
+        '\ufeff24B030009,,,Ann Later\n" 24b030007 ",,,Bo Quoted\n24B030008,,,\n'))
+    admin.main(["guests", "came", "1"])
+    assert capsys.readouterr().out.splitlines()[-1] == "came 2, claimed 0"
+    assert sorted(r[0] for r in con.execute("SELECT student_id FROM event_guests WHERE came_at IS NOT NULL")) == [
+        "24B030007", "24B030009"]

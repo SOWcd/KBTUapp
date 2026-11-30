@@ -37,7 +37,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import ai, auth, bot, bot_dm, bot_groups, calpage, casting, checkin as qr, config, db, docs, llm, logic, media, mirror, msauth, receipt, roster, texts, video, wallet
+from . import ai, auth, bot, bot_dm, bot_groups, calpage, casting, checkin as qr, config, db, docs, llm, logic, media, mirror, msauth, receipt, roster, texts, video, wallet, webpush
 from .logic import ApiError, Viewer, donations
 from .logic import web_auth
 
@@ -379,6 +379,22 @@ def _web_cookie(response: Response, token: str) -> None:
                         secure=True, httponly=True, samesite="lax", path="/")
 
 
+def _signed_in(token: str | None) -> Response:
+    """A sign-in's or sign-out's 204: the session cookie set (an empty token clears it; None leaves it alone)."""
+    response = Response(status_code=204, headers={"Cache-Control": "no-store"})
+    if token is not None:
+        _web_cookie(response, token)
+    return response
+
+
+def _no_store(response: Response) -> None:
+    response.headers["Cache-Control"] = "private, no-store"
+
+
+# an answer no cache keeps, the phone's or one on the way (people's names, contacts, money)
+NoStore = Annotated[None, Depends(_no_store)]
+
+
 def _web_response(request: Request, response: Response) -> None:
     if token := getattr(request.state, "web_token", ""):
         response.headers["Cache-Control"] = "private, no-store"
@@ -476,14 +492,9 @@ def board_writer(request: Request, v: Board, con: Con) -> Viewer:
     """Writing on the forum, asking the assistant: someone on an earlier policy is not refused (_eu_only). BOARD=staff
     too: with the forum channel on, the assistant's providers are the policy's in force, so a staff
     member on an earlier version stays on the EU host as a student would."""
-    if not current_ai_policy(con, request.app.state.policy, v.id):
+    if not logic.account.accepted(con, v.id, request.app.state.policy):
         _eu_only()
     return v
-
-
-def current_ai_policy(con, policy: str, uid: int) -> bool:
-    """Whether the text author may use every provider named by the current policy."""
-    return logic.account.accepted(con, uid, policy)
 
 
 BoardWrite = Annotated[Viewer, Depends(board_writer)]
@@ -506,7 +517,7 @@ def fchan_writer(request: Request, v: FChan, con: Con) -> Viewer:
     s = logic.one(con, "SELECT manual FROM students WHERE user_id = ?", v.id)
     if not s or s["manual"]:
         raise ApiError("need_student")
-    if not current_ai_policy(con, request.app.state.policy, v.id):
+    if not logic.account.accepted(con, v.id, request.app.state.policy):
         _eu_only()
     return v
 
@@ -692,27 +703,22 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             v = _upsert(con, tg, cfg.admins)
             logic.guests.claim_username(con, v.id)  # only while Telegram's proof of this username is fresh
             token = web_auth.issue(con, v.id, request.cookies.get(web_auth.COOKIE, ""), t)
-        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
-        _web_cookie(response, token)
-        return response
+        return _signed_in(token)
 
     @app.post("/api/web/logout", status_code=204)
     def web_logout(request: Request, con: Con):
         _web_csrf(request, cfg.domain)
         web_auth.revoke(con, request.cookies.get(web_auth.COOKIE, ""))
-        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
-        _web_cookie(response, "")
-        return response
+        return _signed_in("")
 
     @app.post("/api/web/logout-all", status_code=204)
     def web_logout_all(request: Request, con: Con, v: Me):
         _web_csrf(request, cfg.domain)
         web_auth.revoke_all(con, v.id)
-        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
         if getattr(request.state, "web_token", ""):
             request.state.renew_web_cookie = False
-            _web_cookie(response, "")
-        return response
+            return _signed_in("")
+        return _signed_in(None)
 
     # ------------------------------------------------------------ the iPhone app (logic/apple.py, ios/)
 
@@ -740,9 +746,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             _viewer_user(con, logic.one(con, "SELECT * FROM users WHERE id = ?", uid))  # banned: refused, with why
             web_auth.forget(con, t)
             token = web_auth.issue(con, uid, request.cookies.get(web_auth.COOKIE, ""), t)
-        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
-        _web_cookie(response, token)
-        return response
+        return _signed_in(token)
 
     @app.post("/api/me/logins/apple", status_code=204)
     def link_apple(con: Con, v: Me, body: dict = Body(...)):
@@ -783,14 +787,12 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             raise ApiError("forbidden", "web_login")
         with db.tx(con):
             web_auth.consume(con, tg, t)
-            push = logic.rows(con, "SELECT token FROM push_devices WHERE session = ?", web_auth._digest(old))
+            push = logic.rows(con, "SELECT token, provider, consent FROM push_devices WHERE session = ?", web_auth._digest(old))
             logic.apple.link_telegram(con, v.id, tg, t)  # every session of mine ends here (the tg_id trigger)
             token = web_auth.issue(con, v.id, old, t)
-            logic.apple.keep_devices(con, v.id, [r[0] for r in push], web_auth._digest(token), t)
+            logic.apple.keep_devices(con, v.id, push, web_auth._digest(token), t)
         request.state.renew_web_cookie = False
-        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
-        _web_cookie(response, token)
-        return response
+        return _signed_in(token)
 
     @app.post("/api/me/devices", status_code=204)
     def add_device(request: Request, con: Con, v: Me, body: dict = Body(...)):
@@ -801,9 +803,30 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         with db.tx(con):
             logic.apple.add_device(con, v.id, web_auth._digest(token), body, logic.now())
 
+    @app.get("/api/me/webpush")
+    def webpush_state(request: Request, con: Con, v: Me):
+        """The Android app's push (webpush.py): the key to subscribe with, and whether this session has a subscription"""
+        if not webpush.on(cfg):
+            raise ApiError("not_found")
+        on = logic.one(con, "SELECT 1 FROM push_devices WHERE session = ? AND provider = 'webpush' AND dead_at IS NULL",
+                       web_auth._digest(web_only(request)))
+        return {"key": webpush.public_key(cfg), "on": bool(on)}
+
+    @app.post("/api/me/webpush", status_code=204)
+    def add_webpush(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        """This browser's push subscription for my session here (it ends with the session), its consent with it"""
+        if not webpush.on(cfg):
+            raise ApiError("not_found")
+        if body.get("consent") != webpush.CONSENT:
+            raise ApiError("forbidden", "push_consent")  # not "consent": the web's main policy gate answers that one
+        token, sub = web_only(request), webpush.sub_token(body)
+        with db.tx(con):
+            logic.apple.save_device(con, v.id, web_auth._digest(token), sub, "webpush", webpush.CONSENT, logic.now())
+
     @app.delete("/api/me/devices", status_code=204)
     def drop_device(request: Request, con: Con, v: Me):
-        """Notifications off in iOS Settings: this session's push token goes (with IOS_BUNDLE_ID off too: a way out)"""
+        """Notifications off (iOS Settings, the Android app's switch): this session's push token or subscription goes
+        (with its provider off too: a way out)"""
         token = web_only(request)
         with db.tx(con):
             logic.apple.drop_device(con, v.id, web_auth._digest(token))
@@ -813,7 +836,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         (off: the operator's kill switch), the assistant open to them, the policy that names Google in force (ai_on) and
         agreed to by them (an earlier version stays on the EU host, board_writer). eu_ai checks the host list again."""
         return bool(cfg.gemini_key) and cfg.assist_lead in ("", "google") and ai_on and bool(v.student) \
-            and board_on(app.state.cfg, v) and current_ai_policy(con, app.state.policy, v.id)
+            and board_on(app.state.cfg, v) and logic.account.accepted(con, v.id, app.state.policy)
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
@@ -896,28 +919,23 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         return {"url": await logic.stars.invoice(cfg, ai_http(), request.state.tg["id"], lang, body.get("amount"))}
 
     @app.get("/api/donate")
-    def donate_mine(con: Con, v: Me, response: Response):
-        response.headers["Cache-Control"] = "private, no-store"
+    def donate_mine(con: Con, v: Me, _: NoStore):
         return donations.mine(con, v)
 
     @app.get("/api/sponsors")
-    def sponsors(con: Con, v: Me, response: Response):
-        response.headers["Cache-Control"] = "private, no-store"
+    def sponsors(con: Con, v: Me, _: NoStore):
         return donations.listing(con)
 
     @app.put("/api/donate/consent")
-    def sponsor_consent(request: Request, con: Con, v: Me, response: Response, body: dict = Body(...)):
-        response.headers["Cache-Control"] = "private, no-store"
+    def sponsor_consent(request: Request, con: Con, v: Me, _: NoStore, body: dict = Body(...)):
         return donations.answer(con, v, request.state.tg["id"], body)
 
     @app.put("/api/donate/amount")
-    def sponsor_amount(request: Request, con: Con, v: Me, response: Response, body: dict = Body(...)):
-        response.headers["Cache-Control"] = "private, no-store"
+    def sponsor_amount(request: Request, con: Con, v: Me, _: NoStore, body: dict = Body(...)):
         return donations.answer(con, v, request.state.tg["id"], body, "amount")
 
     @app.post("/api/donate/receipt")
-    async def donate_receipt(request: Request, con: Con, v: Me, response: Response, consent: str = ""):
-        response.headers["Cache-Control"] = "private, no-store"
+    async def donate_receipt(request: Request, con: Con, v: Me, _: NoStore, consent: str = ""):
         payer = request.state.tg["id"]
         await run_in_threadpool(donations.receipt_open, con, v, payer, cfg, consent)
         data = await read_upload(request)
@@ -937,8 +955,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
                             headers={"Cache-Control": "private, no-store"})
 
     @app.get("/api/admin/donations")
-    def donation_queue(con: Con, v: Me, response: Response):
-        response.headers["Cache-Control"] = "private, no-store"
+    def donation_queue(con: Con, v: Me, _: NoStore):
         return donations.queue(con, v)
 
     @app.post("/api/admin/donations/{did}/review", status_code=204)
@@ -1258,7 +1275,19 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             topic: str | None = Query(None, max_length=16)):
         return logic.gallery.feed(con, v, before, limit, topic)
 
-    posting: set[int] = set()  # people with a Gallery upload under way
+    posting: set[int] = set()  # people with a Gallery or document upload under way
+
+    @contextlib.contextmanager
+    def one_upload(uid: int) -> Iterator[None]:
+        """One upload at a time per person (the picture workers are shared with receipts and avatars), counted before the work.
+        ponytail: per worker process; a meta row as the lock if one person's parallel uploads over workers ever matter"""
+        if uid in posting:
+            raise ApiError("rate_limited", "busy")
+        posting.add(uid)
+        try:
+            yield
+        finally:
+            posting.discard(uid)
 
     @app.post("/api/gallery")
     async def post_gallery_photo(request: Request, con: Con, v: Me, event: int | None = Query(None, ge=1, lt=1 << 62),
@@ -1266,12 +1295,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             consent: str | None = Query(None, max_length=12)):
         """A photo into the Gallery (GALLERY), the file is the body as in /api/photos; `event`: into its album too;
         `topic` (gallery.TOPICS): an old bundle's theme; `place` (gallery.PLACES): where the phone says it was taken."""
-        # one at a time per person (the picture workers are shared with receipts and avatars), counted before the work
-        # ponytail: per worker process; a meta row as the lock if one person's parallel uploads over workers ever matter
-        if v.id in posting:
-            raise ApiError("rate_limited", "busy")
-        posting.add(v.id)
-        try:
+        with one_upload(v.id):
             await run_in_threadpool(logic.gallery.check, con, v, event, topic, place, consent)  # a plain no costs no upload
             data = await read_upload(request)
             await run_in_threadpool(logic.gallery.attempt, con, v, event, topic, place, consent)
@@ -1282,8 +1306,6 @@ def create(cfg: config.Config | None = None) -> FastAPI:
                 if logic.photo_free(con, saved["path"]):
                     media.drop(photos, [saved["path"]])
                 raise
-        finally:
-            posting.discard(v.id)
 
     @app.delete("/api/gallery/{fid}", status_code=204)
     def drop_gallery_photo(fid: int, con: Con, v: Me):
@@ -1382,13 +1404,11 @@ def create(cfg: config.Config | None = None) -> FastAPI:
 
     # who is named changes with a person's own answer: never kept by a cache, the phone's or one on the way
     @app.get("/api/credits")
-    def credits_list(con: Con, v: Me, response: Response):
-        response.headers["Cache-Control"] = "private, no-store"
+    def credits_list(con: Con, v: Me, _: NoStore):
         return logic.credits.listing(con, v)
 
     @app.put("/api/credits/consent")
-    def credits_answer(con: Con, v: Me, response: Response, body: dict = Body(...)):
-        response.headers["Cache-Control"] = "private, no-store"
+    def credits_answer(con: Con, v: Me, _: NoStore, body: dict = Body(...)):
         return logic.credits.answer(con, v, body)
 
     @app.post("/api/events/{eid}/team/link")
@@ -1450,8 +1470,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         return logic.tournament.bracket_draw(con, v, eid, body)
 
     @app.get("/api/events/{eid}/people/{uid}/contact")
-    def attendee_contact(eid: int, uid: int, con: Con, v: Me, response: Response):
-        response.headers["Cache-Control"] = "private, no-store"  # a handle never kept after the right to it is gone
+    def attendee_contact(eid: int, uid: int, con: Con, v: Me, _: NoStore):  # a handle never kept after the right to it is gone
         return logic.attendee_contact(con, v, eid, uid)  # one person's @username at a time, audited, capped
 
     @app.post("/api/events/{eid}/people/{uid}/ask")
@@ -1496,6 +1515,15 @@ def create(cfg: config.Config | None = None) -> FastAPI:
 
     # ------------------------------------------------------------ an org's own chats
 
+    async def chat_peek(url: str) -> dict:
+        """A chat's card on t.me, its avatar saved as "photo" when it is a picture."""
+        async with httpx.AsyncClient(timeout=10) as http:
+            peek = await media.chat_peek(http, url)
+        if peek["image"]:
+            with contextlib.suppress(media.BadImage):
+                peek["photo"] = (await _img(media.save, peek["image"], photos))["path"]
+        return peek
+
     @app.get("/api/orgs/{oid}/chats")
     def org_chats(oid: int, con: Con, v: Me):
         """Studio's list: the invite links too, and whether our bot keeps each card."""
@@ -1510,13 +1538,8 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         url = logic.chat_link(str(body.get("link") or "")[:200])
         if not url:
             raise logic.ApiError("bad_input")
-        async with httpx.AsyncClient(timeout=10) as http:
-            peek = await media.chat_peek(http, url)
-        if peek["image"]:
-            try:
-                peek["photo"] = (await _img(media.save, peek["image"], photos))["path"]
-            except media.BadImage:
-                pass
+        peek = await chat_peek(url)
+
         def save() -> dict:
             try:
                 out, gone = logic.add_org_chat(con, v, oid, url, peek)
@@ -1692,8 +1715,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         return logic.react(con, v, pid, kind, False)
 
     @app.get("/api/users/{uid}")
-    def person(uid: int, con: Con, v: Me, response: Response):
-        response.headers["Cache-Control"] = "private, no-store"
+    def person(uid: int, con: Con, v: Me, _: NoStore):
         out = logic.person(con, v, uid)
         if cfg.forum and v.role in ("admin", "moderator") and (profile := logic.forum.public_profile(con, v, uid)):
             out["forum"] = profile
@@ -1938,10 +1960,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     # the event's one document (its rules): the PDF is the body, as in /api/photos; only its pages' pictures are kept
     @app.put("/api/events/{eid}/doc")
     async def put_event_doc(eid: int, request: Request, con: Con, v: Me, title: str | None = Query(None, max_length=200)):
-        if v.id in posting:  # one upload at a time per person, as the Gallery's (30 pages hold a picture thread a while)
-            raise ApiError("rate_limited", "busy")
-        posting.add(v.id)
-        try:
+        with one_upload(v.id):  # 30 pages hold a picture thread a while
             await run_in_threadpool(logic.doc_check, con, v, eid)  # a plain no costs no upload
             data = await read_upload(request, logic.DOC_BYTES)
             try:
@@ -1955,8 +1974,6 @@ def create(cfg: config.Config | None = None) -> FastAPI:
                 raise
             media.drop(photos, gone)
             return out
-        finally:
-            posting.discard(v.id)
 
     @app.delete("/api/events/{eid}/doc", status_code=204)
     def drop_event_doc(eid: int, con: Con, v: Me):
@@ -1990,18 +2007,15 @@ def create(cfg: config.Config | None = None) -> FastAPI:
 
     # a club's report after its event (logic/evreports.py, REPORTS=1): the club's people with the "reports" right
     @app.get("/api/events/{eid}/report")
-    def report_get(eid: int, con: Con, v: Reports, response: Response, org: int | None = None):  # org: whose report (the co-host's; the host's by default)
-        response.headers["Cache-Control"] = "private, no-store"
+    def report_get(eid: int, con: Con, v: Reports, _: NoStore, org: int | None = None):  # org: whose report (the co-host's; the host's by default)
         return logic.evreports.get(con, v, eid, org)
 
     @app.patch("/api/events/{eid}/report")
-    def report_save(eid: int, con: Con, v: Reports, response: Response, body: dict = Body(...), org: int | None = None):
-        response.headers["Cache-Control"] = "private, no-store"
+    def report_save(eid: int, con: Con, v: Reports, _: NoStore, body: dict = Body(...), org: int | None = None):
         return logic.evreports.save(con, v, eid, body, org)
 
     @app.post("/api/reports/consent")
-    def report_agree(con: Con, v: Reports, response: Response, body: dict = Body(...)):
-        response.headers["Cache-Control"] = "private, no-store"
+    def report_agree(con: Con, v: Reports, _: NoStore, body: dict = Body(...)):
         return logic.evreports.agree(con, v, body)
 
     @app.delete("/api/reports/consent")
@@ -2009,8 +2023,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         return logic.evreports.withdraw(con, v)
 
     @app.put("/api/events/{eid}/report/marks/{uid}")
-    def report_mark(eid: int, uid: int, con: Con, v: Reports, response: Response, body: dict = Body(...), org: int | None = None):
-        response.headers["Cache-Control"] = "private, no-store"
+    def report_mark(eid: int, uid: int, con: Con, v: Reports, _: NoStore, body: dict = Body(...), org: int | None = None):
         return logic.evreports.mark(con, v, eid, uid, body, org)
 
     @app.post("/api/orgs/{oid}/reports/export", status_code=204)
@@ -2051,15 +2064,10 @@ def create(cfg: config.Config | None = None) -> FastAPI:
 
     # the organizers' own guest list from Studio: {rows: [[name, student ID, 18+, username, team]], save}; a preview without save
     @app.post("/api/events/{eid}/guest-list")
-    async def guest_list(eid: int, con: Con, v: Me, request: Request):
-        raw = await read_upload(request, GUEST_LIST_BYTES)
-        try:
-            body = json.loads(raw)
-        except ValueError:
-            raise ApiError("bad_input") from None
+    def guest_list(eid: int, con: Con, v: Me, body: object = Depends(json_body(GUEST_LIST_BYTES))):
         if not isinstance(body, dict):
             raise ApiError("bad_input")
-        return await run_in_threadpool(logic.organizing.guest_list, con, v, eid, body.get("rows"), body.get("save"))
+        return logic.organizing.guest_list(con, v, eid, body.get("rows"), body.get("save"))
 
     @app.post("/api/events/{eid}/guest-list/export", status_code=204)
     async def export_guest_list(eid: int, con: Con, v: Me):
@@ -2385,10 +2393,8 @@ def create(cfg: config.Config | None = None) -> FastAPI:
                         return (await llm.chat(cfg, ai_http(), msgs, con=con, only=only, chain=ai.chain(cfg), lead=None if last else lead, **kw))[0]
                     except llm.BadAnswers:
                         if last:
-                            raise ApiError("unavailable", "assistant") from None
-                    except llm.Busy:
-                        raise ApiError("unavailable", "assistant") from None
-        except TimeoutError:
+                            raise
+        except (llm.BadAnswers, llm.Busy, TimeoutError):
             raise ApiError("unavailable", "assistant") from None
 
     # appeals to the Student Government (logic/appeals.py): mine (with the Solved feed), a new one, delete mine; AI help on a draft; SG's queue
@@ -2616,8 +2622,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     # library seats (logic/library.py, LIBRARY): the sheet, a scanned table, a seat, "nobody here" and its answers;
     # the room's big screen by its key (seat states only); the admin's rooms, tables and sticker sheet
     @app.get("/api/library")
-    def library_state(con: Con, v: Library, response: Response):
-        response.headers["Cache-Control"] = "private, no-store"
+    def library_state(con: Con, v: Library, _: NoStore):
         return logic.library.state(con, v)
 
     @app.post("/api/library/table")
@@ -2656,8 +2661,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         return logic.library.screen(con, key)
 
     @app.get("/api/admin/library")
-    def library_rooms(con: Con, v: Library, response: Response):
-        response.headers["Cache-Control"] = "private, no-store"
+    def library_rooms(con: Con, v: Library, _: NoStore):
         return logic.library.admin_list(con, v)
 
     @app.post("/api/admin/library/rooms")
@@ -2721,8 +2725,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         logic.helpus.offer(con, v, body)
 
     @app.get("/api/helpus")
-    def helpus_list(con: Con, v: Me, response: Response):
-        response.headers["Cache-Control"] = "private, no-store"  # contacts and notes never kept on the device
+    def helpus_list(con: Con, v: Me, _: NoStore):  # contacts and notes never kept on the device
         return logic.helpus.listing(con, v)
 
     @app.post("/api/helpus/seen", status_code=204)
@@ -2995,14 +2998,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
 
     @app.post("/api/admin/chats")
     async def add_chat(con: Con, v: Me, body: dict = Body(...)):
-        url = logic.chat_input(v, body)  # before going to Telegram
-        async with httpx.AsyncClient(timeout=10) as http:
-            peek = await media.chat_peek(http, url)
-        if peek["image"]:
-            try:
-                peek["photo"] = (await _img(media.save, peek["image"], photos))["path"]
-            except media.BadImage:
-                pass
+        peek = await chat_peek(logic.chat_input(v, body))  # checked before going to Telegram
 
         def save() -> dict:
             try:
@@ -3276,7 +3272,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
 
     async def screen(con, author: int, text: str) -> bool | None:
         # Reports can resubmit someone else's words. Only their own agreement covers those words.
-        current = current_ai_policy(con, app.state.policy, author)
+        current = logic.account.accepted(con, author, app.state.policy)
         return await ai.screen(cfg, ai_http(), text, only=screen_only if current else ai.EU_ONLY)
 
     @app.get("/api/forum/me")
@@ -3333,13 +3329,11 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         return F.feed(con, v, before, order="new")
 
     @app.get("/api/forum-posts/feed/page")
-    def fchan_page(con: Con, v: FChan, response: Response, order: Literal["for_you", "new"] = "for_you", cursor: str | None = None):
-        response.headers["Cache-Control"] = "private, no-store"
+    def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new"] = "for_you", cursor: str | None = None):
         return F.feed_page(con, v, order, cursor)
 
     @app.get("/api/forum-posts/feed/post/{pid}")
-    def fchan_post(pid: int, con: Con, v: FChan, response: Response):
-        response.headers["Cache-Control"] = "private, no-store"
+    def fchan_post(pid: int, con: Con, v: FChan, _: NoStore):
         return F.feed_post(con, v, pid)
 
     @app.get("/api/forum-posts/visit")
@@ -3608,11 +3602,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     def web_demo(request: Request, con: Con, body: dict = Body(...)):
         """The sign-in page's visible "Sign in with a code" (App Review 2.5.19: no hidden doors): the same code typed"""
         _web_csrf(request, cfg.domain)
-        token = demo_token(request, con, body.get("code"))
-        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
-        if token:
-            _web_cookie(response, token)
-        return response
+        return _signed_in(demo_token(request, con, body.get("code")) or None)
 
     @app.get("/exit")
     def exit_link():
@@ -3920,9 +3910,8 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
         f = (photos / path).resolve()
         if not f.is_file() or photos not in f.parents:
             raise ApiError("not_found")
-        if path.startswith("doc/"):  # an event's document's pages: gone soon after it is replaced or removed
-            return FileResponse(f, headers={"Cache-Control": "public, max-age=3600"})
-        return FileResponse(f, headers={"Cache-Control": "public, max-age=31536000, immutable"})  # named by content hash
+        # an event's document's pages go soon after it is replaced or removed; the rest is named by content hash
+        return FileResponse(f, headers={"Cache-Control": "public, max-age=3600" if path.startswith("doc/") else "public, max-age=31536000, immutable"})
 
     # HEAD too: uptime monitors (UptimeRobot) check with HEAD, and a GET-only route answers them 405
     @app.api_route("/{path:path}", methods=["GET", "HEAD"])

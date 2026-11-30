@@ -1114,13 +1114,15 @@ CREATE TABLE profile_views (
       user_id   INTEGER NOT NULL,
       PRIMARY KEY (day, viewer_id, user_id)
     ) WITHOUT ROWID;
-CREATE TABLE push_devices (
+CREATE TABLE "push_devices" (
       token TEXT PRIMARY KEY,
       session BLOB NOT NULL REFERENCES web_sessions(digest) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       consent TEXT NOT NULL,
-      created_at INTEGER NOT NULL
-    , provider TEXT NOT NULL DEFAULT 'apns' CHECK (provider IN ('apns', 'fcm')), dead_at INTEGER) STRICT;
+      created_at INTEGER NOT NULL,
+      provider TEXT NOT NULL DEFAULT 'apns' CHECK (provider IN ('apns', 'webpush')),
+      dead_at INTEGER
+    ) STRICT;
 CREATE TABLE pymk (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       other_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
