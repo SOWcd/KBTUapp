@@ -23,7 +23,7 @@ from .core import (_LAT, LATIN_NAME, NAME, STUDENT_ID, ApiError, NO_END, PERSON,
 
 
 SETTINGS = {"lang": "lang", "theme": "theme", "nDoor": "n_door", "showGoing": "show_going", "hideFirstYear": "hide_first_year",
-            "canFriend": "can_friend", **{k: col for k, (col, _) in notifications.CATEGORIES.items()}}
+            "canFriend": "can_friend", "showBoard": "show_board", **{k: col for k, (col, _) in notifications.CATEGORIES.items()}}
 
 
 def ms_link(con, uid: int, who: dict) -> None:
@@ -951,6 +951,8 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
         if k == "lang" and val not in ("ru", "kk", "en") or k == "theme" and val not in ("light", "dark", None):
             raise ApiError("bad_input")
         sets[col] = val if k in ("lang", "theme") else int(bool(val))
+        if k == "showBoard":
+            profiles.board_changed()  # the streak board counts me in or out on its next read
     if "bio" in patch or "showcase" in patch or "nick" in patch:
         need_student(v)
     if "suggestMe" in patch:  # People you may know: my yes to its text, or gone both ways (logic/pymk.py)

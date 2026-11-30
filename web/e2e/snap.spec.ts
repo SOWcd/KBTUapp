@@ -252,6 +252,31 @@ for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end']] as c
   });
 }
 
+// the streak board (the streak card's right half): the podium over the list, my place on its island; made-up people
+// here, as qa.py's three have one run between them. Equals share a place; one name too long for its column. Then at
+// 320 px, and the Friends tab
+test('the streak board', async ({ open, page }) => {
+  const p = await ali(open);
+  const names = ['Madina K', 'Timur A', 'Aigerim Zh', 'Alexander-Konstantin B', 'Dias N', 'Zhanel S', 'Arman T', 'Kamila O', 'Yerlan M', 'Saule D'];
+  const runs = [[14, 16, 1], [11, 11, 2], [9, 12, 3], [9, 9, 4], [7, 9, 5], [6, 6, 6], [6, 6, 6], [4, 8, 8], [3, 3, 9], [2, 5, 10]];
+  await p.page.route((u) => u.pathname === '/api/streaks/board', (route) => route.fulfill({ json: {
+    top: names.map((name, i) => ({ person: { id: 9000 + i, name, avatar: null }, now: runs[i][0], best: runs[i][1], place: runs[i][2] })),
+    me: { place: 37 }, total: 112 } }));
+  await p.page.reload();
+  await settled(p);
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('streak.board'), exact: true }).click();
+  const sheet = p.page.getByRole('dialog', { name: tr('streak.board') });
+  await expect(sheet.getByText('Madina K')).toBeVisible();
+  await shot(p, 'streak-board', sheet);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'streak-board-320', sheet);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await sheet.getByRole('radio', { name: tr('page.friends'), exact: true }).click();
+  await expect(sheet.getByText(tr('fr.isMe'))).toBeVisible();
+  await shot(p, 'streak-friends', sheet);
+});
+
 // a guest (Ali's own answer with no student in it): the sign-in card, the gear in its corner
 test('Profile, a guest', async ({ open }) => {
   const p = await ali(open);

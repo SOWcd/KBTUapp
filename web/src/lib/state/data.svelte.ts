@@ -1,6 +1,7 @@
 // Shared data the screens read, kept in one place per entity so a change shows everywhere at once
 // (one home per thing). Actions update optimistically and roll back if the server says no.
 import { api, ApiErr, type ResearchAnswers, type ResearchSurvey, type ResearchRequest, type Support, type Sponsor, type AlbumPhoto, type GalleryAlbum, type GalleryPage, type AdminStats, type Inbox, type ClassItem, type Membership, type EventCard, type Chats, type Credits, type EventFull, type Friends, type Id, type Org, type PersonCard, type Post, type RegistryOrg, type ChatTree, type StaffMute, type TeamMember, type VolLedger, type Appeal, type SgQueue, type Solved, type TeamPick } from '../api';
+import type { StreakBoard } from '../api';
 import type { DonationReview, MyRegistration, SantaChats, ScreenSession, TeamSetup, MeetupScans, LibState } from '../api';
 import { joinClasses } from '../classes';
 import { teamError } from '../teams';
@@ -53,6 +54,7 @@ export const data = $state({
   postsReady: false,
   castings: [] as Post[], // the Clubs tab's "recruiting" strip, read once with the Afisha (currentCastings)
   friends: null as Friends | null, // Profile → Friends: loaded as soon as I'm known to be a student, so the page opens full
+  board: null as StreakBoard | null, // the app-wide streak board: read when my streak card is drawn, so its sheet opens full
   myCard: null as PersonCard | null, // my own card (numbers, awards, showcase): Profile's hero and the Awards page, the same way
   news: null as { casts: Post[]; posts: Post[] } | null, // tab 2 → News for club members: broadcasts, then my clubs' posts
   studio: {} as Record<number, EventCard[]>,  // tab 2 → Studio: each of my clubs' events (the one in view comes with the app)
@@ -268,6 +270,15 @@ function joinable(run: (latest: () => boolean) => Promise<void>): (join?: boolea
     return p;
   };
 }
+
+/** The app-wide streak board, in the background (the server keeps its ranking a few minutes); their faces fetched ahead. */
+export const loadBoard = joinable(async () => {
+  if (!session.me?.student) { data.board = null; return; }
+  try {
+    const b = (data.board = await api.streakBoard());
+    warm(b.top.slice(0, 12).map((r) => r.person.avatar));
+  } catch { /* the last copy stays */ }
+});
 
 /** My card (the Profile hero's numbers, the Awards page), in the background like friends. */
 export const loadMyCard = joinable(async () => {

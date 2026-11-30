@@ -1728,6 +1728,10 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     def friends(con: Con, v: Me):
         return logic.friends(con, v)
 
+    @app.get("/api/streaks/board")  # the app-wide streak board: the first 50 and my place
+    def streak_board(con: Con, v: Me):
+        return logic.profiles.board(con, v)
+
     @app.get("/api/friends/find")
     def find_friend(con: Con, v: Me, username: str = ""):
         return logic.find_student(con, v, username)
