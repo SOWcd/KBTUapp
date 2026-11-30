@@ -157,6 +157,33 @@ test('a club', async ({ open }) => {
   await shot(p, 'club', sheet);
 });
 
+// a club with a lanyard of its own, from Clubs: its badge is the cover
+test('a club on its own badge', async ({ open }) => {
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
+  await p.page.getByRole('button', { name: 'KBTU Cybersport', exact: true }).first().click();
+  const sheet = p.page.getByRole('dialog').last();
+  await expect(sheet.locator('.more')).toBeAttached(); // its page is in
+  await shot(p, 'club-badge', sheet);
+});
+
+// applying to a club's round (one with questions: a round with none is sent by the one tap): the form, then where it stands
+test('applying to a club', async ({ open }) => {
+  await (await open('Dana')).api('/api/orgs/1/round', { title: 'Spring casting', closesAt: 1796216400, departments: [], nextText: 'Auditions in the Atrium, bring your own song.',
+    questions: [{ kind: 'one', text: 'Which team?', options: ['Stage', 'Sound', 'Media'], required: true }, { kind: 'short', text: 'Why us?', required: true }, { kind: 'long', text: 'About you', required: false }] });
+  const p = await ali(open);
+  await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+  await p.page.getByRole('dialog').getByRole('button', { name: 'Open Mic Club', exact: true }).click();
+  await p.page.getByRole('dialog').last().getByRole('button', { name: tr('join.apply'), exact: true }).click();
+  const form = p.page.getByRole('dialog').filter({ has: p.page.getByRole('heading', { name: 'Spring casting' }) });
+  await form.getByRole('button', { name: 'Stage', exact: true }).click();
+  await form.getByLabel('Why us?').fill('I host the open mic at my dorm');
+  await shot(p, 'club-apply', form);
+  await form.getByRole('button', { name: tr('cast.send') }).click();
+  await expect(form.getByText(tr('cast.botTells'))).toBeVisible();
+  await shot(p, 'club-applied', form);
+});
+
 test('Clubs', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();

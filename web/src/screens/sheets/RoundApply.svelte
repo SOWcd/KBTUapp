@@ -1,25 +1,21 @@
 <script lang="ts">
-  // Applying to a club's recruitment round: a minute. What the club knows already comes from the KBTU
-  // sign-in and Telegram and is only shown; the student picks departments in order of wish (tap order = priority) and
-  // answers the club's own questions (a department's question only once it's picked). The draft stays on the phone as
-  // it's typed (Telegram may close the app mid-answer). The steps (application, screening, the audition when the club
-  // holds one, results) with the club's own "what's next" under them, before and after sending. One department or none:
-  // nothing to pick. Opened from the
-  // club's sheet, the Join page, a shared card or the bot (rc_<club>).
+  // Applying to a club's recruitment round: a minute. Under the club's mark the form is all there is: departments in
+  // order of wish (tap order = priority; one or none: nothing to pick) and the club's own questions (a department's
+  // only once it's picked); what the club knows already (KBTU sign-in, Telegram) is one line over Send. The draft
+  // stays on the phone as it's typed (Telegram may close the app mid-answer). Sent, the form gives way to where it
+  // stands: a track of steps (application, screening, the audition when the club holds one, results), the club's own
+  // "what's next", the interview's time. Opened from the club's sheet, the Join page, a shared card or the bot (rc_<club>).
   import { onMount } from 'svelte';
-  import { SvelteMap } from 'svelte/reactivity';
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
-  import Circle from '@lucide/svelte/icons/circle';
+  import Check from '@lucide/svelte/icons/check';
   import { api, ApiErr, type Id, type RoundSlot } from '../../lib/api';
   import { clubDm } from '../../lib/clubdm';
   import { useDraft } from '../../lib/draft';
   import { session } from '../../lib/state/session.svelte';
-  import { placeOf } from '../../lib/i18n/index.svelte';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { data, loadAfisha } from '../../lib/state/data.svelte';
   import { readState } from '../../lib/state/readState.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { placeOf, t } from '../../lib/i18n/index.svelte';
   import { dayMonth, time, slotTime } from '../../lib/time';
   import { haptic, openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
@@ -32,6 +28,7 @@
   import Answers, { missing } from './Answers.svelte';
   import Chip from '../../ui/Chip.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
+  import OrgLogo from '../../ui/OrgLogo.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import TelegramMark from '../../ui/TelegramMark.svelte';
 
@@ -43,13 +40,9 @@
   let picks = $state<Id[]>([]);
   let answers = $state<Record<string, string | string[]>>({});
   let sent = $state(false);
-  // a sent application shows where it stands; its form opens again only on "Change" (the form stayed after
-  // sending, and a pull after saving asked "leave without saving?")
-  let editing = $state(false);
-  let saved = $state('');
-  let leaving = false;
-  let busy = $state(false);
-  let tried = $state(false);
+  // a sent application shows where it stands; its form opens again only on "Change"
+  let editing = $state(false), saved = $state(''), busy = $state(false), tried = $state(false);
+  let leaving = false, asking = false;
   const draft = useDraft<{ picks: Id[]; answers: Record<string, string | string[]> }>(() => r ? `kb-round-${r.id}` : null);
 
   async function loadRound() {
@@ -69,12 +62,7 @@
     void loadRound();
     api.org(org).then((x) => (contact = x.contact ?? null)).catch(() => {});
   });
-  const hasDraft = $derived.by(() => {
-    if (!r) return false;
-    const hasPicks = r.departments.length > 1 && picks.length > 0;
-    const hasAnswers = Object.values(answers).some((a) => Array.isArray(a) ? a.length > 0 : a.trim());
-    return hasPicks || !!hasAnswers;
-  });
+  const hasDraft = $derived(!!r && ((r.departments.length > 1 && picks.length > 0) || Object.values(answers).some((a) => Array.isArray(a) ? a.length > 0 : !!a.trim())));
   $effect(() => { if (r && !sent) draft.track(hasDraft ? { picks, answers } : null); });
 
   function pick(id: Id) {
@@ -86,8 +74,7 @@
   }
   const shown = $derived((r?.questions ?? []).filter((q) => q.tagId == null || picks.includes(q.tagId)));
   const payload = () => Object.fromEntries(shown.map((q) => [String(q.id), answers[q.id] ?? '']));
-  // what the club would get, as the server keeps it (no empty answers, no unpicked department's): typing and erasing
-  // isn't a change
+  // what the club would get, as the server keeps it (no empty answers, no unpicked department's)
   const snap = $derived(JSON.stringify({ picks, answers: Object.fromEntries(Object.entries(payload())
     .map(([k, a]) => [k, Array.isArray(a) ? a : a.trim()] as const).filter(([, a]) => a.length)) }));
   const ready = $derived((picks.length > 0 || (r?.departments.length ?? 0) <= 1) && !shown.some((q) => missing(q, answers)));
@@ -116,21 +103,15 @@
   // the interview (invited after screening): the times with room, mine on top; another time any time before it starts
   let slots = $state<RoundSlot[]>([]);
   let picking = $state(false);
-  function loadSlots() {
-    if (r?.mine?.invited) api.roundSlots(r.id).then((x) => (slots = x)).catch(() => {});
-  }
-  $effect(loadSlots);
-  // a day's times by place, in time order: which place goes with which time
-  const byPlace = (list: RoundSlot[]) => {
-    const by = new SvelteMap<string, RoundSlot[]>();
-    for (const s of list) { const k = placeOf(s.place); by.set(k, [...(by.get(k) ?? []), s]); }
-    return [...by.entries()];
+  $effect(() => { if (r?.mine?.invited) api.roundSlots(r.id).then((x) => (slots = x)).catch(() => {}); });
+  // the times by day, and a day's by place, in time order: which place goes with which time
+  const group = (list: RoundSlot[], key: (s: RoundSlot) => string) => {
+    const by: Record<string, RoundSlot[]> = {};
+    for (const s of list) (by[key(s)] ??= []).push(s);
+    return Object.entries(by);
   };
-  const days = $derived.by(() => {
-    const by = new SvelteMap<string, RoundSlot[]>();
-    for (const s of slots) { const k = dayMonth(s.startsAt); by.set(k, [...(by.get(k) ?? []), s]); }
-    return [...by.entries()];
-  });
+  const byPlace = (list: RoundSlot[]) => group(list, (s) => placeOf(s.place));
+  const days = $derived(group(slots, (s) => dayMonth(s.startsAt)));
   async function take(s: RoundSlot | null) {
     if (!r) return;
     try {
@@ -153,7 +134,6 @@
     editing = false; tried = false;
   }
   const changed = () => !leaving && overlay.byUser === true && (sent ? editing && snap !== saved : hasDraft);
-  let asking = false;
   async function askLeave() {
     if (asking) return;
     asking = true;
@@ -172,7 +152,6 @@
   {#if round.status === 'error'}
     <EmptyState onretry={loadRound} />
   {:else if round.status === 'loading'}
-    {#if club?.round}<p class="t-foot sub">{t('cast.until', { when: dayMonth(club.round.closesAt) + ', ' + time(club.round.closesAt) })}</p>{/if}
     <Skeleton />
   {:else if !r || (!r.open && !r.mine)}
     <EmptyState icon={ClipboardPen} title={t('cast.closed')} />
@@ -180,22 +159,18 @@
     {@const final = r.mine?.stage === 'yes' || r.mine?.stage === 'no'}
     {@const steps = [[t('cast.stepSent'), sent], [t('cast.stepReview'), !!r.mine?.invited || final], ...(r.interviews ? [[t('cast.stepAudition'), final]] : []),
       [r.resultsBy ? t('cast.stepResultsBy', { when: dayMonth(r.resultsBy) }) : t('cast.stepResults'), final]] as [string, boolean][]}
-    <h2 class="t-h2">{r.title}</h2>
-    <p class="t-foot sub">{club?.name} · {t('cast.until', { when: dayMonth(r.closesAt) + ', ' + time(r.closesAt) })}</p>
-
+    <header class="who">{#if club}<OrgLogo org={club} size={48} />{/if}
+      <div><h2 class="t-h2">{r.title}</h2><p class="t-foot">{club?.name} · {t('cast.until', { when: dayMonth(r.closesAt) + ', ' + time(r.closesAt) })}</p></div></header>
     <div class="body">
-    <!-- the steps, done as they pass; the club's own "what's next" under them (shown like its description) -->
-    <div>
-      <!-- the steps once it's sent (before: one line on what the club gets, over the button) -->
-      {#if sent}<Group>
-        {#each steps as [label, done] (label)}<Row icon={done ? CircleCheck : Circle} title={label} />{/each}
-      </Group>{/if}
-      {#if r.nextText}<p class="t-body nexttx selectable">{r.nextText}</p>{/if}
-      {#if sent}
-        {#if r.mine?.stage === 'yes'}<p class="t-callout nexttx">{t('cast.youreIn')}</p>{:else if r.mine?.stage === 'no' && r.declineText}<p class="t-callout nexttx">{r.declineText}</p>{:else if !final}<p class="t-foot note">{t('cast.botTells')}</p>{/if}
-      {/if}
-    </div>
-
+    <!-- sent: the steps as one track, done as they pass, and the word on where it stands; the club's own "what's next"
+         in the same card (before sending it stands alone) -->
+    {#if sent || r.nextText}
+      <div class="card">
+        {#if sent}<ol class="steps">{#each steps as [label, done] (label)}<li class={{ done }}><i>{#if done}<Check size={13} strokeWidth={3} />{/if}</i>{label}</li>{/each}</ol>{/if}
+        {#if r.nextText}<p class="t-body selectable">{r.nextText}</p>{/if}
+        {#if r.mine?.stage === 'yes'}<p class="t-callout">{t('cast.youreIn')}</p>{:else if r.mine?.stage === 'no' && r.declineText}<p class="t-callout">{r.declineText}</p>{:else if sent && !final}<p class="t-foot">{t('cast.botTells')}</p>{/if}
+      </div>
+    {/if}
     {#if r.mine?.invited}
       <!-- the interview: the time to pick, or mine -->
       {#if r.mine.slot && !picking}
@@ -206,7 +181,6 @@
       {:else}
         <Group caption={t('cast.ivTitle')} footnote={days.length ? t('cast.ivPick') : t('cast.ivNone')}>
           {#each days as [day, list] (day)}
-            <!-- engine: ui/Row could hold a wrapping row of Chips under its title (a day's free times) -->
             <!-- each time under its own place: the bot's "the place changed" lands here for one who hasn't picked a time -->
             <div class="kb-row ivday"><span class="dl">{day}</span>
               {#each byPlace(list) as [at, ss] (at)}
@@ -219,10 +193,8 @@
         </Group>
       {/if}
     {/if}
-
     {#if !sent || editing}
     <fieldset disabled={!r.open}>
-
     {#if r.departments.length > 1}
     <div>
       <Group caption={r.picks > 1 ? t('cast.picksMany', { n: r.picks }) : t('cast.picksOne')}>
@@ -237,15 +209,12 @@
       {#if tried && !picks.length}<p class="err">{t('cast.pickOne')}</p>{/if}
     </div>
     {/if}
-
     <Answers questions={shown} bind:answers {tried} />
     </fieldset>
     {/if}
-
     {#if sent && r.open && !editing && !final}<Group><Row tone="destructive" title={t('join.withdraw')} onclick={withdraw} /></Group>{/if}
     </div>
   {/if}
-
   {#snippet footer()}
     {#if r?.open && !sent}
       <p class="t-foot shares">{t('cast.shares')}</p>
@@ -264,14 +233,21 @@
     {/if}
   {/snippet}
 </Sheet>
-
 <style>
-  .sub { margin-top: 2px; }
+  .who { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
   .shares { margin: 0 var(--s-4) var(--s-2); text-align: center; }
   .body { display: flex; flex-direction: column; gap: var(--gap-group); margin-top: var(--s-4); }
   fieldset { display: flex; flex-direction: column; gap: var(--gap-group); min-width: 0; margin: 0; padding: 0; border: 0; }
-  .note { margin: var(--s-2) var(--s-4) 0; }
-  .nexttx { margin: var(--s-3) var(--s-1) 0; white-space: pre-line; overflow-wrap: anywhere; }
+  .card { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); }
+  .card p { white-space: pre-line; overflow-wrap: anywhere; }
+  /* the track: a dot per step joined by a hairline, filled in the text's ink once passed (no colour: it is no alarm) */
+  .steps { display: flex; margin: 0 calc(-1 * var(--s-2)); padding: 0; list-style: none; }
+  .steps li { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font: 600 var(--fs-micro)/1.2 var(--font-text); color: var(--text-3); }
+  .steps li.done { color: var(--text); }
+  .steps i { position: relative; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-full); background: var(--surface-3); color: var(--bg); }
+  .steps .done i { background: var(--text); }
+  .steps li + li::before { content: ''; position: absolute; top: 10px; right: 50%; width: 100%; height: 2px; background: var(--surface-3); }
+  .steps li.done + li.done::before { background: var(--text); }
   /* a day's free times: a plain row of the group (kb-row draws the line above the next row) */
   .ivday { position: relative; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); }
   .ivday + .ivday::before { content: ''; position: absolute; top: 0; left: var(--s-4); right: 0; height: 0.5px; background: var(--separator); }
