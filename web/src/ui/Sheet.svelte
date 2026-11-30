@@ -75,6 +75,10 @@
     if (kbTo) { free = freeAbove(); place(kbNow); } // taller or shorter with the keyboard up: its share of it again
     if (Math.abs(dh) < 2 || dragging || currentY) return;
     panel.animate([{ translate: `0 ${dh}px` }, { translate: '0 0' }], { ...motion(), composite: 'add' });
+    // grown: the footer keeps its place on the screen's bottom edge while the top glides up (it rode down with the panel
+    // and sprang back: the button jumped each time something arrived). The same offset the other way, on the same clock.
+    // Shrunk: it rides with the panel, whose box clips it
+    if (dh > 0) foot?.animate([{ translate: `0 ${-dh}px` }, { translate: '0 0' }], { ...motion(), composite: 'add' });
   }
 
   // ---- the keyboard (lib/state/keyboard): the box never follows it, what sits low rides up over it ----

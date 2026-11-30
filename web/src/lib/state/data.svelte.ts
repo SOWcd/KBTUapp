@@ -575,6 +575,26 @@ export function noteInvited(id: Id, eid: Id): void {
   people.set(id, e);
 }
 
+// a club's page past the list's card (its people and chats, coming up, recent, news): four reads that land as one, so
+// the sheet fills in once and nothing shown moves; asked from the touch and kept for the session, so a second look
+// opens whole at once while it refreshes (as a person's card above). Only the club itself can fail it: without the
+// other three the page still shows (events null: the Afisha's copy stays)
+export interface ClubPage { org: Org; events: EventCard[] | null; past: EventCard[]; posts: Post[] | null }
+const clubs = new Map<Id, { at: number; p: Promise<ClubPage>; page?: ClubPage }>();
+export function prefetchClub(id: Id): void {
+  const a = clubs.get(id);
+  if (a && Date.now() - a.at < 10_000) return;
+  const p = Promise.all([api.org(id), api.events({ org: id }).catch(() => null), api.pastEvents(id).catch(() => []), api.posts({ org: id }).catch(() => null)])
+    .then(([org, events, past, posts]): ClubPage => ({ org, events, past, posts }));
+  const e: { at: number; p: Promise<ClubPage>; page?: ClubPage } = { at: Date.now(), p, page: a?.page };
+  p.then((c) => (e.page = c), () => (e.at = 0));
+  clubs.set(id, e);
+}
+export function clubPage(id: Id): { p: Promise<ClubPage>; page?: ClubPage } {
+  prefetchClub(id);
+  return clubs.get(id)!;
+}
+
 export function put(card: EventCard): void {
   data.kept++; taps++; // a list asked before this card is older than it
   for (const list of [data.events, data.opened]) {

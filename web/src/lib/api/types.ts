@@ -245,6 +245,7 @@ export interface Org extends OrgRef {
   links: string[];              // socials: Instagram, TikTok, YouTube, a site (lib/social.ts names them); never Telegram (its chats are `chats`)
   groupLink?: string | null;    // the group invite of the round that took me (api.org only, members)
   contact?: string | null;      // "Message the club": the President's @username, else a Vice's; none for a club hiding its members; api.org only, to students
+  writable?: boolean;           // there is a `contact` to write to: its yes or no, in the list too (a club's sheet lays its footer out before api.org lands)
   subscribers: number;
   members: number;
   upcoming: number;

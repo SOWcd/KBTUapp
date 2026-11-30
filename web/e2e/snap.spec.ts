@@ -133,6 +133,30 @@ test('a cancelled event', async ({ open }) => eventSheet(await covered(await ope
 // the island with a note in it (a sign-up deadline), the sheet scrolled to its end: the last row stays clear of the island
 test('an event, its end over the island', async ({ open }) => eventSheet(await changed(await open('Ali'), (e) => ({ regUntil: e.startsAt - 3600 })), 'event-end', true));
 
+// a club's sheet, opened from its event's: the list's card and the footer at once, then its page in one piece under
+// them. The page is held back first: the footer's button must already stand where it stays (it went from one wide
+// button to two as the page landed, and rows already shown were pushed down by the ones coming in above them)
+test('a club', async ({ open }) => {
+  const p = await ali(open);
+  let land = () => {};
+  const held = new Promise<void>((r) => (land = r));
+  await p.page.route((u) => u.pathname === '/api/orgs/1', async (route) => { await held; await route.continue(); });
+  await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+  await p.page.getByRole('dialog').getByRole('button', { name: 'Open Mic Club', exact: true }).click();
+  const sheet = p.page.getByRole('dialog').last();
+  // "Message the club" (the list's word that there is someone to write to) and the footer's own button
+  const write = sheet.getByRole('button', { name: tr('join.write'), exact: true }), apply = sheet.getByRole('button', { name: tr('join.apply'), exact: true });
+  const lead = sheet.getByText(tr('club.lead'), { exact: true });
+  await expect(write).toBeVisible();
+  await expect(apply).toBeVisible();
+  await expect(lead).toHaveCount(0);
+  const before = [await write.boundingBox(), await apply.boundingBox()];
+  land();
+  await expect(lead).toBeVisible();
+  expect([await write.boundingBox(), await apply.boundingBox()]).toEqual(before);
+  await shot(p, 'club', sheet);
+});
+
 test('Clubs', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
