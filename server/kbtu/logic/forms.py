@@ -27,7 +27,7 @@ from . import core
 from .core import ApiError, one, rows
 
 A_DAY = 500          # answers a form takes in a day, from everyone: a flood can't fill the disk
-ADDR_A_DAY = 25      # of those, from one address (ako.who_of: an IPv6 /48), so one sender can't spend the day for all
+ADDR_A_DAY = 100     # of those, from one address (ako.who_of: an IPv6 /48; a campus NAT is one): one sender can't spend the day
 # ponytail: counted in memory per worker (nothing about a sender is stored), so the real cap is ADDR_A_DAY x workers;
 # a table of keyed addresses kept a day (as ako_uploads) if that is ever too loose
 _sent: dict[tuple[int, str], int] = {}
