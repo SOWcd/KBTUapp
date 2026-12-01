@@ -114,6 +114,10 @@ export function makeMap(o: {
     container: o.container, ...o.view, attributionControl: false, renderWorldCopies: false, fadeDuration: 250,
     dragRotate: false, pitchWithRotate: false, touchPitch: false, keyboard: false, boxZoom: false, doubleClickZoom: false,
     pixelRatio: Math.min(3, devicePixelRatio || 1), transformConstrain: o.constrain,
+    // tiles out of view kept for two zoom levels' worth of screens, not MapLibre's five: each is a 512 px texture
+    // (~1.4 MB with its mipmaps), and at 3x a phone screen takes 15, so five levels held ~75 (~100 MB) off screen.
+    // One scrolled back to comes from the browser's cache under its coarser parent, as on the first visit
+    maxTileCacheZoomLevels: 2,
     style: { version: 8, sources: { plan: planSource(o.fr, o.ver, o.dark, o.cur), words: { type: 'geojson', data: o.words }, pins: { type: 'geojson', data: o.pins } }, layers: [planLayer(inkOf(o.ver, o.dark)), ...wordLayers(o.fr, o.ver), pinLayer] } as StyleSpecification,
   });
   map.touchZoomRotate.disableRotation();

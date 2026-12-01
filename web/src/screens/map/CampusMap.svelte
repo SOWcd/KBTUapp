@@ -335,9 +335,23 @@
   function appear() {
     if (appeared || gone) return;
     appeared = true; shownAt = performance.now(); undoChrome = hideChrome();
-    if (!iris) { fadeIn(panel, overlay); return; }
-    ({ under, underEl } = irisIn(iris, panel, stage, overlay, () => gone));
+    if (!iris) fadeIn(panel, overlay);
+    else ({ under, underEl } = irisIn(iris, panel, stage, overlay, () => gone));
+    const run = panel.getAnimations?.();
+    if (run) Promise.all(run.map((a) => a.finished)).then(cover, () => {});
   }
+  // once the map covers the screen nothing under it is drawn: the tab, and a sheet it was opened from (a room in the
+  // timetable or an event's place faded the map in over them, and their pictures, glass and an event's header video
+  // stayed composited under it the whole visit). Only what lies under the panel (z-index, then order): the home-screen
+  // app's bar above it stays. They show again the moment the map starts closing
+  let covered: HTMLElement[] = [];
+  function cover() {
+    if (gone) return;
+    const z = Number(getComputedStyle(panel).zIndex) || 0;
+    for (let el = panel.previousElementSibling; el; el = el.previousElementSibling)
+      if (el instanceof HTMLElement && !el.style.visibility && (Number(getComputedStyle(el).zIndex) || 0) <= z) { el.style.visibility = 'hidden'; covered.push(el); }
+  }
+  function uncover() { for (const el of covered) el.style.removeProperty('visibility'); covered = []; }
   let under: Animation | null = null, underEl: HTMLElement | null = null;
   const iris = takeMapIris(); // the button it opened from (mapIris.ts), null: it fades
   untrack(() => { if (iris) overlay.holdBack = true; }); // until a moment into the circle (appear); set before the first frame
@@ -364,12 +378,13 @@
     const clockT = setInterval(() => (clock = nowTs()), 60_000); // "free now" moves on with the hour
     return () => {
       gone = true; cancelHold(); clearTimeout(reframeT); clearTimeout(okT); under?.cancel(); // closed without leave(): the page under unscaled
-      clearInterval(clockT); delete d.map; underEl?.style.removeProperty('visibility'); ro.disconnect(); clearTimeout(glideT); layers.stop(); undoChrome(); map.remove(); if (own) paintFor(theme.current); };
+      clearInterval(clockT); delete d.map; underEl?.style.removeProperty('visibility'); uncover(); ro.disconnect(); clearTimeout(glideT); layers.stop(); undoChrome(); map.remove(); if (own) paintFor(theme.current); };
   });
 
   function leave() {
     if (gone) return; gone = true;
     cancelHold(); // a finger still down: no note's sheet opens over the closing map
+    uncover();
     if (!appeared) { removeOverlay(overlay.id); return; } // closed before it showed
     const a = iris ? irisOut(iris, panel, stage, under, underEl, () => { undoChrome(); undoChrome = () => {}; }) : fadeOut(panel);
     a.onfinish = () => removeOverlay(overlay.id);
