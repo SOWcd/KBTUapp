@@ -5,7 +5,7 @@ import type { ResearchAnswers, ResearchSurvey, ResearchInput, ResearchRequest, S
 import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, MatchScore } from './types';
 import type { Archived, ReportLogEntry, ReportMarkPatch, ReviewReason, SantaChats, SantaMsg, SantaReport } from './types';
 import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
-import type { AiLimits } from './types';
+import type { AiLimits, StreakBoard } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
 import { ApiErr } from './errors';
@@ -334,6 +334,7 @@ export const server = {
 
   // friends: a request the other one answers, or my one invite link (r_<code>) whose landing makes friends in one tap
   friends: (): Promise<Friends> => call('GET', '/friends'),
+  streakBoard: (): Promise<StreakBoard> => call('GET', '/streaks/board'),
   findFriend: (username: string): Promise<FoundStudent> => call('GET', '/friends/find?username=' + encodeURIComponent(username)), // not_found: no student with that @username
   askFriend: (user: Id): Promise<{ person: PersonRef; friendship: Friendship }> => call('POST', '/friends/requests', { userId: user }), // 'friends' when they had asked me
   answerFriend: (user: Id, accept: boolean): Promise<Friends> => call('POST', `/friends/requests/${user}/${accept ? 'accept' : 'decline'}`),

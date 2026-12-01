@@ -221,6 +221,19 @@ test('Forum', async ({ open }) => {
   await shot(p, 'forum');
 });
 
+// the Forum at 320 px (a post's row under the words wraps there), then its writing window out of the desk's row
+test('Forum, narrow, and writing', async ({ open, page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.forum'), exact: true }).click();
+  await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
+  await shot(p, 'forum-320');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await p.page.locator('[data-compose]').click();
+  await p.page.getByRole('dialog', { name: tr('fc.new') }).getByRole('textbox', { name: tr('fc.ph') }).fill('Does anyone have a spare laptop charger in the library today?');
+  await shot(p, 'forum-write');
+});
+
 test('Profile with the badge', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
@@ -239,6 +252,31 @@ for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end']] as c
   });
 }
 
+// the streak board (the streak card's right half): the podium over the list, my place on its island; made-up people
+// here, as qa.py's three have one run between them. Equals share a place; one name too long for its column. Then at
+// 320 px, and the Friends tab
+test('the streak board', async ({ open, page }) => {
+  const p = await ali(open);
+  const names = ['Madina K', 'Timur A', 'Aigerim Zh', 'Alexander-Konstantin B', 'Dias N', 'Zhanel S', 'Arman T', 'Kamila O', 'Yerlan M', 'Saule D'];
+  const runs = [[14, 16, 1], [11, 11, 2], [9, 12, 3], [9, 9, 4], [7, 9, 5], [6, 6, 6], [6, 6, 6], [4, 8, 8], [3, 3, 9], [2, 5, 10]];
+  await p.page.route((u) => u.pathname === '/api/streaks/board', (route) => route.fulfill({ json: {
+    top: names.map((name, i) => ({ person: { id: 9000 + i, name, avatar: null }, now: runs[i][0], best: runs[i][1], place: runs[i][2] })),
+    me: { place: 37 }, total: 112 } }));
+  await p.page.reload();
+  await settled(p);
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('streak.board'), exact: true }).click();
+  const sheet = p.page.getByRole('dialog', { name: tr('streak.board') });
+  await expect(sheet.getByText('Madina K')).toBeVisible();
+  await shot(p, 'streak-board', sheet);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'streak-board-320', sheet);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await sheet.getByRole('radio', { name: tr('page.friends'), exact: true }).click();
+  await expect(sheet.getByText(tr('fr.isMe'))).toBeVisible();
+  await shot(p, 'streak-friends', sheet);
+});
+
 // a guest (Ali's own answer with no student in it): the sign-in card, the gear in its corner
 test('Profile, a guest', async ({ open }) => {
   const p = await ali(open);
@@ -252,6 +290,45 @@ test('Profile, a guest', async ({ open }) => {
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await expect(p.page.getByRole('heading', { level: 1, name: tr('guest.title'), exact: true })).toBeVisible();
   await shot(p, 'profile-guest');
+});
+
+// someone else's profile, by its link (what a tap on any name opens). Bota is a stranger to Ali: the one friend action,
+// the awards card with the note on what a stranger can't see, the ⋯ beside the strap and its menu (report, block).
+// Dana is his friend: the pair of pills, her clubs. Once more at 320 px: the pills and the six empty places must fit
+async function person(p: Phone) {
+  const sheet = p.page.getByRole('dialog', { name: tr('cap.person') });
+  await expect(sheet.getByRole('heading', { name: tr('person.awards') })).toBeVisible(); // the cards under the badge are in
+  return sheet;
+}
+test('a person, a stranger', async ({ open }) => {
+  const p = await settled(await open('Ali', { path: '/?startapp=u_3' }));
+  const sheet = await person(p);
+  await expect(sheet.getByRole('button', { name: tr('person.addFriend'), exact: true })).toBeVisible();
+  await shot(p, 'person', sheet);
+  await sheet.getByRole('button', { name: tr('common.more'), exact: true }).click();
+  const menu = p.page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: tr('person.report'), exact: true })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: tr('person.block'), exact: true })).toBeVisible();
+  await shot(p, 'person-menu');
+});
+test('a person, a friend', async ({ open }) => {
+  const p = await settled(await open('Ali', { path: '/?startapp=u_1' }));
+  const sheet = await person(p);
+  await expect(sheet.getByRole('button', { name: tr('inv.toButton'), exact: true })).toBeVisible();
+  await shot(p, 'person-friend', sheet);
+});
+// two pills share the row: Bota asked first, Ali answers
+test('a person, their request to answer', async ({ open }) => {
+  await (await open('Bota')).api('/api/friends/requests', { userId: 2 });
+  const p = await settled(await open('Ali', { path: '/?startapp=u_3' }));
+  const sheet = await person(p);
+  await expect(sheet.getByRole('button', { name: tr('fr.acceptReq'), exact: true })).toBeVisible();
+  await shot(p, 'person-incoming', sheet);
+});
+test('a person on the smallest phone', async ({ open, page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const p = await settled(await open('Ali', { path: '/?startapp=u_3' }));
+  await shot(p, 'person-320', await person(p));
 });
 
 // About me: the bio written in its one-line sheet (the counter under it), then its row beside the nick
