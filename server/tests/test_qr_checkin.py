@@ -145,7 +145,8 @@ def test_screen_pairing(env, con, monkeypatch):
     assert c.post("/api/screen/pair", headers=other).status_code == 429                      # one address can't take them all
     assert c.post("/api/screen/pair", headers={"cf-connecting-ip": "203.0.113.10"}).status_code == 200
     assert c.post("/api/screen/pair", headers={"cf-connecting-ip": "2001:db8:1:2::1"}).status_code == 200
-    assert c.post("/api/screen/pair", headers={"cf-connecting-ip": "2001:db8:1:2:ffff::9"}).status_code == 429  # one IPv6 /64 is one address
+    assert c.post("/api/screen/pair", headers={"cf-connecting-ip": "2001:db8:1:ffff::9"}).status_code == 429  # one IPv6 /48 is one address
+    assert c.post("/api/screen/pair", headers={"cf-connecting-ip": "2001:db8:2::1"}).status_code == 200
     import hashlib
     plain = hashlib.sha256(b"kbtu-ip:203.0.113.10").hexdigest()[:16]
     assert not con.execute("SELECT 1 FROM qr_screens WHERE ip = ?", (plain,)).fetchone()                  # keyed, not a plain hash

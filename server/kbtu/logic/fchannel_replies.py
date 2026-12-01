@@ -208,11 +208,12 @@ def reply_reported(con, reporter_tg: int, msg_id: int) -> bool:
 # the bot's side (tgc.post_tick)
 
 def replies_to_send(con) -> list:
-    """Replies due now: live, the post live in the channel, its author not banned: (id, words, the
+    """Replies due now: live, the post live in the channel (its author's ban plays no part: held back, it would tell
+    staff who wrote an anonymous post), a signed one's commenter not banned: (id, words, the
     message to answer: the comment or the post's copy in the group, the signature: the post's nick or the plain mark)."""
     out = []
     for r in rows(con, """SELECT r.*, m.value AS root, p.nick_a, p.nick_n, s.user_id AS who FROM fchan_replies r
-        JOIN fchan_posts p ON p.id = r.post_id AND p.status = 'live' AND p.tg_msg > 0 JOIN users u ON u.id = p.user_id AND u.banned_at IS NULL
+        JOIN fchan_posts p ON p.id = r.post_id AND p.status = 'live' AND p.tg_msg > 0
         LEFT JOIN fchan_signed s ON s.reply_id = r.id LEFT JOIN users c ON c.id = s.user_id
         JOIN meta m ON m.key = 'fchcopy:' || p.tg_msg WHERE r.status = 'live' AND r.tg_msg IS NULL AND r.send_at <= ?
         AND (s.user_id IS NULL OR c.banned_at IS NULL) ORDER BY r.send_at LIMIT 5""", core.now()):

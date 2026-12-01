@@ -551,7 +551,7 @@ def _bind(con, u: sqlite3.Row, oid: int, chat: dict, invite: str | None) -> int 
     url = f"https://t.me/{chat['username']}" if chat.get("username") else invite
     if not url:
         return None
-    v = Viewer(u["id"], u["role"], bool(one(con, "SELECT 1 FROM students WHERE user_id = ?", u["id"])))
+    v = Viewer(u["id"], u["role"], bool(one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", u["id"])))  # as app._viewer_user
     try:
         may_chats(con, v, oid)
     except ApiError:
@@ -648,7 +648,7 @@ def bot_added(con, tg_from: int, chat: dict, invite: str | None = None, cid: int
     u = one(con, "SELECT id, role FROM users WHERE tg_id = ? AND banned_at IS NULL", tg_from)
     if not u:
         return None
-    v = Viewer(u["id"], u["role"], bool(one(con, "SELECT 1 FROM students WHERE user_id = ?", u["id"])))
+    v = Viewer(u["id"], u["role"], bool(one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", u["id"])))  # as app._viewer_user
     name = str(chat.get("username") or "").lower()
     owners = core.chat_owners(con, chat["id"])
     if one(con, "SELECT 1 FROM chats WHERE tg_chat_id = ?", chat["id"]):  # a chat another card already holds stays its
