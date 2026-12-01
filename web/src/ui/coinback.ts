@@ -16,8 +16,8 @@ export function drawCoinBack(bg: CanvasRenderingContext2D) {
   mark('rgb(236, 236, 236)', -3, -3); mark('rgb(120, 120, 120)', 3, 3); mark('rgb(192, 192, 192)', 0, 0); // light above, shade below: struck
 }
 
-// the metal as a room reflects it, top left to bottom right: FACE of tools/medals.mjs without its pale peaks, the 3D
-// coin's saturated tint (l: its HOLO foil)
+// the metal as a room reflects it, top left to bottom right, without pale peaks: the 3D coin's saturated
+// tint (l: a holographic foil)
 const METAL: Record<string, string[]> = {
   b: ['#E8A673', '#CC7F45', '#A5602F', '#D9945C', '#8A4C24'],
   s: ['#E6EAF2', '#C6CDDB', '#98A2B8', '#DAE0EA', '#838DA3'],
