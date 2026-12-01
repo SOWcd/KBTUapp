@@ -322,6 +322,30 @@ def test_one_seat_one_person(env, monkeypatch):
     assert c.post("/api/ako/a/slot", headers={"X-Ako": a}, json={"slot": None}).status_code == 409
 
 
+def test_an_idle_draft_gives_its_seat_up(env, monkeypatch):
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    s1, s2 = _slots(c, oid, t0)
+    a, b, d = (_new(c, oid, name=n, ready=True) for n in ("Erlan S", "Gulnara A", "Dana K"))
+    con.execute("UPDATE ako_apps SET created_by = NULL")  # as if from the public link: the team's own drafts keep seats
+    assert c.post("/api/ako/a/slot", headers={"X-Ako": a}, json={"slot": s1}).status_code == 200  # a draft
+    assert c.post("/api/ako/a/slot", headers={"X-Ako": b}, json={"slot": s2}).status_code == 200
+    assert c.post("/api/ako/a/submit", headers={"X-Ako": b}).status_code == 200  # sent: holds for good
+    assert c.get("/api/ako/a", headers={"X-Ako": d}).json()["slots"] == []
+    set_clock(monkeypatch, lambda: t0 + ako.DRAFT_HOLD + 1)
+    assert [s["id"] for s in c.get("/api/ako/a", headers={"X-Ako": d}).json()["slots"]] == [s1]  # the idle draft's seat only
+    assert c.post("/api/ako/a/slot", headers={"X-Ako": d}, json={"slot": s2}).status_code == 409
+    assert c.post("/api/ako/a/slot", headers={"X-Ako": d}, json={"slot": s1}).status_code == 200
+    assert c.get("/api/ako/a", headers={"X-Ako": a}).json()["slot"] is None  # its draft picks again
+    # a draft the team made keeps the seat the team booked
+    staff = c.post(f"/api/orgs/{oid}/ako/apps", headers=tma(HEAD), json={"program": "emba", "name": "Aru B", "phone": "8 701 234 56 72"})
+    aid = con.execute("SELECT id FROM ako_apps WHERE created_by IS NOT NULL").fetchone()[0]
+    set_clock(monkeypatch, lambda: t0 + 2 * ako.DRAFT_HOLD + 2)  # d idle now: the team's booking takes its seat
+    assert staff.status_code == 200 and c.patch(f"/api/orgs/{oid}/ako/apps/{aid}", headers=tma(HEAD), json={"slot": s1}).status_code == 200
+    set_clock(monkeypatch, lambda: t0 + 4 * ako.DRAFT_HOLD)
+    ako.sweep(con)
+    assert con.execute("SELECT slot_id FROM ako_apps WHERE id = ?", (aid,)).fetchone()[0] == s1
+
+
 def test_a_removed_time_asks_its_people_to_pick_again(env, monkeypatch):
     c, cfg, con, oid, t0 = _setup(env, monkeypatch)
     s1, s2 = _slots(c, oid, t0)
