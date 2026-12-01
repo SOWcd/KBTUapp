@@ -270,12 +270,11 @@ def test_deadline_and_free_first(env):
     assert (late["error"], late["message"]) == ("closed", "deadline")
 
 
-def test_free_first_needs_a_new_ms_account(env):
+def test_free_first_needs_a_new_ms_account(env, con):
     """A typed number alone never earns a free seat. A configured intake date can corroborate the course."""
     c, cfg = env
     for uid, name in ((20, "pres"), (10, "old"), (11, "new"), (12, "unk"), (13, "nodate")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     it_club(con, uid_of(con, 20), official=1)
     con.execute("UPDATE students SET course = 1, student_id = printf('%02dB%07d', ?, user_id) WHERE user_id IN (SELECT id FROM users WHERE tg_id IN (10, 11, 12, 13))",
                 (INTAKE % 100,))
@@ -418,13 +417,12 @@ def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch):
     assert con.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
 
 
-def test_replaced_receipt(env):
+def test_replaced_receipt(env, con):
     """2, 3: a replaced receipt's picture leaves the disk, but its fingerprint stays: someone else uploading it later is
     flagged as a duplicate. Three replacements, then the organizer looks at the last one."""
     c, cfg = env
     for uid, name in ((20, "pres"), (10, "ali"), (11, "bob")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     it_club(con, uid_of(con, 20), official=1)
     eid = c.post("/api/orgs/1/events", headers=tma(20), json={"title": "Gala", "place": "Hall", "startsAt": int(time.time()) + 3600, "emoji": "laptop_3d",
                                                               "color": "#3B6BFF", "seats": 5, "price": 2000, "payToName": "Arman A",

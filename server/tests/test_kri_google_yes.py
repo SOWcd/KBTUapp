@@ -110,9 +110,8 @@ def test_deleting_the_account_removes_the_yes(kri):
     assert ("kri_consents", "user_id") in logic.account._DEL_GONE
 
 
-def test_answer_times_with_old_rows(env):
+def test_answer_times_with_old_rows(env, con):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     day = time.strftime("%Y-%m-%d", time.gmtime())
     con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"ai_use:{day}", json.dumps({"groq:g/m": [2, 1]})))
     con.execute("INSERT INTO meta (key, value) VALUES ('ai_use:2026-01-01', ?)", (json.dumps({"cf:x": [5, 0]}),))

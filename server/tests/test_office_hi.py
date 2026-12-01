@@ -1,14 +1,13 @@
 """An office's person is told their office in /api/me before the KBTU sign-in (the app's one team greeting)."""
 from __future__ import annotations
 
-from kbtu import db, logic
+from kbtu import logic
 from test_core import env, tma  # noqa: F401  (env is a fixture)
 
 
-def test_office_before_sign_in(env):
+def test_office_before_sign_in(env, con):
     c, cfg = env
     assert c.get("/api/me", headers=tma(70)).json()["office"] is None
-    con = db.connect(cfg.db_path)
     org = logic.create_org(con, None, "Youth office", "YO", "crown_3d", True)
     con.execute("UPDATE orgs SET kind = 'office' WHERE id = ?", (org,))
     con.commit()

@@ -8,7 +8,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-from kbtu import bot, chores, db
+from kbtu import bot, chores
 from test_core import env  # noqa: F401  (env: the fixture)
 
 
@@ -64,9 +64,8 @@ def test_failing_child_cancels_siblings_under_lock(env, monkeypatch):
     assert not held()
 
 
-def test_failed_backup_leaves_no_daily_marker(env, monkeypatch):
+def test_failed_backup_leaves_no_daily_marker(env, con, monkeypatch):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     monkeypatch.setattr(chores.time, "time", lambda: 20000 * 86400 - 5 * 3600 + 5 * 3600)  # 05:00 Almaty
     monkeypatch.setattr(chores, "_backup_retry", 0.0)
     root = Path(cfg.db_path).parent / "backups"
@@ -97,9 +96,8 @@ def test_failed_backup_leaves_no_daily_marker(env, monkeypatch):
     assert marker() and list((Path(cfg.db_path).resolve().parent / "backups").glob("kbtu-*.db"))
 
 
-def test_offsite_unset_tells_the_creator_once(env, monkeypatch):
+def test_offsite_unset_tells_the_creator_once(env, con, monkeypatch):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     monkeypatch.setattr(chores.time, "time", lambda: 20000 * 86400)  # 05:00 Almaty
     monkeypatch.setattr(chores, "_backup_retry", 0.0)
     monkeypatch.setattr(chores.offsite, "ready", lambda: False)

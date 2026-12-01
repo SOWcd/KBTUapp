@@ -10,13 +10,12 @@ from kbtu import db, logic, app as server
 from helpers import env, ev_row, login, tma  # noqa: F401  (env: the fixture)
 
 
-def test_showcase(env):
+def test_showcase(env, con):
     """The showcase: up to 6 keys — achievement codes and badges as b<event id> — kept in the order picked;
     junk is dropped; the card's shelf shows only what the person actually has."""
     c, cfg = env
     ali = login(c, 41, "ali")
     A = tma(41, "Ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     ev_row(con, 9, start=1700000000, badge_name="Hacker")
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, checked_in_at, created_at, updated_at) VALUES (9, ?, 'going', 'ABC234', 1700000100, 0, 0)", (ali["id"],))
@@ -28,13 +27,12 @@ def test_showcase(env):
     assert len(c.patch("/api/me", headers=A, json={"showcase": ["bugs"] * 3 + [f"b{i}" for i in range(10)]}).json()["showcase"]) == 6
 
 
-def test_posts(env):
+def test_posts(env, con):
     """News: Head+ write their club's posts; only a broadcast org writes to every club member, and the bot
     tells them; the unread dot counts broadcasts until they're read; a club takes its post down; a photo must be one's own."""
     c, cfg = env
     head, mem, dmp = login(c, 51, "head"), login(c, 52, "mem"), login(c, 53, "dmp")
     H, M, D = tma(51, "Head"), tma(52, "Mem"), tma(53, "Dmp")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")  # posts: official (clubs.stories_open)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_broadcast, created_at) VALUES (2, 'dmp', 'office', 'DMP', 'DM', 'sparkles_3d', 1, 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'head', 0), (1, ?, 'member', 0), (2, ?, 'head', 0)", (head["id"], mem["id"], dmp["id"]))
@@ -98,13 +96,12 @@ def test_feature_post(env):
     assert react(1) == 404                                 # nor a hidden club's post
 
 
-def test_meetings(env):
+def test_meetings(env, con):
     """Studio part 2: a meeting the whole club (or a tag) is expected at. Everyone expected hears; "can't" needs a
     reason; Head+ see the answers and who came; the door lists everyone expected and
     lets in someone who came anyway; others don't see it."""
     c, cfg = env
     pres, head, mem, mem2, out = login(c, 80, "pres"), login(c, 81, "head"), login(c, 82, "mem"), login(c, 83, "mem2"), login(c, 84, "out")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at, probation) VALUES (1, ?, ?, 0, ?)",
                     [(pres["id"], "president", 0), (head["id"], "head", 0), (mem["id"], "member", 1), (mem2["id"], "member", 1)])
@@ -149,12 +146,11 @@ def test_meetings(env):
     assert [a["person"]["id"] for a in c.get(f"/api/events/{tagged['id']}/meeting", headers=H).json()] == [mem2["id"]]
 
 
-def test_leaders_meeting(env):
+def test_leaders_meeting(env, con):
     """A leaders meeting: only an oversight org makes one; it invites every club's leaders from the chosen role up
     (the bot at once); they answer yes or no; DMP sees the answers per club; nobody else sees the event."""
     c, cfg = env
     dmp, pres, vice, mem = login(c, 80, "dmp"), login(c, 81, "pres"), login(c, 82, "vice"), login(c, 83, "mem")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_oversee, created_at) VALUES (9, 'dmp', 'office', 'DMP', 'D', 'trophy_3d', 1, 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, ?, 0)", [(9, dmp["id"], "head"), (1, pres["id"], "president"), (1, vice["id"], "vice"), (1, mem["id"], "member")])
@@ -174,14 +170,13 @@ def test_leaders_meeting(env):
     assert c.get(f"/api/events/{e['id']}/leaders", headers=P).status_code == 403
 
 
-def test_important_post(env):
+def test_important_post(env, con):
     """An "Important" post: Vice+ write it; the club's members (not the author) hear it from the bot, one
     such message a day per club at most; other labels message nobody."""
     from kbtu import outbox
     c, cfg = env
     vice, head, mem = login(c, 61, "vice"), login(c, 62, "head"), login(c, 63, "mem")
     V, H = tma(61, "Vice"), tma(62, "Head")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'vice', 0), (1, ?, 'head', 0), (1, ?, 'member', 0)",
                 (vice["id"], head["id"], mem["id"]))
@@ -201,12 +196,11 @@ def test_important_post(env):
     assert "IT Club" in text and "Meeting moved to 305" in text and start == "news"
 
 
-def test_club_short_links(env):
+def test_club_short_links(env, con):
     """A5: a club's slug comes from its name (Cyrillic in Latin letters, unique, never the app's own paths); only the
     President changes it; kbtu.sow.kz/<slug> opens the club in the bot; the clubs made before take their names' slugs."""
     c, cfg = env
     pres, vice = login(c, 90, "pres"), login(c, 91, "vice")
-    con = db.connect(cfg.db_path)
     with db.tx(con):
         a = logic.create_org(con, None, "\u0428\u0430\u0445\u043c\u0430\u0442\u043d\u044b\u0439 \u043a\u043b\u0443\u0431", "SK", "trophy_3d", False)
         b = logic.create_org(con, None, "\u0428\u0430\u0445\u043c\u0430\u0442\u043d\u044b\u0439  \u041a\u043b\u0443\u0431!", "SK", "trophy_3d", False)
@@ -235,13 +229,12 @@ def test_club_short_links(env):
     assert c.get("/exit", follow_redirects=False).headers["location"].endswith("startapp=exit")
 
 
-def test_custom_short_links(env):
+def test_custom_short_links(env, con):
     """A club's Vice+ makes kbtu.sow.kz/<slug> for the club, one of its published events or its round, never outside the
     app; names are first come, first served across club slugs and links, never the app's own; DMP's admin revokes any."""
     c, cfg = env
     ids = {n: login(c, i, n)["id"] for i, n in ((20, "pres"), (21, "vice"), (22, "head"), (23, "other"), (24, "boss"))}
     H = {n: tma(i, n.title()) for i, n in ((20, "pres"), (21, "vice"), (22, "head"), (23, "other"), (24, "boss"))}
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'chess', 'club', 'Chess', 'CH', 'trophy_3d', 0)")
     con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, ?, 0)",

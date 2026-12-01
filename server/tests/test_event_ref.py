@@ -32,13 +32,12 @@ def test_event_link_is_no_friend_invite(env, monkeypatch):
     assert code not in c.get("/api/me", headers=tma(90)).json()["qr"]  # never the badge's code
 
 
-def test_a_shared_card_is_a_referral(env):
+def test_a_shared_card_is_a_referral(env, con):
     """Every share card a student sends carries their share code (seats.ev_ref): an open of it is their referral
     (account.refer, the same rules as r_: the first link wins, only before the KBTU sign-in, never myself), and it
     is no friend link (no card, no friend add); the old links (r_ by the link code, u_ by the badge's) still count."""
     from kbtu.logic.seats import ev_ref
     c, cfg = env
-    con = db.connect(cfg.db_path)
     ann, bob = login(c, 300, "ann"), login(c, 301, "bob")
     by = lambda tg: con.execute("SELECT referred_by FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]  # noqa: E731
     refer = lambda tg, code: c.post("/api/referral", headers=tma(tg), json={"code": code}).status_code  # noqa: E731

@@ -59,10 +59,9 @@ def _seed(con, me: int, pal: int) -> tuple[int, int]:
     return oid, eids[0]
 
 
-def test_the_first_screen_walks_no_growing_table(env, monkeypatch):  # noqa: F811
+def test_the_first_screen_walks_no_growing_table(env, con, monkeypatch):  # noqa: F811
     c, cfg = env
     me, pal = login(c, 1, "plans")["id"], login(c, 2, "pal")["id"]
-    con = db.connect(cfg.db_path)
     oid, eid = _seed(con, me, pal)
     con.close()
 
@@ -106,11 +105,10 @@ def test_the_first_screen_walks_no_growing_table(env, monkeypatch):  # noqa: F81
     assert not walks, "\n".join(walks)
 
 
-def test_support_cards_found_by_index(env):
+def test_support_cards_found_by_index(env, con):
     """/api/me's support cards: was, account.support()'s `lower(u.tg_username) IN (...)` scanned the whole users table on
     every call (1.8 ms at 30k users); migration 192 indexes lower(tg_username), so it's a lookup whatever the table's size."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     seen: list[str] = []
     con.set_trace_callback(seen.append)  # the statement as run, its values in place
     logic.account.support(con)

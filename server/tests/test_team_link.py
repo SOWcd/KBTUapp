@@ -144,12 +144,11 @@ def test_links_of_a_removed_vice(env):
     assert con.execute("SELECT COUNT(*) FROM org_members WHERE org_id = 1").fetchone()[0] == 1
 
 
-def test_president_link_of_a_demoted_admin(env):
+def test_president_link_of_a_demoted_admin(env, con):
     """An admin's President link, the admin then demoted: it makes nobody the President."""
-    from kbtu import db, logic
+    from kbtu import logic
     c, cfg = env
     boss, ali = login(c, 60, "boss"), login(c, 61, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'chess', 'club', 'Chess Club', 'CH', 'trophy_3d', 0)")
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (boss["id"],))
     token = logic.president_link(con, logic.Viewer(id=boss["id"], role="admin", student=True), 1)["token"]

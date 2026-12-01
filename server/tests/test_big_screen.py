@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from kbtu import checkin, db
+from kbtu import checkin
 from test_core import env  # noqa: F401  (the fixture)
 from test_core import _paired, login, tma  # noqa: F401
 from test_qr_helpers import H, _in, _phone_event, _show
@@ -14,9 +14,8 @@ def _me(c, tg):
     return c.get("/api/me", headers=tma(tg)).json()
 
 
-def test_organizer_sees_it_and_it_goes_with_finish(env):
+def test_organizer_sees_it_and_it_goes_with_finish(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _phone_event(c, con, "vol")
     me = _me(c, H)
     assert me["bigScreen"] == "pair"
@@ -27,9 +26,8 @@ def test_organizer_sees_it_and_it_goes_with_finish(env):
     con.close()
 
 
-def test_helper_sees_its_own_qr_way_back_until_finish(env):
+def test_helper_sees_its_own_qr_way_back_until_finish(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _in(c, con)
     me = _me(c, 2)
     assert me["bigScreen"] == "qr" and me["checkin"] == {"session": sid, "event": eid, "title": "Meet", "helper": True, "scanner": True, "until": me["checkin"]["until"]}
@@ -40,9 +38,8 @@ def test_helper_sees_its_own_qr_way_back_until_finish(env):
     con.close()
 
 
-def test_an_over_event_lets_go_of_a_forgotten_session(env):
+def test_an_over_event_lets_go_of_a_forgotten_session(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, _, _ = _in(c, con)
     assert _me(c, H)["checkin"]["until"] == con.execute("SELECT ends_at FROM events WHERE id = ?", (eid,)).fetchone()[0]
     con.execute("UPDATE events SET ends_at = strftime('%s','now') - 1, starts_at = strftime('%s','now') - 7200 WHERE id = ?", (eid,))
@@ -52,9 +49,8 @@ def test_an_over_event_lets_go_of_a_forgotten_session(env):
     con.close()
 
 
-def test_unstarted_and_ordinary_students_see_nothing(env):
+def test_unstarted_and_ordinary_students_see_nothing(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _phone_event(c, con, "vol")
     login(c, 3, "cat")
     assert _me(c, 3)["checkin"] is None and _me(c, 3)["bigScreen"] is None  # an ordinary student: no row
@@ -67,9 +63,8 @@ def test_unstarted_and_ordinary_students_see_nothing(env):
     con.close()
 
 
-def test_the_admin_gets_no_capsule_for_every_club(env):
+def test_the_admin_gets_no_capsule_for_every_club(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _phone_event(c, con, "vol")
     login(c, 4, "root")
     con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 4")
@@ -78,9 +73,8 @@ def test_the_admin_gets_no_capsule_for_every_club(env):
     con.close()
 
 
-def test_who_can_pair(env):
+def test_who_can_pair(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, _ = _in(c, con)
     code = c.post("/api/screen/pair").json()["code"]
     r = c.post("/api/screens/bind", headers=tma(2), json={"code": code})  # a helper only shows the QR: checkin.bind stays the organizers'
@@ -90,9 +84,8 @@ def test_who_can_pair(env):
     con.close()
 
 
-def test_an_organizer_with_nothing_open_binds_nothing(env):
+def test_an_organizer_with_nothing_open_binds_nothing(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _phone_event(c, con, "vol")
     con.execute("DELETE FROM qr_sessions WHERE id = ? OR crew_event_id = ?", (sid, eid))  # (its team's, started with it)
     code = c.post("/api/screen/pair").json()["code"]
@@ -102,9 +95,8 @@ def test_an_organizer_with_nothing_open_binds_nothing(env):
     con.close()
 
 
-def test_pairing_survives_quiet_and_goes_when_the_tab_is_long_gone(env, monkeypatch):
+def test_pairing_survives_quiet_and_goes_when_the_tab_is_long_gone(env, con, monkeypatch):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, _ = _phone_event(c, con, "vol")
     me = _paired(c, H, sid)
     count = lambda: c.get("/api/screens", headers=tma(H)).json()[0]["screens"]  # noqa: E731
@@ -128,9 +120,8 @@ def _age(con, by):
     con.execute("UPDATE qr_screens SET created_at = created_at - ? WHERE session_id IS NOT NULL", (by,))
 
 
-def test_a_day_idle_pairing_stays_dead_without_anyone_pairing(env):
+def test_a_day_idle_pairing_stays_dead_without_anyone_pairing(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, _ = _phone_event(c, con, "vol")
     me = _paired(c, H, sid)
     _age(con, 86401)                                                     # no /pair call: no sweep ran
@@ -139,9 +130,8 @@ def test_a_day_idle_pairing_stays_dead_without_anyone_pairing(env):
     con.close()
 
 
-def test_a_removed_organizers_screen_is_revoked_at_its_next_check(env):
+def test_a_removed_organizers_screen_is_revoked_at_its_next_check(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _phone_event(c, con, "vol")
     me = _paired(c, H, sid)
     _age(con, 11)
@@ -155,9 +145,8 @@ def test_a_removed_organizers_screen_is_revoked_at_its_next_check(env):
     con.close()
 
 
-def test_a_helper_who_is_an_admin_is_still_a_helper(env):
+def test_a_helper_who_is_an_admin_is_still_a_helper(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _in(c, con)
     con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 2")
     me = _me(c, 2)

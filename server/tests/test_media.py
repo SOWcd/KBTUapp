@@ -91,13 +91,12 @@ def test_photos(env):
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
-def test_videos(env, tmp_path):
+def test_videos(env, con, tmp_path):
     """An organizer's video comes in pieces (a repeated piece isn't added twice), is compressed without its metadata, and
     plays on the event once ready; a non-video fails; nobody else uploads."""
     import subprocess
     c, cfg = env
     login(c, 20, "pres")
-    con = db.connect(cfg.db_path)
     it_club(con, uid_of(con, 20), official=1)
     src = tmp_path / "in.mov"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=60:d=2", "-f", "lavfi", "-i", "sine=d=2",

@@ -7,15 +7,14 @@ import json
 
 import httpx
 
-from kbtu import admin, config, db, logic, msauth
+from kbtu import admin, config, logic, msauth
 from kbtu.logic import Viewer
 from test_core import env, tma  # noqa: F401  (env is a fixture)
 
 
-def test_staff_ok_sign_in(env, monkeypatch, capsys):
+def test_staff_ok_sign_in(env, con, monkeypatch, capsys):
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
-    con = db.connect(cfg.db_path)
     org = logic.create_org(con, None, "Youth office", "YO", "crown_3d", True)
     con.execute("UPDATE orgs SET kind = 'office', can_oversee = 1 WHERE id = ?", (org,))
     con.commit()
@@ -111,13 +110,12 @@ def test_staff_ok_sign_in(env, monkeypatch, capsys):
     assert not granted(h)
 
 
-def test_staff_stays_staff(env, monkeypatch):
+def test_staff_stays_staff(env, con, monkeypatch):
     """Codex round 2: a staff-ok row can't turn itself into a student (PATCH the ID), so revoke still finds it; and
     staff are left out wherever students are counted or trusted (comments, chat sync, stats, rarity, card numbers)."""
     from kbtu.logic import chatsync, daily, profiles, tgcomments
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
-    con = db.connect(cfg.db_path)
     part = base64.urlsafe_b64encode(json.dumps({"tid": msauth.KBTU, "appid": msauth.CLIENT}).encode()).decode().rstrip("=")
 
     async def get(self, url, **kw):

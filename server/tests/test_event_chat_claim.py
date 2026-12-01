@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from kbtu import bot, bot_groups, db, logic
+from kbtu import bot, bot_groups, logic
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -37,11 +37,10 @@ def _club_event(c, con, tg, name):
     return oid, e["id"], token
 
 
-def test_event_chat_claim_guards(env, monkeypatch):
+def test_event_chat_claim_guards(env, con, monkeypatch):
     c, cfg = env
     for uid, name in ((20, "pres"), (30, "rival")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     _, e1, t1 = _club_event(c, con, 20, "Chess")
     _, e2, t2 = _club_event(c, con, 30, "Go")
     con.execute("UPDATE users SET banned_at = 1 WHERE tg_id = 20")
@@ -70,12 +69,11 @@ def test_event_chat_claim_guards(env, monkeypatch):
     assert con.execute("SELECT chat_id FROM events WHERE id = ?", (e2,)).fetchone()[0] == -400
 
 
-def test_club_chat_claim_guards(env, monkeypatch):
+def test_club_chat_claim_guards(env, con, monkeypatch):
     """/start oc_<id>: only the group's admin binds the club's chat card, and never to a group another card or club holds."""
     c, cfg = env
     for uid, name in ((20, "pres"), (30, "rival")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     oid, e1, t1 = _club_event(c, con, 20, "Chess")
     _club_event(c, con, 30, "Go")
     card = con.execute("INSERT INTO chats (title, kind, url, created_at, status, org_id) VALUES ('Chess talk', 'group', 'https://t.me/+c', 0, 'org', ?)",

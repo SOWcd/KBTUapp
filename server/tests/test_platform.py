@@ -2,7 +2,7 @@
 with the account."""
 import time
 
-from kbtu import db, logic
+from kbtu import logic
 from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
@@ -10,10 +10,9 @@ def kinds(con, uid: int) -> dict:
     return dict(con.execute("SELECT kind, seen_at FROM user_platforms WHERE user_id = ?", (uid,)).fetchall())
 
 
-def test_platform_kept_once_a_day(env, monkeypatch):
+def test_platform_kept_once_a_day(env, con, monkeypatch):
     c, cfg = env
     login(c, 90, "stu")
-    con = db.connect(cfg.db_path)
     uid = con.execute("SELECT id FROM users WHERE tg_id = 90").fetchone()[0]
     clock = [int(time.time())]
     set_clock(monkeypatch, lambda: clock[0])
@@ -33,11 +32,10 @@ def test_platform_kept_once_a_day(env, monkeypatch):
     assert kinds(con, uid) == {"android": first + 86400, "desktop": first + 3600}
 
 
-def test_platform_swept_and_deleted(env, monkeypatch):
+def test_platform_swept_and_deleted(env, con, monkeypatch):
     c, cfg = env
     login(c, 90, "stu")
     login(c, 91, "bob")
-    con = db.connect(cfg.db_path)
     stu, bob = (con.execute("SELECT id FROM users WHERE tg_id = ?", (t,)).fetchone()[0] for t in (90, 91))
     night = ((int(time.time()) + 5 * 3600) // 86400 + 2) * 86400 - 4 * 3600        # two days on, 01:00 Almaty
     set_clock(monkeypatch, lambda: night)
@@ -50,12 +48,11 @@ def test_platform_swept_and_deleted(env, monkeypatch):
     assert ("user_platforms", "user_id") in logic.account._DEL_GONE
 
 
-def test_android_app_reported(env, monkeypatch):
+def test_android_app_reported(env, con, monkeypatch):
     """The installed Android app (the Google Play TWA) says app=play: /api/me answers androidApp from then on (Profile's
     Google Play row and the tester sheet stop); only with platform=android, swept after 90 days, gone with the account."""
     c, cfg = env
     login(c, 90, "stu")
-    con = db.connect(cfg.db_path)
     uid = con.execute("SELECT id FROM users WHERE tg_id = 90").fetchone()[0]
     now = ((int(time.time()) + 5 * 3600) // 86400 + 2) * 86400 - 4 * 3600       # two days on, 01:00 Almaty: the sweep runs
     set_clock(monkeypatch, lambda: now)
@@ -74,12 +71,11 @@ def test_android_app_reported(env, monkeypatch):
     assert ("android_app", "user_id") in logic.account._DEL_GONE
 
 
-def test_device_rows_in_the_outbox_swept(env, monkeypatch):
+def test_device_rows_in_the_outbox_swept(env, con, monkeypatch):
     """A bot_outbox row that says someone used Android (the Play app's thanks, a --platform broadcast) goes after 90 days
     like user_platforms; a --platform row keeps only its mark through the 30-day blanking; other rows stay."""
     c, cfg = env
     login(c, 90, "stu")
-    con = db.connect(cfg.db_path)
     uid = con.execute("SELECT id FROM users WHERE tg_id = 90").fetchone()[0]
     night = ((int(time.time()) + 5 * 3600) // 86400 + 2) * 86400 - 4 * 3600        # two days on, 01:00 Almaty
     set_clock(monkeypatch, lambda: night)
@@ -95,7 +91,7 @@ def test_device_rows_in_the_outbox_swept(env, monkeypatch):
         "android_welcome:p1": "{}", "app_broadcast:mid": '{"p":1}', "app_broadcast:all": "{}", "remind_2h:r": "{}"}
 
 
-def test_android_welcome_once_after_the_yes(env, monkeypatch, capsys):
+def test_android_welcome_once_after_the_yes(env, con, monkeypatch, capsys):
     """The installed app's first launch queues the bot's one thanks, but only once the creator turned it on (admin
     android-welcome on, which also thanks whoever opened it before); off stops new ones; a preview goes to one person."""
     from kbtu import admin, outbox
@@ -103,7 +99,6 @@ def test_android_welcome_once_after_the_yes(env, monkeypatch, capsys):
     monkeypatch.setattr(admin.config, "load", lambda: cfg)
     login(c, 90, "stu")
     login(c, 91, "two")
-    con = db.connect(cfg.db_path)
     uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (90, 91)}
 
     def thanks():
@@ -134,13 +129,12 @@ def test_android_welcome_once_after_the_yes(env, monkeypatch, capsys):
     assert [r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'android_welcome' AND ref != ''")] == [uid[90]]
 
 
-def test_parallel_start_requests_write_seen_at_once(env, monkeypatch):
+def test_parallel_start_requests_write_seen_at_once(env, con, monkeypatch):
     """The app's start sends six requests at once, and each read the user's row before any of them committed: was, each
     wrote the same seen_at, names and visit (six writes to users per open). Now the UPDATE holds only while seen_at is
     still the one read, so a request that read the row before another one's write writes nothing."""
     c, cfg = env
     login(c, 10, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET seen_at = seen_at - 3600 WHERE tg_id = 10")        # last open an hour ago
     con.execute("CREATE TABLE seen_writes (n INTEGER)")
     con.execute("CREATE TRIGGER seen_write AFTER UPDATE ON users BEGIN INSERT INTO seen_writes VALUES (1); END")

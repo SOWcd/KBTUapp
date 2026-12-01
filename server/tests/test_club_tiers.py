@@ -173,11 +173,10 @@ def test_review_fixes(env):
     assert con.execute("SELECT send_after FROM bot_outbox WHERE kind = 'club_unofficial'").fetchone()[0] >= logic.core.now() + 50
 
 
-def test_old_abbr_cleaned_at_start(env):
+def test_old_abbr_cleaned_at_start(env, con):
     """A short form typed before the rule ("JCC_KBTU") is cut to what the rule allows when the app starts; a good one stays."""
-    from kbtu import db, logic
+    from kbtu import logic
     c, cfg = env
-    con = db.connect(cfg.db_path)
     a = logic.create_org(con, None, "Japanese Culture", "JC", "crown_3d", False)
     b = logic.create_org(con, None, "Chess", "CH", "crown_3d", False)
     con.execute("UPDATE orgs SET abbr = 'JCC_KBTU' WHERE id = ?", (a,))
@@ -186,11 +185,10 @@ def test_old_abbr_cleaned_at_start(env):
     assert [r[0] for r in con.execute("SELECT abbr FROM orgs WHERE id IN (?, ?) ORDER BY id", (a, b))] == ["JCC", "CHS"]
 
 
-def test_subscribe_checks_the_club_before_the_row(env):
+def test_subscribe_checks_the_club_before_the_row(env, con):
     c, cfg = env
     pres = login(c, 20, "pres")
     login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     assert c.put("/api/orgs/999/subscription", headers=tma(21)).status_code == 404   # gone: was a FOREIGN KEY 500
     con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
@@ -198,11 +196,10 @@ def test_subscribe_checks_the_club_before_the_row(env):
     assert not con.execute("SELECT 1 FROM subscriptions").fetchone()                  # a refusal keeps no row
 
 
-def test_hidden_club_publish_messages_subscribers(env):
+def test_hidden_club_publish_messages_subscribers(env, con):
     """The admin hid a club ("its events go with it"); its team still publishes, and the bot tells its followers."""
     c, cfg = env
     pres, ali = login(c, 90, "pres"), login(c, 93, "ali")
-    con = db.connect(cfg.db_path)
     _club_event(con, pres["id"], status="draft")
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (ali["id"],))
     con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
@@ -213,11 +210,10 @@ def test_hidden_club_publish_messages_subscribers(env):
     assert c.get("/api/events/1", headers=tma(93)).status_code == 404  # while the event itself is gone for him
 
 
-def test_hidden_event_still_messages(env):
+def test_hidden_event_still_messages(env, con):
     """A moderator took an event down (hidden_at); its team posts an update, and the bot still tells everyone going."""
     c, cfg = env
     pres, ali, bob, mod = login(c, 90, "pres"), login(c, 93, "ali"), login(c, 94, "bob"), login(c, 91, "mone")
-    con = db.connect(cfg.db_path)
     _club_event(con, pres["id"])
     con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 91")
     assert c.post("/api/events/1/registration", headers=tma(93), json={}).status_code == 200

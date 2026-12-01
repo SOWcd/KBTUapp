@@ -137,11 +137,10 @@ def test_forum_find_people(env, monkeypatch):
         assert not con.execute(f"SELECT 1 FROM {t} WHERE {col} = ?", (eve.id,)).fetchone(), t
 
 
-def test_forum_bot_cards(env, monkeypatch):
+def test_forum_bot_cards(env, con, monkeypatch):
     """The forum's cards in the bot: an offer with Accept / Decline (only the asked side's tap counts), a ping with a
     link to the request, and support for the stop button on older pings."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     a, b = (logic.Viewer(login(c, uid, n)["id"], "user", True) for uid, n in ((90, "ann"), (91, "ben")))
     web = con.execute("SELECT id FROM skills WHERE name = 'web'").fetchone()[0]
     logic.set_my_forum(con, b, {"skills": [web], "open": True, "pings": True})
@@ -216,14 +215,13 @@ def test_forum_moderator_queue(env):
     assert [r[0] for r in con.execute("SELECT id FROM asks")] == [other["id"]] and not con.execute("SELECT 1 FROM ask_pings").fetchone()
 
 
-def test_forum_founder_only(env):
+def test_forum_founder_only(env, con):
     """FORUM=founder: the Creator alone gets the forum; the staff get 403; the policy and consent stay as they are."""
     import dataclasses
     c, cfg = env
     login(c, 90, "stu")
     c.get("/api/me", headers=tma(91))
     c.get("/api/me", headers=tma(92))
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET is_founder = 1 WHERE tg_id = 91")
     con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 92")
     on = TestClient(server.create(dataclasses.replace(cfg, forum_founder=True)))
@@ -233,13 +231,12 @@ def test_forum_founder_only(env):
     assert on.get("/api/me", headers=tma(90)).json()["consentNow"] == logic.CONSENT
 
 
-def test_student_forum_flag(env):
+def test_student_forum_flag(env, con):
     """BOARD (section 12: the assistant, sign-up questions, the map) off, staff or all: the old in-app forum is gone in
     every case (the forum channel replaced it, Nov 1); BOARD=1 shows section 12 and asks the new version."""
     import dataclasses
     c, cfg = env
     login(c, 1, "ann")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 1")
     login(c, 2, "bob")
     for board, bob, version in (("", False, logic.CONSENT), ("staff", False, logic.CONSENT), ("all", True, logic.CONSENT)):

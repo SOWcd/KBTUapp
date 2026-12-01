@@ -152,11 +152,10 @@ def test_simultaneous_video_piece_retries_are_idempotent(organizer):
     assert c.put(f"/api/videos/{vid}?at=4", headers=headers, content=b"x").status_code == 409
 
 
-def test_new_photo_while_a_takedown_holds_the_old_one(env):
+def test_new_photo_while_a_takedown_holds_the_old_one(env, con):
     """The old avatar is held by a take-down's undo: replacing or dropping it was a FOREIGN KEY 500."""
     c, cfg = env
     ali = login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
     v = Viewer(ali["id"], "user", True)
 
     def avatar(sha: str) -> int:

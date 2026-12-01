@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from kbtu import checkin, db, logic, outbox
+from kbtu import checkin, logic, outbox
 from helpers import ev_row, it_club, _scan
 from test_club_checkin import _badge
 from test_core import _club_runs, env, login, tma  # noqa: F401
@@ -33,10 +33,9 @@ def _reg(con, eid, uid, code):
                        (eid, uid, f"{eid}-{code}")).lastrowid
 
 
-def test_moved_event_reminds_only_ticket_holders(env):
+def test_moved_event_reminds_only_ticket_holders(env, con):
     """Moving a full event re-arms its ticket's reminder, never the waitlist's."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     start = int(time.time()) + 86400
     eid = _ev(con, org, start)
@@ -58,9 +57,8 @@ def test_moved_event_reminds_only_ticket_holders(env):
     con.close()
 
 
-def test_reminder_rechecks_seat_at_send_time(env, monkeypatch):
+def test_reminder_rechecks_seat_at_send_time(env, con, monkeypatch):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     start = int(time.time()) + 86400
     eid = _ev(con, org, start)
@@ -78,10 +76,9 @@ def test_reminder_rechecks_seat_at_send_time(env, monkeypatch):
     con.close()
 
 
-def test_member_cant_check_themselves_in(env):
+def test_member_cant_check_themselves_in(env, con):
     """The member showing the QR can't scan it for themselves (as the scanner); a guest still can, and the door sees who."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     eid = _ev(con, org, int(time.time()) - 60)
     mia = _mem(c, con, org, 7, "mia")
@@ -98,9 +95,8 @@ def test_member_cant_check_themselves_in(env):
     con.close()
 
 
-def test_member_gets_no_code_outside_the_door(env):
+def test_member_gets_no_code_outside_the_door(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     eid = _ev(con, org, int(time.time()) - 60)
     _mem(c, con, org, 7, "mia")
@@ -115,10 +111,9 @@ def test_member_gets_no_code_outside_the_door(env):
     con.close()
 
 
-def test_member_starts_from_t30_only(env):
+def test_member_starts_from_t30_only(env, con):
     """A President's early opening: the member shows a running QR, but Start (the tier line) waits for T-30."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     t = int(time.time())
     eid = _ev(con, org, t + 3 * 3600)
@@ -133,9 +128,8 @@ def test_member_starts_from_t30_only(env):
     con.close()
 
 
-def test_members_only_and_cancelled_stay_the_organizers(env):
+def test_members_only_and_cancelled_stay_the_organizers(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     eid = _ev(con, org, int(time.time()) - 60, vis="members")
     _mem(c, con, org, 7, "mia")
@@ -149,10 +143,9 @@ def test_members_only_and_cancelled_stay_the_organizers(env):
     con.close()
 
 
-def test_paid_ticket_used_twice(env):
+def test_paid_ticket_used_twice(env, con):
     """A screenshot went in by the scanner: the holder's QR scan says "already" (with the time), not "you're in"."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     eid = _ev(con, org, int(time.time()) - 60, price=2000)
     _mem(c, con, org, 7, "mia")
@@ -166,9 +159,8 @@ def test_paid_ticket_used_twice(env):
     con.close()
 
 
-def test_flagged_receipt_goes_to_the_scanner(env):
+def test_flagged_receipt_goes_to_the_scanner(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     eid = _ev(con, org, int(time.time()) - 60, price=2000)
     _mem(c, con, org, 7, "mia")
@@ -183,11 +175,10 @@ def test_flagged_receipt_goes_to_the_scanner(env):
     con.close()
 
 
-def test_flagged_receipt_warns_before_admission(env):
+def test_flagged_receipt_warns_before_admission(env, con):
     """Codex's release blocker: the ticket scanner and the name list record nothing for a flagged receipt; the organizer
     lets them in after a look (admit), a scanner-only helper never can."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     eid = _ev(con, org, int(time.time()) - 60, price=2000)
     bob = login(c, 2, "bob")
@@ -211,10 +202,9 @@ def test_flagged_receipt_warns_before_admission(env):
     con.close()
 
 
-def test_leaving_after_the_door_closed(env):
+def test_leaving_after_the_door_closed(env, con):
     """Leaving an event's session: within its door window (+ GRACE for the crowd leaving at the end)."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     eid = _ev(con, org, int(time.time()) - 60)
     login(c, 2, "bob")
@@ -244,11 +234,10 @@ def test_volunteer_sessions_stay_the_organizers(zz):
     _agree(c, 3)
 
 
-def test_plain_member_checks_in_as_a_guest(env):
+def test_plain_member_checks_in_as_a_guest(env, con):
     """Re-check (Opus): a plain member at their club's public event is a guest: they scan the organizer's screen and count.
     Only who fetched the code at the door can't use it on themselves."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     eid = _ev(con, org, int(time.time()) - 60)
     _mem(c, con, org, 7, "mia")
@@ -262,9 +251,8 @@ def test_plain_member_checks_in_as_a_guest(env):
     con.close()
 
 
-def test_refused_paid_arrivals_do_not_count(env):
+def test_refused_paid_arrivals_do_not_count(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     eid = _ev(con, org, int(time.time()) - 60, price=2000)
     sid, q = _qr(c, 9, eid)
@@ -284,9 +272,8 @@ def test_refused_paid_arrivals_do_not_count(env):
     con.close()
 
 
-def test_badge_after_ticket_scanner_counts_only_once(env):
+def test_badge_after_ticket_scanner_counts_only_once(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     eid = _ev(con, org, int(time.time()) - 60, price=2000)
     bob = login(c, 2, "bob")
@@ -299,11 +286,10 @@ def test_badge_after_ticket_scanner_counts_only_once(env):
     con.close()
 
 
-def test_no_self_checkin_by_scanner(env):
+def test_no_self_checkin_by_scanner(env, con):
     """7: a Member at the door can't scan their own ticket in (as by name): that's for whoever runs the event."""
     c, cfg = env
     pres, mem = login(c, 70, "pres"), login(c, 71, "mem")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"], (mem["id"], "member"))
     start = int(time.time()) - 600
     ev_row(con, title="Talk", start=start, ends=start + 7200, by=pres["id"])
@@ -313,12 +299,11 @@ def test_no_self_checkin_by_scanner(env):
     assert c.post("/api/events/1/checkin", headers=tma(70, "Pres"), json={"code": "KBTUMMM2"}).json()["result"] == "ok"
 
 
-def test_no_self_checkin_by_typed_name(env):
+def test_no_self_checkin_by_typed_name(env, con):
     """Review 2: a door member who typed their own name as a walk-in isn't checked in by it on a Microsoft sign-in;
     whoever runs the event (events right) still is."""
     c, cfg = env
     pres, mem = login(c, 70, "pres"), login(c, 71, "mem")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"], (mem["id"], "member"))
     start = int(time.time()) - 600
     ev_row(con, title="Talk", start=start, ends=start + 7200, by=pres["id"])

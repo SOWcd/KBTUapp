@@ -212,13 +212,12 @@ def test_door_helpers(env):
     assert json.loads(con.execute("SELECT data FROM audit_log WHERE action = 'crew_drop'").fetchone()[0]) == {}  # the log forgets the deleted helper
 
 
-def test_for_whom_apart_from_required(env):
+def test_for_whom_apart_from_required(env, con):
     """"For whom" (a department or the whole team) and "required" are independent: all four combinations. A
     department's event: its people see it and are on the door list, the club's Vice+ see it but aren't expected, others
     don't see it; only a required one sends the invitations."""
     c, cfg = env
     pres, head, mem, mem2 = login(c, 80, "pres"), login(c, 81, "head"), login(c, 82, "mem"), login(c, 83, "mem2")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at, probation) VALUES (1, ?, ?, 0, 0)",
                     [(pres["id"], "president"), (head["id"], "head"), (mem["id"], "member"), (mem2["id"], "member")])

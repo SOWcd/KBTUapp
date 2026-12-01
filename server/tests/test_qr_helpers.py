@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from kbtu import checkin, db
+from kbtu import checkin
 from helpers import delete_now, login, _phone_event as _head_event, _scan, tma  # noqa: F401
 from test_core import env  # noqa: F401  (the fixture)
 
@@ -37,9 +37,8 @@ def _show(c, sid, tg=2):
     return c.post(f"/api/screens/{sid}/show", headers=tma(tg))
 
 
-def test_join_happy_path(env):
+def test_join_happy_path(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _phone_event(c, con, "vol")
     login(c, 2, "bob")
     p = _hand(c, sid)["param"]
@@ -56,9 +55,8 @@ def test_join_happy_path(env):
     con.close()
 
 
-def test_several_helpers(env):
+def test_several_helpers(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, _ = _in(c, con)
     login(c, 3, "cat")
     assert _ask(c, 3, _hand(c, sid)["param"], True).json()["joined"]
@@ -66,9 +64,8 @@ def test_several_helpers(env):
     con.close()
 
 
-def test_forged_old_and_crossed_codes_refused(env):
+def test_forged_old_and_crossed_codes_refused(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, ci = _phone_event(c, con, "vol")
     login(c, 2, "bob")
     good = _hand(c, sid)["param"]
@@ -89,9 +86,8 @@ def test_forged_old_and_crossed_codes_refused(env):
     con.close()
 
 
-def test_helper_refused_the_rest(env):
+def test_helper_refused_the_rest(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _in(c, con)
     h = tma(2)
     for act in ("finish", "unpair", "out", "in", "start", "helpers", "csv"):
@@ -103,10 +99,9 @@ def test_helper_refused_the_rest(env):
     con.close()
 
 
-def test_helper_scans_as_a_scanner_only(env):
+def test_helper_scans_as_a_scanner_only(env, con):
     """Tickets of those going; no walk-in by a badge, no list, no flag: crew.py's "scan"."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _in(c, con)
     assert c.get(f"/api/events/{eid}", headers=tma(2)).json()["myCrew"] == "scan"
     ann = login(c, 1, "ann")
@@ -117,9 +112,8 @@ def test_helper_scans_as_a_scanner_only(env):
     con.close()
 
 
-def test_access_ends_on_removal(env):
+def test_access_ends_on_removal(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _in(c, con)
     assert _hand(c, sid)["helpers"] == 1
     assert c.delete(f"/api/screens/{sid}/helpers", headers=tma(H)).json()["helpers"] == 0
@@ -129,9 +123,8 @@ def test_access_ends_on_removal(env):
     con.close()
 
 
-def test_access_ends_on_finish(env):
+def test_access_ends_on_finish(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _in(c, con)
     p = _hand(c, sid)["param"]
     assert c.post(f"/api/screens/{sid}/finish", headers=tma(H)).status_code == 200
@@ -141,9 +134,8 @@ def test_access_ends_on_finish(env):
     con.close()
 
 
-def test_club_ban_and_lost_student_end_it(env):
+def test_club_ban_and_lost_student_end_it(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, _ = _in(c, con)
     uid = con.execute("SELECT id FROM users WHERE tg_id = 2").fetchone()[0]
     p = _hand(c, sid)["param"]
@@ -157,9 +149,8 @@ def test_club_ban_and_lost_student_end_it(env):
     con.close()
 
 
-def test_non_student_refused(env):
+def test_non_student_refused(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, _ = _phone_event(c, con, "vol")
     c.get("/api/me", headers=tma(5))
     r = _ask(c, 5, _hand(c, sid)["param"], True)
@@ -167,9 +158,8 @@ def test_non_student_refused(env):
     con.close()
 
 
-def test_deleted_account_leaves_no_row(env):
+def test_deleted_account_leaves_no_row(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _in(c, con)
     assert con.execute("SELECT COUNT(*) FROM qr_helpers").fetchone()[0] == 1
     delete_now(c, cfg, tma(2))
@@ -177,10 +167,9 @@ def test_deleted_account_leaves_no_row(env):
     con.close()
 
 
-def test_remove_all_kills_the_codes_shown(env):
+def test_remove_all_kills_the_codes_shown(env, con):
     """The one just removed can't scan the same code again; a fresh code works; a lone surrogate is a refusal, not a crash."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, _ = _phone_event(c, con, "vol")
     login(c, 2, "bob")
     old = _hand(c, sid)["param"]
@@ -192,9 +181,8 @@ def test_remove_all_kills_the_codes_shown(env):
     con.close()
 
 
-def test_a_head_cannot_hand_it_over(env):
+def test_a_head_cannot_hand_it_over(env, con):
     """A Head runs the session but doesn't let helpers in (the policy says President or Vice)."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, _ = _head_event(c, con, "vol")
     assert c.post(f"/api/screens/{sid}/helpers", headers=tma(H)).status_code == 403

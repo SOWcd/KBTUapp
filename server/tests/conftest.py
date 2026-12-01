@@ -87,6 +87,14 @@ def dmp_on(monkeypatch):
 
 
 @pytest.fixture
+def con(env):
+    """The env's database, open for the test (closed after it)."""
+    con = db.connect(env[1].db_path)
+    yield con
+    con.close()
+
+
+@pytest.fixture
 def quick_retry(monkeypatch):
     """The bot's one-second pause before a locked database's update is read again, cut to a turn of the loop: its
     tests check what is retried, not how long the bot waits (asyncio's own sleep, as bot.py calls it)."""

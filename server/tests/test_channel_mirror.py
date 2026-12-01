@@ -10,9 +10,8 @@ from kbtu import bot, chores, config, db, logic, media, outbox, app as server, t
 from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
-def test_channel_unposts_events_that_stop_being_public(env):
+def test_channel_unposts_events_that_stop_being_public(env, con):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", True)
     now = logic.core.now()
     con.executemany("""INSERT INTO events (id, org_id, title, starts_at, status, channel_msg, created_at, updated_at)
@@ -28,12 +27,11 @@ def test_channel_unposts_events_that_stop_being_public(env):
     assert [r[0] for r in con.execute("SELECT channel_msg FROM events ORDER BY id")] == [None, None, None, None, 15]
 
 
-def test_events_channel(env, monkeypatch):
+def test_events_channel(env, con, monkeypatch):
     """The events channel: a published public event is due once; an edit makes it due again; a cancel
     marks its post; a team-only one never goes."""
     c, cfg = env
     login(c, 20, "pres")
-    con = db.connect(cfg.db_path)
     oid = new_club(con, "Chess", True, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])  # the channel is official clubs'
     ev = {"title": "Open day", "place": "Atrium", "startsAt": int(time.time()) + 7 * 86400, "emoji": "crown_3d", "color": "#3B6BFF", "seats": 50}
     e = c.post(f"/api/orgs/{oid}/events", headers=tma(20), json=ev).json()
@@ -95,13 +93,12 @@ def test_events_channel(env, monkeypatch):
     assert gone == [("@KBTUevents", 7), ("-100", 70)] and logic.channel_gone(con) == []
 
 
-def test_channel_refused_post_skipped(env):
+def test_channel_refused_post_skipped(env, con):
     """A post Telegram refuses for itself (a caption too long) is skipped, so the ones after it still go;
     no rights stops the round instead, every post waits."""
     import httpx
     c, cfg = env
     login(c, 20, "pres")
-    con = db.connect(cfg.db_path)
     oid = new_club(con, "Chess", True, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
     ev = {"place": "Atrium", "startsAt": int(time.time()) + 7 * 86400, "emoji": "crown_3d", "color": "#3B6BFF", "seats": 50}
     ids = [c.post(f"/api/orgs/{oid}/events", headers=tma(20), json={**ev, "title": t}).json()["id"] for t in ("Long", "Fine")]
@@ -310,12 +307,11 @@ def test_userbot_reads_telethon_messages(env):
     assert con.execute("SELECT COUNT(*) FROM tg_post_msgs").fetchone()[0] == 4
 
 
-def test_mirrored_album_caption_removal(env, monkeypatch):
+def test_mirrored_album_caption_removal(env, con, monkeypatch):
     from types import SimpleNamespace as NS
     from kbtu import mirror, userbot
 
     _, cfg = env
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'mic', 'club', 'Open Mic', 'OM', 'laptop_3d', 1, 0)")
     con.execute("INSERT INTO chats (title, kind, url, created_at, status, org_id, main, tg_chat_id) VALUES ('Open Mic News', 'channel', 'https://t.me/mic_news', 0, 'org', 1, 1, -100500)")
     mirror.joined(con, 500, "mic_news")
@@ -352,7 +348,7 @@ def test_mirrored_album_caption_removal(env, monkeypatch):
     assert tuple(sync(11, "", edited=True)) == ("Open Mic News", "")
 
 
-def test_mirror_languages(env):
+def test_mirror_languages(env, con):
     """A school's channel in three languages: the same announcement posted in kk, ru and en within half an
     hour is one post with the other two as its translations (an album whose caption comes after its photos too); two
     posts in one language stay two; a translation's edit and deletion touch only its language. A one-language post takes
@@ -361,7 +357,6 @@ def test_mirror_languages(env):
     from kbtu import mirror
     c, cfg = env
     login(c, 80, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'site', 'school', 'SITE', 'S', 'laptop_3d', 0)")
     con.execute("INSERT INTO chats (title, kind, url, created_at, status, org_id, main, tg_chat_id) VALUES ('KBTU | SITE', 'channel', 'https://t.me/kbtusite', 0, 'org', 1, 1, -100500)")
     mirror.joined(con, 700, "kbtusite")
@@ -533,12 +528,11 @@ def test_userbot_off(env, caplog):
     assert [r.getMessage() for r in caplog.records] == ["userbot: off (no TG_API_ID / TG_API_HASH / TG_SESSION)"]
 
 
-def test_userbot_heartbeat_alert(env, monkeypatch):
+def test_userbot_heartbeat_alert(env, con, monkeypatch):
     """The userbot's heartbeat (meta userbot_ok, each sweep): quiet for over two hours, the owner alone hears it once per
     outage, across rounds and restarts, and once when it's back; with no heartbeat at all (qa, tests) nothing is said."""
     from kbtu import mirror
     _, cfg = env
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO users (tg_id, role, is_founder, created_at, seen_at) VALUES (9001, 'admin', 1, 0, 0)")
     con.execute("INSERT INTO users (tg_id, role, created_at, seen_at) VALUES (9002, 'admin', 0, 0)")      # another admin: not told
     rows_of = lambda kind: [tuple(r) for r in con.execute(  # noqa: E731
@@ -602,7 +596,7 @@ def test_mirror_gone_wipes_the_post(env, tmp_path):
     assert not on_disk(pics[1]) and not con.execute("SELECT 1 FROM files WHERE kind = 'post_photo'").fetchone()
 
 
-def test_channel_ask(env, monkeypatch, capsys):
+def test_channel_ask(env, con, monkeypatch, capsys):
     """admin channel-ask: the active clubs with no public main channel; their President is asked by the bot (only with
     --send, only one who gets DMs, once per club, also one leading two clubs); clubs without a President are named; the
     ask is dropped once the club has its channel. Studio's tile: the main channel to Vice+, from /api/me."""
@@ -610,7 +604,6 @@ def test_channel_ask(env, monkeypatch, capsys):
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
     pres, mute, head = login(c, 80, "pres"), login(c, 81, "mute"), login(c, 82, "head")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET can_dm = 1 WHERE id IN (?, ?)", (pres["id"], head["id"]))
     for i, (slug, kind, name, status) in enumerate([("ch", "club", "Has Channel", "active"), ("a", "club", "Alpha", "active"),
                                                     ("b", "club", "Beta", "active"), ("p", "club", "Private Only", "active"),
@@ -798,14 +791,13 @@ def test_forum_topic_source(env):
     assert mirror.groups(con) == {} and mirror.wanted(con) == {"mk_news": 1}
 
 
-def test_mirror_needs_the_channel_proven_own(env):
+def test_mirror_needs_the_channel_proven_own(env, con):
     """A club mirrors only a channel it runs: our bot an admin there (only the channel's owners can add it); a public
     channel it merely linked stays out of its news, and Studio's switch refuses (nobot). The admin vouches instead
     (an office's channel); the bot leaving stops a bot-proven mirror."""
     from kbtu import mirror
     c, cfg = env
     pres, boss = login(c, 80, "pres"), login(c, 81, "boss")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (boss["id"],))
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'mic', 'club', 'Open Mic', 'OM', 'laptop_3d', 1, 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
@@ -823,9 +815,8 @@ def test_mirror_needs_the_channel_proven_own(env):
     assert mirror.wanted(con) == {} and sw(True).status_code == 400
 
 
-def test_channel_post_names_a_school_by_its_short_name(env):
+def test_channel_post_names_a_school_by_its_short_name(env, con):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     oid = logic.create_org(con, None, "School of IT", "IT", "crown_3d", True, None, "school")
     con.execute("UPDATE orgs SET i18n = ? WHERE id = ?", (json.dumps({"ru": {"abbr": "SITE"}}), oid))
     con.execute("""INSERT INTO events (id, org_id, title, starts_at, status, created_at, updated_at)

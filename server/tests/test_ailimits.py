@@ -7,14 +7,13 @@ import json
 import pytest
 
 from helpers import env, login, tma  # noqa: F401
-from kbtu import admin, config, db, outbox
+from kbtu import admin, config, outbox
 
 
-def test_blob_owner_only_and_one_message_per_level(env, monkeypatch):
+def test_blob_owner_only_and_one_message_per_level(env, con, monkeypatch):
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
     boss, other = login(c, 1, "boss")["id"], login(c, 2, "admin")["id"]
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET is_founder = 1, role = 'admin' WHERE id = ?", (boss,))
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (other,))
     acc = lambda level, week="2026-12-03T08:00:00+00:00": {  # noqa: E731

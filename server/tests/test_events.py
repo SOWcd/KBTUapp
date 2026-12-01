@@ -13,11 +13,10 @@ from kbtu.logic import evextras, organizing, Viewer
 from helpers import api_code, _board_on, _club_runs, delete_now, env, ev_row, it_club, login, new_club, racing, set_clock, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
-def test_walk_in(env):
+def test_walk_in(env, con):
     """A badge QR at the door: free events register and check in on the spot; made-up or paid: no."""
     c, cfg = env
     pres, ali, zhan = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "zhan")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     P = tma(20, "Pres")
     start = int(time.time()) - 1800   # started half an hour ago: the door is open, a walk-in is late
@@ -36,13 +35,12 @@ def test_walk_in(env):
     assert scan(link(c.get("/api/me", headers=tma(22, "Zhan")).json()["qr"]))["result"] == "paid"   # paid: a ticket only
 
 
-def test_attendees_csv(env):
+def test_attendees_csv(env, con):
     """The attendee file: the club's Head+ only, Excel-friendly (BOM, ';'), a cell a spreadsheet would run
     as a formula defused, every export in the audit log."""
     import codecs
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     ev_row(con, title="Talk", tint="#2C50BF", by=pres["id"], needs_phone=1)
     con.execute("UPDATE students SET phone = '+77001234567' WHERE user_id = ?", (ali["id"],))  # the event asks for it
@@ -58,12 +56,11 @@ def test_attendees_csv(env):
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'attendees_export'").fetchone()[0] == 1
 
 
-def test_checkin_by_name(env):
+def test_checkin_by_name(env, con):
     """No QR at the door (a dead phone): a Member checks a going person in from the door list (short names only),
     marked "by hand" for the organizer and the CSV; a wrong tap is taken back within 10 minutes; not going: refused."""
     c, cfg = env
     pres, mem, ali, zhan = login(c, 70, "pres"), login(c, 71, "mem"), login(c, 72, "ali"), login(c, 73, "zhan")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"], (mem["id"], "member"))
     start = int(time.time()) - 600
     ev_row(con, title="Talk", start=start, ends=start + 7200, by=pres["id"])
@@ -86,12 +83,11 @@ def test_checkin_by_name(env):
     assert texts.attendees_csv("ru", e["title"], people)[1].decode("utf-8-sig").splitlines()[1].endswith(";" + texts.CSV_STATUS["ru"]["yes"])
 
 
-def test_event_updates(env):
+def test_event_updates(env, con):
     """An organizer's update: Head+ only, pinned on the event for everyone, the bot tells the people going
     (our template, never the organizer's words), three a day at most; deleting it drops the queued message."""
     c, cfg = env
     pres, mem, ali = login(c, 80, "pres"), login(c, 81, "mem"), login(c, 82, "ali")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"], (mem["id"], "member"))
     ev_row(con, by=pres["id"])
     c.post("/api/events/1/registration", headers=tma(82, "Ali"))
@@ -111,12 +107,11 @@ def test_event_updates(env):
     assert outbox._render(con, {"kind": "event_update", "ref": msg[0][2], "lang": "en", "user_id": ali["id"]}) is None
 
 
-def test_ratings(env):
+def test_ratings(env, con):
     """One tap after the event: only people checked in, from the end until 7 days later; anonymous to the club
     (average, counts, comments without names; from three ratings on); the bot asks an hour after the end unless reminders are off."""
     c, cfg = env
     pres, ali, zhan = login(c, 90, "pres"), login(c, 91, "ali"), login(c, 92, "zhan")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     start = int(time.time()) - 600
     ev_row(con, start=start, ends=start + 3600, by=pres["id"])
@@ -154,10 +149,9 @@ def test_ratings(env):
     assert outbox._render(con, m) is None                                                    # rated already: no question
 
 
-def test_queued_rating_reminder_waits_for_the_new_fallback_end(env, monkeypatch):
+def test_queued_rating_reminder_waits_for_the_new_fallback_end(env, con, monkeypatch):
     c, cfg = env
     uid = login(c, 90, "pres")["id"]
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (uid,))  # reminders go only to those the bot may write
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     start = logic.now() - 4 * 3600
@@ -170,11 +164,10 @@ def test_queued_rating_reminder_waits_for_the_new_fallback_end(env, monkeypatch)
         start + logic.DOOR_LATE + 3600, None, None)
 
 
-def test_calendar_file(env):
+def test_calendar_file(env, con):
     """"To calendar" on the ticket: the going get a signed link the phone's browser opens with no session."""
     c, cfg = env
     pres, ali = login(c, 90, "pres"), login(c, 91, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club, KBTU', 'IT', 'laptop_3d', 0)")
     start = int(time.time()) + 86400
     ev_row(con, title="Hack; night", start=start, ends=None, by=pres["id"])
@@ -202,12 +195,11 @@ def test_calendar_file(env):
     assert c.get("/api/me", headers={"Authorization": "tma auth_date=1&hash=%C3%A9"}).status_code == 403
 
 
-def test_bring_a_friend(env):
+def test_bring_a_friend(env, con):
     """"Bring a friend": my friends and where they stand; one bot card per friend and event; the friend's
     registration credits the first one who asked ("Life of the party"); the card goes quiet once they're in."""
     c, cfg = env
     pres, ali, zhan, dana = login(c, 90, "pres"), login(c, 91, "ali"), login(c, 92, "zhan"), login(c, 93, "dana")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     ev_row(con, by=pres["id"])
     con.execute("INSERT INTO friendships VALUES (?, ?, 0)", (min(ali["id"], zhan["id"]), max(ali["id"], zhan["id"])))
@@ -302,12 +294,11 @@ def test_comments(env):
     assert c.get("/api/posts", headers=A, params={"scope": "all"}).json()[0]["comments"] == 0
 
 
-def test_question_badges(env):
+def test_question_badges(env, con):
     """Studio's "questions waiting" (they stayed after he read and answered): a Head+'s answer as themselves
     counts like the club's, their own words are never questions, and reading the thread clears it for the reader only."""
     c, cfg = env
     pres, vice, ali = login(c, 90, "pres"), login(c, 91, "vice"), login(c, 92, "ali")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"], (vice["id"], "vice"))
     ev_row(con, by=pres["id"])
     P, V, A = tma(90, "Pres"), tma(91, "Vice"), tma(92, "Ali")
@@ -394,11 +385,10 @@ def test_calendar_feed(env):
     assert c.get(f"/cal/{token}.ics").status_code == 404                                        # gone with my data
 
 
-def test_team_only_event(env):
+def test_team_only_event(env, con):
     """A team-only event: the club's members see it and sign up; nobody else finds it; subscribers aren't told."""
     c, cfg = env
     pres, mem, ali = login(c, 70, "pres"), login(c, 71, "mem"), login(c, 72, "ali")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"], (mem["id"], "member"))
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (ali["id"],))
     P, M, A = tma(70, "Pres"), tma(71, "Mem"), tma(72, "Ali")
@@ -412,12 +402,11 @@ def test_team_only_event(env):
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'new_event'").fetchone()[0] == 0     # subscribers aren't told
 
 
-def test_shared_cards_never_leak(env):
+def test_shared_cards_never_leak(env, con):
     """The Afisha's and Clubs' shared part is kept per worker (core.shared): warm from a member's request, a team-only
     event still never reaches a non-member, and nobody's own marks (ticket, saved, role) reach anyone else."""
     c, cfg = env
     pres, mem, ali, bob = login(c, 70, "pres"), login(c, 71, "mem"), login(c, 72, "ali"), login(c, 73, "bob")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"], (bob["id"], "member"), official=1)
     P, M, A = tma(70, "Pres"), tma(71, "Mem"), tma(72, "Ali")
     body = {"seats": None, "title": "Sync", "place": "305", "startsAt": int(time.time()) + 86400, "emoji": "laptop_3d", "color": "#3B6BFF"}
@@ -439,13 +428,12 @@ def test_shared_cards_never_leak(env):
     assert c.get("/api/orgs", headers=M).json()[0]["myRole"] is None
 
 
-def test_teambuilding_thunder(env):
+def test_teambuilding_thunder(env, con):
     """"Teambuilding thunder": a club's own events count (a public one doesn't), with no top: the count goes on.
     A new achievement or level is recorded at start for whoever already reached it, without a bot message; the app's
     unlock moment shows it. The reminder before a club's own event has no ticket in it."""
     c, cfg = env
     pres, mem = login(c, 90, "pres"), login(c, 91, "mem")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"], (mem["id"], "member"))
     P, M = tma(90, "Pres"), tma(91, "Mem")
     start = int(time.time()) + 86400
@@ -493,11 +481,10 @@ def test_teambuilding_thunder(env):
     assert con.execute("SELECT COUNT(*) FROM achievement_levels WHERE code = 'team'").fetchone()[0] == 0
 
 
-def test_message_teammate(env):
+def test_message_teammate(env, con):
     """"Message on Telegram": a profile carries the @username to the same club's team only."""
     c, cfg = env
     pres, mem, out = login(c, 95, "pres"), login(c, 96, "mem"), login(c, 97, "out")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"], (mem["id"], "member"))
     con.execute("UPDATE users SET tg_username = 'mem_handle' WHERE id = ?", (mem["id"],))
     assert c.get(f"/api/users/{mem['id']}", headers=tma(95)).json()["username"] == "mem_handle"
@@ -505,11 +492,10 @@ def test_message_teammate(env):
     assert c.get(f"/api/users/{mem['id']}", headers=tma(96)).json()["username"] is None      # nor their own card
 
 
-def test_add_seats(env):
+def test_add_seats(env, con):
     """"+N seats": the club's Head+ only; the waitlist moves in at once, in order."""
     c, cfg = env
     pres, ali, zhan, dana = login(c, 70, "pres"), login(c, 71, "ali"), login(c, 72, "zhan"), login(c, 73, "dana")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     ev_row(con, seats=1, by=pres["id"])
     for uid in (71, 72, 73):
@@ -522,14 +508,13 @@ def test_add_seats(env):
     assert e["seats"] == 2 and [st(zhan["id"]), st(dana["id"])] == ["going", "waitlist"]          # in order
 
 
-def test_place_changes(env, monkeypatch):
+def test_place_changes(env, con, monkeypatch):
     """A moved event: one KBTU room for another tells only those with reminders off (the 2-hour reminder
     shows it); another venue tells everyone, edits within 10 minutes in one message; within 2 hours of the start, at
     once and only to who isn't checked in; Studio's "Change room" during the event; each new place a line in Updates."""
     c, cfg = env
     for tg, name in ((20, "pres"), (10, "ali"), (11, "zhan"), (12, "bota")):
         login(c, tg, name)
-    con = db.connect(cfg.db_path)
     uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 10, 11, 12)}
     it_club(con, uid[20])
     con.execute("UPDATE users SET n_remind = 0 WHERE id = ?", (uid[11],))                     # Zhan turned reminders off
@@ -568,12 +553,11 @@ def test_place_changes(env, monkeypatch):
 
 @pytest.mark.parametrize("online", [None, "", "https://example.com/meeting"], ids=["tba", "online-no-link", "online-link"])
 @pytest.mark.parametrize("editor", [False, True], ids=["change-room", "edit-event"])
-def test_online_to_room_tells_reminder_subscribers(env, monkeypatch, online, editor):
+def test_online_to_room_tells_reminder_subscribers(env, con, monkeypatch, online, editor):
     c, cfg = env
     clock = int(time.time())
     set_clock(monkeypatch, lambda: clock)
     pres, ann, bob = login(c, 20, "pres"), login(c, 10, "ann"), login(c, 11, "bob")
-    con = db.connect(cfg.db_path)
     oid = new_club(con, "Chess Club", True, pres["id"])
     con.execute("UPDATE users SET n_remind = 0 WHERE id = ?", (bob["id"],))
     body = {"title": "Chess", "place": "", "startsAt": clock + 2 * 86400, "emoji": "crown_3d", "color": "#3B6BFF", "seats": None,
@@ -596,13 +580,12 @@ def test_online_to_room_tells_reminder_subscribers(env, monkeypatch, online, edi
     assert notices == {uid: clock + 600 for uid in expected}
 
 
-def test_comment_replies(env):
+def test_comment_replies(env, con):
     """Comment replies: a reply quotes the comment it answers (only one still up in the same thread), and
     its author hears it once an hour per thread; not for answering oneself, not twice for an asker the club answers."""
     c, cfg = env
     for tg, name in ((20, "pres"), (10, "ali"), (11, "zhan")):
         login(c, tg, name)
-    con = db.connect(cfg.db_path)
     uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 10, 11)}
     it_club(con, uid[20])
     ev_row(con, by=uid[20])
@@ -624,13 +607,12 @@ def test_comment_replies(env):
     assert all(x["replyTo"] is None for x in c.get("/api/events/1/comments", headers=tma(11)).json()["items"])  # gone: no quote
 
 
-def test_saved_tomorrow(env, monkeypatch):
+def test_saved_tomorrow(env, con, monkeypatch):
     """"Save" with a purpose (instead of a like): the day before, at noon, whoever saved an event and isn't going
     hears it once (with the reminders' switch); signing up meanwhile quiets it; the organizer sees how many saved it."""
     c, cfg = env
     for uid, name in ((20, "pres"), (10, "ann"), (11, "bob")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     it_club(con, uid_of(con, 20), official=1)
     day = (int(time.time()) + 5 * 3600) // 86400
     start = (day + 1) * 86400 - 5 * 3600 + 18 * 3600                       # tomorrow 18:00 in Almaty
@@ -650,11 +632,10 @@ def test_saved_tomorrow(env, monkeypatch):
     assert outbox._render(con, rows_[0]) is None                                     # she signed up meanwhile
 
 
-def test_delete_cancelled_event(env):
+def test_delete_cancelled_event(env, con):
     """A cancelled event can be deleted unless it has payments; a live one can't."""
     c, cfg = env
     pres = login(c, 20, "pres")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     start = int(time.time()) + 3600
     body = {"title": "Oops", "place": "", "startsAt": start, "endsAt": start + 3600, "emoji": "laptop_3d", "color": "#3B6BFF", "seats": 5}
@@ -719,13 +700,12 @@ def test_door_guests(env):
     assert not con.execute("SELECT 1 FROM door_guests WHERE event_id = 1 AND norm = 'ali testov'").fetchone()
 
 
-def test_event_questions(env, monkeypatch):
+def test_event_questions(env, con, monkeypatch):
     """Oct 30: an event's own questions at sign-up. The editor sets up to five (text or a choice); signing up answers
     them (a required one, a choice from its options); the organizers see the answers in Attendees and the CSV; they
     go 30 days after the event."""
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 10, "ali")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     off = {"seats": None, "title": "Quiz", "place": "305", "startsAt": int(time.time()) + 86400, "emoji": "laptop_3d", "color": "#3B6BFF",
            "form": [{"label": "Team?", "kind": "text", "required": True}]}
@@ -760,12 +740,11 @@ def test_event_questions(env, monkeypatch):
     con.close()
 
 
-def test_event_fill(env, monkeypatch):
+def test_event_fill(env, con, monkeypatch):
     """Oct 30: a club's organizer pastes an announcement and the new event's form fills itself: the club's own only,
     behind the forum's switch, the EU host, the assistant's day; only well-shaped fields come back."""
     from kbtu import llm
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     login(c, 1, "ann")
     text = "Open mic on November 10 at 18:00 in room 256, entry 1000 tenge. Bring friends!"
@@ -792,13 +771,12 @@ def test_event_fill(env, monkeypatch):
     con.close()
 
 
-def test_partner_events(env):
+def test_partner_events(env, con):
     """Oct 29: a partner's event a club posts. An official club's organizers or DMP name the outside host (no KBTU, DMP,
     council or school in it) with an https link; no price, no sign-up here, no door; followers aren't pinged; it stays
     out of DMP's registry numbers."""
     c, cfg = env
     pres, head, dmp, ali = login(c, 20, "pres"), login(c, 21, "head"), login(c, 80, "dmp"), login(c, 10, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'inc', 'club', 'Incubator', 'IN', 'laptop_3d', 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_oversee, created_at) VALUES (9, 'dmp', 'office', 'DMP', 'D', 'trophy_3d', 1, 0)")
     con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, ?, 0)",
@@ -836,11 +814,10 @@ def test_partner_events(env):
     assert c.patch(f"/api/events/{eid}", headers=tma(21), json={**body, "guestHost": None}).json()["externalUrl"] is None  # off: the link goes too
 
 
-def test_cancelled_event_leaves_the_afisha_after_a_day(env, monkeypatch):
+def test_cancelled_event_leaves_the_afisha_after_a_day(env, con, monkeypatch):
     """A cancelled event shows on the Afisha, struck through, for a day; then it is gone."""
     c, cfg = env
     login(c, 20, "pres")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at, official) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0, 1)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, (SELECT id FROM users WHERE tg_id = 20), 'president', 0)")
     start = int(time.time()) + 5 * 86400
@@ -870,11 +847,10 @@ def test_post_update_cap_counted_under_the_lock(env, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM event_updates").fetchone()[0] == organizing.UPDATES_A_DAY
 
 
-def test_cal_token_first_two_taps_keep_one(env, monkeypatch):
+def test_cal_token_first_two_taps_keep_one(env, con, monkeypatch):
     """Both see none; the other tap's token is written first: this one answers with it, never overwrites it."""
     c, cfg = env
     ali = login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
 
     def other_tap_first(n):
         con.execute("UPDATE users SET cal_token = 'first' WHERE id = ?", (ali["id"],))

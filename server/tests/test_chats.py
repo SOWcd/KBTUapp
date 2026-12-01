@@ -11,12 +11,11 @@ from kbtu import bot, bot_dm, bot_groups, db, logic, media, outbox, app as serve
 from helpers import delete_now, env, it_club, login, new_club, tma  # noqa: F401  (env: the fixture)
 
 
-def test_chat_pick(env):
+def test_chat_pick(env, con):
     """Studio's "Link a group": Telegram's picker, then our bot added there by the same person within ten minutes links
     it to the club; someone else's add, a stale pick, a plain member: nothing."""
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"], (ali["id"], "member"))
     assert c.post("/api/orgs/1/chats/pick", headers=tma(21, "Ali"), json={"kind": "group"}).status_code == 403
     r = c.post("/api/orgs/1/chats/pick", headers=tma(20, "Pres"), json={"kind": "group"}).json()
@@ -182,13 +181,12 @@ def test_chats_directory(env, monkeypatch):
     assert len(c.get("/api/chats", headers=tma(62, "Guest")).json()["forYou"]) == 2  # a guest: those for everyone
 
 
-def test_event_chat(env):
+def test_event_chat(env, con):
     """An event's group without a userbot: "Create chat" gives a startgroup link with a one-time token;
     the bot's /start in the group from an organizer links it; join requests: those going and the team in, others not."""
     c, cfg = env
     for uid, name in ((20, "pres"), (21, "ali"), (22, "bota")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", False)
     ids = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 21, 22)}
     logic.set_role(con, None, ids[20], oid, "president", "test")
@@ -237,7 +235,7 @@ def test_event_chat_paste(env):
     assert put(20, "t.me/chess_club").status_code == 409
 
 
-def test_suggest_chat(env, monkeypatch):
+def test_suggest_chat(env, con, monkeypatch):
     """Any student suggests a chat through the bot: picked in Telegram's picker or sent as @name; public
     only, a person or a bot refused, nothing twice, 3 a day; waiting it shows nowhere but the admin's list; approved,
     it joins the catalog and its suggester hears so."""
@@ -245,7 +243,6 @@ def test_suggest_chat(env, monkeypatch):
     c, cfg = env
     ali = login(c, 30, "ali")
     adm = c.get("/api/me", headers=tma(31)).json()
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (adm["id"],))  # an admin's role comes from the config
     assert [logic.chatlist.chat_handle(x) for x in ("@KBTU_news", "https://t.me/kbtu_news/", "t.me/s/Kbtu_news", "https://t.me/+AbCdEf", "hi")] \
         == ["kbtu_news", "kbtu_news", "kbtu_news", None, None]

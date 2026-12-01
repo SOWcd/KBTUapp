@@ -302,11 +302,10 @@ def test_stop_ends_the_long_poll_at_once(env):
     assert asyncio.run(go()) == 7 and time.monotonic() - t < 2
 
 
-def test_resume_trusts_only_a_fresh_offset_of_this_bot(env, monkeypatch):
+def test_resume_trusts_only_a_fresh_offset_of_this_bot(env, con, monkeypatch):
     """A stored offset older than a day (Telegram may pick random ids after a week of silence), from the future (the
     clock jumped back), another bot's, or unreadable: not trusted, Telegram's own confirmation decides (offset 0)."""
     _, cfg = env
-    con = db.connect(cfg.db_path)
     me = cfg.bot_token.split(":")[0]
 
     def put(**s):

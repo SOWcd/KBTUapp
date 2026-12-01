@@ -109,14 +109,13 @@ def test_staff_only_ai_stays_on_the_eu_host(env, monkeypatch):
         con.close()
 
 
-def test_assistant(env, monkeypatch):
+def test_assistant(env, con, monkeypatch):
     """The assistant: the model gets the school, year, today's and tomorrow's classes, the campus and the week's
     events, never the name or student ID; its buttons open only rooms and events from that brief; 30 questions a day;
     no answer from the model is a 503, not a 500. Behind the forum's switch."""
     from kbtu import llm
     c, cfg = env
     ann = login(c, 1, "ann")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
     ev_row(con, 7, title="Hackathon", by=ann["id"])
     today = time.gmtime(time.time() + 5 * 3600).tm_wday + 1

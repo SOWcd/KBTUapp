@@ -153,13 +153,12 @@ def test_translations(env):
     llm._turn = itertools.count()
 
 
-def test_role_titles(env):
+def test_role_titles(env, con):
     """Owner, Nov 6: a club role's title is typed once in any language; the translator (ai_next/ai_save) fills the other
     two, never a correction made by hand; the same text keeps them, a new one asks again; a Russian title another role
     has stays the typed one. Roles from before: a batch a night (stats_day) joins the queue, their own kk/en kept."""
     c, cfg = env
     login(c, 20, "pres")
-    con = db.connect(cfg.db_path)
     it_club(con, uid_of(con, 20))
     roles = lambda: {r["id"]: r for r in c.get("/api/orgs/1/team", headers=tma(20)).json()["roles"]}  # noqa: E731
     sec = "\u0421\u0435\u043a\u0440\u0435\u0442\u0430\u0440\u044c"
@@ -236,12 +235,11 @@ def one_val(con, sql: str, *args):
     return logic.one(con, sql, *args)[0]
 
 
-def test_bot_and_calendar_titles_translated(env):
+def test_bot_and_calendar_titles_translated(env, con):
     """Translations, the deferred part: the bot's messages and my calendar feed show an event's title in my language when it has
     a translation (made up here), else as typed."""
     c, cfg = env
     pres, ali = login(c, 92, "pres"), login(c, 93, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     ru = "\u041d\u043e\u0447\u044c \u043d\u0430\u0441\u0442\u043e\u043b\u043e\u043a"  # "Board games night" in Russian
     i18n = json.dumps({"en": {"title": "Board games night", "description": ""}, "kk": {"title": "Kk title", "description": ""}})
@@ -257,12 +255,11 @@ def test_bot_and_calendar_titles_translated(env):
     assert ru in c.get(f"/cal/{token}.ics").text                                               # the source language as typed
 
 
-def test_bot_cards_for_helpers_and_invites(env):
+def test_bot_cards_for_helpers_and_invites(env, con):
     """The bot's cards about an event for one person (_render): a volunteer's yes/no, an invitation to a leaders'
     meeting; quiet once the decision changed or they signed up."""
     c, cfg = env
     pres, vol = login(c, 61, "pres"), login(c, 62, "vol")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'mic', 'club', 'Open Mic', 'OM', 'laptop_3d', 0)")
     start = logic.now() + 3 * 86400
     ev_row(con, title="Jam", start=start, ends=start + 3600, by=pres["id"])

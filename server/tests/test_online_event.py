@@ -55,9 +55,8 @@ def test_finder_on_a_russian_announcement():
     assert "onlineUrl" not in assistant.filled(json.dumps({"title": "Talk", "online_url": "https://evil.io/x"}), "no link here")
 
 
-def test_fill_route_finds_the_link(env, monkeypatch):
+def test_fill_route_finds_the_link(env, con, monkeypatch):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     login(c, 1, "ann")
     _board_on(c, cfg)
@@ -69,9 +68,8 @@ def test_fill_route_finds_the_link(env, monkeypatch):
     assert r.status_code == 200 and r.json()["onlineUrl"] == MEET
 
 
-def test_editor_save_clear_and_public_card(env):
+def test_editor_save_clear_and_public_card(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     login(c, 1, "ann")
     start = int(time.time()) + 86400
@@ -128,11 +126,10 @@ def _online_event(c, con):
     return org, eid, body
 
 
-def test_patch_rules(env):
+def test_patch_rules(env, con):
     """online: true without onlineUrl keeps the saved link; onlineUrl without online is refused; a body with neither
     keeps the event online and its place empty."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org, eid, body = _online_event(c, con)
     patch = lambda b: c.patch(f"/api/events/{eid}", headers=tma(9), json=b).json()  # noqa: E731
     got = patch({k: v for k, v in body.items() if k != "onlineUrl"})

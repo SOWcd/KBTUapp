@@ -380,7 +380,7 @@ def test_review_fixes(env, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM tgc_reports r JOIN tgc_comments x ON x.id = r.comment_id WHERE x.msg_id = 46").fetchone()[0] == 1
 
 
-def test_switched_off_changes_nothing(env):
+def test_switched_off_changes_nothing(env, con):
     """Without FORUM_GROUP: the round does nothing of this feature."""
     _, cfg = env
     asked = []
@@ -394,7 +394,6 @@ def test_switched_off_changes_nothing(env):
             await bot.hear(cfg, http, 0)
     asyncio.run(go())
     assert "message" in asked[0]  # edits are asked for anyway (a club's group's swear filter), and ignored here
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO tgc_saved (tg_id, body, at) VALUES (1, 'x', 0)")
     tick(cfg, Telegram(), con)
     assert con.execute("SELECT COUNT(*) FROM tgc_saved").fetchone()[0] == 1

@@ -5,10 +5,9 @@ from kbtu import app as appmod, db
 from test_core import env, login  # noqa: F401  (env: the fixture)
 
 
-def test_demotion_not_rolled_back(env, monkeypatch):
+def test_demotion_not_rolled_back(env, con, monkeypatch):
     c, cfg = env
     login(c, 40, "adm")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'admin', seen_at = 0 WHERE tg_id = 40")  # seen long ago: the request writes the row
     maybe = db.maybe
 

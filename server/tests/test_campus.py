@@ -18,12 +18,11 @@ def test_map_graph(env):
     assert c.put("/api/map/graph", headers=tma(20), json=g).status_code == 405
 
 
-def test_map_flaws(env):
+def test_map_flaws(env, con):
     """A long press on the map reports a flaw (the app's team ten a day; students three, with the forum's switch); the
     admin lists and fixes them."""
     c, cfg = env
     ann, boss = login(c, 1, "ann"), login(c, 4, "boss")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (boss["id"],))
     login(c, 2, "bob")
     mine = {"ver": "kbtu", "floor": 1, "u": 0.4, "v": 0.3, "body": "a student"}

@@ -255,7 +255,7 @@ def test_one_more_round_in_the_same_room(env, monkeypatch):
     assert c.post("/api/rooms", headers=tma(HOST), json={"game": "spy"}).status_code == 429  # the one room of the day
 
 
-def test_limits_leaving_and_account_deletion(env, monkeypatch):
+def test_limits_leaving_and_account_deletion(env, con, monkeypatch):
     c, cfg = env
     monkeypatch.setattr(logic.rooms, "A_DAY", 2)
     _room(c)
@@ -272,17 +272,15 @@ def test_limits_leaving_and_account_deletion(env, monkeypatch):
     assert mine["host"] == mine["me"] and len(mine["players"]) == 1
     _act(c, P2, mine, "leave-0002", type="leave")
     assert _get(c, P2, lobby["id"]).status_code == 404
-    con = db.connect(cfg.db_path)
     uid = con.execute("SELECT id FROM users WHERE tg_id = ?", (P2,)).fetchone()[0]
     logic.rooms.gone(con, uid)  # account.delete_me's step: every room P2 is in goes whole
     assert con.execute("SELECT COUNT(*) FROM game_rooms").fetchone()[0] == 0
     assert ("game_players", "user_id") in logic.account._DEL_GONE and ("game_rooms", "host_id") in logic.account._DEL_GONE
 
 
-def test_postman_round_purges_after_three_hours(env):
+def test_postman_round_purges_after_three_hours(env, con):
     c, cfg = env
     r = _room(c)
-    con = db.connect(cfg.db_path)
     logic.rooms.purge_round(con)  # fresh: kept
     assert con.execute("SELECT COUNT(*) FROM game_rooms").fetchone()[0] == 1
     con.execute("UPDATE game_rooms SET updated_at = updated_at - ? WHERE id = ?", (logic.rooms.KEEP, r["id"]))

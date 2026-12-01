@@ -29,11 +29,10 @@ def test_school_slug():
     assert set(logic.account.SCHOOL_LANYARDS) == {s["slug"] for s in logic.clubs.SCHOOLS}
 
 
-def test_school_lanyard(env):
+def test_school_lanyard(env, con):
     """A school's lanyard is its own students' alone, with no joining, and mine by default; a school no longer mine falls back to KBTU's."""
     c, cfg = env
     ann, bob = login(c, 80, "ann"), login(c, 81, "bob")                 # both SITE (login)
-    con = db.connect(cfg.db_path)
     site, ise = 1, 2
     con.execute("""INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'site', 'school', 'IT', 'IT', 'laptop_3d', 1, 0),
         (2, 'ise', 'school', 'ISE', 'IS', 'laptop_3d', 1, 0)""")
@@ -54,11 +53,10 @@ def test_school_lanyard(env):
     assert c.get("/api/me", headers=A).json()["skin"] is None          # no school any more: KBTU's
 
 
-def test_lanyard_by_name(env):
+def test_lanyard_by_name(env, con):
     """A drawn club made in the app under another slug wears its lanyard by its name (kbtu.mag, Nov 4)."""
     c, cfg = env
     login(c, 1, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("""INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES
         (90, 'club-90', 'club', 'kbtu.mag', 'km', 'x', 0, 0), (91, 'club-91', 'club', 'kbtu news', 'km', 'x', 0, 0), (92, 'club-92', 'club', 'Mag', 'm', 'x', 0, 0)""")
     uid = c.get("/api/me", headers=tma(1)).json()["id"]

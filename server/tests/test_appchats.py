@@ -15,10 +15,9 @@ def _upd(name: str, tg: int, status: str) -> dict:
     return {"chat": {"id": -100123, "username": name}, "new_chat_member": {"user": {"id": tg}, "status": status}}
 
 
-def test_joins_and_leaves_drive_the_flags(env):
+def test_joins_and_leaves_drive_the_flags(env, con):
     c, cfg = env
     uid = login(c, A, "ali")["id"]
-    con = db.connect(cfg.db_path)
     me = lambda: c.get("/api/me", headers=tma(A)).json()  # noqa: E731
     assert (me()["inChannel"], me()["inGroup"]) == (False, False)
     assert appchats.heard(con, _upd("kbtuappnews", A, "member"))  # Telegram's name in any case
@@ -35,10 +34,9 @@ def test_joins_and_leaves_drive_the_flags(env):
     assert con.execute("SELECT COUNT(*) FROM app_chats WHERE user_id = ?", (uid,)).fetchone()[0] == 0
 
 
-def test_the_daily_look(env):
+def test_the_daily_look(env, con):
     c, cfg = env
     uid = login(c, A, "ali")["id"]
-    con = db.connect(cfg.db_path)
     with db.tx(con):
         assert appchats.due(con, uid, 1000) == A
     with db.tx(con):

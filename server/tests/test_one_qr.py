@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from kbtu import checkin, db
+from kbtu import checkin
 from test_checkin_door import _ev, _mem, _qr, _reg
 from test_club_checkin import _badge, _mail
 from helpers import _club_runs, env, login, _scan, _signed, tma  # noqa: F401
@@ -29,9 +29,8 @@ def _marks(con, sid, done=True):
     return con.execute(f"SELECT COUNT(*) FROM qr_marks WHERE session_id = ? {'AND done_at IS NOT NULL' if done else ''}", (sid,)).fetchone()[0]
 
 
-def test_member_to_the_team_guests_as_before(env):
+def test_member_to_the_team_guests_as_before(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     g, q = _qr(c, 9, eid)
     crew = _crew(con, eid)                                                                 # made and started as its organizer opened the QR
@@ -58,9 +57,8 @@ def test_member_to_the_team_guests_as_before(env):
 
 
 @pytest.mark.parametrize("audience,tg,team", [(None, 1, True), (None, 3, False), ("team", 3, True), ("guests", 1, False)])
-def test_badge_uses_the_same_list_as_a_scan(env, audience, tg, team):
+def test_badge_uses_the_same_list_as_a_scan(env, con, audience, tg, team):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, ann, eid = _setup(c, con)
     cat = login(c, 3, "cat")
     person = ann if tg == 1 else cat
@@ -90,9 +88,8 @@ def test_badge_uses_the_same_list_as_a_scan(env, audience, tg, team):
     con.close()
 
 
-def test_a_guest_seat_means_a_guest(env):
+def test_a_guest_seat_means_a_guest(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     _reg(con, eid, ann["id"], "AAAA")                                                      # let in as a guest (team_ask) or a President's seat
     con.execute("INSERT INTO team_asks (event_id, user_id, status, created_at) VALUES (?, ?, 'yes', 0)", (eid, ann["id"]))
@@ -107,9 +104,8 @@ def test_a_guest_seat_means_a_guest(env):
     con.close()
 
 
-def test_before_the_door_team_only(env):
+def test_before_the_door_team_only(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     t0 = int(time.time()) + 2400                                                           # the door opens in 10 min (T-30)
     if (t0 + 5 * 3600) // 86400 != (int(time.time()) + 5 * 3600) // 86400:
         pytest.skip("Almaty's midnight in between")
@@ -123,9 +119,8 @@ def test_before_the_door_team_only(env):
     con.close()
 
 
-def test_scans_never_make_or_reopen_the_team_session(env):
+def test_scans_never_make_or_reopen_the_team_session(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     _mem(c, con, oid, 7, "mia")
     s = c.post(f"/api/events/{eid}/screen", headers=tma(7)).json()                         # a plain member at the door: no team session
@@ -143,9 +138,8 @@ def test_scans_never_make_or_reopen_the_team_session(env):
     con.close()
 
 
-def test_leaving_goes_where_the_arrival_went(env):
+def test_leaving_goes_where_the_arrival_went(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     g, q = _qr(c, 9, eid)
     login(c, 3, "cat")
@@ -165,9 +159,8 @@ def test_leaving_goes_where_the_arrival_went(env):
     con.close()
 
 
-def test_who_never_gets_into_the_team(env):
+def test_who_never_gets_into_the_team(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     other = _club_runs(c, con, 8, "eve", "go")
     _mem(c, con, other, 5, "max")                                                          # a co-host's member: a guest
@@ -196,9 +189,8 @@ def test_who_never_gets_into_the_team(env):
     con.close()
 
 
-def test_a_held_offer_means_a_guest_and_rights_read_with_the_mark(env):
+def test_a_held_offer_means_a_guest_and_rights_read_with_the_mark(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, hold_until, created_at, updated_at) VALUES (?, ?, 'hold', ?, ?, 0, 0)",
                 (eid, ann["id"], f"{eid}-HHHH", int(time.time()) + 600))                  # a waitlist offer held
@@ -219,9 +211,8 @@ def test_a_held_offer_means_a_guest_and_rights_read_with_the_mark(env):
     con.close()
 
 
-def test_team_leaving_keeps_the_guests_window(env):
+def test_team_leaving_keeps_the_guests_window(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     g, q = _qr(c, 9, eid)
     assert _scan(c, 1, q["param"]).json()["team"]

@@ -13,7 +13,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import ai, config, db, llm
+from kbtu import ai, config, llm
 from kbtu import app as server
 from test_core import BOT, env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -106,13 +106,12 @@ def test_no_key_no_google(monkeypatch):
     assert not llm.links(config.Config(bot_token=BOT, token_key=b"x" * 32, db_path=":memory:", web_dist="."), llm.GOOGLE)
 
 
-def test_only_the_assistants_answer_leads_with_google(env, monkeypatch):
+def test_only_the_assistants_answer_leads_with_google(env, con, monkeypatch):
     """With the student's own yes, ASSIST_LEAD unset or google: the assistant passes lead=llm.GOOGLE; off: never. A student on an earlier
     policy or BOARD=staff (the EU host alone) never reaches Google; nor staff on an earlier version under BOARD=staff
     with the forum channel on (review, Nov 19)."""
     c, cfg = env
     login(c, 1, "ann")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 1")
     con.execute("INSERT INTO kri_consents (user_id, version, at) SELECT id, 'kri-g1', 0 FROM users WHERE tg_id = 1")
     con.close()
@@ -132,11 +131,10 @@ def test_only_the_assistants_answer_leads_with_google(env, monkeypatch):
         assert seen == [want], (board, policy, lead, fch)
 
 
-def test_a_bad_round_never_asks_google_again(env, monkeypatch):
+def test_a_bad_round_never_asks_google_again(env, con, monkeypatch):
     """Review: the assistant asks once more after unusable answers; that round goes without the lead."""
     c, cfg = env
     me = login(c, 1, "ann")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO kri_consents (user_id, version, at) VALUES (?, 'kri-g1', 0)", (me["id"],))
     con.close()
     x = TestClient(server.create(dataclasses.replace(cfg, board="all", assist_lead="google", gemini_key=KEY)))

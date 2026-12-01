@@ -13,12 +13,11 @@ from kbtu import bot, db, logic, outbox, app as server, texts
 from helpers import delete_now, env, ev_row, it_club, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
-def test_unlock_moment(env):
+def test_unlock_moment(env, con):
     """A check-in that brings a new achievement level: the date it was reached, the bot's message once, and the
     app's unlock moment until it has been celebrated."""
     c, cfg = env
     pres, ali = login(c, 90, "pres"), login(c, 91, "ali")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     start = int(time.time()) - 600
     ev_row(con, start=start, ends=start + 3600, by=pres["id"])
@@ -36,13 +35,12 @@ def test_unlock_moment(env):
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'achievement'").fetchone()[0] == 1  # once
 
 
-def test_first_fifty(env, monkeypatch):
+def test_first_fifty(env, con, monkeypatch):
     """Card numbers and "First 500": the number is the order of first KBTU sign-in and stays the person's;
     the Creator's card shows 0 and takes no place, so the grant goes to cards 1..FIRST_N; a deleted account's number
     stays empty, never given again: a return gets a new one."""
     c, cfg = env
     monkeypatch.setattr(logic.profiles, "FIRST_N", 2)
-    con = db.connect(cfg.db_path)
     c.get("/api/me", headers=tma(69, "Boss"))
     con.execute("UPDATE users SET is_founder = 1 WHERE tg_id = 69")
     first = [{"code": "first50", "level": 1}]
@@ -63,11 +61,10 @@ def test_first_fifty(env, monkeypatch):
     assert c.get("/api/me", headers=tma(73, "Guest")).json()["no"] is None
 
 
-def test_anthem_award(env):
+def test_anthem_award(env, con):
     """The anthem heard start to finish (the sheet tracks skips): one grant per student, again a no-op; the app's unlock
     moment, no bot message; a guest can't have it."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     s = login(c, 80, "an")
     assert c.post("/api/me/anthem", headers=tma(80, "An")).json()["unlocked"] == [{"code": "anthem", "level": 1}]
     assert c.post("/api/me/anthem", headers=tma(80, "An")).json()["unlocked"] == [{"code": "anthem", "level": 1}]  # idempotent
@@ -212,14 +209,13 @@ def test_badge_variants(env):
     con.close()
 
 
-def test_course_day(env, monkeypatch):
+def test_course_day(env, con, monkeypatch):
     """The year of study moves on every September 1 (Almaty), once, whatever year it was written in: the portal's lag
     (a repeater) stays, the degree's last year is the top (bachelor 4, master 2; a portal 6 is not lowered), an August
     ID of the coming intake starts at 1, a missed year is caught up."""
     import calendar
     c, cfg = env
     ids = [login(c, uid, n)["id"] for uid, n in ((10, "ann"), (11, "bob"), (12, "cat"), (13, "dan"), (14, "eve"))]
-    con = db.connect(cfg.db_path)
     sept = calendar.timegm((2027, 9, 1, 0, 0, 0)) - 5 * 3600                                # Sept 1, 2027, 00:00 Almaty
     for uid, sid, course, synced in zip(ids, ("26B000001", "24B000002", "21B000003", "27B000004", "26M000005"), (1, 2, 6, 1, 1),
                                         (sept - 300 * 86400,) * 3 + (sept - 10 * 86400, sept - 300 * 86400)):
@@ -238,13 +234,12 @@ def test_course_day(env, monkeypatch):
     assert logic.course_of("19B000006") == 4 and logic.course_of("20M000007") == 2 and logic.course_of("20X000008") == 6
 
 
-def test_course_raise(env, monkeypatch):
+def test_course_raise(env, con, monkeypatch):
     """Settings -> My data: a transfer's new ID says year 1, they're in year 2: the course goes up from the ID's year,
     never below it (free 1st-year seats), to 6 at most; September moves the raised one on and never back down."""
     import calendar
     c, cfg = env
     ali, stf = login(c, 10, "ali"), login(c, 12, "stf")
-    con = db.connect(cfg.db_path)
     oct26 = calendar.timegm((2026, 10, 1, 0, 0, 0))
     set_clock(monkeypatch, lambda: oct26)
     con.execute("UPDATE students SET student_id = '26B031234', course = 1, course_year = 2026 WHERE user_id = ?", (ali["id"],))
@@ -273,12 +268,11 @@ def test_streak_pauses():
     assert logic.profiles._streak(set(), {1}, 6) == (0, 0)
 
 
-def test_streak_flame(env):
+def test_streak_flame(env, con):
     """The weeks-in-a-row medal is on the list (in the app only, no bot card); its current run, the flame, goes to the
     person and their friends: on the Friends page (one read for the list) and on the page, never to a stranger."""
     c, cfg = env
     ali, bea, cat = login(c, 92, "ali"), login(c, 93, "bea"), login(c, 94, "cat")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 0)", (min(ali["id"], bea["id"]), max(ali["id"], bea["id"])))
     now = int(time.time())
@@ -305,13 +299,12 @@ def test_streak_flame(env):
     assert con.execute("SELECT level FROM achievement_levels WHERE user_id = ? AND code = 'streak'", (bea["id"],)).fetchone()[0] == 3
 
 
-def test_streak_board(env):
+def test_streak_board(env, con):
     """The app-wide streak board: the longest runs first, equals sharing a place, the record by the medal's rules, my own
     place; nobody who hid (the switch, kept server-side), is banned, leaving or blocked, though the ranking is kept."""
     c, cfg = env
     ali, bea, cat, dan = (login(c, 80 + i, n) for i, n in enumerate(("ali", "bea", "cat", "dan")))
     who = {n: tma(80 + i, n.title()) for i, n in enumerate(("ali", "bea", "cat", "dan"))}
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     last = int(time.time()) - 600
     events = [con.execute("""INSERT INTO events (org_id, status, title, starts_at, created_at, updated_at)
@@ -354,13 +347,12 @@ def test_streak_board(env):
     assert line(board("cat")) == [(cat["id"], 2, 2, 1)] and board("cat")["me"] == {"place": 1}
 
 
-def test_badge_skin(env):
+def test_badge_skin(env, con):
     """Badge skins: I show the lanyard of a club I'm in (by slug, official or not), or the KBTU one; never picked, a club
     with a badge shows by itself; my pick holds, and others see it. A club's is its members' alone (Oct 31); the
     creator's own is his alone."""
     c, cfg = env
     pres, ali = login(c, 90, "pres"), login(c, 91, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'studex', 'club', 'StudEx', 'SX', 'laptop_3d', 1, 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'x', 'club', 'Side', 'X', 'laptop_3d', 0)")
     for o in (1, 2):
@@ -404,11 +396,10 @@ def test_badge_skin(env):
     assert c.patch("/api/me", headers=A, json={"skin": "sower"}).json()["skin"] == "sower"
 
 
-def test_grant_link(env):
+def test_grant_link(env, con):
     """The admin's one-time award link: one student, once, celebrated (Bug hunter comes from a chat)."""
     c, cfg = env
     boss, ali = login(c, 60, "boss"), login(c, 61, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (boss["id"],))  # a link works while its maker is an admin
     with pytest.raises(logic.ApiError):
         logic.grant_link(con, logic.Viewer(ali["id"], "user", True), "bugs")      # not the admin
@@ -454,12 +445,11 @@ def test_premium_emoji_everywhere(env, monkeypatch):
     assert got[2:] == ['<tg-emoji emoji-id="42">💬</tg-emoji> again', "💬 again"] and bot._custom_re is None
 
 
-def test_new_levels_come_quietly(env):
+def test_new_levels_come_quietly(env, con):
     """"Recruiter" went from 4 levels to 9 (Nov 2): at the start, the levels people had already passed are recorded with
     no bot message and no unlock moment, stored levels move to the level of the same need; real progress afterwards is
     celebrated as usual."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     ann, bob = login(c, 300, "ann"), login(c, 301, "bob")
     def bring(uid, n):
         for _ in range(n):

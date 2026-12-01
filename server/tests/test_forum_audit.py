@@ -21,10 +21,9 @@ from test_tgcomments import setup, student, tick
 F, T = logic.fchannel, logic.tgcomments
 
 
-def test_named_visits_are_owner_only(env):
+def test_named_visits_are_owner_only(env, con):
     c, cfg = env
     owner, admin, author = [login(c, i, name)["id"] for i, name in ((1, "owner"), (2, "admin"), (3, "author"))]
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'admin' WHERE id IN (?, ?)", (owner, admin))
     con.execute("UPDATE users SET is_founder = 1 WHERE id = ?", (owner,))
     day = logic.day_of(logic.now())
@@ -103,10 +102,9 @@ def test_closed_reporter_cannot_report_anonymous_reply(env, monkeypatch):
 
 
 @pytest.mark.parametrize("kind", ["report", "comment"])
-def test_concurrent_writes_share_last_quota_slot(env, monkeypatch, kind):
+def test_concurrent_writes_share_last_quota_slot(env, con, monkeypatch, kind):
     c, cfg = env
     uid, a, b = [login(c, i, name)["id"] for i, name in ((1, "reporter"), (2, "ann"), (3, "bob"))]
-    con = db.connect(cfg.db_path)
     v = logic.Viewer(uid, "user", True)
     if kind == "report":
         limit, table = logic.moderation.REPORTS_A_DAY, "reports"
@@ -247,10 +245,9 @@ def test_stale_ai_verdict_cannot_remove_edited_comment(env, monkeypatch):
 
 
 @pytest.mark.parametrize("reverify", [False, True])
-def test_erasure_rejects_stale_post_and_processed_upload(env, monkeypatch, reverify):
+def test_erasure_rejects_stale_post_and_processed_upload(env, con, monkeypatch, reverify):
     c, cfg = env
     uid = login(c, 1, "ann")["id"]
-    con = db.connect(cfg.db_path)
     v = server._viewer_user(con, con.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())
     logic.account.delete_me(con, v)
     if reverify:
@@ -289,10 +286,9 @@ def test_refused_comment_deletion_is_not_announced_as_removed(env, monkeypatch, 
     con.close()
 
 
-def test_forum_notifications_do_not_forward_custom_skills(env):
+def test_forum_notifications_do_not_forward_custom_skills(env, con):
     c, cfg = env
     a, b = [logic.Viewer(login(c, i, name)["id"], "user", True) for i, name in ((1, "ann"), (2, "bob"))]
-    con = db.connect(cfg.db_path)
     skill = logic.add_skill(con, a, "campus photo walks")
     for v in (a, b):
         logic.set_my_forum(con, v, {"skills": [skill["id"]], "open": True, "pings": True})

@@ -9,7 +9,7 @@ import time
 import httpx
 import pytest
 
-from kbtu import bot, bot_dm, db, logic, texts
+from kbtu import bot, bot_dm, logic, texts
 from test_core import BOT, env, tma  # noqa: F401  (env: the fixture)
 
 
@@ -146,9 +146,8 @@ def test_a_pre_checkout_doesnt_wait_behind_a_slow_batch(env, monkeypatch):
     assert all(p["offset"] == "0" for m, p in tg.calls if m == "getUpdates")
 
 
-def test_payment_counts_once_and_keeps_no_payer(env):
+def test_payment_counts_once_and_keeps_no_payer(env, con):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     tg = Telegram([payment()], [])
     hear(cfg, tg)
     tg.batches = [[payment(2)], []]  # replayed under a new update id
@@ -159,11 +158,10 @@ def test_payment_counts_once_and_keeps_no_payer(env):
     assert not list(con.execute("PRAGMA foreign_key_list(star_gifts)"))
 
 
-def test_a_banned_payer_still_counts(env):
+def test_a_banned_payer_still_counts(env, con):
     """The Stars have arrived whoever sent them; the ban skip comes after."""
     c, cfg = env
     c.get("/api/me", headers=tma(7, "Ann"))
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET banned_at = 1 WHERE tg_id = 7")
     hear(cfg, Telegram([payment(charge="c2")], []))
     assert con.execute("SELECT amount FROM star_gifts WHERE charge_id = 'c2'").fetchone()[0] == 50
@@ -173,10 +171,9 @@ def tap(uid):
     return {"update_id": uid, "callback_query": {"id": str(uid), "from": {"id": 9}}}
 
 
-def test_a_locked_database_keeps_the_payment_for_the_next_round(env, monkeypatch, quick_retry):
+def test_a_locked_database_keeps_the_payment_for_the_next_round(env, con, monkeypatch, quick_retry):
     """A paid transfer the write failed for: the batch stops there, the same update comes again, and the retry counts once."""
     _, cfg = env
-    con = db.connect(cfg.db_path)
     tapped, real = [], logic.stars.paid
 
     async def on_tap(_cfg, _http, _con, q, *_):
@@ -266,10 +263,9 @@ def test_paysupport_is_its_own_template(env, lang):
     assert b["chat_id"] == 7 and "reply_markup" not in b and "@Sowers" in b["text"]
 
 
-def test_paysupport_answers_a_banned_payer_and_only_this_command(env):
+def test_paysupport_answers_a_banned_payer_and_only_this_command(env, con):
     c, cfg = env
     c.get("/api/me", headers=tma(7, "Ann"))
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET banned_at = 1 WHERE tg_id = 7")
     tg = Telegram([paysupport("/paysupport@KBTUappBot")], [])
     hear(cfg, tg)

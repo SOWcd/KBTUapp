@@ -3,17 +3,16 @@ from __future__ import annotations
 
 import time
 
-from kbtu import admin, db, receipt
+from kbtu import admin, receipt
 from kbtu.logic import receipts
 from helpers import env, it_club, login, _paid, set_clock, _shot, tma, uid_of  # noqa: F401  (env is a fixture)
 
 
-def test_seat_by_hand(env, capsys, monkeypatch):
+def test_seat_by_hand(env, con, capsys, monkeypatch):
     c, cfg = env
     monkeypatch.setattr(admin.config, "load", lambda: cfg)
     for uid, name in ((20, "pres"), (10, "ali"), (11, "bob")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     it_club(con, uid_of(con, 20), official=1)
     eid = c.post("/api/orgs/1/events", headers=tma(20), json={"title": "Cup", "place": "Hall", "startsAt": int(time.time()) + 86400, "emoji": "laptop_3d",
                                                                "color": "#3B6BFF", "seats": 1, "price": 2000, "payToName": "Ali S.", "payPhone": "87071234567"}).json()["id"]

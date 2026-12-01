@@ -13,10 +13,9 @@ from kbtu import auth, db, logic, outbox, app as server, texts
 from helpers import api_code, BOT, env, it_club, login, tma  # noqa: F401  (env: the fixture)
 
 
-def test_join_requests(env):
+def test_join_requests(env, con):
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     P, A = tma(20, "Pres"), tma(21, "Ali")
     pings = lambda: con.execute("SELECT COUNT(*) FROM bot_outbox WHERE user_id = ? AND kind = 'join_request'", (pres["id"],)).fetchone()[0]
@@ -158,13 +157,12 @@ def test_admin_row_role_is_one_transaction(env, monkeypatch):
     assert c.get("/api/admin/orgs", headers=A).json()[0]["members"] == 0
 
 
-def test_members_csv(env):
+def test_members_csv(env, con):
     """The roster file (Nov 5): the club's Vice+ only; only what the team sees (no student ID, email, phone);
     highest role first; every export in the audit log."""
     import codecs
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"], (ali["id"], "member"))
     con.execute("UPDATE students SET email = 'a@kbtu.kz', phone = '+77001234567' WHERE user_id = ?", (ali["id"],))
     assert c.post("/api/orgs/1/members/export", headers=tma(21, "Ali")).status_code == 403   # a plain member
@@ -180,13 +178,12 @@ def test_members_csv(env):
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'members_export'").fetchone()[0] == 1
 
 
-def test_guard_join(env):
+def test_guard_join(env, con):
     """A chat that made our bot its guard: a student in, a banned person out, a stranger gets the app; the app's link
     is signed and only its own person can use it (Bot API 10.1 join request queries)."""
     from kbtu import bot
     c, cfg = env
     ann = login(c, 20, "ann")
-    con = db.connect(cfg.db_path)
     assert logic.guard_join(con, -100, 20) == "queue"                      # a chat the app doesn't know: its admins decide
     con.execute("INSERT INTO chats (title, kind, url, tg_chat_id, status, created_at) VALUES ('G', 'group', 'https://t.me/g', -100, 'org', 0)")
     assert logic.guard_join(con, -100, 20) == "approve"
@@ -217,13 +214,12 @@ def test_guard_join(env):
     con.close()
 
 
-def test_registry(env, monkeypatch):
+def test_registry(env, con, monkeypatch):
     """DMP's registry: DMP Head+ only; every club with its numbers and President; rosters with full names and
     IDs, contacts only of Presidents and Vices; search finds club members only; the CSV goes to their chat."""
     import httpx
     c, cfg = env
     dmp, pres, ali, zhan = login(c, 80, "dmp"), login(c, 81, "pres"), login(c, 82, "ali"), login(c, 83, "zhan")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_oversee, created_at) VALUES (9, 'dmp', 'office', 'DMP', 'D', 'trophy_3d', 1, 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, ?, 0)", [(9, dmp["id"], "head"), (1, pres["id"], "president"), (1, ali["id"], "member")])
@@ -312,12 +308,11 @@ def test_club_applications(env, monkeypatch):
     assert c.post("/api/club-applications", headers=Z, json={**good, "name": "Go Club 2"}).status_code == 429  # 30 days
 
 
-def test_club_profile(env):
+def test_club_profile(env, con):
     """The club's own profile (Vice+): name, two letters, emoji, cover, about, links, logo — only what is sent changes;
     a member can't; a taken name, a bad link or a stray value are refused and nothing changes."""
     c, cfg = env
     vice, mem = login(c, 20, "vice"), login(c, 21, "mem")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0), "
                 "(2, 'go', 'club', 'Go', 'GO', 'trophy_3d', 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'vice', 0), (1, ?, 'member', 0)", (vice["id"], mem["id"]))
@@ -351,11 +346,10 @@ def test_club_profile(env):
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'org_edit'").fetchone()[0] == 3
 
 
-def test_club_people(env):
+def test_club_people(env, con):
     """Members are public: President and Vice on the club, everyone behind a button; a club may hide the list."""
     c, cfg = env
     pres, vice, ali, bob = login(c, 70, "pres"), login(c, 71, "vice"), login(c, 72, "ali"), login(c, 73, "bob")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     for u, role in ((pres, "president"), (vice, "vice"), (ali, "member")):
         con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", (u["id"], role))
@@ -370,13 +364,12 @@ def test_club_people(env):
     assert len(c.get("/api/orgs/1", headers=tma(73)).json()["leaders"]) == 2                           # the leaders still show
 
 
-def test_club_abbr(env):
+def test_club_abbr(env, con):
     """A club's short name: the clubs made before take their initials at start and keep a set one; a new
     club has its initials from the first day; Vice+ edit it (one word, 2-8 characters), a member can't; DMP and the
     admin may set any club's, and only that."""
     c, cfg = env
     pres, vice, ali, dmp, boss = (login(c, 70 + i, n) for i, n in enumerate(("pres", "vice", "ali", "dmp", "boss")))
-    con = db.connect(cfg.db_path)
     film = "\u041a\u043b\u0443\u0431 \u043a\u0438\u043d\u043e \u0438 \u0442\u0435\u0430\u0442\u0440\u0430"  # "Club of film and theatre" in Russian
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'mic', 'club', 'Open Mic Club of KBTU', 'OM', 'laptop_3d', 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'film', 'club', ?, 'F', 'popcorn_3d', 0)", (film,))
@@ -402,12 +395,11 @@ def test_club_abbr(env):
     assert patch(74, {"abbr": "MIC"}).json()["abbr"] == "MIC"                    # the admin too
 
 
-def test_membership_oversee(env):
+def test_membership_oversee(env, con):
     """DMP is an org in Studio: a membership says whether I lead in an overseeing org, so Studio shows
     the registry with it picked; a plain member of DMP, or a club's Vice, doesn't get it."""
     c, cfg = env
     dana, ali = login(c, 90, "dana"), login(c, 91, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_oversee, created_at) VALUES (1, 'dmp', 'office', 'DMP', 'D', 'trophy_3d', 1, 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'mic', 'club', 'Open Mic', 'OM', 'laptop_3d', 0)")
     con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, ?, 0)",
@@ -417,12 +409,11 @@ def test_membership_oversee(env):
     assert [m["oversee"] for m in c.get("/api/me", headers=tma(91)).json()["memberships"]] == [False]
 
 
-def test_student_government_mark(env):
+def test_student_government_mark(env, con):
     """The Student Government: a mark and first in the clubs list, no rights beyond any club's."""
     c, cfg = env
     login(c, 31, "student")
     h = tma(31)
-    con = db.connect(cfg.db_path)
     big = logic.create_org(con, None, "Chess Club", "CH", "trophy_3d", True, "chess")
     gov = logic.create_org(con, None, "Student Government", "SG", "trophy_3d", True, logic.core.GOV_SLUG)
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) SELECT id, ?, 0 FROM users", (big,))

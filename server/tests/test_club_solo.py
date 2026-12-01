@@ -4,19 +4,18 @@ from __future__ import annotations
 import asyncio
 import time
 
-from kbtu import ai, db, logic
+from kbtu import ai, logic
 from helpers import env, login, new_club, tma  # noqa: F401  (env is a fixture)
 
 
 PRES, FAN, SECOND = 20, 30, 40
 
 
-def test_solo_club_hidden(env, monkeypatch):
+def test_solo_club_hidden(env, con, monkeypatch):
     c, cfg = env
     monkeypatch.setattr(logic.clubs, "CLUB_MIN", 5)
     for t, n in ((PRES, "pres"), (FAN, "fan"), (SECOND, "second")):
         login(c, t, n)
-    con = db.connect(cfg.db_path)
     uid = lambda t: con.execute("SELECT id FROM users WHERE tg_id = ?", (t,)).fetchone()[0]  # noqa: E731
     org = new_club(con, "Lonely", True, uid(PRES))
     ids = lambda t: [o["id"] for o in c.get("/api/orgs", headers=tma(t)).json() if not o["small"]]  # noqa: E731
@@ -32,11 +31,10 @@ def test_solo_club_hidden(env, monkeypatch):
     assert org in ids(FAN)  # CLUB_MIN people: a club
 
 
-def test_president_hears_the_club_is_hidden_once(env, monkeypatch):
+def test_president_hears_the_club_is_hidden_once(env, con, monkeypatch):
     c, cfg = env
     monkeypatch.setattr(logic.clubs, "CLUB_MIN", 5)
     login(c, PRES, "pres")
-    con = db.connect(cfg.db_path)
     uid = con.execute("SELECT id FROM users WHERE tg_id = ?", (PRES,)).fetchone()[0]
     org = new_club(con, "Lonely", True, uid)
     day = 86400 * 20000 + 7 * 3600  # 12:00 in Almaty, past the job's hour
@@ -54,13 +52,12 @@ def test_president_hears_the_club_is_hidden_once(env, monkeypatch):
     assert [tuple(r) for r in sent()] == [(uid, f"chid:{org}")]
 
 
-def test_quiet_flag(env, monkeypatch):
+def test_quiet_flag(env, con, monkeypatch):
     """Quiet clubs stay listed and carry the flag; new, active and official ones don't."""
     c, cfg = env
     monkeypatch.setattr(logic.clubs, "CLUB_QUIET", 30 * 86400)
     for t, n in ((PRES, "pres"), (FAN, "fan")):
         login(c, t, n)
-    con = db.connect(cfg.db_path)
     pres = con.execute("SELECT id FROM users WHERE tg_id = ?", (PRES,)).fetchone()[0]
     org = new_club(con, "Quiet", False, pres)
 
@@ -89,11 +86,10 @@ def test_quiet_flag(env, monkeypatch):
     con.close()
 
 
-def test_category_set_by_lead_and_filled_by_ai(env):
+def test_category_set_by_lead_and_filled_by_ai(env, con):
     c, cfg = env
     for t, n in ((PRES, "pres"), (FAN, "fan")):
         login(c, t, n)
-    con = db.connect(cfg.db_path)
     pres = con.execute("SELECT id FROM users WHERE tg_id = ?", (PRES,)).fetchone()[0]
     mine = logic.create_org(con, None, "Mine", "MI", "crown_3d", False)
     other = logic.create_org(con, None, "Other", "OT", "crown_3d", False)
@@ -117,12 +113,11 @@ def test_category_set_by_lead_and_filled_by_ai(env):
     con.close()
 
 
-def test_friends_in_a_club(env):
+def test_friends_in_a_club(env, con):
     """Only my friends, read for the list; a club hiding its members or a friend hiding where they go shows nobody."""
     c, cfg = env
     for t, n in ((PRES, "pres"), (FAN, "fan"), (SECOND, "second")):
         login(c, t, n)
-    con = db.connect(cfg.db_path)
     uid = lambda t: con.execute("SELECT id FROM users WHERE tg_id = ?", (t,)).fetchone()[0]  # noqa: E731
     org = new_club(con, "Pals", False, uid(PRES), (uid(SECOND), "member"))
     a, b = sorted((uid(FAN), uid(PRES)))
@@ -143,11 +138,10 @@ def test_friends_in_a_club(env):
     con.close()
 
 
-def test_one_official_presidency_on_handover(env):
+def test_one_official_presidency_on_handover(env, con):
     c, cfg = env
     for t, n in ((PRES, "pres"), (SECOND, "second")):
         login(c, t, n)
-    con = db.connect(cfg.db_path)
     uid = lambda t: con.execute("SELECT id FROM users WHERE tg_id = ?", (t,)).fetchone()[0]  # noqa: E731
     a = logic.create_org(con, None, "Official A", "OA", "crown_3d", True)
     b = logic.create_org(con, None, "Official B", "OB", "crown_3d", True)

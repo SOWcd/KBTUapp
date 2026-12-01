@@ -64,7 +64,7 @@ def test_settings_keep_intake_closed_until_explicitly_reopened(env):
     assert c.patch(url, headers=tma(20), json=body).json()["open"]
 
 
-def test_casting(env):
+def test_casting(env, con):
     """Casting: a club opens a round with its tags as departments and a few questions; its
     followers hear it; students apply (a department's own question only if they picked it); the casting team (Head+ by
     default) sees the applications with what only the app knows, votes, takes one into a department; the results in one
@@ -72,7 +72,6 @@ def test_casting(env):
     c, cfg = env
     for uid, name in ((20, "pres"), (21, "head"), (10, "ann"), (11, "bob"), (12, "cat")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 21, 10, 11, 12)}
     it_club(con, uid[20], (uid[21], "head"), official=1)
     con.execute("INSERT INTO org_tags (id, org_id, name, color, created_at) VALUES (1, 1, 'SMM', '#FF4FA3', 0), (2, 1, 'HR', '#2FBF71', 0)")
@@ -163,7 +162,7 @@ def test_casting(env):
     assert sorted(x[0] for x in con.execute("SELECT stage FROM round_apps WHERE round_id = ?", (rid,))) == ["no", "yes"]
 
 
-def test_casting_in_parts(env):
+def test_casting_in_parts(env, con):
     """Results in parts (club presidents, Nov 6): a send tells only those decided and not told yet, the round stays open
     and keeps taking applications; nobody hears twice; a later send covers the new decisions only; the told can't be
     changed or re-applied. The group invite (https://t.me/... only) reaches the accepted in the app, never the declined;
@@ -171,7 +170,6 @@ def test_casting_in_parts(env):
     c, cfg = env
     for tg, name in ((20, "pres"), (10, "ann"), (11, "bob"), (12, "cat"), (13, "dan")):
         login(c, tg, name)
-    con = db.connect(cfg.db_path)
     uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (10, 11, 12, 13)}
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'jp', 'club', 'Japan', 'JP', 'laptop_3d', 1, 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
@@ -223,14 +221,13 @@ def test_casting_in_parts(env):
     assert len(told()) == 4 and c.get("/api/orgs/1/round", headers=tma(20)).json() is None
 
 
-def test_casting_whole_club(env):
+def test_casting_whole_club(env, con):
     """Casting audit (Nov 2): a club without departments recruits for the whole club (accepted join without a tag);
     one department: nothing to pick; picks never exceed the departments; the round's own "what's next" (in person,
     dates, place) is the app's to show, at most 300 characters, and it puts the audition into the student's steps."""
     c, cfg = env
     for tg, name in ((20, "pres"), (10, "ann")):
         login(c, tg, name)
-    con = db.connect(cfg.db_path)
     ann = con.execute("SELECT id FROM users WHERE tg_id = 10").fetchone()[0]
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'jp', 'club', 'Japan', 'JP', 'laptop_3d', 1, 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
@@ -276,12 +273,11 @@ def test_drop_slot_keeps_a_slot_booked_a_moment_ago(env, monkeypatch):
     assert con.execute("SELECT slot_id FROM round_apps WHERE id = ?", (app_id,)).fetchone()[0] == 5
 
 
-def test_decline_words_in_the_app_only(env):
+def test_decline_words_in_the_app_only(env, con):
     """6a: the club's decline words reach a declined applicant in the app (the round's sheet); the bot's DM only says
     they're there, with the button."""
     c, cfg = env
     bob = login(c, 11, "bob")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     t = int(time.time())
     rid = con.execute("""INSERT INTO rounds (org_id, title, closes_at, decline_text, status, created_at, sent_at)

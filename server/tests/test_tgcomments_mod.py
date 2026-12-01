@@ -8,12 +8,11 @@ from helpers import _club_event, delete_now, env, login, tma  # noqa: F401  (env
 from test_tgcomments import COPY, Telegram, banned, hear, msg, report, setup, student, tick
 
 
-def test_moderator_restores_own_takedown(env):
+def test_moderator_restores_own_takedown(env, con):
     """A moderator can't judge a report about his own comment (resolve_report 403), but can undo another moderator's
     take-down of it himself."""
     c, cfg = env
     pres, m1, m2, ali = login(c, 90, "pres"), login(c, 91, "mone"), login(c, 92, "mtwo"), login(c, 93, "ali")
-    con = db.connect(cfg.db_path)
     _club_event(con, pres["id"])
     con.execute("UPDATE users SET role = 'moderator' WHERE tg_id IN (91, 92)")
     M1, M2, A = tma(91), tma(92), tma(93)

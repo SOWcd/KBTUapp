@@ -4,13 +4,12 @@ from __future__ import annotations
 import asyncio
 import time
 
-from kbtu import bot, bot_groups, db
+from kbtu import bot, bot_groups
 from test_core import env  # noqa: F401  (env: the fixture)
 
 
-def test_group_start_answers(env, monkeypatch):
+def test_group_start_answers(env, con, monkeypatch):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     sent = []
 
     async def send(_cfg, _http, body):

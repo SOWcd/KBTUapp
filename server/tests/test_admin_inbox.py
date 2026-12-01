@@ -296,10 +296,9 @@ def test_refusal_message_follows_status_and_inbox_get_writes_nothing(env):
     assert {"audit_by_target", "audit_by_at"} <= names
 
 
-def test_undo_brings_an_album_photo_back_to_every_album(env):
+def test_undo_brings_an_album_photo_back_to_every_album(env, con):
     c, cfg = env
     pres, ali, rep, mod = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "rep"), login(c, 23, "mod")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     t = int(time.time())
     ev_row(con, 1, start=t - 7200)
@@ -316,12 +315,11 @@ def test_undo_brings_an_album_photo_back_to_every_album(env):
     assert not con.execute("SELECT 1 FROM takedowns").fetchone()
 
 
-def test_resolve_report_is_one_transaction(env, monkeypatch):
+def test_resolve_report_is_one_transaction(env, con, monkeypatch):
     """11: a take-down and its reports closing go together: a failure halfway leaves both as they were."""
     c, cfg = env
     for tg_, name in ((20, "pres"), (21, "ali"), (22, "mod")):
         login(c, tg_, name)
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     ev_row(con, title="Talk")
     author = con.execute("SELECT id FROM users WHERE tg_id = 21").fetchone()[0]

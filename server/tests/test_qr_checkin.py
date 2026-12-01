@@ -9,13 +9,12 @@ from kbtu import app as server, checkin, db, logic
 from helpers import _club_runs, _csv, env, login, _paired, _phone_event, _scan, _signed, tma  # noqa: F401  (env: the fixture)
 
 
-def test_qr_checkin(env, monkeypatch):
+def test_qr_checkin(env, con, monkeypatch):
     """The big screen's QR (checkin.py): paired from the organizer's phone, a scan before the sign-up waits and counts once the
     student signs up (ID prefilled from the organizers' list), a forged or stale QR is refused, the CSV has both."""
     from kbtu import checkin
     c, cfg = env
     login(c, 1, "ann")
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     sid = checkin.new(con, "Meeting", [{"email": "S_New@kbtu.kz", "name": "New Person", "studentId": "24B030001"},
                                        {"email": "s_gone@kbtu.kz", "name": "Gone Person"}], org)
@@ -50,14 +49,13 @@ def test_qr_checkin(env, monkeypatch):
     con.close()
 
 
-def test_qr_checkin_edges(env, monkeypatch):
+def test_qr_checkin_edges(env, con, monkeypatch):
     """The review's holes: a non-ASCII QR is a 400 (not a 500), Finish doesn't
     lose who scanned (30 min to sign in, Microsoft's path too), Start doesn't reopen, the CSV has no formulas and
     matches the list by student ID when the mail differs."""
     from kbtu import checkin
     c, cfg = env
     login(c, 1, "ann")
-    con = db.connect(cfg.db_path)
     sid = checkin.new(con, "Initiation", [{"email": "ann.home@gmail.com", "name": "=Ann Testov", "studentId": "24Bann",
                                             "phone": "+7 (700) 000-00-00"}], _club_runs(c, con, 9, "dana"))
     k = _paired(c, 9)
@@ -87,13 +85,12 @@ def test_qr_checkin_edges(env, monkeypatch):
     con.close()
 
 
-def test_screen_pairing(env, monkeypatch):
+def test_screen_pairing(env, con, monkeypatch):
     """/show without a PIN (Oct 29 night): only a session's organizers bind a screen, a stranger's scan changes nothing,
     a paired screen can't be moved to another club's session, the screen never controls or downloads anything, the CSV
     link is the organizer's and short-lived, "disconnect" sends every screen back to pairing."""
     from kbtu import checkin
     c, cfg = env
-    con = db.connect(cfg.db_path)
     vol, other = _club_runs(c, con, 9, "dana"), _club_runs(c, con, 8, "omar", "inc")
     login(c, 1, "ann")                                                                       # a student in the hall
     sid = checkin.new(con, "Initiation", [{"email": "x@kbtu.kz", "name": "X Person", "phone": "+7 (700) 000 00 00"}], vol)
@@ -158,13 +155,12 @@ def test_screen_pairing(env, monkeypatch):
     con.close()
 
 
-def test_event_screen(env):
+def test_event_screen(env, con):
     """An event's own check-in screen (Oct 30): its organizers make it in the app (one per event); a counted scan is
     that event's check-in (a walk-in on a free public event, the ticket checked in, nothing on a paid one without one); a
     partner's event keeps its door."""
     from kbtu import checkin
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     ann, bob = login(c, 1, "ann"), login(c, 2, "bob")
     t0 = int(time.time())
@@ -275,13 +271,12 @@ def test_csv_survives_an_unlinked_student(env):
     con.close()
 
 
-def test_demoted_admins_link_stops_granting(env):
+def test_demoted_admins_link_stops_granting(env, con):
     """An admin's one-time award link outlives the admin: after the owner takes the role away, the link still hands
     out the award in that person's name (granted_by is someone who can no longer grant)."""
     c, cfg = env
     boss, adm = login(c, 60, "boss"), login(c, 61, "adm")
     login(c, 62, "bob")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'admin', is_founder = 1 WHERE id = ?", (boss["id"],))
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (adm["id"],))
     token = logic.grant_link(con, logic.Viewer(adm["id"], "admin", True), "init26")
@@ -290,11 +285,10 @@ def test_demoted_admins_link_stops_granting(env):
     con.close()
 
 
-def test_share_badge_link_bad_code_is_400(env):
+def test_share_badge_link_bad_code_is_400(env, con):
     """The owner's "Link for everyone" with a non-string code: `code in BADGE_OF` on a list is a TypeError, a 500."""
     c, cfg = env
     boss = login(c, 60, "boss")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'admin', is_founder = 1 WHERE id = ?", (boss["id"],))
     x = TestClient(server.create(cfg), raise_server_exceptions=False)
     assert x.post("/api/share", headers=tma(60), json={"kind": "gl", "code": ["init26"], "uses": None}).status_code == 400
@@ -305,9 +299,8 @@ def _grants(con, uid):
     return con.execute("SELECT COUNT(*) FROM achievement_grants WHERE user_id = ? AND code = 'dmp'", (uid,)).fetchone()[0]
 
 
-def test_phone_qr_only_for_who_runs_the_event(env):
+def test_phone_qr_only_for_who_runs_the_event(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _phone_event(c, con, "vol")
     login(c, 1, "ann")
     assert c.post(f"/api/events/{eid}/screen", headers=tma(1)).status_code == 403
@@ -316,9 +309,8 @@ def test_phone_qr_only_for_who_runs_the_event(env):
     con.close()
 
 
-def test_phone_qr_refuses_forged_stale_and_unshown(env):
+def test_phone_qr_refuses_forged_stale_and_unshown(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, p = _phone_event(c, con, "vol")
     ann = login(c, 1, "ann")
     slot = int(time.time()) // checkin.SLOT
@@ -336,9 +328,8 @@ def test_phone_qr_refuses_forged_stale_and_unshown(env):
     con.close()
 
 
-def test_a_big_screen_poll_renews_the_lease_too(env):
+def test_a_big_screen_poll_renews_the_lease_too(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, _ = _phone_event(c, con, "vol")
     k = _paired(c, 9, sid)
     con.execute("UPDATE qr_sessions SET lease_until = 1 WHERE id = ?", (sid,))
@@ -348,9 +339,8 @@ def test_a_big_screen_poll_renews_the_lease_too(env):
     con.close()
 
 
-def test_phone_qr_counts_a_walk_in_once(env):
+def test_phone_qr_counts_a_walk_in_once(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, p = _phone_event(c, con, "vol")
     ann = login(c, 1, "ann")
     for _ in range(3):
@@ -361,9 +351,8 @@ def test_phone_qr_counts_a_walk_in_once(env):
     con.close()
 
 
-def test_dmp_event_gives_attendance_once(env, dmp_on):
+def test_dmp_event_gives_attendance_once(env, con, dmp_on):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, p = _phone_event(c, con, "dmp")
     ann = login(c, 1, "ann")
     outsider = c.get("/api/me", headers=tma(7, "Out")).json()["id"]
@@ -383,10 +372,9 @@ def test_dmp_event_gives_attendance_once(env, dmp_on):
     con.close()
 
 
-def test_dmp_award_waits_for_the_sign_up(env, dmp_on):
+def test_dmp_award_waits_for_the_sign_up(env, con, dmp_on):
     """A guest's scan, the sign-in done long after the QR's window: the saved scan earns it, under the scan's own day."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, p = _phone_event(c, con, "dmp")
     uid = c.get("/api/me", headers=tma(7, "Gul")).json()["id"]
     assert not _scan(c, 7, p).json()["done"]
@@ -401,9 +389,8 @@ def test_dmp_award_waits_for_the_sign_up(env, dmp_on):
     con.close()
 
 
-def test_a_scan_before_the_door_earns_nothing_however_late_the_sign_up(env):
+def test_a_scan_before_the_door_earns_nothing_however_late_the_sign_up(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, sid, p = _phone_event(c, con, "dmp")
     uid = c.get("/api/me", headers=tma(7, "Gul")).json()["id"]
     assert not _scan(c, 7, p).json()["done"]
@@ -414,9 +401,8 @@ def test_a_scan_before_the_door_earns_nothing_however_late_the_sign_up(env):
     con.close()
 
 
-def test_another_clubs_event_gives_no_attendance(env):
+def test_another_clubs_event_gives_no_attendance(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, _, p = _phone_event(c, con, "vol")
     ann = login(c, 1, "ann")
     assert _scan(c, 1, p).json()["done"]
@@ -428,9 +414,8 @@ def _reg(con, eid, uid):
     return con.execute("SELECT status, walk_in FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid)).fetchone()
 
 
-def test_dmp_leaders_meeting_counts_the_hall_and_hides_itself(env, dmp_on):
+def test_dmp_leaders_meeting_counts_the_hall_and_hides_itself(env, con, dmp_on):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, p = _phone_event(c, con, "dmp", "leaders", "head")
     _club_runs(c, con, 11, "lee", "art")                                                    # another club's Head: invited
     lee = c.get("/api/me", headers=tma(11)).json()["id"]
@@ -447,9 +432,8 @@ def test_dmp_leaders_meeting_counts_the_hall_and_hides_itself(env, dmp_on):
     con.close()
 
 
-def test_other_leaders_meetings_still_count_their_list_only(env):
+def test_other_leaders_meetings_still_count_their_list_only(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, _, p = _phone_event(c, con, "vol", "leaders", "head")
     _club_runs(c, con, 11, "lee", "art")
     lee = c.get("/api/me", headers=tma(11)).json()["id"]
@@ -457,10 +441,9 @@ def test_other_leaders_meetings_still_count_their_list_only(env):
     con.close()
 
 
-def test_a_started_session_nothing_shows_stops(env):
+def test_a_started_session_nothing_shows_stops(env, con):
     """Start alone leases it too: a code only ever read from the session list dies with the lease"""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana")
     sid = checkin.new(con, "Meeting", [], oid)
     p = c.post(f"/api/screens/{sid}/start", headers=tma(9)).json()["param"]
@@ -470,10 +453,9 @@ def test_a_started_session_nothing_shows_stops(env):
     con.close()
 
 
-def test_an_old_link_scanned_before_the_door_never_counts_later(env):
+def test_an_old_link_scanned_before_the_door_never_counts_later(env, con):
     """A scan before the door opened: its link opened again once the door is open doesn't count; a fresh scan does."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, p = _phone_event(c, con, "vol")
     login(c, 1, "ann")
     t = int(time.time())

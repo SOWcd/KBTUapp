@@ -12,13 +12,12 @@ from kbtu.logic.seats import ev_ref
 from helpers import env, ev_row, INTAKE, it_club, login, tma  # noqa: F401  (env: the fixture)
 
 
-def test_team_rank_rule(env):
+def test_team_rank_rule(env, con):
     """The club's own team: everyone in it sees the roster; Vice+ manage only people below them and give only
     roles below their own; the President hands the club over and becomes Vice; anyone but the President can leave."""
     c, cfg = env
     ids = {n: login(c, i, n)["id"] for i, n in ((20, "pres"), (21, "vice"), (22, "head"), (23, "memb"), (24, "out"))}
     H = {n: tma(i, n.title()) for i, n in ((20, "pres"), (21, "vice"), (22, "head"), (23, "memb"), (24, "out"))}
-    con = db.connect(cfg.db_path)
     it_club(con, ids["pres"], (ids["vice"], "vice"), (ids["head"], "head"), (ids["memb"], "member"))
     roles = lambda: {m["fullName"].split()[-1].lower(): m["role"] for m in c.get("/api/orgs/1/members", headers=H["pres"]).json()}
     patch = lambda who, uid, role: c.patch(f"/api/orgs/1/members/{uid}", headers=H[who], json={"role": role})
@@ -39,12 +38,11 @@ def test_team_rank_rule(env):
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'presidency_transfer'").fetchone()[0] == 1
 
 
-def test_invite_link(env):
+def test_invite_link(env, con):
     """A club's invite link: Vice+ get a fresh one each time; a student who opens it is a Member at once (a
     pending application is settled); one person, once, within 48 hours; a member opening it doesn't use it up."""
     c, cfg = env
     pres, ali, zhan = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "zhan")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     P, A, Z = tma(20, "Pres"), tma(21, "Ali"), tma(22, "Zhan")
     assert c.post("/api/orgs/1/invites", headers=A).status_code == 403                      # Vice+ only
@@ -108,13 +106,12 @@ def test_invite_cards(env, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM achievement_grants WHERE code = 'init26p'").fetchone()[0] == 2
 
 
-def test_member_link(env):
+def test_member_link(env, con):
     """"My link" (a member's KPI): who signs up by a club member's link (ev_<id>_<its own code>, never the badge's secret
     nor the friend link's code) is that member's; the first link wins, never myself, never a stranger's code; the
     organizers see who brought whom, the Team page the ones who came, not counting those the member checked in themself."""
     c, cfg = env
     pres, ali, zhan, dana = login(c, 90, "pres"), login(c, 91, "ali"), login(c, 92, "zhan"), login(c, 93, "dana")
-    con = db.connect(cfg.db_path)
     it_club(con, pres["id"])
     ev_row(con, by=pres["id"])
     code = {u["id"]: ev_ref(u["id"]) for u in (pres, ali, dana)}
@@ -183,14 +180,13 @@ def test_president_link(env, monkeypatch):
     assert c.post(f"/api/invites/{start()}", headers=Z).status_code == 404                                # 7 days
 
 
-def test_departments(env):
+def test_departments(env, con):
     """Departments: tags marked department, a person in several or none, each given or taken alone. A
     Vice+ gives and takes any on anyone; a Head only their own (given by hand) on those below them, never themselves;
     plain tags leave the departments alone."""
     c, cfg = env
     for tg, name in ((20, "pres"), (21, "vic"), (22, "hed"), (23, "hed2"), (10, "ann"), (11, "bob")):
         login(c, tg, name)
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     for tg, role in ((20, "president"), (21, "vice"), (22, "head"), (23, "head"), (10, "member"), (11, "member")):
         con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, ?, 0 FROM users WHERE tg_id = ?", (role, tg))
@@ -247,7 +243,7 @@ def test_departments(env):
     assert depts(13) == []
 
 
-def test_team_two(env):
+def test_team_two(env, con):
     """Team 2.0: the club's own roles are a name on a level (Vice+, strictly below their own); tags are groups
     (Head+); probation is a label (Head+ put it on, the person and Head+ see it, a Vice+ takes it off); a Head's removal is a request, a Vice+ removes at once; a ban keeps
     them out of applications and the link until lifted."""
@@ -255,7 +251,6 @@ def test_team_two(env):
     c, cfg = env
     for uid, name in ((20, "pres"), (21, "vic"), (22, "hed"), (10, "ann"), (11, "bob"), (12, "cat")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
     for tg, role in ((20, "president"), (21, "vice"), (22, "head"), (10, "member"), (11, "member"), (12, "member")):
         con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, ?, 0 FROM users WHERE tg_id = ?", (role, tg))
@@ -407,13 +402,12 @@ def test_official_roles(env):
     assert clubs(30) == [] and next(m for m in clubs(22) if m["org"]["id"] == oid)["role"] == "president"
 
 
-def test_volunteers(env):
+def test_volunteers(env, con):
     """Volunteers: an event asks for N, maybe not year 1; a student applies with a "why", the organizer
     says yes or no and the bot tells them; no more yeses than places."""
     c, cfg = env
     for uid, name in ((20, "pres"), (21, "ali"), (22, "bota"), (23, "dan")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", False)
     ids = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 21, 22, 23)}
     logic.set_role(con, None, ids[20], oid, "president", "test")

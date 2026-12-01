@@ -6,16 +6,15 @@ import json
 
 import httpx
 
-from kbtu import bot_dm, db, logic, outbox, texts
+from kbtu import bot_dm, logic, outbox, texts
 from kbtu.logic import notifications
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
-def test_feedback_from_delivery_to_admin(env, monkeypatch):
+def test_feedback_from_delivery_to_admin(env, con, monkeypatch):
     c, cfg = env
     uid = login(c, 10, "ann")["id"]
     admin = login(c, 11, "ben")["id"]
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET can_dm = 1, lang = 'kk' WHERE id = ?", (uid,))
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (admin,))
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
@@ -105,11 +104,10 @@ def test_feedback_from_delivery_to_admin(env, monkeypatch):
     con.close()
 
 
-def test_preference_undo_respects_subsequent_settings_changes(env):
+def test_preference_undo_respects_subsequent_settings_changes(env, con):
     c, cfg = env
     login(c, 10, "ann")
     key, now = "nBroadcasts", logic.now()
-    con = db.connect(cfg.db_path)
     # A callback can precede the database acknowledgement of the Telegram send.
     assert notifications.switch_from_chat(con, 10, key, False, "first", now) == ("ru", False, True)
     notifications.delivered(con, key, now)

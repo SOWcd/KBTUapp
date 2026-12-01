@@ -23,10 +23,9 @@ def _file(con, cfg, uid, path, kind="event_cover"):
 
 
 @pytest.mark.parametrize("username", [None, "", "Example_Ali"])
-def test_deletion_erases_username_lists_and_search_counters(env, username):
+def test_deletion_erases_username_lists_and_search_counters(env, con, username):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET tg_username = ? WHERE id = ?", (username, uid))
     con.execute("UPDATE students SET email = 'ali@example.test' WHERE user_id = ?", (uid,))
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'club', 'club', 'Club', 'C', 'laptop_3d', 0)")
@@ -54,10 +53,9 @@ def test_deletion_erases_username_lists_and_search_counters(env, username):
     assert {r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'gsearch:%'")} == others
 
 
-def test_roster_username_erasure_requires_verified_name(env):
+def test_roster_username_erasure_requires_verified_name(env, con):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET tg_username = 'example_ali' WHERE id = ?", (uid,))
     con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (uid,))
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'club', 'club', 'Club', 'C', 'laptop_3d', 0)")
@@ -68,11 +66,10 @@ def test_roster_username_erasure_requires_verified_name(env):
 
 
 @pytest.mark.parametrize("photos", [False, True])
-def test_deletion_removes_unused_uploads_but_keeps_live_pictures(env, photos):
+def test_deletion_removes_unused_uploads_but_keeps_live_pictures(env, con, photos):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
     other = login(c, 22, "zhan")["id"]
-    con = db.connect(cfg.db_path)
     unused = _file(con, cfg, uid, "aa/unused")
     logo = _file(con, cfg, uid, "aa/logo")
     _file(con, cfg, uid, "aa/shared")
@@ -92,11 +89,10 @@ def test_deletion_removes_unused_uploads_but_keeps_live_pictures(env, photos):
             assert c.get(f"/media/aa/{kept}{ext}").status_code == 200
 
 
-def test_deletion_scrubs_attendance_identifiers_written_by_others(env):
+def test_deletion_scrubs_attendance_identifiers_written_by_others(env, con):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
     other = login(c, 22, "zhan")["id"]
-    con = db.connect(cfg.db_path)
     actions = ("checkin_hand", "checkin_unhand", "seat_remove", "came_by_hand", "unseat_by_hand")
     untouched = []
     for action in actions:
@@ -112,11 +108,10 @@ def test_deletion_scrubs_attendance_identifiers_written_by_others(env):
 
 
 @pytest.mark.parametrize("sent", [None, 1])
-def test_deletion_erases_organizer_requests_in_other_peoples_queues(env, sent):
+def test_deletion_erases_organizer_requests_in_other_peoples_queues(env, con, sent):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
     other = login(c, 22, "zhan")["id"]
-    con = db.connect(cfg.db_path)
     refs = [f"oa:1:{uid}", f"oa:2:{uid}", f"oa:{uid}:{other}", f"oa:1:{uid}0"]
     for ref in refs:
         con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after, sent_at)
@@ -187,12 +182,11 @@ def test_deleted_account_anon_post_not_dropped_from_feed_with_named(env, monkeyp
     con.close()
 
 
-def test_delete_covers_tables_keyed_by_mail_or_id(env, monkeypatch):
+def test_delete_covers_tables_keyed_by_mail_or_id(env, con, monkeypatch):
     """1: account deletion reaches the tables keyed by a mail, a student ID or a Telegram id (no foreign key to users):
     a new one fails here until delete_me handles it; a check-in screen's expected list goes with my account, and 30
     days after its session ended for everyone."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     keyed = {t for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
              if {r[1] for r in con.execute(f"PRAGMA table_info({t})")} & {"email", "student_id", "tg_id", "author_tg", "phone"}}
     # handled in delete_me (or the account row itself); roster_pending: a club's one-off sheet, only the row I claimed goes;
