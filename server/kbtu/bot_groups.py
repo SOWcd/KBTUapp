@@ -1,6 +1,6 @@
 """Group chats with the bot (bot.py's ears hand each message here): an event's or a club's group (its card, the bare
-/start@bot), the swear filter, /all, the replies to TikTok, YouTube Shorts and Instagram links with the video, and the
-channel's discussion group (the rules under each new post)."""
+/start@bot), the swear filter, /all, the replies to TikTok, YouTube Shorts and Instagram links with the video, a club's
+plans as Studio drafts (logic/groupev.py), and the channel's discussion group (the rules under each new post)."""
 from __future__ import annotations
 
 import asyncio
@@ -153,6 +153,7 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
                 {"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp"}]]}})
         return
     if len(words) != 2 or not re.fullmatch(r"/start(@\w+)?", words[0]) or not words[1].startswith("ec_"):
+        _plan(cfg, http, con, msg)  # any other message: a club's plan, maybe
         return
     sender = int((msg.get("from") or {}).get("id") or 0)
     # only the group's own admin links it (whoever added the bot as an admin is one): a member can't hand it to an event
@@ -169,6 +170,29 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
         return
     con.execute("UPDATE events SET chat_link = ? WHERE id = ?", (r["result"]["invite_link"], e["id"]))
     await _send(cfg, http, {"chat_id": chat["id"], "text": texts.CHAT_LINKED.format(title=html.escape(e["title"])), "parse_mode": "HTML"})
+
+
+def _plan(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
+    """A new message in a club's own group that looks like a plan (logic/groupev.py): its one model look beside the ears,
+    one org's after another (a second message about the same plan finds the first one's draft). Never a bot's, a
+    command, an old one; never a channel's voice or its post copied into its discussion group (the channel's posts are
+    autoev's: a second draft of the same post otherwise); never a chat no org holds (nothing leaves for the AI from there)."""
+    text = str(msg.get("text") or msg.get("caption") or "")
+    if (msg.get("from") or {}).get("is_bot") or msg.get("sender_chat") or msg.get("is_automatic_forward") \
+            or text.startswith("/") or time.time() - int(msg.get("date") or 0) > FRESH \
+            or not logic.groupev.worth(text) or not (oid := logic.groupev.org_of(con, msg["chat"]["id"])):
+        return
+    tgc.spawn(_plan_bg(cfg, http, oid, msg["chat"]["id"], msg["message_id"], text, int(msg["date"])), f"plan:{oid}")
+
+
+async def _plan_bg(cfg: Config, http: httpx.AsyncClient, oid: int, chat: int, mid: int, text: str, posted: int) -> None:
+    con = db.connect(cfg.db_path)
+    try:
+        await logic.groupev.propose(con, cfg, http, oid, chat, mid, text, posted)
+    except Exception:  # noqa: BLE001
+        log.exception("group plan")
+    finally:
+        con.close()
 
 
 def _refuse(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, lang: str | None, key: str) -> None:

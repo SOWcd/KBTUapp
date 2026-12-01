@@ -856,6 +856,17 @@ CREATE TABLE grant_links (
         used_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
         used_at INTEGER
     , multi INTEGER NOT NULL DEFAULT 0, max_uses INTEGER, qr INTEGER NOT NULL DEFAULT 0, lease_until INTEGER) STRICT;
+CREATE TABLE group_events (
+      event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+      org_id   INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      link     TEXT,
+      at       INTEGER NOT NULL
+    ) STRICT;
+CREATE TABLE group_looks (
+      id     INTEGER PRIMARY KEY,
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      at     INTEGER NOT NULL
+    ) STRICT;
 CREATE TABLE help_consents (
       user_id INTEGER PRIMARY KEY REFERENCES users(id),
       version TEXT NOT NULL,
@@ -1938,6 +1949,8 @@ CREATE INDEX game_players_by_user ON game_players(user_id);
 CREATE INDEX game_rooms_by_age ON game_rooms(updated_at);
 CREATE INDEX game_rooms_by_host ON game_rooms(host_id);
 CREATE INDEX grant_link_uses_by_user ON grant_link_uses(user_id);
+CREATE INDEX group_events_org ON group_events(org_id);
+CREATE INDEX group_looks_org ON group_looks(org_id, at);
 CREATE INDEX helper_offers_by_user ON helper_offers(user_id, created_at);
 CREATE INDEX ig_media_by_org ON ig_media(org_id, handle);
 CREATE INDEX join_requests_by_user ON join_requests(user_id);

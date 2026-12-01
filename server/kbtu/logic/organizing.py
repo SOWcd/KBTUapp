@@ -85,7 +85,9 @@ def org_events(con, v: Viewer, oid: int) -> list[dict]:
         WHERE c.as_org = 0 AND c.user_id NOT IN leads AND c.id > COALESCE(a.last_id, 0) AND c.id > COALESCE(r.last_id, 0)
         GROUP BY c.event_id""", oid, *own, v.id)) if head and own else {}
     # drafts found in the club's channel (autoev.py): Studio's To do asks to check and publish them
-    posts = autoev.from_posts(con, [e["id"] for e in found if e["org_id"] == oid and e["status"] == "draft"]) if head else {}
+    # and those found in its own group (groupev.py), the same To do
+    drafts = [e["id"] for e in found if e["org_id"] == oid and e["status"] == "draft"] if head else []
+    posts = {**autoev.from_posts(con, drafts), **groupev.from_groups(con, drafts)}
     # members' drafts and where each stands (submit_event): the author's own, and the President's and Vices' to answer
     asks = {r["event_id"]: r for r in rows(con, "SELECT r.* FROM event_reviews r JOIN events e ON e.id = r.event_id WHERE e.org_id = ? AND e.status = 'draft'", oid)}
     review = {e["id"]: {"mine": e["created_by"] == v.id, "askedAt": a["asked_at"] if a else None, "reason": a["reason"] if a else None}
@@ -263,7 +265,7 @@ def link_door_guests(con, uid: int) -> None:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import autoev, core  # noqa: E402
+from . import autoev, core, groupev  # noqa: E402
 from .cohosts import co_runs  # noqa: E402
 from .crew import kind as crew_kind  # noqa: E402
 from .seats import _event, _ticket_code, for_me, unregister  # noqa: E402

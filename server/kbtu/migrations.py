@@ -121,4 +121,19 @@ MIGRATIONS: list[tuple[int, str]] = [
     ) STRICT;
     CREATE INDEX fwd_events_user ON fwd_events(user_id, at);
     CREATE INDEX fwd_events_event ON fwd_events(event_id);"""),
+    # Plans found in a club's own group (logic/groupev.py): each draft and where it came from (the message's t.me link,
+    # never its text or author), and each model look for the org's daily cap (kept a day)
+    (276, """CREATE TABLE group_events (
+      event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+      org_id   INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      link     TEXT,
+      at       INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX group_events_org ON group_events(org_id);
+    CREATE TABLE group_looks (
+      id     INTEGER PRIMARY KEY,
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      at     INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX group_looks_org ON group_looks(org_id, at);"""),
 ]
