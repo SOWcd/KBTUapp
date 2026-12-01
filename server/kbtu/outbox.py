@@ -184,8 +184,15 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
             JOIN org_members m ON m.org_id = o.id AND m.user_id = ? AND m.role IN ('president', 'vice')
             WHERE e.id = ? AND e.status = 'draft' AND e.hidden_at IS NULL""", m["user_id"], int(ref[1]))
         return (*texts.bot_message(lang, kind, org=e["name"]), f"st_{e['org_id']}") if e else None
+    if kind == "fwd_suggest":  # fs:<org>:<day>, to the club's President and Vices: forwarded announcements wait in Studio (logic/fwdev.py)
+        o = one(con, """SELECT o.id, o.name FROM orgs o JOIN org_members m ON m.org_id = o.id AND m.user_id = ? AND m.role IN ('president', 'vice')
+            WHERE o.id = ? AND o.status = 'active' AND EXISTS (SELECT 1 FROM fwd_events f JOIN events e ON e.id = f.event_id AND e.status = 'draft'
+              AND e.hidden_at IS NULL JOIN event_reviews r ON r.event_id = e.id AND r.asked_at IS NOT NULL WHERE f.org_id = o.id)""", m["user_id"], int(ref[1]))
+        return (*texts.bot_message(lang, kind, org=o["name"]), f"st_{o['id']}") if o else None
     if kind in ("event_approved", "event_returned"):  # ea:<event>, eb:<event>:<day>, to the member who made it; quiet if it changed since
-        back = "" if kind == "event_approved" else "AND EXISTS (SELECT 1 FROM event_reviews r WHERE r.event_id = e.id AND r.asked_at IS NULL AND r.reason IS NOT NULL)"
+        # returned: only to a member, who fixes it in Studio (a forwarded suggestion's sender outside the club can't)
+        back = "" if kind == "event_approved" else """AND EXISTS (SELECT 1 FROM event_reviews r WHERE r.event_id = e.id AND r.asked_at IS NULL AND r.reason IS NOT NULL)
+            AND EXISTS (SELECT 1 FROM org_members x WHERE x.org_id = e.org_id AND x.user_id = e.created_by)"""
         e = one(con, f"""SELECT e.id, e.org_id, o.name FROM events e JOIN orgs o ON o.id = e.org_id AND o.status = 'active'
             WHERE e.id = ? AND e.created_by = ? AND e.hidden_at IS NULL AND e.status = ? {back}""", int(ref[1]), m["user_id"], "draft" if back else "published")
         return (*texts.bot_message(lang, kind, org=e["name"]), f"st_{e['org_id']}" if back else f"ev_{e['id']}") if e else None

@@ -1494,6 +1494,7 @@ _DEL_GONE = {
     ("appeal_authors", "user_id"), ("appeal_sends", "user_id"), ("appeal_consents", "user_id"), ("appeal_staff", "user_id"), ("help_staff", "user_id"), ("help_consents", "user_id"),  # my appeals go first (delete_me)
     ("tgc_comments", "author_id"), ("tgc_reports", "reporter_id"), ("tgc_closed", "user_id"),  # the channel's comments: copies of mine, my reports
     ("chat_asks", "user_id"),  # the chats I suggested, waiting to tell me
+    ("fwd_events", "user_id"),  # the announcements I forwarded to the bot (the drafts stay the club's, nobody's)
     ("event_crew", "user_id"),  # my door-helper rights (crew.py)
     ("qr_helpers", "user_id"),  # my right to help run a check-in (checkin.py)
     ("qr_meet_scans", "user_id"),  # every scan of a team meetup, including membership exceptions

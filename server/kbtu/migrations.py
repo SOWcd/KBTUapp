@@ -110,4 +110,15 @@ MIGRATIONS: list[tuple[int, str]] = [
     # (medals.board). Whoever already keeps where they go from friends (show_going off) starts hidden here too
     (274, """ALTER TABLE users ADD COLUMN show_board INTEGER NOT NULL DEFAULT 1;
     UPDATE users SET show_board = 0 WHERE show_going = 0;"""),
+    # An announcement forwarded to the bot (logic/fwdev.py): each post looked at once (its channel and message, else its
+    # text's hash; never the text), whose it became and the draft; the sender's rows count toward their day's cap
+    (275, """CREATE TABLE fwd_events (
+      key      TEXT PRIMARY KEY,
+      user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      org_id   INTEGER REFERENCES orgs(id) ON DELETE CASCADE,
+      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+      at       INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX fwd_events_user ON fwd_events(user_id, at);
+    CREATE INDEX fwd_events_event ON fwd_events(event_id);"""),
 ]

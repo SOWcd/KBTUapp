@@ -36,7 +36,7 @@ vi.mock('./data.svelte', () => ({
   loadMyCard: () => Promise.resolve(),
   eventDetails: (id: number) => { h.log.push(['eventDetails', id]); return h.detailsFail ? Promise.reject(new Error('gone')) : Promise.resolve(); },
 }));
-vi.mock('../api', async () => ({ api: h.api, ApiErr: (await import('../api/errors')).ApiErr }));
+vi.mock('../api', async () => ({ api: h.api, ApiErr: (await import('../api/errors')).ApiErr, staffEvents: new Set() }));
 vi.mock('../i18n/index.svelte', () => ({ t: (k: string) => k }));
 vi.mock('../tg', () => ({ get inTelegram() { return h.tg.in; }, haptic: { ok: () => {}, error: () => {} }, tgTry: () => {} }));
 vi.mock('../teamConsent', () => ({ setTeamConsent: h.rec('setTeamConsent') }));
@@ -120,6 +120,8 @@ const cases: [string, unknown[][], string?][] = [
   ['tm_4', [['sheets.club', 4]]],
   ['st_3', [['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined]], 'club'],
   ['st_4', [['sheets.club', 4]]],
+  ['ed_3_5', [['asStudent'], ['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined], ['sheets.editor', 3, 5]], 'club'], // the bot's "draft ready"
+  ['ed_4_5', [['asStudent'], ['sheets.club', 4]]],
   ['sn_3', [['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined], ['sheets.santaHi', 3]], 'club'],
   ['sn_6', [['open', 'StudioPane', { org: 6 }, 'sheet.studio', undefined]], 'club'], // a member who may not start it: the Studio alone
   ['sn_4', [['sheets.club', 4]]],

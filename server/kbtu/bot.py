@@ -395,7 +395,7 @@ def _locked(exc: sqlite3.Error) -> bool:
 async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
     """One long poll: answers what came and returns the next offset (the same one when the round failed). Each update
     handled is stored (_save) before the next starts; after stop() the poll ends at once and a batch at its next update."""
-    from .bot_dm import _file, _lang, _receipt, _reply, _sched_file, _schedule, _suggest, _tapped, _welcome  # here: they import bot.py
+    from .bot_dm import _file, _forward, _lang, _receipt, _reply, _sched_file, _schedule, _suggest, _tapped, _welcome, announcement  # here: they import bot.py
     from .bot_groups import _discussion_bg, _event_copy, _group, _member, _seen, _swear
     global _replay
     try:
@@ -518,8 +518,18 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                         await _group(cfg, http, con, msg)
                     continue
                 # a receipt is taken even if it waited (the hold decides); a stale hello isn't answered (FRESH)
-                # chats a message links to (typed or forwarded; a photo or a file is a receipt unless forwarded)
-                if msg.get("chat_shared") or (msg.get("forward_origin") or not _file(msg)) and not _sched_file(msg) and logic.chat_links(msg):
+                # chats a message links to (typed or forwarded; a photo or a file is a receipt unless forwarded); a
+                # forwarded announcement first: its links and its poster are the event's, not a chat or a receipt
+                if announcement(msg):
+                    if cut:  # its draft may be made already: the post's own key answers a forward again, never twice
+                        log.warning("ears: a forward cut by the last stop, skipped")
+                        continue
+                    try:
+                        body = await _forward(cfg, http, con, msg)
+                    except Exception:  # never get stuck on this update; the person may forward it again
+                        log.exception("forward")
+                        body = None
+                elif msg.get("chat_shared") or (msg.get("forward_origin") or not _file(msg)) and not _sched_file(msg) and logic.chat_links(msg):
                     try:
                         body = await _suggest(cfg, http, con, msg)
                     except Exception:  # a full disk, a broken picture: answer nothing, but never get stuck on this update

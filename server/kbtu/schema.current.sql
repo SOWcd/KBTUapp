@@ -806,6 +806,13 @@ CREATE TABLE friendships (
   PRIMARY KEY (a, b),
   CHECK (a < b)
 ) STRICT;
+CREATE TABLE fwd_events (
+      key      TEXT PRIMARY KEY,
+      user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      org_id   INTEGER REFERENCES orgs(id) ON DELETE CASCADE,
+      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+      at       INTEGER NOT NULL
+    ) STRICT;
 CREATE TABLE gallery_consents (
         user_id INTEGER PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         version TEXT NOT NULL,
@@ -1924,6 +1931,8 @@ CREATE INDEX files_by_hash ON files(sha256);
 CREATE INDEX form_answers_by_form ON form_answers(form_id, created_at);
 CREATE INDEX friend_requests_to ON friend_requests(to_id, status);
 CREATE INDEX friendships_b ON friendships(b);
+CREATE INDEX fwd_events_event ON fwd_events(event_id);
+CREATE INDEX fwd_events_user ON fwd_events(user_id, at);
 CREATE INDEX gallery_by_user ON gallery_photos(user_id, created_at);
 CREATE INDEX game_players_by_user ON game_players(user_id);
 CREATE INDEX game_rooms_by_age ON game_rooms(updated_at);
