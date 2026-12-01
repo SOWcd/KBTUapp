@@ -1,20 +1,15 @@
 <script lang="ts">
-  // Live phrase: a 3D emoji and a short line, floats over the nav for ~2.5 s (state/ui.svelte.ts say()).
-  // One pill while phrases keep coming (A1): a new phrase doesn't replay the entrance, the pill MORPHS
-  // into it, its width springs to the new line while the old line and emoji fade out in place. The entrance: the glass
-  // rises on a spring and grows out of its emoji, the emoji bounces in a beat later, the line comes into focus.
-  // Transforms, opacity, clip-path and one width tween per phrase: nothing runs while it just sits there.
-  // Reduced motion and power saving: plain fades. A swipe throws it away; a finger on it holds it.
+  // One pill morphs between phrases without replaying its entrance; holding pauses auto-hide, swiping dismisses it.
   import { holdToast, toast } from '../lib/state/ui.svelte';
   import { power } from '../lib/state/power.svelte';
   import Emoji from './Emoji.svelte';
   import Founder from './Founder.svelte';
   import { glass } from './glass';
   import { untrack } from 'svelte';
+  import { cubicOut } from 'svelte/easing';
   import { t } from '../lib/i18n/index.svelte';
 
-  // every timing of the toast, ms; the auto-hide lives with say() (state/ui.svelte.ts)
-  const T = {
+  const T = { // timings in ms; auto-hide lives in say() (state/ui.svelte.ts)
     pop: 450, grow: 480,          // the glass rises on a spring and grows out of its emoji
     bounceAt: 90, bounce: 540,    // the emoji lands a beat after the glass
     lineAt: 130, line: 300,       // then the line comes into focus
@@ -29,15 +24,11 @@
     ? 'linear(0, .093, .299, .531, .739, .898, 1.003, 1.061, 1.082, 1.08, 1.065, 1.046, 1.028, 1.013, 1.002, .996, .993, .993, .994, .996, .997, .999, 1)'
     : 'cubic-bezier(.32, 1.25, .4, 1)';
   const vars = `--spring:${SPRING};--t-pop:${T.pop}ms;--t-bounce:${T.bounce}ms;--at-bounce:${T.bounceAt}ms;--at-flip:${T.flipAt}ms;--t-flip:${T.flip}ms`;
-  const out3 = (k: number) => 1 - Math.pow(1 - k, 3);
-  // read once per showing, not live: a sheet closing right after say() must not move the toast mid-way;
-  // the map's bottom holds its place card, so there it drops under the floors (it covered the card)
+  // Read once per showing: a sheet closing after say() must not move the toast; the map's bottom holds its place card.
   const atTop = () => { const d = document.documentElement.dataset; return ('sheet' in d || 'map' in d) && !toast.low; };
   const calm = () => power.lite || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fade = (ms: number) => ({ duration: ms, css: (k: number) => `opacity:${k}` });
 
-  // a seal's toast (Hero: the Creator's coin tapped): the coin itself where the emoji stands ('seal:founder' / 'seal:idea'),
-  // and a second, quieter line after a line break
   const line = $derived(toast.text.split('\n')[0]), sub = $derived(toast.text.split('\n')[1] ?? '');
 
   let pill = $state<HTMLElement>();
@@ -54,8 +45,7 @@
       if (pill?.classList.contains('going')) { pill.classList.remove('going'); unshift(pill); fling = null; }
       if (fresh) top = atTop();
       from = [pill?.offsetWidth ?? 0, pill?.offsetHeight ?? 0];
-      // where the leaving line and emoji stand, read before either leaves: the emoji going out of the flow first moved
-      // the line onto it, and a theme switch froze that in its snapshot
+      // Capture both positions before either leaves the flow, or the line moves onto the emoji in a theme snapshot.
       for (const c of pill?.children ?? []) { const e = c as HTMLElement; at.set(c, [e.offsetLeft, e.offsetTop, e.offsetWidth]); }
     });
   });
@@ -65,17 +55,14 @@
     if (!el || !from[0] || calm()) return;
     const to = [el.offsetWidth, el.offsetHeight];
     if (Math.abs(to[0] - from[0]) < 2 && Math.abs(to[1] - from[1]) < 2) return;
-    // the new line is laid out at its final width while the pill springs to it (a narrow start
-    // wraps the new line, and the pill grows a line taller and jumps up); the pill's edge uncovers it, the height (one
-    // line or two) moves with the width, nothing reflows and nothing is cut at the end
+    // Keep the line at its final width while the pill resizes: wrapping mid-animation makes it grow taller and jump.
     const tx = [...el.querySelectorAll<HTMLElement>('.tx')].find((n) => !n.style.position);
     if (tx) tx.style.flex = `0 0 ${tx.offsetWidth + 1}px`; // a pixel more: offsetWidth rounds, a line that just fitted broke at its soft hyphen
     el.animate({ width: [`${from[0]}px`, `${to[0]}px`], height: [`${from[1]}px`, `${to[1]}px`] }, { duration: T.morph, easing: SPRING }).finished
       .catch(() => {}).finally(() => tx?.style.removeProperty('flex'));
   });
 
-  // the old line leaves where it stood, as it stood (its width, so its lines don't reflow): out of the flow at once,
-  // so the pill measures the new one
+  // Freeze the leaving line's position and width outside the flow so the pill measures only the new one.
   function leave(node: HTMLElement) {
     const [l, t, w] = at.get(node) ?? [node.offsetLeft, node.offsetTop, node.offsetWidth];
     // a pixel more: offsetWidth rounds, and a line that just fitted broke at its soft hyphen as it left
@@ -85,24 +72,22 @@
   }
   function come(_node: HTMLElement, { at }: { at: number }) {
     if (calm()) return fade(T.fade);
-    return { delay: at, duration: fresh ? T.line : T.swapIn, easing: out3,
+    return { delay: at, duration: fresh ? T.line : T.swapIn, easing: cubicOut,
       css: (k: number) => `opacity:${k};filter:blur(${(1 - k) * 5}px);transform:translateX(${(1 - k) * 6}px)` };
   }
-  // the whole pill: grows from the emoji's circle at its left
   function grow(node: HTMLElement) {
     if (calm()) return fade(T.fade);
     const r = node.offsetWidth - node.offsetHeight;
-    return { duration: T.grow, easing: out3,
+    return { duration: T.grow, easing: cubicOut,
       css: (k: number) => `clip-path:inset(0 ${(1 - k) * r}px 0 0 round 999px);opacity:${Math.min(1, k * 3)}` };
   }
-  // the exit mirrors it: the line is wiped back into the emoji, blurring as it goes, then that circle lifts and pops away
   function shrink(node: HTMLElement) {
     node.classList.add('going');
-    if (fling) { // thrown: it keeps the finger's speed (out3 starts at 3x, so a third of the time carries it on) and fades
+    if (fling) { // cubicOut starts at 3x, so a third of the duration preserves the finger's speed
       const [x, y, vx, vy] = fling, d = T.fling / 3;
       fling = null;
-      return { duration: T.fling, easing: out3, css: (k: number) => { const u = 1 - k;
-        return `${at2(x + vx * d * u, y + vy * d * u)};opacity:${k * k};--xo:${k};--eb:${u * 4}px`; } };
+      return { duration: T.fling, easing: cubicOut, css: (k: number) => { const u = 1 - k;
+        return `${offsetProperty}:${offset(x + vx * d * u, y + vy * d * u)};opacity:${k * k};--xo:${k};--eb:${u * 4}px`; } };
     }
     if (calm()) return fade(T.fade);
     const r = node.offsetWidth - node.offsetHeight, h = node.offsetHeight / 2;
@@ -114,16 +99,14 @@
     } };
   }
 
-  // Swipe it away: sideways, or toward the edge it came from (down at the bottom, up at the top); the other way it
-  // resists. A finger on it holds the auto-hide. Taps still reach Undo (the pointer is captured only once it moves).
+  // Swipe sideways or toward the nearest edge; resist the other way. Capture only after movement so taps reach Undo.
   let drag: { id: number; x: number; y: number; dx: number; dy: number; t: number; vx: number; vy: number; on: boolean } | null = null;
   let fling: number[] | null = null; // where the finger let go and its speed (px, px/ms), for the exit
   const free = (dy: number) => (top ? dy <= 0 : dy >= 0);
   const rubber = (d: number) => (d * 40) / (40 + Math.abs(d));
   // the finger's offset: the `translate` property where there is one (Chrome 104+, iOS 14.1+), else composed into transform
-  const TR = CSS.supports?.('translate', '1px') ?? false;
-  const at2 = (x: number, y: number) => (TR ? `translate:${x}px ${y}px` : `transform:translate(calc(-50% + ${x}px), ${y}px)`);
-  const shift = (x: number, y: number): Record<string, string> => (TR ? { translate: `${x}px ${y}px` } : { transform: `translate(calc(-50% + ${x}px), ${y}px)` });
+  const offsetProperty = CSS.supports?.('translate', '1px') ? 'translate' : 'transform';
+  const offset = (x: number, y: number) => offsetProperty === 'translate' ? `${x}px ${y}px` : `translate(calc(-50% + ${x}px), ${y}px)`;
   function unshift(el: HTMLElement) { for (const k of ['translate', 'transform', 'opacity']) el.style.removeProperty(k); }
   // a finger lost (released outside before the capture, the app hidden, the window blurred) never leaves the hold on
   function reset() {
@@ -145,7 +128,7 @@
     drag.vx = 0.6 * ((dx - drag.dx) / dt) + 0.4 * drag.vx;
     drag.vy = 0.6 * ((dy - drag.dy) / dt) + 0.4 * drag.vy;
     Object.assign(drag, { dx, dy, t: e.timeStamp });
-    Object.assign(pill.style, shift(dx, dy));
+    pill.style[offsetProperty] = offset(dx, dy);
     pill.style.opacity = `${1 - Math.min(0.5, Math.hypot(dx, free(dy) ? dy : 0) / 240)}`;
   }
   function up(e: PointerEvent) {
@@ -166,8 +149,7 @@
     }
     const o = pill.style.opacity || '1';
     unshift(pill);
-    const a = shift(d.dx, d.dy), b = shift(0, 0);
-    pill.animate(Object.fromEntries([...Object.keys(a).map((k) => [k, [a[k], b[k]]]), ['opacity', [o, '1']]]), { duration: calm() ? T.fade : T.snap, easing: SPRING });
+    pill.animate({ [offsetProperty]: [offset(d.dx, d.dy), offset(0, 0)], opacity: [o, '1'] }, { duration: calm() ? T.fade : T.snap, easing: SPRING });
   }
 </script>
 
@@ -196,11 +178,9 @@
     animation: pop var(--t-pop) var(--spring) backwards; /* backwards: once done, a swipe's translate moves it freely */
   }
   .toast:global(.going) { pointer-events: none; }
-  /* the web app's dock sits lower than Telegram's (Nav): the toast keeps its distance above it */
-  /* :not(.top): a toast dropping from the top (over a sheet) keeps bottom: auto, or it stretched from top to bottom (owner, Nov 24) */
+  /* The web dock sits lower; exclude .top so bottom stays auto instead of stretching the toast. */
   :global(html[data-web]) .toast:not(.top) { bottom: calc(max(0px, var(--safe-bottom) - 14px) + 82px); }
-  /* the exit's blur rides on the line and the emoji, never on the glass (a filter there flattens its backdrop) */
-  /* the line only fades: a blur under the pill's moving clip-path drew a magenta seam over the text on iOS (owner, Nov 24) */
+  /* Blur only the emoji: on glass it flattens the backdrop; on text under the moving clip-path it leaves an iOS seam. */
   .toast:global(.going) .tx, .toast:global(.going) .undo { opacity: var(--xo, 1); }
   .toast:global(.going) .em { filter: blur(var(--eb, 0px)); }
   /* a sheet's footer holds its buttons: there the toast drops from the top, under Telegram's header, like an iOS push */
