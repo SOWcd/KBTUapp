@@ -26,7 +26,7 @@ def paid(env, monkeypatch):
     now = int(time.time())
     set_clock(monkeypatch, lambda: now)
     eid = _event(c, **PAID)
-    monkeypatch.setattr(receipt, "read", lambda im: {"amount": 1500, "recipient": "Arman A.", "no": "1", "paid_at": now})
+    monkeypatch.setattr(receipt, "read", lambda im: {"bank": "kaspi", "amount": 1500, "recipient": "Arman A.", "no": "1", "paid_at": now})
     return c, con, eid, now
 
 

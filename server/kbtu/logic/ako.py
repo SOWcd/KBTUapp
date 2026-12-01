@@ -53,6 +53,9 @@ _pdf = threading.BoundedSemaphore(2)  # two PDFs at a time (a child each, up to 
 BIG = 1 << 53
 CUTOFF = 6 * 3600           # a slot closes for booking this long before it starts
 DRAFT_KEEP = 7 * 86400      # a draft nobody sent, from its last change
+DRAFT_HOLD = 2 * 3600       # a public draft's interview seat, from its last change: after it the seat is anyone's (sent ones
+                            # and the team's own drafts keep theirs)
+_IDLE = "status = 'draft' AND created_by IS NULL AND updated_at < ?"  # a seat holder past DRAFT_HOLD (bind now - DRAFT_HOLD)
 KEEP = 365 * 86400          # a sent package, from sending: ponytail, a year flat; the upgrade is N months after the intake starts
 IP_KEEP = 86400
 STATUSES = ("draft", "sent", "review", "accepted", "declined")
@@ -156,8 +159,16 @@ def _base(name: str | None, aid: int) -> str:
 
 
 def _booked(con, ids) -> dict[int, int]:
+    """Seats held: everyone on a slot but idle drafts."""
     ids = list(ids)
-    return {r[0]: r[1] for r in rows(con, f"SELECT slot_id, COUNT(*) FROM ako_apps WHERE slot_id IN ({core._qs(ids)}) GROUP BY slot_id", *ids)} if ids else {}
+    return {r[0]: r[1] for r in rows(con, f"""SELECT slot_id, COUNT(*) FROM ako_apps WHERE slot_id IN ({core._qs(ids)})
+        AND NOT ({_IDLE}) GROUP BY slot_id""", *ids, core.now() - DRAFT_HOLD)} if ids else {}
+
+
+def _release(con, sid: int) -> int:
+    """Idle drafts give a slot's seats up (in the caller's write); then every holder left counts. How many hold it."""
+    con.execute(f"UPDATE ako_apps SET slot_id = NULL WHERE slot_id = ? AND {_IDLE}", (sid, core.now() - DRAFT_HOLD))
+    return one(con, "SELECT COUNT(*) FROM ako_apps WHERE slot_id = ?", sid)[0]
 
 
 # ---------------------------------------------------------------- the applicant (the link is the credential)
@@ -381,7 +392,7 @@ def _take(con, a, slot: object, team: bool = False) -> None:
             return
     elif not team and s["starts_at"] <= core.now() + CUTOFF:
         raise ApiError("closed", "ako_slot_late")
-    elif one(con, "SELECT COUNT(*) FROM ako_apps WHERE slot_id = ?", s["id"])[0] >= s["cap"]:
+    elif _release(con, s["id"]) >= s["cap"]:
         raise ApiError("full", "ako_slot_taken")
     con.execute("UPDATE ako_apps SET slot_id = ?, rebook = NULL, updated_at = ? WHERE id = ?", (s["id"], core.now(), a["id"]))
 
@@ -621,8 +632,9 @@ def desk(con, v: Viewer, oid: int) -> dict:
     for s in rows(con, f"""SELECT * FROM ako_slots WHERE id IN (SELECT slot_id FROM ako_apps WHERE org_id = ? AND slot_id IS NOT NULL)""", oid):
         by_id.setdefault(s["id"], s)
     taken: dict[int, list[int]] = {}
+    idle = core.now() - DRAFT_HOLD
     for a in apps:
-        if a["slot_id"]:
+        if a["slot_id"] and not (a["status"] == "draft" and a["created_by"] is None and a["updated_at"] < idle):  # _IDLE
             taken.setdefault(a["slot_id"], []).append(a["id"])
     days = {r["day"]: r["teams"] for r in rows(con, "SELECT day, teams FROM ako_days WHERE org_id = ?", oid)}
     return {"manage": _access(con, v, oid) == "manage",
@@ -837,7 +849,7 @@ def update_slot(con, v: Viewer, oid: int, sid: int, body: dict) -> None:
         if "cap" in body:
             cap = body["cap"]
             if not isinstance(cap, int) or isinstance(cap, bool) or not 1 <= cap <= 50 \
-                    or cap < one(con, "SELECT COUNT(*) FROM ako_apps WHERE slot_id = ?", sid)[0]:
+                    or cap < _release(con, sid):
                 raise ApiError("bad_input", "cap")
             con.execute("UPDATE ako_slots SET cap = ? WHERE id = ?", (cap, sid))
 
@@ -848,7 +860,7 @@ def drop_slot(con, v: Viewer, oid: int, sid: int, force: bool = False, reason: o
     _team(con, v, oid, manage=True)
     with tx(con):
         _found(one(con, "SELECT 1 FROM ako_slots WHERE id = ? AND org_id = ?", sid, oid))
-        n = one(con, "SELECT COUNT(*) FROM ako_apps WHERE slot_id = ?", sid)[0]
+        n = _release(con, sid)
         if n and not force:
             raise ApiError("conflict", "ako_slot_booked", {"booked": n})
         con.execute("UPDATE ako_apps SET rebook = ?, updated_at = ? WHERE slot_id = ?", (_line(reason, 200) or "-", core.now(), sid))
@@ -892,8 +904,8 @@ def sweep(con) -> None:
             con.execute(f"DELETE FROM ako_apps WHERE id IN ({core._qs(ids)})", ids)
         con.execute("DELETE FROM ako_starts WHERE at < ?", (t - IP_KEEP,))
         con.execute("DELETE FROM ako_uploads WHERE at < ?", (t - 86400,))
-        # a draft holds a seat a day at most without a change: a seat is for people who send
-        con.execute("UPDATE ako_apps SET slot_id = NULL WHERE status = 'draft' AND slot_id IS NOT NULL AND updated_at < ?", (t - 86400,))
+        # an idle draft's seat stops counting after DRAFT_HOLD and goes on the next booking or here: a seat is for people who send
+        con.execute(f"UPDATE ako_apps SET slot_id = NULL WHERE slot_id IS NOT NULL AND {_IDLE}", (t - DRAFT_HOLD,))
         con.execute("""DELETE FROM ako_slots WHERE starts_at < ? AND id NOT IN (SELECT slot_id FROM ako_apps WHERE slot_id IS NOT NULL)""",
                     (t - 30 * 86400,))
         # the reminders' chat once there is nothing to remind of: decided, or a day after the interview

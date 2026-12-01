@@ -7,7 +7,7 @@ import sqlite3
 
 from ..db import tx
 
-from .core import FULL_TOOLS, ApiError, Viewer, _org, at_least, can, full, log_action, one, role_in, rows, taken
+from .core import FULL_TOOLS, ApiError, Viewer, _org, at_least, can, full, log_action, one, rights_of, role_in, rows, taken
 
 
 DRAFTS_A_DAY = 5  # a member's own (without the "events" right): each one is the President's and the Vices' to read
@@ -205,7 +205,8 @@ def submit_event(con, v: Viewer, eid: int) -> dict:
         con.execute("""INSERT INTO event_reviews (event_id, asked_at) VALUES (?, ?)
             ON CONFLICT (event_id) DO UPDATE SET asked_at = excluded.asked_at, reason = NULL, returned_at = NULL""", (eid, core.now()))
         for (uid,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice') AND user_id != ?", e["org_id"], v.id):
-            notify(con, uid, "event_review", f"er:{eid}:{core.now() // 86400}")  # sent again after a return: one ping a day
+            if "events" in rights_of(con, uid, e["org_id"]):  # only who may answer it (review_event)
+                notify(con, uid, "event_review", f"er:{eid}:{core.now() // 86400}")  # sent again after a return: one ping a day
     return full(con, v, e)
 
 
@@ -216,7 +217,8 @@ def review_event(con, v: Viewer, eid: int, ok: object, reason: object = None) ->
         e = one(con, "SELECT * FROM events WHERE id = ?", eid)
         if not e or e["hidden_at"]:
             raise ApiError("not_found")
-        if role_in(con, v, e["org_id"]) not in ("president", "vice"):
+        # the "events" right publishes, as Publish would; nobody passes their own draft
+        if role_in(con, v, e["org_id"]) not in ("president", "vice") or not can(con, v, e["org_id"], "events") or e["created_by"] == v.id:
             raise ApiError("forbidden")
         if e["status"] != "draft" or not one(con, "SELECT 1 FROM event_reviews WHERE event_id = ? AND asked_at IS NOT NULL", eid):
             raise ApiError("conflict")
