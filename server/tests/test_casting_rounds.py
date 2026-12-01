@@ -6,7 +6,7 @@ import time
 import pytest
 
 from kbtu import casting, db, logic, outbox, texts
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, it_club, login, new_club, tma  # noqa: F401  (env: the fixture)
 
 
 def _settings_round(env):
@@ -14,8 +14,7 @@ def _settings_round(env):
     pres = login(c, 20, "pres")
     login(c, 10, "ann")
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess Club", "CH", "crown_3d", True)
-    logic.set_role(con, None, pres["id"], oid, "president", "test")
+    oid = new_club(con, "Chess Club", True, pres["id"])
     body = {"title": "Fall", "closesAt": int(time.time()) + 86400, "departments": [],
             "questions": [{"kind": "short", "text": "Why?"}]}
     r = c.post(f"/api/orgs/{oid}/round", headers=tma(20), json=body).json()
@@ -74,8 +73,7 @@ def test_casting(env):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
     uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 21, 10, 11, 12)}
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0), (1, ?, 'head', 0)", (uid[20], uid[21]))
+    it_club(con, uid[20], (uid[21], "head"), official=1)
     con.execute("INSERT INTO org_tags (id, org_id, name, color, created_at) VALUES (1, 1, 'SMM', '#FF4FA3', 0), (2, 1, 'HR', '#2FBF71', 0)")
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (uid[12],))
     body = {"title": "Recruitment 2026", "picks": 2, "closesAt": int(time.time()) + 7 * 86400,

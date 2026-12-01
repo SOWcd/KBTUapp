@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import ai, calpage, db, logic, outbox, app as server, texts
-from test_core import _board_on, _club_runs, delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from helpers import _board_on, _club_runs, delete_now, env, ev_row, it_club, login, new_club, set_clock, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
 def test_walk_in(env):
@@ -19,12 +19,10 @@ def test_walk_in(env):
     c, cfg = env
     pres, ali, zhan = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "zhan")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     P = tma(20, "Pres")
     start = int(time.time()) - 1800   # started half an hour ago: the door is open, a walk-in is late
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, tint, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Talk', '305', ?, ?, 'laptop_3d', '#3B6BFF', '#2C50BF', ?, 0, 0)""", (start, start + 7200, pres["id"]))
+    ev_row(con, title="Talk", start=start, ends=start + 7200, tint="#2C50BF", by=pres["id"])
     qr = c.get("/api/me", headers=tma(21, "Ali")).json()["qr"]
     assert re.fullmatch(r"\d+_[A-Z2-7]{10}", qr) and c.get("/api/me", headers=tma(21, "Ali")).json()["qr"] == qr   # made once, stable
     scan = lambda raw: c.post("/api/events/1/checkin", headers=P, json={"code": raw}).json()
@@ -46,10 +44,8 @@ def test_attendees_csv(env):
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, tint, created_by, created_at, updated_at, needs_phone)
-        VALUES (1, 1, 'published', 'Talk', '305', ?, 'laptop_3d', '#3B6BFF', '#2C50BF', ?, 0, 0, 1)""", (int(time.time()) + 86400, pres["id"]))
+    it_club(con, pres["id"])
+    ev_row(con, title="Talk", tint="#2C50BF", by=pres["id"], needs_phone=1)
     con.execute("UPDATE students SET phone = '+77001234567' WHERE user_id = ?", (ali["id"],))  # the event asks for it
     c.post("/api/events/1/registration", headers=tma(21, "Ali"))
     con.execute("UPDATE students SET phone = '+77001234567', email = '=HYPERLINK(1)' WHERE user_id = ?", (ali["id"],))
@@ -69,11 +65,9 @@ def test_checkin_by_name(env):
     c, cfg = env
     pres, mem, ali, zhan = login(c, 70, "pres"), login(c, 71, "mem"), login(c, 72, "ali"), login(c, 73, "zhan")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0), (1, ?, 'member', 0)", (pres["id"], mem["id"]))
+    it_club(con, pres["id"], (mem["id"], "member"))
     start = int(time.time()) - 600
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Talk', '305', ?, ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (start, start + 7200, pres["id"]))
+    ev_row(con, title="Talk", start=start, ends=start + 7200, by=pres["id"])
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', 'TTT234', 0, 0)", (ali["id"],))
     M = tma(71, "Mem")
     assert c.get("/api/events/1/door", headers=tma(73, "Zhan")).status_code == 403             # the team only
@@ -99,10 +93,8 @@ def test_event_updates(env):
     c, cfg = env
     pres, mem, ali = login(c, 80, "pres"), login(c, 81, "mem"), login(c, 82, "ali")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0), (1, ?, 'member', 0)", (pres["id"], mem["id"]))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (int(time.time()) + 86400, pres["id"]))
+    it_club(con, pres["id"], (mem["id"], "member"))
+    ev_row(con, by=pres["id"])
     c.post("/api/events/1/registration", headers=tma(82, "Ali"))
     P = tma(80, "Pres")
     assert c.post("/api/events/1/updates", headers=tma(81, "Mem"), json={"body": "Side door"}).status_code == 403   # Head+
@@ -126,11 +118,9 @@ def test_ratings(env):
     c, cfg = env
     pres, ali, zhan = login(c, 90, "pres"), login(c, 91, "ali"), login(c, 92, "zhan")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     start = int(time.time()) - 600
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (start, start + 3600, pres["id"]))
+    ev_row(con, start=start, ends=start + 3600, by=pres["id"])
     for uid in (ali["id"], zhan["id"]):
         con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', ?, 0, 0)", (uid, f"T{uid}AB"))
     P, A, Z = tma(90, "Pres"), tma(91, "Ali"), tma(92, "Zhan")
@@ -172,8 +162,7 @@ def test_queued_rating_reminder_waits_for_the_new_fallback_end(env, monkeypatch)
     con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (uid,))  # reminders go only to those the bot may write
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     start = logic.now() - 4 * 3600
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (start, uid))
+    ev_row(con, start=start, by=uid)
     logic.notify(con, uid, "rate", "rate:1", after=start + 4 * 3600)
     monkeypatch.setattr(outbox, "now", lambda: start + 4 * 3600)
     m, = [m for m in outbox._due(con) if m["kind"] == "rate"]
@@ -189,8 +178,7 @@ def test_calendar_file(env):
     con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club, KBTU', 'IT', 'laptop_3d', 0)")
     start = int(time.time()) + 86400
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack; night', '305', ?, NULL, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (start, pres["id"]))
+    ev_row(con, title="Hack; night", start=start, ends=None, by=pres["id"])
     A = tma(91, "Ali")
     assert c.get("/api/events/1", headers=A).json()["my"] is None
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', 'T91ABC', 0, 0)", (ali["id"],))
@@ -222,8 +210,7 @@ def test_bring_a_friend(env):
     pres, ali, zhan, dana = login(c, 90, "pres"), login(c, 91, "ali"), login(c, 92, "zhan"), login(c, 93, "dana")
     con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (int(time.time()) + 86400, pres["id"]))
+    ev_row(con, by=pres["id"])
     con.execute("INSERT INTO friendships VALUES (?, ?, 0)", (min(ali["id"], zhan["id"]), max(ali["id"], zhan["id"])))
     A, Z = tma(91, "Ali"), tma(92, "Zhan")
     assert [(x["person"]["id"], x["state"]) for x in c.get("/api/events/1/invites", headers=A).json()] == [(zhan["id"], "none")]
@@ -251,10 +238,8 @@ def test_comments(env):
     pres, ali, zhan = login(c, 90, "pres"), login(c, 91, "ali"), login(c, 92, "zhan")
     login(c, 94, "boss")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at, official) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0, 1)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (int(time.time()) + 86400, pres["id"]))
+    it_club(con, pres["id"], official=1)
+    ev_row(con, by=pres["id"])
     P, A, Z, B = tma(90, "Pres"), tma(91, "Ali"), tma(92, "Zhan"), tma(94, "Boss")
     assert c.get("/api/events/1/comments", headers=tma(95, "Guest")).status_code == 401                # students only
     t = c.post("/api/events/1/comments", headers=A, json={"body": "  Where is the entrance?  "}).json()
@@ -324,10 +309,8 @@ def test_question_badges(env):
     c, cfg = env
     pres, vice, ali = login(c, 90, "pres"), login(c, 91, "vice"), login(c, 92, "ali")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", [(pres["id"], "president"), (vice["id"], "vice")])
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (int(time.time()) + 86400, pres["id"]))
+    it_club(con, pres["id"], (vice["id"], "vice"))
+    ev_row(con, by=pres["id"])
     P, V, A = tma(90, "Pres"), tma(91, "Vice"), tma(92, "Ali")
     waiting = lambda h: c.get("/api/orgs/1/events", headers=h).json()[0]["questions"]
     say = lambda h, body: c.post("/api/events/1/comments", headers=h, json={"body": body}).json()
@@ -363,8 +346,7 @@ def test_calendar_feed(env):
         con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
             VALUES (?, 1, ?, ?, '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (eid, status, title, start, pres["id"]))
     # a team-only event of a club Ali isn't (or no longer is) in: the app hides it from him, so does the feed
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at, visibility)
-        VALUES (4, 1, 'published', 'Team only', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0, 'members')""", (start, pres["id"]))
+    ev_row(con, 4, title="Team only", start=start, by=pres["id"], visibility="members")
     for eid in (1, 2, 4):
         con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', ?, 0, 0)", (eid, ali["id"], f"T{eid}ABCD"))
     A = tma(91, "Ali")
@@ -418,8 +400,7 @@ def test_team_only_event(env):
     c, cfg = env
     pres, mem, ali = login(c, 70, "pres"), login(c, 71, "mem"), login(c, 72, "ali")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", [(pres["id"], "president"), (mem["id"], "member")])
+    it_club(con, pres["id"], (mem["id"], "member"))
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (ali["id"],))
     P, M, A = tma(70, "Pres"), tma(71, "Mem"), tma(72, "Ali")
     body = {"seats": None, "title": "Team sync", "place": "305", "startsAt": int(time.time()) + 86400, "emoji": "laptop_3d", "color": "#3B6BFF", "visibility": "members"}
@@ -438,8 +419,7 @@ def test_shared_cards_never_leak(env):
     c, cfg = env
     pres, mem, ali, bob = login(c, 70, "pres"), login(c, 71, "mem"), login(c, 72, "ali"), login(c, 73, "bob")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", [(pres["id"], "president"), (bob["id"], "member")])
+    it_club(con, pres["id"], (bob["id"], "member"), official=1)
     P, M, A = tma(70, "Pres"), tma(71, "Mem"), tma(72, "Ali")
     body = {"seats": None, "title": "Sync", "place": "305", "startsAt": int(time.time()) + 86400, "emoji": "laptop_3d", "color": "#3B6BFF"}
     team = c.post("/api/orgs/1/events", headers=P, json={**body, "visibility": "members"}).json()
@@ -467,8 +447,7 @@ def test_teambuilding_thunder(env):
     c, cfg = env
     pres, mem = login(c, 90, "pres"), login(c, 91, "mem")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", [(pres["id"], "president"), (mem["id"], "member")])
+    it_club(con, pres["id"], (mem["id"], "member"))
     P, M = tma(90, "Pres"), tma(91, "Mem")
     start = int(time.time()) + 86400
 
@@ -520,8 +499,7 @@ def test_message_teammate(env):
     c, cfg = env
     pres, mem, out = login(c, 95, "pres"), login(c, 96, "mem"), login(c, 97, "out")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", [(pres["id"], "president"), (mem["id"], "member")])
+    it_club(con, pres["id"], (mem["id"], "member"))
     con.execute("UPDATE users SET tg_username = 'mem_handle' WHERE id = ?", (mem["id"],))
     assert c.get(f"/api/users/{mem['id']}", headers=tma(95)).json()["username"] == "mem_handle"
     assert c.get(f"/api/users/{mem['id']}", headers=tma(97)).json()["username"] is None      # not their club
@@ -533,10 +511,8 @@ def test_add_seats(env):
     c, cfg = env
     pres, ali, zhan, dana = login(c, 70, "pres"), login(c, 71, "ali"), login(c, 72, "zhan"), login(c, 73, "dana")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, seats, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', 1, ?, 0, 0)""", (int(time.time()) + 86400, pres["id"]))
+    it_club(con, pres["id"])
+    ev_row(con, seats=1, by=pres["id"])
     for uid in (71, 72, 73):
         c.post("/api/events/1/registration", headers=tma(uid, "X"))
     st = lambda uid: con.execute("SELECT status FROM registrations WHERE user_id = ?", (uid,)).fetchone()[0]
@@ -556,8 +532,7 @@ def test_place_changes(env, monkeypatch):
         login(c, tg, name)
     con = db.connect(cfg.db_path)
     uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 10, 11, 12)}
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (uid[20],))
+    it_club(con, uid[20])
     con.execute("UPDATE users SET n_remind = 0 WHERE id = ?", (uid[11],))                     # Zhan turned reminders off
     start = int(time.time()) + 2 * 86400
     body = {"title": "Hack", "place": "Aud. 305", "startsAt": start, "emoji": "laptop_3d", "color": "#3B6BFF", "seats": 50}
@@ -600,8 +575,7 @@ def test_online_to_room_tells_reminder_subscribers(env, monkeypatch, online, edi
     set_clock(monkeypatch, lambda: clock)
     pres, ann, bob = login(c, 20, "pres"), login(c, 10, "ann"), login(c, 11, "bob")
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess Club", "CH", "crown_3d", True)
-    logic.set_role(con, None, pres["id"], oid, "president", "test")
+    oid = new_club(con, "Chess Club", True, pres["id"])
     con.execute("UPDATE users SET n_remind = 0 WHERE id = ?", (bob["id"],))
     body = {"title": "Chess", "place": "", "startsAt": clock + 2 * 86400, "emoji": "crown_3d", "color": "#3B6BFF", "seats": None,
             "online": online is not None, "onlineUrl": online}
@@ -631,10 +605,8 @@ def test_comment_replies(env):
         login(c, tg, name)
     con = db.connect(cfg.db_path)
     uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 10, 11)}
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (uid[20],))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (int(time.time()) + 86400, uid[20]))
+    it_club(con, uid[20])
+    ev_row(con, by=uid[20])
     first = c.post("/api/events/1/comments", headers=tma(10), json={"body": "Is there pizza?"}).json()["items"][0]
     t = c.post("/api/events/1/comments", headers=tma(11), json={"body": "I hope so", "replyTo": first["id"]}).json()
     assert t["items"][1]["replyTo"] == {"id": first["id"], "name": first["person"]["name"], "body": "Is there pizza?"} and t["items"][0]["replyTo"] is None
@@ -660,8 +632,7 @@ def test_saved_tomorrow(env, monkeypatch):
     for uid, name in ((20, "pres"), (10, "ann"), (11, "bob")):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     day = (int(time.time()) + 5 * 3600) // 86400
     start = (day + 1) * 86400 - 5 * 3600 + 18 * 3600                       # tomorrow 18:00 in Almaty
     e = c.post("/api/orgs/1/events", headers=tma(20), json={"seats": None, "title": "Quiz", "place": "305", "startsAt": start, "emoji": "laptop_3d", "color": "#3B6BFF"}).json()
@@ -685,8 +656,7 @@ def test_delete_cancelled_event(env):
     c, cfg = env
     pres = login(c, 20, "pres")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     start = int(time.time()) + 3600
     body = {"title": "Oops", "place": "", "startsAt": start, "endsAt": start + 3600, "emoji": "laptop_3d", "color": "#3B6BFF", "seats": 5}
     eid = c.post("/api/orgs/1/events", headers=tma(20), json=body).json()["id"]
@@ -717,8 +687,7 @@ def test_door_guests(env):
     c, cfg = env
     pres, mem, ali, bota = login(c, 70, "pres"), login(c, 71, "mem"), login(c, 72, "ali"), login(c, 74, "bota")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0), (1, ?, 'member', 0)", (pres["id"], mem["id"]))
+    it_club(con, pres["id"], (mem["id"], "member"))
     start = int(time.time()) - 600
     for eid, price in ((1, None), (2, None), (3, 1000)):
         con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_by, created_at, updated_at, price,
@@ -758,8 +727,7 @@ def test_event_questions(env, monkeypatch):
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 10, "ali")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     off = {"seats": None, "title": "Quiz", "place": "305", "startsAt": int(time.time()) + 86400, "emoji": "laptop_3d", "color": "#3B6BFF",
            "form": [{"label": "Team?", "kind": "text", "required": True}]}
     assert c.post("/api/orgs/1/events", headers=tma(20), json=off).json()["form"] is None   # BOARD off: questions not taken

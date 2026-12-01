@@ -8,7 +8,7 @@ import logging
 import time
 
 from kbtu import bot, chores, config, db, logic, media, outbox, app as server, tgc, video
-from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
 def test_channel_unposts_events_that_stop_being_public(env):
@@ -35,8 +35,7 @@ def test_events_channel(env, monkeypatch):
     c, cfg = env
     login(c, 20, "pres")
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", True)  # the channel is official clubs'
-    logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0], oid, "president", "test")
+    oid = new_club(con, "Chess", True, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])  # the channel is official clubs'
     ev = {"title": "Open day", "place": "Atrium", "startsAt": int(time.time()) + 7 * 86400, "emoji": "crown_3d", "color": "#3B6BFF", "seats": 50}
     e = c.post(f"/api/orgs/{oid}/events", headers=tma(20), json=ev).json()
     t = c.post(f"/api/orgs/{oid}/events", headers=tma(20), json={**ev, "title": "Team", "visibility": "members"}).json()
@@ -104,8 +103,7 @@ def test_channel_refused_post_skipped(env):
     c, cfg = env
     login(c, 20, "pres")
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", True)
-    logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0], oid, "president", "test")
+    oid = new_club(con, "Chess", True, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
     ev = {"place": "Atrium", "startsAt": int(time.time()) + 7 * 86400, "emoji": "crown_3d", "color": "#3B6BFF", "seats": 50}
     ids = [c.post(f"/api/orgs/{oid}/events", headers=tma(20), json={**ev, "title": t}).json()["id"] for t in ("Long", "Fine")]
     for i in ids:

@@ -7,8 +7,8 @@ from __future__ import annotations
 import time
 
 from kbtu import logic, outbox
-from test_core import delete_now, env, login, set_clock, tma  # noqa: F401  (env is a fixture)
-from test_team_guests import _club, _event, _uid
+from helpers import delete_now, env, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
+from test_team_guests import _club, _event
 
 PLAYERS = (10, 11, 12, 13, 14)
 
@@ -37,7 +37,7 @@ def _game(c, cfg, n=5):
 
 def _gives(c, con, eid, tgs):
     """tg -> the tg they give to, as each one's own page says."""
-    back = {_uid(con, tg): tg for tg in tgs}
+    back = {uid_of(con, tg): tg for tg in tgs}
     return {tg: back[_page(c, eid, tg)["mySanta"]["to"]["person"]["id"]] for tg in tgs}
 
 
@@ -48,7 +48,7 @@ def test_sign_up_draw_and_who_reads_what(env):
     for bad in (None, " ", "x" * 301):
         r = _go(c, eid, 15, bad)
         assert r.status_code == 400 and r.json()["message"] == "wish", r.text  # no wishlist, no sign-up
-    assert con.execute("SELECT 1 FROM registrations WHERE user_id = ?", (_uid(con, 15),)).fetchone() is None
+    assert con.execute("SELECT 1 FROM registrations WHERE user_id = ?", (uid_of(con, 15),)).fetchone() is None
     assert _draw(c, eid).json()["message"] == "few"  # two are not a game
     assert _draw(c, eid, 10).status_code == 403  # a participant doesn't draw
     for tg in PLAYERS[2:]:
@@ -82,7 +82,7 @@ def test_sign_up_draw_and_who_reads_what(env):
     assert "wish of" not in str([tuple(r) for r in con.execute("SELECT * FROM bot_outbox").fetchall() + con.execute("SELECT * FROM audit_log").fetchall()])
     # the bot tells each one once, a template into the event
     sent = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = 'santa_drawn'").fetchall()
-    assert sorted(m["user_id"] for m in sent) == sorted(_uid(con, tg) for tg in PLAYERS[:4])
+    assert sorted(m["user_id"] for m in sent) == sorted(uid_of(con, tg) for tg in PLAYERS[:4])
     order = [m["user_id"] for m in sorted(sent, key=lambda m: m["id"])]
     assert order == sorted(order)  # queued by user id: the outbox's ids don't spell out the ring (review, P1)
     text, _, start = outbox._render(con, sent[0])
@@ -100,11 +100,11 @@ def test_leavers_are_passed_over(env):
     assert "mySanta" not in _page(c, eid, b)
     assert _gives(c, con, eid, (a, x, y)) == {a: x, x: y, y: a}
     # out for good (review, P2): a seat given back (a walk-in at the door) brings no Santa back and undoes no relink
-    con.execute("UPDATE registrations SET status = 'going', cancel_reason = NULL WHERE event_id = ? AND user_id = ?", (eid, _uid(con, b)))
+    con.execute("UPDATE registrations SET status = 'going', cancel_reason = NULL WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, b)))
     assert _page(c, eid, b)["my"]["status"] == "going" and "mySanta" not in _page(c, eid, b)
     assert _gives(c, con, eid, (a, x, y)) == {a: x, x: y, y: a}
     delete_now(c, cfg, tma(x))  # x deletes the account: a gives to x's person
-    assert con.execute("SELECT 1 FROM santa_people WHERE user_id = ? OR gives_to = ?", (_uid(con, x) or 0,) * 2).fetchone() is None
+    assert con.execute("SELECT 1 FROM santa_people WHERE user_id = ? OR gives_to = ?", (uid_of(con, x) or 0,) * 2).fetchone() is None
     assert _gives(c, con, eid, (a, y)) == {a: y, y: a}
     c.delete(f"/api/events/{eid}/registration", headers=tma(y))
     assert _page(c, eid, a)["mySanta"]["to"] is None  # alone: "ask the organizer"
@@ -119,13 +119,13 @@ def test_nobody_lands_in_a_drawn_game(env):
     eid = _event(c, santa=True, seats=3)
     for tg in PLAYERS[:4]:
         _go(c, eid, tg, f"wish of {tg}")
-    assert con.execute("SELECT status FROM registrations WHERE user_id = ?", (_uid(con, 13),)).fetchone()[0] == "waitlist"
-    con.execute("UPDATE registrations SET status = 'hold' WHERE user_id = ?", (_uid(con, 13),))
+    assert con.execute("SELECT status FROM registrations WHERE user_id = ?", (uid_of(con, 13),)).fetchone()[0] == "waitlist"
+    con.execute("UPDATE registrations SET status = 'hold' WHERE user_id = ?", (uid_of(con, 13),))
     assert _draw(c, eid).json()["message"] == "holds"
-    con.execute("UPDATE registrations SET status = 'waitlist' WHERE user_id = ?", (_uid(con, 13),))
+    con.execute("UPDATE registrations SET status = 'waitlist' WHERE user_id = ?", (uid_of(con, 13),))
     assert _draw(c, eid).status_code == 200
     c.delete(f"/api/events/{eid}/registration", headers=tma(10))
-    assert con.execute("SELECT status FROM registrations WHERE user_id = ?", (_uid(con, 13),)).fetchone()[0] == "waitlist"  # the seat stays empty
+    assert con.execute("SELECT status FROM registrations WHERE user_id = ?", (uid_of(con, 13),)).fetchone()[0] == "waitlist"  # the seat stays empty
     assert _gives(c, con, eid, (11, 12)) == {11: 12, 12: 11}
     plain = _event(c)
     c.post(f"/api/events/{plain}/registration", headers=tma(10), json={})
@@ -145,7 +145,7 @@ def test_one_button_starts_the_game(env):
     c, cfg = env
     con = _club(c, cfg)
     assert _start(c, 10).status_code == 403  # not of the club
-    logic.set_role(con, None, _uid(con, 10), 1, "member", "test")
+    logic.set_role(con, None, uid_of(con, 10), 1, "member", "test")
     assert _start(c, 10).status_code == 403  # a member has no events right
     con.execute("UPDATE users SET can_dm = 1")  # they opened the bot
     assert _start(c, 20, startsAt=1).status_code == 409  # a day in the past: nothing published, no draft left behind
@@ -167,12 +167,12 @@ def test_santa_news_queued_before_retiring(env):
     """A santa_news row queued before the announcement was retired still renders to its President, quiet once they aren't."""
     c, cfg = env
     con = _club(c, cfg)
-    logic.set_role(con, None, _uid(con, 20), 1, "president", "test")
-    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'santa_news', 'sn:1', 0)", (_uid(con, 20),))
+    logic.set_role(con, None, uid_of(con, 20), 1, "president", "test")
+    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'santa_news', 'sn:1', 0)", (uid_of(con, 20),))
     m = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = 'santa_news'").fetchone()
     text, button, start = outbox._render(con, m)
     assert start == "sn_1" and "IT Club" in text and button
-    logic.set_role(con, None, _uid(con, 20), 1, "member", "test")
+    logic.set_role(con, None, uid_of(con, 20), 1, "member", "test")
     assert outbox._render(con, m) is None
 
 
@@ -187,7 +187,7 @@ def _team_game(c, cfg, members=(10, 11, 12), **body):
     for tg in (13, 14, 15):
         login(c, tg, f"p{tg}")
     for tg in members:
-        logic.set_role(con, None, _uid(con, tg), 1, "member", "test")
+        logic.set_role(con, None, uid_of(con, tg), 1, "member", "test")
     con.execute("UPDATE users SET can_dm = 1")
     e = _start(c, 20, **body).json()
     return con, e["id"]
@@ -232,8 +232,8 @@ def test_budget_and_deadline(env):
     assert put(20, regUntil=until + 60).json()["santa"] == {"drawn": False}
     put(20, budget=7000)
     # the invite, as the bot renders it: the budget a number, the date the server's
-    logic.set_role(con, None, _uid(con, 10), 1, "member", "test")
-    logic.santa.notify(con, _uid(con, 10), "santa_open", f"event:{eid}")
+    logic.set_role(con, None, uid_of(con, 10), 1, "member", "test")
+    logic.santa.notify(con, uid_of(con, 10), "santa_open", f"event:{eid}")
     text, button, start = outbox._render(con, _out(con, "santa_open")[0])
     assert "7 000 ₽" not in text and "7 000 ₸" in text and "IT Club" in text and start == f"ev_{eid}"
     # a game closer than a week: the deadline halfway there, never past, never after the gifts day
@@ -258,11 +258,11 @@ def test_deadline_draws_by_itself(env):
     assert c.put(f"/api/events/{eid}/santa", headers=tma(20), json={"regUntil": int(time.time()) + 3600}).status_code == 200
     assert _go(c, eid, 12, "wish of 12").json()["my"]["status"] == "going"
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'hold', 'h13', 0, 0)",
-                (eid, _uid(con, 13)))  # someone paying for a seat (as on a paid game)
+                (eid, uid_of(con, 13)))  # someone paying for a seat (as on a paid game)
     _past(con, eid, int(time.time()) - 100)  # another deadline than the one acted on
     logic.santa.tick(con)  # a seat being paid for: no draw yet, no message, the next round tries again
     assert _page(c, eid, 20)["santa"]["drawn"] is False and len(_out(con, "santa_few")) == 1
-    con.execute("UPDATE registrations SET status = 'cancelled' WHERE user_id = ?", (_uid(con, 13),))  # the hold ran out
+    con.execute("UPDATE registrations SET status = 'cancelled' WHERE user_id = ?", (uid_of(con, 13),))  # the hold ran out
     logic.santa.tick(con)
     assert _page(c, eid, 20)["santa"]["drawn"] is True
     assert _to(con, "santa_drawn") == [10, 11, 12]
@@ -307,8 +307,8 @@ def test_reminders_once_each(env):
     con.execute("UPDATE users SET banned_at = 1 WHERE tg_id = 14")
     # the President's list and button before anyone was reminded
     team = _page(c, eid, 20)["santaTeam"]
-    assert [p["id"] for p in team["in"]] == [_uid(con, 10)] and team["remind"] == 2  # 11 and 12: never who presses it; 13 unreachable, 14 banned
-    assert {p["id"] for p in team["out"]} == {_uid(con, tg) for tg in (11, 12, 13, 20)} and "wish" not in str(team)
+    assert [p["id"] for p in team["in"]] == [uid_of(con, 10)] and team["remind"] == 2  # 11 and 12: never who presses it; 13 unreachable, 14 banned
+    assert {p["id"] for p in team["out"]} == {uid_of(con, tg) for tg in (11, 12, 13, 20)} and "wish" not in str(team)
     assert "santaTeam" not in _page(c, eid, 10) and c.post(f"/api/events/{eid}/santa/remind", headers=tma(10)).status_code == 403
     r = c.post(f"/api/events/{eid}/santa/remind", headers=tma(20)).json()
     assert r["n"] == 2 and r["nudgeAt"] > time.time()
@@ -323,12 +323,12 @@ def test_reminders_once_each(env):
     logic.santa.tick(con)
     assert _to(con, "santa_soon") == [11, 12]  # never to who started the game (20): they set the deadline
     soon = {m["user_id"]: m for m in _out(con, "santa_soon")}
-    text, _, start = outbox._render(con, soon[_uid(con, 11)])
+    text, _, start = outbox._render(con, soon[uid_of(con, 11)])
     assert start == f"ev_{eid}" and "3 000 ₸" in text
     _go(c, eid, 11, "wish of 11")  # joined since: quiet
-    assert outbox._render(con, soon[_uid(con, 11)]) is None
-    con.execute("DELETE FROM org_members WHERE user_id = ?", (_uid(con, 12),))  # left the club: quiet
-    assert outbox._render(con, soon[_uid(con, 12)]) is None
+    assert outbox._render(con, soon[uid_of(con, 11)]) is None
+    con.execute("DELETE FROM org_members WHERE user_id = ?", (uid_of(con, 12),))  # left the club: quiet
+    assert outbox._render(con, soon[uid_of(con, 12)]) is None
     # the gifts day's eve, to those playing, once
     _go(c, eid, 20, "wish of 20")
     _go(c, eid, 15, "x")  # not of the club: a team-only event refuses
@@ -351,7 +351,7 @@ def test_list_after_the_draw_and_leavers_before_it(env):
     con, eid = _team_game(c, cfg, members=(10, 11, 12, 13, 14))
     for tg in (10, 11, 12, 13, 14):
         _go(c, eid, tg, f"wish of {tg}")
-    con.execute("DELETE FROM org_members WHERE user_id = ?", (_uid(con, 13),))
+    con.execute("DELETE FROM org_members WHERE user_id = ?", (uid_of(con, 13),))
     con.execute("UPDATE users SET banned_at = 1 WHERE tg_id = 14")
     assert _page(c, eid, 20)["santaN"] == 3
     assert _draw(c, eid).status_code == 200
@@ -361,9 +361,9 @@ def test_list_after_the_draw_and_leavers_before_it(env):
     assert sorted(_gives(c, con, eid, (10, 11, 12))) == [10, 11, 12]
     # after the draw, leaving the club takes the seat (its page no longer opens for them): the ring relinks, and with
     # two left both hear they give to each other
-    logic.set_role(con, None, _uid(con, 11), 1, "none", "test")
+    logic.set_role(con, None, uid_of(con, 11), 1, "none", "test")
     assert _gives(c, con, eid, (10, 12)) == {10: 12, 12: 10}
-    assert sorted(m["user_id"] for m in _out(con, "santa_two")) == [_uid(con, 10), _uid(con, 12)] and not _out(con, "santa_changed")
+    assert sorted(m["user_id"] for m in _out(con, "santa_two")) == [uid_of(con, 10), uid_of(con, 12)] and not _out(con, "santa_changed")
     assert c.put(f"/api/events/{eid}/santa", headers=tma(20), json={"budget": 1000}).json()["message"] == "drawn"
 
 
@@ -376,8 +376,8 @@ def test_their_santa_hears_the_person_changed(env):
     b = gives[10]
     c.delete(f"/api/events/{eid}/registration", headers=tma(b))
     sent = _out(con, "santa_changed")
-    assert [m["user_id"] for m in sent] == [_uid(con, giver[b])]
-    assert str(_uid(con, b)) not in sent[0]["ref"].split(":")[2:] and len(sent[0]["ref"].split(":")) == 3  # no leaver in it
+    assert [m["user_id"] for m in sent] == [uid_of(con, giver[b])]
+    assert str(uid_of(con, b)) not in sent[0]["ref"].split(":")[2:] and len(sent[0]["ref"].split(":")) == 3  # no leaver in it
     text, _, start = outbox._render(con, sent[0])
     assert start == f"ev_{eid}" and "Testov" not in text
     # deleting an account: the same
@@ -389,7 +389,7 @@ def test_their_santa_hears_the_person_changed(env):
     delete_now(c, cfg, tma(x))  # three were left, now two: both hear they give to each other, nobody "changed"
     rest = [tg for tg in left if tg != x]
     assert len(_out(con, "santa_changed")) == 1
-    assert sorted(m["user_id"] for m in _out(con, "santa_two")) == sorted(_uid(con, tg) for tg in rest)
+    assert sorted(m["user_id"] for m in _out(con, "santa_two")) == sorted(uid_of(con, tg) for tg in rest)
 
 
 def test_cancelled_game_and_two_clubs(env):
@@ -397,12 +397,12 @@ def test_cancelled_game_and_two_clubs(env):
     con, eid = _team_game(c, cfg)
     for tg in (10, 11, 12):
         _go(c, eid, tg, f"wish of {tg}")
-    logic.santa.notify(con, _uid(con, 13), "santa_open", f"event:{eid}")
+    logic.santa.notify(con, uid_of(con, 13), "santa_open", f"event:{eid}")
     # a second club's game: tg 10 plays both, each its own ring
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'chess', 'club', 'Chess', 'CH', 'laptop_3d', 0)")
-    logic.set_role(con, None, _uid(con, 13), 2, "president", "test")
+    logic.set_role(con, None, uid_of(con, 13), 2, "president", "test")
     for tg in (10, 14, 15):
-        logic.set_role(con, None, _uid(con, tg), 2, "member", "test")
+        logic.set_role(con, None, uid_of(con, tg), 2, "member", "test")
     other = _start(c, 13, org=2).json()["id"]
     for tg in (10, 14, 15):
         _go(c, other, tg, f"chess {tg}")
@@ -414,7 +414,6 @@ def test_cancelled_game_and_two_clubs(env):
     assert _to(con, "event_cancelled") == [10, 11, 12]
     assert all(outbox._render(con, m) is None for m in _out(con, "santa_drawn") if m["ref"] == f"event:{eid}")
     assert outbox._render(con, _out(con, "santa_open")[0]) is None
-
 
 
 # ---------------------------------------------------------------- the review's findings (Nov 18)
@@ -431,14 +430,14 @@ def test_santa_is_for_the_whole_team(env):
     assert r.status_code == 400 and r.json()["message"] == "santa_audience"
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "forBoard": False}).status_code == 200
     con.execute("UPDATE events SET for_board = 1, reg_until = ? WHERE id = ?", (int(time.time()) + 3600, eid))  # some other way
-    logic.set_role(con, None, _uid(con, 11), 1, "head", "test")
+    logic.set_role(con, None, uid_of(con, 11), 1, "head", "test")
     team = _page(c, eid, 20)["santaTeam"]
-    assert [x["id"] for x in team["out"]] == [_uid(con, 20), _uid(con, 11)] or {x["id"] for x in team["out"]} == {_uid(con, 20), _uid(con, 11)}
+    assert [x["id"] for x in team["out"]] == [uid_of(con, 20), uid_of(con, 11)] or {x["id"] for x in team["out"]} == {uid_of(con, 20), uid_of(con, 11)}
     assert team["remind"] == 1  # the head; plain members 10 and 12 can't open it
     logic.santa.tick(con)
     assert _to(con, "santa_soon") == [11]
-    logic.santa.notify(con, _uid(con, 10), "santa_nudge", f"sr:1:{eid}")
-    assert outbox._render(con, [m for m in _out(con, "santa_nudge") if m["user_id"] == _uid(con, 10)][0]) is None
+    logic.santa.notify(con, uid_of(con, 10), "santa_nudge", f"sr:1:{eid}")
+    assert outbox._render(con, [m for m in _out(con, "santa_nudge") if m["user_id"] == uid_of(con, 10)][0]) is None
 
 
 def test_short_game_no_double_message(env):
@@ -446,7 +445,7 @@ def test_short_game_no_double_message(env):
     c, cfg = env
     con = _club(c, cfg)
     for tg in (10, 11):
-        logic.set_role(con, None, _uid(con, tg), 1, "member", "test")
+        logic.set_role(con, None, uid_of(con, tg), 1, "member", "test")
     con.execute("UPDATE users SET can_dm = 1")
     eid = _start(c, 20, startsAt=int(time.time()) + int(1.5 * DAY)).json()["id"]
     logic.santa.tick(con)
@@ -473,7 +472,7 @@ def test_idle_rounds_write_nothing(env):
     for tg in (10, 11, 12):
         _go(c, held, tg, f"wish of {tg}")
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'hold', 'h13', 0, 0)",
-                (held, _uid(con, 13)))
+                (held, uid_of(con, 13)))
     _past(con, held)
     logic.santa.tick(con)  # the few game: its President told, once
     assert len(_out(con, "santa_few")) == 1
@@ -530,15 +529,15 @@ def test_ban_takes_the_seat(env):
     x = 11
     santa_of_x = {v: k for k, v in gives.items()}[x]
     con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 20")
-    admin = Viewer(_uid(con, 20), "admin", True)
-    logic.set_ban(con, admin, _uid(con, x), True, "spam and abuse")
-    assert con.execute("SELECT status FROM registrations WHERE event_id = ? AND user_id = ?", (eid, _uid(con, x))).fetchone()[0] == "cancelled"
+    admin = Viewer(uid_of(con, 20), "admin", True)
+    logic.set_ban(con, admin, uid_of(con, x), True, "spam and abuse")
+    assert con.execute("SELECT status FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, x))).fetchone()[0] == "cancelled"
     rest = [tg for tg in PLAYERS[:4] if tg != x]
     g = _gives(c, con, eid, rest)
-    assert g[santa_of_x] == gives[x] and [m["user_id"] for m in _out(con, "santa_changed")] == [_uid(con, santa_of_x)]
-    logic.set_ban(con, admin, _uid(con, x), False)
-    assert con.execute("SELECT status FROM registrations WHERE event_id = ? AND user_id = ?", (eid, _uid(con, x))).fetchone()[0] == "cancelled"
-    assert not con.execute("SELECT 1 FROM santa_people WHERE user_id = ?", (_uid(con, x),)).fetchone()
+    assert g[santa_of_x] == gives[x] and [m["user_id"] for m in _out(con, "santa_changed")] == [uid_of(con, santa_of_x)]
+    logic.set_ban(con, admin, uid_of(con, x), False)
+    assert con.execute("SELECT status FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, x))).fetchone()[0] == "cancelled"
+    assert not con.execute("SELECT 1 FROM santa_people WHERE user_id = ?", (uid_of(con, x),)).fetchone()
 
 
 def test_invite_and_reminder_once_a_day_per_club(env):
@@ -563,9 +562,9 @@ def test_leaving_the_club_moves_the_waitlist(env):
     con.execute("UPDATE events SET seats = 2 WHERE id = ?", (eid,))
     for tg in (10, 11, 12):
         _go(c, eid, tg, f"wish of {tg}")
-    status = lambda tg: con.execute("SELECT status FROM registrations WHERE event_id = ? AND user_id = ?", (eid, _uid(con, tg))).fetchone()[0]  # noqa: E731
+    status = lambda tg: con.execute("SELECT status FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, tg))).fetchone()[0]  # noqa: E731
     assert status(12) == "waitlist"
-    logic.set_role(con, None, _uid(con, 11), 1, "none", "test")
+    logic.set_role(con, None, uid_of(con, 11), 1, "none", "test")
     assert (status(11), status(12)) == ("cancelled", "going")
     assert _page(c, eid, 12)["mySanta"] == {"wish": "wish of 12"}
 
@@ -581,12 +580,12 @@ def test_two_left_then_one(env):
     rest = [tg for tg in PLAYERS[:3] if tg != leaver]
     assert not _out(con, "santa_changed")
     two = _out(con, "santa_two")
-    assert sorted(m["user_id"] for m in two) == sorted(_uid(con, tg) for tg in rest)
-    assert all(str(_uid(con, leaver)) not in m["ref"] for m in two)
+    assert sorted(m["user_id"] for m in two) == sorted(uid_of(con, tg) for tg in rest)
+    assert all(str(uid_of(con, leaver)) not in m["ref"] for m in two)
     text, _, start = outbox._render(con, two[0])
     assert start == f"ev_{eid}" and "Testov" not in text
     c.delete(f"/api/events/{eid}/registration", headers=tma(rest[0]))
-    assert [m["user_id"] for m in _out(con, "santa_alone")] == [_uid(con, rest[1])]
+    assert [m["user_id"] for m in _out(con, "santa_alone")] == [uid_of(con, rest[1])]
     assert outbox._render(con, two[0]) is None  # the ring moved on: the old "two of you" stays quiet
     assert outbox._render(con, _out(con, "santa_alone")[0])
 
@@ -634,10 +633,10 @@ def test_change_my_wishlist(env):
     gives = _gives(c, con, eid, PLAYERS[:4])
     santa = {v: k for k, v in gives.items()}[10]
     r = _rewish(c, eid, 10, "a red scarf")
-    assert r.json() == {"wish": "a red scarf"} and "gives" not in r.text and str(_uid(con, santa)) not in r.text
+    assert r.json() == {"wish": "a red scarf"} and "gives" not in r.text and str(uid_of(con, santa)) not in r.text
     assert _page(c, eid, santa)["mySanta"]["to"]["wish"] == "a red scarf"  # the Santa reads the newest
     sent = _out(con, "santa_wish")
-    assert [m["user_id"] for m in sent] == [_uid(con, santa)] and "scarf" not in str(tuple(sent[0]))
+    assert [m["user_id"] for m in sent] == [uid_of(con, santa)] and "scarf" not in str(tuple(sent[0]))
     text, _, start = outbox._render(con, sent[0])
     assert start == f"ev_{eid}" and "scarf" not in text
     _rewish(c, eid, 10, "a blue scarf")
@@ -651,7 +650,7 @@ def test_change_my_wishlist(env):
     assert _rewish(c, eid, 10, "back").status_code == 403  # not going any more
     other = next(tg for tg in PLAYERS[:4] if tg not in (10, santa))
     con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 20")
-    logic.set_ban(con, Viewer(_uid(con, 20), "admin", True), _uid(con, other), True, "spam and abuse")
+    logic.set_ban(con, Viewer(uid_of(con, 20), "admin", True), uid_of(con, other), True, "spam and abuse")
     assert _rewish(c, eid, other, "x y").status_code == 403  # banned
     con.execute("UPDATE events SET starts_at = ?, ends_at = NULL WHERE id = ?", (int(time.time()) - 5, eid))
     assert _rewish(c, eid, santa, "too late").status_code == 409  # the gifts day began
@@ -689,7 +688,7 @@ def test_chat_is_the_pair_alone(env):
     assert got.json()["from"]["msgs"] == [{"id": m["id"], "mine": False, "text": "a hint: look under the tree", "at": m["at"]}]
     assert got.json()["to"]["msgs"] == []  # b's own thread as a Santa is another one
     # anonymity: the receiver's answer is these keys alone, no id or name of anyone in it
-    ua = _uid(con, a)
+    ua = uid_of(con, a)
     assert set(got.json()["from"]) == {"closed", "msgs"} and set(got.json()["from"]["msgs"][0]) == {"id", "mine", "text", "at"}
     assert "person" not in got.text and "name" not in got.text and "giver" not in got.text and "p10" not in got.text
     assert _say(c, eid, b, "from", "thank you, Santa").json()["mine"] is True
@@ -701,7 +700,7 @@ def test_chat_is_the_pair_alone(env):
     assert "tree" not in c.get(f"/api/events/{eid}", headers=tma(20)).text  # the event's page has no message for anyone
     assert _say(c, eid, third, "to", "other").status_code == 200 and len(_chat(c, eid, a).json()["to"]["msgs"]) == 2
     # the bot: a template with a button into the game, never the words, once an hour per thread
-    mine = lambda kind, tg: [x for x in _out(con, kind) if x["user_id"] == _uid(con, tg)]  # noqa: E731
+    mine = lambda kind, tg: [x for x in _out(con, kind) if x["user_id"] == uid_of(con, tg)]  # noqa: E731
     sent = mine("santa_msg", b)
     assert len(sent) == 1 and "tree" not in str(tuple(sent[0]))
     text, button, start = outbox._render(con, sent[0])
@@ -733,11 +732,11 @@ def test_chat_is_the_pair_alone(env):
         assert c.post("/api/admin/santa-reports/1/done", headers=tma(tg)).status_code == 403
     assert "tree" not in c.get(f"/api/events/{eid}", headers=tma(20)).text
     reps = c.get("/api/admin/santa-reports", headers=tma(30)).json()
-    assert len(reps) == 1 and (reps[0]["giver"]["id"], reps[0]["to"]["id"], reps[0]["byGiver"]) == (ua, _uid(con, b), False)
+    assert len(reps) == 1 and (reps[0]["giver"]["id"], reps[0]["to"]["id"], reps[0]["byGiver"]) == (ua, uid_of(con, b), False)
     assert [(m["fromGiver"], m["text"]) for m in reps[0]["msgs"]][:2] == [(True, "a hint: look under the tree"), (False, "thank you, Santa")]
     assert c.get("/api/admin/inbox", headers=tma(30)).json()["santa"] == 1
     told = _out(con, "santa_reported")
-    assert [x["user_id"] for x in told] == [_uid(con, 30)] and "tree" not in str(tuple(told[0]))
+    assert [x["user_id"] for x in told] == [uid_of(con, 30)] and "tree" not in str(tuple(told[0]))
     text, _, start = outbox._render(con, told[0])
     assert text.startswith("\U0001f6a8") and start == "capps" and "Test" not in text
     # a lost seat doesn't take a reported thread from the staff
@@ -750,7 +749,7 @@ def test_chat_is_the_pair_alone(env):
     assert c.post(f"/api/admin/santa-reports/{reps[0]['id']}/done", headers=tma(30)).status_code == 204
     assert c.get("/api/admin/santa-reports", headers=tma(30)).json() == [] and outbox._render(con, told[0]) is None
     log = con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'santa_report_done'").fetchall()
-    assert [tuple(x) for x in log] == [(_uid(con, 30), f"santa_report:{reps[0]['id']}", "{}")]  # who and which, never the pair
+    assert [tuple(x) for x in log] == [(uid_of(con, 30), f"santa_report:{reps[0]['id']}", "{}")]  # who and which, never the pair
     con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (int(time.time()) - 29 * DAY, eid))
     logic.santa.forget(con)
     assert con.execute("SELECT COUNT(*) FROM santa_msgs").fetchone()[0] == 6  # handled, but not 30 days yet
@@ -824,7 +823,7 @@ def test_chat_cap_end_and_retiring(env, monkeypatch):
     con.execute("UPDATE santa_chats SET until = ? WHERE event_id = ?", (int(time.time()) + 30 * DAY, eid))
     con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (int(time.time()) - 3 * DAY, int(time.time()) + DAY, eid))
     assert _chat(c, eid, a).status_code == 404 and _say(c, eid, b, "from").status_code == 404 and _page(c, eid, a)["mySanta"]["chat"] is False
-    sent = [m for m in _out(con, "santa_msg") if m["user_id"] == _uid(con, b)]
+    sent = [m for m in _out(con, "santa_msg") if m["user_id"] == uid_of(con, b)]
     assert sent and outbox._render(con, sent[0]) is None  # nor a push about a chat that is over
     set_clock(monkeypatch, lambda: (int(time.time()) + 5 * 3600) // DAY * DAY + DAY - 5 * 3600 + 60)  # just past Almaty's midnight: the night's round
     logic.stats_day(con)
@@ -842,8 +841,8 @@ def test_chat_cap_end_and_retiring(env, monkeypatch):
     assert _page(c, eid, b)["mySanta"]["chat"] is False and _page(c, eid, x)["mySanta"]["chat"] is False
     r = _say(c, eid, b, "from")
     assert r.status_code == 404  # and the day's count is kept: a deleted thread refunds nothing
-    assert con.execute("SELECT COUNT(*) FROM santa_sends WHERE user_id = ?", (_uid(con, a),)).fetchone()[0] == logic.santa.MSG_DAY
-    ua = _uid(con, a)
+    assert con.execute("SELECT COUNT(*) FROM santa_sends WHERE user_id = ?", (uid_of(con, a),)).fetchone()[0] == logic.santa.MSG_DAY
+    ua = uid_of(con, a)
     delete_now(c, cfg, tma(a))
     assert not con.execute("SELECT 1 FROM santa_sends WHERE user_id = ?", (ua,)).fetchone()
     # an unhandled report: 90 days after the gifts day at most
@@ -891,7 +890,7 @@ def test_staff_in_the_pair_never_see_its_report(env):
         assert c.get("/api/admin/inbox", headers=tma(tg)).json()["santa"] == 0
     assert _to(con, "santa_reported") == [30]  # the alert: never to someone in the game
     other = c.get("/api/admin/santa-reports", headers=tma(30)).json()
-    assert len(other) == 1 and other[0]["giver"]["id"] == _uid(con, santa)
+    assert len(other) == 1 and other[0]["giver"]["id"] == uid_of(con, santa)
     assert c.get("/api/admin/inbox", headers=tma(30)).json()["santa"] == 1
     for tg in (me, bystander):
         assert c.post(f"/api/admin/santa-reports/{other[0]['id']}/done", headers=tma(tg)).status_code == 404

@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import auth, chores, config, db, logic, outbox, app as server
-from test_core import BOT, delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from helpers import BOT, delete_now, env, ev_row, it_club, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
 def test_delete_my_data(env):
@@ -23,11 +23,9 @@ def test_delete_my_data(env):
     pres, ali, zhan = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "zhan")
     con = db.connect(cfg.db_path)
     t0 = int(time.time())
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     for eid, at in ((1, t0 + 86400), (2, t0 - 2 * 86400)):  # one ahead, one over
-        con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, tint, seats, created_by, created_at, updated_at)
-            VALUES (?, 1, 'published', 'Talk', '305', ?, 'laptop_3d', '#3B6BFF', '#2C50BF', 1, ?, 0, 0)""", (eid, at, ali["id"]))
+        ev_row(con, eid, title="Talk", start=at, tint="#2C50BF", seats=1, by=ali["id"])
     A, Z = tma(21, "Ali"), tma(22, "Zhan")
     c.post("/api/events/1/registration", headers=A)     # the only seat (a guest then: the club's own can't sign up)
     c.post("/api/events/1/registration", headers=Z)     # waitlist
@@ -142,8 +140,7 @@ def test_delete_with_a_ticket_out_of_sight(env):
     ali, zhan = login(c, 21, "ali"), login(c, 22, "zhan")
     con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, tint, seats, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Talk', '305', ?, 'laptop_3d', '#3B6BFF', '#2C50BF', 1, 0, 0)""", (int(time.time()) + 86400,))
+    ev_row(con, title="Talk", tint="#2C50BF", seats=1)
     A, Z = tma(21, "Ali"), tma(22, "Zhan")
     c.post("/api/events/1/registration", headers=A)
     c.post("/api/events/1/registration", headers=Z)                                      # waitlist
@@ -168,8 +165,7 @@ def test_delete_waits_for_a_paid_ticket(env):
     ali = login(c, 21, "ali")
     con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, tint, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Gala', '305', ?, 'laptop_3d', '#3B6BFF', '#2C50BF', 0, 0)""", (int(time.time()) + 86400,))
+    ev_row(con, title="Gala", tint="#2C50BF")
     with db.tx(con):
         con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', 'T1', 0, 0)", (ali["id"],))
         fid = con.execute("INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at) VALUES ('r', 'receipt', 'image/jpeg', 1, 'ab/r', ?, 0)",
@@ -231,10 +227,8 @@ def test_nick_and_photo(env):
     pres, ali = login(c, 90, "pres"), login(c, 91, "ali")
     login(c, 94, "boss")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (int(time.time()) + 86400, pres["id"]))
+    it_club(con, pres["id"])
+    ev_row(con, by=pres["id"])
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', 'NNN234', 0, 0)", (ali["id"],))
     P, B = tma(90, "Pres"), tma(94, "Boss")
     A = {"Authorization": "tma " + auth.sign_init_data({"id": 91, "first_name": "Ali", "photo_url": "https://t.me/i/userpic/320/ali.jpg"}, BOT)}
@@ -534,8 +528,7 @@ def test_profile_privacy(env, monkeypatch):
         (2, 'studex', 'club', 'StudEx', 'SE', 'star_3d', 1, 0), (3, 'chess', 'club', 'Chess', 'CH', 'crown_3d', 1, 0)""")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'member', 0), (1, ?, 'member', 0), (2, ?, 'member', 0)", (ann, cat, ann))
     con.execute("INSERT INTO org_history (user_id, org_id, role, since, until) VALUES (?, 3, 'head', 0, 5 * 86400)", (ann,))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, badge_name, created_at, updated_at)
-        VALUES (9, 1, 'published', 'Hack', '305', 1000, 'laptop_3d', '#3B6BFF', 'Hacker', 0, 0)""")
+    ev_row(con, 9, start=1000, badge_name="Hacker")
     con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at, checked_in_at)
         VALUES (9, ?, 'going', 'T9', 0, 0, 1000)""", (ann,))
     con.execute("UPDATE users SET showcase = 'b9', tg_username = 'ann_tg' WHERE id = ?", (ann,))
@@ -687,8 +680,7 @@ def test_dm_on(env):
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     start = int(time.time()) + 86400
     for i in (1, 2):
-        con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, tint, created_by, created_at, updated_at)
-            VALUES (?, 1, 'published', 'Talk', '305', ?, ?, 'laptop_3d', '#3B6BFF', '#2C50BF', ?, 0, 0)""", (i, start, start + 7200, pres["id"]))
+        ev_row(con, i, title="Talk", start=start, ends=start + 7200, tint="#2C50BF", by=pres["id"])
     A = tma(21, "Ali")
     con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (ali["id"],))
     assert c.get("/api/me", headers=A).json()["canDm"] is False
@@ -707,8 +699,7 @@ def test_phone_asked_at_signup(env):
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 10, "ali")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     start = int(time.time()) + 3600
     eids = []
     for title in ("Trip", "Hike"):

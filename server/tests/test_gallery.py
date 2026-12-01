@@ -7,7 +7,7 @@ import dataclasses
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, login, new_club, tma  # noqa: F401  (env: the fixture)
 
 ADMIN, HEAD, AL, BO, CY = 80, 81, 82, 83, 84
 NOW = logic.core.now()
@@ -18,8 +18,7 @@ def _setup(env):
     c = TestClient(server.create(dataclasses.replace(cfg, admins=frozenset({ADMIN}))))
     ids = {tg: login(c, tg, f"p{tg}")["id"] for tg in (ADMIN, HEAD, AL, BO, CY)}
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess Club", "CH", "crown_3d", True)
-    logic.set_role(con, None, ids[HEAD], oid, "president", "test")
+    oid = new_club(con, "Chess Club", True, ids[HEAD])
     c.ids = ids
     return c, con, oid
 

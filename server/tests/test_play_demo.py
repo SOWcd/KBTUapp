@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import admin, app as server, config, db, logic
 from kbtu.logic import web_auth
-from test_core import env, login, tma  # noqa: F401
+from helpers import env, ev_row, login, tma  # noqa: F401
 
 ORIGIN = "https://kbtu.sow.kz"
 WEB = {"X-KBTU": "1"}
@@ -134,8 +134,7 @@ def test_demo_reads_write_no_tickets(demo):
     with db.connect(cfg.db_path) as con:
         con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT', 'IT', 'laptop_3d', 0)")
         con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (org["id"],))
-        con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, tint, seats, created_by, created_at, updated_at)
-            VALUES (1, 1, 'published', 'Talk', '305', ?, 'laptop_3d', '#3B6BFF', '#2C50BF', 1, ?, 0, 0)""", (t + 86400, org["id"]))
+        ev_row(con, title="Talk", start=t + 86400, tint="#2C50BF", seats=1, by=org["id"])
         con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, hold_until, created_at, updated_at)
             VALUES (1, ?, 'hold', 'TA', ?, 0, 0)""", (a["id"], t - 60))
         con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, waitlisted_at, created_at, updated_at)
@@ -237,11 +236,9 @@ def test_seed_gives_the_demo_tickets(demo, monkeypatch, capsys):
     with db.connect(cfg.db_path) as con:
         con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT', 'IT', 'laptop_3d', 0)")
         for eid, at in ((1, t + 86400), (2, t - 86400)):
-            con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, tint, created_by, created_at, updated_at)
-                VALUES (?, 1, 'published', 'Talk', '305', ?, 'laptop_3d', '#3B6BFF', '#2C50BF', ?, 0, 0)""", (eid, at, org["id"]))
+            ev_row(con, eid, title="Talk", start=at, tint="#2C50BF", by=org["id"])
         # a full event: its last seat a student's, another waiting
-        con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, seats, emoji, color, tint, created_by, created_at, updated_at)
-            VALUES (3, 1, 'published', 'Talk', '305', ?, 1, 'laptop_3d', '#3B6BFF', '#2C50BF', ?, 0, 0)""", (t + 86400, org["id"]))
+        ev_row(con, 3, title="Talk", start=t + 86400, seats=1, tint="#2C50BF", by=org["id"])
         con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (3, ?, 'going', '3-AAAA', 0, 0)", (org["id"],))
         outbox = con.execute("SELECT COUNT(*) FROM bot_outbox").fetchone()[0]
     with pytest.raises(SystemExit):

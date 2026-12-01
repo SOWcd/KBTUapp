@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 
 from kbtu import db, logic
-from test_core import env, login, tma  # noqa: F401  (env is a fixture)
+from helpers import env, it_club, login, tma, uid_of  # noqa: F401  (env is a fixture)
 
 PAID = {"price": 2000, "payToName": "Arman A.", "payPhone": "87071234567"}
 
@@ -15,8 +15,7 @@ def _club(c, cfg):
     for tg, name in ((20, "pres"), (10, "ali"), (11, "bob"), (12, "cat")):
         login(c, tg, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     return con
 
 
@@ -32,19 +31,15 @@ def _go(c, eid, tg):
     return c.post(f"/api/events/{eid}/registration", headers=tma(tg), json={}).json()
 
 
-def _uid(con, tg):
-    return con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]
-
-
 def _reg(con, eid, tg):
-    return con.execute("SELECT status, cancel_reason FROM registrations WHERE event_id = ? AND user_id = ?", (eid, _uid(con, tg))).fetchone()
+    return con.execute("SELECT status, cancel_reason FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, tg))).fetchone()
 
 
 def test_member_cant_sign_up(env):
     c, cfg = env
     con = _club(c, cfg)
     free, paid, team = _event(c), _event(c, **PAID), _event(c, visibility="members")
-    logic.set_role(con, None, _uid(con, 11), 1, "member", "test")
+    logic.set_role(con, None, uid_of(con, 11), 1, "member", "test")
     for eid in (free, paid):
         r = _go(c, eid, 11)
         assert r.get("error") == "forbidden" and r.get("message") == "team", r
@@ -52,9 +47,9 @@ def test_member_cant_sign_up(env):
     assert _go(c, free, 10)["my"]["status"] == "going"
     assert _go(c, free, 20)["my"]["status"] == "going"  # the President needs nobody's yes (seats.team_guest)
     # one who left the club to sign up is a guest; rejoining hands the seat back
-    logic.set_role(con, None, _uid(con, 11), 1, "none", "test")
+    logic.set_role(con, None, uid_of(con, 11), 1, "none", "test")
     assert _go(c, free, 11)["my"]["status"] == "going"
-    logic.set_role(con, None, _uid(con, 11), 1, "member", "test")
+    logic.set_role(con, None, uid_of(con, 11), 1, "member", "test")
     assert tuple(_reg(con, free, 11)) == ("cancelled", "removed")
 
 
@@ -65,18 +60,18 @@ def test_joining_frees_the_seat_for_the_waitlist(env):
     assert _go(c, eid, 10)["my"]["status"] == "going"
     assert _go(c, eid, 11)["my"]["status"] == "waitlist"
     assert _go(c, eid, 12)["my"]["status"] == "waitlist"
-    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'remind_2h' AND user_id = ?", (_uid(con, 10),)).fetchone()
+    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'remind_2h' AND user_id = ?", (uid_of(con, 10),)).fetchone()
     # tg 10 is taken into the club: his join request accepted
-    con.execute("INSERT INTO join_requests (org_id, user_id, status, created_at) VALUES (1, ?, 'pending', 0)", (_uid(con, 10),))
-    rid = con.execute("SELECT id FROM join_requests WHERE user_id = ?", (_uid(con, 10),)).fetchone()[0]
+    con.execute("INSERT INTO join_requests (org_id, user_id, status, created_at) VALUES (1, ?, 'pending', 0)", (uid_of(con, 10),))
+    rid = con.execute("SELECT id FROM join_requests WHERE user_id = ?", (uid_of(con, 10),)).fetchone()[0]
     assert c.post(f"/api/join-requests/{rid}/accept", headers=tma(20)).status_code == 204
-    assert con.execute("SELECT 1 FROM org_members WHERE org_id = 1 AND user_id = ?", (_uid(con, 10),)).fetchone()
+    assert con.execute("SELECT 1 FROM org_members WHERE org_id = 1 AND user_id = ?", (uid_of(con, 10),)).fetchone()
     assert tuple(_reg(con, eid, 10)) == ("cancelled", "removed")
     assert _reg(con, eid, 11)["status"] == "going" and _reg(con, eid, 12)["status"] == "waitlist"  # first in line first
-    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'remind_2h' AND user_id = ?", (_uid(con, 10),)).fetchone()
-    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'seat_free' AND user_id = ?", (_uid(con, 11),)).fetchone()
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'remind_2h' AND user_id = ?", (uid_of(con, 10),)).fetchone()
+    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'seat_free' AND user_id = ?", (uid_of(con, 11),)).fetchone()
     # nothing about the seat goes to the new member (only the club's own answer)
-    assert not con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND ref LIKE ?", (_uid(con, 10), f"event:{eid}%")).fetchone()
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND ref LIKE ?", (uid_of(con, 10), f"event:{eid}%")).fetchone()
 
 
 def test_paid_and_past_seats_stay(env):
@@ -86,7 +81,7 @@ def test_paid_and_past_seats_stay(env):
     assert _go(c, paid, 10)["my"]["status"] == "hold"
     assert _go(c, past, 10)["my"]["status"] == "going"
     con.execute("UPDATE events SET starts_at = starts_at - 86400, ends_at = ends_at - 86400 WHERE id = ?", (past,))
-    logic.set_role(con, None, _uid(con, 10), 1, "member", "test")
+    logic.set_role(con, None, uid_of(con, 10), 1, "member", "test")
     assert _reg(con, paid, 10)["status"] == "hold"  # money: theirs to pay or give back
     assert _reg(con, past, 10)["status"] == "going"
 
@@ -99,7 +94,7 @@ def test_startup_refill_promotes_after_a_removed_seat_once(env):
         assert _go(c, eid, tg)["my"]["status"] == "going"
     assert _go(c, eid, 12)["my"]["status"] == "waitlist"
     con.execute("UPDATE registrations SET status = 'cancelled', cancel_reason = 'removed' WHERE event_id = ? AND user_id = ?",
-                (eid, _uid(con, 10)))
+                (eid, uid_of(con, 10)))
     logic.refill(con)
     assert _reg(con, eid, 12)["status"] == "going"
     logic.refill(con)  # again: nothing left to move
@@ -111,8 +106,8 @@ def test_member_at_the_door_still_counts(env):
     con = _club(c, cfg)
     start = int(time.time()) + 600
     eid = _event(c, start=start)
-    logic.screen_came(con, eid, _uid(con, 20), start)  # the big screen's QR, scanned by the president himself
-    r = con.execute("SELECT status, walk_in, checked_in_at FROM registrations WHERE event_id = ? AND user_id = ?", (eid, _uid(con, 20))).fetchone()
+    logic.screen_came(con, eid, uid_of(con, 20), start)  # the big screen's QR, scanned by the president himself
+    r = con.execute("SELECT status, walk_in, checked_in_at FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, 20))).fetchone()
     assert r["status"] == "going" and r["walk_in"] == 1 and r["checked_in_at"] == start
     team = c.get("/api/orgs/1/team", headers=tma(20))
     assert team.status_code == 200

@@ -9,7 +9,7 @@ import pytest
 
 from kbtu import casting, db, logic, roster
 from kbtu.logic import ApiError, Viewer, evextras, organizing
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, ev_row, it_club, login, tma  # noqa: F401  (env: the fixture)
 
 
 def _con(cfg):
@@ -17,13 +17,11 @@ def _con(cfg):
 
 
 def _club(con, pres: int) -> None:
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres,))
+    it_club(con, pres)
 
 
 def _event(con, eid: int, starts: int, ends: int | None = None) -> None:
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_at, updated_at)
-        VALUES (?, 1, 'published', 'Talk', '305', ?, ?, 'laptop_3d', '#3B6BFF', 0, 0)""", (eid, starts, ends))
+    ev_row(con, eid, title="Talk", start=starts, ends=ends)
 
 
 def _racing(monkeypatch, module, sneak) -> None:

@@ -10,7 +10,7 @@ import types
 from fastapi.testclient import TestClient
 
 from kbtu import bot, bot_dm, bot_groups, db, logic, media, outbox, app as server, texts
-from test_core import delete_now, env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import delete_now, env, it_club, login, new_club, tma  # noqa: F401  (env: the fixture)
 
 
 def test_chat_pick(env):
@@ -19,8 +19,7 @@ def test_chat_pick(env):
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0), (1, ?, 'member', 0)", (pres["id"], ali["id"]))
+    it_club(con, pres["id"], (ali["id"], "member"))
     assert c.post("/api/orgs/1/chats/pick", headers=tma(21, "Ali"), json={"kind": "group"}).status_code == 403
     r = c.post("/api/orgs/1/chats/pick", headers=tma(20, "Pres"), json={"kind": "group"}).json()
     assert "startgroup=" in r["url"] and "invite_users" in r["url"]
@@ -219,8 +218,7 @@ def test_event_chat_paste(env):
     for uid, name in ((20, "pres"), (21, "ali"), (22, "bota")):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", False)
-    logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0], oid, "president", "test")
+    oid = new_club(con, "Chess", False, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
     ev = {"title": "Open day", "place": "Atrium", "startsAt": int(time.time()) + 7 * 86400, "emoji": "crown_3d", "color": "#3B6BFF", "seats": 50}
     e = c.post(f"/api/orgs/{oid}/events", headers=tma(20), json=ev).json()
     c.post(f"/api/events/{e['id']}/publish", headers=tma(20))

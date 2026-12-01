@@ -1,6 +1,7 @@
 """What the server's tests share: a signed Telegram user (tma), the app on a fresh database (env), a confirmed KBTU
-student (login), the rules' clock (set_clock), an account deleted at once (delete_now), and a club, the forum and the
-check-in screen set up for a test (_club_runs, _board_on, _paired, _csv). test_core.py re-exports all of it, so
+student (login), the rules' clock (set_clock), an account deleted at once (delete_now), the rows most tests start from
+(uid_of a Telegram user, it_club and new_club, ev_row an event), and a club, the forum and the check-in screen set up
+for a test (_club_runs, _board_on, _paired, _csv). test_core.py re-exports all of it, so
 `from test_core import env, login, tma` keeps working."""
 from __future__ import annotations
 
@@ -84,6 +85,36 @@ def login(c, uid: int, name: str):
     r = c.get("/api/me", headers=tma(uid))
     assert r.status_code == 200, r.text
     return r.json()
+
+
+def uid_of(con, tg: int) -> int:
+    """The user id of Telegram user tg."""
+    return con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]
+
+
+def it_club(con, pres: int, *members: tuple[int, str], official: int = 0) -> None:
+    """Club 1, "IT Club", with its President (a user id) and any (user id, role) members."""
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', ?, 0)",
+                (official,))
+    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", [(pres, "president"), *members])
+
+
+def new_club(con, name: str, official: bool, pres: int, *members: tuple[int, str], short: str | None = None) -> int:
+    """A club made the way the Admin sheet makes one, its President (a user id) and any (user id, role) set after."""
+    oid = logic.create_org(con, None, name, short or name[:2].upper(), "crown_3d", official)
+    for who, role in ((pres, "president"), *members):
+        logic.set_role(con, None, who, oid, role, "test")
+    return oid
+
+
+def ev_row(con, id: int = 1, org: int = 1, *, start: int | None = None, ends: int | None = None, by: int | None = None, **cols) -> int:
+    """An event row written straight in: "Hack" in 305 tomorrow, published, of club org (by: created_by); any other
+    column by its name."""
+    row = {"id": id, "org_id": org, "status": "published", "title": "Hack", "place": "305", "emoji": "laptop_3d", "color": "#3B6BFF",
+           "starts_at": int(time.time()) + 86400 if start is None else start, "ends_at": ends, "created_by": by, "created_at": 0,
+           "updated_at": 0, **cols}
+    con.execute(f"INSERT INTO events ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+    return id
 
 
 def _board_on(c, cfg) -> None:

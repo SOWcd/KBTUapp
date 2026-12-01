@@ -5,15 +5,14 @@ from __future__ import annotations
 import time
 
 from kbtu import db
-from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
+from helpers import env, it_club, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
 
 
 def _club(c, cfg):
     for uid, name in ((20, "pres"), (10, "ali"), (11, "bob")):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20))
     start = int(time.time()) + 86400
     return con, {"title": "Talk", "place": "Hall", "startsAt": start, "emoji": "laptop_3d", "color": "#3B6BFF"}
 

@@ -6,14 +6,14 @@ from __future__ import annotations
 import time
 
 from kbtu import outbox
-from test_core import env, set_clock, tma  # noqa: F401  (env is a fixture)
+from helpers import env, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
 from test_event_teams import _event, _list, _mine, _people
 from test_paid_teams import CS2, _pay, _review, _team
-from test_team_guests import _club, _uid
+from test_team_guests import _club
 
 
 def _told(con, tg):
-    return con.execute("SELECT b.*, 'en' AS lang FROM bot_outbox b WHERE kind = 'team_left' AND user_id = ?", (_uid(con, tg),)).fetchall()
+    return con.execute("SELECT b.*, 'en' AS lang FROM bot_outbox b WHERE kind = 'team_left' AND user_id = ?", (uid_of(con, tg),)).fetchall()
 
 
 def _join(c, eid, tg, token):
@@ -34,7 +34,7 @@ def test_captain_hears_a_player_left(env):
     c.delete(f"/api/events/{eid}/registration", headers=tma(a))  # a self-cancel
     (row,) = _told(con, cap)
     text, _, start = outbox._render(con, row)
-    assert "left your team" in text and start == f"ev_{eid}" and str(_uid(con, a)) not in row["ref"]
+    assert "left your team" in text and start == f"ev_{eid}" and str(uid_of(con, a)) not in row["ref"]
     _review(c, con, eid, b, True)  # a rejected receipt (a refund)
     assert len(_told(con, cap)) == 2
     # the captain leaving: the next in line (now alone, so nobody) hears nothing; a captain out of the team: quiet
@@ -90,8 +90,8 @@ def test_form_fills_closed_short_teams_after_deadline_or_fill_all(env, monkeypat
     assert r["placed"] == 0 and len(_mine(c, eid, four)["members"]) == 4 and not r["regShut"]
     # "fill all" before the deadline: filled, still only the checked one
     r = c.post(f"/api/events/{eid}/teams/form", headers=tma(20), json={"all": True}).json()
-    assert r["placed"] == 1 and _uid(con, solo) in [p["id"] for p in _mine(c, eid, four)["members"]]
-    assert _uid(con, fake) in [p["id"] for p in _list(c, eid)["solo"]]
+    assert r["placed"] == 1 and uid_of(con, solo) in [p["id"] for p in _mine(c, eid, four)["members"]]
+    assert uid_of(con, fake) in [p["id"] for p in _list(c, eid)["solo"]]
     # after the deadline by itself: another closed short team gets the next checked soloist
     (two,) = _short_teams(c, con, eid, [2], first=400)
     _pay(c, eid, late)

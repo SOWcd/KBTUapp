@@ -7,8 +7,8 @@ import time
 
 from kbtu import logic, outbox
 from test_admin_events import _as, _setup
-from test_core import env, login, tma  # noqa: F401  (env is a fixture)
-from test_team_guests import _club, _event, _go, _uid
+from helpers import env, login, tma, uid_of  # noqa: F401  (env is a fixture)
+from test_team_guests import _club, _event, _go
 
 
 def _team(c, cfg):
@@ -16,7 +16,7 @@ def _team(c, cfg):
     con = _club(c, cfg)
     for tg, role in ((21, "vice"), (22, "head"), (23, "member")):
         login(c, tg, f"t{tg}")
-        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", (_uid(con, tg), role))
+        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", (uid_of(con, tg), role))
     return con
 
 
@@ -25,7 +25,7 @@ def _start(con, eid, in_s):
 
 
 def _scan(c, eid, con, tg):
-    code = con.execute("SELECT ticket_code FROM registrations WHERE event_id = ? AND user_id = ?", (eid, _uid(con, tg))).fetchone()[0].partition("-")[2]
+    code = con.execute("SELECT ticket_code FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, tg))).fetchone()[0].partition("-")[2]
     return c.post(f"/api/events/{eid}/checkin", headers=tma(20), json={"code": "KBTU" + code}).json()["result"]
 
 
@@ -51,7 +51,7 @@ def test_shut_until_opened_by_president_or_vice(env):
     _start(con, eid, 2 * 3600)
     r = open_(21)                                         # a Vice opens it
     assert r.status_code == 200 and r.json()["doorAt"] <= int(time.time())
-    assert con.execute("SELECT actor_id FROM audit_log WHERE action = 'door_open' AND target = ?", (f"event:{eid}",)).fetchone()[0] == _uid(con, 21)
+    assert con.execute("SELECT actor_id FROM audit_log WHERE action = 'door_open' AND target = ?", (f"event:{eid}",)).fetchone()[0] == uid_of(con, 21)
     was = con.execute("SELECT door_open_at FROM events WHERE id = ?", (eid,)).fetchone()[0]
     assert open_(20).status_code == 200 and con.execute("SELECT door_open_at FROM events WHERE id = ?", (eid,)).fetchone()[0] == was  # once
     logic.door_round(con)
@@ -59,7 +59,7 @@ def test_shut_until_opened_by_president_or_vice(env):
     assert _scan(c, eid, con, 10) == "ok"                 # the first ticket in: now the guests hear it
     logic.door_round(con)
     logic.door_round(con)
-    assert _sent(con, eid) == [_uid(con, 11)]             # who is in already doesn't hear it; once each
+    assert _sent(con, eid) == [uid_of(con, 11)]             # who is in already doesn't hear it; once each
     # the event moved 6 h later: the early opening no longer counts, the door is shut again
     _start(con, eid, 6 * 3600)
     assert _scan(c, eid, con, 11) == "not_open"
@@ -72,18 +72,18 @@ def test_opens_by_itself_at_t30(env):
     assert _go(c, eid, 10)["my"]["status"] == "going"
     _start(con, eid, 31 * 60)
     assert _scan(c, eid, con, 10) == "not_open"
-    logic.screen_came(con, eid, _uid(con, 11), int(time.time()))  # the big screen: not yet
-    assert not con.execute("SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?", (eid, _uid(con, 11))).fetchone()
+    logic.screen_came(con, eid, uid_of(con, 11), int(time.time()))  # the big screen: not yet
+    assert not con.execute("SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, 11))).fetchone()
     logic.door_round(con)
     assert _sent(con, eid) == []
     _start(con, eid, 29 * 60)
     logic.door_round(con)
     assert _sent(con, eid) == []                           # open by itself, nobody in yet: quiet
-    logic.screen_came(con, eid, _uid(con, 11), int(time.time()))  # the big screen's first check-in counts as the first scan
-    assert con.execute("SELECT checked_in_at FROM registrations WHERE event_id = ? AND user_id = ?", (eid, _uid(con, 11))).fetchone()[0]
+    logic.screen_came(con, eid, uid_of(con, 11), int(time.time()))  # the big screen's first check-in counts as the first scan
+    assert con.execute("SELECT checked_in_at FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, 11))).fetchone()[0]
     logic.door_round(con)
     logic.door_round(con)
-    assert _sent(con, eid) == [_uid(con, 10)]
+    assert _sent(con, eid) == [uid_of(con, 10)]
     m = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'door_open'").fetchone()
     text, _, start = outbox._render(con, m)
     assert "Case" in text and start == f"tk_{eid}"         # a template with a button to the ticket
@@ -97,7 +97,7 @@ def test_opens_by_itself_at_t30(env):
     # moved: event_changed tells, not a second door message
     _start(con, eid, 20 * 60)
     logic.door_round(con)
-    assert _sent(con, eid) == [_uid(con, 10)]
+    assert _sent(con, eid) == [uid_of(con, 10)]
 
 
 def test_admin_never_opens_the_door(env):

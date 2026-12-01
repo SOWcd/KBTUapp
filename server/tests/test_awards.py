@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import bot, db, logic, outbox, app as server, texts
-from test_core import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from helpers import delete_now, env, ev_row, it_club, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
 def test_unlock_moment(env):
@@ -20,11 +20,9 @@ def test_unlock_moment(env):
     c, cfg = env
     pres, ali = login(c, 90, "pres"), login(c, 91, "ali")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     start = int(time.time()) - 600
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (start, start + 3600, pres["id"]))
+    ev_row(con, start=start, ends=start + 3600, by=pres["id"])
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', 'T91ABC', 0, 0)", (ali["id"],))
     P, A = tma(90, "Pres"), tma(91, "Ali")
     assert c.get("/api/me", headers=A).json()["unlocked"] == []

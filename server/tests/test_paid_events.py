@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import bot_dm, config, db, logic, receipt, app as server, texts
-from test_core import INTAKE, delete_now, env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import delete_now, env, INTAKE, it_club, login, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
 def test_paid_events(env):
@@ -26,8 +26,7 @@ def test_paid_events(env):
     for uid, name in ((20, "pres"), (21, "head"), (10, "ali"), (11, "bob")):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20))
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'head', 0 FROM users WHERE tg_id = 21")
     start = int(time.time()) + 3600
     body = {"title": "Gala", "place": "Hall", "startsAt": start, "emoji": "laptop_3d", "color": "#3B6BFF", "seats": 1}
@@ -116,8 +115,7 @@ def test_receipt_reading(env, monkeypatch):
     for uid, name in ((20, "pres"), (10, "ali"), (11, "bob"), (12, "cat")):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     ev = c.post("/api/orgs/1/events", headers=tma(20), json={"title": "Gala", "place": "Hall", "startsAt": int(time.time()) + 3600, "emoji": "laptop_3d",
                                                              "color": "#3B6BFF", "seats": 5, "price": 2000, "payToName": "Arman A.", "payPhone": "87071234567"}).json()
     eid = ev["id"]
@@ -220,8 +218,7 @@ def test_deadline_and_free_first(env):
     for uid, name in ((20, "pres"), (21, "head"), (10, "ann"), (11, "bob"), (12, "cat"), (13, "dan"), (14, "eve")):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'head', 0 FROM users WHERE tg_id = 21")
     con.execute("UPDATE students SET course = 1, student_id = printf('%02dB%07d', ?, user_id) WHERE user_id IN (SELECT id FROM users WHERE tg_id IN (10, 11, 13))",
                 (INTAKE % 100,))  # ann, bob, dan: this year's intake (the ID says the year, audit M3)
@@ -279,8 +276,7 @@ def test_free_first_needs_a_new_ms_account(env):
     for uid, name in ((20, "pres"), (10, "old"), (11, "new"), (12, "unk"), (13, "nodate")):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     con.execute("UPDATE students SET course = 1, student_id = printf('%02dB%07d', ?, user_id) WHERE user_id IN (SELECT id FROM users WHERE tg_id IN (10, 11, 12, 13))",
                 (INTAKE % 100,))
     for tg, prof in ((10, {"id": "x", "createdDateTime": f"{INTAKE}-05-31T23:59:59Z"}),   # a day before the intake's summer

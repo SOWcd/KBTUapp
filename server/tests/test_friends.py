@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from kbtu import db, logic
-from test_core import delete_now, env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import delete_now, env, ev_row, login, tma  # noqa: F401  (env: the fixture)
 
 
 def test_friends(env):
@@ -44,15 +44,13 @@ def test_friends(env):
     assert c.post("/api/friends/requests", headers=D, json={"userId": zhan["id"]}).json()["friendship"] == "friends"
     # where friends go: only those who let friends see it
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_at, updated_at)
-        VALUES (7, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', 0, 0)""", (int(time.time()) + 86400,))
+    ev_row(con, 7)
     assert c.post("/api/events/7/registration", headers=Z).status_code == 200
     going = c.get("/api/friends", headers=A).json()["going"]
     assert [(e["id"], [p["id"] for p in e["friends"]]) for e in going] == [(7, [zhan["id"]])]
     # a team-only event Zhan goes to (Zhan is in the club, Ali isn't) shows on neither Ali's feed nor Zhan's card for Ali
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'member', 0)", (zhan["id"],))
-    con.execute("""INSERT INTO events (id, org_id, status, visibility, title, place, starts_at, emoji, color, created_at, updated_at)
-        VALUES (8, 1, 'published', 'members', 'Team retro', '305', ?, 'laptop_3d', '#3B6BFF', 0, 0)""", (int(time.time()) + 86400,))
+    ev_row(con, 8, visibility="members", title="Team retro")
     assert c.post("/api/events/8/registration", headers=Z).status_code == 200
     assert [e["id"] for e in c.get("/api/friends", headers=A).json()["going"]] == [7]
     assert [e["id"] for e in c.get(f"/api/users/{zhan['id']}", headers=A).json()["going"]] == [7]

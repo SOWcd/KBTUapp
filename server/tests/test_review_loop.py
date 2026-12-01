@@ -11,15 +11,14 @@ import httpx
 from PIL import Image
 
 from kbtu import db
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, it_club, login, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
 def test_upload_waits_off_the_loop(env):
     c, cfg = env
     login(c, 20, "pres")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20))
     raw = io.BytesIO()
     Image.new("RGB", (40, 30), (200, 40, 40)).save(raw, "PNG")
     head = tma(20)

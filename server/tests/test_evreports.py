@@ -18,8 +18,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic
-from test_core import delete_now, env, login, tma  # noqa: F401  (env is a fixture)
-from test_team_guests import _uid
+from helpers import delete_now, env, login, tma, uid_of  # noqa: F401  (env is a fixture)
 
 
 def _agree(c, tg):
@@ -42,14 +41,14 @@ def _setup(env, agreed=(20, 10, 11, 12, 13, 30, 40)):
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 2, id, 'president', 0 FROM users WHERE tg_id = 30")
     for tg, role in ((10, "member"), (11, "vice"), (12, "head"), (13, "member")):
-        logic.set_role(con, None, _uid(con, tg), 1, role, "test")
+        logic.set_role(con, None, uid_of(con, tg), 1, role, "test")
     # the Vice makes the HR role: a member-level role with the reports right (never ranks it above a member)
     r = c.post("/api/orgs/1/roles", headers=tma(11), json={"name": "HR", "color": "#3B6BFF", "rights": ["reports"]})
     assert r.status_code == 200, r.text
     hr = next(x for x in r.json()["roles"] if x["name"] == "HR")
     assert hr["level"] == "member"
-    assert c.put(f"/api/orgs/1/roles/{hr['id']}/people", headers=tma(11), json={"users": [_uid(con, 13)]}).status_code == 200
-    assert con.execute("SELECT role FROM org_members WHERE user_id = ?", (_uid(con, 13),)).fetchone()[0] == "member"
+    assert c.put(f"/api/orgs/1/roles/{hr['id']}/people", headers=tma(11), json={"users": [uid_of(con, 13)]}).status_code == 200
+    assert con.execute("SELECT role FROM org_members WHERE user_id = ?", (uid_of(con, 13),)).fetchone()[0] == "member"
     t = int(time.time())
 
     def ev(org, start):
@@ -91,7 +90,7 @@ def test_admin_never(env):
     c0, cfg = env
     c, _, _, con, eid, _, _ = _setup(env)
     a = TestClient(server.create(dataclasses.replace(cfg, reports=True, admins=frozenset({13, 40}))))
-    assert _mark(c, eid, 13, _uid(con, 10), "present", comment="Checked guests in").status_code == 200
+    assert _mark(c, eid, 13, uid_of(con, 10), "present", comment="Checked guests in").status_code == 200
     assert a.get(f"/api/events/{eid}/report", headers={**tma(40), "X-Staff-Event": str(eid)}).status_code == 403
     assert a.get(f"/api/events/{eid}/report", headers={**tma(13), "X-Staff-Event": str(eid)}).status_code == 403
     assert _get(a, eid, 13).status_code == 200  # their own club role still applies
@@ -101,7 +100,7 @@ def test_switch_off(env):
     c, c0, _, con, eid, _, _ = _setup(env)
     assert c0.get(f"/api/events/{eid}/report", headers=tma(20)).status_code == 404
     assert c0.patch(f"/api/events/{eid}/report", headers=tma(20), json={"note": "x"}).status_code == 404
-    assert _mark(c0, eid, 20, _uid(con, 10), "present").status_code == 404
+    assert _mark(c0, eid, 20, uid_of(con, 10), "present").status_code == 404
     assert _agree(c0, 20).status_code == 404 and c0.delete("/api/reports/consent", headers=tma(20)).status_code == 404
     assert _export(c0, 1, 20).status_code == 404
     assert {"reports", "reportLog"}.isdisjoint(c0.get("/api/me", headers=tma(20)).json())
@@ -119,44 +118,44 @@ def test_fill_and_marks(env):
     c, _, _, con, eid, _, _ = _setup(env)
     empty = _get(c, eid, 20).json()
     assert empty["filledBy"] is None and empty["note"] == "" and empty["guests"] is None
-    assert {p["person"]["id"] for p in empty["people"]} == {_uid(con, tg) for tg in (20, 10, 11, 12, 13)}
+    assert {p["person"]["id"] for p in empty["people"]} == {uid_of(con, tg) for tg in (20, 10, 11, 12, 13)}
     # a department: HR's own; Ali and Bob in it
     tags = c.post("/api/orgs/1/tags", headers=tma(11), json={"name": "PR", "color": "#3B6BFF", "department": True}).json()["tags"]
     pr = tags[0]["id"]
     for tg in (10, 11):
-        assert c.patch(f"/api/orgs/1/members/{_uid(con, tg)}", headers=tma(20), json={"addDept": pr}).status_code == 200
+        assert c.patch(f"/api/orgs/1/members/{uid_of(con, tg)}", headers=tma(20), json={"addDept": pr}).status_code == 200
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at, checked_in_at) SELECT ?, id, 'going', 't40', 0, 0, 1 FROM users WHERE tg_id = 40", (eid,))
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) SELECT ?, id, 'going', 't30', 0, 0 FROM users WHERE tg_id = 30", (eid,))
     r = c.patch(f"/api/events/{eid}/report", headers=tma(13), json={"dept": pr, "guests": 42, "note": "  went well  "}).json()
     assert (r["dept"], r["guests"], r["note"], r["signed"], r["came"]) == (pr, 42, "went well", 2, 1)
-    assert r["filledBy"]["id"] == _uid(con, 13) and r["editedBy"]["id"] == _uid(con, 13)
+    assert r["filledBy"]["id"] == uid_of(con, 13) and r["editedBy"]["id"] == uid_of(con, 13)
     assert [d["id"] for d in r["depts"]] == [pr]
-    assert {p["person"]["id"] for p in r["people"] if pr in p["depts"]} == {_uid(con, 10), _uid(con, 11)}
+    assert {p["person"]["id"] for p in r["people"] if pr in p["depts"]} == {uid_of(con, 10), uid_of(con, 11)}
     # marks: the team only; another club's person, a stranger, a bad status: no
-    assert _mark(c, eid, 20, _uid(con, 10), "late").status_code == 200
-    assert _mark(c, eid, 20, _uid(con, 12), "present").status_code == 200  # someone from the rest of the team, by hand
-    assert _mark(c, eid, 20, _uid(con, 30), "present").status_code == 404
-    assert _mark(c, eid, 20, _uid(con, 40), "present").status_code == 404
-    assert _mark(c, eid, 20, _uid(con, 10), "asleep").status_code == 400
+    assert _mark(c, eid, 20, uid_of(con, 10), "late").status_code == 200
+    assert _mark(c, eid, 20, uid_of(con, 12), "present").status_code == 200  # someone from the rest of the team, by hand
+    assert _mark(c, eid, 20, uid_of(con, 30), "present").status_code == 404
+    assert _mark(c, eid, 20, uid_of(con, 40), "present").status_code == 404
+    assert _mark(c, eid, 20, uid_of(con, 10), "asleep").status_code == 400
     r = _get(c, eid, 13).json()
     st = {p["person"]["id"]: p["status"] for p in r["people"]}
-    assert st[_uid(con, 10)] == "late" and st[_uid(con, 12)] == "present" and st[_uid(con, 11)] is None
-    assert r["filledBy"]["id"] == _uid(con, 13) and r["editedBy"]["id"] == _uid(con, 20)  # the last editor kept
+    assert st[uid_of(con, 10)] == "late" and st[uid_of(con, 12)] == "present" and st[uid_of(con, 11)] is None
+    assert r["filledBy"]["id"] == uid_of(con, 13) and r["editedBy"]["id"] == uid_of(con, 20)  # the last editor kept
     # bad input
     for body in ({"dept": 999}, {"guests": -1}, {"guests": "5"}, {"note": "x" * 1001}, {"dept": True}):
         assert c.patch(f"/api/events/{eid}/report", headers=tma(20), json=body).status_code == 400, body
     # one who left the team keeps their mark, can be cleared, can't be marked again
-    logic.set_role(con, None, _uid(con, 12), 1, "none", "test")
-    p = next(x for x in _get(c, eid, 20).json()["people"] if x["person"]["id"] == _uid(con, 12))
+    logic.set_role(con, None, uid_of(con, 12), 1, "none", "test")
+    p = next(x for x in _get(c, eid, 20).json()["people"] if x["person"]["id"] == uid_of(con, 12))
     assert p["team"] is False and p["status"] == "present"
-    assert _mark(c, eid, 20, _uid(con, 12), "late").status_code == 404
-    assert _mark(c, eid, 20, _uid(con, 12), None).status_code == 200
-    assert _uid(con, 12) not in {x["person"]["id"] for x in _get(c, eid, 20).json()["people"]}
+    assert _mark(c, eid, 20, uid_of(con, 12), "late").status_code == 404
+    assert _mark(c, eid, 20, uid_of(con, 12), None).status_code == 200
+    assert uid_of(con, 12) not in {x["person"]["id"] for x in _get(c, eid, 20).json()["people"]}
 
 
 def test_comments_follow_the_mark(env, monkeypatch):
     c, _, _, con, eid, _, _ = _setup(env)
-    uid = _uid(con, 10)
+    uid = uid_of(con, 10)
     now = int(time.time())
     monkeypatch.setattr(logic.core, "now", lambda: now)
     comment = "<b>Checked guests in</b>"
@@ -173,7 +172,7 @@ def test_comments_follow_the_mark(env, monkeypatch):
     assert _comment(c, eid, 20, uid, new).status_code == 200
     row = con.execute("""SELECT status, comment, comment_by, comment_at, comment_edited_by, comment_edited_at
         FROM club_report_marks WHERE user_id = ?""", (uid,)).fetchone()
-    assert tuple(row) == ("late", new, _uid(con, 13), now - 60, _uid(con, 20), now)
+    assert tuple(row) == ("late", new, uid_of(con, 13), now - 60, uid_of(con, 20), now)
     assert _comment(c, eid, 20, uid, "").status_code == 200
     row = con.execute("SELECT comment, comment_by, comment_at FROM club_report_marks WHERE user_id = ?", (uid,)).fetchone()
     assert tuple(row) == ("", None, None)
@@ -191,7 +190,7 @@ def test_comments_follow_the_mark(env, monkeypatch):
 
 def test_own_log_is_private_and_keeps_former_members(env):
     c, _, _, con, eid, later, _ = _setup(env)
-    ali, bob = _uid(con, 10), _uid(con, 11)
+    ali, bob = uid_of(con, 10), uid_of(con, 11)
     start = con.execute("SELECT starts_at FROM events WHERE id = ?", (eid,)).fetchone()[0]
     con.execute("UPDATE events SET starts_at = ?, title = 'The next event' WHERE id = ?", (start + 60, later))
     assert _mark(c, eid, 13, ali, "present", comment="Watched the floor").status_code == 200
@@ -215,9 +214,9 @@ def test_own_log_is_private_and_keeps_former_members(env):
 
 def test_account_deletion(env):
     c, _, cfg, con, eid, _, _ = _setup(env)
-    assert _mark(c, eid, 13, _uid(con, 10), "absent", comment="Ali's entry").status_code == 200
-    assert _mark(c, eid, 13, _uid(con, 13), "present", comment="HR's entry").status_code == 200
-    gone = _uid(con, 13)
+    assert _mark(c, eid, 13, uid_of(con, 10), "absent", comment="Ali's entry").status_code == 200
+    assert _mark(c, eid, 13, uid_of(con, 13), "present", comment="HR's entry").status_code == 200
+    gone = uid_of(con, 13)
     restored = Path(cfg.db_path).with_name("before-report-erasure.db")
     con.execute("VACUUM INTO ?", (str(restored),))
     delete_now(c, cfg, tma(13))
@@ -237,11 +236,11 @@ def test_account_deletion(env):
 def test_consent(env):
     """The old marks-only consent leaves marks stored, hidden until each person accepts the new version."""
     c, _, _, con, eid, _, _ = _setup(env, agreed=(10, 11, 20))
-    ali, pres = _uid(con, 10), _uid(con, 20)
+    ali, pres = uid_of(con, 10), uid_of(con, 20)
     assert _mark(c, eid, 20, ali, "present").status_code == 200
     con.execute("UPDATE report_consents SET version = 'evr1' WHERE user_id IN (?, ?)", (ali, pres))
     for r in (_get(c, eid, 20), c.patch(f"/api/events/{eid}/report", headers=tma(20), json={"note": "x"}),
-              _mark(c, eid, 20, _uid(con, 11), "present"), _export(c, 1, 20)):
+              _mark(c, eid, 20, uid_of(con, 11), "present"), _export(c, 1, 20)):
         assert r.status_code == 403 and r.json()["message"] == "report_consent"
     me = c.get("/api/me", headers=tma(20))
     assert me.status_code == 200 and me.json()["reports"] == {"consent": False, "legacy": True}
@@ -254,15 +253,15 @@ def test_consent(env):
     report = _get(c, eid, 20).json()
     people = {p["person"]["id"]: p for p in report["people"]}
     assert people[ali]["consent"] is False and people[ali]["status"] is None
-    assert people[_uid(con, 11)]["consent"] is True
+    assert people[uid_of(con, 11)]["consent"] is True
     r = _mark(c, eid, 20, ali, "present")
     assert r.status_code == 409 and r.json()["message"] == "no_consent"
-    assert _mark(c, eid, 20, _uid(con, 11), "present").status_code == 200
+    assert _mark(c, eid, 20, uid_of(con, 11), "present").status_code == 200
     r = _agree(c, 10)  # a plain member gives their own (no reports right needed)
     assert r.status_code == 200 and r.headers["Cache-Control"] == "private, no-store"
     assert r.json()["reportLog"][0]["status"] == "present"
     assert _mark(c, eid, 11, ali, "late").status_code == 200
-    bob = _uid(con, 11)
+    bob = uid_of(con, 11)
     con.execute("UPDATE report_consents SET version = 'evr1' WHERE user_id = ?", (bob,))
     assert _get(c, eid, 20).json()["editedBy"] is None
     assert c.delete("/api/reports/consent", headers=tma(11)).json() == {"consent": False}
@@ -273,11 +272,11 @@ def test_withdraw(env):
     """Taking it back: my marks go from every report, my name off what I filled or edited, the note stays; marked
     again only after a new yes; the account stays."""
     c, _, cfg, con, eid, _, _ = _setup(env)
-    hr = _uid(con, 13)
+    hr = uid_of(con, 13)
     assert c.patch(f"/api/events/{eid}/report", headers=tma(13), json={"note": "went well"}).status_code == 200
     assert _mark(c, eid, 20, hr, "present", comment="Own entry").status_code == 200
-    assert _mark(c, eid, 20, _uid(con, 10), "absent").status_code == 200
-    assert _mark(c, eid, 13, _uid(con, 11), "late", comment="Someone else's entry").status_code == 200
+    assert _mark(c, eid, 20, uid_of(con, 10), "absent").status_code == 200
+    assert _mark(c, eid, 13, uid_of(con, 11), "late", comment="Someone else's entry").status_code == 200
     assert c.get("/api/me", headers=tma(13)).json()["reportLog"][0]["comment"] == "Own entry"
     restored = Path(cfg.db_path).with_name("before-report-withdrawal.db")
     con.execute("VACUUM INTO ?", (str(restored),))
@@ -290,7 +289,7 @@ def test_withdraw(env):
     assert _mark(c, eid, 20, hr, "present").json()["message"] == "no_consent"
     assert _get(c, eid, 13).json()["message"] == "report_consent"
     assert c.get("/api/me", headers=tma(13)).json()["reportLog"] == []
-    row = con.execute("SELECT comment, comment_by, comment_edited_by FROM club_report_marks WHERE user_id = ?", (_uid(con, 11),)).fetchone()
+    row = con.execute("SELECT comment, comment_by, comment_edited_by FROM club_report_marks WHERE user_id = ?", (uid_of(con, 11),)).fetchone()
     assert tuple(row) == ("Someone else's entry", None, None)
     assert _agree(c, 13).status_code == 200
     assert c.get("/api/me", headers=tma(13)).json()["reportLog"] == []
@@ -300,7 +299,7 @@ def test_withdraw(env):
     me = rewound.get("/api/me", headers=tma(13)).json()
     assert me["student"] and me["reports"] == {"consent": False} and me["reportLog"] == []
     with db.connect(str(restored)) as rcon:
-        restored_mark = rcon.execute("SELECT comment, comment_by, comment_edited_by FROM club_report_marks WHERE user_id = ?", (_uid(con, 11),)).fetchone()
+        restored_mark = rcon.execute("SELECT comment, comment_by, comment_edited_by FROM club_report_marks WHERE user_id = ?", (uid_of(con, 11),)).fetchone()
         assert tuple(restored_mark) == ("Someone else's entry", None, None)
     current = TestClient(server.create(dataclasses.replace(cfg, reports=True)))
     assert current.get("/api/me", headers=tma(13)).json()["reportLog"][0]["status"] == "present"
@@ -308,7 +307,7 @@ def test_withdraw(env):
 
 def test_account_deletion_takes_consent(env):
     c, _, cfg, con, _, _, _ = _setup(env)
-    gone = _uid(con, 10)
+    gone = uid_of(con, 10)
     assert ("report_consents", "user_id") in logic.account._DEL_GONE
     delete_now(c, cfg, tma(10))
     assert not con.execute("SELECT 1 FROM report_consents WHERE user_id = ?", (gone,)).fetchone()
@@ -321,16 +320,16 @@ def _cohost(c, con, eid, status="accepted"):
     login(c, 41, "gus")
     assert _agree(c, 41).status_code == 200
     for tg in (41, 10):
-        logic.set_role(con, None, _uid(con, tg), 2, "member", "test")
+        logic.set_role(con, None, uid_of(con, tg), 2, "member", "test")
     r = c.post("/api/orgs/2/roles", headers=tma(30), json={"name": "HR", "color": "#3B6BFF", "rights": ["reports"]}).json()
     hr = next(x for x in r["roles"] if x["name"] == "HR")
-    assert c.put(f"/api/orgs/2/roles/{hr['id']}/people", headers=tma(30), json={"users": [_uid(con, 41)]}).status_code == 200
+    assert c.put(f"/api/orgs/2/roles/{hr['id']}/people", headers=tma(30), json={"users": [uid_of(con, 41)]}).status_code == 200
 
 
 def test_team_log_export(env, monkeypatch):
     c, _, cfg, con, eid, later, art = _setup(env)
     _cohost(c, con, eid)
-    ali, bob, hr = (_uid(con, tg) for tg in (10, 11, 13))
+    ali, bob, hr = (uid_of(con, tg) for tg in (10, 11, 13))
     start = int(datetime(2025, 1, 1, 20, tzinfo=UTC).timestamp())
     con.execute("UPDATE events SET title = '=Case', starts_at = ? WHERE id = ?", (start, eid))
     con.execute("UPDATE events SET title = 'Next', starts_at = ? WHERE id = ?", (start + 86400, later))
@@ -338,7 +337,7 @@ def test_team_log_export(env, monkeypatch):
     assert _mark(c, eid, 13, ali, "present", comment="Set up; closed\nthe hall").status_code == 200
     assert _mark(c, later, 13, ali, "late", comment="=Note").status_code == 200
     assert _mark(c, later, 13, bob, "excused", comment="Old consent").status_code == 200
-    assert _mark(c, art, 30, _uid(con, 30), "absent").status_code == 200
+    assert _mark(c, art, 30, uid_of(con, 30), "absent").status_code == 200
     assert c.put(f"/api/events/{eid}/report/marks/{ali}", headers=tma(41), params={"org": 2},
                  json={"status": "absent", "comment": "Art only"}).status_code == 200
     con.execute("UPDATE events SET status = 'cancelled' WHERE id = ?", (eid,))
@@ -404,13 +403,13 @@ def test_cohost_writes_its_own(env):
     it = c.post("/api/orgs/1/tags", headers=tma(11), json={"name": "PR", "color": "#3B6BFF", "department": True}).json()["tags"][0]["id"]
     empty = _co(c, eid, 41).json()
     assert [d["id"] for d in empty["depts"]] == [art] and empty["filledBy"] is None
-    assert {p["person"]["id"] for p in empty["people"]} == {_uid(con, tg) for tg in (30, 41, 10)}  # Art's team only
+    assert {p["person"]["id"] for p in empty["people"]} == {uid_of(con, tg) for tg in (30, 41, 10)}  # Art's team only
     r = _co(c, eid, 41, "patch", json={"dept": art, "guests": 7, "note": "senate ran it"}).json()
-    assert (r["dept"], r["guests"], r["note"], r["filledBy"]["id"]) == (art, 7, "senate ran it", _uid(con, 41))
+    assert (r["dept"], r["guests"], r["note"], r["filledBy"]["id"]) == (art, 7, "senate ran it", uid_of(con, 41))
     assert _co(c, eid, 41, "patch", json={"dept": it}).status_code == 400  # the host's department isn't ours
     assert c.patch(f"/api/events/{eid}/report", headers=tma(13), json={"note": "it ran it"}).status_code == 200
     host = _get(c, eid, 20).json()
-    assert host["note"] == "it ran it" and host["guests"] is None and host["filledBy"]["id"] == _uid(con, 13)
+    assert host["note"] == "it ran it" and host["guests"] is None and host["filledBy"]["id"] == uid_of(con, 13)
     assert _co(c, eid, 30).json()["note"] == "senate ran it"
     # never the other club's: the host's reporters can't open Art's, Art's can't open the host's; a plain member neither
     for tg in (20, 11, 13):
@@ -418,24 +417,24 @@ def test_cohost_writes_its_own(env):
         assert _co(c, eid, tg, "patch", json={"note": "x"}).status_code == 403, tg
     for tg in (30, 41):
         assert _get(c, eid, tg).status_code == 403, tg
-        assert _mark(c, eid, tg, _uid(con, 10), "present").status_code == 403, tg
+        assert _mark(c, eid, tg, uid_of(con, 10), "present").status_code == 403, tg
     assert _co(c, eid, 10).status_code == 403
     assert c.get(f"/api/events/{eid}/report", headers=tma(30), params={"org": 9999}).status_code == 403
     # marks: Art's team only; someone in both clubs is marked in each report on their own
     url = f"/api/events/{eid}/report/marks/"
-    assert c.put(url + str(_uid(con, 12)), headers=tma(41), params={"org": 2}, json={"status": "present"}).status_code == 404  # IT's Head
-    assert c.put(url + str(_uid(con, 10)), headers=tma(41), params={"org": 2}, json={"status": "absent"}).status_code == 200
-    assert _mark(c, eid, 13, _uid(con, 10), "present").status_code == 200
+    assert c.put(url + str(uid_of(con, 12)), headers=tma(41), params={"org": 2}, json={"status": "present"}).status_code == 404  # IT's Head
+    assert c.put(url + str(uid_of(con, 10)), headers=tma(41), params={"org": 2}, json={"status": "absent"}).status_code == 200
+    assert _mark(c, eid, 13, uid_of(con, 10), "present").status_code == 200
     st = lambda r: {p["person"]["id"]: p["status"] for p in r["people"]}  # noqa: E731
-    assert st(_co(c, eid, 41).json())[_uid(con, 10)] == "absent"
-    assert st(_get(c, eid, 13).json())[_uid(con, 10)] == "present"
-    assert c.put(url + str(_uid(con, 10)), headers=tma(41), params={"org": 2}, json={"status": None}).status_code == 200
-    assert st(_get(c, eid, 13).json())[_uid(con, 10)] == "present"  # clearing Art's mark leaves IT's
-    assert _uid(con, 10) in st(_co(c, eid, 41).json())  # still on Art's team, unmarked
+    assert st(_co(c, eid, 41).json())[uid_of(con, 10)] == "absent"
+    assert st(_get(c, eid, 13).json())[uid_of(con, 10)] == "present"
+    assert c.put(url + str(uid_of(con, 10)), headers=tma(41), params={"org": 2}, json={"status": None}).status_code == 200
+    assert st(_get(c, eid, 13).json())[uid_of(con, 10)] == "present"  # clearing Art's mark leaves IT's
+    assert uid_of(con, 10) in st(_co(c, eid, 41).json())  # still on Art's team, unmarked
     # leaving a club takes nobody's mark from the other's report; a person's withdrawal takes both
-    assert c.put(url + str(_uid(con, 10)), headers=tma(41), params={"org": 2}, json={"status": "late"}).status_code == 200
+    assert c.put(url + str(uid_of(con, 10)), headers=tma(41), params={"org": 2}, json={"status": "late"}).status_code == 200
     assert c.delete("/api/reports/consent", headers=tma(10)).status_code == 200
-    assert not con.execute("SELECT 1 FROM club_report_marks WHERE user_id = ?", (_uid(con, 10),)).fetchone()
+    assert not con.execute("SELECT 1 FROM club_report_marks WHERE user_id = ?", (uid_of(con, 10),)).fetchone()
 
 
 def test_cohost_not_accepted_gets_nothing(env):
@@ -453,7 +452,7 @@ def test_cohost_not_accepted_gets_nothing(env):
     assert _co(c, eid, 41).status_code == 403
     con.execute("UPDATE orgs SET status = 'active' WHERE id = 2")
     # the co-hosting ends (cohosts.end): the club's report goes with it, marks too; the host's own stays
-    assert c.put(f"/api/events/{eid}/report/marks/{_uid(con, 20)}", headers=tma(20), json={"status": "present"}).status_code == 200
+    assert c.put(f"/api/events/{eid}/report/marks/{uid_of(con, 20)}", headers=tma(20), json={"status": "present"}).status_code == 200
     assert c.delete(f"/api/events/{eid}/cohost", headers=tma(20)).status_code == 204
     assert _co(c, eid, 41).status_code == 403
     assert not con.execute("SELECT 1 FROM club_reports WHERE event_id = ? AND org_id = 2", (eid,)).fetchone()
@@ -466,15 +465,15 @@ def test_cohost_switch_off_and_deletion(env):
     _cohost(c, con, eid)
     assert _co(c0, eid, 41).status_code == 404
     assert _co(c0, eid, 41, "patch", json={"note": "x"}).status_code == 404
-    url = f"/api/events/{eid}/report/marks/{_uid(con, 10)}"
+    url = f"/api/events/{eid}/report/marks/{uid_of(con, 10)}"
     assert c0.put(url, headers=tma(41), params={"org": 2}, json={"status": "present"}).status_code == 404
     assert c.put(url, headers=tma(41), params={"org": 2}, json={"status": "present"}).status_code == 200
-    assert _mark(c, eid, 20, _uid(con, 10), "late").status_code == 200
-    gone = _uid(con, 10)
+    assert _mark(c, eid, 20, uid_of(con, 10), "late").status_code == 200
+    gone = uid_of(con, 10)
     delete_now(c, cfg, tma(10))  # someone in both clubs: their marks go from both reports
     assert not con.execute("SELECT 1 FROM club_report_marks WHERE user_id = ?", (gone,)).fetchone()
     assert con.execute("SELECT COUNT(*) FROM club_reports WHERE event_id = ?", (eid,)).fetchone()[0] == 2  # the reports stay
-    hr = _uid(con, 41)
+    hr = uid_of(con, 41)
     delete_now(c, cfg, tma(41))
     assert tuple(con.execute("SELECT filled_by, edited_by FROM club_reports WHERE org_id = 2").fetchone()) == (None, None)
     assert hr not in {p["person"]["id"] for p in _co(c, eid, 30).json()["people"]}

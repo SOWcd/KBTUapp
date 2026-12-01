@@ -8,7 +8,7 @@ from contextlib import contextmanager
 import pytest
 
 from kbtu import casting, db, logic
-from test_core import env, login  # noqa: F401  (env: the fixture)
+from helpers import env, login, new_club  # noqa: F401  (env: the fixture)
 
 PRES, ANN, BOB = 20, 10, 11
 
@@ -18,8 +18,7 @@ def _round(env, link=None):
     c, cfg = env
     ids = {tg: login(c, tg, name)["id"] for tg, name in ((PRES, "pres"), (ANN, "ann"), (BOB, "bob"))}
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess Club", "CH", "crown_3d", True)
-    logic.set_role(con, None, ids[PRES], oid, "president", "test")
+    oid = new_club(con, "Chess Club", True, ids[PRES])
     boss = logic.Viewer(ids[PRES], "user", True)
     rid = casting.open_round(con, boss, oid, {"title": "Fall", "closesAt": int(time.time()) + 86400, "departments": [], "groupLink": link})["id"]
     apps = {}

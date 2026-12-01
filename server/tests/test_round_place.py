@@ -10,7 +10,7 @@ import string
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, casting, db, logic, outbox, texts
-from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
 
 PRES, ANN, BOB, CAT, DAN, EVE = 80, 81, 82, 83, 84, 85
 HOUR = 3600
@@ -26,8 +26,7 @@ def _setup(env, monkeypatch):
     c = TestClient(server.create(dataclasses.replace(cfg, admins=frozenset())))
     ids = {tg: login(c, tg, f"p{tg}")["id"] for tg in (PRES, ANN, BOB, CAT, DAN, EVE)}
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess Club", "CH", "crown_3d", True)
-    logic.set_role(con, None, ids[PRES], oid, "president", "test")
+    oid = new_club(con, "Chess Club", True, ids[PRES])
     boss = logic.Viewer(ids[PRES], "user", True)
     rid = casting.open_round(con, boss, oid, {"title": "Fall", "closesAt": T0 + 86400, "departments": []})["id"]
     you = {tg: logic.Viewer(ids[tg], "user", True) for tg in (ANN, BOB, CAT, DAN, EVE)}

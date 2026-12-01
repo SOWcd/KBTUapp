@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from kbtu import db, logic
-from test_core import env, login, tma  # noqa: F401  (env is a fixture)
+from helpers import env, login, new_club, tma  # noqa: F401  (env is a fixture)
 
 PRES, FAN = 20, 30
 
@@ -14,8 +14,7 @@ def test_last_and_recent(env):
     login(c, PRES, "pres")
     login(c, FAN, "fan")
     con = db.connect(cfg.db_path)
-    org = logic.create_org(con, None, "Crystal", "CR", "crown_3d", True)
-    logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = ?", (PRES,)).fetchone()[0], org, "president", "test")
+    org = new_club(con, "Crystal", True, con.execute("SELECT id FROM users WHERE tg_id = ?", (PRES,)).fetchone()[0])
     login(c, 40, "mate")
     logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 40").fetchone()[0], org, "member", "test")  # two: a listed club
     now = logic.core.now()

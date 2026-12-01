@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from kbtu import app as server, db, logic
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, login, new_club, tma  # noqa: F401  (env: the fixture)
 from test_gallery import ADMIN, AL, BO, CY, HEAD, NOW, _event, _ids, _photo
 
 
@@ -20,8 +20,7 @@ def _app(env, mode="all"):
     c = TestClient(server.create(dataclasses.replace(cfg, admins=frozenset({ADMIN}), gallery=mode)))
     c.ids = {tg: login(c, tg, f"p{tg}")["id"] for tg in (ADMIN, HEAD, AL, BO, CY)}
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess Club", "CH", "crown_3d", True)
-    logic.set_role(con, None, c.ids[HEAD], oid, "president", "test")
+    oid = new_club(con, "Chess Club", True, c.ids[HEAD])
     c.media = Path(cfg.db_path).resolve().parent / "media"
     return c, con, oid
 
@@ -119,8 +118,7 @@ def test_a_closed_events_posts_never_turn_public(env):
     """Posted to an album not every student sees (members, leaders, a meeting, an initiative off the afisha): the event
     deleted, or the photo out of its album, or a take-down undone after the event went: never a plain photo for all."""
     c, con, oid = _app(env)
-    small = logic.create_org(con, None, "Small", "SM", "crown_3d", False)
-    logic.set_role(con, None, c.ids[HEAD], small, "president", "test")
+    small = new_club(con, "Small", False, c.ids[HEAD])
     files = lambda: sorted(p.name for p in c.media.rglob("*.webp"))  # noqa: E731
     seed = 0
     for n, (org, kw) in enumerate(((oid, {"visibility": "members"}), (oid, {"visibility": "leaders", "leaders_from": "president"}),

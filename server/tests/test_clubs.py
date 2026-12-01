@@ -14,15 +14,14 @@ from fastapi.testclient import TestClient
 
 from kbtu import auth, db, logic, outbox, app as server, texts
 from kbtu.logic.seats import ev_ref
-from test_core import BOT, INTAKE, env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import BOT, env, ev_row, INTAKE, it_club, login, tma  # noqa: F401  (env: the fixture)
 
 
 def test_join_requests(env):
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     P, A = tma(20, "Pres"), tma(21, "Ali")
     pings = lambda: con.execute("SELECT COUNT(*) FROM bot_outbox WHERE user_id = ? AND kind = 'join_request'", (pres["id"],)).fetchone()[0]
 
@@ -170,8 +169,7 @@ def test_members_csv(env):
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0), (1, ?, 'member', 0)", (pres["id"], ali["id"]))
+    it_club(con, pres["id"], (ali["id"], "member"))
     con.execute("UPDATE students SET email = 'a@kbtu.kz', phone = '+77001234567' WHERE user_id = ?", (ali["id"],))
     assert c.post("/api/orgs/1/members/export", headers=tma(21, "Ali")).status_code == 403   # a plain member
     o, people = logic.members_export(con, logic.Viewer(pres["id"], "user", True), 1)
@@ -230,8 +228,7 @@ def test_team_rank_rule(env):
     ids = {n: login(c, i, n)["id"] for i, n in ((20, "pres"), (21, "vice"), (22, "head"), (23, "memb"), (24, "out"))}
     H = {n: tma(i, n.title()) for i, n in ((20, "pres"), (21, "vice"), (22, "head"), (23, "memb"), (24, "out"))}
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", [(ids["pres"], "president"), (ids["vice"], "vice"), (ids["head"], "head"), (ids["memb"], "member")])
+    it_club(con, ids["pres"], (ids["vice"], "vice"), (ids["head"], "head"), (ids["memb"], "member"))
     roles = lambda: {m["fullName"].split()[-1].lower(): m["role"] for m in c.get("/api/orgs/1/members", headers=H["pres"]).json()}
     patch = lambda who, uid, role: c.patch(f"/api/orgs/1/members/{uid}", headers=H[who], json={"role": role})
 
@@ -257,8 +254,7 @@ def test_invite_link(env):
     c, cfg = env
     pres, ali, zhan = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "zhan")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     P, A, Z = tma(20, "Pres"), tma(21, "Ali"), tma(22, "Zhan")
     assert c.post("/api/orgs/1/invites", headers=A).status_code == 403                      # Vice+ only
     token = c.post("/api/orgs/1/invites", headers=P).json()["token"]
@@ -283,8 +279,7 @@ def test_showcase(env):
     A = tma(41, "Ali")
     con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, badge_name, created_at, updated_at)
-        VALUES (9, 1, 'published', 'Hack', '305', 1700000000, 'laptop_3d', '#3B6BFF', 'Hacker', 0, 0)""")
+    ev_row(con, 9, start=1700000000, badge_name="Hacker")
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, checked_in_at, created_at, updated_at) VALUES (9, ?, 'going', 'ABC234', 1700000100, 0, 0)", (ali["id"],))
     con.execute("INSERT INTO achievement_grants (user_id, code, created_at) VALUES (?, 'bugs', 0)", (ali["id"],))
     me = c.patch("/api/me", headers=A, json={"showcase": ["b9", "<script>", "bugs", "regular", "b9", 5, "nope"]}).json()
@@ -390,10 +385,8 @@ def test_member_link(env):
     c, cfg = env
     pres, ali, zhan, dana = login(c, 90, "pres"), login(c, 91, "ali"), login(c, 92, "zhan"), login(c, 93, "dana")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (int(time.time()) + 86400, pres["id"]))
+    it_club(con, pres["id"])
+    ev_row(con, by=pres["id"])
     code = {u["id"]: ev_ref(u["id"]) for u in (pres, ali, dana)}
     assert logic._qr_code(con, ali["id"]) != code[ali["id"]]                                            # the badge keeps its own secret
     P, A, Z, D = tma(90, "Pres"), tma(91, "Ali"), tma(92, "Zhan"), tma(93, "Dana")

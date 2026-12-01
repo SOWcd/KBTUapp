@@ -9,7 +9,7 @@ import time
 import pytest
 
 from kbtu import ai, db, logic, outbox, texts
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, ev_row, it_club, login, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
 def test_bot_texts_match_across_languages():
@@ -161,8 +161,7 @@ def test_role_titles(env):
     c, cfg = env
     login(c, 20, "pres")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20))
     roles = lambda: {r["id"]: r for r in c.get("/api/orgs/1/team", headers=tma(20)).json()["roles"]}  # noqa: E731
     sec = "\u0421\u0435\u043a\u0440\u0435\u0442\u0430\u0440\u044c"
     body = {"name": sec, "color": "#FF4FA3", "rights": ["door"]}
@@ -247,8 +246,7 @@ def test_bot_and_calendar_titles_translated(env):
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     ru = "\u041d\u043e\u0447\u044c \u043d\u0430\u0441\u0442\u043e\u043b\u043e\u043a"  # "Board games night" in Russian
     i18n = json.dumps({"en": {"title": "Board games night", "description": ""}, "kk": {"title": "Kk title", "description": ""}})
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at, i18n, lang)
-        VALUES (1, 1, 'published', ?, '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0, ?, 'ru')""", (ru, int(time.time()) + 86400, pres["id"], i18n))
+    ev_row(con, title=ru, by=pres["id"], i18n=i18n, lang="ru")
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', 'TABCDEF', 0, 0)", (ali["id"],))
     logic.notify(con, ali["id"], "rate", "rate:1")
     ping = lambda lang: con.execute("SELECT b.*, ? AS lang FROM bot_outbox b WHERE kind = 'rate'", (lang,)).fetchone()  # noqa: E731
@@ -268,8 +266,7 @@ def test_bot_cards_for_helpers_and_invites(env):
     con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'mic', 'club', 'Open Mic', 'OM', 'laptop_3d', 0)")
     start = logic.now() + 3 * 86400
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Jam', '305', ?, ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (start, start + 3600, pres["id"]))
+    ev_row(con, title="Jam", start=start, ends=start + 3600, by=pres["id"])
     con.execute("INSERT INTO volunteers (event_id, user_id, status, created_at) VALUES (1, ?, 'yes', 0)", (vol["id"],))
     card = lambda kind, ref: outbox._render(con, {"kind": kind, "ref": ref, "lang": "ru", "user_id": vol["id"], "payload": None})  # noqa: E731
     fields = dict(org="Open Mic", title="Jam", when=texts.when(start, "ru"), place=texts.place_or_tba("305", "ru"))

@@ -13,7 +13,7 @@ import pytest
 from kbtu import bot, bot_dm, config, db, logic, app as server, texts
 
 # the shared helpers live in helpers.py; re-exported here, where every test file has always imported them from
-from helpers import BOT, DB, INTAKE, _board_on, _club_runs, _csv, _paired, delete_now, env, login, set_clock, tma  # noqa: F401
+from helpers import _board_on, BOT, _club_runs, _csv, DB, delete_now, env, ev_row, INTAKE, it_club, login, _paired, set_clock, tma  # noqa: F401
 
 
 def test_core_loop(env):
@@ -29,8 +29,7 @@ def test_core_loop(env):
 
     # a president (set by hand for the pilot) creates and publishes an event with one seat
     pres = login(c, 20, "pres")
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     start = int(time.time()) + 3600
     body = {"title": "Hack night", "place": "305", "startsAt": start, "endsAt": start + 7200, "emoji": "laptop_3d", "color": "#3B6BFF", "seats": 1}
     assert c.post("/api/orgs/1/events", headers=tma(10), json=body).json()["error"] == "forbidden"   # not in the club
@@ -74,8 +73,7 @@ def test_multi_day_event(env, monkeypatch):
     c, cfg = env
     con = db.connect(cfg.db_path)
     pres, ali = login(c, 20, "pres"), login(c, 10, "ali")
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     start = int(time.time()) + 3 * 3600
     end = start + 10 * 86400
     body = {"seats": None, "title": "Casting", "place": "305", "startsAt": start, "endsAt": start, "emoji": "laptop_3d", "color": "#3B6BFF"}
@@ -208,8 +206,7 @@ def test_postman(env, monkeypatch):
     con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET can_dm = 1, lang = 'kk'")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_at, updated_at)
-        VALUES (20003, 1, 'published', 'Hack <night>', '305', 1791090000, 'laptop_3d', '#3B6BFF', 0, 0)""")
+    ev_row(con, 20003, title="Hack <night>", start=1791090000)
     uid = con.execute("SELECT id FROM users WHERE tg_id = 10").fetchone()[0]
     for kind, ref in (("usage_week", "uw:20003"), ("seat_free", "event:20003"), ("new_event", "event:20003"), ("event_changed", "event:404:1")):
         con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, ?, ?, 0)", (uid, kind, ref))

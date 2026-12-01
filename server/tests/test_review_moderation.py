@@ -5,12 +5,11 @@ from __future__ import annotations
 import time
 
 from kbtu import db, outbox
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, it_club, login, tma  # noqa: F401  (env: the fixture)
 from test_tgcomments import COPY, Telegram, banned, hear, msg, report, setup, student, tick
 
 def _club_event(con, pres_id, status="published", start=None):
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres_id,))
+    it_club(con, pres_id)
     start = start or int(time.time()) + 86400
     con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
         VALUES (1, 1, ?, 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (status, start, pres_id))

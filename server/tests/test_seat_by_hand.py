@@ -5,7 +5,7 @@ import time
 
 from kbtu import admin, db, receipt
 from kbtu.logic import receipts
-from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
+from helpers import env, it_club, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
 from test_review_seats import _paid, _shot
 
 
@@ -15,8 +15,7 @@ def test_seat_by_hand(env, capsys, monkeypatch):
     for uid, name in ((20, "pres"), (10, "ali"), (11, "bob")):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     eid = c.post("/api/orgs/1/events", headers=tma(20), json={"title": "Cup", "place": "Hall", "startsAt": int(time.time()) + 86400, "emoji": "laptop_3d",
                                                                "color": "#3B6BFF", "seats": 1, "price": 2000, "payToName": "Ali S.", "payPhone": "87071234567"}).json()["id"]
     admin.main(["seat", "10", str(eid)])

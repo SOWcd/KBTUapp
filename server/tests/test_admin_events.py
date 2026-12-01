@@ -7,7 +7,7 @@ import dataclasses
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, ev_row, login, tma  # noqa: F401  (env: the fixture)
 from test_review_moderation import _club_event
 
 
@@ -21,8 +21,7 @@ def _setup(env):
     _club_event(con, ids["pres"])
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'b', 'club', 'B Club', 'B', 'laptop_3d', 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (2, ?, 'president', 0)", (ids["other"],))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (2, 2, 'published', 'B night', '305', strftime('%s') + 86400, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (ids["other"],))
+    ev_row(con, 2, 2, title="B night", by=ids["other"])
     return c, con, ids
 
 

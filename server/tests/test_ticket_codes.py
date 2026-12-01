@@ -8,7 +8,7 @@ import time
 
 from kbtu import db
 from kbtu.logic import seats
-from test_core import env, login, tma  # noqa: F401  (env is a fixture)
+from helpers import env, it_club, login, tma, uid_of  # noqa: F401  (env is a fixture)
 
 
 def _setup(c, cfg):
@@ -16,8 +16,7 @@ def _setup(c, cfg):
     for tg, name in ((20, "pres"), (10, "ali"), (11, "bob")):
         login(c, tg, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     start = int(time.time()) + 600
     eids = []
     for title in ("Case", "Talk"):

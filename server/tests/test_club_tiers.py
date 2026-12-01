@@ -8,7 +8,7 @@ import time
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic, outbox
-from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
+from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env is a fixture)
 
 EV = {"place": "Atrium", "emoji": "crown_3d", "color": "#3B6BFF", "seats": 50}
 
@@ -158,18 +158,15 @@ def test_review_fixes(env):
     con.execute("UPDATE posts SET featured_until = ? WHERE id = ?", (logic.core.now() + 3600, pid))
     assert seen() == {"DMP news", "Featured"}
     # nobody to tell: the week isn't spent
-    lone = logic.create_org(con, None, "Lonely", "LO", "crown_3d", False)
-    logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0], lone, "president", "test")
+    lone = new_club(con, "Lonely", False, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
     assert _publish(c, lone, "A")["told"] is True and _publish(c, lone, "B")["told"] is True
     # a club told before the meta key existed (the deploy): its last public event still counts, every time
-    old = logic.create_org(con, None, "Older", "OL", "crown_3d", False)
-    logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0], old, "president", "test")
+    old = new_club(con, "Older", False, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
     c.put(f"/api/orgs/{old}/subscription", headers=tma(30))
     _publish(c, old, "Then")
     con.execute("DELETE FROM meta WHERE key = ?", (f"told:{old}",))
     assert _publish(c, old, "Now")["told"] is False and _publish(c, old, "Again")["told"] is False
-    off = logic.create_org(con, None, "Ticked", "TI", "crown_3d", True)
-    logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0], off, "president", "test")
+    off = new_club(con, "Ticked", True, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
     login(c, 70, "dmp"); con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 70")
     c.post(f"/api/registry/orgs/{off}/official", headers=tma(70), json={"on": False})
     assert con.execute("SELECT send_after FROM bot_outbox WHERE kind = 'club_unofficial'").fetchone()[0] >= logic.core.now() + 50

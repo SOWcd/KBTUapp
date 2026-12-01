@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from kbtu import ai, auth, chores, db, logic, outbox, app as server, texts
-from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from helpers import env, it_club, login, new_club, set_clock, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
 def test_admin_stats(env, monkeypatch):
@@ -71,8 +71,7 @@ def test_memo(env, monkeypatch):
     for uid, name in ((20, "pres"), (10, "ali")):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     con.execute("UPDATE students SET middle_name = 'Erlanovich', phone = '87012345678' WHERE user_id = (SELECT id FROM users WHERE tg_id = 20)")
     monday = logic._next_week()
     base = {"emoji": "laptop_3d", "color": "#3B6BFF", "seats": 50}
@@ -128,8 +127,7 @@ def test_memo_reminder_excludes_memo_only_and_deleted_events(env, monkeypatch):
     c, cfg = env
     uid = login(c, 20, "pres")["id"]
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", True)
-    logic.set_role(con, None, uid, oid, "president", "test")
+    oid = new_club(con, "Chess", True, uid)
     monday = logic._next_week()
     set_clock(monkeypatch, lambda: monday - 5 * 86400 + 10 * 3600)
     con.executemany("""INSERT INTO events (id, org_id, title, starts_at, memo, memo_only, created_at, updated_at)

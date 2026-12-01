@@ -7,7 +7,7 @@ import time
 from PIL import Image
 
 from kbtu import db, logic, receipt
-from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
+from helpers import env, it_club, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
 
 
 def _paid(c, cfg, seats=1, start_in=3600, length=None):
@@ -15,8 +15,7 @@ def _paid(c, cfg, seats=1, start_in=3600, length=None):
     for uid, name in ((20, "pres"), (10, "ali"), (11, "bob")):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     start = logic.core.now() + start_in
     body = {"title": "Gala", "place": "Hall", "startsAt": start, "emoji": "laptop_3d", "color": "#3B6BFF", "seats": seats,
             "price": 2000, "payToName": "Arman A.", "payPhone": "87071234567", **({"endsAt": start + length} if length else {})}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 
 from kbtu import bot, db, logic
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, login, new_club, tma  # noqa: F401  (env: the fixture)
 
 
 class _Resp:
@@ -66,16 +66,10 @@ def _setup(c, cfg, monkeypatch):
         login(c, tg, f"u{tg}")
     con = db.connect(cfg.db_path)
     uid = lambda tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]  # noqa: E731
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", False)
-    logic.set_role(con, None, uid(21), oid, "president", "test")
-    logic.set_role(con, None, uid(22), oid, "vice", "test")
-    logic.set_role(con, None, uid(20), oid, "head", "test")
-    logic.set_role(con, None, uid(31), oid, "member", "test")
-    logic.set_role(con, None, uid(32), oid, "member", "test")
+    oid = new_club(con, "Chess", False, uid(21), (uid(22), "vice"), (uid(20), "head"), (uid(31), "member"), (uid(32), "member"))
     rid = con.execute("INSERT INTO org_roles (org_id, name, color, level, created_at) VALUES (?, 'Designer', '#000000', 'member', 0)", (oid,)).lastrowid
     con.execute("UPDATE org_members SET role_id = ? WHERE org_id = ? AND user_id = ?", (rid, oid, uid(32)))
-    other = logic.create_org(con, None, "Go", "GO", "crown_3d", False)
-    logic.set_role(con, None, uid(41), other, "president", "test")
+    other = new_club(con, "Go", False, uid(41))
     cid = con.execute("""INSERT INTO chats (title, kind, url, tg_chat_id, created_at, status, org_id)
         VALUES ('Chess', 'group', 'https://t.me/+c', -100, 0, 'org', ?)""", (oid,)).lastrowid
     # admins: the President (matches), a plain member, an app user outside the club, two without the app, a bot and an anonymous one

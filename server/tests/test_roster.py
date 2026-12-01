@@ -8,7 +8,7 @@ import time
 import pytest
 
 from kbtu import auth, config, db, logic, outbox
-from test_core import BOT, delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from helpers import BOT, delete_now, env, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
 def _ach_codes(person: dict) -> dict:
@@ -115,8 +115,7 @@ def test_roster_claim_decisions(env):
     c, cfg = env
     pres, ann, bek, cal = (login(c, tg, name)["id"] for tg, name in ((70, "pres"), (71, "ann"), (72, "bek"), (73, "cal")))
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", True)
-    logic.set_role(con, None, pres, oid, "president", "test")
+    oid = new_club(con, "Chess", True, pres)
     rid = con.execute("""INSERT INTO roster_pending (key, org_id, sheet, role, tg, created_at)
         VALUES ('k1', ?, 's', 'member', 'old_handle', 0)""", (oid,)).lastrowid
     claim, decide = f"/api/roster/{rid}/claim", f"/api/roster/requests/{rid}"

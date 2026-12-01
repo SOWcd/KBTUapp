@@ -4,7 +4,7 @@ nobody outside sees anything), and that a label never touches membership."""
 from __future__ import annotations
 
 from kbtu import db, logic
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, login, new_club, tma  # noqa: F401  (env: the fixture)
 
 
 def _setup(c, cfg):
@@ -12,12 +12,8 @@ def _setup(c, cfg):
         login(c, tg, f"u{tg}")
     con = db.connect(cfg.db_path)
     uid = lambda tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]  # noqa: E731
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", False)
-    logic.set_role(con, None, uid(21), oid, "president", "test")
-    logic.set_role(con, None, uid(22), oid, "vice", "test")
-    logic.set_role(con, None, uid(31), oid, "member", "test")
-    other = logic.create_org(con, None, "Go", "GO", "crown_3d", False)
-    logic.set_role(con, None, uid(41), other, "president", "test")
+    oid = new_club(con, "Chess", False, uid(21), (uid(22), "vice"), (uid(31), "member"))
+    other = new_club(con, "Go", False, uid(41))
     dmp = logic.create_org(con, None, "DMP", "DM", "crown_3d", False)
     con.execute("UPDATE orgs SET can_oversee = 1, kind = 'office' WHERE id = ?", (dmp,))
     logic.set_role(con, None, uid(51), dmp, "head", "test")

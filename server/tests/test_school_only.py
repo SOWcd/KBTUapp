@@ -8,14 +8,10 @@ import time
 
 from kbtu import db, logic, outbox
 from kbtu.logic.core import Viewer
-from test_core import env, login, tma  # noqa: F401  (env is a fixture)
+from helpers import env, login, tma, uid_of  # noqa: F401  (env is a fixture)
 
 TITLE = "Zxq School Night"
 BUSINESS = "Business School"
-
-
-def _uid(con, tg):
-    return con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]
 
 
 def _setup(c, cfg):
@@ -28,13 +24,13 @@ def _setup(c, cfg):
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'site', 'school', 'SITE', 'IT', 'laptop_3d', 1, 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (2, 'itc', 'club', 'IT Club', 'IC', 'laptop_3d', 1, 0)")
     for oid, tg in ((1, 20), (2, 15)):
-        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'president', 0)", (oid, _uid(con, tg)))
-    con.execute(f"UPDATE students SET school = ? WHERE user_id IN ({_uid(con, 11)}, {_uid(con, 14)}, {_uid(con, 15)})", (BUSINESS,))
-    con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (_uid(con, 12),))
-    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (_uid(con, 14),))
+        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'president', 0)", (oid, uid_of(con, tg)))
+    con.execute(f"UPDATE students SET school = ? WHERE user_id IN ({uid_of(con, 11)}, {uid_of(con, 14)}, {uid_of(con, 15)})", (BUSINESS,))
+    con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (uid_of(con, 12),))
+    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (uid_of(con, 14),))
     for tg in (10, 11):  # both follow SITE; friends
-        con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (_uid(con, tg),))
-    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 0)", tuple(sorted((_uid(con, 10), _uid(con, 11)))))
+        con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (uid_of(con, tg),))
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 0)", tuple(sorted((uid_of(con, 10), uid_of(con, 11)))))
     return con
 
 
@@ -82,7 +78,7 @@ def test_nobody_else_sees_it_anywhere(env):
     con = _setup(c, cfg)
     eid = _school_event(c, con)
     assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).json()["my"]["status"] == "going"
-    uid10 = _uid(con, 10)
+    uid10 = uid_of(con, 10)
     for who in (tma(11), tma(12), tma(13), {}):  # another school, unverified, a guest, nobody
         assert _sweep(c, eid, uid10, who) == [], who
     assert _sweep(c, eid, uid10, tma(14), admin=True) == []  # the admin outside Admin
@@ -94,18 +90,18 @@ def test_nobody_else_sees_it_anywhere(env):
     assert r.status_code == 403 and r.json() == {"error": "forbidden", "message": "school", "school": "site"}
     assert c.get(f"/api/events/{eid}", headers=tma(12)).json() == {"error": "forbidden", "message": "school", "school": "site"}
     # a verified student whose school isn't known (none, or no KBTU school): told to set it in Settings; nothing more
-    con.execute("UPDATE students SET school = NULL WHERE user_id = ?", (_uid(con, 12),))  # unverified: never
+    con.execute("UPDATE students SET school = NULL WHERE user_id = ?", (uid_of(con, 12),))  # unverified: never
     assert "unset" not in c.get(f"/api/events/{eid}", headers=tma(12)).json()
     for school in (None, "", "DIT"):
-        con.execute("UPDATE students SET school = ? WHERE user_id = ?", (school, _uid(con, 11)))
+        con.execute("UPDATE students SET school = ? WHERE user_id = ?", (school, uid_of(con, 11)))
         assert c.get(f"/api/events/{eid}", headers=tma(11)).json() == {"error": "forbidden", "message": "school", "school": "site", "unset": True}
-    con.execute("UPDATE students SET school = ? WHERE user_id = ?", (BUSINESS, _uid(con, 11)))
+    con.execute("UPDATE students SET school = ? WHERE user_id = ?", (BUSINESS, uid_of(con, 11)))
     # the admin from Admin
     assert c.get(f"/api/events/{eid}", headers={**tma(14), "X-Staff-Event": str(eid)}).json()["title"] == TITLE
     # sign-up with the id, saving it, bringing a friend of another school
     assert c.post(f"/api/events/{eid}/registration", headers=tma(11), json={}).json()["message"] == "school"
     assert c.get(f"/api/events/{eid}/invites", headers=tma(10)).json() == []
-    assert c.post(f"/api/events/{eid}/invites", headers=tma(10), json={"userId": _uid(con, 11)}).status_code == 403
+    assert c.post(f"/api/events/{eid}/invites", headers=tma(10), json={"userId": uid_of(con, 11)}).status_code == 403
     # the calendar file has no viewer: none; my own feed has it
     assert c.get(f"/api/events/{eid}/ics?k={logic.ics_sig(eid)}").status_code == 404
     assert c.get(f"/api/events/{eid}", headers=tma(10)).json()["my"]["ics"] is None
@@ -117,9 +113,9 @@ def test_nobody_else_sees_it_anywhere(env):
     assert logic.assistant.card(con, {"kind": "event", "id": eid}) is None
     # its followers of another school don't hear of it
     told = {r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'new_event' AND ref = ?", (f"event:{eid}",))}
-    assert uid10 in told and _uid(con, 11) not in told
-    logic.notify(con, _uid(con, 11), "new_event", f"event:{eid}")  # one queued anyway: the bot stays quiet
-    row = lambda tg: dict(con.execute("SELECT * FROM bot_outbox WHERE user_id = ? AND kind = 'new_event'", (_uid(con, tg),)).fetchone()) | {"lang": "en"}  # noqa: E731
+    assert uid10 in told and uid_of(con, 11) not in told
+    logic.notify(con, uid_of(con, 11), "new_event", f"event:{eid}")  # one queued anyway: the bot stays quiet
+    row = lambda tg: dict(con.execute("SELECT * FROM bot_outbox WHERE user_id = ? AND kind = 'new_event'", (uid_of(con, tg),)).fetchone()) | {"lang": "en"}  # noqa: E731
     assert outbox._render(con, row(11)) is None and TITLE in outbox._render(con, row(10))[0]
 
 
@@ -134,7 +130,7 @@ def test_who_may_set_it_and_after(env):
     assert c.get(f"/api/events/{eid}", headers=tma(15)).json()["title"] == TITLE
     # a student who changes school after signing up keeps the event and the ticket
     c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
-    con.execute("UPDATE students SET school = ? WHERE user_id = ?", (BUSINESS, _uid(con, 10)))
+    con.execute("UPDATE students SET school = ? WHERE user_id = ?", (BUSINESS, uid_of(con, 10)))
     assert c.get(f"/api/events/{eid}", headers=tma(10)).json()["my"]["status"] == "going"
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json=_body()).json()["school"] == "site"  # left out: kept
     # switched off later: for everyone; on again: its own school, whatever is sent

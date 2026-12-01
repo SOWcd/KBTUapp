@@ -11,7 +11,7 @@ import pytest
 from PIL import Image
 
 from kbtu import db, logic, outbox
-from test_core import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from helpers import delete_now, env, ev_row, it_club, login, set_clock, tma, uid_of  # noqa: F401  (env: the fixture)
 from test_tgcomments import COPY, Telegram, hear, msg, report, setup, student, tick
 
 
@@ -103,8 +103,7 @@ def test_replaced_receipt(env):
     for uid, name in ((20, "pres"), (10, "ali"), (11, "bob")):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     eid = c.post("/api/orgs/1/events", headers=tma(20), json={"title": "Gala", "place": "Hall", "startsAt": int(time.time()) + 3600, "emoji": "laptop_3d",
                                                               "color": "#3B6BFF", "seats": 5, "price": 2000, "payToName": "Arman A",
                                                               "payPhone": "87071234567"}).json()["id"]
@@ -148,11 +147,9 @@ def test_no_self_checkin_by_scanner(env):
     c, cfg = env
     pres, mem = login(c, 70, "pres"), login(c, 71, "mem")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0), (1, ?, 'member', 0)", (pres["id"], mem["id"]))
+    it_club(con, pres["id"], (mem["id"], "member"))
     start = int(time.time()) - 600
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Talk', '305', ?, ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (start, start + 7200, pres["id"]))
+    ev_row(con, title="Talk", start=start, ends=start + 7200, by=pres["id"])
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', '1-MMM2', 0, 0)", (mem["id"],))
     assert c.post("/api/events/1/checkin", headers=tma(71, "Mem"), json={"code": "KBTUMMM2"}).status_code == 403
     assert con.execute("SELECT checked_in_at FROM registrations WHERE user_id = ?", (mem["id"],)).fetchone()[0] is None
@@ -196,8 +193,7 @@ def test_resolve_report_is_one_transaction(env, monkeypatch):
         login(c, tg_, name)
     con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Talk', '305', ?, 'laptop_3d', '#3B6BFF', 0, 0)""", (int(time.time()) + 86400,))
+    ev_row(con, title="Talk")
     author = con.execute("SELECT id FROM users WHERE tg_id = 21").fetchone()[0]
     cid = con.execute("INSERT INTO comments (event_id, user_id, as_org, body, created_at) VALUES (1, ?, 0, 'rude', 0)", (author,)).lastrowid
     con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, created_at) SELECT id, 'comment', ?, 'insult', 0 FROM users WHERE tg_id = 20", (cid,))
@@ -293,11 +289,9 @@ def test_no_self_checkin_by_typed_name(env):
     c, cfg = env
     pres, mem = login(c, 70, "pres"), login(c, 71, "mem")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0), (1, ?, 'member', 0)", (pres["id"], mem["id"]))
+    it_club(con, pres["id"], (mem["id"], "member"))
     start = int(time.time()) - 600
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Talk', '305', ?, ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (start, start + 7200, pres["id"]))
+    ev_row(con, title="Talk", start=start, ends=start + 7200, by=pres["id"])
     for by, name in ((mem, "Mem Testov"), (pres, "Pres Testov")):  # typed at the door before the routes went (Nov 14)
         con.execute("INSERT INTO door_guests (event_id, full_name, norm, added_by, created_at) VALUES (1, ?, ?, ?, ?)",
                     (name, logic._norm_name(name), by["id"], start + 60))

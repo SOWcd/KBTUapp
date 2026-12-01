@@ -5,7 +5,7 @@ import asyncio
 import time
 
 from kbtu import ai, db, logic
-from test_core import env, login, tma  # noqa: F401  (env is a fixture)
+from helpers import env, login, new_club, tma  # noqa: F401  (env is a fixture)
 
 PRES, FAN, SECOND = 20, 30, 40
 
@@ -17,8 +17,7 @@ def test_solo_club_hidden(env, monkeypatch):
         login(c, t, n)
     con = db.connect(cfg.db_path)
     uid = lambda t: con.execute("SELECT id FROM users WHERE tg_id = ?", (t,)).fetchone()[0]  # noqa: E731
-    org = logic.create_org(con, None, "Lonely", "LO", "crown_3d", True)
-    logic.set_role(con, None, uid(PRES), org, "president", "test")
+    org = new_club(con, "Lonely", True, uid(PRES))
     ids = lambda t: [o["id"] for o in c.get("/api/orgs", headers=tma(t)).json() if not o["small"]]  # noqa: E731
     assert org not in ids(FAN) and org in ids(PRES)  # only its one member sees it
     assert c.get(f"/api/orgs/{org}", headers=tma(FAN)).status_code == 200  # a direct link works
@@ -38,8 +37,7 @@ def test_president_hears_the_club_is_hidden_once(env, monkeypatch):
     login(c, PRES, "pres")
     con = db.connect(cfg.db_path)
     uid = con.execute("SELECT id FROM users WHERE tg_id = ?", (PRES,)).fetchone()[0]
-    org = logic.create_org(con, None, "Lonely", "LO", "crown_3d", True)
-    logic.set_role(con, None, uid, org, "president", "test")
+    org = new_club(con, "Lonely", True, uid)
     day = 86400 * 20000 + 7 * 3600  # 12:00 in Almaty, past the job's hour
     sent = lambda: con.execute("SELECT user_id, ref FROM bot_outbox WHERE kind = 'club_hidden'").fetchall()  # noqa: E731
     monkeypatch.setattr(logic.core, "now", lambda: day)
@@ -63,8 +61,7 @@ def test_quiet_flag(env, monkeypatch):
         login(c, t, n)
     con = db.connect(cfg.db_path)
     pres = con.execute("SELECT id FROM users WHERE tg_id = ?", (PRES,)).fetchone()[0]
-    org = logic.create_org(con, None, "Quiet", "QU", "crown_3d", False)
-    logic.set_role(con, None, pres, org, "president", "test")
+    org = new_club(con, "Quiet", False, pres)
 
     def quiet():
         logic.core._SHARED.clear()
@@ -126,9 +123,7 @@ def test_friends_in_a_club(env):
         login(c, t, n)
     con = db.connect(cfg.db_path)
     uid = lambda t: con.execute("SELECT id FROM users WHERE tg_id = ?", (t,)).fetchone()[0]  # noqa: E731
-    org = logic.create_org(con, None, "Pals", "PA", "crown_3d", False)
-    logic.set_role(con, None, uid(PRES), org, "president", "test")
-    logic.set_role(con, None, uid(SECOND), org, "member", "test")
+    org = new_club(con, "Pals", False, uid(PRES), (uid(SECOND), "member"))
     a, b = sorted((uid(FAN), uid(PRES)))
     con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 0)", (a, b))
 

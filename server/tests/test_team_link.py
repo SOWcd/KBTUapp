@@ -8,13 +8,12 @@ import json
 import httpx
 
 from kbtu import app as server, db, logic, msauth
-from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from helpers import env, it_club, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
 def _club(cfg, pres: int, **people: str):
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres,))
+    it_club(con, pres)
     for uid, role in people.items():
         con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", (int(uid[1:]), role))
     return con

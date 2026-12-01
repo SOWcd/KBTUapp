@@ -7,8 +7,8 @@ import asyncio
 import time
 
 from kbtu import bot_dm, logic, outbox, texts
-from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
-from test_team_guests import _club, _event, _uid
+from helpers import env, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
+from test_team_guests import _club, _event
 
 GUESTS = (10, 11, 12, 13, 14, 15)  # checked in, the bot may write to them
 
@@ -28,7 +28,7 @@ def _ev(c, con, ends):
     for tg in (*GUESTS, 16, 17):
         came = None if tg == 16 else ends - 3600  # 16 signed up but never came
         con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at, checked_in_at)
-            VALUES (?, ?, 'going', ?, 0, 0, ?)""", (eid, _uid(con, tg), f"T{eid}-{tg}", came))
+            VALUES (?, ?, 'going', ?, 0, 0, ?)""", (eid, uid_of(con, tg), f"T{eid}-{tg}", came))
     return eid
 
 
@@ -52,7 +52,7 @@ def test_ask_answer_and_end(env, monkeypatch):
     clock = [T - 60]
     set_clock(monkeypatch, lambda: clock[0])
     eid = _ev(c, con, T)
-    ids = {_uid(con, tg) for tg in GUESTS}
+    ids = {uid_of(con, tg) for tg in GUESTS}
 
     logic.evend.ask_round(con)
     assert _asked(con, eid) == set()                           # before ends_at: nobody
@@ -69,7 +69,7 @@ def test_ask_answer_and_end(env, monkeypatch):
     assert [b["callback_data"] for b in keys[0]] == [f"ee:{eid}:y", f"ee:{eid}:n"]
 
     a, b, _ = sorted(first)
-    assert not logic.evend.answer(con, _uid(con, 16), eid, True)  # never asked: nothing
+    assert not logic.evend.answer(con, uid_of(con, 16), eid, True)  # never asked: nothing
     assert logic.evend.answer(con, a, eid, False)             # still on
     assert logic.evend.answer(con, a, eid, True) and _answer(con, eid, a) == "n"  # the first answer counts
     clock[0] = T + 600
@@ -141,22 +141,22 @@ def test_top_up_and_moved(env, monkeypatch):
     eid = _ev(c, con, T)
     con.execute("UPDATE users SET can_dm = 0 WHERE tg_id != 10")
     logic.evend.ask_round(con)
-    assert _asked(con, eid) == {_uid(con, 10)}
+    assert _asked(con, eid) == {uid_of(con, 10)}
     con.execute("UPDATE users SET can_dm = 1 WHERE tg_id = 11")
     logic.evend.ask_round(con)
-    assert _asked(con, eid) == {_uid(con, 10), _uid(con, 11)}   # topped up
-    assert logic.evend.answer(con, _uid(con, 10), eid, True)
+    assert _asked(con, eid) == {uid_of(con, 10), uid_of(con, 11)}   # topped up
+    assert logic.evend.answer(con, uid_of(con, 10), eid, True)
     later = T + 3 * 86400
     con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (later - 7200, later, eid))  # postponed
     clock[0] = T + 20
-    assert logic.evend.answer(con, _uid(con, 11), eid, True) and _answer(con, eid, _uid(con, 11)) is None  # a stale ask
+    assert logic.evend.answer(con, uid_of(con, 11), eid, True) and _answer(con, eid, uid_of(con, 11)) is None  # a stale ask
     assert _ended(con, eid) is None
     clock[0] = later + 10
     logic.evend.ask_round(con)
-    assert _asked(con, eid) == {_uid(con, 10), _uid(con, 11)} and _answer(con, eid, _uid(con, 10)) is None  # asked anew
+    assert _asked(con, eid) == {uid_of(con, 10), uid_of(con, 11)} and _answer(con, eid, uid_of(con, 10)) is None  # asked anew
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'end_ask' AND sent_at IS NULL").fetchone()[0] == 2
     for tg in (10, 11):
-        assert logic.evend.answer(con, _uid(con, tg), eid, True)
+        assert logic.evend.answer(con, uid_of(con, tg), eid, True)
     assert _ended(con, eid) == clock[0]
 
 
@@ -170,7 +170,7 @@ def test_left_early_never_asked(env, monkeypatch):
     eid = _ev(c, con, T)
     sid = con.execute("INSERT INTO qr_sessions (title, pin_hash, event_id, started_at, created_at) VALUES ('Door', 'h-left', ?, ?, 0)",
                       (eid, T - 7200)).lastrowid
-    gone = {_uid(con, tg) for tg in (10, 11, 12)}
+    gone = {uid_of(con, tg) for tg in (10, 11, 12)}
     for uid in gone:
         con.execute("INSERT INTO qr_marks (session_id, user_id, scanned_at, done_at, left_at) VALUES (?, ?, ?, ?, ?)",
                     (sid, uid, T - 3600, T - 3600, T - 1800))

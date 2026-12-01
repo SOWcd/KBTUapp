@@ -7,7 +7,7 @@ import json
 
 from test_admin_create_event import _body, _lines, _org
 from test_admin_events import _as, _setup
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, ev_row, login, tma  # noqa: F401  (env: the fixture)
 
 PAY = {"price": 500, "payToName": "Boss Himself", "payPhone": "87770000000"}  # he sets the payee as its President would (Nov 15)
 MEMO = {"room": {"any": True, "projector": False, "capacity": None}}
@@ -24,9 +24,7 @@ def _full_setup(env):
 
 
 def _club_kaspi(con, ids, oid: int = 1, eid: int = 10) -> None:
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at,
-        price, pay_to_name, pay_phone) VALUES (?, ?, 'published', 'Paid', '305', strftime('%s') + 86400, 'laptop_3d', '#3B6BFF', ?, 0, 0,
-        1000, 'Dana S', '+77011234567')""", (eid, oid, ids["pres"] if oid == 1 else ids["other"]))
+    ev_row(con, eid, oid, title="Paid", by=ids["pres"] if oid == 1 else ids["other"], price=1000, pay_to_name="Dana S", pay_phone="+77011234567")
 
 
 def test_creator_has_every_option_for_any_club(env):
