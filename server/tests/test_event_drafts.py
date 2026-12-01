@@ -130,12 +130,11 @@ def test_a_member_drafts_the_club_approves(env):
     assert edit(HEAD, "Quiz night 3").json()["title"] == "Quiz night 3"     # the "events" right edits it from here on
 
 
-
 def test_review_needs_the_events_right_and_another_hand(env):
     c, cfg = env
     con, org, uid = _club(c, cfg)
     # the Vice's events right taken away: their own draft goes for review, and they can pass neither it nor a member's
-    rid = con.execute("INSERT INTO org_roles (org_id, name, color, level, rights, created_at) VALUES (?, 'Vice', '#000000', 'vice', 'door', 0)", (org,)).lastrowid
+    rid = con.execute("INSERT INTO org_roles (org_id, name, color, level, rights, created_at) VALUES (?, 'Co-vice', '#000000', 'vice', 'door', 0)", (org,)).lastrowid
     con.execute("UPDATE org_members SET role_id = ? WHERE org_id = ? AND user_id = ?", (rid, org, uid(VICE)))
     mine, theirs = _draft(c, org, VICE)["id"], _draft(c, org, MEMBER)["id"]
     for eid, tg in ((mine, VICE), (theirs, MEMBER)):
