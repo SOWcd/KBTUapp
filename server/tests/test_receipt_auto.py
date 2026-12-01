@@ -27,7 +27,7 @@ def paid(env, monkeypatch):
 
 def _fields(now, number="123456789012345678"):
     # Distinct synthetic timestamps stay within the hold's minute; duplicate cases explicitly share one.
-    return {"amount": 2000, "recipient": "Arman A.", "no": number, "paid_at": now - int(number) % 53 if number else now}
+    return {"bank": "kaspi", "amount": 2000, "recipient": "Arman A.", "no": number, "paid_at": now - int(number) % 53 if number else now}
 
 
 def _send(paid, monkeypatch, tg, fields, shade=240):

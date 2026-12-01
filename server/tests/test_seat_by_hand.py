@@ -39,7 +39,7 @@ def test_old_receipt_rejection_keeps_hand_given_seat(env, capsys, monkeypatch):
     set_clock(monkeypatch, lambda: clock[0])
     monkeypatch.setattr(admin.config, "load", lambda: cfg)
     monkeypatch.setattr(receipts, "_audit", lambda: True)
-    monkeypatch.setattr(receipt, "read", lambda im: {"amount": 2000, "recipient": "Arman A.", "no": "123456789012345678", "paid_at": clock[0]})
+    monkeypatch.setattr(receipt, "read", lambda im: {"bank": "kaspi", "amount": 2000, "recipient": "Arman A.", "no": "123456789012345678", "paid_at": clock[0]})
     con, eid = _paid(c, cfg, start_in=86400)
     assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).json()["my"]["status"] == "hold"
     assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).json()["my"]["status"] == "going"

@@ -158,7 +158,8 @@ async def take(con, cfg, http: httpx.AsyncClient | None, tg_id: int, msg: dict, 
             return "draft", {"org": org, "event": eid}
         con.execute("INSERT INTO event_reviews (event_id, asked_at) VALUES (?, ?)", (eid, now()))
         for (to,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice') AND user_id != ?", org, uid):
-            notify(con, to, "fwd_suggest", f"fs:{org}:{now() // 86400}")  # one a day per club, however many came
+            if "events" in rights_of(con, to, org):  # only who may answer it (evlife.review_event)
+                notify(con, to, "fwd_suggest", f"fs:{org}:{now() // 86400}")  # one a day per club, however many came
     return "suggested", {"org": org, "event": eid}
 
 

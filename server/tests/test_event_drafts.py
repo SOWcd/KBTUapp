@@ -130,6 +130,26 @@ def test_a_member_drafts_the_club_approves(env):
     assert edit(HEAD, "Quiz night 3").json()["title"] == "Quiz night 3"     # the "events" right edits it from here on
 
 
+def test_review_needs_the_events_right_and_another_hand(env):
+    c, cfg = env
+    con, org, uid = _club(c, cfg)
+    # the Vice's events right taken away: their own draft goes for review, and they can pass neither it nor a member's
+    rid = con.execute("INSERT INTO org_roles (org_id, name, color, level, rights, created_at) VALUES (?, 'Co-vice', '#000000', 'vice', 'door', 0)", (org,)).lastrowid
+    con.execute("UPDATE org_members SET role_id = ? WHERE org_id = ? AND user_id = ?", (rid, org, uid(VICE)))
+    mine, theirs = _draft(c, org, VICE)["id"], _draft(c, org, MEMBER)["id"]
+    for eid, tg in ((mine, VICE), (theirs, MEMBER)):
+        assert c.post(f"/api/events/{eid}/submit", headers=tma(tg)).status_code == 200
+        assert c.post(f"/api/events/{eid}/review", headers=tma(VICE), json={"ok": True}).status_code == 403
+        assert c.post(f"/api/events/{eid}/review", headers=tma(VICE), json={"ok": False, "reason": "when"}).status_code == 403
+    assert {r[0] for r in con.execute("SELECT status FROM events")} == {"draft"}
+    # the President (who holds it) passes the Vice's draft
+    assert c.post(f"/api/events/{mine}/review", headers=tma(PRES), json={"ok": True}).json()["status"] == "published"
+    # with the right back, the Vice still can't pass a draft of their own
+    con.execute("UPDATE org_roles SET rights = 'door,events' WHERE id = ?", (rid,))
+    con.execute("INSERT INTO event_reviews (event_id, asked_at) VALUES (?, ?)", (own := _draft(c, org, VICE)["id"], logic.core.now()))
+    assert c.post(f"/api/events/{own}/review", headers=tma(VICE), json={"ok": True}).status_code == 403
+    assert c.post(f"/api/events/{theirs}/review", headers=tma(VICE), json={"ok": True}).json()["status"] == "published"
+
 def test_a_members_own_draft_only(env):
     c, cfg = env
     con, org, _ = _club(c, cfg)
