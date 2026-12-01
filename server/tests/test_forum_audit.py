@@ -11,11 +11,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import ai, app as server, db, logic, outbox, tgc
-from test_core import env, login, set_clock, tma  # noqa: F401
+from kbtu.logic import fchannel
+from helpers import _club_event, env, login, set_clock, tma  # noqa: F401
 from test_fchan_replies import Tg, gate, note, sent_reply, world
 from test_fchannel import G
-from test_review_moderation import _club_event
 from test_tgcomments import setup, student, tick
+
 
 F, T = logic.fchannel, logic.tgcomments
 
@@ -303,3 +304,38 @@ def test_forum_notifications_do_not_forward_custom_skills(env):
             rendered = outbox._render(con, {**m, "lang": lang})
             assert rendered and "campus photo walks" not in rendered[0]
     con.close()
+
+
+def test_lost_post_goes_again_only_when_asked(env, monkeypatch):
+    """2: a post whose send got no answer may be in the channel already, untracked; releasing it puts a second copy
+    there that the app can't take down. As replies: refused without again=True, by the logic and the route."""
+    c, cfg = env
+    ann, bob = login(c, 1, "ann"), login(c, 2, "bob")
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (bob["id"],))
+    pid = con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, why, created_at) VALUES (?, 'hello all', 1, 'held', 'lost', 0)",
+                      (ann["id"],)).lastrowid
+    mod = logic.Viewer(bob["id"], "moderator", True)
+    with pytest.raises(logic.ApiError) as e:
+        fchannel.mod_decide(con, mod, pid, True)
+    assert (e.value.code, e.value.message) == ("conflict", "lost")
+    with pytest.raises(logic.ApiError):
+        fchannel.mod_decide(con, mod, pid, True, "yes")  # only a real true
+    assert con.execute("SELECT status, why FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[:] == ("held", "lost")
+    fchannel.mod_decide(con, mod, pid, True, True)
+    assert con.execute("SELECT status, why FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[:] == ("live", None)
+    # a lost one may still be removed without asking; a held one that isn't lost goes out as before
+    lost = con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, why, created_at) VALUES (?, 'bb', 0, 'held', 'lost', 0)", (ann["id"],)).lastrowid
+    fchannel.mod_decide(con, mod, lost, False)
+    held = con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, why, created_at) VALUES (?, 'cc', 0, 'held', 'person', 0)", (ann["id"],)).lastrowid
+    fchannel.mod_decide(con, mod, held, True)
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (held,)).fetchone()[0] == "live"
+
+
+# a minus sign, a fullwidth hyphen, a small em dash, a non-breaking hyphen, a plain one; box drawing light and heavy, a two-em dash
+@pytest.mark.parametrize("dash", ["\u2212", "\uff0d", "\ufe58", "\u2011", "-", "\u2500", "\u2501", "\u2e3a"])
+def test_signature_lookalikes_refused(dash):
+    """An anonymous post posing as a named one: a last line "<dash> Dana S" that looks like the bot's signature is
+    refused, the dashes NFKC doesn't fold to the bot's em dash among them."""
+    with pytest.raises(logic.ApiError):
+        logic.fchannel._clean(f"I saw it all\n{dash} Dana S")

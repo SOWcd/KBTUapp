@@ -15,8 +15,7 @@ import pytest
 from kbtu import app as server
 from kbtu import bot, bot_groups, db, outbox, receipt, texts, tgc
 from fastapi.testclient import TestClient
-from test_core import env, tma  # noqa: F401  (env: the fixture)
-from test_review_seats import _paid, _shot, _status
+from helpers import env, _paid, _shot, _status, tma  # noqa: F401  (env: the fixture)
 
 
 @pytest.fixture(autouse=True)

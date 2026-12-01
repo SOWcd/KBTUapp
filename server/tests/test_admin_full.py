@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import json
 
+from helpers import env, ev_row, login, tma  # noqa: F401  (env: the fixture)
 from test_admin_create_event import _body, _lines, _org
 from test_admin_events import _as, _setup
-from helpers import env, ev_row, login, tma  # noqa: F401  (env: the fixture)
+
 
 PAY = {"price": 500, "payToName": "Boss Himself", "payPhone": "87770000000"}  # he sets the payee as its President would (Nov 15)
 MEMO = {"room": {"any": True, "projector": False, "capacity": None}}

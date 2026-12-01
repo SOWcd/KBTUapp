@@ -19,8 +19,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import admin, app as server, db, logic, media, outbox, receipt, texts
 from kbtu.logic import donations, seats, stars
-from test_core import delete_now, env, login, set_clock, tma  # noqa: F401
-from test_review_seats import _paid, _shot
+from helpers import delete_now, env, login, _paid, set_clock, _shot, tma  # noqa: F401
 from test_stars import Telegram, checkout, hear, payment, wire
 
 

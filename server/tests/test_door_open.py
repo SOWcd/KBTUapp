@@ -6,8 +6,8 @@ from __future__ import annotations
 import time
 
 from kbtu import logic, outbox
-from test_admin_events import _as, _setup
 from helpers import env, login, tma, uid_of  # noqa: F401  (env is a fixture)
+from test_admin_events import _as, _setup
 from test_team_guests import _club, _event, _go
 
 

@@ -10,8 +10,7 @@ import pytest
 from kbtu import checkin, db
 from test_checkin_door import _ev, _mem, _qr, _reg
 from test_club_checkin import _badge, _mail
-from test_core import _club_runs, env, login, tma  # noqa: F401
-from test_review_checkin import _scan, _signed
+from helpers import _club_runs, env, login, _scan, _signed, tma  # noqa: F401
 
 
 def _setup(c, con, t0=None):

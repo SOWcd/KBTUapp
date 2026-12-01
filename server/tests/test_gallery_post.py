@@ -276,6 +276,7 @@ def test_account_deletion_takes_my_photos_and_their_reports(env):
 
 # ---- photos of no event: a topic each (gallery.TOPICS), the feed's filter
 
+
 def _feed(c, who=CY, **params):
     r = c.get("/api/gallery", headers=tma(who), params=params)
     return [p["id"] for p in r.json()["photos"]] if r.status_code == 200 else r.status_code

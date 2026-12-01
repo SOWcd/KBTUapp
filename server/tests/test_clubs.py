@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import auth, db, logic, outbox, app as server, texts
 from kbtu.logic.seats import ev_ref
-from helpers import BOT, env, ev_row, INTAKE, it_club, login, tma  # noqa: F401  (env: the fixture)
+from helpers import api_code, BOT, env, ev_row, INTAKE, it_club, login, tma  # noqa: F401  (env: the fixture)
 
 
 def test_join_requests(env):
@@ -1218,3 +1218,16 @@ def test_club_rename_review3(env):
         assert rename(3, name).json()["message"] == "taken", name             # another club's, in other case or letters
     assert rename(4, "Cheerleading Club").status_code == 403 and rename(1, "Physics Lab").status_code == 403  # official: DMP's
     assert rename(1, "Physics").status_code == 200                            # unchanged: no check
+
+
+def test_guard_read_non_ascii_is_forbidden():
+    assert api_code(logic.guard_read, b"k" * 32, "abc.ééé") == "forbidden"
+
+
+def test_posts_scope_non_ascii_digit(env):
+    """6: "org:" and a superscript two passed isdigit() and then broke int(): a 500. Now a 400, as any bad scope."""
+    c, _ = env
+    login(c, 1, "ann")
+    assert c.get("/api/posts?scope=org:%C2%B2", headers=tma(1)).status_code == 400
+    assert c.get("/api/posts?scope=org:%D9%A3", headers=tma(1)).status_code == 400  # an Arabic-Indic three
+    assert c.get("/api/posts?scope=all", headers=tma(1)).status_code == 200

@@ -3,11 +3,14 @@ or a moderator took away, no more about the author than the event's album says, 
 from __future__ import annotations
 
 import dataclasses
+import time
 
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic
-from helpers import env, login, new_club, tma  # noqa: F401  (env: the fixture)
+from kbtu.logic import evextras, Viewer
+from helpers import api_code, env, ev_row, it_club, login, new_club, racing, tma  # noqa: F401  (env: the fixture)
+
 
 ADMIN, HEAD, AL, BO, CY = 80, 81, 82, 83, 84
 NOW = logic.core.now()
@@ -187,3 +190,20 @@ def test_an_album_is_in_the_order_its_photos_were_taken(env):
         for ext in (".webp", ".t.webp", ".jpg"):
             with Image.open(media / f"{path}{ext}") as im:
                 assert not im.getexif() and "exif" not in im.info, ext
+
+
+def test_album_room_counted_under_the_lock(env, monkeypatch):
+    c, cfg = env
+    pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"])
+    t = int(time.time())
+    ev_row(con, 1, start=t - 3600, ends=t + 3600)
+    other = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at)
+        VALUES ('a', 'event_photo', 'image/webp', 1, 'ab/a', ?, 0)""", (ali["id"],)).lastrowid
+    monkeypatch.setattr(evextras, "ALBUM_EACH", 1)
+    racing(monkeypatch, evextras, lambda con: con.execute(
+        "INSERT INTO event_photos (event_id, file_id, sort, added_by) VALUES (1, ?, 1, ?)", (other, ali["id"])))
+    saved = {"sha256": "b", "bytes": 1, "width": 1, "height": 1, "path": "ab/b", "color": "#000000"}
+    assert api_code(logic.add_album_photo, con, Viewer(ali["id"], "user", True), 1, saved) == "forbidden"
+    assert con.execute("SELECT COUNT(*) FROM event_photos").fetchone()[0] == 1

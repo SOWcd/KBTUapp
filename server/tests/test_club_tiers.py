@@ -8,7 +8,8 @@ import time
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic, outbox
-from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env is a fixture)
+from helpers import _club_event, env, it_club, login, new_club, set_clock, tma  # noqa: F401  (env is a fixture)
+
 
 EV = {"place": "Atrium", "emoji": "crown_3d", "color": "#3B6BFF", "seats": 50}
 
@@ -183,3 +184,50 @@ def test_old_abbr_cleaned_at_start(env):
     con.execute("UPDATE orgs SET abbr = 'CHS' WHERE id = ?", (b,))
     logic.clubs.fill_abbrs(con)
     assert [r[0] for r in con.execute("SELECT abbr FROM orgs WHERE id IN (?, ?) ORDER BY id", (a, b))] == ["JCC", "CHS"]
+
+
+def test_subscribe_checks_the_club_before_the_row(env):
+    c, cfg = env
+    pres = login(c, 20, "pres")
+    login(c, 21, "ali")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"])
+    assert c.put("/api/orgs/999/subscription", headers=tma(21)).status_code == 404   # gone: was a FOREIGN KEY 500
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+    assert c.put("/api/orgs/1/subscription", headers=tma(21)).status_code == 404
+    assert not con.execute("SELECT 1 FROM subscriptions").fetchone()                  # a refusal keeps no row
+
+
+def test_hidden_club_publish_messages_subscribers(env):
+    """The admin hid a club ("its events go with it"); its team still publishes, and the bot tells its followers."""
+    c, cfg = env
+    pres, ali = login(c, 90, "pres"), login(c, 93, "ali")
+    con = db.connect(cfg.db_path)
+    _club_event(con, pres["id"], status="draft")
+    con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (ali["id"],))
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+    assert c.post("/api/events/1/publish", headers=tma(90)).status_code == 200
+    m = con.execute("""SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'new_event'""").fetchone()
+    assert m and m["user_id"] == ali["id"]
+    assert outbox._render(con, m) is None  # no card for an event nobody can open
+    assert c.get("/api/events/1", headers=tma(93)).status_code == 404  # while the event itself is gone for him
+
+
+def test_hidden_event_still_messages(env):
+    """A moderator took an event down (hidden_at); its team posts an update, and the bot still tells everyone going."""
+    c, cfg = env
+    pres, ali, bob, mod = login(c, 90, "pres"), login(c, 93, "ali"), login(c, 94, "bob"), login(c, 91, "mone")
+    con = db.connect(cfg.db_path)
+    _club_event(con, pres["id"])
+    con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 91")
+    assert c.post("/api/events/1/registration", headers=tma(93), json={}).status_code == 200
+    c.post("/api/reports", headers=tma(94), json={"target": "event", "id": 1, "reason": "danger"})
+    assert c.post("/api/admin/reports/event/1", headers=tma(91), json={"remove": True}).status_code == 204
+    assert c.get("/api/events/1", headers=tma(93)).status_code == 404
+    assert c.post("/api/events/1/updates", headers=tma(90), json={"body": "come anyway"}).status_code == 200
+    m = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'event_update' AND b.user_id = ?",
+                    (ali["id"],)).fetchone()
+    assert m and outbox._render(con, m) is None  # a taken-down event messages nobody
+    r = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'remind_2h' AND b.user_id = ?",
+                    (ali["id"],)).fetchone()
+    assert r is None or outbox._render(con, r) is None

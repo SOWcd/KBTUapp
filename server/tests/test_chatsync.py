@@ -6,6 +6,8 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import sqlite3
+from contextlib import closing
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,6 +16,7 @@ from kbtu import app as server, bot, bot_groups, db, logic
 from kbtu.logic import chatsync
 from helpers import delete_now, login, tma, uid_of  # noqa: F401
 from helpers import env  # noqa: F401  (the fixture)
+
 
 MAIN, DEPT, DEPT2, BOT_ID = -1001, -1002, -1003, 4242
 P, V = 9, 8  # the President, a Vice (Telegram ids; login makes the accounts)
@@ -274,6 +277,7 @@ def test_account_deletion(club):
 
 # ---------------------------------------------------------------- Codex's adversarial review of the first version
 
+
 def test_casting_gives_no_department_powers_by_self_approval(club):
     """A Head of Media approving their own application into Events: in the club already, so Events comes only as Team
     would give it by the sender's hand; a newcomer still lands in the department."""
@@ -387,6 +391,7 @@ def test_joined_before_consent_caught_up(club):
 
 # ---------------------------------------------------------------- Codex's re-check
 
+
 def test_sync_taking_the_last_department_keeps_the_scope_narrow(club):
     """A Head of Media leaves the Media chat: the sync takes their last department, and they still call no meeting for
     the whole club; a Head whose department a Vice+ took by hand is club-wide again, as one never in any."""
@@ -438,3 +443,17 @@ def test_a_student_made_by_hand_never_agreed(club):
     con.execute("UPDATE students SET consent_version = 'admin' WHERE user_id = ?", (uid_of(con, 2),))
     feed(con, upd(MAIN, 2, "left", "member"))
     assert role(con, org, 2) is None
+
+
+def test_group_migration_rolls_back_on_a_write_failure(env, monkeypatch):
+    _, cfg = env
+    monkeypatch.setattr(bot_groups, "_moved", {})
+    with closing(db.connect(cfg.db_path)) as con:
+        oid = logic.create_org(con, None, "Test", "T", "laptop_3d", True)
+        con.execute("INSERT INTO chats (title, kind, url, created_at, status, org_id, tg_chat_id) VALUES ('Test', 'group', 'https://t.me/test_group', 0, 'org', ?, -100)", (oid,))
+        con.execute("INSERT INTO chat_seen (chat_id, tg_id, org_id, seen_at) VALUES (-100, 800, ?, 1)", (oid,))
+        con.execute("CREATE TEMP TRIGGER move_fail BEFORE UPDATE OF tg_chat_id ON chats BEGIN SELECT RAISE(ABORT, 'move failed'); END")
+        with pytest.raises(sqlite3.IntegrityError):
+            asyncio.run(bot_groups._group(cfg, None, con, {"chat": {"id": -100}, "migrate_to_chat_id": -1009}))
+        assert [tuple(r) for r in con.execute("SELECT chat_id, tg_id FROM chat_seen")] == [(-100, 800)]
+        assert not bot_groups._moved

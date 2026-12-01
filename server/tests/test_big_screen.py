@@ -2,9 +2,11 @@
 that outlives a quiet network but not its tab."""
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
+
 from kbtu import checkin, db
-from test_core import _paired, login, tma  # noqa: F401
 from test_core import env  # noqa: F401  (the fixture)
+from test_core import _paired, login, tma  # noqa: F401
 from test_qr_helpers import H, _in, _phone_event, _show
 
 
@@ -164,3 +166,18 @@ def test_a_helper_who_is_an_admin_is_still_a_helper(env):
     con.execute("INSERT INTO org_bans (org_id, user_id, created_at) VALUES (?, ?, 0)", (org, me["id"]))
     assert _me(c, 2)["checkin"] is None                                  # banned by the club: the admin role doesn't bring it back
     con.close()
+
+
+def test_pair_address_only_through_proxy(env, monkeypatch):
+    """A request straight to the origin (a public peer) is counted by its own address whatever Cloudflare header it
+    sends, so it can't take every pairing code; behind our own proxy (a private peer) the header names the visitor."""
+    from kbtu import checkin
+    c, _ = env
+    monkeypatch.setattr(checkin, "PAIR_PER_IP", 1)
+    direct = TestClient(c.app, client=("93.184.216.34", 40000))
+    assert direct.post("/api/screen/pair", headers={"cf-connecting-ip": "203.0.113.1"}).status_code == 200
+    assert direct.post("/api/screen/pair", headers={"cf-connecting-ip": "203.0.113.2"}).status_code == 429
+    proxy = TestClient(c.app, client=("172.18.0.3", 40000))
+    assert proxy.post("/api/screen/pair", headers={"cf-connecting-ip": "203.0.113.3"}).status_code == 200
+    assert proxy.post("/api/screen/pair", headers={"cf-connecting-ip": "203.0.113.4"}).status_code == 200
+    assert proxy.post("/api/screen/pair", headers={"cf-connecting-ip": "203.0.113.4"}).status_code == 429

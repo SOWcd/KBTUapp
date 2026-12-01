@@ -6,6 +6,7 @@ import dataclasses
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic
+from kbtu.logic import profiles
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 from test_stars import Telegram, hear, payment
 
@@ -79,3 +80,14 @@ def test_fuel_shows_to_others_only_on_the_showcase(env):
     p = c.get(f"/api/users/{ali['id']}", headers=tma(62)).json()
     assert "supporter" in [a["code"] for a in p["awards"]["achievements"]] and p["shelf"] == ["supporter"]
     assert next(a for a in p["awards"]["achievements"] if a["code"] == "supporter")["rarity"] == 0  # no count of givers
+
+
+def test_fuel_medal_shows_no_payment_time(env):
+    """5: Fuel is granted inside the Stars payment's transaction, so its reached_at is the second someone paid. Like
+    Sponsor's, its date is never shown: not to friends who see a showcased one, not on one's own."""
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    profiles._grant(con, None, ann["id"], "supporter", log=False)
+    fuel = {a["code"]: a for a in profiles.achievements(con, ann["id"], own=True)}["supporter"]
+    assert fuel["level"] == 1 and fuel["at"] is None

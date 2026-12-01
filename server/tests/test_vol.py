@@ -15,9 +15,8 @@ from fastapi.testclient import TestClient
 
 from kbtu import app as server, checkin, db, logic, xlsx
 from kbtu.logic import vol
+from helpers import env, _scan, _signed  # noqa: F401  (the fixture)
 from test_core import delete_now, login, tma  # noqa: F401
-from test_core import env  # noqa: F401  (the fixture)
-from test_review_checkin import _scan, _signed
 
 
 def _xlsx(sheets: dict[str, list[list[str]]]) -> bytes:
@@ -501,6 +500,7 @@ def test_an_ambiguous_name_matches_nobody():
 
 # ------------------------------------------------------------ hours only from scans; the unmarked; the door by a link (Nov 11)
 
+
 def _door(c, sid, tg=P):
     """Start (once) and the QR this person shows."""
     c.post(f"/api/screens/{sid}/start", headers=tma(tg))
@@ -738,6 +738,7 @@ def test_the_door_handed_over_by_a_link(zz):
 
 # ------------------------------------------------------------ the adversarial review's probes (Nov 11)
 
+
 def test_no_shift_counts_more_than_twelve_hours(zz):
     """A session left open for days, then Finish: nobody gets days of hours, by a scan, by running the door or by an answer."""
     c, _, con, org = zz
@@ -890,3 +891,12 @@ def test_correcting_ledger_owner_replaces_erasure_tie(zz):
     delete_now(c, cfg, tma(3))
     assert con.execute("SELECT user_id FROM vol_people WHERE id = ?", (record,)).fetchone()[0] == owner
     assert not con.execute("SELECT 1 FROM vol_gone").fetchone()
+
+
+@pytest.mark.parametrize("balance", ["inf", "Infinity", "-inf", "NaN", "1e999", "1e307"])
+def test_nonfinite_import_balance_is_reported(balance):
+    from kbtu.logic import vol
+    from test_vol import FIO, HRS, _xlsx
+    plan = vol.plan(_xlsx({HRS: [[FIO, "Total"], ["Test Person", balance]]}), balance="Total")
+    assert plan["people"][0]["balance"] == 0
+    assert any("isn't a number of hours" in problem for problem in plan["problems"])

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from kbtu import app as server, casting, db, logic, outbox, texts
 from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
 
+
 PRES, ANN, BOB, CAT, DAN, EVE = 80, 81, 82, 83, 84, 85
 HOUR = 3600
 T0 = calendar.timegm((2033, 5, 18, 12, 0, 0)) - 5 * HOUR  # noon in Almaty

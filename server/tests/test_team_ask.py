@@ -98,4 +98,3 @@ def test_joined_and_refill_keep_a_permitted_seat(env):
     _member(con, 10, "head")
     logic.refill(con)
     assert _reg(con, eid, 10)["status"] == "going" and _reg(con, eid, 12)["status"] == "waitlist"
-

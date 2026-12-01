@@ -11,7 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import ai, calpage, db, logic, outbox, app as server, texts
-from helpers import _board_on, _club_runs, delete_now, env, ev_row, it_club, login, new_club, set_clock, tma, uid_of  # noqa: F401  (env: the fixture)
+from kbtu.logic import evextras, organizing, Viewer
+from helpers import api_code, _board_on, _club_runs, delete_now, env, ev_row, it_club, login, new_club, racing, set_clock, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
 def test_walk_in(env):
@@ -854,3 +855,32 @@ def test_cancelled_event_leaves_the_afisha_after_a_day(env, monkeypatch):
     assert eid in ids()
     con.execute("UPDATE events SET cancelled_at = cancelled_at - 86401 WHERE id = ?", (eid,))
     assert eid not in ids()
+
+
+def test_post_update_cap_counted_under_the_lock(env, monkeypatch):
+    c, cfg = env
+    pres = login(c, 20, "pres")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"])
+    ev_row(con, 1, start=int(time.time()) + 86400)
+    v = Viewer(pres["id"], "user", True)
+    for _ in range(organizing.UPDATES_A_DAY - 1):
+        con.execute("INSERT INTO event_updates (event_id, author_id, body, created_at) VALUES (1, ?, 'news', ?)", (pres["id"], logic.now()))
+    racing(monkeypatch, evextras, lambda con: con.execute(
+        "INSERT INTO event_updates (event_id, author_id, body, created_at) VALUES (1, ?, 'other tap', ?)", (pres["id"], logic.now())))
+    assert api_code(logic.post_update, con, v, 1, "Room changed") == "rate_limited"
+    assert con.execute("SELECT COUNT(*) FROM event_updates").fetchone()[0] == organizing.UPDATES_A_DAY
+
+
+def test_cal_token_first_two_taps_keep_one(env, monkeypatch):
+    """Both see none; the other tap's token is written first: this one answers with it, never overwrites it."""
+    c, cfg = env
+    ali = login(c, 21, "ali")
+    con = db.connect(cfg.db_path)
+
+    def other_tap_first(n):
+        con.execute("UPDATE users SET cal_token = 'first' WHERE id = ?", (ali["id"],))
+        return "second"
+    monkeypatch.setattr(logic.seats.secrets, "token_urlsafe", other_tap_first)
+    assert logic.cal_token(con, Viewer(ali["id"], "user", True)) == "first"
+    assert con.execute("SELECT cal_token FROM users WHERE id = ?", (ali["id"],)).fetchone()[0] == "first"

@@ -6,6 +6,7 @@ import pytest
 from kbtu import db, logic
 from helpers import env, login, new_club, tma  # noqa: F401  (env is a fixture)
 
+
 PRES, FAN = 20, 30
 
 

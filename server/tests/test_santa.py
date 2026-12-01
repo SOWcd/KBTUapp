@@ -10,6 +10,7 @@ from kbtu import logic, outbox
 from helpers import delete_now, env, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
 from test_team_guests import _club, _event
 
+
 PLAYERS = (10, 11, 12, 13, 14)
 
 
@@ -417,6 +418,7 @@ def test_cancelled_game_and_two_clubs(env):
 
 
 # ---------------------------------------------------------------- the review's findings (Nov 18)
+
 
 def test_santa_is_for_the_whole_team(env):
     """A Santa game is for the whole club: the editor refuses "the board" on it; and should an audience ever narrow it,

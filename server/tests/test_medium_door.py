@@ -5,8 +5,7 @@ import pytest
 
 from kbtu import db, logic
 from test_checkin_door import _ev, _mem, _qr, _reg
-from test_core import _club_runs, env, login, set_clock, tma  # noqa: F401
-from test_review_checkin import _scan
+from helpers import _club_runs, env, login, _scan, set_clock, tma  # noqa: F401
 
 
 def _ticket(c, eid, tg, code):

@@ -10,6 +10,7 @@ import pytest
 from kbtu import casting, db, logic
 from helpers import env, login, new_club  # noqa: F401  (env: the fixture)
 
+
 PRES, ANN, BOB = 20, 10, 11
 
 

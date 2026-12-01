@@ -16,6 +16,7 @@ from test_event_teams import _event, _go, _list, _mine, _people, _sheet
 from test_paid_teams import _pay, _receipt, _team
 from test_team_guests import PAID, _club
 
+
 CS2 = {**PAID, "teamMin": 2, "teamMax": 5, "seats": 6}
 
 

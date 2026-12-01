@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from kbtu import app as server, casting, db, logic
 from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
 
+
 ADMIN, PRES, STUDENT, MEMBER = 70, 71, 72, 73
 HOUR = 3600
 T0 = 2_000_000_000

@@ -1,14 +1,19 @@
 """The nightly and weekly jobs: the DMP memo, admin stats, backups."""
 from __future__ import annotations
 
+import asyncio
 import dataclasses
+import logging
 import time
 from pathlib import Path
 
+import httpx
 from fastapi.testclient import TestClient
 
 from kbtu import ai, auth, chores, db, logic, outbox, app as server, texts
+from kbtu.logic import donations, helpus
 from helpers import env, it_club, login, new_club, set_clock, tma, uid_of  # noqa: F401  (env: the fixture)
+from test_tgcomments import Telegram
 
 
 def test_admin_stats(env, monkeypatch):
@@ -406,3 +411,40 @@ def test_memo_is_a_recognised_clubs_alone(env):
     assert c.post("/api/orgs/2/events", headers=tma(20), json=ev).json()["memo"] == {"room": {"any": True}}
     assert c.get(f"/api/orgs/1/memo?week={monday}", headers=tma(20)).status_code == 403
     assert c.get(f"/api/orgs/2/memo?week={monday}", headers=tma(20)).status_code == 200
+
+
+def test_one_failing_sweep_skips_no_other(env, monkeypatch, caplog):
+    """1: stats_day marks its day first, so a sweep that raised used to skip every later one (the policy's retention
+    among them) till tomorrow. Now each runs on its own, an open transaction is rolled back, the failure is logged."""
+    _, cfg = env
+    con = db.connect(cfg.db_path)
+    t = int(time.time())
+    set_clock(monkeypatch, lambda: (t + 5 * 3600) // 86400 * 86400 - 5 * 3600 + 600)  # 00:10 in Almaty
+
+    def boom(c):
+        c.execute("BEGIN IMMEDIATE")  # dies mid-transaction: the next sweeps must not run inside it
+        raise PermissionError("receipts")
+    ran = []
+    monkeypatch.setattr(donations, "sweep", boom)
+    monkeypatch.setattr(helpus, "sweep", lambda c: ran.append(c.in_transaction))  # one after it
+    with caplog.at_level(logging.ERROR):
+        logic.stats_day(con)
+    assert ran == [False] and not con.in_transaction
+    assert "stats_day" in caplog.text and "boom" in caplog.text
+    assert con.execute("SELECT 1 FROM stats_days").fetchone()  # the night's row is there all the same
+
+
+def test_sweeps_run_with_the_forum_off(env, monkeypatch):
+    """12: the forum's retention (comments' copies after 30 days, deleted posts' rows) holds even with its switches off."""
+    _, cfg = env  # no FORUM_GROUP, no FORUM_CHANNEL
+    con = db.connect(cfg.db_path)
+    ali = login(env[0], 20, "ali")
+    con.execute("INSERT INTO tgc_comments (chat_id, msg_id, author_tg, body, created_at) VALUES (1, 1, 20, 'old', 0)")
+    con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, created_at) VALUES (?, '', 0, 'gone', 0)", (ali["id"],))
+    con.execute("DELETE FROM meta WHERE key LIKE 'tgc_sweep%'")
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(Telegram())) as http:
+            await outbox.send_due(cfg, http)
+    asyncio.run(go())
+    assert not con.execute("SELECT 1 FROM tgc_comments").fetchone() and not con.execute("SELECT 1 FROM fchan_posts").fetchone()

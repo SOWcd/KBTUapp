@@ -5,8 +5,7 @@ import time
 
 from kbtu import admin, db, receipt
 from kbtu.logic import receipts
-from helpers import env, it_club, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
-from test_review_seats import _paid, _shot
+from helpers import env, it_club, login, _paid, set_clock, _shot, tma, uid_of  # noqa: F401  (env is a fixture)
 
 
 def test_seat_by_hand(env, capsys, monkeypatch):

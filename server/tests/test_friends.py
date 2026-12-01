@@ -4,7 +4,8 @@ from __future__ import annotations
 import time
 
 from kbtu import db, logic
-from helpers import delete_now, env, ev_row, login, tma  # noqa: F401  (env: the fixture)
+from kbtu.logic import evextras, Viewer
+from helpers import api_code, delete_now, env, ev_row, it_club, login, racing, tma  # noqa: F401  (env: the fixture)
 
 
 def test_friends(env):
@@ -218,3 +219,17 @@ def test_block_from_a_profile(env):
     assert c.post("/api/forum/blocks", headers=A, json={"user": zhan["id"], "on": False}).status_code == 204
     assert "blocked" not in c.get(f"/api/users/{zhan['id']}", headers=A).json()
     assert c.post("/api/friends/requests", headers=Z, json={"userId": ali["id"]}).json()["friendship"] == "requested"
+
+
+def test_invite_friend_cap_counted_under_the_lock(env, monkeypatch):
+    c, cfg = env
+    pres, ali, f1, f2 = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "fff"), login(c, 23, "ggg")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"])
+    ev_row(con, 1, start=int(time.time()) + 86400)
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 0)", tuple(sorted((ali["id"], f1["id"]))))
+    monkeypatch.setattr(evextras, "INVITES_A_DAY", 1)
+    racing(monkeypatch, evextras, lambda con: con.execute(
+        "INSERT INTO friend_invites (from_id, to_id, event_id, created_at) VALUES (?, ?, 1, ?)", (ali["id"], f2["id"], logic.now())))
+    assert api_code(logic.invite_friend, con, Viewer(ali["id"], "user", True), 1, f1["id"]) == "rate_limited"
+    assert con.execute("SELECT COUNT(*) FROM friend_invites").fetchone()[0] == 1

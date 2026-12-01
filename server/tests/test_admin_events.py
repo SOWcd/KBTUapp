@@ -7,8 +7,7 @@ import dataclasses
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db
-from helpers import env, ev_row, login, tma  # noqa: F401  (env: the fixture)
-from test_review_moderation import _club_event
+from helpers import _club_event, env, ev_row, login, tma  # noqa: F401  (env: the fixture)
 
 
 def _setup(env):

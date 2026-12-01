@@ -7,8 +7,8 @@ import time
 
 import pytest
 
-from kbtu import auth, config, db, logic, outbox
-from helpers import BOT, delete_now, env, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
+from kbtu import auth, config, db, logic, outbox, roster
+from helpers import BOT, delete_now, env, it_club, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
 def _ach_codes(person: dict) -> dict:
@@ -616,3 +616,31 @@ def test_name_one_letter_off():
     from kbtu.logic.account import _one_off
     assert _one_off("amelie", {"ameli", "sakenova"}) and _one_off("ameli", {"amelie"}) and _one_off("aidas", {"aidos"})
     assert not _one_off("aidan", {"aidos"}) and not _one_off("bekzat", {"aidos"}) and not _one_off("ana", {"an"})
+
+
+def _pending(con, oid: int, key: str, **fields) -> None:
+    values = {"key": key, "org_id": oid, "sheet": "S", "role": "member", "created_at": 0, **fields}
+    con.execute(f"INSERT INTO roster_pending ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})", tuple(values.values()))
+
+
+def test_roster_open_takes_the_write_lock_only_for_a_row_that_joins(env, monkeypatch):
+    """A banned club's row, or a row waiting for a claim, made every /api/me run roster.match (a write lock, no join)."""
+    c, cfg = env
+    pres, ann = login(c, 20, "pres"), login(c, 21, "ann")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"])
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'chess', 'club', 'Chess', 'CH', 'laptop_3d', 0)")
+    con.execute("UPDATE students SET email = 'ann@kbtu.kz', ms_oid = 'ann', ms_profile = ? WHERE user_id = ?",
+                (json.dumps({"givenName": "Ann", "surname": "Testov"}), ann["id"]))
+    con.execute("INSERT INTO org_bans (org_id, user_id, created_at) VALUES (1, ?, 0)", (ann["id"],))
+    _pending(con, 1, "banned", full_name="Testov Ann", email="ann@kbtu.kz")        # verified, but the club banned her
+    _pending(con, 2, "claim", full_name="Someone Else", email="ann@kbtu.kz")       # her e-mail, another name: a claim
+    calls = []
+    monkeypatch.setattr(roster, "match", lambda *a: calls.append(a) or [])
+    assert c.get("/api/me", headers=tma(21)).status_code == 200
+    assert calls == [] and not roster.due(con, ann["id"])
+    assert [r["org_id"] for r in roster.asks(con, ann["id"])] == [2]                # the banned club's row isn't hers to claim
+    _pending(con, 2, "mine", full_name="Testov Ann", email="ann@kbtu.kz")          # a verified row: the match runs
+    assert roster.due(con, ann["id"])
+    c.get("/api/me", headers=tma(21))
+    assert len(calls) == 1

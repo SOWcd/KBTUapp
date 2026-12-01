@@ -9,13 +9,12 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from kbtu import auth
 from kbtu import logic, outbox, receipt, texts
 from kbtu.logic import organizing, seats
-from kbtu import auth
-from helpers import BOT, env, login, set_clock, tma, uid_of  # noqa: F401 (env is a fixture)
+from helpers import BOT, env, login, set_clock, _shot, tma, uid_of  # noqa: F401 (env is a fixture)
 from test_event_teams import _event, _go
 from test_paid_teams import _rid
-from test_review_seats import _shot
 from test_team_guests import PAID, _club
 from test_web_auth import ORIGIN, WRITE, sign_in, widget
 
@@ -62,6 +61,7 @@ def _rejected(con, tg):
 
 # ---- A: the reason on a rejected receipt
 
+
 def test_reject_with_a_reason_names_it(paid):
     c, con, eid, _ = paid
     rid = _seat(c, con, eid, 10)
@@ -104,6 +104,7 @@ def test_reasons_and_placeholders_match_in_three_languages():
 
 
 # ---- B: "Write in Telegram" on an attendee's row
+
 
 def _contact(c, eid, uid, tg=20):
     return c.get(f"/api/events/{eid}/people/{uid}/contact", headers=tma(tg))
@@ -230,6 +231,7 @@ def test_forty_a_day(paid, monkeypatch):
 
 
 # ---- no username: the bot asks them to write to the organizer
+
 
 def _ask(c, eid, uid, tg=20, nick="pres_k"):
     """The organizer's own @username comes with his sign-in (Telegram's init data), as in the app."""

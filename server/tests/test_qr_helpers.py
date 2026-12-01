@@ -4,9 +4,8 @@ from __future__ import annotations
 import time
 
 from kbtu import checkin, db
-from test_core import delete_now, login, tma  # noqa: F401
+from helpers import delete_now, login, _phone_event as _head_event, _scan, tma  # noqa: F401
 from test_core import env  # noqa: F401  (the fixture)
-from test_review_checkin import _phone_event as _head_event, _scan
 
 H = 9  # the organizer (test_review_checkin._phone_event, made Vice below)
 

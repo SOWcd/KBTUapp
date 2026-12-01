@@ -8,6 +8,7 @@ from kbtu import admin, app as server, config, db, logic
 from kbtu.logic import web_auth
 from helpers import env, ev_row, login, tma  # noqa: F401
 
+
 ORIGIN = "https://kbtu.sow.kz"
 WEB = {"X-KBTU": "1"}
 KEY = "k" * 40

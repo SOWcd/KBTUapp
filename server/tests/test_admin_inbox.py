@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import time
 
+import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic
+from kbtu.logic import Viewer
+from helpers import _club_event, ev_row, it_club
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
-from test_review_moderation import _club_event
+
 
 GOOD = {"name": "Chess Club", "short": "CH", "description": "We play chess every Friday.", "emoji": "laptop_3d", "cover": 0,
         "links": ["https://tiktok.com/@chess"]}
@@ -164,6 +168,7 @@ def test_done_undo_takedown_and_people(env):
 
 # ---- the adversarial review's fixes (Nov 3), one test each
 
+
 def _undo_event(c, con):
     aid = con.execute("SELECT MAX(id) FROM audit_log WHERE action = 'event_delete'").fetchone()[0]
     return c.post(f"/api/admin/done/{aid}/undo", headers=tma(60))
@@ -289,3 +294,45 @@ def test_refusal_message_follows_status_and_inbox_get_writes_nothing(env):
     assert con.execute("SELECT status FROM reports WHERE target_id = ?", (cid,)).fetchone()[0] == "actioned"
     names = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
     assert {"audit_by_target", "audit_by_at"} <= names
+
+
+def test_undo_brings_an_album_photo_back_to_every_album(env):
+    c, cfg = env
+    pres, ali, rep, mod = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "rep"), login(c, 23, "mod")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"])
+    t = int(time.time())
+    ev_row(con, 1, start=t - 7200)
+    ev_row(con, 2, start=t - 3600)
+    f = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at)
+        VALUES ('p', 'event_photo', 'image/webp', 1, 'ab/p', ?, 0)""", (ali["id"],)).lastrowid
+    con.execute("INSERT INTO event_photos (event_id, file_id, sort, added_by) VALUES (1, ?, 1, ?), (2, ?, 1, ?)", (f, ali["id"], f, ali["id"]))
+    con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, created_at) VALUES (?, 'photo', ?, 'spam', 0)", (rep["id"], f))
+    m = Viewer(mod["id"], "moderator", True)
+    logic.resolve_report(con, m, "photo", f, True)
+    assert not con.execute("SELECT 1 FROM event_photos").fetchone()
+    logic.restore(con, m, "photo", f)
+    assert [r[0] for r in con.execute("SELECT event_id FROM event_photos WHERE file_id = ? ORDER BY event_id", (f,))] == [1, 2]
+    assert not con.execute("SELECT 1 FROM takedowns").fetchone()
+
+
+def test_resolve_report_is_one_transaction(env, monkeypatch):
+    """11: a take-down and its reports closing go together: a failure halfway leaves both as they were."""
+    c, cfg = env
+    for tg_, name in ((20, "pres"), (21, "ali"), (22, "mod")):
+        login(c, tg_, name)
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
+    ev_row(con, title="Talk")
+    author = con.execute("SELECT id FROM users WHERE tg_id = 21").fetchone()[0]
+    cid = con.execute("INSERT INTO comments (event_id, user_id, as_org, body, created_at) VALUES (1, ?, 0, 'rude', 0)", (author,)).lastrowid
+    con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, created_at) SELECT id, 'comment', ?, 'insult', 0 FROM users WHERE tg_id = 20", (cid,))
+    con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 22")
+
+    def broken(*a, **kw):
+        raise RuntimeError("audit log down")
+    monkeypatch.setattr(logic.moderation, "log_action", broken)
+    with pytest.raises(RuntimeError):
+        logic.resolve_report(con, logic.Viewer(con.execute("SELECT id FROM users WHERE tg_id = 22").fetchone()[0], "moderator", True), "comment", cid, True)
+    assert con.execute("SELECT deleted_at FROM comments WHERE id = ?", (cid,)).fetchone()[0] is None
+    assert con.execute("SELECT status FROM reports").fetchone()[0] == "open"

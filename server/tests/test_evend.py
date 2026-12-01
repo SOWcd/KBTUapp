@@ -10,6 +10,7 @@ from kbtu import bot_dm, logic, outbox, texts
 from helpers import env, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
 from test_team_guests import _club, _event
 
+
 GUESTS = (10, 11, 12, 13, 14, 15)  # checked in, the bot may write to them
 
 

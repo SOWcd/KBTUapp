@@ -7,8 +7,8 @@ import json
 
 import httpx
 
-from kbtu import app as server, db, logic, msauth
-from helpers import env, it_club, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from kbtu import app as server, auth, db, logic, msauth, roster
+from helpers import BOT, env, it_club, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
 def _club(cfg, pres: int, **people: str):
@@ -141,3 +141,183 @@ def _ms(c, cfg, monkeypatch):
         r = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, uid), "token": f"h.{part}.s"})
         return c.post("/api/ms/claim", headers=tma(tg), json=r.json()) if r.status_code == 200 else r
     return finish
+
+
+def test_links_of_a_removed_vice(env):
+    """A Vice who made the team link and a one-time link, then removed and banned: neither lets anyone in, nor the Vice
+    back. ponytail: no revocation on removal, the maker's right is checked when a link is opened."""
+    c, cfg = env
+    pres, vice = login(c, 20, "pres"), login(c, 21, "vice")
+    login(c, 30, "aaa"), login(c, 31, "bbb")
+    con = _club(cfg, pres["id"], **{f"u{vice['id']}": "vice"})
+    V = tma(21, "Vice")
+    team = c.post("/api/orgs/1/team-link", headers=V).json()["token"]
+    once = c.post("/api/orgs/1/invites", headers=V).json()["token"]
+    assert c.delete(f"/api/orgs/1/members/{vice['id']}", headers=tma(20, "Pres")).status_code == 204  # out, not banned
+    assert c.post(f"/api/invites/{once}", headers=V).status_code == 404     # not back by their own leftover link
+    assert c.post(f"/api/invites/{team}", headers=tma(30)).status_code == 404
+    assert c.post(f"/api/invites/{once}", headers=tma(31)).status_code == 404
+    assert con.execute("SELECT COUNT(*) FROM org_members WHERE org_id = 1").fetchone()[0] == 1
+
+
+def test_president_link_of_a_demoted_admin(env):
+    """An admin's President link, the admin then demoted: it makes nobody the President."""
+    from kbtu import db, logic
+    c, cfg = env
+    boss, ali = login(c, 60, "boss"), login(c, 61, "ali")
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'chess', 'club', 'Chess Club', 'CH', 'trophy_3d', 0)")
+    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (boss["id"],))
+    token = logic.president_link(con, logic.Viewer(id=boss["id"], role="admin", student=True), 1)["token"]
+    con.execute("UPDATE users SET role = 'user' WHERE id = ?", (boss["id"],))
+    assert c.post(f"/api/invites/{token}", headers=tma(61, "Ali")).status_code == 404
+    assert con.execute("SELECT COUNT(*) FROM org_members WHERE user_id = ?", (ali["id"],)).fetchone()[0] == 0
+
+
+def test_presidency_invite_stays_closed_across_erasure(env):
+    from kbtu import logic
+    from test_core import delete_now
+    c, cfg = env
+    boss, ali, new = (login(c, i, name) for i, name in ((60, "boss"), (61, "ali"), (62, "new")))
+    con = _club(cfg, boss["id"])
+    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (boss["id"],))
+    token = logic.president_link(con, logic.Viewer(boss["id"], "admin", True), 1)["token"]
+    assert c.post(f"/api/invites/{token}", headers=tma(61)).json()["myRole"] == "president"
+    delete_now(c, cfg, tma(61))
+    assert con.execute("SELECT used_by FROM org_invites WHERE token = ?", (token,)).fetchone()[0] is None
+    assert c.post(f"/api/invites/{token}", headers=tma(62)).status_code == 404
+
+
+def test_invite_waits_for_recipient_to_cancel_deletion(env):
+    c, cfg = env
+    boss = login(c, 60, "boss")
+    login(c, 61, "ali")
+    _club(cfg, boss["id"])
+    token = c.post("/api/orgs/1/invites", headers=tma(60)).json()["token"]
+    assert c.post("/api/me/delete", headers=tma(61)).status_code == 200
+    assert c.post(f"/api/invites/{token}", headers=tma(61)).status_code == 403
+
+
+def test_invitation_authority_checked_under_write_lock(env, monkeypatch):
+    from kbtu import logic
+    c, cfg = env
+    pres, ali = login(c, 60, "pres"), login(c, 61, "ali")
+    con = _club(cfg, pres["id"])
+    recipient = logic.Viewer(ali["id"], "user", True)
+    token = c.post("/api/orgs/1/invites", headers=tma(60)).json()["token"]
+    read = logic.teams.one
+
+    def checked_read(con, sql, *params):
+        if "FROM org_invites" in sql or "FROM users" in sql:
+            assert con.in_transaction
+        return read(con, sql, *params)
+
+    monkeypatch.setattr(logic.teams, "one", checked_read)
+    assert logic.accept_invite(con, recipient, token)["myRole"] == "member"
+
+
+def _tg(uid: int, username: str) -> dict:
+    return {"Authorization": "tma " + auth.sign_init_data({"id": uid, "first_name": "X", "username": username}, BOT)}
+
+
+def _row(**k) -> dict:
+    return {"sheet": "S", "position": None, "title": None, "role": "member", "dept": None, "full_name": "Someone Else", "school": None,
+            "year": None, "course": None, "city": None, "phone": None, "tg": None, "email": None, **k}
+
+
+def _member(con, uid: int) -> str | None:
+    r = con.execute("SELECT role FROM org_members WHERE org_id = 1 AND user_id = ?", (uid,)).fetchone()
+    return r[0] if r else None
+
+
+def test_roster_match_ignores_club_ban(env):
+    """A banned student whose name and username match a newly loaded sheet row joins the club at once."""
+    c, cfg = env
+    pres, ali = login(c, 60, "pres"), login(c, 61, "ali")
+    c.get("/api/me", headers=_tg(61, "ali_u"))
+    con = _club(cfg, pres["id"])
+    con.execute("INSERT INTO org_bans (org_id, user_id, by_id, created_at) VALUES (1, ?, ?, 0)", (ali["id"], pres["id"]))
+    con.execute("UPDATE students SET email = 'ali@kbtu.kz' WHERE user_id = ?", (ali["id"],))
+    roster.load(con, [_row(full_name="Ali Testov", email="ali@kbtu.kz", tg="ali_u", position="Head of SMM", title="Head of SMM", role="head")], {"S": "it"})
+    assert _member(con, ali["id"]) is None, "a banned student joined the club (as a Head) by the roster load"
+
+
+def test_roster_title_rights_above_role(env):
+    """A sheet row "member, HR" where the club has its own Vice-level role named HR: the student joins as a Member
+    holding that role's rights (team), a Member with the Vice's powers (role and role level out of step)."""
+    c, cfg = env
+    pres, ali = login(c, 60, "pres"), login(c, 61, "ali")
+    c.get("/api/me", headers=_tg(61, "ali_u"))
+    con = _club(cfg, pres["id"])
+    assert c.post("/api/orgs/1/roles", headers=tma(60), json={"name": "HR", "color": "#112233", "rights": ["team"]}).status_code == 200
+    con.execute("UPDATE students SET email = 'ali@kbtu.kz' WHERE user_id = ?", (ali["id"],))
+    roster.load(con, [_row(full_name="Ali Testov", email="ali@kbtu.kz", tg="ali_u", position="HR", title="HR")], {"S": "it"})
+    assert _member(con, ali["id"]) == "member"
+    assert "team" not in logic.rights_of(con, ali["id"], 1), "a Member holds the Vice-level right 'team'"
+    assert c.post("/api/orgs/1/team-link", headers=tma(61)).status_code == 403
+
+
+def test_delete_role_grants_level_rights(env):
+    """A Vice who lacks 'people' deletes a Head-level role that carried 'events' only: its holder now has every Head
+    right ('people', 'posts', 'casting'), rights no one gave them and the Vice doesn't have."""
+    c, cfg = env
+    pres, vice, mem = login(c, 20, "pres"), login(c, 21, "vice"), login(c, 22, "mem")
+    con = _club(cfg, pres["id"], **{f"u{vice['id']}": "vice", f"u{mem['id']}": "member"})
+    P = tma(20)
+    roles = c.post("/api/orgs/1/roles", headers=P, json={"name": "Events", "color": "#112233", "rights": ["events"]}).json()["roles"]
+    ev = next(r["id"] for r in roles if r["name"] == "Events")
+    roles = c.post("/api/orgs/1/roles", headers=P, json={"name": "Gate", "color": "#112233", "rights": ["team"]}).json()["roles"]
+    gate = next(r["id"] for r in roles if r["name"] == "Gate")
+    assert c.patch(f"/api/orgs/1/members/{mem['id']}", headers=P, json={"roleId": ev}).status_code == 200
+    assert c.patch(f"/api/orgs/1/members/{vice['id']}", headers=P, json={"roleId": gate}).status_code == 200
+    assert "people" not in logic.rights_of(con, vice["id"], 1) and logic.rights_of(con, mem["id"], 1) == {"door", "events"}
+    c.delete(f"/api/orgs/1/roles/{ev}", headers=tma(21))
+    assert logic.rights_of(con, mem["id"], 1) <= {"door", "events"}, "deleting a role's name gave its holder more rights"
+
+
+def test_roster_load_from_the_gate(env, monkeypatch, capsys):
+    """The prod gate passes arguments only: `roster load --gz <b64 gzip {"rows", "map"}>` loads like the two files."""
+    import base64
+    import gzip
+    import json
+    from kbtu import admin, config
+    monkeypatch.setattr(config, "load", lambda: env[1])
+    row = {"sheet": "S", "full_name": "Test Person", "tg": "someone_x", "email": None, "phone": None, "position": "member",
+           "role": "member", "title": None, "dept": None, "school": None, "course": None, "year": None, "city": None}
+    blob = base64.b64encode(gzip.compress(json.dumps({"rows": [row], "map": {"S": {"new": {"name": "Gz Club", "short": "GZ"}}}}).encode())).decode()
+    admin.main(["roster", "load", "--gz", blob])
+    out = capsys.readouterr().out
+    assert "rows 1, new 1, clubs made 1" in out
+    admin.main(["roster", "load", "--gz", blob])  # again: nothing more
+    assert "new 0" in capsys.readouterr().out
+
+
+def test_roster_reload_never_refills_consumed_rows(env):
+    """H2: a consumed row cannot restore cleared data or assign it to a recycled handle."""
+    c, cfg = env
+    pres, ali = login(c, 64, "pres"), login(c, 65, "ali")
+    c.get("/api/me", headers=_tg(65, "ali_f"))
+    con = _club(cfg, pres["id"])
+    con.execute("UPDATE students SET email = 'alif@kbtu.kz', phone = NULL WHERE user_id = ?", (ali["id"],))
+    con.execute("UPDATE users SET city = 'Shymkent' WHERE id = ?", (ali["id"],))
+    row = _row(full_name="Ali Testov", email="alif@kbtu.kz", tg="ali_f")
+    roster.load(con, [row], {"S": "it"})
+    assert _member(con, ali["id"]) == "member"
+    con.execute("UPDATE users SET city = NULL, tg_username = NULL WHERE id = ?", (ali["id"],))
+    new_owner = login(c, 67, "new")
+    c.get("/api/me", headers=_tg(67, "ali_f"))
+    roster.load(con, [{**row, "phone": "+7 701 234 56 78", "city": "Almaty"}], {"S": "it"})
+    profiles = con.execute("SELECT s.phone, u.city FROM users u JOIN students s ON s.user_id = u.id WHERE u.id IN (?, ?)", (ali["id"], new_owner["id"]))
+    assert [tuple(r) for r in profiles] == [(None, None), (None, None)]
+
+
+def test_roster_handle_only_match_still_requires_a_claim(env):
+    """An existing role does not identify the owner of a different person's roster row."""
+    c, cfg = env
+    pres = login(c, 66, "pres")
+    c.get("/api/me", headers=_tg(66, "boss_u"))
+    con = _club(cfg, pres["id"])
+    roster.load(con, [_row(full_name="Someone Else", tg="boss_u", position="President")], {"S": "it"})
+    assert con.execute("SELECT 1 FROM roster_pending").fetchone()
+    assert roster.asks(con, pres["id"])
+    assert _member(con, pres["id"]) == "president"

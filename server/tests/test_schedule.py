@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from kbtu import bot, bot_dm, db, logic, texts
+from kbtu import bot, bot_dm, db, logic, portal, texts
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -540,3 +540,12 @@ def test_no_sunday_classes(env):
     assert [x["subject"] for x in c.get("/api/me/schedule", headers=tma(80)).json()] == ["Mon"]  # the old ones: migration 141
     assert not con.execute("SELECT 1 FROM schedule_classes WHERE subject = 'Sun'").fetchall()
     con.close()
+
+
+def test_schedule_full_name_with_another_first_name():
+    """A page's full name "Testov Ali" is Ali Testov's; Bek Testov (same surname) passes the check and gets Ali's week:
+    only initials are compared with the other name, a whole other first name never is."""
+    assert portal.same_person("Testov Ali", "Ali", "Testov")
+    assert not portal.same_person("Testov Ali", "Bek", "Testov")
+    assert not portal.same_person("Ali Testov", "Bek", "Testov")
+    assert portal.same_person("Testov Ali Serikovich", "Ali", "Testov")  # a patronymic still passes

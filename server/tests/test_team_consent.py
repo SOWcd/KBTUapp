@@ -9,6 +9,7 @@ from helpers import env, set_clock, tma, uid_of  # noqa: F401  (env is a fixture
 from test_event_teams import TEAMS, _event, _go, _list, _people, _seat, _sheet, club  # noqa: F401  (club is a fixture)
 from test_team_guests import PAID
 
+
 V = logic.evteams.CONSENT
 
 

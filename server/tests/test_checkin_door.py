@@ -4,9 +4,9 @@ from __future__ import annotations
 import time
 
 from kbtu import checkin, db, logic, outbox
+from helpers import ev_row, it_club, _scan
 from test_club_checkin import _badge
 from test_core import _club_runs, env, login, tma  # noqa: F401
-from test_review_checkin import _scan
 from test_vol import zz, _member, _agree, P  # noqa: F401
 
 
@@ -261,6 +261,7 @@ def test_plain_member_checks_in_as_a_guest(env):
     assert r.status_code == 403                                                             # ... but not on himself
     con.close()
 
+
 def test_refused_paid_arrivals_do_not_count(env):
     c, cfg = env
     con = db.connect(cfg.db_path)
@@ -296,3 +297,37 @@ def test_badge_after_ticket_scanner_counts_only_once(env):
     assert r.status_code == 409 and r.json()["message"] == "already"
     assert c.post(f"/api/screens/{sid}/show", headers=tma(9)).json()["done"] == 0
     con.close()
+
+
+def test_no_self_checkin_by_scanner(env):
+    """7: a Member at the door can't scan their own ticket in (as by name): that's for whoever runs the event."""
+    c, cfg = env
+    pres, mem = login(c, 70, "pres"), login(c, 71, "mem")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"], (mem["id"], "member"))
+    start = int(time.time()) - 600
+    ev_row(con, title="Talk", start=start, ends=start + 7200, by=pres["id"])
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', '1-MMM2', 0, 0)", (mem["id"],))
+    assert c.post("/api/events/1/checkin", headers=tma(71, "Mem"), json={"code": "KBTUMMM2"}).status_code == 403
+    assert con.execute("SELECT checked_in_at FROM registrations WHERE user_id = ?", (mem["id"],)).fetchone()[0] is None
+    assert c.post("/api/events/1/checkin", headers=tma(70, "Pres"), json={"code": "KBTUMMM2"}).json()["result"] == "ok"
+
+
+def test_no_self_checkin_by_typed_name(env):
+    """Review 2: a door member who typed their own name as a walk-in isn't checked in by it on a Microsoft sign-in;
+    whoever runs the event (events right) still is."""
+    c, cfg = env
+    pres, mem = login(c, 70, "pres"), login(c, 71, "mem")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"], (mem["id"], "member"))
+    start = int(time.time()) - 600
+    ev_row(con, title="Talk", start=start, ends=start + 7200, by=pres["id"])
+    for by, name in ((mem, "Mem Testov"), (pres, "Pres Testov")):  # typed at the door before the routes went (Nov 14)
+        con.execute("INSERT INTO door_guests (event_id, full_name, norm, added_by, created_at) VALUES (1, ?, ?, ?, ?)",
+                    (name, logic._norm_name(name), by["id"], start + 60))
+    ms = lambda uid: logic.ms_link(con, uid, {"oid": f"o{uid}", "email": f"u{uid}@kbtu.kz", "first": "", "last": "", "profile": {}})  # noqa: E731
+    came = lambda uid: con.execute("SELECT checked_in_at FROM registrations WHERE user_id = ? AND event_id = 1", (uid,)).fetchone()  # noqa: E731
+    ms(mem["id"])
+    assert came(mem["id"]) is None
+    ms(pres["id"])
+    assert came(pres["id"])[0] is not None

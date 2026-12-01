@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from kbtu import app as server, db, logic
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
+
 # tables that grow with users or with use; a full walk of one gets slower every term
 GROWS = {"users", "students", "events", "registrations", "bot_outbox", "posts", "comments", "post_reads", "post_reactions",
          "org_members", "subscriptions", "friendships", "friend_requests", "event_ratings", "receipts", "achievement_levels",
@@ -103,3 +104,18 @@ def test_the_first_screen_walks_no_growing_table(env, monkeypatch):  # noqa: F81
             if t in GROWS and t not in MEANT.get((module, fn), ()):
                 walks.append(f"{module}:{fn} walks {t} ({step}): {' '.join(sql.split())[:200]}")
     assert not walks, "\n".join(walks)
+
+
+def test_support_cards_found_by_index(env):
+    """/api/me's support cards: was, account.support()'s `lower(u.tg_username) IN (...)` scanned the whole users table on
+    every call (1.8 ms at 30k users); migration 192 indexes lower(tg_username), so it's a lookup whatever the table's size."""
+    c, cfg = env
+    con = db.connect(cfg.db_path)
+    seen: list[str] = []
+    con.set_trace_callback(seen.append)  # the statement as run, its values in place
+    logic.account.support(con)
+    con.set_trace_callback(None)
+    [sql] = [s for s in seen if "tg_username" in s]
+    plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql))
+    assert "USING INDEX users_handle" in plan or "USING COVERING INDEX users_handle" in plan, plan
+    assert "SCAN u" not in plan, plan

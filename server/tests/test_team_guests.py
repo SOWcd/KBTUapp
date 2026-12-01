@@ -7,6 +7,7 @@ import time
 from kbtu import db, logic
 from helpers import env, it_club, login, tma, uid_of  # noqa: F401  (env is a fixture)
 
+
 PAID = {"price": 2000, "payToName": "Arman A.", "payPhone": "87071234567"}
 
 

@@ -7,6 +7,7 @@ import time
 from kbtu import ai, db, logic
 from helpers import env, login, new_club, tma  # noqa: F401  (env is a fixture)
 
+
 PRES, FAN, SECOND = 20, 30, 40
 
 

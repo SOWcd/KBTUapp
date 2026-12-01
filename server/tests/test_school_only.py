@@ -10,6 +10,7 @@ from kbtu import db, logic, outbox
 from kbtu.logic.core import Viewer
 from helpers import env, login, tma, uid_of  # noqa: F401  (env is a fixture)
 
+
 TITLE = "Zxq School Night"
 BUSINESS = "Business School"
 

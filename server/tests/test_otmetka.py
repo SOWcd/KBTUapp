@@ -6,9 +6,8 @@ import time
 
 from kbtu import checkin, db, roster
 from test_checkin_door import _mem, _qr
-from test_core import delete_now, login, tma, env  # noqa: F401
+from helpers import delete_now, env, login, _scan, tma  # noqa: F401
 from test_one_qr import _crew, _marks, _setup
-from test_review_checkin import _scan
 
 
 def _aud(c, tg, eid, a):

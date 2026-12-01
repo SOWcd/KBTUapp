@@ -74,4 +74,3 @@ def test_tree_and_rights(env):
     t = get(21).json()
     assert t["main"]["by"] == "sync" and t["main"]["id"] is None and [n["id"] for n in t["other"]] == [chats["hub"]]
     assert place(21, chats["media"], {"place": "main"}).status_code == 409
-

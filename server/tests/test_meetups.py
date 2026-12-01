@@ -5,7 +5,7 @@ import threading
 
 from kbtu import checkin, db, logic, outbox, texts
 from test_club_checkin import _join
-from test_core import _club_runs, env, login, set_clock, tma  # noqa: F401
+from helpers import _club_runs, env, login, _scan, set_clock, tma  # noqa: F401
 
 
 def _setup(c, con):
@@ -32,10 +32,6 @@ def _start(c, oid, who):
     r = c.post(f"/api/screens/{sid}/start", headers=tma(9))
     assert r.status_code == 200, r.text
     return sid, r.json()["param"]
-
-
-def _scan(c, tg, p):
-    return c.post("/api/checkin", headers=tma(tg), json={"p": p})
 
 
 def _rows(c, sid, tg=9):

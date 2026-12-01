@@ -7,10 +7,9 @@ import pytest
 
 from kbtu import logic, receipt
 from kbtu.logic import receipts, seats, signup
-from helpers import env, login, set_clock, tma, uid_of  # noqa: F401 (env is a fixture)
+from helpers import env, login, set_clock, _shot, tma, uid_of  # noqa: F401 (env is a fixture)
 from test_event_teams import _event, _go, _list, _people
 from test_paid_teams import _rid
-from test_review_seats import _shot
 from test_team_guests import PAID, _club
 
 

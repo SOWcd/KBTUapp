@@ -12,8 +12,11 @@ import pytest
 
 from kbtu import bot, bot_dm, config, db, logic, app as server, texts
 
+
 # the shared helpers live in helpers.py; re-exported here, where every test file has always imported them from
 from helpers import _board_on, BOT, _club_runs, _csv, DB, delete_now, env, ev_row, INTAKE, it_club, login, _paired, set_clock, tma  # noqa: F401
+from pathlib import Path
+from fastapi.testclient import TestClient
 
 
 def test_core_loop(env):
@@ -330,3 +333,29 @@ def test_config_repr_hides_secrets():
     """A logged or dumped Config never carries a secret."""
     cfg = config.Config(bot_token="BOT-SECRET", token_key=b"KEY-SECRET", db_path=":memory:", web_dist=".", cf_ai_token="CF-SECRET")
     assert "SECRET" not in repr(cfg)
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_security_headers(env):
+    """Every answer: no sniffing, HTTPS only, framed only by Telegram Web or us; a page's own stricter CSP stays."""
+    c, _ = env
+    for r in (c.get("/"), c.get("/healthz")):
+        assert r.headers["x-content-type-options"] == "nosniff"
+        assert r.headers["strict-transport-security"].startswith("max-age=")
+        assert r.headers["content-security-policy"] == "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"
+
+    async def strict(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-security-policy", b"frame-ancestors 'none'")]})
+        await send({"type": "http.response.body", "body": b""})
+    r = TestClient(server._Secure(strict)).get("/")
+    assert r.headers.get_list("content-security-policy") == ["frame-ancestors 'none'"] and r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_deploy_hygiene():
+    """Forwarded headers are trusted only from private peers, and every workflow names its token's permissions."""
+    cmd = (ROOT / "Dockerfile").read_text()
+    assert "--forwarded-allow-ips '*'" not in cmd and "--forwarded-allow-ips '127.0.0.1," in cmd
+    for wf in (ROOT / ".github" / "workflows").glob("*.yml"):
+        assert re.search(r"^permissions:", wf.read_text(), re.M), wf.name

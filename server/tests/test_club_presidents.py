@@ -5,6 +5,7 @@ from __future__ import annotations
 from kbtu import db, logic
 from helpers import env, login, new_club, tma  # noqa: F401  (env: the fixture)
 
+
 PRES, ALI, BOB = 70, 71, 72
 QS = [{"kind": "long", "text": "Why us?", "required": True}, {"kind": "one", "text": "Hours", "options": ["1-4", "5+"], "required": False}]
 

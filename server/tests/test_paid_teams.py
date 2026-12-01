@@ -14,6 +14,7 @@ from helpers import env, set_clock, tma, uid_of  # noqa: F401  (env is a fixture
 from test_event_teams import _event, _go, _list, _mine, _people, _sheet
 from test_team_guests import PAID, _club
 
+
 CS2 = {**PAID, "teamMin": 5, "teamMax": 5, "teamCap": 16, "seats": 80}
 _n = [0]
 

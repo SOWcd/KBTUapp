@@ -10,10 +10,9 @@ from fastapi.testclient import TestClient
 
 from kbtu import app, checkin, db, logic, outbox, roster
 from kbtu.logic import doorlist, doorscan, guests, organizing
-from test_core import _csv, _paired, delete_now, env, login, set_clock, tma  # noqa: F401
+from helpers import _csv, delete_now, env, login, _paired, _scan, set_clock, tma  # noqa: F401
 from test_one_qr import _crew, _setup
 from test_checkin_door import _qr, _reg
-from test_review_checkin import _scan
 
 
 @pytest.fixture
