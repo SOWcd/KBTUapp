@@ -161,27 +161,6 @@ def feed_post(con, v: Viewer, pid: int) -> dict:
         return _feed_cards(con, v, ps)[0]
 
 
-def feed(con, v: Viewer, before: int | None = None, *, order: str = "for_you") -> list[dict]:
-    """The first page, or the channel's chronological page before a Telegram message."""
-    if order == "for_you" and before is None:
-        with tx(con, write=False):
-            ids, hearts, comments = _feed_order(con, v, order)
-            return _feed_cards(con, v, _feed_rows(con, v, ids[:fchannel.FEED_MAX]), hearts, comments)
-    cursor = before if isinstance(before, int) and before > 0 else (1 << 63) - 1
-    # Each side contributes at most a page: the public side walks its message index, instead of sorting the whole
-    # channel's history on every poll. UNION deduplicates my live posts before the final page limit.
-    ps = rows(con, """SELECT * FROM fchan_posts WHERE id IN (
-        SELECT id FROM (SELECT id FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 AND tg_msg < ?
-            ORDER BY tg_msg DESC, id DESC LIMIT ?)
-        UNION
-        SELECT id FROM (SELECT id FROM fchan_posts WHERE user_id = ? AND status != 'gone'
-            AND COALESCE(NULLIF(tg_msg, 0), 1 << 62) < ?
-            ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC LIMIT ?)
-        ) AND COALESCE(help_until, 1 << 62) > ? ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC LIMIT ?""",
-              cursor, fchannel.FEED_MAX, v.id, cursor, fchannel.FEED_MAX, core.now(), fchannel.FEED_MAX)
-    return _feed_cards(con, v, ps)
-
-
 def _feed_cards(con, v: Viewer, ps, hearts=None, comments=None) -> list[dict]:
     ids = {p["user_id"] for p in ps if not p["anon"]}
     who = {p["id"]: p for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}

@@ -49,7 +49,7 @@ def test_nick_anon_only_fresh_and_stable(env, monkeypatch):
         seen.add(n)
         w.con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, created_at, nick_a, nick_n) VALUES (?, 'x x', 1, 'held', 0, ?, ?)", (w.ann["id"], *n))
     # stable: the feed, a second look, the channel send all say the same
-    feed = lambda: next(p for p in w.c.get("/api/forum-posts/feed", headers=tma(2)).json() if p["id"] == w.pid)  # noqa: E731
+    feed = lambda: next(p for p in w.c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"] if p["id"] == w.pid)  # noqa: E731
     assert feed()["nick"] == list(a) == feed()["nick"] and feed()["sign"] == texts.nick(*a)
     assert any(b["text"].endswith(f"<i>— {texts.nick(*a)}</i>") for b in w.tg.of("sendMessage"))
 
@@ -68,7 +68,7 @@ def test_nick_old_posts_fall_back(env, monkeypatch):
     w = world(env, monkeypatch)
     t = clock(monkeypatch)
     w.con.execute("UPDATE fchan_posts SET nick_a = NULL, nick_n = NULL WHERE id = ?", (w.pid,))  # as one from before nicks
-    row = next(p for p in w.c.get("/api/forum-posts/feed", headers=tma(2)).json() if p["id"] == w.pid)
+    row = next(p for p in w.c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"] if p["id"] == w.pid)
     assert row["nick"] is None and row["sign"] == F.anon_sign(row["body"])
     w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Thanks, all of you"})
     t[0] += 21

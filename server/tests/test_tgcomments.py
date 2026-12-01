@@ -219,7 +219,7 @@ def test_reports_ai_gate_and_moderators(env, monkeypatch):
     logic.tgcomments.sweep(con)                                                  # the bot's round (send_due)
     assert any(ref.startswith("tq:") for _, ref in outbox(con, "tgc_queue"))   # and the hourly digest
 
-    q = [x for x in c.get("/api/admin/reports", headers=tma(24)).json() if x["target"] == "tgc"]
+    q = [x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(24)).json()["items"] if item["kind"] == "report"] if x["target"] == "tgc"]
     assert [(x["id"], x["removed"]) for x in q] == [(cid, True), (fid, False)]  # the removed one first
     assert q[0]["reporters"] and all("name" not in r for r in q[0]["reporters"])  # accuracy and age, never who
     assert c.post(f"/api/admin/reports/tgc/{cid}", headers=tma(21), json={"remove": False}).status_code == 403  # a reporter: no
@@ -438,7 +438,7 @@ def test_verdict_edits_the_first_message(env, monkeypatch):
     dm = con.execute("SELECT dm_id FROM tgc_comments WHERE id = ?", (cid,)).fetchone()[0]
     assert dm
 
-    q = c.get("/api/admin/reports", headers=tma(24)).json()
+    q = [item["data"] for item in c.get("/api/admin/inbox", headers=tma(24)).json()["items"] if item["kind"] == "report"]
     assert [x["rule"] for x in q if x["target"] == "tgc"] == ["abuse"]
     assert c.post(f"/api/admin/reports/tgc/{cid}", headers=tma(24), json={"remove": True, "rule": "nope"}).status_code == 400
     assert c.post(f"/api/admin/reports/tgc/{cid}", headers=tma(24), json={"remove": True, "rule": "spam"}).status_code == 204

@@ -2759,10 +2759,6 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     def restore(target: str, tid: int, con: Con, v: Me):
         media.drop(photos, logic.restore(con, v, target, tid))  # a kept photo nothing shows after the undo
 
-    @app.get("/api/admin/reports")
-    def report_queue(con: Con, v: Me):
-        return logic.report_queue(con, v)
-
     @app.post("/api/admin/reports/{target}/{tid}", status_code=204)
     def resolve_report(target: str, tid: int, con: Con, v: Me, body: dict = Body(...)):
         if target == "tgc":  # a comment in the channel's Telegram group: remove, keep, or keep and call the reports abuse
@@ -2891,10 +2887,6 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     @app.post("/api/chats/{cid}/opened", status_code=204)
     def chat_opened(cid: int, con: Con, v: Me):
         logic.chat_opened(con, v, cid)
-
-    @app.post("/api/admin/feature")
-    def feature(con: Con, v: Me, body: dict = Body(...)):
-        return logic.feature(con, v, body.get("postId"), body.get("days"))
 
     @app.post("/api/admin/grants")
     def grant(con: Con, v: Me, body: dict = Body(...)):
@@ -3336,11 +3328,6 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     @app.get("/api/forum-posts/revealed")
     def fchan_revealed(con: Con, v: FChan):
         return {"revealed": F.revealed(con), "next": F.next_post(con, v.id)}  # next: when I may post again (the pace), null: now
-
-    @app.get("/api/forum-posts/feed")
-    def fchan_feed(con: Con, v: FChan, before: int | None = None):
-        # Older app builds continue from the last Telegram message ID.
-        return F.feed(con, v, before, order="new")
 
     @app.get("/api/forum-posts/feed/page")
     def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new"] = "for_you", cursor: str | None = None):

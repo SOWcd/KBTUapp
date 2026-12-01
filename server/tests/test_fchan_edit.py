@@ -206,10 +206,10 @@ def test_word_swap_on_a_reported_post_waits_and_the_reported_words_stay(env, mon
     assert r.status_code == 200 and r.json()["state"] == "held"
     q = c.get("/api/forum-posts/mod", headers=tma(4)).json()["edits"]
     assert q[0]["why"] == "reported" and q[0]["edit"]["was"].startswith("Something rude")
-    rep = next(x for x in c.get("/api/admin/reports", headers=tma(4)).json() if x["target"] == "fpost")
+    rep = next(x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost")
     assert rep["was"] is None                                                                   # not edited yet
     assert c.post(f"/api/forum-edits/{q[0]['edit']['id']}/mod", headers=tma(4), json={"ok": True}).status_code == 204
-    rep = next(x for x in c.get("/api/admin/reports", headers=tma(4)).json() if x["target"] == "fpost")
+    rep = next(x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost")
     assert rep["text"] == "A kind word about the library" and rep["was"] == "Something rude about the dean office"
     assert c.post(f"/api/admin/reports/fpost/{pid}", headers=tma(4), json={"remove": False}).status_code == 204
     assert con.execute("SELECT body FROM reports WHERE target = 'fpost' AND target_id = ?", (pid,)).fetchone()[0] is None  # gone at the decision

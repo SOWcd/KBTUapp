@@ -421,7 +421,7 @@ def test_report_then_remove_from_admin(subj):
     c.put(f"/api/subjects/{sid}/me", headers=tma(1), json={"note": "together"})
     aid = con.execute("SELECT id FROM asks WHERE user_id = ?", (p["ann"],)).fetchone()[0]
     assert c.post("/api/reports", headers=tma(2), json={"target": "ask", "id": aid, "reason": "spam"}).status_code == 204
-    assert [r["id"] for r in c.get("/api/admin/reports", headers=tma(3)).json() if r["target"] == "ask"] == [aid]
+    assert [r["id"] for r in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(3)).json()["items"] if item["kind"] == "report"] if r["target"] == "ask"] == [aid]
     assert c.post(f"/api/admin/reports/ask/{aid}", headers=tma(3), json={"remove": True}).status_code == 204
     assert con.execute("SELECT status FROM asks WHERE id = ?", (aid,)).fetchone()[0] == "hidden"
     assert con.execute("SELECT status FROM reports").fetchone()[0] == "actioned"
@@ -436,7 +436,7 @@ def test_reports_scope_without_forum(subj):
     other = logic.create_ask(con, logic.Viewer(p["ann"], "user", True), {"kind": "help", "title": "Secret words"}, True)
     assert c.post("/api/reports", headers=tma(3), json={"target": "ask", "id": other["id"], "reason": "spam"}).status_code == 404
     con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, created_at) VALUES (?, 'ask', ?, 'spam', 0)", (p["bob"], other["id"]))
-    assert "Secret" not in json.dumps(c.get("/api/admin/reports", headers=tma(3)).json())
+    assert "Secret" not in json.dumps([item["data"] for item in c.get("/api/admin/inbox", headers=tma(3)).json()["items"] if item["kind"] == "report"])
     assert c.get("/api/me", headers=tma(3)).json()["counters"]["inbox"] == 0
     assert c.post(f"/api/admin/reports/ask/{other['id']}", headers=tma(3), json={"remove": True}).status_code == 404
     con.execute("INSERT INTO audit_log (actor_id, action, target, data, at) VALUES (?, 'report_remove', ?, '{}', ?)", (p["bob"], f"ask:{other['id']}", logic.now()))
@@ -581,12 +581,12 @@ def test_reports_show_a_listing_only_to_a_reader(subj):
     aid = con.execute("SELECT id FROM asks").fetchone()[0]
     assert c.post("/api/reports", headers=tma(2), json={"target": "ask", "id": aid, "reason": "spam"}).status_code == 204
     con.execute("UPDATE students SET consent_version = '1' WHERE user_id = ?", (p["cat"],))
-    assert "secret" not in json.dumps(c.get("/api/admin/reports", headers=tma(3)).json())
+    assert "secret" not in json.dumps([item["data"] for item in c.get("/api/admin/inbox", headers=tma(3)).json()["items"] if item["kind"] == "report"])
     assert "secret" not in json.dumps(c.get("/api/admin/inbox", headers=tma(3)).json())
     assert c.get("/api/me", headers=tma(3)).json()["counters"]["inbox"] == 0
     assert c.post(f"/api/admin/reports/ask/{aid}", headers=tma(3), json={"remove": True}).status_code == 404
     con.execute("UPDATE students SET consent_version = ? WHERE user_id = ?", (logic.CONSENT, p["cat"]))
-    assert "secret" in json.dumps(c.get("/api/admin/reports", headers=tma(3)).json())
+    assert "secret" in json.dumps([item["data"] for item in c.get("/api/admin/inbox", headers=tma(3)).json()["items"] if item["kind"] == "report"])
 
 
 def test_join_rechecks_the_account_after_the_ai(subj):

@@ -190,32 +190,6 @@ def test_find_people_reads_a_page_together(env, con):
     con.close()
 
 
-def test_forum_feed_pages_use_message_index(env, con):
-    """Bound both halves before merging: the old visibility, deduplication and cursor order must stay exact."""
-    c, cfg = env
-    users = [c.get("/api/me", headers=tma(i)).json()["id"] for i in (7, 8)]
-    with db.tx(con):
-        con.executemany("""INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at)
-            VALUES (?, 'Synthetic post', 1, ?, ?, 0)""",
-            [(users[i % 2], ("live", "held", "hidden", "gone")[i % 4],
-              (None, 0, -2, (1 << 62) + 1, (600 - i) // 2)[i % 5]) for i in range(500)])
-    for uid in users:
-        v = logic.Viewer(uid, "user", False)
-        for before in (None, 0, -1, True, 100, 200, 300, 1 << 62, (1 << 62) + 2):
-            cursor = before if isinstance(before, int) and before > 0 else (1 << 63) - 1
-            want = [r[0] for r in con.execute("""SELECT id FROM fchan_posts
-                WHERE (status = 'live' AND tg_msg > 0 OR user_id = ? AND status != 'gone')
-                AND COALESCE(NULLIF(tg_msg, 0), 1 << 62) < ?
-                ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC LIMIT 50""", (uid, cursor))]
-            got = logic.fchannel.feed(con, v, before, order="new")
-            assert [p["id"] for p in got] == want
-            assert all(p["person"] is None for p in got)
-    plans = _plans(con, lambda: logic.fchannel.feed(con, v, order="new"))
-    plan = next(p for s, p in plans if "WHERE id IN" in s)
-    assert "fchan_posts_by_message (status=? AND tg_msg>? AND tg_msg<?)" in plan, plan
-    con.close()
-
-
 def test_studio_questions_are_counted_once_for_the_list(env, con):
     """Batch counts preserve lead/club answers, deleted comments, per-reader cutoffs and the host's ownership."""
     c, cfg = env

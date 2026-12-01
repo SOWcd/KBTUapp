@@ -29,7 +29,7 @@ def test_reactions_one_per_student_counts_only(env, monkeypatch):
     assert react(1, "❤").json()["pick"] == HEART                                     # the author too (anonymous: no tell); the bare heart is the heart
     got = react(3, FIRE).json()
     assert got["picks"] == [{"emoji": HEART, "n": 1}, {"emoji": FIRE, "n": 2}] and got["pick"] == FIRE  # the set's order
-    card = c.get("/api/forum-posts/feed", headers=tma(2)).json()[0]
+    card = c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"][0]
     assert card["picks"] == got["picks"] and card["pick"] == FIRE and card["hearts"] == 3 and "who" not in json.dumps(card)
     # a build before reactions: its heart keeps my pick, off takes it back
     assert c.put(f"/api/forum-posts/{pid}/heart", headers=tma(3), json={"hearted": True}).json() == {"hearts": 3, "hearted": True}
@@ -75,7 +75,7 @@ def test_poll_waits_for_a_moderator_then_votes_stay_apart_from_voters(env, monke
     for who in (3, 4, 5):
         vote(who, 0)
     assert vote(1, 2).json()["counts"] == [3, 1, 1]                                       # the fifth vote: the bars (the author voted like anyone)
-    card = lambda who: next(x for x in c.get("/api/forum-posts/feed", headers=tma(who)).json() if x["id"] == p["id"])["poll"]  # noqa: E731
+    card = lambda who: next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(who)).json()["posts"] if x["id"] == p["id"])["poll"]  # noqa: E731
     assert card(6) == {"options": ["The first", "The second", "Either"], "days": 3, "closes": closes, "closed": False,
                        "voted": False, "total": 5, "counts": None}                        # not voted: no bars
     # nothing ties a choice to a voter: who voted, and the counts, in two tables
@@ -88,7 +88,7 @@ def test_poll_waits_for_a_moderator_then_votes_stay_apart_from_voters(env, monke
     assert card(6)["counts"] == [3, 1, 1] and card(6)["closed"]                           # everyone sees the end
     # reported: the moderators read the options too
     assert c.post("/api/reports", headers=tma(6), json={"target": "fpost", "id": p["id"], "reason": "spam"}).status_code == 204
-    rep = [x for x in c.get("/api/admin/reports", headers=tma(8)).json() if x["target"] == "fpost"]
+    rep = [x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(8)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost"]
     assert len(rep) == 1 and rep[0]["text"] == seen[-1]
     # the author deletes it: options, votes and counts go with the words
     assert c.delete(f"/api/forum-posts/{p['id']}", headers=tma(1)).status_code == 204

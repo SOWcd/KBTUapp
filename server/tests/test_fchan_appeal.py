@@ -42,7 +42,7 @@ def test_appeal(env, monkeypatch):
     assert outbox._render(con, m[0]) == (*texts.bot_message("en", "fch_appeal", n=1), "capps")
     q = c.get("/api/forum-posts/mod", headers=tma(3)).json()["held"]
     assert [(x["id"], x["why"], x["aiWhy"]) for x in q] == [(pid, "noise", "Looks like a test.")]  # the AI's word and its reason kept
-    assert [x["human"] for x in c.get("/api/forum-posts/feed", headers=tma(1)).json() if x["id"] == pid] == [True]
+    assert [x["human"] for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(1)).json()["posts"] if x["id"] == pid] == [True]
     assert c.post(f"/api/forum-posts/{pid}/mod", headers=tma(3), json={"ok": True}).status_code == 204
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0] == "live"
     # three a day; a stale refusal can't be appealed; an OK or held post isn't a refusal

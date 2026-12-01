@@ -7,7 +7,7 @@ import sqlite3
 
 from ..db import tx
 
-from .core import (FULL_TOOLS, ApiError, Viewer, _admin, _by_id, _may, _org, _qs, _rights, can, log_action, media_shape, need_student, one,
+from .core import (FULL_TOOLS, ApiError, Viewer, _by_id, _may, _org, _qs, _rights, can, log_action, media_shape, need_student, one,
     org_ref, rows)
 
 
@@ -33,7 +33,7 @@ def post_shapes(con, v: Viewer, found: list[sqlite3.Row]) -> list[dict]:
         "id": p["id"], "org": org_ref(con, orgs[p["org_id"]], files), "audience": p["audience"], "title": p["title"], "body": p["body"],
         "tag": p["tag"], "photo": media_shape(files[p["photo_file_id"]]) if p["photo_file_id"] in files else None,
         "pinned": bool(p["pinned"]), "featured": bool(p["featured_until"] and p["featured_until"] > core.now()),
-        # the club's own writers; the app's staff take a post down and feature one in Admin, not in the feed
+        # the club's own writers; the app's staff take a post down in Admin, not in the feed
         "canDelete": "posts" in rights.get(p["org_id"], ()) and not p["hidden_at"] and casting_state(p, core.now()) not in ("scheduled", "open"),  # a live casting is cancelled, not deleted
         # a channel's post (mirror.py) is edited in Telegram, and its reactions and comments live there
         "canEdit": "posts" in rights.get(p["org_id"], ()) and not p["tg_url"] and not p["hidden_at"], "editedAt": p["edited_at"], "tg": _tg_shape(p),
@@ -294,21 +294,6 @@ def unread_broadcasts(con, v: Viewer) -> int:
     return one(con, """SELECT COUNT(*) FROM posts p WHERE p.audience = 'clubs' AND p.hidden_at IS NULL AND p.created_at > ?
         AND p.org_id NOT IN (SELECT id FROM orgs WHERE status = 'hidden')
         AND NOT EXISTS (SELECT 1 FROM post_reads r WHERE r.post_id = p.id AND r.user_id = ?)""", core.now() - 30 * 86400, v.id)[0]
-
-
-def feature(con, v: Viewer, pid: object, days: object) -> dict:
-    """A post for everyone on top of Events → List (the admin; moderators only filter) for 1–14 days;
-    0 takes it off. Public posts only: a broadcast to club members stays theirs. One at a time: featuring one ends the other."""
-    _admin(v)
-    p = one(con, "SELECT * FROM posts WHERE id = ? AND hidden_at IS NULL", pid) if isinstance(pid, int) else None
-    if not p or p["audience"] != "public" or not isinstance(days, int) or isinstance(days, bool) or not 0 <= days <= 14:
-        raise ApiError("bad_input")
-    with tx(con):
-        if days:
-            con.execute("UPDATE posts SET featured_until = NULL WHERE featured_until IS NOT NULL AND id != ?", (pid,))
-        con.execute("UPDATE posts SET featured_until = ? WHERE id = ?", (core.now() + days * 86400 if days else None, pid))
-        log_action(con, v.id, "feature", f"post:{pid}", json.dumps({"days": days}))
-    return post_shape(con, v, one(con, "SELECT * FROM posts WHERE id = ?", pid))
 
 
 def react(con, v: Viewer, pid: int, kind: str, on: bool) -> dict:

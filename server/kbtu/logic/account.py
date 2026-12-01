@@ -1169,11 +1169,6 @@ def accepted(con, uid: int, current: str = CONSENT) -> bool:
     return bool(r) and (r[0] == current or on_policy(r[1], current))
 
 
-def agreed(s) -> bool:
-    """This student row is on the policy in force (or an admin's own row)."""
-    return bool(s) and (on_policy(s["consent_version"], CONSENT) or s["consent_version"] == "admin")
-
-
 def consent(con, v: Viewer, version: object, current: str = CONSENT) -> dict:
     """Record explicit acceptance while preserving staff and admin admission markers."""
     if version != current:

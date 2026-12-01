@@ -201,9 +201,9 @@ def test_reply_anonymity(env, monkeypatch):
     q = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()
     held = q["replies"]["held"][0]
     assert set(held) == {"id", "body", "post", "postBody", "why", "reports", "at", "undo", "anon", "nick", "aiWhy"}
-    blob = json.dumps(q["replies"]) + json.dumps(w.c.get("/api/forum-posts/feed", headers=tma(3)).json())
+    blob = json.dumps(q["replies"]) + json.dumps(w.c.get("/api/forum-posts/feed/page?order=new", headers=tma(3)).json()["posts"])
     assert "Ann" not in blob and '"person"' not in json.dumps(q["replies"])
-    assert "Secret words" not in json.dumps(w.c.get("/api/forum-posts/feed", headers=tma(2)).json())
+    assert "Secret words" not in json.dumps(w.c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"])
 
 
 def test_reply_delete_takedown_undo(env, monkeypatch):
