@@ -11,7 +11,7 @@ from helpers import env, _paid, set_clock, _shot, _status, tma  # noqa: F401
 
 
 @pytest.mark.parametrize("change", [
-    {"recipient": None, "paid_at": None}, {"signed": True}, {"recipient": "Arlan A."}, {"paid_at": "future"},
+    {"recipient": None, "paid_at": None}, {"signed": True}, {"bank": None}, {"recipient": "Arlan A."}, {"paid_at": "future"},
 ])
 def test_incomplete_payment_blocks_both_doors_until_review(env, monkeypatch, change):
     c, cfg = env
@@ -19,7 +19,7 @@ def test_incomplete_payment_blocks_both_doors_until_review(env, monkeypatch, cha
     set_clock(monkeypatch, lambda: now)
     con, eid = _paid(c, cfg, start_in=60)
     c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
-    fields = {"amount": 2000, "no": "123456789012345678", "recipient": "Arman A.", "paid_at": now, **change}
+    fields = {"bank": "kaspi", "amount": 2000, "no": "123456789012345678", "recipient": "Arman A.", "paid_at": now, **change}
     if fields["paid_at"] == "future":
         fields["paid_at"] = now + 60
     monkeypatch.setattr(receipt, "read", lambda im: fields)
@@ -70,7 +70,7 @@ def test_erased_receipt_cannot_pay_for_a_later_hold(env, monkeypatch, audit, pro
     clock[0] += 59
     c.post(f"/api/events/{first}/registration", headers=tma(10), json={})
     # Same minute as the hold: Kaspi's rounded-down timestamp must still pass.
-    fields = {"amount": 2000, "no": "123456789012345678", "recipient": "Arman A.", "paid_at": clock[0] // 60 * 60}
+    fields = {"bank": "kaspi", "amount": 2000, "no": "123456789012345678", "recipient": "Arman A.", "paid_at": clock[0] // 60 * 60}
     monkeypatch.setattr(receipt, "read", lambda im: fields)
     assert c.post(f"/api/events/{first}/receipt", headers=tma(10), content=_shot()).status_code == 200
     assert con.execute("SELECT reviewed_at FROM receipts").fetchone()[0] is not None

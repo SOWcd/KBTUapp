@@ -135,7 +135,7 @@ def test_receipt_reading(env, monkeypatch):
             return fields
         monkeypatch.setattr(receipt, "read", read)
 
-    fake({"amount": 1500, "no": "123456789012345678", "recipient": look("Aisha N."), "paid_at": made - 86400, "sender": "Ivanov I.I."})
+    fake({"bank": "kaspi", "amount": 1500, "no": "123456789012345678", "recipient": look("Aisha N."), "paid_at": made - 86400, "sender": "Ivanov I.I."})
     c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
     pay = lambda uid: (lambda d: (d["payToName"], d["payPhone"]))(c.get(f"/api/events/{eid}", headers=tma(uid)).json())  # noqa: E731
     assert pay(11) == (None, None)                                         # no seat: the treasurer's Kaspi phone stays hidden
@@ -163,7 +163,7 @@ def test_receipt_reading(env, monkeypatch):
     http = Http()
     doc = lambda uid, mid: {"message_id": mid, "chat": {"id": uid, "type": "private"}, "from": {"id": uid}, "date": int(time.time()),  # noqa: E731
                             "document": {"file_id": f"f{mid}", "mime_type": "application/pdf", "file_size": 900}}
-    fake({"amount": 2000, "no": "123456789012345678", "recipient": look("Arman A."), "paid_at": made + 60})
+    fake({"bank": "kaspi", "amount": 2000, "no": "123456789012345678", "recipient": look("Arman A."), "paid_at": made + 60})
     assert texts.bot_message("ru", "receipt_none")[0] in asyncio.run(bot_dm._receipt(cfg, http, con, doc(11, 1)))["text"]  # no seat held yet
     c.post(f"/api/events/{eid}/registration", headers=tma(11), json={})
     answer = asyncio.run(bot_dm._receipt(cfg, http, con, doc(11, 2)))
@@ -188,7 +188,7 @@ def test_receipt_reading(env, monkeypatch):
     assert texts.bot_message("ru", "receipt_not")[0] in http.posts[1][1]["text"]
     assert c.get(f"/api/events/{ev2['id']}", headers=tma(12)).json()["my"]["status"] == "hold"  # refused, nothing kept
     assert c.post(f"/api/events/{ev2['id']}/receipt", headers=tma(12), content=pdf(505)).json()["message"] == "not_receipt"
-    fake({"amount": 500, "no": "777000111222333444", "recipient": look("Arman A."), "paid_at": made + 60})
+    fake({"bank": "kaspi", "amount": 500, "no": "777000111222333444", "recipient": look("Arman A."), "paid_at": made + 60})
     http.posts.clear()
     asyncio.run(bot_dm._tapped(cfg, http, con, tap))
     assert [m for m, _ in http.posts] == ["answerCallbackQuery", "editMessageText"] and "Quiz" in http.posts[1][1]["text"]
@@ -197,9 +197,9 @@ def test_receipt_reading(env, monkeypatch):
 
     # another file replaces a receipt nobody looked at: twice the price pays for two (no flag), 1.5 times doesn't
     rows_of = lambda: con.execute("SELECT COUNT(*) FROM receipts c JOIN registrations r ON r.id = c.registration_id WHERE r.user_id = (SELECT id FROM users WHERE tg_id = 10)").fetchone()[0]  # noqa: E731
-    fake({"amount": 4000, "no": "555000111222333444", "recipient": look("Arman A."), "paid_at": made + 60})
+    fake({"bank": "kaspi", "amount": 4000, "no": "555000111222333444", "recipient": look("Arman A."), "paid_at": made + 60})
     assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=pdf(502)).json()["my"]["receiptFlags"] == [] and rows_of() == 1
-    fake({"amount": 3000, "no": "555000111222333445", "recipient": look("Arman A."), "paid_at": made + 60})
+    fake({"bank": "kaspi", "amount": 3000, "no": "555000111222333445", "recipient": look("Arman A."), "paid_at": made + 60})
     assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=pdf(503)).json()["my"]["receiptFlags"] == ["amount_over"]
     got = {a["fullName"]: a["receipt"] for a in c.get(f"/api/events/{eid}/attendees", headers=tma(20)).json()}["Testov Ali"]
     assert got["flags"] == ["amount_over", "resent"] and got["amount"] == 3000 and rows_of() == 1

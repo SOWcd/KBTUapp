@@ -162,8 +162,9 @@ def _same_minute(con, got: dict) -> list[sqlite3.Row]:
 def _receipt_clean(con, e: sqlite3.Row, sha: str, read: dict | None, flags: str) -> bool:
     """Auto-review requires every essential field, not just no flags. Sender isn't essential (others may pay).
     The flags already check the payee and duplicates; this seat's replaced files and numbers also aren't new.
-    A payee typed as a first name alone matches any namesake (receipt.same_person skips the initial): a person looks."""
-    return bool(read and flags == "" and e["price"] and read.get("amount") == e["price"] and not read.get("signed")
+    A payee typed as a first name alone matches any namesake (receipt.same_person skips the initial): a person looks.
+    Only a Kaspi issuer heading (receipt.parse) passes: any other picture with the right fields waits for a person."""
+    return bool(read and flags == "" and read.get("bank") == "kaspi" and e["price"] and read.get("amount") == e["price"] and not read.get("signed")
                 and read.get("recipient") and e["pay_to_name"] and len(e["pay_to_name"].split()) > 1
                 and receipt.same_person(read["recipient"], e["pay_to_name"], strict=True)
                 and read.get("no") and read.get("paid_at")

@@ -216,7 +216,8 @@ def review_event(con, v: Viewer, eid: int, ok: object, reason: object = None) ->
         e = one(con, "SELECT * FROM events WHERE id = ?", eid)
         if not e or e["hidden_at"]:
             raise ApiError("not_found")
-        if role_in(con, v, e["org_id"]) not in ("president", "vice"):
+        # the "events" right publishes, as Publish would; nobody passes their own draft
+        if role_in(con, v, e["org_id"]) not in ("president", "vice") or not can(con, v, e["org_id"], "events") or e["created_by"] == v.id:
             raise ApiError("forbidden")
         if e["status"] != "draft" or not one(con, "SELECT 1 FROM event_reviews WHERE event_id = ? AND asked_at IS NOT NULL", eid):
             raise ApiError("conflict")
