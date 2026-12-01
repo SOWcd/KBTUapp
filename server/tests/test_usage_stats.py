@@ -189,8 +189,8 @@ def test_week_digest(env):
     con.execute("DELETE FROM usage_days")
     last = MONDAY - 1
     con.executemany("INSERT INTO usage_days (day, key, n) VALUES (?, ?, ?)", [
-        (last, "sheet.event", 200), (last, "signup.tap", 50), (last, "signup.done", 40), (last, "signup.fail", 3),
-        (last - 7, "sheet.event", 100), (last - 7, "signup.tap", 40), (last - 7, "signup.done", 36),  # the week before
+        (last, "sheet.event", 200), (last, "signup.can", 160), (last, "signup.tap", 50), (last, "signup.done", 40), (last, "signup.fail", 3),
+        (last - 7, "sheet.event", 100), (last - 7, "signup.can", 50), (last - 7, "signup.tap", 40), (last - 7, "signup.done", 36),  # the week before
         (last, "sheet.map", 12), (last - 7, "sheet.map", 60),
         (last, "tti.sheet.studio.android.4", 8), (last, "tti.sheet.studio.android.0", 1), (last - 7, "tti.sheet.studio.android.2", 6),
         (last, "tti.sheet.event.ios.0", 30), (last, "tti.sheet.news.ios.5", 2),   # under 5 samples: not ranked
@@ -201,7 +201,7 @@ def test_week_digest(env):
     w = stats.week(con, MONDAY).split("\n")
     assert w[0].startswith("📊 ") and all(line[:1] in "📊📈🪜🐢💥🆕 " for line in w)
     assert "  ▼ sheet.map 12 (−80%)" in w and "  ▲ sheet.event 200 (+100%)" in w
-    assert "  🎟 signup: event 200 → tap 50 (25%) → done 40 (80%) · fail 3 · 🔻event→tap 25%, −15 pts" in w
+    assert "  🎟 signup: event 200 → can 160 (80%) → tap 50 (31%) → done 40 (80%) · fail 3 · 🔻can→tap 31%, −49 pts" in w
     assert "  📮 appeal: —" in w
     slow = w.index("🐢 Slowest (p75, tap → first frame)")
     assert w[slow + 1:slow + 3] == ["  sheet.studio android ≤2s (9, was ≤500ms)", "  sheet.event ios ≤100ms (30)"]

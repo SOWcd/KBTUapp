@@ -201,6 +201,13 @@
   // ponytail: asking to come as a guest is off (owner, Nov 14, people lost at the Talent Show door): the club's own people
   // read a plain no; the ask flow (server seats.team_ask) stays for when it comes back, its button here in git history
   const noGuest = $derived(teamOnly && !cancelled && !over && !e?.externalUrl);
+  // a leaders meeting's invitee, or a club meeting's member: the footer asks yes or no
+  const asked = $derived(!!e && ((e.visibility === 'leaders' && !crew) || (e.meeting && crew)) && !going && !started);
+  // the footer's button signs me up (or puts me in line when full): its own branches below, in short
+  const canGo = $derived(!!e && !preview && !cancelled && (asked || !(over || e.externalUrl || teamOnly || inLine || e.guestList || shut || regShut)));
+  // the sign-up funnel's "could": once a sheet, as the footer first shows (a tap changes my status before the answer)
+  let judged = false;
+  $effect(() => { if (judged || !e || !soon) return; judged = true; if (canGo) count('signup.can'); });
   async function leaveCohost() {
     if (!e?.coHost || !(await sheets.ask({ title: t('co.leaveAsk', { club: nameOf(e.org) }), text: t('co.leaveText'), ok: t('co.leave'), cancel: t('common.cancel'), danger: true }))) return;
     const was = e.coHost;
@@ -673,8 +680,8 @@
       <div class="actions btns">
         {#if cancelled}
           <Button kind="neutral" size="l" full disabled>{t('event.cancelledLong')}</Button>
-        {:else if ((e.visibility === 'leaders' && !crew) || (e.meeting && crew)) && !going && !started}
-          <!-- a leaders meeting's invitee, or a club meeting's member: yes or no, changeable -->
+        {:else if asked}
+          <!-- yes or no, changeable -->
           {@const leaders = e.visibility === 'leaders' && !crew}
           {#if st === 'cancelled'}
             <Button kind="neutral" size="l" full onclick={() => toggleGoing(id)}>{t(leaders ? 'lead.changed' : 'meet.changed')}</Button>
