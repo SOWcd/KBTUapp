@@ -4,16 +4,16 @@
   // takes its place once friends exist), in the brand gradient with the app's mark in the middle
   // (the face is once, on top) — big enough for any phone camera across a table. Back, a tap
   // outside or Close dismisses it.
-  import { onMount } from 'svelte';
   import type { PersonCard } from '../../lib/api';
   import { hero, QR_LOOK, lookOf, STRAP, banded, clubLook, lookVars } from '../../lib/awards';
   import SowerArt from '../../ui/SowerArt.svelte';
-  import { close, removeOverlay, hideChrome, type Overlay } from '../../lib/state/ui.svelte';
+  import { close, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic, onIos, openLink, tg } from '../../lib/tg';
   import { session } from '../../lib/state/session.svelte';
   import Wallet from '@lucide/svelte/icons/wallet';
-  import { glass, recenter } from '../../ui/glass';
+  import { glass } from '../../ui/glass';
+  import { passMotion, press, release } from '../../ui/pass.svelte';
   import Qr from '../../ui/Qr.svelte';
   import '../../lib/qrnow'; // its code in the first frame (lib/qr.svelte.ts)
   import Avatar from '../../ui/Avatar.svelte';
@@ -37,41 +37,7 @@
 
   let wrap: HTMLDivElement;
   let scrim: HTMLDivElement;
-  let pass = $state<HTMLDivElement>();
-  let gone = false;
-
-  onMount(() => {
-    recenter(); // the card opens face on, however the phone is held
-    haptic.soft();
-    wrap.animate([{ opacity: 0, transform: 'translate3d(0,70px,0) scale(0.92)' }, { opacity: 1, transform: 'none' }],
-      { duration: 480, easing: 'cubic-bezier(.2,.9,.25,1.1)' });
-    scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
-    return hideChrome();
-  });
-
-  function leave() {
-    if (gone) return;
-    gone = true;
-    wrap.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate3d(0,60px,0) scale(0.94)' }],
-      { duration: 240, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
-    const a = scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-in', fill: 'forwards' });
-    a.onfinish = () => removeOverlay(overlay.id);
-  }
-  $effect(() => { if (overlay.closing) leave(); });
-
-  // the pass leans toward the finger (≤ 5°) and gives a little; it springs back on release (as the ticket)
-  function press(ev: PointerEvent) {
-    if (!pass) return;
-    const r = pass.getBoundingClientRect();
-    pass.style.setProperty('--px', (((ev.clientX - r.left) / r.width) * 2 - 1).toFixed(2));
-    pass.style.setProperty('--py', (((ev.clientY - r.top) / r.height) * 2 - 1).toFixed(2));
-    pass.style.setProperty('--ps', '0.985');
-  }
-  function release() {
-    if (!pass) return;
-    for (const v of ['--px', '--py']) pass.style.setProperty(v, '0');
-    pass.style.setProperty('--ps', '1');
-  }
+  passMotion(() => overlay, () => ({ wrap, scrim }));
 </script>
 
 <div class="scrim" bind:this={scrim} onclick={() => close(overlay.id)} role="presentation"></div>
@@ -79,7 +45,7 @@
   <div class="page">
   <div class="stage {look}" class:club={!!clubLook(look)} style={lookVars(look)}>
     <!-- the card and its clip tilt as one (the clip hung still above the slot) -->
-    <div class="card" bind:this={pass} use:glass role="group" aria-label={t('me.qr')}
+    <div class="card" use:glass role="group" aria-label={t('me.qr')}
          onpointerdown={press} onpointerup={release} onpointercancel={release} onpointerleave={release}>
     <div class="pass" class:banded={banded(look)}>
       {#if banded(look)}<LanyardBand {look} />{:else if look === 'sower'}<SowerArt />{/if}
