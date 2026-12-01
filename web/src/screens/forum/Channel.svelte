@@ -1,24 +1,21 @@
 <script lang="ts">
-  // The Forum tab has a personalized order and the public channel's order. The composer is glass (base.css
-  // .glass-pill), the places under it lens-glass tiles; each post the app's card on the plain ground: the face
-  // (an accent dot on it: new since my last visit), the name over the time, the words; under them Telegram's reactions
-  // as bare counts (read-only: they are Telegram's; no chip around them, nothing to press) and, on the right, the one way
-  // to the comments, which live in Telegram: who replied, and a grey button with Telegram's mark and the count (an accent
-  // one on every card outshouted the words). The post itself opens nothing. My own posts are marked (on their way, under review, removed) and can be deleted.
-  // Nothing jumps: the 30 s refresh never puts posts above the one I'm reading; they wait behind an "N new" pill (at
-  // the top already: they just come in). Under the 50th, "Show earlier" brings the next 50.
-  // No large title (the capsule names the tab): the feed starts with a "Share with KBTU…" row that opens the new post
-  // screen (ChannelCompose). A signed post shows its author as the app does (his profile on a tap); an anonymous one a
-  // mask, nobody behind it (the API sends no one). Every tap answers at once (a new post stands at the top "checking";
-  // a delete leaves the list before the server says so). It looks the same for every viewer, staff too: the channel's
-  // moderation lives in Admin alone.
+  // The Forum tab: a personalized order and the public channel's own. On top one solid card, the desk: the way to write
+  // (my face, a quiet prompt, the pen; ChannelCompose grows out of that row) over the tab's places, in the text's ink.
+  // Under it each post is a card: the face (an accent dot on it: new since my last visit), the name over the time, the
+  // words, then one row: the app's heart, Telegram's reactions as bare counts (read-only: they are Telegram's), who
+  // replied, Share, and the one way to the comments, which live in Telegram (a grey button with its mark and the
+  // count). The post itself opens nothing. My own posts are marked (on their way, under review, removed).
+  // Nothing jumps: the 30 s refresh never puts posts above the one I'm reading; they wait behind an "N new" pill.
+  // Under the 50th, "Show earlier" brings the next 50. A signed post shows its author as the app does (his profile on
+  // a tap); an anonymous one a mask, nobody behind it (the API sends no one). Every tap answers at once (a new post
+  // stands at the top "checking"; a delete leaves the list before the server says so). It looks the same for every
+  // viewer, staff too: the channel's moderation lives in Admin alone.
   import { tick, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
   import { fade, type TransitionConfig } from 'svelte/transition';
   import { calm } from '../../ui/fold';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
-  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -36,13 +33,13 @@
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import Check from '@lucide/svelte/icons/check';
   import Footprints from '@lucide/svelte/icons/footprints';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Avatar from '../../ui/Avatar.svelte';
   import { initials } from '../../ui/OrgLogo.svelte';
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
   import { session, asStudent } from '../../lib/state/session.svelte';
   import Segmented from '../../ui/Segmented.svelte';
-  import { channel, loadChannel, loadOlder, markChannelSeen, pendingHearts, refreshChannel, removeChannelPost, selectChannelOrder, toggleComing, toggleHeart, touched } from '../../lib/state/channel.svelte';
+  import { channel, loadChannel, markChannelSeen, refreshChannel, selectChannelOrder, touched } from '../../lib/state/channel.svelte';
+  import { loadOlder, pendingHearts, removeChannelPost, toggleComing, toggleHeart } from '../../lib/state/channelActions.svelte';
   import { ui, say, overlays } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';
@@ -228,11 +225,12 @@
     else compose();
   }
 
-  // the tab's places (the tiles under the composer)
+  // the tab's places (the desk's lower row): research (the students' voice), the subjects' cards (SUBJECTS_FILE) and
+  // the other way to speak up (APPEALS: to the SG alone)
   const doors = $derived([
-    { icon: ChartNoAxesColumn, tone: 'var(--tile-indigo)', label: t('research.title'), go: () => sheets.research() },
-    ...(me?.subjects ? [{ icon: BookOpen, tone: 'var(--tile-teal)', label: t('sj.row'), go: () => sheets.subjects() }] : []),
-    ...(me?.appeals ? [{ icon: Megaphone, tone: 'var(--tile-orange)', label: t('apl.chip'), go: () => sheets.appeals() }] : []),
+    { icon: ChartNoAxesColumn, label: t('research.title'), go: () => sheets.research() },
+    ...(me?.subjects ? [{ icon: BookOpen, label: t('sj.row'), go: () => sheets.subjects() }] : []),
+    ...(me?.appeals ? [{ icon: Megaphone, label: t('apl.chip'), go: () => sheets.appeals() }] : []),
   ]);
 
   // an ask for help: "I'm coming" (a confirmed student, as for writing), on at once; time left in the head
@@ -300,31 +298,28 @@
 
 <div class="page scroll" bind:this={scroller} onscroll={(e) => { atTop = e.currentTarget.scrollTop < TOP + 40; }}>
   <PullSearch bind:value={q} placeholder={t('fc.search')} />
-  <!-- new posts from the refresh while I read further down: a pill, never a jump -->
+  <!-- new posts from the refresh while I read further down: a floating pill, never a jump -->
   <div class="pill">{#if waiting && !atTop}<span class="pin" transition:card>
     <Button kind="glass" size="s" onclick={seeNew}>{#snippet icon()}<ArrowUp size={16} strokeWidth={2.4} />{/snippet}{tn('fc.newSince', waiting)}</Button>
   </span>{/if}</div>
-  <!-- the way to write: a glass capsule, my face and a quiet prompt, the pen at the end; the whole capsule a tap
-       (the prompt's button reaches over all of it; the pen is a round button of its own, never one inside another) -->
-  <div class="compose glass glass-pill" class:away={channel.writing > 0} data-compose>
-    <button class="open" onclick={write}>
-      {#if me}<Avatar person={me} size={36} tappable={false} />{:else}<span class="av" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>{/if}
-      <span class="prompt ellipsis">{t('fc.share')}</span>
-    </button>
-    <IconButton icon={SquarePen} size="s" label={t('fc.new')} onclick={write} />
-  </div>
-  <!-- the tab's places, under the composer: research (the students' voice), the subjects' cards (SUBJECTS_FILE) and
-       the other way to speak up (APPEALS: to the SG alone). Tiles, not pills: an app-icon square in its own colour,
-       the name and a chevron, so they read as somewhere to go and never as a filter on the feed below -->
-  <nav class="doors" style:--n={doors.length} aria-label={t('fc.places')}>
-    {#each doors as d (d.label)}
-      <button class="door" onclick={() => { haptic.tap(); d.go(); }}>
-        <span class="sq" style:--tone={d.tone} aria-hidden="true"><d.icon size={17} strokeWidth={2.2} /></span>
-        <span class="dl">{d.label}</span>
-        <span class="chev" aria-hidden="true"><ChevronRight size={14} strokeWidth={2.4} /></span>
+  <div class="desk">
+    <!-- the way to write: the whole row is the tap (the prompt's button reaches over it; the pen is a round button of
+         its own, never one inside another) -->
+    <div class="compose" class:away={channel.writing > 0} data-compose>
+      <button class="open" onclick={write}>
+        {#if me}<Avatar person={me} size={36} tappable={false} />{:else}<span class="av anon" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>{/if}
+        <span class="prompt ellipsis">{t('fc.share')}</span>
       </button>
-    {/each}
-  </nav>
+      <IconButton icon={SquarePen} size="s" label={t('fc.new')} onclick={write} />
+    </div>
+    <!-- the places: cells of the same card behind hairlines, a line icon and a name, so they read as somewhere to go
+         and never as a filter on the feed below; three stack the icon over the name -->
+    <nav class="doors" class:stack={doors.length > 2} aria-label={t('fc.places')}>
+      {#each doors as d (d.label)}
+        <button class="door" onclick={() => { haptic.tap(); d.go(); }}><d.icon size={18} strokeWidth={2} aria-hidden="true" /><span>{d.label}</span></button>
+      {/each}
+    </nav>
+  </div>
 
   <div class="order">
     <Segmented items={[{ value: 'for_you', label: t('fc.forYou') }, { value: 'new', label: t('fc.newOrder') }]}
@@ -338,14 +333,14 @@
       {#each rows as r, i (r === 'nw' ? r : keyOf(r))}
         <!-- one element per row (flip needs it) -->
         <div class="item" animate:flip={{ duration: calm() ? 0 : 320, easing: cubicOut }} transition:card>
-        {#if r === 'nw'}<div class="nw" role="separator"><span class="nwl"><ArrowUp size={12} strokeWidth={2.5} />{tn('fc.newSince', cut?.n ?? 0)}</span></div>
+        {#if r === 'nw'}<div class="nw" role="separator"><ArrowUp size={12} strokeWidth={2.5} />{tn('fc.newSince', cut?.n ?? 0)}</div>
         {:else}
         {@const p = r}
         {@const m = p.mine ? mark(p) : null}
         {@const live = (p.msg ?? 0) > 0 && p.status === 'live'}
         {@const why = p.mine && p.human ? heldWhy(p) : undefined}
         {@const quote = p.mine && p.human ? (channel.why[p.id] ?? p.review?.explain)?.quote : undefined}
-        <article class="post" style:--i={Math.min(i, 8)} class:off={p.status === 'hidden'} class:lit={lit === p.id} class:sos={!!p.help} data-post={p.id}>
+        <article class="post" style:--i={Math.min(i, 8)} class:off={p.status === 'hidden'} class:lit={lit === p.id} data-post={p.id}>
           <!-- the face, the name and when, my mark; the post's one menu at the end -->
           <div class="head">
             <span class="rail">
@@ -361,13 +356,13 @@
               {:else}<b class="ellipsis">{nickName(p.nick) ?? p.sign}</b>{/if}
               <span class="meta"><span>{ago(p.at)}{#if p.edited} · {t('fc.edited')}{/if}</span>
                 {#if m}<span class="mk {m.tone}">{t(m.key)}</span>
-                {:else if p.hot && live}<span class="mk hot">{t('fc.hot')}</span>{/if}
-                {#if p.help}<span class="mk left">{left(p.help.until)}</span>{/if}</span>
+                {:else if p.hot && live}<span class="mk hot">{t('fc.hot')}</span>{/if}</span>
             </span>
             {#if live}<span class="end"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('common.more')} onclick={(e) => more(e, p)} /></span>
             {:else if p.mine && p.id > 0}<span class="end"><IconButton kind="plain" size="s" icon={Trash2} label={t('fc.delete')} onclick={() => drop(p)} /></span>{/if}
           </div>
-          {#if p.help}<span class="flag"><LifeBuoy size={14} strokeWidth={2.4} aria-hidden="true" />{t('fc.help')}</span>{/if}
+          <!-- an ask for help: a tinted line over the words (what it is, how long it stays); the one primary "I'm coming" under them -->
+          {#if p.help}<p class="flag"><LifeBuoy size={14} strokeWidth={2.4} aria-hidden="true" />{t('fc.help')} · {left(p.help.until)}</p>{/if}
           <p class="tx" class:fade={long[p.id] && !open[p.id]} class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={p.body} {quote} /></p>
           <!-- the photos (up to 4, the channel's album): a tap shows them whole -->
           {#if p.photos?.length}<div class="pics n{p.photos.length}" style:--ar={p.photos.length === 1 ? Math.min(2, Math.max(0.75, p.photos[0].w / p.photos[0].h)) : null}>{#each p.photos as ph, i (i)}<button class="ph" aria-label={t('fc.photo')}
@@ -382,7 +377,7 @@
           {/if}
           <!-- the AI looking: a running bar under the words, not just a word -->
           {#if p.id < 0 || (p.mine && p.status === 'live' && !p.msg)}<div class="chk" role="progressbar" aria-label={t(p.id < 0 ? 'fc.checking' : 'fc.publishing')}><span></span></div>{/if}
-          <!-- an ask for help: "I'm coming" and how many; its author sees who instead (to them alone, the server's rule) -->
+          <!-- "I'm coming" and how many; the ask's author sees who instead (to them alone, the server's rule) -->
           {#if p.help && live}
             {@const h = p.help}
             <div class="come">
@@ -403,24 +398,25 @@
           {/if}
           {#if live}
             {@const pick = pendingHearts[p.id] ?? p}
-            <div class="feedback">
-              <!-- the app's own heart: a small chip, heart and count; its name is for screen readers only (owner: the words were too big) -->
+            <!-- one row while it fits (a narrow phone or many reactions wrap its second half under): the app's own heart,
+                 a small chip (its name is for screen readers only: the words were too big); Telegram's reactions as
+                 counts, read-only; then who replied (no ids come: a face's colour by its letter), Share, and the one
+                 button to the talk in Telegram -->
+            <div class="foot">
               <button class="heart" aria-pressed={pick.hearted} aria-label="{t('fc.appHearts')}: {pick.hearts}" onclick={() => heart(p)}>
                 <Heart size={16} fill={pick.hearted ? 'currentColor' : 'none'} aria-hidden="true" />
                 {#if pick.hearts}<span aria-hidden="true">{compact(pick.hearts)}</span>{/if}
               </button>
-              <!-- Telegram's reactions as small counts, read-only (left in Telegram); none: nothing -->
               {#if p.reactions.length}<span class="rx" role="img" aria-label="{t('fc.reactions')}: {p.reactions.map((r) => `${glyph(r.emoji)} ${r.n}`).join(', ')}">
                 {#each p.reactions as r (r.emoji)}<span class="r"><span class="e">{glyph(r.emoji)}</span>{compact(r.n)}</span>{/each}
               </span>{/if}
-            </div>
-            <div class="acts">
-              <!-- the talk lives in Telegram: who replied (faces; no ids come: a face's colour by its letter), then one button -->
-              {#if p.faces.length}<span class="faces" aria-hidden="true">{#each p.faces as f, i (i)}<span class="f" style:z-index={p.faces.length - i}><Avatar person={{ ...f, id: f.name.charCodeAt(0) }} size={20} tappable={false} /></span>{/each}</span>{/if}
-              <span class="share"><IconButton kind="plain" size="s" icon={Share} label={t('event.share')} onclick={() => share(p)} /></span>
-              <span class="talk"><Button kind="gray" size="s" label="{t('fc.discuss')}{p.comments ? ` ${compact(p.comments)}` : ''} · {t('fc.comments')}" onclick={() => talk(p)}>
-                {#snippet icon()}<TelegramMark size={16} />{/snippet}<span class="go">{t('fc.discuss')} {#if p.comments}<span class="n">{compact(p.comments)}</span>{/if}<ArrowUpRight size={14} strokeWidth={2.4} aria-hidden="true" /></span>
-              </Button></span>
+              <span class="go">
+                {#if p.faces.length}<span class="faces" aria-hidden="true">{#each p.faces as f, i (i)}<span class="f" style:z-index={p.faces.length - i}><Avatar person={{ ...f, id: f.name.charCodeAt(0) }} size={20} tappable={false} /></span>{/each}</span>{/if}
+                <IconButton kind="plain" size="s" icon={Share} label={t('event.share')} onclick={() => share(p)} />
+                <Button kind="gray" size="s" label="{t('fc.discuss')}{p.comments ? ` ${compact(p.comments)}` : ''} · {t('fc.comments')}" onclick={() => talk(p)}>
+                  {#snippet icon()}<TelegramMark size={16} />{/snippet}{t('fc.discuss')}{#if p.comments}<span class="n">{' '}{compact(p.comments)}</span>{/if}
+                </Button>
+              </span>
             </div>
           {/if}
         </article>
@@ -443,74 +439,43 @@
 <style>
   .page { position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; display: flex; flex-direction: column; }
   .page > :global(*) { flex-shrink: 0; }
-  /* a post: the app's card (ui/Card's surface and hair rim) */
-  .post { border-radius: var(--r-l); background: var(--surface); box-shadow: var(--card-rim); }
-
-  /* the composer: the capsule's glass (base.css .glass-pill: the one live blur here besides the doors'), my face, a
-     quiet prompt, the pen */
-  .compose { position: relative; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-full); text-align: left;
-    transition: transform 450ms var(--ease-bounce); }
-  .compose:active { transform: scale(0.985); transition-duration: 80ms; }
-  .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); text-align: left; }
-  .open::before { content: ''; position: absolute; inset: 0; border-radius: inherit; } /* the whole capsule is the tap */
-  /* it is the writing window meanwhile (ChannelCompose grows out of it and folds back). It stays under the window's
-     ends: gone once the window has faded in over it (its 90 ms), back at once when the fold starts, for the window
-     to thin out over */
-  .compose.away { opacity: 0; pointer-events: none; transition: transform 450ms var(--ease-bounce), opacity 0s linear 90ms; }
-  /* the places: equal tiles in one row, Chip's light lens glass (spot, sheen, bevel, lift; no blur: nothing to
-     repaint on scroll), each an app-icon square in its colour over its name, a quiet chevron in the corner */
-  .doors { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--s-2); margin-top: var(--s-3); }
-  .door { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); min-height: 82px;
-    padding: var(--s-3); border-radius: var(--r-m); text-align: left; color: var(--text);
-    background:
-      radial-gradient(ellipse 50% 60% at 24% 0%, var(--lg-spot), transparent 70%),
-      linear-gradient(180deg, var(--lg-sheen), transparent 60%),
-      linear-gradient(var(--fill), var(--fill)) var(--surface-solid);
-    box-shadow: var(--lg-bevel), var(--lg-lift);
-    transition: transform 450ms var(--ease-bounce); -webkit-tap-highlight-color: transparent; }
-  .door:active { transform: scale(0.96); transition-duration: 80ms; }
-  .sq { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r-xs); background: var(--tone); color: var(--on-accent);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25); }
-  .dl { font: 600 var(--fs-sub)/1.2 var(--font-text); letter-spacing: -0.01em; overflow-wrap: break-word; hyphens: auto;
-    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .chev { position: absolute; top: var(--s-3); right: var(--s-2); color: var(--text-3); display: flex; }
-  @media (max-width: 359px) { .dl { font-size: var(--fs-cap); } .door { padding: var(--s-3) var(--s-2) var(--s-3) var(--s-3); } }
+  .earlier { display: flex; justify-content: center; padding: var(--s-3) 0; }
+  .tail { height: calc(var(--bottom) + var(--s-8)); }
   /* the "N new" pill: floats under the capsule, takes no room in the list */
   .pill { position: sticky; top: calc(var(--head-bottom) + var(--s-2) - var(--page-top)); z-index: var(--z-sticky); height: 0; display: flex; justify-content: center; }
   .pin { display: flex; height: max-content; }
+
+  /* the desk and a post: the app's card (ui/Card's surface and hair rim); content, so never glass */
+  .desk, .post { border-radius: var(--r-l); background: var(--surface); box-shadow: var(--card-rim); }
+  /* the writing row: the window's own top row (ChannelCompose .top), the same places and sizes */
+  .compose { position: relative; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); }
+  .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); text-align: left; }
+  .open::before { content: ''; position: absolute; inset: 0; } /* the whole row is the tap */
   .prompt { flex: 1; min-width: 0; font: 450 var(--fs-body)/1.3 var(--font-text); color: var(--text-3); }
+  /* it is the writing window meanwhile (ChannelCompose grows out of it and folds back): gone once the window has
+     faded in over it (its 90 ms), back at once when the fold starts, for the window to thin out over */
+  .compose.away { opacity: 0; pointer-events: none; transition: opacity 0s linear 90ms; }
+  .doors { display: flex; border-top: 0.5px solid var(--separator); }
+  .door { flex: 1; min-width: 0; min-height: var(--tap); display: flex; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-3) var(--s-2);
+    color: var(--text); font: 600 var(--fs-sub)/1.2 var(--font-text); letter-spacing: -0.01em; -webkit-tap-highlight-color: transparent; }
+  .door + .door { border-left: 0.5px solid var(--separator); }
+  .door:active { opacity: 0.5; }
+  .door :global(svg) { flex: none; }
+  .door span { min-width: 0; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .stack .door { flex-direction: column; gap: var(--s-1); font-size: var(--fs-cap); text-align: center; }
 
   .order { margin-top: var(--s-3); }
   .feed { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); }
-  /* a post: the head (face, name and when, the menu), the words, the row under them */
   .post { position: relative; display: flex; flex-direction: column; padding: var(--s-4); }
   .feed:not(.settled) .post { animation: rise 320ms var(--ease) backwards; animation-delay: calc(var(--i) * 30ms); } /* the first screen settles top down */
-  .post:has(.acts) { padding-bottom: var(--s-3); }
-  /* the line between the new and the seen: a word on a hairline in the accent, between the cards */
-  .nw { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-1) var(--s-2) 0; /* below it: the feed's gap */
-    font: 600 var(--fs-cap)/1 var(--font-text); color: var(--accent-text); letter-spacing: 0.02em; }
-  .nw::before, .nw::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: 0.35; }
-  .nwl { display: inline-flex; align-items: center; gap: 3px; } /* the arrow: the new ones are above the line */
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .post.off { opacity: 0.6; }
   /* the post the bot's button pointed at: an accent wash that fades */
   .feed .post.lit { animation: lit 1.8s var(--ease); }
   @keyframes lit { 0%, 45% { background: var(--accent-soft); } }
-  .post.off { opacity: 0.6; }
-  /* an ask for help: a warm wash down from the top and a warm rim, its flag over the words, the time left by the
-     time; the one primary "I'm coming" under them */
-  .post.sos { background: linear-gradient(180deg, var(--warning-soft), transparent 140px) var(--surface);
-    box-shadow: var(--card-rim), inset 0 0 0 1.5px var(--warning-soft); }
-  .flag { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; margin-top: var(--s-3); padding: 4px 10px 4px 8px; border-radius: var(--r-full);
-    background: var(--warning-soft); color: var(--warning-text); font: 600 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0.01em; }
-  .flag + .tx { margin-top: var(--s-2); }
-  .mk.left { color: var(--warning-text); }
-  .come { display: flex; align-items: center; gap: var(--s-3); min-height: 36px; margin-top: var(--s-3); }
-  .cn { min-width: 0; font: 500 var(--fs-sub)/1.35 var(--font-text); color: var(--text-2);
-    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .cn.quiet { color: var(--text-3); }
-  .cnote { margin-top: var(--s-1); font: 450 var(--fs-cap)/1.35 var(--font-text); color: var(--text-3); }
-  .who-came { flex: none; display: flex; }
-  .who-came .f + .f { margin-left: -8px; }
-  .who-came :global(.av) { box-shadow: 0 0 0 2px var(--surface-solid); }
+  /* the line between the new and the seen: a word on a hairline in the accent, its arrow up at the new ones */
+  .nw { display: flex; align-items: center; gap: var(--s-1); margin: var(--s-1) var(--s-2) 0; font: 600 var(--fs-cap)/1 var(--font-text); color: var(--accent-text); letter-spacing: 0.02em; }
+  .nw::before, .nw::after { content: ''; flex: 1; height: 1px; margin: 0 var(--s-1); background: currentColor; opacity: 0.35; }
 
   .head { display: flex; align-items: center; gap: var(--s-3); min-height: 36px; }
   .rail { position: relative; flex: none; display: flex; }
@@ -526,17 +491,19 @@
   .meta { display: flex; flex-wrap: wrap; gap: 0 6px; min-width: 0; font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); white-space: nowrap; }
   .mk { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .mk::before { content: '·'; margin-right: 6px; color: var(--text-3); }
-  .mk.accent { color: var(--accent-text); }
   .mk.warning { color: var(--warning-text); }
   .mk.hot { color: var(--warning-text); text-transform: lowercase; } /* being discussed: a quiet tinted word by the time (no emoji: it shouted) */
   .end { flex: none; display: flex; margin: -6px -10px -6px 0; --plain-ink: var(--text-3); }
-  .chk { position: relative; height: 3px; margin-top: var(--s-3); border-radius: var(--r-full); background: var(--surface-2); overflow: hidden; }
-  .chk span { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: inherit; background: var(--accent); animation: chk 1.1s ease-in-out infinite; }
-  @keyframes chk { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-  @media (prefers-reduced-motion: reduce) { .chk span { animation: none; width: 100%; opacity: 0.5; } .feed .post { animation: none; } }
+  .flag { display: flex; align-items: center; gap: 5px; margin-top: var(--s-3); color: var(--warning-text); font: 600 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0.01em; }
+  .flag + .tx { margin-top: var(--s-1); }
 
   /* the words: four lines and a fade while long and closed; open, the height glides to the whole */
-  .pics { display: grid; gap: 2px; margin-top: var(--s-3); border-radius: var(--r-m); overflow: hidden; box-shadow: 0 0 0 0.5px var(--line-2); }
+  .tx { margin-top: var(--s-3); font: 450 var(--fs-body)/1.47 var(--font-text); letter-spacing: -0.006em; color: var(--text); white-space: pre-line; overflow-wrap: break-word;
+    max-height: 5.9em; overflow: hidden; transition: max-height 420ms var(--ease); }
+  .tx.fade { -webkit-mask-image: linear-gradient(to bottom, black 50%, transparent); mask-image: linear-gradient(to bottom, black 50%, transparent); }
+  .tx.open { max-height: var(--h); }
+  .more { display: flex; margin: 0 0 0 calc(-1 * var(--s-2)); --plain-ink: var(--text-2); }
+  .pics { display: grid; gap: 2px; margin-top: var(--s-3); border-radius: var(--r-s); overflow: hidden; box-shadow: 0 0 0 0.5px var(--line-2); } /* concentric: the card's 24 less its 16 */
   .pics.n2, .pics.n4 { grid-template-columns: 1fr 1fr; }
   .pics.n3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
   .pics.n3 .ph:first-child { grid-row: span 2; }
@@ -544,47 +511,41 @@
   .pics.n1 .ph { aspect-ratio: var(--ar, 4 / 3); } /* one: whole, its own shape (between 3:4 and 2:1) */
   .pics.n3 .ph { aspect-ratio: auto; min-height: 90px; }
   .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .tx { margin-top: var(--s-3); font: 450 var(--fs-body)/1.47 var(--font-text); letter-spacing: -0.006em; color: var(--text); white-space: pre-line; overflow-wrap: break-word;
-    max-height: 5.9em; overflow: hidden; transition: max-height 420ms var(--ease); }
-  .tx.fade { -webkit-mask-image: linear-gradient(to bottom, black 50%, transparent); mask-image: linear-gradient(to bottom, black 50%, transparent); }
-  .tx.open { max-height: var(--h); }
-  .more { display: flex; margin: 0 0 0 calc(-1 * var(--s-2)); --plain-ink: var(--text-2); }
-  /* my held post's why: a quiet line under the words, the mark's tone */
+  /* my held post's why: a quiet line under the words, the tip's bulb in the mark's tone */
   .held { margin-top: var(--s-2); font: 450 var(--fs-sub)/1.4 var(--font-text); color: var(--text-2); }
   .held .fix { display: flex; gap: 6px; margin-top: var(--s-2); color: var(--text); }
   .held .fix :global(svg) { flex: none; margin-top: 1px; color: var(--warning-text); }
+  .chk { position: relative; height: 3px; margin-top: var(--s-3); border-radius: var(--r-full); background: var(--surface-2); overflow: hidden; }
+  .chk span { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: inherit; background: var(--accent); animation: chk 1.1s ease-in-out infinite; }
+  @keyframes chk { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) { .chk span { animation: none; width: 100%; opacity: 0.5; } .feed .post { animation: none; } }
 
-  /* The heart and Telegram counts wrap together. Sharing and the discussion stay on their own row. */
-  .acts { display: flex; align-items: center; gap: var(--s-2); min-height: 36px; margin-top: var(--s-3); }
-  .feedback { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-3); }
+  .come { display: flex; align-items: center; gap: var(--s-3); min-height: 36px; margin-top: var(--s-3); }
+  .cn { min-width: 0; font: 500 var(--fs-sub)/1.35 var(--font-text); color: var(--text-2);
+    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .cn.quiet { color: var(--text-3); }
+  .cnote { margin-top: var(--s-1); font: 450 var(--fs-cap)/1.35 var(--font-text); color: var(--text-3); }
+  .who-came { flex: none; display: flex; }
+  .who-came .f + .f { margin-left: -8px; }
+  .who-came :global(.av) { box-shadow: 0 0 0 2px var(--surface-solid); }
+
+  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-3) 0 calc(-1 * var(--s-1)); }
   .heart { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0 var(--s-3); min-height: 32px; border-radius: var(--r-full);
     background: var(--fill); color: var(--text-2); font: 600 var(--fs-cap)/1.2 var(--font-text); font-variant-numeric: tabular-nums; }
   .heart[aria-pressed='true'] { color: var(--danger-text); }
   .heart::before { content: ''; position: absolute; inset: -6px -2px; } /* a 44 px tap target round the small chip */
-  .rx { flex: none; display: flex; gap: var(--s-3); }
+  .rx { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); padding-left: var(--s-1); }
   .r { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font: 500 var(--fs-sub)/1 var(--font-text); font-variant-numeric: tabular-nums; }
   .e { font-size: var(--fs-body); line-height: 1; }
-  /* as many faces as the row has room for, the newest first and on top: the ones that don't fit wrap to a second
-     line, out of sight (whole faces only, never a cut one); none when the reactions and the two buttons fill the row */
-  .faces { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; height: 24px; padding: 2px; overflow: hidden; }
+  /* the row's second half keeps to the right and takes what room is left, the faces first */
+  .go { flex: 1 0 auto; max-width: 100%; display: flex; align-items: center; justify-content: flex-end; gap: var(--s-1); --plain-ink: var(--text-3); }
+  .go > :global(.btn) { padding-inline: var(--s-3); }
+  .n { margin-left: 5px; opacity: 0.6; font-variant-numeric: tabular-nums; }
+  /* as many faces as that room holds, the newest first and on top: the ones that don't fit wrap to a second line, out
+     of sight (whole faces only, never a cut one); of no width of their own, so they never push the row to wrap */
+  .faces { flex: 1 1 0; width: 0; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; height: 24px; padding: 2px; overflow: hidden; }
   .faces::before { content: ''; height: 20px; } /* line 1's first item, so even the first face wraps away when there is no room for it */
   .f { display: flex; }
   .f + .f { margin-left: -6px; }
   .faces :global(.av) { box-shadow: 0 0 0 1.5px var(--surface-solid); }
-  .talk { flex: none; display: flex; margin-left: auto; }
-  /* the button's glass on a clear body here (Button's sits on the solid surface): the card shows through */
-  .talk :global(.btn) { background:
-    radial-gradient(ellipse 40% 60% at var(--hx) 0%, var(--lg-spot), transparent 70%),
-    linear-gradient(180deg, var(--lg-sheen), transparent 60%) var(--fill); }
-  .share + .talk { margin-left: 0; }
-  /* share: a quiet icon just before the comments, the actions together under the thumb */
-  .share { flex: none; display: flex; margin-left: auto; --plain-ink: var(--text-3); }
-  .faces + .share { margin-left: 0; }
-  .go { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; } /* ↗: it leaves the app, for Telegram */
-  .n { margin-left: 2px; opacity: 0.6; font-variant-numeric: tabular-nums; }
-  @media (max-width: 359px) { .r:nth-child(n + 2), .faces { display: none; } .faces + .share { margin-left: auto; } } /* 320: the top reaction, the button on the right */
-
-  .earlier { display: flex; justify-content: center; padding: var(--s-3) 0; }
-  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-  .tail { height: calc(var(--bottom) + var(--s-8)); }
 </style>

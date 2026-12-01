@@ -1728,6 +1728,10 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     def friends(con: Con, v: Me):
         return logic.friends(con, v)
 
+    @app.get("/api/streaks/board")  # the app-wide streak board: the first 50 and my place
+    def streak_board(con: Con, v: Me):
+        return logic.profiles.board(con, v)
+
     @app.get("/api/friends/find")
     def find_friend(con: Con, v: Me, username: str = ""):
         return logic.find_student(con, v, username)
@@ -1987,6 +1991,10 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     @app.delete("/api/events/{eid}/cohost", status_code=204)
     def cohost_end(eid: int, con: Con, v: Me):
         logic.cohosts.end(con, v, eid)
+
+    @app.put("/api/events/{eid}/cohost/place")
+    def cohost_place(eid: int, con: Con, v: Me, body: dict = Body(...)):
+        return logic.cohosts.place(con, v, eid, body)
 
     @app.post("/api/events/{eid}/cohost/answer")
     def cohost_answer(eid: int, con: Con, v: Me, body: dict = Body(...)):

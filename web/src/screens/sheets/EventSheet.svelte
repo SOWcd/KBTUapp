@@ -201,6 +201,13 @@
   // ponytail: asking to come as a guest is off (owner, Nov 14, people lost at the Talent Show door): the club's own people
   // read a plain no; the ask flow (server seats.team_ask) stays for when it comes back, its button here in git history
   const noGuest = $derived(teamOnly && !cancelled && !over && !e?.externalUrl);
+  // a leaders meeting's invitee, or a club meeting's member: the footer asks yes or no
+  const asked = $derived(!!e && ((e.visibility === 'leaders' && !crew) || (e.meeting && crew)) && !going && !started);
+  // the footer's button signs me up (or puts me in line when full): its own branches below, in short
+  const canGo = $derived(!!e && !preview && !cancelled && !inLine && (asked || !(over || e.externalUrl || teamOnly || e.guestList || shut || regShut)));
+  // the sign-up funnel's "could": once a sheet, as the footer first shows (a tap changes my status before the answer)
+  let judged = false;
+  $effect(() => { if (judged || !e || !soon) return; judged = true; if (canGo) count('signup.can'); });
   async function leaveCohost() {
     if (!e?.coHost || !(await sheets.ask({ title: t('co.leaveAsk', { club: nameOf(e.org) }), text: t('co.leaveText'), ok: t('co.leave'), cancel: t('common.cancel'), danger: true }))) return;
     const was = e.coHost;
@@ -350,7 +357,7 @@
   const tooled = $derived(!!e && ((crew && (!e.guestHost || head)) || myLink || coCrew || coLead || !!helper));
 </script>
 
-<Sheet {overlay} icon={CalendarHeart} title={preview ? t('ed.preview') : t('cap.event')} tint={e?.tint} float tall>
+<Sheet {overlay} icon={CalendarHeart} title={preview ? t('ed.preview') : t('cap.event')} tall>
   {#if e}
     {#if preview}<p class="pv"><Tag tone="accent"><Eye size={15} />{t('event.preview')}</Tag></p>{/if}
     <div class="hero theme-dark" class:cancelled class:deep={!still} class:nopic={still && !art} class:pics={strip} class:clip={!wide && !!e.video?.url && !cancelled} bind:this={hero}>
@@ -673,8 +680,8 @@
       <div class="actions btns">
         {#if cancelled}
           <Button kind="neutral" size="l" full disabled>{t('event.cancelledLong')}</Button>
-        {:else if ((e.visibility === 'leaders' && !crew) || (e.meeting && crew)) && !going && !started}
-          <!-- a leaders meeting's invitee, or a club meeting's member: yes or no, changeable -->
+        {:else if asked}
+          <!-- yes or no, changeable -->
           {@const leaders = e.visibility === 'leaders' && !crew}
           {#if st === 'cancelled'}
             <Button kind="neutral" size="l" full onclick={() => toggleGoing(id)}>{t(leaders ? 'lead.changed' : 'meet.changed')}</Button>
@@ -806,16 +813,16 @@
 
   /* the footer: the one primary action, alone, in a glass island over the content. The main button is calm: white with
      ink words on the dark, ink with white words on the light (the accent's blue shouted over every poster) */
-  .island { --cta: var(--ink); display: flex; flex-direction: column; padding: 5px; border-radius: var(--r-xl); }
+  .island { --cta: var(--ink); } /* its box is base.css's .island.glass */
   :global(:root[data-theme='light']) .island { --cta: var(--on-accent); }
   .island :global(.btn.k-primary:not(.red):not(.done):not(:disabled)) { --body: var(--text); color: var(--cta); --rim-lo: rgba(11, 20, 51, 0.2); }
   .actions { display: flex; gap: 8px; align-items: center; }
   .tnote { margin: 6px var(--s-3) 8px; text-align: center; color: var(--text-2); font: 450 var(--fs-sub)/1.3 var(--font-text); }
   .gl { flex: 1; margin: 0; padding: var(--s-2) var(--s-4); text-wrap: pretty; }
   .ans { flex: 1; display: flex; gap: 8px; min-width: 0; }
-  .ans > :global(*) { flex: 1 1 0; min-width: 0; } /* two halves, whatever each says */
+  .ans > :global(*) { flex: 1 1 auto; min-width: 0; } /* side by side, each around its own words */
   @media (max-width: 350px) { .yes :global(svg) { display: none; } } /* the words stay on one line */
-  .yes { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; white-space: nowrap; border-radius: var(--r-full);
+  .yes { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: var(--ctl-m); padding: 0 var(--s-5); white-space: nowrap; border-radius: var(--r-full);
     background: var(--success-soft); color: var(--success-text); font: 600 var(--fs-body)/1 var(--font-text); }
 
   /* one tap after the event: bespoke (the faces), on a group's surface */

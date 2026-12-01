@@ -106,9 +106,13 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE push_devices_new RENAME TO push_devices;
     CREATE INDEX push_devices_session ON push_devices(session);
     CREATE INDEX push_devices_user ON push_devices(user_id);"""),
+    # "Show me in the leaderboard" (Settings, Privacy): the app-wide streak board leaves out who turned it off
+    # (medals.board). Whoever already keeps where they go from friends (show_going off) starts hidden here too
+    (274, """ALTER TABLE users ADD COLUMN show_board INTEGER NOT NULL DEFAULT 1;
+    UPDATE users SET show_board = 0 WHERE show_going = 0;"""),
     # An announcement forwarded to the bot (logic/fwdev.py): each post looked at once (its channel and message, else its
     # text's hash; never the text), whose it became and the draft; the sender's rows count toward their day's cap
-    (274, """CREATE TABLE fwd_events (
+    (275, """CREATE TABLE fwd_events (
       key      TEXT PRIMARY KEY,
       user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       org_id   INTEGER REFERENCES orgs(id) ON DELETE CASCADE,

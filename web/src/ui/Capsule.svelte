@@ -127,14 +127,14 @@
     right: calc(22px + var(--pill)); width: calc(var(--col) - 44px - 2 * var(--pill)); }
   :global(:root[data-search]) .cap { opacity: 0; pointer-events: none; }
   .cap.boot { width: min(152px, calc(100vw - 230px)); }
-  .cap > .tone-base { background: var(--glass-clear); }
+  .cap > .tone-base { background: var(--glass-bar); } /* the tab bar's body */
   .cap > .tone-feed { background-color: rgb(var(--feed-rgb, 24 28 44) / 0.45); }
   :global(html.lowfx) .cap > .tone-feed { background-color: rgb(var(--feed-rgb, 24 28 44) / 0.9); } /* the Feed's slide, near solid */
   /* over the Feed (chrome.ts): dark glass tinted by the slide, the dark palette past the halfway point */
   .cap:global([data-feed]) { --text: #FFFFFF; --text-2: rgba(255, 255, 255, 0.72); --bg: #0A0F24; }
   /* over a sheet or a full-screen view it says that view's title and takes no taps */
   :global(html[data-sheet]) .cap { z-index: calc(var(--z-sheet) + 5); pointer-events: none; }
-  /* light theme under a sheet: clear glass over the dark scrim made its ink unreadable; solid glass there */
+  /* light theme under a sheet: glass over the dark scrim is a grey pill; solid glass there */
   :global(html[data-theme='light'][data-sheet]) .cap > .tone-base { background: var(--glass-solid); }
   /* solid over a tinted page (Android, power saving, the theme switch, glass-wake, light under a sheet): no colour comes
      through a solid fill, so it takes the page's own mix (its tint under the ground's veil), a step lighter (--fill),

@@ -109,9 +109,6 @@
   .grp :global(.lead) { align-self: flex-start; padding-top: 10px; } /* the mark on the first line of a long one */
   .tile { flex: none; width: 30px; height: 30px; border-radius: var(--r-xs); display: grid; place-items: center; }
   .accent { background: var(--accent-soft); color: var(--accent-text); }
-  .success { background: var(--success-soft); color: var(--success-text); }
-  .warning { background: var(--warning-soft); color: var(--warning-text); }
-  .danger { background: var(--danger-soft); color: var(--danger-text); }
   .lnk { display: flex; }
   .lnk :global(.lbl) { display: inline-flex; align-items: center; gap: 4px; }
 

@@ -62,7 +62,7 @@
 {#if !input}
 <div class="layer" class:still={calm()}>
   <div class="dim-bg" onclick={() => close(overlay.id, true)} role="presentation"></div>
-  <div class="alert glass glass-sheet" bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
+  <div class="alert glass" bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
     <div class="say-it">
       <h2 class="t-h3" id="{uid}t">{title}</h2>
       {#if text}<p class="t-foot txt" id="{uid}d">{text}</p>{/if}
@@ -112,13 +112,14 @@
     animation: fade 180ms ease-out both; }
   .dim-bg { position: absolute; inset: 0; background: var(--scrim); }
   .alert { position: relative; width: 100%; max-width: 300px; max-height: 100%; display: flex; flex-direction: column; overflow: hidden;
-    border-radius: var(--r-l); background-color: var(--menu-bg); text-align: center;
+    border-radius: var(--r-l); text-align: center;
     animation: pop 180ms var(--ease-spring) both; }
   .alert:focus { outline: none; }
   .still, .still .alert { animation: none; }
   .say-it { padding: 20px 18px 18px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
   .txt { margin-top: 6px; white-space: pre-line; overflow-wrap: break-word; }
-  .lnk-a { display: inline-flex; align-items: center; gap: 3px; margin-top: 10px; color: var(--accent-text); }
+  .lnk-a { position: relative; display: inline-flex; align-items: center; gap: 3px; margin-top: 10px; color: var(--accent-text); }
+  .lnk-a::after { content: ''; position: absolute; inset: -13px -8px; } /* 44 to the finger */
   .acts { flex: none; display: flex; border-top: 0.5px solid var(--separator); }
   .act { flex: 1 1 0; min-width: 0; min-height: var(--ctl-m); padding: 10px 8px; font: 450 var(--fs-row)/1.25 var(--font-text); letter-spacing: -0.012em;
     color: var(--accent-text); overflow-wrap: break-word; transition: background-color var(--t-fast), opacity var(--t-fast); }

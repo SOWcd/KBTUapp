@@ -76,18 +76,24 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
       actions). `.glass.glass-pill` is the one recipe, the tab bar's: a clear body (one backdrop filter), a rim bright
       only on the arc that faces the light (--hx) with a dim reflection opposite (--ox) and the pink/blue fringe at
       its ends, a light spot under the arc, the glass's thickness inside the edge, a neutral lift. Static paint:
-      nothing repaints unless the phone moves (--gx/--gy from glass.ts). No selector here names a theme: a theme only
+      nothing repaints unless the phone moves (--gx/--gy from glass.ts). A pressable island swells under the finger
+      (--swell) where every other button gives. No selector here names a theme: a theme only
       changes the tokens, so no component's own rule can lose to one (the light tab bar once got 8 px of blur that way).
-      `.glass` alone (or with .glass-sheet) is the same glass at its large size, for menus and alerts: near opaque, no
-      light spot (it read as a flashlight), a softer rim.
+      `.glass` alone is the same glass at its large size, for what is read (menus, alerts, popovers): thick, near
+      opaque, no light spot (it read as a flashlight), a softer rim.
+      Never glass on glass: a glass piece inside another is a quiet fill on it. Clear glass has no class here: it is for
+      media alone, over a dim layer, and nothing of ours needs it.
    2. SOLID SURFACE for content: .surface, ui/Card, ui/Group, ui/Sheet.
    3. QUIET FILL for flat controls inside content: --fill, no rim (ui/Button secondary, ui/Chip).
    A glass element must be positioned. */
 .glass {
   --hx: calc(24% + var(--gx, 0) * 38%);
   --ox: calc(76% - var(--gx, 0) * 38%);
+  /* the tilt's other axis: leaned back, the lit arc runs further round the rim and its reflection draws in; forward, the reverse */
+  --hw: calc(46% + var(--gy, 0) * 18%);
+  --ow: calc(36% - var(--gy, 0) * 18%);
   isolation: isolate;
-  background-color: var(--glass-bg);
+  background-color: var(--glass-thick);
   -webkit-backdrop-filter: var(--glass-filter-thick);
   backdrop-filter: var(--glass-filter-thick);
   box-shadow: var(--elev-4);
@@ -100,8 +106,8 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 .glass::after {
   padding: var(--glass-rim-w); opacity: 0.55;
   background:
-    radial-gradient(ellipse 46% 140% at var(--hx) 0%, var(--glass-rim-hi), var(--glass-rim-mid) 40%, transparent 72%),
-    radial-gradient(ellipse 36% 120% at var(--ox) 100%, var(--glass-rim-lo), transparent 70%),
+    radial-gradient(ellipse var(--hw) 140% at var(--hx) 0%, var(--glass-rim-hi), var(--glass-rim-mid) 40%, transparent 72%),
+    radial-gradient(ellipse var(--ow) 120% at var(--ox) 100%, var(--glass-rim-lo), transparent 70%),
     linear-gradient(90deg, var(--glass-fringe-a), transparent 18%, transparent 82%, var(--glass-fringe-b)),
     var(--glass-rim-base);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -109,14 +115,14 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
   mask-composite: exclude;
 }
 .glass-pill {
-  background-color: var(--glass-pill-bg);
+  background-color: var(--glass-regular);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--refract, var(--glass-filter)); /* --refract: real edge refraction where the engine has it (glass.ts) */
   box-shadow: var(--elev-3);
 }
 .glass-pill::before {
   background:
-    radial-gradient(ellipse var(--glass-spot-size) at var(--hx) 0%, var(--glass-spot), transparent 70%),
+    radial-gradient(ellipse var(--glass-spot-size) at var(--hx) calc(var(--gy, 0) * 20%), var(--glass-spot), transparent 70%),
     radial-gradient(120% 90% at calc(30% + var(--gx, 0) * 70%) calc(-25% + var(--gy, 0) * 45%), var(--glass-wash), transparent 55%);
   /* the thickness: a bright band just inside the lit edge and its reflection on the far one, both sliding round with
      the tilt (WebKit can't bend the backdrop at the edge, the light can) */
@@ -129,31 +135,37 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
     inset 0 8px 14px -10px var(--glass-glow);
 }
 .glass-pill::after { opacity: 1; }
+/* glass lying on a picture of ours (the Afisha hero's island, with .glass.glass-pill): the same rim and light, but what
+   shows through is the picture's own small copy, blurred once (--media-frost on an image inside), so nothing is
+   filtered again while the page scrolls */
+.glass-media { background-color: var(--media-glass); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.glass .glass { background-color: var(--fill); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.glass .glass::before, .glass .glass::after { content: none; }
 /* the hair of edge on media (a cover the size of a card): it keeps a dark picture's shape on the black ground. On an
    empty layer over the picture, the picture's radius */
 .media-rim { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 0.5px var(--media-line); }
 /* .theme-light / .theme-dark: a part of the page in a theme of its own (the map's switch); the tokens come with it */
 .theme-light, .theme-dark { color: var(--text); }
-/* the touch bloom (glass.ts): sits over the sheen, under the content */
+/* the touch bloom (glass.ts): sits over the sheen, under the content, clipped to the glass it lights */
+.glass-fx { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none; }
 .glass-bloom {
-  position: absolute; z-index: -1; width: 180px; height: 180px; margin: -90px 0 0 -90px; border-radius: 50%;
+  position: absolute; width: 180px; height: 180px; margin: -90px 0 0 -90px; border-radius: 50%;
   background: radial-gradient(closest-side, var(--glass-bloom), transparent); pointer-events: none; opacity: 0;
 }
 /* power saving (state/power.svelte.ts sets .lowfx): no live blur anywhere (it is what costs the GPU most, redrawn
    whenever what's behind moves), glass with an almost solid body; the rim and sheen stay, they are static paint.
    The components stop their own endless motion under html.lowfx. */
 html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; } /* over the themes' own blurs */
-:root.lowfx, :root.lowfx[data-theme], .lowfx .theme-light, .lowfx .theme-dark { --glass-bg: var(--glass-solid); --glass-pill-bg: var(--glass-solid); --glass-clear: var(--glass-solid); --dock: var(--glass-solid); }
+:root.lowfx { --solid: 1; }
 /* "Reduce transparency" in the system's settings: solid glass, power saving or not (Chromium reports it: Android,
    Windows; Safari doesn't, for fingerprinting) */
 @media (prefers-reduced-transparency: reduce) {
   .glass { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  :root, :root[data-theme], .theme-light, .theme-dark { --glass-bg: var(--glass-solid); --glass-pill-bg: var(--glass-solid); --glass-clear: var(--glass-solid); --dock: var(--glass-solid); }
+  :root { --solid: 1; }
 }
 /* "Increase contrast": the glass near opaque, its whole edge a visible border in the text's colour (Apple's own answer) */
 @media (prefers-contrast: more) {
-  :root, :root[data-theme], .theme-light, .theme-dark { --glass-bg: var(--glass-solid); --glass-pill-bg: var(--glass-solid); --glass-clear: var(--glass-solid); --dock: var(--glass-solid);
-    --glass-rim-base: var(--text-2); --glass-rim-w: 1.5px; }
+  :root, :root[data-theme], .theme-light, .theme-dark { --solid: 1; --glass-rim-base: var(--text-2); --glass-rim-w: 1.5px; }
   .glass::after { opacity: 1; }
 }
 .surface { background: var(--surface); border-radius: var(--r-l); box-shadow: var(--elev-1); }
@@ -199,7 +211,8 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 .hscroll { display: flex; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
 .hscroll::-webkit-scrollbar { display: none; }
 /* a sheet's floating action in its own glass island (with .glass.glass-pill): the main button, a note over it */
-.island.glass { display: flex; flex-direction: column; padding: 5px; border-radius: var(--r-xl); } /* (.glass: over .glass-pill's own radius) */
+/* compact: it hugs what it holds, centred, never a bar across the screen (a note in it may widen it, up to the column) */
+.island.glass { --pad: 3px; display: flex; flex-direction: column; width: fit-content; min-width: min(160px, 100%); max-width: 100%; margin-inline: auto; padding: var(--pad); border-radius: calc(var(--ctl-m) / 2 + var(--pad)); } /* (round its L button; .glass: over .glass-pill's own radius) */
 /* buttons that share a row (a sheet's footer pair, a card's actions): equal parts of it, a label may shrink */
 .btns { display: flex; gap: var(--s-2); }
 .btns .btn.full { flex: 1 1 0; width: auto; min-width: 0; }
@@ -218,19 +231,14 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 /* the theme switch (theme.svelte.ts): the circle is drawn by script on the new snapshot, so both snapshots sit still
    and the old one simply gets covered; without a circle (Telegram changed the scheme) the default fade runs.
    The new look's glass is solid under it (vt-solid): the live snapshot can't draw a backdrop on iOS, the old glass
-   showed through and snapped over at the end (owner, Oct 6). Once it's over the glass clears up: the glass colours are
-   typed so they can glide, and they glide only on the way back (adding vt-solid is instant). */
-@property --glass-bg { syntax: '<color>'; inherits: true; initial-value: transparent; }
-@property --glass-pill-bg { syntax: '<color>'; inherits: true; initial-value: transparent; }
-@property --glass-clear { syntax: '<color>'; inherits: true; initial-value: transparent; }
+   showed through and snapped over at the end (owner, Oct 6). Once it's over the glass clears up: --solid is typed so
+   it can glide, and it glides only on the way back (adding vt-solid is instant). */
+@property --solid { syntax: '<number>'; inherits: true; initial-value: 0; }
 /* glass-wake (glass.ts): the same solid glass while the app is away and for a moment after it's back: iOS drops the
    backdrop layers of a hidden page and rebuilds them ~300 ms after the return, the glass showed bare meanwhile
    (owner's video, Oct 29) */
-:root.vt-solid, .vt-solid .theme-light, .vt-solid .theme-dark,
-:root.glass-wake, .glass-wake .theme-light, .glass-wake .theme-dark { --glass-bg: var(--glass-solid); --glass-pill-bg: var(--glass-solid); --glass-clear: var(--glass-solid); --dock: var(--glass-solid); }
-:root:not(.vt-solid, .glass-wake), :root:not(.vt-solid, .glass-wake) .theme-light, :root:not(.vt-solid, .glass-wake) .theme-dark {
-  transition: --glass-bg var(--t-slow) ease, --glass-pill-bg var(--t-slow) ease, --glass-clear var(--t-slow) ease;
-}
+:root.vt-solid, :root.glass-wake { --solid: 1; }
+:root:not(.vt-solid, .glass-wake) { transition: --solid var(--t-slow) ease; }
 /* glass with a tint of its own (the route's step card) goes solid too: it showed the plan through, sharp */
 .vt-solid .glass, .glass-wake .glass { background-color: var(--glass-solid) !important; }
 /* solid at once on the way out (the nav's and capsule's tone layers glide their colour, chrome.ts) */

@@ -55,8 +55,8 @@
     if (d?.on && preview != null) { const i = preview; preview = null; goTab(tabs[i]); }
     else preview = null;
   }
-  // the button gives under the finger and springs back as the map (CampusMap's iris) or KRI grows out of it
-  const give = (b: HTMLElement) => b.animate([{ transform: 'scale(1)' }, { transform: 'scale(0.84)', offset: 0.35 }, { transform: 'scale(1.06)', offset: 0.75 }, { transform: 'scale(1)' }], { duration: motion().slow, easing: 'ease-out' });
+  // the button, swollen under the finger (--swell), gives as it is let go and springs back as the map (CampusMap's iris) or KRI grows out of it
+  const give = (b: HTMLElement) => b.animate([{ transform: 'scale(1.06)' }, { transform: 'scale(0.9)', offset: 0.35 }, { transform: 'scale(1.06)', offset: 0.75 }, { transform: 'scale(1)' }], { duration: motion().slow, easing: 'ease-out' });
   function openMap(e: MouseEvent) { give(e.currentTarget as HTMLElement); openMapFrom(e); }
   // the chunk on the press, not the click: by the release it has been loading for the whole press
   const kri = $derived(kriCorner());
@@ -118,8 +118,8 @@
   .nav { width: min(250px, calc(100% - 100px)); padding: 4px; display: flex; }
   .mapb { width: 54px; display: grid; place-items: center; color: var(--text); }
   .mapb > :global(svg) { position: relative; }
-  .mapb:active { transform: scale(0.94); }
-  .nav > .tone-base, .mapb > .tone-base { background: var(--dock); }
+  .mapb:active { transform: scale(var(--swell)); opacity: 1; }
+  .nav > .tone-base, .mapb > .tone-base { background: var(--glass-bar); }
   /* the lens: a raised glass pill behind the active tab (lighter than the bar in both themes, a soft shadow under it).
      Three properties, one each, so they compose on the compositor: `translate` slides it on the tab spring (the pages
      crossfade on the same tokens, App's .tab), `scale` is the lift, `transform` the stretch on the way (the script) */

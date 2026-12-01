@@ -112,8 +112,19 @@ def fresh_process_memory(monkeypatch):
     from kbtu import llm
     from kbtu.logic import chatlist, stats
     monkeypatch.setattr(chatlist, "_unheld", {})
+    # a group's memory too, as many tests reuse chat -100: the swear filter's 30 s list of chats (chatmod._on), /all's
+    # waits and runs, the swear warnings and hellos (bot_groups), and the last job of each named chain (tgc._last)
+    from kbtu import bot_groups, tgc
+    from kbtu.logic import chatmod
+    monkeypatch.setattr(chatmod, "_on", (0.0, {}))
+    for name in ("_tagged", "_denied", "_moved", "_swore", "_hello"):
+        monkeypatch.setattr(bot_groups, name, {})
+    monkeypatch.setattr(bot_groups, "_tagging", set())
+    monkeypatch.setattr(tgc, "_last", {})
     monkeypatch.setattr(llm, "_rest", {})
     monkeypatch.setattr(stats, "_spent", {})
+    from kbtu.logic import medals
+    monkeypatch.setattr(medals, "_board", None)  # the streak board's ranking, kept a few minutes
     monkeypatch.setattr(stats, "_spent_day", 0)
     monkeypatch.setattr(stats, "_uniq", set())
     monkeypatch.setattr(stats, "_used", {})

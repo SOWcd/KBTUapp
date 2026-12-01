@@ -72,7 +72,7 @@
 </script>
 
 <script lang="ts">
-  // The writing window grows from the Forum card; its header keeps the card's geometry.
+  // The writing window grows from the Forum tab's desk row; its top row keeps that row's geometry.
   // Focus stays in the opening tap for iOS. The editor and guidance scroll above the attachment control.
   import { onMount, untrack } from 'svelte';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
@@ -193,9 +193,9 @@
 
   // One morph, transforms and opacity only (an animated clip-path repainted the whole window every frame on iPhone):
   // win, the frame, rounds and clips; pane, the surface, slides down out of the pill's row; inner slides back by as
-  // much, so the words never move inside the window while its lower edge sweeps open. The pill itself stays under
-  // it at the folded end (Channel .compose.away) and the window fades over it, so the capsule's glass and rounding
-  // never swap for the window's in one frame. The dim and the nav move on this one clock.
+  // much, so the words never move inside the window while its lower edge sweeps open. The pill (the desk's writing row)
+  // stays under it at the folded end (Channel .compose.away) and the window fades over it, so the row never swaps
+  // for the window in one frame. The dim and the nav move on this one clock.
   let win: HTMLDivElement, pane: HTMLDivElement, inner: HTMLDivElement;
   let motion: Animation[] = [];
   let out = $state(true);  // folded into the pill: the state it opens from and closes back to (CSS transitions in between)
@@ -341,37 +341,37 @@
 <div class="cw" class:out bind:this={win} style:--kb="{keyboard.h}px" onpointerdowncapture={touch} onpointerupcapture={touch} role="dialog" aria-modal="true" aria-label={t(edit ? 'fc.editTitle' : 'fc.new')}>
 <div class="pane glass glass-sheet" use:glass bind:this={pane}>
 <div class="in" bind:this={inner}>
-  <!-- the pill's own row, the same places: my face, then who it goes out as (the pill's words fade into it), Send -->
+  <!-- the desk's own row, the same places: my face, then who it goes out as (the row's prompt fades into it), Send -->
   <div class="top">
     {#key anon || !session.me}<span class="face">{#if anon || !session.me}<span class="av" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>
     {:else}<Avatar person={session.me} size={36} tappable={false} />{/if}</span>{/key}
     <span class="who" aria-live="polite"><b class="ellipsis">{edit ? edit.sign : anon ? t('fc.nickNew') : sign}</b><span class="sub" class:sos={asking}>{asking ? t('fc.help') : t('fc.toChannel')}</span></span>
     <span class="ghost ellipsis" aria-hidden="true">{t('fc.share')}</span>
-    <!-- one round button: folded, the pill's pen (the same secondary IconButton); open, Send, primary once it can
+    <!-- one round button: folded, the row's pen (the same secondary IconButton); open, Send, primary once it can
          send. Never disabled: held, a tap says why (the hints are a live region) -->
     <span class="send" class:held={!ready && !out}><Button kind={ready && !out ? 'primary' : 'gray'} size="s" round label={t('fc.post')} onclick={send}>
       {#snippet icon()}<span class="ic pen" aria-hidden="true"><SquarePen size={18} strokeWidth={2} /></span>
         <span class="ic go" aria-hidden="true"><ArrowUp size={18} strokeWidth={2.4} /></span>{/snippet}
     </Button></span>
   </div>
-  <div class="body">
   <div class="rest scroll" data-kb-own>
-    <!-- who it goes out as, said outright; the tap keeps the keyboard and the caret (an edit keeps the post's) -->
+    <!-- who it goes out as, said outright, and for an ask for help how long it stays up (then it leaves the feed and
+         the channel by itself); a tap here keeps the keyboard and the caret (an edit keeps the post's mode) -->
     {#if !edit}<div class="mode" onpointerdown={keep} onmousedown={(e) => e.preventDefault()} role="presentation">
       <Segmented label={t('fc.anon')} value={asking ? 'help' : anon ? 'anon' : 'name'} onchange={mode}
         items={[{ value: 'name', label: t('fc.named') }, { value: 'anon', label: t('fc.anon') }, { value: 'help', label: t('fc.helpMode') }]} />
+      {#if asking}
+        <div class="hours">
+          <span class="hl">{t('fc.helpFor')}</span>
+          {#each HELP_HOURS as h (h)}<Chip selected={hours === h} onclick={() => { hours = h; mode('help'); }}>{t('fc.hours', { n: h })}</Chip>{/each}
+        </div>
+        <p class="note">{t('fc.helpNote')}</p>
+      {/if}
     </div>{/if}
-    <!-- an ask for help: how long it stays up (then it leaves the feed and the channel by itself) -->
-    {#if asking && !edit}
-      <div class="hours" onpointerdown={keep} onmousedown={(e) => e.preventDefault()} role="presentation">
-        <span class="hl">{t('fc.helpFor')}</span>
-        {#each HELP_HOURS as h (h)}<Chip selected={hours === h} onclick={() => { hours = h; mode('help'); }}>{t('fc.hours', { n: h })}</Chip>{/each}
-      </div>
-      <p class="note help-note">{t('fc.helpNote')}</p>
-    {/if}
     {#if why}<div class="why"><Notice tone="warning" text={why} /></div>{/if}
     <!-- the AI's reason and advice from a refusal (Edit), until I change the words -->
     {#if tip}<div class="tip"><p>{tip.reason}</p>{#if tip.fix}<p class="fix"><Lightbulb size={15} strokeWidth={2} aria-hidden="true" /><span>{tip.fix}</span></p>{/if}</div>{/if}
+    <!-- the words: no box of their own, the window is the field -->
     <textarea class="cw-text" class:bad={rules.length > 0} bind:this={field} bind:value={body} maxlength={MAX} rows="4" placeholder={t('fc.share')} aria-label={t('fc.ph')}
       aria-invalid={rules.length > 0} aria-describedby="cw-hold" onkeydown={key} onblur={left} use:grow></textarea>
     <!-- every rule broken, at once, in plain words; a tap on Send adds why it held -->
@@ -383,28 +383,24 @@
         {:else}<button class="img" onclick={() => p.id && view(pics.filter((x) => x.id).indexOf(p))} aria-label="{t('fc.photo')} {i + 1}" disabled={!p.id}><img draggable="false" src={p.thumb} alt="" /></button>{/if}
         <button class="off" onclick={() => unpick(p)} aria-label={t('fc.photoOff')}><X size={14} strokeWidth={2.6} /></button></span>{/each}
     </div>{/if}
-    {#if anon && pics.length}<p class="note warn">{t('fc.photoAnon')}</p>{/if}
     <!-- the rules in both modes; with the mask, the honest line and the rest a tap deeper -->
-    <div class="notes">
-      <p class="note">{t('fc.rules')}</p>
-      {#if anon}
-        <p class="note">{t('fc.anonHidden')} <button class="link" aria-expanded={more} onclick={() => { haptic.tap(); more = !more; }}>{t('fc.about')}</button></p>
-        {#if more}<p class="note">{t('fc.asAnon')}{#if revealed !== null}<br />{t('fc.revealed', { n: revealed })}{/if}</p>{/if}
-      {/if}
-    </div>
+    {#if anon && pics.length}<p class="note warn">{t('fc.photoAnon')}</p>{/if}
+    <p class="note">{t('fc.rules')}</p>
+    {#if anon}
+      <p class="note">{t('fc.anonHidden')} <button class="link" aria-expanded={more} onclick={() => { haptic.tap(); more = !more; }}>{t('fc.about')}</button></p>
+      {#if more}<p class="note">{t('fc.asAnon')}{#if revealed !== null}<br />{t('fc.revealed', { n: revealed })}{/if}</p>{/if}
+    {/if}
   </div>
-  <div class="footer">
-    <!-- A named attachment control belongs to the editor, without a separate empty toolbar. -->
-    <div class="tools">
-      {#if PICS}<label class="photo-tool" class:disabled={pics.length >= PICS}>
-        <ImagePlus size={20} strokeWidth={2} aria-hidden="true" /><span>{t('fc.addPhoto')}</span>
-        {#if pics.length}<span class="n">{pics.length}/{PICS}</span>{/if}
-        <input type="file" accept="image/*" multiple aria-label={t('fc.addPhoto')} onchange={pick} disabled={pics.length >= PICS} />
-      </label>{/if}
-      {#if wait}<span class="wait" role="status">{t('fc.wait', { n: wait })}</span>{/if}
-      {#if body.length > MAX - 100}<span class="count" class:full={body.length >= MAX}>{MAX - body.length}</span>{/if}
-    </div>
-  </div>
+  <!-- only the attachment control stays pinned (named: it belongs to the editor, no empty toolbar round it), so the
+       words keep their room over the keyboard -->
+  <div class="tools">
+    {#if PICS}<label class="photo" class:disabled={pics.length >= PICS}>
+      <ImagePlus size={20} strokeWidth={2} aria-hidden="true" /><span>{t('fc.addPhoto')}</span>
+      {#if pics.length}<span class="n">{pics.length}/{PICS}</span>{/if}
+      <input type="file" accept="image/*" multiple aria-label={t('fc.addPhoto')} onchange={pick} disabled={pics.length >= PICS} />
+    </label>{/if}
+    {#if wait}<span class="n wait" role="status">{t('fc.wait', { n: wait })}</span>{/if}
+    {#if body.length > MAX - 100}<span class="n count" class:full={body.length >= MAX}>{MAX - body.length}</span>{/if}
   </div>
 </div>
 </div>
@@ -421,95 +417,81 @@
   .cw { position: absolute; z-index: var(--z-sheet); top: calc(var(--head-bottom) + var(--s-2)); left: var(--gutter); right: var(--gutter);
     max-width: 560px; margin: 0 auto; max-height: calc(100% - var(--head-bottom) - var(--s-2) - max(var(--kb, 0px) + 12px, var(--s-4) + var(--safe-bottom)));
     display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-l); }
-  /* the surface and the words, each a layer of its own while they slide (morph in the script) */
+  /* the surface and the words, each a layer of its own while they slide (morph in the script). One opaque writing
+     surface with the sheets' rim: no feed text bleeds through it, nothing to blur */
   .pane { position: relative; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: inherit; background: var(--surface-solid); box-shadow: none;
     -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .in { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .in { min-height: 0; display: flex; flex-direction: column; }
 
-  /* the top row: the pill's sizes, so its pen stays put; my face and the words sit a step further in than the pill's
-     (the window's own margin) and glide that step with the morph */
+  /* the top row: the desk row's places and sizes (Channel .compose), so the face and the pen stay put through the morph */
   .top { position: relative; flex: none; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); }
-  .face { flex: none; display: flex; }
-  .face, .ghost { transition: transform 460ms var(--ease-spring), opacity 100ms var(--ease); }
-  .out .face, .out .ghost { transform: translateX(calc(var(--s-3) - var(--s-4))); transition-duration: 360ms, 160ms; }
-  .av { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--fill-2); color: var(--text); }
+  .face, .send { flex: none; display: flex; }
+  .av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--fill-2); color: var(--text); }
   .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; transition: opacity var(--t-base) var(--ease) 60ms; }
   .who b { font: 600 var(--fs-body)/1.25 var(--font-text); color: var(--text); letter-spacing: -0.01em; }
   .sub { font: 450 var(--fs-cap)/1.2 var(--font-text); color: var(--text-3); }
-  /* the pill's words, where they were. One line goes before the other comes: the two never read through each other */
+  .sub.sos { color: var(--warning-text); font-weight: 600; }
+  /* the row's prompt, where it was. One line goes before the other comes: the two never read through each other */
   .ghost { position: absolute; left: calc(var(--s-4) + 36px + var(--s-3)); right: calc(36px + var(--s-3) * 2); top: 50%; translate: 0 -50%; opacity: 0; pointer-events: none;
-    font: 450 var(--fs-body)/1.3 var(--font-text); color: var(--text-3); }
+    font: 450 var(--fs-body)/1.3 var(--font-text); color: var(--text-3); transition: opacity 100ms var(--ease); }
   .out .who { opacity: 0; transition-duration: var(--t-fast); transition-delay: 0s; }
-  .out .ghost { opacity: 1; transition-delay: 0s, 80ms; }
-
+  .out .ghost { opacity: 1; transition: opacity 160ms var(--ease) 80ms; }
   /* the pen turns into Send (held: the quiet ink, a tap says why) */
-  .send { flex: none; display: flex; }
   .held :global(.btn) { color: var(--text-3); }
   .ic { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity 200ms var(--ease), transform var(--t-base) var(--ease); }
   .pen { opacity: 0; transform: rotate(24deg) scale(0.8); }
   .out .pen { opacity: 1; transform: none; }
   .out .go { opacity: 0; transform: rotate(-24deg) scale(0.8); }
 
-  /* One opaque writing surface: no feed text or buttons bleed through its lower edge. */
-  .body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .rest { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .rest, .footer { transition: opacity var(--t-base) var(--ease); }
-  .out .rest, .out .footer { opacity: 0; transition-duration: var(--t-fast); }
-  .mode { padding: var(--s-1) var(--s-4) var(--s-2); }
-  /* an ask for help: the time row scrolls on a narrow phone (4 px above and below: the chips' hit areas and lift) */
-  .hours { display: flex; align-items: center; gap: var(--s-2); padding: 4px var(--s-4) var(--s-2); overflow-x: auto; scrollbar-width: none; }
+  .rest { flex: 1; min-height: 0; padding: 0 var(--s-4); }
+  .rest, .tools { transition: opacity var(--t-base) var(--ease); }
+  .out .rest, .out .tools { opacity: 0; transition-duration: var(--t-fast); }
+  .mode { padding-top: var(--s-1); }
+  /* the time row scrolls to the window's edges on a narrow phone (its block padding: the chips' hit areas) */
+  .hours { display: flex; align-items: center; gap: var(--s-2); margin: 0 calc(-1 * var(--s-4)); padding: var(--s-3) var(--s-4) var(--s-2); overflow-x: auto; scrollbar-width: none; }
   .hours::-webkit-scrollbar { display: none; }
   .hl { flex: none; font: 500 var(--fs-sub)/1.2 var(--font-text); color: var(--text-2); }
-  .rest > .help-note { padding: 0 var(--s-4) var(--s-1); }
-  .sub.sos { color: var(--warning-text); font-weight: 600; }
-  .why { margin: var(--s-3) var(--s-4) 0; }
-  .tip { margin: var(--s-3) var(--s-4) 0; display: flex; flex-direction: column; gap: var(--s-1); font: 450 var(--fs-sub)/1.4 var(--font-text); color: var(--text-2); }
+  .why, .tip { margin-top: var(--s-3); }
+  .tip { display: flex; flex-direction: column; gap: var(--s-1); font: 450 var(--fs-sub)/1.4 var(--font-text); color: var(--text-2); }
   .tip .fix { display: flex; gap: var(--s-2); align-items: flex-start; color: var(--text); }
   .tip .fix :global(svg) { flex: none; margin-top: 2px; color: var(--warning-text); }
-  /* the words: no box of their own, the window is the field */
-  .cw-text { display: block; width: 100%; min-height: calc(var(--s-10) * 3); padding: var(--s-3) var(--s-4); border: 0; resize: none; background: none; color: var(--text);
+  .cw-text { display: block; width: 100%; min-height: calc(var(--s-10) * 3); padding: var(--s-3) 0; border: 0; resize: none; background: none; color: var(--text);
     font: 450 var(--fs-row)/1.42 var(--font-text); letter-spacing: -0.012em; caret-color: var(--accent); }
   .cw-text.bad { caret-color: var(--danger); }
   .cw-text::placeholder { color: var(--text-3); }
   .cw-text:focus { outline: none; }
-  .hints { padding: 0 var(--s-4); font: 500 var(--fs-sub)/1.35 var(--font-text); color: var(--danger-text); }
-  .hints p { padding-bottom: var(--s-2); }
-  .pics { display: flex; flex-wrap: wrap; gap: var(--s-2); padding: 0 var(--s-4) var(--s-3); }
-  .pic { position: relative; width: 64px; height: 64px; border-radius: var(--r-m); overflow: hidden; background: var(--fill-2); flex: none; }
-  .img { display: block; width: 100%; height: 100%; }
-  .img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hints { font: 500 var(--fs-sub)/1.35 var(--font-text); color: var(--danger-text); }
+  .hints p, .note { padding-bottom: var(--s-2); }
+  .pics { display: flex; flex-wrap: wrap; gap: var(--s-2); padding-bottom: var(--s-3); }
+  .pic { position: relative; flex: none; width: 64px; height: 64px; border-radius: var(--r-s); overflow: hidden; background: var(--fill-2); }
+  .img, .img img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .pic.up img { opacity: 0.5; animation: up 1s var(--ease) infinite alternate; }
   @keyframes up { to { opacity: 0.8; } }
   .pic.failed img { opacity: 0.35; }
   .re { position: absolute; inset: 0; display: grid; place-items: center; color: var(--danger-text); }
   .off { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
-    background: rgb(0 0 0 / 0.55); color: white; }
+    background: rgb(0 0 0 / 0.55); color: var(--on-accent); }
   .off::after { content: ''; position: absolute; inset: -8px; } /* a bigger target */
   .note { font: 450 var(--fs-cap)/1.4 var(--font-text); color: var(--text-3); }
-  .rest > .note { padding: 0 var(--s-4) var(--s-2); }
   .note.warn { color: var(--warning-text); font-weight: 500; }
   .link { display: inline; padding: 0; color: var(--accent-text); font: inherit; font-weight: 500; position: relative; }
   .link::after { content: ''; position: absolute; inset: -12px -6px; } /* 44 to the finger */
 
-  /* Only the attachment control stays pinned: the editor keeps room for words when the keyboard is open. */
-  .footer { flex: none; padding: 0 var(--s-4) var(--s-3); }
-  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-1) 0 var(--s-2); }
-  .photo-tool { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);
-    min-height: var(--tap); max-width: 100%; padding: 0 var(--s-3); border-radius: var(--r-full); background: var(--fill); color: var(--text-2);
-    font: 600 var(--fs-sub)/1.2 var(--font-text); cursor: pointer; transition: background var(--t-fast) var(--ease); }
-  .photo-tool:active { background: var(--fill-2); }
-  .photo-tool:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .photo-tool.disabled { opacity: 0.5; cursor: default; }
-  .photo-tool :global(svg) { flex: none; }
-  .photo-tool input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
-  .notes { display: grid; gap: var(--s-1); padding: 0 var(--s-4) var(--s-2); }
-  .n, .wait, .count { font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-1) var(--s-4) var(--s-4); }
+  .photo { position: relative; display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--tap); max-width: 100%; padding: 0 var(--s-4) 0 var(--s-3);
+    border-radius: var(--r-full); background: var(--fill); color: var(--text); font: var(--type-label); cursor: pointer; transition: background var(--t-fast) var(--ease); }
+  .photo:active { background: var(--fill-2); }
+  .photo:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .photo.disabled { opacity: 0.5; cursor: default; }
+  .photo :global(svg) { flex: none; }
+  .photo input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
+  .n { font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); font-variant-numeric: tabular-nums; }
   .wait { flex: 1; color: var(--warning-text); }
   .count { margin-left: auto; }
   .count.full { color: var(--warning-text); }
 
   @media (prefers-reduced-motion: reduce) {
     .pic.up img { animation: none; }
-    .scrim, .who, .face, .ghost, .ic, .rest, .footer, .photo-tool { transition-duration: 1ms !important; transition-delay: 0s !important; }
+    .scrim, .who, .ghost, .ic, .rest, .tools, .photo { transition-duration: 1ms !important; transition-delay: 0s !important; }
   }
 </style>

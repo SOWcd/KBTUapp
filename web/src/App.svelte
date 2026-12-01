@@ -792,17 +792,8 @@
   /* a tab away sits under the one shown (same box), so it never takes a tap: `pointer-events` is inherited, and
      flipping it restyled every node of the tab on each switch (the Forum: 1100 nodes, ~100 ms at 4x CPU) */
   .tab { position: absolute; inset: 0; visibility: hidden; z-index: -1;
-    /* scrolled content fades out under the clock and Telegram's buttons instead of running into them: a mask on the tab,
-       never a strip of --bg over it (that was a band over any other ground, and iOS < 16.2 dropped its colour mix).
-       To 12% up there, the strip's old depth. Eased, not linear: a linear fade ends in a kink the eye reads as a hard
-       line under the head (owner, Nov 23) */
-    --a: var(--edge-from); --d: calc(var(--edge-to) - var(--a));
-    -webkit-mask-image: linear-gradient(rgba(0, 0, 0, 0.12) var(--a), rgba(0, 0, 0, 0.19) calc(var(--a) + var(--d) * 0.1), rgba(0, 0, 0, 0.34) calc(var(--a) + var(--d) * 0.25),
-      rgba(0, 0, 0, 0.56) calc(var(--a) + var(--d) * 0.42), rgba(0, 0, 0, 0.76) calc(var(--a) + var(--d) * 0.6), rgba(0, 0, 0, 0.91) calc(var(--a) + var(--d) * 0.78),
-      rgba(0, 0, 0, 0.98) calc(var(--a) + var(--d) * 0.92), #000 var(--edge-to));
-    mask-image: linear-gradient(rgba(0, 0, 0, 0.12) var(--a), rgba(0, 0, 0, 0.19) calc(var(--a) + var(--d) * 0.1), rgba(0, 0, 0, 0.34) calc(var(--a) + var(--d) * 0.25),
-      rgba(0, 0, 0, 0.56) calc(var(--a) + var(--d) * 0.42), rgba(0, 0, 0, 0.76) calc(var(--a) + var(--d) * 0.6), rgba(0, 0, 0, 0.91) calc(var(--a) + var(--d) * 0.78),
-      rgba(0, 0, 0, 0.98) calc(var(--a) + var(--d) * 0.92), #000 var(--edge-to)); }
+    /* the scroll edge: scrolled content fades out under the clock and Telegram's buttons (tokens.css --edge-mask) */
+    -webkit-mask-image: var(--edge-mask); mask-image: var(--edge-mask); }
   /* where the engine has it, a tab away is skipped whole (no style, layout or paint while it waits; its scroll and
      layout kept): flipping `visibility` restyled every node of the tab on each switch (5k on a full Afisha: 65 ms) */
   @supports (content-visibility: hidden) { .tab { visibility: visible; content-visibility: hidden; } .tab.drawing { content-visibility: visible; opacity: 0; } }

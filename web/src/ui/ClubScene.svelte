@@ -7,41 +7,19 @@
   // only, paused with the card (Hero's .rest), still under reduced motion and power saving, static in the picker.
   // `wide`: the profile's card (the art to the right, the QR's well at x 297); else the badge's band (MyQr), centred.
   import type { Look } from '../lib/awards';
-  import crown from '../assets/lanyards/mk-crown.webp';
-  import crystal from '../assets/lanyards/crystal.webp';
-  import derrick from '../assets/lanyards/spe-derrick-dark.webp';
-  import arthouse from '../assets/lanyards/arthouse.webp';
-  import people from '../assets/lanyards/qairym-people-dark.webp';
-  import shadeWord from '../assets/lanyards/shade-word-red.webp';
-  import chEmblem from '../assets/lanyards/choice-emblem.webp'; // their logo cut off its navy (round 5b)
-  import jccBack from '../assets/lanyards/jcc-back.webp';
   import keys from '../assets/lanyards/scenes/ah-keys.svg?url';
-  import oteWord from '../assets/lanyards/ote-word.webp';
-  import animeBack from '../assets/lanyards/anime-back.webp'; // their own art, the mock's frame painted out (new3/cut-new3.py)
-  import magWord from '../assets/lanyards/kbtumag-mark.webp';
-  // round 10's marks (.claude/reports/club-lanyards/round10/gen/gen.sh), on the badge's band over round 11's scenes
-  import enLogo from '../assets/lanyards/enactus-logo.webp';
-  import caseLogo from '../assets/lanyards/case-logo.webp';
-  import knlLogo from '../assets/lanyards/knl-logo.webp';
-  import litLogo from '../assets/lanyards/literature-logo.webp';
-  import tumLogo from '../assets/lanyards/tumar-logo.webp';
-  import w3St from '../assets/lanyards/web3-st.webp';
-  import zhHeart from '../assets/lanyards/zhurek-heart.webp';
-  import cinCamera from '../assets/lanyards/cinema-camera.webp';
-  import nisTree from '../assets/lanyards/nis-tree.webp';
-  import cybPan from '../assets/lanyards/cyber-pan.webp'; // round 19: their panther in full colour, cut off its badge
-  import ddDragon from '../assets/lanyards/dd-dragon.webp'; // round 20: Dice and Destiny's dragon and dice, cut off their logo's white
-  import bhWord from '../assets/lanyards/bh-dexter.webp'; // The Bay Harbor Society's DEXTER, their logo as they sent it
-  import qoFrog from '../assets/lanyards/qoloner-mark.webp'; // Qoloner's frog, redrawn from their logo (.claude/reports/lanyard-qoloner)
 
   let { look, wide = false, qr = false }: { look: Look; wide?: boolean; qr?: boolean } = $props();
+  // the figures, wordmarks and the clubs' own art: exactly these files, so no other picture of the folder is shipped
+  const PIC = import.meta.glob('../assets/lanyards/{mk-crown,crystal,spe-derrick-dark,arthouse,qairym-people-dark,shade-word-red,choice-emblem,jcc-back,ote-word,anime-back,kbtumag-mark,enactus-logo,case-logo,knl-logo,literature-logo,tumar-logo,web3-st,zhurek-heart,cinema-camera,nis-tree,cyber-pan,dd-dragon,bh-dexter,qoloner-mark}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+  const P = (n: string) => PIC[`../assets/lanyards/${n}.webp`];
   const SC = import.meta.glob('../assets/lanyards/scenes/*-band.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
   // the card's layers as pictures (tools/scene-rasters.mjs: decoded once off the main thread, not the SVG re-rasterised at 3x)
   const CARD = import.meta.glob('../assets/lanyards/scenes/*-card.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
   // a layer in this framing: mk-near -> mk-near-card.webp / mk-near-band.svg
   // round 11's scenes (their files' prefix) and the marks on their badge's band
   const SCN: Partial<Record<Look, string>> = { enactuskbtu: 'en', caseclubkbtu: 'cs', knlknolimits: 'knl', literatureclub: 'lit', tumarorchestrakbtu: 'tm', web: 'w3', zhylyzhurekkbtu: 'zh', kbtucinema: 'cin', nisalumnikbtuchapter: 'nis', cybersportkbtu: 'cyb', diceanddestinykbtu: 'dd', thebayharborsociety: 'bh' };
-  const MARK: Partial<Record<Look, string>> = { enactuskbtu: enLogo, caseclubkbtu: caseLogo, knlknolimits: knlLogo, literatureclub: litLogo, tumarorchestrakbtu: tumLogo, web: w3St, zhylyzhurekkbtu: zhHeart, kbtucinema: cinCamera, nisalumnikbtuchapter: nisTree, cybersportkbtu: cybPan, diceanddestinykbtu: ddDragon, thebayharborsociety: bhWord };
+  const MARK: Partial<Record<Look, string>> = { enactuskbtu: 'enactus-logo', caseclubkbtu: 'case-logo', knlknolimits: 'knl-logo', literatureclub: 'literature-logo', tumarorchestrakbtu: 'tumar-logo', web: 'web3-st', zhylyzhurekkbtu: 'zhurek-heart', kbtucinema: 'cinema-camera', nisalumnikbtuchapter: 'nis-tree', cybersportkbtu: 'cyber-pan', diceanddestinykbtu: 'dd-dragon', thebayharborsociety: 'bh-dexter' };
   // the archive's (lib/awards.ts ARCHIVE_LOOKS): one still picture each, the card's and the badge's band alike
   const ARC: Partial<Record<Look, string>> = { dota_ancient: 'dt-ancient', dota_clash: 'dt-clash', dota_rune: 'dt-rune' };
   const L = (n: string) => wide ? CARD[`../assets/lanyards/scenes/${n}-card.webp`] : SC[`../assets/lanyards/scenes/${n}-band.svg`];
@@ -51,124 +29,86 @@
   {#if look === 'mountainkingskbtu'}
     <!-- a range at dawn: an aurora and stars behind, the crown in the sky, three ridges, snow falling -->
     <img class="l z sky" src={L('mk-sky')} alt="" />
-    <span class="crw z"><img src={crown} alt="" /></span>
+    <span class="crw z"><img src={P('mk-crown')} alt="" /></span>
     <img class="l z far" src={L('mk-far')} alt="" /><img class="l" src={L('mk-mid')} alt="" /><img class="l z near" src={L('mk-near')} alt="" />
     <i class="snow"></i>
   {:else if look === 'crystalkbtu'}
-    <!-- an ice field of facets, a prism's glint passing now and then; on the badge's band their diamond under its crown (on
-         the card it is the medallion: Hero's OrgMedal) -->
-    <img class="l z far" src={L('cr-facets')} alt="" /><i class="halo"></i>{#if !wide}<span class="prw"><i class="prism"></i></span>{/if}
-    <!-- round 6 (owner: push it a bit further): the prism's spectrum fanning from behind the medallion, glints on the facets -->
-    {#if wide}<img class="l z near spec" src={L('cr-spectrum')} alt="" />
-      <!-- round 7 (owner: round 6's card is better overall, the new diamond looks cool: both): a round brilliant in 3D hangs
-           under the medallion, set on its table; a star of light on its girdle now and then
-           (.claude/reports/club-lanyards/round7/gen-r7-clubs.py) -->
-      <img class="l z gem" src={L('cr-gem')} alt="" /><i class="spark"></i>{/if}
-    {#if !wide}<span class="hero"><img src={crystal} alt="" /></span>{/if}
+    <!-- an ice field of facets. The card: the prism's spectrum fanning from behind the medallion, a round brilliant hanging
+         under it, a star of light on its girdle now and then. The badge's band: a prism's glint passing, their diamond -->
+    <img class="l z far" src={L('cr-facets')} alt="" /><i class="halo"></i>
+    {#if wide}<img class="l z near spec" src={L('cr-spectrum')} alt="" /><img class="l z gem" src={L('cr-gem')} alt="" /><i class="spark"></i>
+    {:else}<span class="prw"><i class="prism"></i></span><span class="hero"><img src={P('crystal')} alt="" /></span>{/if}
   {:else if look === 'spekbtu'}
     <!-- an oil field at dusk: their map's dots in the sky, the sun on the horizon, the derrick against it -->
     <img class="l z far" src={L('spe-map')} alt="" /><i class="sun"></i>
-    <img class="l" src={L('spe-ground')} alt="" /><span class="fig rig"><img src={derrick} alt="" /></span>
+    <img class="l" src={L('spe-ground')} alt="" /><span class="fig rig"><img src={P('spe-derrick-dark')} alt="" /></span>
   {:else if look === 'aichekbtu'}
     <!-- a lab at night: a molecule turning in the dark far behind, glass catching the light; their flask big on the right,
          its liquid glowing, bubbles rising in it, the light through it thrown on the card as caustics -->
     <i class="tide"></i><img class="l z far" src={L('ai-mol')} alt="" /><i class="pane"></i>
     <span class="flw z"><img class="l" src={L('ai-flask')} alt="" /><span class="bub"><i></i><i></i><i></i></span></span>
   {:else if look === 'arthousekbtu'}
-    <!-- the card (round 6, owner: round 5 was childish): an empty stage before the show, the house curtain's folds at the
-         side, a grand piano lid up in one follow-spot, its light pooled on the boards. The badge's band: the stage with
-         velvet, valance, a sound wave, their wordmark and the keys at the foot. Round 7 (owner: direction right, still
-         mediocre): the stage drawn properly, a valance with its gold fringe across the top, the curtain tied back in gold,
-         polished boards and the footlights' glow; the piano bigger and lacquered, its keys, the spot's rim light, dust in
-         the beam -->
+    <!-- the card: an empty stage before the show, a grand piano lid up in one follow-spot. The badge's band: the stage with
+         velvet, valance, a sound wave, their wordmark and the keys at the foot -->
     {#if wide}<img class="l z far" src={L('ah-stage')} alt="" /><span class="spw"><i class="spot"></i></span><img class="l z near" src={L('ah-grand')} alt="" />
     {:else}<i class="velvet"></i><span class="spw"><i class="spot"></i></span><i class="pool"></i>
-      <img class="l z far wave" src={L('ah-wave')} alt="" /><img class="l" src={L('ah-valance')} alt="" /><img class="word" src={arthouse} alt="" /><img class="keys" src={keys} alt="" />{/if}
+      <img class="l z far wave" src={L('ah-wave')} alt="" /><img class="l" src={L('ah-valance')} alt="" /><img class="word" src={P('arthouse')} alt="" /><img class="keys" src={keys} alt="" />{/if}
   {:else if look === 'qairymdylyqkbtu'}
     <!-- a sunrise: the sun behind the hill, the three of them on it, warm light rising -->
     <img class="l z far" src={L('qa-sun')} alt="" /><i class="motes"></i>
-    <img class="l" src={L('qa-hill')} alt="" /><span class="fig ppl"><img src={people} alt="" /></span>
+    <img class="l" src={L('qa-hill')} alt="" /><span class="fig ppl"><img src={P('qairym-people-dark')} alt="" /></span>
   {:else if look === 'shadekbtu'}
-    <!-- paper. The card (round 5, owner: their official logo, not our smear): their brush-lettered SHADE painted across
-         the whole sheet, their line from the logo set small at the top; the brush itself is the medallion (OrgMedal).
-         The badge's band: their red swept across it, the word in the middle -->
+    <!-- paper. The card: lit warm from the top right, their brush-lettered SHADE across the sheet under their red sweep,
+         flecks of red where the brush flicked, a hairline frame, their line small at the top. The badge's band: the red
+         sweep, the word in the middle -->
     <i class="paper"></i>
-    <!-- round 5b (owner: both): round 4's red sweep across the card over round 5's brushed word in the paper -->
-    <!-- round 7 (owner: loves it, a bit more beautiful; their own avatar in the medallion, OrgMedal): the paper lit warm
-         from the top right, a printer's hairline frame inside the edge, a few flecks of their red where the brush flicked -->
-    {#if wide}<i class="shlight"></i><img class="sw z" src={shadeWord} alt="" /><img class="l z near" src={L('sh-strokes')} alt="" /><i class="fleck z"></i><i class="frame"></i><span class="shtag">CREATIVE PEOPLE CLUB</span>
-    {:else}<img class="l z near" src={L('sh-strokes')} alt="" /><img class="word" src={shadeWord} alt="" />{/if}
+    {#if wide}<i class="shlight"></i><img class="sw z" src={P('shade-word-red')} alt="" /><img class="l z near" src={L('sh-strokes')} alt="" /><i class="fleck z"></i><i class="frame"></i><span class="shtag">CREATIVE PEOPLE CLUB</span>
+    {:else}<img class="l z near" src={L('sh-strokes')} alt="" /><img class="word" src={P('shade-word-red')} alt="" />{/if}
   {:else if look === 'choice'}
-    <!-- Choice (round 5b, their logo): near-black navy, the gold of their shield; the badge's band: the whole emblem in the
-         middle under the same light. The card, round 7g (the owner's pick from three concepts, "a real wow"): a Spartan
-         helmet's horsehair crest, alone and huge, sweeping across the whole card in gold strands; Thermopylae's dawn
-         softly behind it, the sky warming at the horizon over the pass's ridges; a soft darkening behind the name.
-         Round 7h (owner: with the gold shield, one composition): the minted shield, whole, centred on the medallion
-         (its boss) at the right, the crest sweeping from behind it (.claude/reports/club-lanyards/round7/gen-r7-clubs.py) -->
+    <!-- Choice: near-black navy, the gold of their shield. The card: a Spartan helmet's crest sweeping across it in gold
+         strands from behind the minted shield, centred on the medallion. The badge's band: their emblem in the middle -->
     {#if wide}<img class="l z far chc" src={L('ch-crest')} alt="" /><img class="l z chs" src={L('ch-shield')} alt="" />
-    {:else}<i class="chrays z"></i><img class="che" src={chEmblem} alt="" />{/if}
+    {:else}<i class="chrays z"></i><img class="che" src={P('choice-emblem')} alt="" />{/if}
   {:else if look === 'japanesecultureclub'}
     <!-- their own layers (round 5): the pink sky with its pale sun and their shanyrak far, petals drifting over it; their
          sakura is the card's top layer, over the photo and the strip (Hero). The badge's band (MyQr) as they asked: no
          logo in the middle, no sakura -->
-    <img class="l z far jb" src={jccBack} alt="" /><i class="petals"></i>
+    <img class="l z far jb" src={P('jcc-back')} alt="" /><i class="petals"></i>
   {:else if look === 'teentertainmentkbtu'}
-    <!-- óte entertainment (new3 r2, owner: in the grammar of SITE, Shade, KMA, Geology; .claude/reports/club-lanyards/new3/
-         gen-r2.py): their blush lit from the top right, the house curtain's folds as fine coral lines far, fading toward
-         the name; the stage's boards in layers under the strip; a vintage microphone standing on them in a follow-spot,
-         its pool of light, a few flecks of confetti in the beam, some falling. The badge's band: the curtain, the spot on
-         their wordmark. Round 3 (owner: "not enough detail, not enough volume"): the same stage in depth, the back wall's
-         light and the house curtain's lit folds, the beam in haze and bokeh, the floor in perspective with its sheen and
-         footlights, a heavy valance with fringe and tassels, the side curtain tied back, the microphone's chrome and cast
-         shadow, confetti in and out of focus -->
+    <!-- óte entertainment: their blush lit from the top right. The card: a stage in depth, a vintage microphone in a
+         follow-spot, confetti falling. The badge's band: the curtain, the spot on their wordmark -->
     {#if wide}<img class="l z far" src={L('ote-far')} alt="" /><img class="l" src={L('ote-ground')} alt="" /><img class="l z near" src={L('ote-arch')} alt="" />
       <img class="l z near otm" src={L('ote-mic')} alt="" />
-    {:else}<img class="l" src={L('ote-stage')} alt="" /><img class="word otw" src={oteWord} alt="" />{/if}
+    {:else}<img class="l" src={L('ote-stage')} alt="" /><img class="word otw" src={P('ote-word')} alt="" />{/if}
     <i class="fall"></i>
   {:else if look === 'klubanimeshnikov'}
     <!-- the anime club (new3): their own ink-wash art with its red spider lilies at the edges, a lighter mist behind the
          name; red embers drifting up -->
-    <img class="l z far anb" src={animeBack} alt="" /><i class="mist"></i><i class="ash"></i>
+    <img class="l z far anb" src={P('anime-back')} alt="" /><i class="mist"></i><i class="ash"></i>
   {:else if look === 'qoloner'}
     <!-- Qoloner (Nov 25, their logo): cream paper, their badge's dashed ring round the medallion, a few of their sparkles
          and dots; the frog only on the badge's band, in the ring between their logo's side diamonds (on the card the
          medallion already shows it: a second one read as a duplicate, owner) -->
     <i class="paper"></i><i class="qring"></i><i class="qsp"></i><i class="qtw"></i>
-    {#if !wide}<img class="word bw qoloner" src={qoFrog} alt="" />{/if}
+    {#if !wide}<img class="word bw qoloner" src={P('qoloner-mark')} alt="" />{/if}
   {:else if look === 'kbtumag'}
-    <!-- kbtu.mag (new3 r2, the same grammar): cream paper lit from the top right, a halftone screen far fading toward the
-         name, the desk in layers under the strip; two issues leaning on each other (the cover a halftone portrait under
-         their masthead) and an inkwell with its fountain pen. The badge's band: the screen, their wordmark. Round 3 (owner:
-         the left and the middle empty): a page faint behind the name (justified columns and their rule, a pull-quote
-         mark, the running head and folio, crop marks, the screen going on softly), a pencil and a coffee ring low on the
-         desk -->
+    <!-- kbtu.mag: cream paper lit from the top right. The card: a halftone screen and a faint page behind the name, the
+         desk with two issues and an inkwell. The badge's band: the page, their wordmark -->
     <i class="paper"></i>
     {#if wide}<img class="l z far" src={L('mag-far')} alt="" /><img class="l z far" src={L('mag-detail')} alt="" /><img class="l" src={L('mag-ground')} alt="" /><img class="l z near" src={L('mag-issue')} alt="" />
-    {:else}<img class="l" src={L('mag-page')} alt="" /><img class="word mgw" src={magWord} alt="" />{/if}
+    {:else}<img class="l" src={L('mag-page')} alt="" /><img class="word mgw" src={P('kbtumag-mark')} alt="" />{/if}
   {:else if ARC[look]}
     <!-- Dota for card 126 (owner, Nov 25; KBTUapp-mocks/dota v1-v3): the Ancient's core in its crown of blades; the
          Radiant and the Dire split by a seam of light; a rune over the river at night. Each hero under the medallion,
          the left calm behind the text -->
     <img class="l" src={CARD[`../assets/lanyards/scenes/${ARC[look]}-card.webp`]} alt="" />
   {:else if SCN[look]}
-    <!-- round 11 (owner, Nov 6: round 10 too simple; KMA and Geology are the bar), round 12 (owner: "better, but can be
-         much better"; an art director's craft points; .claude/reports/club-lanyards/round12/gen/gen-r12.py): three depths,
-         one hero each drawn big and fine in the space under the medallion, the area behind the text calm, light from the
-         upper left, depth by overlap and tone, no bloom. Round 13 (owner, per club; round13/gen/gen-r13.py): Enactus:
-         their phoenix over a district at dawn, the sun rising, a sprout (their bird once, in the medallion). Case: the
-         night city through the glass, a whiteboard's issue tree, the table, papers, the laptop the one chart. Round 14 (round14/gen/gen-r14.py): KNL: a
-         mid-engine supercar on a wet track at night, gold wheels, the kerb and floodlights. Literature: the book bigger
-         and higher, the lamp's light on the shelves, the quill across the page, reading glasses. Tumar: each instrument
-         its own place (the kobyz at the back, the dombra before it, the sybyzgy on the boards). Web3: three blocks
-         chained in gold under the flag's sun on the steppe at dusk. Round 15: KNL's car on the badge's band too; Tumar's kobyz
-         upright on the left, the dombra on the right; Web3 back to round 13's scene, richer (far blocks, the top block's
-         links to the network); Zhyly Zhurek back to the warm window, two cups of tea whose steam meets in one heart. Round 16: Web3 rethought: the flag's sun rising over
-         the steppe's engraved strata, its rays running on into a network, the eagle near; Zhyly Zhurek's view a town with
-         lit windows, a garland of heart lights, a knitted runner. The badge's band: the far and mid
-         layers, their mark on top -->
-    {#if wide}<img class="l z far" src={L(SCN[look] + '-far')} alt="" /><img class="l" src={L(SCN[look] + '-mid')} alt="" /><img class="l z near" src={L(SCN[look] + '-near')} alt="" />{#if look === 'diceanddestinykbtu'}<i class="flick"></i>{/if}
-      {#if look === 'thebayharborsociety'}<i class="bhglow"></i>{/if}
-    {:else}<img class="l z far" src={L(SCN[look] + '-far')} alt="" /><img class="l" src={L(SCN[look] + '-mid')} alt="" />{#if look === 'knlknolimits'}<img class="l" src={L('knl-near')} alt="" />{/if}<img class="word bw {look}" src={MARK[look]} alt="" />{#if look === 'diceanddestinykbtu'}<i class="flick"></i>{/if}{#if look === 'thebayharborsociety'}<i class="bhglow"></i>{/if}{/if}
+    <!-- three depths, one hero each drawn big and fine under the medallion, the area behind the text calm, light from the
+         upper left, depth by overlap and tone, no bloom. The badge's band: the far and mid layers, their mark on top -->
+    <img class="l z far" src={L(SCN[look] + '-far')} alt="" /><img class="l" src={L(SCN[look] + '-mid')} alt="" />
+    {#if wide}<img class="l z near" src={L(SCN[look] + '-near')} alt="" />
+    {:else}{#if look === 'knlknolimits'}<img class="l" src={L('knl-near')} alt="" />{/if}<img class="word bw {look}" src={P(MARK[look]!)} alt="" />{/if}
+    {#if look === 'diceanddestinykbtu'}<i class="flick"></i>{:else if look === 'thebayharborsociety'}<i class="bhglow"></i>{/if}
   {/if}
   <i class="gloss"></i>
 </div>
@@ -196,6 +136,9 @@
 
   .gloss { inset: 0; border-radius: inherit; background: radial-gradient(130% 70% at 30% -18%, rgba(255, 255, 255, 0.14), transparent 65%), linear-gradient(180deg, transparent 65%, rgba(0, 0, 0, 0.14));
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -2px 8px rgba(0, 0, 0, 0.22); }
+  /* the light looks': a brighter sheen (--gl), a brighter top edge (--gt) and a hairline rim in their own ink (--gr) */
+  .shadekbtu .gloss, .japanesecultureclub .gloss, .teentertainmentkbtu .gloss, .klubanimeshnikov .gloss, .kbtumag .gloss, .qoloner .gloss, .literatureclub .gloss, .zhylyzhurekkbtu .gloss {
+    background: radial-gradient(130% 70% at 30% -18%, rgba(255, 255, 255, var(--gl, 0.35)), transparent 65%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, var(--gt, 0.7)), inset 0 0 0 1px var(--gr); }
 
   /* ---- Mountain Kings: night going to dawn behind the range ---- */
   .mountainkingskbtu { background: radial-gradient(70% 55% at 82% 78%, rgba(255, 184, 176, 0.42), transparent 70%), radial-gradient(60% 50% at 100% 100%, rgba(255, 214, 160, 0.3), transparent 70%),
@@ -301,10 +244,9 @@
   .sc:not(.wide) .ppl { bottom: 12px; height: 46px; }
 
   /* ---- Shade: cream paper, its grain ---- */
-  .shadekbtu { background: radial-gradient(90% 90% at 20% 0%, rgb(252, 248, 240), transparent 70%), linear-gradient(160deg, rgb(246, 238, 226), rgb(236, 224, 206)); }
+  .shadekbtu { background: radial-gradient(90% 90% at 20% 0%, rgb(252, 248, 240), transparent 70%), linear-gradient(160deg, rgb(246, 238, 226), rgb(236, 224, 206)); --gr: rgba(120, 60, 40, 0.12); }
   .paper { inset: 0; opacity: 0.4; mix-blend-mode: multiply;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .45 0 0 0 0 .35 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
-  .shadekbtu .gloss { background: radial-gradient(130% 70% at 30% -18%, rgba(255, 255, 255, 0.35), transparent 65%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(120, 60, 40, 0.12); }
   .sw { left: 4%; top: 50%; width: 104%; margin-top: -46px; opacity: 0.2; transform: rotate(-5deg); mix-blend-mode: multiply; --z: -2; --zs: 1.03; }
   .shlight { inset: 0; background: radial-gradient(70% 90% at 92% 8%, rgba(255, 250, 238, 0.85), transparent 60%), radial-gradient(60% 60% at 0% 100%, rgba(150, 90, 50, 0.12), transparent 70%); }
   .fleck { inset: 0; --z: 3; background: radial-gradient(circle at 63% 30%, rgba(200, 0, 0, 0.75) 0 1.2px, transparent 1.8px), radial-gradient(circle at 66% 24%, rgba(200, 0, 0, 0.6) 0 0.8px, transparent 1.3px),
@@ -329,16 +271,15 @@
   .choice .gloss { background: radial-gradient(130% 70% at 30% -18%, rgba(255, 255, 255, 0.08), transparent 65%); box-shadow: inset 0 1px 0 rgba(226, 188, 114, 0.35); }
 
   /* ---- Japanese Culture: their pink, their shanyrak top right (behind the QR on the card), sakura near ---- */
-  .japanesecultureclub { background: rgb(224, 172, 190); }
+  .japanesecultureclub { background: rgb(224, 172, 190); --gl: 0.3; --gt: 0.6; --gr: rgba(90, 30, 60, 0.12); }
   .jb { object-position: 100% 0; --z: -3; }
   .sc:not(.wide) .jb { left: auto; bottom: auto; width: 160%; height: 160%; object-position: 100% 0; } /* the badge's band nearer: their shanyrak big, the sun cut at the left (club, Nov 3) */
   .petals { left: -120px; top: -120px; width: calc(100% + 240px); height: calc(100% + 240px); background: url('../assets/lanyards/scenes/jcc-petals.svg') 0 0 / 120px 120px;
     opacity: 0.85; animation: jcpetal 24s linear infinite; }
   @keyframes jcpetal { to { transform: translate(120px, 120px); } } /* one tile down and to the right: the wind, no seam; raspberry as their drawn petals, the pale ones melted into the pink (club, Nov 3) */
-  .japanesecultureclub .gloss { background: radial-gradient(130% 70% at 30% -18%, rgba(255, 255, 255, 0.3), transparent 65%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(90, 30, 60, 0.12); }
 
   /* ---- óte: their blush, lit from the top right ---- */
-  .teentertainmentkbtu { background: radial-gradient(70% 90% at 100% 0%, rgba(255, 255, 255, 0.55), transparent 70%), linear-gradient(165deg, rgb(248, 235, 234), rgb(243, 224, 224) 55%, rgb(236, 206, 205)); }
+  .teentertainmentkbtu { background: radial-gradient(70% 90% at 100% 0%, rgba(255, 255, 255, 0.55), transparent 70%), linear-gradient(165deg, rgb(248, 235, 234), rgb(243, 224, 224) 55%, rgb(236, 206, 205)); --gl: 0.4; --gr: rgba(150, 50, 45, 0.12); }
   .otw { top: 26px; height: 60px; }
   /* round 5 (owner): the microphone and its spot stand in the card's middle, between the text and the medallion; a 320 px
      card has no middle to spare (its text runs to the medallion), so there they stand smaller under the medallion */
@@ -349,10 +290,9 @@
     -webkit-mask: linear-gradient(90deg, transparent 45%, black 75%); mask: linear-gradient(90deg, transparent 45%, black 75%); animation: otfall 30s linear infinite; }
   .sc:not(.wide) .fall { -webkit-mask: linear-gradient(90deg, black, transparent 32% 68%, black); mask: linear-gradient(90deg, black, transparent 32% 68%, black); }
   @keyframes otfall { to { transform: translateY(120px); } }
-  .teentertainmentkbtu .gloss { background: radial-gradient(130% 70% at 30% -18%, rgba(255, 255, 255, 0.4), transparent 65%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(150, 50, 45, 0.12); }
 
   /* ---- the anime club: their art; the band shows its top, the lily at the left and the swirl ---- */
-  .klubanimeshnikov { background: rgb(150, 150, 154); }
+  .klubanimeshnikov { background: rgb(150, 150, 154); --gl: 0.2; --gt: 0.5; --gr: rgba(0, 0, 0, 0.18); }
   .sc:not(.wide) .anb { object-position: 50% 0%; } /* above the painted-out strip's reflection */
   .mist { inset: 0; background: radial-gradient(42% 60% at 40% 38%, rgba(236, 236, 238, 0.5), transparent 75%); }
   .sc:not(.wide) .mist { display: none; }
@@ -363,18 +303,16 @@
     background-size: 90px 90px;
     -webkit-mask: linear-gradient(90deg, black, transparent 30% 55%, black); mask: linear-gradient(90deg, black, transparent 30% 55%, black); }
   @keyframes anash { to { transform: translate(-90px, -90px); } }
-  .klubanimeshnikov .gloss { background: radial-gradient(130% 70% at 30% -18%, rgba(255, 255, 255, 0.2), transparent 65%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.18); }
 
   /* ---- kbtu.mag: cream paper, lit from the top left ---- */
-  .kbtumag { background: radial-gradient(70% 90% at 100% 0%, rgba(255, 250, 240, 0.7), transparent 70%), linear-gradient(160deg, rgb(243, 233, 219), rgb(234, 220, 203) 55%, rgb(224, 206, 184)); }
+  .kbtumag { background: radial-gradient(70% 90% at 100% 0%, rgba(255, 250, 240, 0.7), transparent 70%), linear-gradient(160deg, rgb(243, 233, 219), rgb(234, 220, 203) 55%, rgb(224, 206, 184)); --gr: rgba(62, 10, 18, 0.12); }
   .kbtumag .paper { opacity: 0.3; }
   .mgw { top: 24px; height: 62px; }
-  .kbtumag .gloss { background: radial-gradient(130% 70% at 30% -18%, rgba(255, 255, 255, 0.35), transparent 65%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(62, 10, 18, 0.12); }
 
   /* ---- Qoloner (their logo; the face is .claude/reports/lanyard-qoloner/gen.py's redraw): their cream and purple ink, the dashed ring of their
      badge round the medallion (its centre 40, 40 from the top right) and a fainter one outside it; their sparkles (a gold
      shadow under the purple, as drawn in the logo) below it, clear of the text; one twinkling now and then ---- */
-  .sc.qoloner { background: radial-gradient(70% 90% at 100% 0%, rgba(255, 253, 248, 0.85), transparent 65%), linear-gradient(160deg, rgb(251, 246, 238), rgb(248, 241, 231) 55%, rgb(239, 228, 211)); }
+  .sc.qoloner { background: radial-gradient(70% 90% at 100% 0%, rgba(255, 253, 248, 0.85), transparent 65%), linear-gradient(160deg, rgb(251, 246, 238), rgb(248, 241, 231) 55%, rgb(239, 228, 211)); --gl: 0.4; --gr: rgba(90, 75, 194, 0.14); }
   .sc.qoloner:not(.wide) { background: radial-gradient(60% 80% at 50% 0%, rgba(255, 253, 248, 0.85), transparent 70%), linear-gradient(180deg, rgb(251, 246, 238), rgb(248, 241, 231)); }
   .qoloner .paper { opacity: 0.09; }
   .qring { right: -6px; top: -6px; width: 92px; height: 92px; border-radius: 50%; border: 1px dashed rgba(90, 75, 194, 0.34); box-shadow: 0 0 0 9px transparent, 0 0 0 10px rgba(90, 75, 194, 0.1); }
@@ -385,17 +323,16 @@
   .sc:not(.wide) .qtw { right: auto; left: calc(50% + 40px); top: 12px; }
   @keyframes qotw { 0%, 70% { opacity: 0; transform: scale(0.4) rotate(0deg); } 82% { opacity: 1; transform: scale(1) rotate(45deg); } 94%, 100% { opacity: 0; transform: scale(0.5) rotate(90deg); } }
   .bw.qoloner { top: 16px; height: 92px; filter: drop-shadow(0 3px 8px rgba(90, 75, 194, 0.18)); }
-  .qoloner .gloss { background: radial-gradient(130% 70% at 30% -18%, rgba(255, 255, 255, 0.4), transparent 65%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(90, 75, 194, 0.14); }
 
   /* ---- round 11: the seven's grounds under their scenes; their marks on the band. Round 16: the grounds scoped to .sc:
      the mark's img carries the look's class too and wore the ground as a box on the badge's band ---- */
   .sc.enactuskbtu { background: radial-gradient(70% 90% at 100% 0%, rgba(80, 100, 230, 0.35), transparent 65%), linear-gradient(160deg, rgb(18, 26, 110), rgb(10, 15, 85) 55%, rgb(4, 7, 46)); }
   .sc.caseclubkbtu { background: radial-gradient(70% 90% at 100% 0%, rgba(120, 140, 230, 0.28), transparent 65%), linear-gradient(160deg, rgb(28, 39, 102), rgb(17, 26, 75) 55%, rgb(8, 13, 41)); }
   .sc.knlknolimits { background: linear-gradient(165deg, rgb(14, 36, 96), rgb(7, 26, 74) 55%, rgb(2, 10, 34)); }
-  .sc.literatureclub { background: radial-gradient(70% 90% at 100% 0%, rgba(255, 252, 246, 0.8), transparent 65%), linear-gradient(160deg, rgb(243, 237, 229), rgb(237, 230, 220) 55%, rgb(226, 216, 202)); }
+  .sc.literatureclub { background: radial-gradient(70% 90% at 100% 0%, rgba(255, 252, 246, 0.8), transparent 65%), linear-gradient(160deg, rgb(243, 237, 229), rgb(237, 230, 220) 55%, rgb(226, 216, 202)); --gr: rgba(107, 31, 31, 0.12); }
   .sc.tumarorchestrakbtu { background: radial-gradient(70% 90% at 100% 0%, rgba(230, 194, 122, 0.2), transparent 65%), linear-gradient(160deg, rgb(20, 56, 143), rgb(11, 36, 112) 55%, rgb(4, 17, 58)); }
   .sc.web { background: radial-gradient(60% 80% at 100% 0%, rgba(255, 228, 92, 0.22), transparent 65%), linear-gradient(160deg, rgb(74, 163, 186), rgb(42, 127, 151) 55%, rgb(15, 70, 86)); }
-  .sc.zhylyzhurekkbtu { background: radial-gradient(70% 90% at 100% 0%, rgba(255, 255, 255, 0.6), transparent 65%), linear-gradient(160deg, rgb(251, 239, 234), rgb(246, 226, 220) 55%, rgb(237, 203, 196)); }
+  .sc.zhylyzhurekkbtu { background: radial-gradient(70% 90% at 100% 0%, rgba(255, 255, 255, 0.6), transparent 65%), linear-gradient(160deg, rgb(251, 239, 234), rgb(246, 226, 220) 55%, rgb(237, 203, 196)); --gr: rgba(107, 31, 31, 0.12); }
   /* round 17 (.claude/reports/club-lanyards/round17/gen/gen-r17.py): Cinema's navy hall lit from the screen, NIS Alumni's navy */
   .sc.kbtucinema { background: radial-gradient(70% 90% at 100% 0%, rgba(126, 152, 255, 0.24), transparent 65%), linear-gradient(160deg, rgb(34, 53, 122), rgb(22, 36, 90) 55%, rgb(10, 18, 48)); }
   .sc.nisalumnikbtuchapter { background: radial-gradient(70% 90% at 100% 0%, rgba(207, 224, 247, 0.22), transparent 65%), linear-gradient(160deg, rgb(42, 74, 117), rgb(31, 58, 95) 55%, rgb(14, 30, 54)); }
@@ -436,7 +373,6 @@
   .bw.literatureclub { top: 14px; height: 100px; filter: drop-shadow(0 0 3px rgba(246, 241, 233, 0.95)) drop-shadow(0 0 8px rgba(246, 241, 233, 0.9)); } /* round 16: lifted off the shelves by a feathered paper glow */
   .bw.tumarorchestrakbtu, .bw.web { top: 22px; height: 76px; }
   .bw.zhylyzhurekkbtu { top: 12px; height: 96px; filter: drop-shadow(0 4px 12px rgba(120, 40, 60, 0.25)); }
-  .literatureclub .gloss, .zhylyzhurekkbtu .gloss { background: radial-gradient(130% 70% at 30% -18%, rgba(255, 255, 255, 0.35), transparent 65%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(107, 31, 31, 0.12); }
 
   /* still: no loop under reduced motion or power saving; each scene's resting frame is a whole picture */
   @media (prefers-reduced-motion: reduce) { .snow, .prism, .sun, .bub i, .spw, .motes, .petals, .fall, .ash, .flick, .bhglow, .qtw { animation: none; } .spark { display: none; } }

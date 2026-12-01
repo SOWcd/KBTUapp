@@ -165,7 +165,7 @@
 
   /* the one control: held over the grid at the thumb's corner; at the page's end it rests under the last row */
   .plus { position: sticky; bottom: calc(var(--safe-bottom) + 24px); z-index: var(--z-sticky); align-self: flex-end; margin: auto 0 -16px; padding-top: var(--s-3); }
-  .plus :global(.btn) { color: var(--accent-text); box-shadow: var(--glass-shadow); }
+  .plus :global(.btn) { color: var(--accent-text); box-shadow: var(--elev-4); }
   .note { margin-top: var(--s-4); padding: 0 var(--s-4); text-align: center; }
   @media (prefers-reduced-motion: reduce) { .alb, .c img { transition: none; } .mine.wait, .wait::before, .ghost { animation: none; } }
 </style>

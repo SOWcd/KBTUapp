@@ -173,6 +173,8 @@ export const openers = {
   doorPeople: (id: Id, onchange?: () => void, guestsOnly?: boolean) => lazy(() => import('../../screens/club/People.svelte'), { id, onchange, guestsOnly }, 'sheet.doorpeople', `${id}:${!!guestsOnly}`),
   /** Studio's «Guest list»: the organizers' file, its preview and save, the door's list as a CSV */
   guestList: (id: Id) => lazy(() => import('../../screens/club/GuestList.svelte'), { id }, undefined, String(id)),
+  /** "Change the place" of an event we co-host: the editor's place page alone (the co-host's event team) */
+  eventPlace: (id: Id) => lazy(() => import('../../screens/club/PlaceSheet.svelte'), { id }, undefined, String(id)),
   /** Secret Santa's chat: one thread of my pair ('to': I am the Santa of `name`; 'from': with my own Santa) */
   santaChat: (event: Id, side: 'to' | 'from', name?: string) => lazy(() => import('../../screens/sheets/SantaChat.svelte'), { event, side, name }, undefined, `santa-${event}-${side}`),
   santaReports: () => lazy(() => import('../../screens/admin/SantaReports.svelte'), {}), // the staff: reported Secret Santa chats
@@ -259,7 +261,7 @@ export const openers = {
   news: () => onePlace(lazy(chunks.news, {}, 'sheet.news')),
   feed: () => onePlace(lazy(chunks.feed, {}, 'sheet.feed')),
   friends: () => lazy(chunks.friends, {}, 'sheet.friends'),
-  /** my friends and me by current weeks in a row (the streak card's faces) */
+  /** the streak board: the app's first 50 and my place, my friends and me (the streak card's right half) */
   streaks: () => lazy(() => import('../../screens/profile/StreakSheet.svelte'), {}),
   team: (at?: Id) => lazy(chunks.team, { at }, 'sheet.team'),  // at: that person's actions open (Studio's Roles and admins)
   /** a new post for a club (Head+), from Studio */

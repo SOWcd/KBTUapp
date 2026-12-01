@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
-from itertools import combinations
 
 from ..db import tx
 from . import core, evteams, seats
@@ -60,24 +59,20 @@ def score(con, v: Viewer, mid: int, body: dict | None) -> dict:
         evteams.staff_event(con, v, match["event_id"])
         if match["stage"] != "group":
             return _bracket_score(con, v, match["event_id"], mid, home, away)
-        result = set_score(con, v, mid, home, away)
-        return {"id": mid, "group_id": match["group_id"], "home": match["home"], "away": match["away"], **result}
+        return {"id": mid, "group_id": match["group_id"], "home": match["home"], "away": match["away"],
+                **set_score(con, v, mid, home, away)}
 
 
 # ---------------------------------------------------------------- groups: round-robin and standings
 
 def _group_name(position: int) -> str:
-    name = ""
-    while position >= 0:
-        position, letter = divmod(position, 26)
-        name = chr(ord("A") + letter) + name
-        position -= 1
-    return name
+    return (_group_name(position // 26 - 1) if position >= 26 else "") + chr(ord("A") + position % 26)
 
 
-def _group_fixtures(con, eid: int, gid: int, team_ids) -> None:
-    con.executemany("INSERT INTO ev_matches (event_id, group_id, home, away) VALUES (?, ?, ?, ?)",
-                    ((eid, gid, a, b) for a, b in combinations(sorted(team_ids), 2)))
+def _group_fixtures(con, eid: int, gid: int) -> None:
+    con.execute("""INSERT INTO ev_matches (event_id, group_id, home, away) SELECT ?, h.group_id, h.team_id, a.team_id
+        FROM ev_group_teams h JOIN ev_group_teams a ON a.group_id = h.group_id AND a.team_id > h.team_id
+        WHERE h.group_id = ? ORDER BY h.team_id, a.team_id""", (eid, gid))
 
 
 def groups_draw(con, v: Viewer, eid: int, body: dict) -> dict:
@@ -91,14 +86,12 @@ def groups_draw(con, v: Viewer, eid: int, body: dict) -> dict:
         random.shuffle(teams)
         remove_bracket(con, eid)
         con.execute("DELETE FROM ev_groups WHERE event_id = ?", (eid,))
-        offset = 0
         for position, count in enumerate(evteams.sizes(len(teams), 1, size)):
-            group = teams[offset:offset + count]
-            offset += count
+            group, teams = teams[:count], teams[count:]
             gid = con.execute("INSERT INTO ev_groups (event_id, name, advance, position) VALUES (?, ?, ?, ?)",
                               (eid, _group_name(position), advance, position)).lastrowid
             con.executemany("INSERT INTO ev_group_teams (group_id, team_id) VALUES (?, ?)", ((gid, tid) for tid in group))
-            _group_fixtures(con, eid, gid, group)
+            _group_fixtures(con, eid, gid)
         return _groups_board(con, eid)
 
 
@@ -121,14 +114,9 @@ def groups_move(con, v: Viewer, eid: int, gid: int, body: dict) -> dict:
         con.execute("DELETE FROM ev_group_teams WHERE group_id = ?", (gid,))
         con.executemany("DELETE FROM ev_group_teams WHERE team_id = ?", ((tid,) for tid in moving))
         con.executemany("INSERT INTO ev_group_teams (group_id, team_id) VALUES (?, ?)", ((gid, tid) for tid in team_ids))
-        remaining = defaultdict(list)
-        for tid, group in assigned.items():
-            if group in affected and group != gid and tid not in moving:
-                remaining[group].append(tid)
-        remaining[gid] = team_ids
         for group in sorted(affected):
             con.execute("DELETE FROM ev_matches WHERE group_id = ?", (group,))
-            _group_fixtures(con, eid, group, remaining[group])
+            _group_fixtures(con, eid, group)
         return _groups_board(con, eid)
 
 
@@ -140,12 +128,9 @@ def groups_remove(con, v: Viewer, eid: int) -> None:
 
 def groups_board(con, v: Viewer, eid: int) -> dict:
     # Read visibility, rosters and fixtures in one snapshot while writes can continue in WAL.
-    if not con.in_transaction:
-        with con:
-            con.execute("BEGIN")
-            return groups_board(con, v, eid)
-    seats._event(con, v, eid)
-    return _groups_board(con, eid)
+    with tx(con, write=False):
+        seats._event(con, v, eid)
+        return _groups_board(con, eid)
 
 
 def _groups_board(con, eid: int) -> dict:
@@ -172,8 +157,8 @@ def _standings(teams: dict, matches: list[dict], advance: int) -> list[dict]:
         if a is None:
             continue
         home, away = teams[match["home"]], teams[match["away"]]
-        home_points, away_points = (3, 0) if a > b else (0, 3) if b > a else (1, 1)
-        for team, scored, conceded, points in ((home, a, b, home_points), (away, b, a, away_points)):
+        for team, rival, scored, conceded in ((home, away, a, b), (away, home, b, a)):
+            points = 3 if scored > conceded else 1 if scored == conceded else 0
             team["played"] += 1
             team["won"] += points == 3
             team["drawn"] += points == 1
@@ -182,13 +167,12 @@ def _standings(teams: dict, matches: list[dict], advance: int) -> list[dict]:
             team["conceded"] += conceded
             team["diff"] += scored - conceded
             team["points"] += points
-        results.append((home, away, home_points, away_points))
+            results.append((team, rival, points))
 
     head_to_head = defaultdict(int)
-    for home, away, home_points, away_points in results:
-        if home["points"] == away["points"]:
-            head_to_head[home["team_id"]] += home_points
-            head_to_head[away["team_id"]] += away_points
+    for team, rival, points in results:
+        if team["points"] == rival["points"]:
+            head_to_head[team["team_id"]] += points
     table = sorted(teams.values(), key=lambda t: (-t["points"], -head_to_head[t["team_id"]], -t["diff"], -t["scored"],
                                                   evteams.name_key(t["name"]), t["team_id"]))
     for i, team in enumerate(table):
@@ -206,13 +190,11 @@ def _bracket_fixtures(con, eid: int, seeds: list[int]) -> None:
         order = [position for seed in order for position in (seed, (1 << r) - 1 - seed)]
     opening = [seeds[position] if position < len(seeds) else None for position in order]
 
-    ids = {}
+    ids = {None: None}  # no destination, no ID
 
     def insert(stage, r, slot, win=None, lose=None, home=None, away=None):
-        next_win = ids[win] if win is not None else None
-        next_lose = ids[lose] if lose is not None else None
         ids[stage, r, slot] = con.execute("""INSERT INTO ev_matches (event_id, stage, round, slot, next_win, next_lose, home, away)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", (eid, stage, r, slot, next_win, next_lose, home, away)).lastrowid
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", (eid, stage, r, slot, ids[win], ids[lose], home, away)).lastrowid
 
     # Build backward so every destination ID is available when its feeders are inserted.
     insert(*FINAL)
@@ -297,9 +279,8 @@ def _bracket_matches(con, eid: int) -> tuple[dict[int, dict], dict[int, str]]:
         WHERE m.event_id = ? AND m.stage != 'group'
         ORDER BY CASE m.stage WHEN 'upper' THEN 1 WHEN 'lower' THEN 2 ELSE 3 END, m.round, m.slot""", eid):
         match = dict(row)
-        mid = match["id"]
+        mid, waiting = match["id"], False
         home_name, away_name = match.pop("home_name"), match.pop("away_name")
-        waiting = False
         if match["stage"] == "upper" and match["round"] == 1:
             for team, name in ((match["home"], home_name), (match["away"], away_name)):
                 if team is not None:
@@ -309,27 +290,20 @@ def _bracket_matches(con, eid: int) -> tuple[dict[int, dict], dict[int, str]]:
             (_, match["home"], home_waits), (_, match["away"], away_waits) = sorted(feeds.pop(mid), key=lambda feed: feed[0])
             waiting = home_waits or away_waits
         status, winner, loser = _outcome(match, waiting)
-        settled = status in ("played", "bye", "empty")
         match.update(status=status, winner=winner)
         matches[mid] = match
         for drop, dest, team in ((False, match["next_win"], winner), (True, match["next_lose"], loser)):
             if dest is not None:
-                feeds[dest].append((drop, team, not settled))
+                feeds[dest].append((drop, team, status in ("pending", "ready")))
     return matches, teams
 
 
 def _check_dependents(matches: dict, match: dict) -> None:
-    remaining, seen = [match], {match["id"]}
-    while remaining:
-        current = remaining.pop()
-        for mid in (current["next_win"], current["next_lose"]):
-            if mid is None or mid in seen:
-                continue
-            later = matches[mid]
-            if later["home_score"] is not None:
+    for mid in (match["next_win"], match["next_lose"]):
+        if mid is not None:
+            if matches[mid]["home_score"] is not None:
                 raise ApiError("conflict", "bracket_dependent_scored")
-            remaining.append(later)
-            seen.add(mid)
+            _check_dependents(matches, matches[mid])
 
 
 def _bracket_score(con, v: Viewer, eid: int, mid: int, home: int | None, away: int | None) -> dict:
@@ -349,22 +323,17 @@ def _bracket_score(con, v: Viewer, eid: int, mid: int, home: int | None, away: i
 
 
 def bracket_board(con, v: Viewer, eid: int) -> dict:
-    if not con.in_transaction:
-        with con:
-            con.execute("BEGIN")
-            return bracket_board(con, v, eid)
-    seats._event(con, v, eid)
-    return _bracket_board(con, eid)
+    with tx(con, write=False):
+        seats._event(con, v, eid)
+        return _bracket_board(con, eid)
 
 
 def _bracket_board(con, eid: int) -> dict:
     matches, teams = _bracket_matches(con, eid)
     stages = {stage: defaultdict(list) for stage in ("upper", "lower", "final")}
-    winner = None
     for match in matches.values():
         stages[match["stage"]][match["round"]].append(match)
-        if match["stage"] == "final":
-            winner = match["winner"]
+    winner = next((match["winner"] for match in matches.values() if match["stage"] == "final"), None)
     return {**{stage: [{"round": r, "matches": fixtures} for r, fixtures in stage_rounds.items()]
                for stage, stage_rounds in stages.items()},
             "teams": [{"id": tid, "name": name} for tid, name in sorted(teams.items())], "winner": winner}
