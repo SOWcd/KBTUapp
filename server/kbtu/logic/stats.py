@@ -46,8 +46,8 @@ PAGE_CAP = 5000  # a key's day ceiling for the signed-out page: far above real u
 PAGE_PER_IP = 20  # one address's hits on the page a minute (per worker): a campus NAT's real taps fit, a loop doesn't
 # the key flows, step by step (each step's key in order), then what ends one short: where people drop, counts only
 FUNNELS = {
-    # a free or paid event's Going. can: the opened sheet offered it (not over, closed, mine already...); a tap may also
-    # come from the Afisha's own buttons or a link, so can -> tap reads a little high
+    # a free or paid event's Going. can: the opened sheet offered it (not over, closed, mine already...). can -> tap is no
+    # strict conversion: the Afisha's own buttons, links and repeats raise it; a guest's tap counts only after the sign-in, which lowers it
     "signup": (("sheet.event", "signup.can", "signup.tap", "signup.done"), ("signup.fail",)),
     "paid": (("sheet.pay", "paid.file", "paid.sent"), ("paid.fail", "paid.bot")),    # the receipt, here or by the bot
     "post": (("post.open", "post.typed", "post.sent"), ("post.fail", "post.drop")),  # a new forum post

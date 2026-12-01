@@ -204,7 +204,7 @@
   // a leaders meeting's invitee, or a club meeting's member: the footer asks yes or no
   const asked = $derived(!!e && ((e.visibility === 'leaders' && !crew) || (e.meeting && crew)) && !going && !started);
   // the footer's button signs me up (or puts me in line when full): its own branches below, in short
-  const canGo = $derived(!!e && !preview && !cancelled && (asked || !(over || e.externalUrl || teamOnly || inLine || e.guestList || shut || regShut)));
+  const canGo = $derived(!!e && !preview && !cancelled && !inLine && (asked || !(over || e.externalUrl || teamOnly || e.guestList || shut || regShut)));
   // the sign-up funnel's "could": once a sheet, as the footer first shows (a tap changes my status before the answer)
   let judged = false;
   $effect(() => { if (judged || !e || !soon) return; judged = true; if (canGo) count('signup.can'); });
