@@ -322,6 +322,21 @@ def test_one_seat_one_person(env, monkeypatch):
     assert c.post("/api/ako/a/slot", headers={"X-Ako": a}, json={"slot": None}).status_code == 409
 
 
+def test_an_idle_draft_gives_its_seat_up(env, monkeypatch):
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    s1, s2 = _slots(c, oid, t0)
+    a, b, d = (_new(c, oid, name=n, ready=True) for n in ("Erlan S", "Gulnara A", "Dana K"))
+    assert c.post("/api/ako/a/slot", headers={"X-Ako": a}, json={"slot": s1}).status_code == 200  # a draft
+    assert c.post("/api/ako/a/slot", headers={"X-Ako": b}, json={"slot": s2}).status_code == 200
+    assert c.post("/api/ako/a/submit", headers={"X-Ako": b}).status_code == 200  # sent: holds for good
+    assert c.get("/api/ako/a", headers={"X-Ako": d}).json()["slots"] == []
+    set_clock(monkeypatch, lambda: t0 + ako.DRAFT_HOLD + 1)
+    assert [s["id"] for s in c.get("/api/ako/a", headers={"X-Ako": d}).json()["slots"]] == [s1]  # the idle draft's seat only
+    assert c.post("/api/ako/a/slot", headers={"X-Ako": d}, json={"slot": s2}).status_code == 409
+    assert c.post("/api/ako/a/slot", headers={"X-Ako": d}, json={"slot": s1}).status_code == 200
+    assert c.get("/api/ako/a", headers={"X-Ako": a}).json()["slot"] is None  # its draft picks again
+
+
 def test_a_removed_time_asks_its_people_to_pick_again(env, monkeypatch):
     c, cfg, con, oid, t0 = _setup(env, monkeypatch)
     s1, s2 = _slots(c, oid, t0)
