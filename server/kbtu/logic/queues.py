@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
+from contextlib import suppress
 from pathlib import Path
 
 from .. import video
@@ -13,18 +14,14 @@ from .core import ApiError, Viewer, one, organizes, rows
 
 
 # ------------------------------------------------------------ translations (ai.py)
-# The postman's translator takes one text at a time: an upcoming public event (never drafts, team-only ones or
-# meetings: only what anyone may read goes to Cloudflare, as the privacy policy says), else an active club's
-# description, else a public channel's mirrored post that got no translation from the channel itself (mirror.py) in
-# AI_POST_WAIT. An edit clears lang (update_event, update_org, mirror.take), so the row comes back; 3 failed calls
-# leave it as typed.
+# Translate one text at a time: upcoming public events (never drafts, team-only events or meetings), club roles,
+# active clubs' descriptions, then untranslated public mirrored posts after AI_POST_WAIT. Only public text goes to Cloudflare.
+# Edits clear lang (update_event, update_org, mirror.take) for another turn; AI_TRIES failures leave the text as typed.
 
 AI_TRIES = 3
-AI_LIMITS = {"title": 80, "description": 2000}
-AI_ORG_LIMITS = {"description": 600}
-AI_POST_LIMITS = {"title": 120, "body": 2000}
 AI_POST_WAIT = 7200       # a channel's post waits 2 h for its own translations (folded posts, its comments) before AI
-AI_LIMIT = {"event": AI_LIMITS, "org": AI_ORG_LIMITS, "post": AI_POST_LIMITS, "role": {"title": 24}}
+AI_LIMIT = {"event": {"title": 80, "description": 2000}, "org": {"description": 600},
+            "post": {"title": 120, "body": 2000}, "role": {"title": 24}}
 
 
 def ai_next(con) -> tuple[str, int, dict[str, str]] | None:
@@ -50,11 +47,12 @@ def ai_next(con) -> tuple[str, int, dict[str, str]] | None:
 def ai_save(con, kind: str, rid: int, was: dict[str, str], src: str, tr: dict[str, dict[str, str]]) -> None:
     """The translations, unless the text was edited meanwhile (then the edit's own turn comes)."""
     with tx(con):
-        if kind == "event":
-            n = con.execute("UPDATE events SET i18n = ?, lang = ? WHERE id = ? AND title = ? AND description = ? AND lang IS NULL",
-                        (json.dumps({k: {"title": x.get("title", was["title"]), "description": x.get("description", "")} for k, x in tr.items()}, ensure_ascii=False),
-                         src, rid, was["title"], was["description"])).rowcount
-            if not n:
+        if kind in ("event", "post"):
+            table, field, guard = ("events", "description", "lang IS NULL") if kind == "event" else ("posts", "body", "tr_by IS NULL")
+            extra = ", tr_by = 'ai'" if kind == "post" else ""
+            if not con.execute(f"UPDATE {table} SET i18n = ?, lang = ?{extra} WHERE id = ? AND title = ? AND {field} = ? AND {guard}",
+                               (json.dumps({k: {"title": x.get("title", was["title"]), field: x.get(field, "")} for k, x in tr.items()}, ensure_ascii=False),
+                                src, rid, was["title"], was[field])).rowcount:
                 return
         elif kind == "role":  # unless retyped meanwhile; a correction by hand stays; a Russian title another role has: not that one
             r = one(con, "SELECT * FROM org_roles WHERE id = ? AND ai_wait = 1", rid)
@@ -65,16 +63,9 @@ def ai_save(con, kind: str, rid: int, was: dict[str, str], src: str, tr: dict[st
             hand = set(r["hand"].split(",")) | {r["src"]}  # the row's own language, whatever the letters said (`src`)
             for k, x in tr.items():
                 if k not in hand:
-                    try:
+                    with suppress(sqlite3.IntegrityError):
                         con.execute(f"UPDATE org_roles SET {SLOT[k]} = ? WHERE id = ?", (x["title"], rid))
-                    except sqlite3.IntegrityError:
-                        pass
             con.execute("UPDATE org_roles SET ai_wait = 0 WHERE id = ?", (rid,))
-        elif kind == "post":  # unless the channel's own translations came meanwhile
-            if not con.execute("UPDATE posts SET i18n = ?, lang = ?, tr_by = 'ai' WHERE id = ? AND title = ? AND body = ? AND tr_by IS NULL",
-                               (json.dumps({k: {"title": x.get("title", was["title"]), "body": x.get("body", "")} for k, x in tr.items()}, ensure_ascii=False),
-                                src, rid, was["title"], was["body"])).rowcount:
-                return
         else:
             o = one(con, "SELECT i18n FROM orgs WHERE id = ? AND description = ? AND lang IS NULL", rid, was["description"])
             if not o:
@@ -84,31 +75,27 @@ def ai_save(con, kind: str, rid: int, was: dict[str, str], src: str, tr: dict[st
             for k, x in tr.items():
                 have.setdefault(k, {})["description"] = x["description"]
             con.execute("UPDATE orgs SET i18n = ?, lang = ? WHERE id = ?", (json.dumps({k: x for k, x in have.items() if x}, ensure_ascii=False), src, rid))
-        _ai_note(con, done=True)
+        ai_note(con, done=True)
 
 
 def ai_failed(con, kind: str, rid: int, why: str) -> None:
     with tx(con):
         con.execute(f"UPDATE {({'event': 'events', 'post': 'posts', 'role': 'org_roles'}).get(kind, 'orgs')} SET ai_tries = ai_tries + 1 WHERE id = ?", (rid,))  # a table from the three above
-        _ai_note(con, error=f"{kind} {rid}: {why}"[:200])
+        ai_note(con, error=f"{kind} {rid}: {why}"[:200])
 
 
-def _ai_note(con, done: bool = False, error: str | None = None, on: bool | None = None) -> None:
+def ai_note(con, error: str | None = None, on: bool | None = None, *, done: bool = False) -> None:
     """What the admin panel shows (admin_stats): on or off, translated today (UTC, Cloudflare's day), the last error."""
-    day = time.strftime("%Y-%m-%d", time.gmtime())
-    if done:
-        n = one(con, "SELECT value FROM meta WHERE key = 'ai:done'")
-        count = int(n[0].split()[1]) + 1 if n and n[0].startswith(day) else 1
-        con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('ai:done', ?)", (f"{day} {count}",))
-    if error is not None:
-        con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('ai:error', ?)", (f"{day} {error}",))
-    if on is not None:
-        con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('ai:on', ?)", ("1" if on else "0",))
-
-
-def ai_note(con, error: str | None = None, on: bool | None = None) -> None:
     with tx(con):
-        _ai_note(con, error=error, on=on)
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        if done:
+            n = one(con, "SELECT value FROM meta WHERE key = 'ai:done'")
+            count = int(n[0].split()[1]) + 1 if n and n[0].startswith(day) else 1
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('ai:done', ?)", (f"{day} {count}",))
+        if error is not None:
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('ai:error', ?)", (f"{day} {error}",))
+        if on is not None:
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('ai:on', ?)", ("1" if on else "0",))
 
 
 def ai_state(con) -> dict:
@@ -116,8 +103,6 @@ def ai_state(con) -> dict:
     day = time.strftime("%Y-%m-%d", time.gmtime())
     done = meta.get("ai:done", "")
     return {"on": meta.get("ai:on") == "1", "today": int(done.split()[1]) if done.startswith(day) else 0, "error": meta.get("ai:error")}
-
-
 
 
 # ------------------------------------------------------------ videos (video.py)
