@@ -1,10 +1,6 @@
 <script lang="ts">
-  // The Admin sheet (few tabs and buttons, none doing the same: type an organization and go). Everything starts from the search on top: organizations first, then
-  // people, events (a tap runs one as its organizers do in Studio: EventManage, staff) and awards. Before a letter is
-  // typed: what waits (the queue's first cards inline, AdminInbox limit, and the places with something waiting), the
-  // organizations opened last, then the tools: the admins' numbers and the places that are lists of their own. "An event for a club" and "A club's Studio" are
-  // not places: they are on the organization's page (AdminOrg), where the search leads.
-  // A moderator has no search: his sheet is the queue itself and his two places.
+  // Search organizations, people, events and awards; otherwise show the queue, recent organizations and tools.
+  // Organization actions live in AdminOrg. Moderators see the queue and tools without search.
   import { staffOnly } from '../../lib/state/staffGate.svelte';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import Building from '@lucide/svelte/icons/building-2';
@@ -22,11 +18,11 @@
   import Armchair from '@lucide/svelte/icons/armchair';
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import MessageSquareHeart from '@lucide/svelte/icons/message-square-heart';
-  import { untrack, type Component } from 'svelte';
+  import { untrack, type Component, type Snippet } from 'svelte';
   import { api, staffEvents, type AdminOrg, type EventCard, type OrgRef, type StaffRow } from '../../lib/api';
   import { hit } from '../../lib/clubs';
   import { hit as match } from '../../lib/search';
-  import { CATALOG, manualMedal, manualTitle } from '../../lib/awards';
+  import { CATALOG, manualMedal, manualTitle, type Manual } from '../../lib/awards';
   import { adminOrgs, byRecent, loadAdminOrgs, orgLine } from '../../lib/state/adminOrgs.svelte';
   import { data, eventById, loadInbox } from '../../lib/state/data.svelte';
   import { relDay } from '../../lib/time';
@@ -67,8 +63,7 @@
 
   // ---- the search: organizations and awards on the first key (held already), people and events a beat after the last
   let q = $state('');
-  // the search is the admins' alone: a role stepping down to moderator with the sheet open leaves no query, no
-  // results and nothing hiding the queue
+  // Losing the admin role clears the query and results, revealing the queue.
   const s = $derived(admin ? q.trim().toLowerCase().replace(/^@/, '') : '');
   $effect(() => { if (!admin) q = ''; });
   let people = $state<StaffRow[] | null>(null);
@@ -90,9 +85,7 @@
     sheets.manage(e.id, true);
   }
   const status = (e: EventCard) => (e.status === 'draft' ? t('studio.draft') : e.status === 'cancelled' ? t('event.cancelled') : '');
-  const events = $derived(found?.events);
-  // organizations: the admin's own list (hidden ones and offices too), the ones opened last first; until it is read,
-  // the clubs the app holds
+  // Prefer the admin's full organization list, falling back to the clubs already loaded.
   const all = $derived<OrgRef[]>((admin ? adminOrgs.list : null) ?? data.orgs);
   // what the server found too (a club approved a moment ago, a name the list doesn't hold): after the ones held
   const clubs = $derived.by(() => {
@@ -105,8 +98,7 @@
   const line = (o: OrgRef) => ('team' in o ? [(o as AdminOrg).hidden ? sw('adm.hiddenTag') : '', o.kind === 'school' ? sw('adm.kindSchool') : '', orgLine(o as AdminOrg)].filter(Boolean).join(' · ') : undefined);
   const go = (f: () => unknown) => { haptic.tap(); f(); };
 
-  // ---- the home: what waits first, then the tools. A place with something waiting (its count) stands with the queue,
-  // under its cards; with nothing waiting it is a tool among the others, in one fixed order
+  // Places with a count join the queue; the rest stay among the tools, in a fixed order.
   type Place = { icon: Component<any>; title: string; to: () => unknown; count?: number; value?: string; on?: boolean };
   const places = $derived<Place[]>([
     { icon: Users, title: sw('adm.team'), to: () => open(AdminPeople, {}), on: admin },
@@ -121,7 +113,6 @@
     // what people told the creator from the app: anonymous lines and offers to help, the unread on the row
     { icon: MessageSquareHeart, title: t('vo.title'), to: () => sheets.adminVoices(), count: data.inbox?.voices ?? 0, on: admin },
     { icon: ScrollText, title: t('audit.title'), to: () => sheets.adminAudit(), on: owner },
-    // library seats (LIBRARY): rooms, tables, stickers, the live view
     { icon: Armchair, title: t('lib.title'), to: () => sheets.libraryAdmin(), on: admin && !!session.me?.library },
     // the map's flaws: quiet and last (a card on top pulled from moderation)
     { icon: MapPinned, title: t('mf.title'), to: () => sheets.mapFlaws(), value: data.inbox?.flaws ? String(data.inbox.flaws) : undefined, on: !!data.inbox?.flaws },
@@ -132,7 +123,11 @@
   let notesOpen = $state(false); // the notifications' numbers: folded, a look now and then
 </script>
 
-<!-- a place: the editor's look (EventEditor's rows: a plain grey line icon, no tile) -->
+{#snippet results<T>(list: T[] | null | undefined, caption: string, row: Snippet<[T]>, key: (item: T) => string | number)}
+  {#if list?.length}
+    <Group {caption}>{#each list as item (key(item))}{@render row(item)}{/each}</Group>
+  {/if}
+{/snippet}
 {#snippet place(x: Place)}
   <Row title={x.title} count={x.count ?? 0} value={x.value} accessory="chevron" onclick={() => go(x.to)}>{#snippet lead()}<span class="gi"><x.icon size={22} strokeWidth={1.9} /></span>{/snippet}</Row>
 {/snippet}
@@ -141,51 +136,38 @@
     {#snippet lead()}<OrgLogo org={o} size={36} />{/snippet}
   </Row>
 {/snippet}
+{#snippet personRow(p: StaffRow)}
+  <Row dense title={p.person.name} subtitle={p.username ? '@' + p.username : undefined} value={p.owner ? t('staff.owner') : p.role !== 'user' ? t(`staff.role.${p.role}`) : undefined}
+    accessory="chevron" onclick={() => go(() => open(PersonPane, { row: p }))}>
+    {#snippet lead()}<Avatar person={p.person} size={36} tappable={false} />{/snippet}
+  </Row>
+{/snippet}
+{#snippet eventRow(e: EventCard)}
+  <Row dense title={e.title} subtitle={[e.org.name, relDay(e.startsAt), status(e)].filter(Boolean).join(' · ')} accessory="chevron" onclick={() => go(() => manage(e))}>
+    {#snippet lead()}<Poster item={e} size={36} radius={10} dim={e.status !== 'published'} />{/snippet}
+  </Row>
+{/snippet}
+{#snippet awardRow(a: Manual)}
+  <Row dense title={manualTitle(a)} accessory="chevron" onclick={() => go(() => open(AwardPane, { award: a }))}>
+    {#snippet lead()}<Medal a={manualMedal(a.code, a.emoji)} size={36} />{/snippet}
+  </Row>
+{/snippet}
 
-<!-- the title is the capsule's, with the shield (not twice) -->
 <Sheet {overlay} full title={t('me.admin')} icon={ShieldCheck}>
   {#if admin}<div class="find"><SearchField bind:value={q} placeholder={sw('adm.findAll')} /></div>{/if}
 
   {#if s}
     <div class="page">
-      {#if clubs.length}
-        <Group caption={sw('adm.clubs')}>{#each clubs as o (o.id)}{@render orgRow(o)}{/each}</Group>
-      {/if}
-      {#if people?.length}
-        <Group caption={sw('adm.people')}>
-          {#each people as p (p.person.id)}
-            <Row dense title={p.person.name} subtitle={p.username ? '@' + p.username : undefined} value={p.owner ? t('staff.owner') : p.role !== 'user' ? t(`staff.role.${p.role}`) : undefined}
-              accessory="chevron" onclick={() => go(() => open(PersonPane, { row: p }))}>
-              {#snippet lead()}<Avatar person={p.person} size={36} tappable={false} />{/snippet}
-            </Row>
-          {/each}
-        </Group>
-      {/if}
-      {#if events?.length}
-        <Group caption={sw('adm.events')}>
-          {#each events as e (e.id)}
-            <Row dense title={e.title} subtitle={[e.org.name, relDay(e.startsAt), status(e)].filter(Boolean).join(' · ')} accessory="chevron" onclick={() => go(() => manage(e))}>
-              {#snippet lead()}<Poster item={e} size={36} radius={10} dim={e.status !== 'published'} />{/snippet}
-            </Row>
-          {/each}
-        </Group>
-      {/if}
-      {#if awards.length}
-        <Group caption={sw('adm.awards')}>
-          {#each awards as a (a.code)}
-            <Row dense title={manualTitle(a)} accessory="chevron" onclick={() => go(() => open(AwardPane, { award: a }))}>
-              {#snippet lead()}<Medal a={manualMedal(a.code, a.emoji)} size={36} />{/snippet}
-            </Row>
-          {/each}
-        </Group>
-      {/if}
-      {#if people && !people.length && !events?.length && !clubs.length && !awards.length}<EmptyState inline text={sw('adm.nothingFound')} />{/if}
+      {@render results(clubs, sw('adm.clubs'), orgRow, (o) => o.id)}
+      {@render results(people, sw('adm.people'), personRow, (p) => p.person.id)}
+      {@render results(found?.events, sw('adm.events'), eventRow, (e) => e.id)}
+      {@render results(awards, sw('adm.awards'), awardRow, (a) => a.code)}
+      {#if people && !people.length && !found?.events?.length && !clubs.length && !awards.length}<EmptyState inline text={sw('adm.nothingFound')} />{/if}
     </div>
   {/if}
 
   <!-- hidden, not gone, while a search is typed: a moderator's queue keeps its decided lines and their Undo -->
   <div class="page stagger" hidden={!!s}>
-    <!-- what needs a decision now: the queue's first cards (a moderator: all of it), then the places where something waits -->
     {#if admin}
       <AdminInbox limit={3} more={() => open(AdminQueue, {})} />
     {:else}
@@ -197,11 +179,8 @@
       <Group><Row title={sw('adm.nothing')}>{#snippet lead()}<span class="gi ok"><CircleCheck size={22} strokeWidth={1.9} /></span>{/snippet}</Row></Group>
     {/if}
 
-    {#if recent.length}
-      <Group caption={sw('adm.recent')}>{#each recent as o (o.id)}{@render orgRow(o)}{/each}</Group>
-    {/if}
+    {@render results(recent, sw('adm.recent'), orgRow, (o) => o.id)}
 
-    <!-- the tools: the numbers, then each place a plain row -->
     <Section title={sw('adm.tools')}>
       {#if admin}<AdminStats />{/if}
       <Group>{#each tools as x (x.title)}{@render place(x)}{/each}</Group>
