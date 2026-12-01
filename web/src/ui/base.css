@@ -76,7 +76,8 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
       actions). `.glass.glass-pill` is the one recipe, the tab bar's: a clear body (one backdrop filter), a rim bright
       only on the arc that faces the light (--hx) with a dim reflection opposite (--ox) and the pink/blue fringe at
       its ends, a light spot under the arc, the glass's thickness inside the edge, a neutral lift. Static paint:
-      nothing repaints unless the phone moves (--gx/--gy from glass.ts). No selector here names a theme: a theme only
+      nothing repaints unless the phone moves (--gx/--gy from glass.ts). A pressable island swells under the finger
+      (--swell) where every other button gives. No selector here names a theme: a theme only
       changes the tokens, so no component's own rule can lose to one (the light tab bar once got 8 px of blur that way).
       `.glass` alone is the same glass at its large size, for what is read (menus, alerts, popovers): thick, near
       opaque, no light spot (it read as a flashlight), a softer rim.
@@ -88,6 +89,9 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 .glass {
   --hx: calc(24% + var(--gx, 0) * 38%);
   --ox: calc(76% - var(--gx, 0) * 38%);
+  /* the tilt's other axis: leaned back, the lit arc runs further round the rim and its reflection draws in; forward, the reverse */
+  --hw: calc(46% + var(--gy, 0) * 18%);
+  --ow: calc(36% - var(--gy, 0) * 18%);
   isolation: isolate;
   background-color: var(--glass-thick);
   -webkit-backdrop-filter: var(--glass-filter-thick);
@@ -102,8 +106,8 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 .glass::after {
   padding: var(--glass-rim-w); opacity: 0.55;
   background:
-    radial-gradient(ellipse 46% 140% at var(--hx) 0%, var(--glass-rim-hi), var(--glass-rim-mid) 40%, transparent 72%),
-    radial-gradient(ellipse 36% 120% at var(--ox) 100%, var(--glass-rim-lo), transparent 70%),
+    radial-gradient(ellipse var(--hw) 140% at var(--hx) 0%, var(--glass-rim-hi), var(--glass-rim-mid) 40%, transparent 72%),
+    radial-gradient(ellipse var(--ow) 120% at var(--ox) 100%, var(--glass-rim-lo), transparent 70%),
     linear-gradient(90deg, var(--glass-fringe-a), transparent 18%, transparent 82%, var(--glass-fringe-b)),
     var(--glass-rim-base);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -118,7 +122,7 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 }
 .glass-pill::before {
   background:
-    radial-gradient(ellipse var(--glass-spot-size) at var(--hx) 0%, var(--glass-spot), transparent 70%),
+    radial-gradient(ellipse var(--glass-spot-size) at var(--hx) calc(var(--gy, 0) * 20%), var(--glass-spot), transparent 70%),
     radial-gradient(120% 90% at calc(30% + var(--gx, 0) * 70%) calc(-25% + var(--gy, 0) * 45%), var(--glass-wash), transparent 55%);
   /* the thickness: a bright band just inside the lit edge and its reflection on the far one, both sliding round with
      the tilt (WebKit can't bend the backdrop at the edge, the light can) */
@@ -142,9 +146,10 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 .media-rim { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 0.5px var(--media-line); }
 /* .theme-light / .theme-dark: a part of the page in a theme of its own (the map's switch); the tokens come with it */
 .theme-light, .theme-dark { color: var(--text); }
-/* the touch bloom (glass.ts): sits over the sheen, under the content */
+/* the touch bloom (glass.ts): sits over the sheen, under the content, clipped to the glass it lights */
+.glass-fx { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none; }
 .glass-bloom {
-  position: absolute; z-index: -1; width: 180px; height: 180px; margin: -90px 0 0 -90px; border-radius: 50%;
+  position: absolute; width: 180px; height: 180px; margin: -90px 0 0 -90px; border-radius: 50%;
   background: radial-gradient(closest-side, var(--glass-bloom), transparent); pointer-events: none; opacity: 0;
 }
 /* power saving (state/power.svelte.ts sets .lowfx): no live blur anywhere (it is what costs the GPU most, redrawn

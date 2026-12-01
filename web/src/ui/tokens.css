@@ -69,6 +69,7 @@
      what was tapped on a spring with a small overshoot, opacity catches up fast, and they leave quicker than they came.
      Five durations, four curves; script-driven animation reads them through ui/motion.ts. */
   --t-press: 80ms;   /* a press going in */
+  --swell: 1.06;     /* a glass island under the finger: it grows, as Apple's does (a wide one stays put) */
   --t-fast: 120ms;   /* colour, opacity, a leave's fade */
   --t-base: 220ms;   /* small moves, a leave */
   --t-slow: 380ms;   /* sheets, tabs, the nav's lens (Nav reads it: keep it in ms) */

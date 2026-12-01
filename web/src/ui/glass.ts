@@ -2,7 +2,7 @@
 //  1. The light follows the phone's tilt. One sensor serves all glass; --gx/--gy are written only on
 //     registered elements and only while the light is still moving; the sensor stops when the app is hidden
 //     and while power saving is on (state/power.svelte.ts).
-//  2. A bloom from the touch point: a throwaway layer animated with opacity + transform (compositor only).
+//  2. A bloom under the finger, held while it is down: a throwaway layer animated with opacity + transform (compositor only).
 //  3. Real edge refraction where the engine supports SVG filters in backdrop-filter (Chromium: Telegram
 //     Android and Desktop). WebKit ignores url() there, so iOS keeps the rim light only.
 //  4. Jelly: squash-and-stretch of a sliding pill when it starts to move, leaning the way it goes.
@@ -98,14 +98,27 @@ export function tilt(allowed: boolean): void {
 }
 
 export function bloomAt(node: HTMLElement, e: PointerEvent) {
+  if (e.button) return; // the finger or the main button only: a right click's release goes to the system's menu
   const r = node.getBoundingClientRect();
-  const b = document.createElement('span');
+  // its own clip (.glass-fx): held at full size, it spilled past a pill that doesn't clip its content
+  const fx = document.createElement('span'), b = fx.appendChild(document.createElement('span'));
+  fx.className = 'glass-fx';
   b.className = 'glass-bloom';
   b.style.left = `${e.clientX - r.left}px`;
   b.style.top = `${e.clientY - r.top}px`;
-  node.prepend(b); // after ::before (the sheen), before the content
-  const a = b.animate?.([{ opacity: 1, transform: 'scale(0.35)' }, { opacity: 0, transform: 'scale(1.25)' }], { duration: 560, easing: 'cubic-bezier(.2,.7,.3,1)' });
-  if (a) a.onfinish = () => b.remove(); else b.remove();
+  node.prepend(fx); // after ::before (the sheen), before the content
+  // lit at once and for as long as the finger is down, small enough to read as a light under the finger (at full size
+  // it greyed a round button whole); it lets go as the finger lifts (a tap still sees it whole: the way out waits for
+  // the way in)
+  const lit = b.animate?.([{ opacity: 1, transform: 'scale(0.35)' }, { opacity: 1, transform: 'scale(0.6)' }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
+  if (!lit) return fx.remove();
+  const ends = ['pointerup', 'pointercancel', 'contextmenu'];
+  const off = () => {
+    for (const t of ends) removeEventListener(t, off, true);
+    void lit.finished.then(() => b.animate([{ opacity: 1, transform: 'scale(0.6)' }, { opacity: 0, transform: 'scale(1.25)' }], { duration: 360, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).finished)
+      .catch(() => {}).then(() => fx.remove());
+  };
+  for (const t of ends) addEventListener(t, off, true);
 }
 
 /** Svelte action for every glass element: tilt light, plus the touch bloom when `bloom` is set. */
