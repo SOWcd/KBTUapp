@@ -111,6 +111,7 @@ def test_429_stops_everyone_and_nothing_goes_twice(queue, monkeypatch):
 
     refused = con.execute("SELECT id FROM bot_outbox WHERE sent_at IS NULL AND send_after > 0").fetchone()[0]
     con.execute("UPDATE bot_outbox SET send_after = 0 WHERE id = ?", (refused,))  # its LEASE is over
+    monkeypatch.setattr(outbox, "GAP", 0.004)  # the next round's pace isn't what this test checks
     again = Telegram()
     _round(cfg, again)
     assert _state(con) == {"sent": 42}
@@ -118,8 +119,9 @@ def test_429_stops_everyone_and_nothing_goes_twice(queue, monkeypatch):
     assert sorted(delivered) == sorted([1, 1, 1, *range(2, 41)])  # every row sent exactly once in all
 
 
-def test_network_down_leaves_the_rest_queued(queue):
+def test_network_down_leaves_the_rest_queued(queue, monkeypatch):
     con, cfg = queue
+    monkeypatch.setattr(outbox, "GAP", 0.004)  # the pace isn't what this test checks
 
     def answer(n, body):
         if n == 3:
@@ -332,6 +334,7 @@ def test_edit_timeout_is_lost_without_a_new_message(notice):
 
 def test_render_error_retires_only_its_row(queue, monkeypatch, caplog):
     con, cfg = queue
+    monkeypatch.setattr(outbox, "GAP", 0.004)  # the pace isn't what this test checks
     bad = con.execute("SELECT id FROM bot_outbox WHERE user_id = (SELECT id FROM users WHERE tg_id = 2)").fetchone()[0]
     render = outbox._render
 
@@ -354,6 +357,7 @@ def test_render_error_retires_only_its_row(queue, monkeypatch, caplog):
 
 def test_render_busy_database_keeps_the_row_for_its_lease(queue, monkeypatch):
     con, cfg = queue
+    monkeypatch.setattr(outbox, "GAP", 0.004)  # the pace isn't what this test checks
     bad = con.execute("SELECT id FROM bot_outbox WHERE user_id = (SELECT id FROM users WHERE tg_id = 2)").fetchone()[0]
     render, busy = outbox._render, [True]
 

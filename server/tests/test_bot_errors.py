@@ -17,7 +17,7 @@ from test_stars import Telegram, hear, payment, tap
     (sqlite3.OperationalError("no such table: busy"), False),
     (sqlite3.IntegrityError("constraint failed: busy"), False),
 ])
-def test_database_error_does_not_replay_forever(env, monkeypatch, caplog, handler, error, retry):
+def test_database_error_does_not_replay_forever(env, monkeypatch, caplog, quick_retry, handler, error, retry):
     _, cfg = env
     con = db.connect(cfg.db_path)
     tapped = []

@@ -173,7 +173,7 @@ def tap(uid):
     return {"update_id": uid, "callback_query": {"id": str(uid), "from": {"id": 9}}}
 
 
-def test_a_locked_database_keeps_the_payment_for_the_next_round(env, monkeypatch):
+def test_a_locked_database_keeps_the_payment_for_the_next_round(env, monkeypatch, quick_retry):
     """A paid transfer the write failed for: the batch stops there, the same update comes again, and the retry counts once."""
     _, cfg = env
     con = db.connect(cfg.db_path)

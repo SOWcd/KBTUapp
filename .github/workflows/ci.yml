@@ -69,7 +69,7 @@ jobs:
       - if: needs.changes.outputs.server == 'true'
         run: pip install -r server/requirements.txt pytest==9.1.1 pytest-xdist==3.8.0
       - if: needs.changes.outputs.server == 'true'
-        run: python -m pytest -q -n auto
+        run: python -m pytest -q -n auto --durations=20  # the slowest tests in the log, to keep CI fast
         working-directory: server
         env:
           SHARD: ${{ matrix.shard }}/2

@@ -87,6 +87,15 @@ def dmp_on(monkeypatch):
 
 
 @pytest.fixture
+def quick_retry(monkeypatch):
+    """The bot's one-second pause before a locked database's update is read again, cut to a turn of the loop: its
+    tests check what is retried, not how long the bot waits (asyncio's own sleep, as bot.py calls it)."""
+    import asyncio
+    nap = asyncio.sleep
+    monkeypatch.setattr(asyncio, "sleep", lambda s, *a, **k: nap(0, *a, **k))
+
+
+@pytest.fixture
 def media_dns(monkeypatch):
     """Media transport tests resolve their synthetic hosts locally and send only to MockTransport."""
     from kbtu import download

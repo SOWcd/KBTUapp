@@ -116,7 +116,7 @@ def test_telegram_only_donor_can_erase_linked_payments(support):
     assert not con.execute("SELECT 1 FROM donations").fetchone()
 
 
-def test_failed_medal_write_rolls_back_the_payment_and_replay_grants_once(support, monkeypatch):
+def test_failed_medal_write_rolls_back_the_payment_and_replay_grants_once(support, monkeypatch, quick_retry):
     _, cfg, con, ids, _ = support
     sync = donations.sync_medal
     def fail(*args):
