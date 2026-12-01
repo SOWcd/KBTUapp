@@ -1,10 +1,7 @@
 <script lang="ts">
-  // A club's report after its own or co-hosted event (server logic/evreports.py, REPORTS): which department ran it, who of the team
-  // was there (a mark each), the guests by the club's own count beside what the app knows, a note. For the club's
-  // President, Vices and a role given "reports" (HR). The checklist: the department's people (the whole team when
-  // none is picked) and anyone marked; the rest of the team is added by hand. A mark answers at once; back if the
-  // server says no. Its own consent first (lib/reports.ts): no yes, the sheet closes; a member without theirs is listed,
-  // never marked.
+  // A club's event report (server logic/evreports.py, REPORTS), for Presidents, Vices and "reports" roles, with consent first.
+  // Lists the department's team (all when unselected) and anyone marked; others are added by hand.
+  // Members without consent are listed but never marked. Writes are optimistic and roll back on failure.
   import { onMount } from 'svelte';
   import { api, ApiErr, type EventReport, type Id, type ReportMark, type ReportMarkPatch, type ReportPerson } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
@@ -35,11 +32,11 @@
   type Apply = (report: EventReport) => EventReport;
   let pending = $state<Apply[]>([]);
   const r = $derived(saved && pending.reduce((report, apply) => apply(report), saved));
-  let serial = Promise.resolve();
+  let serial = Promise.resolve(true);
   // Keep newer taps visible while previous writes settle, including if one of those writes fails.
   function change(apply: Apply, send: () => Promise<EventReport>): Promise<boolean> {
     pending = [...pending, apply];
-    const result = serial.then(async () => {
+    return serial = serial.then(async () => {
       try {
         if (!saved) return false;
         saved = await send();
@@ -56,13 +53,11 @@
         pending = pending.slice(1);
       }
     });
-    serial = result.then(() => {});
-    return result;
   }
   // the typed fields stay mine while marks come back from the server; a number input hands back a number (or null), kept as text
   let guests = $state('');
   let note = $state('');
-  async function load() {
+  onMount(async () => {
     try {
       const x = await withReportConsent(() => api.eventReport(id, org));
       if (!x) { close(overlay.id); return; }
@@ -71,48 +66,35 @@
       say(t('common.error'), 'warning_3d');
       close(overlay.id);
     }
-  }
-  onMount(() => void load());
+  });
 
   const MARKS: ReportMark[] = ['present', 'late', 'absent', 'excused'];
   const label = (s: ReportMark) => t(`evr.${s}`);
-  const deptOf = $derived(r?.depts.find((d) => d.id === r?.dept) ?? null);
   const listed = (p: ReportPerson) => !!p.status || (p.team && (r?.dept == null || p.depts.includes(r.dept)));
   const list = $derived((r?.people ?? []).filter(listed));
   let adding = $state(false);
   let q = $state('');
-  const rest = $derived.by(() => {
-    const l = (r?.people ?? []).filter((p) => p.team && !listed(p));
-    return q.trim() ? l.filter((p) => hit(q, [p.fullName, p.person.name])) : l;
-  });
+  const unlisted = $derived((r?.people ?? []).filter((p) => p.team && !listed(p)));
+  const rest = $derived(q.trim() ? unlisted.filter((p) => hit(q, [p.fullName, p.person.name])) : unlisted);
 
   let drafts = $state<Record<Id, string>>({});
-  function patchPerson(person: Id, patch: ReportMarkPatch) {
-    return change((report) => ({
-      ...report, people: report.people.map((p) => p.person.id === person
+  // Omitting status saves the comment draft; null clears the mark.
+  async function savePerson(p: ReportPerson, status?: ReportMark | null) {
+    const uid = p.person.id;
+    const draft = drafts[uid];
+    if (status === undefined && (draft == null || draft.trim() === p.comment)) return;
+    haptic.tap();
+    const patch: ReportMarkPatch = status === undefined ? { comment: draft.trim() } : { status };
+    if (await change((report) => ({
+      ...report, people: report.people.map((p) => p.person.id === uid
         ? { ...p, ...patch, comment: patch.status === null ? '' : patch.comment ?? p.comment }
         : p),
-    }), () => api.eventReportMark(id, person, patch, org));
-  }
-
-  async function mark(p: ReportPerson, status: ReportMark | null) {
-    haptic.tap();
-    const uid = p.person.id;
-    const draft = drafts[uid];
-    if (await patchPerson(uid, { status }) && status === null && drafts[uid] === draft) delete drafts[uid];
+    }), () => api.eventReportMark(id, uid, patch, org)) && status == null && drafts[uid] === draft) delete drafts[uid];
   }
   const markMenu = (p: ReportPerson) => [
-    ...(p.team && p.consent ? MARKS : []).map((s) => ({ label: label(s), checked: p.status === s, onselect: () => { if (p.status !== s) void mark(p, s); } })),
-    ...(p.status ? [{ label: t('evr.clear'), destructive: true, onselect: () => void mark(p, null) }] : []),
+    ...(p.team && p.consent ? MARKS : []).map((s) => ({ label: label(s), checked: p.status === s, onselect: () => { if (p.status !== s) void savePerson(p, s); } })),
+    ...(p.status ? [{ label: t('evr.clear'), destructive: true, onselect: () => void savePerson(p, null) }] : []),
   ];
-
-  async function saveComment(p: ReportPerson) {
-    const uid = p.person.id;
-    const draft = drafts[uid];
-    if (draft == null || draft.trim() === p.comment) return;
-    haptic.tap();
-    if (await patchPerson(uid, { comment: draft.trim() }) && drafts[uid] === draft) delete drafts[uid];
-  }
 
   function editComment(uid: Id, field: HTMLTextAreaElement) {
     const chars = Array.from(field.value);
@@ -120,15 +102,13 @@
     drafts[uid] = field.value;
   }
 
-  function setDept(d: Id | null) {
-    if (!r || r.dept === d) return;
-    haptic.select();
-    void change((report) => ({ ...report, dept: d }), () => api.eventReportSave(id, { dept: d }, org));
-  }
-  const deptMenu = $derived([
-    ...(r?.depts ?? []).map((d) => ({ label: d.name, checked: r?.dept === d.id, onselect: () => void setDept(d.id) })),
-    { label: t('evr.deptNone'), checked: r?.dept == null, onselect: () => void setDept(null) },
-  ]);
+  const deptMenu = $derived([...(r?.depts ?? []), { id: null, name: t('evr.deptNone') }].map(({ id: dept, name }) => ({
+    label: name, checked: (r?.dept ?? null) === dept, onselect: () => {
+      if (!r || r.dept === dept) return;
+      haptic.select();
+      void change((report) => ({ ...report, dept }), () => api.eventReportSave(id, { dept }, org));
+    },
+  })));
 
   const count = $derived(guests.trim() === '' ? null : Number(guests));
   const bad = $derived(count != null && !(Number.isInteger(count) && count >= 0 && count <= 100000));
@@ -155,7 +135,7 @@
   {#if r}
     <div class="pg">
       {#if r.depts.length}
-        <Group><Row title={t('evr.dept')} value={deptOf?.name ?? t('evr.deptNone')} menu={deptMenu} /></Group>
+        <Group><Row title={t('evr.dept')} value={r.depts.find((d) => d.id === r?.dept)?.name ?? t('evr.deptNone')} menu={deptMenu} /></Group>
       {/if}
 
       <Group caption={t('evr.team')} footnote={list.some((p) => p.team && p.consent) ? t('evr.tapPresent') : undefined}>
@@ -165,7 +145,7 @@
               <div class="member-name">
                 <Row title={p.fullName} subtitle={p.team ? undefined : t('evr.left')}
                   value={p.status ? (p.status === 'present' ? `+1 · ${label(p.status)}` : label(p.status)) : p.consent ? '+1' : t('evr.noConsent')}
-                  onclick={p.team && p.consent ? () => mark(p, p.status === 'present' ? null : 'present') : undefined}>
+                  onclick={p.team && p.consent ? () => savePerson(p, p.status === 'present' ? null : 'present') : undefined}>
                   {#snippet lead()}<Avatar person={p.person} size={30} tappable={false} />{/snippet}
                 </Row>
               </div>
@@ -179,7 +159,7 @@
                 <textarea rows="2" aria-label={t('evr.commentFor', { who: p.fullName })} placeholder={t('evr.commentPh')}
                   value={drafts[p.person.id] ?? p.comment} oninput={(event) => editComment(p.person.id, event.currentTarget)}></textarea>
                 {#if drafts[p.person.id] != null && drafts[p.person.id].trim() !== p.comment}
-                  <Button kind="tinted" size="s" onclick={() => saveComment(p)}>{t('common.save')}</Button>
+                  <Button kind="tinted" size="s" onclick={() => savePerson(p)}>{t('common.save')}</Button>
                 {/if}
               </div>
             {:else if p.comment}
@@ -189,7 +169,7 @@
         {:else}
           <Row dense title={t('evr.nobody')} />
         {/each}
-        {#if r.people.some((p) => p.team && !listed(p))}
+        {#if unlisted.length}
           <Row tone="add" title={t('evr.add')} accessory="disclosure" open={adding} onclick={() => { haptic.select(); adding = !adding; }} />
         {/if}
       </Group>
@@ -197,7 +177,7 @@
         {#if r.people.length > 8}<SearchField bind:value={q} placeholder={t('evr.find')} />{/if}
         <Group>
           {#each rest as p (p.person.id)}
-            {#snippet add()}<Button kind="tinted" size="s" onclick={() => mark(p, 'present')}>{label('present')}</Button>{/snippet}
+            {#snippet add()}<Button kind="tinted" size="s" onclick={() => savePerson(p, 'present')}>{label('present')}</Button>{/snippet}
             <Row dense title={p.fullName} trailing={p.consent ? add : undefined} value={p.consent ? undefined : t('evr.noConsent')}>
               {#snippet lead()}<Avatar person={p.person} size={30} tappable={false} />{/snippet}
             </Row>
