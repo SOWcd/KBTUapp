@@ -122,6 +122,16 @@ def test_day_cap_and_close(form, monkeypatch):
     assert r.status_code == 409 and r.json()["error"] == "closed" and len(_answers(con)) == 3
 
 
+def test_day_cap_per_address(form, monkeypatch):
+    """One address can't spend the form's day for everyone: past its own cap it is refused, the others still answer."""
+    c, con = form
+    monkeypatch.setattr(forms, "ADDR_A_DAY", 2)
+    post = lambda ip: c.post("/api/f/abroad", json={"age": "20"}, headers={"cf-connecting-ip": ip}).status_code  # noqa: E731
+    assert [post("203.0.113.5") for _ in range(3)] == [200, 200, 429]
+    assert post("2001:db8:7::1") == 200 and post("2001:db8:7:ffff::2") == 200 and post("2001:db8:7:1::3") == 429  # one IPv6 /48
+    assert post("203.0.113.6") == 200 and len(_answers(con)) == 5
+
+
 def test_cli_csv(form, capsys):
     c, con = form
     c.post("/api/f/abroad", json={"age": "21", "why": ["Quality", "Prestige"], "story": "=SUM(A1)\nsecond, line"})

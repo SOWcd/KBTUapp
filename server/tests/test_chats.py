@@ -366,6 +366,10 @@ def test_org_chats(env, monkeypatch):
     # our bot: a group added by Studio's link, by someone who may edit the club; a stranger's /start claims nothing
     assert logic.bot_added(con, 99999, {"id": -100500, "type": "supergroup"}, cid=talk) is None
     assert logic.bot_added(con, 82, {"id": -100500, "type": "supergroup"}, cid=talk) is None    # Ali is only a member
+    unconfirmed = "UPDATE students SET manual = ? WHERE user_id = (SELECT id FROM users WHERE tg_id = 81)"
+    con.execute(unconfirmed, (1,))                                                              # a typed-in row Microsoft never confirmed
+    assert logic.bot_added(con, 81, {"id": -100500, "type": "supergroup"}, cid=talk) is None
+    con.execute(unconfirmed, (0,))
     assert logic.bot_added(con, 81, {"id": -100500, "type": "supergroup"}, cid=talk) == talk
     news = studio[0]["id"]
     assert logic.bot_added(con, 80, {"id": -100600, "type": "channel", "username": "Mic_News"}) == news  # a channel by its @name

@@ -17,6 +17,7 @@ import html
 import io
 import json
 import re
+import threading
 import time
 
 from ..db import tx
@@ -26,6 +27,12 @@ from . import core
 from .core import ApiError, one, rows
 
 A_DAY = 500          # answers a form takes in a day, from everyone: a flood can't fill the disk
+ADDR_A_DAY = 25      # of those, from one address (ako.who_of: an IPv6 /48), so one sender can't spend the day for all
+# ponytail: counted in memory per worker (nothing about a sender is stored), so the real cap is ADDR_A_DAY x workers;
+# a table of keyed addresses kept a day (as ako_uploads) if that is ever too loose
+_sent: dict[tuple[int, str], int] = {}
+_sent_day = [0]
+_sent_lock = threading.Lock()
 KEEP = 365 * 86400   # one year after closing, or the last answer while still open
 _PUBLIC_END = "COALESCE(f.closed_at, (SELECT MAX(a.created_at) FROM form_answers a WHERE a.form_id = f.id))"
 LONG, SHORT = 4000, 200
@@ -154,8 +161,20 @@ def answers(spec: dict, body: object) -> dict:
     return out
 
 
-def submit(con, slug: str, body: object) -> None:
-    """Public forms only. Check the form and insert under one lock, including closure and research status."""
+def _from(fid: int, who: str) -> None:
+    with _sent_lock:
+        if (day := core.now() // 86400) != _sent_day[0]:
+            _sent.clear()
+            _sent_day[0] = day
+        n = _sent.get((fid, who), 0)
+        if n >= ADDR_A_DAY:
+            raise ApiError("rate_limited", "form_day")
+        _sent[(fid, who)] = n + 1
+
+
+def submit(con, slug: str, body: object, who: str = "") -> None:
+    """Public forms only. Check the form and insert under one lock, including closure and research status; `who` is
+    the sender's address (ako.who_of) for its own day cap."""
     with tx(con):
         f = one(con, "SELECT id, spec, closed_at FROM forms WHERE slug = ?", slug)
         if not f:
@@ -171,6 +190,7 @@ def submit(con, slug: str, body: object) -> None:
         out = answers(json.loads(f["spec"]), body)
         if one(con, "SELECT COUNT(*) FROM form_answers WHERE form_id = ? AND created_at > ?", f["id"], core.now() - 86400)[0] >= A_DAY:
             raise ApiError("rate_limited", "form_day")
+        _from(f["id"], who)
         forget(con, f["id"])  # a new answer starts a fresh window after a full year of inactivity
         con.execute("INSERT INTO form_answers (form_id, answers, created_at) VALUES (?, ?, ?)", (f["id"], json.dumps(out, ensure_ascii=False), core.now()))
 

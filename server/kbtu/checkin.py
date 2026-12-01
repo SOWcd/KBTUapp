@@ -156,11 +156,11 @@ def _hash(secret: str) -> str:
 
 
 def _where(key: bytes, ip: str) -> str:
-    """The address the per-IP limit counts, keyed (a plain hash of an IPv4 is reversed in minutes): an IPv6 by its /64,
-    the block one machine gets"""
+    """The address the per-IP limit counts, keyed (a plain hash of an IPv4 is reversed in minutes): an IPv6 by its /48,
+    the block one site gets (by its /64, a few hundred blocks of one host would fill PAIR_MAX)"""
     if ":" in ip:
         try:
-            ip = str(ipaddress.ip_network(ip + "/64", strict=False))
+            ip = str(ipaddress.ip_network(ip + "/48", strict=False))
         except ValueError:
             pass
     return hmac.new(key, f"screen-ip {ip}".encode(), hashlib.sha256).hexdigest()[:16]

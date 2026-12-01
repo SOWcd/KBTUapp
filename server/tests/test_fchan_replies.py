@@ -247,22 +247,24 @@ def test_reply_delete_takedown_undo(env, monkeypatch):
 
 
 def test_reply_goes_with_post(env, monkeypatch):
-    """Deleting or taking down the post takes its replies out of the group; unsent ones never go; a hidden post or a
-    banned author gets no replies."""
+    """Deleting or taking down the post takes its replies out of the group; unsent ones never go; a hidden post gets no
+    replies; the author's ban doesn't hold them (it would tell who wrote the anonymous post)."""
     w = world(env, monkeypatch)
     t = clock(monkeypatch)
     sent = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Sent before the end"}).json()["id"]
     tick(w.cfg, w.tg, w.con)
     t[0] += 61
-    w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Not yet sent"})
+    w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Sent while banned"})
     msg = w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (sent,)).fetchone()[0]
-    w.con.execute("UPDATE users SET banned_at = 1 WHERE tg_id = 1")                          # banned meanwhile: nothing goes
+    w.con.execute("UPDATE users SET banned_at = 1 WHERE tg_id = 1")                          # banned meanwhile: it still goes
     tick(w.cfg, w.tg, w.con)
-    assert len(group_sends(w.tg)) == 1
+    assert len(group_sends(w.tg)) == 2
     w.con.execute("UPDATE users SET banned_at = NULL WHERE tg_id = 1")
+    t[0] += 61
+    w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Not yet sent"})
     assert w.c.delete(f"/api/forum-posts/{w.pid}", headers=tma(1)).status_code == 204
     tick(w.cfg, w.tg, w.con)
-    assert {"chat_id": G, "message_id": msg} in w.tg.of("deleteMessage") and len(group_sends(w.tg)) == 1
+    assert {"chat_id": G, "message_id": msg} in w.tg.of("deleteMessage") and len(group_sends(w.tg)) == 2
     assert {s for (s,) in w.con.execute("SELECT status FROM fchan_replies")} == {"gone"}
     assert w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "After the end"}).status_code == 404
 

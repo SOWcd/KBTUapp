@@ -85,6 +85,7 @@ class _Secure:
 
 
 THREADS = 16               # see lifespan
+BODY_BYTES = 1_000_000      # a Body(...) route's JSON; uploads and json_body routes keep their own caps
 GUEST_LIST_BYTES = 2_000_000  # a guest list's JSON body (logic.guests.LIST_ROWS rows); bigger is refused before it is read
 SEEN_EVERY = 600            # refresh users.seen_at and Telegram names at most every 10 min
 ANDROID_PACKAGE = "kz.sow.kbtu"  # the Play app (android/twa-manifest.json): fixed for good once published
@@ -128,6 +129,8 @@ class _Route(APIRoute):
         handle = super().get_route_handler()
 
         async def route(request: Request) -> Response:
+            if self.body_field is not None:  # FastAPI reads a Body(...) whole before Me runs: capped first
+                request._body = await read_upload(request, BODY_BYTES)
             response = await handle(request)
             _web_response(request, response)
             return response
@@ -3870,8 +3873,8 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
             "Cache-Control": "no-cache", "Referrer-Policy": "no-referrer", "Content-Security-Policy": logic.forms.CSP})
 
     @app.post("/api/f/{slug}")  # no account in front: the body is capped before it is parsed
-    def form_submit(con: Con, slug: str, body: object = Depends(json_body(logic.forms.MOST))):
-        logic.forms.submit(con, slug, body)
+    def form_submit(con: Con, slug: str, request: Request, body: object = Depends(json_body(logic.forms.MOST))):
+        logic.forms.submit(con, slug, body, logic.ako.who_of(_visitor_ip(request), cfg.token_key))
         return {"ok": True}
 
     if cfg.old_dir:

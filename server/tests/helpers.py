@@ -58,6 +58,7 @@ def env(tmp_path, monkeypatch, _schema_db):
     monkeypatch.setattr(receipt, "read", lambda im: None)  # no OCR: tests don't depend on Tesseract (test_receipt_reading fakes it)
     shutil.copy(_schema_db, cfg.db_path)
     DB[:] = [cfg.db_path]
+    logic.forms._sent.clear()  # the public forms' per-address count lives in memory: a fresh one per test
     client = TestClient(server.create(cfg))
     return client, cfg
 

@@ -38,15 +38,15 @@ CONSENT = "ako-2"        # the applicant's own notice (web i18n ako.consent*): a
 DOCS = ("cv", "diploma", "application", "id", "photo", "med", "fluoro", "work", "extra")
 MAX_FILES = 24              # an application's files: ~9 documents, a few with several pages
 # uploads a day (ako_uploads): tries, counted before the body is read (a refused or failed rebuild counts too, so a
-# slow PDF can't be posted in a loop), and bytes kept. Per address (an IPv6 /64) first: one address can't spend the org's
+# slow PDF can't be posted in a loop), and bytes kept. Per address (an IPv6 /48) first: one address can't spend the org's
 UPLOADS_A_DAY = 60          # tries by one link, replaced pages too
 ADDR_UPLOADS_A_DAY = 150    # tries from one address (a shared office: several applicants)
 ADDR_BYTES_A_DAY = 1 << 30  # bytes kept from one address
 ORG_BYTES_A_DAY = 20 << 30  # bytes kept for one org, everyone together: the disk's guard, far above a real day (ponytail:
-                            # many addresses at once could still reach it; the upgrade is counting IPv6 by its /48)
+                            # many IPv4 addresses at once could still reach it)
 FILE_BYTES = 10 * 1024 * 1024
 SIDE = 2400                 # a photographed page is kept at most this long: a diploma's small print stays readable
-STARTS_A_DAY = 20           # drafts one address (an IPv6 /64) may start from the public link in a day
+STARTS_A_DAY = 20           # drafts one address (an IPv6 /48) may start from the public link in a day
 PDF_PAGES, PDF_SIDE = 15, 1700  # a PDF is rebuilt from its pages' pictures: nothing of the upload but what it shows
 _pdf = threading.BoundedSemaphore(2)  # two PDFs at a time (a child each, up to 1 GB); a third is refused, never
                                       # waits: a parked thread is one fewer for every route of the app
@@ -179,11 +179,11 @@ def public(con, slug: str) -> dict:
 
 
 def who_of(ip: str, key: bytes) -> str:
-    """An address for the daily caps, as a keyed hash (kept a day): an IPv6 address by its /64, as one ordinary
-    allocation holds 2^64 of them."""
+    """An address for the daily caps, as a keyed hash (kept a day): an IPv6 address by its /48, as one host's
+    allocation holds 2^16 /64s (counted by /64, one /48 would fill the org's and the certificates' shared caps)."""
     try:
         a = ipaddress.ip_address(ip)
-        ip = str(ipaddress.ip_network(f"{a}/64", strict=False).network_address) if a.version == 6 else str(a)
+        ip = str(ipaddress.ip_network(f"{a}/48", strict=False).network_address) if a.version == 6 else str(a)
     except ValueError:
         pass
     return hmac.new(key, f"ako-ip:{ip}".encode(), hashlib.sha256).hexdigest()[:24]
