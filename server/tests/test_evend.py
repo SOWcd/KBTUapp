@@ -7,7 +7,7 @@ import asyncio
 import time
 
 from kbtu import bot_dm, logic, outbox, texts
-from helpers import env, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
+from helpers import env, login, set_clock, uid_of  # noqa: F401  (env is a fixture)
 from test_team_guests import _club, _event
 
 

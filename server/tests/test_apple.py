@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import apns, app as server, db, logic, outbox, push
 from kbtu.logic import apple, web_auth
-from test_core import delete_now, env, set_clock, tma  # noqa: F401
+from test_core import delete_now, env, tma  # noqa: F401
 from test_web_auth import ORIGIN, WEB, WRITE, widget
 
 

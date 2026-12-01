@@ -39,9 +39,6 @@ def test_who_may_start_one(env):
     con.close()
 
 
-def _started(con, sid):
-    con.execute("UPDATE qr_sessions SET started_at = 1 WHERE id = ?", (sid,))
-    return sid
 
 
 def test_title_default_and_log(env):

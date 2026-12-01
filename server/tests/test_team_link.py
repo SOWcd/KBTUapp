@@ -2,12 +2,11 @@
 to what, so each test tries to abuse them."""
 from __future__ import annotations
 
-import base64
 import json
 
 import httpx
 
-from kbtu import app as server, auth, db, logic, msauth, roster
+from kbtu import app as server, auth, db, logic, roster
 from helpers import BOT, env, it_club, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
@@ -126,21 +125,6 @@ def test_team_link_back(env, monkeypatch):
     assert c.post(f"/api/invites/{link['token']}", headers=tma(31)).status_code == 404
 
 
-def _ms(c, cfg, monkeypatch):
-    """A Microsoft sign-in from Telegram `tg` with the account `oid` (as test_ms_sign_in fakes it)."""
-    graph = {}
-
-    async def get(self, url, **kw):
-        return httpx.Response(200, json=graph)
-    monkeypatch.setattr(httpx.AsyncClient, "get", get)
-    part = base64.urlsafe_b64encode(json.dumps({"tid": msauth.KBTU, "appid": msauth.CLIENT}).encode()).decode().rstrip("=")
-
-    def finish(tg: int, oid: str):
-        graph.update({"id": oid, "givenName": "Bek", "surname": "Real", "userPrincipalName": f"{oid}@kbtu.kz"})
-        uid = c.get("/api/me", headers=tma(tg)).json()["id"]
-        r = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, uid), "token": f"h.{part}.s"})
-        return c.post("/api/ms/claim", headers=tma(tg), json=r.json()) if r.status_code == 200 else r
-    return finish
 
 
 def test_links_of_a_removed_vice(env):

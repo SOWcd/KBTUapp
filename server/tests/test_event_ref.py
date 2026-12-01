@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 
 from kbtu import db, logic
 from helpers import env, ev_row, it_club, login, tma  # noqa: F401  (env: the fixture)

@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import json
 import time
 
 import pytest
 
-from kbtu import ai, db, logic, outbox, texts
+from kbtu import db, logic, outbox, texts
 from helpers import env, ev_row, it_club, login, tma, uid_of  # noqa: F401  (env: the fixture)
 
 

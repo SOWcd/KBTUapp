@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import json
 import time
 
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import ai, bot_dm, db, logic, outbox, app as server, texts
+from kbtu import bot_dm, db, logic, outbox, app as server, texts
 from test_core import delete_now, env, login, tma  # noqa: F401  (env: the fixture)
 
 

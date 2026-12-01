@@ -1,8 +1,6 @@
 """Events: sign-up, the door, comments and questions, ratings, calendar, team-only events, seats and changes."""
 from __future__ import annotations
 
-import dataclasses
-import hashlib
 import json
 import re
 import time

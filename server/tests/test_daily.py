@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 from fastapi.testclient import TestClient
 
-from kbtu import ai, auth, chores, db, logic, outbox, app as server, texts
+from kbtu import chores, db, logic, outbox, app as server, texts
 from kbtu.logic import donations, helpus
 from helpers import env, it_club, login, new_club, set_clock, tma, uid_of  # noqa: F401  (env: the fixture)
 from test_tgcomments import Telegram

@@ -4,10 +4,9 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
-import logging
 import time
 
-from kbtu import bot, chores, config, db, logic, media, outbox, app as server, tgc, video
+from kbtu import bot, chores, config, db, logic, media, outbox, app as server, tgc
 from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
 
 

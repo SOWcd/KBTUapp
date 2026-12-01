@@ -9,7 +9,7 @@ import time
 import types
 
 from kbtu import bot, bot_groups, db, logic, tgc
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from test_core import env, login  # noqa: F401  (env: the fixture)
 
 
 class _Resp:
