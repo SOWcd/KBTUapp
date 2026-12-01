@@ -115,60 +115,85 @@ def _similar(a: str, b: str) -> bool:
 
 def made(con, pid: int, answer: str, text: str = "", posted: int | None = None) -> int | None:
     """The model's answer as the club's draft (a trusted org's: published, see the top): the event's id; None when it's
-    no event, has no future day and time, or the club has it already (any event that day with a like title; a trusted
-    org's, any event within half an hour of it: a reminder post worded otherwise is no second event)."""
-    x = assistant._parse(answer) or {}
-    f = assistant.filled(answer, text)  # the post's meeting link: an online event
-    if x.get("event") is False or not {"title", "date", "start"} <= f.keys():
+    no event, has no future day and time, or the club has it already (`dup`)."""
+    f = form(answer, text)
+    if not f:
         return None
-    starts = at(f["date"], f["start"])
-    if starts <= now():
-        return None
-    ends = at(f.get("endDate") or f["date"], f.get("end") or "23:59") if f.get("endDate") or f.get("end") else None
-    if ends is not None and ends <= starts and not f.get("endDate"):
-        ends += 86400  # till past midnight
-    if ends is not None and not starts < ends <= starts + 31 * 86400:
-        ends = None
     with tx(con):
         a = one(con, "SELECT org_id, event_id FROM auto_events WHERE post_id = ?", pid)
         if not a or a["event_id"]:
             return None
-        day = day_start(starts)
-        if any(_similar(e["title"], f["title"]) for e in rows(con, "SELECT title FROM events WHERE org_id = ? AND starts_at >= ? AND starts_at < ?",
-                                                             a["org_id"], day, day + 86400)):
+        got = draft(con, a["org_id"], f, text, posted)
+        if not got:
             return None
-        trusted = _trusted(con, a["org_id"])
-        if trusted and one(con, """SELECT 1 FROM events WHERE org_id = ? AND starts_at BETWEEN ? AND ? AND status != 'cancelled'
-                AND hidden_at IS NULL""", a["org_id"], starts - 1800, starts + 1800):
-            return None
-        e = {"title": f["title"], "description": f.get("description", ""), "starts_at": starts, "ends_at": ends, "place": f.get("place", ""),
-             "emoji": f.get("emoji", "party_popper_3d"), "color": f.get("color", "#3B6BFF")}
-        if "onlineUrl" in f:  # a known meeting host's only (core.meet_link): online, no place
-            e.update(place="", online=f["onlineUrl"])
-        # ponytail: a stated price stays in the description: a paid event needs the club's own Kaspi details first
-        if "tr" in f:
-            e.update(organizing._own_tr({"tr": f["tr"]}, e))
-        e["tint"] = organizing.shade(e["color"])
-        t = now()  # one time for both: an untouched event is one whose updated_at is its created_at (cover)
-        # a fresh post only (a first link takes the last month's: one a later post rescheduled stays a draft)
-        out = trusted and posted is not None and posted > t - 86400 and starts <= t + AHEAD_MAX and clear(text, starts, posted) \
-            and one(con, """SELECT COUNT(*) FROM audit_log WHERE action = 'event_autopublish' AND at > ?
-                AND json_extract(data, '$.org') = ?""", t - 86400, a["org_id"])[0] < PUBLISH_MAX
-        if out:
-            e["published_at"] = t
-        eid = con.execute(f"""INSERT INTO events (org_id, status, {', '.join(e)}, created_at, updated_at)
-            VALUES (?, ?, {', '.join('?' * len(e))}, ?, ?)""", (a["org_id"], "published" if out else "draft", *e.values(), t, t)).lastrowid  # keys from above
+        eid, out = got
         con.execute("UPDATE auto_events SET event_id = ? WHERE post_id = ?", (eid, pid))
         cover(con, pid)
-        if out:  # its followers hear as from its own Publish; nobody is asked to check it
-            row = one(con, "SELECT * FROM events WHERE id = ?", eid)
-            if organizing._tell_after(con, row) is None:
-                organizing.tell_followers(con, row, a["org_id"], 0)
+        if out:
             log_action(con, None, "event_autopublish", f"event:{eid}", json.dumps({"post": pid, "org": a["org_id"]}))
             return eid
         for (uid,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role = 'president'", a["org_id"]):
             notify(con, uid, "auto_event", f"ae:{eid}")
     return eid
+
+
+def form(answer: str, text: str = "") -> dict | None:
+    """The model's filled form with a future day and time (the post's meeting link: an online event); None: no event."""
+    x = assistant._parse(answer) or {}
+    f = assistant.filled(answer, text)
+    if x.get("event") is False or not {"title", "date", "start"} <= f.keys() or at(f["date"], f["start"]) <= now():
+        return None
+    return f
+
+
+def dup(con, oid: int, f: dict, trusted: bool = False) -> int | None:
+    """The club has this event already: any event that day with a like title; a trusted org's, any event within half an
+    hour of it (a reminder post worded otherwise is no second event). That event's id."""
+    starts = at(f["date"], f["start"])
+    day = day_start(starts)
+    for e in rows(con, "SELECT id, title FROM events WHERE org_id = ? AND starts_at >= ? AND starts_at < ?", oid, day, day + 86400):
+        if _similar(e["title"], f["title"]):
+            return e["id"]
+    near = trusted and one(con, """SELECT id FROM events WHERE org_id = ? AND starts_at BETWEEN ? AND ? AND status != 'cancelled'
+        AND hidden_at IS NULL""", oid, starts - 1800, starts + 1800)
+    return near["id"] if near else None
+
+
+def draft(con, oid: int, f: dict, text: str, posted: int | None, by: int | None = None, own: bool = True) -> tuple[int, bool] | None:
+    """Inside the caller's tx: the form (`form`) as the club's draft made by `by` (None: found by the app); (its id,
+    published?). Published instead when the post is the trusted org's own (`own`), fresh, says the day and the time
+    (`clear`), within AHEAD_MAX and under PUBLISH_MAX a day, its followers told as by its own Publish. None: `dup`."""
+    trusted = own and _trusted(con, oid)
+    if dup(con, oid, f, trusted):
+        return None
+    starts = at(f["date"], f["start"])
+    ends = at(f.get("endDate") or f["date"], f.get("end") or "23:59") if f.get("endDate") or f.get("end") else None
+    if ends is not None and ends <= starts and not f.get("endDate"):
+        ends += 86400  # till past midnight
+    if ends is not None and not starts < ends <= starts + 31 * 86400:
+        ends = None
+    e = {"title": f["title"], "description": f.get("description", ""), "starts_at": starts, "ends_at": ends, "place": f.get("place", ""),
+         "emoji": f.get("emoji", "party_popper_3d"), "color": f.get("color", "#3B6BFF"), "created_by": by}
+    if "onlineUrl" in f:  # a known meeting host's only (core.meet_link): online, no place
+        e.update(place="", online=f["onlineUrl"])
+    # ponytail: a stated price stays in the description: a paid event needs the club's own Kaspi details first
+    if "tr" in f:
+        e.update(organizing._own_tr({"tr": f["tr"]}, e))
+    e["tint"] = organizing.shade(e["color"])
+    t = now()  # one time for both: an untouched event is one whose updated_at is its created_at (cover)
+    # a fresh post only (a first link takes the last month's: one a later post rescheduled stays a draft)
+    out = trusted and posted is not None and posted > t - 86400 and starts <= t + AHEAD_MAX and clear(text, starts, posted) \
+        and one(con, """SELECT COUNT(*) FROM audit_log WHERE action = 'event_autopublish' AND at > ?
+            AND json_extract(data, '$.org') = ?""", t - 86400, oid)[0] < PUBLISH_MAX
+    if out:
+        e["published_at"] = t
+    eid = con.execute(f"""INSERT INTO events (org_id, status, {', '.join(e)}, created_at, updated_at)
+        VALUES (?, ?, {', '.join('?' * len(e))}, ?, ?)""", (oid, "published" if out else "draft", *e.values(), t, t)).lastrowid  # keys from above
+    if out:  # its followers hear as from its own Publish; nobody is asked to check it
+        row = one(con, "SELECT * FROM events WHERE id = ?", eid)
+        if organizing._tell_after(con, row) is None:
+            organizing.tell_followers(con, row, oid, 0)
+    return eid, bool(out)
 
 
 def _trusted(con, oid: int) -> bool:

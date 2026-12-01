@@ -163,6 +163,35 @@ async def _suggest(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dict
     return done(texts.chat_reply(lang, got))
 
 
+def announcement(msg: dict) -> bool:
+    """A forwarded message in a private chat that reads like an event's announcement (autoev.worth: no model)."""
+    return (msg.get("chat") or {}).get("type") == "private" and bool(msg.get("forward_origin")) \
+        and logic.autoev.worth(logic.fwdev.text_of(msg))
+
+
+# the answer for each outcome of fwdev.take: its template and the button's start parameter
+_FWD_START = {"draft": lambda d: f"ed_{d['org']}_{d['event']}", "published": lambda d: f"ev_{d['event']}",
+              "suggested": lambda d: f"cl_{d['org']}"}
+
+
+async def _forward(cfg: Config, http: httpx.AsyncClient | None, con, msg: dict, pick: int | None = None) -> dict | None:
+    """An announcement forwarded to the bot (logic/fwdev.py) to a club's draft or suggestion: a template answer, sent
+    only once it is saved, with the club's name (never the sender's words) and a button into the app. Several clubs:
+    which one, as buttons answering the forward itself (the tap finds it in reply_to_message: nothing kept between)."""
+    chat = msg.get("chat") or {}
+    if chat.get("type") != "private" or pick is None and now() - int(msg.get("date") or 0) > FRESH:
+        return None
+    lang = _lang(con, msg)
+    outcome, d = await logic.fwdev.take(con, cfg, http, chat["id"], msg, pick)
+    if outcome == "pick":
+        body = _reply(chat["id"], texts.bot_message(lang, "fwd_pick")[0], keys=[[{"text": o["name"][:60], "callback_data": f"fw:{o['id']}"}] for o in d["orgs"]])
+        return {**body, "reply_parameters": {"message_id": msg["message_id"]}}
+    org = one(con, "SELECT name FROM orgs WHERE id = ?", d["org"]) if d.get("org") else None
+    text, button = texts.bot_message(lang, f"fwd_{outcome}", org=org["name"] if org else "")
+    start = _FWD_START[outcome](d) if outcome in _FWD_START else ""
+    return _reply(chat["id"], text, button, start, cfg)
+
+
 def _file(msg: dict) -> dict | None:
     """A receipt in a message: Kaspi's PDF (Share → Telegram sends it as a file), a picture sent as a file, or a photo."""
     d = msg.get("document") or {}
@@ -469,9 +498,12 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
                                                  "text": thanks, "reply_markup": {"inline_keyboard": []}})
         return
     orig = msg.get("reply_to_message") or {}
-    m = re.fullmatch(r"rc:(\d+)", data)
+    m = re.fullmatch(r"(rc|fw):(\d+)", data)
     if not m or (orig.get("from") or {}).get("id") != (cq.get("from") or {}).get("id"):
         return
-    body = await _receipt(cfg, http, con, orig, int(m[1]), again) if _file(orig) else None
+    if m[1] == "fw":  # which club a forwarded announcement is for: the forward itself, taken again with the pick
+        body = await _forward(cfg, http, con, orig, int(m[2])) if announcement(orig) else None
+    else:
+        body = await _receipt(cfg, http, con, orig, int(m[2]), again) if _file(orig) else None
     if body:
         await _tg(cfg, http, "editMessageText", {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})})

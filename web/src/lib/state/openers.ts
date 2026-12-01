@@ -1,7 +1,7 @@
 // The sheets' openers, each written once (sheets.ts holds `sheets`; this fills it as it loads, App imports it first), and
 // the deep links' table. Every sheet is its own chunk: a dynamic import here, never a static one.
 import type { Component } from 'svelte';
-import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type TeamMember, type TeamPick, type TeamSetup } from '../api';
+import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
 import { t } from '../i18n/index.svelte';
 import { warmMap } from '../map';
@@ -497,6 +497,16 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     u: [(id, code) => { if (code) void api.refer(`${id}_${code}`).catch(() => {}); sheets.person(Number(id)); }, false, REF],
     tm: [(id) => team(Number(id)), false, REF],
     st: [(id) => studio(Number(id)), false, REF],
+    // ed_<club>_<event>: the bot's "draft ready" for a forwarded announcement (server logic/fwdev.py): the editor on it
+    // over the club's Studio; the creator's draft in a club not his: as Admin's queue opens one; anyone else: the club
+    ed: [(o, e) => {
+      const org = Number(o), id = Number(e);
+      if (may(session.me?.memberships.find((x) => x.org.id === org), 'events')) { // the editor once the Studio pane is open (as team)
+        ui.tab = 'club'; ui.club = org; void lazy(chunks.studio, { org }, 'sheet.studio').then(() => sheets.editor(org, id)); return;
+      }
+      if (session.me?.founder && session.me.role === 'admin') { staffEvents.add(id); sheets.editor(org, id); return; }
+      sheets.club(org);
+    }, true, /^(\d+)_(\d+)$/],
     sn: [(id) => santaHi(Number(id)), false, REF],
     g: [(code) => sheets.spy(code), false, /^(\d{4})$/], // a game room's QR or shared link: straight into the room (server rooms.join)
     // mg_<event>: the bot's "a member asks to come as a guest": the event's organizer screen, its asks on top
