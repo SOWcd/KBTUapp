@@ -16,6 +16,7 @@
     "@axe-core/playwright": "4.14.0",
     "@playwright/test": "1.65.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@types/pdfmake": "^0.3.5",
     "@types/three": "0.187.0",
     "svelte": "^5.57.1",
     "svelte-check": "^4.7.6",
@@ -28,6 +29,7 @@
     "@lucide/svelte": "^1.51.0",
     "barcode-detector": "3.2.2",
     "maplibre-gl": "6.16.0",
+    "pdfmake": "^0.3.14",
     "qrcode-generator": "^2.0.4",
     "three": "0.187.0"
   }

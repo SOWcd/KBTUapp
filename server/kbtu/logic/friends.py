@@ -64,13 +64,15 @@ def friends(con, v: Viewer) -> dict:
                   AND {core.GUESTS_SEEN.format(e='r1.event_id')})
                + 2 * (SELECT COUNT(*) FROM org_members a JOIN org_members b ON b.org_id = a.org_id WHERE a.user_id = ? AND b.user_id = u.id) DESC,
                f.created_at DESC, s.first_name""", v.id, v.id, v.id, v.id, v.id)]
+    at = core.now()
     incoming = [_friend_row(p, p["at"], False) for p in rows(con, f"""SELECT {cols}, r.created_at AS at FROM friend_requests r
         JOIN users u ON u.id = r.from_id JOIN students s ON s.user_id = u.id
         WHERE r.to_id = ? AND r.status = 'pending' ORDER BY r.created_at DESC""", v.id)]
-    outgoing = [_friend_row(p, p["at"], False) for p in rows(con, f"""SELECT {cols}, r.created_at AS at FROM friend_requests r
+    outgoing = [{**_friend_row(p, p["at"], False), **({"cvShared": True} if p["cv_shared"] and p["at"] > at - friend_cv.LIFE else {})}
+        for p in rows(con, f"""SELECT {cols}, r.created_at AS at, r.cv_shared FROM friend_requests r
         JOIN users u ON u.id = r.to_id JOIN students s ON s.user_id = u.id
         WHERE r.from_id = ? AND (r.status = 'pending' OR (r.status = 'declined' AND r.decided_at > ? AND r.hidden = 0)) ORDER BY r.created_at DESC""",
-        v.id, core.now() - REASK_AFTER)]
+        v.id, at - REASK_AFTER)]
     roles, hidden = _roles(con, v), _hidden_orgs(con)  # read once for the list, not per event (_visible)
     going = [e for e in rows(con, f"""SELECT DISTINCT e.* FROM registrations r JOIN events e ON e.id = r.event_id JOIN users u ON u.id = r.user_id
         WHERE r.status = 'going' AND u.show_going = 1 AND e.status = 'published' AND COALESCE(e.ends_at, e.starts_at + {NO_END}) > ?
@@ -115,41 +117,47 @@ def blocked(con, a: int, b: int) -> bool:
     return bool(one(con, "SELECT 1 FROM blocks WHERE (user_id = ? AND blocked_id = ?) OR (user_id = ? AND blocked_id = ?)", a, b, b, a))
 
 
-def ask_friend(con, v: Viewer, uid: int) -> dict:
+def ask_friend(con, v: Viewer, uid: int, cv: object = None, cv_consent: object = None) -> dict:
     """Add friend: a request the other one answers; if they had asked me already, this is the answer (friends now).
     A request after a quiet decline changes nothing for 30 days and says nothing to anyone."""
     need_student(v)
-    p = _student(con, uid)
     if uid == v.id:
         raise ApiError("bad_input")
-    state = friendship(con, v.id, uid)
-    if state == "incoming":
-        with tx(con):
+    document = friend_cv.prepare(cv, cv_consent) if cv is not None else None
+    with tx(con):
+        p = _student(con, uid)
+        state = friendship(con, v.id, uid)
+        if state == "incoming":
             _befriend(con, v.id, uid)
             notify(con, uid, "friend_new", f"fn:{v.id}:{core.now() // 86400}")
-        state = "friends"
-    elif state == "none" and con.execute("UPDATE friend_requests SET hidden = 0 WHERE from_id = ? AND to_id = ? AND status = 'declined' AND decided_at > ?",
-                                         (v.id, uid, core.now() - REASK_AFTER)).rowcount:
-        state = "requested"  # one I took back after a quiet decline, asked again inside its 30 days: waiting again for me, nobody is told
-    elif state == "none":
-        if not _can_friend(con, uid, v.id):
-            raise ApiError("closed")
-        _stranger_view(con, v, uid)  # a person opened the profile already (free); a script walking ids meets the 200 a day
-        if one(con, "SELECT COUNT(*) FROM friend_requests WHERE from_id = ? AND created_at > ?", v.id, core.now() - 86400)[0] >= FRIEND_ASKS_A_DAY:
-            raise ApiError("rate_limited")
-        with tx(con):
-            con.execute("""INSERT INTO friend_requests (from_id, to_id, status, created_at) VALUES (?, ?, 'pending', ?)
-                ON CONFLICT (from_id, to_id) DO UPDATE SET status = 'pending', created_at = excluded.created_at, decided_at = NULL""", (v.id, uid, core.now()))
+            state = "friends"
+        elif state == "none" and con.execute("UPDATE friend_requests SET hidden = 0 WHERE from_id = ? AND to_id = ? AND status = 'declined' AND decided_at > ?",
+                                             (v.id, uid, core.now() - REASK_AFTER)).rowcount:
+            state = "requested"  # re-asking within a quiet decline's 30 days sends nothing
+        elif state == "none":
+            if not _can_friend(con, uid, v.id):
+                raise ApiError("closed")
+            _stranger_view(con, v, uid)
+            at = core.now()
+            if one(con, "SELECT COUNT(*) FROM friend_requests WHERE from_id = ? AND created_at > ?", v.id, at - 86400)[0] >= FRIEND_ASKS_A_DAY:
+                raise ApiError("rate_limited")
+            if document is not None:
+                core.need_current_student(con, v)
+            con.execute("""INSERT INTO friend_requests (from_id, to_id, status, created_at, cv_shared) VALUES (?, ?, 'pending', ?, ?)
+                ON CONFLICT (from_id, to_id) DO UPDATE SET status = 'pending', created_at = excluded.created_at,
+                decided_at = NULL, hidden = 0, cv_shared = excluded.cv_shared""", (v.id, uid, at, int(document is not None)))
+            if document is not None:
+                con.execute("INSERT INTO friend_request_cvs VALUES (?, ?, ?, ?, ?)", (v.id, uid, document, friend_cv.CONSENT, at + friend_cv.LIFE))
             notify(con, uid, "friend_request", f"fq:{v.id}:{core.now() // 86400}")
-        state = "requested"
+            state = "requested"
     return {"person": person_ref(p), "friendship": state}
 
 
 def answer_friend(con, v: Viewer, uid: int, accept: bool) -> dict:
     need_student(v)
-    if not one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", uid, v.id):
-        raise ApiError("not_found")
     with tx(con):
+        if not one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", uid, v.id):
+            raise ApiError("not_found")
         if accept:
             _befriend(con, v.id, uid)
             notify(con, uid, "friend_new", f"fn:{v.id}:{core.now() // 86400}")
@@ -228,7 +236,7 @@ def friend_joined(con, v: Viewer, since: int) -> dict:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, pymk  # noqa: E402
+from . import core, friend_cv, pymk  # noqa: E402
 from .medals import streaks  # noqa: E402
 from .profiles import _stranger_view  # noqa: E402
 from .seats import _hidden_orgs, _visible, notify  # noqa: E402

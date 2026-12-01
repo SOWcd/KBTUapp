@@ -136,4 +136,32 @@ MIGRATIONS: list[tuple[int, str]] = [
       at     INTEGER NOT NULL
     ) STRICT;
     CREATE INDEX group_looks_org ON group_looks(org_id, at);"""),
+    # Career recommendations keep the chosen programmes and their consent.
+    (277, """CREATE TABLE career_people (
+      user_id INTEGER NOT NULL PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE career_tracks (
+      user_id INTEGER NOT NULL REFERENCES career_people(user_id) ON DELETE CASCADE,
+      track TEXT NOT NULL,
+      PRIMARY KEY(user_id, track)
+    ) STRICT;
+    CREATE INDEX career_tracks_by_track ON career_tracks(track, user_id);"""),
+    # A CV is a private attachment to one pending friend request, with its own consent.
+    (278, """ALTER TABLE friend_requests ADD COLUMN cv_shared INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE friend_request_cvs (
+      from_id INTEGER NOT NULL,
+      to_id INTEGER NOT NULL,
+      document TEXT NOT NULL,
+      consent TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      PRIMARY KEY(from_id, to_id),
+      FOREIGN KEY(from_id, to_id) REFERENCES friend_requests(from_id, to_id) ON DELETE CASCADE
+    ) STRICT;
+    CREATE INDEX friend_request_cvs_expiry ON friend_request_cvs(expires_at);
+    CREATE TRIGGER friend_request_cv_done AFTER UPDATE OF status ON friend_requests WHEN NEW.status != 'pending'
+    BEGIN
+      DELETE FROM friend_request_cvs WHERE from_id = NEW.from_id AND to_id = NEW.to_id;
+    END;"""),
 ]

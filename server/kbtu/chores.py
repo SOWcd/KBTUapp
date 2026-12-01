@@ -321,6 +321,7 @@ def _chores(cfg: Config, con) -> None:
     logic.stats_day(con)  # after midnight: yesterday's row for the admin's stats
     logic.course_day(con)  # September 1: every student's year of study a year on
     logic.pymk.night(con)  # People you may know: everyone's suggestions afresh, once a day
+    logic.friend_cv.sweep(con)  # unopened or unanswered CV attachments expire
     casting.forget(con)   # daily: answers and notes of rounds whose results went out 60 days ago
     purge(cfg, con)       # accounts whose week to change their mind ran out
     logic.ms_sweep(con)   # unfinished Microsoft sign-ins after a week, used-link marks after a day, held share cards after an hour

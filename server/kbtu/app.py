@@ -1731,6 +1731,14 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     def friends(con: Con, v: Me):
         return logic.friends(con, v)
 
+    @app.get("/api/me/career-people")
+    def career_people(con: Con, v: Me, _: NoStore):
+        return logic.career_people.browse(con, v)
+
+    @app.put("/api/me/career-people")
+    def career_people_change(con: Con, v: Me, _: NoStore, body: dict = Body(...)):
+        return logic.career_people.change(con, v, body)
+
     @app.get("/api/streaks/board")  # the app-wide streak board: the first 50 and my place
     def streak_board(con: Con, v: Me):
         return logic.profiles.board(con, v)
@@ -1742,9 +1750,17 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     @app.post("/api/friends/requests")
     def ask_friend(con: Con, v: Me, body: dict = Body(...)):
         uid = body.get("userId")
-        if not isinstance(uid, int) or isinstance(uid, bool):
+        if not isinstance(uid, int) or isinstance(uid, bool) or not 0 < uid < 2 ** 53:
             raise ApiError("bad_input")
-        return logic.ask_friend(con, v, uid)
+        return logic.ask_friend(con, v, uid, body.get("cv"), body.get("cvConsent"))
+
+    @app.get("/api/friends/requests/{uid}/cv")
+    def request_cv(uid: int, con: Con, v: Me, _: NoStore):
+        return logic.friend_cv.show(con, v, uid)
+
+    @app.delete("/api/friends/requests/{uid}/cv", status_code=204)
+    def hide_request_cv(uid: int, con: Con, v: Me, _: NoStore):
+        logic.friend_cv.hide(con, v, uid)
 
     @app.post("/api/friends/requests/{uid}/{answer}")
     def answer_friend(uid: int, answer: str, con: Con, v: Me):
