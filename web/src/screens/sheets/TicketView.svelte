@@ -7,9 +7,8 @@
   // prints it in its lanyard's art and colours (lib/awards.ts skinOf, ui/LanyardBand), its medallion top right; the rest
   // in their colour on a security print. The stub tears off at notches and a perforation; its QR is a finer 33×33
   // (Qr minVersion), as dense as the badge's.
-  import { onMount } from 'svelte';
   import type { Id } from '../../lib/api';
-  import { close, removeOverlay, hideChrome, type Overlay } from '../../lib/state/ui.svelte';
+  import { close, type Overlay } from '../../lib/state/ui.svelte';
   import { data, eventById, toggleGoing, goingPending, declineInvite, askDm } from '../../lib/state/data.svelte';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
   import { session } from '../../lib/state/session.svelte';
@@ -18,14 +17,15 @@
   import EventPlace from '../../ui/EventPlace.svelte';
   import Ticket from '@lucide/svelte/icons/ticket';
   import { relDay, time, nowTs, multiDay, daySpan } from '../../lib/time';
-  import { haptic, openLink } from '../../lib/tg';
+  import { openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { calendarUrl } from '../../lib/calendar';
   import { endOf } from '../../lib/eventTime';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Bell from '@lucide/svelte/icons/bell';
-  import { glass, recenter } from '../../ui/glass';
+  import { glass } from '../../ui/glass';
+  import { passMotion, press, release } from '../../ui/pass.svelte';
   import Qr from '../../ui/Qr.svelte';
   import '../../lib/qrnow'; // its code in the first frame (lib/qr.svelte.ts)
   import OrgLogo from '../../ui/OrgLogo.svelte';
@@ -52,54 +52,15 @@
 
   let wrap: HTMLDivElement;
   let scrim: HTMLDivElement;
-  let pass = $state<HTMLDivElement>();
-  let gone = false;
-
-  onMount(() => {
-    recenter(); // the card opens face on, however the phone is held
-    haptic.soft();
-    wrap.animate([{ opacity: 0, transform: 'translate3d(0,70px,0) scale(0.92)' }, { opacity: 1, transform: 'none' }],
-      { duration: 480, easing: 'cubic-bezier(.2,.9,.25,1.1)' });
-    scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
-    return hideChrome();
-  });
-
-  function leave() {
-    if (gone) return;
-    gone = true;
-    wrap.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate3d(0,60px,0) scale(0.94)' }],
-      { duration: 240, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
-    const a = scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-in', fill: 'forwards' });
-    a.onfinish = () => removeOverlay(overlay.id);
-  }
-  $effect(() => { if (overlay.closing) leave(); });
-
-  // the pass leans toward the finger (≤ 5°) and gives a little; it springs back on release
-  function press(ev: PointerEvent) {
-    if (!pass) return;
-    const r = pass.getBoundingClientRect();
-    pass.style.setProperty('--px', (((ev.clientX - r.left) / r.width) * 2 - 1).toFixed(2));
-    pass.style.setProperty('--py', (((ev.clientY - r.top) / r.height) * 2 - 1).toFixed(2));
-    pass.style.setProperty('--ps', '0.985');
-  }
-  function release() {
-    if (!pass) return;
-    for (const v of ['--px', '--py']) pass.style.setProperty(v, '0');
-    pass.style.setProperty('--ps', '1');
-  }
+  passMotion(() => overlay, () => ({ wrap, scrim }));
 
   async function cancelReg() {
     if (pending) return;
     if (e?.meeting) { // a club meeting: "can't make it" says why
       const why = await sheets.askText({ title: t('meet.whyTitle'), text: t('meet.whyText'), ok: t('meet.send'), cancel: t('common.cancel'),
         placeholder: t('meet.whyPh'), max: 140 });
-      if (!why) return;
-      declineInvite(id, why);
-      return;
-    }
-    const yes = await sheets.ask({ title: t('tk.cancelAsk'), text: t('tk.cancelText'), ok: t('tk.cancelGo'), cancel: t('tk.keep'), danger: true });
-    if (!yes) return;
-    toggleGoing(id);
+      if (why) declineInvite(id, why);
+    } else if (await sheets.ask({ title: t('tk.cancelAsk'), text: t('tk.cancelText'), ok: t('tk.cancelGo'), cancel: t('tk.keep'), danger: true })) toggleGoing(id);
   }
 </script>
 
@@ -108,7 +69,7 @@
   <div class="page">
   {#if e}
     <div class="stage">
-      <div class="pass {skin ?? 'plain'}" class:club={!!skin && !!clubLook(skin)} bind:this={pass} style="--tint:{e.tint}; {skin ? lookVars(skin) : ''}" use:glass role="group" aria-label={t('event.ticket')}
+      <div class="pass {skin ?? 'plain'}" class:club={!!skin && !!clubLook(skin)} style="--tint:{e.tint}; {skin ? lookVars(skin) : ''}" use:glass role="group" aria-label={t('event.ticket')}
            onpointerdown={press} onpointerup={release} onpointercancel={release} onpointerleave={release}>
         <div class="main">
           {#if skin}<LanyardBand look={skin} wide qr />{:else}<img class="gl" src={guilloche} alt="" />{/if}
@@ -152,8 +113,8 @@
     <div class="acts">
       {#if valid && !started}
         <button class="pill glass glass-pill round" use:glass aria-label={t('tk.calendar')} onclick={() => { count('do.calendar'); openLink(calendarUrl(e)); }}><CalendarPlus size={20} /></button>
-        <button class="pill glass glass-pill danger" use:glass disabled={pending} onclick={cancelReg}>{t('event.cancelReg')}</button>
-      {:else if valid && e?.lateSignup && !my?.checkedInAt && endOf(e) > nowTs()}<!-- late sign-up: one may step out until the end -->
+      {/if}
+      {#if valid && (!started || (e.lateSignup && !my?.checkedInAt && endOf(e) > nowTs()))}<!-- late sign-up: one may step out until the end -->
         <button class="pill glass glass-pill danger" use:glass disabled={pending} onclick={cancelReg}>{t('event.cancelReg')}</button>
       {/if}
     </div>
