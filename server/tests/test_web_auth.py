@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import db, logic
+from kbtu import app as server, db, logic
 from kbtu.logic import web_auth
 from test_core import BOT, delete_now, env, login, set_clock, tma  # noqa: F401
 
@@ -244,3 +244,15 @@ def test_award_shared_from_a_browser_is_the_cards_words(browser, monkeypatch):
     html = sent[0]["input_message_content"]["message_text"]
     assert "<b>" in html and web["text"] == html.replace("<b>", "").replace("</b>", "") and "<" not in web["text"]
     assert texts.plain("<b>A &amp; B</b> &lt;3") == "A & B <3"
+
+
+def test_body_capped_before_it_is_read(browser):
+    """A Body(...) route's JSON is capped before FastAPI reads it whole (no account in front of sign-in), by its length
+    or, sent in chunks without one, as it streams; a normal one still goes through."""
+    c, _ = browser
+    big = json.dumps({"hash": "x" * server.BODY_BYTES}).encode()
+    r = c.post("/api/web/login", headers={**WRITE, "Content-Type": "application/json"}, content=big)
+    assert r.status_code == 400 and r.json()["message"] == "too_big"
+    r = c.post("/api/web/login", headers={**WRITE, "Content-Type": "application/json"}, content=iter([big[:600_000], big[600_000:]]))
+    assert r.status_code == 400 and r.json()["message"] == "too_big"
+    assert sign_in(c).status_code == 204

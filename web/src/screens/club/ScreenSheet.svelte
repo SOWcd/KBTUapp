@@ -84,6 +84,13 @@
       list = [];
     }
   }
+  // a link's code (anyone can send one): bound only by a tap on one of my open sessions, never picked by itself
+  async function choose() {
+    let open: ScreenSession[];
+    try { open = (await api.screens()).filter((x) => !x.ended); } catch { haptic.error(); note = t('common.error'); list = []; return; }
+    if (open.length) { pick = true; list = open; return; }
+    haptic.error(); note = session.me?.bigScreen === 'pair' ? sw('scr.noneOpen') : t('scr.notYours'); list = [];
+  }
   // Existing team sessions open at once; a new one first asks which department to expect.
   async function team(eid: Id, who?: 'club' | Id): Promise<ScreenSession | null> {
     try {
@@ -100,7 +107,7 @@
   }
   onMount(() => {
     for (const m of clubs) void loadMeetupSetup(m.org.id);
-    if (code) void bind();
+    if (code) void choose();
     else if (crew) void team(crew);
     else if (event) api.eventScreen(event).then((s) => (list = [s])).catch(() => { haptic.error(); note = t('common.error'); list = []; });
     else void refresh();
