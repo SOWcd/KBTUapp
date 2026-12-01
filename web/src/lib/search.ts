@@ -60,11 +60,7 @@ function word(s: string): Word {
 
 function letterMask(s: string): number {
   let mask = 0;
-  for (let i = 0; i < s.length; i++) {
-    const code = s.codePointAt(i)!;
-    mask |= 1 << (code & 31);
-    if (code > 0xffff) i++;
-  }
+  for (const c of s) mask |= 1 << (c.codePointAt(0)! & 31);
   return mask;
 }
 
@@ -92,15 +88,11 @@ function group(part: string, literal: string[]): Group {
   const split = literal.length > 1 ? literal.map((s) => group(s, [s])) : [];
   if (/^\p{N}+$/u.test(part)) return { forms, split };
   let previous = part;
-  for (const [from, to] of layouts) {
+  layout: for (const [from, to] of layouts) {
     let fixed = '';
     for (const c of part) {
-      const key = UNSHIFTED[SHIFTED.indexOf(c)] ?? c;
-      const i = from.indexOf(key);
-      if (i < 0) {
-        fixed = '';
-        break;
-      }
+      const i = from.indexOf(UNSHIFTED[SHIFTED.indexOf(c)] ?? c);
+      if (i < 0) continue layout;
       fixed += to[i];
     }
     if (!fixed || fixed === part || fixed === previous) continue;
@@ -109,19 +101,6 @@ function group(part: string, literal: string[]): Group {
     if (terms.length) forms.push({ words: queryWords(terms), prefix: 2 });
   }
   return { forms, split };
-}
-
-let lastQuery: string | undefined;
-let groups: Group[] = [];
-function prepare(q: string): Group[] {
-  if (q === lastQuery) return groups;
-  lastQuery = q;
-  // Keep potential letter keys until after layout correction, even when they are punctuation in English.
-  groups = (lower(q).match(/[\p{L}\p{N}`\[\];',.=~{}:"<>@#$%*()_+-]+/gu) ?? []).flatMap((part) => {
-    const literal = words(part);
-    return literal.length ? [group(part, literal)] : [];
-  });
-  return groups;
 }
 
 // Banded edit distance to a word prefix, with adjacent transpositions. Reuse the three rows across comparisons.
@@ -151,10 +130,7 @@ function near(w: Chars, t: Chars, max: number, missing: number): boolean {
       if (distance < best) best = distance;
     }
     if (best > max) return false;
-    const next = older;
-    older = prev;
-    prev = cur;
-    cur = next;
+    [older, prev, cur] = [prev, cur, older];
   }
   return true;
 }
@@ -207,9 +183,19 @@ function nameScore(query: Group[], terms: Word[]): number {
   return level;
 }
 
+let lastQuery: string | undefined;
+let groups: Group[] = [];
 /** Higher is better: exact prefix (3), transliterated or layout-corrected prefix (2), typo (1), no match (0). */
 export function score(q: string, names: (string | null | undefined)[]): number {
-  const query = prepare(q);
+  if (q !== lastQuery) {
+    lastQuery = q;
+    // Keep potential letter keys until after layout correction, even when they are punctuation in English.
+    groups = (lower(q).match(/[\p{L}\p{N}`\[\];',.=~{}:"<>@#$%*()_+-]+/gu) ?? []).flatMap((part) => {
+      const literal = words(part);
+      return literal.length ? [group(part, literal)] : [];
+    });
+  }
+  const query = groups;
   if (!query.length) return 0;
   let best = 0;
   for (const name of names) {
@@ -220,9 +206,7 @@ export function score(q: string, names: (string | null | undefined)[]): number {
   return best;
 }
 
-export function hit(q: string, names: (string | null | undefined)[]): boolean {
-  return score(q, names) > 0;
-}
+export const hit = (q: string, names: (string | null | undefined)[]): boolean => score(q, names) > 0;
 
 type Named = { orig?: Record<string, string>; i18n?: Partial<Record<string, Record<string, string | undefined> | undefined>> };
 /** A club's or an event's `keys` as shown, as typed (`orig`) and in each language the AI wrote (`i18n`). */
