@@ -263,14 +263,14 @@ def test_comments(env):
     assert c.post("/api/reports", headers=Z, json={"target": "comment", "id": first, "reason": "spam", "note": ""}).status_code == 204
     mine = next(x["id"] for x in c.get("/api/events/1/comments", headers=Z).json()["items"] if x["mine"])
     assert c.post("/api/reports", headers=Z, json={"target": "comment", "id": mine, "reason": "spam"}).status_code == 404  # my own: delete it
-    assert c.get("/api/admin/reports", headers=P).status_code == 403
+    assert c.get("/api/admin/inbox", headers=P).status_code == 403
     assert c.get("/api/me", headers=B).json()["counters"]["inbox"] == 1 and c.get("/api/me", headers=P).json()["counters"]["inbox"] == 0
-    q = c.get("/api/admin/reports", headers=B).json()
+    q = [item["data"] for item in c.get("/api/admin/inbox", headers=B).json()["items"] if item["kind"] == "report"]
     assert [(x["target"], x["id"], x["text"], x["count"], x["reasons"]) for x in q] == [("comment", first, "Where is the entrance?", 1, {"spam": 1})]
     assert [(n["reason"], n["note"]) for n in q[0]["notes"]] == [("spam", "Rude to the host")] and "reporter" not in str(q[0])
     assert c.delete(f"/api/comments/{first}", headers=Z).status_code == 403                             # not hers
     assert c.post(f"/api/admin/reports/comment/{first}", headers=B, json={"remove": True}).status_code == 204
-    assert c.get("/api/admin/reports", headers=B).json() == [] and c.get("/api/me", headers=B).json()["counters"]["inbox"] == 0
+    assert [item["data"] for item in c.get("/api/admin/inbox", headers=B).json()["items"] if item["kind"] == "report"] == [] and c.get("/api/me", headers=B).json()["counters"]["inbox"] == 0
     assert first not in [x["id"] for x in c.get("/api/events/1/comments", headers=A).json()["items"]]
     # a wrong call undone: the admin's take-downs of the last 30 days, and Restore
     assert c.post(f"/api/admin/taken-down/comment/{first}/restore", headers=P).status_code == 403
@@ -278,7 +278,7 @@ def test_comments(env):
     assert first in [x["id"] for x in c.get("/api/events/1/comments", headers=A).json()["items"]]
     # decided once, it may be reported again (it is back); kept this time
     assert c.post("/api/reports", headers=Z, json={"target": "comment", "id": first, "reason": "danger"}).status_code == 204
-    assert [(x["id"], x["reasons"], x["notes"]) for x in c.get("/api/admin/reports", headers=B).json()] == [(first, {"danger": 1}, [])]
+    assert [(x["id"], x["reasons"], x["notes"]) for x in [item["data"] for item in c.get("/api/admin/inbox", headers=B).json()["items"] if item["kind"] == "report"]] == [(first, {"danger": 1}, [])]
     assert c.post(f"/api/admin/reports/comment/{first}", headers=B, json={"remove": False}).status_code == 204
     assert c.post(f"/api/admin/taken-down/comment/{first}/restore", headers=B).status_code == 404               # nothing to undo
     assert c.post(f"/api/admin/taken-down/user/{first}/restore", headers=B).status_code == 404   # nothing of theirs kept

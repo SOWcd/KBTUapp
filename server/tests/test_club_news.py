@@ -1,12 +1,10 @@
-"""A club's news and meetings: the showcase, posts and their scopes, featured and important posts, meetings and the
+"""A club's news and meetings: the showcase, posts and their scopes, important posts, meetings and the
 leaders' meeting, the club's short links."""
 from __future__ import annotations
 
 import time
 
-from fastapi.testclient import TestClient
-
-from kbtu import db, logic, app as server
+from kbtu import db, logic
 from helpers import env, ev_row, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -69,24 +67,13 @@ def test_posts(env, con):
     assert [x["title"] for x in c.get("/api/posts?scope=subs", headers=M).json()] == ["Second"]
 
 
-def test_feature_post(env):
-    """A post for everyone on top of List: moderators and the admin, public posts only, one at a time, 0 days ends it."""
-    import dataclasses
+def test_post_reactions_visibility(env, con):
+    """Reactions respect a post's audience and its club's visibility."""
     c, cfg = env
-    c = TestClient(server.create(dataclasses.replace(cfg, admins=frozenset({60}))))
-    login(c, 60, "boss"); pres = login(c, 61, "pres")
-    con = db.connect(cfg.db_path)
+    pres = login(c, 61, "pres")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at, official) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0, 1)")
-    for pid, aud in ((1, "public"), (2, "public"), (3, "clubs")):
+    for pid, aud in ((1, "public"), (3, "clubs")):
         con.execute("INSERT INTO posts (id, org_id, author_id, audience, title, body, created_at) VALUES (?, 1, ?, ?, 'T', 'B', 0)", (pid, pres["id"], aud))
-    B, P = tma(60, "Boss"), tma(61, "Pres")
-    feat = lambda pid, days, h=B: c.post("/api/admin/feature", headers=h, json={"postId": pid, "days": days})
-    assert feat(1, 3, P).status_code == 403 and feat(3, 3).status_code == 400 and feat(1, 30).status_code == 400
-    assert feat(1, 3).json()["featured"] is True
-    feat(2, 3)
-    got = {p["id"]: p["featured"] for p in c.get("/api/posts", headers=B, params={"scope": "all"}).json()}
-    assert got == {1: False, 2: True}                                                           # one at a time
-    assert feat(2, 0).json()["featured"] is False
     login(c, 62, "ali")
     react = lambda pid: c.put(f"/api/posts/{pid}/reactions/fire", headers=tma(62)).status_code  # noqa: E731
     assert react(1) == 200 and react(3) == 404             # a members-only broadcast doesn't leak through its reactions

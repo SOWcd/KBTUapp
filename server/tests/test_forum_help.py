@@ -9,7 +9,7 @@ from test_fchannel import setup
 
 
 def _card(c, headers, pid):
-    return next((x for x in c.get("/api/forum-posts/feed", headers=headers).json() if x["id"] == pid), None)
+    return next((x for x in c.get("/api/forum-posts/feed/page?order=new", headers=headers).json()["posts"] if x["id"] == pid), None)
 
 
 def test_help_ask_coming_and_expiry(env, monkeypatch):

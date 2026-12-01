@@ -20,14 +20,14 @@ def test_public_time_and_no_faces_on_anonymous(env, monkeypatch):
     con.execute("UPDATE fchan_posts SET created_at = 1000 WHERE id = ?", (p["id"],))       # written long ago, held since
     assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(4), json={"ok": True}).status_code == 204
     tick(cfg, TG(), con)
-    row = next(x for x in c.get("/api/forum-posts/feed", headers=tma(2)).json() if x["id"] == p["id"])
+    row = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"] if x["id"] == p["id"])
     out = con.execute("SELECT posted_at FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0]
     assert out > 1000 and row["at"] == out                                                        # when it went out
     # a comment by an app student under it: still no faces (its author's, or its absence, would tell)
     con.execute("UPDATE fchan_posts SET comments = 1 WHERE id = ?", (p["id"],))
     con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (5, ?, 2, 0)", (p["id"],))
     con.execute("UPDATE students SET consent_version = 'staff'")
-    row = next(x for x in c.get("/api/forum-posts/feed", headers=tma(4)).json() if x["id"] == p["id"])
+    row = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(4)).json()["posts"] if x["id"] == p["id"])
     assert row["comments"] == 1 and row["faces"] == []
     con.close()
 
@@ -40,14 +40,14 @@ def test_held_why_kept_and_pace(env, monkeypatch):
     p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Our physics teacher is unfair to us"}).json()
     assert c.post(f"/api/forum-posts/{p['id']}/why", headers=tma(1), json={}).json()["explain"]["fix"]
     # a reload: the feed brings it back, to me alone
-    mine = next(x for x in c.get("/api/forum-posts/feed", headers=tma(1)).json() if x["id"] == p["id"])
+    mine = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(1)).json()["posts"] if x["id"] == p["id"])
     assert mine["review"] == {"kind": "ai", "explain": said["why"]}
-    assert all("review" not in x for x in c.get("/api/forum-posts/feed", headers=tma(2)).json())
+    assert all("review" not in x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"])
     # an anonymous one with photos: the kind says so
     ph = upload(c, 2)
     said["word"] = "ok"
     q = c.post("/api/forum-posts", headers=tma(2), json={"body": "Look at the new hall here", "anon": True, "photos": [ph["id"]]}).json()
-    assert next(x for x in c.get("/api/forum-posts/feed", headers=tma(2)).json() if x["id"] == q["id"])["review"] == {"kind": "photo", "explain": None}
+    assert next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"] if x["id"] == q["id"])["review"] == {"kind": "photo", "explain": None}
     # the pace: two in ten minutes, then when
     c.post("/api/forum-posts", headers=tma(1), json={"body": "Second post of the evening"})
     assert c.get("/api/forum-posts/revealed", headers=tma(1)).json()["next"] is not None
@@ -86,7 +86,7 @@ def test_hearts_are_private_and_erased(env, monkeypatch, anon):
         return c.put(url, headers=headers, json={"hearted": picked})
 
     def card(headers):
-        return c.get("/api/forum-posts/feed", headers=headers).json()[0]
+        return c.get("/api/forum-posts/feed/page?order=new", headers=headers).json()["posts"][0]
 
     con = db.connect(cfg.db_path)
     assert heart(b, True).status_code == 404  # approved, still waiting for the bot
@@ -132,7 +132,7 @@ def test_visit_uses_publication_order_and_only_advances_for_me(env, monkeypatch)
         return c.get(url, headers=headers).json()
     def seen(msg):
         return c.put(url, headers=b, json={"msg": msg}).status_code
-    c.get("/api/forum-posts/feed", headers=b)  # a prefetch is not a visit
+    c.get("/api/forum-posts/feed/page?order=new", headers=b)  # a prefetch is not a visit
     assert visit(b) == {"latest": 80, "seen": 0}
     assert seen(90) == 404 and seen(True) == 400
     assert seen(80) == 204

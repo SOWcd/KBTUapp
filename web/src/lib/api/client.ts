@@ -659,7 +659,6 @@ export const server = {
   officialPath: (org: Id): Promise<OfficialPath | null> => call<{ path: OfficialPath | null }>('GET', `/orgs/${org}/official-path`).then((r) => r.path), // the club's team: the Ascent's checklist (null: official already)
   askOfficial: (org: Id): Promise<OfficialPath | null> => call<{ path: OfficialPath | null }>('POST', `/orgs/${org}/official-path`).then((r) => r.path), // its President or a Vice, at the top: asks DMP for the ✓
   decideOfficial: (id: Id, approve: boolean, reason?: string): Promise<OfficialRequest> => call('POST', `/admin/official-requests/${id}`, { approve, reason: reason ?? '' }), // admin
-  feature: (postId: Id, days: number): Promise<Post> => call('POST', '/admin/feature', { postId, days }), // admin: on top of List for everyone; 0 ends it
   /** Admin → Awards: give a person a manual award (the bot sends them its card); undo: ungrant(its id) */
   giveGrant: (userId: Id, code: GrantItem['code'], orgId?: Id, reason?: string): Promise<GrantItem> => call('POST', '/admin/grants', { userId, code, orgId, reason }), // orgId: Club founder's club
   /** the scanner: a person's card QR is one grant; `run` names this opening of the camera for undoBatch('s_' + run) */

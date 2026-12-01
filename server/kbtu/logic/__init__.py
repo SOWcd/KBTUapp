@@ -22,7 +22,7 @@ from .seats import (_visible, add_receipt, add_seats, cal_feed, calendar_owner, 
     volunteer_leave, volunteers_list)  # noqa: F401
 from .queues import (AI_LIMIT, ai_failed, ai_next, ai_note, ai_save, my_video, new_video, next_video, stale_videos,
     video_done, video_shape, video_uploaded)  # noqa: F401
-from .account import (ARCHIVE, CONSENT, agreed, ai_on, _qr_code, ask_delete, consent, delete_due,
+from .account import (ARCHIVE, CONSENT, ai_on, _qr_code, ask_delete, consent, delete_due,
     delete_info, replay_deletions, drain_deleted_files, dm_on, drop_my_photo, drop_my_schedule, id_clash, keep_me,
     lent_studio, me, ms_claim, ms_hold, ms_link, ms_pending, ms_release, ms_sweep, fix_identity, sid_tries, refer,
     roster_requests, save_schedule, schedule, set_photo, update_me)  # noqa: F401
@@ -30,7 +30,7 @@ from .clubs import (OFFICIAL_ROLES, SHORT, _slug_free, add_link, apply, apply_cl
     decide_club_application, delete_org, ask_official, decide_official, official_path, decide_join, drop_link,
     fill_abbrs, join_requests, my_club_application, name_slugs, org, org_links, org_name, orgs, people, seed_schools,
     start_by_slug, strip_emoji_names, subscribe, update_org, withdraw)  # noqa: F401
-from .newsfeed import (cancel_casting, castings, create_post, feature, hide_post, posts, react, read_posts,
+from .newsfeed import (cancel_casting, castings, create_post, hide_post, posts, react, read_posts,
     update_post, wipe_post)  # noqa: F401
 from .chatlist import (add_chat, add_org_chat, approve_chat, bot_added, bot_admin, bot_unwait, my_waits, wait_target,
     claim_wait, tag_all, chat_pick, pick_claim, bot_left, chat_card, chat_input, chat_link, chat_opened,
@@ -41,7 +41,7 @@ from .oversight import (_owner, admin_create_org, admin_hide_org, admin_set_awar
     admin_set_role, audit, ban_info, find_people, find_user, registry, registry_export, registry_memos,
     registry_roster, registry_search, set_ban, set_official, set_role, set_staff, set_staff_mute, staff,
     staff_mutes)  # noqa: F401
-from .moderation import (add_comment, close_gone, comments, delete_comment, purge_takedowns, report, report_queue,
+from .moderation import (add_comment, close_gone, comments, delete_comment, purge_takedowns, report,
     resolve_report, restore, set_comments_on)  # noqa: F401
 from .profiles import (ACHIEVEMENTS, GRANTABLE, ONE_BY_ONE, PRIVATE, _grant, achievements,
     anthem_heard, answer_friend, ask_friend, find_student, link_card, add_by_link, friend_joined, friends, claim_qr,

@@ -173,10 +173,10 @@ def test_deleted_account_anon_post_not_dropped_from_feed_with_named(env, monkeyp
     tick(cfg, Telegram(), con)
     con.execute("""INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at)
         SELECT user_id, 'an anonymous one', 1, 'live', 777, created_at FROM fchan_posts""")
-    before = {p["body"] for p in c.get("/api/forum-posts/feed", headers=tma(2)).json()}
+    before = {p["body"] for p in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"]}
     assert before == {"My named words here", "an anonymous one"}
     delete_now(c, cfg, tma(1))
-    after = {p["body"] for p in c.get("/api/forum-posts/feed", headers=tma(2)).json()}
+    after = {p["body"] for p in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"]}
     # the anonymous one must stay up in the app until its own moment in the channel, not vanish with the named one
     assert "an anonymous one" in after
     con.close()

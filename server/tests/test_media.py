@@ -255,19 +255,19 @@ def test_album_reports(env):
     assert rep(D) == 204 and len(c.get("/api/events/1", headers=P).json()["photos"]) == 1  # two: not yet
     assert rep(B) == 204
     assert c.get("/api/events/1", headers=P).json()["photos"] == []                         # three people: hidden until the admin looks
-    q = c.get("/api/admin/reports", headers=B).json()
+    q = [item["data"] for item in c.get("/api/admin/inbox", headers=B).json()["items"] if item["kind"] == "report"]
     assert [(r["target"], r["id"], r["where"]) for r in q] == [("photo", ph["id"], {"kind": "event", "id": 1})] and q[0]["text"].endswith(".t.webp")
     # a moderator never judges their own photo: not in their queue, and refused
     con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 91")
     assert c.get("/api/me", headers=A).json()["counters"]["inbox"] == 0
-    assert c.get("/api/admin/reports", headers=A).json() == [] and c.post(f"/api/admin/reports/photo/{ph['id']}", headers=A, json={"remove": False}).status_code == 403
+    assert [item["data"] for item in c.get("/api/admin/inbox", headers=A).json()["items"] if item["kind"] == "report"] == [] and c.post(f"/api/admin/reports/photo/{ph['id']}", headers=A, json={"remove": False}).status_code == 403
     con.execute("UPDATE users SET role = 'user' WHERE tg_id = 91")
     # kept: back for everyone, and two new reports hide it only for those two (a moderator's call holds)
     assert c.post(f"/api/admin/reports/photo/{ph['id']}", headers=B, json={"remove": False}).status_code == 204
     assert rep(Z) == 204 and rep(D) == 204
     assert len(c.get("/api/events/1", headers=P).json()["photos"]) == 1 and c.get("/api/events/1", headers=Z).json()["photos"] == []
     assert c.post(f"/api/admin/reports/photo/{ph['id']}", headers=B, json={"remove": True}).status_code == 204
-    assert con.execute("SELECT COUNT(*) FROM event_photos").fetchone()[0] == 0 and c.get("/api/admin/reports", headers=B).json() == []
+    assert con.execute("SELECT COUNT(*) FROM event_photos").fetchone()[0] == 0 and [item["data"] for item in c.get("/api/admin/inbox", headers=B).json()["items"] if item["kind"] == "report"] == []
     # kept 30 days for an undo: the file stays, "taken down" lists it, Restore puts it back in the album
     path = con.execute("SELECT path FROM files WHERE id = ?", (ph["id"],)).fetchone()[0]
     on_disk = lambda: (Path(cfg.db_path).parent / "media" / f"{path}.webp").exists()  # noqa: E731

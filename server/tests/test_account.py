@@ -275,7 +275,7 @@ def test_nick_and_photo(env):
     newer = c.post("/api/me/photo", headers=A, content=raw2.getvalue()).json()["photo"]["own"]
     assert c.post("/api/reports", headers=A, json={"target": "user", "id": ali["id"], "reason": "spam"}).status_code == 404  # not myself
     assert c.post("/api/reports", headers=P, json={"target": "user", "id": ali["id"], "reason": "insult"}).status_code == 204
-    q = c.get("/api/admin/reports", headers=B).json()
+    q = [item["data"] for item in c.get("/api/admin/inbox", headers=B).json()["items"] if item["kind"] == "report"]
     assert [(x["target"], x["text"], x["where"]) for x in q] == [("user", "Ali the Great", {"kind": "person", "id": ali["id"]})]
     assert c.post(f"/api/admin/reports/user/{ali['id']}", headers=B, json={"remove": True}).status_code == 204
     assert (Path(cfg.db_path).parent / newer).exists()                                     # kept 30 days for an undo
@@ -458,10 +458,9 @@ def test_app_team(env):
     assert role(A, "O", "user").status_code == 403 and ban(A, "O", True, "nope").status_code == 403   # nobody touches the owner
     assert role(A, "A", "user").status_code == 403                        # nor himself
     assert role(M, "U", "moderator").status_code == 403 and c.get("/api/admin/staff", headers=M).status_code == 403
-    assert c.get("/api/admin/reports", headers=M).status_code == 200     # the moderator's own work
+    assert c.get("/api/admin/inbox", headers=M).status_code == 200     # the moderator's own work
     assert c.get("/api/admin/stats", headers=M).status_code == 403
     assert not [x for x in c.get("/api/admin/inbox", headers=M).json()["items"] if x["kind"] == "capp"]   # clubs are the admin's
-    assert c.post("/api/admin/feature", headers=M, json={"postId": 1, "days": 1}).status_code == 403
     assert c.get("/api/me", headers=M).json()["counters"]["inbox"] == 0
     assert ban(A, "X", True, "testing an admin ban").status_code == 200 and ban(A, "X", False).status_code == 200   # an admin bans users
     assert c.post("/api/admin/ban", headers=O, json={"userId": ids["X"], "on": 1, "reason": "nope"}).status_code == 400   # a real bool
@@ -734,17 +733,14 @@ def test_old_versions_and_admission_marks_asked_again(env, con):
         me = c.get("/api/me", headers=tma(90)).json()
         assert me["student"]["consent"] == old != me["consentNow"] == logic.CONSENT
         assert me["consentAccepted"] is False
-        assert not logic.agreed(con.execute("SELECT consent_version FROM students").fetchone())
         assert c.post("/api/me/consent", headers=tma(90), json={"version": old}).status_code == 400
     assert c.post("/api/me/consent", headers=tma(90), json={"version": logic.CONSENT}).json()["student"]["consent"] == logic.CONSENT
-    assert logic.agreed(con.execute("SELECT consent_version FROM students").fetchone())
     for mark in ("staff", "admin"):
         con.execute("UPDATE students SET consent_version = ?", (mark,))
         con.execute("UPDATE users SET policy_version = NULL, policy_at = NULL")
         assert c.get("/api/me", headers=tma(90)).json()["consentAccepted"] is False
         accepted = c.post("/api/me/consent", headers=tma(90), json={"version": logic.CONSENT}).json()
         assert accepted["student"]["consent"] == mark and accepted["consentAccepted"] is True
-    assert logic.agreed({"consent_version": "admin"})
     con.close()
 
 

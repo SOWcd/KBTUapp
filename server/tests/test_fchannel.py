@@ -279,7 +279,7 @@ def test_post_undo_and_restore_after_takedown(env, monkeypatch):
     tick(cfg, tg, con)
     assert not tg.of("deleteMessage") and [b["chat_id"] for b in tg.of("sendMessage")] == [CH, CH, G]  # and the first comment
     assert con.execute("SELECT 1 FROM meta WHERE key = 'tgcpost:77'").fetchone()
-    assert [x["id"] for x in c.get("/api/forum-posts/feed", headers=A).json()] == [own["id"], p["id"]]
+    assert [x["id"] for x in c.get("/api/forum-posts/feed/page?order=new", headers=A).json()["posts"]] == [own["id"], p["id"]]
     # taken down again and the minute passes: deleted with its group copy, the row forgets the message
     assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=M, json={"ok": False}).status_code == 204
     con.execute("UPDATE tg_unpost SET at = 0")
@@ -343,7 +343,7 @@ def test_post_republish(env, monkeypatch):
     assert tg.of("deleteMessage")[0] == {"chat_id": CH, "message_id": old} and not tg.of("editMessageText")
     new = con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0]
     assert new and new != old and tg.of("sendMessage")[n]["text"] == "Free pizza at the canteen\n\n<i>— Ann T</i>"
-    assert p["id"] in [x["id"] for x in c.get("/api/forum-posts/feed", headers=A).json()]
+    assert p["id"] in [x["id"] for x in c.get("/api/forum-posts/feed/page?order=new", headers=A).json()["posts"]]
     assert con.execute("SELECT comments, status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[:] == (0, "live")
     con.execute("INSERT INTO meta (key, value) VALUES (?, '78')", (f"fchcopy:{new}",))
     tick(cfg, tg, con)
@@ -437,7 +437,7 @@ def test_post_account_deletion_keeps_posts(env, monkeypatch):
     assert left[0][1] != left[1][1]                                                             # never one placeholder for both: it would pair them
     assert all(con.execute("SELECT tg_id FROM users WHERE id = ?", (r[1],)).fetchone()[0] < 0 for r in left)
     assert left[1][1] == int(con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])  # the shared one
-    feed = {p["body"]: p for p in c.get("/api/forum-posts/feed", headers=tma(2)).json()}
+    feed = {p["body"]: p for p in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"]}
     assert set(feed) == {"My last words here", "an anonymous one"}                              # both still in the app
     assert feed["My last words here"]["sign"] == logic.core.GONE["ru"]
     tick(cfg, tg, con)
@@ -477,11 +477,11 @@ def test_post_feed(env, monkeypatch):
     A, B, C = tma(1), tma(2), tma(3)
     named = c.post("/api/forum-posts", headers=A, json={"body": "Lost a black umbrella"}).json()
     masked = c.post("/api/forum-posts", headers=B, json={"body": "A quiet confession", "anon": True}).json()
-    assert c.get("/api/forum-posts/feed", headers=C).json() == []                                # live, not sent yet
+    assert c.get("/api/forum-posts/feed/page?order=new", headers=C).json()["posts"] == []                                # live, not sent yet
     tick(cfg, tg, con)
     said["word"] = "flag"
     held = c.post("/api/forum-posts", headers=C, json={"body": "Something odd"}).json()
-    feed = c.get("/api/forum-posts/feed", headers=C).json()
+    feed = c.get("/api/forum-posts/feed/page?order=new", headers=C).json()["posts"]
     assert [p["id"] for p in feed] == [held["id"], masked["id"], named["id"]]                   # newest first, my held one too
     assert feed[0]["status"] == "held" and feed[0]["mine"] and feed[0]["msg"] is None
     nick = list(con.execute("SELECT nick_a, nick_n FROM fchan_posts WHERE id = ?", (masked["id"],)).fetchone())
@@ -495,18 +495,18 @@ def test_post_feed(env, monkeypatch):
     # the anonymous row: no person, no avatar, nothing of its author's, to staff too (the Admin sheet's reveal is the one way)
     con.execute("UPDATE users SET role = 'admin' WHERE id = 3")
     for viewer in (C, A, tma(9)):
-        f = c.get("/api/forum-posts/feed", headers=viewer).json()
+        f = c.get("/api/forum-posts/feed/page?order=new", headers=viewer).json()["posts"]
         row = next(p for p in f if p["id"] == masked["id"])
         assert row["person"] is None and row["anon"] and not row["mine"]
         assert {k: v for k, v in row.items() if k not in ("id", "msg", "at", "comments", "thread", "hot", "human")} == {
             "body": "A quiet confession", "status": "live", "anon": True, "nick": nick, "sign": texts.nick(*nick), "person": None, "mine": False,
             "faces": [], "reactions": [], "hearts": 0, "hearted": False, "picks": [], "pick": None, "photos": [], "edited": False}
         assert "Bob" not in json.dumps(f) and "bob" not in json.dumps(f)
-    assert [p["id"] for p in c.get("/api/forum-posts/feed", headers=A).json()] == [masked["id"], named["id"]]  # another's held: never
-    assert [p["mine"] for p in c.get("/api/forum-posts/feed", headers=B).json()] == [True, False]
+    assert [p["id"] for p in c.get("/api/forum-posts/feed/page?order=new", headers=A).json()["posts"]] == [masked["id"], named["id"]]  # another's held: never
+    assert [p["mine"] for p in c.get("/api/forum-posts/feed/page?order=new", headers=B).json()["posts"]] == [True, False]
     assert c.delete(f"/api/forum-posts/{masked['id']}", headers=B).status_code == 204
-    assert [p["id"] for p in c.get("/api/forum-posts/feed", headers=A).json()] == [named["id"]]
-    assert c.get("/api/forum-posts/feed", headers=tma(9)).json()[0]["sign"] == "Ann T"           # a guest reads the public channel
+    assert [p["id"] for p in c.get("/api/forum-posts/feed/page?order=new", headers=A).json()["posts"]] == [named["id"]]
+    assert c.get("/api/forum-posts/feed/page?order=new", headers=tma(9)).json()["posts"][0]["sign"] == "Ann T"           # a guest reads the public channel
     # the nick rule (Nov 2): the channel signs with the real short name, a nick or not; the app's feed shows the author
     # as everywhere (the nick, the short name beside it for the profile); a post signed with a nick before keeps it
     set_clock(monkeypatch, lambda: int(time.time()) + 3600)
@@ -515,7 +515,7 @@ def test_post_feed(env, monkeypatch):
     nk = c.post("/api/forum-posts", headers=B, json={"body": "Library is open late"}).json()
     tick(cfg, tg, con)
     assert tg.of("sendMessage")[-1]["text"] == "Library is open late\n\n<i>— Bob T</i>"
-    row = next(p for p in c.get("/api/forum-posts/feed", headers=A).json() if p["id"] == nk["id"])
+    row = next(p for p in c.get("/api/forum-posts/feed/page?order=new", headers=A).json()["posts"] if p["id"] == nk["id"])
     assert (row["sign"], row["person"]["name"], row["person"]["realName"]) == ("Bob T", "Night <Owl>", "Bob T")
     con.execute("UPDATE fchan_posts SET sign = 'Old Nick' WHERE id = ?", (nk["id"],))  # signed with a nick before the rule
     assert logic.fchannel._sign(con, logic.one(con, "SELECT * FROM fchan_posts WHERE id = ?", nk["id"])) == "Old Nick"
@@ -594,7 +594,7 @@ def test_post_first_comment(env, monkeypatch):
     say({"edited_message": {"message_id": 60, "from": {"id": 1}, **note}})
     say({"message": {"message_id": 61, "from": {"id": 99}, **note}})
     say({"message": {"message_id": 62, "from": {"id": 1}, **note, "message_thread_id": 70}})   # under the other channel's copy
-    feed = {x["id"]: x for x in c.get("/api/forum-posts/feed", headers=tma(1)).json()}
+    feed = {x["id"]: x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(1)).json()["posts"]}
     assert (feed[p["id"]]["comments"], feed[q["id"]]["comments"]) == (1, 0)
     assert feed[p["id"]]["thread"] == 60
     assert feed[q["id"]]["thread"] == con.execute("SELECT rules_msg FROM fchan_posts WHERE id = ?", (q["id"],)).fetchone()[0] > 900
@@ -651,7 +651,7 @@ def test_post_faces_and_reactions(env, monkeypatch):
     gate(comment(65, 2))                                                                        # the same message again (a replay)
 
     def card(pid: int = p["id"]) -> dict:
-        return next(x for x in c.get("/api/forum-posts/feed", headers=tma(3)).json() if x["id"] == pid)
+        return next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(3)).json()["posts"] if x["id"] == pid)
     k = card()
     assert k["comments"] == 5 and k["faces"] == []                                              # counted; no one agreed to show his face yet
     assert con.execute("SELECT COUNT(*) FROM fchan_comments").fetchone()[0] == 5               # recorded all the same
@@ -666,7 +666,7 @@ def test_post_faces_and_reactions(env, monkeypatch):
     assert k["faces"][0] == {"avatar": None, "name": "B"} and "Bob" not in json.dumps(k["faces"])  # no id, no name
     assert card(q["id"])["faces"] == [] and card(q["id"])["comments"] == 0
     # a guest (no KBTU sign-in) sees the count, never the people
-    guest = next(x for x in c.get("/api/forum-posts/feed", headers=tma(9)).json() if x["id"] == p["id"])
+    guest = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(9)).json()["posts"] if x["id"] == p["id"])
     assert guest["comments"] == 5 and guest["faces"] == []
     # a report's deletion: out of the count and the faces; a moderator keeps it: back
     cid = con.execute("""INSERT INTO tgc_comments (chat_id, msg_id, author_id, author_tg, body, created_at)
@@ -689,7 +689,7 @@ def test_post_faces_and_reactions(env, monkeypatch):
     seen: list[str] = []
     con2 = db.connect(cfg.db_path)
     con2.set_trace_callback(seen.append)
-    logic.fchannel.feed(con2, logic.Viewer(id=3, role="user", student=True))
+    logic.fchannel.feed_page(con2, logic.Viewer(id=3, role="user", student=True), "for_you")
     assert sum("fchan_comments" in s for s in seen) == 2                                    # one for aggregates and one for faces
     con2.close()
     # reactions: Telegram's totals on the channel post (the bot asks for them), the top three on the card
@@ -745,7 +745,7 @@ def test_post_hot(env, monkeypatch):
     p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Anyone at the library?"}).json()
     tick(cfg, Telegram(), con)
     now = int(time.time())
-    hot = lambda: next(x for x in c.get("/api/forum-posts/feed", headers=tma(1)).json() if x["id"] == p["id"])["hot"]  # noqa: E731
+    hot = lambda: next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(1)).json()["posts"] if x["id"] == p["id"])["hot"]  # noqa: E731
     for i in range(logic.fchannel.HOT):
         con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (?, ?, 1, ?)", (500 + i, p["id"], now - 60))
     con.execute("UPDATE fchan_posts SET comments = ? WHERE id = ?", (logic.fchannel.HOT, p["id"]))
@@ -777,7 +777,7 @@ def test_post_discussed(env, monkeypatch):
             con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, gone) VALUES (?, ?, ?, ?, ?)", (next(msg), pid, uid[w], now - age, gone))
 
     def hot(viewer=7):
-        got = c.get("/api/forum-posts/feed", headers=tma(viewer)).json()
+        got = c.get("/api/forum-posts/feed/page?order=new", headers=tma(viewer)).json()["posts"]
         keys = [x["msg"] or 1 << 62 for x in got]
         assert keys == sorted(keys, reverse=True)                                                # one order, the channel's
         return {x["id"] for x in got if x["hot"]}
@@ -800,31 +800,9 @@ def test_post_discussed(env, monkeypatch):
     busy = post(); say(busy, *[2] * logic.fchannel.HOT)                                        # a busy hour, one person: still
     con.execute("UPDATE fchan_posts SET comments = ? WHERE id = ?", (logic.fchannel.HOT, busy))
     assert busy in hot()
-    row = next(x for x in c.get("/api/forum-posts/feed", headers=tma(7)).json() if x["id"] == five)
+    row = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(7)).json()["posts"] if x["id"] == five)
     assert set(row) == {"id", "body", "status", "at", "msg", "anon", "nick", "sign", "person", "mine", "comments", "thread", "faces", "reactions", "hearts", "hearted", "picks", "pick", "hot", "human", "photos", "edited"}
     assert row["anon"] and row["person"] is None and row["hot"] is True
-    con.close()
-
-
-def test_feed_pages(env, monkeypatch):
-    """FEED_MAX a page in the channel's order (its message ids: a post let out late sits where Telegram shows it);
-    ?before=<the last message shown> the next one; my own held post (no message yet) on top of my first page."""
-    c, cfg, _, _ = setup(env, monkeypatch)
-    login(c, 1, "ann"), login(c, 2, "bob")
-    con = db.connect(cfg.db_path)
-    uid = con.execute("SELECT id FROM users WHERE tg_id = 1").fetchone()[0]
-    n = logic.fchannel.FEED_MAX
-    for i in range(n + 7):
-        con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at) VALUES (?, 'a post here', 0, ?, ?, 0)",
-                    (uid, "held" if i == 3 else "live", None if i == 3 else 100 + i))
-    con.execute("UPDATE fchan_posts SET tg_msg = 999 WHERE id = 1")                            # written first, out last
-    feed = lambda who, **q: c.get("/api/forum-posts/feed", headers=tma(who), params=q).json()  # noqa: E731
-    first = feed(2)
-    assert len(first) == n and first[0]["id"] == 1 and [x["msg"] for x in first] == sorted((x["msg"] for x in first), reverse=True)
-    rest = feed(2, before=first[-1]["msg"])
-    assert len(rest) == 6 and max(x["msg"] for x in rest) < first[-1]["msg"]                    # the held one: not bob's to see
-    assert feed(1)[0]["status"] == "held"                                                       # ann's own held one: on top, hers
-    assert feed(2, before=min(x["msg"] for x in rest)) == []
     con.close()
 
 
@@ -1035,7 +1013,7 @@ def test_post_reports(env, monkeypatch):
     assert rep(1).status_code == 404                                                             # my own: I delete it
     assert rep(2).status_code == 204 and rep(2, "insult").status_code == 204 and rep(3).status_code == 204
     assert con.execute("SELECT COUNT(*) FROM reports WHERE target = 'fpost'").fetchone()[0] == 2   # one per person: a repeat updates it
-    q = [x for x in c.get("/api/admin/reports", headers=tma(4)).json() if x["target"] == "fpost"]
+    q = [x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost"]
     assert len(q) == 1 and q[0]["text"] == "Someone took my bike, again" and q[0]["count"] == 2 and q[0]["where"]["msg"] > 0
     assert "reporter" not in json.dumps(q) and "bob" not in json.dumps(q).lower()
     assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(2), json={"remove": True}).status_code == 403  # not a moderator
@@ -1049,7 +1027,7 @@ def test_post_reports(env, monkeypatch):
     assert c.post("/api/reports", headers=tma(3), json={"target": "fpost", "id": q2["id"], "reason": "other"}).status_code == 204
     assert c.post(f"/api/admin/reports/fpost/{q2['id']}", headers=tma(4), json={"remove": False}).status_code == 204
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (q2["id"],)).fetchone()[0] == "live"
-    assert not [x for x in c.get("/api/admin/reports", headers=tma(4)).json() if x["target"] == "fpost"]
+    assert not [x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost"]
 
 
 def test_couch_critic(env, monkeypatch):

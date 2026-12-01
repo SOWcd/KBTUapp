@@ -120,7 +120,7 @@ def test_three_reports_ring_the_moderators(env):
     assert [r["user_id"] for r in m] == [con.execute("SELECT id FROM users WHERE tg_id = ?", (MOD,)).fetchone()[0]]
     assert outbox._render(con, m[0]) == (*texts.bot_message("ru", "event_reported"), "capps")
     assert c.get(f"/api/events/{eid}", headers=tma(OTHER)).status_code == 200  # not hidden: a moderator decides
-    assert [(x["target"], x["id"], x["count"]) for x in c.get("/api/admin/reports", headers=tma(MOD)).json()] == [("event", eid, 3)]
+    assert [(x["target"], x["id"], x["count"]) for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(MOD)).json()["items"] if item["kind"] == "report"]] == [("event", eid, 3)]
     assert c.post(f"/api/admin/reports/event/{eid}", headers=tma(MOD), json={"remove": False}).status_code == 204
     assert outbox._render(con, m[0]) is None  # decided: nothing to ring about
     for tg in (31, 32, 33):  # a new round rings again

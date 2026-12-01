@@ -97,7 +97,7 @@ def test_named_photos_go_at_once_without_exif(env, monkeypatch):
     assert not tg.of("sendMessage")
     mid = con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0]
     assert con.execute("SELECT msg FROM fchan_photos WHERE id = ?", (ph["id"],)).fetchone()[0] == mid
-    feed = {x["id"]: x for x in c.get("/api/forum-posts/feed", headers=tma(2)).json()}
+    feed = {x["id"]: x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"]}
     assert feed[p["id"]]["photos"][0]["thumb"] == f"media/{path}.t.webp"
     # two photos: an album, the caption on its first, each message kept
     a, b = upload(c, 2), upload(c, 2)
@@ -121,7 +121,7 @@ def test_anonymous_photos_wait_for_a_moderator(env, monkeypatch):
     p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Guess where this is on campus", "anon": True, "photos": [ph["id"]]}).json()
     assert p["status"] == "held"                                                                 # the AI said ok: still a person first
     assert con.execute("SELECT why FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "photo"
-    mine = [x for x in c.get("/api/forum-posts/feed", headers=tma(1)).json() if x["id"] == p["id"]][0]
+    mine = [x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(1)).json()["posts"] if x["id"] == p["id"]][0]
     assert mine["human"] and mine["photos"]                                                      # "on review"
     tick(cfg, tg, con)
     assert not tg.calls                                                                          # nothing out
@@ -167,7 +167,7 @@ def test_reports_take_a_photo_post_out_at_two(env, monkeypatch):
     tick(cfg, tg, con)
     assert {d["message_id"] for d in tg.of("deleteMessage") if d["chat_id"] == CH} == set(msgs)
     # in the moderator's queue with its photos; kept: back in the channel as a new album
-    q = [x for x in c.get("/api/admin/reports", headers=tma(4)).json() if x["target"] == "fpost" and x["id"] == p["id"]]
+    q = [x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost" and x["id"] == p["id"]]
     assert len(q) == 1 and len(q[0]["photos"]) == 2
     assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(4), json={"remove": False}).status_code == 204
     assert con.execute("SELECT status, tg_msg FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[:] == ("live", None)

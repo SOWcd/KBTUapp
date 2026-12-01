@@ -228,7 +228,7 @@ def test_three_reports_hide_reporter_at_once_moderator_decides(env):
     assert rep(CY) == 204 and _ids(c, HEAD) == [fid]
     assert rep(HEAD, "me") == 204 and _ids(c, ADMIN) == []  # three people: for everyone
     assert c.post("/api/reports", headers=tma(AL), json={"target": "user", "id": c.ids[BO], "reason": "me"}).status_code == 400  # a photo's own
-    q = c.get("/api/admin/reports", headers=tma(ADMIN)).json()
+    q = [item["data"] for item in c.get("/api/admin/inbox", headers=tma(ADMIN)).json()["items"] if item["kind"] == "report"]
     assert [(r["id"], r["where"], r["reasons"]) for r in q] == [(fid, {"kind": "gallery", "id": fid}, {"me": 2, "rules": 1})]
     assert c.post(f"/api/admin/reports/photo/{fid}", headers=tma(ADMIN), json={"remove": False}).status_code == 204  # Return
     assert _ids(c, ADMIN) == [fid] and _ids(c, AL) == [fid]
