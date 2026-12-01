@@ -16,7 +16,8 @@
   import Row from '../../ui/Row.svelte';
   import Sheet from '../../ui/Sheet.svelte';
   import { singleAction } from '../../ui/guard';
-  import { ADD, FIELDS, type CvEntry, type CvField, type CvForm } from './cv';
+  import { ADD, FIELDS, cvMonth, type CvEntry, type CvField, type CvForm } from './cv';
+  import CvDatePicker from './CvDatePicker.svelte';
   import CvLanguagePicker from './CvLanguagePicker.svelte';
   import CvProgramPicker from './CvProgramPicker.svelte';
 
@@ -36,6 +37,8 @@
     if (!mine || overlay.closing || !valid || (fields && !fields.reportValidity())) return;
     const entry: CvEntry = values.kbtu ? { kbtu: true } : {};
     if (values.kbtuProgram) entry.kbtuProgram = values.kbtuProgram;
+    if (values.periodStart) entry.periodStart = values.periodStart;
+    if (values.periodEnd) entry.periodEnd = values.periodEnd;
     for (const field of FIELDS[form]) {
       const value = values[field]?.trim();
       if (value) entry[field] = value;
@@ -68,6 +71,16 @@
       values.kbtuProgram = id;
       values.qualification = cvProgramName(id);
     } }, undefined, 'cv-kbtu-program');
+  }
+
+  function pickDate(ending: boolean) {
+    const field = ending ? 'periodEnd' : 'periodStart';
+    const other = ending ? values.periodStart : values.periodEnd;
+    open(CvDatePicker, { owner, ending, initial: values[field], other, onpick: (date) => {
+      if (!mine || overlay.closing) return;
+      values[field] = date;
+      values.period = undefined;
+    } }, undefined, 'cv-date');
   }
 
   function fieldValue(field: CvField) {
@@ -108,13 +121,19 @@
         {/if}
         <form class="fields" bind:this={fields} onsubmit={(event) => { event.preventDefault(); save(); }}>
           {#each FIELDS[form] as field (field)}
-            {#if field !== 'institution' || !values.kbtu}
+            {#if field !== 'period' && (field !== 'institution' || !values.kbtu)}
               <Field label={cw(field)} bind:value={() => fieldValue(field), (value) => setField(field, value)} multiline={field === 'description'}
                 type={field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'}
-                maxlength={field === 'description' ? 800 : field === 'period' ? 60 : 160} />
+                maxlength={field === 'description' ? 800 : 160} />
             {/if}
           {/each}
         </form>
+        {#if form === 'education' || form === 'experience'}
+          <Group caption={cw('period')} footnote={values.period}>
+            <Row title={cw('startDate')} value={cvMonth(values.periodStart)} accessory="chevron" onclick={() => pickDate(false)} />
+            <Row title={cw('endDate')} value={cvMonth(values.periodEnd)} accessory="chevron" onclick={() => pickDate(true)} />
+          </Group>
+        {/if}
       {/if}
       {#if onremove}<div><Button kind="destructive" onclick={remove}>{cw('remove')}</Button></div>{/if}
     </div>
