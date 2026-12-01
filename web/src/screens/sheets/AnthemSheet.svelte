@@ -25,7 +25,7 @@
   import { close, type Overlay } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { anthem, anthemLoop, anthemOwned, anthemPause, anthemSeek, anthemStop, anthemTime, anthemToggle } from '../../lib/state/anthem.svelte';
-  import { coinOf } from '../../lib/awards';
+  import Medallion from '../../ui/Medallion.svelte';
   import { t, LANG_FULL } from '../../lib/i18n/index.svelte';
   import { ANTHEM, SUNG } from '../../lib/i18n/anthem';
   import { GAP, lineLen, lyricAt, wordAt } from '../../lib/lyrics';
@@ -78,7 +78,7 @@
   // changes once a second); how far through it, --c on the coin, each frame
   const TAIL = (ends[ends.length - 1] ?? starts[starts.length - 1] + len) + 0.8;
   let tail = $state(false), left = $state(0);
-  const COIN = coinOf({ code: 'anthem', emoji: '', level: 1, levels: [] });
+
   // count: an award is coming (a student's fair play, not his yet); has: it is his
   const has = $derived(anthemOwned()), count = $derived(!has && anthem.fair && !!session.me?.student);
 
@@ -213,7 +213,7 @@
     <!-- both in the footer, not the words: the page's scroll fade (a mask) would clip them to the words' box.
          The tail: the award's coin (grey under, its colours and their light coming up with --c), the time left to it -->
     <div class="fin" class:shown={tail} class:count class:has bind:this={fin} aria-hidden={!tail}>
-      <span class="coin"><i class="halo"></i><img class="grey" src={`emoji/${COIN}.webp`} alt="" draggable="false" /><img class="col" src={`emoji/${COIN}.webp`} alt="" draggable="false" /><span class="clip"><i class="glint"></i></span></span>
+      <span class="coin"><i class="halo"></i><span class="grey"><Medallion code="anthem" size={168} off /></span><span class="col"><Medallion code="anthem" size={168} off /></span><span class="clip"><i class="glint"></i></span></span>
       {#if count}
         <p class="cap">{t('anthem.in')}</p>
         <p class="big num" aria-live="off">{clock(left)}</p>
@@ -384,7 +384,8 @@
     opacity: 0; transform: translateY(12px) scale(0.96); transition: opacity 500ms var(--ease), transform 700ms var(--ease); }
   .fin.shown { opacity: 1; transform: none; transition-delay: 260ms; }
   .coin { position: relative; width: 168px; height: 168px; margin-bottom: var(--s-4); border-radius: 50%; }
-  .coin img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .coin > span { position: absolute; inset: 0; }
+  .coin :global(svg) { width: 100%; height: 100%; }
   /* its light, behind it, coming with the colours: a soft gradient of its own (no blur filter), opacity only */
   .halo { position: absolute; inset: -42%; border-radius: 50%; background: radial-gradient(closest-side, var(--accent-2), transparent); opacity: 0; }
   .count .halo { opacity: calc(0.5 * var(--c, 0)); }
