@@ -18,25 +18,19 @@ const C = (d: string, w = 2.2, dash?: string): Part => ({ k: 'c', d, w, dash });
 const S = (d: string, w = 6): Part => ({ k: 's', d, w });
 const L = (d: string, w = 2.4): Part => ({ k: 'l', d, w });
 
+function referralDots(lit: boolean): Part[] {
+  const r = lit ? 6 : 3.2;
+  // Keep the original tenth-unit coordinates when subtracting the radius.
+  return [[0, -42], [27, -32.2], [41.4, -7.3], [36.4, 21], [14.4, 39.5],
+    [-14.4, 39.5], [-36.4, 21], [-41.4, -7.3], [-27, -32.2]].map(([x, y], i) => ({
+    ...(lit ? N : F)(`M${Number((x - r).toFixed(1))} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`),
+    [lit ? 'lo' : 'hi']: i + 1,
+  }));
+}
+
 // enamels: light, body, depth, the inlay, the accent
 const BLUE = ['rgb(46, 62, 196)', 'rgb(18, 22, 96)', 'rgb(5, 5, 26)', 'rgb(12, 14, 58)', 'rgb(110, 150, 255)']; // KBTU blue sinking into night
-const CRIMSON = ['rgb(156, 32, 73)', 'rgb(90, 14, 46)', 'rgb(27, 5, 15)', 'rgb(60, 10, 32)', 'rgb(255, 130, 170)'];
-const EMERALD = ['rgb(19, 115, 78)', 'rgb(9, 64, 46)', 'rgb(3, 21, 16)', 'rgb(7, 43, 31)', 'rgb(110, 236, 176)'];
-const GRAPHITE = ['rgb(62, 70, 89)', 'rgb(29, 34, 47)', 'rgb(8, 9, 15)', 'rgb(18, 21, 31)', 'rgb(120, 230, 170)'];
-const PLUM = ['rgb(120, 43, 120)', 'rgb(68, 18, 73)', 'rgb(20, 5, 24)', 'rgb(46, 12, 50)', 'rgb(240, 150, 240)'];
-const STEEL = ['rgb(41, 83, 134)', 'rgb(18, 42, 79)', 'rgb(5, 12, 26)', 'rgb(12, 28, 54)', 'rgb(130, 190, 255)'];
-const PETROL = ['rgb(17, 102, 120)', 'rgb(8, 55, 71)', 'rgb(3, 16, 24)', 'rgb(6, 37, 49)', 'rgb(255, 222, 140)'];
-const ROYAL = ['rgb(89, 46, 164)', 'rgb(46, 20, 101)', 'rgb(13, 6, 32)', 'rgb(31, 13, 68)', 'rgb(190, 150, 255)'];
 const INDIGO = ['rgb(56, 48, 160)', 'rgb(27, 20, 95)', 'rgb(8, 6, 30)', 'rgb(18, 13, 64)', 'rgb(255, 220, 120)'];
-const FOREST = ['rgb(32, 112, 56)', 'rgb(14, 62, 33)', 'rgb(4, 20, 11)', 'rgb(10, 42, 22)', 'rgb(170, 240, 120)'];
-const VIOLET = ['rgb(120, 40, 168)', 'rgb(60, 16, 101)', 'rgb(17, 5, 32)', 'rgb(40, 11, 68)', 'rgb(255, 150, 230)'];
-const AZURE = ['rgb(28, 96, 180)', 'rgb(12, 47, 110)', 'rgb(4, 13, 34)', 'rgb(9, 31, 74)', 'rgb(120, 196, 255)'];
-const EMBER = ['rgb(163, 49, 28)', 'rgb(95, 20, 14)', 'rgb(28, 6, 6)', 'rgb(64, 13, 10)', 'rgb(255, 170, 80)'];
-const STORM = ['rgb(48, 73, 120)', 'rgb(22, 34, 68)', 'rgb(6, 10, 22)', 'rgb(15, 23, 46)', 'rgb(255, 224, 110)'];
-const AMBER = ['rgb(152, 68, 20)', 'rgb(90, 34, 9)', 'rgb(27, 10, 3)', 'rgb(60, 23, 6)', 'rgb(255, 196, 90)'];
-const OCEAN = ['rgb(25, 76, 120)', 'rgb(11, 40, 71)', 'rgb(3, 12, 23)', 'rgb(8, 27, 48)', 'rgb(150, 210, 255)'];
-const TEAL = ['rgb(12, 104, 112)', 'rgb(6, 57, 64)', 'rgb(2, 18, 21)', 'rgb(4, 38, 43)', 'rgb(120, 240, 230)'];
-const CORAL = ['rgb(171, 60, 48)', 'rgb(103, 25, 23)', 'rgb(30, 7, 8)', 'rgb(68, 16, 15)', 'rgb(255, 180, 150)'];
 
 /** the family's star (the ticket's inlay, the last level's mark): 15 tall round 0 0 */
 export const STAR = 'M0-15 3.97-5.46 14.27-4.64 6.42 2.09 8.82 12.14 0 6.75-8.82 12.14-6.42 2.09-14.27-4.64-3.97-5.46Z';
@@ -52,7 +46,7 @@ export const EMBLEMS: Record<string, Emblem> = {
     { z: 6, t: 'rotate(-12)', p: [N(TICKET), C('M27-22V22', 2.6, '0.1 6.2'), I(STAR, 'translate(-13 0)')] },
   ] },
   // Chief activist: the microphone, its voice going out
-  activist: { e: CRIMSON, layers: [
+  activist: { e: ['rgb(156, 32, 73)', 'rgb(90, 14, 46)', 'rgb(27, 5, 15)', 'rgb(60, 10, 32)', 'rgb(255, 130, 170)'], layers: [
     { z: 2.5, p: [L('M15.2-42.1A31 31 0 0 1 35.5-15.7', 3.4), L('M18.6-51.5A41 41 0 0 1 45.4-16.6', 3.4)] },
     { z: 6, t: 'translate(-6 4) rotate(32)', p: [
       N('M-8 6H8L5.5 46a5.5 5.5 0 0 1-11 0Z'),
@@ -62,7 +56,7 @@ export const EMBLEMS: Record<string, Emblem> = {
     ] },
   ] },
   // Bug hunter: the beetle, its spots enamel
-  bugs: { e: EMERALD, layers: [
+  bugs: { e: ['rgb(19, 115, 78)', 'rgb(9, 64, 46)', 'rgb(3, 21, 16)', 'rgb(7, 43, 31)', 'rgb(110, 236, 176)'], layers: [
     { z: 2.5, t: 'rotate(-18)', p: [
       F('M-15.1 -9.8L-36.1 -20.8A2 2 0 0 0 -37.9 -17.2L-16.9 -6.2A2 2 0 0 0 -15.1 -9.8ZM-20 5L-41 5A2 2 0 0 0 -41 9L-20 9A2 2 0 0 0 -20 5ZM-17.1 19.3L-36.1 31.3A2 2 0 0 0 -33.9 34.7L-14.9 22.7A2 2 0 0 0 -17.1 19.3ZM16.9 -6.2L37.9 -17.2A2 2 0 0 0 36.1 -20.8L15.1 -9.8A2 2 0 0 0 16.9 -6.2ZM20 9L41 9A2 2 0 0 0 41 5L20 5A2 2 0 0 0 20 9ZM14.9 22.7L33.9 34.7A2 2 0 0 0 36.1 31.3L17.1 19.3A2 2 0 0 0 14.9 22.7Z'),
       L('M-5-32Q-8-46-18-48M5-32Q8-46 18-48', 2.6),
@@ -75,7 +69,7 @@ export const EMBLEMS: Record<string, Emblem> = {
     ] },
   ] },
   // Vibe coder: a terminal's window, the brackets standing off it
-  coder: { e: GRAPHITE, layers: [
+  coder: { e: ['rgb(62, 70, 89)', 'rgb(29, 34, 47)', 'rgb(8, 9, 15)', 'rgb(18, 21, 31)', 'rgb(120, 230, 170)'], layers: [
     { z: 2.5, p: [
       F('M-36 -38h72a10 10 0 0 1 10 10v50a10 10 0 0 1 -10 10h-72a10 10 0 0 1 -10 -10v-50a10 10 0 0 1 10 -10Z'),
       C('M-46-22H46', 2),
@@ -88,7 +82,7 @@ export const EMBLEMS: Record<string, Emblem> = {
     ] },
   ] },
   // Couch critic: the couch, and what it has to say
-  critic: { e: PLUM, layers: [
+  critic: { e: ['rgb(120, 43, 120)', 'rgb(68, 18, 73)', 'rgb(20, 5, 24)', 'rgb(46, 12, 50)', 'rgb(240, 150, 240)'], layers: [
     { z: 2.5, p: [
       F('M12-54H40a8 8 0 0 1 8 8v12a8 8 0 0 1-8 8H27l-9 9v-9h-6a8 8 0 0 1-8-8v-12a8 8 0 0 1 8-8Z'),
       I('M13.4 -40a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0ZM23.4 -40a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0ZM33.4 -40a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z'),
@@ -103,7 +97,7 @@ export const EMBLEMS: Record<string, Emblem> = {
     ] },
   ] },
   // Attendance required: the calendar's leaf, ticked
-  dmp: { e: STEEL, layers: [
+  dmp: { e: ['rgb(41, 83, 134)', 'rgb(18, 42, 79)', 'rgb(5, 12, 26)', 'rgb(12, 28, 54)', 'rgb(130, 190, 255)'], layers: [
     { z: 2.5, t: 'rotate(10) translate(5 -3)', p: [F('M-25 -31h50a9 9 0 0 1 9 9v48a9 9 0 0 1 -9 9h-50a9 9 0 0 1 -9 -9v-48a9 9 0 0 1 9 -9Z')] },
     { z: 6, t: 'rotate(-6)', p: [
       N('M-25 -30h50a9 9 0 0 1 9 9v48a9 9 0 0 1 -9 9h-50a9 9 0 0 1 -9 -9v-48a9 9 0 0 1 9 -9Z'),
@@ -114,7 +108,7 @@ export const EMBLEMS: Record<string, Emblem> = {
     ] },
   ] },
   // Early bird: the door still ajar, the first light through it
-  first_in: { e: PETROL, layers: [
+  first_in: { e: ['rgb(17, 102, 120)', 'rgb(8, 55, 71)', 'rgb(3, 16, 24)', 'rgb(6, 37, 49)', 'rgb(255, 222, 140)'], layers: [
     { z: 2.5, p: [
       F('M-34.6 -25.3L-46 -29A2 2 0 0 0 -47.2 -25.2L-35.8 -21.5A2 2 0 0 0 -34.6 -25.3ZM-20.1 -43.1L-27.2 -52.8A2 2 0 0 0 -30.4 -50.5L-23.4 -40.8A2 2 0 0 0 -20.1 -43.1ZM2 -49L2 -61A2 2 0 0 0 -2 -61L-2 -49A2 2 0 0 0 2 -49ZM23.4 -40.8L30.4 -50.5A2 2 0 0 0 27.2 -52.8L20.1 -43.1A2 2 0 0 0 23.4 -40.8ZM35.8 -21.5L47.2 -25.2A2 2 0 0 0 46 -29L34.6 -25.3A2 2 0 0 0 35.8 -21.5Z'),
       F('M-36 42h72a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-72a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2Z'),
@@ -126,7 +120,7 @@ export const EMBLEMS: Record<string, Emblem> = {
     ] },
   ] },
   // Honor medal: a piece of the app, the star on it
-  honor: { e: ROYAL, layers: [
+  honor: { e: ['rgb(89, 46, 164)', 'rgb(46, 20, 101)', 'rgb(13, 6, 32)', 'rgb(31, 13, 68)', 'rgb(190, 150, 255)'], layers: [
     { z: 2.5, p: [
       F('M40 -46Q41.6 -37.6 50 -36Q41.6 -34.4 40 -26Q38.4 -34.4 30 -36Q38.4 -37.6 40 -46ZM-43 -29Q-41.9 -23.1 -36 -22Q-41.9 -20.9 -43 -15Q-44.1 -20.9 -50 -22Q-44.1 -23.1 -43 -29ZM42 24Q43 29 48 30Q43 31 42 36Q41 31 36 30Q41 29 42 24Z'),
     ] },
@@ -160,31 +154,13 @@ export const EMBLEMS: Record<string, Emblem> = {
       { ...F('M-0.6 -1L-36.9 20A1.1 1.1 0 0 0 -35.8 22L0.6 1A1.1 1.1 0 0 0 -0.6 -1Z'), lo: 7 },
       { ...F('M0.2 -1.1L-41.2 -8.4A1.1 1.1 0 0 0 -41.6 -6.2L-0.2 1.1A1.1 1.1 0 0 0 0.2 -1.1Z'), lo: 8 },
       { ...F('M0.8 -0.7L-26.2 -32.9A1.1 1.1 0 0 0 -27.8 -31.5L-0.8 0.7A1.1 1.1 0 0 0 0.8 -0.7Z'), lo: 9 },
-      { ...F('M-3.2 -42a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z'), hi: 1 },
-      { ...F('M23.8 -32.2a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z'), hi: 2 },
-      { ...F('M38.2 -7.3a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z'), hi: 3 },
-      { ...F('M33.2 21a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z'), hi: 4 },
-      { ...F('M11.2 39.5a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z'), hi: 5 },
-      { ...F('M-17.6 39.5a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z'), hi: 6 },
-      { ...F('M-39.6 21a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z'), hi: 7 },
-      { ...F('M-44.6 -7.3a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z'), hi: 8 },
-      { ...F('M-30.2 -32.2a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z'), hi: 9 },
+      ...referralDots(false),
     ] },
-    { z: 5, p: [
-      { ...N('M-6 -42a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z'), lo: 1 },
-      { ...N('M21 -32.2a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z'), lo: 2 },
-      { ...N('M35.4 -7.3a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z'), lo: 3 },
-      { ...N('M30.4 21a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z'), lo: 4 },
-      { ...N('M8.4 39.5a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z'), lo: 5 },
-      { ...N('M-20.4 39.5a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z'), lo: 6 },
-      { ...N('M-42.4 21a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z'), lo: 7 },
-      { ...N('M-47.4 -7.3a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z'), lo: 8 },
-      { ...N('M-33 -32.2a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z'), lo: 9 },
-    ] },
+    { z: 5, p: referralDots(true) },
     { z: 8, p: [N('M0 -21L5.2 -7.1L20 -6.5L8.4 2.7L12.3 17L0 8.8L-12.3 17L-8.4 2.7L-20 -6.5L-5.2 -7.1Z')] },
   ] },
   // Season: the semester's sparkle, two more behind it
-  season: { e: FOREST, layers: [
+  season: { e: ['rgb(32, 112, 56)', 'rgb(14, 62, 33)', 'rgb(4, 20, 11)', 'rgb(10, 42, 22)', 'rgb(170, 240, 120)'], layers: [
     { z: 2.5, p: [
       F('M31 -47Q33.6 -33.6 47 -31Q33.6 -28.4 31 -15Q28.4 -28.4 15 -31Q28.4 -33.6 31 -47Z'),
       F('M-33 19Q-31.2 28.2 -22 30Q-31.2 31.8 -33 41Q-34.8 31.8 -44 30Q-34.8 28.2 -33 19Z'),
@@ -192,7 +168,7 @@ export const EMBLEMS: Record<string, Emblem> = {
     { z: 6, p: [N('M-4 -42Q4 -6 40 2Q4 10 -4 46Q-12 10 -48 2Q-12 -6 -4 -42Z'), I('M-4 -13Q-1 -1 11 2Q-1 5 -4 17Q-7 5 -19 2Q-7 -1 -4 -13Z')] },
   ] },
   // Life of the party: the mirror ball
-  soul: { e: VIOLET, layers: [
+  soul: { e: ['rgb(120, 40, 168)', 'rgb(60, 16, 101)', 'rgb(17, 5, 32)', 'rgb(40, 11, 68)', 'rgb(255, 150, 230)'], layers: [
     { z: 2.5, p: [
       F('M-41 -35Q-39.2 -25.8 -30 -24Q-39.2 -22.2 -41 -13Q-42.8 -22.2 -52 -24Q-42.8 -25.8 -41 -35ZM43 -20Q44.3 -13.3 51 -12Q44.3 -10.7 43 -4Q41.7 -10.7 35 -12Q41.7 -13.3 43 -20ZM38 25Q39.4 32.6 47 34Q39.4 35.4 38 43Q36.6 35.4 29 34Q36.6 32.6 38 25ZM-40 21Q-38.9 26.9 -33 28Q-38.9 29.1 -40 35Q-41.1 29.1 -47 28Q-41.1 26.9 -40 21Z'),
     ] },
@@ -204,19 +180,19 @@ export const EMBLEMS: Record<string, Emblem> = {
     ] },
   ] },
   // Patron: the heart, enamel at its core
-  sponsor: { e: AZURE, layers: [
+  sponsor: { e: ['rgb(28, 96, 180)', 'rgb(12, 47, 110)', 'rgb(4, 13, 34)', 'rgb(9, 31, 74)', 'rgb(120, 196, 255)'], layers: [
     { z: 2.5, p: [
       F('M40 -48Q41.6 -39.6 50 -38Q41.6 -36.4 40 -28Q38.4 -36.4 30 -38Q38.4 -39.6 40 -48ZM-44 -37Q-42.9 -31.1 -37 -30Q-42.9 -28.9 -44 -23Q-45.1 -28.9 -51 -30Q-45.1 -31.1 -44 -37ZM44 20Q45 25 50 26Q45 27 44 32Q43 27 38 26Q43 25 44 20Z'),
     ] },
     { z: 6, t: 'translate(0 -2)', p: [N(HEART), A(HEART, 'translate(0 1) scale(0.5)')] },
   ] },
   // Streak: the flame kept alive
-  streak: { e: EMBER, layers: [
+  streak: { e: ['rgb(163, 49, 28)', 'rgb(95, 20, 14)', 'rgb(28, 6, 6)', 'rgb(64, 13, 10)', 'rgb(255, 170, 80)'], layers: [
     { z: 2.5, t: 'translate(9 2) rotate(16) scale(1.06)', p: [F(FLAME)] },
     { z: 6, t: 'translate(-3 2)', p: [N(FLAME), A(INNER, 'translate(0 1)')] },
   ] },
   // Team-building terror: the thunderhead and its bolt
-  team: { e: STORM, layers: [
+  team: { e: ['rgb(48, 73, 120)', 'rgb(22, 34, 68)', 'rgb(6, 10, 22)', 'rgb(15, 23, 46)', 'rgb(255, 224, 110)'], layers: [
     { z: 2.5, p: [
       F('M-25.8 13.2L-32.8 29.2A2 2 0 0 0 -29.2 30.8L-22.2 14.8A2 2 0 0 0 -25.8 13.2ZM24.2 13.2L17.2 29.2A2 2 0 0 0 20.8 30.8L27.8 14.8A2 2 0 0 0 24.2 13.2ZM-11.8 29.2L-16.8 41.2A2 2 0 0 0 -13.2 42.8L-8.2 30.8A2 2 0 0 0 -11.8 29.2ZM28.1 33.3L24.1 43.3A2 2 0 0 0 27.9 44.7L31.9 34.7A2 2 0 0 0 28.1 33.3Z'),
     ] },
@@ -235,14 +211,14 @@ export const EMBLEMS: Record<string, Emblem> = {
     ] },
   ] },
   // Fuel: the drop that keeps the flame
-  supporter: { e: AMBER, layers: [
+  supporter: { e: ['rgb(152, 68, 20)', 'rgb(90, 34, 9)', 'rgb(27, 10, 3)', 'rgb(60, 23, 6)', 'rgb(255, 196, 90)'], layers: [
     { z: 2.5, p: [
       F('M38 -44Q39.6 -35.6 48 -34Q39.6 -32.4 38 -24Q36.4 -32.4 28 -34Q36.4 -35.6 38 -44ZM-42 -27Q-40.9 -21.1 -35 -20Q-40.9 -18.9 -42 -13Q-43.1 -18.9 -49 -20Q-43.1 -21.1 -42 -27ZM42 24Q43 29 48 30Q43 31 42 36Q41 31 36 30Q41 29 42 24Z'),
     ] },
     { z: 6, t: 'translate(0 2)', p: [N('M0-50C12-28 29-10 29 10a29 29 0 0 1-58 0C-29-10-12-28 0-50Z'), A(INNER, 'translate(0 -4) scale(1.1)')] },
   ] },
   // Club founder: the arch raised, its keystone set
-  club_founder: { e: OCEAN, layers: [
+  club_founder: { e: ['rgb(25, 76, 120)', 'rgb(11, 40, 71)', 'rgb(3, 12, 23)', 'rgb(8, 27, 48)', 'rgb(150, 210, 255)'], layers: [
     { z: 2.5, p: [F('M-52 42h104a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-104a2 2 0 0 1 -2 -2v-5a2 2 0 0 1 2 -2Z')] },
     { z: 5, p: [
       N('M-44 44V8a44 44 0 0 1 88 0V44H24V8a24 24 0 0 0-48 0V44Z'),
@@ -251,7 +227,7 @@ export const EMBLEMS: Record<string, Emblem> = {
     { z: 8, p: [N('M-12-44H12L7.5-13H-7.5Z'), I(STAR, 'translate(0 -29) scale(0.42)')] },
   ] },
   // Stand-up comic: the laughing mask
-  creator_laugh: { e: TEAL, layers: [
+  creator_laugh: { e: ['rgb(12, 104, 112)', 'rgb(6, 57, 64)', 'rgb(2, 18, 21)', 'rgb(4, 38, 43)', 'rgb(120, 240, 230)'], layers: [
     { z: 2.5, p: [
       F('M-37.1 -23.7L-45.8 -28.7A2 2 0 0 0 -47.8 -25.3L-39.1 -20.3A2 2 0 0 0 -37.1 -23.7ZM-20.3 -39.1L-25.3 -47.8A2 2 0 0 0 -28.7 -45.8L-23.7 -37.1A2 2 0 0 0 -20.3 -39.1ZM2 -44L2 -54A2 2 0 0 0 -2 -54L-2 -44A2 2 0 0 0 2 -44ZM23.7 -37.1L28.7 -45.8A2 2 0 0 0 25.3 -47.8L20.3 -39.1A2 2 0 0 0 23.7 -37.1ZM39.1 -20.3L47.8 -25.3A2 2 0 0 0 45.8 -28.7L37.1 -23.7A2 2 0 0 0 39.1 -20.3Z'),
     ] },
@@ -262,7 +238,7 @@ export const EMBLEMS: Record<string, Emblem> = {
     ] },
   ] },
   // Meeting of the century: the hand raised in hello
-  creator_found: { e: CORAL, layers: [
+  creator_found: { e: ['rgb(171, 60, 48)', 'rgb(103, 25, 23)', 'rgb(30, 7, 8)', 'rgb(68, 16, 15)', 'rgb(255, 180, 150)'], layers: [
     { z: 2.5, p: [L('M30-40a44 44 0 0 1 14 26', 3), L('M-36-34a44 44 0 0 0-10 22', 3)] },
     { z: 6, t: 'translate(0 6) rotate(-10)', p: [
       N('M-8.6 -4.6L-11.6 -32.6A5.4 5.4 0 0 0 -22.4 -31.4L-19.4 -3.4A5.4 5.4 0 0 0 -8.6 -4.6Z'),
