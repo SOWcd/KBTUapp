@@ -56,6 +56,12 @@
   --media-shade: linear-gradient(rgba(0, 0, 0, 0) 36%, rgba(0, 0, 0, 0.5));
   --media-text-shadow: 0 1px 8px rgba(0, 0, 0, 0.28);
   --media-chip: rgba(255, 255, 255, 0.18);
+  /* the hero's glass island: a tag standing on the bare poster, the island's tint (alone where there is no cover), and
+     how its copy of the cover is frosted: blurred once when it is drawn, vivid, and dark enough for white words on a
+     white poster. No live backdrop filter there */
+  --media-pill: rgba(14, 14, 18, 0.6);
+  --media-glass: rgb(22 22 26 / calc(0.5 + 0.46 * var(--solid)));
+  --media-frost: blur(24px) saturate(190%) brightness(0.45);
   --media-line: rgba(255, 255, 255, 0.18);
   --media-lift: 0 1px 2px rgba(0, 0, 0, 0.1), 0 22px 36px -22px rgba(0, 0, 0, 0.42);
 
@@ -63,6 +69,7 @@
      what was tapped on a spring with a small overshoot, opacity catches up fast, and they leave quicker than they came.
      Five durations, four curves; script-driven animation reads them through ui/motion.ts. */
   --t-press: 80ms;   /* a press going in */
+  --swell: 1.06;     /* a glass island under the finger: it grows, as Apple's does (a wide one stays put) */
   --t-fast: 120ms;   /* colour, opacity, a leave's fade */
   --t-base: 220ms;   /* small moves, a leave */
   --t-slow: 380ms;   /* sheets, tabs, the nav's lens (Nav reads it: keep it in ms) */

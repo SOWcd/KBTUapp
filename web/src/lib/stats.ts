@@ -19,7 +19,7 @@ type Appeal = 'apl.open' | 'apl.typed' | 'apl.ai' | 'apl.sent' | 'apl.drop' | 'a
 type Android = 'andr.sheet' | 'andr.again' | 'andr.go' | 'andr.row' | 'andr.rowgo';
 type Source = 'from.none' | 'from.share' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other';
 // the key flows' steps (a flow may start at a sheet's own count), then what ends one short (server stats.FUNNELS): counts only
-type Funnel = 'signup.tap' | 'signup.done' | 'signup.fail'
+type Funnel = 'signup.can' | 'signup.tap' | 'signup.done' | 'signup.fail'
   | 'paid.file' | 'paid.sent' | 'paid.fail' | 'paid.bot'
   | 'post.open' | 'post.typed' | 'post.sent' | 'post.fail' | 'post.drop'
   | 'edit.open' | 'edit.saved' | 'edit.fail'

@@ -23,7 +23,7 @@ from .core import (_LAT, LATIN_NAME, NAME, STUDENT_ID, ApiError, NO_END, PERSON,
 
 
 SETTINGS = {"lang": "lang", "theme": "theme", "nDoor": "n_door", "showGoing": "show_going", "hideFirstYear": "hide_first_year",
-            "canFriend": "can_friend", **{k: col for k, (col, _) in notifications.CATEGORIES.items()}}
+            "canFriend": "can_friend", "showBoard": "show_board", **{k: col for k, (col, _) in notifications.CATEGORIES.items()}}
 
 
 def ms_link(con, uid: int, who: dict) -> None:

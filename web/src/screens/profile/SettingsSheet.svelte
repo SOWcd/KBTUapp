@@ -23,7 +23,7 @@
   import { say, close, type Overlay } from '../../lib/state/ui.svelte';
   import { session, loadMe, saveSwitch } from '../../lib/state/session.svelte';
   import { onDestroy, onMount } from 'svelte';
-  import { data, phrase, loadMyCard, loadCredits, loadSupport, loadFriends } from '../../lib/state/data.svelte';
+  import { data, phrase, loadMyCard, loadCredits, loadSupport, loadFriends, loadBoard } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { api, ApiErr, type Fixable } from '../../lib/api';
   import { inner } from '../../lib/perms';
@@ -61,7 +61,7 @@
   // a switch saves at once and puts itself back if the server says no
   // (quiet: no toast, the label says it all: whether friends see where I'm going)
   let undo = $state(0); // the reports' consent switch, redrawn as it was after a "no" in its question
-  async function set(k: (typeof notificationSettings)[number][0] | 'showGoing' | 'canFriend' | 'suggestMe', on: boolean, quiet = false) {
+  async function set(k: (typeof notificationSettings)[number][0] | 'showGoing' | 'canFriend' | 'showBoard' | 'suggestMe', on: boolean, quiet = false) {
     haptic.tap();
     try {
       if (await saveSwitch(k, on) && !quiet) say(phrase(on ? 'say.notifyOn' : 'say.notifyOff'), on ? 'megaphone_3d' : 'crescent_moon_3d');
@@ -318,6 +318,8 @@
       <div class="gap"><Group>
         <Row title={t('set.showGoing')} accessory="switch" checked={me.settings.showGoing} onchange={(on) => set('showGoing', on, true)} />
         <Row title={t('set.canFriend')} accessory="switch" checked={me.settings.canFriend} onchange={(on) => set('canFriend', on, true)} />
+        <!-- the app-wide streak board (StreakSheet): off, no student sees my name, photo and streak there; friends still see my flame -->
+        <Row title={t('set.showBoard')} accessory="switch" checked={me.settings.showBoard} onchange={async (on) => { await set('showBoard', on, true); void loadBoard(); }} />
         <!-- People you may know (lib/pymk.ts), its own consent: on shows its words first, off takes me out both ways at once; the Friends page follows -->
         {#key undo}<Row title={t('set.suggestMe')} accessory="switch" checked={me.settings.suggestMe}
           onchange={async (on) => { if (on && !(await sheets.ask({ title: t('pymk.askTitle'), text: t('pymk.askText'), ok: t('pymk.on'), cancel: t('common.cancel') }))) { undo++; return; }

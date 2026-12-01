@@ -130,9 +130,6 @@
  "screens/club/TeamSetupSheet.svelte": {
   "rawColor": 1
  },
- "screens/forum/Channel.svelte": {
-  "rawColor": 1
- },
  "screens/forum/ChannelCompose.svelte": {
   "backdrop": 2,
   "rawColor": 1

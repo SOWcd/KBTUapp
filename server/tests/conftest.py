@@ -123,6 +123,8 @@ def fresh_process_memory(monkeypatch):
     monkeypatch.setattr(tgc, "_last", {})
     monkeypatch.setattr(llm, "_rest", {})
     monkeypatch.setattr(stats, "_spent", {})
+    from kbtu.logic import medals
+    monkeypatch.setattr(medals, "_board", None)  # the streak board's ranking, kept a few minutes
     monkeypatch.setattr(stats, "_spent_day", 0)
     monkeypatch.setattr(stats, "_uniq", set())
     monkeypatch.setattr(stats, "_used", {})

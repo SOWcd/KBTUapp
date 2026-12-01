@@ -91,7 +91,7 @@
 
 <style>
   .btn {
-    --gx: 0; /* the light stands still unless this one is lit (glass.ts writes --gx inline) */
+    --gx: 0; --gy: 0; /* the light stands still unless this one is lit (glass.ts writes them inline) */
     position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none;
     border-radius: var(--r-full); font-weight: 600; letter-spacing: -0.01em; white-space: nowrap;
     transition: transform var(--t-spring) var(--ease-bounce), filter var(--t-fast), color var(--t-base) var(--ease), opacity var(--t-fast);
@@ -135,6 +135,7 @@
   /* glass: the look is base.css's .glass.glass-pill (the classes are on the button); monochrome ink */
   .k-glass { color: var(--text); }
   .k-glass.red { color: var(--danger-text); }
+  .btn.k-glass:not(.full, .l:not(.round)):active:not(:disabled) { transform: scale(var(--swell)); opacity: 1; }
 
   .k-plain { background: transparent; color: var(--plain-ink, var(--accent-text)); } /* a Toolbar inks its tools with --plain-ink */
   .k-plain.red { color: var(--danger-text); }

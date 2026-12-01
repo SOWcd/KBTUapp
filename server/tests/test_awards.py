@@ -292,9 +292,9 @@ def test_streak_flame(env):
             VALUES (?, ?, 'going', ?, ?, 0, 0)""", (e, bea["id"], f"TS{i}", at + 60))
     assert ("streak", "fire_3d", (2, 4, 8, 16), False) in logic.profiles.ACHIEVEMENTS and "streak" in logic.profiles.QUIET
     want = logic.profiles._streak({logic.profiles._week(t) for t in logic.profiles.attended(con, bea["id"])}, logic.profiles._busy(con, now - 7 * 86400), logic.profiles._week(now))[1]
-    assert want >= 1 and logic.profiles.streaks_now(con, [ali["id"], bea["id"]]) == {bea["id"]: want}
+    assert want >= 1 and logic.profiles.streaks(con, [ali["id"], bea["id"]]) == {bea["id"]: (want, want)}
     row = next(r for r in c.get("/api/friends", headers=tma(92, "Ali")).json()["friends"] if r["person"]["id"] == bea["id"])
-    assert row["streak"] == want
+    assert row["streak"] == want == row["best"]  # the record beside it (the Friends tab of the streak board)
     page = lambda who: next(a for a in c.get(f"/api/users/{bea['id']}", headers=who).json()["awards"]["achievements"] if a["code"] == "streak")  # noqa: E731
     assert page(tma(93, "Bea"))["now"] == want and page(tma(92, "Ali"))["now"] == want
     assert "now" not in page(tma(94, "Cat"))                                                         # a stranger: the medal alone
@@ -306,6 +306,55 @@ def test_streak_flame(env):
     assert mine["level"] == 3 and [x["reached"] for x in mine["levels"]] == [True, True, True, False] and mine["count"] >= 8
     logic.profiles._celebrate(con, bea["id"], {**logic.profiles._levels(con, bea["id"]), "streak": 0})  # a lower live level never overwrites it
     assert con.execute("SELECT level FROM achievement_levels WHERE user_id = ? AND code = 'streak'", (bea["id"],)).fetchone()[0] == 3
+
+
+def test_streak_board(env):
+    """The app-wide streak board: the longest runs first, equals sharing a place, the record by the medal's rules, my own
+    place; nobody who hid (the switch, kept server-side), is banned, leaving or blocked, though the ranking is kept."""
+    c, cfg = env
+    ali, bea, cat, dan = (login(c, 80 + i, n) for i, n in enumerate(("ali", "bea", "cat", "dan")))
+    who = {n: tma(80 + i, n.title()) for i, n in enumerate(("ali", "bea", "cat", "dan"))}
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
+    last = int(time.time()) - 600
+    events = [con.execute("""INSERT INTO events (org_id, status, title, starts_at, created_at, updated_at)
+        VALUES (1, 'published', 't', ?, 0, 0)""", (last - ago * 7 * 86400,)).lastrowid for ago in (2, 1, 0)]  # three weeks in a row
+    for u, came in ((bea, (0, 1, 2)), (cat, (1, 2)), (dan, (1, 2)), (ali, (0,))):  # Ali missed the next week: no run alive
+        for i in came:
+            con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, checked_in_at, created_at, updated_at)
+                VALUES (?, ?, 'going', ?, ?, 0, 0)""", (events[i], u["id"], f"B{u['id']}{i}", last - (2 - i) * 7 * 86400))
+    con.commit()
+    board = lambda n: c.get("/api/streaks/board", headers=who[n]).json()  # noqa: E731
+    line = lambda b: [(x["person"]["id"], x["now"], x["best"], x["place"]) for x in b["top"]]  # noqa: E731
+    got = board("ali")
+    assert line(got) == [(bea["id"], 3, 3, 1), (cat["id"], 2, 2, 2), (dan["id"], 2, 2, 2)] and got["me"] is None and got["total"] == 3
+    assert board("dan")["me"] == {"place": 2} and got["top"][0]["person"]["name"] == "Bea T"  # the short name, as on any card
+    # the record is the medal's: an earned level (4 weeks) stays, and it breaks the tie
+    con.execute("INSERT INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, 'streak', 2, 0)", (dan["id"],))
+    con.commit()
+    assert line(board("ali"))[1:] == [(cat["id"], 2, 2, 2), (dan["id"], 2, 2, 2)]  # the ranking is kept a few minutes
+    logic.profiles.board_changed()
+    assert line(board("ali"))[1:] == [(dan["id"], 2, 4, 2), (cat["id"], 2, 2, 3)]
+    # "Show me in the leaderboard" off: gone for everyone, and no place of my own
+    assert c.patch("/api/me", headers=who["dan"], json={"showBoard": False}).json()["settings"]["showBoard"] is False
+    assert line(board("ali")) == [(bea["id"], 3, 3, 1), (cat["id"], 2, 2, 2)] and board("dan")["me"] is None
+    # back on: counted in at my own next look, though the ranking is kept (a worker that never heard of the switch)
+    c.patch("/api/me", headers=who["dan"], json={"showBoard": True})
+    assert board("dan")["me"] == {"place": 2} and len(line(board("ali"))) == 3
+    c.patch("/api/me", headers=who["dan"], json={"showBoard": False})
+    assert len(line(board("ali"))) == 2
+    # banned or leaving since the ranking was counted (another worker's copy): never returned, counted again without them
+    con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (bea["id"],))
+    con.commit()
+    assert line(board("ali")) == [(cat["id"], 2, 2, 1)]
+    con.execute("UPDATE users SET banned_at = NULL, delete_at = 1 WHERE id = ?", (bea["id"],))
+    con.commit()
+    assert line(board("ali")) == [(cat["id"], 2, 2, 1)]
+    # a block either way: neither sees the other, everyone else still does
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (cat["id"], ali["id"]))
+    con.commit()
+    assert board("ali") == {"top": [], "me": None, "total": 0}  # not a hole in the places: she is not on my board at all
+    assert line(board("cat")) == [(cat["id"], 2, 2, 1)] and board("cat")["me"] == {"place": 1}
 
 
 def test_badge_skin(env):

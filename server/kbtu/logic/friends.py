@@ -77,9 +77,9 @@ def friends(con, v: Viewer) -> dict:
         AND {core.GUESTS_SEEN.format(e='e.id')}
         AND r.user_id IN (SELECT b FROM friendships WHERE a = ? UNION SELECT a FROM friendships WHERE b = ?)
         ORDER BY e.starts_at LIMIT 30""", core.now(), v.id, v.id) if _visible(con, v, e, roles, hidden)]
-    lit = streaks_now(con, [r["person"]["id"] for r in mine])  # friends only: their flames by mine on Profile
+    lit = streaks(con, [r["person"]["id"] for r in mine])  # friends only: their flames by mine on Profile, their records
     for r in mine:
-        r["streak"] = lit.get(r["person"]["id"], 0)
+        r["best"], r["streak"] = lit.get(r["person"]["id"], (0, 0))
     return {"friends": mine, "incoming": incoming, "outgoing": outgoing, "going": cards(con, v, going),
             "suggest": pymk.shown(con, v)}  # People you may know: with the page, never fetched on open
 
@@ -229,6 +229,6 @@ def friend_joined(con, v: Viewer, since: int) -> dict:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import core, pymk  # noqa: E402
-from .medals import streaks_now  # noqa: E402
+from .medals import streaks  # noqa: E402
 from .profiles import _stranger_view  # noqa: E402
 from .seats import _hidden_orgs, _visible, notify  # noqa: E402
