@@ -10,7 +10,7 @@ term and a minimum of two before they count. Clubs are safe to count: their memb
 (policy §8). A club counts when it is an active club whose roster isn't hidden, of at most BIG members (a crowd says
 nothing), and neither person is on probation there. The card says how many, never which.
 
-Never suggested to each other (`_barred`, both directions): friends, any request either way (waiting, declined at any
+Never suggested to each other (`barred_pairs`, both directions): friends, any request either way (waiting, declined at any
 age, or accepted once: friends before), a block, a dismissal (either one's, or an unfriend), an open report by one on
 the other. Neither is told anything. Worked out at night for everyone (TOP each), and for me alone when I switch it on;
 SHOWN at a time, the next one moving up as I add or dismiss: at most TOP people a day, no paging."""
@@ -39,7 +39,7 @@ _OPEN = f"""o.kind = 'club' AND o.status = 'active' AND o.members_hidden = 0 AND
 _CLUBS = f"SELECT m.org_id, m.user_id FROM org_members m JOIN orgs o ON o.id = m.org_id WHERE {_OPEN}"
 
 
-def _barred(con, uid: int | None = None) -> set[tuple[int, int]]:
+def barred_pairs(con, uid: int | None = None) -> set[tuple[int, int]]:
     """The pairs never suggested, as (lower id, higher id); only those with `uid` in them when given."""
     out = set()
     for t, a, b, which in _BARS:
@@ -57,7 +57,7 @@ def _rank(con, uid: int | None = None) -> list[tuple[int, int, int, int]]:
     ok = {r[0] for r in con.execute(f"SELECT u.id FROM users u {_JOIN} WHERE {_OK}")}
     if uid is not None and uid not in ok:
         return []
-    barred = _barred(con, uid)
+    barred = barred_pairs(con, uid)
     members: dict[int, list[int]] = defaultdict(list)
     clubs_of: dict[int, list[int]] = defaultdict(list)
     # for me alone (switch, inside the settings' write): only my clubs are read
@@ -124,7 +124,7 @@ def shown(con, v: Viewer) -> list[dict] | None:
         return None
     if not one(con, f"SELECT 1 FROM users u {_JOIN} WHERE u.id = ? AND {_OK}", v.id):
         return []  # switched on, yet not suggestable now (requests closed, say): nothing to see either
-    barred = _barred(con, v.id)
+    barred = barred_pairs(con, v.id)
     # the clubs counted as they stand now, for all of them in one read: a roster hidden since the night, a probation,
     # a leave say nothing (the stored count only ranked them)
     shared = dict(con.execute(f"""SELECT b.user_id, COUNT(*) FROM org_members m JOIN orgs o ON o.id = m.org_id

@@ -6,8 +6,10 @@
   // sheet: a one-time QR or link (friends at once) or a request by @username. Guests get the sign-in card. The data is
   // already there (loaded with the app, kept for the next launch); coming into view only refreshes it quietly.
   import X from '@lucide/svelte/icons/x';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
   import QrCode from '@lucide/svelte/icons/qr-code';
   import { api, ApiErr, type EventCard, type FriendRow, type Suggestion } from '../../lib/api';
+  import { hideRequestCv } from '../../lib/api/friendCv';
   import { asked, offerDue, offerLater, restored, without } from '../../lib/pymk';
   import Sheet from '../../ui/Sheet.svelte';
   import UsersRound from '@lucide/svelte/icons/users-round';
@@ -18,6 +20,7 @@
   import { onMount, type Snippet } from 'svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/cv';
   import { dayNo, nowTs, relDay } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import { count } from '../../lib/stats';
@@ -105,6 +108,20 @@
     try { await api.takeBackRequest(r.person.id); forgetPeople(); }
     catch { const c = data.friends; if (c && !c.outgoing.some((x) => x.person.id === r.person.id)) data.friends = { ...c, outgoing: [r, ...c.outgoing] }; haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
+
+  async function hideCv(r: FriendRow) {
+    const owner = me?.id;
+    const was = data.friends;
+    if (!owner || !was || !was.outgoing.some((item) => item.person.id === r.person.id && item.cvShared)) return;
+    data.friends = { ...was, outgoing: was.outgoing.map((item) => item.person.id === r.person.id ? { ...item, cvShared: undefined } : item) };
+    try {
+      await hideRequestCv(r.person.id);
+      if (me?.id === owner) say(cw('hiddenCv'), 'sparkles_3d');
+    } catch {
+      if (me?.id === owner) { say(t('common.error'), 'warning_3d'); void loadFriends(); }
+    }
+  }
+
 </script>
 
 <!-- a row's person starts loading as the finger lands, unless it's a scroll (lib/touch.ts; the sheet then opens with them): the rows' order is the list's -->
@@ -129,11 +146,16 @@
       <Section title={t('fr.requests')} count={f.incoming.length}>
         <Group>
           {#each f.incoming as r (r.person.id)}
-            <Row dense title={withNick(r.fullName, r.person)} subtitle={line(r)}>
-              {#snippet lead()}<Avatar person={r.person} size={40} ring />{/snippet}
-              {#snippet trailing()}<Button kind="primary" size="s" onclick={() => answer(r, true)}>{t('fr.accept')}</Button>
-                <IconButton icon={X} label={t('fr.decline')} size="s" onclick={() => answer(r, false)} />{/snippet}
-            </Row>
+            <!-- svelte-ignore a11y_no_static_element_interactions (only warms the impending profile read) -->
+            <div class="request" onpointerdown={(e) => touchAhead(e, () => prefetchPerson(r.person.id))}>
+              <Row dense title={withNick(r.fullName, r.person)} subtitle={line(r)} onclick={() => sheets.person(r.person.id)}>
+                {#snippet lead()}<Avatar person={r.person} size={40} ring tappable={false} />{/snippet}
+              </Row>
+              <div class="request-actions">
+                <Button kind="primary" size="s" onclick={() => answer(r, true)}>{t('fr.accept')}</Button>
+                <IconButton icon={X} label={t('fr.decline')} size="s" onclick={() => answer(r, false)} />
+              </div>
+            </div>
           {/each}
         </Group>
       </Section>
@@ -202,6 +224,7 @@
               {#snippet lead()}<Avatar person={r.person} size={40} />{/snippet}
               {#snippet trailing()}<Button kind="secondary" size="s" onclick={() => takeBack(r)}>{t('fr.takeBack')}</Button>{/snippet}
             </Row>
+            {#if r.cvShared}<Row dense icon={EyeOff} title={cw('hideCv')} onclick={() => hideCv(r)} />{/if}
           {/each}
         </Group>
       </Section>
@@ -214,6 +237,9 @@
 </Sheet>
 
 <style>
+  .request { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .request + .request { border-top: 1px solid var(--separator); }
+  .request-actions { display: flex; align-items: center; gap: var(--s-1); padding-right: var(--s-4); }
   .friends { display: flex; flex-direction: column; gap: var(--s-6); }
   .friends > :global(*) { flex-shrink: 0; }
   .av { position: relative; display: flex; }

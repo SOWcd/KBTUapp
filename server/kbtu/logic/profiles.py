@@ -243,6 +243,7 @@ def person(con, v: Viewer, uid: int) -> dict:
         "shelf": [k for k in picked if any(a["code"] == k and a["level"] > 0 for a in ach) or any(f"b{b['eventId']}" == k for b in badges)],
         "awards": {"achievements": ach, "badges": badges},
         "friendship": state, "friendsSince": link["created_at"] if link else None, "going": going, "invited": invited,
+        **({"cvAvailable": True} if state == "incoming" and friend_cv.available(con, v, uid) else {}),
         "username": u["tg_username"] if team else None,
         # a badge picked to be shown, shows; the one that came by itself from a club would tell a stranger the club
         "frame": u["frame"] if u["frame"] in FRAMES else None,  # on the lanyard, as the photo under it: seen by anyone who sees the card
@@ -267,7 +268,7 @@ from .friends import (FRIEND_ASKS_A_DAY, REASK_AFTER, _befriend, _can_friend, _f
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, pymk  # noqa: E402
+from . import core, friend_cv, pymk  # noqa: E402
 from .account import FRAMES, _skin, _skin_ok, creator_look, me  # noqa: E402
 from .clubs import people  # noqa: E402
 from .evextras import _ask_rating  # noqa: E402

@@ -49,6 +49,7 @@
   import Invite from './Invite.svelte';
   import Streak from './Streak.svelte';
   import AppCard from './AppCard.svelte';
+  import CvCard from './CvCard.svelte';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Badge from '../../ui/Badge.svelte';
@@ -294,6 +295,7 @@
       onphoto={(el) => { if (phase === 'idle') enter(); else if (phase === 'on' && !edit) list?.photoMenu(el); }} /></div>{/if}
     <!-- my weeks in a row, my friends' beside it (both already loaded with the app) -->
     {#if rest && streak}<Streak a={streak} mine {friends} />{/if}
+    {#if rest}<div data-away>{#key me.id}<CvCard {me} />{/key}</div>{/if}
     <!-- two squares: my friends as a cluster of faces, and my invite -->
     {#if rest}<div class="duo" data-away>
       <!-- its name reads as it shows ("Friends 3"), then the requests (the badge drawn in the corner, last in the DOM) -->

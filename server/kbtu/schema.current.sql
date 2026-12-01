@@ -258,6 +258,16 @@ CREATE TABLE campus_places (
       updated_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
       updated_at  INTEGER NOT NULL
     ) STRICT;
+CREATE TABLE career_people (
+      user_id INTEGER NOT NULL PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL
+    ) STRICT;
+CREATE TABLE career_tracks (
+      user_id INTEGER NOT NULL REFERENCES career_people(user_id) ON DELETE CASCADE,
+      track TEXT NOT NULL,
+      PRIMARY KEY(user_id, track)
+    ) STRICT;
 CREATE TABLE cert_runs (
       id          INTEGER PRIMARY KEY,
       org_id      INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
@@ -791,12 +801,21 @@ CREATE TABLE friend_invites (                        -- "Bring a friend"
   created_at INTEGER NOT NULL,
   PRIMARY KEY (from_id, to_id, event_id)
 ) STRICT;
+CREATE TABLE friend_request_cvs (
+      from_id INTEGER NOT NULL,
+      to_id INTEGER NOT NULL,
+      document TEXT NOT NULL,
+      consent TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      PRIMARY KEY(from_id, to_id),
+      FOREIGN KEY(from_id, to_id) REFERENCES friend_requests(from_id, to_id) ON DELETE CASCADE
+    ) STRICT;
 CREATE TABLE friend_requests (
   from_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   to_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined')),
   created_at INTEGER NOT NULL,
-  decided_at INTEGER, hidden INTEGER NOT NULL DEFAULT 0,
+  decided_at INTEGER, hidden INTEGER NOT NULL DEFAULT 0, cv_shared INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (from_id, to_id)                      -- one row per direction; re-ask after 30 days updates it
 ) STRICT;
 CREATE TABLE friendships (
@@ -1871,6 +1890,7 @@ CREATE INDEX outbox_due ON bot_outbox(sent_at, send_after);
 CREATE INDEX outbox_todo ON bot_outbox(send_after, id) WHERE sent_at IS NULL AND error IS NULL;
 CREATE INDEX outbox_u18 ON bot_outbox (ref) WHERE kind = 'u18_leave';
 CREATE UNIQUE INDEX campus_places_dean ON campus_places(school) WHERE kind = 'dean';
+CREATE INDEX career_tracks_by_track ON career_tracks(track, user_id);
 CREATE INDEX cert_runs_by_org ON cert_runs(org_id, at);
 CREATE INDEX cert_templates_by_org ON cert_templates(org_id);
 CREATE INDEX certs_by_org ON certs(org_id, created_at);
@@ -1940,6 +1960,7 @@ CREATE INDEX fchan_reply_reports_by_user ON fchan_reply_reports(user_id);
 CREATE INDEX fchan_voted_by_user ON fchan_voted(user_id);
 CREATE INDEX files_by_hash ON files(sha256);
 CREATE INDEX form_answers_by_form ON form_answers(form_id, created_at);
+CREATE INDEX friend_request_cvs_expiry ON friend_request_cvs(expires_at);
 CREATE INDEX friend_requests_to ON friend_requests(to_id, status);
 CREATE INDEX friendships_b ON friendships(b);
 CREATE INDEX fwd_events_event ON fwd_events(event_id);
@@ -2132,6 +2153,10 @@ CREATE TRIGGER chat_seen_events_update AFTER UPDATE OF chat_id, org_id ON events
 END;
 CREATE TRIGGER fchan_photo_gone AFTER DELETE ON fchan_photos BEGIN
       INSERT OR IGNORE INTO meta (key, value) VALUES ('fchpic:' || OLD.path, '1');
+    END;
+CREATE TRIGGER friend_request_cv_done AFTER UPDATE OF status ON friend_requests WHEN NEW.status != 'pending'
+    BEGIN
+      DELETE FROM friend_request_cvs WHERE from_id = NEW.from_id AND to_id = NEW.to_id;
     END;
 CREATE TRIGGER history_in AFTER INSERT ON org_members BEGIN
       INSERT INTO org_history (user_id, org_id, role, since) VALUES (NEW.user_id, NEW.org_id, NEW.role, CAST(strftime('%s', 'now') AS INTEGER));

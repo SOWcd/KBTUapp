@@ -3,6 +3,7 @@
   // hero as Me. Shows only what the viewer may see — the server filters.
   // Under the badge: the friend action as compact pills (one alone is centred, two share a row), then cards with their
   // own heads, as on Profile. What is rarely needed (report, remove, block) is the ⋯ beside the strap, never rows on the page.
+  import { untrack } from 'svelte';
   import { roleName, titleOf } from '../../lib/perms';
   import { achKey, achName, tierName } from '../../lib/awards';
   import Sheet from '../../ui/Sheet.svelte';
@@ -14,6 +15,7 @@
   import IconButton from '../../ui/IconButton.svelte';
   import { menu, type MenuItem } from '../../ui/menu';
   import Hero from '../profile/Hero.svelte';
+  import PersonCv from '../profile/PersonCv.svelte';
   import Streak from '../profile/Streak.svelte';
   import Medal from '../../ui/Medal.svelte';
   import Pin from '../../ui/Pin.svelte';
@@ -25,6 +27,7 @@
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import EventRow from '../../ui/EventRow.svelte';
   import { api, ApiErr, type Friendship, type Id, type PersonCard } from '../../lib/api';
+  import { askFriendWithCv } from '../../lib/api/friendCv';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { phrase, personCard, keepPerson } from '../../lib/state/data.svelte';
   import { data, friendsChanged } from '../../lib/state/data.svelte';
@@ -37,20 +40,30 @@
   import { haptic, openLink } from '../../lib/tg';
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import { nameOf } from '../../lib/short';
+  import { cw } from '../../lib/i18n/cv';
+  import { cvDrafts } from '../profile/cvDraft.svelte';
+  import { singleAction } from '../../ui/guard';
 
   // invite: opened by their invite link (r_<code>, the one link): the landing. A big "Add as a friend" makes
   // friends in one tap, no request (sharing the link was their yes); guests see the card too and sign in at the tap
   let { overlay, id, invite }: { overlay: Overlay; id: Id; invite?: InviteLanding } = $props();
+  const viewer = untrack(() => session.me?.id);
 
   // svelte-ignore state_referenced_locally
   const pre = personCard(id); // a sheet is one person for its life
   // svelte-ignore state_referenced_locally
   let p = $state<PersonCard | null>(session.me?.id === id ? null : pre.card ?? null); // mine: data.myCard is fresher
+  let cvChecked = $state(false);
   let failed = $state<string | null>(null);  // the error's text: the day's limit of strangers' profiles (audit M2) says so
-  $effect(() => { pre.p.then((x) => (p = x)).catch((e) => {
-    const limit = e instanceof ApiErr && e.code === 'rate_limited';
-    if (limit && p) asStranger(); else if (!invite || session.me?.student) failed = t(limit ? 'person.tooMany' : 'common.error'); // the server refuses it now
-  }); });
+  $effect(() => {
+    // A cached profile can still show its badge while the current attachment permission is checked.
+    const read = untrack(() => pre.card && (pre.card.friendship === 'incoming' || data.friends?.incoming.some((r) => r.person.id === id))
+      ? api.person(id) : pre.p);
+    read.then((x) => { p = x; cvChecked = true; }).catch((e) => {
+      const limit = e instanceof ApiErr && e.code === 'rate_limited';
+      if (limit && p) asStranger(); else if (!invite || session.me?.student) failed = t(limit ? 'person.tooMany' : 'common.error'); // the server refuses it now
+    });
+  });
   // the plain card from what we know waits a moment: the real one usually lands first, and the plain one jumped into it
   let late = $state(false);
   $effect(() => { const k = setTimeout(() => (late = true), 300); return () => clearTimeout(k); });
@@ -123,6 +136,16 @@
   const welcome = () => { haptic.ok(); burst(); say(t('fr.accepted', { name: shown!.name }), 'partying_face_3d'); };
   const asked = (r: { friendship: Friendship }) => { if (r.friendship === 'friends') welcome(); else { haptic.ok(); say(t('person.requestSent'), 'raising_hands_3d_default'); } };
   const ask = () => act(() => api.askFriend(id), asked, 'requested');
+  const canAttach = $derived(cvDrafts.current?.owner === session.me?.id && !!cvDrafts.current?.draft.basics.name && !session.me?.student?.manual);
+  const askWithCv = singleAction(async () => {
+    const local = cvDrafts.current;
+    if (!local || local.owner !== session.me?.id || !canAttach) return;
+    const yes = await sheets.ask({ title: cw('attachTitle'), text: cw('attachText'), ok: cw('sendCv'), cancel: t('common.cancel') });
+    if (!yes) return;
+    const { cvDocument, FRIEND_CV_CONSENT } = await import('../profile/cv');
+    if (local.owner !== session.me?.id || overlay.closing || shown?.friendship !== 'none') return;
+    await act(() => askFriendWithCv(id, cvDocument(local.draft), FRIEND_CV_CONSENT), asked, 'requested');
+  });
   // the invite's tap: a guest signs in first (a Microsoft round trip comes back to this landing: `again`); one tap, friends
   function addByLink() {
     if (!invite) return;
@@ -202,6 +225,7 @@
               <Button kind="neutral" size="m" disabled>{t('fr.closed')}</Button>
             {:else}
               <Button kind="primary" size="m" loading={acting} onclick={ask}>{t('person.addFriend')}</Button>
+              {#if canAttach}<Button kind="neutral" size="m" disabled={acting} onclick={askWithCv}>{cw('attach')}</Button>{/if}
             {/if}
           {/if}
         </div>
@@ -221,6 +245,9 @@
     {@const streak = p.awards.achievements.find((a) => a.code === 'streak')}
     {@const n = earned.length + badges.length}
     <div class="below">
+      {#if cvChecked && viewer && viewer === session.me?.id && session.me?.student && !session.banned && !session.revoked && shown.friendship === 'incoming' && p.cvAvailable}
+        <PersonCv sender={id} owner={viewer} />
+      {/if}
       <!-- their weeks in a row: the server sends the run to friends only -->
       {#if streak?.now}<Streak a={streak} mine={me} />{/if}
       {#if p.going.length}
