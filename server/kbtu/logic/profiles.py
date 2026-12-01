@@ -257,7 +257,7 @@ def person(con, v: Viewer, uid: int) -> dict:
 from .medals import (ACHIEVEMENTS, ACTIVIST_EVENTS, ACTIVIST_POSTS, ADDS_UP, BADGE_OF, BADGES, CATALOG_HIDDEN,  # noqa: E402,F401
     CREATOR_ONLY, CRITIC, CRITIC_ON, DMP, DMP_ON, GRANTABLE, ONE_BY_ONE, PRIVATE, QUIET, _RARITY, _activist_count,
     _activist_level, _activist_posts, _busy, _came, _celebrate, _counts, _fold, _levels, _rarity, _season_start,
-    _streak, _unlock_activist, _week, achievements, attended, brought, critic, streaks_now, sync_levels)
+    _streak, _unlock_activist, _week, achievements, attended, brought, critic, board, board_changed, streaks, sync_levels)
 from .grants import (BATCH, CARD_WAIT, LINK_DAYS, SHOWN, _badge_row, _codes, _drop_grant, _giver, _grant, _item,  # noqa: E402,F401
     award_counts, award_people, awards_of, badge_sessions, claim_link, grant, grant_link, grant_scan, my_links,
     revoke_link, take_back, undo_batch, ungrant, use_grant_link)

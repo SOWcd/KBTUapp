@@ -106,4 +106,8 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE push_devices_new RENAME TO push_devices;
     CREATE INDEX push_devices_session ON push_devices(session);
     CREATE INDEX push_devices_user ON push_devices(user_id);"""),
+    # "Show me in the leaderboard" (Settings, Privacy): the app-wide streak board leaves out who turned it off
+    # (medals.board). Whoever already keeps where they go from friends (show_going off) starts hidden here too
+    (274, """ALTER TABLE users ADD COLUMN show_board INTEGER NOT NULL DEFAULT 1;
+    UPDATE users SET show_board = 0 WHERE show_going = 0;"""),
 ]
