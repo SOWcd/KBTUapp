@@ -7,8 +7,8 @@ import time
 
 import pytest
 
-from kbtu import auth, config, db, logic, outbox
-from test_core import BOT, delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from kbtu import auth, config, db, logic, outbox, roster
+from helpers import BOT, delete_now, env, it_club, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
 def _ach_codes(person: dict) -> dict:
@@ -17,9 +17,8 @@ def _ach_codes(person: dict) -> dict:
     return {x["code"]: x["level"] for x in a} | {v["code"]: int(v["have"]) for x in a for v in x.get("variants", [])}
 
 
-def test_prefill_intake_clock_survives_reloads_and_delayed_rest(env, monkeypatch):
+def test_prefill_intake_clock_survives_reloads_and_delayed_rest(env, con, monkeypatch):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     loaded = logic.now()
     clock = [loaded]
     set_clock(monkeypatch, lambda: clock[0])
@@ -58,7 +57,7 @@ def test_roster_name_match():
     assert (roster.course_of("23BD", 2026), roster.course_of("3rd year"), roster.tg_of("@Some_User"), roster.tg_of("+77001234567")) == (4, 3, "some_user", None)
 
 
-def test_roster_load_and_join(env):
+def test_roster_load_and_join(env, con):
     """The roster load with made-up rows: the load is idempotent and makes missing clubs official; a student already in the app
     whose university email and name match joins at once (role, position as the club role's name, department, city, year,
     phone) with a toast once; listed but not signed in with Microsoft: a welcome with the club and position only; the
@@ -70,7 +69,6 @@ def test_roster_load_and_join(env):
     ali = login(c, 71, "ali")          # Ali Testov (login()'s made-up students)
     bek = login(c, 72, "bek")
     guest = c.get("/api/me", headers=tma(73, "Guest")).json()
-    con = db.connect(cfg.db_path)
     U = {71: "Ali_T", 72: "bek_t", 73: "new_one"}   # their Telegram usernames, as Telegram signs them
     h = lambda uid: {"Authorization": "tma " + auth.sign_init_data({"id": uid, "first_name": "X", "username": U[uid]}, BOT)}  # noqa: E731
     for uid in U:
@@ -111,12 +109,10 @@ def test_roster_load_and_join(env):
     assert roster.asks(con, bek["id"]) and not con.execute("SELECT phone FROM students WHERE user_id = ?", (bek["id"],)).fetchone()[0]
 
 
-def test_roster_claim_decisions(env):
+def test_roster_claim_decisions(env, con):
     c, cfg = env
     pres, ann, bek, cal = (login(c, tg, name)["id"] for tg, name in ((70, "pres"), (71, "ann"), (72, "bek"), (73, "cal")))
-    con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", True)
-    logic.set_role(con, None, pres, oid, "president", "test")
+    oid = new_club(con, "Chess", True, pres)
     rid = con.execute("""INSERT INTO roster_pending (key, org_id, sheet, role, tg, created_at)
         VALUES ('k1', ?, 's', 'member', 'old_handle', 0)""", (oid,)).lastrowid
     claim, decide = f"/api/roster/{rid}/claim", f"/api/roster/requests/{rid}"
@@ -145,14 +141,13 @@ def test_roster_claim_decisions(env):
     assert not con.execute("SELECT 1 FROM roster_rejections WHERE row_id = ?", (rid,)).fetchone()
 
 
-def test_roster_app_wins(env):
+def test_roster_app_wins(env, con):
     """The roster load, students already in the app: what the app has wins. A membership held keeps its role (no
     promotion, no demotion); a missing one is added, a President on the sheet where the club has another in the app
     comes in as Vice (counted in the load's summary); department, title, city, phone and year fill only what's empty."""
     from kbtu import roster
     c, cfg = env
     pres, ali, bek = login(c, 60, "pres"), login(c, 61, "ali"), login(c, 62, "bek")
-    con = db.connect(cfg.db_path)
     for uid, name in ((61, "ali_u"), (62, "bek_u")):
         c.get("/api/me", headers={"Authorization": "tma " + auth.sign_init_data({"id": uid, "first_name": "X", "username": name}, BOT)})
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'mic', 'club', 'Open Mic', 'OM', 'laptop_3d', 0)")
@@ -299,11 +294,10 @@ def test_same_person_kazakh_spellings():
     assert not same_person("\u0418\u0432\u0430\u043d\u043e\u0432 \u0418\u0432\u0430\u043d", "Petr", "Sidorov")
 
 
-def test_identity_earlier_intake(env):
+def test_identity_earlier_intake(env, con):
     """26B typed for 25B (a student, Nov 2): an earlier intake year is hers to fix (it only loses 1st-year seats); the course follows."""
     c, cfg = env
     ali = login(c, 10, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE students SET student_id = '26B031234', course = 1 WHERE user_id = ?", (ali["id"],))
     r = c.patch("/api/me", headers=tma(10), json={"studentId": "25B031234"})
     assert r.status_code == 200, r.text
@@ -312,13 +306,12 @@ def test_identity_earlier_intake(env):
     con.close()
 
 
-def test_identity_fix_once(env, monkeypatch):
+def test_identity_fix_once(env, con, monkeypatch):
     """Settings -> My data: the student ID and each name corrected once (review identity-edit-review.md); the ID within
     its intake year and free, first/last only as KBTU's own name in another spelling; the old value in the audit log;
     the admin's path has no once and no tolerance. A master's 4-digit ID is a valid one."""
     c, cfg = env
     ali, bek, staff = login(c, 10, "ali"), login(c, 11, "bek"), login(c, 12, "stf")
-    con = db.connect(cfg.db_path)
     con.execute("""UPDATE students SET student_id = '26B031234', first_name = 'Aidos', last_name = 'Serikbayev', course = 3,
         ms_profile = '{"givenName": "Aidos", "surname": "Serikbayev"}' WHERE user_id = ?""", (ali["id"],))
     con.execute("UPDATE students SET student_id = '26B031235' WHERE user_id = ?", (bek["id"],))
@@ -404,11 +397,10 @@ def test_once_edit(env, monkeypatch):
     con.close()
 
 
-def test_once_undo(env):
+def test_once_undo(env, con):
     """A school or course corrected by mistake goes back to what it was, free, once; then it stays (owner, Nov 3)."""
     c, cfg = env
     login(c, 30, "nur")
-    con = db.connect(cfg.db_path)
     con.execute("""INSERT INTO orgs (slug, kind, name, short, emoji, official, created_at) VALUES ('site', 'school', 'SITE', 'IT', 'laptop_3d', 1, 0),
         ('sce', 'school', 'SCE', 'SC', 'laptop_3d', 1, 0), ('law', 'school', 'LAW', 'LA', 'laptop_3d', 1, 0)""")
     con.execute("UPDATE students SET school = 'SITE' WHERE user_id = (SELECT id FROM users WHERE tg_id = 30)")
@@ -582,7 +574,7 @@ def test_prefill_rest_review_fixes(env, monkeypatch, capsys):
     con.close()
 
 
-def test_claim_link(env, monkeypatch, capsys):
+def test_claim_link(env, con, monkeypatch, capsys):
     """The volunteers' badge by a link (prefill-rest-and-claim-review.md B): admin claim new prints a gl_ link many open,
     each student gets it once and at once, a second open is fine, closed after its day or by claim close; one-time
     links work as before."""
@@ -590,7 +582,6 @@ def test_claim_link(env, monkeypatch, capsys):
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
     boss, ann, bob, cat = login(c, 60, "boss"), login(c, 61, "ann"), login(c, 62, "bob"), login(c, 63, "cat")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'admin', is_founder = 1 WHERE id = ?", (boss["id"],))
     day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 5 * 3600))
     with pytest.raises(SystemExit):
@@ -617,3 +608,30 @@ def test_name_one_letter_off():
     from kbtu.logic.account import _one_off
     assert _one_off("amelie", {"ameli", "sakenova"}) and _one_off("ameli", {"amelie"}) and _one_off("aidas", {"aidos"})
     assert not _one_off("aidan", {"aidos"}) and not _one_off("bekzat", {"aidos"}) and not _one_off("ana", {"an"})
+
+
+def _pending(con, oid: int, key: str, **fields) -> None:
+    values = {"key": key, "org_id": oid, "sheet": "S", "role": "member", "created_at": 0, **fields}
+    con.execute(f"INSERT INTO roster_pending ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})", tuple(values.values()))
+
+
+def test_roster_open_takes_the_write_lock_only_for_a_row_that_joins(env, con, monkeypatch):
+    """A banned club's row, or a row waiting for a claim, made every /api/me run roster.match (a write lock, no join)."""
+    c, cfg = env
+    pres, ann = login(c, 20, "pres"), login(c, 21, "ann")
+    it_club(con, pres["id"])
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'chess', 'club', 'Chess', 'CH', 'laptop_3d', 0)")
+    con.execute("UPDATE students SET email = 'ann@kbtu.kz', ms_oid = 'ann', ms_profile = ? WHERE user_id = ?",
+                (json.dumps({"givenName": "Ann", "surname": "Testov"}), ann["id"]))
+    con.execute("INSERT INTO org_bans (org_id, user_id, created_at) VALUES (1, ?, 0)", (ann["id"],))
+    _pending(con, 1, "banned", full_name="Testov Ann", email="ann@kbtu.kz")        # verified, but the club banned her
+    _pending(con, 2, "claim", full_name="Someone Else", email="ann@kbtu.kz")       # her e-mail, another name: a claim
+    calls = []
+    monkeypatch.setattr(roster, "match", lambda *a: calls.append(a) or [])
+    assert c.get("/api/me", headers=tma(21)).status_code == 200
+    assert calls == [] and not roster.due(con, ann["id"])
+    assert [r["org_id"] for r in roster.asks(con, ann["id"])] == [2]                # the banned club's row isn't hers to claim
+    _pending(con, 2, "mine", full_name="Testov Ann", email="ann@kbtu.kz")          # a verified row: the match runs
+    assert roster.due(con, ann["id"])
+    c.get("/api/me", headers=tma(21))
+    assert len(calls) == 1

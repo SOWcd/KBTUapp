@@ -86,10 +86,9 @@ def test_clash_alert_goes_with_the_account(env):
     assert alerts() == 0
 
 
-def test_org_role_title(env, monkeypatch):
+def test_org_role_title(env, con, monkeypatch):
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
-    con = db.connect(cfg.db_path)
     logic.create_org(con, None, "Chem", "C", "laptop_3d", False, "chem", "club")
     org = con.execute("SELECT id FROM orgs WHERE slug = 'chem'").fetchone()[0]
     add = "INSERT INTO org_roles (org_id, name, name_kk, name_en, src, ai_wait, color, level, rights, fixed, created_at) VALUES (?, ?, ?, ?, ?, ?, '#000000', 'member', 'memo', ?, 1)"

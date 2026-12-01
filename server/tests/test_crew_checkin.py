@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 
-from kbtu import checkin, db
+from kbtu import checkin
 from kbtu.logic import now
 from test_checkin_door import _ev
 from test_club_checkin import _join, _mail
@@ -23,9 +23,8 @@ def _setup(c, con):
     return oid, _ev(con, oid, now() + 600)
 
 
-def test_one_per_event_and_its_rights(env):
+def test_one_per_event_and_its_rights(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, eid = _setup(c, con)
     other = _club_runs(c, con, 8, "eve", "go")
     assert c.get(f"/api/events/{eid}/crew-screen", headers=tma(9)).json() is None       # none yet
@@ -45,9 +44,8 @@ def test_one_per_event_and_its_rights(env):
     con.close()
 
 
-def test_two_taps_at_once_make_one(env):
+def test_two_taps_at_once_make_one(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, eid = _setup(c, con)
     out = []
     ts = [threading.Thread(target=lambda: out.append(_crew(c, 9, eid).json()["session"])) for _ in range(4)]
@@ -57,9 +55,8 @@ def test_two_taps_at_once_make_one(env):
     con.close()
 
 
-def test_outsiders_counted_apart_and_guests_never_mix(env):
+def test_outsiders_counted_apart_and_guests_never_mix(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     _, eid = _setup(c, con)
     login(c, 3, "cat")                                                                   # a guest with a ticket, not in the club
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) SELECT ?, id, 'going', 'x-1', 0, 0 FROM users WHERE tg_id = 3", (eid,))
@@ -83,9 +80,8 @@ def test_outsiders_counted_apart_and_guests_never_mix(env):
     con.close()
 
 
-def test_lists_and_csv_stay_the_organizers(env):
+def test_lists_and_csv_stay_the_organizers(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, eid = _setup(c, con)
     _club_runs(c, con, 8, "eve", "go")
     sid = _crew(c, 9, eid).json()["session"]
@@ -99,9 +95,8 @@ def test_lists_and_csv_stay_the_organizers(env):
     con.close()
 
 
-def test_caps_cancelled_and_deleted(env):
+def test_caps_cancelled_and_deleted(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, eid = _setup(c, con)
     for _ in range(checkin.CLUB_OPEN - 1):
         c.post(f"/api/orgs/{oid}/screens", headers=tma(9), json={})
@@ -120,9 +115,8 @@ def test_caps_cancelled_and_deleted(env):
     con.close()
 
 
-def test_finishes_after_12h_and_its_event(env):
+def test_finishes_after_12h_and_its_event(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, eid = _setup(c, con)
     con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (now() - 3600, now() + 3600, eid))
     sid = _crew(c, 9, eid).json()["session"]
@@ -136,9 +130,8 @@ def test_finishes_after_12h_and_its_event(env):
     con.close()
 
 
-def test_no_volunteer_hours(env):
+def test_no_volunteer_hours(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, eid = _setup(c, con)
     checkin.logic.vol.ORG = "chess"                                                      # this club is the ledger's
     try:

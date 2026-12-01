@@ -10,9 +10,10 @@ import time
 from PIL import Image
 
 from kbtu import logic, outbox
-from test_core import env, set_clock, tma  # noqa: F401  (env is a fixture)
+from helpers import env, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
 from test_event_teams import _event, _go, _list, _mine, _people, _sheet
-from test_team_guests import PAID, _club, _uid
+from test_team_guests import PAID, _club
+
 
 CS2 = {**PAID, "teamMin": 5, "teamMax": 5, "teamCap": 16, "seats": 80}
 _n = [0]
@@ -33,7 +34,7 @@ def _receipt(c, eid, tg):
 
 def _rid(con, eid, tg):
     return con.execute("""SELECT MAX(c.id) FROM receipts c JOIN registrations r ON r.id = c.registration_id
-        WHERE r.event_id = ? AND r.user_id = ?""", (eid, _uid(con, tg))).fetchone()[0]
+        WHERE r.event_id = ? AND r.user_id = ?""", (eid, uid_of(con, tg))).fetchone()[0]
 
 
 def _review(c, con, eid, tg, reject):
@@ -97,9 +98,9 @@ def test_paid_team_end_to_end(env):
     # a rejected receipt takes the player out of the team (the ticket ends: migration 161's trigger)
     out = four[0]
     rid = con.execute("SELECT c.id FROM receipts c JOIN registrations r ON r.id = c.registration_id WHERE r.event_id = ? AND r.user_id = ?",
-                      (eid, _uid(con, out))).fetchone()[0]
+                      (eid, uid_of(con, out))).fetchone()[0]
     assert c.post(f"/api/receipts/{rid}/review", headers=tma(20), json={"reject": True, "why": "unclear"}).status_code == 204
-    assert _uid(con, out) not in [p["id"] for p in _mine(c, eid, cap)["members"]] and len(_mine(c, eid, cap)["members"]) == 4
+    assert uid_of(con, out) not in [p["id"] for p in _mine(c, eid, cap)["members"]] and len(_mine(c, eid, cap)["members"]) == 4
     # and a player who cancels their own ticket too
     c.delete(f"/api/events/{eid}/registration", headers=tma(four[1]))
     assert len(_mine(c, eid, cap)["members"]) == 3
@@ -119,15 +120,15 @@ def test_form_teams_skips_unpaid_and_keeps_the_cap(env):
         _review(c, con, eid, tg, False)
     _pay(c, eid, fake)  # a receipt nobody checked (maybe a fake): never placed by Form teams
     assert _go(c, eid, hold).json()["my"]["status"] == "hold"
-    assert _list(c, eid)["unchecked"] == [_uid(con, cap), _uid(con, fake)]
+    assert _list(c, eid)["unchecked"] == [uid_of(con, cap), uid_of(con, fake)]
     assert "unchecked" not in str(_sheet(c, eid, cap)["teams"])  # members never see it
     con.execute("UPDATE events SET team_cap = 2 WHERE id = ?", (eid,))
-    assert _uid(con, hold) not in [p["id"] for p in _list(c, eid)["solo"]]
+    assert uid_of(con, hold) not in [p["id"] for p in _list(c, eid)["solo"]]
     r = c.post(f"/api/events/{eid}/teams/form", headers=tma(20)).json()
     # five paid alone make two teams of 2 (one left), but the cap leaves room for one: two placed, three left
     assert (r["placed"], r["left"], len(r["teams"])) == (2, 3, 2), r
     placed = {p["id"] for t in r["teams"] for p in t["members"]}
-    assert _uid(con, hold) not in placed and _uid(con, fake) not in placed and placed <= {_uid(con, t) for t in [cap, *solo]}
+    assert uid_of(con, hold) not in placed and uid_of(con, fake) not in placed and placed <= {uid_of(con, t) for t in [cap, *solo]}
     assert logic.evteams.sizes(5, 2, 2) == [2, 2]
 
 
@@ -163,7 +164,7 @@ def test_free_team_event_cant_turn_paid_with_sign_ups(env):
 
 
 def _first_year(con, tg):
-    uid = _uid(con, tg)
+    uid = uid_of(con, tg)
     student_id = f"{logic.academic_year() % 100:02d}B{uid:07d}"
     con.execute("""UPDATE students SET course = 1, student_id = ?, ms_oid = 'oid' || user_id,
                    ms_profile = json_object('employeeId', ?) WHERE user_id = ?""", (student_id, student_id, uid))
@@ -221,9 +222,9 @@ def test_captain_cant_kick_after_deadline_and_short_team_loses_slot(env, monkeyp
     assert c.post(f"/api/events/{eid}/team/join", headers=tma(b), json={"token": _mine(c, eid, a)["token"]}).status_code == 200
     assert _team(c, eid, x, "Solo").status_code == 200
     clock[0] = t0 + 3601
-    r = c.delete(f"/api/events/{eid}/team/members/{_uid(con, b)}", headers=tma(a)).json()
+    r = c.delete(f"/api/events/{eid}/team/members/{uid_of(con, b)}", headers=tma(a)).json()
     assert r["message"] == "locked", r
-    assert c.put(f"/api/events/{eid}/teams/people/{_uid(con, x)}", headers=tma(20), json={"team": None}).status_code == 200
+    assert c.put(f"/api/events/{eid}/teams/people/{uid_of(con, x)}", headers=tma(20), json={"team": None}).status_code == 200
     assert len(_list(c, eid)["teams"]) == 1
 
 
@@ -242,7 +243,7 @@ def test_link_team_filled_while_paying(env):
     _receipt(c, eid, slow)
     sheet = _sheet(c, eid, slow)
     assert sheet["my"]["status"] == "going" and sheet["teams"]["team"] is None and sheet["teams"]["missed"] is True
-    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'team_missed' AND user_id = ?", (_uid(con, slow),)).fetchone()
+    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'team_missed' AND user_id = ?", (uid_of(con, slow),)).fetchone()
     # a team of their own clears it
     assert _team(c, eid, slow, "Second").status_code == 200 and "missed" not in _sheet(c, eid, slow)["teams"]
     # a team that broke up meanwhile: the same
@@ -253,7 +254,7 @@ def test_link_team_filled_while_paying(env):
     _receipt(c, eid, late)
     assert _sheet(c, eid, late)["teams"]["missed"] is True
     # the bot's "your ticket is yours" only while it is (review, Nov 15)
-    row = con.execute("SELECT b.*, 'en' AS lang FROM bot_outbox b WHERE kind = 'team_missed' AND user_id = ?", (_uid(con, late),)).fetchone()
+    row = con.execute("SELECT b.*, 'en' AS lang FROM bot_outbox b WHERE kind = 'team_missed' AND user_id = ?", (uid_of(con, late),)).fetchone()
     assert outbox._render(con, row) is not None
     c.delete(f"/api/events/{eid}/registration", headers=tma(late))
     assert outbox._render(con, row) is None
@@ -305,7 +306,7 @@ def test_club_members_play_their_own_tournament(env):
     con = _club(c, cfg)
     eid = _event(c, **CS2)
     (m,) = _people(c, 1)
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'member', 0)", (_uid(con, m),))
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'member', 0)", (uid_of(con, m),))
     assert _go(c, eid, m).json()["my"]["status"] == "hold"
 
 
@@ -316,5 +317,5 @@ def test_cybersport_members_sign_up_like_anyone(env):
     con.execute("UPDATE orgs SET slug = 'cybersportkbtu' WHERE id = 1")
     eid = _event(c)
     (m,) = _people(c, 1)
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'member', 0)", (_uid(con, m),))
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'member', 0)", (uid_of(con, m),))
     assert _go(c, eid, m).json()["my"]["status"] == "going"

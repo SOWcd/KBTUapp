@@ -10,7 +10,8 @@ import httpx
 import pytest
 
 from kbtu import bot, bot_groups, db, logic, swear, texts, tgc
-from test_core import delete_now, env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import delete_now, env, login, new_club, tma  # noqa: F401  (env: the fixture)
+
 
 CLEAN = [  # innocent words that hold a stem, names, Kazakh, English
     "\u0417\u0430\u0441\u0442\u0440\u0430\u0445\u0443\u0439 \u043c\u0430\u0448\u0438\u043d\u0443", "\u043d\u0435 \u043f\u0441\u0438\u0445\u0443\u0439", "\u043e\u0441\u043a\u043e\u0440\u0431\u043b\u044f\u0442\u044c \u043d\u0435\u043b\u044c\u0437\u044f", "\u0445\u043b\u0435\u0431 \u0441 \u043c\u0430\u0441\u043b\u043e\u043c", "\u043d\u0430\u0448\u0430 \u043a\u043e\u043c\u0430\u043d\u0434\u0430", "\u0440\u0443\u043b\u044c \u043a\u043e\u0440\u0430\u0431\u043b\u044f", "\u0431\u0435\u0437 \u0440\u0443\u0431\u043b\u044f",
@@ -112,13 +113,8 @@ def _setup(c, cfg, monkeypatch, on=True):
         login(c, tg, f"u{tg}")
     con = db.connect(cfg.db_path)
     uid = lambda tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]  # noqa: E731
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", False)
-    logic.set_role(con, None, uid(21), oid, "president", "test")
-    logic.set_role(con, None, uid(22), oid, "vice", "test")
-    logic.set_role(con, None, uid(20), oid, "head", "test")
-    logic.set_role(con, None, uid(31), oid, "member", "test")
-    other = logic.create_org(con, None, "Go", "GO", "crown_3d", False)
-    logic.set_role(con, None, uid(41), other, "president", "test")
+    oid = new_club(con, "Chess", False, uid(21), (uid(22), "vice"), (uid(20), "head"), (uid(31), "member"))
+    other = new_club(con, "Go", False, uid(41))
     cid = con.execute("""INSERT INTO chats (title, kind, url, tg_chat_id, created_at, status, org_id, swear)
         VALUES ('Chess', 'group', 'https://t.me/+c', -100, 0, 'org', ?, ?)""", (oid, int(on))).lastrowid
     return con, oid, other, cid, uid

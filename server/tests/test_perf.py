@@ -1,18 +1,23 @@
 """The performance review's fixes (Nov 2): each one's guard, as small as it can be."""
 from __future__ import annotations
 
+import asyncio
+import io
 import sqlite3
 import threading
 import time
 
+import httpx
+from PIL import Image
+
 from kbtu import chores, db, logic, outbox
+from helpers import it_club, uid_of
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
-def test_outbox_due_uses_its_index(env):
+def test_outbox_due_uses_its_index(env, con):
     """5: the postman's due query walks only waiting rows (the partial index), never the failed ones."""
     _, cfg = env
-    con = db.connect(cfg.db_path)
     q = []
     con.set_trace_callback(q.append)
     outbox._due(con)  # the postman's own query (INDEXED BY fails loudly if it ever stops fitting the index)
@@ -21,21 +26,19 @@ def test_outbox_due_uses_its_index(env):
     assert "outbox_todo" in plan and "TEMP B-TREE" not in plan, plan
 
 
-def test_meta_ranges_use_the_key(env):
+def test_meta_ranges_use_the_key(env, con):
     """12: a prefix as a key range searches meta's primary key; LIKE would scan (and `_` would match any letter)."""
     _, cfg = env
-    con = db.connect(cfg.db_path)
     plan = " ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN SELECT key FROM meta WHERE key >= 'tgcdel:' AND key < 'tgcdel;'"))
     assert "SEARCH" in plan, plan
     con.execute("INSERT INTO meta (key, value) VALUES ('channel_gone:5', 'x'), ('channel_gonf:6', 'y'), ('channel_gone;', 'z')")
     assert logic.channel_gone(con) == [(5, "x")]
 
 
-def test_best_effort_write_skips_a_busy_lock(env):
+def test_best_effort_write_skips_a_busy_lock(env, con):
     """11: a GET's own write waits 200 ms for the lock, not 15 s; skipped meanwhile, and the GET still answers."""
     c, cfg = env
     assert c.get("/api/me", headers=tma(7)).status_code == 200
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET seen_at = 0")  # the next seen_at check is due
     holder = sqlite3.connect(cfg.db_path, isolation_level=None)
     holder.execute("BEGIN IMMEDIATE")  # a burst holding the write lock
@@ -90,9 +93,8 @@ def test_assets_go_precompressed(env):
     assert c.get("/assets/b.js", headers={"Accept-Encoding": "br", "If-None-Match": br.headers["etag"]}).status_code == 304
 
 
-def test_optimize_runs_once_a_night(env, monkeypatch):
+def test_optimize_runs_once_a_night(env, con, monkeypatch):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     assert con.execute("PRAGMA mmap_size").fetchone()[0] > 0
     monkeypatch.setattr(time, "time", lambda: 86400 * 100 + 3600)  # 06:00 Almaty
     q: list[str] = []
@@ -110,12 +112,11 @@ def _plans(con, fn) -> list[tuple[str, str]]:
     return [(s, " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + s))) for s in q if s.lstrip().upper().startswith("SELECT")]
 
 
-def test_hot_reads_use_indexes(env):
+def test_hot_reads_use_indexes(env, con):
     """12: the Afisha, the news feed, a club list's join requests and a check-in's achievement scan search an index:
     no SCAN of the table, no TEMP B-TREE for the order."""
     c, cfg = env
     login(c, 7, "Ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (slug, kind, name, short, emoji, created_at) VALUES ('oo', 'club', 'O', 'O', 'x', 0)")
     uid = con.execute("SELECT id FROM users WHERE tg_id = 7").fetchone()[0]
     v = logic.Viewer(uid, "user", True)
@@ -129,12 +130,11 @@ def test_hot_reads_use_indexes(env):
         assert f"SCAN {table}" not in found[-1] and f"SEARCH {table} USING" in found[-1] and "TEMP B-TREE" not in found[-1], found[-1]
 
 
-def test_streak_scans_only_my_weeks(env):
+def test_streak_scans_only_my_weeks(env, con):
     """7: the streak reads public events from my first check-in's week on (an index range), and counts the same as
     reading every event ever: a busy week before my first check-in changes nothing, one after it breaks the run."""
     c, cfg = env
     login(c, 7, "Ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (900, 'oo', 'club', 'O', 'O', 'x', 0)")
     uid = con.execute("SELECT id FROM users WHERE tg_id = 7").fetchone()[0]
     week = 7 * 86400
@@ -166,10 +166,9 @@ def test_expired_holds_promote_once(env, monkeypatch):
     assert not calls and not con.in_transaction
 
 
-def test_find_people_reads_a_page_together(env):
+def test_find_people_reads_a_page_together(env, con):
     c, cfg = env
     me, peer, blocked = [login(c, tg, name)["id"] for tg, name in ((7, "A"), (8, "B"), (9, "C"))]
-    con = db.connect(cfg.db_path)
     v = logic.Viewer(me, "user", True)
     with db.tx(con):
         skills = [r[0] for r in con.execute("SELECT id FROM skills ORDER BY id LIMIT 2")]
@@ -191,11 +190,10 @@ def test_find_people_reads_a_page_together(env):
     con.close()
 
 
-def test_forum_feed_pages_use_message_index(env):
+def test_forum_feed_pages_use_message_index(env, con):
     """Bound both halves before merging: the old visibility, deduplication and cursor order must stay exact."""
     c, cfg = env
     users = [c.get("/api/me", headers=tma(i)).json()["id"] for i in (7, 8)]
-    con = db.connect(cfg.db_path)
     with db.tx(con):
         con.executemany("""INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at)
             VALUES (?, 'Synthetic post', 1, ?, ?, 0)""",
@@ -218,11 +216,10 @@ def test_forum_feed_pages_use_message_index(env):
     con.close()
 
 
-def test_studio_questions_are_counted_once_for_the_list(env):
+def test_studio_questions_are_counted_once_for_the_list(env, con):
     """Batch counts preserve lead/club answers, deleted comments, per-reader cutoffs and the host's ownership."""
     c, cfg = env
     users = [login(c, i, name)["id"] for i, name in ((7, "Lead"), (8, "Member"), (9, "Other"))]
-    con = db.connect(cfg.db_path)
     with db.tx(con):
         con.executemany("""INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at)
             VALUES (?, ?, 'club', 'Synthetic club', 'S', 'x', 0)""", [(901, "perf1"), (902, "perf2")])
@@ -255,3 +252,26 @@ def test_studio_questions_are_counted_once_for_the_list(env):
     assert sum(s.startswith("WITH leads AS") for s in queries) == 1
     assert all(e["questions"] == 0 for e in logic.org_events(con, logic.Viewer(users[1], "user", True), 901))
     con.close()
+
+
+def test_upload_waits_off_the_loop(env, con):
+    c, cfg = env
+    login(c, 20, "pres")
+    it_club(con, uid_of(con, 20))
+    raw = io.BytesIO()
+    Image.new("RGB", (40, 30), (200, 40, 40)).save(raw, "PNG")
+    head = tma(20)
+    c.get("/api/me", headers=head)  # seen_at fresh: the request's own maybe() write stays out of the way
+
+    async def run() -> float:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=c.app), base_url="http://t") as h:
+            con.execute("BEGIN IMMEDIATE")  # another writer (a check-in burst) holds the lock 1.5 s
+            threading.Timer(1.5, lambda: con.execute("COMMIT")).start()
+            up = asyncio.create_task(h.post("/api/photos", headers=head, content=raw.getvalue()))
+            t = time.monotonic()
+            await asyncio.sleep(0.5)  # the upload is at its INSERT now
+            assert (await h.get("/healthz")).status_code == 200
+            took = time.monotonic() - t
+            assert (await up).status_code == 200
+            return took
+    assert asyncio.run(run()) < 1.2  # on the loop: /healthz came only after the lock went, 1.5 s

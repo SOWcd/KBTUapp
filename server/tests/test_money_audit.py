@@ -7,8 +7,7 @@ import pytest
 
 from kbtu import db, logic, media, receipt
 from kbtu.logic import account, organizing, receipts
-from test_core import env, set_clock, tma  # noqa: F401
-from test_review_seats import _paid, _shot, _status
+from helpers import env, _paid, set_clock, _shot, _status, tma  # noqa: F401
 
 
 @pytest.mark.parametrize("change", [

@@ -8,7 +8,8 @@ import time
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic, outbox
-from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
+from helpers import _club_event, env, it_club, login, new_club, set_clock, tma  # noqa: F401  (env is a fixture)
+
 
 EV = {"place": "Atrium", "emoji": "crown_3d", "color": "#3B6BFF", "seats": 50}
 
@@ -158,31 +159,71 @@ def test_review_fixes(env):
     con.execute("UPDATE posts SET featured_until = ? WHERE id = ?", (logic.core.now() + 3600, pid))
     assert seen() == {"DMP news", "Featured"}
     # nobody to tell: the week isn't spent
-    lone = logic.create_org(con, None, "Lonely", "LO", "crown_3d", False)
-    logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0], lone, "president", "test")
+    lone = new_club(con, "Lonely", False, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
     assert _publish(c, lone, "A")["told"] is True and _publish(c, lone, "B")["told"] is True
     # a club told before the meta key existed (the deploy): its last public event still counts, every time
-    old = logic.create_org(con, None, "Older", "OL", "crown_3d", False)
-    logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0], old, "president", "test")
+    old = new_club(con, "Older", False, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
     c.put(f"/api/orgs/{old}/subscription", headers=tma(30))
     _publish(c, old, "Then")
     con.execute("DELETE FROM meta WHERE key = ?", (f"told:{old}",))
     assert _publish(c, old, "Now")["told"] is False and _publish(c, old, "Again")["told"] is False
-    off = logic.create_org(con, None, "Ticked", "TI", "crown_3d", True)
-    logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0], off, "president", "test")
+    off = new_club(con, "Ticked", True, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
     login(c, 70, "dmp"); con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 70")
     c.post(f"/api/registry/orgs/{off}/official", headers=tma(70), json={"on": False})
     assert con.execute("SELECT send_after FROM bot_outbox WHERE kind = 'club_unofficial'").fetchone()[0] >= logic.core.now() + 50
 
 
-def test_old_abbr_cleaned_at_start(env):
+def test_old_abbr_cleaned_at_start(env, con):
     """A short form typed before the rule ("JCC_KBTU") is cut to what the rule allows when the app starts; a good one stays."""
-    from kbtu import db, logic
+    from kbtu import logic
     c, cfg = env
-    con = db.connect(cfg.db_path)
     a = logic.create_org(con, None, "Japanese Culture", "JC", "crown_3d", False)
     b = logic.create_org(con, None, "Chess", "CH", "crown_3d", False)
     con.execute("UPDATE orgs SET abbr = 'JCC_KBTU' WHERE id = ?", (a,))
     con.execute("UPDATE orgs SET abbr = 'CHS' WHERE id = ?", (b,))
     logic.clubs.fill_abbrs(con)
     assert [r[0] for r in con.execute("SELECT abbr FROM orgs WHERE id IN (?, ?) ORDER BY id", (a, b))] == ["JCC", "CHS"]
+
+
+def test_subscribe_checks_the_club_before_the_row(env, con):
+    c, cfg = env
+    pres = login(c, 20, "pres")
+    login(c, 21, "ali")
+    it_club(con, pres["id"])
+    assert c.put("/api/orgs/999/subscription", headers=tma(21)).status_code == 404   # gone: was a FOREIGN KEY 500
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+    assert c.put("/api/orgs/1/subscription", headers=tma(21)).status_code == 404
+    assert not con.execute("SELECT 1 FROM subscriptions").fetchone()                  # a refusal keeps no row
+
+
+def test_hidden_club_publish_messages_subscribers(env, con):
+    """The admin hid a club ("its events go with it"); its team still publishes, and the bot tells its followers."""
+    c, cfg = env
+    pres, ali = login(c, 90, "pres"), login(c, 93, "ali")
+    _club_event(con, pres["id"], status="draft")
+    con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (ali["id"],))
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+    assert c.post("/api/events/1/publish", headers=tma(90)).status_code == 200
+    m = con.execute("""SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'new_event'""").fetchone()
+    assert m and m["user_id"] == ali["id"]
+    assert outbox._render(con, m) is None  # no card for an event nobody can open
+    assert c.get("/api/events/1", headers=tma(93)).status_code == 404  # while the event itself is gone for him
+
+
+def test_hidden_event_still_messages(env, con):
+    """A moderator took an event down (hidden_at); its team posts an update, and the bot still tells everyone going."""
+    c, cfg = env
+    pres, ali, bob, mod = login(c, 90, "pres"), login(c, 93, "ali"), login(c, 94, "bob"), login(c, 91, "mone")
+    _club_event(con, pres["id"])
+    con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 91")
+    assert c.post("/api/events/1/registration", headers=tma(93), json={}).status_code == 200
+    c.post("/api/reports", headers=tma(94), json={"target": "event", "id": 1, "reason": "danger"})
+    assert c.post("/api/admin/reports/event/1", headers=tma(91), json={"remove": True}).status_code == 204
+    assert c.get("/api/events/1", headers=tma(93)).status_code == 404
+    assert c.post("/api/events/1/updates", headers=tma(90), json={"body": "come anyway"}).status_code == 200
+    m = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'event_update' AND b.user_id = ?",
+                    (ali["id"],)).fetchone()
+    assert m and outbox._render(con, m) is None  # a taken-down event messages nobody
+    r = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'remind_2h' AND b.user_id = ?",
+                    (ali["id"],)).fetchone()
+    assert r is None or outbox._render(con, r) is None

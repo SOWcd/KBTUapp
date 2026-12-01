@@ -1,12 +1,15 @@
 """Admin CLI confirmations, user lookup, and clean argument failures."""
 import base64
 import gzip
+import io
 import json
+import zipfile
 
 import pytest
 
+from kbtu import admin, config, db, logic, xlsx
 from helpers import env, login, tma  # noqa: F401
-from kbtu import admin, config, db, logic
+from test_vol import _xlsx
 
 
 @pytest.fixture
@@ -217,3 +220,51 @@ def create_org_with(con, name: str, short: str, links: list[str]) -> int:
     oid = logic.create_org(con, None, name, short, "trophy_3d", True)
     con.execute("UPDATE orgs SET links = ? WHERE id = ?", (json.dumps(links), oid))
     return oid
+
+
+M = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+
+
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+
+P = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+
+RELS = f'<Relationships xmlns="{P}"><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>'
+
+
+BOOK = f'<workbook xmlns="{M}" xmlns:r="{R}"><sheets><sheet name="A" r:id="r1"/></sheets></workbook>'
+
+
+def _zip(parts: dict[str, bytes | str], method=zipfile.ZIP_DEFLATED) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", method) as z:
+        for name, body in parts.items():
+            z.writestr(name, body)
+    return buf.getvalue()
+
+
+def test_malformed_xlsx_is_bad():
+    """4: read() promises Bad (admin.py catches only that), never a raw KeyError, ParseError, TypeError, ValueError or
+    BadZipFile; and a DTD is refused in UTF-16 too, where a byte search for "<!ENTITY" can't see it."""
+    sheet = f'<worksheet xmlns="{M}"><sheetData><row r="1"><c r="A1" t="s"><v>x</v></c></row></sheetData></worksheet>'
+    cases = {
+        "no rels": _zip({"xl/workbook.xml": BOOK}),
+        "broken xml": _zip({"xl/workbook.xml": "<workbook", "xl/_rels/workbook.xml.rels": RELS}),
+        "no sheets": _zip({"xl/workbook.xml": f'<workbook xmlns="{M}"/>', "xl/_rels/workbook.xml.rels": RELS}),
+        "shared index not a number": _zip({"xl/workbook.xml": BOOK, "xl/_rels/workbook.xml.rels": RELS, "xl/worksheets/sheet1.xml": sheet}),
+    }
+    good = _zip({"xl/workbook.xml": BOOK, "xl/_rels/workbook.xml.rels": RELS,
+                 "xl/worksheets/sheet1.xml": f'<worksheet xmlns="{M}"><sheetData/></worksheet>'}, zipfile.ZIP_STORED)
+    cases["crc"] = good.replace(b"<sheetData/>", b"<sheetDatb/>")  # stored, so the bytes change in place: a CRC mismatch
+    for what, data in cases.items():
+        with pytest.raises(xlsx.Bad):
+            print(what)  # pytest shows it on a failure
+            xlsx.read(data)
+    utf16 = ('<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE w [<!ENTITY a "aaaa">]>'
+             f'<workbook xmlns="{M}"><sheets/></workbook>').encode("utf-16")
+    assert b"<!ENTITY" not in utf16
+    with pytest.raises(xlsx.Bad, match="DTD"):
+        xlsx.read(_zip({"xl/workbook.xml": utf16, "xl/_rels/workbook.xml.rels": RELS}))
+    assert xlsx.read(_xlsx({"A": [["x", "y"], [], ["", "z"]]})) == ({"A": [["x", "y"], [], ["", "z"]]}, 0)

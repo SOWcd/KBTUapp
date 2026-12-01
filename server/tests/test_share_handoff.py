@@ -3,7 +3,7 @@ bot (core.share_hold) and answers with the bot's start link; /start sh_<secret> 
 that made it, once, with a button that offers it in inline mode to that account alone; an hour, then gone."""
 from __future__ import annotations
 
-from kbtu import bot, bot_dm, db, logic, texts
+from kbtu import bot, bot_dm, logic, texts
 from kbtu.logic.seats import ev_ref
 from test_afisha import OFF, _event, _setup
 from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
@@ -18,10 +18,9 @@ def _inline(con, cfg, tg, query):
     return bot.inline_answer(cfg, con, {"id": "q", "from": {"id": tg, "language_code": "en"}, "query": query})
 
 
-def test_share_handoff(env, monkeypatch):
+def test_share_handoff(env, con, monkeypatch):
     c, cfg = env
     ali = login(c, 61, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO achievement_grants (user_id, code, created_at) VALUES (?, 'bugs', 0)", (ali["id"],))
     A = tma(61, "Ali")
 

@@ -4,16 +4,15 @@ from __future__ import annotations
 import asyncio
 import time
 
-from kbtu import admin, bot_dm, config, db, texts
+from kbtu import admin, bot_dm, config, texts
 from test_core import env, login  # noqa: F401  (env: the fixture)
 
 
-def test_casting_from_event(env, monkeypatch):
+def test_casting_from_event(env, con, monkeypatch):
     """An event turned into an offline casting: on now, in the strip, its followers not messaged; one at a time."""
     import pytest
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
-    con = db.connect(cfg.db_path)
     ann, bob = login(c, 62, "ann"), login(c, 63, "bob")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (91, 'jc', 'club', 'JC', 'JC', 'megaphone_3d', 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (91, ?, 'president', 0)", (ann["id"],))
@@ -38,11 +37,10 @@ def test_casting_from_event(env, monkeypatch):
         admin.main(["casting", "from-event", "500", until])
 
 
-def test_announce_taps(env, monkeypatch):
+def test_announce_taps(env, con, monkeypatch):
     """The elective post (Nov 7, sent): its "more like it?" Yes/No (an:) still answer on the messages people have."""
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
-    con = db.connect(cfg.db_path)
     ids = {n: login(c, tg, n)["id"] for tg, n in ((30, "ann"), (31, "ben"), (33, "dan"))}
     rows = [[{"text": "post", "url": "https://t.me/KBTUstartup/2016"}], [{"text": "y", "callback_data": "an:y"}, {"text": "n", "callback_data": "an:n"}]]
 
@@ -69,12 +67,11 @@ def test_announce_taps(env, monkeypatch):
     assert ok()[ids["ann"]] == 0 and ok()[ids["dan"]] is None
 
 
-def test_meeting_new_and_call(env, monkeypatch):
+def test_meeting_new_and_call(env, con, monkeypatch):
     """A DMP leaders meeting: club boards alone hear "in an hour", once each, an hour before; an ordinary student never."""
     import pytest
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
-    con = db.connect(cfg.db_path)
     boss, ann, bob = login(c, 60, "boss"), login(c, 62, "ann"), login(c, 63, "bob")
     con.execute("UPDATE users SET role = 'admin', is_founder = 1 WHERE id = ?", (boss["id"],))
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_oversee, created_at) VALUES (90, 'dmp', 'office', 'DMP', 'DM', 'megaphone_3d', 1, 0)")

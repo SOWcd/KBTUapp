@@ -3,7 +3,8 @@ reach the join inbox; a President deletes a club made by mistake only while it i
 from __future__ import annotations
 
 from kbtu import db, logic
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, login, new_club, tma  # noqa: F401  (env: the fixture)
+
 
 PRES, ALI, BOB = 70, 71, 72
 QS = [{"kind": "long", "text": "Why us?", "required": True}, {"kind": "one", "text": "Hours", "options": ["1-4", "5+"], "required": False}]
@@ -13,8 +14,7 @@ def _club(env):
     c, cfg = env
     ids = {tg: login(c, tg, f"p{tg}")["id"] for tg in (PRES, ALI, BOB)}
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess Club", "CH", "crown_3d", False)
-    logic.set_role(con, None, ids[PRES], oid, "president", "test")
+    oid = new_club(con, "Chess Club", False, ids[PRES])
     return c, con, ids, oid
 
 

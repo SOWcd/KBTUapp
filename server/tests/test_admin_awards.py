@@ -91,9 +91,8 @@ def test_creator_only_and_take_back(env):
     con.close()
 
 
-def test_session_batch_undo(env):
+def test_session_batch_undo(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     sid = checkin.new(con, "Initiation", [], _club_runs(c, con, 9, "dana"))
     ann, bob = login(c, 1, "ann"), login(c, 2, "bob")
     p = c.post(f"/api/screens/{sid}/start", headers=tma(9)).json()["param"]

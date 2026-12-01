@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from kbtu import bot_dm, db, logic
+from kbtu import bot_dm, logic
 from helpers import env  # noqa: F401
 from test_stars import Telegram, hear, payment, tap
 
@@ -17,9 +17,8 @@ from test_stars import Telegram, hear, payment, tap
     (sqlite3.OperationalError("no such table: busy"), False),
     (sqlite3.IntegrityError("constraint failed: busy"), False),
 ])
-def test_database_error_does_not_replay_forever(env, monkeypatch, caplog, handler, error, retry):
+def test_database_error_does_not_replay_forever(env, con, monkeypatch, caplog, quick_retry, handler, error, retry):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     tapped = []
 
     async def on_tap(_cfg, _http, _con, q, *_):

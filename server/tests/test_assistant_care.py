@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 
-from kbtu import db, llm, logic, texts
+from kbtu import llm, logic, texts
 from kbtu.logic import assistant
 from test_core import _board_on, env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -87,11 +87,10 @@ def test_keyword_backstop():
     assert not assistant.distress(None) and not assistant.distress(5)
 
 
-def test_care_flag_and_feedback(env, monkeypatch):
+def test_care_flag_and_feedback(env, con, monkeypatch):
     c, cfg = env
     login(c, 1, "ann")  # a Monday Calculus class at 09:00 in room 305
     _board_on(c, cfg)
-    con = db.connect(cfg.db_path)
     said: dict = {}
     assistant._HITS.clear()
 

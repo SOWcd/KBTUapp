@@ -6,7 +6,8 @@ import time
 import pytest
 
 from kbtu import casting, db, logic, outbox, texts
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from kbtu.logic import Viewer
+from helpers import api_code, env, it_club, login, new_club, racing, tma  # noqa: F401  (env: the fixture)
 
 
 def _settings_round(env):
@@ -14,8 +15,7 @@ def _settings_round(env):
     pres = login(c, 20, "pres")
     login(c, 10, "ann")
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess Club", "CH", "crown_3d", True)
-    logic.set_role(con, None, pres["id"], oid, "president", "test")
+    oid = new_club(con, "Chess Club", True, pres["id"])
     body = {"title": "Fall", "closesAt": int(time.time()) + 86400, "departments": [],
             "questions": [{"kind": "short", "text": "Why?"}]}
     r = c.post(f"/api/orgs/{oid}/round", headers=tma(20), json=body).json()
@@ -64,7 +64,7 @@ def test_settings_keep_intake_closed_until_explicitly_reopened(env):
     assert c.patch(url, headers=tma(20), json=body).json()["open"]
 
 
-def test_casting(env):
+def test_casting(env, con):
     """Casting: a club opens a round with its tags as departments and a few questions; its
     followers hear it; students apply (a department's own question only if they picked it); the casting team (Head+ by
     default) sees the applications with what only the app knows, votes, takes one into a department; the results in one
@@ -72,10 +72,8 @@ def test_casting(env):
     c, cfg = env
     for uid, name in ((20, "pres"), (21, "head"), (10, "ann"), (11, "bob"), (12, "cat")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 21, 10, 11, 12)}
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0), (1, ?, 'head', 0)", (uid[20], uid[21]))
+    it_club(con, uid[20], (uid[21], "head"), official=1)
     con.execute("INSERT INTO org_tags (id, org_id, name, color, created_at) VALUES (1, 1, 'SMM', '#FF4FA3', 0), (2, 1, 'HR', '#2FBF71', 0)")
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (uid[12],))
     body = {"title": "Recruitment 2026", "picks": 2, "closesAt": int(time.time()) + 7 * 86400,
@@ -164,7 +162,7 @@ def test_casting(env):
     assert sorted(x[0] for x in con.execute("SELECT stage FROM round_apps WHERE round_id = ?", (rid,))) == ["no", "yes"]
 
 
-def test_casting_in_parts(env):
+def test_casting_in_parts(env, con):
     """Results in parts (club presidents, Nov 6): a send tells only those decided and not told yet, the round stays open
     and keeps taking applications; nobody hears twice; a later send covers the new decisions only; the told can't be
     changed or re-applied. The group invite (https://t.me/... only) reaches the accepted in the app, never the declined;
@@ -172,7 +170,6 @@ def test_casting_in_parts(env):
     c, cfg = env
     for tg, name in ((20, "pres"), (10, "ann"), (11, "bob"), (12, "cat"), (13, "dan")):
         login(c, tg, name)
-    con = db.connect(cfg.db_path)
     uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (10, 11, 12, 13)}
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'jp', 'club', 'Japan', 'JP', 'laptop_3d', 1, 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
@@ -224,14 +221,13 @@ def test_casting_in_parts(env):
     assert len(told()) == 4 and c.get("/api/orgs/1/round", headers=tma(20)).json() is None
 
 
-def test_casting_whole_club(env):
+def test_casting_whole_club(env, con):
     """Casting audit (Nov 2): a club without departments recruits for the whole club (accepted join without a tag);
     one department: nothing to pick; picks never exceed the departments; the round's own "what's next" (in person,
     dates, place) is the app's to show, at most 300 characters, and it puts the audition into the student's steps."""
     c, cfg = env
     for tg, name in ((20, "pres"), (10, "ann")):
         login(c, tg, name)
-    con = db.connect(cfg.db_path)
     ann = con.execute("SELECT id FROM users WHERE tg_id = 10").fetchone()[0]
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'jp', 'club', 'Japan', 'JP', 'laptop_3d', 1, 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
@@ -261,3 +257,37 @@ def test_casting_whole_club(env):
     assert c.get("/api/orgs/1", headers=tma(10)).json()["round"]["quick"] is False
     con.execute("DELETE FROM round_questions WHERE round_id = ?", (r["id"],))
     assert c.get("/api/orgs/1", headers=tma(10)).json()["round"]["quick"] is True
+
+
+def test_drop_slot_keeps_a_slot_booked_a_moment_ago(env, monkeypatch):
+    c, cfg = env
+    pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"])
+    con.execute("INSERT INTO rounds (id, org_id, title, closes_at, created_at) VALUES (1, 1, 'r', 9999999999, 0)")
+    con.execute("INSERT INTO round_slots (id, round_id, starts_at, minutes) VALUES (5, 1, 9999999000, 15)")
+    app_id = con.execute("""INSERT INTO round_apps (round_id, user_id, departments, answers, stage, created_at, updated_at)
+        VALUES (1, ?, 'dev', '{}', 'next', 0, 0)""", (ali["id"],)).lastrowid
+    racing(monkeypatch, casting, lambda con: con.execute("UPDATE round_apps SET slot_id = 5 WHERE id = ?", (app_id,)))
+    assert api_code(casting.drop_slot, con, Viewer(pres["id"], "user", True), 5) == "conflict"
+    assert con.execute("SELECT slot_id FROM round_apps WHERE id = ?", (app_id,)).fetchone()[0] == 5
+
+
+def test_decline_words_in_the_app_only(env, con):
+    """6a: the club's decline words reach a declined applicant in the app (the round's sheet); the bot's DM only says
+    they're there, with the button."""
+    c, cfg = env
+    bob = login(c, 11, "bob")
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
+    t = int(time.time())
+    rid = con.execute("""INSERT INTO rounds (org_id, title, closes_at, decline_text, status, created_at, sent_at)
+        VALUES (1, 'Autumn', ?, 'Full this time <b>sorry</b>', 'done', 0, ?)""", (t - 60, t)).lastrowid
+    aid = con.execute("""INSERT INTO round_apps (round_id, user_id, departments, answers, stage, created_at, updated_at)
+        VALUES (?, ?, '[]', '{}', 'no', 0, 0)""", (rid, bob["id"])).lastrowid
+    text, button, start = outbox._render(con, {"kind": "round_no", "ref": f"rn:{aid}", "lang": "en", "user_id": bob["id"]})
+    assert "Full this time" not in text and "in the app" in text and start == "iv_1"
+    r = c.get("/api/orgs/1/round", headers=tma(11)).json()
+    assert (r["mine"]["stage"], r["declineText"]) == ("no", "Full this time <b>sorry</b>")
+    con.execute("UPDATE rounds SET decline_text = ''")                          # nothing written: nothing to show
+    assert c.get("/api/orgs/1/round", headers=tma(11)).json() is None
+    assert outbox._render(con, {"kind": "round_no", "ref": f"rn:{aid}", "lang": "en", "user_id": bob["id"]})[2] == "clubs"

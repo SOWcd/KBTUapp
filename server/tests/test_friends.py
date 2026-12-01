@@ -4,16 +4,16 @@ from __future__ import annotations
 import time
 
 from kbtu import db, logic
-from test_core import delete_now, env, login, tma  # noqa: F401  (env: the fixture)
+from kbtu.logic import evextras, Viewer
+from helpers import api_code, delete_now, env, ev_row, it_club, login, racing, tma  # noqa: F401  (env: the fixture)
 
 
-def test_friends(env):
+def test_friends(env, con):
     """Friends: a request and its answer, a mutual ask that settles itself, a quiet decline that keeps
     looking pending, a one-time link (the first one wins), where friends go (only if they allow it), unfriend."""
     c, cfg = env
     ali, zhan, dana = login(c, 31, "ali"), login(c, 32, "zhan"), login(c, 33, "dana")
     A, Z, D = tma(31, "Ali"), tma(32, "Zhan"), tma(33, "Dana")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET tg_username = 'zhan_k' WHERE tg_id = 32")
     found = c.get("/api/friends/find?username=@ZHAN_K", headers=A).json()                 # @username, any case
     assert found["person"]["id"] == zhan["id"] and found["friendship"] == "none"
@@ -44,15 +44,13 @@ def test_friends(env):
     assert c.post("/api/friends/requests", headers=D, json={"userId": zhan["id"]}).json()["friendship"] == "friends"
     # where friends go: only those who let friends see it
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_at, updated_at)
-        VALUES (7, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', 0, 0)""", (int(time.time()) + 86400,))
+    ev_row(con, 7)
     assert c.post("/api/events/7/registration", headers=Z).status_code == 200
     going = c.get("/api/friends", headers=A).json()["going"]
     assert [(e["id"], [p["id"] for p in e["friends"]]) for e in going] == [(7, [zhan["id"]])]
     # a team-only event Zhan goes to (Zhan is in the club, Ali isn't) shows on neither Ali's feed nor Zhan's card for Ali
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'member', 0)", (zhan["id"],))
-    con.execute("""INSERT INTO events (id, org_id, status, visibility, title, place, starts_at, emoji, color, created_at, updated_at)
-        VALUES (8, 1, 'published', 'members', 'Team retro', '305', ?, 'laptop_3d', '#3B6BFF', 0, 0)""", (int(time.time()) + 86400,))
+    ev_row(con, 8, visibility="members", title="Team retro")
     assert c.post("/api/events/8/registration", headers=Z).status_code == 200
     assert [e["id"] for e in c.get("/api/friends", headers=A).json()["going"]] == [7]
     assert [e["id"] for e in c.get(f"/api/users/{zhan['id']}", headers=A).json()["going"]] == [7]
@@ -62,13 +60,12 @@ def test_friends(env):
     assert c.get(f"/api/users/{zhan['id']}", headers=A).json()["friendship"] == "none"
 
 
-def test_can_friend_off(env):
+def test_can_friend_off(env, con):
     """"Can add me as a friend" off (owner, Nov 2): no new requests to me (no bot message either), the card and the
     @username search say so; a request already waiting stays mine to accept, and my own asks still work."""
     c, cfg = env
     ali, zhan, dana = login(c, 51, "ali"), login(c, 52, "zhan"), login(c, 53, "dana")
     A, Z, D = tma(51, "Ali"), tma(52, "Zhan"), tma(53, "Dana")
-    con = db.connect(cfg.db_path)
     assert c.get("/api/me", headers=Z).json()["settings"]["canFriend"] is True       # on by default
     assert "closed" not in c.get(f"/api/users/{zhan['id']}", headers=A).json()
     c.post("/api/friends/requests", headers=D, json={"userId": zhan["id"]})          # asked before the switch
@@ -85,11 +82,10 @@ def test_can_friend_off(env):
     assert c.post("/api/friends/requests", headers=A, json={"userId": zhan["id"]}).json()["friendship"] == "friends"  # the answer to mine
 
 
-def test_referrals(env):
+def test_referrals(env, con):
     """Invite links: r_<badge code>, never a user ID; the first link wins, only before the KBTU
     sign-in; it counts once the invitee is confirmed by Microsoft; "Recruiter" at 3; gone with the account."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     ann = login(c, 100, "ann")
     code = ann["referrals"]["code"]
     assert ann["referrals"] == {"count": 0, "code": code} and len(code) == 10
@@ -121,12 +117,11 @@ def test_referrals(env):
     assert c.get("/api/me", headers=tma(100)).json()["referrals"]["count"] == 2
 
 
-def test_invite_link_adds_friend(env):
+def test_invite_link_adds_friend(env, con):
     """One invite link (Nov 2): r_<link code> opens the inviter's card; opening adds nobody, one tap on its button
     makes friends at once (no request); my own link, friends already, a quiet decline and the day's limit; a newcomer
     still counts as the inviter's referral."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     ann, bob = login(c, 200, "ann"), login(c, 201, "bob")
     A, B = tma(200, "Ann"), tma(201, "Bob")
     code = ann["referrals"]["code"]
@@ -174,11 +169,10 @@ def test_invite_link_adds_friend(env):
     assert c.post(f"/api/invite/{dan}", headers=B).json()["error"] == "rate_limited"
 
 
-def test_referral_by_profile_qr(env):
+def test_referral_by_profile_qr(env, con):
     """The profile QR (u_<id>_<badge code>) is an invite link too: a newcomer counts once; a student already signed
     in, myself, a wrong code or a code under another ID count nothing."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     ann, ole = login(c, 100, "ann"), login(c, 101, "ole")
     qr = ann["qr"]
     refer = lambda tg, cd: c.post("/api/referral", headers=tma(tg), json={"code": cd}).status_code  # noqa: E731
@@ -220,3 +214,17 @@ def test_block_from_a_profile(env):
     assert c.post("/api/forum/blocks", headers=A, json={"user": zhan["id"], "on": False}).status_code == 204
     assert "blocked" not in c.get(f"/api/users/{zhan['id']}", headers=A).json()
     assert c.post("/api/friends/requests", headers=Z, json={"userId": ali["id"]}).json()["friendship"] == "requested"
+
+
+def test_invite_friend_cap_counted_under_the_lock(env, monkeypatch):
+    c, cfg = env
+    pres, ali, f1, f2 = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "fff"), login(c, 23, "ggg")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"])
+    ev_row(con, 1, start=int(time.time()) + 86400)
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 0)", tuple(sorted((ali["id"], f1["id"]))))
+    monkeypatch.setattr(evextras, "INVITES_A_DAY", 1)
+    racing(monkeypatch, evextras, lambda con: con.execute(
+        "INSERT INTO friend_invites (from_id, to_id, event_id, created_at) VALUES (?, ?, 1, ?)", (ali["id"], f2["id"], logic.now())))
+    assert api_code(logic.invite_friend, con, Viewer(ali["id"], "user", True), 1, f1["id"]) == "rate_limited"
+    assert con.execute("SELECT COUNT(*) FROM friend_invites").fetchone()[0] == 1

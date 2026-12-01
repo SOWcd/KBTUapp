@@ -11,7 +11,7 @@ from kbtu import config, db, logic, outbox
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
-def test_manual_sign_in(env, monkeypatch):
+def test_manual_sign_in(env, con, monkeypatch):
     """Microsoft only: the ID and year are typed only after a Microsoft sign-in; a row typed in before
     acts as nobody until Microsoft confirms it; an ID held by such a row goes to the Microsoft one, held by a confirmed
     one it's refused, the holder asked to check theirs and the other told once it's free (no admin). The admin adds someone with no Microsoft by hand."""
@@ -25,7 +25,6 @@ def test_manual_sign_in(env, monkeypatch):
     assert manual(21).json()["message"] == "ms_first"                                     # no Microsoft, no account
     assert manual(20).json()["message"] == "ms_first"                                     # confirmed already: nothing to type either
     ids = {tg: c.get("/api/me", headers=tma(tg)).json()["id"] for tg in (21, 22, 23, 24, 25)}
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'admin', tg_username = 'squat' WHERE id = ?", (ids[25],))
     con.execute("""INSERT INTO students (user_id, student_id, first_name, last_name, course, consent_version, consent_at, verified_at,
         synced_at, manual) VALUES (?, '24B031234', 'Squat', 'Ter', 2, '1', 0, 0, 0, 1)""", (ids[23],))  # typed in before Oct 20

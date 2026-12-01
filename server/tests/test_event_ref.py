@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import json
 import re
-import time
 
 from kbtu import db, logic
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, ev_row, it_club, login, tma  # noqa: F401  (env: the fixture)
 
 
 def test_event_link_is_no_friend_invite(env, monkeypatch):
@@ -21,10 +20,8 @@ def test_event_link_is_no_friend_invite(env, monkeypatch):
     c, cfg = env
     pres, zhan = login(c, 90, "pres"), login(c, 92, "zhan")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (int(time.time()) + 86400, pres["id"]))
+    it_club(con, pres["id"])
+    ev_row(con, by=pres["id"])
     assert c.post("/api/share", headers=tma(90), json={"kind": "ev", "id": 1, "mine": True}).status_code == 200
     code = re.search(r"startapp=ev_1_([A-Z2-7]{10})", json.dumps(json.loads(sent[-1]))).group(1)
     assert code != logic._qr_code(con, pres["id"], "link_code")
@@ -35,13 +32,12 @@ def test_event_link_is_no_friend_invite(env, monkeypatch):
     assert code not in c.get("/api/me", headers=tma(90)).json()["qr"]  # never the badge's code
 
 
-def test_a_shared_card_is_a_referral(env):
+def test_a_shared_card_is_a_referral(env, con):
     """Every share card a student sends carries their share code (seats.ev_ref): an open of it is their referral
     (account.refer, the same rules as r_: the first link wins, only before the KBTU sign-in, never myself), and it
     is no friend link (no card, no friend add); the old links (r_ by the link code, u_ by the badge's) still count."""
     from kbtu.logic.seats import ev_ref
     c, cfg = env
-    con = db.connect(cfg.db_path)
     ann, bob = login(c, 300, "ann"), login(c, 301, "bob")
     by = lambda tg: con.execute("SELECT referred_by FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]  # noqa: E731
     refer = lambda tg, code: c.post("/api/referral", headers=tma(tg), json={"code": code}).status_code  # noqa: E731

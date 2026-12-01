@@ -13,8 +13,7 @@ import pytest
 
 from kbtu import logic, media, receipt
 from test_admin_events import _setup
-from test_core import env, tma  # noqa: F401  (env: the fixture)
-from test_review_fixes import _png
+from helpers import env, _shot, tma  # noqa: F401  (env: the fixture)
 
 
 def _pdf(n: int) -> bytes:
@@ -53,7 +52,7 @@ def test_event_doc(env):
     put = lambda body, uid=62, q="": c.put(f"/api/events/1/doc{q}", headers=tma(uid), content=body)  # noqa: E731
     for uid in (63, 64, 61):  # a student, another club's President, a moderator
         assert put(_pdf(1), uid).status_code == 403
-    assert put(_png((1, 2, 3))).status_code == 400 and put(b"%PDF-1.7 broken").status_code == 400
+    assert put(_shot(color=(1, 2, 3))).status_code == 400 and put(b"%PDF-1.7 broken").status_code == 400
     assert put(_pdf(logic.organizing.DOC_PAGES + 1)).json()["message"] == "too_many_pages"
     assert put(b"%PDF-" + b"0" * logic.DOC_BYTES).json()["message"] == "too_big"
     assert not con.execute("SELECT 1 FROM event_docs").fetchone()

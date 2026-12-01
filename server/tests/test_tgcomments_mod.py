@@ -1,26 +1,18 @@
-"""Review 2: moderation's undo, a hidden club or event's messages, an owner's ban, the channel group's strangers and
-restores. Each test failed before its fix."""
+"""The channel comments' moderation (logic/tgcomments.py): take-downs and their undo, an owner's ban, reports and when
+/report closes, an author gone while their comment waits, a lost send found by its copy."""
 from __future__ import annotations
 
-import time
 
-from kbtu import db, outbox
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from kbtu import db, logic
+from helpers import _club_event, delete_now, env, login, tma  # noqa: F401  (env: the fixture)
 from test_tgcomments import COPY, Telegram, banned, hear, msg, report, setup, student, tick
 
-def _club_event(con, pres_id, status="published", start=None):
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres_id,))
-    start = start or int(time.time()) + 86400
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, ?, 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (status, start, pres_id))
 
-def test_moderator_restores_own_takedown(env):
+def test_moderator_restores_own_takedown(env, con):
     """A moderator can't judge a report about his own comment (resolve_report 403), but can undo another moderator's
     take-down of it himself."""
     c, cfg = env
     pres, m1, m2, ali = login(c, 90, "pres"), login(c, 91, "mone"), login(c, 92, "mtwo"), login(c, 93, "ali")
-    con = db.connect(cfg.db_path)
     _club_event(con, pres["id"])
     con.execute("UPDATE users SET role = 'moderator' WHERE tg_id IN (91, 92)")
     M1, M2, A = tma(91), tma(92), tma(93)
@@ -59,38 +51,6 @@ def test_restore_after_undo_window(env):
     con.execute("UPDATE audit_log SET at = at - 40 * 86400"); con.execute("UPDATE comments SET deleted_at = deleted_at - 40 * 86400")
     assert c.post(f"/api/admin/taken-down/comment/{cid}/restore", headers=tma(91)).status_code == 404  # past the window
 
-def test_hidden_club_publish_messages_subscribers(env):
-    """The admin hid a club ("its events go with it"); its team still publishes, and the bot tells its followers."""
-    c, cfg = env
-    pres, ali = login(c, 90, "pres"), login(c, 93, "ali")
-    con = db.connect(cfg.db_path)
-    _club_event(con, pres["id"], status="draft")
-    con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (ali["id"],))
-    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
-    assert c.post("/api/events/1/publish", headers=tma(90)).status_code == 200
-    m = con.execute("""SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'new_event'""").fetchone()
-    assert m and m["user_id"] == ali["id"]
-    assert outbox._render(con, m) is None  # no card for an event nobody can open
-    assert c.get("/api/events/1", headers=tma(93)).status_code == 404  # while the event itself is gone for him
-
-def test_hidden_event_still_messages(env):
-    """A moderator took an event down (hidden_at); its team posts an update, and the bot still tells everyone going."""
-    c, cfg = env
-    pres, ali, bob, mod = login(c, 90, "pres"), login(c, 93, "ali"), login(c, 94, "bob"), login(c, 91, "mone")
-    con = db.connect(cfg.db_path)
-    _club_event(con, pres["id"])
-    con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 91")
-    assert c.post("/api/events/1/registration", headers=tma(93), json={}).status_code == 200
-    c.post("/api/reports", headers=tma(94), json={"target": "event", "id": 1, "reason": "danger"})
-    assert c.post("/api/admin/reports/event/1", headers=tma(91), json={"remove": True}).status_code == 204
-    assert c.get("/api/events/1", headers=tma(93)).status_code == 404
-    assert c.post("/api/events/1/updates", headers=tma(90), json={"body": "come anyway"}).status_code == 200
-    m = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'event_update' AND b.user_id = ?",
-                    (ali["id"],)).fetchone()
-    assert m and outbox._render(con, m) is None  # a taken-down event messages nobody
-    r = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'remind_2h' AND b.user_id = ?",
-                    (ali["id"],)).fetchone()
-    assert r is None or outbox._render(con, r) is None
 
 def test_plain_admin_unbans_admin_the_owner_banned(env):
     """The ban sets role='user', so the 'another admin is the owner's' guard is gone: a plain admin lifts the owner's ban
@@ -147,3 +107,87 @@ def test_redelivered_comment_no_ban(env, monkeypatch):
     hear(cfg, tg, {"message": msg(13, 77, "and again")})
     assert banned(tg) == [77]                                # a second comment still bans
 
+
+def test_close_counts_abuse_only(env, monkeypatch):
+    """5: /report closes after two abuse findings in 30 days (the policy's "twice"); reports a moderator simply kept
+    (overturned) don't count toward it."""
+    c, cfg, con, _ = setup(env, monkeypatch, {})
+    student(c, con, 20, "ali")
+    r = student(c, con, 21, "bek")
+    con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (student(c, con, 24, "mod"),))
+    tg = Telegram()
+    hear(cfg, tg, COPY, *(report(60 + i, 21, msg(50 + i, 20, f"words {i}")) for i in range(3)))
+    a, b, d = [x for (x,) in con.execute("SELECT id FROM tgc_comments ORDER BY id")]
+    assert c.post(f"/api/admin/reports/tgc/{a}", headers=tma(24), json={"keep": True}).status_code == 204
+    assert c.post(f"/api/admin/reports/tgc/{b}", headers=tma(24), json={"abuse": True}).status_code == 204
+    assert not con.execute("SELECT 1 FROM tgc_closed").fetchone()             # one kept, one abuse: open still
+    assert c.post(f"/api/admin/reports/tgc/{d}", headers=tma(24), json={"abuse": True}).status_code == 204
+    assert con.execute("SELECT user_id FROM tgc_closed").fetchone()[0] == r
+
+
+def test_deleted_author_still_leaves_the_group(env, monkeypatch):
+    """8: a comment in the moderators' queue (or being deleted) whose author deletes the account still comes out of
+    the group: its ids wait in tgc_undel, nothing personal, and the round deletes it."""
+    c, cfg, con, _ = setup(env, monkeypatch, {})
+    student(c, con, 20, "ali")
+    student(c, con, 21, "bek")
+    tg = Telegram()
+    hear(cfg, tg, COPY, report(60, 21, msg(50, 20, "rude")))
+    con.execute("UPDATE tgc_comments SET status = 'queued'")
+    delete_now(c, cfg, tma(20))
+    assert not con.execute("SELECT 1 FROM tgc_comments").fetchone()
+    assert [tuple(r) for r in con.execute("SELECT chat_id, msg_id FROM tgc_undel")] == [(cfg.tgc_chat, 50)]
+    tick(cfg, tg, con)
+    assert {"chat_id": cfg.tgc_chat, "message_id": 50} in tg.of("deleteMessage")
+    assert not con.execute("SELECT 1 FROM tgc_undel").fetchone()
+
+
+def test_edits_cap_fresh_looks(env, monkeypatch):
+    """10: each edit of a reported comment may cost an AI look, EDIT_LOOKS a day per author; then a moderator decides."""
+    c, cfg, con, looked = setup(env, monkeypatch, {})
+    student(c, con, 20, "ali")
+    student(c, con, 21, "bek")
+    monkeypatch.setattr(logic.tgcomments, "EDIT_LOOKS", 2)
+    tg = Telegram()
+    hear(cfg, tg, COPY, report(60, 21, msg(50, 20, "v0")))
+    for i in range(1, 5):
+        hear(cfg, tg, {"edited_message": msg(50, 20, f"v{i}")})
+    assert looked == ["v0", "v1", "v2"]
+
+
+def test_lost_send_found_by_its_copy(env):
+    """9: a channel send whose answer never came is found when its copy reaches the discussion group: its message id
+    kept (a delete or a take-down reaches it), live again; the late answer then changes nothing."""
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    F = logic.fchannel
+    pid = con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, why, created_at) VALUES (?, 'hello all', 0, 'held', 'lost', 0)",
+                      (ann["id"],)).lastrowid
+    F.found(con, 77, "Ann T\n\nhello all")
+    assert tuple(con.execute("SELECT status, why, tg_msg FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == ("live", None, 77)
+    F.sent(con, pid, 77)                                                          # its answer, late
+    assert not con.execute("SELECT 1 FROM tg_unpost").fetchone()
+    F.delete(con, logic.Viewer(ann["id"], "user", True), pid)
+    assert con.execute("SELECT msg_id FROM tg_unpost").fetchone()[0] == 77
+
+    # another student's same words never become hers: the signature must match, a held message id is never taken,
+    # and two equal anonymous texts are nobody's to guess
+    bob = login(c, 2, "bob")
+    q = lambda sql, *a: con.execute(sql, a).lastrowid  # noqa: E731
+    lost = q("INSERT INTO fchan_posts (user_id, body, anon, status, why, created_at) VALUES (?, 'who goes tonight?', 1, 'held', 'lost', 0)", ann["id"])
+    q("INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at) VALUES (?, 'who goes tonight?', 0, 'live', 500, 0)", bob["id"])
+    anon = F.anon_sign("who goes tonight?")
+    F.found(con, 500, "Bob T\n\nwho goes tonight?")
+    F.found(con, 500, f"{anon}\n\nwho goes tonight?")
+    assert con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (lost,)).fetchone()[0] is None
+    q("INSERT INTO fchan_posts (user_id, body, anon, status, why, created_at) VALUES (?, 'who goes tonight?', 1, 'held', 'lost', 0)", bob["id"])
+    F.found(con, 501, f"{anon}\n\nwho goes tonight?")
+    assert not con.execute("SELECT 1 FROM fchan_posts WHERE tg_msg = 501").fetchone()
+    con.execute("DELETE FROM fchan_posts WHERE user_id = ? AND anon = 1", (bob["id"],))
+    F.found(con, 501, f"{anon}\n\nwho goes tonight?")                 # hers alone now: found
+    assert con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (lost,)).fetchone()[0] == 501
+    # a send lost across the Nov 2 deploy went out in the old format (the words, then "- name"): still found
+    old = q("INSERT INTO fchan_posts (user_id, body, anon, status, why, created_at) VALUES (?, 'old style', 0, 'held', 'lost', 0)", bob["id"])
+    F.found(con, 502, "old style\n\n— Bob T")
+    assert con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (old,)).fetchone()[0] == 502

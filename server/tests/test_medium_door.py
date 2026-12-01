@@ -3,10 +3,9 @@ import time
 
 import pytest
 
-from kbtu import db, logic
+from kbtu import logic
 from test_checkin_door import _ev, _mem, _qr, _reg
-from test_core import _club_runs, env, login, set_clock, tma  # noqa: F401
-from test_review_checkin import _scan
+from helpers import _club_runs, env, login, _scan, set_clock, tma  # noqa: F401
 
 
 def _ticket(c, eid, tg, code):
@@ -14,9 +13,8 @@ def _ticket(c, eid, tg, code):
 
 
 @pytest.mark.parametrize("restricted", ["members", "department", "board", "leaders", "school"])
-def test_walk_in_checks_the_attendees_audience(env, restricted):
+def test_walk_in_checks_the_attendees_audience(env, con, restricted):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana", "chess")
     vis = "members" if restricted in ("board", "department") else "public" if restricted == "school" else restricted
     eid = _ev(con, oid, int(time.time()), vis=vis)
@@ -41,9 +39,8 @@ def test_walk_in_checks_the_attendees_audience(env, restricted):
 
 
 @pytest.mark.parametrize("change", ["status = 'cancelled'", "hidden_at = 1"])
-def test_unavailable_event_refuses_code_and_name(env, change):
+def test_unavailable_event_refuses_code_and_name(env, con, change):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana")
     eid = _ev(con, oid, int(time.time()))
     uid = login(c, 1, "ann")["id"]
@@ -54,9 +51,8 @@ def test_unavailable_event_refuses_code_and_name(env, change):
     assert con.execute("SELECT checked_in_at FROM registrations WHERE user_id = ?", (uid,)).fetchone()[0] is None
 
 
-def test_reissued_ticket_rotates_and_checks_in_once(env, monkeypatch):
+def test_reissued_ticket_rotates_and_checks_in_once(env, con, monkeypatch):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana")
     eid = _ev(con, oid, int(time.time()) + 300)
     login(c, 1, "ann")
@@ -73,11 +69,10 @@ def test_reissued_ticket_rotates_and_checks_in_once(env, monkeypatch):
     assert logic.seats._ticket_code(con, eid) == f"{eid}-{fresh}"
 
 
-def test_ticket_misses_are_shared_and_scoped(env, monkeypatch):
+def test_ticket_misses_are_shared_and_scoped(env, con, monkeypatch):
     c, cfg = env
     now = int(time.time())
     set_clock(monkeypatch, lambda: now)
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana")
     eid = _ev(con, oid, now)
     helper = login(c, 2, "helper")["id"]
@@ -97,10 +92,9 @@ def test_ticket_misses_are_shared_and_scoped(env, monkeypatch):
     assert _ticket(c, eid, 2, "PASS").json()["result"] == "already"
 
 
-def test_temporary_qr_helper_cannot_check_themselves_in(env):
+def test_temporary_qr_helper_cannot_check_themselves_in(env, con):
     from test_qr_helpers import _ask, _hand
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana", "chess")
     eid = _ev(con, oid, int(time.time()))
     uid = login(c, 2, "helper")["id"]
@@ -113,11 +107,10 @@ def test_temporary_qr_helper_cannot_check_themselves_in(env):
     assert con.execute("SELECT checked_in_at FROM registrations WHERE user_id = ?", (uid,)).fetchone()[0] is None
 
 
-def test_typed_number_cannot_match_another_expected_person(env):
+def test_typed_number_cannot_match_another_expected_person(env, con):
     from kbtu import checkin
     from test_core import _csv
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana")
     login(c, 1, "ann")
     sid = checkin.new(con, "Meeting", [{"name": "Other Person", "email": "other@example.test", "studentId": "24Bann",
@@ -131,9 +124,8 @@ def test_typed_number_cannot_match_another_expected_person(env):
     assert lines[2].startswith("absent,Other Person,")
 
 
-def test_registration_phone_requires_this_events_signup(env):
+def test_registration_phone_requires_this_events_signup(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana")
     eid = _ev(con, oid, int(time.time()) + 300)
     old, walk, shared = (login(c, n, s)["id"] for n, s in ((1, "old"), (2, "walk"), (3, "shared")))

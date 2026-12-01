@@ -12,15 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from kbtu import bot, bot_dm, db, logic, texts
+from kbtu import bot, bot_dm, db, logic, portal, texts
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
-def test_schools_seeded(env):
+def test_schools_seeded(env, con):
     """KBTU's schools come from its site once: crests, three languages; a school made by hand before is
     filled in, not doubled; an edit by hand drops that field's translations."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     logic.seed_schools(con, Path(cfg.db_path).parent / "media")
     got = con.execute("SELECT slug, name, i18n, logo_file_id, official FROM orgs WHERE kind = 'school' ORDER BY id").fetchall()
     assert len(got) == len(logic.clubs.SCHOOLS) == 11 and all(r["logo_file_id"] and r["official"] for r in got)
@@ -42,12 +41,11 @@ def test_schools_seeded(env):
     assert law["name"] == "Our Law" and json.loads(law["i18n"])["en"]["abbr"] == "SL"
 
 
-def test_my_school(env):
+def test_my_school(env, con):
     """Settings: my school over the list's (it can be wrong): a KBTU school's name as the app keeps it, or none;
     never free text, a club, or a guest's."""
     c, cfg = env
     login(c, 10, "ali")
-    con = db.connect(cfg.db_path)
     logic.seed_schools(con, Path(cfg.db_path).parent / "media")
     con.execute("INSERT INTO orgs (slug, kind, name, short, emoji, created_at) VALUES ('it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     sce = "\u0428\u043a\u043e\u043b\u0430 \u0445\u0438\u043c\u0438\u0447\u0435\u0441\u043a\u043e\u0439 \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u0438"
@@ -189,7 +187,7 @@ def test_portal_schedule(env, monkeypatch):
     assert c.delete("/api/me/schedule", headers=tma(52)).status_code == 204 and c.get("/api/me/schedule", headers=tma(52)).json() == []
 
 
-def test_schedule_page_sid(env):
+def test_schedule_page_sid(env, con):
     """The student ID on the page (the name matched): equal, nothing; another number of the same year and degree,
     written over silently with the audit line (old value); another year, left; held by another account, left and the
     founder gets a notice with no ID in it; five a day; an unconfirmed account's never."""
@@ -197,7 +195,6 @@ def test_schedule_page_sid(env):
     login(c, 50, "ali")
     login(c, 51, "bek")
     login(c, 52, "fon")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET is_founder = 1, role = 'admin' WHERE tg_id = 52")
     con.execute("UPDATE students SET student_id = '24B000002' WHERE user_id = (SELECT id FROM users WHERE tg_id = 51)")
     uid = con.execute("SELECT id FROM users WHERE tg_id = 50").fetchone()[0]
@@ -321,7 +318,7 @@ def test_schedule_languages(env):
     assert len(mine()) == 5
 
 
-def test_schedule_merge_safety(env):
+def test_schedule_merge_safety(env, con):
     """What keeps one course's names off another (the adversarial review, Oct 30). A page in a language a saved class
     has finds it by its name; in a new language by its place and its teacher (Latin or Cyrillic alike), never without
     one, and never where it could go two ways. Each saved class is taken once. Weeks as students' change: a course
@@ -329,7 +326,6 @@ def test_schedule_merge_safety(env):
     from kbtu import portal
     c, cfg = env
     me = login(c, 70, "dana")
-    con = db.connect(cfg.db_path)
     L = portal.Lesson
     cyr = {"Ivanov I.": "\u0418\u0432\u0430\u043d\u043e\u0432 \u0418.", "Petrov P.": "\u041f\u0435\u0442\u0440\u043e\u0432 \u041f.",
            "Akhmetov A.": "\u0410\u0445\u043c\u0435\u0442\u043e\u0432 \u0410."}  # how the Russian page writes them
@@ -530,13 +526,21 @@ def test_schedule_match_unlocked(env, monkeypatch):
     assert con.execute("SELECT count(*) FROM schedule_classes WHERE user_id = ?", (me["id"],)).fetchone()[0] == 0
 
 
-def test_no_sunday_classes(env):
+def test_no_sunday_classes(env, con):
     c, cfg = env
     me = login(c, 80, "sun")
-    con = db.connect(cfg.db_path)
     L = lambda d, t, s: types.SimpleNamespace(weekday=d, begins=t, ends="10:50", subject=s, code=None, kind="lecture", room="1", teacher=None)  # noqa: E731
     with db.tx(con):
         logic.save_schedule(con, me["id"], [L(1, "09:00", "Mon"), L(7, "09:00", "Sun")])  # an import drops Sunday
     assert [x["subject"] for x in c.get("/api/me/schedule", headers=tma(80)).json()] == ["Mon"]  # the old ones: migration 141
     assert not con.execute("SELECT 1 FROM schedule_classes WHERE subject = 'Sun'").fetchall()
     con.close()
+
+
+def test_schedule_full_name_with_another_first_name():
+    """A page's full name "Testov Ali" is Ali Testov's; Bek Testov (same surname) passes the check and gets Ali's week:
+    only initials are compared with the other name, a whole other first name never is."""
+    assert portal.same_person("Testov Ali", "Ali", "Testov")
+    assert not portal.same_person("Testov Ali", "Bek", "Testov")
+    assert not portal.same_person("Ali Testov", "Bek", "Testov")
+    assert portal.same_person("Testov Ali Serikovich", "Ali", "Testov")  # a patronymic still passes

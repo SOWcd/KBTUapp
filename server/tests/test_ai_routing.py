@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import ai, config, db, logic, app as server
-from test_core import BOT, _board_on, env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import _board_on, BOT, env, ev_row, login, tma  # noqa: F401  (env: the fixture)
 
 
 def test_student_texts_only_to_the_named_providers(monkeypatch):
@@ -109,17 +109,15 @@ def test_staff_only_ai_stays_on_the_eu_host(env, monkeypatch):
         con.close()
 
 
-def test_assistant(env, monkeypatch):
+def test_assistant(env, con, monkeypatch):
     """The assistant: the model gets the school, year, today's and tomorrow's classes, the campus and the week's
     events, never the name or student ID; its buttons open only rooms and events from that brief; 30 questions a day;
     no answer from the model is a 503, not a 500. Behind the forum's switch."""
     from kbtu import llm
     c, cfg = env
     ann = login(c, 1, "ann")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (7, 1, 'published', 'Hackathon', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (int(time.time()) + 86400, ann["id"]))
+    ev_row(con, 7, title="Hackathon", by=ann["id"])
     today = time.gmtime(time.time() + 5 * 3600).tm_wday + 1
     con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (ann["id"],))  # login's Monday class: on a Sunday it's tomorrow's
     con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, room) VALUES (?, ?, '10:00', '10:50', 'Physics', '256')", (ann["id"], today))

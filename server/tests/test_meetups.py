@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import threading
 
-from kbtu import checkin, db, logic, outbox, texts
+from kbtu import checkin, logic, outbox, texts
 from test_club_checkin import _join
-from test_core import _club_runs, env, login, set_clock, tma  # noqa: F401
+from helpers import _club_runs, env, login, _scan, set_clock, tma  # noqa: F401
 
 
 def _setup(c, con):
@@ -34,10 +34,6 @@ def _start(c, oid, who):
     return sid, r.json()["param"]
 
 
-def _scan(c, tg, p):
-    return c.post("/api/checkin", headers=tma(tg), json={"p": p})
-
-
 def _rows(c, sid, tg=9):
     r = c.get(f"/api/screens/{sid}/scans", headers=tma(tg))
     assert r.status_code == 200, r.text
@@ -49,9 +45,8 @@ def _notice(con, sid, uid):
                        (f"meet:{sid}", uid)).fetchone()
 
 
-def test_every_scan_stays_including_outsiders_and_repeats(env):
+def test_every_scan_stays_including_outsiders_and_repeats(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, tags, ids = _setup(c, con)
     # A club ban is not a reason to erase attendance at a meetup.
     con.execute("INSERT INTO org_bans (org_id, user_id, by_id, created_at) VALUES (?, ?, ?, 0)", (oid, ids[4], ids[9]))
@@ -74,9 +69,8 @@ def test_every_scan_stays_including_outsiders_and_repeats(env):
     con.close()
 
 
-def test_notification_grouped_once_and_current_at_delivery(env):
+def test_notification_grouped_once_and_current_at_delivery(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, tags, ids = _setup(c, con)
     sid, p = _start(c, oid, tags[0])
     assert _scan(c, 4, p).status_code == 200
@@ -96,9 +90,8 @@ def test_notification_grouped_once_and_current_at_delivery(env):
     con.close()
 
 
-def test_head_asks_adds_or_declines_without_losing_flags(env):
+def test_head_asks_adds_or_declines_without_losing_flags(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, tags, ids = _setup(c, con)
     sid, p = _start(c, oid, tags[0])
     assert _scan(c, 1, p).status_code == 200
@@ -123,9 +116,8 @@ def test_head_asks_adds_or_declines_without_losing_flags(env):
     con.close()
 
 
-def test_no_cross_department_or_club_assignment_and_live_membership_recheck(env):
+def test_no_cross_department_or_club_assignment_and_live_membership_recheck(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, tags, ids = _setup(c, con)
     another = _club_runs(c, con, 5, 'eve', 'go')
     foreign = con.execute("INSERT INTO org_tags (org_id, name, color, department, created_at) VALUES (?, 'Foreign', 'red', 1, 0)", (another,)).lastrowid
@@ -151,9 +143,8 @@ def test_no_cross_department_or_club_assignment_and_live_membership_recheck(env)
     con.close()
 
 
-def test_pending_scans_departure_only_and_stale_retry(env, monkeypatch):
+def test_pending_scans_departure_only_and_stale_retry(env, con, monkeypatch):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, tags, ids = _setup(c, con)
     sid, p = _start(c, oid, tags[0])
     pending = c.get('/api/me', headers=tma(10)).json()['id']
@@ -179,9 +170,8 @@ def test_pending_scans_departure_only_and_stale_retry(env, monkeypatch):
     con.close()
 
 
-def test_unlinked_leaders_cannot_read_and_deleted_scans_disappear(env):
+def test_unlinked_leaders_cannot_read_and_deleted_scans_disappear(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, tags, ids = _setup(c, con)
     sid, p = _start(c, oid, tags[0])
     assert _scan(c, 1, p).status_code == 200
@@ -197,9 +187,8 @@ def test_unlinked_leaders_cannot_read_and_deleted_scans_disappear(env):
     con.close()
 
 
-def test_department_head_without_events_only_reviews_their_department(env):
+def test_department_head_without_events_only_reviews_their_department(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, tags, ids = _setup(c, con)
     role = con.execute("""INSERT INTO org_roles (org_id, name, color, level, rights, created_at)
         VALUES (?, 'Department Head', 'blue', 'head', 'people', 0)""", (oid,)).lastrowid
@@ -221,9 +210,8 @@ def test_department_head_without_events_only_reviews_their_department(env):
     con.close()
 
 
-def test_departure_only_retry_never_becomes_arrival(env, monkeypatch):
+def test_departure_only_retry_never_becomes_arrival(env, con, monkeypatch):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, tags, ids = _setup(c, con)
     clock = [logic.now()]
     set_clock(monkeypatch, lambda: clock[0])
@@ -247,9 +235,8 @@ def test_departure_only_retry_never_becomes_arrival(env, monkeypatch):
     con.close()
 
 
-def test_meetup_keeps_volunteer_door_runners_checkout(env, monkeypatch):
+def test_meetup_keeps_volunteer_door_runners_checkout(env, con, monkeypatch):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, tags, ids = _setup(c, con)
     monkeypatch.setattr(logic.vol, 'ORG', 'chess')
     sid, p = _start(c, oid, 'club')
@@ -267,9 +254,8 @@ def test_meetup_keeps_volunteer_door_runners_checkout(env, monkeypatch):
     con.close()
 
 
-def test_concurrent_scans_queue_one_push_and_two_departments_cannot_claim_one_member(env):
+def test_concurrent_scans_queue_one_push_and_two_departments_cannot_claim_one_member(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, tags, ids = _setup(c, con)
     other_head = _join(c, con, oid, 6, 'otherhead', 'head')
     con.execute('INSERT INTO member_tags (tag_id, user_id) VALUES (?, ?)', (tags[1], other_head))
@@ -297,9 +283,8 @@ def test_concurrent_scans_queue_one_push_and_two_departments_cannot_claim_one_me
     con.close()
 
 
-def test_one_person_replaying_a_fresh_qr_is_capped(env):
+def test_one_person_replaying_a_fresh_qr_is_capped(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, tags, ids = _setup(c, con)
     sid, p = _start(c, oid, tags[0])
     for _ in range(checkin.MEET_SCANS + 5):

@@ -1,19 +1,25 @@
 """What the server's tests share: a signed Telegram user (tma), the app on a fresh database (env), a confirmed KBTU
-student (login), the rules' clock (set_clock), an account deleted at once (delete_now), and a club, the forum and the
-check-in screen set up for a test (_club_runs, _board_on, _paired, _csv). test_core.py re-exports all of it, so
+student (login), the rules' clock (set_clock), an account deleted at once (delete_now), the rows most tests start from
+(uid_of a Telegram user, it_club and new_club, ev_row an event), and a club, the forum and the check-in screen set up
+for a test (_club_runs, _board_on, _paired, _csv). test_core.py re-exports all of it, so
 `from test_core import env, login, tma` keeps working."""
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import shutil
 import time
 import types
+
+from PIL import Image
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import auth, chores, config, db, logic, receipt, app as server
+from kbtu import auth, checkin, chores, config, db, logic, receipt, app as server
+from kbtu.logic import ApiError
 
 
 BOT = "123:" + "test" * 9
@@ -86,6 +92,57 @@ def login(c, uid: int, name: str):
     return r.json()
 
 
+def uid_of(con, tg: int) -> int:
+    """The user id of Telegram user tg."""
+    return con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]
+
+
+def it_club(con, pres: int, *members: tuple[int, str], official: int = 0) -> None:
+    """Club 1, "IT Club", with its President (a user id) and any (user id, role) members."""
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', ?, 0)",
+                (official,))
+    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", [(pres, "president"), *members])
+
+
+def new_club(con, name: str, official: bool, pres: int, *members: tuple[int, str], short: str | None = None) -> int:
+    """A club made the way the Admin sheet makes one, its President (a user id) and any (user id, role) set after."""
+    oid = logic.create_org(con, None, name, short or name[:2].upper(), "crown_3d", official)
+    for who, role in ((pres, "president"), *members):
+        logic.set_role(con, None, who, oid, role, "test")
+    return oid
+
+
+def ev_row(con, id: int = 1, org: int = 1, *, start: int | None = None, ends: int | None = None, by: int | None = None, **cols) -> int:
+    """An event row written straight in: "Hack" in 305 tomorrow, published, of club org (by: created_by); any other
+    column by its name."""
+    row = {"id": id, "org_id": org, "status": "published", "title": "Hack", "place": "305", "emoji": "laptop_3d", "color": "#3B6BFF",
+           "starts_at": int(time.time()) + 86400 if start is None else start, "ends_at": ends, "created_by": by, "created_at": 0,
+           "updated_at": 0, **cols}
+    con.execute(f"INSERT INTO events ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+    return id
+
+
+def api_code(fn, *args) -> str:
+    """The ApiError code fn(*args) raises."""
+    with pytest.raises(ApiError) as e:
+        fn(*args)
+    return e.value.code
+
+
+def racing(monkeypatch, module, sneak) -> None:
+    """Two taps at once: the other request's write (sneak) lands a moment before this one takes module's write lock."""
+    real, done = module.tx, []
+
+    @contextlib.contextmanager
+    def tx(con, **k):
+        if not done:
+            done.append(1)
+            sneak(con)
+        with real(con, **k) as c:
+            yield c
+    monkeypatch.setattr(module, "tx", tx)
+
+
 def _board_on(c, cfg) -> None:
     """The student forum's routes open (BOARD=1) for this app; the policy version stays the env's (sign-ins keep working)."""
     import dataclasses
@@ -112,3 +169,56 @@ def _paired(c, uid: int, sid: int | None = None) -> dict:
 
 def _csv(c, uid: int, sid: int) -> str:
     return c.get(c.post(f"/api/screens/{sid}/csv", headers=tma(uid)).json()["url"]).text.lstrip("\ufeff")
+
+
+def _club_event(con, pres_id, status="published", start=None):
+    """IT Club (pres_id its President) and its event 1, "Hack" tomorrow unless start says when."""
+    it_club(con, pres_id)
+    ev_row(con, status=status, start=start, by=pres_id)
+
+
+def _phone_event(c, con, slug, vis="public", frm=None):
+    """A free public event running now, of a club whose Head is tg 9: (event, session, its QR)."""
+    oid = _club_runs(c, con, 9, "dana", slug)
+    t = int(time.time())
+    eid = con.execute("""INSERT INTO events (org_id, title, description, starts_at, ends_at, status, visibility, leaders_from, created_by, created_at, updated_at)
+        VALUES (?, 'Meet', '', ?, ?, 'published', ?, ?, (SELECT user_id FROM org_members WHERE org_id = ?), 0, 0)""", (oid, t - 60, t + 3600, vis, frm, oid)).lastrowid
+    sid = c.post(f"/api/events/{eid}/screen", headers=tma(9)).json()["session"]
+    c.post(f"/api/screens/{sid}/start", headers=tma(9))
+    return eid, sid, c.post(f"/api/screens/{sid}/show", headers=tma(9)).json()["param"]
+
+
+def _scan(c, tg, p):
+    """A student's phone scans the big screen's QR p."""
+    return c.post("/api/checkin", headers=tma(tg), json={"p": p})
+
+
+def _signed(cfg, sid, slot):
+    """The big screen's QR for session sid's time slot, signed as the server does."""
+    return f"ci_{sid}_{slot}_{checkin._sig(cfg.token_key, f'ci.{sid}.{slot}.in')}"
+
+
+def _paid(c, cfg, seats=1, start_in=3600, length=None):
+    """An official club (tg 20 its president), a published paid event; students tg 10, 11 signed in."""
+    for uid, name in ((20, "pres"), (10, "ali"), (11, "bob")):
+        login(c, uid, name)
+    con = db.connect(cfg.db_path)
+    it_club(con, uid_of(con, 20), official=1)
+    start = logic.core.now() + start_in
+    body = {"title": "Gala", "place": "Hall", "startsAt": start, "emoji": "laptop_3d", "color": "#3B6BFF", "seats": seats,
+            "price": 2000, "payToName": "Arman A.", "payPhone": "87071234567", **({"endsAt": start + length} if length else {})}
+    ev = c.post("/api/orgs/1/events", headers=tma(20), json=body).json()
+    assert c.post(f"/api/events/{ev['id']}/publish", headers=tma(20)).json()["status"] == "published"
+    return con, ev["id"]
+
+
+def _shot(shade: int = 240, color: tuple[int, int, int] | None = None) -> bytes:
+    """A receipt's screenshot: a 600x1200 PNG of one grey shade (or colour); another shade, other bytes."""
+    b = io.BytesIO()
+    Image.new("RGB", (600, 1200), color or (shade, shade, shade)).save(b, "PNG")
+    return b.getvalue()
+
+
+def _status(c, eid, uid):
+    """tg uid's place on event eid: going, hold, waitlist..."""
+    return c.get(f"/api/events/{eid}", headers=tma(uid)).json()["my"]["status"]

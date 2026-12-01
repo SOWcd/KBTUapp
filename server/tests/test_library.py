@@ -6,7 +6,7 @@ import base64
 import dataclasses
 import io
 
-from kbtu import bot, db, logic, outbox
+from kbtu import bot, logic, outbox
 from helpers import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
@@ -21,11 +21,10 @@ def _setup(c, con, boss_id: int) -> dict:
     return c.post(f"/api/admin/library/rooms/{rid}/tables", headers=tma(1), json={"seats": 4, "n": 3}).json()[0]
 
 
-def test_library_off_and_staff(env, monkeypatch):
+def test_library_off_and_staff(env, con, monkeypatch):
     c, cfg = env
     login(c, 2, "ann")
     mod = login(c, 5, "mod")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
     assert c.get("/api/library", headers=tma(2)).status_code == 404                                   # off by default
     assert "library" not in c.get("/api/me", headers=tma(2)).json()
@@ -38,10 +37,9 @@ def test_library_off_and_staff(env, monkeypatch):
     con.close()
 
 
-def test_library_seats(env, monkeypatch):
+def test_library_seats(env, con, monkeypatch):
     c, cfg = env
     boss, ann, bob, cat = login(c, 1, "boss"), login(c, 2, "ann"), login(c, 3, "bob"), login(c, 4, "cat")
-    con = db.connect(cfg.db_path)
     _on(c, cfg, monkeypatch)
     room = _setup(c, con, boss["id"])
     tabs = room["tables"]
@@ -139,11 +137,10 @@ def test_library_seats(env, monkeypatch):
     con.close()
 
 
-def test_library_admin(env, monkeypatch):
+def test_library_admin(env, con, monkeypatch):
     c, cfg = env
     boss = login(c, 1, "boss")
     login(c, 2, "ann")
-    con = db.connect(cfg.db_path)
     _on(c, cfg, monkeypatch)
     room = _setup(c, con, boss["id"])
     t1, t2 = room["tables"][0], room["tables"][1]
@@ -192,10 +189,9 @@ def test_library_admin(env, monkeypatch):
     con.close()
 
 
-def test_library_account_deletion(env, monkeypatch):
+def test_library_account_deletion(env, con, monkeypatch):
     c, cfg = env
     boss, ann, bob = login(c, 1, "boss"), login(c, 2, "ann"), login(c, 3, "bob")
-    con = db.connect(cfg.db_path)
     _on(c, cfg, monkeypatch)
     code = _setup(c, con, boss["id"])["tables"][0]["code"]
     c.post("/api/library/sit", headers=tma(2), json={"code": code, "seat": 1, "consent": logic.library.CONSENT})

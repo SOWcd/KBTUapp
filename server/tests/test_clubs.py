@@ -1,28 +1,22 @@
-"""Clubs: join requests, the admin's club list, Studio's team (roles, tags, departments), news, the registry, short links."""
+"""Clubs: join requests, the admin's club list, the registry and new clubs, a club's profile and names. Its team is in
+test_club_team.py, its news and short links in test_club_news.py."""
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import json
-import re
-import sqlite3
-import time
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import auth, db, logic, outbox, app as server, texts
-from kbtu.logic.seats import ev_ref
-from test_core import BOT, INTAKE, env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import api_code, BOT, env, it_club, login, tma  # noqa: F401  (env: the fixture)
 
 
-def test_join_requests(env):
+def test_join_requests(env, con):
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     P, A = tma(20, "Pres"), tma(21, "Ali")
     pings = lambda: con.execute("SELECT COUNT(*) FROM bot_outbox WHERE user_id = ? AND kind = 'join_request'", (pres["id"],)).fetchone()[0]
 
@@ -163,15 +157,13 @@ def test_admin_row_role_is_one_transaction(env, monkeypatch):
     assert c.get("/api/admin/orgs", headers=A).json()[0]["members"] == 0
 
 
-def test_members_csv(env):
+def test_members_csv(env, con):
     """The roster file (Nov 5): the club's Vice+ only; only what the team sees (no student ID, email, phone);
     highest role first; every export in the audit log."""
     import codecs
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0), (1, ?, 'member', 0)", (pres["id"], ali["id"]))
+    it_club(con, pres["id"], (ali["id"], "member"))
     con.execute("UPDATE students SET email = 'a@kbtu.kz', phone = '+77001234567' WHERE user_id = ?", (ali["id"],))
     assert c.post("/api/orgs/1/members/export", headers=tma(21, "Ali")).status_code == 403   # a plain member
     o, people = logic.members_export(con, logic.Viewer(pres["id"], "user", True), 1)
@@ -186,13 +178,12 @@ def test_members_csv(env):
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'members_export'").fetchone()[0] == 1
 
 
-def test_guard_join(env):
+def test_guard_join(env, con):
     """A chat that made our bot its guard: a student in, a banned person out, a stranger gets the app; the app's link
     is signed and only its own person can use it (Bot API 10.1 join request queries)."""
     from kbtu import bot
     c, cfg = env
     ann = login(c, 20, "ann")
-    con = db.connect(cfg.db_path)
     assert logic.guard_join(con, -100, 20) == "queue"                      # a chat the app doesn't know: its admins decide
     con.execute("INSERT INTO chats (title, kind, url, tg_chat_id, status, created_at) VALUES ('G', 'group', 'https://t.me/g', -100, 'org', 0)")
     assert logic.guard_join(con, -100, 20) == "approve"
@@ -223,216 +214,12 @@ def test_guard_join(env):
     con.close()
 
 
-def test_team_rank_rule(env):
-    """The club's own team: everyone in it sees the roster; Vice+ manage only people below them and give only
-    roles below their own; the President hands the club over and becomes Vice; anyone but the President can leave."""
-    c, cfg = env
-    ids = {n: login(c, i, n)["id"] for i, n in ((20, "pres"), (21, "vice"), (22, "head"), (23, "memb"), (24, "out"))}
-    H = {n: tma(i, n.title()) for i, n in ((20, "pres"), (21, "vice"), (22, "head"), (23, "memb"), (24, "out"))}
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", [(ids["pres"], "president"), (ids["vice"], "vice"), (ids["head"], "head"), (ids["memb"], "member")])
-    roles = lambda: {m["fullName"].split()[-1].lower(): m["role"] for m in c.get("/api/orgs/1/members", headers=H["pres"]).json()}
-    patch = lambda who, uid, role: c.patch(f"/api/orgs/1/members/{uid}", headers=H[who], json={"role": role})
-
-    assert c.get("/api/orgs/1/members", headers=H["out"]).status_code == 403             # not in the club
-    assert [m["role"] for m in c.get("/api/orgs/1/members", headers=H["memb"]).json()] == ["president", "vice", "head", "member"]
-    assert patch("head", ids["memb"], "head").status_code == 403                          # a Head manages nobody
-    assert patch("vice", ids["head"], "vice").status_code == 403                          # only roles below your own
-    assert patch("vice", ids["pres"], "member").status_code == 403                        # only people below you
-    assert patch("vice", ids["memb"], "head").status_code == 200 and roles()["memb"] == "head"
-    assert patch("pres", ids["vice"], "member").status_code == 200 and roles()["vice"] == "member"
-    assert c.delete(f"/api/orgs/1/members/{ids['pres']}", headers=H["pres"]).json()["message"] == "president"   # hand it over first
-    assert c.delete(f"/api/orgs/1/members/{ids['vice']}", headers=H["vice"]).status_code == 204                 # leaving by yourself
-    assert c.post("/api/orgs/1/transfer", headers=H["head"], json={"userId": ids["memb"]}).status_code == 403
-    assert c.post("/api/orgs/1/transfer", headers=H["pres"], json={"userId": ids["out"]}).status_code == 404    # not in the club
-    team = c.post("/api/orgs/1/transfer", headers=H["pres"], json={"userId": ids["head"]}).json()
-    assert {m["fullName"].split()[-1].lower(): m["role"] for m in team} == {"head": "president", "pres": "vice", "memb": "head"}
-    assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'presidency_transfer'").fetchone()[0] == 1
-
-
-def test_invite_link(env):
-    """A club's invite link: Vice+ get a fresh one each time; a student who opens it is a Member at once (a
-    pending application is settled); one person, once, within 48 hours; a member opening it doesn't use it up."""
-    c, cfg = env
-    pres, ali, zhan = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "zhan")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
-    P, A, Z = tma(20, "Pres"), tma(21, "Ali"), tma(22, "Zhan")
-    assert c.post("/api/orgs/1/invites", headers=A).status_code == 403                      # Vice+ only
-    token = c.post("/api/orgs/1/invites", headers=P).json()["token"]
-    assert re.fullmatch(r"[0-9a-f]{24}", token) and c.post("/api/orgs/1/invites", headers=P).json()["token"] != token   # fresh each time
-    c.post("/api/orgs/1/join-requests", headers=A)                                           # applied earlier
-    assert c.post(f"/api/invites/{token}", headers=tma(23, "Guest")).status_code == 401
-    assert c.post(f"/api/invites/{token}", headers=P).status_code == 200                    # already in: not used up
-    assert c.post(f"/api/invites/{token}", headers=A).json()["id"] == 1
-    assert [(m["org"]["id"], m["role"]) for m in c.get("/api/me", headers=A).json()["memberships"]] == [(1, "member")]
-    assert c.get("/api/orgs/1/join-requests", headers=P).json() == []                        # the application is settled
-    assert c.post(f"/api/invites/{token}", headers=Z).status_code == 404                     # once
-    late = c.post("/api/orgs/1/invites", headers=P).json()["token"]
-    con.execute("UPDATE org_invites SET expires_at = 1 WHERE token = ?", (late,))
-    assert c.post(f"/api/invites/{late}", headers=Z).status_code == 404                      # 48 hours
-
-
-def test_showcase(env):
-    """The showcase: up to 6 keys — achievement codes and badges as b<event id> — kept in the order picked;
-    junk is dropped; the card's shelf shows only what the person actually has."""
-    c, cfg = env
-    ali = login(c, 41, "ali")
-    A = tma(41, "Ali")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, badge_name, created_at, updated_at)
-        VALUES (9, 1, 'published', 'Hack', '305', 1700000000, 'laptop_3d', '#3B6BFF', 'Hacker', 0, 0)""")
-    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, checked_in_at, created_at, updated_at) VALUES (9, ?, 'going', 'ABC234', 1700000100, 0, 0)", (ali["id"],))
-    con.execute("INSERT INTO achievement_grants (user_id, code, created_at) VALUES (?, 'bugs', 0)", (ali["id"],))
-    me = c.patch("/api/me", headers=A, json={"showcase": ["b9", "<script>", "bugs", "regular", "b9", 5, "nope"]}).json()
-    assert me["showcase"] == ["b9", "bugs", "regular"]                       # known keys, deduped, in order
-    card = c.get(f"/api/users/{ali['id']}", headers=A).json()
-    assert card["shelf"] == ["b9", "bugs"]                                  # "regular" isn't earned yet
-    assert len(c.patch("/api/me", headers=A, json={"showcase": ["bugs"] * 3 + [f"b{i}" for i in range(10)]}).json()["showcase"]) == 6
-
-
-def test_posts(env):
-    """News: Head+ write their club's posts; only a broadcast org writes to every club member, and the bot
-    tells them; the unread dot counts broadcasts until they're read; a club takes its post down; a photo must be one's own."""
-    c, cfg = env
-    head, mem, dmp = login(c, 51, "head"), login(c, 52, "mem"), login(c, 53, "dmp")
-    H, M, D = tma(51, "Head"), tma(52, "Mem"), tma(53, "Dmp")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")  # posts: official (clubs.stories_open)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_broadcast, created_at) VALUES (2, 'dmp', 'office', 'DMP', 'DM', 'sparkles_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'head', 0), (1, ?, 'member', 0), (2, ?, 'head', 0)", (head["id"], mem["id"], dmp["id"]))
-    post = {"title": "Hackathon teams", "body": "Sign up by Friday", "tag": "recruiting", "pinned": True}
-    assert c.post("/api/orgs/1/posts", headers=M, json=post).status_code == 403                  # Head+ only
-    assert c.post("/api/orgs/1/posts", headers=H, json={**post, "audience": "clubs"}).status_code == 400   # not a broadcast org
-    assert c.post("/api/orgs/1/posts", headers=H, json={**post, "tag": "<b>"}).status_code == 400
-    assert c.post("/api/orgs/1/posts", headers=H, json={**post, "photoId": 999}).status_code == 400
-    r = c.post("/api/orgs/1/posts", headers=H, json={**post, "title": "https://t.me/+fWvpKlkKId9iMzgy"})
-    assert r.status_code == 400 and r.json()["message"] == "link_title"                          # a bare link isn't a title
-    p = c.post("/api/orgs/1/posts", headers=H, json=post).json()
-    assert p["pinned"] and p["canDelete"] and p["photo"] is None
-    assert [x["id"] for x in c.get("/api/posts?scope=subs", headers=M).json()] == [p["id"]]       # a member sees the club's post
-    b = c.post("/api/orgs/2/posts", headers=D, json={"title": "No more club reports", "audience": "clubs"}).json()
-    assert [r[0] for r in con.execute("SELECT kind FROM bot_outbox WHERE user_id = ?", (mem["id"],))] == ["broadcast"]
-    assert c.get("/api/me", headers=M).json()["counters"]["unreadBroadcasts"] == 1
-    assert c.get("/api/me", headers=D).json()["counters"]["unreadBroadcasts"] == 0               # the author has read it
-    assert c.post("/api/posts/read", headers=M, json={"ids": [b["id"], "x"]}).status_code == 204
-    assert c.get("/api/me", headers=M).json()["counters"]["unreadBroadcasts"] == 0
-    # edit and pin (the club's Head+): text changes read "edited", a pin alone doesn't; one pinned post per club
-    assert c.patch(f"/api/posts/{p['id']}", headers=M, json={"title": "Mine now"}).status_code == 403
-    for bad in ({"title": "x"}, {"tag": "<b>"}, {"photoId": 999}, {"pinned": "yes"}, {}):
-        assert c.patch(f"/api/posts/{p['id']}", headers=H, json=bad).status_code == 400, bad
-    e = c.patch(f"/api/posts/{p['id']}", headers=H, json={"title": "Hackathon: teams of 4", "tag": None, "photoId": None}).json()
-    assert (e["title"], e["tag"], e["body"], e["pinned"], e["canEdit"]) == ("Hackathon: teams of 4", None, "Sign up by Friday", True, True) and e["editedAt"]
-    q = c.post("/api/orgs/1/posts", headers=H, json={"title": "Second"}).json()
-    assert c.patch(f"/api/posts/{q['id']}", headers=H, json={"pinned": True}).json()["editedAt"] is None
-    assert [(x["title"], x["pinned"]) for x in c.get("/api/posts?scope=subs", headers=M).json()] == [("Second", True), ("Hackathon: teams of 4", False)]
-    assert c.get("/api/posts?scope=subs", headers=M).json()[0]["canEdit"] is False
-    assert c.delete(f"/api/posts/{p['id']}", headers=M).status_code == 403
-    assert c.delete(f"/api/posts/{p['id']}", headers=H).status_code == 204
-    assert [r[0] for r in con.execute("SELECT target FROM audit_log WHERE action = 'post_hide'")] == [f"post:{p['id']}"]
-    assert c.patch(f"/api/posts/{p['id']}", headers=H, json={"title": "Back?"}).status_code == 404
-    assert [x["title"] for x in c.get("/api/posts?scope=subs", headers=M).json()] == ["Second"]
-
-
-def test_invite_cards(env, monkeypatch):
-    """Invites go out as our bot's card: a line of text and a button — the link only behind the button,
-    never in the text; a club's card is for its Vice+ only."""
-    import json
-    import httpx
-    c, cfg = env
-    ali, mem = login(c, 61, "ali"), login(c, 62, "mem")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'vice', 0), (1, ?, 'member', 0)", (ali["id"], mem["id"]))
-    sent = []
-
-    def telegram(request: httpx.Request) -> httpx.Response:
-        sent.append(json.loads(request.content))
-        return httpx.Response(200, json={"ok": True, "result": {"id": "prep1"}})
-    real = httpx.AsyncClient
-    monkeypatch.setattr(server.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(telegram)))
-    A = tma(61, "Ali")
-    assert c.post("/api/share", headers=A, json={"kind": "rf"}).json() == {"id": "prep1"}
-    card = sent[-1]["result"]
-    url = card["reply_markup"]["inline_keyboard"][0][0]["url"]
-    code = c.get("/api/me", headers=A).json()["referrals"]["code"]
-    assert card["type"] == "article" and url.endswith(f"startapp=r_{code}")
-    assert card["reply_markup"]["inline_keyboard"][0][0]["text"] == "\U0001f91d \u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u0432 \u0434\u0440\u0443\u0437\u044c\u044f"
-    assert "http" not in card["input_message_content"]["message_text"] and "Ali T" in card["input_message_content"]["message_text"]
-    assert c.post("/api/share", headers=A, json={"kind": "join", "id": 1}).status_code == 200
-    assert "startapp=join_1_" in sent[-1]["result"]["reply_markup"]["inline_keyboard"][0][0]["url"]
-    assert c.post("/api/share", headers=tma(62, "Mem"), json={"kind": "join", "id": 1}).status_code == 403
-    assert c.post("/api/share", headers=A, json={"kind": "nope"}).status_code == 400
-    assert c.post("/api/share", headers=A, json={"kind": "aw", "code": "regular"}).status_code == 400    # not earned
-    con.execute("INSERT INTO achievement_grants (user_id, code, created_at) VALUES (?, 'bugs', 0)", (ali["id"],))
-    assert c.post("/api/share", headers=A, json={"kind": "aw", "code": "bugs"}).status_code == 200
-    card = sent[-1]["result"]
-    assert card["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=aw_bugs_{ev_ref(ali['id'])}") and "· I" in card["input_message_content"]["message_text"]
-    # Admin → Badges, a link for everyone: the owner's alone; many open it, each gets the badge once
-    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (ali["id"],))
-    assert c.post("/api/share", headers=A, json={"kind": "gl", "code": "creator_laugh"}).status_code == 403  # the creator's own: not an admin's
-    con.execute("UPDATE users SET is_founder = 1 WHERE id = ?", (ali["id"],))
-    assert c.post("/api/share", headers=A, json={"kind": "gl", "code": "init26p", "uses": None, "days": 14}).status_code == 200
-    token = sent[-1]["result"]["reply_markup"]["inline_keyboard"][0][0]["url"].split("gl_")[1]
-    assert "\u0434\u043e" in sent[-1]["result"]["input_message_content"]["message_text"].lower()                   # "until" its day
-    login(c, 63, "zed")
-    assert c.post(f"/api/grant-links/{token}", headers=tma(62)).json() == c.post(f"/api/grant-links/{token}", headers=tma(63)).json() == {"code": "init26p"}
-    assert con.execute("SELECT COUNT(*) FROM achievement_grants WHERE code = 'init26p'").fetchone()[0] == 2
-
-
-def test_member_link(env):
-    """"My link" (a member's KPI): who signs up by a club member's link (ev_<id>_<its own code>, never the badge's secret
-    nor the friend link's code) is that member's; the first link wins, never myself, never a stranger's code; the
-    organizers see who brought whom, the Team page the ones who came, not counting those the member checked in themself."""
-    c, cfg = env
-    pres, ali, zhan, dana = login(c, 90, "pres"), login(c, 91, "ali"), login(c, 92, "zhan"), login(c, 93, "dana")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (int(time.time()) + 86400, pres["id"]))
-    code = {u["id"]: ev_ref(u["id"]) for u in (pres, ali, dana)}
-    assert logic._qr_code(con, ali["id"]) != code[ali["id"]]                                            # the badge keeps its own secret
-    P, A, Z, D = tma(90, "Pres"), tma(91, "Ali"), tma(92, "Zhan"), tma(93, "Dana")
-    by = lambda u: con.execute("SELECT invited_by FROM registrations WHERE user_id = ?", (u["id"],)).fetchone()[0]  # noqa: E731
-    c.post("/api/events/1/registration", headers=A, json={"ref": code[ali["id"]]})
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'member', 0)", (ali["id"],))  # a guest's seat from before he joined
-    eve = login(c, 94, "eve")
-    c.post("/api/events/1/registration", headers=tma(94, "Eve"), json={"ref": logic._qr_code(con, ali["id"])})
-    assert by(eve) is None                                                                              # a badge's secret isn't a link
-    fay = login(c, 95, "fay")
-    c.post("/api/events/1/registration", headers=tma(95, "Fay"), json={"ref": logic._qr_code(con, ali["id"], "link_code")})
-    assert by(fay) is None                                                                              # nor the friend link's code
-    c.delete("/api/events/1/registration", headers=tma(95, "Fay"))
-    c.delete("/api/events/1/registration", headers=tma(94, "Eve"))
-    c.post("/api/events/1/registration", headers=D, json={"ref": code[dana["id"]]})
-    assert by(ali) is None and by(dana) is None                                                         # myself; not in the club
-    c.post("/api/events/1/registration", headers=Z, json={"ref": code[ali["id"]]})
-    c.delete("/api/events/1/registration", headers=Z)
-    c.post("/api/events/1/registration", headers=Z, json={"ref": code[pres["id"]]})
-    assert by(zhan) == ali["id"]                                                                        # the first link wins
-    seen = {a["person"]["id"]: a["by"] and a["by"]["id"] for a in c.get("/api/events/1/attendees", headers=P).json()}
-    assert seen == {ali["id"]: None, dana["id"]: None, zhan["id"]: ali["id"]}                         # Eve, Fay cancelled: not listed
-    con.execute("UPDATE registrations SET checked_in_at = ?, checked_in_by = ? WHERE user_id = ?", (int(time.time()), ali["id"], zhan["id"]))
-    team = {m["person"]["id"]: m.get("brought") for m in c.get("/api/orgs/1/members", headers=P).json()}
-    assert team == {pres["id"]: 0, ali["id"]: 0}                                                        # Ali checked his own friend in
-    assert not next(a for a in c.get("/api/events/1/attendees", headers=P).json() if a["person"]["id"] == zhan["id"])["byCame"]
-    con.execute("UPDATE registrations SET checked_in_by = ? WHERE user_id = ?", (pres["id"], zhan["id"]))
-    team = {m["person"]["id"]: m.get("brought") for m in c.get("/api/orgs/1/members", headers=P).json()}
-    assert team == {pres["id"]: 0, ali["id"]: 1}
-    assert "brought" not in c.get("/api/orgs/1/members", headers=A).json()[0]                           # Head+ only
-
-
-def test_registry(env, monkeypatch):
+def test_registry(env, con, monkeypatch):
     """DMP's registry: DMP Head+ only; every club with its numbers and President; rosters with full names and
     IDs, contacts only of Presidents and Vices; search finds club members only; the CSV goes to their chat."""
     import httpx
     c, cfg = env
     dmp, pres, ali, zhan = login(c, 80, "dmp"), login(c, 81, "pres"), login(c, 82, "ali"), login(c, 83, "zhan")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_oversee, created_at) VALUES (9, 'dmp', 'office', 'DMP', 'D', 'trophy_3d', 1, 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, ?, 0)", [(9, dmp["id"], "head"), (1, pres["id"], "president"), (1, ali["id"], "member")])
@@ -472,33 +259,6 @@ def test_registry(env, monkeypatch):
     # (after the export: a request refreshes the person's Telegram fields from initData)
     team = {x["person"]["id"]: x["quiet"] for x in c.get("/api/orgs/1/members", headers=tma(81, "Pres")).json()}
     assert team[ali["id"]] is True and not any(x["quiet"] for x in c.get("/api/orgs/1/members", headers=A).json())  # Vice+ only
-
-
-def test_feature_post(env):
-    """A post for everyone on top of List: moderators and the admin, public posts only, one at a time, 0 days ends it."""
-    import dataclasses
-    c, cfg = env
-    c = TestClient(server.create(dataclasses.replace(cfg, admins=frozenset({60}))))
-    login(c, 60, "boss"); pres = login(c, 61, "pres")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at, official) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0, 1)")
-    for pid, aud in ((1, "public"), (2, "public"), (3, "clubs")):
-        con.execute("INSERT INTO posts (id, org_id, author_id, audience, title, body, created_at) VALUES (?, 1, ?, ?, 'T', 'B', 0)", (pid, pres["id"], aud))
-    B, P = tma(60, "Boss"), tma(61, "Pres")
-    feat = lambda pid, days, h=B: c.post("/api/admin/feature", headers=h, json={"postId": pid, "days": days})
-    assert feat(1, 3, P).status_code == 403 and feat(3, 3).status_code == 400 and feat(1, 30).status_code == 400
-    assert feat(1, 3).json()["featured"] is True
-    feat(2, 3)
-    got = {p["id"]: p["featured"] for p in c.get("/api/posts", headers=B, params={"scope": "all"}).json()}
-    assert got == {1: False, 2: True}                                                           # one at a time
-    assert feat(2, 0).json()["featured"] is False
-    login(c, 62, "ali")
-    react = lambda pid: c.put(f"/api/posts/{pid}/reactions/fire", headers=tma(62)).status_code  # noqa: E731
-    assert react(1) == 200 and react(3) == 404             # a members-only broadcast doesn't leak through its reactions
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'member', 0 FROM users WHERE tg_id = 62")
-    assert react(3) == 200                                 # a club member reacts to it as before
-    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
-    assert react(1) == 404                                 # nor a hidden club's post
 
 
 def test_club_applications(env, monkeypatch):
@@ -548,46 +308,11 @@ def test_club_applications(env, monkeypatch):
     assert c.post("/api/club-applications", headers=Z, json={**good, "name": "Go Club 2"}).status_code == 429  # 30 days
 
 
-def test_president_link(env, monkeypatch):
-    """A new club's President by link: only the admin makes one, as our bot's card; the first student to open it
-    leads the club (the old President steps down to Vice); once, within 7 days; a new link ends the unused old one."""
-    import dataclasses
-    import json
-    import httpx
-    c, cfg = env
-    c = TestClient(server.create(dataclasses.replace(cfg, admins=frozenset({60}))))
-    login(c, 60, "boss"); ali, zhan, old = login(c, 61, "ali"), login(c, 62, "zhan"), login(c, 63, "old")
-    B, A, Z = tma(60, "Boss"), tma(61, "Ali"), tma(62, "Zhan")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'chess', 'club', 'Chess Club', 'CH', 'trophy_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (old["id"],))
-    sent = []
-    real = httpx.AsyncClient
-    monkeypatch.setattr(server.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(
-        lambda r: (sent.append(json.loads(r.content)), httpx.Response(200, json={"ok": True, "result": {"id": "prep"}}))[1])))
-    assert c.post("/api/share", headers=A, json={"kind": "pres", "id": 1}).status_code == 403             # the admin only
-    start = lambda: re.search(r"startapp=pres_1_([0-9a-f]{24})", sent[-1]["result"]["reply_markup"]["inline_keyboard"][0][0]["url"]).group(1)  # noqa: E731
-    assert c.post("/api/share", headers=B, json={"kind": "pres", "id": 1}).status_code == 200
-    first = start()
-    assert "http" not in sent[-1]["result"]["input_message_content"]["message_text"]
-    c.post("/api/share", headers=B, json={"kind": "pres", "id": 1})
-    token = start()
-    assert c.post(f"/api/invites/{first}", headers=A).status_code == 404                                  # replaced
-    assert c.post(f"/api/invites/{token}", headers=A).json()["myRole"] == "president"
-    roles = dict(con.execute("SELECT user_id, role FROM org_members WHERE org_id = 1").fetchall())
-    assert roles == {ali["id"]: "president", old["id"]: "vice"}
-    assert c.post(f"/api/invites/{token}", headers=Z).status_code == 404                                  # once
-    c.post("/api/share", headers=B, json={"kind": "pres", "id": 1})
-    con.execute("UPDATE org_invites SET expires_at = 1 WHERE token = ?", (start(),))
-    assert c.post(f"/api/invites/{start()}", headers=Z).status_code == 404                                # 7 days
-
-
-def test_club_profile(env):
+def test_club_profile(env, con):
     """The club's own profile (Vice+): name, two letters, emoji, cover, about, links, logo — only what is sent changes;
     a member can't; a taken name, a bad link or a stray value are refused and nothing changes."""
     c, cfg = env
     vice, mem = login(c, 20, "vice"), login(c, 21, "mem")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0), "
                 "(2, 'go', 'club', 'Go', 'GO', 'trophy_3d', 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'vice', 0), (1, ?, 'member', 0)", (vice["id"], mem["id"]))
@@ -621,474 +346,10 @@ def test_club_profile(env):
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'org_edit'").fetchone()[0] == 3
 
 
-def test_meetings(env):
-    """Studio part 2: a meeting the whole club (or a tag) is expected at. Everyone expected hears; "can't" needs a
-    reason; Head+ see the answers and who came; the door lists everyone expected and
-    lets in someone who came anyway; others don't see it."""
-    c, cfg = env
-    pres, head, mem, mem2, out = login(c, 80, "pres"), login(c, 81, "head"), login(c, 82, "mem"), login(c, 83, "mem2"), login(c, 84, "out")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at, probation) VALUES (1, ?, ?, 0, ?)",
-                    [(pres["id"], "president", 0), (head["id"], "head", 0), (mem["id"], "member", 1), (mem2["id"], "member", 1)])
-    con.execute("INSERT INTO org_tags (id, org_id, name, color, created_at) VALUES (5, 1, 'SMM', '#FF4FA3', 0)")
-    con.execute("INSERT INTO member_tags (tag_id, user_id) VALUES (5, ?)", (mem2["id"],))
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'art', 'club', 'Art', 'A', 'art_3d', 0)")
-    con.execute("INSERT INTO org_tags (id, org_id, name, color, created_at) VALUES (6, 2, 'Other', '#FF4FA3', 0)")  # another club's tag
-    H = tma(81, "Head")
-    start = int(time.time()) + 3600
-    body = {"title": "Weekly sync", "place": "305", "startsAt": start, "endsAt": start + 3600, "emoji": "laptop_3d", "color": "#3B6BFF",
-            "seats": None, "visibility": "members", "meeting": True}
-    for bad in ({"visibility": "public"}, {"seats": 10}, {"meetingTag": 6}, {"price": 1000, "payToName": "IT Club", "payPhone": "+77010000000"}):
-        assert c.post("/api/orgs/1/events", headers=H, json={**body, **bad}).status_code in (400, 403), bad
-    ev = c.post("/api/orgs/1/events", headers=H, json=body).json()
-    assert ev["meeting"] is True and ev["meetingTag"] is None
-    c.post(f"/api/events/{ev['id']}/publish", headers=H)
-    invited = {r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'meeting_invite'")}
-    assert invited == {pres["id"], mem["id"], mem2["id"]}                        # everyone but the one who published
-    assert c.get(f"/api/events/{ev['id']}", headers=tma(84)).status_code == 404  # not their club
-    M, M2 = tma(82, "Mem"), tma(83, "Mem2")
-    assert c.post(f"/api/events/{ev['id']}/decline", headers=M, json={}).json()["message"] == "note"   # why, please
-    assert c.post(f"/api/events/{ev['id']}/decline", headers=M, json={"note": "Exam  at 6"}).json()["my"]["note"] == "Exam at 6"
-    assert c.post(f"/api/events/{ev['id']}/registration", headers=M2, json={}).json()["my"]["status"] == "going"
-    assert c.get(f"/api/events/{ev['id']}/meeting", headers=M2).status_code == 403                  # Head+ only
-    ans = {a["person"]["id"]: a for a in c.get(f"/api/events/{ev['id']}/meeting", headers=H).json()}
-    assert (ans[mem["id"]]["answer"], ans[mem["id"]]["note"]) == ("no", "Exam at 6") and ans[mem2["id"]]["answer"] == "yes"
-    assert ans[pres["id"]]["answer"] == "none" and "probation" not in ans[pres["id"]]
-    assert ans[mem["id"]]["probation"] and not ans[head["id"]]["probation"]
-    door = {d["person"]["id"] for d in c.get(f"/api/events/{ev['id']}/door", headers=H).json()}
-    assert door == {pres["id"], head["id"], mem["id"], mem2["id"]}                                    # everyone expected
-    # it happens: mem said no but came; mem2 said yes and didn't; the door lets mem in by name
-    con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (int(time.time()) - 600, int(time.time()) + 600, ev["id"]))
-    assert c.post(f"/api/events/{ev['id']}/checkin", headers=H, json={"userId": mem["id"]}).json()["result"] == "ok"
-    con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (int(time.time()) - 7200, int(time.time()) - 3600, ev["id"]))
-    ans = {a["person"]["id"]: a for a in c.get(f"/api/events/{ev['id']}/meeting", headers=H).json()}
-    assert ans[mem["id"]]["came"] and not ans[mem2["id"]]["came"]
-    assert ans[mem["id"]]["note"] == "Exam at 6"                     # said no (why), came: the reason stays (codex ideas2 3)
-    # a tag's meeting expects only the tag's people
-    tagged = c.post("/api/orgs/1/events", headers=H, json={"seats": None, **body, "meetingTag": 5, "startsAt": start + 86400, "endsAt": start + 90000}).json()
-    c.post(f"/api/events/{tagged['id']}/publish", headers=H)
-    assert {r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'meeting_invite' AND ref = ?", (f"mi:{tagged['id']}",))} == {mem2["id"]}
-    assert [a["person"]["id"] for a in c.get(f"/api/events/{tagged['id']}/meeting", headers=H).json()] == [mem2["id"]]
-
-
-def test_leaders_meeting(env):
-    """A leaders meeting: only an oversight org makes one; it invites every club's leaders from the chosen role up
-    (the bot at once); they answer yes or no; DMP sees the answers per club; nobody else sees the event."""
-    c, cfg = env
-    dmp, pres, vice, mem = login(c, 80, "dmp"), login(c, 81, "pres"), login(c, 82, "vice"), login(c, 83, "mem")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_oversee, created_at) VALUES (9, 'dmp', 'office', 'DMP', 'D', 'trophy_3d', 1, 0)")
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, ?, 0)", [(9, dmp["id"], "head"), (1, pres["id"], "president"), (1, vice["id"], "vice"), (1, mem["id"], "member")])
-    D, P, V, M = tma(80, "Dmp"), tma(81, "Pres"), tma(82, "Vice"), tma(83, "Mem")
-    body = {"seats": None, "title": "Leaders meeting", "place": "305", "startsAt": int(time.time()) + 86400, "emoji": "trophy_3d", "color": "#3B6BFF",
-            "visibility": "leaders", "leadersFrom": "vice"}
-    assert c.post("/api/orgs/1/events", headers=P, json=body).status_code == 400              # not an oversight org
-    e = c.post("/api/orgs/9/events", headers=D, json=body).json()
-    c.post(f"/api/events/{e['id']}/publish", headers=D)
-    asked = sorted(r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'leaders_invite'"))
-    assert asked == sorted([pres["id"], vice["id"]])                                             # from Vice up
-    assert [x["id"] for x in c.get("/api/events", headers=P).json()] == [e["id"]] and c.get("/api/events", headers=M).json() == []
-    c.post(f"/api/events/{e['id']}/registration", headers=P)
-    assert c.post(f"/api/events/{e['id']}/decline", headers=V).json()["my"]["status"] == "cancelled"
-    answers = c.get(f"/api/events/{e['id']}/leaders", headers=D).json()
-    assert [(a["org"]["id"], sorted(p["answer"] for p in a["people"])) for a in answers] == [(1, ["no", "yes"])]
-    assert c.get(f"/api/events/{e['id']}/leaders", headers=P).status_code == 403
-
-
-def test_departments(env):
-    """Departments: tags marked department, a person in several or none, each given or taken alone. A
-    Vice+ gives and takes any on anyone; a Head only their own (given by hand) on those below them, never themselves;
-    plain tags leave the departments alone."""
-    c, cfg = env
-    for tg, name in ((20, "pres"), (21, "vic"), (22, "hed"), (23, "hed2"), (10, "ann"), (11, "bob")):
-        login(c, tg, name)
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    for tg, role in ((20, "president"), (21, "vice"), (22, "head"), (23, "head"), (10, "member"), (11, "member")):
-        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, ?, 0 FROM users WHERE tg_id = ?", (role, tg))
-    uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 21, 22, 23, 10, 11)}
-    put = lambda by, tg, body: c.patch(f"/api/orgs/1/members/{uid[tg]}", headers=tma(by), json=body)  # noqa: E731
-    depts = lambda tg: next(m for m in c.get("/api/orgs/1/members", headers=tma(20)).json() if m["person"]["id"] == uid[tg])["depts"]  # noqa: E731
-    tags = c.post("/api/orgs/1/tags", headers=tma(21), json={"name": "SMM", "color": "#18A9DB", "department": True}).json()["tags"]
-    smm = tags[0]["id"]
-    assert tags[0]["department"] is True
-    dev = c.post("/api/orgs/1/tags", headers=tma(21), json={"name": "Dev", "color": "#2FBF71", "department": True}).json()["tags"][1]["id"]
-    star = c.post("/api/orgs/1/tags", headers=tma(21), json={"name": "Star", "color": "#FFB23D"}).json()["tags"][2]["id"]
-    assert put(21, 22, {"addDept": smm}).status_code == 200 and put(21, 23, {"addDept": dev}).status_code == 200
-    assert put(21, 10, {"addDept": star}).status_code == 400                    # a plain tag isn't a department
-    assert put(21, 10, {"dept": smm}).status_code == 400                        # the one-department field is gone
-    assert put(22, 10, {"addDept": smm}).status_code == 200 and depts(10) == [smm]  # a Head: into their own
-    assert put(22, 10, {"addDept": dev}).status_code == 403                     # not into another's
-    assert put(23, 10, {"dropDept": smm}).status_code == 403                    # not out of another's
-    assert put(22, 22, {"dropDept": smm}).status_code == 403                    # not themselves
-    assert put(22, 23, {"addDept": smm}).status_code == 403                     # not a peer
-    assert put(23, 10, {"addDept": dev}).status_code == 200 and depts(10) == sorted([smm, dev])  # several at once
-    assert put(21, 10, {"tags": [star]}).status_code == 200 and depts(10) == sorted([smm, dev])  # tags leave departments alone
-    assert put(23, 10, {"dropDept": dev}).status_code == 200 and depts(10) == [smm]  # the other one stays
-    meet = {"title": "SMM sync", "place": "305", "startsAt": int(time.time()) + 86400, "emoji": "laptop_3d", "color": "#3B6BFF", "seats": None, "visibility": "members", "meeting": True}
-    assert c.post("/api/orgs/1/events", headers=tma(22), json={**meet, "meetingTag": dev}).json().get("message") == "dept"  # a Head calls only their department
-    assert c.post("/api/orgs/1/events", headers=tma(22), json=meet).json().get("message") == "dept"                # not the whole club
-    assert c.post("/api/orgs/1/events", headers=tma(22), json={**meet, "meetingTag": smm}).status_code == 200
-    assert c.post("/api/orgs/1/events", headers=tma(21), json=meet).status_code == 200                              # a Vice calls anyone
-    assert c.get("/api/orgs/1/team", headers=tma(22)).json()["myDepts"] == [smm]
-    # a department the chat sync gave a Head is theirs, but gives no powers over it
-    con.execute("INSERT INTO member_tags (tag_id, user_id, sync) VALUES (?, ?, 1)", (dev, uid[22]))
-    assert depts(22) == sorted([smm, dev]) and c.get("/api/orgs/1/team", headers=tma(22)).json()["myDepts"] == [smm]
-    assert put(22, 11, {"addDept": dev}).status_code == 403
-    assert c.post("/api/orgs/1/events", headers=tma(22), json={**meet, "meetingTag": dev}).json().get("message") == "dept"
-    assert c.post("/api/orgs/1/invites", headers=tma(22), json={"dept": dev}).status_code == 403
-    assert put(21, 22, {"addDept": dev}).status_code == 200 and c.get("/api/orgs/1/team", headers=tma(22)).json()["myDepts"] == sorted([smm, dev])  # by hand: now theirs
-    assert put(21, 22, {"dropDept": dev}).status_code == 200
-    assert put(22, 11, {"addDept": smm}).status_code == 200
-    assert c.patch(f"/api/orgs/1/tags/{smm}", headers=tma(22), json={"name": "SMM", "color": "#18A9DB", "department": False}).status_code == 403  # Vice+ only
-    assert c.post("/api/orgs/1/tags", headers=tma(22), json={"name": "Mine", "color": "#18A9DB", "department": True}).status_code == 403
-    assert c.delete(f"/api/orgs/1/tags/{smm}", headers=tma(22)).status_code == 403                    # nor deletes one
-    assert c.patch(f"/api/orgs/1/tags/{smm}", headers=tma(22), json={"name": "SMM team", "color": "#18A9DB", "department": True}).status_code == 200  # a rename is fine
-    c.patch(f"/api/orgs/1/tags/{smm}", headers=tma(21), json={"name": "SMM", "color": "#18A9DB", "department": False})
-    assert depts(11) == [] and smm in next(m for m in c.get("/api/orgs/1/members", headers=tma(20)).json() if m["person"]["id"] == uid[11])["tags"]
-    login(c, 12, "cat"); login(c, 13, "dan")                                     # a link straight into a department
-    assert c.post("/api/orgs/1/invites", headers=tma(21), json={"dept": star}).status_code == 400
-    assert c.post("/api/orgs/1/invites", headers=tma(21), json={"dept": "x"}).status_code == 400
-    tok = c.post("/api/orgs/1/invites", headers=tma(21), json={"dept": dev}).json()["token"]
-    assert c.post(f"/api/invites/{tok}", headers=tma(12)).status_code == 200
-    uid[12] = con.execute("SELECT id FROM users WHERE tg_id = 12").fetchone()[0]
-    assert depts(12) == [dev]
-    tok = c.post("/api/orgs/1/invites", headers=tma(21)).json()["token"]                # no department, as before
-    assert c.post(f"/api/invites/{tok}", headers=tma(13)).status_code == 200
-    uid[13] = con.execute("SELECT id FROM users WHERE tg_id = 13").fetchone()[0]
-    assert depts(13) == []
-
-
-def test_team_two(env):
-    """Team 2.0: the club's own roles are a name on a level (Vice+, strictly below their own); tags are groups
-    (Head+); probation is a label (Head+ put it on, the person and Head+ see it, a Vice+ takes it off); a Head's removal is a request, a Vice+ removes at once; a ban keeps
-    them out of applications and the link until lifted."""
-    from kbtu import outbox as kbtu_outbox  # "outbox" below is this test's own query helper
-    c, cfg = env
-    for uid, name in ((20, "pres"), (21, "vic"), (22, "hed"), (10, "ann"), (11, "bob"), (12, "cat")):
-        login(c, uid, name)
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    for tg, role in ((20, "president"), (21, "vice"), (22, "head"), (10, "member"), (11, "member"), (12, "member")):
-        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, ?, 0 FROM users WHERE tg_id = ?", (role, tg))
-    uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 21, 22, 10, 11, 12)}
-    member = lambda viewer, tg: next(m for m in c.get("/api/orgs/1/members", headers=tma(viewer)).json() if m["person"]["id"] == uid[tg])  # noqa: E731
-    outbox = lambda kind: [r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = ?", (kind,))]  # noqa: E731
-
-    # roles: a name and colour on a level below the maker's own
-    smm = {"name": "SMM lead", "color": "#FF4FA3", "rights": list(logic.core.LEVEL_RIGHTS["head"])}
-    vice_rights = list(logic.core.LEVEL_RIGHTS["vice"])
-    assert c.post("/api/orgs/1/roles", headers=tma(22), json=smm).status_code == 403                  # a Head makes none
-    assert c.post("/api/orgs/1/roles", headers=tma(21), json={**smm, "rights": vice_rights}).status_code == 403
-    for bad in ({"color": "pink"}, {"name": ""}, {"name": "x" * 25}, {"rights": ["president"]}):
-        assert c.post("/api/orgs/1/roles", headers=tma(21), json={**smm, **bad}).status_code == 400
-    rid = c.post("/api/orgs/1/roles", headers=tma(21), json=smm).json()["roles"][0]["id"]
-    assert c.post("/api/orgs/1/roles", headers=tma(20), json={**smm, "name": "smm LEAD"}).json()["message"] == "taken"
-    treasurer = c.post("/api/orgs/1/roles", headers=tma(20), json={"name": "Treasurer", "color": "#2FBF71", "rights": vice_rights}).json()["roles"][1]["id"]
-    assert c.patch(f"/api/orgs/1/members/{uid[10]}", headers=tma(21), json={"roleId": treasurer}).status_code == 403
-    c.patch(f"/api/orgs/1/members/{uid[10]}", headers=tma(21), json={"roleId": rid})
-    ann = member(11, 10)
-    assert (ann["role"], ann["title"], ann["titleColor"]) == ("head", "SMM lead", "#FF4FA3")
-    assert c.get("/api/me", headers=tma(10)).json()["memberships"][0]["title"] == "SMM lead"
-    assert c.get("/api/orgs/1", headers=tma(10)).json()["myTitle"] == "SMM lead"
-    # its title in Kazakh and English: everywhere the title goes (typed once in English here; the AI's turn: test_role_titles)
-    kk = "SMM \u0436\u0435\u0442\u0435\u043a\u0448\u0456\u0441\u0456"
-    for bad in ({"tr": {"kk": "x" * 25}}, {"tr": "kk"}):
-        assert c.patch(f"/api/orgs/1/roles/{rid}", headers=tma(21), json={**smm, **bad}).status_code == 400
-    role = next(r for r in c.patch(f"/api/orgs/1/roles/{rid}", headers=tma(21), json={**smm, "tr": {"kk": f" {kk} ", "en": "ignored: the typed one"}}).json()["roles"] if r["id"] == rid)
-    assert (role["name"], role["nameKk"], role["nameEn"], role["src"], role["hand"]) == ("SMM lead", kk, "SMM lead", "en", ["kk"])
-    titles = lambda o, k="title": (o[k], o[k + "Kk"], o[k + "En"])  # noqa: E731
-    want = ("SMM lead", kk, "SMM lead")
-    assert titles(member(11, 10)) == titles(c.get("/api/me", headers=tma(10)).json()["memberships"][0]) == want
-    assert titles(c.get("/api/orgs/1", headers=tma(10)).json(), "myTitle") == want
-    assert titles(c.get(f"/api/users/{uid[10]}", headers=tma(11)).json()["clubs"][0]) == want
-    assert titles(next(m for m in c.get("/api/orgs/1/people", headers=tma(11)).json() if m["person"]["id"] == uid[10])) == want
-    c.patch(f"/api/orgs/1/roles/{rid}", headers=tma(21), json=smm)                     # no `tr`: the correction stays
-    assert titles(member(11, 10)) == want
-    c.patch(f"/api/orgs/1/roles/{rid}", headers=tma(21), json={**smm, "tr": {}})        # dropped: the AI's again
-    assert titles(member(11, 10)) == ("SMM lead", None, "SMM lead")
-    # the memo signs with them; a known word still wins
-    assert texts.memo_pos("head", "SMM lead", kk, None) == {"kk": kk, "ru": "SMM lead", "en": "SMM lead"}
-    assert texts.memo_pos("head", "Head of SMM", kk, "x") == texts.memo_pos("head", "Head of SMM")
-    assert c.patch(f"/api/orgs/1/roles/{treasurer}", headers=tma(21), json={**smm, "name": "Cash"}).status_code == 403
-    c.patch(f"/api/orgs/1/roles/{rid}", headers=tma(20), json={**smm, "rights": ["door"]})          # its people move with it
-    assert member(20, 10)["role"] == "member"
-    c.delete(f"/api/orgs/1/roles/{rid}", headers=tma(21))
-    assert (member(20, 10)["role"], member(20, 10)["title"]) == ("member", None)
-    assert c.patch(f"/api/orgs/1/members/{uid[10]}", headers=tma(21), json={"role": "head"}).json()[2]["role"] == "head"  # the old way still works
-    c.patch(f"/api/orgs/1/members/{uid[10]}", headers=tma(21), json={"role": "member"})
-
-    # the toggles: a role is its rights; the highest ranks it; only rights I have, below my level
-    made = c.post("/api/orgs/1/roles", headers=tma(21), json={"name": "SMM", "color": "#FF4FA3", "rights": ["posts", "posts"]}).json()["roles"]
-    r_smm = next(r for r in made if r["name"] == "SMM")
-    assert (r_smm["rights"], r_smm["level"]) == (["door", "posts"], "head")  # the door is everyone's
-    assert c.post("/api/orgs/1/roles", headers=tma(21), json={"name": "Cashier", "color": "#2FBF71", "rights": ["money"]}).status_code == 403
-    assert c.post("/api/orgs/1/roles", headers=tma(21), json={"name": "X", "color": "#2FBF71", "rights": ["nope"]}).status_code == 400
-    c.patch(f"/api/orgs/1/members/{uid[11]}", headers=tma(21), json={"roleId": r_smm["id"]})
-    assert c.get("/api/me", headers=tma(11)).json()["memberships"][0]["rights"] == ["door", "posts"]
-    assert c.get("/api/orgs/1", headers=tma(11)).json()["myRights"] == ["door", "posts"]
-    post = {"title": "Hello", "body": "We meet on Friday", "audience": "public"}
-    assert c.post("/api/orgs/1/posts", headers=tma(11), json=post).status_code == 200            # their toggle
-    assert c.post("/api/orgs/1/tags", headers=tma(11), json={"name": "Nope", "color": "#18A9DB"}).status_code == 403  # not theirs
-    assert c.get("/api/orgs/1/join-requests", headers=tma(11)).status_code == 403
-    assert c.get("/api/me", headers=tma(22)).json()["memberships"][0]["rights"] == ["door", "events", "posts", "people", "casting"]  # a level: its rights
-    c.patch(f"/api/orgs/1/members/{uid[11]}", headers=tma(21), json={"role": "member"})
-    c.delete(f"/api/orgs/1/roles/{r_smm['id']}", headers=tma(21))
-
-    # tags: groups of people, Head+, on themselves or anyone below them
-    assert c.post("/api/orgs/1/tags", headers=tma(10), json={"name": "SMM", "color": "#18A9DB"}).status_code == 403
-    tag = c.post("/api/orgs/1/tags", headers=tma(22), json={"name": "SMM", "color": "#18A9DB"}).json()["tags"][0]["id"]
-    assert c.patch(f"/api/orgs/1/members/{uid[22]}", headers=tma(22), json={"tags": [tag]}).status_code == 200
-    assert c.patch(f"/api/orgs/1/members/{uid[21]}", headers=tma(22), json={"tags": [tag]}).status_code == 403
-    assert c.patch(f"/api/orgs/1/members/{uid[11]}", headers=tma(22), json={"tags": [tag + 99]}).status_code == 400
-    # the Vice and the President tag each other and themselves; a Vice takes a role of their own level
-    assert c.patch(f"/api/orgs/1/members/{uid[20]}", headers=tma(21), json={"tags": [tag]}).status_code == 200
-    assert c.patch(f"/api/orgs/1/members/{uid[20]}", headers=tma(20), json={"tags": []}).status_code == 200
-    assert c.patch(f"/api/orgs/1/members/{uid[21]}", headers=tma(21), json={"roleId": treasurer}).status_code == 200
-    assert c.patch(f"/api/orgs/1/members/{uid[21]}", headers=tma(21), json={"role": "head"}).status_code == 403
-    assert c.patch(f"/api/orgs/1/members/{uid[20]}", headers=tma(21), json={"roleId": treasurer}).status_code == 403
-    c.patch(f"/api/orgs/1/members/{uid[21]}", headers=tma(20), json={"role": "vice"})
-    c.patch(f"/api/orgs/1/members/{uid[11]}", headers=tma(22), json={"tags": [tag]})
-    assert member(12, 11)["tags"] == [tag] and c.get("/api/orgs/1/team", headers=tma(12)).json()["tags"][0]["count"] == 2
-    assert "removals" not in c.get("/api/orgs/1/team", headers=tma(22)).json()                         # Vice+ only
-
-    # probation: a label Head+ put on, only the President or a Vice take off (passed: the bot congratulates)
-    assert c.patch(f"/api/orgs/1/members/{uid[11]}", headers=tma(10), json={"probation": True}).status_code == 403
-    c.patch(f"/api/orgs/1/members/{uid[11]}", headers=tma(22), json={"probation": True})
-    assert member(22, 11)["probation"] and member(11, 11)["probation"] and "probation" not in member(12, 11)  # theirs and the leaders' only
-    assert "probation" not in member(22, 21) and "probation" in member(21, 22)                    # a Head can't see the Vice's (L10)
-    assert texts._cell("\t=1+1") == "'\t=1+1" and texts._cell("\r@x")[0] == "'"                  # CSV: no formula behind a tab (L4)
-    assert c.patch(f"/api/orgs/1/members/{uid[11]}", headers=tma(22), json={"probation": False}).status_code == 403
-    c.patch(f"/api/orgs/1/members/{uid[11]}", headers=tma(21), json={"probation": False})               # passed
-    assert not member(22, 11)["probation"] and outbox("probation_passed") == [uid[11]]
-
-    # removal: a Head asks, the President or a Vice decides; a ban keeps them out until lifted
-    assert c.post(f"/api/orgs/1/members/{uid[12]}/remove", headers=tma(10), json={}).status_code == 403
-    assert c.post(f"/api/orgs/1/members/{uid[12]}/remove", headers=tma(22), json={"ban": True, "note": "spam"}).json() == {"done": False}
-    q = c.get("/api/orgs/1/team", headers=tma(20)).json()["removals"][0]
-    assert (q["by"]["id"], q["ban"], q["note"]) == (uid[22], True, "spam")
-    ask = con.execute("SELECT ref, user_id FROM bot_outbox WHERE kind = 'removal_ask' AND ref = ?", (f"rm:{q['id']}",)).fetchone()
-    assert "and ban them" in kbtu_outbox._render(con, {"kind": "removal_ask", "ref": ask[0], "lang": "en", "user_id": ask[1]})[0]
-    notice = {"kind": "removal_ask", "ref": ask[0], "lang": "en", "user_id": uid[21]}
-    assert kbtu_outbox._render(con, notice)
-    con.execute("UPDATE org_members SET role = 'member' WHERE org_id = 1 AND user_id = ?", (uid[21],))
-    assert kbtu_outbox._render(con, notice) is None
-    con.execute("UPDATE org_members SET role = 'vice' WHERE org_id = 1 AND user_id = ?", (uid[21],))
-    assert c.post(f"/api/removals/{q['id']}", headers=tma(22), json={"approve": True}).status_code == 403
-    c.post(f"/api/removals/{q['id']}", headers=tma(20), json={"approve": False})
-    assert member(20, 12)["role"] == "member"                                                         # kept
-    q = c.post(f"/api/orgs/1/members/{uid[12]}/remove", headers=tma(22), json={"ban": True}).json()
-    rid2 = c.get("/api/orgs/1/team", headers=tma(21)).json()["removals"][0]["id"]
-    assert c.post(f"/api/removals/{rid2}", headers=tma(21), json={"approve": True}).status_code == 204
-    assert c.post(f"/api/removals/{rid2}", headers=tma(20), json={"approve": True}).status_code == 409  # answered already
-    assert all(m["person"]["id"] != uid[12] for m in c.get("/api/orgs/1/members", headers=tma(20)).json())
-    assert c.post("/api/orgs/1/join-requests", headers=tma(12)).json()["message"] == "banned"
-    token = c.post("/api/orgs/1/invites", headers=tma(21)).json()["token"]
-    assert c.post(f"/api/invites/{token}", headers=tma(12)).json()["message"] == "banned"
-    assert [b["person"]["id"] for b in c.get("/api/orgs/1/team", headers=tma(21)).json()["bans"]] == [uid[12]]
-    assert c.delete(f"/api/orgs/1/bans/{uid[12]}", headers=tma(22)).status_code == 403
-    assert c.delete(f"/api/orgs/1/bans/{uid[12]}", headers=tma(21)).status_code == 204
-    assert c.post(f"/api/invites/{token}", headers=tma(12)).status_code == 200                           # back by the link
-    assert c.post(f"/api/orgs/1/members/{uid[11]}/remove", headers=tma(21), json={}).json() == {"done": True}  # a Vice at once
-
-
-def test_important_post(env):
-    """An "Important" post: Vice+ write it; the club's members (not the author) hear it from the bot, one
-    such message a day per club at most; other labels message nobody."""
-    from kbtu import outbox
-    c, cfg = env
-    vice, head, mem = login(c, 61, "vice"), login(c, 62, "head"), login(c, 63, "mem")
-    V, H = tma(61, "Vice"), tma(62, "Head")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'vice', 0), (1, ?, 'head', 0), (1, ?, 'member', 0)",
-                (vice["id"], head["id"], mem["id"]))
-    con.commit()
-    sent = lambda: sorted(r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'important'"))  # noqa: E731
-    post = {"title": "Meeting moved to 305", "body": "", "tag": "important"}
-    assert c.post("/api/orgs/1/posts", headers=H, json=post).status_code == 403            # Head can't
-    pid = c.post("/api/orgs/1/posts", headers=H, json={**post, "tag": "news"}).json()["id"]
-    assert sent() == []                                                                    # a plain post is silent
-    assert c.patch(f"/api/posts/{pid}", headers=H, json={"tag": "important"}).status_code == 403
-    c.post("/api/orgs/1/posts", headers=V, json=post)
-    assert sent() == sorted([head["id"], mem["id"]])
-    c.post("/api/orgs/1/posts", headers=V, json={**post, "title": "And again"})
-    assert len(sent()) == 2                                                                # once a day per club
-    m = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'important' AND b.user_id = ?", (mem["id"],)).fetchone()
-    text, button, start = outbox._render(con, m)
-    assert "IT Club" in text and "Meeting moved to 305" in text and start == "news"
-
-
-def test_official_roles(env):
-    """Every club has the three official roles: the President (the level) and the fixed Vice
-    and Head, which can't be renamed, deleted or raised (their rights below the level may be tuned); a Vice or Head
-    without a role name holds them, the old President too after handing the club over."""
-    c, cfg = env
-    for uid, name in ((20, "pres"), (21, "vic"), (22, "hed")):
-        login(c, uid, name)
-    con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", False)
-    ids = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 21, 22)}
-    for tg, role in ((20, "president"), (21, "vice"), (22, "head")):
-        logic.set_role(con, None, ids[tg], oid, role, "test")
-    roles = c.get(f"/api/orgs/{oid}/team", headers=tma(20)).json()["roles"]
-    assert [(r["name"], r["level"], r["fixed"], r["count"]) for r in roles] == [("Vice", "vice", True, 1), ("Head", "head", True, 1)]
-    vp, head = roles[0]["id"], roles[1]["id"]
-    assert c.delete(f"/api/orgs/{oid}/roles/{head}", headers=tma(20)).status_code == 403
-    assert c.patch(f"/api/orgs/{oid}/roles/{head}", headers=tma(20), json={"name": "Boss", "color": "#2FBF71", "rights": ["money"]}).status_code == 403
-    out = c.patch(f"/api/orgs/{oid}/roles/{head}", headers=tma(21), json={"name": "Boss", "color": "#2FBF71", "rights": ["door", "events"]}).json()["roles"]
-    assert next((r["name"], r["level"], r["rights"]) for r in out if r["id"] == head) == ("Head", "head", ["door", "events"])
-    c.post(f"/api/orgs/{oid}/transfer", headers=tma(20), json={"userId": ids[21]})
-    assert con.execute("SELECT role, role_id FROM org_members WHERE org_id = ? AND user_id = ?", (oid, ids[20])).fetchone()[:] == ("vice", vp)
-    # a clubmate sees the role; outside the club, the card shows no clubs at all since audit M2 (it showed the club, not the role)
-    login(c, 30, "out")
-    clubs = lambda viewer: c.get(f"/api/users/{ids[21]}", headers=tma(viewer)).json()["clubs"]  # noqa: E731
-    assert clubs(30) == [] and next(m for m in clubs(22) if m["org"]["id"] == oid)["role"] == "president"
-
-
-def test_volunteers(env):
-    """Volunteers: an event asks for N, maybe not year 1; a student applies with a "why", the organizer
-    says yes or no and the bot tells them; no more yeses than places."""
-    c, cfg = env
-    for uid, name in ((20, "pres"), (21, "ali"), (22, "bota"), (23, "dan")):
-        login(c, uid, name)
-    con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", False)
-    ids = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 21, 22, 23)}
-    logic.set_role(con, None, ids[20], oid, "president", "test")
-    con.execute("UPDATE students SET course = 1, student_id = printf('%02dB%07d', ?, user_id) WHERE user_id = ?", (INTAKE % 100, ids[23]))
-    ev = {"title": "Open day", "place": "Atrium", "startsAt": int(time.time()) + 7 * 86400, "emoji": "crown_3d", "color": "#3B6BFF",
-          "seats": 50, "volunteers": 1, "volunteersSenior": True}
-    e = c.post(f"/api/orgs/{oid}/events", headers=tma(20), json=ev).json()
-    assert c.post(f"/api/events/{e['id']}/publish", headers=tma(20)).status_code == 200
-    assert c.post(f"/api/events/{e['id']}/volunteer", headers=tma(23), json={}).status_code == 403          # year 1
-    r = c.post(f"/api/events/{e['id']}/volunteer", headers=tma(21), json={"note": "I helped last year"}).json()
-    assert r["volunteers"]["mine"] == "asked" and "asked" not in r["volunteers"]                              # a student sees no counts of others waiting
-    assert c.post(f"/api/events/{e['id']}/volunteer", headers=tma(22), json={}).status_code == 200
-    assert c.get(f"/api/events/{e['id']}/volunteers", headers=tma(21)).status_code == 403
-    lst = c.get(f"/api/events/{e['id']}/volunteers", headers=tma(20)).json()
-    assert [x["note"] for x in lst] == ["I helped last year", ""] and lst[0]["fullName"]
-    assert c.put(f"/api/events/{e['id']}/volunteers/{ids[21]}", headers=tma(20), json={"yes": True}).status_code == 200
-    assert c.put(f"/api/events/{e['id']}/volunteers/{ids[22]}", headers=tma(20), json={"yes": True}).status_code == 409   # one place
-    assert c.put(f"/api/events/{e['id']}/volunteers/{ids[22]}", headers=tma(20), json={"yes": False}).status_code == 200
-    assert {r[0] for r in con.execute("SELECT kind FROM bot_outbox WHERE kind LIKE 'volunteer_%'")} == {"volunteer_yes", "volunteer_no"}
-    c.delete(f"/api/events/{e['id']}/volunteer", headers=tma(22))                                            # a "no" can't be undone
-    c.post(f"/api/events/{e['id']}/volunteer", headers=tma(22), json={})                                     # by leaving and applying again
-    assert con.execute("SELECT status FROM volunteers WHERE event_id = ? AND user_id = ?", (e["id"], ids[22])).fetchone()[0] == "no"
-    assert c.get(f"/api/events/{e['id']}", headers=tma(20)).json()["volunteers"] == {"need": 1, "senior": True, "taken": 1, "mine": None, "asked": 0}
-
-
-def test_club_short_links(env):
-    """A5: a club's slug comes from its name (Cyrillic in Latin letters, unique, never the app's own paths); only the
-    President changes it; kbtu.sow.kz/<slug> opens the club in the bot; the clubs made before take their names' slugs."""
-    c, cfg = env
-    pres, vice = login(c, 90, "pres"), login(c, 91, "vice")
-    con = db.connect(cfg.db_path)
-    with db.tx(con):
-        a = logic.create_org(con, None, "\u0428\u0430\u0445\u043c\u0430\u0442\u043d\u044b\u0439 \u043a\u043b\u0443\u0431", "SK", "trophy_3d", False)
-        b = logic.create_org(con, None, "\u0428\u0430\u0445\u043c\u0430\u0442\u043d\u044b\u0439  \u041a\u043b\u0443\u0431!", "SK", "trophy_3d", False)
-        x = logic.create_org(con, None, "API", "A", "trophy_3d", False)
-        old = con.execute("INSERT INTO orgs (slug, kind, name, short, emoji, created_at) VALUES ('club7', 'club', 'Open Mic', 'OM', 'trophy_3d', 0)").lastrowid
-    slug = lambda oid: con.execute("SELECT slug FROM orgs WHERE id = ?", (oid,)).fetchone()[0]  # noqa: E731
-    assert (slug(a), slug(b), slug(x)) == ("shahmatnyiklub", "shahmatnyiklub2", "api2")
-    con.execute("DELETE FROM meta WHERE key = 'slugs_named'")  # the app's start ran it already
-    logic.name_slugs(con)
-    assert slug(old) == "openmic"
-    con.execute("UPDATE orgs SET slug = 'club7' WHERE id = ?", (old,))
-    logic.name_slugs(con)
-    assert slug(old) == "club7"                                                        # once: a chosen club7 stays
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'president', 0), (?, ?, 'vice', 0)", (a, pres["id"], a, vice["id"]))
-    P = tma(90, "Pres")
-    assert c.patch(f"/api/orgs/{a}", headers=tma(91, "Vice"), json={"slug": "chess"}).status_code == 403   # the President's
-    assert c.patch(f"/api/orgs/{a}", headers=P, json={"slug": "exit"}).status_code == 400                  # the app's own
-    assert c.patch(f"/api/orgs/{a}", headers=P, json={"slug": "Ch-ess"}).status_code == 400
-    assert c.patch(f"/api/orgs/{a}", headers=P, json={"slug": "club7"}).status_code == 409
-    assert c.patch(f"/api/orgs/{a}", headers=P, json={"slug": "Chess"}).json()["slug"] == "chess"
-    r = c.get("/Chess", follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"].endswith(f"?startapp=cl_{a}")
-    assert c.get("/shahmatnyiklub", follow_redirects=False).headers["location"].endswith(f"cl_{a}")  # the old bio still works
-    assert logic.clubs.slug_for(con, "Shahmatnyi klub") == "shahmatnyiklub3"                 # and nobody else takes it
-    assert c.get("/nosuchclub", follow_redirects=False).status_code == 200                              # the app itself
-    assert c.get("/exit", follow_redirects=False).headers["location"].endswith("startapp=exit")
-
-
-def test_custom_short_links(env):
-    """A club's Vice+ makes kbtu.sow.kz/<slug> for the club, one of its published events or its round, never outside the
-    app; names are first come, first served across club slugs and links, never the app's own; DMP's admin revokes any."""
-    c, cfg = env
-    ids = {n: login(c, i, n)["id"] for i, n in ((20, "pres"), (21, "vice"), (22, "head"), (23, "other"), (24, "boss"))}
-    H = {n: tma(i, n.title()) for i, n in ((20, "pres"), (21, "vice"), (22, "head"), (23, "other"), (24, "boss"))}
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'chess', 'club', 'Chess', 'CH', 'trophy_3d', 0)")
-    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, ?, 0)",
-                    [(1, ids["pres"], "president"), (1, ids["vice"], "vice"), (1, ids["head"], "head"), (2, ids["other"], "president")])
-    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (ids["boss"],))
-    start = int(time.time()) + 3600
-    ev = c.post("/api/orgs/1/events", headers=H["pres"], json={"seats": None, "title": "Hack night", "place": "305", "startsAt": start, "endsAt": start + 7200,
-                                                                "emoji": "laptop_3d", "color": "#3B6BFF"}).json()
-    add = lambda who, body, org=1: c.post(f"/api/orgs/{org}/links", headers=H[who], json=body)  # noqa: E731
-    assert add("head", {"slug": "join-it", "kind": "club"}).status_code == 403                  # Vice and above
-    assert add("other", {"slug": "join-it", "kind": "club"}).status_code == 403                 # someone else's club
-    assert add("vice", {"slug": "hack", "kind": "event", "eventId": ev["id"]}).status_code == 400  # a draft
-    c.post(f"/api/events/{ev['id']}/publish", headers=H["pres"])
-    other = c.post("/api/orgs/2/events", headers=H["other"], json={"seats": None, "title": "Blitz", "place": "305", "startsAt": start, "endsAt": start + 60,
-                                                                    "emoji": "trophy_3d", "color": "#3B6BFF"}).json()
-    c.post(f"/api/events/{other['id']}/publish", headers=H["other"])
-    assert add("vice", {"slug": "blitz", "kind": "event", "eventId": other["id"]}).status_code == 400  # another club's event
-    for bad in ("a", "-it", "it-", "i--t", "\u0430\u0431\u0432", "x" * 33, "it/../x", "https://evil.example"):
-        assert add("vice", {"slug": bad, "kind": "club"}).status_code == 400, bad
-    assert add("vice", {"slug": "evil", "kind": "url", "url": "https://evil.example"}).status_code == 400  # only into the app
-    for taken in ("admin", "api", "login", "assets", "static", "privacy", "chess"):              # the app's own, a club's slug
-        assert add("vice", {"slug": taken, "kind": "club"}).json()["message"] == "taken", taken
-    assert add("vice", {"slug": "Join-IT", "kind": "club"}).status_code == 200
-    assert add("vice", {"slug": "hack-night", "kind": "event", "eventId": ev["id"]}).status_code == 200
-    got = add("pres", {"slug": "it-casting", "kind": "round"}).json()
-    assert {(x["slug"], x["kind"], x["eventTitle"]) for x in got} == {("join-it", "club", None), ("hack-night", "event", "Hack night"), ("it-casting", "round", None)}
-    assert add("other", {"slug": "join-it", "kind": "club"}, 2).json()["message"] == "taken"   # first come, first served
-    assert c.patch("/api/orgs/2", headers=H["other"], json={"slug": "hacknight"}).status_code == 200
-    assert add("vice", {"slug": "hacknight", "kind": "club"}).json()["message"] == "taken"      # nor a club's slug
-    assert logic.clubs.slug_for(con, "Join") == "join" and not logic._slug_free(con, "join-it", None)
-    assert c.get("/api/orgs/1/links", headers=H["head"]).status_code == 403
-    go = lambda p: c.get(p, follow_redirects=False).headers.get("location", "")  # noqa: E731
-    assert go("/join-it").endswith("?startapp=cl_1") and go("/HACK-NIGHT").endswith(f"?startapp=ev_{ev['id']}") and go("/it-casting").endswith("?startapp=rc_1")
-    assert go("/it").endswith("?startapp=cl_1")                                                   # the club's slug as before
-    # its own Vice takes one down; another club can't; the admin revokes any, and the log says which
-    assert c.delete("/api/links/join-it", headers=H["other"]).status_code == 403
-    assert c.delete("/api/links/join-it", headers=H["vice"]).status_code == 204
-    assert go("/join-it").endswith("?startapp=cl_1")                                             # its posters open the club now
-    assert add("other", {"slug": "join-it", "kind": "club"}, 2).json()["message"] == "taken"   # never another club's
-    assert "it-casting" in next(o for o in c.get("/api/admin/orgs", headers=H["boss"]).json() if o["id"] == 1)["shortLinks"]
-    assert c.delete("/api/links/it-casting", headers=H["boss"]).status_code == 204
-    assert c.delete("/api/links/it-casting", headers=H["boss"]).status_code == 404
-    assert [r[0] for r in con.execute("SELECT action FROM audit_log WHERE action LIKE 'link_%' ORDER BY id")] == ["link_create"] * 3 + ["link_delete", "link_revoke"]
-    # a deleted event takes its link along; a hidden club's links lead nowhere
-    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
-    assert c.get("/hack-night", follow_redirects=False).status_code == 200
-    con.execute("DELETE FROM events WHERE id = ?", (ev["id"],))
-    assert not con.execute("SELECT 1 FROM short_links WHERE slug = 'hack-night'").fetchone()
-    # an event deleted in the app keeps its link's name for its club, which may take it again
-    con.execute("UPDATE orgs SET status = 'active' WHERE id = 1")
-    ev2 = c.post("/api/orgs/1/events", headers=H["pres"], json={"seats": None, "title": "Draft", "place": "305", "startsAt": start, "endsAt": start + 60,
-                                                                 "emoji": "laptop_3d", "color": "#3B6BFF"}).json()
-    c.post(f"/api/events/{ev2['id']}/publish", headers=H["pres"])
-    assert add("vice", {"slug": "draft-ev", "kind": "event", "eventId": ev2["id"]}).status_code == 200
-    con.execute("UPDATE events SET status = 'cancelled' WHERE id = ?", (ev2["id"],))
-    assert c.delete(f"/api/events/{ev2['id']}", headers=H["pres"]).status_code in (200, 204)
-    assert add("other", {"slug": "draft-ev", "kind": "club"}, 2).json()["message"] == "taken"
-    assert add("vice", {"slug": "draft-ev", "kind": "club"}).status_code == 200
-    assert logic.kz_phone("\u0667\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668") is None    # Arabic-Indic digits
-    assert logic.kz_phone("+7 701 234 56 7") is None and logic.kz_phone("701 234 56 78") == "+77012345678"
-    assert logic.kz_phone("8 (701) 234-56-78") == logic.kz_phone("+7 701 234 5678") == "+77012345678"
-
-
-def test_club_people(env):
+def test_club_people(env, con):
     """Members are public: President and Vice on the club, everyone behind a button; a club may hide the list."""
     c, cfg = env
     pres, vice, ali, bob = login(c, 70, "pres"), login(c, 71, "vice"), login(c, 72, "ali"), login(c, 73, "bob")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     for u, role in ((pres, "president"), (vice, "vice"), (ali, "member")):
         con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, ?, 0)", (u["id"], role))
@@ -1103,13 +364,12 @@ def test_club_people(env):
     assert len(c.get("/api/orgs/1", headers=tma(73)).json()["leaders"]) == 2                           # the leaders still show
 
 
-def test_club_abbr(env):
+def test_club_abbr(env, con):
     """A club's short name: the clubs made before take their initials at start and keep a set one; a new
     club has its initials from the first day; Vice+ edit it (one word, 2-8 characters), a member can't; DMP and the
     admin may set any club's, and only that."""
     c, cfg = env
     pres, vice, ali, dmp, boss = (login(c, 70 + i, n) for i, n in enumerate(("pres", "vice", "ali", "dmp", "boss")))
-    con = db.connect(cfg.db_path)
     film = "\u041a\u043b\u0443\u0431 \u043a\u0438\u043d\u043e \u0438 \u0442\u0435\u0430\u0442\u0440\u0430"  # "Club of film and theatre" in Russian
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'mic', 'club', 'Open Mic Club of KBTU', 'OM', 'laptop_3d', 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'film', 'club', ?, 'F', 'popcorn_3d', 0)", (film,))
@@ -1135,12 +395,11 @@ def test_club_abbr(env):
     assert patch(74, {"abbr": "MIC"}).json()["abbr"] == "MIC"                    # the admin too
 
 
-def test_membership_oversee(env):
+def test_membership_oversee(env, con):
     """DMP is an org in Studio: a membership says whether I lead in an overseeing org, so Studio shows
     the registry with it picked; a plain member of DMP, or a club's Vice, doesn't get it."""
     c, cfg = env
     dana, ali = login(c, 90, "dana"), login(c, 91, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_oversee, created_at) VALUES (1, 'dmp', 'office', 'DMP', 'D', 'trophy_3d', 1, 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'mic', 'club', 'Open Mic', 'OM', 'laptop_3d', 0)")
     con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, ?, 0)",
@@ -1150,12 +409,11 @@ def test_membership_oversee(env):
     assert [m["oversee"] for m in c.get("/api/me", headers=tma(91)).json()["memberships"]] == [False]
 
 
-def test_student_government_mark(env):
+def test_student_government_mark(env, con):
     """The Student Government: a mark and first in the clubs list, no rights beyond any club's."""
     c, cfg = env
     login(c, 31, "student")
     h = tma(31)
-    con = db.connect(cfg.db_path)
     big = logic.create_org(con, None, "Chess Club", "CH", "trophy_3d", True, "chess")
     gov = logic.create_org(con, None, "Student Government", "SG", "trophy_3d", True, logic.core.GOV_SLUG)
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) SELECT id, ?, 0 FROM users", (big,))
@@ -1225,3 +483,7 @@ def test_club_rename_review3(env):
         assert rename(3, name).json()["message"] == "taken", name             # another club's, in other case or letters
     assert rename(4, "Cheerleading Club").status_code == 403 and rename(1, "Physics Lab").status_code == 403  # official: DMP's
     assert rename(1, "Physics").status_code == 200                            # unchanged: no check
+
+
+def test_guard_read_non_ascii_is_forbidden():
+    assert api_code(logic.guard_read, b"k" * 32, "abc.ééé") == "forbidden"

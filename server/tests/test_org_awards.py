@@ -8,11 +8,10 @@ from kbtu import admin, config, db, logic
 from test_core import env, login, tma  # noqa: F401  (env is a fixture)
 
 
-def test_org_awards(env, monkeypatch, capsys):
+def test_org_awards(env, con, monkeypatch, capsys):
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
     login(c, 30, "fan")
-    con = db.connect(cfg.db_path)
     org = logic.create_org(con, None, "Crystal", "CR", "crown_3d", True)
 
     def run(*args: str) -> str:

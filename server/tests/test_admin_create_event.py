@@ -15,8 +15,7 @@ import pytest
 
 from kbtu import admin, config, logic
 from test_admin_events import _as, _setup
-from test_core import env, tma  # noqa: F401  (env: the fixture)
-from test_review_fixes import _png
+from helpers import env, _shot, tma  # noqa: F401  (env: the fixture)
 
 
 def _org(uid: int, oid: object = 1) -> dict:
@@ -35,7 +34,7 @@ def _lines(con, action: str = "staff_create") -> list:
 def test_admin_creates_for_a_club_he_is_not_in(env):
     c, con, ids = _setup(env)
     assert c.post("/api/orgs/1/events", headers=tma(60), json=_body()).status_code == 403  # no flag: he's nobody there
-    cover = c.post("/api/photos", headers=_org(60), content=_png((200, 30, 30)))
+    cover = c.post("/api/photos", headers=_org(60), content=_shot(color=(200, 30, 30)))
     assert cover.status_code == 200 and _lines(con, "staff_photo") == [(ids["boss"], "org:1", {})]
     r = c.post("/api/orgs/1/events", headers=_org(60), json=_body(coverId=cover.json()["id"]))
     assert r.status_code == 200, r.text
@@ -57,7 +56,7 @@ def test_the_flag_lends_nothing_else(env):
     c, con, ids = _setup(env)
     for uid in (61, 63, 64):  # a moderator, a student, another club's President
         assert c.post("/api/orgs/1/events", headers=_org(uid), json=_body()).status_code == 403
-        assert c.post("/api/photos", headers=_org(uid), content=_png((1, 2, 3))).status_code == 403
+        assert c.post("/api/photos", headers=_org(uid), content=_shot(color=(1, 2, 3))).status_code == 403
     assert c.post("/api/orgs/1/events", headers=_org(62), json=_body()).status_code == 403  # even the club's own President: not his flag
     for oid in (2, 999, "1 ", "", "x"):  # another club's flag, no such club, not a number
         assert c.post("/api/orgs/1/events", headers=_org(60, oid), json=_body()).status_code == 403
@@ -117,7 +116,7 @@ def test_a_plain_public_event_alone_and_never_the_memo(env):
     for status in ("hidden", "archived"):
         con.execute("UPDATE orgs SET status = ? WHERE id = 1", (status,))
         assert c.post("/api/orgs/1/events", headers=_org(60), json=_body()).status_code == 403
-        assert c.post("/api/photos", headers=_org(60), content=_png((9, 9, 9))).status_code == 403
+        assert c.post("/api/photos", headers=_org(60), content=_shot(color=(9, 9, 9))).status_code == 403
 
 
 def test_partner_event_for_an_official_club(env):
@@ -155,7 +154,7 @@ def test_from_the_server(env, monkeypatch, capsys):
     out = run(["event", "create", "it"], json.dumps(_body()).encode())
     kind, eid = out.split()  # the id alone: no title, no name
     assert kind == "draft" and tuple(con.execute("SELECT org_id, status, created_by, cover_file_id FROM events WHERE id = ?", (eid,)).fetchone()) == (1, "draft", ids["boss"], None)
-    cover = base64.b64encode(_png((10, 200, 10))).decode()
+    cover = base64.b64encode(_shot(color=(10, 200, 10))).decode()
     gz = base64.b64encode(gzip.compress(json.dumps(_body(cover=cover)).encode())).decode()
     with_cover = run(["event", "create", "it", "--gz", gz]).split()[1]
     f = con.execute("SELECT f.kind, f.owner_id, f.path FROM events e JOIN files f ON f.id = e.cover_file_id WHERE e.id = ?", (with_cover,)).fetchone()
@@ -176,7 +175,7 @@ def test_from_the_server(env, monkeypatch, capsys):
     assert refused(["event", "create", "it"], json.dumps(_body(guestHost="Astana Hub", externalUrl="https://a.kz")).encode()) == "refused: forbidden partner"
     files = con.execute("SELECT COUNT(*) FROM files").fetchone()[0]
     before = set(photos.rglob("*"))
-    unused_cover = base64.b64encode(_png((200, 10, 10))).decode()
+    unused_cover = base64.b64encode(_shot(color=(200, 10, 10))).decode()
     assert refused(["event", "create", "it"], json.dumps({"title": "", "cover": unused_cover}).encode()) == "refused: bad_input"
     assert con.execute("SELECT COUNT(*) FROM files").fetchone()[0] == files  # a refused event keeps no cover row
     assert set(photos.rglob("*")) == before
@@ -207,7 +206,7 @@ def test_admin_event_new_publishes_guest_list_quietly(env, monkeypatch, capsys, 
     body = {"title": "Guest night", "description": "Doors open at six", "place": "Hall 1", "starts_at": start.isoformat(),
             "guest_list": True, "age_check": True}
     if org_ref == "it":
-        body.update(ends_at=end.isoformat(), poster_b64=base64.b64encode(_png((10, 200, 10))).decode())
+        body.update(ends_at=end.isoformat(), poster_b64=base64.b64encode(_shot(color=(10, 200, 10))).decode())
     monkeypatch.setattr(admin.sys, "stdin", io.StringIO(json.dumps(body)))
     admin.main(["event-new", org_ref])
     published, link = capsys.readouterr().out.splitlines()
@@ -242,7 +241,7 @@ def test_admin_event_new_refuses_invalid_input(env, monkeypatch):
     future = datetime.now(timezone.utc) + timedelta(days=1)
     body = {"title": "Guest night", "description": "", "place": "Hall 1", "starts_at": future.isoformat(),
             "guest_list": True, "age_check": True}
-    poster = base64.b64encode(_png((10, 200, 10))).decode()
+    poster = base64.b64encode(_shot(color=(10, 200, 10))).decode()
     for changes, error in [
         ({"starts_at": future.replace(tzinfo=None).isoformat()}, "starts_at"),
         ({"ends_at": future.isoformat()}, "bad_input"),

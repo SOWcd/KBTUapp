@@ -7,11 +7,10 @@ import pytest
 
 from kbtu import logic, receipt
 from kbtu.logic import receipts, seats, signup
-from test_core import env, login, set_clock, tma  # noqa: F401 (env is a fixture)
+from helpers import env, login, set_clock, _shot, tma, uid_of  # noqa: F401 (env is a fixture)
 from test_event_teams import _event, _go, _list, _people
 from test_paid_teams import _rid
-from test_review_seats import _shot
-from test_team_guests import PAID, _club, _uid
+from test_team_guests import PAID, _club
 
 
 @pytest.fixture
@@ -43,7 +42,7 @@ def _send(paid, monkeypatch, tg, fields, shade=240):
 def _attendee(paid, tg):
     c, con, eid, _, _ = paid
     return next(a["receipt"] for a in c.get(f"/api/events/{eid}/attendees", headers=tma(20)).json()
-                if a["person"]["id"] == _uid(con, tg))
+                if a["person"]["id"] == uid_of(con, tg))
 
 
 def _unchecked(paid, tg, row):
@@ -52,7 +51,7 @@ def _unchecked(paid, tg, row):
     assert row["reviewed_at"] is None and row["reviewed_by"] is None
     assert _attendee(paid, tg)["reviewed"] is False
     assert _attendee(paid, tg)["auto"] is False
-    assert _uid(con, tg) in _list(c, eid)["unchecked"]
+    assert uid_of(con, tg) in _list(c, eid)["unchecked"]
 
 
 def test_clean_receipt_is_checked_and_formable(paid, monkeypatch):
@@ -66,7 +65,7 @@ def test_clean_receipt_is_checked_and_formable(paid, monkeypatch):
     assert _list(c, eid)["unchecked"] == []
     formed = c.post(f"/api/events/{eid}/teams/form", headers=tma(20)).json()
     assert formed["placed"] == 2
-    assert {p["id"] for t in formed["teams"] for p in t["members"]} == {_uid(con, a), _uid(con, b)}
+    assert {p["id"] for t in formed["teams"] for p in t["members"]} == {uid_of(con, a), uid_of(con, b)}
 
 
 @pytest.mark.parametrize("change,flag", [
@@ -116,7 +115,7 @@ def test_ocr_outage_requires_manual_approval_at_the_door(paid, monkeypatch):
     _go(c, eid, tg)
     row = _send(paid, monkeypatch, tg, None)
     con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (now, eid))
-    checkin = lambda: c.post(f"/api/events/{eid}/checkin", headers=tma(20), json={"userId": _uid(con, tg)}).json()
+    checkin = lambda: c.post(f"/api/events/{eid}/checkin", headers=tma(20), json={"userId": uid_of(con, tg)}).json()
     assert checkin()["result"] == "flagged"
     assert row["flags"] == "ocr_unavailable"
     _unchecked(paid, tg, row)
@@ -217,12 +216,12 @@ def test_organizer_can_open_and_reject_auto_checked_receipt(paid, monkeypatch):
     assert c.post(f"/api/events/{eid}/team", headers=tma(tg), json={"name": "Vision"}).status_code == 200
     assert c.post(f"/api/receipts/{row['id']}/review", headers=tma(20), json={"reject": True, "why": "unclear"}).status_code == 204
     rejected = con.execute("SELECT * FROM receipts WHERE id = ?", (row["id"],)).fetchone()
-    assert rejected["status"] == "rejected" and rejected["reviewed_by"] == _uid(con, 20)
+    assert rejected["status"] == "rejected" and rejected["reviewed_by"] == uid_of(con, 20)
     assert con.execute("SELECT COUNT(*) FROM receipt_auto_checks").fetchone()[0] == 0
     reg = con.execute("SELECT status, cancel_reason FROM registrations WHERE id = ?", (row["registration_id"],)).fetchone()
     assert tuple(reg) == ("cancelled", "receipt_rejected")
-    assert con.execute("SELECT COUNT(*) FROM event_team_members WHERE user_id = ?", (_uid(con, tg),)).fetchone()[0] == 0
-    assert con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'receipt_rejected'", (_uid(con, tg),)).fetchone()
+    assert con.execute("SELECT COUNT(*) FROM event_team_members WHERE user_id = ?", (uid_of(con, tg),)).fetchone()[0] == 0
+    assert con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'receipt_rejected'", (uid_of(con, tg),)).fetchone()
 
 
 def test_old_unreviewed_receipt_cannot_replace_latest_checked_receipt(paid, monkeypatch):
@@ -266,7 +265,7 @@ def test_account_deletion_cascades_app_marker(paid, monkeypatch):
     _go(c, eid, tg)
     _send(paid, monkeypatch, tg, _fields(now))
     assert con.execute("SELECT COUNT(*) FROM receipt_auto_checks").fetchone()[0] == 1
-    logic.account.delete_me(con, logic.Viewer(_uid(con, tg), "user", True))
+    logic.account.delete_me(con, logic.Viewer(uid_of(con, tg), "user", True))
     assert con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0] == 0
     assert con.execute("SELECT COUNT(*) FROM receipt_auto_checks").fetchone()[0] == 0
 
@@ -388,7 +387,7 @@ def test_grey_receipt_reaches_the_organizer(paid, monkeypatch):
 
 
 def _rid_reg(con, eid, tg):
-    return con.execute("SELECT id FROM registrations WHERE event_id = ? AND user_id = ?", (eid, _uid(con, tg))).fetchone()[0]
+    return con.execute("SELECT id FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, tg))).fetchone()[0]
 
 
 def test_near_namesake_payee_is_never_clean(paid, monkeypatch):

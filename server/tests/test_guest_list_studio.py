@@ -5,7 +5,7 @@ import json
 
 from kbtu import logic, texts
 from kbtu.logic import guests
-from test_core import _club_runs, env, login, tma  # noqa: F401
+from test_core import _club_runs, env, tma  # noqa: F401
 from test_guest_list import _student, door_event  # noqa: F401
 
 URL = "/api/events/1/guest-list"

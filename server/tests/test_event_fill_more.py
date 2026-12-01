@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import json
 
-from kbtu import db, llm
+from kbtu import llm
 from test_core import _board_on, _club_runs, env, login, tma  # noqa: F401  (env: the fixture)
 
 TEXT = "Details: bring a laptop, we start at 19:00 and end at 22:00 in room 305."
 
 
-def test_add_more_sends_the_form_as_bounded_data(env, monkeypatch):
+def test_add_more_sends_the_form_as_bounded_data(env, con, monkeypatch):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     login(c, 1, "ann")
     _board_on(c, cfg)
@@ -46,11 +45,10 @@ def test_add_more_sends_the_form_as_bounded_data(env, monkeypatch):
     con.close()
 
 
-def test_chat_accepts_short_replies_with_only_event_context(env, monkeypatch):
+def test_chat_accepts_short_replies_with_only_event_context(env, con, monkeypatch):
     from kbtu import ai
     from kbtu.logic import assistant
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     _board_on(c, cfg)
     seen = []
@@ -80,9 +78,8 @@ def test_chat_accepts_short_replies_with_only_event_context(env, monkeypatch):
     con.close()
 
 
-def test_chat_keeps_kaspi_contacts_inside_the_app(env, monkeypatch):
+def test_chat_keeps_kaspi_contacts_inside_the_app(env, con, monkeypatch):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     org = _club_runs(c, con, 9, "dana")
     _board_on(c, cfg)
     seen = []

@@ -118,9 +118,8 @@ def test_one_client_runs_out_of_budget(env):
     assert totals(con)["sheet.news"] == before + 1
 
 
-def test_no_person_is_stored(env):
+def test_no_person_is_stored(env, con):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     assert [r[1] for r in con.execute("PRAGMA table_info(usage_days)")] == ["day", "key", "n"]
     assert not con.execute("PRAGMA foreign_key_list(usage_days)").fetchall()
     assert all(re.fullmatch(r"[a-z]+(\.[a-z_0-9]+)+", k) for k in stats.KEYS)  # names, no room for a value
@@ -183,9 +182,8 @@ def test_failed_calls_counted_by_route_only(env):
     assert "  calls: GET /events/N forbidden 40 · GET /me network 3" in stats.week(con, MONDAY).split("\n")
 
 
-def test_week_digest(env):
+def test_week_digest(env, con):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     con.execute("DELETE FROM usage_days")
     last = MONDAY - 1
     con.executemany("INSERT INTO usage_days (day, key, n) VALUES (?, ?, ?)", [
@@ -229,9 +227,8 @@ def test_usage_numbers(env):
     assert f["opens"] == "ios: ≤1 / ≤2 (10)"                               # 5 of 10 under a second, 8 of 10 under two
 
 
-def test_retention(env, monkeypatch):
+def test_retention(env, con, monkeypatch):
     _, cfg = env
-    con = db.connect(cfg.db_path)
     set_clock(monkeypatch, lambda: at(MONDAY, 1))                          # just after midnight: the nightly round
     con.executemany("INSERT INTO usage_days (day, key, n) VALUES (?, 'tab.club', 1)", [(MONDAY - 181,), (MONDAY - 180,), (MONDAY,)])
     logic.stats_day(con)

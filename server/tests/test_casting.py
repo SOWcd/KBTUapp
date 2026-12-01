@@ -7,7 +7,8 @@ import dataclasses
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, casting, db, logic
-from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
+
 
 ADMIN, PRES, STUDENT, MEMBER = 70, 71, 72, 73
 HOUR = 3600
@@ -27,8 +28,7 @@ def _setup(env, monkeypatch):
     c = TestClient(server.create(dataclasses.replace(cfg, admins=frozenset({ADMIN}))))
     ids = {tg: login(c, tg, f"p{tg}")["id"] for tg in (ADMIN, PRES, STUDENT, MEMBER)}
     con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess Club", "CH", "crown_3d", True)
-    logic.set_role(con, None, ids[PRES], oid, "president", "test")
+    oid = new_club(con, "Chess Club", True, ids[PRES])
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', 0)", (oid, ids[MEMBER]))
     c.ids = ids
     return c, con, clock, oid
@@ -156,8 +156,7 @@ def test_one_live_casting_per_club(env, monkeypatch):
 
 def test_a_club_before_the_collab_step_can_still_run_one(env, monkeypatch):
     c, con, _, _ = _setup(env, monkeypatch)
-    oid = logic.create_org(con, None, "New initiative", "NI", "crown_3d", False)
-    logic.set_role(con, None, c.ids[PRES], oid, "president", "test")
+    oid = new_club(con, "New initiative", False, c.ids[PRES], short="NI")
     plain = c.post(f"/api/orgs/{oid}/posts", headers=tma(PRES), json={"title": "Hello there", "body": "", "tag": None})
     assert plain.status_code == 403 and _new(c, oid).status_code == 200
 

@@ -19,8 +19,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import admin, app as server, db, logic, media, outbox, receipt, texts
 from kbtu.logic import donations, seats, stars
-from test_core import delete_now, env, login, set_clock, tma  # noqa: F401
-from test_review_seats import _paid, _shot
+from helpers import delete_now, env, login, _paid, set_clock, _shot, tma  # noqa: F401
 from test_stars import Telegram, checkout, hear, payment, wire
 
 
@@ -117,7 +116,7 @@ def test_telegram_only_donor_can_erase_linked_payments(support):
     assert not con.execute("SELECT 1 FROM donations").fetchone()
 
 
-def test_failed_medal_write_rolls_back_the_payment_and_replay_grants_once(support, monkeypatch):
+def test_failed_medal_write_rolls_back_the_payment_and_replay_grants_once(support, monkeypatch, quick_retry):
     _, cfg, con, ids, _ = support
     sync = donations.sync_medal
     def fail(*args):

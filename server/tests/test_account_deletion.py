@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
 
 from kbtu import app, chores, db, logic, media
+from helpers import set_clock
 from test_core import delete_now, env, login, tma  # noqa: F401
+from test_fchannel import setup, Telegram, tick
 
 
 def _file(con, cfg, uid, path, kind="event_cover"):
@@ -20,10 +23,9 @@ def _file(con, cfg, uid, path, kind="event_cover"):
 
 
 @pytest.mark.parametrize("username", [None, "", "Example_Ali"])
-def test_deletion_erases_username_lists_and_search_counters(env, username):
+def test_deletion_erases_username_lists_and_search_counters(env, con, username):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET tg_username = ? WHERE id = ?", (username, uid))
     con.execute("UPDATE students SET email = 'ali@example.test' WHERE user_id = ?", (uid,))
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'club', 'club', 'Club', 'C', 'laptop_3d', 0)")
@@ -51,10 +53,9 @@ def test_deletion_erases_username_lists_and_search_counters(env, username):
     assert {r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'gsearch:%'")} == others
 
 
-def test_roster_username_erasure_requires_verified_name(env):
+def test_roster_username_erasure_requires_verified_name(env, con):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET tg_username = 'example_ali' WHERE id = ?", (uid,))
     con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (uid,))
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'club', 'club', 'Club', 'C', 'laptop_3d', 0)")
@@ -65,11 +66,10 @@ def test_roster_username_erasure_requires_verified_name(env):
 
 
 @pytest.mark.parametrize("photos", [False, True])
-def test_deletion_removes_unused_uploads_but_keeps_live_pictures(env, photos):
+def test_deletion_removes_unused_uploads_but_keeps_live_pictures(env, con, photos):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
     other = login(c, 22, "zhan")["id"]
-    con = db.connect(cfg.db_path)
     unused = _file(con, cfg, uid, "aa/unused")
     logo = _file(con, cfg, uid, "aa/logo")
     _file(con, cfg, uid, "aa/shared")
@@ -89,11 +89,10 @@ def test_deletion_removes_unused_uploads_but_keeps_live_pictures(env, photos):
             assert c.get(f"/media/aa/{kept}{ext}").status_code == 200
 
 
-def test_deletion_scrubs_attendance_identifiers_written_by_others(env):
+def test_deletion_scrubs_attendance_identifiers_written_by_others(env, con):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
     other = login(c, 22, "zhan")["id"]
-    con = db.connect(cfg.db_path)
     actions = ("checkin_hand", "checkin_unhand", "seat_remove", "came_by_hand", "unseat_by_hand")
     untouched = []
     for action in actions:
@@ -109,11 +108,10 @@ def test_deletion_scrubs_attendance_identifiers_written_by_others(env):
 
 
 @pytest.mark.parametrize("sent", [None, 1])
-def test_deletion_erases_organizer_requests_in_other_peoples_queues(env, sent):
+def test_deletion_erases_organizer_requests_in_other_peoples_queues(env, con, sent):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
     other = login(c, 22, "zhan")["id"]
-    con = db.connect(cfg.db_path)
     refs = [f"oa:1:{uid}", f"oa:2:{uid}", f"oa:{uid}:{other}", f"oa:1:{uid}0"]
     for ref in refs:
         con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after, sent_at)
@@ -162,3 +160,97 @@ def test_committed_deletion_retries_file_cleanup_after_restart(env, monkeypatch,
         assert (home / "media" / f"aa/receipt{ext}").exists()
         assert (home / "media" / f"aa/reused{ext}").exists()
     assert not con.execute("SELECT 1 FROM meta WHERE key GLOB 'del-file:*'").fetchone()
+
+
+def test_deleted_account_anon_post_not_dropped_from_feed_with_named(env, monkeypatch):
+    """Deleting an account spreads its anonymous posts' channel deletions over 3 days so they can't be linked to its
+    named ones. But the rows go at once, so every student's Forum tab loses the named and the anonymous post in the
+    same instant: whoever polls the feed links them anyway."""
+    c, cfg, _, _ = setup(env, monkeypatch)
+    login(c, 1, "ann"), login(c, 2, "bob")
+    con = db.connect(cfg.db_path)
+    c.post("/api/forum-posts", headers=tma(1), json={"body": "My named words here"})
+    tick(cfg, Telegram(), con)
+    con.execute("""INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at)
+        SELECT user_id, 'an anonymous one', 1, 'live', 777, created_at FROM fchan_posts""")
+    before = {p["body"] for p in c.get("/api/forum-posts/feed", headers=tma(2)).json()}
+    assert before == {"My named words here", "an anonymous one"}
+    delete_now(c, cfg, tma(1))
+    after = {p["body"] for p in c.get("/api/forum-posts/feed", headers=tma(2)).json()}
+    # the anonymous one must stay up in the app until its own moment in the channel, not vanish with the named one
+    assert "an anonymous one" in after
+    con.close()
+
+
+def test_delete_covers_tables_keyed_by_mail_or_id(env, con, monkeypatch):
+    """1: account deletion reaches the tables keyed by a mail, a student ID or a Telegram id (no foreign key to users):
+    a new one fails here until delete_me handles it; a check-in screen's expected list goes with my account, and 30
+    days after its session ended for everyone."""
+    c, cfg = env
+    keyed = {t for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+             if {r[1] for r in con.execute(f"PRAGMA table_info({t})")} & {"email", "student_id", "tg_id", "author_tg", "phone"}}
+    # handled in delete_me (or the account row itself); roster_pending: a club's one-off sheet, only the row I claimed goes;
+    # ako_apps: an applicant to an org's programs has no account (logic/ako.py): the org deletes it, or retention does
+    assert keyed == {"ako_apps", "users", "students", "prefill", "prefill_rest", "qr_expected", "tgc_saved", "tgc_strangers", "chat_seen_free", "tgc_comments",
+                     "roster_pending", "swear_hits", "chat_seen", "credits", "event_guests", "dmp_list"}, keyed
+
+    ali = login(c, 21, "ali")
+    con.execute("UPDATE students SET email = 'ali@kbtu.kz' WHERE user_id = ?", (ali["id"],))
+    from kbtu import checkin
+    s1 = checkin.new(con, "Fair", [{"email": "ALI@kbtu.kz", "name": "Ali T"}, {"email": "x@kbtu.kz", "name": "Ali Testov", "studentId": "24Bali"},
+                                   {"email": "y@kbtu.kz", "name": "Bek Omarov", "studentId": "24Bali"}, {"email": "dan@kbtu.kz", "name": "Dan"}])
+    aid = ali["id"]
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
+    con.execute("INSERT INTO events (id, org_id, title, guest_list, created_at, updated_at) VALUES (1, 1, 'Guest list', 1, 0, 0)")
+    from kbtu.logic import guests
+    con.execute("INSERT INTO event_guests (event_id, student_id, surname_hash) VALUES (1, '24Bali', ?), (1, '24Bbob', NULL)",
+                (guests._surname_hash(1, "24Bali", "testov"),))
+    con.execute("INSERT INTO events (id, org_id, title, guest_list, created_at, updated_at) VALUES (2, 1, 'Other list', 1, 0, 0)")
+    con.execute("INSERT INTO event_guests (event_id, student_id, adult, surname_hash) VALUES (2, '24Bali', 0, ?)",
+                (guests._surname_hash(2, "24Bali", "other"),))
+    mail = con.execute("SELECT lower(email) FROM students WHERE user_id = ?", (aid,)).fetchone()[0]
+    for key, claimed, email in (("claimed", aid, mail), ("my_word", aid, None), ("turned_down", None, None), ("someone", None, None)):
+        con.execute("""INSERT INTO roster_pending (key, org_id, sheet, role, full_name, phone, email, claimed_by, created_at)
+            VALUES (?, 1, 's', 'vice', 'A Name', '+77000000000', ?, ?, 0)""", (key, email, claimed))
+    refused = con.execute("SELECT id FROM roster_pending WHERE key = 'turned_down'").fetchone()[0]
+    con.execute("INSERT INTO roster_rejections (row_id, user_id) VALUES (?, ?)", (refused, aid))
+    con.execute("INSERT INTO meta (key, value) VALUES (?, '1'), ('fsearch:999:1', '1'), ('rclaim:1', ?), ('rclaim:2', '999'), (?, '1'), ('subj:999:1', '1')",
+                (f"fsearch:{aid}:1", str(aid), f"subj:{aid}:1"))
+    for action, by in (("team_link_join", aid), ("grant_link_used", aid), ("team_link_join", 999)):
+        con.execute("INSERT INTO audit_log (action, target, data, at) VALUES (?, 'x', ?, 0)", (action, f'{{"link": "ab", "by": {by}}}'))
+    bob = login(c, 22, "bob")["id"]
+    con.execute("INSERT INTO roster_rejections (row_id, user_id) VALUES (?, ?)", (refused, bob))
+    mine_ = {"friend_new": f"fn:{aid}:1", "friend_request": f"fq:{aid}:1", "join_request": f"jr:1:{aid}:1", "team_ask": f"ta:1:{aid}:1", "friend_invite": f"fi:1:{aid}",
+             "roster_claim": f"rq:1:{aid}", "tgc_good": f"gr:{aid}"}
+    for kind, ref in mine_.items():  # sent ones too: other people's queues
+        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after, sent_at) VALUES (?, ?, ?, 0, 1)", (bob, kind, ref))
+    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after, sent_at) VALUES (?, 'join_request', ?, 0, 1)", (bob, f"jr:{aid}:999:1"))  # a club's number, not mine
+    con.execute("UPDATE users SET announce_ok = 1 WHERE id = ?", (aid,))
+    delete_now(c, cfg, tma(21, "Ali"))
+    assert [tuple(r) for r in con.execute("SELECT student_id, adult FROM event_guests ORDER BY event_id")] == [("24Bbob", None), ("24Bali", 0)]
+    assert con.execute("SELECT announce_ok FROM users WHERE id = ?", (aid,)).fetchone()[0] is None
+    assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE user_id = ?", (bob,))] == [f"jr:{aid}:999:1"]
+    # who made the link leaves the line, the line stays
+    assert [(r[0], r[1]) for r in con.execute("SELECT json_extract(data, '$.link'), json_extract(data, '$.by') FROM audit_log WHERE target = 'x' ORDER BY id")] == [
+        ("ab", None), ("ab", None), ("ab", 999)]
+    assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'fsearch:%' OR key LIKE 'rclaim:%' OR key LIKE 'subj:%' ORDER BY key")] == [
+        "fsearch:999:1", "rclaim:2", "subj:999:1"]
+    # the row with my verified mail goes and a reload doesn't bring it back; one I only said was mine, turned down or never claimed is the club's
+    assert [tuple(r) for r in con.execute("SELECT key, claimed_by FROM roster_pending ORDER BY key")] == [
+        ("my_word", None), ("someone", None), ("turned_down", None)]
+    assert [tuple(r) for r in con.execute("SELECT row_id, user_id FROM roster_rejections")] == [(refused, bob)]
+    assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'roster_done:%'")] == ["roster_done:claimed"]
+    # by mail; by my ID only with my name (Bek's row with a typo of my ID is his)
+    assert [r[0] for r in con.execute("SELECT email FROM qr_expected WHERE session_id = ? ORDER BY email", (s1,))] == ["dan@kbtu.kz", "y@kbtu.kz"]
+
+    s2 = checkin.new(con, "Old", [{"email": "dan@kbtu.kz", "name": "Dan"}])
+    con.execute("UPDATE qr_sessions SET started_at = 1, ended_at = ? WHERE id = ?", (int(time.time()) - 32 * 86400, s2))  # 32: "night" can be a day back (19:00-24:00 UTC)
+    s3 = checkin.new(con, "Left running", [{"email": "dan@kbtu.kz", "name": "Dan"}])
+    con.execute("UPDATE qr_sessions SET started_at = 1, created_at = ? WHERE id = ?", (int(time.time()) - 92 * 86400, s3))
+    night = int(time.time()) // 86400 * 86400 - 5 * 3600 + 3600  # 01:00 in Almaty: the nightly round's hour
+    set_clock(monkeypatch, lambda: night)
+    logic.stats_day(con)
+    assert con.execute("SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", (s2,)).fetchone()[0] == 0  # ended a month ago
+    assert con.execute("SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", (s3,)).fetchone()[0] == 0  # never ended, 3 months
+    assert con.execute("SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", (s1,)).fetchone()[0] == 2  # new: kept
+    assert con.execute("SELECT 1 FROM qr_sessions WHERE id = ?", (s2,)).fetchone()                       # the session stays

@@ -100,9 +100,8 @@ def test_submit(form):
     assert "set-cookie" not in ok.headers
 
 
-def test_empty_sheet(env):  # noqa: F811
+def test_empty_sheet(env, con):  # noqa: F811
     c, cfg = env
-    con = db.connect(cfg.db_path)
     forms.create(con, "free", {"title": "T", "sections": [{"questions": [{"id": "a", "type": "text", "label": "A"}]}]})
     r = c.post("/api/f/free", json={"a": ""})
     assert r.status_code == 400 and r.json()["message"] == "empty"
@@ -199,9 +198,8 @@ def test_csp_hashes(form):  # the inline script and style run by their hashes; a
         assert f"'sha256-{base64.b64encode(hashlib.sha256(inline.encode()).digest()).decode()}'" in csp, tag
 
 
-def test_placeholders_in_spec(env):  # noqa: F811  (the spec's words are never read as the page's own slots)
+def test_placeholders_in_spec(env, con):  # noqa: F811  (the spec's words are never read as the page's own slots)
     c, cfg = env
-    con = db.connect(cfg.db_path)
     forms.create(con, "slots", {"title": "__BODY__", "intro": "__FOOT__ __LANG__", "sections": [{"questions": [{"id": "a", "type": "text", "label": "A"}]}]})
     t = c.get("/f/slots").text
     assert "<title>__BODY__</title>" in t and "__FOOT__ __LANG__" in t

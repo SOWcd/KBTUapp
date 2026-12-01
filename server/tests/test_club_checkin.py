@@ -17,9 +17,8 @@ def _join(c, con, oid, tg, name, role):
     return uid
 
 
-def test_who_may_start_one(env):
+def test_who_may_start_one(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana", "chess")
     other = _club_runs(c, con, 8, "eve", "go")
     _join(c, con, oid, 1, "ann", "member")
@@ -39,14 +38,10 @@ def test_who_may_start_one(env):
     con.close()
 
 
-def _started(con, sid):
-    con.execute("UPDATE qr_sessions SET started_at = 1 WHERE id = ?", (sid,))
-    return sid
 
 
-def test_title_default_and_log(env):
+def test_title_default_and_log(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana", "chess")
     s = _new(c, 9, oid).json()
     assert s["title"].startswith("Team meetup \u00b7 ") and s["started"] is None and s["event"] is None
@@ -57,9 +52,8 @@ def test_title_default_and_log(env):
     con.close()
 
 
-def test_caps(env):
+def test_caps(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana", "chess")
     ids = [_new(c, 9, oid).json()["session"] for _ in range(checkin.CLUB_OPEN)]
     assert _new(c, 9, oid).status_code == 429                           # five open at once
@@ -72,9 +66,8 @@ def test_caps(env):
     con.close()
 
 
-def test_runs_start_scan_finish(env):
+def test_runs_start_scan_finish(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana", "chess")
     sid = _new(c, 9, oid).json()["session"]
     login(c, 1, "ann")
@@ -92,9 +85,8 @@ def _mail(con, tg, mail):
     con.execute("UPDATE students SET email = ? WHERE user_id = (SELECT id FROM users WHERE tg_id = ?)", (mail, tg))
 
 
-def test_who_is_expected_and_who_is_absent(env):
+def test_who_is_expected_and_who_is_absent(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana", "chess")
     _mail(con, 9, "dana@kbtu.kz")
     for tg, name in ((1, "ann"), (2, "bob")):
@@ -139,9 +131,8 @@ def test_who_is_expected_and_who_is_absent(env):
     con.close()
 
 
-def test_left_running_finishes_itself(env):
+def test_left_running_finishes_itself(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana", "chess")
     sid = _new(c, 9, oid).json()["session"]
     p = c.post(f"/api/screens/{sid}/start", headers=tma(9)).json()["param"]
@@ -160,9 +151,8 @@ def _badge(c, tg, sid, qr):
     return c.post(f"/api/screens/{sid}/badge", headers=tma(tg), json={"qr": qr})
 
 
-def test_mark_by_hand(env):
+def test_mark_by_hand(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana", "chess")
     _join(c, con, oid, 1, "ann", "member")
     login(c, 2, "bob")
@@ -230,11 +220,10 @@ def test_mark_by_hand_attacks(env):
     con.close()
 
 
-def test_deleting_the_marker_drops_the_link(env):
+def test_deleting_the_marker_drops_the_link(env, con):
     """Who marked by hand loses the link on deleting their account (marked_by: nullable, emptied with the rest)."""
     from kbtu.logic import Viewer, account
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid = _club_runs(c, con, 9, "dana", "chess")
     me = c.get("/api/me", headers=tma(9)).json()["id"]
     login(c, 2, "bob")

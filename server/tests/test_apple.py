@@ -5,6 +5,8 @@ import base64
 import hashlib
 import json
 import secrets
+import time
+from contextlib import closing
 from dataclasses import replace
 
 import httpx
@@ -15,8 +17,9 @@ from fastapi.testclient import TestClient
 
 from kbtu import apns, app as server, db, logic, outbox, push
 from kbtu.logic import apple, web_auth
-from test_core import delete_now, env, set_clock, tma  # noqa: F401
+from test_core import delete_now, env, tma  # noqa: F401
 from test_web_auth import ORIGIN, WEB, WRITE, widget
+
 
 BUNDLE = "kz.sow.kbtu"
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -386,3 +389,91 @@ def test_a_deeply_nested_token_is_refused_not_a_crash(phone):
     deep = b64(b"[" * 3000 + b"]" * 3000)
     body = {**proof(), "token": f"{deep}.{deep}.{b64(b'x')}"}
     assert apple_in(TestClient(c.app, base_url=ORIGIN), body).status_code == 403
+
+
+APNS_SEND = apns.send
+
+
+def test_slow_pushes_leave_other_pushes_and_telegram_free(both, monkeypatch):
+    c, cfg, uid, _, _ = both
+    other = "cd" * 32
+    c2 = type(c)(c.app, base_url=str(c.base_url))
+    assert c2.post("/api/web/login", headers=WRITE, json=widget(716)).status_code == 204
+    uid2 = c2.get("/api/me", headers=WEB).json()["id"]
+    assert c2.post("/api/me/devices", headers=WRITE, json={"token": other, "consent": apple.CONSENT}).status_code == 204
+    with closing(db.connect(cfg.db_path)) as con:
+        con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (uid2,))
+        uid3 = con.execute("INSERT INTO users (tg_id, lang, can_dm, created_at, seen_at) VALUES (717, 'en', 1, 0, 0)").lastrowid
+    for user, ref in ((uid, "first"), (uid, "next"), (uid2, "other"), (uid3, "telegram")):
+        _queue(cfg, user, ref)
+    async def go():
+        release, telegram_done = asyncio.Event(), asyncio.Event()
+        started = {token: asyncio.Event() for token in (DEVICE, other)}
+        active, pushed, sent = set(), [], []
+
+        async def send(cfg, token, text, start):
+            assert token not in active, "one person's messages must stay in order"
+            active.add(token)
+            pushed.append(token)
+            started[token].set()
+            try:
+                await release.wait()
+                if token == other:
+                    return "gone"
+                return "down" if pushed.count(token) == 1 else "ok"
+            finally:
+                active.remove(token)
+
+        async def telegram(request):
+            chat = json.loads(request.content)["chat_id"]
+            sent.append((chat, time.monotonic()))
+            if chat == 717:
+                telegram_done.set()
+            return httpx.Response(200, json={"ok": True, "result": {}})
+
+        monkeypatch.setattr(apns, "send", send)
+        with closing(db.connect(cfg.db_path)) as con:
+            async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+                task = asyncio.create_task(outbox._batch(cfg, http, con, outbox._due(con)))
+                try:
+                    await asyncio.wait_for(asyncio.gather(*(e.wait() for e in started.values()), telegram_done.wait()), 2)
+                    assert pushed == [DEVICE, other]
+                finally:
+                    release.set()
+                    await task
+        assert pushed == [DEVICE, other, DEVICE]
+        assert sent[0][0] == 717 and sorted(chat for chat, _ in sent[1:]) == [715, 716]
+        assert sent[2][1] - sent[1][1] >= outbox.GAP - 0.005  # simultaneous APNs failures still use Telegram's pace
+
+    asyncio.run(go())
+    assert all(_sent(cfg, ref) == (1, None) for ref in ("first", "next", "other", "telegram"))
+    assert _dead(cfg) == [False]  # only the rejected token was removed
+
+
+@pytest.mark.parametrize("status,reason,gone", [(400, "BadTopic", False), (400, "TopicDisallowed", False),
+    (400, "MissingTopic", False), (413, "PayloadTooLarge", False), (429, "TooManyRequests", False),
+    (403, "InvalidProviderToken", False), (503, "ServiceUnavailable", False), (502, None, False),
+    (400, "BadDeviceToken", True), (400, "DeviceTokenNotForTopic", True), (410, "Unregistered", True), (410, "", True)])
+def test_apns_only_token_errors_retire_devices(both, monkeypatch, status, reason, gone):
+    _, cfg, uid, _, _ = both
+    _queue(cfg, uid, "apns-error")
+    monkeypatch.setattr(apns, "send", APNS_SEND)
+    monkeypatch.setattr(apns, "_bearer", lambda _: "test")
+    telegram = []
+
+    async def go():
+        response = httpx.Response(status, json={"reason": reason} if reason is not None else [])
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: response)) as apple_http:
+            monkeypatch.setattr(apns, "_http", apple_http)
+
+            def tg(request):
+                telegram.append(json.loads(request.content)["chat_id"])
+                return httpx.Response(200, json={"ok": True, "result": {}})
+
+            with closing(db.connect(cfg.db_path)) as con:
+                async with httpx.AsyncClient(transport=httpx.MockTransport(tg)) as http:
+                    await outbox._batch(cfg, http, con, outbox._due(con))
+
+    asyncio.run(go())
+    assert telegram == [715] and _sent(cfg, "apns-error") == (1, None)
+    assert _dead(cfg) == ([] if gone else [False])

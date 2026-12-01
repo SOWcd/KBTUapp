@@ -299,9 +299,8 @@ def test_account_deletion_ids_and_retention(env, monkeypatch):
     assert not con.execute("SELECT 1 FROM research_requests").fetchone()
 
 
-def test_preview_template_only(env):
+def test_preview_template_only(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     for lang in ("ru", "kk", "en"):
         text, button = texts.broadcast_message(lang, "research_launch")
         assert text.startswith("\U0001f4ca") and button

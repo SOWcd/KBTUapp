@@ -5,9 +5,10 @@ from __future__ import annotations
 import time
 
 from kbtu import logic, outbox
-from test_core import env, set_clock, tma  # noqa: F401  (env is a fixture)
+from helpers import env, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
 from test_event_teams import TEAMS, _event, _go, _list, _people, _seat, _sheet, club  # noqa: F401  (club is a fixture)
-from test_team_guests import PAID, _uid
+from test_team_guests import PAID
+
 
 V = logic.evteams.CONSENT
 
@@ -40,8 +41,8 @@ def test_signup_with_the_marker_is_the_consent(club):
     board = _list(c, eid)
     assert [p["consent"] for p in board["solo"]] == [False, True]  # a (seated before teams), b
     tm = board["teams"][0]["id"]
-    assert c.put(f"/api/events/{eid}/teams/people/{_uid(con, b)}", headers=tma(20), json={"team": tm}).status_code == 200  # placeable
-    assert c.put(f"/api/events/{eid}/teams/people/{_uid(con, a)}", headers=tma(20), json={"team": tm}).json()["message"] == "team_consent"
+    assert c.put(f"/api/events/{eid}/teams/people/{uid_of(con, b)}", headers=tma(20), json={"team": tm}).status_code == 200  # placeable
+    assert c.put(f"/api/events/{eid}/teams/people/{uid_of(con, a)}", headers=tma(20), json={"team": tm}).json()["message"] == "team_consent"
     shut = _event(c, **TEAMS, regUntil=int(time.time()) - 60)
     assert c.post(f"/api/events/{shut}/registration", headers=tma(y), json={"teamConsent": V}).status_code != 200
     assert not _consent(c, y)  # the sign-up failed: the transaction took the consent with it
@@ -68,15 +69,15 @@ def test_withdraw_is_remembered(club):
     _seat(c, con, eid, b)
     assert c.delete("/api/teams/consent", headers=tma(a)).json() == {"consent": False}
     assert _sheet(c, eid, a)["teams"]["team"] is None and _sheet(c, eid, a)["my"]["status"] == "going"
-    assert con.execute("SELECT version FROM team_consents WHERE user_id = ?", (_uid(con, a),)).fetchone()[0] == "off"
+    assert con.execute("SELECT version FROM team_consents WHERE user_id = ?", (uid_of(con, a),)).fetchone()[0] == "off"
     solo = {p["id"]: p for p in _list(c, eid)["solo"]}
-    assert (solo[_uid(con, a)]["consent"], solo[_uid(con, a)]["off"]) == (False, True)
-    assert (solo[_uid(con, b)]["consent"], solo[_uid(con, b)]["off"]) == (False, False)
-    url = f"/api/events/{eid}/teams/people/{_uid(con, a)}/remind"
+    assert (solo[uid_of(con, a)]["consent"], solo[uid_of(con, a)]["off"]) == (False, True)
+    assert (solo[uid_of(con, b)]["consent"], solo[uid_of(con, b)]["off"]) == (False, False)
+    url = f"/api/events/{eid}/teams/people/{uid_of(con, a)}/remind"
     assert c.post(url, headers=tma(20)).json() == {"queued": False, "consent": False, "off": True}
     assert _asks(con, a) == []
-    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'team_consent', ?, 0)", (_uid(con, a), f"tc:{eid}"))
-    m = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = 'team_consent' AND user_id = ?", (_uid(con, a),)).fetchone()
+    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'team_consent', ?, 0)", (uid_of(con, a), f"tc:{eid}"))
+    m = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = 'team_consent' AND user_id = ?", (uid_of(con, a),)).fetchone()
     assert outbox._render(con, m) is None  # queued before the no: quiet
     r = c.post(f"/api/events/{other}/registration", headers=tma(a), json={"teamConsent": V})
     assert r.json()["teamsConsent"] is True and _consent(c, a)  # a new yes
@@ -92,7 +93,7 @@ def test_organizer_reminder(club, monkeypatch):
     _seat(c, con, eid, a)
     _seat(c, con, eid, b)
     _seat(c, con, other, a)
-    url = lambda tg, e=eid: f"/api/events/{e}/teams/people/{_uid(con, tg)}/remind"  # noqa: E731
+    url = lambda tg, e=eid: f"/api/events/{e}/teams/people/{uid_of(con, tg)}/remind"  # noqa: E731
     assert c.post(url(a), headers=tma(b)).status_code == 403  # a student: not theirs
     assert c.post(url(a), headers=tma(20)).json() == {"queued": True, "consent": False, "off": False}
     assert c.post(url(a), headers=tma(20)).json()["queued"] is False  # today already
@@ -104,7 +105,7 @@ def test_organizer_reminder(club, monkeypatch):
     set_clock(monkeypatch, lambda: now + 86400 + 60)
     assert c.post(url(a), headers=tma(20)).json()["queued"] is True and len(_asks(con, a)) == 2  # a day later
     assert c.post(url(b), headers=tma(20)).json()["queued"] is True
-    mb = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = 'team_consent' AND user_id = ?", (_uid(con, b),)).fetchone()
+    mb = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = 'team_consent' AND user_id = ?", (uid_of(con, b),)).fetchone()
     c.post("/api/teams/consent", headers=tma(a), json={"consent": V})
     assert c.post(url(a), headers=tma(20)).json() == {"queued": False, "consent": True, "off": False}
     assert outbox._render(con, m) is None  # agreed meanwhile: quiet

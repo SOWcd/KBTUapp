@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import os
 import shutil
 import time
@@ -12,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import auth, bot_dm, chores, config, db, logic, media, outbox, app as server, texts, video
-from test_core import BOT, delete_now, env, login, tma  # noqa: F401  (env: the fixture)
+from helpers import BOT, delete_now, env, ev_row, it_club, login, new_club, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
 def test_photos(env):
@@ -22,8 +21,7 @@ def test_photos(env):
     c, cfg = env
     login(c, 20, "pres")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     exif = Image.Exif()
     exif[0x8825] = {2: (43.0, 14.0, 0.0), 4: (76.0, 55.0, 0.0)}   # GPSInfo: where the photo was taken
     raw = io.BytesIO()
@@ -93,15 +91,13 @@ def test_photos(env):
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
-def test_videos(env, tmp_path):
+def test_videos(env, con, tmp_path):
     """An organizer's video comes in pieces (a repeated piece isn't added twice), is compressed without its metadata, and
     plays on the event once ready; a non-video fails; nobody else uploads."""
     import subprocess
     c, cfg = env
     login(c, 20, "pres")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     src = tmp_path / "in.mov"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=60:d=2", "-f", "lavfi", "-i", "sine=d=2",
                     "-metadata", "location=+43.2+076.9/", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(src)], check=True)
@@ -180,11 +176,9 @@ def test_album(env, monkeypatch):
     c, cfg = env
     pres, ali, zhan = login(c, 90, "pres"), login(c, 91, "ali"), login(c, 92, "zhan")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     start = int(time.time()) - 7200
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (start, start + 3600, pres["id"]))
+    ev_row(con, start=start, ends=start + 3600, by=pres["id"])
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, checked_in_at, created_at, updated_at) VALUES (1, ?, 'going', 'T91ABC', ?, 0, 0)", (ali["id"], start))
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', 'T92ABC', 0, 0)", (zhan["id"],))
     dana = login(c, 96, "dana")
@@ -241,11 +235,9 @@ def test_album_reports(env):
     pres, ali, zhan, dana = login(c, 90, "pres"), login(c, 91, "ali"), login(c, 92, "zhan"), login(c, 96, "dana")
     login(c, 94, "boss")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     start = int(time.time()) - 7200
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (start, start + 3600, pres["id"]))
+    ev_row(con, start=start, ends=start + 3600, by=pres["id"])
     for u, code in ((ali, "T91ABC"), (zhan, "T92ABC"), (dana, "T96ABC")):
         con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, checked_in_at, created_at, updated_at) VALUES (1, ?, 'going', ?, ?, 0, 0)",
                     (u["id"], code, start))
@@ -373,8 +365,7 @@ def test_paths_no_test_ran(env, media_dns):
         login(c, uid, name)
     con = db.connect(cfg.db_path)
     ids = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 21, 22)}
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", True)  # official: its events on the afisha
-    logic.set_role(con, None, ids[20], oid, "president", "test")
+    oid = new_club(con, "Chess", True, ids[20])  # official: its events on the afisha
     P, A, B = tma(20), tma(21), tma(22)
 
     # a live round: its settings change, its questions stay once someone applied; an applicant withdraws; then it closes

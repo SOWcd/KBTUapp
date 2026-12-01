@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import time
 
-from kbtu import checkin, db, roster
+from kbtu import checkin, roster
 from test_checkin_door import _mem, _qr
-from test_core import delete_now, login, tma, env  # noqa: F401
+from helpers import delete_now, env, login, _scan, tma  # noqa: F401
 from test_one_qr import _crew, _marks, _setup
-from test_review_checkin import _scan
 
 
 def _aud(c, tg, eid, a):
@@ -19,9 +18,8 @@ def _row(c, tg, eid, key):
     return next(r for r in c.get(f"/api/events/{eid}/door-team", headers=tma(tg)).json()["rows"] if r["key"] == key)
 
 
-def test_audience_routes_the_scan(env):
+def test_audience_routes_the_scan(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     assert c.get(f"/api/events/{eid}", headers=tma(9)).json()["audience"] == "both"        # default: as before
     assert _aud(c, 1, eid, "team").status_code == 403                                      # a plain member can't
@@ -50,9 +48,8 @@ def test_audience_routes_the_scan(env):
     con.close()
 
 
-def test_team_list_by_department_and_hand_marks(env):
+def test_team_list_by_department_and_hand_marks(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     tag = con.execute("INSERT INTO org_tags (org_id, name, color, department, created_at) VALUES (?, 'Media', '#000', 1, 0)", (oid,)).lastrowid
     con.execute("INSERT INTO member_tags (tag_id, user_id) VALUES (?, ?)", (tag, ann["id"]))
@@ -92,9 +89,8 @@ def test_team_list_by_department_and_hand_marks(env):
     con.close()
 
 
-def test_who_sees_the_names(env):
+def test_who_sees_the_names(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     con.execute("INSERT INTO roster_pending (key, org_id, sheet, role, full_name, created_at) VALUES ('k2', ?, 's', 'member', 'Petrov Zhan Olegovich', 0)", (oid,))
     assert c.get(f"/api/events/{eid}/door-team", headers=tma(1)).status_code == 403            # a plain member: no list
@@ -107,9 +103,8 @@ def test_who_sees_the_names(env):
     con.close()
 
 
-def test_hand_marks_close_at_midnight_ending_the_day_after_the_end(env, monkeypatch):
+def test_hand_marks_close_at_midnight_ending_the_day_after_the_end(env, con, monkeypatch):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     _qr(c, 9, eid)
     c.post(f"/api/screens/{_qr(c, 9, eid)[0]}/finish", headers=tma(9))                     # the door closed: lists still fixed
@@ -124,9 +119,8 @@ def test_hand_marks_close_at_midnight_ending_the_day_after_the_end(env, monkeypa
     con.close()
 
 
-def test_a_markers_account_deleted_keeps_the_mark(env):
+def test_a_markers_account_deleted_keeps_the_mark(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     rid = con.execute("INSERT INTO roster_pending (key, org_id, sheet, role, full_name, created_at) VALUES ('k3', ?, 's', 'member', 'Petrov Zhan', 0)", (oid,)).lastrowid
     rkey = "r" + con.execute("SELECT door_key FROM roster_pending WHERE id = ?", (rid,)).fetchone()[0]
@@ -143,10 +137,9 @@ def test_a_markers_account_deleted_keeps_the_mark(env):
     con.close()
 
 
-def test_review_attacks(env):
+def test_review_attacks(env, con):
     """The adversarial review's probes (otmetka/review.md), each failing now."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     _, q = _qr(c, 9, eid)
     sid = _crew(con, eid)["id"]
@@ -189,10 +182,9 @@ def test_review_attacks(env):
     con.close()
 
 
-def test_an_expected_mail_goes_with_the_account(env):
+def test_an_expected_mail_goes_with_the_account(env, con):
     """An admin's expected row marked by hand (x<mail>): deleting that student's account takes the mark's mail too."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     _qr(c, 9, eid)
     sid = _crew(con, eid)["id"]
@@ -211,10 +203,9 @@ def test_an_expected_mail_goes_with_the_account(env):
     con.close()
 
 
-def test_door_helper_runs_the_same_mark_screen(env):
+def test_door_helper_runs_the_same_mark_screen(env, con):
     """A helper a President named (crew "door") opens the event's QR and its lists, as the club's own do."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     _qr(c, 9, eid)
     h = login(c, 4, "hel")
@@ -225,11 +216,10 @@ def test_door_helper_runs_the_same_mark_screen(env):
     con.close()
 
 
-def test_one_list_of_helpers(env):
+def test_one_list_of_helpers(env, con):
     """The Mark screen's «Helper» (CrewSheet): whom the helper's QR let in is listed with the named ones, and taken out there."""
     from test_qr_helpers import _in
     c, cfg = env
-    con = db.connect(cfg.db_path)
     eid, sid, _ = _in(c, con)                                                              # bob (tg 2) let in by the QR
     bob = c.get("/api/me", headers=tma(2)).json()["id"]
     crew = c.get(f"/api/events/{eid}", headers=tma(9)).json()["crew"]
@@ -241,10 +231,9 @@ def test_one_list_of_helpers(env):
     con.close()
 
 
-def test_named_helper_shows_the_qr_before_the_door(env):
+def test_named_helper_shows_the_qr_before_the_door(env, con):
     """Before the door time the organizer shows the QR (the team comes early); a named helper sees the same, no 409."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     t0 = int(time.time()) + 2 * 3600
     oid, ann, eid = _setup(c, con, t0)
     h = login(c, 4, "hel")
@@ -256,11 +245,10 @@ def test_named_helper_shows_the_qr_before_the_door(env):
     con.close()
 
 
-def test_a_meeting_marked_by_hand_and_by_its_qr(env, monkeypatch):
+def test_a_meeting_marked_by_hand_and_by_its_qr(env, con, monkeypatch):
     """A members-only meeting (Nov 19, prod): no crew session there (crew_open is the guests' door's), so the team's
     list reads and marks the meeting's own session, where its members scan."""
     c, cfg = env
-    con = db.connect(cfg.db_path)
     oid, ann, eid = _setup(c, con)
     con.execute("UPDATE events SET visibility = 'members', meeting = 1 WHERE id = ?", (eid,))
     vice = _mem(c, con, oid, 4, "vic")

@@ -6,6 +6,7 @@ import dataclasses
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic
+from kbtu.logic import profiles
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 from test_stars import Telegram, hear, payment
 
@@ -19,10 +20,9 @@ def staff(env):
     return c, cfg, con
 
 
-def test_a_new_stars_gift_gives_fuel_once_and_quietly(env):
+def test_a_new_stars_gift_gives_fuel_once_and_quietly(env, con):
     c, cfg = env
     ali = login(c, 7, "ali")  # the payer of test_stars.payment()
-    con = db.connect(cfg.db_path)
     hear(cfg, Telegram([payment()], []))
     hear(cfg, Telegram([payment(2)], []))                # the same charge replayed
     hear(cfg, Telegram([payment(3, charge="c2")], []))   # a second gift: held already, nothing more
@@ -66,12 +66,11 @@ def test_club_founder_only_for_a_club_that_earned_it(env):
     assert mine["level"] == 1 and mine["org"]["id"] == 1
 
 
-def test_fuel_shows_to_others_only_on_the_showcase(env):
+def test_fuel_shows_to_others_only_on_the_showcase(env, con):
     c, cfg = env
     ali, bob = login(c, 61, "ali"), login(c, 62, "bob")
     codes = lambda h: [a["code"] for a in c.get(f"/api/users/{ali['id']}", headers=h).json()["awards"]["achievements"]]  # noqa: E731
     assert "supporter" not in codes(tma(61))                     # not even locked on my own: no nudge to pay
-    con = db.connect(cfg.db_path)
     with db.tx(con):
         logic._grant(con, None, ali["id"], "supporter", log=False)
     assert "supporter" in codes(tma(61)) and "supporter" not in codes(tma(62))
@@ -79,3 +78,13 @@ def test_fuel_shows_to_others_only_on_the_showcase(env):
     p = c.get(f"/api/users/{ali['id']}", headers=tma(62)).json()
     assert "supporter" in [a["code"] for a in p["awards"]["achievements"]] and p["shelf"] == ["supporter"]
     assert next(a for a in p["awards"]["achievements"] if a["code"] == "supporter")["rarity"] == 0  # no count of givers
+
+
+def test_fuel_medal_shows_no_payment_time(env, con):
+    """5: Fuel is granted inside the Stars payment's transaction, so its reached_at is the second someone paid. Like
+    Sponsor's, its date is never shown: not to friends who see a showcased one, not on one's own."""
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    profiles._grant(con, None, ann["id"], "supporter", log=False)
+    fuel = {a["code"]: a for a in profiles.achievements(con, ann["id"], own=True)}["supporter"]
+    assert fuel["level"] == 1 and fuel["at"] is None

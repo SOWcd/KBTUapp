@@ -1,14 +1,19 @@
 """The nightly and weekly jobs: the DMP memo, admin stats, backups."""
 from __future__ import annotations
 
+import asyncio
 import dataclasses
+import logging
 import time
 from pathlib import Path
 
+import httpx
 from fastapi.testclient import TestClient
 
-from kbtu import ai, auth, chores, db, logic, outbox, app as server, texts
-from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from kbtu import chores, db, logic, outbox, app as server, texts
+from kbtu.logic import donations, helpus
+from helpers import env, it_club, login, new_club, set_clock, tma, uid_of  # noqa: F401  (env: the fixture)
+from test_tgcomments import Telegram
 
 
 def test_admin_stats(env, monkeypatch):
@@ -34,10 +39,9 @@ def test_admin_stats(env, monkeypatch):
     assert [tuple(r) for r in con.execute("SELECT day, active, students FROM stats_days")] == [((t + 5 * 3600) // 86400 - 1, 1, 0)]  # both signed in today
 
 
-def test_nightly_pending_lists_and_unresolved_map_notes_expire(env, monkeypatch):
+def test_nightly_pending_lists_and_unresolved_map_notes_expire(env, con, monkeypatch):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
-    con = db.connect(cfg.db_path)
     t = (logic.now() + 5 * 3600) // 86400 * 86400 - 5 * 3600 + 600
     set_clock(monkeypatch, lambda: t)
     monkeypatch.setattr(logic.mapflaws, "now", lambda: t)
@@ -62,7 +66,7 @@ def test_nightly_pending_lists_and_unresolved_map_notes_expire(env, monkeypatch)
     assert {r[0] for r in con.execute("SELECT body FROM map_flaws")} == {"False:1", "True:1"}
 
 
-def test_memo(env, monkeypatch):
+def test_memo(env, con, monkeypatch):
     """The memo in one tap: next week's events that ask DMP for something become DMP's complex memos in one
     email, signed by whoever opens it; Wednesday morning the President and Vices hear it's ready. A place may be left
     to be confirmed: the memo then asks for any room, the organizer hears 7/3/1/0 days before, and typing the room in
@@ -70,9 +74,7 @@ def test_memo(env, monkeypatch):
     c, cfg = env
     for uid, name in ((20, "pres"), (10, "ali")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'president', 0 FROM users WHERE tg_id = 20")
+    it_club(con, uid_of(con, 20), official=1)
     con.execute("UPDATE students SET middle_name = 'Erlanovich', phone = '87012345678' WHERE user_id = (SELECT id FROM users WHERE tg_id = 20)")
     monday = logic._next_week()
     base = {"emoji": "laptop_3d", "color": "#3B6BFF", "seats": 50}
@@ -124,12 +126,10 @@ def test_memo(env, monkeypatch):
     assert upd.status_code == 200 and con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'event_changed'").fetchone()[0] == before
 
 
-def test_memo_reminder_excludes_memo_only_and_deleted_events(env, monkeypatch):
+def test_memo_reminder_excludes_memo_only_and_deleted_events(env, con, monkeypatch):
     c, cfg = env
     uid = login(c, 20, "pres")["id"]
-    con = db.connect(cfg.db_path)
-    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", True)
-    logic.set_role(con, None, uid, oid, "president", "test")
+    oid = new_club(con, "Chess", True, uid)
     monday = logic._next_week()
     set_clock(monkeypatch, lambda: monday - 5 * 86400 + 10 * 3600)
     con.executemany("""INSERT INTO events (id, org_id, title, starts_at, memo, memo_only, created_at, updated_at)
@@ -143,10 +143,9 @@ def test_memo_reminder_excludes_memo_only_and_deleted_events(env, monkeypatch):
     assert outbox._render(con, queued) == (*texts.bot_message("en", "memo_ready", org="Chess", n=1), f"memo_{oid}")
 
 
-def test_place_reminder_skips_online_and_santa_events(env, monkeypatch):
+def test_place_reminder_skips_online_and_santa_events(env, con, monkeypatch):
     c, cfg = env
     uid = login(c, 20, "pres")["id"]
-    con = db.connect(cfg.db_path)
     oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", True)
     morning = logic.core.day_start(logic.core.now()) + 10 * 3600
     set_clock(monkeypatch, lambda: morning)
@@ -167,14 +166,13 @@ def test_place_reminder_skips_online_and_santa_events(env, monkeypatch):
     assert link == "ev_4" and "Quiz" in text and all(title not in text for title in ("Webinar", "Stream", "Secret Santa"))
 
 
-def test_memo_v2(env, monkeypatch):
+def test_memo_v2(env, con, monkeypatch):
     """Memo v2: one memo for the week with every request, a meeting's own line, the signature in
     kk, ru, en with the Latin name (fixed once); the secretary's "memo" right; sent events leave it until an edit;
     later events behind a switch; Wednesday's message to everyone with the right."""
     c, cfg = env
     for uid, name in ((20, "pres"), (21, "sec"), (22, "head"), (10, "ali")):
         login(c, uid, name)
-    con = db.connect(cfg.db_path)
     uid = {tg: con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0] for tg in (20, 21, 22)}
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'stx', 'club', 'StudEx', 'SX', 'laptop_3d', 1, 0)")
     con.execute("INSERT INTO org_roles (id, org_id, name, color, level, created_at, rights) VALUES (1, 1, ?, '#888888', 'vice', 0, 'door,events,memo')",
@@ -390,12 +388,11 @@ def test_admin_day_and_ai(env):
     assert c.post("/api/admin/ai/retry", headers=tma(1)).status_code == 204
 
 
-def test_memo_is_a_recognised_clubs_alone(env):
+def test_memo_is_a_recognised_clubs_alone(env, con):
     """Owner, Nov 11: a club DMP has not accepted yet has no memos at all: no right in Studio, no memo kept on its
     event, the memo routes refuse; an official club keeps them."""
     c, cfg = env
     login(c, 20, "pres")
-    con = db.connect(cfg.db_path)
     for oid, slug, official in ((1, "new", 0), (2, "old", 1)):
         con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (?, ?, 'club', ?, ?, 'laptop_3d', ?, 0)", (oid, slug, slug, slug, official))
         con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT ?, id, 'president', 0 FROM users WHERE tg_id = 20", (oid,))
@@ -408,3 +405,38 @@ def test_memo_is_a_recognised_clubs_alone(env):
     assert c.post("/api/orgs/2/events", headers=tma(20), json=ev).json()["memo"] == {"room": {"any": True}}
     assert c.get(f"/api/orgs/1/memo?week={monday}", headers=tma(20)).status_code == 403
     assert c.get(f"/api/orgs/2/memo?week={monday}", headers=tma(20)).status_code == 200
+
+
+def test_one_failing_sweep_skips_no_other(env, con, monkeypatch, caplog):
+    """1: stats_day marks its day first, so a sweep that raised used to skip every later one (the policy's retention
+    among them) till tomorrow. Now each runs on its own, an open transaction is rolled back, the failure is logged."""
+    _, cfg = env
+    t = int(time.time())
+    set_clock(monkeypatch, lambda: (t + 5 * 3600) // 86400 * 86400 - 5 * 3600 + 600)  # 00:10 in Almaty
+
+    def boom(c):
+        c.execute("BEGIN IMMEDIATE")  # dies mid-transaction: the next sweeps must not run inside it
+        raise PermissionError("receipts")
+    ran = []
+    monkeypatch.setattr(donations, "sweep", boom)
+    monkeypatch.setattr(helpus, "sweep", lambda c: ran.append(c.in_transaction))  # one after it
+    with caplog.at_level(logging.ERROR):
+        logic.stats_day(con)
+    assert ran == [False] and not con.in_transaction
+    assert "stats_day" in caplog.text and "boom" in caplog.text
+    assert con.execute("SELECT 1 FROM stats_days").fetchone()  # the night's row is there all the same
+
+
+def test_sweeps_run_with_the_forum_off(env, con, monkeypatch):
+    """12: the forum's retention (comments' copies after 30 days, deleted posts' rows) holds even with its switches off."""
+    _, cfg = env  # no FORUM_GROUP, no FORUM_CHANNEL
+    ali = login(env[0], 20, "ali")
+    con.execute("INSERT INTO tgc_comments (chat_id, msg_id, author_tg, body, created_at) VALUES (1, 1, 20, 'old', 0)")
+    con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, created_at) VALUES (?, '', 0, 'gone', 0)", (ali["id"],))
+    con.execute("DELETE FROM meta WHERE key LIKE 'tgc_sweep%'")
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(Telegram())) as http:
+            await outbox.send_due(cfg, http)
+    asyncio.run(go())
+    assert not con.execute("SELECT 1 FROM tgc_comments").fetchone() and not con.execute("SELECT 1 FROM fchan_posts").fetchone()

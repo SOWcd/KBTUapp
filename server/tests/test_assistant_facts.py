@@ -6,18 +6,16 @@ import json
 
 import pytest
 
-from kbtu import db
 from kbtu.logic import Viewer, assistant
 from test_core import env, login, set_clock  # noqa: F401 (env: the fixture)
 
 
-def test_next_class_uses_only_my_two_days_and_no_identity(env, monkeypatch):
+def test_next_class_uses_only_my_two_days_and_no_identity(env, con, monkeypatch):
     c, cfg = env
     ann, bob = login(c, 1, "ann"), login(c, 2, "bob")
     clock = [calendar.timegm((2026, 11, 23, 4, 30, 0))]  # Monday, 09:30 in Almaty
     set_clock(monkeypatch, lambda: clock[0])
     monkeypatch.setattr(assistant, "now", lambda: clock[0])
-    con = db.connect(cfg.db_path)
     con.execute("DELETE FROM schedule_classes")
     con.execute("UPDATE students SET email = 'private@example.invalid', phone = '+77001234567' WHERE user_id = ?", (ann["id"],))
     con.executemany("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, kind, room, teacher)
@@ -53,10 +51,9 @@ def test_next_class_uses_only_my_two_days_and_no_identity(env, monkeypatch):
     con.close()
 
 
-def test_next_class_across_sunday_midnight(env, monkeypatch):
+def test_next_class_across_sunday_midnight(env, con, monkeypatch):
     c, cfg = env
     ann = login(c, 1, "ann")  # the fixture's Monday Calculus class
-    con = db.connect(cfg.db_path)
     viewer = Viewer(ann["id"], "user", True)
     clock = [calendar.timegm((2026, 11, 22, 18, 59, 0))]  # Sunday, 23:59 in Almaty
     monkeypatch.setattr(assistant, "now", lambda: clock[0])
@@ -66,10 +63,9 @@ def test_next_class_across_sunday_midnight(env, monkeypatch):
     con.close()
 
 
-def test_active_club_descriptions_without_an_event_or_card(env):
+def test_active_club_descriptions_without_an_event_or_card(env, con):
     c, cfg = env
     ann = login(c, 1, "ann")
-    con = db.connect(cfg.db_path)
     clubs = [(1, "Arthouse", "Painting and exhibitions."), (2, "Choice", "Debates and public speaking."),
              (3, "Faces", "Acting and theatre."), (4, "Knights", "Chess practice and tournaments."),
              (5, "Studex", "Student exchanges and cultural activities."), (6, "New club", "")]
@@ -91,10 +87,9 @@ def test_active_club_descriptions_without_an_event_or_card(env):
     con.close()
 
 
-def test_named_club_and_event_survive_a_full_brief(env, monkeypatch):
+def test_named_club_and_event_survive_a_full_brief(env, con, monkeypatch):
     c, cfg = env
     ann = login(c, 1, "ann")
-    con = db.connect(cfg.db_path)
     t = calendar.timegm((2026, 11, 24, 4, 0, 0))
     monkeypatch.setattr(assistant, "now", lambda: t)
     con.executemany("""INSERT INTO orgs (id, slug, kind, name, short, emoji, description, official, created_at)
@@ -125,10 +120,9 @@ def test_named_club_and_event_survive_a_full_brief(env, monkeypatch):
     con.close()
 
 
-def test_event_preparation_is_public_text_only(env, monkeypatch):
+def test_event_preparation_is_public_text_only(env, con, monkeypatch):
     c, cfg = env
     ann = login(c, 1, "ann")
-    con = db.connect(cfg.db_path)
     t = calendar.timegm((2026, 11, 24, 4, 0, 0))
     monkeypatch.setattr(assistant, "now", lambda: t)
     con.execute("""INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at)

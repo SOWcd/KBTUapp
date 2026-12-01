@@ -12,8 +12,9 @@ import time
 import pytest
 
 from kbtu import logic, outbox
-from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
-from test_team_guests import PAID, _club, _uid
+from helpers import env, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
+from test_team_guests import PAID, _club
+
 
 TEAMS = {"teamMin": 2, "teamMax": 4}
 
@@ -63,7 +64,7 @@ def _list(c, eid, tg=20):
 
 
 def _ids(con, tgs):
-    return [_uid(con, t) for t in tgs]
+    return [uid_of(con, t) for t in tgs]
 
 
 @pytest.fixture
@@ -120,7 +121,7 @@ def test_create_join_and_the_bad_cases(club):
     r = _go(c, eid, cap, {"create": "  Night   Owls "}).json()
     assert r["my"]["status"] == "going"
     t = _mine(c, eid, cap)
-    assert t["name"] == "Night Owls" and t["captain"] == _uid(con, cap) and len(t["token"]) == 24 and not t["open"]
+    assert t["name"] == "Night Owls" and t["captain"] == uid_of(con, cap) and len(t["token"]) == 24 and not t["open"]
     assert _go(c, eid, m1, {"create": "night owls"}).json()["message"] == "name_taken"  # unique within the event, any case
     assert _sheet(c, eid, m1)["my"] is None  # refused: no sign-up left behind
     # blank-looking: zero-width, Hangul filler letters, the blank Braille cell, combining marks alone
@@ -131,7 +132,7 @@ def test_create_join_and_the_bad_cases(club):
     # the invite link: who holds it sees the team's name, its captain and how many, joins in one tap
     inv = c.get(f"/api/team-invites/{t['token']}", headers=tma(m1)).json()
     assert inv["event"] == eid and inv["team"]["name"] == "Night Owls" and inv["room"] and not inv["mine"]
-    assert inv["team"]["captain"]["id"] == _uid(con, cap) and inv["team"]["count"] == 1 and inv["max"] == 3
+    assert inv["team"]["captain"]["id"] == uid_of(con, cap) and inv["team"]["count"] == 1 and inv["max"] == 3
     assert c.get("/api/team-invites/nope", headers=tma(m1)).status_code == 404
     assert _go(c, eid, m1, {"join": t["token"]}).json()["my"]["status"] == "going"
     assert _go(c, eid2, m2, {"join": t["token"]}).json()["message"] == "team_link"  # another event's link
@@ -187,21 +188,21 @@ def test_captain_tools_and_handover(club):
     tok = _mine(c, eid, cap)["token"]
     _go(c, eid, a, {"join": tok}), _go(c, eid, b, {"join": tok})
     assert c.patch(f"/api/events/{eid}/team", headers=tma(a), json={"name": "Mine"}).json()["message"] == "captain"
-    assert c.delete(f"/api/events/{eid}/team/members/{_uid(con, b)}", headers=tma(a)).json()["message"] == "captain"
+    assert c.delete(f"/api/events/{eid}/team/members/{uid_of(con, b)}", headers=tma(a)).json()["message"] == "captain"
     t = c.patch(f"/api/events/{eid}/team", headers=tma(cap), json={"name": "Hawks", "open": True}).json()["teams"]["team"]
     assert t["name"] == "Hawks" and t["open"]
     assert c.patch(f"/api/events/{eid}/team", headers=tma(cap), json={"open": "yes"}).status_code == 400
     # removing a member: still signed up, no team, the bot says so (a template, the app's button)
-    assert c.delete(f"/api/events/{eid}/team/members/{_uid(con, cap)}", headers=tma(cap)).status_code == 404  # not myself
-    assert c.delete(f"/api/events/{eid}/team/members/{_uid(con, b)}", headers=tma(cap)).status_code == 200
+    assert c.delete(f"/api/events/{eid}/team/members/{uid_of(con, cap)}", headers=tma(cap)).status_code == 404  # not myself
+    assert c.delete(f"/api/events/{eid}/team/members/{uid_of(con, b)}", headers=tma(cap)).status_code == 200
     assert _mine(c, eid, b) is None and _sheet(c, eid, b)["my"]["status"] == "going"
-    m = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = 'team_removed' AND user_id = ?", (_uid(con, b),)).fetchone()
+    m = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = 'team_removed' AND user_id = ?", (uid_of(con, b),)).fetchone()
     text, _, start = outbox._render(con, m)
     assert start == f"ev_{eid}" and "Hawks" not in text and "Case Cup" in text
     # the captain leaves the event: the one who came next leads; the last one out: the team is gone
     c.delete(f"/api/events/{eid}/registration", headers=tma(cap))
     t = _mine(c, eid, a)
-    assert t["captain"] == _uid(con, a) and t["token"] == tok and [p["id"] for p in t["members"]] == _ids(con, [a])
+    assert t["captain"] == uid_of(con, a) and t["token"] == tok and [p["id"] for p in t["members"]] == _ids(con, [a])
     c.delete(f"/api/events/{eid}/team", headers=tma(a))
     assert con.execute("SELECT COUNT(*) FROM event_teams WHERE event_id = ?", (eid,)).fetchone()[0] == 0
 
@@ -286,10 +287,10 @@ def test_form_rules(club, monkeypatch):
     assert c.post(f"/api/events/{eid}/teams/form", headers=tma(people[1])).status_code == 403
     r = c.post(f"/api/events/{eid}/teams/form", headers=tma(20)).json()
     assert [t["name"] for t in r["teams"]] == ["Team 1", "Team 2"] and len(r["teams"][0]["members"]) == 1  # not open: untouched
-    m = con.execute("SELECT *, 'ru' AS lang FROM bot_outbox WHERE kind = 'team_placed' AND user_id = ?", (_uid(con, people[1]),)).fetchone()
+    m = con.execute("SELECT *, 'ru' AS lang FROM bot_outbox WHERE kind = 'team_placed' AND user_id = ?", (uid_of(con, people[1]),)).fetchone()
     text, _, start = outbox._render(con, m)
     assert start == f"ev_{eid}" and "Team 2" not in text
-    con.execute("UPDATE users SET lang = 'ru' WHERE id = ?", (_uid(con, 20),))
+    con.execute("UPDATE users SET lang = 'ru' WHERE id = ?", (uid_of(con, 20),))
     _people(c, 2, first=97), _go(c, eid, 98), _go(c, eid, 97)
     names = [t["name"] for t in c.post(f"/api/events/{eid}/teams/form", headers=tma(20)).json()["teams"]]
     assert names[-1] == "\u041a\u043e\u043c\u0430\u043d\u0434\u0430 1"
@@ -303,18 +304,18 @@ def test_moves_by_hand(club):
     _go(c, eid, b, {"create": "Hawks"})
     _go(c, eid, x)
     owls, hawks = (t["id"] for t in _list(c, eid)["teams"])
-    put = lambda tg, team, by=20: c.put(f"/api/events/{eid}/teams/people/{_uid(con, tg)}", headers=tma(by), json={"team": team})  # noqa: E731
+    put = lambda tg, team, by=20: c.put(f"/api/events/{eid}/teams/people/{uid_of(con, tg)}", headers=tma(by), json={"team": team})  # noqa: E731
     assert put(x, owls, by=a).status_code == 403
     assert put(x, 999999, ).status_code == 404
     r = put(x, owls).json()
     assert [len(t["members"]) for t in r["teams"]] == [2, 1] and r["solo"] == []
-    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'team_placed' AND user_id = ?", (_uid(con, x),)).fetchone()[0] == 1
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'team_placed' AND user_id = ?", (uid_of(con, x),)).fetchone()[0] == 1
     assert put(b, owls).json()["message"] == "team_full"
     assert len(_list(c, eid)["teams"]) == 2  # the refused move left Hawks as it was
     r = put(x, hawks).json()
     assert [len(t["members"]) for t in r["teams"]] == [1, 2]
     r = put(b, None).json()  # Hawks' captain to no team: x leads Hawks now
-    assert [p["id"] for p in r["solo"]] == _ids(con, [b]) and r["teams"][1]["captain"] == _uid(con, x)
+    assert [p["id"] for p in r["solo"]] == _ids(con, [b]) and r["teams"][1]["captain"] == uid_of(con, x)
     login(c, 50, "out")
     assert put(50, owls).json()["message"] == "not_going"
 
@@ -334,7 +335,7 @@ def test_lock_at_start(club, monkeypatch):
     assert c.patch(f"/api/events/{eid}/team", headers=tma(a), json={"name": "New"}).json()["message"] == "locked"
     assert c.delete(f"/api/events/{eid}/team", headers=tma(a)).json()["message"] == "locked"
     assert c.post(f"/api/events/{eid}/teams/form", headers=tma(20)).json()["message"] == "locked"
-    assert c.put(f"/api/events/{eid}/teams/people/{_uid(con, b)}", headers=tma(20), json={"team": None}).json()["message"] == "locked"
+    assert c.put(f"/api/events/{eid}/teams/people/{uid_of(con, b)}", headers=tma(20), json={"team": None}).json()["message"] == "locked"
     assert c.delete(f"/api/events/{eid}/registration", headers=tma(a)).status_code == 409  # no stepping out after the start either
     base = {"seats": None, "title": "Case Cup", "place": "Hall", "startsAt": start, "emoji": "laptop_3d", "color": "#3B6BFF"}
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**base, "teamMin": 3, "teamMax": 4}).json()["message"] == "locked"
@@ -349,10 +350,10 @@ def test_cancel_delete_and_account(club):
     _go(c, eid, b, {"join": _mine(c, eid, a)["token"]})
     _go(c, eid, x, {"join": _mine(c, eid, a)["token"]})
     # a deleted account: out of the team, the captaincy passes on
-    logic.account.delete_me(con, logic.Viewer(_uid(con, a), "user", True))
+    logic.account.delete_me(con, logic.Viewer(uid_of(con, a), "user", True))
     t = _mine(c, eid, b)
-    assert t["captain"] == _uid(con, b) and [p["id"] for p in t["members"]] == _ids(con, [b, x])
-    assert con.execute("SELECT COUNT(*) FROM event_team_members WHERE user_id = ?", (_uid(con, a),)).fetchone()[0] == 0
+    assert t["captain"] == uid_of(con, b) and [p["id"] for p in t["members"]] == _ids(con, [b, x])
+    assert con.execute("SELECT COUNT(*) FROM event_team_members WHERE user_id = ?", (uid_of(con, a),)).fetchone()[0] == 0
     assert ("event_team_members", "user_id") in logic.account._DEL_GONE
     # cancelled: the teams go, sign-ups stay as for any cancelled event
     assert c.post(f"/api/events/{eid}/cancel", headers=tma(20)).status_code == 200
@@ -376,8 +377,8 @@ def test_lists_read_once(club):
         for p in people[1:]:
             _go(c, eid, p)
         c.post(f"/api/events/{eid}/teams/form", headers=tma(20))
-        v = logic.Viewer(_uid(con, 20), "user", True)
-        me = logic.Viewer(_uid(con, people[0]), "user", True)
+        v = logic.Viewer(uid_of(con, 20), "user", True)
+        me = logic.Viewer(uid_of(con, people[0]), "user", True)
         seen: list = []
         con.set_trace_callback(seen.append)
         logic.evteams.teams_list(con, v, eid)
@@ -399,9 +400,9 @@ def test_registration_triggers_remove_players(club):
     eid = _event(c, **TEAMS)
     _go(c, eid, a, {"create": "Owls"})
     _go(c, eid, b, {"join": _mine(c, eid, a)["token"]})
-    con.execute("UPDATE registrations SET status = 'cancelled', cancel_reason = 'removed' WHERE event_id = ? AND user_id = ?", (eid, _uid(con, b)))
+    con.execute("UPDATE registrations SET status = 'cancelled', cancel_reason = 'removed' WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, b)))
     assert [p["id"] for p in _mine(c, eid, a)["members"]] == _ids(con, [a])
-    con.execute("DELETE FROM registrations WHERE event_id = ? AND user_id = ?", (eid, _uid(con, a)))
+    con.execute("DELETE FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, a)))
     assert con.execute("SELECT COUNT(*) FROM event_teams").fetchone()[0] == 0
 
 
@@ -464,15 +465,14 @@ def test_banned_never_placed(club):
     _go(c, eid, a, {"create": "Owls"})
     for p in (b, x, y):
         _go(c, eid, p)
-    con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (_uid(con, b),))
+    con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (uid_of(con, b),))
     owls = _list(c, eid)["teams"][0]["id"]
-    assert c.put(f"/api/events/{eid}/teams/people/{_uid(con, b)}", headers=tma(20), json={"team": owls}).status_code == 404
+    assert c.put(f"/api/events/{eid}/teams/people/{uid_of(con, b)}", headers=tma(20), json={"team": owls}).status_code == 404
     c.patch(f"/api/events/{eid}/team", headers=tma(a), json={"open": True})
     r = c.post(f"/api/events/{eid}/teams/form", headers=tma(20)).json()
     placed = {p["id"] for t in r["teams"] for p in t["members"]}
-    assert _uid(con, b) not in placed and placed == set(_ids(con, [a, x, y])) and r["placed"] == 2
-    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'team_placed' AND user_id = ?", (_uid(con, b),)).fetchone()
-
+    assert uid_of(con, b) not in placed and placed == set(_ids(con, [a, x, y])) and r["placed"] == 2
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'team_placed' AND user_id = ?", (uid_of(con, b),)).fetchone()
 
 
 def test_consent(club):
@@ -493,12 +493,12 @@ def test_consent(club):
     assert c.post(f"/api/events/{eid}/team", headers=tma(x), json={"name": "Hawks"}).json()["message"] == "team_consent"
     assert c.post(f"/api/events/{eid}/team/join", headers=tma(x), json={"token": tok}).json()["message"] == "team_consent"
     owls = _list(c, eid)["teams"][0]["id"]
-    assert c.put(f"/api/events/{eid}/teams/people/{_uid(con, x)}", headers=tma(20), json={"team": owls}).json()["message"] == "team_consent"
+    assert c.put(f"/api/events/{eid}/teams/people/{uid_of(con, x)}", headers=tma(20), json={"team": owls}).json()["message"] == "team_consent"
     assert _list(c, eid)["solo"][0]["consent"] is False
     c.post("/api/teams/consent", headers=tma(x), json={"consent": logic.evteams.CONSENT})
     assert _list(c, eid)["solo"][0]["consent"] is True
     assert c.post(f"/api/events/{eid}/team/join", headers=tma(x), json={"token": tok}).status_code == 200
-    at = con.execute("SELECT version, at FROM team_consents WHERE user_id = ?", (_uid(con, x),)).fetchone()
+    at = con.execute("SELECT version, at FROM team_consents WHERE user_id = ?", (uid_of(con, x),)).fetchone()
     assert at[0] == "tm1" and at[1] > 0  # recorded: which text, when
 
 
@@ -539,20 +539,20 @@ def test_withdraw(club, monkeypatch):
     assert c.delete("/api/teams/consent", headers=tma(cap)).json() == {"consent": False}
     assert c.get("/api/me", headers=tma(cap)).json()["teams"] == {"consent": False}
     assert _mine(c, e2, cap) is None and _sheet(c, e2, cap)["my"]["status"] == "going"
-    assert _mine(c, e2, mate)["captain"] == _uid(con, mate)
-    assert not con.execute("SELECT 1 FROM event_team_members WHERE user_id = ?", (_uid(con, cap),)).fetchone()  # the started one too
-    assert [p["id"] for p in _mine(c, e1, mate)["members"]] == _ids(con, [mate]) and _mine(c, e1, mate)["captain"] == _uid(con, mate)
+    assert _mine(c, e2, mate)["captain"] == uid_of(con, mate)
+    assert not con.execute("SELECT 1 FROM event_team_members WHERE user_id = ?", (uid_of(con, cap),)).fetchone()  # the started one too
+    assert [p["id"] for p in _mine(c, e1, mate)["members"]] == _ids(con, [mate]) and _mine(c, e1, mate)["captain"] == uid_of(con, mate)
     tm = _list(c, e2)["teams"][0]["id"]
-    assert c.put(f"/api/events/{e2}/teams/people/{_uid(con, cap)}", headers=tma(20), json={"team": tm}).json()["message"] == "team_consent"
+    assert c.put(f"/api/events/{e2}/teams/people/{uid_of(con, cap)}", headers=tma(20), json={"team": tm}).json()["message"] == "team_consent"
     c.patch(f"/api/events/{e2}/team", headers=tma(mate), json={"open": True})
     r = c.post(f"/api/events/{e2}/teams/form", headers=tma(20)).json()
-    assert _uid(con, cap) not in {p["id"] for t in r["teams"] for p in t["members"]} and r["noConsent"] == 1
+    assert uid_of(con, cap) not in {p["id"] for t in r["teams"] for p in t["members"]} and r["noConsent"] == 1
 
 
 def test_consent_goes_with_the_account(club):
     c, con = club
     (a,) = _people(c, 1)
-    uid = _uid(con, a)
+    uid = uid_of(con, a)
     assert con.execute("SELECT 1 FROM team_consents WHERE user_id = ?", (uid,)).fetchone()
     logic.account.delete_me(con, logic.Viewer(uid, "user", True))
     assert not con.execute("SELECT 1 FROM team_consents WHERE user_id = ?", (uid,)).fetchone()
@@ -565,10 +565,10 @@ def test_organizer_removal_is_told(club):
     eid = _event(c, **TEAMS)
     _go(c, eid, a, {"create": "Owls"})
     _go(c, eid, b, {"join": _mine(c, eid, a)["token"]})
-    assert c.put(f"/api/events/{eid}/teams/people/{_uid(con, b)}", headers=tma(20), json={"team": None}).status_code == 200
-    m = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = 'team_removed' AND user_id = ?", (_uid(con, b),)).fetchone()
+    assert c.put(f"/api/events/{eid}/teams/people/{uid_of(con, b)}", headers=tma(20), json={"team": None}).status_code == 200
+    m = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = 'team_removed' AND user_id = ?", (uid_of(con, b),)).fetchone()
     assert m, "no removal message"
     text, _, start = outbox._render(con, m)
     assert start == f"ev_{eid}" and "Owls" not in text
-    assert c.put(f"/api/events/{eid}/teams/people/{_uid(con, b)}", headers=tma(20), json={"team": None}).status_code == 200  # already alone: nothing
-    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'team_removed' AND user_id = ?", (_uid(con, b),)).fetchone()[0] == 1
+    assert c.put(f"/api/events/{eid}/teams/people/{uid_of(con, b)}", headers=tma(20), json={"team": None}).status_code == 200  # already alone: nothing
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'team_removed' AND user_id = ?", (uid_of(con, b),)).fetchone()[0] == 1

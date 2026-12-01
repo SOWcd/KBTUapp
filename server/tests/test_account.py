@@ -13,21 +13,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import auth, chores, config, db, logic, outbox, app as server
-from test_core import BOT, delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+from helpers import BOT, delete_now, env, ev_row, it_club, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
-def test_delete_my_data(env):
+def test_delete_my_data(env, con):
     """Deleting an account (H2): a week, then the student's data goes; the Telegram account stays a guest. What is over moves to a
     nameless placeholder, so every count stays; free text, receipts, names go; a President's club passes on."""
     c, cfg = env
     pres, ali, zhan = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "zhan")
-    con = db.connect(cfg.db_path)
     t0 = int(time.time())
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     for eid, at in ((1, t0 + 86400), (2, t0 - 2 * 86400)):  # one ahead, one over
-        con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, tint, seats, created_by, created_at, updated_at)
-            VALUES (?, 1, 'published', 'Talk', '305', ?, 'laptop_3d', '#3B6BFF', '#2C50BF', 1, ?, 0, 0)""", (eid, at, ali["id"]))
+        ev_row(con, eid, title="Talk", start=at, tint="#2C50BF", seats=1, by=ali["id"])
     A, Z = tma(21, "Ali"), tma(22, "Zhan")
     c.post("/api/events/1/registration", headers=A)     # the only seat (a guest then: the club's own can't sign up)
     c.post("/api/events/1/registration", headers=Z)     # waitlist
@@ -126,24 +123,21 @@ def test_delete_my_data(env):
     assert con.execute("SELECT COUNT(*) FROM users WHERE tg_id < 0").fetchone()[0] == 3
 
 
-def test_delete_lists_cover_schema(env):
+def test_delete_lists_cover_schema(env, con):
     """Every column pointing at a person is in delete_me's lists or nullable: a new table can't keep someone by being
     forgotten (H2)."""
     _, cfg = env
-    con = db.connect(cfg.db_path)
     missing = [(t, col) for t, col, notnull in logic.account._user_fks(con) if notnull and (t, col) not in logic.account._DEL_GONE | logic.account._DEL_KEEP]
     assert missing == [], missing
 
 
-def test_delete_with_a_ticket_out_of_sight(env):
+def test_delete_with_a_ticket_out_of_sight(env, con):
     """A future seat at an event he can no longer see (the club hidden) doesn't block the deletion; the seat frees up.
     His unsent invites to friends go; deletions.log keeps "delete my photos too" and forgets lines after 40 days."""
     c, cfg = env
     ali, zhan = login(c, 21, "ali"), login(c, 22, "zhan")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, tint, seats, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Talk', '305', ?, 'laptop_3d', '#3B6BFF', '#2C50BF', 1, 0, 0)""", (int(time.time()) + 86400,))
+    ev_row(con, title="Talk", tint="#2C50BF", seats=1)
     A, Z = tma(21, "Ali"), tma(22, "Zhan")
     c.post("/api/events/1/registration", headers=A)
     c.post("/api/events/1/registration", headers=Z)                                      # waitlist
@@ -162,14 +156,12 @@ def test_delete_with_a_ticket_out_of_sight(env):
     assert len(log_.read_text().splitlines()) == 1
 
 
-def test_delete_waits_for_a_paid_ticket(env):
+def test_delete_waits_for_a_paid_ticket(env, con):
     """A ticket paid for an event still ahead: the deletion waits until it has passed."""
     c, cfg = env
     ali = login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, tint, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Gala', '305', ?, 'laptop_3d', '#3B6BFF', '#2C50BF', 0, 0)""", (int(time.time()) + 86400,))
+    ev_row(con, title="Gala", tint="#2C50BF")
     with db.tx(con):
         con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', 'T1', 0, 0)", (ali["id"],))
         fid = con.execute("INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at) VALUES ('r', 'receipt', 'image/jpeg', 1, 'ab/r', ?, 0)",
@@ -184,7 +176,7 @@ def test_delete_waits_for_a_paid_ticket(env):
     assert c.get("/api/me", headers=A).json()["student"] is None
 
 
-def test_consent_again(env):
+def test_consent_again(env, con):
     """The privacy policy changed: a student agrees again once; the version is kept, staff keep theirs."""
     c, cfg = env
     login(c, 21, "ali")
@@ -199,7 +191,6 @@ def test_consent_again(env):
     assert accepted["student"] is None and accepted["consentAccepted"] is True
     delete_now(c, cfg, guest)
     assert c.get("/api/me", headers=guest).json()["consentAccepted"] is False
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE students SET consent_version = 'staff'")
     assert c.post("/api/me/consent", headers=A, json={"version": logic.CONSENT}).json()["student"]["consent"] == "staff"
 
@@ -231,10 +222,8 @@ def test_nick_and_photo(env):
     pres, ali = login(c, 90, "pres"), login(c, 91, "ali")
     login(c, 94, "boss")
     con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, created_by, created_at, updated_at)
-        VALUES (1, 1, 'published', 'Hack', '305', ?, 'laptop_3d', '#3B6BFF', ?, 0, 0)""", (int(time.time()) + 86400, pres["id"]))
+    it_club(con, pres["id"])
+    ev_row(con, by=pres["id"])
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', 'NNN234', 0, 0)", (ali["id"],))
     P, B = tma(90, "Pres"), tma(94, "Boss")
     A = {"Authorization": "tma " + auth.sign_init_data({"id": 91, "first_name": "Ali", "photo_url": "https://t.me/i/userpic/320/ali.jpg"}, BOT)}
@@ -310,12 +299,11 @@ def test_nick_and_photo(env):
     assert tuple(u) == (None, 1, None) and not con.execute("SELECT 1 FROM files WHERE kind = 'avatar' AND owner_id = ?", (ali["id"],)).fetchone()
 
 
-def test_card_number_never_given_twice(env):
+def test_card_number_never_given_twice(env, con):
     """Card numbers: the last card's account purged, the next student still gets a new number."""
     c, cfg = env
     for tg in (31, 32):
         login(c, tg, f"s{tg}")
-    con = db.connect(cfg.db_path)
     no = dict(con.execute("SELECT tg_id, card_no FROM users WHERE tg_id IN (31, 32)").fetchall())
     assert no[32] == no[31] + 1
     con.execute("DELETE FROM users WHERE tg_id = 32")
@@ -323,10 +311,9 @@ def test_card_number_never_given_twice(env):
     assert con.execute("SELECT card_no FROM users WHERE tg_id = 33").fetchone()[0] == no[32] + 1
 
 
-def test_deletion_retries_when_the_journal_is_unwritable(env):
+def test_deletion_retries_when_the_journal_is_unwritable(env, con):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET delete_at = 0 WHERE id = ?", (uid,))
     path = Path(cfg.db_path).parent / "deletions.log"
     path.mkdir()  # simulate a storage failure without relying on OS permissions
@@ -338,7 +325,7 @@ def test_deletion_retries_when_the_journal_is_unwritable(env):
     assert path.is_file() and not con.execute("SELECT 1 FROM students WHERE user_id = ?", (uid,)).fetchone()
 
 
-def test_deleted_stay_deleted_after_restore(env, monkeypatch, capsys):
+def test_deleted_stay_deleted_after_restore(env, con, monkeypatch, capsys):
     c, cfg = env
     now = int(time.time()) // 86400 * 86400 + 3600
     set_clock(monkeypatch, lambda: now)
@@ -346,7 +333,6 @@ def test_deleted_stay_deleted_after_restore(env, monkeypatch, capsys):
     delete_now(c, cfg, tma(22))
     login(c, 22, "zhan")  # a new incarnation verified in the very same second
     ali = login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
     home = Path(cfg.db_path).parent
     restored = home / "restored.db"
     con.execute("VACUUM INTO ?", (str(restored),))
@@ -363,12 +349,11 @@ def test_deleted_stay_deleted_after_restore(env, monkeypatch, capsys):
     assert capsys.readouterr().out.strip() == "0 deleted again (2 in deletions.log)"
 
 
-def test_restore_erases_account_moved_to_another_telegram(env, monkeypatch):
+def test_restore_erases_account_moved_to_another_telegram(env, con, monkeypatch):
     from kbtu import admin
     c, cfg = env
     student = login(c, 21, "ali")
     guest = c.get("/api/me", headers=tma(23, "Guest")).json()
-    con = db.connect(cfg.db_path)
     restored = Path(cfg.db_path).with_name("before-move.db")
     con.execute("VACUUM INTO ?", (str(restored),))
     monkeypatch.setattr(config, "load", lambda: cfg)
@@ -380,10 +365,9 @@ def test_restore_erases_account_moved_to_another_telegram(env, monkeypatch):
     assert old.execute("SELECT tg_first_name FROM users WHERE id = ?", (guest["id"],)).fetchone()[0] == "Guest"
 
 
-def test_replay_after_crash_before_erasure_commit(env, monkeypatch):
+def test_replay_after_crash_before_erasure_commit(env, con, monkeypatch):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET delete_at = 0 WHERE id = ?", (uid,))
     write = logic.account._deletion_log
 
@@ -427,12 +411,11 @@ def test_legacy_deletion_day_requires_evidence(env):
     assert not restored.execute("SELECT 1 FROM students WHERE user_id = ?", (uid,)).fetchone()
 
 
-def test_forgetting(env, monkeypatch):
+def test_forgetting(env, con, monkeypatch):
     """H2 minimisation: the bot's copies of messages lose their words after 30 days (the row keeps its key, so it
     never goes twice); DMP's registry searches lose the typed text; a migration's .bak goes after 14 days."""
     c, cfg = env
     ali = login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
     t = int(time.time())
     con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after, sent_at) VALUES (?, 'x', 'old', '{\"t\": 1}', ?, ?), (?, 'x', 'new', '{\"t\": 1}', ?, ?)",
                 (ali["id"], t - 31 * 86400, t - 31 * 86400, ali["id"], t, t))
@@ -523,19 +506,17 @@ def test_app_team(env):
     assert ban(A, "O", False).status_code == 200 and c.get("/api/me", headers=O).json()["role"] == "admin"   # back at the next sign-in
 
 
-def test_profile_privacy(env, monkeypatch):
+def test_profile_privacy(env, con, monkeypatch):
     """Audit M2: a stranger sees the card, bio and achievements but not clubs, past roles, event badges or a club's
     badge that came by itself, and at most PROFILES_A_DAY profiles a day (the same one again is free); friends,
     clubmates see the full profile except achievement dates and are never counted."""
     c, cfg = env
     ann, bob, cat, dan, eve = (login(c, uid, n)["id"] for uid, n in ((10, "ann"), (11, "bob"), (12, "cat"), (13, "dan"), (14, "eve")))
-    con = db.connect(cfg.db_path)
     con.execute("""INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0),
         (2, 'studex', 'club', 'StudEx', 'SE', 'star_3d', 1, 0), (3, 'chess', 'club', 'Chess', 'CH', 'crown_3d', 1, 0)""")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'member', 0), (1, ?, 'member', 0), (2, ?, 'member', 0)", (ann, cat, ann))
     con.execute("INSERT INTO org_history (user_id, org_id, role, since, until) VALUES (?, 3, 'head', 0, 5 * 86400)", (ann,))
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, emoji, color, badge_name, created_at, updated_at)
-        VALUES (9, 1, 'published', 'Hack', '305', 1000, 'laptop_3d', '#3B6BFF', 'Hacker', 0, 0)""")
+    ev_row(con, 9, start=1000, badge_name="Hacker")
     con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at, checked_in_at)
         VALUES (9, ?, 'going', 'T9', 0, 0, 1000)""", (ann,))
     con.execute("UPDATE users SET showcase = 'b9', tg_username = 'ann_tg' WHERE id = ?", (ann,))
@@ -588,11 +569,10 @@ def test_profile_privacy(env, monkeypatch):
 
 
 @pytest.mark.parametrize("blocker", (10, 11))
-def test_blocked_clubmate_profile(env, blocker):
+def test_blocked_clubmate_profile(env, con, blocker):
     """A block in either direction removes clubmate access, including the Telegram username."""
     c, cfg = env
     ann, bob = login(c, 10, "ann")["id"], login(c, 11, "bob")["id"]
-    con = db.connect(cfg.db_path)
     con.execute("""INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at)
         VALUES (1, 'studex', 'club', 'StudEx', 'SE', 'star_3d', 1, 0)""")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'member', 0), (1, ?, 'member', 0)", (ann, bob))
@@ -622,11 +602,10 @@ def test_blocked_clubmate_profile(env, blocker):
 
 @pytest.mark.parametrize("status", ("hidden", "archived"))
 @pytest.mark.parametrize("lookup", (False, True), ids=("profile", "username"))
-def test_inactive_clubmates_profile_limit(env, monkeypatch, status, lookup):
+def test_inactive_clubmates_profile_limit(env, con, monkeypatch, status, lookup):
     """An inactive shared club grants neither private profile access nor an exemption from the lookup limit."""
     c, cfg = env
     ann, bob, cat = (login(c, tg, name)["id"] for tg, name in ((10, "ann"), (11, "bob"), (12, "cat")))
-    con = db.connect(cfg.db_path)
     con.execute("""INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at)
         VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)""")
     for uid, name in ((ann, "ann_tg"), (bob, "bob_tg"), (cat, "cat_tg")):
@@ -651,7 +630,7 @@ def test_inactive_clubmates_profile_limit(env, monkeypatch, status, lookup):
     assert get(cat, "cat_tg").status_code == 200  # active clubmates still bypass the cap
 
 
-def test_report_limit(env, monkeypatch):
+def test_report_limit(env, con, monkeypatch):
     """The day's limit counts new reports only: updating one still waiting is free (the one report sheet)."""
     c, cfg = env
     ann, bob, cat = (login(c, uid, n)["id"] for uid, n in ((10, "ann"), (11, "bob"), (12, "cat")))
@@ -659,17 +638,15 @@ def test_report_limit(env, monkeypatch):
     rep = lambda uid, note=None: c.post("/api/reports", headers=tma(10), json={"target": "user", "id": uid, "reason": "spam", "note": note})  # noqa: E731
     assert rep(bob).status_code == 204 and rep(cat).json()["error"] == "rate_limited"
     assert rep(bob, "Fake name").status_code == 204                                                    # the open one, updated: free
-    con = db.connect(cfg.db_path)
     assert [tuple(r) for r in con.execute("SELECT target_id, note FROM reports")] == [(bob, "Fake name")]
     logic.account.delete_me(con, logic.Viewer(ann, "user", True))                                              # her words go with her data
     assert [tuple(r) for r in con.execute("SELECT reporter_id, target_id, note FROM reports")] == [(None, bob, None)]
 
 
-def test_staff_badge_and_chat_order(env):
+def test_staff_badge_and_chat_order(env, con):
     """A9: everyone sees who is the app's moderator or admin; A8: the chats directory lists the biggest first."""
     c, cfg = env
     ali, mod = login(c, 61, "ali"), login(c, 62, "mod")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
     A = tma(61, "Ali")
     assert (c.get(f"/api/users/{mod['id']}", headers=A).json()["staff"], c.get(f"/api/users/{ali['id']}", headers=A).json()["staff"]) == ("moderator", None)
@@ -678,17 +655,15 @@ def test_staff_badge_and_chat_order(env):
     assert [x["title"] for x in c.get("/api/chats", headers=A).json()["all"]] == ["Big", "Small", "Unknown"]
 
 
-def test_dm_on(env):
+def test_dm_on(env, con):
     """Telegram's "allow messages" from inside the app: the bot may write at once, and the event just
     signed up for gets its confirmation with the ticket; nothing for an event I'm not going to."""
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
-    con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     start = int(time.time()) + 86400
     for i in (1, 2):
-        con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, tint, created_by, created_at, updated_at)
-            VALUES (?, 1, 'published', 'Talk', '305', ?, ?, 'laptop_3d', '#3B6BFF', '#2C50BF', ?, 0, 0)""", (i, start, start + 7200, pres["id"]))
+        ev_row(con, i, title="Talk", start=start, ends=start + 7200, tint="#2C50BF", by=pres["id"])
     A = tma(21, "Ali")
     con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (ali["id"],))
     assert c.get("/api/me", headers=A).json()["canDm"] is False
@@ -701,14 +676,12 @@ def test_dm_on(env):
     assert c.post("/api/me/dm", headers=tma(30, "Guest"), json={}).status_code == 200   # a guest too: the bot may write
 
 
-def test_phone_asked_at_signup(env):
+def test_phone_asked_at_signup(env, con):
     """No up-front "My data" step. An event that needs a phone asks for it at sign-up and keeps it, so the next
     such sign-up is one tap; Settings changes or deletes it, and then it's asked again."""
     c, cfg = env
     pres, ali = login(c, 20, "pres"), login(c, 10, "ali")
-    con = db.connect(cfg.db_path)
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
+    it_club(con, pres["id"])
     start = int(time.time()) + 3600
     eids = []
     for title in ("Trip", "Hike"):
@@ -752,11 +725,10 @@ def test_one_policy_whatever_the_flags(env):
     assert on.post("/api/me/consent", headers=tma(90), json={"version": logic.CONSENT}).json()["student"]["consent"] == logic.CONSENT
 
 
-def test_old_versions_and_admission_marks_asked_again(env):
+def test_old_versions_and_admission_marks_asked_again(env, con):
     """Whatever a student agreed to before the unified policy, they are asked once more; staff and admin marks remain intact when the account records acceptance."""
     c, cfg = env
     login(c, 90, "stu")
-    con = db.connect(cfg.db_path)
     for old in ("1", "2026-10-v3", "2026-11-v13", "2026-11-v16+tgc1+fch4+chs1+ai1", "2026-11-v13+vol1"):
         con.execute("UPDATE students SET consent_version = ?", (old,))
         me = c.get("/api/me", headers=tma(90)).json()
@@ -776,11 +748,10 @@ def test_old_versions_and_admission_marks_asked_again(env):
     con.close()
 
 
-def test_support_contacts(env):
+def test_support_contacts(env, con):
     """Me's "Support & ideas": the creator first, then the main admin, by their Telegram usernames; a banned one drops."""
     c, cfg = env
     a, b = login(c, 30, "relson69"), login(c, 31, "sowers")
-    con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET tg_username = 'Relson69' WHERE id = ?", (a["id"],))
     con.execute("UPDATE users SET tg_username = 'Sowers', is_founder = 1 WHERE id = ?", (b["id"],))
     assert [p["username"] for p in logic.account.support(con)] == ["Sowers", "Relson69"]
@@ -790,9 +761,8 @@ def test_support_contacts(env):
     con.close()
 
 
-def test_erasure_removes_all_microsoft_claims_for_owner(env):
+def test_erasure_removes_all_microsoft_claims_for_owner(env, con):
     c, cfg = env
-    con = db.connect(cfg.db_path)
     ann, bob = (login(c, tg, name)["id"] for tg, name in ((91, "ann"), (92, "bob")))
     who = {"oid": "directory-account", "email": "test@example.org", "first": "Test", "last": "Account"}
     tokens = [logic.ms_hold(con, ann, who) for _ in range(2)]

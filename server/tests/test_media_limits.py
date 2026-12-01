@@ -9,6 +9,7 @@ import pytest
 from PIL import Image
 
 from kbtu import bot_dm, db, download, logic, receipt, texts
+from kbtu.logic import Viewer
 from test_core import env, login, tma  # noqa: F401
 
 
@@ -149,3 +150,23 @@ def test_simultaneous_video_piece_retries_are_idempotent(organizer):
     assert (Path(cfg.db_path).parent / "uploads" / str(vid)).read_bytes() == b"abcd"
     assert c.post(f"/api/videos/{vid}/done", headers=headers).json()["status"] == "queued"
     assert c.put(f"/api/videos/{vid}?at=4", headers=headers, content=b"x").status_code == 409
+
+
+def test_new_photo_while_a_takedown_holds_the_old_one(env, con):
+    """The old avatar is held by a take-down's undo: replacing or dropping it was a FOREIGN KEY 500."""
+    c, cfg = env
+    ali = login(c, 21, "ali")
+    v = Viewer(ali["id"], "user", True)
+
+    def avatar(sha: str) -> int:
+        return con.execute("""INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at)
+            VALUES (?, 'avatar', 'image/webp', 1, ?, ?, 0)""", (sha, f"ab/{sha}", ali["id"])).lastrowid
+    a = avatar("a")
+    con.execute("UPDATE users SET avatar_file_id = ?, avatar_tg = 0 WHERE id = ?", (a, ali["id"]))
+    con.execute("INSERT INTO takedowns (target, target_id, user_id, data, file_id, at) VALUES ('user', ?, ?, '{}', ?, ?)",
+                (ali["id"], ali["id"], a, logic.now()))
+    assert logic.set_photo(con, v, {"sha256": "b", "bytes": 1, "width": 1, "height": 1, "path": "ab/b", "color": "#000000"}) == []
+    assert con.execute("SELECT 1 FROM files WHERE id = ?", (a,)).fetchone()   # kept for the undo
+    con.execute("UPDATE users SET avatar_file_id = ? WHERE id = ?", (a, ali["id"]))
+    assert logic.drop_my_photo(con, v) == []
+    assert con.execute("SELECT avatar_file_id FROM users WHERE id = ?", (ali["id"],)).fetchone()[0] is None
