@@ -9,7 +9,7 @@
   // Paying for a seat: the money goes straight to the club by Kaspi, never through the app. "Going · N ₸"
   // holds the seat for 30 minutes; the receipt makes it a ticket at once (the organizer compares it with their Kaspi
   // history and can still reject it). The receipt comes as Kaspi's PDF or a screenshot, here or through the bot
-  // (Kaspi → Share → Telegram → the bot): back in the app after that, the seat that became a ticket opens it. A receipt
+  // (Kaspi → Share → Telegram → the bot): back in the app after that, both paths handle the result alike. A receipt
   // that looks wrong (the server's flags) keeps the ticket and says why at once, with another file to send in its place
   // until the organizer looks at it; the ticket opens this sheet for that too.
   // ponytail: no "Open Kaspi" button: Kaspi has no public link that opens a transfer, so the number is one tap to copy.
@@ -70,6 +70,11 @@
     if (!team) sheets.ticket(id);
     else if (!overlays.some((o) => !o.closing && o.stat === 'sheet.event' && o.props.id === id)) sheets.event(id);
   }
+  function received(c: EventCard) {
+    put(c);
+    if (c.my?.receiptFlags?.length) haptic.warn(); // the sheet now says why
+    else paid();
+  }
   async function upload(ev: Event) {
     const el = ev.currentTarget as HTMLInputElement, file = el.files?.[0];
     el.value = '';
@@ -86,9 +91,7 @@
       const c = await job;
       if (owner.get(id) !== me) return;
       count('paid.sent');
-      put(c);
-      if (c.my?.receiptFlags?.length) haptic.warn(); // the sheet now says why
-      else paid();
+      received(c);
     } catch (x) {
       if (owner.get(id) !== me) return;
       count('paid.fail');
@@ -99,14 +102,14 @@
   function release() { if (busy) return; cancelGoing(id); close(overlay.id); }
   function keep() { close(overlay.id); sheets.ticket(id); }
 
-  // the receipt went to the bot while the app waited in the background: back here, the ticket opens by itself
+  // the receipt went to the bot while the app waited in the background: show its result on return, just like an upload
   async function recheck() {
     now = nowTs();
     if (busy || document.hidden || eventById(id)?.my?.status !== 'hold') return;
     try {
       const x = await api.event(id);
-      if (busy) return;
-      if (x.my?.status === 'going') { count('paid.bot'); put(x); paid(); }
+      if (busy || owner.get(id) !== me) return;
+      if (x.my?.status === 'going') { count('paid.bot'); received(x); }
       else if (eventById(id)?.my?.status === 'hold') put(x); // an older read must not overwrite a paid ticket
     } catch { /* offline: the next return checks again */ }
   }
