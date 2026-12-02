@@ -93,15 +93,21 @@ export const keepsAsset = (r: { ok: boolean; headers: { get(k: string): string |
 /** The kept caches a new build's worker deletes as it takes over: other builds' shells, never anything not ours. */
 export const stale = (keys: string[], current: string): string[] => keys.filter((k) => k.startsWith(PREFIX) && k !== current);
 
-/** The network's answer; past `ms` (Infinity: never), or when it fails, the kept copy if there is one (the network's still
- *  lands, for next time); neither: the network's own failure. */
-export function firstOf<T>(net: Promise<T>, kept: () => Promise<T | undefined>, ms: number): Promise<T> {
+/** Prefer the network page. Use the kept copy past the deadline, offline, or during a 502/503/504 outage.
+ *  Without a kept copy, return the network's own response or failure. */
+export function firstOf(net: Promise<Response>, kept: () => Promise<Response | undefined>, ms: number): Promise<Response> {
   return new Promise((resolve, reject) => {
     let done = false;
-    const give = (r: T) => { if (!done) { done = true; clearTimeout(late); resolve(r); } };
+    const give = (r: Response) => { if (!done) { done = true; clearTimeout(late); resolve(r); } };
     // (a timer of Infinity fires at once)
     const late = Number.isFinite(ms) ? setTimeout(() => void kept().then((k) => { if (k) give(k); }, () => {}), ms) : undefined;
-    net.then(give, async (e) => {
+    net.then(async (r) => {
+      if (done) return;
+      if ([502, 503, 504].includes(r.status)) {
+        clearTimeout(late);
+        give(await kept().catch(() => undefined) ?? r);
+      } else give(r);
+    }, async (e) => {
       clearTimeout(late);
       const k = await kept().catch(() => undefined);
       if (k) give(k);

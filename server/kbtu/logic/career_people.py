@@ -1,11 +1,12 @@
-"""Career recommendations between students who separately chose to share overlapping directions."""
+"""Career recommendations for opted-in students with shared directions or a shared school."""
 from __future__ import annotations
 
 from . import pymk
+from .account import school_slug
 from .core import ApiError, PERSON_COLS, Viewer, need_current_student, need_student, now, one, person_ref
 from ..db import tx
 
-CONSENT = "career_people3"
+CONSENT = "career_people4"  # 4: same-school students fill spare slots, a wider audience, so everyone agrees again
 # IDs in web/src/lib/i18n/cvPrograms.ts. Names are translated in the picker.
 TRACKS = (
     "site-automation", "site-information-systems", "site-computer-technology", "site-it-management", "site-robotics",
@@ -16,6 +17,10 @@ TRACKS = (
     "kma-navigation", "kma-marine-engineering", "kma-electrical", "sce-organic-chemistry", "smsgt-materials", "law-digital",
 )
 SHOWN = 8
+_CANDIDATES = """SELECT u.id, s.school FROM career_people c
+    JOIN users u ON u.id = c.user_id JOIN students s ON s.user_id = u.id
+    WHERE c.version = :consent AND u.id != :viewer AND s.manual = 0
+      AND u.can_friend = 1 AND u.banned_at IS NULL AND u.delete_at IS NULL"""
 
 
 def browse(con, v: Viewer) -> dict:
@@ -26,7 +31,7 @@ def browse(con, v: Viewer) -> dict:
 
 
 def _browse(con, v: Viewer) -> dict:
-    me = one(con, """SELECT c.version, u.can_friend AND u.banned_at IS NULL AND u.delete_at IS NULL AS eligible
+    me = one(con, """SELECT c.version, s.school, u.can_friend AND u.banned_at IS NULL AND u.delete_at IS NULL AS eligible
         FROM students s JOIN users u ON u.id = s.user_id
         LEFT JOIN career_people c ON c.user_id = s.user_id
         WHERE s.user_id = ? AND s.manual = 0""", v.id)
@@ -40,18 +45,17 @@ def _browse(con, v: Viewer) -> dict:
         return result
 
     # Rank by overlap. Keep a result for each direction with a match, even if a different one fills the first eight.
-    barred = pymk.barred_pairs(con, v.id)
+    barred = {b if a == v.id else a for a, b in pymk.barred_pairs(con, v.id)}
     picks, covered = {}, set()
     allowed = set(selected)
-    for match in con.execute("""SELECT u.id, GROUP_CONCAT(candidate.track) AS matches
+    params = {"viewer": v.id, "consent": CONSENT}
+    for match in con.execute(f"""WITH eligible AS ({_CANDIDATES})
+        SELECT e.id, GROUP_CONCAT(candidate.track) AS matches
         FROM career_tracks own JOIN career_tracks candidate ON candidate.track = own.track
-        JOIN career_people c ON c.user_id = candidate.user_id
-        JOIN users u ON u.id = c.user_id JOIN students s ON s.user_id = u.id
-        WHERE own.user_id = ? AND c.version = ? AND u.id != own.user_id AND s.manual = 0
-          AND u.can_friend = 1 AND u.banned_at IS NULL AND u.delete_at IS NULL
-        GROUP BY u.id ORDER BY COUNT(*) DESC, u.id""", (v.id, CONSENT)):
+        JOIN eligible e ON e.id = candidate.user_id
+        WHERE own.user_id = :viewer GROUP BY e.id ORDER BY COUNT(*) DESC, e.id""", params):
         uid = match["id"]
-        if (min(v.id, uid), max(v.id, uid)) in barred:
+        if uid in barred:
             continue
         overlap = allowed.intersection(match["matches"].split(","))
         if not overlap:
@@ -61,6 +65,14 @@ def _browse(con, v: Viewer) -> dict:
             covered.update(overlap)
         if len(picks) >= SHOWN and covered == allowed:
             break
+
+    if len(picks) < SHOWN and (school := school_slug(me["school"])):
+        for uid, candidate_school in con.execute(_CANDIDATES + " ORDER BY c.user_id", params):
+            if uid in picks or uid in barred or school_slug(candidate_school) != school:
+                continue
+            picks[uid] = []
+            if len(picks) == SHOWN:
+                break
     if not picks:
         return result
 

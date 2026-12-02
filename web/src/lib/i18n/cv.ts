@@ -75,10 +75,11 @@ const words = {
   peopleOn: ["Включить рекомендации", "Ұсыныстарды қосу", "Turn on suggestions"],
   peopleOff: ["Отключить рекомендации", "Ұсыныстарды өшіру", "Turn off suggestions"],
   peopleAbout: ["Выбери школу и специальности КБТУ, которые тебе интересны.", "ҚБТУ мектебін және өзіңе қызықты мамандықтарды таңда.", "Choose a KBTU school and the programmes that interest you."],
-  peopleConsent: ["Студенты, выбравшие хотя бы одну общую специальность и включившие рекомендации, увидят совпадения, твоё краткое имя, фото, школу и курс.", "Кемінде бір ортақ мамандықты таңдап, ұсыныстарды қосқан студенттер ортақ мамандықтарды, қысқа атыңды, суретіңді, мектебіңді және курсыңды көре алады.", "Students who opt in and choose at least one of the same programmes can see the overlap, your short name, photo, school and year."],
+  peopleConsent: ["Студенты, включившие рекомендации, могут увидеть твоё краткое имя, фото, школу и курс. Сначала показываем совпадения по специальностям. Если их мало, добавляем студентов из той же школы. Из твоих специальностей видны только общие.", "Ұсыныстарды қосқан студенттер қысқа атыңды, суретіңді, мектебіңді және курсыңды көре алады. Алдымен ортақ мамандықтар бойынша сәйкестіктерді көрсетеміз. Олар аз болса, сол мектептің студенттерін қосамыз. Мамандықтарыңның тек ортақтары көрінеді.", "Students who opt in can see your short name, photo, school and year. We show shared programme matches first and add students from the same school when there are few matches. Only the programmes you share are shown."],
   peopleUnavailable: ["Подтверди аккаунт КБТУ и разреши запросы в друзья, чтобы видеть рекомендации.", "Ұсыныстарды көру үшін ҚБТУ аккаунтыңды раста және достық сұрауларына рұқсат бер.", "Verify your KBTU account and allow friend requests to see suggestions."],
   peopleEmpty: ["Пока нет совпадений по этим специальностям", "Бұл мамандықтар бойынша әзірге сәйкестік жоқ", "No matches for these programmes yet"],
   allPeople: ["Все", "Барлығы", "All"],
+  fromYourSchool: ["Из твоей школы", "Сенің мектебіңнен", "From your school"],
 } as const;
 const index = { ru: 0, kk: 1, en: 2 } as const;
 

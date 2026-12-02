@@ -34,8 +34,8 @@ export function sanitize(raw: unknown, now: number): OfflineTicket[] {
   return [...out.values()].sort((a, b) => a.startsAt - b.startsAt).slice(0, MAX);
 }
 
-/** My tickets in the events the server sent: going (not a hold, a waitlist or cancelled), with a code, not over. */
-export const ticketsOf = (events: EventCard[], now: number): OfflineTicket[] => sanitize(events.flatMap((e) =>
+/** Latest card per event wins, including cancellation; then keep only confirmed, unexpired tickets. */
+export const ticketsOf = (events: EventCard[], now: number): OfflineTicket[] => sanitize([...new Map(events.map((e) => [e.id, e])).values()].flatMap((e) =>
   e.status !== 'cancelled' && e.my?.status === 'going' && e.my.ticketCode
     ? [{ id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, place: e.place, online: e.online, code: e.my.ticketCode,
       look: skinOf(e.org) ?? 'kbtu' }] : []), now);
@@ -69,12 +69,15 @@ function smallLogo(src: string): Promise<string | null> {
   return made;
 }
 
-/** Kept after each verified load (App's idle keep): save codes immediately, then fill in missing marks while online. */
-export async function keepTickets(events: EventCard[], online: boolean, now = Date.now() / 1000): Promise<void> {
-  const list = ticketsOf(events, now), owner = recovery.scope();
+/** A verified list replaces the door copy. A registration reply replaces just that event, even before the lists load. */
+export async function keepTickets(events: EventCard[] | EventCard, online: boolean, now = Date.now() / 1000): Promise<void> {
+  const owner = recovery.scope();
   if (!owner) return;
+  const kept = sanitize(recovery.read(owner, TICKETS, TICKETS_AGE), now);
+  const list = Array.isArray(events) ? ticketsOf(events, now)
+    : sanitize([...kept.filter((t) => t.id !== events.id), ...ticketsOf([events], now)], now);
   if (!list.length) { recovery.clear(owner, TICKETS); return; }
-  const previous = new Map(sanitize(recovery.read(owner, TICKETS, TICKETS_AGE), now).filter((t) => t.logo).map((t) => [t.look, t.logo]));
+  const previous = new Map(kept.filter((t) => t.logo).map((t) => [t.look, t.logo]));
   for (const t of list) t.logo = previous.get(t.look) ?? null;
   const json = JSON.stringify(list), at = recovery.now();
   recovery.write(owner, TICKETS, json, at);
