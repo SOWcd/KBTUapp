@@ -124,7 +124,8 @@ export const platform: Platform = inTelegram ? (onIos ? 'ios' : onAndroid ? 'and
 // The window's numbers for layoutStats.ts, [screen.height - innerHeight, innerHeight - visualViewport.height, innerHeight
 // - #app's bottom]: the first two as this script starts (no layout read), the third at the first useful frame; then all
 // three a frame after the window's first resize (iOS may open the home-screen app at one height and fix it later)
-const win = (): number[] => [screen.height - innerHeight, innerHeight - (window.visualViewport?.height ?? NaN)];
+const g = globalThis; // read as the module loads: a test's runtime has no window
+const win = (): number[] => [g.screen?.height - g.innerHeight, g.innerHeight - (g.visualViewport?.height ?? NaN)];
 const appGap = () => innerHeight - (document.getElementById('app')?.getBoundingClientRect().bottom ?? NaN);
 export const wins = [win()];
 addEventListener('resize', () => requestAnimationFrame(() => {
