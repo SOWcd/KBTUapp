@@ -13,8 +13,7 @@ from itertools import combinations
 from math import comb
 from pathlib import Path
 
-from .. import media, portal
-from .. import db
+from .. import db, media, portal
 from ..db import tx
 
 from . import appchats, notifications, pymk
@@ -339,8 +338,7 @@ MS_KEEP = 7 * 86400  # a Microsoft sign-in waits a week for the student ID and y
 
 
 def ms_pending(con, uid: int) -> dict | None:
-    r = one(con, "SELECT value FROM meta WHERE key = ?", f"ms:{uid}")
-    who = json.loads(r[0]) if r else None
+    who = json.loads(r[0]) if (r := one(con, "SELECT value FROM meta WHERE key = ?", f"ms:{uid}")) else None
     return who if who and who["at"] > core.now() - MS_KEEP else None
 
 
@@ -452,8 +450,7 @@ def dmp_ids(row) -> list[str]:
 
 def ms_apply(con, uid: int, who: dict) -> bool:
     """The Microsoft account on this Telegram: a student already confirmed (True), or remembered for the form."""
-    mine = ms_check(con, uid, who)
-    if mine:
+    if ms_check(con, uid, who):
         ms_link(con, uid, who)
         return True
     ms_remember(con, uid, who)
@@ -536,13 +533,11 @@ def seen_platform(con, uid: int, kind: str | None, app: str | None = None) -> No
     app='play': it was the installed Android app (android_app), so its install row and sheet stop."""
     if kind not in PLATFORMS:
         return
-    at = one(con, "SELECT seen_at FROM user_platforms WHERE user_id = ? AND kind = ?", uid, kind)
-    if at is None or at[0] <= core.now() - 86400:
+    if (at := one(con, "SELECT seen_at FROM user_platforms WHERE user_id = ? AND kind = ?", uid, kind)) is None or at[0] <= core.now() - 86400:
         db.maybe(con, con.execute, """INSERT INTO user_platforms (user_id, kind, seen_at) VALUES (?, ?, ?)
             ON CONFLICT (user_id, kind) DO UPDATE SET seen_at = excluded.seen_at""", (uid, kind, core.now()))
     if app == "play" and kind == "android":
-        at = one(con, "SELECT seen_at FROM android_app WHERE user_id = ?", uid)
-        if at is None or at[0] <= core.now() - 86400:
+        if (at := one(con, "SELECT seen_at FROM android_app WHERE user_id = ?", uid)) is None or at[0] <= core.now() - 86400:
             db.maybe(con, _play_seen, con, uid, at is None)
 
 
@@ -567,7 +562,7 @@ def me(con, v: Viewer) -> dict:
     s = one(con, "SELECT * FROM students WHERE user_id = ?", v.id)
     relink = bool(s and s["manual"])  # typed in before Microsoft only: signed out until Microsoft confirms
     s = None if relink else s
-    dmp = dmp_listed(con, v.id) if not s and not relink else None
+    ms, dmp = (ms_pending(con, v.id), dmp_listed(con, v.id)) if not s and not relink else (None, None)
     members = rows(con, f"""SELECT m.role, m.user_id, {core.TITLES}, t.rights, o.* FROM org_members m JOIN orgs o ON o.id = m.org_id
         LEFT JOIN org_roles t ON t.id = m.role_id WHERE m.user_id = ? AND o.status = 'active'""", v.id) if s else []
     # Studio's "Channel → news" tile (Vice+, who link chats): each org's main chat, one read for all of them
@@ -579,14 +574,12 @@ def me(con, v: Viewer) -> dict:
         WHERE r.user_id = ? AND r.status = 'going' AND COALESCE(e.ends_at, e.starts_at + ?) > ?""", v.id, NO_END, core.now())[0]
     name_row = one(con, PERSON + " WHERE u.id = ?", v.id)
     own = one(con, "SELECT path FROM files WHERE id = ?", u["avatar_file_id"]) if u["avatar_file_id"] else None
-    # the card number at the KBTU sign-in, in the order people came (so one sees who came
-    # 84th); staff (kbtu.admin staff) take none: it's the
-    # students' order. A deleted account's number stays empty, never given again.
-    # Grant the award on open if a qualifying card number already exists without its grant.
-    if s and not core.is_staff(s) and (u["card_no"] is None and not u["is_founder"] or (
-            (u["is_founder"] or (u["card_no"] or profiles.FIRST_N + 1) <= profiles.FIRST_N)
-            and not one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'first50'", v.id))):
-        if u["card_no"] is None and not u["is_founder"]:
+    # the card number at the KBTU sign-in, in the order people came (one sees who came 84th); staff (kbtu.admin staff)
+    # take none. A deleted account's number is never given again. A qualifying number missing its award gets it now.
+    new = u["card_no"] is None and not u["is_founder"]
+    if s and not core.is_staff(s) and (new or (u["is_founder"] or (u["card_no"] or profiles.FIRST_N + 1) <= profiles.FIRST_N)
+                                       and not one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'first50'", v.id)):
+        if new:
             with tx(con):  # the number in the order people came: it waits for the lock, once per person
                 first_fifty(con, v.id)
         else:
@@ -608,11 +601,10 @@ def me(con, v: Viewer) -> dict:
                     "undo": {k: x for k, x in json.loads(s["once_was"] or "{}").items() if k in s["fixed"].split(",")}} if s else None,
         # signed in with Microsoft, the student ID and year still to type: the form shows the account's names
         # prefill: the student ID an organizers' check-in list, or the freshmen list when the name matches, has for this KBTU mail (checkin.py)
-        "msPending": {**{k: p[k] for k in ("first", "last", "email")}, "prefill": checkin.prefill(con, p["email"], p)}
-                     if not s and not relink and (p := ms_pending(con, v.id)) else None,
+        "msPending": {**{k: ms[k] for k in ("first", "last", "email")}, "prefill": checkin.prefill(con, ms["email"], ms)} if ms else None,
         "relink": relink,
         # the creator's staff (staff_ok): Microsoft and the policy, no student ID (the welcome's sign-in, the form without it)
-        **({"msOnly": True} if not s and not relink and staff_ok(con, v.id, ms_pending(con, v.id)) else {}),
+        **({"msOnly": True} if not s and not relink and staff_ok(con, v.id, ms) else {}),
         "referrals": {"count": brought(con, v.id), "code": _qr_code(con, v.id, "link_code")} if s else None,
         "role": u["role"], "canDm": bool(u["can_dm"]),
         # notifications on one channel (push.py): my pick, and app: a live app token of mine (Settings shows the pick then)
@@ -674,8 +666,7 @@ def _roster_mine(con, uid: int) -> dict | None:
     got = roster.mine(con, uid)
     if not got:
         return None
-    orgs = {o["id"]: org_ref(con, o) for o in rows(con, "SELECT * FROM orgs WHERE id IN (" + ",".join(
-        str(int(x["org"])) for k in got for x in got[k]) + ")")}
+    orgs = {i: org_ref(con, o) for i, o in core._by_id(con, "orgs", (x["org"] for k in got for x in got[k])).items()}
     return {k: [{**x, "org": orgs[x["org"]]} for x in got[k] if x["org"] in orgs] for k in got}
 
 
@@ -686,23 +677,17 @@ FRAMES = ("flowers", "space", "hearts", "sparkles", "laurel", "leaves", "snow", 
 
 # the clubs with a lanyard of their own, by slug (stable, the same in prod and tests); any club may have one, official or
 # not. The web's list is awards.ts `SKINS` + `CLUB_LOOKS`: tests/test_lanyards.py holds the two equal
-LANYARDS = ("studex", "kbtucheerleadingclub", "kbtuknights", "moments", "faceskbtu",
-            "mountainkingskbtu", "crystalkbtu", "spekbtu", "aichekbtu", "arthousekbtu", "qairymdylyqkbtu", "shadekbtu", "japanesecultureclub",
-            "choice", "teentertainmentkbtu", "klubanimeshnikov",
-            "kbtumag",  # kbtu.mag: matched by its name (SKINNED)
+LANYARDS = ("studex", "kbtucheerleadingclub", "kbtuknights", "moments", "faceskbtu", "mountainkingskbtu", "crystalkbtu", "spekbtu",
+            "aichekbtu", "arthousekbtu", "qairymdylyqkbtu", "shadekbtu", "japanesecultureclub", "choice", "teentertainmentkbtu",
+            "klubanimeshnikov", "kbtumag",  # kbtu.mag: matched by its name (SKINNED)
             "enactuskbtu", "caseclubkbtu", "knlknolimits", "literatureclub", "tumarorchestrakbtu", "web", "zhylyzhurekkbtu",
-            "kbtucinema", "nisalumnikbtuchapter",
-            "cybersportkbtu",
-            "diceanddestinykbtu",
-            "thebayharborsociety",
-            "qoloner")
+            "kbtucinema", "nisalumnikbtuchapter", "cybersportkbtu", "diceanddestinykbtu", "thebayharborsociety", "qoloner")
 # the archive: looks made and not in use (owner, Nov 25), anyone's to try on in the picker (the web alone), the creator's
 # alone to wear; stored as skin_pick 'sower' with skin_look. The web's list is awards.ts ARCHIVE_LOOKS (test_lanyards)
 ARCHIVE = ("dota_ancient", "dota_clash", "dota_rune")
 _LIST = "(" + ", ".join(f"'{x}'" for x in LANYARDS) + ")"
-# by slug, or by the name without dots, spaces and dashes ("kbtu.mag" is kbtumag: made in the app under another slug),
-# as the web's awards.ts lookKey
-# other names a drawn club goes by (kbtu.mag is just "Mag"); as the web's awards.ts ALIASES
+# a club by slug, or by its name without dots, spaces and dashes (awards.ts lookKey: "kbtu.mag" is kbtumag, made in the
+# app under another slug), or by another name it goes by (awards.ts ALIASES: kbtu.mag is just "Mag")
 LANYARD_NAMES = ("mag", "kbtumag", "kbtumagazine", "\u043c\u0430\u0433", "\u043a\u0431\u0442\u0443\u043c\u0430\u0433")
 _NAMES = "(" + ", ".join(f"'{x}'" for x in (*LANYARDS, *LANYARD_NAMES)) + ")"
 SKINNED = (f"o.status = 'active' AND (o.slug IN {_LIST} OR o.kind != 'school' AND "
@@ -728,8 +713,7 @@ def school_slug(school: str | None) -> str | None:
     if not k:
         return None
     for s in SCHOOLS:
-        names = {s["slug"], s["short"], *(s[lang][f] for lang in ("ru", "kk", "en") for f in ("name", "abbr") if s[lang].get(f))}
-        if k in {_norm(n) for n in names}:
+        if k in {_norm(n) for n in (s["slug"], s["short"], *(s[lang][f] for lang in ("ru", "kk", "en") for f in ("name", "abbr") if s[lang].get(f)))}:
             return s["slug"]
     return _SCHOOL_ALIAS.get(k)
 
@@ -774,16 +758,10 @@ def creator_look(u) -> str:
 
 def _one_off(w: str, ref: set[str]) -> bool:
     """`w` is one of `ref`, or of 4+ letters and one letter added, dropped or changed from one of them."""
-    if w in ref:
-        return True
-    for r in ref:
-        if len(w) >= 4 and len(r) >= 4 and abs(len(w) - len(r)) <= 1:
-            a, b = (w, r) if len(w) >= len(r) else (r, w)
-            if len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == 1:
-                return True
-            if len(a) == len(b) + 1 and any(a[:i] + a[i + 1:] == b for i in range(len(a))):
-                return True
-    return False
+    def near(a: str, b: str) -> bool:  # `a` no shorter than `b`
+        return (len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == 1
+                or len(a) == len(b) + 1 and any(a[:i] + a[i + 1:] == b for i in range(len(a))))
+    return w in ref or any(min(len(w), len(r)) >= 4 and near(*sorted((w, r), key=len, reverse=True)) for r in ref)
 
 
 def _skin_ok(con, uid: int, oid: int):
@@ -907,7 +885,7 @@ def _spend(con, uid: int, s, col: str, val) -> None:
             raise ApiError("conflict", "fixed")
         del was[col]  # the undo used: no flipping back and forth
         con.execute("UPDATE students SET once_was = ? WHERE user_id = ?", (json.dumps(was, ensure_ascii=False), uid))
-    elif s[col] is not None:  # the school's undo alone: a course back down would be the free-seat trick
+    else:  # the school's undo alone: a course back down would be the free-seat trick
         con.execute("UPDATE students SET fixed = ?, once_was = ? WHERE user_id = ?",
                     (",".join(filter(None, [*s["fixed"].split(","), col])), json.dumps({**was, col: s[col]} if col == "school" else was, ensure_ascii=False), uid))
 
@@ -915,23 +893,19 @@ def _spend(con, uid: int, s, col: str, val) -> None:
 def update_me(con, v: Viewer, patch: dict) -> dict:
     """Settings' save, all or nothing: one transaction, so a refused field leaves the others unsaved."""
     err = None
-    held = lambda: con.execute("SELECT student_id FROM students WHERE user_id = ?", (v.id,)).fetchall()  # noqa: E731
+    held = lambda: [tuple(r) for r in con.execute("SELECT student_id FROM students WHERE user_id = ?", (v.id,))]  # noqa: E731
     with tx(con):
         was = held()
         con.execute("SAVEPOINT patch")
         try:
             _update_me(con, v, patch)
-        except _Taken as e:  # undone, yet the try counts under the same lock (sid_tries) and the admins hear, as at sign-up
-            con.execute("ROLLBACK TO patch")
-            log_action(con, v.id, "sid_try", f"user:{v.id}")
-            if e.holder:
-                id_clash(con, e.sid, v.id, e.holder)
-            err = e
-        except ApiError as e:  # a free ID found, then another field refused: undone, and that look-up counts as well
-            looked = [tuple(r) for r in held()] != [tuple(r) for r in was]
+        except ApiError as e:  # undone, yet an ID tried (taken, or free and then another field refused) counts under the same lock (sid_tries)
+            looked = isinstance(e, _Taken) or held() != was
             con.execute("ROLLBACK TO patch")
             if looked:
                 log_action(con, v.id, "sid_try", f"user:{v.id}")
+            if isinstance(e, _Taken) and e.holder:  # the holder hears, as at sign-up
+                id_clash(con, e.sid, v.id, e.holder)
             err = e
         con.execute("RELEASE patch")
     if err:
@@ -1760,9 +1734,6 @@ def schedule(con, v: Viewer) -> list[dict]:
              "room": c["room"], "teacher": c["teacher"], "names": n or None} for c, n in zip(got, _names(got))]
 
 
-SCHED_LANGS = ("ru", "kk", "en")
-
-
 def _names(saved, guess: bool = True) -> list[dict]:
     """Each saved class's names by language. A week the bot saved before it kept them has its subject
     alone: with `guess`, in the language its letters tell (portal.guess_lang), the same for the whole week (one page).
@@ -1778,7 +1749,7 @@ def _names(saved, guess: bool = True) -> list[dict]:
 def sched_langs(names: list[dict]) -> list[str]:
     """The languages a week is in: those at least half its classes have a name in (a class new in the last page has
     that page's alone)."""
-    return [x for x in SCHED_LANGS if names and 2 * sum(x in n for n in names) >= len(names)]
+    return [x for x in ("ru", "kk", "en") if names and 2 * sum(x in n for n in names) >= len(names)]
 
 
 def _at(c: dict) -> int:
@@ -1824,9 +1795,8 @@ def _pair(old: list[dict], new: list[dict]) -> list[tuple[dict, dict]]:
     moved: the bigger side's extra ones stay unpaired; more ways than PAIR_MAX (a made-up page) in order (the same
     names either way)."""
     few, many = sorted((old, new), key=len)
-    keep = many
-    if comb(len(many), len(few)) <= PAIR_MAX:
-        keep = min(combinations(many, len(few)), key=lambda k: sum(abs(_at(a) - _at(b)) for a, b in zip(few, k)))
+    keep = (min(combinations(many, len(few)), key=lambda k: sum(abs(_at(a) - _at(b)) for a, b in zip(few, k)))
+            if comb(len(many), len(few)) <= PAIR_MAX else many)
     return [(a, b) if few is old else (b, a) for a, b in zip(few, keep)]
 
 
