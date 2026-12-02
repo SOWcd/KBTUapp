@@ -90,9 +90,14 @@ export function flush(): void {
   if (bag.size) { // outside Telegram, the web session's cookie (signed out: the call fails, the batch is dropped)
     // ponytail: uniq.* is per device, not per person (two phones count twice): the share of people it gives is close, not
     // exact; per person would need an id next to the numbers, which this feature must never have
-    if (canKeep) for (const k of [...bag.keys()]) if (/^(tab|sheet|do)\./.test(k) && !kept.u.includes(k)) { kept.u.push(k); bag.set(`uniq.${k}` as Key, 1); }
+    const fresh: string[] = canKeep ? [...bag.keys()].filter((k) => /^(tab|sheet|do)\./.test(k) && !kept.u.includes(k)) : [];
+    for (const k of fresh) { kept.u.push(k); bag.set(`uniq.${k}` as Key, 1); }
+    // marked before the answer (a page closing may never hear it); unmarked when the server says no (signed out: 401), so
+    // a later batch counts them. No answer at all stays marked: the server may have counted it. A new day's flags stay.
+    const d = kept.d;
     // keepalive, not sendBeacon: a beacon can't carry the Authorization header
-    void fetch('/api/stats', { method: 'POST', keepalive: true, headers: { ...(tg.initData ? { Authorization: `tma ${tg.initData}` } : { 'X-KBTU': '1' }), 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(bag)) }).catch(() => {});
+    void fetch('/api/stats', { method: 'POST', keepalive: true, headers: { ...(tg.initData ? { Authorization: `tma ${tg.initData}` } : { 'X-KBTU': '1' }), 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(bag)) })
+      .then((r) => { if (!r.ok && fresh.length && kept.d === d) { kept.u = kept.u.filter((k) => !fresh.includes(k)); save(); } }, () => {});
   }
   bag.clear();
   save();
@@ -132,12 +137,17 @@ addEventListener('resize', () => requestAnimationFrame(() => {
   wins[1] = [...win(), appGap()];
   if (wins[0].length > 2) void import('./layoutStats').then((m) => m.resized()).catch(() => {}); // else measure() counts it
 }), { once: true });
+// #app's bottom at the first useful frame, or when the page is next on the screen (a hidden one lays out nothing worth reading)
+function launchGap(): void {
+  if (document.hidden) document.addEventListener('visibilitychange', launchGap, { once: true });
+  else wins[0][2] = appGap();
+}
 
 /** The first useful frame is on the screen: the app's open time, counted from navigation start. Then, as a chunk of
  *  its own (out of the start's budget), the launch's layout numbers once Telegram's insets have come in. */
 export function painted(): void {
   if (!hid) count(`open.${platform}.${bucketOf(performance.now()) as Bucket}`);
-  wins[0][2] = appGap();
+  launchGap();
   setTimeout(() => { void import('./layoutStats').then((m) => m.measure()).catch(() => {}); }, 2000);
 }
 
