@@ -31,6 +31,9 @@
   const student = $derived(session.me?.id === owner ? session.me.student : null);
   const filters = $derived(filter.filter((track) => result?.selected.includes(track)));
   const people = $derived(result?.people.filter((entry) => !filters.length || entry.matches.some((track) => filters.includes(track))) ?? []);
+  // The server sends schoolmates (no shared programme) after the matches; a filter hides them.
+  const matched = $derived(people.filter((entry) => entry.matches.length));
+  const schoolmates = $derived(people.filter((entry) => !entry.matches.length));
 
   $effect(() => {
     if (!student) { close(overlay.id); return; }
@@ -96,6 +99,12 @@
   }
 </script>
 
+{#snippet suggestion(candidate: CareerPeople['people'][number])}
+  <Row title={candidate.person.name} subtitle={details(candidate)} accessory="chevron" onclick={() => person(candidate.person.id)}>
+    {#snippet lead()}<Avatar person={candidate.person} size={40} tappable={false} />{/snippet}
+  </Row>
+{/snippet}
+
 <Sheet {overlay} heading={cw('suggestedPeople')} icon={UsersRound} tall>
   {#if student}
     <div class="suggestions">
@@ -114,14 +123,19 @@
             </div>
           {/if}
           <Group>
-            {#each people as candidate (candidate.person.id)}
-              <Row title={candidate.person.name} subtitle={details(candidate)} accessory="chevron" onclick={() => person(candidate.person.id)}>
-                {#snippet lead()}<Avatar person={candidate.person} size={40} tappable={false} />{/snippet}
-              </Row>
+            {#each matched as candidate (candidate.person.id)}
+              {@render suggestion(candidate)}
             {:else}
               <EmptyState inline text={cw('peopleEmpty')} />
             {/each}
           </Group>
+          {#if schoolmates.length}
+            <Group caption={cw('fromYourSchool')}>
+              {#each schoolmates as candidate (candidate.person.id)}
+                {@render suggestion(candidate)}
+              {/each}
+            </Group>
+          {/if}
         {:else}
           <p class="fs-body dim">{cw('peopleUnavailable')}</p>
         {/if}
