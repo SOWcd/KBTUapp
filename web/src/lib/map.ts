@@ -1,39 +1,26 @@
-// Campus map (CONTEXT): rooms, halls and places by name. The plans themselves are tiles under public/map, drawn by
-// MapLibre (lib/mapgl.ts has their frame and labels, tools/map/tiles.mjs cuts them): Uni-Q's plans of floors 0-5
-// (another team's work, credited on the map) with their rooms' numbers and where they sit on the plan, read off it, so
-// the map glides to a room; our redraw of the 2023 plans, floors 1-5 (src/assets/map/floor-N.svg: walls on a shared
-// grid, the rotunda in polar coordinates, one frame for all floors); and our own map (kbtu-N.svg, tools/map).
-// A Mini App always loads from the network, so the promise is "opens at once", not "offline".
+// Campus rooms, named places and route endpoints. MapLibre draws the plans (lib/mapgl.ts); tools/map cuts their tiles.
+// Coordinates use Uni-Q's plans of floors 0-5, shared by the map and its route graph.
 import ru from './i18n/ru';
 import { KK_SPOTS, EN_SPOTS } from './i18n/spots';
 import { CAMPUS_SIDES, campusPlace, type CampusPlace, type CampusSide } from './campusPlace';
 
-/** The main-building room in a place: "Aud. 305" (in Russian), "305", "Room 412", "251a" → "305", "305", "412", "251a".
- *  Only a room at the start counts, so a street address ("Abaya 150") never sends anyone to the KBTU map. A letter
- *  right after the number is part of the room: 251a is another room than 251, Cyrillic or Latin.
- *  The escapes are the Russian for auditorium and cabinet (aud, auditoriya, kab, kabinet), kept out of the source as letters. */
-const ROOM = /^(?:(?:\u0430\u0443\u0434(?:\u0438\u0442\u043e\u0440\u0438\u044f)?|\u043a\u0430\u0431(?:\u0438\u043d\u0435\u0442)?|room)[.:]?\s*\u2116?\s*)?([1-57]\d{2})([a-c\u0430-\u0432](?![a-z\u0430-\u044f]))?(?!\d)/i;
+/** Only a room at the start counts: "Room 412" and "251a", never an address like "Abaya 150".
+ *  A letter right after the number is part of the room, Cyrillic or Latin.
+ *  The prefix escapes mean aud, auditoriya, kab and kabinet in Russian. */
+const roomPattern = (number: RegExp) => new RegExp(String.raw`^(?:(?:\u0430\u0443\u0434(?:\u0438\u0442\u043e\u0440\u0438\u044f)?|\u043a\u0430\u0431(?:\u0438\u043d\u0435\u0442)?|room)[.:]?\s*\u2116?\s*)?${number.source}`, 'i');
+const ROOM = roomPattern(/([1-57]\d{2})([a-c\u0430-\u0432](?![a-z\u0430-\u044f]))?(?!\d)/);
 /** A room as the maps name it: "251A", Cyrillic "251a" → "251a" (the Cyrillic a, b, v, s become Latin) */
 export const normRoom = (s: string): string =>
   s.trim().toLowerCase().replace(/[\u0430\u0431\u0432\u0441]/g, (c) => 'abvc'['\u0430\u0431\u0432\u0441'.indexOf(c)]);
-/** Halls the portal names instead of numbering them (the Kunaev hall is 400a). A name with a digit in it is
- *  an address, never a hall: Kunaev is a street in Almaty too. The escapes: Kunaev in Russian and in Kazakh. */
-const HALLS: [RegExp, string][] = [[/\u043a\u0443\u043d\u0430\u0435\u0432|\u049b\u043e\u043d\u0430\u0435\u0432|kunay?e?v/i, '400a'],
-  // Al-Farabi Hall: 470. The escape: "farabi" in Russian and Kazakh.
-  [/\u0444\u0430\u0440\u0430\u0431\u0438|farabi/i, '470']];
-/** Independence Hall (not 726, the round hall in the middle of floor 2). The escapes: "nezavisim" in
- *  Russian, "tauelsiz" in Kazakh. */
-const INDEP = /\u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c|\u0442\u04d9\u0443\u0435\u043b\u0441\u0456\u0437|independence/i;
-/** Places people know by name, buttons on "Help me get out" and words in "from/to": a hall is its room;
- *  the canteen and Halyk Co-working have no number, so a point on the main map's plan (read off it). The escapes: the
- *  Russian and Kazakh for canteen, the Russian for co-working and Halyk. */
+/** Named places for "Help me get out" and "from/to": a room number or a point on the plan.
+ *  The escapes match their Russian and Kazakh names. Independence Hall is a point on floor 2, not room 726. */
 export type Spot = { k: string; re?: RegExp; room?: string; f?: number; u?: number; v?: number; adm?: boolean }; // adm: offices, a group of their own
 export const SPOTS: Spot[] = [
   { k: 'canteen', re: /\u0441\u0442\u043e\u043b\u043e\u0432|\u0430\u0441\u0445\u0430\u043d|canteen|cafeteria/i, f: 0, u: 0.552, v: 0.602 },
   { k: 'cowork', re: /\u043a\u043e\u0432\u043e\u0440\u043a|\u0445\u0430\u043b\u044b\u043a|co-?work|halyk/i, f: 1, u: 0.496, v: 0.457 },
-  { k: 'kunaev', re: HALLS[0][0], room: '400a' },
-  { k: 'farabi', re: HALLS[1][0], room: '470' },
-  { k: 'indep', re: INDEP, f: 2, u: 0.498, v: 0.613 },
+  { k: 'kunaev', re: /\u043a\u0443\u043d\u0430\u0435\u0432|\u049b\u043e\u043d\u0430\u0435\u0432|kunay?e?v/i, room: '400a' },
+  { k: 'farabi', re: /\u0444\u0430\u0440\u0430\u0431\u0438|farabi/i, room: '470' },
+  { k: 'indep', re: /\u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c|\u0442\u04d9\u0443\u0435\u043b\u0441\u0456\u0437|independence/i, f: 2, u: 0.498, v: 0.613 },
   // Uni-Q's named rooms (all of them in Places, to route to and from; short names), known by name in any language
   { k: 'library', room: '158' },
   { k: 'career', room: '152' },
@@ -51,6 +38,7 @@ export const SPOTS: Spot[] = [
   { k: 'legal', room: '503', adm: true },
   { k: 'accounting', room: '523', adm: true },
 ];
+const HALLS = SPOTS.filter((s) => s.room && s.re);
 /** The named place a text means: "Canteen", "halyk co-working"; a number in it is a room or an address, never a spot */
 export const spotNames = (s: Spot) => [ru, KK_SPOTS, EN_SPOTS].map((d) => d[`route.spot.${s.k}` as 'route.spot.canteen'] as string);
 export const spotOf = (text: string): Spot | null =>
@@ -59,13 +47,13 @@ export const spotOf = (text: string): Spot | null =>
 export const adminZone = (room: string | null | undefined): boolean => !!room && /^(?:46[2-8]|47[1-6]|41[6-8])$/.test(room);
 /** A basement room: 1-99, maybe with a letter, as the whole place, so a
  *  short number in an address ("12 mkr") never counts; a leading zero is dropped ("045" → "45"). */
-const BASEMENT = /^(?:(?:\u0430\u0443\u0434(?:\u0438\u0442\u043e\u0440\u0438\u044f)?|\u043a\u0430\u0431(?:\u0438\u043d\u0435\u0442)?|room)[.:]?\s*\u2116?\s*)?0?([1-9]\d?[a-g\u0430-\u0433]?)$/i;
+const BASEMENT = roomPattern(/0?([1-9]\d?[a-g\u0430-\u0433]?)$/);
 export function roomOf(place: string | null | undefined): string | null {
   if (atBldg2(place) || awayOf(place)) return null; // "312" there is not the main building's 312
-  const p = place?.trim() ?? '', m = p.match(ROOM), b = p.match(BASEMENT);
+  const p = place?.trim() ?? '', m = p.match(ROOM) ?? p.match(BASEMENT);
   if (m) return normRoom(m[1] + (m[2] ?? ''));
-  if (b) return normRoom(b[1]);
-  return /\d/.test(p) ? null : HALLS.find(([re]) => re.test(p))?.[1] ?? null;
+  // A number in a hall's name means an address: Kunaev is also a street.
+  return /\d/.test(p) ? null : HALLS.find((s) => s.re!.test(p))?.room ?? null;
 }
 /** Its floor: the room's first digit (or a named place's floor) ("305" → 3), 0 for the basement's 1-99; 7xx is
  *  Independence Hall's wing on floor 2. Compare with null: 0 is a floor. */
@@ -103,22 +91,20 @@ export const isGisLink = (url: string): boolean => url.match(GIS_LINK)?.[0] === 
 // online, to be confirmed (ru, kk, en): the campus's own words, never searched in 2GIS ("Atrium" is not a venue in Almaty)
 const CAMPUS_WORDS = /kbtu|[\u043a\u049b]\u0431\u0442\u0443|room|secret|campus|\u043a\u0430\u043c\u043f\u0443\u0441|hall|\u0437\u0430\u043b|\u0445\u043e\u043b\u043b|atri|\u0430\u0442\u0440\u0438\u0443\u043c|cowork|\u043a\u043e\u0432\u043e\u0440\u043a|foyer|\u0444\u043e\u0439\u0435|\u0430\u0443\u0434\u0438\u0442|\u043a\u0430\u0431\u0438\u043d\u0435\u0442|library|\u0431\u0438\u0431\u043b\u0438\u043e\u0442|\u043a\u0456\u0442\u0430\u043f\u0445\u0430\u043d|canteen|\u0441\u0442\u043e\u043b\u043e\u0432|\u0430\u0441\u0445\u0430\u043d|yard|\u0434\u0432\u043e\u0440|\u0430\u0443\u043b\u0430|online|\u043e\u043d\u043b\u0430\u0439\u043d|\u0443\u0442\u043e\u0447\u043d|tba|\u0442\u0435\u0440\u0440\u0430\u0441/i;
 
-/** The named campus place an organizer typed ("Independence Hall", "zal nezavisimosti KBTU"), so every event shows it
- *  by one name in the reader's language: the text is one of its names (ru, kk, en), give or take the words KBTU, hall
- *  and auditorium. Anything more ("Independence Square", "the foyer of the hall", Kunaev street) keeps its own text.
- *  Matched once per text, not per card. The escapes: KBTU (ru, kk), zal, zaly, holl, holy, auditoriya, auditoriyasy */
+/** Match a place's translated names, allowing KBTU, hall and auditorium as filler; cache once per text.
+ *  Extra words ("Independence Square", "the foyer of the hall", Kunaev street) keep the original text.
+ *  The escapes: KBTU (ru, kk), zal, zaly, holl, holy, auditoriya, auditoriyasy. */
 const FILLER = new Set(['kbtu', 'hall', 'auditorium', '\u043a\u0431\u0442\u0443', '\u049b\u0431\u0442\u0443', '\u0437\u0430\u043b', '\u0437\u0430\u043b\u044b',
   '\u0445\u043e\u043b\u043b', '\u0445\u043e\u043b\u044b', '\u0430\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f', '\u0430\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f\u0441\u044b']);
 const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const core = (w: string[]) => w.filter((x) => !FILLER.has(x)).join(' ');
 const named = new Map<string, Spot | null>();
 export function namedSpot(place: string): Spot | null {
-  let s = named.get(place);
-  if (s === undefined) {
-    const w = words(place), c = core(w), whole = w.join(' '), filler = c !== whole;
-    s = !c ? null : SPOTS.find((sp) => spotNames(sp).some((n) => core(words(n)) === c && (filler || words(n).join(' ') === whole))) ?? null;
-    named.set(place, s);
-  }
+  const cached = named.get(place);
+  if (cached !== undefined) return cached;
+  const w = words(place), c = core(w), whole = w.join(' '), filler = c !== whole;
+  const s = !c ? null : SPOTS.find((sp) => spotNames(sp).some((n) => core(words(n)) === c && (filler || words(n).join(' ') === whole))) ?? null;
+  named.set(place, s);
   return s;
 }
 /** The spot our map opens on for a place: its exact name or pattern, else its name typed loosely ("library", "Biblioteka
@@ -153,9 +139,8 @@ export function awayOf(place: string | null | undefined): { k: 'itkie' | 'ihn'; 
   return a ? { k: a.k, url: a.url, room: place.match(/\u2116\s*(\d+[a-z\u0430-\u044f]?)/i)?.[1] ?? null } : null;
 }
 
-/** The map ahead of its first opening (the first tap opens it at once): its chunk with MapLibre, the
- *  workers, the first floor's overview and tiles (screens/map/CampusMap.svelte warm). Called in an idle moment after the
- *  app has started and again on the tap; once */
+/** Preload the map chunk, workers and first-floor tiles once, at idle after startup or on the first tap.
+ *  CampusMap.svelte's warm() prepares them so the map opens at once. */
 let warmed = false;
 export function warmMap(): void {
   if (warmed) return;
