@@ -164,4 +164,20 @@ MIGRATIONS: list[tuple[int, str]] = [
     BEGIN
       DELETE FROM friend_request_cvs WHERE from_id = NEW.from_id AND to_id = NEW.to_id;
     END;"""),
+    # A bot sign-in's nonce and browser binding are hashed; spent attempts count toward the five-minute IP cap.
+    (279, """CREATE TABLE web_bot_logins (
+      digest BLOB PRIMARY KEY,
+      browser BLOB,
+      ip BLOB NOT NULL,
+      created_at INTEGER NOT NULL,
+      tg_id INTEGER,
+      profile TEXT
+    ) STRICT;
+    CREATE INDEX web_bot_logins_ip ON web_bot_logins(ip, created_at);
+    CREATE INDEX web_bot_logins_age ON web_bot_logins(created_at);
+    CREATE INDEX web_bot_logins_tg ON web_bot_logins(tg_id);
+    CREATE TRIGGER web_bot_logins_revoke AFTER UPDATE OF banned_at, tg_id ON users
+      WHEN new.banned_at IS NOT NULL OR old.tg_id != new.tg_id BEGIN
+        DELETE FROM web_bot_logins WHERE tg_id = old.tg_id;
+      END;"""),
 ]

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
+import json
 import re
 import secrets
 
@@ -11,6 +13,9 @@ from .core import ApiError, one
 from .daily import day_of, visit
 
 COOKIE = "__Host-kb-session"
+BOT_COOKIE = "__Host-kb-login"
+BOT_AGE = 300
+BOT_LIMIT = 20  # per IP in five minutes, including spent attempts
 IDLE = 60 * 86400
 MAX_AGE = 90 * 86400
 STAFF_MAX_AGE = 14 * 86400
@@ -55,6 +60,56 @@ def consume(con, data: dict, t: int) -> None:
     forget(con, t)
 
 
+def _bot_digest(nonce: object) -> bytes | None:
+    return hashlib.sha256(bytes.fromhex(nonce)).digest() if isinstance(nonce, str) and re.fullmatch(r"[0-9a-f]{32}", nonce) else None
+
+
+def bot_start(con, ip: str, key: bytes, t: int) -> tuple[str, str]:
+    nonce, cookie = secrets.token_hex(16), secrets.token_hex(32)
+    who = hmac.digest(key, f"web-login:{ip}".encode(), "sha256")
+    with db.tx(con):
+        forget(con, t)
+        if one(con, "SELECT COUNT(*) FROM web_bot_logins WHERE ip = ? AND created_at > ?", who, t - BOT_AGE)[0] >= BOT_LIMIT:
+            raise ApiError("rate_limited", "web_login")
+        con.execute("INSERT INTO web_bot_logins (digest, browser, ip, created_at) VALUES (?, ?, ?, ?)",
+                    (_bot_digest(nonce), _digest(cookie), who, t))
+    return nonce, cookie
+
+
+def bot_pending(con, nonce: str, t: int) -> bool:
+    return one(con, "SELECT 1 FROM web_bot_logins WHERE digest = ? AND created_at > ? AND browser IS NOT NULL AND tg_id IS NULL",
+               _bot_digest(nonce), t - BOT_AGE) is not None
+
+
+def bot_confirm(con, digest: bytes, tg: dict, t: int) -> bool:
+    """Only the private callback's Telegram user, never a user ID supplied in the link or message."""
+    uid = tg.get("id")
+    if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot"):
+        return False
+    profile = {k: tg[k] for k in ("first_name", "last_name", "username", "language_code") if isinstance(tg.get(k), str)}
+    with db.tx(con):
+        if one(con, "SELECT 1 FROM users WHERE tg_id = ? AND banned_at IS NOT NULL", uid):
+            return False
+        return bool(con.execute("""UPDATE web_bot_logins SET tg_id = ?, profile = ?
+            WHERE digest = ? AND created_at > ? AND browser IS NOT NULL AND tg_id IS NULL""",
+                                (uid, json.dumps(profile), digest, t - BOT_AGE)).rowcount)
+
+
+def bot_consume(con, nonce: object, cookie: str, t: int) -> dict | None:
+    """Called inside the session-issuing transaction: a spent attempt still counts toward its IP's cap."""
+    row = one(con, "SELECT * FROM web_bot_logins WHERE digest = ? AND browser = ? AND created_at > ?",
+              _bot_digest(nonce), _digest(cookie), t - BOT_AGE)
+    if row is None:
+        raise ApiError("forbidden", "web_login")
+    if row["tg_id"] is None:
+        return None
+    con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL WHERE digest = ?", (row["digest"],))
+    # Telegram callbacks have no photo URL; keep the one verified by an earlier sign-in.
+    photo = one(con, "SELECT tg_photo_url FROM users WHERE tg_id = ?", row["tg_id"])
+    return {**json.loads(row["profile"]), "id": row["tg_id"], "allows_write_to_pm": True,
+            "photo_url": photo[0] if photo else None}
+
+
 def issue(con, uid: int, old_token: str, t: int) -> str:
     revoke(con, old_token)
     token = secrets.token_hex(32)
@@ -77,6 +132,7 @@ def revoke_demo(con) -> None:
 
 
 def forget(con, t: int) -> None:
+    con.execute("DELETE FROM web_bot_logins WHERE created_at <= ?", (t - BOT_AGE,))
     con.execute("DELETE FROM web_sessions WHERE last_used_at <= ?", (t - IDLE,))
     con.execute(f"""DELETE FROM web_sessions WHERE digest IN (
         SELECT s.digest FROM {_SESSION_USER} WHERE s.created_at <= ? - ({_AGE_LIMIT})
