@@ -78,6 +78,7 @@
           accessory="disclosure" open={selected?.id === row.id} disabled={busy} onclick={() => pick(row)} />
         {#if selected?.id === row.id}
           <div class="review">
+            <Row title={sw('adm.donorProfile')} accessory="chevron" onclick={() => { haptic.tap(); sheets.person(row.userId); }} />
             {#each row.flags as flag (flag)}<Notice tone="neutral" text={flag === 'too_early' ? t('sp.old') : flag === 'ocr_unavailable' || flag === 'unreadable' ? t('sp.partial') : t(`rc.flag.${flag}` as 'rc.flag.duplicate', { name: row.recipient ?? '' })} />{/each}
             {#if row.auto}<p class="fs-sub dim">{t('rc.auto')}</p>{/if}
             {#if row.recipient}<Row title={t('rc.recipient')} value={row.recipient} />{/if}
