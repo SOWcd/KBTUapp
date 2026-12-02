@@ -1,10 +1,14 @@
-"""People you may know: clubmates suggested to each other on the Friends page (idea: a student, in People of the app).
+"""People you may know: clubmates and friends of friends on the Friends page (idea: students, in People of the app).
 
 Opt-in on both sides: a row of `pymk_consents` is the "Suggest me" switch on, with the text it answered (CONSENT,
 its own, as appeals.CONSENT; the policy's People you may know clause). Reciprocal: only someone who can be suggested sees
 suggestions, so nobody watches without being seen. Off, the row goes and so do my suggestions both ways, at once.
 
-Phase 1 is clubs only. On prod (Nov 2026) 178 students had a timetable, too few to match on, and a timetable can be
+Shared clubs and mutual friends count equally (two points each), with school and year only breaking ties.
+At least one shared club or mutual friend is needed.
+Mutual friends come from friendships, regardless of their own switch; banned, deleting or deleted friends and
+friendships blocked in either direction by either person don't count. Only the count is shown, never their names.
+On prod (Nov 2026) 178 students had a timetable, too few to match on, and a timetable can be
 forged slot by slot to learn who sits in a room when (the review's probing attack): classes need a copy frozen per
 term and a minimum of two before they count. Clubs are safe to count: their members see each other's membership already
 (policy §8). A club counts when it is an active club whose roster isn't hidden, of at most BIG members (a crowd says
@@ -22,7 +26,7 @@ from . import core
 from ..db import tx
 from .core import PERSON_COLS, ApiError, Viewer, need_student, one, person_ref, rows
 
-CONSENT = "pymk1"  # the switch's text (web: pymk.ask*); a reworded one is a new version, and old yeses ask again
+CONSENT = "pymk2"  # the switch's text (web: pymk.ask*); a reworded one is a new version, and old yeses ask again
 TOP, SHOWN, BIG = 10, 5, 300
 DISMISS_A_DAY = 100  # far past a person's x taps; only a script walking ids meets it
 
@@ -50,14 +54,32 @@ def barred_pairs(con, uid: int | None = None) -> set[tuple[int, int]]:
     return out
 
 
+def _friends(con, uid: int | None = None) -> dict[int, set[int]]:
+    """Live friendships without blocks either way; for one person, only edges through their friends are read."""
+    mine = """WITH mine AS (SELECT b AS id FROM friendships WHERE a = :me
+                           UNION SELECT a FROM friendships WHERE b = :me) """ if uid is not None else ""
+    nearby = " AND (f.a IN (SELECT id FROM mine) OR f.b IN (SELECT id FROM mine))" if uid is not None else ""
+    friends: dict[int, set[int]] = defaultdict(set)
+    for a, b in con.execute(mine + """SELECT f.a, f.b FROM friendships f
+        JOIN users a ON a.id = f.a JOIN users b ON b.id = f.b
+        WHERE a.banned_at IS NULL AND a.delete_at IS NULL AND b.banned_at IS NULL AND b.delete_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM blocks x WHERE (x.user_id = f.a AND x.blocked_id = f.b)
+                                                 OR (x.user_id = f.b AND x.blocked_id = f.a))""" + nearby, {"me": uid}):
+        friends[a].add(b)
+        friends[b].add(a)
+    return friends
+
+
 def _rank(con, uid: int | None = None) -> list[tuple[int, int, int, int]]:
-    """(person, suggested, shared clubs, score), the best TOP for each; for `uid` alone when given. Score: 2 a club, and
-    1 for the same school and year (a tie-break only: never a suggestion by itself). One person's counts at a time:
+    """(person, suggested, shared clubs, score), the best TOP for each; for `uid` alone when given.
+    Score: 2 per club or mutual friend, and 1 for the same school and year (never a suggestion by itself).
+    One person's counts at a time:
     every pair of the night in one Counter is millions of tuples (hundreds of MB) at 4,000 people in full clubs."""
     ok = {r[0] for r in con.execute(f"SELECT u.id FROM users u {_JOIN} WHERE {_OK}")}
-    if uid is not None and uid not in ok:
+    if not ok or (uid is not None and uid not in ok):
         return []
     barred = barred_pairs(con, uid)
+    friends = _friends(con, uid)
     members: dict[int, list[int]] = defaultdict(list)
     clubs_of: dict[int, list[int]] = defaultdict(list)
     # for me alone (switch, inside the settings' write): only my clubs are read
@@ -68,12 +90,13 @@ def _rank(con, uid: int | None = None) -> list[tuple[int, int, int, int]]:
             clubs_of[who].append(org)
     year = {r[0]: (r[1], r[2]) for r in con.execute("SELECT user_id, school, course FROM students")}
     out = []
-    for a in [uid] if uid is not None else list(clubs_of):  # ponytail: ~BIG² steps a club, fine to 4,000 opted-in people
+    for a in [uid] if uid is not None else ok:  # ponytail: ~BIG² steps a club, fine to 4,000 opted-in people
         shared = Counter(b for org in clubs_of.get(a, ()) for b in members[org] if b != a)
+        mutual = Counter(b for friend in friends.get(a, ()) for b in friends[friend] if b != a and b in ok)
         ya = year.get(a, (None, None))
-        best = sorted(((2 * n + (all(ya) and year.get(b) == ya), n, b) for b, n in shared.items() if (min(a, b), max(a, b)) not in barred),
-                      key=lambda x: (-x[0], x[2]))
-        out += [(a, b, n, score) for score, n, b in best[:TOP]]
+        best = sorted(((2 * n + (all(ya) and year.get(b) == ya), b) for b, n in (shared + mutual).items() if (min(a, b), max(a, b)) not in barred),
+                      key=lambda x: (-x[0], x[1]))
+        out += [(a, b, shared[b], score) for score, b in best[:TOP]]
     return out
 
 
@@ -117,7 +140,7 @@ def is_on(con, uid: int) -> bool:
 
 
 def shown(con, v: Viewer) -> list[dict] | None:
-    """The Friends page's strip (in friends()): SHOWN people, each with how many clubs we share and nothing about which.
+    """The Friends page's strip (in friends()): SHOWN people, with shared club and mutual friend counts, never names.
     None: I haven't switched it on (the page offers it). Everyone is checked again now: a pair barred since the night
     (a request, a block, a switch turned off) is gone already."""
     if not v.student or not is_on(con, v.id):
@@ -130,11 +153,14 @@ def shown(con, v: Viewer) -> list[dict] | None:
     shared = dict(con.execute(f"""SELECT b.user_id, COUNT(*) FROM org_members m JOIN orgs o ON o.id = m.org_id
         JOIN org_members b ON b.org_id = m.org_id AND b.probation = 0 AND b.user_id IN (SELECT other_id FROM pymk WHERE user_id = :me)
         WHERE m.user_id = :me AND {_OPEN} GROUP BY b.user_id""", {"me": v.id}).fetchall())
+    friends = _friends(con, v.id)
+    mutual = Counter(b for friend in friends.get(v.id, ()) for b in friends[friend] if b != v.id)
     out = []
     for p in rows(con, f"""SELECT {PERSON_COLS}, s.course, s.school FROM pymk p JOIN users u ON u.id = p.other_id {_JOIN}
             WHERE p.user_id = ? AND {_OK} ORDER BY p.score DESC, p.other_id""", v.id):
-        if (min(v.id, p["id"]), max(v.id, p["id"])) not in barred and shared.get(p["id"]):
-            out.append({"person": person_ref(p), "course": p["course"], "school": p["school"], "clubs": shared[p["id"]]})
+        clubs, mutual_friends = shared.get(p["id"], 0), mutual[p["id"]]
+        if (min(v.id, p["id"]), max(v.id, p["id"])) not in barred and (clubs or mutual_friends):
+            out.append({"person": person_ref(p), "course": p["course"], "school": p["school"], "clubs": clubs, "mutualFriends": mutual_friends})
             if len(out) == SHOWN:
                 break
     return out
