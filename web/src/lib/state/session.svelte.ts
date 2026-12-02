@@ -1,6 +1,6 @@
 // Who is looking: the account from /api/me. Guests browse; any action goes through asStudent(),
 // which opens the KBTU sign-in sheet and runs the action by itself after sign-in.
-import { api, ApiErr, type Me, type ReportLogEntry, type Settings } from '../api';
+import { api, type Me, type ReportLogEntry, type Settings } from '../api';
 import { CONSENT_VERSION } from '../legal';
 import { inTelegram, tg } from '../tg';
 import { clearCache } from './cache';
@@ -112,10 +112,9 @@ export async function loadMe(quiet = false, withReportLog = false, initial?: Awa
     session.me = me; session.failed = false; session.banned = null; session.policy = me.consentNow ?? session.policy; session.board = !!me.board; session.channel = !!me.forumChannel; session.boardKnown = true; session.tgComment = !!me.tgComment; session.donate = me.donate ?? ''; session.support = me.support ?? [];
     if (consentGranted && !withReportLog) void loadMe(true, true);
     if (me.avatar) new Image().src = me.avatar; // the profile tab opens with its photo in place
-  } catch (x) {
+  } catch {
     if (recovery.lost()) { revoke(); return; }
     if (!quiet && !request.aborted) session.failed = true;
-    if (x instanceof ApiErr && x.code === 'forbidden' && x.message === 'banned') banned(x.data);
   } finally { session.ready = true; }
 }
 

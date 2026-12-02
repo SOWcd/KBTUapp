@@ -141,7 +141,9 @@
   let who = $state('');
   let undoFor = $state<number | null>(null); // just checked in by hand: "Undo" on the result for a few seconds
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
-  const found = $derived((people ?? []).filter((d) => !who.trim() || hit(who, [withNick(d.person.realName, d.person)])).slice(0, 40));
+  const found = $derived((people ?? []).filter((d) => !who.trim() || hit(who, [withNick(d.person.realName, d.person)]))
+    .sort((a, b) => Number(a.checkedInAt != null) - Number(b.checkedInAt != null) || (b.checkedInAt ?? 0) - (a.checkedInAt ?? 0)
+      || (a.person.name < b.person.name ? -1 : a.person.name > b.person.name ? 1 : 0)).slice(0, 40));
   function openByName() {
     byName = true;
     void loadPeople();
@@ -153,12 +155,15 @@
     try {
       const r = await api.checkinPerson(id, d.person.id, admit);
       res = r; seq++; pendingAdmit = r.result === 'flagged' ? d : null;
-      if (r.result === 'ok' || r.result === 'already') count = { came: r.came, going: r.going };
+      if (r.result === 'ok' || r.result === 'already') {
+        count = { came: r.came, going: r.going };
+        const row = people?.find((p) => p.person.id === r.person.id);
+        if (row) Object.assign(row, { person: r.person, checkedInAt: r.at, walkIn: r.walkIn, adult: r.adult, manual: r.result === 'ok' || row.manual });
+      }
       if (r.result === 'ok') {
         haptic.ok(); who = '';
         undoFor = d.person.id; clearTimeout(undoTimer); undoTimer = setTimeout(() => (undoFor = null), 8000);
       } else haptic.error();
-      await loadPeople();
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); } finally { busy = false; }
   }
   async function undo() {
@@ -169,8 +174,9 @@
       await api.undoCheckin(id, uid);
       undoFor = null; res = null;
       if (count) count = { ...count, came: count.came - 1 };
+      const row = people?.find((p) => p.person.id === uid);
+      if (row) { row.checkedInAt = null; row.manual = false; }
       haptic.soft(); say(t('door.undone'), 'waving_hand_3d_default');
-      await loadPeople();
     } catch { say(t('common.error'), 'warning_3d'); } finally { busy = false; }
   }
 

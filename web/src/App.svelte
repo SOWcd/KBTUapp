@@ -1,3 +1,11 @@
+<script lang="ts" module>
+  import Ban from '@lucide/svelte/icons/ban';
+  import { t } from './lib/i18n/index.svelte';
+  import { openLink } from './lib/tg';
+
+  export { banScreen };
+</script>
+
 <script lang="ts">
   // App shell: the tabs (one scrolling screen each; what used to be their other pages opens as a sheet), the capsule on
   // top, the nav at the bottom, one overlay stack for sheets. Telegram's Back button closes the top overlay.
@@ -18,16 +26,15 @@
   import { visit } from './lib/helpus';
   import { nameOf } from './lib/short';
   import { sheets } from './lib/state/sheets';
-  import { i18n, t, subjectOf } from './lib/i18n/index.svelte';
+  import { i18n, subjectOf } from './lib/i18n/index.svelte';
   import { classEmoji } from './lib/i18n/subjects';
   import { classesLeft } from './lib/classes';
-  import { backButton, haptic, inTelegram, on, onAndroid, onComputer, openLink, tg } from './lib/tg';
+  import { backButton, haptic, inTelegram, on, onAndroid, onComputer, tg } from './lib/tg';
   import { deskRegistry } from './lib/desk';
   import { api, ApiErr, localize, onFail } from './lib/api';
   import { dayNo, nowTs, time } from './lib/time';
   import { endOf } from './lib/eventTime';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import Ban from '@lucide/svelte/icons/ban';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Nav from './ui/Nav.svelte';
   import Capsule, { type Live } from './ui/Capsule.svelte';
@@ -721,6 +728,16 @@
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !gated && overlays.some((o) => !o.closing)) close(); };
 </script>
 
+{#snippet banScreen(ban: NonNullable<typeof session.banned>)}
+  <div class="banned" role="alertdialog" aria-labelledby="ban-t">
+    <span class="bico"><Ban size={34} /></span>
+    <h2 id="ban-t" class="t-h2">{t('ban.title')}</h2>
+    {#if ban.reason}<p class="t-callout">{t('ban.reason', { reason: ban.reason })}</p>{/if}
+    {#if ban.contact}<button class="bapp" onclick={() => openLink('https://t.me/' + ban.contact)}>{t('ban.appeal')}</button>{/if}
+    <p class="t-foot">{t('ban.data')}</p>
+  </div>
+{/snippet}
+
 <svelte:window onkeydown={esc} onoffline={() => (data.offline = true)} ononline={online} />
 <svelte:document onvisibilitychange={visibility} />
 
@@ -760,15 +777,7 @@
     {/if}
     <Toast />
   {/if}
-  {#if session.banned}
-    <div class="banned" role="alertdialog" aria-labelledby="ban-t">
-      <span class="bico"><Ban size={34} /></span>
-      <h2 id="ban-t" class="t-h2">{t('ban.title')}</h2>
-      {#if session.banned.reason}<p class="t-callout">{t('ban.reason', { reason: session.banned.reason })}</p>{/if}
-      {#if session.banned.contact}<button class="bapp" onclick={() => openLink('https://t.me/' + session.banned!.contact)}>{t('ban.appeal')}</button>{/if}
-      <p class="t-foot">{t('ban.data')}</p>
-    </div>
-  {/if}
+  {#if session.banned}{@render banScreen(session.banned)}{/if}
   <!-- a phone turned sideways in the home-screen app (iOS can't lock it; Telegram's Mini App is locked by Telegram) -->
   <div class="turn" aria-hidden="true"><Smartphone size={34} /><p class="t-callout">{t('app.turn')}</p></div>
 </main>
