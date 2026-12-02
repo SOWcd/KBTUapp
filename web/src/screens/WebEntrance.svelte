@@ -29,6 +29,65 @@
   let entered = $state(false);
   let busy = $state(false), loginFailed = $state(false), widgetFailed = $state(false), ready = $state(false), stuck = $state(false);
   let retry = $state(0);
+  let botLogin = $state<{ nonce: string; url: string; until: number } | null>(null);
+  let botPoll: Promise<boolean> | undefined;
+  let botExpired = $state(false);
+
+  async function stopBot() {
+    botLogin = null;
+    // Let a response already setting a cookie finish before another sign-in can set its own.
+    await botPoll?.catch(() => false);
+  }
+
+  async function byBot() {
+    if (busy) return;
+    if (botLogin) { window.open(botLogin.url, '_blank', 'noopener,noreferrer'); return; }
+    // Reserve the tab in this tap: browsers block a popup opened after the server answers.
+    const tab = window.open('about:blank', '_blank');
+    if (!tab) { loginFailed = true; return; }
+    tab.opener = null;
+    busy = true; loginFailed = false; botExpired = false;
+    try {
+      const attempt = await api.webBotStart();
+      botLogin = { ...attempt, until: Date.now() + 300_000 };
+      tab.location.replace(attempt.url);
+    } catch { tab.close(); loginFailed = true; }
+    finally { busy = false; }
+  }
+
+  $effect(() => {
+    const attempt = botLogin;
+    if (!attempt || entered) return;
+    let stopped = false, timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      if (stopped) return;
+      if (Date.now() >= attempt.until) { botLogin = null; botExpired = true; return; }
+      if (!busy) {
+        try {
+          botPoll = api.webBotStatus(attempt.nonce);
+          const confirmed = await botPoll;
+          if (stopped || botLogin !== attempt) return;
+          if (confirmed) {
+            botLogin = null; busy = true;
+            try { await enter(); } catch { loginFailed = true; }
+            finally { busy = false; }
+            return;
+          }
+        } catch (e) {
+          if (stopped || botLogin !== attempt) return;
+          if (!(e instanceof ApiErr && e.code === 'unavailable')) {
+            botLogin = null;
+            if (e instanceof ApiErr && e.message === 'web_login') botExpired = true;
+            else loginFailed = true;
+            return;
+          }
+        } finally { botPoll = undefined; }
+      }
+      if (!stopped) timer = setTimeout(poll, 2000);
+    };
+    timer = setTimeout(poll, 2000);
+    return () => { stopped = true; clearTimeout(timer); };
+  });
 
   // limit: the first check gives up after it and shows Retry (a captive portal holds a request for the API's 100 s)
   async function enter(limit = 0) {
@@ -76,6 +135,7 @@
     busy = true;
     loginFailed = false;
     try {
+      await stopBot();
       const n = nonce(), token = await appleToken(n);
       if (token) { await api.appleLogin({ token, nonce: n, consent: APPLE_CONSENT, lang: i18n.lang }); await enter(); }
     } catch { loginFailed = true; }
@@ -116,7 +176,7 @@
     if (busy || !code.trim()) return;
     busy = true;
     codeFailed = false;
-    try { await api.webDemo(code.trim()); await enter(); }
+    try { await stopBot(); await api.webDemo(code.trim()); await enter(); }
     catch { codeFailed = true; }
     finally { busy = false; }
   }
@@ -125,7 +185,7 @@
     if (busy) return;
     busy = true;
     loginFailed = false;
-    try { await api.webLogin(user); await enter(); }
+    try { await stopBot(); await api.webLogin(user); await enter(); }
     catch { loginFailed = true; }
     finally { busy = false; }
   }
@@ -232,6 +292,11 @@
             {:else}
               <p class="fs-sub" role="alert">{t('web.widgetFailed')}</p>
               <Button kind="plain" onclick={() => { widgetFailed = false; retry++; }}>{t('common.retry')}</Button>
+            {/if}
+            {#if !native.has('tglink')}
+              <Button kind="glass" size="l" full onclick={byBot} disabled={busy}>{t('web.botLogin')}</Button>
+              {#if botLogin}<p class="fs-sub dim" role="status">{t('web.botWaiting')}</p>{/if}
+              {#if botExpired}<p class="fs-sub" role="alert">{t('web.botExpired')}</p>{/if}
             {/if}
             {#if native.has('apple')}
               <!-- the same dock and size as Telegram's button: neither way in is the lesser one (App Store 4.8) -->

@@ -4,6 +4,7 @@ and the taps on the buttons under the bot's messages ("Don't send these" among t
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import logging
@@ -20,7 +21,7 @@ from . import db, logic, media, portal, receipt, texts
 from .bot import FRESH, _student, _tg
 from .chores import _avatar, _drop_free
 from .config import Config
-from .logic import notifications, now, one, rows
+from .logic import notifications, now, one, rows, web_auth
 from .logic.account import _Taken
 from .logic.core import ApiError
 
@@ -38,6 +39,15 @@ def _welcome(con, cfg: Config, msg: dict) -> dict | None:
     arg = words[1] if len(words) == 2 and words[0] == "/start" and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", words[1]) else ""
     if words[:1] == ["/exit"]:
         arg = "exit"
+    if arg.startswith("login_"):
+        sender = msg.get("from") or {}
+        if sender.get("id") != chat["id"] or sender.get("is_bot"):
+            return None
+        pending = web_auth.bot_pending(con, arg[6:], logic.now())
+        text, button = texts.bot_message(_lang(con, msg), "web_login" if pending else "web_login_gone", domain=cfg.domain)
+        # The postman's saved reply contains only the digest, never the nonce from the browser's link.
+        keys = [[{"text": button, "callback_data": "wl:" + base64.urlsafe_b64encode(web_auth._bot_digest(arg[6:])).decode().rstrip("=")}]] if pending else []
+        return {"chat_id": chat["id"], "text": text, "parse_mode": "HTML", "reply_markup": {"inline_keyboard": keys}}
     if arg.startswith("ako_") and logic.ako.BOT:  # an applicant's "Remind me in Telegram" (AKO_REMIND): this chat, or why not
         lang = logic.ako.bind(con, arg, chat["id"])
         tg_lang = u["lang"] if u else str((msg.get("from") or {}).get("language_code") or "")[:2]
@@ -448,6 +458,15 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
     ack = {"callback_query_id": cq["id"]}
     if not f or f[1] != "ct":
         await _tg(cfg, http, "answerCallbackQuery", ack)
+    if m := re.fullmatch(r"wl:([A-Za-z0-9_-]{43})", data):
+        sender, chat = cq.get("from") or {}, msg.get("chat") or {}
+        if chat.get("type") != "private" or chat.get("id") != sender.get("id") or not msg.get("message_id"):
+            return
+        confirmed = await asyncio.to_thread(web_auth.bot_confirm, con, base64.urlsafe_b64decode(m[1] + "="), sender, logic.now())
+        text = texts.bot_message(_lang(con, {"chat": chat, "from": sender}), "web_login_done" if confirmed else "web_login_gone")[0]
+        await _tg(cfg, http, "editMessageText", {"chat_id": chat["id"], "message_id": msg["message_id"],
+                                                 "text": text, "reply_markup": {"inline_keyboard": []}})
+        return
     if data.startswith("nf:"):
         await _feedback_tap(cfg, http, con, cq, msg, data)
         return
