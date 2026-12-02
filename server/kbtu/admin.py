@@ -664,7 +664,7 @@ def main(args: list[str]) -> None:
     elif cmd == "ai-limits" and len(args) == 1 and gz is not None:
         from .logic import ailimits
         try:
-            print(f"stored, warned {ailimits.store(con, gz)}")
+            print(f"stored {ailimits.store(con, gz)} accounts")
         except (ValueError, KeyError, TypeError):
             sys.exit("ai-limits: not the limits JSON")
     elif cmd == "groups-draw" and len(args) == 4 and all(re.fullmatch(r"[0-9]{1,4}", a) for a in args[1:]):
