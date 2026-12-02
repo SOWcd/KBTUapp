@@ -9,7 +9,7 @@
   // (Qr minVersion), as dense as the badge's.
   import type { Id } from '../../lib/api';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
-  import { data, eventById, toggleGoing, goingPending, declineInvite, askDm } from '../../lib/state/data.svelte';
+  import { data, eventById, toggleGoing, goingPending, confirmationPending, declineInvite, askDm } from '../../lib/state/data.svelte';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -87,7 +87,9 @@
         <div class="stub">
           <i class="perf" aria-hidden="true"></i>
           {#if skin === 'japanesecultureclub'}<i class="petals" aria-hidden="true"></i>{/if}<!-- their petals fall past the tear too -->
-          {#if valid && my?.ticketCode}
+          {#if confirmationPending(id)}
+            <p class="void" role="status">{t('tk.confirmPending')}</p>
+          {:else if valid && my?.ticketCode}
             <div class="qrbox" class:used={!!my.checkedInAt}>
               <Qr text={'KBTU' + my.ticketCode} minVersion={4} tone={QR_LOOK[skin ?? 'kbtu']}><LookMark look={skin ?? 'kbtu'} /></Qr>
               {#if my.checkedInAt}<span class="stamp">✓ {t('tk.checkedIn', { time: time(my.checkedInAt) })}</span>{/if}
