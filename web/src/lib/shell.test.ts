@@ -177,52 +177,59 @@ describe('hash', () => {
 
 describe('firstOf', () => {
   afterEach(() => vi.useRealTimers());
+  const savedPage = new Response('saved page'), networkPage = new Response('network page');
   const later = <T,>() => { let res!: (v: T) => void, rej!: (e: unknown) => void; const p = new Promise<T>((a, b) => { res = a; rej = b; }); return { p, res, rej }; };
 
   it('gives the network\'s answer when it comes in time', async () => {
     vi.useFakeTimers();
-    const kept = vi.fn(async () => 'kept');
-    const r = firstOf(Promise.resolve('net'), kept, DEADLINE);
-    await expect(r).resolves.toBe('net');
+    const kept = vi.fn(async () => savedPage);
+    const r = firstOf(Promise.resolve(networkPage), kept, DEADLINE);
+    await expect(r).resolves.toBe(networkPage);
     vi.advanceTimersByTime(DEADLINE * 2);
     expect(kept).not.toHaveBeenCalled();
   });
 
+  it.each([502, 503, 504])('serves the kept page on HTTP %i, or the original response without a copy', async (status) => {
+    const outage = new Response('server restarting', { status });
+    await expect(firstOf(Promise.resolve(outage), async () => savedPage, Infinity)).resolves.toBe(savedPage);
+    await expect(firstOf(Promise.resolve(outage), async () => undefined, Infinity)).resolves.toBe(outage);
+  });
+
   it('opens the kept copy past the deadline on a network that holds the request', async () => {
     vi.useFakeTimers();
-    const net = later<string>();
-    const r = firstOf(net.p, async () => 'kept', DEADLINE);
+    const net = later<Response>();
+    const r = firstOf(net.p, async () => savedPage, DEADLINE);
     await vi.advanceTimersByTimeAsync(DEADLINE);
-    await expect(r).resolves.toBe('kept');
-    net.res('net'); // lands later (sw.ts keeps it for next time); the answer stays the kept one
-    await expect(r).resolves.toBe('kept');
+    await expect(r).resolves.toBe(savedPage);
+    net.res(networkPage); // lands later (sw.ts keeps it for next time); the answer stays the kept one
+    await expect(r).resolves.toBe(savedPage);
   });
 
   it('waits on past the deadline when nothing is kept (the first launch)', async () => {
     vi.useFakeTimers();
-    const net = later<string>();
+    const net = later<Response>();
     const r = firstOf(net.p, async () => undefined, DEADLINE);
     await vi.advanceTimersByTimeAsync(DEADLINE * 3);
-    net.res('net');
-    await expect(r).resolves.toBe('net');
+    net.res(networkPage);
+    await expect(r).resolves.toBe(networkPage);
   });
 
   it('a newer build seen (no deadline): waits for the network however slow, never the old page online', async () => {
     vi.useFakeTimers();
-    const net = later<string>(), kept = vi.fn(async () => 'old page');
+    const net = later<Response>(), kept = vi.fn(async () => savedPage);
     const r = firstOf(net.p, kept, deadline(true));
     await vi.advanceTimersByTimeAsync(DEADLINE * 20);
     expect(kept).not.toHaveBeenCalled();
-    net.res('new page');
-    await expect(r).resolves.toBe('new page');
+    net.res(networkPage);
+    await expect(r).resolves.toBe(networkPage);
   });
 
   it('a newer build seen and no network: the kept page still opens (offline beats stale)', async () => {
-    await expect(firstOf(Promise.reject(new TypeError('offline')), async () => 'old page', deadline(true))).resolves.toBe('old page');
+    await expect(firstOf(Promise.reject(new TypeError('offline')), async () => savedPage, deadline(true))).resolves.toBe(savedPage);
   });
 
   it('offline: the kept copy at once, or the network\'s own failure when there is none', async () => {
-    await expect(firstOf(Promise.reject(new TypeError('offline')), async () => 'kept', DEADLINE)).resolves.toBe('kept');
+    await expect(firstOf(Promise.reject(new TypeError('offline')), async () => savedPage, DEADLINE)).resolves.toBe(savedPage);
     await expect(firstOf(Promise.reject(new TypeError('offline')), async () => undefined, DEADLINE)).rejects.toThrow('offline');
     await expect(firstOf(Promise.reject(new TypeError('offline')), () => Promise.reject(new Error('no cache')), DEADLINE)).rejects.toThrow('offline');
   });
