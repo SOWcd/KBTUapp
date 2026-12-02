@@ -692,12 +692,19 @@ export const goingPending = new SvelteSet<Id>();
 /** Going / cancel. Free → going (or waitlist when full); paid → 30-min hold and the payment sheet. */
 /** team: a team event's way in (create, join by its link, 'solo'); left out, the app asks (sheets.teamPick) */
 export function toggleGoing(id: Id, onPaid?: (e: EventCard) => void, team?: TeamPick | 'solo'): void {
+  changeGoing(id, false, onPaid, team);
+}
+
+/** Release stays a cancellation even if a refresh has already expired the hold. */
+export function cancelGoing(id: Id): void { changeGoing(id, true); }
+
+function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, team?: TeamPick | 'solo'): void {
   // a guest's "I'm going" finishes by itself after the sign-in, also when the app reopened from Microsoft
   asStudent(async () => {
     const before = await cardFor(id);
     if (!before || before.status === 'cancelled') return;
     const mine = before.my?.status;
-    const leaving = mine === 'going' || mine === 'hold' || mine === 'waitlist';
+    const leaving = cancel || mine === 'going' || mine === 'hold' || mine === 'waitlist';
     if (!leaving && onTeam(before, session.me?.memberships)) { haptic.tap(); say(t('event.team'), 'raising_hands_3d_default'); return; }
     if (!leaving) count('signup.tap'); // the questions below may each lose it: the funnel's tap -> done
     // a team event's sign-up is its teams consent: one who hasn't agreed (or took it back) is asked
@@ -756,7 +763,7 @@ export function toggleGoing(id: Id, onPaid?: (e: EventCard) => void, team?: Team
       haptic.error();
       say(errorText(e), 'pleading_face_3d');
     } finally { goingBusy.delete(id); goingPending.delete(id); taps++; }
-  }, 'go_' + id);
+  }, cancel ? undefined : 'go_' + id);
 }
 
 /** The bot can't write to someone who never opened it: Telegram's own "allow messages", asked when it pays off (just
