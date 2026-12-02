@@ -20,7 +20,7 @@
   import { loadMe, session } from '../lib/state/session.svelte';
   import { onComputer, onIos } from '../lib/tg';
   import { bootOut, bootOver, bootUnder } from '../lib/boot';
-  import { APPLE_CONSENT, TG_LINK, appleToken, native, nonce, pushToken, telegramProof, tgAuthResult } from '../lib/native';
+  import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, telegramProof, tgAuthResult } from '../lib/native';
   import { say } from '../lib/state/ui.svelte';
   import { dropTickets, keptTickets, type OfflineTicket } from '../lib/offlineTickets';
 
@@ -246,7 +246,7 @@
             {#if loginFailed}<p class="fs-sub" role="alert">{t('web.signInFailed')}</p>{/if}
           </div>
           <p class="fine fs-cap in" style:--i={9}>{t('web.cookie')} <a href="/privacy?lang={i18n.lang}" target="_blank" rel="noopener">{t('web.policy')}</a></p>
-          {#if onIos && !installed}<p class="fine hint fs-cap in" style:--i={10}><SquareArrowUp size={14} /><span>{t('web.install')}</span></p>{/if}
+          {#if onIos && !installed && !inApp}<a class="fine hint fs-cap in" style:--i={10} href="/install"><SquareArrowUp size={14} /><span>{t('web.install')}</span></a>{/if}
           {#if onComputer}<a class="fine fs-cap in" style:--i={10} href="/show">{t('tgo.show')}</a>{/if}
           {#if coding}
             <form class="code" onsubmit={byCode}>
@@ -327,7 +327,7 @@
 
   .fine { max-width: 36ch; margin-top: var(--s-4); color: var(--text-3); font-weight: 450; line-height: 1.4; text-wrap: balance; }
   .fine a, a.fine { color: var(--text-2); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
-  .hint { margin-top: var(--s-3); }
+  .hint { display: flex; align-items: center; justify-content: center; min-height: var(--tap); margin-top: var(--s-3); }
   .link { padding: 0; border: 0; background: none; color: var(--text-2); text-decoration: underline;
     text-decoration-color: var(--line-2); text-underline-offset: 3px; cursor: pointer; }
   /* the reviewer's code: a field and its button on one line, the dock's width */

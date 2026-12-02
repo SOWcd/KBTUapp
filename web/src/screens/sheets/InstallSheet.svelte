@@ -1,15 +1,14 @@
 <script lang="ts">
   // The home-screen app, offered once per phone inside Telegram (App installHint): what it is, a phone playing the
   // owner's own recording of it (a tap on the icon, the splash, the Afisha: a real app, not a shortcut into Telegram;
-  // muted, looped, resting on the Afisha; the files come with this lazy sheet, never with the app), and "Add", which
-  // opens /install in the phone's browser (Safari or Chrome hold "Add to Home Screen"; Telegram's own browser does
-  // not). For its first 5 s it can't be closed (Back, the scrim and a pull spring
+  // muted, looped, resting on the Afisha; the files come with this lazy sheet, never with the app). The button opens
+  // the install guide in the phone's browser. For its first 5 s it can't be closed (Back, the scrim and a pull spring
   // back: Sheet `hold`), so it is read first: the ring by "Not now" fills meanwhile (the owner's ask, Nov 22).
   import { onMount } from 'svelte';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { once } from '../../lib/greet';
-  import { openLink } from '../../lib/tg';
+  import { onIos, openInstallGuide } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
   import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -41,7 +40,7 @@
   });
 
   function add() {
-    openLink(location.origin + '/install', true);
+    openInstallGuide();
     close(overlay.id);
   }
 </script>
@@ -58,11 +57,11 @@
       <video bind:this={video} {poster} width="440" height="952" muted playsinline loop disablepictureinpicture disableremoteplayback></video>
     </div>
     <h2 class="t-h2">{t('inst.title')}</h2>
-    <p class="t-callout">{t('inst.text')}</p>
+    <p class="t-callout">{t(onIos ? 'inst.iosText' : 'inst.text')}</p>
   </div>
   {#snippet footer()}
     <div class="acts">
-      <Button size="l" full lit onclick={add}>{t('inst.add')}</Button>
+      <Button size="l" full lit onclick={add}>{t(onIos ? 'web.install' : 'inst.add')}</Button>
       <Button kind="plain" full disabled={left > 0} icon={left > 0 ? ring : undefined} onclick={() => close(overlay.id)}>{t('inst.later')}</Button>
     </div>
   {/snippet}
