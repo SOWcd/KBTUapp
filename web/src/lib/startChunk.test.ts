@@ -21,8 +21,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  policy gate on launch (PR 568: 220,917, its check in App.svelte); +200 for the failed calls' routes (PR 573: 221,113,
  *  stats.ts CALLS and api/client.ts routeOf, counted by App's onFail from the first call on). Then down to 213,000 (221,105 -> 212,282: the award catalog with
  *  its club looks (awards.ts), the offline tickets that check against it and the ⋯ menu left the start for chunks of
- *  their own; Rollup splits the shared modules finer for them, 23 -> 31 files, all preloaded at once). */
-const MAX_START_GZIP = 213_000;
+ *  their own; Rollup splits the shared modules finer for them, 23 -> 31 files, all preloaded at once). +200 for the
+ *  app-wide chess invite and its Profile notification dot. The invite UI and the chess engine load separately. */
+const MAX_START_GZIP = 213_200;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

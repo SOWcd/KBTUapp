@@ -1,0 +1,321 @@
+<script lang="ts">
+  import { Chess, type Square } from 'chess.js';
+  import { onMount } from 'svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Flag from '@lucide/svelte/icons/flag';
+  import ChessPawn from '@lucide/svelte/icons/chess-pawn';
+  import Handshake from '@lucide/svelte/icons/handshake';
+  import Volume2 from '@lucide/svelte/icons/volume-2';
+  import VolumeX from '@lucide/svelte/icons/volume-x';
+  import { chess, type ChessAction, type ChessGame, type ChessSide } from '../../lib/api/chess';
+  import { ApiErr } from '../../lib/api';
+  import { chessSound } from '../../lib/games/chessSound';
+  import { cw } from '../../lib/i18n/chess';
+  import { t } from '../../lib/i18n/index.svelte';
+  import { sheets } from '../../lib/state/sheets';
+  import { say, type Overlay } from '../../lib/state/ui.svelte';
+  import { haptic } from '../../lib/tg';
+  import Avatar from '../../ui/Avatar.svelte';
+  import Button from '../../ui/Button.svelte';
+  import IconButton from '../../ui/IconButton.svelte';
+  import Pane from '../../ui/Pane.svelte';
+  import Board from './ChessBoard.svelte';
+  import ChessResult from './ChessResult.svelte';
+  import { chessClock, clockGroup, clockLabel } from '../../lib/games/chess';
+
+  let { overlay, id }: { overlay: Overlay; id: number } = $props();
+  let game = $state.raw<ChessGame>();
+  let received = $state(0);
+  let clock = $state(0);
+  let pending = $state(false);
+  let preview = $state<{ uci: string; fen: string; at: number; left: number }>();
+  let reviewing = $state<number | null>(null);
+  let viewBoard = $state(false);
+  let intro = $state(false);
+  let introTimer: ReturnType<typeof setTimeout> | undefined;
+  let sound = $state(chessSound.enabled);
+  let offline = $state(false);
+  let gone = $state(false);
+  let stopped = false;
+
+  const opposite = (side: ChessSide): ChessSide => side === 'w' ? 'b' : 'w';
+  const turn = $derived(game?.fen.split(' ')[1] as ChessSide | undefined);
+  const current = $derived(reviewing === null);
+  const showResult = $derived(!!game?.result && !viewBoard);
+  const history = $derived.by(() => {
+    if (!game?.moves.length) return;
+    const board = new Chess();
+    const states: { fen: string; uci?: string; san?: string }[] = [{ fen: board.fen() }];
+    for (const uci of game.moves) {
+      const m = board.move({ from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square, promotion: uci[4] });
+      states.push({ fen: m.after, uci, san: m.san });
+    }
+    return states;
+  });
+  const boardFen = $derived(reviewing === null ? preview?.fen ?? game?.fen : history?.[reviewing]?.fen);
+  const step = $derived(reviewing === null ? preview?.uci ?? game?.moves.at(-1) : history?.[reviewing]?.uci);
+  const playable = $derived(!!game && !game.result && current && turn === game.side && !pending && clock < received + (game.deadline - game.now));
+  const status = $derived(game?.result ? resultText(game) : cw((preview || turn !== game?.side) ? 'wait' : 'turn'));
+
+  function resultText(g: ChessGame) {
+    return cw(g.result === 'draw' ? 'draw' : g.result === 'aborted' ? 'aborted' : g.result === g.side ? 'won' : 'lost');
+  }
+
+  function apply(next: ChessGame, start: number) {
+    const before = game;
+    if (before && next.version < before.version) return;
+    const now = performance.now();
+    received = (now + start) / 2;
+    clock = now;
+    game = next;
+    offline = false;
+    if (next.result || next.moves.length !== before?.moves.length) preview = undefined;
+    if (next.result || next.moves.length) finishIntro();
+    if (!before) {
+      if (!next.result && !next.moves.length && next.now - next.startedAt < 8000) {
+        intro = true;
+        introTimer = setTimeout(finishIntro, 1450);
+      }
+      return;
+    }
+    if (next.result && !before.result) chessSound.play('end');
+    else if (next.moves.length > before.moves.length && next.fen.split(' ')[1] === next.side) {
+      chessSound.play(history?.at(-1)?.san?.includes('x') ? 'capture' : 'move');
+      haptic.soft();
+    }
+  }
+
+  function finishIntro() {
+    clearTimeout(introTimer);
+    intro = false;
+  }
+
+  async function refresh(full = false) {
+    const start = performance.now();
+    try {
+      const next = await chess.game(id, full ? undefined : game?.version);
+      if (stopped) return;
+      if (next) apply(next, start);
+      offline = false;
+    } catch (err) {
+      if (stopped) return;
+      if (err instanceof ApiErr && ['not_found', 'need_student'].includes(err.code)) gone = true;
+      else offline = true;
+    }
+  }
+
+  onMount(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let running = false;
+    let force = true;
+    async function poll() {
+      if (stopped || running) return;
+      clearTimeout(timer);
+      if (document.hidden || gone || game?.result) return;
+      running = true;
+      const full = force;
+      force = false;
+      await refresh(full);
+      running = false;
+      if (!stopped && !game?.result) timer = setTimeout(poll, force ? 0 : offline ? 1800 : 620);
+    }
+    const visible = () => { if (!document.hidden) { force = true; void poll(); } };
+    const ticker = setInterval(() => { if (game && !game.result && !document.hidden) clock = performance.now(); }, 100);
+    void poll();
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      stopped = true;
+      clearInterval(ticker);
+      clearTimeout(introTimer);
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  });
+
+  function timeLeft(side: ChessSide) {
+    if (!game) return '';
+    let left = side === 'w' ? game.whiteMs : game.blackMs;
+    if (!game.result) {
+      if (preview && game.side === side) left = preview.left;
+      else if (preview) left -= clock - preview.at;
+      else if (turn === side) left = game.deadline - game.now - (clock - received);
+    }
+    const seconds = Math.ceil(Math.max(0, left) / 1000);
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }
+
+  async function act(action: ChessAction, uci?: string) {
+    const old = game;
+    if (!old || pending || old.result) return;
+    chessSound.unlock();
+    pending = true;
+    const start = performance.now();
+    if (uci) {
+      const board = new Chess(old.fen);
+      const m = board.move({ from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square, promotion: uci[4] });
+      preview = { uci, fen: m.after, at: start, left: Math.max(0, old.deadline - old.now - (start - received)) + chessClock(old.control).seconds * 1000 };
+      chessSound.play(m.captured ? 'capture' : 'move');
+      haptic.tap();
+    }
+    try {
+      const next = await chess.play(old.id, action, old.version, old.moves.length, uci);
+      if (stopped) return;
+      apply(next, start);
+      if (uci && next.moves[old.moves.length] !== uci && !next.result) say(cw('reject'), 'warning_3d');
+    } catch (err) {
+      if (stopped) return;
+      if (err instanceof ApiErr && ['bad_input', 'conflict'].includes(err.code)) say(cw('reject'), 'warning_3d');
+      else offline = true;
+      void refresh(true);
+    } finally {
+      preview = undefined;
+      pending = false;
+    }
+  }
+
+  async function resign() {
+    const ok = await sheets.ask({ title: cw('resignAsk'), ok: cw('resign'), cancel: t('common.cancel'), danger: true });
+    if (ok && !stopped) void act('resign');
+  }
+
+  function navigate(by: number) {
+    const total = game?.moves.length ?? 0;
+    const i = Math.max(0, Math.min(total, (reviewing ?? total) + by));
+    reviewing = i === total ? null : i;
+  }
+</script>
+
+{#snippet player(side: ChessSide)}
+  {#if game}
+    {@const p = side === 'w' ? game.white : game.black}
+    {@const active = !game.result && (preview ? opposite(game.side) : turn) === side}
+    <div class="player">
+      <Avatar person={p} size={38} tappable={false} />
+      <div class="who">
+        <strong>{p.name}</strong>
+        <span>{cw(side === 'w' ? 'white' : 'black')}{#if game.ranked} · {side === 'w' ? game.whiteRating : game.blackRating}{/if}</span>
+      </div>
+      <span class={['clock', { active }]} aria-label={`${p.name} ${timeLeft(side)}`}>{timeLeft(side)}</span>
+    </div>
+  {/if}
+{/snippet}
+
+<Pane {overlay} title={cw('title')} icon={ChessPawn} bare>
+  <div class="court">
+    <h1 class="sr-only">{cw('title')}</h1>
+    {#if gone}
+      <p class="message">{cw('unavailable')}</p>
+    {:else if game && boardFen}
+      <div class="match">
+        <span>{cw(game.ranked ? clockGroup(game.control) : 'casual')} <span class="middle">·</span> {clockLabel(game.control)}</span>
+        <IconButton icon={sound ? Volume2 : VolumeX} kind="gray" size="s" label={cw(sound ? 'soundOn' : 'soundOff')} on={sound} onclick={() => {
+          sound = !sound;
+          chessSound.enabled = sound;
+          chessSound.unlock();
+        }} />
+      </div>
+      {#if showResult}
+        <ChessResult {game} title={resultText(game)} viewBoard={() => (viewBoard = true)} />
+      {:else}
+        {@render player(opposite(game.side))}
+        <div class="position" role="presentation" onpointerdowncapture={finishIntro} onkeydowncapture={finishIntro}>
+          <Board fen={boardFen} side={game.side} theme={game.theme} opponentTheme={intro ? game.opponentTheme : undefined} {step} {playable}
+            move={(uci) => void act('move', uci)} />
+          {#if intro}
+            <div class="opening" aria-live="polite">
+              <div data-chess-theme={game.opponentTheme}><span>{cw('opponentTheme')}</span><strong>{cw(game.opponentTheme)}</strong></div>
+              <div data-chess-theme={game.theme}><span>{cw('ownTheme')}</span><strong>{cw(game.theme)}</strong></div>
+            </div>
+          {/if}
+        </div>
+        {@render player(game.side)}
+        <div class="playline">
+          <div class={['turn', { mine: playable }]} aria-live="polite">
+            {#if offline}{cw('reconnect')}
+            {:else if current}<span class="signal"></span>{status}
+            {:else}{cw('moveNo', { current: reviewing ?? 0, total: game.moves.length })}{/if}
+          </div>
+          <div class="actions">
+            <IconButton icon={ChevronLeft} kind="plain" size="s" label={cw('prev')} disabled={(reviewing ?? game.moves.length) === 0 || pending}
+              onclick={() => navigate(-1)} />
+            <IconButton icon={ChevronRight} kind="plain" size="s" label={cw('next')} disabled={current || pending}
+              onclick={() => navigate(1)} />
+          </div>
+        </div>
+        {#if !current}
+          <Button full kind="secondary" size="m" onclick={() => (reviewing = null)}>{cw('live')}</Button>
+        {/if}
+      {/if}
+      {#if game.result}
+        {#if viewBoard}
+          <Button full kind="plain" size="m" onclick={() => { reviewing = null; viewBoard = false; }}>{cw('viewResult')}</Button>
+        {/if}
+      {:else if game.drawBy && game.drawBy !== game.side}
+        <div class="draw surface">
+          <span>{cw('askDraw')}</span>
+          <Button kind="secondary" size="m" disabled={pending} onclick={() => void act('decline')}>{cw('decline')}</Button>
+          <Button kind="primary" size="m" disabled={pending} onclick={() => void act('draw')}>{cw('accept')}</Button>
+        </div>
+      {:else}
+        <div class="gameActions">
+          <Button kind="plain" size="m" disabled={pending || game.moves.length < 2 || game.drawBy !== null} onclick={() => void act('draw')}>
+            {#snippet icon()}<Handshake size={18} />{/snippet}{cw(game.drawBy ? 'offered' : 'offer')}
+          </Button>
+          <Button kind="plain" size="m" disabled={pending} onclick={() => void resign()}>
+            {#snippet icon()}<Flag size={17} />{/snippet}{cw('resign')}
+          </Button>
+        </div>
+      {/if}
+    {:else}
+      <p class="message" role="status">{offline ? cw('reconnect') : t('web.loading')}</p>
+    {/if}
+  </div>
+</Pane>
+
+<style>
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .court { width: min(100%, 490px); margin-inline: auto; display: grid; gap: var(--s-2); }
+  .match, .player, .playline { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-width: 0; }
+  .match { color: var(--text-2); font: var(--type-cap); padding-inline: var(--s-1); }
+  .middle { margin-inline: var(--s-1); }
+  .player { gap: var(--s-3); padding: var(--s-1) 0; }
+  .who { min-width: 0; flex: 1; display: grid; gap: 2px; }
+  .who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-body); font-weight: 700; }
+  .who span, .message { color: var(--text-2); font: var(--type-sub); }
+  .clock { min-width: 4.3ch; text-align: center; font: var(--type-heading); font-variant-numeric: tabular-nums;
+    padding: var(--s-2) var(--s-3); border-radius: var(--r-s); background: var(--surface-2); color: var(--text); }
+  .clock.active { background: var(--text); color: var(--bg); }
+  .turn { display: flex; align-items: center; gap: var(--s-2); color: var(--text-2); font: var(--type-cap); }
+  .turn.mine { color: var(--text); }
+  .signal { width: 6px; height: 6px; border-radius: var(--r-full); background: currentColor; flex: none; }
+  .mine .signal { background: var(--success); }
+  .actions, .gameActions { display: flex; align-items: center; }
+  .gameActions { justify-content: center; flex-wrap: wrap; }
+  .position { position: relative; }
+  .opening {
+    position: absolute; z-index: 4; inset: 0; pointer-events: none;
+    display: grid; grid-template-rows: 1fr 1fr; align-items: center; justify-items: center;
+    animation: opening-board 1450ms var(--ease) both;
+  }
+  .opening div {
+    display: grid; gap: 3px; min-width: min(128px, 90%); max-width: 90%; padding: var(--s-2) var(--s-3);
+    border: 1px solid var(--chess-frame); border-radius: var(--r-m); color: var(--chess-cover-text);
+    background: var(--chess-cover); box-shadow: var(--media-lift); text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .opening div:first-child { align-self: end; margin-bottom: var(--s-2); }
+  .opening div:last-child { align-self: start; margin-top: var(--s-2); }
+  .opening span { font: var(--type-cap); color: var(--chess-cover-muted); }
+  .opening strong { font: var(--type-body); font-weight: 700; }
+  @keyframes opening-board {
+    0% { opacity: 0; transform: scale(.97); }
+    22%, 72% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1); }
+  }
+  :global(html.lowfx) .opening { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .opening { animation: none; } }
+  p { margin: 0; font: var(--type-sub); color: var(--text-2); }
+  .draw { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-m); }
+  .draw span { flex: 1 1 100%; font: var(--type-body); }
+</style>

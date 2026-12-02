@@ -18,6 +18,10 @@
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import MessageCircleHeart from '@lucide/svelte/icons/message-circle-heart';
   import Music from '@lucide/svelte/icons/music';
+  import ChessPawn from '@lucide/svelte/icons/chess-pawn';
+  import { warmChess } from '../../lib/api/chess';
+  import { lazy, warm } from '../../lib/state/openers';
+  import { cw } from '../../lib/i18n/chess';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
@@ -71,6 +75,14 @@
   const card = $derived(data.myCard); // loaded with the app (and kept for the next launch); coming into view refreshes it
   $effect(() => { if (ui.tab === 'profile' && me?.student) void untrack(() => loadMyCard(true)); });
   const shown = $derived(myShown()); // at once from what the app knows (looks.svelte.ts)
+
+  const chessPage = () => import('../games/Chess.svelte');
+  const chessStudent = $derived(!me?.deleteAt && me?.student && !me.student.manual && !me.student.studentId.startsWith('staff') && me.student.consent !== 'staff');
+  $effect(() => {
+    if (ui.tab !== 'profile' || !session.verified || !chessStudent || !me) return;
+    warm(chessPage);
+    void warmChess(me.id).catch(() => {});
+  });
 
   // the Friends row: a few faces, how many, and the requests waiting (the tab's dot too)
   const friends = $derived(data.friends?.friends ?? []);
@@ -310,6 +322,10 @@
       </button>
       {#if me.referrals}<Invite r={me.referrals} ach={card?.awards.achievements.find((a) => a.code === 'referral')} />{/if}
     </div>{/if}
+    {#if rest && chessStudent}<div data-away><Group>
+      <Row icon={ChessPawn} title={cw('title')} value={me.chessInvites ? String(me.chessInvites) : undefined} accessory="chevron"
+        onclick={() => { haptic.tap(); void lazy(chessPage, {}); }} />
+    </Group></div>{/if}
   {:else if session.failed}
     <!-- the app couldn't reach us (a bad network at start): not the guest card, which reads as being signed out -->
     <section class="lone surface" data-away>

@@ -321,3 +321,54 @@
   --orb-gloss: rgba(255, 255, 255, 0.9);
   --orb-floor: rgba(24, 36, 90, 0.2);
 }
+
+/* The chessboard keeps the same square and piece contrast in both app themes. */
+:root, [data-chess-theme='sage'] {
+  --chess-light: #eae4d6;
+  --chess-dark: #61776e;
+  --chess-light-ink: #fff9eb;
+  --chess-dark-ink: #2b433a;
+  --chess-last-light: #e3d18b;
+  --chess-last-dark: #b9a55f;
+  --chess-check: #e6a78f;
+  --chess-black-edge: #101617;
+  --chess-frame: #778a7e;
+  --chess-cover: #233a34;
+  --chess-cover-text: #fff9eb;
+  --chess-cover-muted: #c8d6c9;
+  --chess-result: #192535;
+  --chess-result-win: #12362c;
+  --chess-result-loss: #38222b;
+  --chess-result-ring: #d9be83;
+  --chess-result-up: #b7efce;
+  --chess-result-down: #ffbab8;
+  --chess-result-muted: #f0dfcc;
+  --chess-result-glow: #d9be8333;
+  --chess-result-win-glow: #b7efce33;
+  --chess-result-loss-glow: #ffbab833;
+  --chess-medal-wash: #d9be8333;
+}
+
+[data-chess-theme='slate'] {
+  --chess-light: #dce3ed;
+  --chess-dark: #556a85;
+  --chess-light-ink: #f8faff;
+  --chess-dark-ink: #20354d;
+  --chess-last-light: #d0ddae;
+  --chess-last-dark: #a6ba83;
+  --chess-frame: #8194ad;
+  --chess-cover: #25364b;
+  --chess-cover-muted: #cfdae8;
+}
+
+[data-chess-theme='larpers'] {
+  --chess-light: #f1dfb3;
+  --chess-dark: #455e7b;
+  --chess-light-ink: #fff5d9;
+  --chess-dark-ink: #27384c;
+  --chess-last-light: #ebc878;
+  --chess-last-dark: #c3a367;
+  --chess-frame: #aa844d;
+  --chess-cover: #172b45;
+  --chess-cover-muted: #e7cf91;
+}
