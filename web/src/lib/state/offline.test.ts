@@ -66,7 +66,7 @@ it('a fresh main list cancellation supersedes an older opened ticket without dro
 });
 
 it('a list refresh cannot undo a pending registration while its confirmation is outstanding', async () => {
-  const pending = { id: 1, my: { status: 'going', ticketCode: null }, mySanta: { wish: 'Private wishlist' } } as EventCard;
+  const pending = { id: 1, my: { status: 'going', ticketCode: null }, mySanta: { wish: 'Private wishlist' } } as unknown as EventCard;
   data.opened = [pending]; goingPending.add(1);
   events().mockResolvedValueOnce([{ id: 1, my: null }]);
   await loadAfisha();
