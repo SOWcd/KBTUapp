@@ -291,7 +291,7 @@ def overseer(con, v: Viewer) -> bool:
         WHERE m.user_id = ? AND o.can_oversee = 1 AND m.role != 'member'""", v.id) is not None)
 
 
-PERSON_COLS = ("u.id, u.tg_first_name, u.tg_last_name, u.tg_photo_url, u.tg_photo_path, u.tg_photo_src, u.is_founder, u.mark, u.show_going, s.first_name, s.last_name, s.first_lat, s.last_lat, u.nick,"
+PERSON_COLS = ("u.id, u.tg_first_name, u.tg_last_name, u.tg_photo_url, u.tg_photo_path, u.tg_photo_src, u.is_founder, u.mark, u.show_going, s.first_name, s.last_name, s.first_lat, s.last_lat, u.nick, u.birth_date,"
                " u.role AS platform_role,"  # aliased: lists join a club role as `role`
                " CASE WHEN u.avatar_tg = 0 THEN (SELECT path FROM files WHERE id = u.avatar_file_id) END AS own_photo")
 PERSON = f"SELECT {PERSON_COLS} FROM users u LEFT JOIN students s ON s.user_id = u.id"
@@ -473,12 +473,18 @@ def avatar_of(p: sqlite3.Row) -> str | None:
 CALLER: ContextVar[dict | None] = ContextVar("caller", default=None)
 
 
+def birthday_today(birth_date: str | None) -> bool:
+    """Only this flag leaves another person's row; February 29 matches only on that date."""
+    return bool(birth_date and birth_date[5:] == time.strftime("%m-%d", time.gmtime(now() + TZ)))
+
+
 def person_ref(p: sqlite3.Row) -> dict:
     # the app's moderators and admins carry a badge everyone sees, like the founder's
     staff = p["platform_role"] if "platform_role" in p.keys() and p["platform_role"] in ("admin", "moderator") else None
     # a nick never hides the name from students; anyone else sees the nick alone (link_card's rule)
     real = p["nick"] and (CALLER.get() or {}).get("student") is not False
     return {"id": p["id"], "name": shown_name(p), "nick": p["nick"], "avatar": avatar_of(p), "founder": bool(p["is_founder"]), "mark": p["mark"], "staff": staff,
+            "birthdayToday": birthday_today(p["birth_date"]),
             **({"realName": short_name(p)} if real else {}),
             **({"i18n": {k: {"name": x} for k, x in GONE.items()}} if not p["first_name"] and not p["tg_first_name"] else name_i18n(p) if real or not p["nick"] else {})}
 

@@ -20,7 +20,9 @@
   import Button from '../../ui/Button.svelte';
   import { schoolOf, shortOf, schoolShort } from '../../lib/short';
   import { CITIES, cityName } from '../../lib/i18n/cities';
-  import { say, close, type Overlay } from '../../lib/state/ui.svelte';
+  import { say, close, open, type Overlay } from '../../lib/state/ui.svelte';
+  import { dateInput, nowTs } from '../../lib/time';
+  import CvDatePicker from './CvDatePicker.svelte';
   import { session, loadMe, saveSwitch } from '../../lib/state/session.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { data, phrase, loadMyCard, loadCredits, loadSupport, loadFriends, loadBoard } from '../../lib/state/data.svelte';
@@ -76,6 +78,27 @@
     session.me = { ...me, notify: { ...me.notify, via } };
     try { session.me = await api.updateMe({ notifyVia: via }); }
     catch { session.me = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
+  }
+
+  let birthdayBusy = $state(false);
+  async function saveBirthday(patch: { birthDate?: string | null; birthdayNotify?: boolean }) {
+    if (!me || birthdayBusy) return;
+    const was = me;
+    birthdayBusy = true;
+    haptic.tap();
+    const birthDate = 'birthDate' in patch ? patch.birthDate : me.birthDate;
+    session.me = { ...me, ...patch, birthdayToday: !!birthDate && birthDate.slice(5) === dateInput(nowTs()).slice(5),
+      birthdayNotify: birthDate ? patch.birthdayNotify ?? me.birthdayNotify : false };
+    try { session.me = await api.updateMe({ ...patch, ...('birthDate' in patch && patch.birthDate ? { birthDateConsent: true } : {}) }); }
+    catch { session.me = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
+    finally { birthdayBusy = false; }
+  }
+
+  function pickBirthday() {
+    if (!me?.student || birthdayBusy) return;
+    haptic.tap();
+    open(CvDatePicker, { owner: me.id, birthday: true, initial: me.birthDate ?? undefined,
+      onpick: (date?: string) => void saveBirthday({ birthDate: date ?? null }) });
   }
 
   // My data: the phone an event asked for, changed or deleted (null deletes it); the city from the club's
@@ -279,6 +302,14 @@
       {#if me.bio}<Row title={t('look.bio')} value={me.bio} menu={[{ label: t('look.nickEdit'), onselect: () => void editBio() }, { label: t('look.dropBio'), destructive: true, onselect: () => void setBio('') }]} />
       {:else}{@render link(t('look.bio'), () => void editBio(), t('look.noNick'))}{/if}
     </Group>
+    <div class="gap"><Group footnote={t('birthday.consent')}>
+      <Row title={t('birthday.date')} value={me.birthDate ? me.birthDate.split('-').reverse().join('.') : t('look.noNick')}
+        accessory="chevron" disabled={birthdayBusy} onclick={pickBirthday} />
+    </Group></div>
+    {#if me.birthDate}<div class="gap"><Group footnote={t('birthday.notifyHint')}>
+      <Row title={t('birthday.notify')} accessory="switch" checked={me.birthdayNotify === true}
+        disabled={birthdayBusy} onchange={(on) => void saveBirthday({ birthdayNotify: on })} />
+    </Group></div>{/if}
     <div class="gap">
       <Group footnote={real && !st.fixable?.includes('studentId') ? t('pd.support') : undefined}>
         {#if real}

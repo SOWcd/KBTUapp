@@ -189,7 +189,7 @@ def test_creator_and_idea_author(env):
     _line(con, 7000302, "find", word="muse")
     assert con.execute("SELECT COUNT(*) FROM credit_consents").fetchone()[0] == 0
     got = _get(c, 7000302)
-    assert got["founder"]["id"] == boss["id"] and set(got["founder"]) <= {"id", "name", "nick", "avatar", "founder", "mark", "staff", "realName", "i18n"}
+    assert got["founder"]["id"] == boss["id"] and set(got["founder"]) <= {"id", "name", "nick", "avatar", "founder", "mark", "staff", "realName", "i18n", "birthdayToday"}
     assert "en boss" not in json.dumps(got)
     item = {"kind": "find", "text": {"ru": "ru muse", "kk": "kk muse", "en": "en muse"}, "on": "2026-11-01", "via_ai": False}
     assert got["idea"] == {"person": None, "items": []} and got["people"] == [{"person": None, "items": [item]}]  # not asked yet

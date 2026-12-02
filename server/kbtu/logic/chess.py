@@ -64,7 +64,7 @@ def _pair(con, a: int, b: int, friends: bool) -> bool:
 def _person(p) -> dict:
     # The chess consent shares the display name and photo, without extra profile fields.
     public = core.person_ref(p)
-    return {k: public[k] for k in ("id", "name", "avatar")} | {
+    return {k: public[k] for k in ("id", "name", "avatar", "birthdayToday")} | {
         "i18n": {lang: {"name": words["name"]} for lang, words in public.get("i18n", {}).items() if "name" in words}
     }
 

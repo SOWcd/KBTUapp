@@ -34,7 +34,7 @@ def test_only_matching_verified_students_who_agreed(env):
     card = c.get(PATH, headers=tma(10)).json()["people"][0]
     assert set(card) == {"person", "school", "course", "matches"}
     assert card["matches"] == ["site-data-science"]
-    assert {"id", "name", "avatar"} <= set(card["person"]) <= {"id", "name", "avatar", "i18n"}
+    assert {"id", "name", "avatar", "birthdayToday"} <= set(card["person"]) <= {"id", "name", "avatar", "birthdayToday", "i18n"}
     stopped = _pick(c, 11, []).json()
     assert stopped["selected"] == [] and stopped["active"] is False
     assert _shown(c, 10) == []

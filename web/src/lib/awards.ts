@@ -122,7 +122,7 @@ export function shelfItem(p: PersonCard, key: string): ShelfItem | null {
 }
 
 export interface HeroData {
-  person: { id: Id; name: string; avatar: string | null; founder: boolean };
+  person: { id: Id; name: string; avatar: string | null; founder: boolean; birthdayToday?: boolean };
   frame: string | null;    // drawn over the photo (ui/Frame)
   name: string;           // the real short name (a nick never hides it on the lanyard, owner Nov 2)
   nick: string | null;     // under it
@@ -185,7 +185,7 @@ export function hero(p: PersonCard, mine = false): HeroData {
   const top = p.clubs.find((c) => c.org.id === p.skin) ?? [...p.clubs].sort((a, b) => weight(b) - weight(a))[0];
   const close = closest(p.awards.achievements.filter(own));
   return {
-    person: { id: p.id, name: p.name, avatar: p.avatar, founder: false },
+    person: { id: p.id, name: p.name, avatar: p.avatar, founder: false, birthdayToday: p.birthdayToday },
     frame: p.frame ?? null,
     name: p.realName ?? p.name,
     nick: p.realName && p.nick ? p.nick : null,

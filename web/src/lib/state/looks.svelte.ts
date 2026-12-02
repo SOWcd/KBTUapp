@@ -47,8 +47,8 @@ const ARCHIVED: Record<Archived, string> = { dota_ancient: 'Dota \u00b7 Ancient'
 // the hero shows at once from what the app already knows; numbers and awards fill in when the card arrives
 export function myShown(): PersonCard | null {
   const me = session.me, card = data.myCard;
-  return card ? { ...card, skin: skinNow(), frame: frameNow() } : (me?.student ? {
-    id: me.id, name: me.name, nick: me.nick, realName: me.nick ? `${me.student.firstName} ${[...me.student.lastName][0] ?? ''}`.trim() : undefined, avatar: me.avatar, founder: me.founder, staff: me.role === 'user' ? null : me.role, no: me.no, course: me.student.course, school: me.student.school, bio: me.bio,
+  return card ? { ...card, birthdayToday: me?.birthdayToday ?? card.birthdayToday, skin: skinNow(), frame: frameNow() } : (me?.student ? {
+    id: me.id, name: me.name, nick: me.nick, realName: me.nick ? `${me.student.firstName} ${[...me.student.lastName][0] ?? ''}`.trim() : undefined, avatar: me.avatar, birthdayToday: me.birthdayToday, founder: me.founder, staff: me.role === 'user' ? null : me.role, no: me.no, course: me.student.course, school: me.student.school, bio: me.bio,
     attended: -1, clubs: me.memberships, past: [], showcase: [], shelf: [], awards: { achievements: [], badges: [] }, friendship: 'none', friendsSince: null, going: [], skin: skinNow(), frame: frameNow(),
   } : null);
 }

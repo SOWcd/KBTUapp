@@ -28,7 +28,7 @@
   // the creator as the server names him (his face and name) and the idea's author once she said yes (data.credits)
   const creator = $derived(data.credits?.founder ?? session.support.find((p) => p.founder));
   const muse = $derived(data.credits?.idea?.person ?? null);
-  const plain = (p: PersonRef) => ({ id: p.id, name: p.name, avatar: p.avatar }); // two faces close together: without their seals (the screen has them)
+  const plain = (p: PersonRef) => ({ id: p.id, name: p.name, avatar: p.avatar, birthdayToday: p.birthdayToday }); // two faces close together: without their seals (the screen has them)
   const nameOf = (p: PersonRef) => p.realName ?? p.name;
   const names = $derived(creator && muse ? t('cr.two', { a: nameOf(creator), b: nameOf(muse) }) : creator ? nameOf(creator) : muse ? nameOf(muse) : undefined);
   const go = (url: string) => { haptic.tap(); openLink(url); };

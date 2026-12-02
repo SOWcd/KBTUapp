@@ -82,7 +82,7 @@ def _browse(con, v: Viewer) -> dict:
     for uid, overlap in picks.items():
         row = profiles[uid]
         ref = person_ref(row)
-        person = {key: ref[key] for key in ("id", "name", "avatar")}
+        person = {key: ref[key] for key in ("id", "name", "avatar", "birthdayToday")}
         if not ref["nick"] and "i18n" in ref:
             person["i18n"] = ref["i18n"]
         result["people"].append({"person": person, "course": row["course"], "school": row["school"], "matches": overlap})
