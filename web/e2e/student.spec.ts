@@ -265,6 +265,37 @@ test('Release stays disabled while a receipt uploads, including after reopening 
   await expect.poll(async () => (await ali.api<{ my: { status: string } }>('/api/events/1')).my.status).toBe('cancelled');
 });
 
+test('Release stays disabled while a receipt uploads, including after reopening the sheet', async ({ open }) => {
+  const ali = await open('Ali');
+  const { page } = ali;
+  await asideLaunchMoments(page);
+  await card(page, PAID).click();
+  const ev = sheet(page, 'cap.event'), pay = sheet(page, 'pay.title');
+  await ev.getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`) }).click();
+  await expect(pay).toBeVisible();
+  ali.allow(/\/api\/events\/1\/receipt 400$/);
+  ali.allow(/status of 400 \(Bad Request\)$/);
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
+  await page.route('**/api/events/1/receipt', async (route) => {
+    await pending;
+    await route.fulfill({ status: 400, json: { error: 'bad_input', message: 'not_receipt' } });
+  });
+  const sent = page.waitForRequest('**/api/events/1/receipt');
+  await pay.locator('input[type=file]').setInputFiles({ name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
+  await sent;
+  await expect(pay.getByRole('button', { name: s('pay.release'), exact: true })).toBeDisabled();
+  await ali.back.press();
+  await expect(pay).toBeHidden();
+  await ev.getByRole('button', { name: new RegExp(`^${esc(lead('event.pay'))}`) }).click();
+  await expect(pay.getByRole('button', { name: s('pay.release'), exact: true })).toBeDisabled();
+  finish();
+  await expect(pay.getByRole('button', { name: s('pay.release'), exact: true })).toBeEnabled();
+  await pay.getByRole('button', { name: s('pay.release'), exact: true }).click();
+  await expect(pay).toBeHidden();
+  await expect.poll(async () => (await ali.api<{ my: { status: string } }>('/api/events/1')).my.status).toBe('cancelled');
+});
+
 // the footer's island arrives a frame after the sheet (EventSheet's `soon`): it shows every time, not only on the first
 // opens (an iPhone lost the button after a few: nobody could sign up)
 test('the event sheet keeps its footer action on screen, open after open', async ({ open }) => {
