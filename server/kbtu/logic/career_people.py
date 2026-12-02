@@ -6,7 +6,7 @@ from .account import school_slug
 from .core import ApiError, PERSON_COLS, Viewer, need_current_student, need_student, now, one, person_ref
 from ..db import tx
 
-CONSENT = "career_people3"
+CONSENT = "career_people4"  # 4: same-school students fill spare slots, a wider audience, so everyone agrees again
 # IDs in web/src/lib/i18n/cvPrograms.ts. Names are translated in the picker.
 TRACKS = (
     "site-automation", "site-information-systems", "site-computer-technology", "site-it-management", "site-robotics",

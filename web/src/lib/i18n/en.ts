@@ -1060,7 +1060,6 @@ const en: Dict = {
   'person.eventsWord': { one: "event", other: "events" },
   'person.course': 'Year {n}',
   'person.courseM': "Master's, year {n}",
-  'person.fromYourSchool': "From your school",
   'person.year': 'Year {n}',
   'person.awardsWord': { one: "award", other: "awards" },
   'person.clubsWord': { one: "club", other: "clubs" },

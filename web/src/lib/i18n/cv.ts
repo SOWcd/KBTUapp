@@ -79,6 +79,7 @@ const words = {
   peopleUnavailable: ["Подтверди аккаунт КБТУ и разреши запросы в друзья, чтобы видеть рекомендации.", "Ұсыныстарды көру үшін ҚБТУ аккаунтыңды раста және достық сұрауларына рұқсат бер.", "Verify your KBTU account and allow friend requests to see suggestions."],
   peopleEmpty: ["Пока нет совпадений по этим специальностям", "Бұл мамандықтар бойынша әзірге сәйкестік жоқ", "No matches for these programmes yet"],
   allPeople: ["Все", "Барлығы", "All"],
+  fromYourSchool: ["Из твоей школы", "Сенің мектебіңнен", "From your school"],
 } as const;
 const index = { ru: 0, kk: 1, en: 2 } as const;
 

@@ -1081,7 +1081,6 @@ const ru = {
   'person.eventsWord': { one: "событие", few: "события", many: "событий", other: "события" },
   'person.course': '{n} курс',
   'person.courseM': '{n} курс магистратуры',
-  'person.fromYourSchool': "Из твоей школы",
   'person.year': '{n} год обучения',
   'person.awardsWord': { one: "награда", few: "награды", many: "наград", other: "награды" },
   'person.clubsWord': { one: "клуб", few: "клуба", many: "клубов", other: "клуба" },
