@@ -49,6 +49,11 @@ window.addEventListener('vite:preloadError', (e) => {
 document.addEventListener('touchstart', () => {}, { passive: true });
 hapticTaps();
 
+// Desktop's bar and the language are independent; both must arrive before the same first render.
+const standaloneBar = inTelegram && tgDesktop && !admissions && !/^\/(show|screen)\/?$/.test(location.pathname)
+  && !(import.meta.env.DEV && new URLSearchParams(location.search).has('lab'))
+  ? import('./ui/StandaloneBar.svelte').then((m) => m.default, () => undefined)
+  : Promise.resolve(undefined);
 // the app's language before the first render (Russian is in the bundle: at once); without the network, Russian words
 void loadLang(i18n.lang).catch(() => {}).then(async () => {
   const app = document.getElementById('app')!;
@@ -65,8 +70,8 @@ void loadLang(i18n.lang).catch(() => {}).then(async () => {
   // (index.html's boot screen is for outside Telegram: WebEntrance takes it over) The pills' chunk only on a computer:
   // a phone never loads it; without it (the network) the app opens as before
   else if (inTelegram) {
-    const standaloneBar = tgDesktop ? await import('./ui/StandaloneBar.svelte').then((m) => m.default, () => undefined) : undefined;
-    bootOut(), mount(App, { target: app, props: { standaloneBar } });
+    const bar = await standaloneBar;
+    bootOut(), mount(App, { target: app, props: { standaloneBar: bar } });
   }
   else mount((await import('./screens/WebEntrance.svelte')).default, { target: app });
   window.__kbStarted = true; // (the other languages load with Settings: profile/SettingsList.svelte)
