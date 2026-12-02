@@ -371,6 +371,17 @@ def _can_mate(board: Game, side: str) -> bool:
 def _tick(con, r, t: int, *, check_pair: bool = True):
     if r["result"]:
         return r
+    if t >= r["deadline"]:
+        t = r["deadline"]
+        side = r["fen"].split()[1]
+        winner = "b" if side == "w" else "w"
+        clock = "white_ms" if side == "w" else "black_ms"
+        con.execute(f"UPDATE chess_games SET {clock} = 0 WHERE id = ?", (r["id"],))
+        if r["ply"] < 2:
+            return _finish(con, r, "aborted", "no_start", t)
+        if not _can_mate(Game(r["fen"]), winner):
+            return _finish(con, r, "draw", "flag_draw", t)
+        return _finish(con, r, winner, "flag", t)
     if check_pair and not _pair(con, r["white_id"], r["black_id"], False):
         # A block makes the match private immediately. After both players moved,
         # the player who ended contact forfeits any rated game.
@@ -382,18 +393,7 @@ def _tick(con, r, t: int, *, check_pair: bool = True):
         if r["ranked"] and r["ply"] >= 2 and len(available) == 1:
             return _finish(con, _freeze(con, r, t), "w" if w in available else "b", "resign", t)
         return _finish(con, r, "aborted", "unavailable", t)
-    if t < r["deadline"]:
-        return r
-    t = r["deadline"]
-    side = r["fen"].split()[1]
-    winner = "b" if side == "w" else "w"
-    clock = "white_ms" if side == "w" else "black_ms"
-    con.execute(f"UPDATE chess_games SET {clock} = 0 WHERE id = ?", (r["id"],))
-    if r["ply"] < 2:
-        return _finish(con, r, "aborted", "no_start", t)
-    if not _can_mate(Game(r["fen"]), winner):
-        return _finish(con, r, "draw", "flag_draw", t)
-    return _finish(con, r, winner, "flag", t)
+    return r
 
 
 def _view(con, r, uid: int) -> dict:

@@ -181,6 +181,7 @@ const ru = {
   'adm.drafts': "Из каналов",
   'adm.doneList': "Сделано",
   'adm.undo': "Отменить",
+  'adm.donorProfile': "Профиль",
   'adm.undone': "отменено",
   'adm.undoneSay': "Отменено",
   'adm.tooLate': "Уже не отменить",
