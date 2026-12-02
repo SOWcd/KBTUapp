@@ -33,12 +33,15 @@ export function at(y: number, m: number, d: number, h = 0, min = 0): number {
 
 const LOCALE = { ru: 'ru-RU', kk: 'kk-KZ', en: 'en-GB' } as const;
 const cache = new Map<string, Intl.DateTimeFormat>();
-function fmt(opts: Intl.DateTimeFormatOptions, ts: number): string {
+function formatter(opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   const key = i18n.lang + JSON.stringify(opts);
   let f = cache.get(key);
   if (!f) cache.set(key, (f = new Intl.DateTimeFormat(LOCALE[i18n.lang], { ...opts, timeZone: 'UTC' })));
+  return f;
+}
+function fmt(opts: Intl.DateTimeFormatOptions, ts: number): string {
   // shifted date + UTC formatting = Kazakhstan wall clock, whatever the phone's zone or tz database
-  return f.format(new Date((ts + OFFSET) * 1000)).replace(/\.(?=\s|,|$)/g, '');
+  return formatter(opts).format(new Date((ts + OFFSET) * 1000)).replace(/\.(?=\s|,|$)/g, '');
 }
 
 /** 18:00 */
@@ -53,7 +56,7 @@ export const weekday = (ts: number): string => fmt({ weekday: 'long' }, ts);
 export const dayMonth = (ts: number): string => fmt({ day: 'numeric', month: 'long' }, ts);
 /** Calendar days 'YYYY-MM-DD' as "12–24 October" or "31 August – 4 September"; one day when from = to. */
 export function dayRange(from: string, to: string, month: 'long' | 'short' = 'long'): string {
-  const f = new Intl.DateTimeFormat(LOCALE[i18n.lang], { day: 'numeric', month, timeZone: 'UTC' }), a = new Date(from + 'T00:00:00Z');
+  const f = formatter({ day: 'numeric', month }), a = new Date(from + 'T00:00:00Z');
   return (from === to ? f.format(a) : f.formatRange(a, new Date(to + 'T00:00:00Z'))).replace(/\.(?=\s|,|$)/g, '');
 }
 /** An event longer than a day: its end has its own date (the editor's end date). Up to 24 h is one evening or night. */

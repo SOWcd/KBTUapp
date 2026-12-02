@@ -1,5 +1,35 @@
-import { expect, test } from 'vitest';
-import { at, daySpan, endTime, fromInputs, multiDay } from './time';
+import { expect, test, vi } from 'vitest';
+import { at, dayRange, daySpan, endTime, fromInputs, multiDay } from './time';
+import { MASTER, ONLINE, span, TERMS } from './academic';
+import { i18n, LANGS } from './i18n/index.svelte';
+
+test('academic dates keep their exact text in every language and reuse date formatters', () => {
+  const previous = i18n.lang, NativeFormat = Intl.DateTimeFormat;
+  const ranges = [...TERMS, ...MASTER].flatMap((term) => term.rows.map(span));
+  for (const at of ONLINE) { const [a, b = a] = at.split('/'); ranges.push([a, b]); }
+  const locales = { ru: 'ru-RU', kk: 'kk-KZ', en: 'en-GB' } as const;
+  const construct = vi.spyOn(Intl, 'DateTimeFormat');
+  try {
+    // Opening, revealing past rows and reopening must not build a formatter for each row.
+    for (const lang of LANGS) {
+      i18n.lang = lang;
+      for (const month of ['long', 'short'] as const) dayRange(...ranges[0], month);
+    }
+    const warmed = construct.mock.calls.length;
+    for (let visit = 0; visit < 2; visit++) for (const lang of LANGS) {
+      i18n.lang = lang;
+      for (const month of ['long', 'short'] as const) {
+        const f = new NativeFormat(locales[lang], { day: 'numeric', month, timeZone: 'UTC' });
+        for (const [a, b] of ranges) {
+          const start = new Date(a + 'T00:00:00Z'), end = new Date(b + 'T00:00:00Z');
+          const before = (a === b ? f.format(start) : f.formatRange(start, end)).replace(/\.(?=\s|,|$)/g, '');
+          expect(dayRange(a, b, month)).toBe(before);
+        }
+      }
+    }
+    expect(construct.mock.calls.length).toBe(warmed);
+  } finally { construct.mockRestore(); i18n.lang = previous; }
+});
 
 test('multi-day events: past 24 h the span of days, an overnight one stays one evening', () => {
   const start = at(2026, 10, 2, 10), end = at(2026, 10, 12, 18); // a casting, 2-12 November
