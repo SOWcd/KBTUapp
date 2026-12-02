@@ -89,7 +89,7 @@
   }
 </script>
 
-{#if invite}
+{#if invite && current()}
   {#key invite.id}
     <section class="invite" aria-label={cw('invites')}>
       <div class="sender">

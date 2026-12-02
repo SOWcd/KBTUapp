@@ -77,9 +77,9 @@
   const shown = $derived(myShown()); // at once from what the app knows (looks.svelte.ts)
 
   const chessPage = () => import('../games/Chess.svelte');
-  const chessStudent = $derived(me?.student && !me.student.manual && !me.student.studentId.startsWith('staff') && me.student.consent !== 'staff');
+  const chessStudent = $derived(!me?.deleteAt && me?.student && !me.student.manual && !me.student.studentId.startsWith('staff') && me.student.consent !== 'staff');
   $effect(() => {
-    if (ui.tab !== 'profile' || !chessStudent || !me) return;
+    if (ui.tab !== 'profile' || !session.verified || !chessStudent || !me) return;
     warm(chessPage);
     void warmChess(me.id).catch(() => {});
   });

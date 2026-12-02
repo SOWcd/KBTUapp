@@ -138,7 +138,7 @@
   const TAB_LABEL: Record<Tab, () => string> = { afisha: () => t('tab.afisha'), forum: () => t('tab.forum'), club: () => t('page.clubs'), profile: () => t('tab.profile') };
   const TAB_DOT: Record<Tab, () => boolean> = {
     afisha: () => (session.me?.counters.unreadBroadcasts ?? 0) > 0, forum: () => ui.tab !== 'forum' && channelUnread(), club: () => false,
-    profile: () => !!(session.me?.counters.friendRequests || session.me?.chessInvites || session.me?.counters.inbox),
+    profile: () => { const me = session.me; return !!(me && (me.counters.friendRequests || me.chessInvites || me.counters.inbox)); },
   };
   // the iPhone app: its own tab bar in place of Nav's tabs, and my tickets kept for the door without a network (native.ts)
   $effect(() => { if (native.has('tabs')) nativeTabs(tabs.map((k) => ({ id: k, title: TAB_LABEL[k](), dot: TAB_DOT[k]() })), ui.tab, gated || !!session.banned || !!session.revoked, goTab); });
@@ -745,13 +745,13 @@
     {:else}
       <!-- Keep exiting entries mounted until their animation calls removeOverlay. -->
       {#each overlays as o (o.id)}<o.component {...o.props} overlay={o} />{/each}
+      {#if booted && session.me?.student && !session.me.student.manual && !session.me.deleteAt}
+        {#key session.me.id}
+          {#await import('./screens/games/ChessChallenges.svelte') then challenge}<challenge.default />{:catch}{/await}
+        {/key}
+      {/if}
     {/if}
     <Toast />
-    {#if booted && !gated && session.me?.student && !session.me.student.manual && !session.me.deleteAt}
-      {#key session.me.id}
-        {#await import('./screens/games/ChessChallenges.svelte') then challenge}<challenge.default />{:catch}{/await}
-      {/key}
-    {/if}
   {/if}
   {#if session.banned}
     <div class="banned" role="alertdialog" aria-labelledby="ban-t">
