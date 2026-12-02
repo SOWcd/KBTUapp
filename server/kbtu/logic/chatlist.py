@@ -579,10 +579,9 @@ def bot_admin(con, tg_from: int, chat: dict, invite: str | None) -> None:
     u = one(con, "SELECT id FROM users WHERE tg_id = ? AND banned_at IS NULL", tg_from)
     if not u or core.chat_owners(con, chat["id"]):
         return
-    keep = {k: chat.get(k) for k in ("id", "type", "title", "username", "is_forum")}
     con.execute("""INSERT INTO chat_waits (user_id, chat_id, chat, invite, until) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (user_id, chat_id) DO UPDATE SET chat = excluded.chat, invite = excluded.invite, until = excluded.until""",
-                (u["id"], chat["id"], json.dumps(keep), invite, core.now() + PICK_TTL))
+                (u["id"], chat["id"], json.dumps({k: chat.get(k) for k in ("id", "type", "title", "username", "is_forum")}), invite, core.now() + PICK_TTL))
     con.execute("""DELETE FROM chat_waits WHERE user_id = ? AND id NOT IN
         (SELECT id FROM chat_waits WHERE user_id = ? ORDER BY until DESC, id DESC LIMIT ?)""", (u["id"], u["id"], WAITS))
 
@@ -794,5 +793,6 @@ def photo_free(con, path: str) -> bool:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import chatmod, core  # noqa: E402
+from . import clubs, teams  # noqa: E402,F401  (unused here: loaded at this point, the package's import cycle needs them)
 from .oversight import _mod  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
