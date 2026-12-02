@@ -1448,7 +1448,8 @@ _DEL_GONE = {
     ("fchan_feed_pages", "user_id"), ("broadcast_votes", "user_id"), ("user_platforms", "user_id"), ("android_app", "user_id"),
     ("web_sessions", "user_id"),
     ("identities", "user_id"), ("push_devices", "user_id"),  # my Apple sign-in and my iPhones' push tokens (logic/apple.py)
-    ("chess_players", "user_id"), ("chess_invites", "from_id"), ("chess_invites", "to_id"), ("chess_invite_limits", "user_id"),
+    ("chess_invite_mutes", "user_id"), ("chess_invite_mutes", "from_id"),
+    ("chess_players", "user_id"), ("chess_invites", "from_id"), ("chess_invites", "to_id"), ("chess_invite_limits", "user_id"), ("chess_invite_limits", "to_id"),
     ("game_rooms", "host_id"), ("game_players", "user_id"),  # rooms.gone takes them first
     ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
     ("club_applications", "user_id"), ("subscriptions", "user_id"), ("registrations", "user_id"), ("saved_events", "user_id"),

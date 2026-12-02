@@ -1,6 +1,11 @@
 """Chess writes race across phones, while private games and ratings have separate lifetimes."""
+import asyncio
+import json
+
+import httpx
+
 from helpers import delete_now, env, login, tma
-from kbtu import db
+from kbtu import db, outbox
 from kbtu.logic import chess
 
 
@@ -60,6 +65,90 @@ def test_friend_challenge_is_private_and_unrated(env):
     r = c.get(f"/api/chess/games/{gid}?v=1", headers=tma(101))
     assert r.status_code == 204 and "no-store" in r.headers["cache-control"]
     assert not _position(c, gid, 101)["ranked"]
+
+
+def test_ranked_friend_challenge_keeps_terms_and_settles_elo(env):
+    c, cfg = env
+    a, b, _ = _students(c)
+    for uid in (101, 102):
+        _join(c, uid)
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 1)", (a, b))
+    con.close()
+    route = f"/api/chess/invites/{b}"
+    c.post(route, headers=tma(101), json={"control": "10+0", "ranked": True}).raise_for_status()
+    # Retrying the invitation with different terms cannot change what the recipient saw.
+    c.post(route, headers=tma(101), json={"control": "3+0", "ranked": False}).raise_for_status()
+    invite = c.get("/api/chess/challenges", headers=tma(102)).json()["invites"][0]
+    assert invite["ranked"] and invite["control"] == "10+0"
+    game = c.post(f"/api/chess/invites/{invite['id']}/accept", headers=tma(102)).json()["active"]
+    position = _position(c, game, 101)
+    assert position["ranked"] and position["control"] == "10+0"
+    white, black = (101, 102) if position["side"] == "w" else (102, 101)
+    position = _send(c, game, white, position, "e2e4").json()
+    position = _send(c, game, black, position, "e7e5").json()
+    assert _send(c, game, black, position, action="resign").json()["delta"] == -16
+    rating = c.get("/api/chess", headers=tma(white)).json()["ratings"]
+    assert rating["rapid"] == {"rating": 816, "played": 1}
+    assert rating["blitz"] == {"rating": 800, "played": 0}
+    c.delete("/api/chess/player", headers=tma(102)).raise_for_status()
+    _join(c, 102)
+    assert c.post(route, headers=tma(101), json={"ranked": True}).status_code == 429
+
+
+def test_muting_chess_challenges_is_private_and_stops_telegram_delivery(env, monkeypatch):
+    c, cfg = env
+    a, b, third = _students(c)
+    _join(c, 101)
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 1)", (a, b))
+    con.execute("UPDATE users SET nick = '<i>Rook</i>' WHERE id = ?", (a,))
+    now = [chess.core.now()]
+    monkeypatch.setattr(chess.core, "now", lambda: now[0])
+    monkeypatch.setattr(outbox, "now", lambda: now[0])
+    mute = f"/api/chess/invites/{a}/mute"
+    assert c.put(f"/api/chess/invites/{third}/mute", headers=tma(102), json={"muted": True}).status_code == 404
+    route = f"/api/chess/invites/{b}"
+    request = c.post(route, headers=tma(101)).json()
+    iid = request["invites"][0]["id"]
+    c.post(route, headers=tma(101)).raise_for_status()
+    messages = con.execute("SELECT * FROM bot_outbox WHERE kind = 'chess_invite'").fetchall()
+    assert len(messages) == 1 and messages[0]["user_id"] == b
+    message = dict(messages[0], lang="en")
+    text, _, link = outbox._render(con, message)
+    assert "&lt;i&gt;Rook&lt;/i&gt;" in text and link == "chess_invites"
+    assert outbox._render(con, dict(message, user_id=third)) is None
+    assert c.put(mute, headers=tma(102), json={"muted": True}).json()["muted"] == [a]
+    assert outbox._render(con, message) is None
+    assert c.get("/api/chess/challenges", headers=tma(102)).json()["invites"] == []
+    assert c.get("/api/chess", headers=tma(102)).json()["invites"][0]["id"] == iid
+    assert c.get("/api/chess", headers=tma(101)).json()["muted"] == []
+    c.post(f"/api/chess/invites/{iid}/decline", headers=tma(102)).raise_for_status()
+    now[0] += 121
+    c.post(route, headers=tma(101)).raise_for_status()
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'chess_invite'").fetchone()[0] == 1
+    assert c.put(mute, headers=tma(102), json={"muted": False}).json()["muted"] == []
+    second = c.get("/api/chess/challenges", headers=tma(102)).json()["invites"][0]
+    c.post(f"/api/chess/invites/{second['id']}/decline", headers=tma(102)).raise_for_status()
+    now[0] += 121
+    c.post(route, headers=tma(101)).raise_for_status()
+    con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (b,))
+    sent = []
+
+    def telegram(request):
+        assert request.url.path.endswith("/sendMessage")
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": len(sent)}})
+
+    async def deliver():
+        due = [m for m in outbox._due(con) if m["kind"] == "chess_invite"]
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as client:
+            assert await outbox._batch(cfg, client, con, due)
+
+    asyncio.run(deliver())
+    assert len(sent) == 1 and sent[0]["chat_id"] == 102
+    assert sent[0]["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("?startapp=chess_invites")
+    con.close()
 
 
 def test_matchmaking_requires_the_same_clock(env, monkeypatch):

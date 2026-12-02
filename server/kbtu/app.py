@@ -3161,8 +3161,13 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         return chess.queue(con, v, search, control)
 
     @app.post("/api/chess/invites/{uid}")
-    def chess_invite(uid: ChessId, con: Con, v: Me, control: str = Body(chess.DEFAULT_CONTROL, embed=True, max_length=6)):
-        return chess.invite(con, v, uid, control)
+    def chess_invite(uid: ChessId, con: Con, v: Me, control: str = Body(chess.DEFAULT_CONTROL, embed=True, max_length=6),
+                     ranked: bool = Body(False)):
+        return chess.invite(con, v, uid, control, ranked)
+
+    @app.put("/api/chess/invites/{uid}/mute")
+    def chess_mute(uid: ChessId, con: Con, v: Me, muted: bool = Body(embed=True)):
+        return chess.set_invite_mute(con, v, uid, muted)
 
     @app.post("/api/chess/invites/{iid}/{action}")
     def chess_answer(iid: ChessId, action: Literal["accept", "decline", "cancel"], con: Con, v: Me):

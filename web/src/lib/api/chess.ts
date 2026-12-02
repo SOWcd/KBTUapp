@@ -7,11 +7,11 @@ export type ChessMode = (typeof CHESS_MODES)[number];
 export type ChessSide = 'w' | 'b';
 export type ChessTheme = 'sage' | 'slate' | 'larpers';
 export type ChessPerson = Pick<PersonRef, 'id' | 'name' | 'avatar'>;
-export type ChessInvite = { id: Id; person: ChessPerson; incoming: boolean; control: string };
+export type ChessInvite = { id: Id; person: ChessPerson; incoming: boolean; control: string; ranked: boolean };
 export type ChessChallenges = { invites: ChessInvite[]; consent: string; enrolled: boolean };
 export type ChessLobby = {
   consent: string; enrolled: boolean; ratings: Record<ChessMode, { rating: number; played: number }>; searchUntil: number | null;
-  active: Id | null; latest: Id | null; invites: ChessInvite[];
+  active: Id | null; latest: Id | null; invites: ChessInvite[]; muted: Id[];
   theme: ChessTheme; themes: ChessTheme[]; controls: string[]; searchControl: string | null;
 };
 export type ChessRank = { person: ChessPerson; rating: number; played: number; place: number };
@@ -35,12 +35,16 @@ export const chess = {
   theme: (theme: ChessTheme) => call<ChessLobby>('PUT', '/chess/player/theme', { theme }),
   withdraw: () => call<void>('DELETE', '/chess/player'),
   queue: (search: boolean, control = DEFAULT_CHESS_CONTROL) => call<ChessLobby>('PUT', '/chess/queue', { search, control }),
-  invite: (uid: Id, control = DEFAULT_CHESS_CONTROL) => call<ChessLobby>('POST', `/chess/invites/${uid}`, { control }),
+  invite: (uid: Id, control = DEFAULT_CHESS_CONTROL, ranked = false) =>
+    call<ChessLobby>('POST', `/chess/invites/${uid}`, { control, ranked }),
+  mute: (uid: Id, muted: boolean) => call<ChessLobby>('PUT', `/chess/invites/${uid}/mute`, { muted }),
   answer: (id: Id, action: 'accept' | 'decline' | 'cancel') => call<ChessLobby>('POST', `/chess/invites/${id}/${action}`),
   game: (id: Id, version?: number) => call<ChessGame | undefined>('GET', `/chess/games/${id}${version === undefined ? '' : `?v=${version}`}`),
   play: (id: Id, action: ChessAction, version: number, ply: number, move?: string) =>
     call<ChessGame>('POST', `/chess/games/${id}/${action}`, { version, ply, move }),
 };
+
+export const chessAlerts = (lobby: ChessLobby) => lobby.invites.filter((i) => i.incoming && !lobby.muted?.includes(i.person.id));
 
 let warmed: { owner: Id; at: number; data?: ChessLobby; request?: Promise<ChessLobby> } | undefined;
 export const cachedChess = (owner: Id) => warmed?.owner === owner && Date.now() - warmed.at < 15_000 ? warmed.data : undefined;
