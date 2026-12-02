@@ -12,7 +12,7 @@
   import { recovery } from './lib/state/recovery';
   import { channel, channelUnread, warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
-  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadSchedule, loadCredits, loadSupport, loadGallery, loadFriends, loadMyCard, loadNews, loadInbox, loadRegistry, loadVol, loadAppeals, loadLibrary, loadSg, loadAsks, loadHelpq, loadStudio, loadTeam, loadMeetups, loadMeetupSetup, phrase, studioChanged, eventById, eventTeamChunk, toggleGoing, skipped, loadSkipped, classKey } from './lib/state/data.svelte';
+  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadSchedule, loadCredits, loadSupport, loadGallery, loadFriends, loadMyCard, loadNews, loadInbox, loadRegistry, loadVol, loadAppeals, loadLibrary, loadSg, loadAsks, loadHelpq, loadStudio, loadTeam, loadMeetups, loadMeetupSetup, phrase, studioChanged, eventById, eventTeamChunk, toggleGoing, retryRegistrationReads, skipped, loadSkipped, classKey } from './lib/state/data.svelte';
   import { burst } from './ui/burst';
   import { hiNow, nextUp, once, opened, returning, seen } from './lib/greet';
   import { visit } from './lib/helpus';
@@ -484,8 +484,9 @@
     }
     writeCache(`{${out.join(',')}}`);
     // the door's copy: outlives the snapshot's week (lib/offlineTickets: its own chunk, with the club looks it needs)
-    const events = data.events, online = !data.offline;
-    void import('./lib/offlineTickets').then((m) => m.keepTickets(events, online)).catch(() => {});
+    void import('./lib/offlineTickets').then((m) => {
+      if (keepable()) return m.keepTickets([...data.events, ...data.opened], !data.offline);
+    }).catch(() => {});
   };
   $effect(() => {
     void [data.kept, ...Object.values(snap()), ...Object.values(data.studio), ...Object.values(data.team)]; // a club's list loaded: a new key
@@ -509,7 +510,7 @@
   // to the background: the copy written afresh, and the time away starts
   const visibility = () => { if (!document.hidden) return back(); clearTimeout(keepTimer); keep(true); left(); };
   // the network back: the lists and the account again (gone: the kept tickets at once; the offline note goes with the answer)
-  const online = () => { if (data.offline) { void loadMe(true); void loadAfisha(); } };
+  const online = () => { retryRegistrationReads(); if (data.offline) { void loadMe(true); void loadAfisha(); } };
   onMount(() => { const offs = [on('deactivated', left), on('activated', back)]; return () => offs.forEach((f) => f()); });
 
   // The API and cache already translate the first load. Walk the reactive stores only when the language changes.

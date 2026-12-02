@@ -1039,6 +1039,7 @@ const en: Dict = {
   'tk.checkedIn': "Checked in at {time}",
   'tk.none': "No ticket",
   'tk.loading': "Getting your ticket…",
+  'tk.confirmPending': "We’ll check your registration when you’re back online",
   'tk.calendar': "Add to calendar",
   'tk.cancelAsk': "Cancel your registration?",
   'tk.cancelText': "Your seat will be freed for others.",

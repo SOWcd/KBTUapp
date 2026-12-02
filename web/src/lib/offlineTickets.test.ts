@@ -44,6 +44,14 @@ describe('ticketsOf', () => {
   it('soonest first', () => {
     expect(ticketsOf([ev(1, { startsAt: NOW + 9000 }), ev(2, { startsAt: NOW + 100 })], NOW).map((t) => t.id)).toEqual([2, 1]);
   });
+
+  it('uses the latest registration before filtering duplicate event IDs', () => {
+    expect(ticketsOf([ev(1), ev(1, { my: my({ ticketCode: 'NEW1' }) })], NOW).map((t) => t.code)).toEqual(['NEW1']);
+    for (const latest of [null, my({ status: 'cancelled' }), my({ status: 'hold' }), my({ ticketCode: null })]) {
+      expect(ticketsOf([ev(1), ev(1, { my: latest })], NOW)).toEqual([]);
+    }
+    expect(ticketsOf([ev(1), ev(1, { status: 'cancelled' })], NOW)).toEqual([]);
+  });
 });
 
 describe('sanitize', () => {
