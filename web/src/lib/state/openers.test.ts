@@ -21,6 +21,7 @@ vi.mock('./sheets', () => ({ sheets: h.sheets }));
 // the chunks a link opens itself (lazy() is real: it opens them with their stat and key)
 vi.mock('../../screens/sheets/EventSheet.svelte', () => ({ default: 'EventSheet' }));
 vi.mock('../../screens/sheets/PersonSheet.svelte', () => ({ default: 'PersonSheet' }));
+vi.mock('../../screens/sheets/AcademicSheet.svelte', () => ({ default: 'AcademicSheet' }));
 vi.mock('../../screens/club/StudioPane.svelte', () => ({ default: 'StudioPane' }));
 vi.mock('./session.svelte', () => ({
   session: h.session,
@@ -137,6 +138,15 @@ it("a person's card asks a guest to sign in first and comes back to it; an invit
   openers.person(5, invite);
   await tick();
   expect(h.log.splice(0)).toEqual([['open', 'PersonSheet', { id: 5, invite }, 'sheet.person', `invite:5:${H10}`]]);
+});
+
+it('the academic calendar reopens in the same tap once its chunk has loaded', async () => {
+  await openers.academic();
+  expect(h.log.splice(0)).toEqual([['open', 'AcademicSheet', {}, undefined, undefined]]);
+  const opened = openers.academic();
+  expect(h.log.splice(0)).toEqual([['open', 'AcademicSheet', {}, undefined, undefined]]);
+  await opened;
+  expect(h.log).toEqual([]);
 });
 
 it.each(cases)('%s opens what it did before', async (p, calls, tab = 'afisha') => {

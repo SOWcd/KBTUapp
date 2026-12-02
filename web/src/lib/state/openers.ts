@@ -64,6 +64,7 @@ export const chunks = {
   feed: () => import('../../screens/afisha/Feed.svelte'),
   news: () => import('../../screens/afisha/News.svelte'),
   friends: () => import('../../screens/profile/Friends.svelte'),
+  academic: () => import('../../screens/sheets/AcademicSheet.svelte'),
   people: () => import('../../screens/profile/People.svelte'),
   screen: () => import('../../screens/club/ScreenSheet.svelte'),
   research: () => import('../../screens/forum/Research.svelte'),
@@ -279,7 +280,7 @@ export const openers = {
   /** starting a club: my application or the form */
   createClub: () => lazy(() => import('../../screens/sheets/CreateClubSheet.svelte'), {}),
   /** KBTU's academic calendar: the year's dates */
-  academic: () => lazy(() => import('../../screens/sheets/AcademicSheet.svelte'), {}),
+  academic: () => lazy(chunks.academic, {}),
   /** library seats (LIBRARY): my seat, scan a table, "nobody here"; Profile's row, startapp=lib */
   library: () => lazy(() => import('../../screens/library/Library.svelte'), {}),
   /** Admin → Library: rooms, tables, the sticker PDF, the live view and the big screen's link */
