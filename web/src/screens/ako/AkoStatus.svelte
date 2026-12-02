@@ -147,14 +147,16 @@
       <Button kind="gray" size="l" full done={copied} onclick={copy}>
         {#snippet icon()}<Copy size={20} />{/snippet}{aw(copied ? 'ako.copied' : 'ako.copyLink')}
       </Button>
-      <!-- no clipboard at all: the link selected in the app's own field tile, for a long press's Copy -->
-      {#if manualLink}<div class="field"><input bind:this={manualField} readonly value={manualLink} aria-label={aw('ako.copyLink')} onclick={(e) => e.currentTarget.select()} /></div>{/if}
+      <!-- no clipboard at all: the link selected in a field like ui/Field's box, for a long press's Copy -->
+      {#if manualLink}<input class="link" bind:this={manualField} readonly value={manualLink} aria-label={aw('ako.copyLink')} onclick={(e) => e.currentTarget.select()} />{/if}
       <span class="sr" aria-live="polite">{copied ? aw('ako.copied') : ''}</span>
     </section>
   </div>
 {/if}
 
 <style>
+  .link { width: 100%; min-width: 0; min-height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--fill); color: var(--text);
+    font: 450 var(--fs-row)/1.35 var(--font-text); }
   /* ---- the success moment ---- */
   .moment { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 62vh;
     padding: var(--s-10) 0; text-align: center; }
