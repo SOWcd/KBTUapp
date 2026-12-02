@@ -151,7 +151,7 @@ export const openers = {
   scanner: (id: Id, names?: boolean, qr?: boolean, ondone?: () => void) => lazy(() => import('../../screens/club/Scanner.svelte'), { id, names, qr, ondone }, 'sheet.scanner', `${id}:${!!names}:${!!qr}`),
   // only: a scanner-only door helper (server crew.py): tickets, no list by name (the Mark screen, no lists)
   scannerOnly: (id: Id) => lazy(() => import('../../screens/club/Scanner.svelte'), { id, qr: true, only: true }, 'sheet.scanner', `only:${id}`),
-  crew: (id: Id, onchange?: (n: number) => void) => lazy(() => import('../../screens/club/CrewSheet.svelte'), { id, onchange }),
+  crew: (id: Id, onchange?: (n: number) => void) => (count('do.crew'), lazy(() => import('../../screens/club/CrewSheet.svelte'), { id, onchange })),
   /** a club's report after its event (server evreports.py, REPORTS); org: the co-host's own (the host's without it) */
   eventReport: (id: Id, org?: Id) => lazy(() => import('../../screens/club/EventReport.svelte'), { id, org }, undefined, org == null ? id : `${id}:${org}`),
   /** a club's volunteers ledger (server logic/vol.py): the list (its President and whom she grants), one volunteer (mine: my own) */
@@ -256,7 +256,7 @@ export const openers = {
   /** delete account: what goes, then the KBTU password again */
   deleteAccount: (lost: { awards: number; tickets: number; clubs: number }) => lazy(() => import('../../screens/profile/DeleteSheet.svelte'), { lost }),
   /** news as stories (Afisha's List, a club's page): the clubs' posts full screen, from club `start` */
-  stories: (groups: StoryGroup[], start?: number, at?: number) => lazy(chunks.stories, { groups, start, at }),
+  stories: (groups: StoryGroup[], start?: number, at?: number) => (count('do.stories'), lazy(chunks.stories, { groups, start, at })),
   /** a tab's other pages (one tab, one screen): every post (Afisha's "All"), the Feed full screen
    *  (Afisha's "In a row"), my friends (Profile's row), my club's team (My club's row) */
   news: () => onePlace(lazy(chunks.news, {}, 'sheet.news')),
@@ -282,11 +282,11 @@ export const openers = {
   /** KBTU's academic calendar: the year's dates */
   academic: () => lazy(chunks.academic, {}),
   /** library seats (LIBRARY): my seat, scan a table, "nobody here"; Profile's row, startapp=lib */
-  library: () => lazy(() => import('../../screens/library/Library.svelte'), {}),
+  library: () => (count('do.library'), lazy(() => import('../../screens/library/Library.svelte'), {})),
   /** Admin → Library: rooms, tables, the sticker PDF, the live view and the big screen's link */
   libraryAdmin: () => lazy(() => import('../../screens/library/LibraryAdmin.svelte'), {}),
   /** Games: Spy, a room made or joined by its code (Profile's row; startapp=g_<code> joins at once) */
-  spy: (code?: string, back?: Id) => lazy(() => import('../../screens/games/Spy.svelte'), { code, back }),
+  spy: (code?: string, back?: Id) => (count('do.spy'), lazy(() => import('../../screens/games/Spy.svelte'), { code, back })),
   /** KBTU's anthem to listen to and learn: Profile's row, startapp=anthem */
   anthem: () => lazy(() => import('../../screens/sheets/AnthemSheet.svelte'), {}),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
@@ -304,7 +304,7 @@ export const openers = {
   /** my whole week of classes */
   week: () => lazy(() => import('../../screens/sheets/WeekSheet.svelte'), {}, 'sheet.week'),
   /** the subjects' cards: the list with its search; one subject's card (who's looking for study partners) */
-  subjects: () => asStudent(() => { void loadSubjects(true); return lazy(() => import('../../screens/subjects/Subjects.svelte'), {}); }),
+  subjects: () => asStudent(() => { count('do.subjects'); void loadSubjects(true); return lazy(() => import('../../screens/subjects/Subjects.svelte'), {}); }),
   subject: (id: string) => asStudent(() => { void loadSubjects(); return lazy(() => import('../../screens/subjects/Subject.svelte'), { id }); }),
   /** the forum (F1 find people), a request opened in it */
   forum: (ask?: Id) => lazy(() => import('../../screens/forum/Forum.svelte'), { ask }),
@@ -350,10 +350,10 @@ export const openers = {
   /** the organizer's teams: every team, those with none, Form teams */
   teams: (id: Id) => lazy(() => import('../../screens/club/TeamsSheet.svelte'), { id }, 'sheet.teams'),
   bracket: (id: Id, manage: boolean, seed: EventBracket, onchange: (b: EventBracket) => void) =>
-    lazy(() => import('../../screens/sheets/BracketSheet.svelte'), { id, manage, seed, onchange }, 'sheet.teams', `${id}:${!!manage}`),
+    (count('do.tournament'), lazy(() => import('../../screens/sheets/BracketSheet.svelte'), { id, manage, seed, onchange }, 'sheet.teams', `${id}:${!!manage}`)),
   /** a team event's group stage: the tables and matches for everyone; manage: the organizers' draw and scores; seed: already loaded; onchange: the opener's copy follows */
   groups: (id: Id, manage?: boolean, seed?: EventGroups, onchange?: (g: EventGroups) => void, replacesBracket?: boolean) =>
-    lazy(() => import('../../screens/sheets/GroupsSheet.svelte'), { id, manage, seed, onchange, replacesBracket }, 'sheet.teams', `${id}:${!!manage}:${!!replacesBracket}`),
+    (count('do.tournament'), lazy(() => import('../../screens/sheets/GroupsSheet.svelte'), { id, manage, seed, onchange, replacesBracket }, 'sheet.teams', `${id}:${!!manage}:${!!replacesBracket}`)),
 };
 Object.assign(sheets, openers);
 
