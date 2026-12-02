@@ -1,13 +1,13 @@
 // The Forum feed's 30 s refresh against my own changes: a refresh asked before my delete must not bring the post back.
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const { setChannelHeart, channelVisit, saveVisit } = vi.hoisted(() => ({
-  setChannelHeart: vi.fn(), channelVisit: vi.fn(), saveVisit: vi.fn(),
+const { setChannelHeart, setChannelComing, channelVisit, saveVisit } = vi.hoisted(() => ({
+  setChannelHeart: vi.fn(), setChannelComing: vi.fn(), channelVisit: vi.fn(), saveVisit: vi.fn(),
 }));
 let answer: (v: unknown) => void = () => {};
-vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { setChannelHeart, channelVisit, markChannelSeen: saveVisit, channelFeed: () => new Promise((done) => { answer = done; }) } }));
-import { channel, channelUnread, loadChannel, markChannelSeen, refreshChannel, selectChannelOrder, touched, watchChannelVisit } from './channel.svelte';
-import { loadOlder, pendingHearts, toggleHeart } from './channelActions.svelte';
+vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { setChannelHeart, setChannelComing, channelVisit, markChannelSeen: saveVisit, channelFeed: () => new Promise((done) => { answer = done; }) } }));
+import { channel, channelUnread, loadChannel, markChannelSeen, pages, refreshChannel, selectChannelOrder, touched, watchChannelVisit } from './channel.svelte';
+import { loadOlder, pendingHearts, toggleComing, toggleHeart } from './channelActions.svelte';
 import type { ChannelFeedPost, ChannelHeart, ChannelVisit } from '../api';
 import { hit } from '../search';
 
@@ -118,6 +118,64 @@ it('removes only the optimistic heart when saving fails', async () => {
   await expect(saving).rejects.toThrow('offline');
   expect(pendingHearts[8]).toBeUndefined();
   expect(channel.feed[0]).toMatchObject({ hearts: 0, hearted: false, comments: 2 });
+});
+
+it('serializes attendance taps when withdrawal would otherwise arrive before the coming write', async () => {
+  vi.useFakeTimers();
+  let serverComing = false;
+  setChannelComing.mockReset().mockImplementation((_id: number, me: boolean) => new Promise((done) => {
+    setTimeout(() => { serverComing = me; done({ me, coming: 3 + Number(me) }); }, me ? 100 : 1);
+  }));
+  const help = { until: 999, coming: 3, me: false };
+  channel.feed = [{ ...post(7), help }];
+  pages.new.posts = [{ ...post(7), help }];
+  const row = channel.feed[0];
+  try {
+    const saving = toggleComing(row);
+    expect(row.help).toMatchObject({ coming: 4, me: true });
+    await toggleComing(pages.new.posts[0]);
+    expect(setChannelComing.mock.calls).toEqual([[7, true]]);
+    expect(channel.feed[0].help).toMatchObject({ coming: 3, me: false });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(setChannelComing.mock.calls).toEqual([[7, true], [7, false]]);
+    expect(channel.feed[0].help).toMatchObject({ coming: 3, me: false });
+    await vi.advanceTimersByTimeAsync(1);
+    await saving;
+    expect(serverComing).toBe(false);
+    expect(row.help).toMatchObject({ coming: 3, me: false });
+    expect(pages.new.posts[0].help).toEqual(row.help);
+  } finally { vi.useRealTimers(); }
+});
+
+it('coalesces attendance taps to the latest choice and allows another post to save independently', async () => {
+  let confirm!: (value: { me: boolean; coming: number }) => void;
+  setChannelComing.mockReset().mockImplementation((id: number) => id === 7
+    ? new Promise((done) => { confirm = done; }) : Promise.resolve({ me: true, coming: 1 }));
+  channel.feed = [7, 8].map((id) => ({ ...post(id), help: { until: 999, coming: 0, me: false } }));
+  const row = channel.feed[0], saving = toggleComing(row);
+  await toggleComing(row);
+  await toggleComing(row);
+  await toggleComing(channel.feed[1]);
+  expect(setChannelComing.mock.calls).toEqual([[7, true], [8, true]]);
+  confirm({ me: true, coming: 4 });
+  await saving;
+  expect(setChannelComing).toHaveBeenCalledTimes(2);
+  expect(channel.feed[0].help).toMatchObject({ me: true, coming: 4 });
+});
+
+it('restores the last confirmed attendance if the follow-up write fails, then allows retry', async () => {
+  let confirm!: (value: { me: boolean; coming: number }) => void;
+  setChannelComing.mockReset().mockImplementationOnce(() => new Promise((done) => { confirm = done; }))
+    .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ me: false, coming: 3 });
+  channel.feed = [{ ...post(7), help: { until: 999, coming: 0, me: false } }];
+  const saving = toggleComing(channel.feed[0]);
+  await toggleComing(channel.feed[0]);
+  const failed = expect(saving).rejects.toThrow('offline');
+  confirm({ me: true, coming: 4 });
+  await failed;
+  expect(channel.feed[0].help).toMatchObject({ me: true, coming: 4 });
+  await toggleComing(channel.feed[0]);
+  expect(channel.feed[0].help).toMatchObject({ me: false, coming: 3 });
 });
 
 it('shows unread publications without marking a prefetch, and keeps a visit through a stale poll', async () => {

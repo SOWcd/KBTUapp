@@ -10,12 +10,13 @@
   import SquareArrowUp from '@lucide/svelte/icons/square-arrow-up';
   import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
   import Send from '@lucide/svelte/icons/send';
-  import App from '../App.svelte';
+  import App, { banScreen } from '../App.svelte';
   import Button from '../ui/Button.svelte';
   import KbtuMark from '../ui/KbtuMark.svelte';
   import StandaloneBar from '../ui/StandaloneBar.svelte';
   import { api, ApiErr } from '../lib/api';
   import { WEB_SESSION_CHANGE } from '../lib/api/client';
+  import { unreachable } from '../lib/api/errors';
   import { i18n, t } from '../lib/i18n/index.svelte';
   import { loadMe, session } from '../lib/state/session.svelte';
   import { onComputer, onIos } from '../lib/tg';
@@ -26,7 +27,7 @@
   import { dropTickets, keptTickets, type OfflineTicket } from '../lib/offlineTickets';
 
   const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone;
-  let view = $state<'checking' | 'signin' | 'offline'>('checking');
+  let view = $state<'checking' | 'signin' | 'offline' | 'error'>('checking');
   let entered = $state(false);
   let busy = $state(false), loginFailed = $state(false), widgetFailed = $state(false), ready = $state(false), stuck = $state(false);
   let retry = $state(0);
@@ -93,7 +94,7 @@
   // limit: the first check gives up after it and shows Retry (a captive portal holds a request for the API's 100 s)
   async function enter(limit = 0) {
     const me = api.me(true);
-    await loadMe(false, true, await (limit ? Promise.race([me, new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), limit))]) : me));
+    await loadMe(false, true, await (limit ? Promise.race([me, new Promise<never>((_, no) => setTimeout(() => no(new ApiErr('unavailable', 'network')), limit))]) : me));
     entered = true;
     void telegramBack();
     void syncPush();
@@ -150,7 +151,8 @@
     bootOver();
     try { await enter(8000); }
     catch (e) {
-      view = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : 'offline';
+      if (session.banned) return;
+      view = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
       if (view === 'signin') dropTickets(); // signed out elsewhere: this browser keeps no one's tickets
       kept = view === 'offline' ? keptTickets() : [];
     }
@@ -208,7 +210,7 @@
   });
 
   // the app is up and painted under the boot screen: it fades away over it
-  $effect(() => { if (entered) requestAnimationFrame(() => requestAnimationFrame(bootOut)); });
+  $effect(() => { if (entered || session.banned) requestAnimationFrame(() => requestAnimationFrame(bootOut)); });
 
   // The welcome: the boot screen's emblem lets go of its mark. Ours starts where that one stood, at that one's size,
   // and glides into its tile; the lights wake under the page, the words rise after it.
@@ -260,14 +262,16 @@
 
 {#if entered}
   <App standaloneBar={StandaloneBar} />
+{:else if session.banned}
+  {@render banScreen(session.banned)}
 {:else}
   <main class="entrance scroll" aria-busy={view === 'checking'}>
     {#if view !== 'checking'}
-      <div class="col" class:alone={view === 'offline'}>
+      <div class="col" class:alone={view !== 'signin'}>
         <!-- the tile's glass fades in on its own layer: the mark above it is already gliding in from the boot screen -->
         <span class="tile"><span class="pane glass in" style:--i={0}></span><span class="mark" {@attach land}><KbtuMark size={MARK} /></span></span>
-        {#if view === 'offline'}
-          <p class="fs-body dim in" style:--i={1}>{t('common.offline')}</p>
+        {#if view !== 'signin'}
+          <p class="fs-body dim in" style:--i={1}>{t(view === 'offline' ? 'common.offline' : 'common.error')}</p>
           <div class="retry in" style:--i={2}><Button kind="primary" onclick={check}>{t('common.retry')}</Button></div>
           {#if kept.length}{#await import('../ui/OfflineTickets.svelte') then m}<div class="kept in" style:--i={3}><m.default tickets={kept} /></div>{/await}{/if}
         {:else}

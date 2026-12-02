@@ -49,22 +49,31 @@ export async function toggleHeart(post: ChannelFeedPost): Promise<void> {
 
 /** "I'm coming" to an ask for help, flipped on every copy of the card in the same frame; the server's count after,
  *  the old state back if it refuses */
-const comingTap: Record<number, number> = {}; // per post, the latest tap: an older tap's answer never overwrites it
+const pendingComing: Record<number, boolean | undefined> = {}; // latest choice; one write per post at a time
 export async function toggleComing(post: ChannelFeedPost): Promise<void> {
   const id = post.id, was = post.help;
   if (!was) return;
-  const tap = (comingTap[id] = (comingTap[id] ?? 0) + 1);
+  const pending = pendingComing[id];
   // the card in hand too (a shared post opened outside the loaded pages is only that)
   const set = (help: ChannelFeedPost['help']) => { post.help = help; updateChannelPosts((posts) => posts.map((p) => (p.id === id ? { ...p, help } : p))); };
-  const me = !was.me;
-  set({ ...was, me, coming: Math.max(0, was.coming + (me ? 1 : -1)) });
+  const me = pendingComing[id] = !(pending ?? was.me);
+  set({ ...was, me, coming: Math.max(0, was.coming + Number(me) - Number(was.me)) });
+  if (pending !== undefined) return;
+  let confirmed = was;
   try {
-    const got = await api.setChannelComing(id, me);
-    touched();
-    if (comingTap[id] === tap) set({ ...was, ...got });
+    for (;;) {
+      const got = await api.setChannelComing(id, pendingComing[id]!);
+      touched();
+      confirmed = { ...confirmed, ...got };
+      const me = pendingComing[id]!;
+      set({ ...confirmed, me, coming: Math.max(0, got.coming + Number(me) - Number(got.me)) });
+      if (got.me === me) break;
+    }
   } catch (e) {
-    if (comingTap[id] === tap) set(was);
+    set(confirmed);
     throw e;
+  } finally {
+    delete pendingComing[id];
   }
 }
 

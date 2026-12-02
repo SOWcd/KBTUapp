@@ -1,7 +1,7 @@
 <script lang="ts">
   // The page after sending. fresh: first the success moment (a check that draws itself), then it settles into the
   // status page: status, my interview (Teams, calendar, change), what's left for enrolment, "keep this link".
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import Clock from '@lucide/svelte/icons/clock';
   import Info from '@lucide/svelte/icons/info';
@@ -22,6 +22,8 @@
   let changing = $state(false);
   let calBusy = $state(false);
   let copied = $state(false);
+  let manualLink = $state('');
+  let manualField = $state<HTMLInputElement>();
   let note = $state<AkoKey | ''>('');
 
   const program = $derived(view.programs.find((p) => p.key === view.program) ?? null);
@@ -56,15 +58,24 @@
     } catch (e) { note = errKey(e); } finally { calBusy = false; }
   }
   async function copy() {
+    copied = false;
     try { await navigator.clipboard.writeText(location.href); }
     catch {
       // an in-app browser without the clipboard API: the old way
       const ta = document.createElement('textarea');
       ta.value = location.href; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.append(ta); ta.select();
-      try { document.execCommand('copy'); } catch { /* nothing more to try */ }
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch { /* offer manual copying below */ }
       ta.remove();
+      if (!ok) {
+        manualLink = location.href;
+        await tick();
+        manualField?.focus(); manualField?.select();
+        return;
+      }
     }
+    manualLink = '';
     copied = true;
     setTimeout(() => (copied = false), 2600);
   }
@@ -136,12 +147,16 @@
       <Button kind="gray" size="l" full done={copied} onclick={copy}>
         {#snippet icon()}<Copy size={20} />{/snippet}{aw(copied ? 'ako.copied' : 'ako.copyLink')}
       </Button>
+      <!-- no clipboard at all: the link selected in a field like ui/Field's box, for a long press's Copy -->
+      {#if manualLink}<input class="link" bind:this={manualField} readonly value={manualLink} aria-label={aw('ako.copyLink')} onclick={(e) => e.currentTarget.select()} />{/if}
       <span class="sr" aria-live="polite">{copied ? aw('ako.copied') : ''}</span>
     </section>
   </div>
 {/if}
 
 <style>
+  .link { width: 100%; min-width: 0; min-height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--fill); color: var(--text);
+    font: 450 var(--fs-row)/1.35 var(--font-text); }
   /* ---- the success moment ---- */
   .moment { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 62vh;
     padding: var(--s-10) 0; text-align: center; }

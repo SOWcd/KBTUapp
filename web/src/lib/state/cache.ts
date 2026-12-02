@@ -7,9 +7,14 @@ export interface Snapshot { me: Me | null; events: EventCard[]; orgs: Org[]; sch
   gallery?: AlbumPhoto[]; galleryAlbums?: GalleryAlbum[]; galleryPost?: NonNullable<GalleryPage['post']> | null; studio?: Record<number, EventCard[]>; team?: Record<number, TeamMember[]> }
 const KEY = 'snapshot';
 
+// Upload files and blob URLs live only for this launch; unfinished tiles cannot be retried after reopening.
+export const savedGallery = (photos: AlbumPhoto[]): AlbumPhoto[] => photos.filter((p) => !p.pending && !p.failed).slice(0, 4);
+
 export function readCache(tgId = tg.user?.id): Snapshot | null {
   const snap = recovery.read<Snapshot>(recovery.scope() ?? recovery.peek(tgId), KEY, DRAFT_AGE);
-  return snap?.me?.tg.id === tgId ? snap : null;
+  if (!snap || snap.me?.tg.id !== tgId) return null;
+  if (snap.gallery) snap.gallery = savedGallery(snap.gallery);
+  return snap;
 }
 
 /** data: the Snapshot already as JSON (App serializes it anyway to watch for changes) */

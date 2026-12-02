@@ -1,5 +1,5 @@
 // A student's own path through events: the Afisha from the last launch's copy, a free event's sign-up, ticket and
-// cancel, and a paid event up to its Kaspi receipt step.
+// cancel, and a paid event through a flagged Kaspi receipt sent to the bot.
 import type { Page } from '@playwright/test';
 import { test, expect, reload } from './fixtures';
 import ru from '../src/lib/i18n/ru';
@@ -147,10 +147,12 @@ test('a plain venue name opens 2GIS from the hero, timeline, event and ticket', 
   await ali.look('venue in the ticket');
 });
 
-test('a paid event leads to its Kaspi receipt step', async ({ open }) => {
+test('a paid hold expires in the open sheet, Release never reserves it again, then a flagged receipt comes by the bot', async ({ open, qa }) => {
   const ali = await open('Ali');
   await asideLaunchMoments(ali.page);
   const { page } = ali;
+  await page.clock.install();
+  await reload(page);
   await card(page, PAID).click();
   const ev = sheet(page, 'cap.event');
   const go = ev.getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`) });
@@ -167,12 +169,100 @@ test('a paid event leads to its Kaspi receipt step', async ({ open }) => {
   // the seat is held on the server until the receipt comes
   expect((await ali.api<{ my: { status: string } | null }>('/api/events/1')).my?.status).toBe('hold');
 
+  // The open sheet must notice the deadline without another tap or a server refresh.
+  await page.clock.fastForward(31 * 60_000);
+  await expect(pay.getByText(s('pay.expired'), { exact: true })).toBeVisible();
+  // the phone's clock only warns: the upload stays open until the server says the hold is gone
+  await expect(pay.getByRole('button', { name: s('pay.upload'), exact: true })).toBeEnabled();
+  // The server's next read sweeps the hold; returning to the sheet publishes that cancelled card.
+  qa.sql("UPDATE registrations SET hold_until = 1 WHERE event_id = 1 AND status = 'hold'");
+  const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/events/1');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  expect((await (await refreshed).json()).my.status).toBe('cancelled');
+  await expect(page.getByRole('dialog', { name: s('cap.event'), includeHidden: true })
+    .getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`), includeHidden: true })).toHaveCount(1);
+  await expect(pay.getByRole('button', { name: s('pay.upload'), exact: true })).toBeDisabled();
+  const mutations: string[] = [];
+  page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/events/1/registration') mutations.push(r.method()); });
   // let the seat go: back to "Going · price"
   await pay.getByRole('button', { name: s('pay.release'), exact: true }).click();
   await expect(pay).toBeHidden();
   await expect.poll(async () => (await ali.api<{ my: { status: string } | null }>('/api/events/1')).my?.status).not.toBe('hold');
+  expect(mutations).toEqual(['DELETE']);
   await expect(page.getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`) }).first()).toBeVisible();
   await ali.look('hold released');
+
+  await go.click();
+  await expect(pay).toBeVisible();
+  await expect(pay.getByText('Arman A.')).toBeVisible();
+  expect((await ali.api<{ my: { status: string } | null }>('/api/events/1')).my?.status).toBe('hold');
+  // Stand in for the bot accepting a short payment while the sheet waits: the real API reads its receipt and ticket.
+  // Reuse a made-up seed image; OCR and Telegram delivery are covered by the server's paid-event tests.
+  qa.sql(`
+    BEGIN IMMEDIATE;
+    INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at)
+      SELECT sha256, 'receipt', mime, bytes, width, height, path, 2, unixepoch()
+      FROM files WHERE kind = 'event_photo' AND owner_id = 2 LIMIT 1;
+    INSERT INTO receipts (registration_id, file_id, via, amount, flags, created_at)
+      SELECT id, last_insert_rowid(), 'bot', 1000, 'amount_short', unixepoch()
+      FROM registrations WHERE event_id = 1 AND user_id = 2;
+    UPDATE registrations SET status = 'going', hold_until = NULL, updated_at = unixepoch()
+      WHERE event_id = 1 AND user_id = 2;
+    COMMIT;
+  `);
+  const result = await ali.api<{ my: { status: string; receipt: string; receiptFlags: string[]; ticketCode: string | null } }>('/api/events/1');
+  expect(result.my).toMatchObject({ status: 'going', receipt: 'accepted', receiptFlags: ['amount_short'] });
+  expect(result.my.ticketCode).toBeTruthy();
+  // Return to the still-open app after sharing the file with the bot.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const doubt = sheet(page, 'pay.doubtTitle');
+  await expect(doubt).toBeVisible();
+  await expect(doubt.getByText(s('pay.doubtLead'), { exact: true })).toBeVisible();
+  await expect(doubt.getByText(s('rc.flag.amount_short'), { exact: true })).toBeVisible();
+  const another = doubt.getByRole('button', { name: s('pay.another'), exact: true });
+  await expect(another).toBeVisible();
+  await expect(another).toBeEnabled();
+  const ticket = page.getByRole('group', { name: s('event.ticket') });
+  await expect(ticket).toBeHidden();
+  await ali.look('flagged bot receipt');
+
+  // The student can keep this receipt and open the ticket after reading the warning.
+  await doubt.getByRole('button', { name: s('pay.keep'), exact: true }).click();
+  await expect(doubt).toBeHidden();
+  await expect(ticket).toBeVisible();
+  await expect(ticket.getByText(s('tk.code'), { exact: true })).toBeVisible();
+  await ali.look('ticket after flagged receipt');
+});
+
+test('Release stays disabled while a receipt uploads, including after reopening the sheet', async ({ open }) => {
+  const ali = await open('Ali');
+  const { page } = ali;
+  await asideLaunchMoments(page);
+  await card(page, PAID).click();
+  const ev = sheet(page, 'cap.event'), pay = sheet(page, 'pay.title');
+  await ev.getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`) }).click();
+  await expect(pay).toBeVisible();
+  ali.allow(/\/api\/events\/1\/receipt 400$/);
+  ali.allow(/status of 400 \(Bad Request\)$/);
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
+  await page.route('**/api/events/1/receipt', async (route) => {
+    await pending;
+    await route.fulfill({ status: 400, json: { error: 'bad_input', message: 'not_receipt' } });
+  });
+  const sent = page.waitForRequest('**/api/events/1/receipt');
+  await pay.locator('input[type=file]').setInputFiles({ name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
+  await sent;
+  await expect(pay.getByRole('button', { name: s('pay.release'), exact: true })).toBeDisabled();
+  await ali.back.press();
+  await expect(pay).toBeHidden();
+  await ev.getByRole('button', { name: new RegExp(`^${esc(lead('event.pay'))}`) }).click();
+  await expect(pay.getByRole('button', { name: s('pay.release'), exact: true })).toBeDisabled();
+  finish();
+  await expect(pay.getByRole('button', { name: s('pay.release'), exact: true })).toBeEnabled();
+  await pay.getByRole('button', { name: s('pay.release'), exact: true }).click();
+  await expect(pay).toBeHidden();
+  await expect.poll(async () => (await ali.api<{ my: { status: string } }>('/api/events/1')).my.status).toBe('cancelled');
 });
 
 // the footer's island arrives a frame after the sheet (EventSheet's `soon`): it shows every time, not only on the first

@@ -64,7 +64,10 @@ JS_KINDS = ("type", "ref", "range", "syntax", "chunk", "fetch", "other")
 EXPECTED = ("consent", "expired")  # forbidden's two reasons that are no failure (the consent asked, initData expired)
 API_KINDS = ("network", "server", "unauthorized", "need_student", "forbidden", "not_found", "full", "closed", "conflict",
              "guest_list", "rate_limited", "bad_input", "unavailable", *EXPECTED)  # a failed call: no answer, a 5xx, or the server's code
-PLATFORMS = ("ios", "android", "desktop", "web")
+# Telegram's three, then outside it: an iPhone's Safari tab, its home-screen app, anything else (web stats.ts platform)
+PLATFORMS = ("ios", "android", "desktop", "web_ios_safari", "web_ios_standalone", "web_other")
+# a screen's open time keeps one 'web': a day's tti on a platform of a few people would say what one of them opened
+TTI_PLATFORMS = ("ios", "android", "desktop", "web")
 BUCKETS = ("≤1", "≤2", "≤3", "≤5", "≤8", "8+")  # seconds from navigation start to the first useful paint
 TTI = ("≤100ms", "≤250ms", "≤500ms", "≤1s", "≤2s", "2s+")  # a tab's or a sheet's tap to its first frame
 SESSIONS = ("≤30s", "≤1m", "≤3m", "≤5m", "≤10m", "≤20m", "20m+")  # one visit's visible time, ended by 30 s or more hidden
@@ -75,17 +78,22 @@ DAY_TIMES = ("≤1m", "≤5m", "≤10m", "≤20m", "≤40m", "≤60m", "60m+")  
 LAY = ("0", "1-8", "9-16", "17-24", "25-32", "33-48", "49-64", "65+")  # px
 LAY_VALUES = {"safe_b": "tg safeAreaInset.bottom", "safe_t": "tg safeAreaInset.top", "content_b": "tg contentSafeAreaInset.bottom",
               "content_t": "tg contentSafeAreaInset.top", "env_b": "env(safe-area-inset-bottom)",
-              "stable": "innerHeight - viewportStableHeight", "gap": "nav bottom gap (10 by design)"}
+              "stable": "innerHeight - viewportStableHeight", "gap": "nav bottom gap (10 by design)",
+              # the window at the first useful frame, then a frame after its first resize (_r)
+              "scr": "screen.height - innerHeight", "vv": "innerHeight - visualViewport.height", "app_b": "innerHeight - #app bottom",
+              "scr_r": "screen.height - innerHeight, resized", "vv_r": "innerHeight - visualViewport.height, resized",
+              "app_b_r": "innerHeight - #app bottom, resized"}
 TG_MAJORS = ("6", "7", "8", "9", "10", "11", "12", "x")
+# full: Telegram's fullscreen; bt: outside Telegram, the status bar meta black-translucent at launch (index.html)
 LAY_KEYS = (*(f"lay.{p}.{v}.{m}.{b}" for p in PLATFORMS for v in TG_MAJORS for m in LAY_VALUES for b in range(len(LAY))),
-            *(f"lay.{p}.{v}.full.{b}" for p in PLATFORMS for v in TG_MAJORS for b in (0, 1)))
+            *(f"lay.{p}.{v}.{f}.{b}" for p in PLATFORMS for v in TG_MAJORS for f in ("full", "bt") for b in (0, 1)))
 USES = (*SCREENS, *ACTIONS)  # uniq.<key>: at most once a day per device (a flag kept on the device), for "N% of those active used it"
 FLOW_KEYS = tuple(k for steps, ends in FUNNELS.values() for k in (*steps, *ends))
 KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK,
                   *(k for k in FLOW_KEYS if not k.startswith("andr.")),  # the page's own come by page_hit only
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
                   *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"api.{s}.{k}" for s in SCREENS for k in API_KINDS),
-                  *(f"tti.{s}.{p}.{b}" for s in SCREENS if s not in STAFF_SCREENS for p in PLATFORMS for b in range(len(TTI))),
+                  *(f"tti.{s}.{p}.{b}" for s in SCREENS if s not in STAFF_SCREENS for p in TTI_PLATFORMS for b in range(len(TTI))),
                   *(f"open.{p}.{b}" for p in PLATFORMS for b in range(len(BUCKETS))),
                   *(f"sess.{b}" for b in range(len(SESSIONS))), *(f"time.{b}" for b in range(len(DAY_TIMES))), *LAY_KEYS))
 ONE_A_BATCH = ("open.", "uniq.", "sess.", "time.", "lay.")  # samples, not taps
@@ -248,7 +256,8 @@ def layout(con, days: int) -> str:
     for p in PLATFORMS:
         for v in TG_MAJORS:
             full, rest = got.get(f"lay.{p}.{v}.full.1", 0), got.get(f"lay.{p}.{v}.full.0", 0)
-            lines = []
+            bt, nbt = got.get(f"lay.{p}.{v}.bt.1", 0), got.get(f"lay.{p}.{v}.bt.0", 0)
+            lines = [f"  status bar black-translucent {bt}/{bt + nbt}"] if bt or nbt else []
             for m, name in LAY_VALUES.items():
                 bars = [(label, got.get(f"lay.{p}.{v}.{m}.{b}", 0)) for b, label in enumerate(LAY)]
                 if any(n for _, n in bars):
@@ -311,7 +320,7 @@ def week(con, upto: int | None = None) -> str:
 
     slow = []
     for s in SCREENS:
-        for p in PLATFORMS:
+        for p in TTI_PLATFORMS:
             bars = [now.get(f"tti.{s}.{p}.{b}", 0) for b in range(len(TTI))]
             if sum(bars) >= 5:  # fewer samples say nothing
                 old = [was.get(f"tti.{s}.{p}.{b}", 0) for b in range(len(TTI))]

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { EventCard } from '../api';
 
-const { register, unregister, decline, actions } = vi.hoisted(() => ({
-  register: vi.fn(), unregister: vi.fn(), decline: vi.fn(), actions: [] as Promise<void>[],
+const { register, unregister, decline, event, actions } = vi.hoisted(() => ({
+  register: vi.fn(), unregister: vi.fn(), decline: vi.fn(), event: vi.fn(), actions: [] as Promise<void>[],
 }));
-vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { register, unregister, decline } }));
+vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { register, unregister, decline, event } }));
 vi.mock('./session.svelte', () => ({
   session: { me: { student: {}, memberships: [], canDm: true } }, loadMe: vi.fn(),
   asStudent: (action: () => Promise<void>) => { actions.push(action()); },
@@ -18,15 +18,33 @@ vi.mock('./sheets', () => ({ sheets: {} }));
 vi.mock('../teamConsent', () => ({ TEAM_CONSENT: 'test', teamConsentOk: vi.fn() }));
 vi.mock('./staffAccess.svelte', () => ({ onStaffLoss: vi.fn(), staffStill: vi.fn() }));
 
-import { data, eventById, goingBusy, goingPending, toggleGoing, declineInvite } from './data.svelte';
+import { cancelGoing, data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, toggleGoing, declineInvite } from './data.svelte';
+import { ApiErr } from '../api/errors';
+import { keptTickets, keepTickets, TICKETS } from '../offlineTickets';
+import { cancelAccountRequests, recovery } from './recovery';
+import { say } from './ui.svelte';
 
 const card = (my: EventCard['my'] = null): EventCard => ({
-  id: 1, status: 'published', title: 'Test event', org: { id: 2 }, taken: 0, seats: null, price: null, my,
+  id: 1, status: 'published', title: 'Test event', org: { id: 2, slug: 'club', name: 'Club' }, taken: 0, seats: null, price: null, my,
+  startsAt: Date.now() / 1000 + 3600, endsAt: null, place: 'Hall', online: false,
 }) as EventCard;
 const ticket = { status: 'going', ticketCode: 'K7M2', cancelReason: null, holdUntil: null, checkedInAt: null, receipt: 'none' } as const;
 
-beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); data.events = [card()]; actions.length = 0; });
-afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
+const values = new Map<string, string>();
+beforeEach(() => {
+  vi.useFakeTimers(); vi.resetAllMocks();
+  vi.stubGlobal('localStorage', {
+    get length() { return values.size; }, key: (i: number) => [...values.keys()][i] ?? null,
+    getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => { values.set(k, v); },
+    removeItem: (k: string) => { values.delete(k); },
+  });
+  recovery.verify(100, 1); recovery.clear(recovery.scope(), TICKETS);
+  data.events = [card()]; data.opened = []; data.offline = false; actions.length = 0;
+});
+afterEach(async () => {
+  cancelAccountRequests(); await Promise.all(actions);
+  vi.clearAllTimers(); vi.useRealTimers(); await vi.dynamicImportSettled(); vi.unstubAllGlobals();
+});
 
 it('opens an optimistic free registration immediately and keeps it pending until the code arrives', async () => {
   let answer!: (e: EventCard) => void;
@@ -45,12 +63,100 @@ it('opens an optimistic free registration immediately and keeps it pending until
   expect(eventById(1)?.my?.ticketCode).toBe('K7M2');
 });
 
-it('settles a failed free registration and restores its previous state', async () => {
-  register.mockRejectedValueOnce(new Error('offline'));
+it.each([false, true])('rolls back a rejected registration without a reconciliation read (card replaced: %s)', async (replaced) => {
+  let reject!: (error: Error) => void;
+  register.mockImplementationOnce(() => new Promise((_resolve, no) => { reject = no; }));
   toggleGoing(1);
+  await Promise.resolve();
+  if (replaced) data.events = [{ ...data.events[0] }];
+  reject(new ApiErr('conflict'));
   await Promise.all(actions);
   expect(goingPending.has(1)).toBe(false);
   expect(eventById(1)).toMatchObject({ my: null, taken: 0 });
+  expect(event).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('reconciles a committed write with a lost reply (cancellation: %s)', async (leaving) => {
+  let server = card(leaving ? ticket : null);
+  data.events = [card(server.my)];
+  const write = leaving ? unregister : register;
+  write.mockImplementationOnce(async () => {
+    server = card(leaving ? { ...ticket, status: 'cancelled' } : ticket);
+    throw new ApiErr('unavailable', 'network');
+  });
+  event.mockImplementationOnce(async () => ({ ...server, description: 'Private event details' }));
+  toggleGoing(1);
+  await Promise.all(actions);
+  expect(event).toHaveBeenCalledWith(1);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(eventById(1)?.my).toEqual(server.my);
+  expect(eventById(1)).not.toHaveProperty('description');
+  expect(goingPending.has(1)).toBe(false);
+  expect(confirmationPending(1)).toBe(false);
+});
+
+it.each([false, true])('keeps confirmation pending offline and only retries the read (cancellation: %s)', async (leaving) => {
+  data.events = [card(leaving ? ticket : null)];
+  const confirmed = card(leaving ? { ...ticket, status: 'cancelled' } : ticket);
+  const write = leaving ? unregister : register;
+  write.mockRejectedValueOnce(new ApiErr('unavailable', 'network'));
+  event.mockRejectedValueOnce(new ApiErr('unavailable', 'network')).mockResolvedValueOnce(confirmed);
+  toggleGoing(1);
+  await vi.waitFor(() => expect(confirmationPending(1)).toBe(true));
+  expect(goingPending.has(1)).toBe(true);
+  expect(say).toHaveBeenCalledWith('tk.confirmPending', 'pleading_face_3d');
+  toggleGoing(1); await Promise.resolve();
+  expect(write).toHaveBeenCalledTimes(1);
+  retryRegistrationReads(); retryRegistrationReads();
+  await Promise.all(actions);
+  expect(event).toHaveBeenCalledTimes(2);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(eventById(1)?.my).toEqual(confirmed.my);
+  expect(goingPending.has(1)).toBe(false);
+  expect(confirmationPending(1)).toBe(false);
+});
+
+it('applies an authoritative read when the failed request did not commit', async () => {
+  register.mockRejectedValueOnce(new ApiErr('unavailable', 'network'));
+  event.mockResolvedValueOnce(card());
+  toggleGoing(1);
+  await Promise.all(actions);
+  expect(eventById(1)).toMatchObject({ my: null, taken: 0 });
+  expect(goingPending.has(1)).toBe(false);
+});
+
+it('stops deferred confirmation when the account ends', async () => {
+  register.mockRejectedValueOnce(new ApiErr('unavailable', 'network'));
+  event.mockRejectedValueOnce(new ApiErr('unavailable', 'network'));
+  toggleGoing(1);
+  await vi.waitFor(() => expect(confirmationPending(1)).toBe(true));
+  cancelAccountRequests();
+  await Promise.all(actions);
+  retryRegistrationReads();
+  expect(event).toHaveBeenCalledTimes(1);
+  expect(goingPending.has(1)).toBe(false);
+  expect(confirmationPending(1)).toBe(false);
+});
+
+it('keeps a ticket issued through a link immediately offline, and removes it after cancellation', async () => {
+  data.events = [{ ...card({ ...ticket, ticketCode: 'ABCD' }), id: 2 }];
+  await keepTickets(data.events, false);
+  event.mockResolvedValueOnce(card());
+  await eventDetails(1); // a shared link before the main event list includes it
+  register.mockResolvedValueOnce(card(ticket));
+  toggleGoing(1);
+  await Promise.all(actions);
+  data.offline = true;
+  vi.clearAllTimers(); vi.useRealTimers();
+  await vi.dynamicImportSettled();
+  expect(data.events.map((e) => e.id)).toEqual([2]);
+  expect(keptTickets().map((t) => t.code)).toEqual(['ABCD', 'K7M2']);
+  await keepTickets([...data.events, ...data.opened], false); // the next idle/background save
+  expect(keptTickets().map((t) => t.code)).toEqual(['ABCD', 'K7M2']);
+  unregister.mockResolvedValueOnce(card({ ...ticket, status: 'cancelled' }));
+  toggleGoing(1);
+  await Promise.all(actions); await vi.dynamicImportSettled();
+  expect(keptTickets().map((t) => t.code)).toEqual(['ABCD']);
 });
 
 it('waits for a new code when rejoining instead of showing the cancelled ticket', async () => {
@@ -76,7 +182,7 @@ it('keeps the issued ticket during cancellation and after a failed cancellation'
   await Promise.resolve();
   expect(goingPending.has(1)).toBe(true);
   expect(eventById(1)?.my).toEqual(ticket);
-  reject(new Error('offline'));
+  reject(new ApiErr('conflict'));
   await Promise.all(actions);
   expect(goingPending.has(1)).toBe(false);
   expect(eventById(1)?.my).toEqual(ticket);
@@ -94,4 +200,24 @@ it('keeps a meeting ticket when declining fails', async () => {
   await Promise.all(actions);
   expect(goingPending.has(1)).toBe(false);
   expect(eventById(1)?.my).toEqual(ticket);
+});
+
+it.each(['hold', 'cancelled', 'waitlist', null] as const)('releases a paid seat without registering again when its current status is %s', async (status) => {
+  data.events = [{ ...card(status && { ...ticket, status }), price: 1000 }];
+  const cancelled = { ...data.events[0], my: { ...ticket, status: 'cancelled' as const } };
+  let answer!: (e: EventCard) => void;
+  unregister.mockImplementationOnce(() => new Promise<EventCard>((resolve) => { answer = resolve; }));
+  cancelGoing(1);
+  await Promise.resolve();
+  expect(goingPending.has(1)).toBe(true);
+  expect(goingBusy.has(1)).toBe(true);
+  cancelGoing(1);
+  await Promise.resolve();
+  expect(unregister).toHaveBeenCalledExactlyOnceWith(1);
+  expect(register).not.toHaveBeenCalled();
+  answer(cancelled);
+  await Promise.all(actions);
+  expect(eventById(1)?.my?.status).toBe('cancelled');
+  expect(goingPending.has(1)).toBe(false);
+  expect(goingBusy.has(1)).toBe(false);
 });

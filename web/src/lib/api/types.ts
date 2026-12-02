@@ -928,6 +928,7 @@ export interface CareerPeople {
   eligible: boolean;
   tracks: string[];
   consent: string;
+  /** An empty matches list marks a suggestion from the viewer's school. */
   people: { person: Pick<PersonRef, 'id' | 'name' | 'avatar'>; course: number | null; school: string | null; matches: string[] }[];
 }
 /** `suggest`: null while I haven't turned "Suggest me" on (the page offers it), else up to 5 to show. */
@@ -1062,7 +1063,7 @@ export interface Support {
 /** amount: the confirmed total, unless they hid it (server donations.listing) */
 export interface Sponsor { name: string; tier: number; amount?: number }
 export interface DonationReview {
-  id: Id; name: string; status: 'pending' | 'confirmed' | 'rejected'; amount: number | null;
+  id: Id; userId: Id; name: string; status: 'pending' | 'confirmed' | 'rejected'; amount: number | null;
   readAmount: number | null; recipient: string | null; sender: string | null; no: string | null; paidAt: Ts | null;
   flags: string[]; auto: boolean; image: boolean; at: Ts; revision: number; undo: boolean;
 }

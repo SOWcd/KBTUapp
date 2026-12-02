@@ -122,11 +122,11 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   if (r.status === 204) return undefined as T;
   if (r.status === 403 && (data as ApiError | null)?.message === 'init_data') dispatchEvent(new Event('kb:initExpired'));
   if (r.status === 401 && (data as ApiError | null)?.message === 'web_session') dispatchEvent(new Event('kb:web-session-ended'));
-  // banned mid-session: the app hears it from any call, not only at launch
-  if (r.status === 403 && (data as ApiError | null)?.message === 'banned') dispatchEvent(new CustomEvent('kb:banned', { detail: data }));
+  const why = r.status === 403 ? (data as ApiError | null)?.message : undefined; // a 400's 'consent' is a stale version sent: an error
+  // Only the platform ban includes both fields, even when empty. A club can refuse just its own application.
+  if (why === 'banned' && data && typeof data === 'object' && 'reason' in data && 'contact' in data) dispatchEvent(new CustomEvent('kb:banned', { detail: data }));
   // held for the policy in force: the gate asks now, in place (App: sheets.consent), never on opening the app
   if (!r.ok && (data as ApiError | null)?.error === 'forbidden' && (data as ApiError | null)?.message === 'consent') sheets.consent();
-  const why = r.status === 403 ? (data as ApiError | null)?.message : undefined; // a 400's 'consent' is a stale version sent: an error
   // the launch's "did a browser sign-in wait for me?" (no secret): the usual "no" is a 403, not a failure
   const noClaim = why === 'ms' && path === '/ms/claim' && !(body as { claim: string }).claim;
   if (!r.ok && !noClaim) onFail.fn?.(r.status >= 500 ? 'server' : why === 'consent' ? 'consent' : why === 'init_data' ? 'expired' : (data as ApiError | null)?.error ?? 'unavailable', routeOf(method, path));

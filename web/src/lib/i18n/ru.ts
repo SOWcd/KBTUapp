@@ -1060,6 +1060,7 @@ const ru = {
   'tk.checkedIn': "Вход отмечен в {time}",
   'tk.none': "Билета нет",
   'tk.loading': "Получаем билет…",
+  'tk.confirmPending': "Проверим вашу запись, когда появится связь",
   'tk.calendar': "В календарь",
   'tk.cancelAsk': "Отменить запись?",
   'tk.cancelText': "Место освободится для других.",
