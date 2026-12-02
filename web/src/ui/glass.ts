@@ -1,11 +1,7 @@
-// Liquid glass behaviour. The look lives in base.css (.glass); this file adds what CSS can't:
-//  1. The light follows the phone's tilt. One sensor serves all glass; --gx/--gy are written only on
-//     registered elements and only while the light is still moving; the sensor stops when the app is hidden
-//     and while power saving is on (state/power.svelte.ts).
-//  2. A bloom under the finger, held while it is down: a throwaway layer animated with opacity + transform (compositor only).
-//  3. Real edge refraction where the engine supports SVG filters in backdrop-filter (Chromium: Telegram
-//     Android and Desktop). WebKit ignores url() there, so iOS keeps the rim light only.
-//  4. Jelly: squash-and-stretch of a sliding pill when it starts to move, leaning the way it goes.
+// Liquid glass behaviour; base.css (.glass) owns the look. One tilt sensor lights all registered glass,
+// stopping while hidden or saving power (state/power.svelte.ts). Touch blooms animate on the compositor.
+// Chromium gets SVG edge refraction; WebKit ignores url() in backdrop-filter and keeps the rim light.
+// Jelly squashes a sliding pill in place.
 import { deviceOrientation, on, tg } from '../lib/tg';
 import { tiltFrom, upOf } from './tilt';
 import { capped, measure } from '../lib/frames';
@@ -14,11 +10,13 @@ import { capped, measure } from '../lib/frames';
 export const LOW = /;\s*LOW\)/.test(navigator.userAgent);
 
 const lit = new Set<HTMLElement>();
-// only the lit elements on screen are written each frame: a hidden tab's badge or a card scrolled away was restyled with
-// every move of the phone, its animated layers sampled on the main thread with it. One coming into view
-// takes the light where it is.
+// Only visible glass is restyled while the light moves, avoiding main-thread work for hidden layers.
+// Elements coming into view take the current light.
 const seen = new Set<HTMLElement>();
-const shine = (n: HTMLElement) => { n.style.setProperty('--gx', light.x.toFixed(2)); n.style.setProperty('--gy', light.y.toFixed(2)); };
+function shine(n: HTMLElement, x = light.x.toFixed(2), y = light.y.toFixed(2)) {
+  n.style.setProperty('--gx', x);
+  n.style.setProperty('--gy', y);
+}
 const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((es) => {
   for (const e of es) {
     const n = e.target as HTMLElement;
@@ -39,7 +37,7 @@ function paintLight() {
   const x = light.x.toFixed(2), y = light.y.toFixed(2);
   if (`${x},${y}` !== light.shown) {
     light.shown = `${x},${y}`;
-    for (const n of io ? seen : lit) { n.style.setProperty('--gx', x); n.style.setProperty('--gy', y); }
+    for (const n of io ? seen : lit) shine(n, x, y);
   }
   if (Math.abs(light.tx - light.x) + Math.abs(light.ty - light.y) > 0.01) light.raf = requestAnimationFrame(paintLight);
 }
@@ -57,9 +55,8 @@ function startTilt() {
   on('deviceOrientationChanged', () => {
     if (d.beta == null || d.gamma == null) return; // radians
     const [x, y, z] = upOf(d.beta, d.gamma), now = performance.now();
-    // the way the phone is held is "neutral": taken when the sensor starts (or recenter()), then it follows the pose
-    // with a few seconds' lag, so a steady hold settles face on and only movement tilts (lying on one's
-    // side, a medal would open turned far away if gamma were read as absolute)
+    // Neutral starts at the current pose, then follows with a few seconds' lag: steady holds settle face on,
+    // even lying on one's side (absolute gamma would turn a medal far away).
     if (!light.n || now - light.at > 1000) light.n = [x, y, z];
     else {
       const k = 1 - Math.exp(-(now - light.at) / TAU), n = light.n;
@@ -70,8 +67,7 @@ function startTilt() {
     // the turn from neutral to now (neutral × up: its axis, sin of its angle), on the screen's own axes: a pose
     // that's rolled by gravity (on one's side, in landscape) reads as no tilt at all
     const [tx, ty] = tiltFrom(light.n, [x, y, z], screen.orientation?.angle ?? 0);
-    // a phone at rest still reads a few tenths of a degree of noise: below ~1 deg it is no move, nothing is written
-    // (Android: the noise kept every glass and the award coin repainting 20 times a second, idle)
+    // Ignore noise below ~1 degree; Android otherwise repaints idle glass and medals 20 times a second.
     if (Math.abs(tx - light.tx) + Math.abs(ty - light.ty) < 0.016) return;
     [light.tx, light.ty] = [tx, ty];
     if (!light.raf) light.raf = requestAnimationFrame(paintLight);
@@ -81,9 +77,8 @@ function startTilt() {
   sensor.run();
 }
 
-// Away and back: iOS drops the backdrop-filter layers of a hidden page and rebuilds them a few frames after the return,
-// the glass showed bare. It goes solid as the app leaves (so the first frame back is already solid) and glides back to
-// clear (base.css, 360 ms) once the blur is surely there again.
+// iOS rebuilds hidden backdrop-filter layers a few frames after returning. Leave solid, then glide back to
+// clear (base.css, 360 ms) once the blur is ready, so the first frame never shows bare glass.
 let wake: ReturnType<typeof setTimeout> | undefined;
 const away = () => { clearTimeout(wake); document.documentElement.classList.add('glass-wake'); };
 const back = () => { clearTimeout(wake); wake = setTimeout(() => document.documentElement.classList.remove('glass-wake'), 450); };
@@ -107,9 +102,8 @@ export function bloomAt(node: HTMLElement, e: PointerEvent) {
   b.style.left = `${e.clientX - r.left}px`;
   b.style.top = `${e.clientY - r.top}px`;
   node.prepend(fx); // after ::before (the sheen), before the content
-  // lit at once and for as long as the finger is down, small enough to read as a light under the finger (at full size
-  // it greyed a round button whole); it lets go as the finger lifts (a tap still sees it whole: the way out waits for
-  // the way in)
+  // Stay lit under the finger without greying the whole button. Release waits for the entrance animation,
+  // so even a quick tap sees the full bloom.
   const lit = b.animate?.([{ opacity: 1, transform: 'scale(0.35)' }, { opacity: 1, transform: 'scale(0.6)' }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
   if (!lit) return fx.remove();
   const ends = ['pointerup', 'pointercancel', 'contextmenu'];
@@ -151,9 +145,7 @@ function lensMap(w: number, h: number): string {
   return c.toDataURL();
 }
 
-/** Svelte action: real refraction at the edges of a pill-shaped glass element (Chromium only, not on
- *  phones Telegram marks as LOW performance). Sets --refract: the whole backdrop-filter, used with a
- *  fallback, `backdrop-filter: var(--refract, blur(…))`. */
+/** Svelte action: Chromium pill-edge refraction, except LOW phones. Sets --refract for backdrop-filter's blur fallback. */
 export function refract(node: HTMLElement) {
   if (!/^(android|tdesktop)$/.test(tg.platform) || LOW || typeof ResizeObserver === 'undefined') return;
   // Android: only where the screen is measured drawing at 60 (the displacement redraws with what moves under it;
@@ -191,18 +183,11 @@ function lens(node: HTMLElement): () => void {
   return () => { ro.disconnect(); clearTimeout(timer); svg.remove(); node.style.removeProperty('--refract'); };
 }
 
-/** Squash-and-stretch on a pill as it starts to slide. Uses transform, so put it on an element that
- *  isn't moved by transform itself. `d`: tabs travelled (signed): the stretch grows with the distance and leans the
- *  way the pill goes (anchored at its trailing edge, so the leading edge runs ahead like a drop), then settles from the
- *  middle; 0 squashes in place. None under reduced motion. */
-export function jelly(el: HTMLElement | undefined, d = 0): void {
+/** Squash a sliding pill in place, on an element not moved by transform. None under reduced motion. */
+export function jelly(el: HTMLElement | undefined): void {
   if (!el?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const a = Math.min(Math.abs(d), 3), k = d ? 0.08 + 0.04 * a : 0.16;
-  const o = d > 0 ? '0% 50%' : d < 0 ? '100% 50%' : '50% 50%';
-  el.animate([
-    { transform: 'scale(1, 1)', transformOrigin: o },
-    { transform: `scale(${1 + k}, ${1 - k * 0.6})`, transformOrigin: o, offset: 0.32 },
-    { transform: `scale(${1 - k * 0.18}, ${1 + k * 0.18})`, transformOrigin: '50% 50%', offset: 0.68 },
-    { transform: 'scale(1, 1)', transformOrigin: '50% 50%' },
-  ], { duration: 440 + a * 40, easing: 'cubic-bezier(.3, .7, .4, 1)' });
+  el.animate({
+    transform: ['scale(1, 1)', 'scale(1.16, 0.904)', 'scale(0.9712, 1.0288)', 'scale(1, 1)'],
+    transformOrigin: ['50% 50%', '50% 50%'], offset: [0, 0.32, 0.68, 1],
+  }, { duration: 440, easing: 'cubic-bezier(.3, .7, .4, 1)' });
 }
