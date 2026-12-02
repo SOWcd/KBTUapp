@@ -198,7 +198,9 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 - `VAPID_KEY`: the Android app's Web Push key, a P-256 private key's PEM text (`\n` allowed; `openssl ecparam -name prime256v1
   -genkey -noout | openssl pkcs8 -topk8 -nocrypt`): push through the browser's push service (FCM for Chrome) instead of the
   bot's message for sessions that subscribed (`kbtu/webpush.py`, `/api/me/webpush`); empty: the bot alone. A new key ends
-  every subscription made with the old one.
+  every subscription made with the old one. In the installed Android app, turn on **Notifications on this device**
+  under Profile → Settings → Notifications. Tapping a notification opens its screen. Turning the switch off or
+  signing out removes this device's subscription.
 - `PLAY_DEMO=<32+ random characters>`: the store reviewers' code (Google Play and the App Store): typed in "Sign in with
   a code" on the sign-in page, or the link `admin play-demo` prints, it opens one made-up, read-only account that is
   never a student or staff (`android/README.md`); `admin play-demo seed <event id>...` gives it tickets. Unset: a 404

@@ -10,14 +10,41 @@ const SHELL = '__KB_SHELL__' as unknown as Shell;
 // the parts of the worker's scope this file uses (the app's tsconfig has the DOM's types, not the worker's)
 interface Ext extends Event { waitUntil(p: Promise<unknown>): void }
 interface Fetch extends Ext { request: Request; preloadResponse: Promise<Response | undefined>; respondWith(r: Promise<Response>): void }
+interface Push extends Ext { data: { json(): unknown } | null }
+interface Click extends Ext { notification: Notification }
+interface WindowClient { url: string; frameType: string; focus(): Promise<WindowClient>; postMessage(data: unknown): void }
 const sw = self as unknown as {
-  registration: { scope: string; navigationPreload?: { enable(): Promise<void> } };
-  clients: { claim(): Promise<void> };
+  registration: { scope: string; navigationPreload?: { enable(): Promise<void> }; showNotification(title: string, options: NotificationOptions): Promise<void> };
+  clients: { claim(): Promise<void>; matchAll(options: { type: 'window' }): Promise<WindowClient[]>; openWindow(url: string): Promise<WindowClient | null> };
   skipWaiting(): Promise<void>;
   addEventListener(type: 'install' | 'activate', fn: (e: Ext) => void): void;
   addEventListener(type: 'fetch', fn: (e: Fetch) => void): void;
+  addEventListener(type: 'push', fn: (e: Push) => void): void;
+  addEventListener(type: 'notificationclick', fn: (e: Click) => void): void;
 };
 const scope = () => sw.registration.scope;
+
+sw.addEventListener('push', (e) => {
+  let payload: unknown;
+  try { payload = e.data?.json(); } catch { return; }
+  if (!payload || typeof payload !== 'object' || !('body' in payload) || typeof payload.body !== 'string') return;
+  const start = 'start' in payload && typeof payload.start === 'string' ? payload.start : '';
+  const title = 'title' in payload && typeof payload.title === 'string' && payload.title ? payload.title : 'KBTU App';
+  e.waitUntil(sw.registration.showNotification(title, {
+    body: payload.body, icon: new URL('icon-192.png', scope()).href, data: { start },
+  }));
+});
+
+sw.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const start: unknown = e.notification.data?.start;
+  e.waitUntil((async () => {
+    const windows = await sw.clients.matchAll({ type: 'window' });
+    const app = windows.find((w) => w.frameType === 'top-level' && w.url.split(/[?#]/, 1)[0] === scope());
+    const client = await app?.focus().catch(() => null) ?? await sw.clients.openWindow(scope());
+    if (typeof start === 'string' && start) client?.postMessage({ pushStart: start });
+  })());
+});
 const got = async (url: string, init: RequestInit) => {
   const r = await fetch(url, init);
   if (!r.ok || url.includes('/assets/') && !keepsAsset(r)) throw new Error(`kb-sw: ${r.status} ${url}`);

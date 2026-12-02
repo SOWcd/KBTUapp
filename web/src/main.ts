@@ -9,6 +9,7 @@ import { native } from './lib/native';
 import { i18n, loadLang } from './lib/i18n/index.svelte';
 import { applyTheme, initialTheme } from './lib/state/theme.svelte';
 import { ui } from './lib/state/ui.svelte';
+import { sheets } from './lib/state/sheets';
 import './lib/state/power.svelte'; // power saving's look before the first paint
 import './lib/state/keyboard.svelte'; // the app's box at its height without a keyboard, before the first paint
 
@@ -17,6 +18,13 @@ document.documentElement.lang = i18n.lang;
 const admissions = /^\/ako(\/|$)/.test(location.pathname);
 const web = !inTelegram && !admissions && !/^\/(show|screen)\/?$/.test(location.pathname);
 if (web) document.documentElement.dataset.web = '';
+if (web && onAndroid && 'serviceWorker' in navigator) {
+  // A cold notification tap can arrive before sign-in. App.svelte takes over this opener when it mounts.
+  sheets.deepLink = (start) => { tg.startParam = start; };
+  navigator.serviceWorker.addEventListener('message', ({ origin, data }) => {
+    if (origin === location.origin && typeof data?.pushStart === 'string' && data.pushStart) sheets.deepLink(data.pushStart);
+  });
+}
 // The side pills beside the capsule (ui/StandaloneBar): the web app's, and Telegram's on a computer, where Telegram's own
 // buttons are in the window's header (owner, Nov 28: those corners stood empty). Not in its full screen: there Telegram
 // draws its buttons over the page's corners, as on a phone.
