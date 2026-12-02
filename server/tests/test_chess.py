@@ -271,3 +271,25 @@ def test_timeout_is_authoritative_and_cleans_up_without_players(env, monkeypatch
     assert final["whiteMs"] == 0
     assert final["result"] == "b" and final["reason"] == "flag" and final["delta"] == -16
     assert len(final["moves"]) == 2
+
+
+def test_flag_fall_before_block_decides_game(env, monkeypatch):
+    c, cfg = env
+    _students(c)
+    _join(c, 101)
+    _join(c, 102)
+    now = [chess.now_ms()]
+    monkeypatch.setattr(chess, "now_ms", lambda: now[0])
+    _queue(c, 101)
+    gid = _queue(c, 102)["active"]
+    g = _position(c, gid, 101)
+    white, black = (101, 102) if g["side"] == "w" else (102, 101)
+    g = _send(c, gid, white, g, "e2e4").json()
+    g = _send(c, gid, black, g, "e7e5").json()
+    now[0] = g["deadline"] + 1
+    assert c.post("/api/forum/blocks", headers=tma(black), json={"user": g["white"]["id"]}).status_code == 204
+    con = db.connect(cfg.db_path)
+    chess.round_due(con)
+    result = con.execute("SELECT result, reason FROM chess_games WHERE id = ?", (gid,)).fetchone()
+    con.close()
+    assert tuple(result) == ("b", "flag")
