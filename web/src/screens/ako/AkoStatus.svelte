@@ -147,7 +147,8 @@
       <Button kind="gray" size="l" full done={copied} onclick={copy}>
         {#snippet icon()}<Copy size={20} />{/snippet}{aw(copied ? 'ako.copied' : 'ako.copyLink')}
       </Button>
-      {#if manualLink}<input bind:this={manualField} readonly value={manualLink} aria-label={aw('ako.copyLink')} onclick={(e) => e.currentTarget.select()} />{/if}
+      <!-- no clipboard at all: the link selected in the app's own field tile, for a long press's Copy -->
+      {#if manualLink}<div class="field"><input bind:this={manualField} readonly value={manualLink} aria-label={aw('ako.copyLink')} onclick={(e) => e.currentTarget.select()} /></div>{/if}
       <span class="sr" aria-live="polite">{copied ? aw('ako.copied') : ''}</span>
     </section>
   </div>
