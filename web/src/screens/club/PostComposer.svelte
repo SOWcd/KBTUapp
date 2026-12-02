@@ -1,9 +1,6 @@
 <script lang="ts">
-  // A new post, Head+: the club (if I lead several), a photo (re-encoded by the server like a cover), the
-  // title, the text, a label, who sees it (broadcast orgs only: every club member, with a bot message, or every
-  // student), and the pin. Publish shows it in News at once; leaving with something written asks first.
-  // `post`: editing it (its club's Head+) — the same form, filled; who sees it stays; Save sends only what changed.
-  // "Casting" makes it an offline casting: when and where, nobody signs up (lib/posts); a casting's time stays editable till it's over.
+  // Create or edit a club post, with an optional photo and offline casting (no sign-up).
+  // Editing keeps its audience and sends only changed fields; casting times stay editable until it ends.
   import ImagePlus from '@lucide/svelte/icons/image-plus';
   import X from '@lucide/svelte/icons/x';
   import { untrack } from 'svelte';
@@ -43,10 +40,6 @@
   const events = $derived(may(mine.find((m) => m.org.id === pick), 'events'));
   // a student initiative writes news from the Ascent's collab step on (server clubs.stories_open): till then, which step
   const locked = $derived(!post && !!mine.find((m) => m.org.id === pick)?.storiesLocked);
-  function toAscent() {
-    close(overlay.id);
-    requestAnimationFrame(() => document.getElementById('ascent')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
-  }
   const broadcast = $derived(!!data.orgs.find((o) => o.id === pick)?.canBroadcast || club?.kind === 'office' || club?.kind === 'app');
 
   const was = untrack(() => post); // the post as it was when the form opened
@@ -83,9 +76,7 @@
   const changed = $derived(Object.keys(patch).length > 0);
   let uploading = $state(false);
   let busy = $state(false);
-  // the title is the post's headline (the bot's message, the comments): a tap without one says so and puts the cursor
-  // there, never a grey button that doesn't say why
-  // engine: Field could hand out its input (focus): found in its wrapper for now
+  // A missing headline focuses the input instead of disabling Publish; Field exposes it through its wrapper.
   let titleBox = $state<HTMLElement>();
   let tried = $state(false);
   const noTitle = $derived(title.trim().length < 2);
@@ -103,31 +94,21 @@
     finally { uploading = false; }
   }
 
-  async function publish() {
+  async function submit() {
     if ((noTitle && needTitle()) || castWrong()) return;
     busy = true;
     try {
-      await api.createPost(pick, { title: title.trim(), body: body.trim(), tag: tag as PostTag | null, photoId: photo?.id ?? null, audience: broadcast && toClubs ? 'clubs' : 'public', pinned,
+      if (was) Object.assign(was, await api.updatePost(was.id, patch)); // update an open story or club page in place
+      else await api.createPost(pick, { title: title.trim(), body: body.trim(), tag: tag as PostTag | null, photoId: photo?.id ?? null, audience: broadcast && toClubs ? 'clubs' : 'public', pinned,
         ...(isCasting ? { casting: { from: castFrom, to: castTo, place: place.trim() } } : {}) });
-      leaving = true; // published: nothing left to lose
-      haptic.ok(); burst(); say(t('post.published'), 'party_popper_3d');
+      leaving = true;
+      haptic.ok();
+      if (was) say(phrase('post.saved'), 'sparkles_3d');
+      else { burst(); say(t('post.published'), 'party_popper_3d'); }
       void loadNews();
       if (isCasting) void loadCastings();
       close(overlay.id);
-    } catch (e) { haptic.error(); say(t(e instanceof ApiErr && e.message === 'link_title' ? 'post.linkTitle' : e instanceof ApiErr && e.message === 'ascent' ? 'post.locked' : e instanceof ApiErr && e.message === 'casting_live' ? 'casting.oneLive' : 'common.error'), 'warning_3d'); }
-    finally { busy = false; }
-  }
-
-  async function save() {
-    if (!was || (noTitle && needTitle()) || castWrong()) return;
-    busy = true;
-    try {
-      Object.assign(was, await api.updatePost(was.id, patch)); // a story or club page showing it updates in place
-      leaving = true; haptic.ok(); say(phrase('post.saved'), 'sparkles_3d');
-      void loadNews();
-      if (isCasting) void loadCastings();
-      close(overlay.id);
-    } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+    } catch (e) { haptic.error(); say(t(!was && e instanceof ApiErr ? e.message === 'link_title' ? 'post.linkTitle' : e.message === 'ascent' ? 'post.locked' : e.message === 'casting_live' ? 'casting.oneLive' : 'common.error' : 'common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
 
@@ -146,7 +127,7 @@
   {#if locked && !isCasting}
     <div class="stack">
       {@render castSwitch()}
-      <EmptyState icon={Lock} title={t('post.locked')} text={t('op.collab')} action={{ label: t('op.title'), onclick: toAscent }} />
+      <EmptyState icon={Lock} title={t('post.locked')} text={t('op.collab')} action={{ label: t('op.title'), onclick: () => { close(overlay.id); requestAnimationFrame(() => document.getElementById('ascent')?.scrollIntoView({ behavior: 'smooth', block: 'center' })); } }} />
     </div>
   {:else}
   <div class="stack">
@@ -202,8 +183,7 @@
 
   {#snippet footer()}
     {#if locked && !isCasting}<!-- no button: nothing to write yet -->
-    {:else if was}<Button kind="primary" size="l" full loading={busy} disabled={uploading || !changed} onclick={save}>{t('common.save')}</Button>
-    {:else}<Button kind="primary" size="l" full loading={busy} disabled={uploading || !(title.trim() || body.trim() || photo)} onclick={publish}>{t('post.publish')}</Button>{/if}
+    {:else}<Button kind="primary" size="l" full loading={busy} disabled={uploading || (was ? !changed : !(title.trim() || body.trim() || photo))} onclick={submit}>{was ? t('common.save') : t('post.publish')}</Button>{/if}
   {/snippet}
 </Sheet>
 
