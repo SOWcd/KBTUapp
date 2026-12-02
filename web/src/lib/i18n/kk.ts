@@ -1060,6 +1060,7 @@ const kk: Dict = {
   'person.eventsWord': { one: "іс-шара", other: "іс-шара" },
   'person.course': '{n} курс',
   'person.courseM': 'Магистратура, {n} курс',
+  'person.fromYourSchool': "Сенің мектебіңнен",
   'person.year': '{n} курс',
   'person.awardsWord': { one: "марапат", other: "марапат" },
   'person.clubsWord': { one: "клуб", other: "клуб" },

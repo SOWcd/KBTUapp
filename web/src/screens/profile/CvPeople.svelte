@@ -114,7 +114,10 @@
             </div>
           {/if}
           <Group>
-            {#each people as candidate (candidate.person.id)}
+            {#each people as candidate, i (candidate.person.id)}
+              {#if !candidate.matches.length && (i === 0 || people[i - 1].matches.length)}
+                <h3 class="school-caption fs-cap dim">{t('person.fromYourSchool')}</h3>
+              {/if}
               <Row title={candidate.person.name} subtitle={details(candidate)} accessory="chevron" onclick={() => person(candidate.person.id)}>
                 {#snippet lead()}<Avatar person={candidate.person} size={40} tappable={false} />{/snippet}
               </Row>
@@ -146,4 +149,5 @@
 <style>
   .suggestions { display: grid; gap: var(--s-4); }
   .filters { display: flex; gap: var(--s-2); padding-block: var(--s-1); overflow-x: auto; scrollbar-width: none; }
+  .school-caption { margin: 0; padding: var(--s-3) var(--s-4) 0; }
 </style>

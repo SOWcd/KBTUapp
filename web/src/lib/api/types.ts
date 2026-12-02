@@ -928,6 +928,7 @@ export interface CareerPeople {
   eligible: boolean;
   tracks: string[];
   consent: string;
+  /** An empty matches list marks a suggestion from the viewer's school. */
   people: { person: Pick<PersonRef, 'id' | 'name' | 'avatar'>; course: number | null; school: string | null; matches: string[] }[];
 }
 /** `suggest`: null while I haven't turned "Suggest me" on (the page offers it), else up to 5 to show. */
