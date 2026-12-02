@@ -189,14 +189,18 @@ html[data-boot=light]{background:#F2F2F7}
 // signed with the launch's initData read as telegram-web-app.js reads it; api/client.ts takes each answer once, early,
 // and only for that same initData. Nothing else is read or sent.
 (function () {
-  if (/^\/(show|screen)\/?$/.test(location.pathname) || !window.fetch) return;
-  var d = '';
-  try { d = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || ''; } catch (e) {}
-  if (!d) try { d = JSON.parse(sessionStorage.getItem('__telegram__initParams') || '{}').tgWebAppData || ''; } catch (e) {}
+  if (/^\/(show|screen)\/?$/.test(location.pathname) || /^\/ako(\/|$)/.test(location.pathname) || !window.fetch) return;
+  var params = new URLSearchParams(location.hash.slice(1)), saved = {};
+  try { saved = JSON.parse(sessionStorage.getItem('__telegram__initParams') || '{}') || {}; } catch (e) {}
+  var d = params.get('tgWebAppData') || saved.tgWebAppData || '';
   if (!d) return;
+  // Match api.me(true), including tg.kind: an unqualified /me was never consumed and fetched the whole account twice.
+  var platform = params.get('tgWebAppPlatform') || saved.tgWebAppPlatform || 'unknown';
+  var kind = /^android/.test(platform) ? 'android' : platform === 'ios' ? 'ios' : /^web/.test(platform) ? 'web' : 'desktop';
   var r = {};
-  ['/me', '/events', '/orgs', '/me/schedule', '/posts?scope=all', '/chats'].forEach(function (p) {
-    r[p] = fetch('/api' + p, { headers: { Authorization: 'tma ' + d } });
+  ['/me?platform=' + kind, '/events', '/orgs', '/me/schedule', '/posts?scope=all', '/chats'].forEach(function (p) {
+    r[p] = fetch('/api' + p, { headers: { Authorization: 'tma ' + d },
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(100000) : undefined });
     r[p].catch(function () {}); // a failure is the app's to see, when it takes the answer
   });
   window.__kbFirst = { auth: d, at: Date.now(), r: r };
