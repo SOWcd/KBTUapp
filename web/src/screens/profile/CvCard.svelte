@@ -4,6 +4,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { cw } from '../../lib/i18n/cv';
   import { open } from '../../lib/state/ui.svelte';
+  import { count } from '../../lib/stats';
   import type { Me } from '../../lib/api';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
@@ -19,7 +20,7 @@
 
 <Group>
   <Row icon={FileText} title={cw(draft ? 'continue' : 'build')} subtitle={cw('profileSub')} accessory="chevron"
-    onclick={() => open(CvSheet, { owner, initial: draft, onupdate: (next) => (cvDrafts.current = { owner, draft: next }) }, undefined, 'cv')} />
+    onclick={() => { count('do.cv'); open(CvSheet, { owner, initial: draft, onupdate: (next) => (cvDrafts.current = { owner, draft: next }) }, undefined, 'cv'); }} />
   <Row icon={UsersRound} title={cw('suggestedPeople')} subtitle={cw('careerTrack')} accessory="chevron"
     onclick={() => open(CvPeople, { owner }, undefined, 'cv-people')} />
 </Group>

@@ -217,9 +217,9 @@ def test_ratings_and_standings_are_separate_by_mode(env):
 
 
 def test_migration_recovers_mode_ratings_from_retained_games(tmp_path, monkeypatch):
-    path = str(tmp_path / "chess-v281.db")
+    path = str(tmp_path / "chess-v282.db")
     with monkeypatch.context() as legacy:
-        legacy.setattr(db, "MIGRATIONS", [step for step in db.MIGRATIONS if step[0] <= 281])
+        legacy.setattr(db, "MIGRATIONS", [step for step in db.MIGRATIONS if step[0] <= 282])
         db.init(path)
     con = db.connect(path)
     with db.tx(con):

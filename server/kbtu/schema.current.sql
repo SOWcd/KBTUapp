@@ -1892,6 +1892,14 @@ CREATE TABLE volunteers (
       created_at INTEGER NOT NULL,
       decided_at INTEGER,
       PRIMARY KEY (event_id, user_id));
+CREATE TABLE web_bot_logins (
+      digest BLOB PRIMARY KEY,
+      browser BLOB,
+      ip BLOB NOT NULL,
+      created_at INTEGER NOT NULL,
+      tg_id INTEGER,
+      profile TEXT
+    ) STRICT;
 CREATE TABLE web_login_used (
       digest BLOB PRIMARY KEY,
       expires_at INTEGER NOT NULL
@@ -2148,6 +2156,9 @@ CREATE UNIQUE INDEX vol_people_user ON vol_people(org_id, user_id) WHERE user_id
 CREATE INDEX vol_shifts_by_session ON vol_shifts(session_id);
 CREATE INDEX vol_shifts_by_vol ON vol_shifts(vol_id);
 CREATE INDEX vol_ties_by_user ON vol_ties(user_id);
+CREATE INDEX web_bot_logins_age ON web_bot_logins(created_at);
+CREATE INDEX web_bot_logins_ip ON web_bot_logins(ip, created_at);
+CREATE INDEX web_bot_logins_tg ON web_bot_logins(tg_id);
 CREATE INDEX web_login_used_expires ON web_login_used(expires_at);
 CREATE INDEX web_sessions_last_used ON web_sessions(last_used_at);
 CREATE INDEX web_sessions_user ON web_sessions(user_id);
@@ -2336,6 +2347,10 @@ CREATE TRIGGER sponsor_moved AFTER UPDATE OF tg_id ON users
                                                          OR EXISTS (SELECT 1 FROM sponsor_consents WHERE user_id = old.id)) BEGIN
         INSERT INTO sponsor_consents (user_id, version, show, at) VALUES (old.id, 'sp1', 0, unixepoch());
     END;
+CREATE TRIGGER web_bot_logins_revoke AFTER UPDATE OF banned_at, tg_id ON users
+      WHEN new.banned_at IS NOT NULL OR old.tg_id != new.tg_id BEGIN
+        DELETE FROM web_bot_logins WHERE tg_id = old.tg_id;
+      END;
 CREATE TRIGGER web_sessions_revoke AFTER UPDATE OF banned_at, tg_id ON users
       WHEN new.banned_at IS NOT NULL OR old.tg_id != new.tg_id BEGIN
         DELETE FROM web_sessions WHERE user_id = old.id;

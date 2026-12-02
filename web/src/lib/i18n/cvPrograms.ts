@@ -13,7 +13,7 @@ export const cvProgramGroups: readonly { id: string; school: string; programs: r
     ['site-data-science', 'Деректер туралы ғылым және жасанды интеллект', 'Наука о данных и искусственный интеллект', 'Data Science and Artificial Intelligence'],
     ['site-games', 'Ойындарды әзірлеу', 'Разработка игр', 'Game Development'],
   ] },
-  { id: 'seogi', school: 'SEOGI', programs: [
+  { id: 'seogi', school: 'SEPI', programs: [
     ['seogi-petroleum', 'Мұнай-газ ісі', 'Нефтегазовое дело', 'Petroleum Engineering'],
     ['seogi-uranium', 'Уран ісі', 'Урановое дело', 'Uranium Engineering'],
     ['seogi-upc', 'Мұнай инженериясы (UPC)', 'Нефтяная инженерия (UPC)', 'Petroleum Engineering (UPC)'],

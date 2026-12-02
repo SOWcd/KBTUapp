@@ -9,10 +9,11 @@ export type Screen = 'tab.afisha' | 'tab.forum' | 'tab.club' | 'tab.profile'
   | 'sheet.map' | 'sheet.week' | 'sheet.awards' | 'sheet.studio' | 'sheet.news' | 'sheet.feed' | 'sheet.assistant'
   | 'sheet.scanner' | 'sheet.doorpeople' | 'sheet.attendees' | 'sheet.manage' | 'sheet.editor' | 'sheet.team' | 'sheet.member' | 'sheet.joininbox'
   | 'sheet.pay' | 'sheet.people' | 'sheet.sponsors' | 'sheet.teams';
-// the second line: what shipped since Nov 20, each counted where it's used
+// the second line: what shipped since Nov 20, each counted where it's used; the third: features that had no key before Dec 2
 type Action = 'do.signup' | 'do.follow' | 'do.forum' | 'do.casting' | 'do.qr' | 'do.donate'
   | 'do.coming' | 'do.heart' | 'do.comment' | 'do.research' | 'do.pymk' | 'do.pymkon' | 'do.share' | 'do.filter' | 'do.past'
-  | 'do.calendar' | 'do.photo' | 'do.helpus' | 'do.anon' | 'do.chatlink' | 'do.kri';
+  | 'do.calendar' | 'do.photo' | 'do.helpus' | 'do.anon' | 'do.chatlink' | 'do.kri'
+  | 'do.spy' | 'do.library' | 'do.subjects' | 'do.santa' | 'do.stories' | 'do.tournament' | 'do.crew' | 'do.cv' | 'do.rooms';
 // the appeals composer's funnel (server stats.APPEALS): counts only, never a word
 type Appeal = 'apl.open' | 'apl.typed' | 'apl.ai' | 'apl.sent' | 'apl.drop' | 'apl.del';
 // the Android tester sheet: shown, shown the second time, tapped; Profile's Google Play row: drawn, tapped (server stats.ANDROID_APP)

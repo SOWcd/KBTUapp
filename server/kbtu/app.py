@@ -695,6 +695,13 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         log.warning("FORUM_CHANNEL is set without FORUM_GROUP: deleted posts' copies in its discussion group stay")
     app.state.policy = policy
 
+    def telegram_session(request: Request, con, tg: dict, t: int) -> str:
+        v = _upsert(con, tg, cfg.admins)
+        logic.guests.claim_username(con, v.id)  # only while Telegram's proof of this username is fresh
+        con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL WHERE browser = ?",
+                    (web_auth._digest(request.cookies.get(web_auth.BOT_COOKIE, "")),))
+        return web_auth.issue(con, v.id, request.cookies.get(web_auth.COOKIE, ""), t)
+
     @app.post("/api/web/login", status_code=204)
     def web_login(request: Request, con: Con, body: dict = Body(...)):
         _web_csrf(request, cfg.domain)
@@ -704,10 +711,30 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             raise ApiError("forbidden", "web_login")
         with db.tx(con):
             web_auth.consume(con, tg, t)
-            v = _upsert(con, tg, cfg.admins)
-            logic.guests.claim_username(con, v.id)  # only while Telegram's proof of this username is fresh
-            token = web_auth.issue(con, v.id, request.cookies.get(web_auth.COOKIE, ""), t)
+            token = telegram_session(request, con, tg, t)
         return _signed_in(token)
+
+    @app.post("/api/web/bot/start")
+    def web_bot_start(request: Request, con: Con):
+        _web_csrf(request, cfg.domain)
+        nonce, cookie = web_auth.bot_start(con, _visitor_ip(request), cfg.token_key, logic.now())
+        response = JSONResponse({"nonce": nonce, "url": f"https://t.me/{cfg.bot_username}?start=login_{nonce}"},
+                                headers={"Cache-Control": "no-store"})
+        response.set_cookie(web_auth.BOT_COOKIE, cookie, max_age=web_auth.BOT_AGE, secure=True, httponly=True, samesite="lax", path="/")
+        return response
+
+    @app.post("/api/web/bot/status")
+    def web_bot_status(request: Request, con: Con, body: dict = Body(...)):
+        _web_csrf(request, cfg.domain)
+        t = logic.now()
+        with db.tx(con):
+            tg = web_auth.bot_consume(con, body.get("nonce"), request.cookies.get(web_auth.BOT_COOKIE, ""), t)
+            if tg is None:
+                return JSONResponse({"pending": True}, headers={"Cache-Control": "no-store"})
+            token = telegram_session(request, con, tg, t)
+        response = _signed_in(token)
+        response.delete_cookie(web_auth.BOT_COOKIE, secure=True, httponly=True, samesite="lax", path="/")
+        return response
 
     @app.post("/api/web/logout", status_code=204)
     def web_logout(request: Request, con: Con):

@@ -164,8 +164,24 @@ MIGRATIONS: list[tuple[int, str]] = [
     BEGIN
       DELETE FROM friend_request_cvs WHERE from_id = NEW.from_id AND to_id = NEW.to_id;
     END;"""),
+    # A bot sign-in's nonce and browser binding are hashed; spent attempts count toward the five-minute IP cap.
+    (279, """CREATE TABLE web_bot_logins (
+      digest BLOB PRIMARY KEY,
+      browser BLOB,
+      ip BLOB NOT NULL,
+      created_at INTEGER NOT NULL,
+      tg_id INTEGER,
+      profile TEXT
+    ) STRICT;
+    CREATE INDEX web_bot_logins_ip ON web_bot_logins(ip, created_at);
+    CREATE INDEX web_bot_logins_age ON web_bot_logins(created_at);
+    CREATE INDEX web_bot_logins_tg ON web_bot_logins(tg_id);
+    CREATE TRIGGER web_bot_logins_revoke AFTER UPDATE OF banned_at, tg_id ON users
+      WHEN new.banned_at IS NOT NULL OR old.tg_id != new.tg_id BEGIN
+        DELETE FROM web_bot_logins WHERE tg_id = old.tg_id;
+      END;"""),
     # Chess ratings outlive recent games. Erasing a player cascades to their invitations and matches.
-    (279, """CREATE TABLE chess_players (
+    (280, """CREATE TABLE chess_players (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       consent TEXT NOT NULL,
       joined_at INTEGER NOT NULL,
@@ -225,18 +241,18 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX chess_invites_to ON chess_invites(to_id, status, at);
     CREATE INDEX chess_invites_from ON chess_invites(from_id, at);"""),
     # Save each player's chosen board on the match so replays keep both themes.
-    (280, """ALTER TABLE chess_players ADD COLUMN board_theme TEXT NOT NULL DEFAULT 'sage'
+    (281, """ALTER TABLE chess_players ADD COLUMN board_theme TEXT NOT NULL DEFAULT 'sage'
         CHECK (board_theme IN ('sage', 'slate', 'larpers'));
     ALTER TABLE chess_games ADD COLUMN white_theme TEXT NOT NULL DEFAULT 'sage'
         CHECK (white_theme IN ('sage', 'slate', 'larpers'));
     ALTER TABLE chess_games ADD COLUMN black_theme TEXT NOT NULL DEFAULT 'sage'
         CHECK (black_theme IN ('sage', 'slate', 'larpers'));"""),
     # Existing games and invitations keep their original 5+3 clocks.
-    (281, """ALTER TABLE chess_players ADD COLUMN search_control TEXT NOT NULL DEFAULT '5+3';
+    (282, """ALTER TABLE chess_players ADD COLUMN search_control TEXT NOT NULL DEFAULT '5+3';
     ALTER TABLE chess_games ADD COLUMN time_control TEXT NOT NULL DEFAULT '5+3';
     ALTER TABLE chess_invites ADD COLUMN time_control TEXT NOT NULL DEFAULT '5+3';"""),
     # Recover ratings by clock from retained results. Older, pruned results stay with the original blitz ladder.
-    (282, """CREATE TABLE chess_ratings (
+    (283, """CREATE TABLE chess_ratings (
       user_id INTEGER NOT NULL REFERENCES chess_players(user_id) ON DELETE CASCADE,
       mode TEXT NOT NULL CHECK (mode IN ('bullet', 'blitz', 'rapid')),
       rating INTEGER NOT NULL,

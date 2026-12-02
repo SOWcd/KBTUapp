@@ -216,6 +216,10 @@ export function openLink(url: string, web = false): void {
   else window.open(url, '_blank', 'noopener');
 }
 
+export function openInstallGuide(): void {
+  openLink(location.origin + '/install', true);
+}
+
 /** QR scanner (phones only): the iPhone app's own, else Telegram's popup. `onText` returns true to close it.
  *  Returns false when unavailable. */
 export function scanQr(text: string, onText: (value: string) => boolean): boolean {
