@@ -18,7 +18,7 @@ vi.mock('./sheets', () => ({ sheets: {} }));
 vi.mock('../teamConsent', () => ({ TEAM_CONSENT: 'test', teamConsentOk: vi.fn() }));
 vi.mock('./staffAccess.svelte', () => ({ onStaffLoss: vi.fn(), staffStill: vi.fn() }));
 
-import { data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, toggleGoing, declineInvite } from './data.svelte';
+import { cancelGoing, data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, toggleGoing, declineInvite } from './data.svelte';
 import { ApiErr } from '../api/errors';
 import { keptTickets, keepTickets, TICKETS } from '../offlineTickets';
 import { cancelAccountRequests, recovery } from './recovery';
@@ -200,4 +200,24 @@ it('keeps a meeting ticket when declining fails', async () => {
   await Promise.all(actions);
   expect(goingPending.has(1)).toBe(false);
   expect(eventById(1)?.my).toEqual(ticket);
+});
+
+it.each(['hold', 'cancelled', 'waitlist', null] as const)('releases a paid seat without registering again when its current status is %s', async (status) => {
+  data.events = [{ ...card(status && { ...ticket, status }), price: 1000 }];
+  const cancelled = { ...data.events[0], my: { ...ticket, status: 'cancelled' as const } };
+  let answer!: (e: EventCard) => void;
+  unregister.mockImplementationOnce(() => new Promise<EventCard>((resolve) => { answer = resolve; }));
+  cancelGoing(1);
+  await Promise.resolve();
+  expect(goingPending.has(1)).toBe(true);
+  expect(goingBusy.has(1)).toBe(true);
+  cancelGoing(1);
+  await Promise.resolve();
+  expect(unregister).toHaveBeenCalledExactlyOnceWith(1);
+  expect(register).not.toHaveBeenCalled();
+  answer(cancelled);
+  await Promise.all(actions);
+  expect(eventById(1)?.my?.status).toBe('cancelled');
+  expect(goingPending.has(1)).toBe(false);
+  expect(goingBusy.has(1)).toBe(false);
 });
