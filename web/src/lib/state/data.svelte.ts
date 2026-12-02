@@ -739,7 +739,7 @@ export function toggleGoing(id: Id, onPaid?: (e: EventCard) => void, team?: Team
     taps++;
     try {
       const after = leaving ? await api.unregister(id) : await api.register(id, refs()[id], phone, answers, joins, wish, agrees ? TEAM_CONSENT : undefined);
-      if (!leaving) { count('do.signup'); count('signup.done'); }
+      if (!leaving) { count('do.signup'); count('signup.done'); if (wish) count('do.santa'); }
       if (phone && session.me?.student) session.me.student.phone = phone;
       if (after.teamsConsent !== undefined && session.me?.teams) session.me.teams.consent = after.teamsConsent; // the server's word
       put(after);

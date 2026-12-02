@@ -35,6 +35,7 @@
   import X from '@lucide/svelte/icons/x';
   import { theme, reveal, paintFor, type Theme } from '../../lib/state/theme.svelte';
   import { close, removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { count } from '../../lib/stats';
   import { t, i18n, placeOf } from '../../lib/i18n/index.svelte';
   import { haptic, inTelegram } from '../../lib/tg';
   import { campusPoint, roomOf, floorOf, nearRooms, spotOf, placeSpot } from '../../lib/map';
@@ -167,7 +168,7 @@
   api.mapRooms().then((r) => (week = r.rooms), () => {});
   const freeHere = $derived(!week || !freeOn || ver !== 'main' ? [] : freeTints(ROOMS[cur], week, clock));
   const roomLine = $derived(roomLineOf(room, week, clock));
-  function toggleFree() { haptic.select(); freeOn = !freeOn; clock = nowTs(); if (freeOn) say(t('map.freeHint'), 'sparkles_3d'); }
+  function toggleFree() { haptic.select(); freeOn = !freeOn; clock = nowTs(); if (freeOn) { count('do.rooms'); say(t('map.freeHint'), 'sparkles_3d'); } }
   const flawsHere = $derived(flawsOn(mine, cur, ver));
   function flaw(at: { x: number; y: number }): boolean {
     const [u, v] = uvAt(at.x, at.y);
