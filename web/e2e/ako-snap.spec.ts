@@ -66,6 +66,37 @@ test('admissions: a sent package and the website\'s start', async ({ page, qa, f
   await shot(p, 'ako-start');
 });
 
+for (const method of ['clipboard', 'legacy', 'false', 'throw'] as const) {
+  test(`admissions: copy return link with ${method}`, async ({ page, qa, faults }, info) => {
+    await page.addInitScript((method) => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText: async () => { if (method !== 'clipboard') throw new Error('denied'); },
+      } });
+      document.execCommand = () => {
+        if (method === 'throw') throw new Error('denied');
+        return method === 'legacy';
+      };
+    }, method);
+    await openAko(page, qa, qa.ako.sent!, info, faults);
+    const copy = page.getByRole('button', { name: tr('ako.copyLink'), exact: true });
+    await copy.click();
+    const link = page.getByRole('textbox', { name: tr('ako.copyLink') });
+    if (method === 'clipboard' || method === 'legacy') {
+      await expect(page.getByRole('button', { name: tr('ako.copied'), exact: true })).toBeVisible();
+      await expect(link).toHaveCount(0);
+    } else {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt) await copy.click();
+        await expect(copy).toBeVisible();
+        await expect(page.getByText(tr('ako.copied'), { exact: true })).toHaveCount(0);
+        await expect(link).toHaveValue(page.url());
+        await expect(link).toBeFocused();
+        expect(await link.evaluate((node: HTMLInputElement) => [node.selectionStart, node.selectionEnd])).toEqual([0, page.url().length]);
+      }
+    }
+  });
+}
+
 test('admissions: the managers\' desk in Studio', async ({ open }) => {
   const p = await open('Dana');
   // her first time in an office's team: its welcome first (App.svelte, OfficeWelcome)

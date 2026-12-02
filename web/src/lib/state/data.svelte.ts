@@ -21,6 +21,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { dayNo, nowTs } from '../time';
 import { endOf } from '../eventTime';
 import { clearCache } from './cache';
+import { DRAFT_AGE, recovery } from './recovery';
 import { castingOn } from '../posts';
 import { unreachable } from '../api/errors';
 
@@ -846,23 +847,32 @@ export async function leaveClub(m: Membership): Promise<void> {
 const SKIP_KEY = 'kb-skip';
 /** a class on a day (the local day number): the same subject at the same time is the same class */
 export const classKey = (day: number, c: ClassItem): string => `${day}|${c.begins}|${c.subject}`;
-export const skipped = new SvelteSet<string>((() => {
-  try { return (JSON.parse(localStorage.getItem(SKIP_KEY) || '[]') as string[]).filter((k) => Number(k.split('|')[0]) >= dayNo(nowTs())); }
-  catch { return []; }
-})());
+export const skipped = new SvelteSet<string>();
+export function loadSkipped(owner: string | null): void {
+  try { localStorage.removeItem(SKIP_KEY); } catch { /* the old key has no known owner */ }
+  const saved = recovery.read<unknown>(owner, SKIP_KEY, DRAFT_AGE);
+  skipped.clear();
+  if (Array.isArray(saved)) for (const key of saved) {
+    if (typeof key === 'string' && Number(key.split('|')[0]) >= dayNo(nowTs())) skipped.add(key);
+  }
+}
 export async function skipClass(key: string, c: ClassItem): Promise<void> {
+  const owner = recovery.scope(), uid = session.me?.id;
+  if (!session.verified || session.revoked || session.banned) return;
   if (skipped.has(key)) { skipped.delete(key); haptic.tap(); say(t('skip.back'), 'sparkles_3d'); }
   else {
     if (!(await sheets.ask({ title: t('skip.ask', { subject: subjectOf(c) }), text: t('skip.text'), ok: t('skip.ok'), cancel: t('skip.cancel') }))) return;
+    if (recovery.scope() !== owner || session.me?.id !== uid || !session.verified) return;
     skipped.add(key); haptic.select(); say(t('skip.done'), 'spiral_calendar_3d');
   }
-  try { localStorage.setItem(SKIP_KEY, JSON.stringify([...skipped])); } catch { /* blocked */ }
+  recovery.write(owner, SKIP_KEY, JSON.stringify([...skipped]));
 }
 
 /** My week deleted (the Week sheet): gone from every screen at once, back if the server says no; the classes I skip
  *  go too once it's done (unseen without the week) */
 export async function dropSchedule(): Promise<void> {
   if (scheduleDeleting) return;
+  const owner = recovery.scope();
   scheduleDeleting = true;
   scheduleLoad = null;
   const before = data.schedule;
@@ -870,7 +880,7 @@ export async function dropSchedule(): Promise<void> {
   try {
     await api.deleteSchedule();
     skipped.clear();
-    try { localStorage.removeItem(SKIP_KEY); } catch { /* blocked */ }
+    recovery.clear(owner, SKIP_KEY);
     clearCache(); // else the phone's saved copy of the app's data holds the week for days
     haptic.ok(); say(t('pd.deleted'), 'sparkles_3d');
   } catch {
