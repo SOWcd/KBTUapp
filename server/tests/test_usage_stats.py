@@ -306,6 +306,20 @@ def test_layout_buckets_by_platform(env):
     assert len(re.search(r"LAY_EDGES = \[(.*?)\]", lay).group(1).split(",")) + 1 == len(stats.LAY)
     assert tuple(re.findall(r"'([a-z_]+)'", re.search(r"type LayMetric = (.*?);", src).group(1))) == tuple(stats.LAY_VALUES)
     assert (*re.findall(r"'(\d+)'", re.search(r"TG_MAJORS = \[(.*?)\]", lay).group(1)), "x") == stats.TG_MAJORS
+    assert tuple(re.findall(r"'([a-z_]+)'", re.search(r"type Platform = (.*?);", src).group(1))) == stats.PLATFORMS
+    # outside Telegram: the iPhone's home-screen app apart from its Safari tab, the window's numbers, the status bar meta;
+    # a screen's open time stays one 'web' (a platform of a few people would name them)
+    con.execute("DELETE FROM usage_days")
+    post(c, 15, {"lay.web_ios_standalone.x.scr.7": 1, "lay.web_ios_standalone.x.app_b_r.0": 1, "lay.web_ios_standalone.x.bt.1": 1,
+                 "lay.web_ios_safari.x.vv.2": 1, "lay.web.x.scr.0": 1, "open.web_other.0": 1,
+                 "tti.tab.afisha.web.0": 1, "tti.tab.afisha.web_ios_safari.0": 1})
+    assert totals(con) == {"lay.web_ios_standalone.x.scr.7": 1, "lay.web_ios_standalone.x.app_b_r.0": 1,
+                           "lay.web_ios_standalone.x.bt.1": 1, "lay.web_ios_safari.x.vv.2": 1, "open.web_other.0": 1,
+                           "tti.tab.afisha.web.0": 1}  # the old 'web' layout and a split tti: dropped
+    assert stats.layout(con, 1).split("\n") == [
+        "web_ios_safari tg x: fullscreen 0/0", "  innerHeight - visualViewport.height: 9-16 1",
+        "web_ios_standalone tg x: fullscreen 0/0", "  status bar black-translucent 1/1", "  screen.height - innerHeight: 65+ 1",
+        "  innerHeight - #app bottom, resized: 0 1"]
 
 
 def test_hero_kinds_counted_without_an_item(env):
