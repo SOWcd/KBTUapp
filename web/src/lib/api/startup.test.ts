@@ -79,7 +79,7 @@ it('keeps account cancellation and ban handling for prefetched responses', async
   account.controller.abort();
   await expect(server.me(true)).rejects.toMatchObject({ code: 'forbidden', message: 'init_data' });
   account.controller = new AbortController();
-  first!.r['/me?platform=ios'] = Promise.resolve(Response.json({ error: 'forbidden', message: 'banned' }, { status: 403 }));
+  first!.r['/me?platform=ios'] = Promise.resolve(Response.json({ error: 'forbidden', message: 'banned', reason: null, contact: null }, { status: 403 }) // the platform ban's shape (app.py ban_info));
   const dispatch = vi.fn();
   vi.stubGlobal('dispatchEvent', dispatch);
   await expect(server.me(true)).rejects.toMatchObject({ code: 'forbidden', message: 'banned' });
