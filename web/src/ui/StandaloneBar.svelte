@@ -17,34 +17,23 @@
   import { glass } from './glass';
   import { tabSearches, type TabSearch } from './PullSearch.svelte';
 
-  // tint: the page on top is tinted (as the capsule's): wherever the side pills go solid they take its colour
-  // back: a screen is open. The left pill is then Back, in a browser and in Telegram on a computer alike (owner, Nov 29:
-  // exactly the web app's bar there): it presses the same handler as Telegram's own Back (lib/tg backButton)
+  // Solid pills share the capsule's tint; Back uses the same handler as Telegram's BackButton.
   let { back, tint = null }: { back: boolean; tint?: string | null } = $props();
 
-  // Quick launch (owner, Nov 24): the right pill holds the four things students open from anywhere (the Afisha's own
-  // shortcuts), two taps from any tab. Closed it shows four dots; they are the tiles themselves, small. A tap drops
-  // them out of the pill into a shelf that grows under it (never over the capsule), each dot becoming its tile, and
-  // the pill's face turns into an x that closes it (transforms only, nothing mounts on the tap).
+  // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
   let launching = $state(false), grid = $state<HTMLDivElement>();
-  const iris = (go: () => void) => (e: MouseEvent) => { irisFrom(e); go(); };
+  const iris = (page: 'feed' | 'gallery' | 'news') => (e: MouseEvent) => { irisFrom(e); sheets[page](); };
   const tiles = $derived([
     { icon: MapIcon, label: t('map.open'), go: openMapFrom },
-    { icon: Play, label: t('page.feed'), go: iris(() => sheets.feed()), off: !data.events.some((e) => e.status !== 'cancelled') },
-    { icon: Images, label: t('gallery.title'), go: iris(() => sheets.gallery()) },
-    { icon: Newspaper, label: t('page.news'), go: iris(() => sheets.news()) },
+    { icon: Play, label: t('page.feed'), go: iris('feed'), off: !data.events.some((e) => e.status !== 'cancelled') },
+    { icon: Images, label: t('gallery.title'), go: iris('gallery') },
+    { icon: Newspaper, label: t('page.news'), go: iris('news') },
   ]);
   // the map's chunk on the press (the other three are warmed with the app, App.svelte warmPages)
   const warm = () => void import('../screens/map/CampusMap.svelte').catch(() => {});
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') launching = false; };
-  function unfold() {
-    flushSync(() => { launching = true; });
-    grid?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
-  }
 
-  // The screen's own action (owner, Nov 27), as an iOS nav bar's trailing item: the screen on top declares it
-  // (Overlay.action) the way it names itself in the capsule, and the pill becomes it. The dots fade into the pill's
-  // middle and the action's icon turns in; one action to the next crossfades the same way. None: the menu is back.
+  // The top screen's Overlay.action replaces the menu; its icon turns in as the dots fade into the pill.
   const act = $derived(topAction());
   $effect(() => { if (act) launching = false; });
   const turn = (_: Element, { out = false } = {}) => ({ duration: calm() ? 0 : out ? 140 : 380, delay: out ? 0 : 60, easing: out ? cubicIn : backOut,
@@ -52,19 +41,19 @@
   function press(e: MouseEvent) {
     if (act) act.run(e);
     else if (launching) launching = false;
-    else unfold();
+    else {
+      flushSync(() => { launching = true; });
+      grid?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    }
   }
 
-  // The one search of the web app. No Back: the left pill is Search, and a tap stretches it into a field across the whole
-  // bar (the capsule and quick launch step aside); it types into the tab's own search (each tab's PullSearch lends its
-  // value). Profile has none: the Afisha's. An overlay over the results brings the Back face; the field is back after it.
+  // Search stretches across the bar, borrowing the tab's PullSearch (Afisha on Profile).
+  // An overlay temporarily replaces the field with Back, preserving the search underneath.
   let field = $state(false), active = $state.raw<TabSearch | null>(null), tabAt = $state(ui.tab);
   let input = $state<HTMLInputElement>();
   const shown = $derived(field && !back);
-  const mine = () => [...tabSearches].find((s) => {
-    const tab = s.node?.closest<HTMLElement>('.tab');
-    return !tab || tab.classList.contains('on'); // the shown tab (App.svelte), not one away or being drawn unseen
-  }) ?? null;
+  // Only the shown tab, or a search outside the tabs (App.svelte).
+  const mine = () => [...tabSearches].find((s) => s.node?.closest('.tab')?.classList.contains('on') ?? true) ?? null;
 
   async function search() {
     if (ui.tab === 'profile') goTab('afisha');
@@ -98,9 +87,7 @@
 </script>
 
 <header class="bar" style:--chrome-tint={tint}>
-  <!-- always there (owner, Nov 22): the capsule's glass, a step smaller than it. Its face changes, Search <-> Back: the
-       old one leaves a few px towards where it came from, the new one settles in from the other side, the word a beat
-       behind its icon. Or it becomes the search field (above). -->
+  <!-- Search and Back slide past each other, the word following its icon; the pill can expand into the field. -->
   <div class="glass glass-pill side left" class:back class:field={shown} class:tinted={!!tint} class:flat={onAndroid} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span>
     <button class="face" type="button" inert={shown} aria-label={back ? t('web.back') : t('web.search')} onclick={() => (back ? backButton.click() : void search())}>
@@ -124,9 +111,8 @@
   </button>
   <div class="grid" class:open={launching} class:away={shown} class:hid={!!act} role="menu" tabindex="-1" inert={!launching} bind:this={grid} onkeydown={esc}>
     {#each tiles as x, i (i)}
-      {@const Icon = x.icon}
       <button class="tile" type="button" role="menuitem" disabled={x.off} style:--i={i} onclick={(e) => { launching = false; x.go(e); }}>
-        <span class="chip"><Icon size={20} strokeWidth={2} /></span>
+        <span class="chip"><x.icon size={20} strokeWidth={2} /></span>
         <span class="lb">{x.label}</span>
       </button>
     {/each}
@@ -134,8 +120,7 @@
 </header>
 
 <style>
-  /* the capsule's own line (its top and 38 px, ui/Capsule.svelte); the pills 34 px on its middle, one width (--pill,
-     tokens.css), the capsule the largest thing in the bar, 10 px clear of each */
+  /* Centre the 34 px pills on the 38 px capsule, with 10 px clearance on each side. */
   .bar { position: absolute; inset: max(8px, calc(var(--safe-top) + (var(--tg-head) - 38px) / 2)) 0 auto; height: 38px;
     z-index: calc(var(--z-sheet) + 7); padding-inline: 12px; display: flex; align-items: center; pointer-events: none; }
   .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
@@ -157,11 +142,8 @@
   .face::after { content: ''; position: absolute; inset: -5px 0; } /* 34 seen, 44 to the finger, on what takes the tap: the left pill's face, the right pill itself */
   .more > .tone-base::after { content: ''; position: absolute; inset: -5px 0; pointer-events: auto; }
 
-  /* quick launch. The shelf waits unseen in the pill's own box and comes down from under it on a spring (a 2% breath
-     past its size), 8 px under the bar: the capsule stays whole. Closing is the same gesture back, on one
-     curve for the glass and the tiles so they travel as one thing: the glass thins away as it draws up into the pill
-     (gone before it is small: no dark box around the dots), the tiles ride home in it, their icons going as they
-     shrink, and land as the dots, the x turning out under them. */
+  /* The shelf springs 8 px below the bar with 2% overshoot. On closing, glass and tiles travel together;
+     the glass fades before it shrinks to the dots, avoiding a dark box around them. */
   .bar { --spring: var(--ease-spring); }
   @supports (transition-timing-function: linear(0, 1)) {
     .bar { --spring: linear(0, 0.083 4%, 0.26 8%, 0.503 13%, 0.707 18%, 0.875 24%, 0.967 30%, 1.011 37%, 1.02 45%, 1.011 55%, 1.003 67%, 1 80%, 1); }
@@ -175,8 +157,7 @@
   /* the pill's face: the dots leave it (they are the tiles, below), an x turns in where they were */
   .more > :global(svg) { opacity: 0; transform: rotate(-90deg) scale(.5); transition: opacity 180ms var(--ease) 80ms, transform 320ms var(--ease) 40ms; }
   .more.open > :global(svg) { opacity: 1; transform: none; transition: opacity 200ms var(--ease) 90ms, transform 460ms var(--spring) 60ms; }
-  /* the tiles lie where they stand open, in the shelf's box; closed, each is drawn at an eighth with its chip's middle
-     on its dot of the 2 x 2 on the pill (5 px dots, 9 px apart, about the pill's middle) */
+  /* Closed tiles shrink to an eighth: their chips form 5 px dots, 9 px apart, centred in the pill. */
   .grid { position: absolute; top: 44px; right: 12px; width: 192px; height: 172px; outline: none; pointer-events: none;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease); }
   .grid.open { pointer-events: auto; }
@@ -193,8 +174,7 @@
   .tile:active, .tile:disabled { opacity: 1; }
   .chip { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border-radius: var(--r-full);
     background: var(--text); transition: background-color 200ms var(--ease) 140ms, transform 200ms var(--ease-bounce); }
-  /* a small lens of the panel's own glass (owner: flat grey discs read as old iOS): clear fill, a sheen from the top, the
-     lens rim light above and low below */
+  /* Glass lenses: clear fill, top sheen and rim light above and below. */
   .open .chip { background: radial-gradient(120% 90% at 50% 0%, var(--glass-sheen), transparent 60%), var(--glass-clear);
     box-shadow: inset 0 1px 0 var(--lens-rim), inset 0 -1px 0 var(--lens-rim-low), inset 0 0 0 1px var(--lg-rim-base);
     transition-delay: calc(var(--i) * 30ms), 0s; }
