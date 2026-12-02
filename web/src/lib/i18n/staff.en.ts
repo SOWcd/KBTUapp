@@ -179,6 +179,7 @@ const en: StaffDict = {
   'adm.drafts': "From channels",
   'adm.doneList': "Done",
   'adm.undo': "Undo",
+  'adm.donorProfile': "Profile",
   'adm.undone': "undone",
   'adm.undoneSay': "Undone",
   'adm.tooLate': "Too late to undo",
