@@ -17,10 +17,11 @@ import { onTeam } from '../perms';
 import { haptic, requestWriteAccess } from '../tg';
 import { count } from '../stats';
 import { burst } from '../../ui/burst';
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { dayNo, nowTs } from '../time';
 import { endOf } from '../eventTime';
 import { clearCache } from './cache';
+import { accountRequest, recovery } from './recovery';
 import { castingOn } from '../posts';
 import { unreachable } from '../api/errors';
 
@@ -30,7 +31,7 @@ export const data = $state({
   donations: null as DonationReview[] | null,
   events: [] as EventCard[],
   // events opened outside the afisha (a club's page, a link: an initiative's are only there, server seats.on_afisha),
-  // kept for the session so their buttons work; never saved on the phone
+  // kept for the session so their buttons work; only confirmed tickets go in the door copy
   opened: [] as EventCard[],
   eventsReady: false,
   past: [] as EventCard[], // Afisha's "Past": every Afisha event of the last month, mine marked by `my`, newest first (with the Afisha)
@@ -381,7 +382,20 @@ export async function loadAfisha(): Promise<void> {
   void loadMyPast();
   const at = taps, ratedAt = ratingTaps;
   await Promise.allSettled([
-    api.events().then((events) => { if (at === taps) data.events = events; data.error = false; data.offline = false; },
+    api.events().then((events) => {
+      if (at === taps) {
+        events = events.map((e) => {
+          const pending = goingPending.has(e.id) && eventById(e.id);
+          return pending ? { ...e, my: pending.my, taken: pending.taken } : e;
+        });
+        if (data.opened.length) {
+          const listed = new Set(events.map((e) => e.id));
+          data.opened = data.opened.filter((e) => !listed.has(e.id)); // the fresh list now owns these registrations
+        }
+        data.events = events;
+      }
+      data.error = false; data.offline = false; retryRegistrationReads();
+    },
       (e) => { data.error = true; data.offline = unreachable(e); })
       .finally(() => { data.eventsReady = true; }),
     api.orgs().then((orgs) => {
@@ -612,6 +626,11 @@ export function put(card: EventCard): void {
     const i = list.findIndex((e) => e.id === card.id);
     if (i >= 0) list[i] = card;
   }
+  // The list refresh and the idle snapshot can both come after the student closes the app.
+  const owner = recovery.scope();
+  if (owner) void import('../offlineTickets').then((m) => {
+    if (recovery.scope() === owner) return m.keepTickets(card, !data.offline);
+  }).catch(() => {});
 }
 
 export const ratingBusy = new SvelteSet<Id>();
@@ -688,6 +707,35 @@ export const goingBusy = new SvelteSet<Id>();
 // Includes optimistic free sign-ups: a ticket opened now waits for its code in place.
 export const goingPending = new SvelteSet<Id>();
 
+// Wake only reads. A lost reply can follow a committed sign-up or cancellation.
+const registrationRetries = new SvelteMap<Id, () => void>();
+export const confirmationPending = (id: Id): boolean => registrationRetries.has(id);
+export function retryRegistrationReads(): void { for (const retry of registrationRetries.values()) retry(); }
+function lostReply(error: unknown): undefined {
+  if (error instanceof ApiErr && error.code === 'unavailable') return undefined;
+  throw error;
+}
+async function readRegistration(before: EventCard, account: AbortSignal): Promise<EventCard | undefined> {
+  const id = before.id;
+  try {
+    while (!account.aborted) {
+      const fresh = await api.event(id).catch(lostReply);
+      if (account.aborted) break;
+      if (fresh) {
+        // Event details can carry private fields. Only its registration belongs on the cached card.
+        return { ...(eventById(id) ?? before), my: fresh.my, taken: fresh.taken, status: fresh.status, freeLeft: fresh.freeLeft };
+      }
+      if (!confirmationPending(id)) say(t('tk.confirmPending'), 'pleading_face_3d');
+      await new Promise<void>((resolve) => {
+        const retry = () => { account.removeEventListener('abort', retry); resolve(); };
+        registrationRetries.set(id, retry);
+        account.addEventListener('abort', retry, { once: true });
+      });
+    }
+  } finally { registrationRetries.delete(id); }
+}
+const registered = (my: EventCard['my']) => my?.status === 'going' || my?.status === 'hold' || my?.status === 'waitlist';
+
 /** Going / cancel. Free → going (or waitlist when full); paid → 30-min hold and the payment sheet. */
 /** team: a team event's way in (create, join by its link, 'solo'); left out, the app asks (sheets.teamPick) */
 export function toggleGoing(id: Id, onPaid?: (e: EventCard) => void, team?: TeamPick | 'solo'): void {
@@ -695,8 +743,7 @@ export function toggleGoing(id: Id, onPaid?: (e: EventCard) => void, team?: Team
   asStudent(async () => {
     const before = await cardFor(id);
     if (!before || before.status === 'cancelled') return;
-    const mine = before.my?.status;
-    const leaving = mine === 'going' || mine === 'hold' || mine === 'waitlist';
+    const leaving = registered(before.my);
     if (!leaving && onTeam(before, session.me?.memberships)) { haptic.tap(); say(t('event.team'), 'raising_hands_3d_default'); return; }
     if (!leaving) count('signup.tap'); // the questions below may each lose it: the funnel's tap -> done
     // a team event's sign-up is its teams consent: one who hasn't agreed (or took it back) is asked
@@ -738,7 +785,18 @@ export function toggleGoing(id: Id, onPaid?: (e: EventCard) => void, team?: Team
     } else goingBusy.add(id);
     taps++;
     try {
-      const after = leaving ? await api.unregister(id) : await api.register(id, refs()[id], phone, answers, joins, wish, agrees ? TEAM_CONSENT : undefined);
+      const account = accountRequest();
+      let after = await (leaving ? api.unregister(id) : api.register(id, refs()[id], phone, answers, joins, wish, agrees ? TEAM_CONSENT : undefined)).catch(lostReply);
+      if (!after) {
+        after = await readRegistration(before, account);
+        if (!after) return;
+        if (registered(after.my) === leaving) {
+          put(after);
+          if (!leaving) count('signup.fail');
+          haptic.error(); say(t('common.error'), 'pleading_face_3d');
+          return;
+        }
+      }
       if (!leaving) { count('do.signup'); count('signup.done'); if (wish) count('do.santa'); }
       if (phone && session.me?.student) session.me.student.phone = phone;
       if (after.teamsConsent !== undefined && session.me?.teams) session.me.teams.consent = after.teamsConsent; // the server's word
@@ -750,7 +808,7 @@ export function toggleGoing(id: Id, onPaid?: (e: EventCard) => void, team?: Team
       else if (st === 'hold') { haptic.tap(); say(phrase('say.hold'), 'sparkles_3d'); onPaid?.(after); }
       if (!leaving && st !== 'hold') setTimeout(() => void askDm(id), 1300);
     } catch (e) {
-      if (sure) { before.my = was.my; before.taken = was.taken; }
+      if (sure) for (const card of [before, eventById(id)]) if (card) Object.assign(card, was);
       if (!leaving) count('signup.fail');
       haptic.error();
       say(errorText(e), 'pleading_face_3d');

@@ -17,9 +17,11 @@ vi.mock('./sheets', () => ({ sheets: {} }));
 vi.mock('./staffAccess.svelte', () => ({ onStaffLoss: vi.fn(), staffStill: vi.fn() }));
 
 import { ApiErr } from '../api/errors';
-import { data, loadAfisha } from './data.svelte';
+import type { EventCard } from '../api';
+import { data, goingPending, loadAfisha } from './data.svelte';
+import { ticketsOf } from '../offlineTickets';
 
-beforeEach(() => { for (const k of Object.keys(calls)) delete calls[k]; data.offline = false; data.error = false; });
+beforeEach(() => { for (const k of Object.keys(calls)) delete calls[k]; data.offline = false; data.error = false; data.events = []; data.opened = []; goingPending.clear(); });
 const events = () => (calls.events ??= vi.fn());
 
 it('the events never reached the server: offline (the kept tickets, the ticket sheet\'s badge)', async () => {
@@ -51,4 +53,23 @@ it('only the events decide: another list failing offline leaves the Afisha onlin
   events().mockResolvedValueOnce([]);
   await loadAfisha();
   expect(data.offline).toBe(false);
+});
+
+it('a fresh main list cancellation supersedes an older opened ticket without dropping unlisted tickets', async () => {
+  const now = Date.now() / 1000;
+  const card = { id: 1, title: 'Event', startsAt: now + 3600, endsAt: null, place: 'Hall', online: false,
+    status: 'published', org: { id: 2, slug: 'club', name: 'Club' }, my: { status: 'going', ticketCode: 'ABCD' } } as EventCard;
+  data.opened = [card, { ...card, id: 3 }];
+  events().mockResolvedValueOnce([{ ...card, my: { ...card.my, status: 'cancelled' } }]);
+  await loadAfisha();
+  expect(ticketsOf([...data.events, ...data.opened], now).map((t) => t.id)).toEqual([3]);
+});
+
+it('a list refresh cannot undo a pending registration while its confirmation is outstanding', async () => {
+  const pending = { id: 1, my: { status: 'going', ticketCode: null }, mySanta: { wish: 'Private wishlist' } } as EventCard;
+  data.opened = [pending]; goingPending.add(1);
+  events().mockResolvedValueOnce([{ id: 1, my: null }]);
+  await loadAfisha();
+  expect(data.events[0].my).toEqual(pending.my);
+  expect(data.events[0]).not.toHaveProperty('mySanta');
 });
