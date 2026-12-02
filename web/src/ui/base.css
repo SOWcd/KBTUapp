@@ -280,8 +280,6 @@ button.set-row:active { background: var(--surface-2); }
 .set-row > .ic { flex: none; width: 24px; display: grid; place-items: center; color: var(--text-2); }
 .set-row.act { color: var(--accent-text); }
 .set-row.act.red { color: var(--danger-text); }
-.set-cap { margin: 22px 16px 7px; font: 450 13px/1.2 var(--font-text); letter-spacing: 0.02em; text-transform: uppercase; color: var(--text-3); }
-.set-foot { margin: 8px 16px 0; font: 450 13px/1.4 var(--font-text); color: var(--text-3); }
 
 /* the page under a pushed one (ui/Pane: a tab, a sheet, another pane) drifts left and dims, as the phone does; the host
    keeps its transition until it is back in place */
