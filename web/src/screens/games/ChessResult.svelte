@@ -20,7 +20,7 @@
   {#if game.delta !== null}
     <div class={['change', { up: game.delta > 0, down: game.delta < 0 }]}><strong>{delta}</strong><span>Elo</span></div>
   {:else}
-    <p>{cw(game.result === 'aborted' ? 'ratingUnchanged' : game.ranked ? 'analyzing' : 'unrated')}</p>
+    <p>{cw(game.result === 'aborted' ? 'ratingUnchanged' : 'unrated')}</p>
   {/if}
   <Button kind="primary" onmedia size="m" onclick={viewBoard}>{cw('viewBoard')}</Button>
 </section>

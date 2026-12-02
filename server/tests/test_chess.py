@@ -1,7 +1,7 @@
 """Chess writes race across phones, while private games and ratings have separate lifetimes."""
 from helpers import delete_now, env, login, tma
 from kbtu import db
-from kbtu.logic import chess, chess_review
+from kbtu.logic import chess
 
 
 def _students(c):
@@ -136,7 +136,7 @@ def test_board_theme_is_chosen_frozen_and_shared_with_roster_rules(env):
     con.close()
 
 
-def test_legal_moves_and_ratings_settle_once(env, monkeypatch):
+def test_legal_moves_and_ratings_settle_once(env):
     c, cfg = env
     _students(c)
     _join(c, 101)
@@ -160,29 +160,18 @@ def test_legal_moves_and_ratings_settle_once(env, monkeypatch):
     assert offered["version"] > g["version"] and offered["drawBy"] == "b"
     g = _send(c, gid, white, g, "a4b3").json()
     assert g["moves"][-1] == "a4b3" and g["drawBy"] is None
-    samples = []
-
-    def analyze(positions):
-        assert [r["ply"] % 2 for r in positions].count(0) == 2
-        assert len(positions) == 4
-        samples.extend(r["ply"] for r in positions)
-        return [{"ply": r["ply"], "loss": 0 if r["ply"] % 2 else 400} for r in positions]
-
-    monkeypatch.setattr(chess_review, "_analyze", analyze)
-    end = _send(c, gid, black, g, action="resign")
-    assert end.json()["result"] == "w"
-    final = _position(c, gid, white)
-    assert final["delta"] == 20 and final["quality"] == 4 and len(final["samples"]) == 2
-    chess_review.background(cfg.db_path)
-    assert len(samples) == 4
+    end = _send(c, gid, black, g, action="resign").json()
+    assert end["result"] == "w" and end["delta"] == -16
+    assert _send(c, gid, black, g, action="resign").json()["version"] == end["version"]
+    assert _position(c, gid, white)["delta"] == 16
     board = c.get("/api/chess/standings", headers=tma(101)).json()
-    assert [r["rating"] for r in board["rows"]] == [820, 780]
+    assert [r["rating"] for r in board["rows"]] == [816, 784]
     assert all(r["played"] == 1 for r in board["rows"])
-    assert c.get("/api/chess", headers=tma(white)).json()["ratings"]["blitz"] == {"rating": 820, "played": 1}
+    assert c.get("/api/chess", headers=tma(white)).json()["ratings"]["blitz"] == {"rating": 816, "played": 1}
     delete_now(c, cfg, tma(black))
     assert c.get(f"/api/chess/games/{gid}", headers=tma(white)).status_code == 404
     board = c.get("/api/chess/standings", headers=tma(white)).json()
-    assert [r["rating"] for r in board["rows"]] == [820]
+    assert [r["rating"] for r in board["rows"]] == [816]
 
 
 def test_ratings_and_standings_are_separate_by_mode(env):
@@ -274,7 +263,9 @@ def test_timeout_is_authoritative_and_cleans_up_without_players(env, monkeypatch
     assert g["blackMs"] == 298_000
     now[0] = g["deadline"] + 30_000
     con = db.connect(cfg.db_path)
-    chess_review.round_due(con)
+    chess.round_due(con)
+    result = con.execute("SELECT result, white_delta FROM chess_games WHERE id = ?", (gid,)).fetchone()
+    assert tuple(result) == ("b", -16)
     con.close()
     final = _send(c, gid, white, g, "g1f3").json()
     assert final["whiteMs"] == 0

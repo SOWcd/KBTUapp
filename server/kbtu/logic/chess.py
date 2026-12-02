@@ -1,12 +1,11 @@
 """KBTU chess: verified players, friend challenges, timed matches and Elo.
 
-SQLite is authoritative across workers. A move names the ply it was
-made on. Clock deadlines are absolute milliseconds and only writes can settle a
-result. Stockfish runs after the game, outside the transaction.
+SQLite is authoritative across workers. A move names the ply it was made on.
+Clock deadlines are absolute milliseconds. A ranked result and both players'
+Elo changes are recorded in the same transaction.
 """
 from __future__ import annotations
 
-import json
 import re
 import secrets
 import time
@@ -187,27 +186,8 @@ def set_theme(con, v: Viewer, theme: str) -> dict:
     return lobby(con, v)
 
 
-def _settle(con, r, quality: int, samples: list) -> None:
-    score = {"w": 1, "b": 0, "draw": 0.5}[r["result"]]
-    gap = max(-800, min(800, r["black_rating"] - r["white_rating"]))
-    delta = round(32 * (score - 1 / (1 + 10 ** (gap / 400))))
-    total = delta + quality
-    if score == 1:
-        total = max(1, total)
-    elif score == 0:
-        total = min(-1, total)
-    if con.execute("""UPDATE chess_games SET white_delta = ?, quality = ?, review = ?,
-                   review_lease = NULL, version = version + 1 WHERE id = ? AND white_delta IS NULL""",
-                   (total, total - delta, json.dumps(samples) if samples else None, r["id"])).rowcount:
-        con.executemany("""INSERT INTO chess_ratings (user_id, mode, rating, played) VALUES (?, ?, ?, 1)
-            ON CONFLICT(user_id, mode) DO UPDATE SET rating = chess_ratings.rating + excluded.rating - ?,
-            played = chess_ratings.played + 1""",
-            ((uid, r["rating_mode"], START_RATING + change, START_RATING)
-             for uid, change in ((r["white_id"], total), (r["black_id"], -total))))
-
-
 def gone(con, uid: int) -> None:
-    """Finish pending Elo before erasing the games that carry it."""
+    """Count an active ranked game before erasing the player's games."""
     p = _player(con, uid)
     if p and p["active_game"]:
         r = _game(con, uid, p["active_game"])
@@ -218,9 +198,6 @@ def gone(con, uid: int) -> None:
             else:
                 winner = "b" if r["white_id"] == uid else "w"
                 _finish(con, _freeze(con, r, t), winner, "resign", t)
-    for r in rows(con, """SELECT * FROM chess_games WHERE ranked = 1 AND result IN ('w', 'b', 'draw')
-        AND white_delta IS NULL AND (white_id = ?1 OR black_id = ?1)""", uid):
-        _settle(con, r, 0, [])
     con.execute("DELETE FROM chess_invites WHERE from_id = ?1 OR to_id = ?1", (uid,))
     con.execute("DELETE FROM chess_players WHERE user_id = ?", (uid,))
 
@@ -351,15 +328,30 @@ def _game(con, uid: int, gid: int):
     return r
 
 
+def _elo_delta(r, result: str) -> int:
+    score = {"w": 1, "b": 0, "draw": 0.5}[result]
+    gap = max(-800, min(800, r["black_rating"] - r["white_rating"]))
+    delta = round(32 * (score - 1 / (1 + 10 ** (gap / 400))))
+    if result == "w":
+        return max(1, delta)
+    if result == "b":
+        return min(-1, delta)
+    return delta
+
+
 def _finish(con, r, result: str, reason: str, t: int):
-    con.execute("""UPDATE chess_games SET result = ?, reason = ?, ended_at = ?, draw_by = NULL, version = version + 1
-        WHERE id = ?""", (result, reason, t // 1000, r["id"]))
+    delta = _elo_delta(r, result) if r["ranked"] and result != "aborted" else None
+    finished = con.execute("""UPDATE chess_games SET result = ?, reason = ?, ended_at = ?, white_delta = ?,
+        draw_by = NULL, version = version + 1 WHERE id = ? AND result IS NULL""",
+        (result, reason, t // 1000, delta, r["id"])).rowcount
+    if finished and delta is not None:
+        con.executemany("""INSERT INTO chess_ratings (user_id, mode, rating, played) VALUES (?, ?, ?, 1)
+            ON CONFLICT(user_id, mode) DO UPDATE SET rating = chess_ratings.rating + excluded.rating - ?,
+            played = chess_ratings.played + 1""",
+            ((uid, r["rating_mode"], START_RATING + change, START_RATING)
+             for uid, change in ((r["white_id"], delta), (r["black_id"], -delta))))
     con.execute("UPDATE chess_players SET active_game = NULL WHERE active_game = ?", (r["id"],))
-    r = one(con, "SELECT * FROM chess_games WHERE id = ?", r["id"])
-    if r["ranked"] and result != "aborted" and r["ply"] < 12:
-        _settle(con, r, 0, [])
-        r = one(con, "SELECT * FROM chess_games WHERE id = ?", r["id"])
-    return r
+    return one(con, "SELECT * FROM chess_games WHERE id = ?", r["id"])
 
 
 def _can_mate(board: Game, side: str) -> bool:
@@ -388,10 +380,7 @@ def _tick(con, r, t: int, *, check_pair: bool = True):
         available = {p[0] for p in rows(con, f"""SELECT u.id FROM users u JOIN students s ON s.user_id = u.id
             WHERE u.id IN (?, ?) AND {ELIGIBLE}""", w, b)} - blockers
         if r["ranked"] and r["ply"] >= 2 and len(available) == 1:
-            r = _finish(con, _freeze(con, r, t), "w" if w in available else "b", "resign", t)
-            if r["white_delta"] is None:
-                _settle(con, r, 0, [])
-            return one(con, "SELECT * FROM chess_games WHERE id = ?", r["id"])
+            return _finish(con, _freeze(con, r, t), "w" if w in available else "b", "resign", t)
         return _finish(con, r, "aborted", "unavailable", t)
     if t < r["deadline"]:
         return r
@@ -428,8 +417,6 @@ def _view(con, r, uid: int) -> dict:
             "ranked": bool(r["ranked"]), "control": r["time_control"], "whiteMs": r["white_ms"], "blackMs": r["black_ms"],
             "now": now_ms(), "deadline": r["deadline"], "drawBy": r["draw_by"], "result": r["result"], "reason": r["reason"],
             "delta": r["white_delta"] * (1 if side == "w" else -1) if r["white_delta"] is not None else None,
-            "quality": (r["quality"] or 0) * (1 if side == "w" else -1),
-            "samples": [v for v in json.loads(r["review"] or "[]") if v["ply"] % 2 == (1 if side == "w" else 0)],
             "moves": [m[0] for m in rows(con, "SELECT move FROM chess_moves WHERE game_id = ? AND ply <= ? ORDER BY ply",
                                       r["id"], r["ply"])]}
 
@@ -465,8 +452,7 @@ def _move(con, r, uci: object, side: str, t: int):
         position[3] = "-"
     key = " ".join(position)
     ply = r["ply"] + 1
-    # Sample positions are read from the saved move rows after the result, never from a client's input.
-    con.execute("INSERT INTO chess_moves VALUES (?, ?, ?, ?, ?)", (r["id"], ply, uci, before, key))
+    con.execute("INSERT INTO chess_moves (game_id, ply, move, position) VALUES (?, ?, ?, ?)", (r["id"], ply, uci, key))
     _, increment = _clock(r["time_control"])
     left = r["deadline"] - t + increment
     clock, other_clock = ("white_ms", "black_ms") if side == "w" else ("black_ms", "white_ms")
@@ -524,11 +510,18 @@ def _freeze(con, r, t: int):
     return r
 
 
+def round_due(con) -> None:
+    t = now_ms()
+    if one(con, "SELECT 1 FROM chess_games WHERE deadline <= ? AND ended_at IS NULL LIMIT 1", t):
+        with tx(con):
+            for r in rows(con, "SELECT * FROM chess_games WHERE deadline <= ? AND ended_at IS NULL LIMIT 50", t):
+                _tick(con, r, t)
+
+
 def sweep(con) -> None:
     t = core.now()
     with tx(con):
         con.execute("DELETE FROM chess_invites WHERE at <= ?", (t - INVITE_LIFE,))
         con.execute("DELETE FROM chess_invite_limits WHERE at <= ?", (t - INVITE_LIFE,))
         con.execute("UPDATE chess_players SET search_until = NULL WHERE search_until <= ?", (t,))
-        con.execute("DELETE FROM chess_games WHERE ended_at <= ? AND (white_delta IS NOT NULL OR ranked = 0 OR result = 'aborted')",
-                    (t - GAME_LIFE,))
+        con.execute("DELETE FROM chess_games WHERE ended_at <= ?", (t - GAME_LIFE,))

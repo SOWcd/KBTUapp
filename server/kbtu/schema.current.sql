@@ -398,10 +398,7 @@ CREATE TABLE chess_games (
       ended_at INTEGER,
       white_rating INTEGER NOT NULL,
       black_rating INTEGER NOT NULL,
-      white_delta INTEGER,
-      quality INTEGER,
-      review TEXT,
-      review_lease INTEGER
+      white_delta INTEGER
     , white_theme TEXT NOT NULL DEFAULT 'sage'
         CHECK (white_theme IN ('sage', 'slate', 'larpers')), black_theme TEXT NOT NULL DEFAULT 'sage'
         CHECK (black_theme IN ('sage', 'slate', 'larpers')), time_control TEXT NOT NULL DEFAULT '5+3', rating_mode TEXT NOT NULL DEFAULT 'blitz'
@@ -421,7 +418,6 @@ CREATE TABLE chess_moves (
       game_id INTEGER NOT NULL REFERENCES chess_games(id) ON DELETE CASCADE,
       ply INTEGER NOT NULL,
       move TEXT NOT NULL,
-      before_fen TEXT NOT NULL,
       position TEXT NOT NULL,
       PRIMARY KEY(game_id, ply)
     ) STRICT;
@@ -1965,7 +1961,6 @@ CREATE UNIQUE INDEX chats_main ON chats(org_id) WHERE main = 1;
 CREATE INDEX chess_games_black ON chess_games(black_id, id DESC);
 CREATE INDEX chess_games_due ON chess_games(deadline) WHERE ended_at IS NULL;
 CREATE INDEX chess_games_ended ON chess_games(ended_at);
-CREATE INDEX chess_games_review ON chess_games(ended_at) WHERE ranked = 1 AND white_delta IS NULL;
 CREATE INDEX chess_games_white ON chess_games(white_id, id DESC);
 CREATE INDEX chess_invite_limits_by_user ON chess_invite_limits(user_id, at);
 CREATE INDEX chess_invite_limits_expiry ON chess_invite_limits(at);

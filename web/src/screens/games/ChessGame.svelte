@@ -12,7 +12,7 @@
   import { ApiErr } from '../../lib/api';
   import { chessSound } from '../../lib/games/chessSound';
   import { cw } from '../../lib/i18n/chess';
-  import { i18n, t } from '../../lib/i18n/index.svelte';
+  import { t } from '../../lib/i18n/index.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
@@ -57,7 +57,6 @@
   const step = $derived(reviewing === null ? preview?.uci ?? game?.moves.at(-1) : history?.[reviewing]?.uci);
   const playable = $derived(!!game && !game.result && current && turn === game.side && !pending && clock < received + (game.deadline - game.now));
   const status = $derived(game?.result ? resultText(game) : cw((preview || turn !== game?.side) ? 'wait' : 'turn'));
-  const signed = (n: number) => n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0';
 
   function resultText(g: ChessGame) {
     return cw(g.result === 'draw' ? 'draw' : g.result === 'aborted' ? 'aborted' : g.result === g.side ? 'won' : 'lost');
@@ -113,13 +112,13 @@
     async function poll() {
       if (stopped || running) return;
       clearTimeout(timer);
-      if (document.hidden || gone || (game?.result && (!game.ranked || game.delta !== null || game.result === 'aborted'))) return;
+      if (document.hidden || gone || game?.result) return;
       running = true;
       const full = force;
       force = false;
       await refresh(full);
       running = false;
-      if (!stopped) timer = setTimeout(poll, force ? 0 : offline ? 1800 : game?.result ? 850 : 620);
+      if (!stopped && !game?.result) timer = setTimeout(poll, force ? 0 : offline ? 1800 : 620);
     }
     const visible = () => { if (!document.hidden) { force = true; void poll(); } };
     const ticker = setInterval(() => { if (game && !game.result && !document.hidden) clock = performance.now(); }, 100);
@@ -249,19 +248,6 @@
         {/if}
       {/if}
       {#if game.result}
-        {#if game.samples.length}
-          <section class="review surface">
-            <div><strong>{cw('review')}</strong><p>{cw('quality', { n: signed(game.quality) })}</p></div>
-            <div class="samples">
-              {#each game.samples as sample (sample.ply)}
-                <button type="button" onclick={() => { viewBoard = true; reviewing = sample.ply === game?.moves.length ? null : sample.ply; }}>
-                  <b>{Math.ceil(sample.ply / 2)}{sample.ply % 2 ? '.' : '…'} {history?.[sample.ply]?.san}</b>
-                  <span>{cw('loss', { n: new Intl.NumberFormat(i18n.lang, { maximumFractionDigits: 2 }).format(sample.loss / 100) })}</span>
-                </button>
-              {/each}
-            </div>
-          </section>
-        {/if}
         {#if viewBoard}
           <Button full kind="plain" size="m" onclick={() => { reviewing = null; viewBoard = false; }}>{cw('viewResult')}</Button>
         {/if}
@@ -330,12 +316,6 @@
   :global(html.lowfx) .opening { animation: none; }
   @media (prefers-reduced-motion: reduce) { .opening { animation: none; } }
   p { margin: 0; font: var(--type-sub); color: var(--text-2); }
-  .review { padding: var(--s-4); display: grid; gap: var(--s-2); }
-  .review strong { font: var(--type-cap); }
-  .samples { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
-  .samples button { min-height: var(--tap); display: grid; align-content: center; text-align: left; border: 0;
-    font: var(--type-sub); border-radius: var(--r-s); padding: var(--s-2); color: var(--text); background: var(--surface-2); }
-  .samples span { color: var(--text-2); }
   .draw { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-m); }
   .draw span { flex: 1 1 100%; font: var(--type-body); }
 </style>

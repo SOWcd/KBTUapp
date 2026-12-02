@@ -192,16 +192,12 @@ MIGRATIONS: list[tuple[int, str]] = [
       ended_at INTEGER,
       white_rating INTEGER NOT NULL,
       black_rating INTEGER NOT NULL,
-      white_delta INTEGER,
-      quality INTEGER,
-      review TEXT,
-      review_lease INTEGER
+      white_delta INTEGER
     ) STRICT;
     CREATE TABLE chess_moves (
       game_id INTEGER NOT NULL REFERENCES chess_games(id) ON DELETE CASCADE,
       ply INTEGER NOT NULL,
       move TEXT NOT NULL,
-      before_fen TEXT NOT NULL,
       position TEXT NOT NULL,
       PRIMARY KEY(game_id, ply)
     ) STRICT;
@@ -225,7 +221,6 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX chess_games_black ON chess_games(black_id, id DESC);
     CREATE INDEX chess_games_due ON chess_games(deadline) WHERE ended_at IS NULL;
     CREATE INDEX chess_games_ended ON chess_games(ended_at);
-    CREATE INDEX chess_games_review ON chess_games(ended_at) WHERE ranked = 1 AND white_delta IS NULL;
     CREATE INDEX chess_moves_position ON chess_moves(game_id, position);
     CREATE INDEX chess_invites_to ON chess_invites(to_id, status, at);
     CREATE INDEX chess_invites_from ON chess_invites(from_id, at);"""),
@@ -277,7 +272,7 @@ MIGRATIONS: list[tuple[int, str]] = [
       white_rating = COALESCE((SELECT rating FROM chess_ratings WHERE user_id = g.white_id AND mode = g.rating_mode), 800),
       black_rating = COALESCE((SELECT rating FROM chess_ratings WHERE user_id = g.black_id AND mode = g.rating_mode), 800),
       version = version + 1
-    WHERE ranked = 1 AND white_delta IS NULL AND (result IS NULL OR result != 'aborted');
+    WHERE ranked = 1 AND result IS NULL;
     DROP INDEX chess_players_rating;
     ALTER TABLE chess_players DROP COLUMN rating;
     ALTER TABLE chess_players DROP COLUMN played;"""),

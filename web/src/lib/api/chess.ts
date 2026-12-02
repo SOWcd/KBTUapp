@@ -23,7 +23,7 @@ export type ChessGame = {
   whiteRating: number; blackRating: number; ranked: boolean; whiteMs: number; blackMs: number;
   startedAt: number; control: string; theme: ChessTheme; opponentTheme: ChessTheme;
   now: number; deadline: number; drawBy: ChessSide | null; result: ChessSide | 'draw' | 'aborted' | null;
-  reason: ChessReason | null; delta: number | null; quality: number; moves: string[]; samples: { ply: number; loss: number }[];
+  reason: ChessReason | null; delta: number | null; moves: string[];
 };
 export type ChessAction = 'move' | 'resign' | 'draw' | 'decline';
 
