@@ -41,7 +41,9 @@ def _browse(con, v: Viewer) -> dict:
     selected = [track for track in TRACKS if track in chosen]
     eligible = bool(me and me["eligible"])
     active = bool(me and me["version"] in (CONSENT, PROGRAMME_ONLY) and selected)
-    result = {"selected": selected, "active": active, "hasPreference": bool(me and me["version"]), "eligible": eligible,
+    # current: the picker shows the current text again before a save moves a programme-only consent to CONSENT.
+    result = {"selected": selected, "active": active, "current": bool(me and me["version"] == CONSENT),
+              "hasPreference": bool(me and me["version"]), "eligible": eligible,
               "tracks": TRACKS, "consent": CONSENT, "people": []}
     if not eligible or not active:
         return result

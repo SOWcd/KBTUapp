@@ -139,8 +139,8 @@ def test_programme_only_consent_keeps_matches_without_schoolmates(env):
     assert _shown(c, 10) == [users["oldmatch"], users["schoolmate"]]
     assert _shown(c, 11) == [users["viewer"]]
     old = c.get(PATH, headers=tma(12)).json()
-    assert old["active"] is True and old["people"] == []
+    assert old["active"] is True and old["current"] is False and old["people"] == []
     # Agreeing to the current text again opens the fill-up both ways.
-    assert _pick(c, 12, ["site-games"]).is_success
+    assert _pick(c, 12, ["site-games"]).json()["current"] is True
     assert _shown(c, 12) == [users["viewer"], users["schoolmate"]]
     assert _shown(c, 10) == [users["oldmatch"], users["oldschoolmate"], users["schoolmate"]]
