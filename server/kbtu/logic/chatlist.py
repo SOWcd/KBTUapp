@@ -8,11 +8,15 @@ import time
 
 from ..db import tx
 
-from .core import (ApiError, Viewer, _admin, _org, _qs, can, card, log_action, need_student, one, org_ref, photo, rows)
-from . import chatmod
+from .core import (ApiError, Viewer, _admin, _org, _qs, can, log_action, need_student, one, org_ref, rows)
 
 
 # ---------------------------------------------------------------- the chats directory
+
+def _line(x: object, n: int = 80) -> str:
+    """Telegram's title or about as one line, cut to n."""
+    return " ".join(str(x or "").split())[:n]
+
 
 def _chat(c: sqlite3.Row, opened: set[int], orgs: dict | None = None) -> dict:
     """orgs: org id -> its ref, for the catalog's chip of whose chat it is."""
@@ -32,8 +36,7 @@ def chats(con, v: Viewer) -> dict:
     orgs = _org_refs(con, {c["org_id"] for c in live if c["org_id"]})
     everything = [_chat(c, opened, orgs) for c in live if v.student or not _closed(c)]
     fits = lambda c: (c["school"] in (None, st["school"])) and (c["course"] in (None, st["course"]))  # noqa: E731
-    aim = lambda c: (c["school"] is not None) * 2 + (c["course"] is not None)  # noqa: E731  — my school and course first, everyone's last
-    mine = sorted((c for c in everything if st and fits(c)), key=lambda c: -aim(c))
+    mine = sorted((c for c in everything if st and fits(c)), key=lambda c: (c["school"] is None, c["course"] is None))  # mine first
     out = {"forYou": mine if st else [c for c in everything if c["school"] is None and c["course"] is None], "all": everything}
     if v.role in ("admin", "moderator"):
         out["pending"] = pending_chats(con)
@@ -79,21 +82,21 @@ def add_chat(con, v: Viewer, body: dict, peek: dict) -> dict:
     everyone or a school and/or a course. The title may be left empty: then the chat's own; peek (its t.me page) brings
     the avatar (a saved photo's path) and the members."""
     url = chat_input(v, body)
-    title = str(body.get("title") or "").strip() or " ".join(str(peek.get("title") or "").split())[:80]
+    title = str(body.get("title") or "").strip() or _line(peek.get("title"))
     if len(title) < 2:
         raise ApiError("bad_input")
-    kind = body["kind"]
+    kind, forum = "channel" if body["kind"] == "channel" else "group", int(body["kind"] == "forum")
+    school, course = str(body.get("school") or "").strip() or None, body.get("course")
     if c := one(con, f"SELECT id, url FROM chats WHERE status = 'org' AND ({SAME_CHAT})", url, url, None):
         if _closed(c):
             raise ApiError("conflict", "org")  # a club's closed chat stays off the catalog
         # a club's own channel joins the catalog as that row: still the club's
         con.execute("UPDATE chats SET title = ?, kind = ?, forum = ?, school = ?, course = ?, status = 'live' WHERE id = ?",
-                    (title, "channel" if kind == "channel" else "group", int(kind == "forum"), str(body.get("school") or "").strip() or None, body.get("course"), c["id"]))
+                    (title, kind, forum, school, course, c["id"]))
         return _owned(con, c["id"])
     cid = con.execute("""INSERT INTO chats (title, kind, forum, url, photo, members, school, course, added_by, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (title, "channel" if kind == "channel" else "group", int(kind == "forum"), url,
-                                                  peek.get("photo"), peek.get("members"), str(body.get("school") or "").strip() or None,
-                                                  body.get("course"), v.id, core.now())).lastrowid
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (title, kind, forum, url, peek.get("photo"), peek.get("members"), school,
+                                                  course, v.id, core.now())).lastrowid
     return _owned(con, cid)
 
 
@@ -117,6 +120,7 @@ def chat_refreshed(con, cid: int, peek: dict) -> str | None:
 # chat picker, sent to it, or typed in the app's sheet; any chat: a closed
 # one by its invite link, which only signed-in students then see (chats()) and the admin sees marked before approving.
 HANDLE = re.compile(r"(?:@|(?:https?://)?(?:t|telegram)\.me/(?:s/)?)([A-Za-z][A-Za-z0-9_]{3,31})/?", re.I)
+INVITE = re.compile(r"(?:https?://)?(?:t|telegram)\.me/(?:\+|joinchat/)([A-Za-z0-9_-]{8,64})/?", re.I)
 
 
 # one chat, whatever the link's case (a public name; an invite hash is case-sensitive) or its Telegram id: url, url, tg_chat_id
@@ -129,9 +133,6 @@ def chat_handle(text: str) -> str | None:
     """A public chat's @name from "@name" or a t.me link, lowercased; None for anything else (an invite link too)."""
     m = HANDLE.fullmatch(text.strip())
     return m.group(1).lower() if m else None
-
-
-INVITE = re.compile(r"(?:https?://)?(?:t|telegram)\.me/(?:\+|joinchat/)([A-Za-z0-9_-]{8,64})/?", re.I)
 
 
 def chat_link(text: str) -> str | None:
@@ -190,8 +191,7 @@ def suggest_check(con, uid: int, url: str, tg_chat: int | None) -> None:
 def suggest_chat(con, uid: int, url: str, kind: str, tg_chat: int | None, peek: dict) -> str:
     """The suggestion, waiting (kind: channel, group or forum); the admins and moderators hear of it once a day at most.
     The AI sorts it into a section soon after (sort_next). Its title."""
-    title = " ".join(str(peek.get("title") or "").split())[:80] or url.replace("https://t.me/", "@")
-    about = " ".join(str(peek.get("about") or "").split())[:300] or None
+    title = _line(peek.get("title")) or url.replace("https://t.me/", "@")
     with tx(con):
         suggest_check(con, uid, url, tg_chat)  # again inside the write: two taps at once
         if c := one(con, f"SELECT id FROM chats WHERE status = 'org' AND ({SAME_CHAT})", url, url, tg_chat):  # a club's own: it stays theirs
@@ -200,7 +200,7 @@ def suggest_chat(con, uid: int, url: str, kind: str, tg_chat: int | None, peek: 
         else:
             cid = con.execute("""INSERT INTO chats (title, kind, forum, url, tg_chat_id, photo, members, about, added_by, created_at, status)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')""", (title, "channel" if kind == "channel" else "group", int(kind == "forum"),
-                                                                       url, tg_chat, peek.get("photo"), peek.get("members"), about, uid, core.now())).lastrowid
+                url, tg_chat, peek.get("photo"), peek.get("members"), _line(peek.get("about"), 300) or None, uid, core.now())).lastrowid
         con.execute("INSERT OR IGNORE INTO chat_asks (chat_id, user_id) VALUES (?, ?)", (cid, uid))
         notify_staff(con, [r[0] for r in rows(con, "SELECT id FROM users WHERE role IN ('admin', 'moderator')")], "chat_suggested",
                      f"cs:{core.day_of(core.now())}")
@@ -232,6 +232,7 @@ def approve_chat(con, v: Viewer, cid: int) -> dict:
 # ---------------------------------------------------------------- sections: what a chat is for
 SECTIONS = ("study", "reviews", "admission", "schools", "clubs", "fun")
 SORT_AGAIN = 3600  # an AI that didn't answer is asked about the chat again an hour later
+CHAT_UNDO = 7 * 86400  # a removed chat or a declined suggestion can be taken back this long (delete_chat)
 
 
 def sort_next(con) -> sqlite3.Row | None:
@@ -282,9 +283,6 @@ def delete_chat(con, v: Viewer, cid: int) -> None:
         log_action(con, v.id, "chat_decline" if c["status"] == "pending" else "chat_remove", f"chat:{cid}", json.dumps({"title": c["title"]}))
 
 
-CHAT_UNDO = 7 * 86400
-
-
 def undo_chat(con, v: Viewer, cid: int) -> None:
     """A declined suggestion back in the waiting list, a removed chat back in the catalog, as they were (the opens and
     the askers aside). Not when the same chat came back meanwhile."""
@@ -331,6 +329,9 @@ def chats_gone(con) -> list[str]:
 # refresh_chats: getChat, getChatMemberCount); the bot never reads or keeps a message.
 
 ORG_CHATS = 12  # a club's chats on its page at most
+MIRROR_VOUCHED = 2  # chats.mirror: on with no bot inside, on an admin's word (an office's channel: admin office)
+PICK_TTL = 600  # "Link a group / channel": Telegram's own picker, then our bot added there, within ten minutes
+WAITS = 5  # remembered chats a person (the oldest go)
 
 
 def _closed(c: sqlite3.Row) -> bool:
@@ -349,8 +350,7 @@ def org_chats(con, oid: int, editor: bool = False) -> list[dict]:
              "photo": f"media/{c['photo']}.t.webp" if c["photo"] else None, "closed": _closed(c), "main": bool(c["main"]),
              "url": c["url"] if editor or not _closed(c) else None}
         out.append({**x, "bot": c["tg_chat_id"] is not None, "mirror": mirrored(c), "news": c["news_topic"], "topics": tops.get(c["id"], []),
-                    "swear": bool(c["swear"]),
-                       "swearMiss": c["swear_miss"].split(",") if c["swear_miss"] else []} if editor else x)
+                    "swear": bool(c["swear"]), "swearMiss": c["swear_miss"].split(",") if c["swear_miss"] else []} if editor else x)
     return out
 
 
@@ -395,15 +395,12 @@ def add_org_chat(con, v: Viewer, oid: int, url: str, peek: dict) -> tuple[list[d
             con.execute("UPDATE chats SET org_id = ? WHERE id = ?", (oid, c["id"]))
             cid, gone = c["id"], [peek.get("photo")]
         else:
-            title = " ".join(str(peek.get("title") or "").split())[:80] or url.replace("https://t.me/", "@")
-            about = " ".join(str(peek.get("about") or "").split())[:300] or None
             cid, gone = con.execute("""INSERT INTO chats (title, kind, forum, url, photo, members, about, added_by, created_at, status, org_id)
-                VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, 'org', ?)""", (title, "channel" if peek.get("channel") else "group", url, peek.get("photo"),
-                                                                  peek["members"], about, v.id, core.now(), oid)).lastrowid, []
-        ch = one(con, "SELECT * FROM chats WHERE id = ?", cid)
-        if ch["kind"] == "channel" and not _closed(ch) and not one(con, "SELECT 1 FROM chats WHERE org_id = ? AND main = 1", oid):
-            con.execute("UPDATE chats SET main = 1 WHERE id = ?", (cid,))
-        _chats_audit(con, v, oid, f"add {url}")
+                VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, 'org', ?)""", (_line(peek.get("title")) or url.replace("https://t.me/", "@"),
+                "channel" if peek.get("channel") else "group", url, peek.get("photo"), peek["members"],
+                _line(peek.get("about"), 300) or None, v.id, core.now(), oid)).lastrowid, []
+        _main_if_first(con, oid, cid)
+        log_action(con, v.id, "org_chats", f"org:{oid}", f"add {url}")
     return org_chats(con, oid, True), [p for p in gone if p and photo_free(con, p)]
 
 
@@ -415,11 +412,8 @@ def main_org_chat(con, v: Viewer, oid: int, cid: int) -> list[dict]:
             raise ApiError("bad_input", "notchannel")  # nobody can subscribe to a group or a closed channel from the page
         con.execute("UPDATE chats SET main = 0 WHERE org_id = ? AND main = 1", (oid,))
         con.execute("UPDATE chats SET main = 1 WHERE id = ?", (cid,))
-        _chats_audit(con, v, oid, f"main {c['url']}")
+        log_action(con, v.id, "org_chats", f"org:{oid}", f"main {c['url']}")
     return org_chats(con, oid, True)
-
-
-MIRROR_VOUCHED = 2  # chats.mirror: on with no bot inside, on an admin's word (an office's channel: admin office)
 
 
 def mirrored(c: sqlite3.Row) -> bool:
@@ -438,7 +432,7 @@ def mirror_org_chat(con, v: Viewer, oid: int, cid: int, on: object) -> list[dict
         if on and c["tg_chat_id"] is None and v.role != "admin":
             raise ApiError("bad_input", "nobot")
         con.execute("UPDATE chats SET mirror = ? WHERE id = ?", (MIRROR_VOUCHED if on and c["tg_chat_id"] is None else int(on), cid))
-        _chats_audit(con, v, oid, f"mirror {'on' if on else 'off'} {c['url']}")
+        log_action(con, v.id, "org_chats", f"org:{oid}", f"mirror {'on' if on else 'off'} {c['url']}")
     return org_chats(con, oid, True)
 
 
@@ -460,7 +454,7 @@ def news_org_chat(con, v: Viewer, oid: int, cid: int, topic: object) -> list[dic
             con.execute("UPDATE chats SET news_topic = ? WHERE id = ?", (topic, cid))
             if t := mirror.tid(c["tg_chat_id"]):  # another topic: its last few posts are taken first (userbot.first)
                 con.execute("UPDATE tg_channels SET last_msg = 0 WHERE id = ?", (t,))
-            _chats_audit(con, v, oid, f"news {'off' if topic is None else topic} {c['url']}")
+            log_action(con, v.id, "org_chats", f"org:{oid}", f"news {'off' if topic is None else topic} {c['url']}")
     return org_chats(con, oid, True)
 
 
@@ -470,7 +464,7 @@ def drop_org_chat(con, v: Viewer, oid: int, cid: int) -> tuple[list[dict], list[
     with tx(con):
         c = _org_chat(con, v, oid, cid)
         gone = _unlink(con, c)
-        _chats_audit(con, v, oid, f"drop {c['url']}")
+        log_action(con, v.id, "org_chats", f"org:{oid}", f"drop {c['url']}")
     return org_chats(con, oid, True), [gone] if gone and photo_free(con, gone) else []
 
 
@@ -491,11 +485,10 @@ def set_chat_org(con, v: Viewer, cid: int, oid: int | None) -> dict:
             if c["main"] and (nxt := one(con, """SELECT id FROM chats WHERE org_id = ? AND kind = 'channel' AND url NOT LIKE '%/+%'
                     ORDER BY COALESCE(members, -1) DESC LIMIT 1""", c["org_id"])):  # the old org's next public channel
                 con.execute("UPDATE chats SET main = 1 WHERE id = ?", (nxt["id"],))
-            if oid and c["kind"] == "channel" and not _closed(c) and not one(con, "SELECT 1 FROM chats WHERE org_id = ? AND main = 1", oid):
-                con.execute("UPDATE chats SET main = 1 WHERE id = ?", (cid,))
+            if oid:
+                _main_if_first(con, oid, cid)
             log_action(con, v.id, "chat_org", f"chat:{cid}", str(oid or ""))
-    c = one(con, "SELECT * FROM chats WHERE id = ?", cid)
-    return _chat(c, set(), {oid: org_ref(con, _org(con, oid))} if oid else {})
+    return _owned(con, cid)
 
 
 def _unlink(con, c: sqlite3.Row) -> str | None:
@@ -509,11 +502,11 @@ def _unlink(con, c: sqlite3.Row) -> str | None:
     return None
 
 
-def _chats_audit(con, v: Viewer, oid: int, what: str) -> None:
-    log_action(con, v.id, "org_chats", f"org:{oid}", what)
-
-
-PICK_TTL = 600  # "Link a group / channel": Telegram's own picker, then our bot added there, within ten minutes
+def _main_if_first(con, oid: int, cid: int) -> None:
+    """A public channel becomes the org's main one when it has none yet."""
+    c = one(con, "SELECT * FROM chats WHERE id = ?", cid)
+    if c["kind"] == "channel" and not _closed(c) and not one(con, "SELECT 1 FROM chats WHERE org_id = ? AND main = 1", oid):
+        con.execute("UPDATE chats SET main = 1 WHERE id = ?", (cid,))
 
 
 def chat_pick(con, v: Viewer, oid: int) -> None:
@@ -566,23 +559,17 @@ def _bind(con, u: sqlite3.Row, oid: int, chat: dict, invite: str | None) -> int 
         return None
     if (not c or c["org_id"] != oid) and one(con, "SELECT COUNT(*) FROM chats WHERE org_id = ?", oid)[0] >= ORG_CHATS:
         return None
-    kind = "channel" if chat.get("type") == "channel" else "group"
     if c:
         con.execute("UPDATE chats SET org_id = ?, tg_chat_id = ? WHERE id = ?", (oid, chat["id"], c["id"]))
         cid = c["id"]
     else:
-        title = " ".join(str(chat.get("title") or "").split())[:80] or "Telegram"
         cid = con.execute("""INSERT INTO chats (title, kind, forum, url, tg_chat_id, added_by, created_at, status, org_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'org', ?)""", (title, kind, int(bool(chat.get("is_forum"))), url, chat["id"], v.id, core.now(), oid)).lastrowid
-    ch = one(con, "SELECT * FROM chats WHERE id = ?", cid)
-    if ch["kind"] == "channel" and not _closed(ch) and not one(con, "SELECT 1 FROM chats WHERE org_id = ? AND main = 1", oid):
-        con.execute("UPDATE chats SET main = 1 WHERE id = ?", (cid,))
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'org', ?)""", (_line(chat.get("title")) or "Telegram", "channel" if chat.get("type") == "channel" else "group",
+                                                        int(bool(chat.get("is_forum"))), url, chat["id"], v.id, core.now(), oid)).lastrowid
+    _main_if_first(con, oid, cid)
     con.execute("DELETE FROM chat_waits WHERE chat_id = ?", (chat["id"],))  # held now: nobody's to pick any more
-    _chats_audit(con, v, oid, f"pick {url}")
+    log_action(con, v.id, "org_chats", f"org:{oid}", f"pick {url}")
     return cid
-
-
-WAITS = 5  # remembered chats a person (the oldest go)
 
 
 def bot_admin(con, tg_from: int, chat: dict, invite: str | None) -> None:
@@ -592,10 +579,9 @@ def bot_admin(con, tg_from: int, chat: dict, invite: str | None) -> None:
     u = one(con, "SELECT id FROM users WHERE tg_id = ? AND banned_at IS NULL", tg_from)
     if not u or core.chat_owners(con, chat["id"]):
         return
-    keep = {k: chat.get(k) for k in ("id", "type", "title", "username", "is_forum")}
     con.execute("""INSERT INTO chat_waits (user_id, chat_id, chat, invite, until) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (user_id, chat_id) DO UPDATE SET chat = excluded.chat, invite = excluded.invite, until = excluded.until""",
-                (u["id"], chat["id"], json.dumps(keep), invite, core.now() + PICK_TTL))
+                (u["id"], chat["id"], json.dumps({k: chat.get(k) for k in ("id", "type", "title", "username", "is_forum")}), invite, core.now() + PICK_TTL))
     con.execute("""DELETE FROM chat_waits WHERE user_id = ? AND id NOT IN
         (SELECT id FROM chat_waits WHERE user_id = ? ORDER BY until DESC, id DESC LIMIT ?)""", (u["id"], u["id"], WAITS))
 
@@ -608,13 +594,10 @@ def bot_unwait(con, tg_chat: int) -> None:
 def my_waits(con, v: Viewer, oid: int) -> list[dict]:
     """Studio → Chats: the chats I made our bot an admin in, still free, to link to this org (only mine, only here)."""
     may_chats(con, v, oid)
-    out = []
-    for r in rows(con, "SELECT id, chat_id, chat FROM chat_waits WHERE user_id = ? AND until >= ? ORDER BY until DESC", v.id, core.now()):
-        if not core.chat_owners(con, r["chat_id"]):
-            c = json.loads(r["chat"])
-            out.append({"id": r["id"], "title": " ".join(str(c.get("title") or "").split())[:80] or "Telegram",
-                        "kind": "channel" if c.get("type") == "channel" else "group"})
-    return out
+    return [{"id": r["id"], "title": _line((c := json.loads(r["chat"])).get("title")) or "Telegram",
+             "kind": "channel" if c.get("type") == "channel" else "group"}
+            for r in rows(con, "SELECT id, chat_id, chat FROM chat_waits WHERE user_id = ? AND until >= ? ORDER BY until DESC", v.id, core.now())
+            if not core.chat_owners(con, r["chat_id"])]
 
 
 def wait_target(con, v: Viewer, oid: int, wid: int) -> tuple[int, int]:
@@ -689,30 +672,22 @@ def tag_all(con, tg_chat: int, tg_from: int, live: list[int] | tuple = ()) -> li
     `live`: the chat's participants Telegram just listed (mtbot.members). Never the caller, Telegram's service accounts or
     anyone banned in the app. The bot asks Telegram whether each one not in `live` is in the chat before tagging."""
     link, card, oid = _holder(con, tg_chat)
-    if not oid:  # a chat no club holds: whom the bot saw there
-        app, seen = [], [r[0] for r in rows(con, """SELECT tg_id FROM chat_seen_free WHERE chat_id = ? AND tg_id != ?
-            AND tg_id NOT IN (SELECT tg_id FROM users WHERE banned_at IS NOT NULL) ORDER BY seen_at DESC, tg_id""", tg_chat, tg_from)]
-        return _with_live(con, app + seen, tg_from, live)
-    who ="SELECT user_id FROM member_tags WHERE tag_id = ?" if link and link["tag_id"] else \
-        "SELECT user_id FROM org_members WHERE org_id = ?" if link or card else \
-        "SELECT r.user_id FROM registrations r JOIN events e ON e.id = r.event_id WHERE e.chat_id = ? AND e.org_id = ? AND r.status = 'going'"
-    args = (link["tag_id"],) if link and link["tag_id"] else (oid,) if link or card else (tg_chat, oid)
-    app = [r[0] for r in rows(con, f"""SELECT DISTINCT u.tg_id FROM users u WHERE u.id IN ({who}) AND u.tg_id > 0
-        AND u.tg_id != ? AND u.banned_at IS NULL ORDER BY u.id""", *args, tg_from)]
-    # and whom the bot saw in the chat while this club held it (chat_seen), an app account or not, the latest first
-    seen = [r[0] for r in rows(con, """SELECT tg_id FROM chat_seen WHERE chat_id = ? AND org_id = ? AND tg_id != ?
-        AND tg_id NOT IN (SELECT tg_id FROM users WHERE banned_at IS NOT NULL) ORDER BY seen_at DESC, tg_id""", tg_chat, oid, tg_from)]
-    return _with_live(con, app + seen, tg_from, live)
-
-
-def _with_live(con, known: list[int], tg_from: int, live) -> list[int]:
-    """The app's and the seen ones, then Telegram's list without the caller, service accounts and the app's banned."""
+    app = []
+    if oid:
+        who = "SELECT user_id FROM member_tags WHERE tag_id = ?" if link and link["tag_id"] else \
+            "SELECT user_id FROM org_members WHERE org_id = ?" if link or card else \
+            "SELECT r.user_id FROM registrations r JOIN events e ON e.id = r.event_id WHERE e.chat_id = ? AND e.org_id = ? AND r.status = 'going'"
+        args = (link["tag_id"],) if link and link["tag_id"] else (oid,) if link or card else (tg_chat, oid)
+        app = [r[0] for r in rows(con, f"""SELECT DISTINCT u.tg_id FROM users u WHERE u.id IN ({who}) AND u.tg_id > 0
+            AND u.tg_id != ? AND u.banned_at IS NULL ORDER BY u.id""", *args, tg_from)]
+    # and whom the bot saw in the chat while this club held it (chat_seen; no club: chat_seen_free), the latest first
+    held = "chat_seen WHERE chat_id = ? AND org_id = ?" if oid else "chat_seen_free WHERE chat_id = ?"
+    seen = [r[0] for r in rows(con, f"""SELECT tg_id FROM {held} AND tg_id != ? AND tg_id NOT IN
+        (SELECT tg_id FROM users WHERE banned_at IS NOT NULL) ORDER BY seen_at DESC, tg_id""", tg_chat, *([oid] if oid else []), tg_from)]
     out = [t for t in live if t > 0 and t != tg_from and t not in TG_SERVICE]
-    if out:
-        bad = {r[0] for r in rows(con, f"SELECT tg_id FROM users WHERE banned_at IS NOT NULL AND tg_id IN ({_qs(out)})", *out)}
-        out = [t for t in out if t not in bad]
-    ours = {int(r[0]) for r in rows(con, "SELECT value FROM meta WHERE key = 'userbot_id'")}  # our own userbot (userbot.py), never called
-    return [t for t in dict.fromkeys(known + out) if t not in ours]
+    bad = {r[0] for r in rows(con, f"SELECT tg_id FROM users WHERE banned_at IS NOT NULL AND tg_id IN ({_qs(out)})", *out)} if out else set()
+    bad |= {int(r[0]) for r in rows(con, "SELECT value FROM meta WHERE key = 'userbot_id'")}  # and our own userbot (userbot.py), never called
+    return [t for t in dict.fromkeys(app + seen + out) if t not in bad]
 
 
 def _holder(con, tg_chat: int) -> tuple:
@@ -736,17 +711,13 @@ _unheld: dict[int, float] = {}  # chats no club holds, when last asked (a chat l
 def seen(con, tg_chat: int, user: dict | None) -> None:
     """A person wrote or joined in a chat: remembered with the club that holds it. Never a bot, a Telegram service
     account or someone banned in the app; only Telegram's id."""
-    tg = int((user or {}).get("id") or 0)
-    if tg <= 0 or (user or {}).get("is_bot") or tg in TG_SERVICE:
-        return
-    t = time.time()
-    if (r := one(con, "SELECT seen_at FROM chat_seen WHERE chat_id = ? AND tg_id = ?", tg_chat, tg)) and t - r[0] < SEEN_EVERY:
-        return
-    if one(con, "SELECT 1 FROM users WHERE tg_id = ? AND banned_at IS NOT NULL", tg):
+    tg, t = int((user or {}).get("id") or 0), time.time()
+    if tg <= 0 or (user or {}).get("is_bot") or tg in TG_SERVICE or \
+            (r := one(con, "SELECT seen_at FROM chat_seen WHERE chat_id = ? AND tg_id = ?", tg_chat, tg)) and t - r[0] < SEEN_EVERY or banned(con, tg):
         return
     # a chat no club holds (/all works there too, its Telegram admins call): chat_seen_free, no club
-    if t - _unheld.get(tg_chat, 0) < HELD_TTL or not (oid := _holder(con, tg_chat)[2]):
-        if tg_chat not in _unheld or t - _unheld[tg_chat] >= HELD_TTL:
+    if (fresh := t - _unheld.get(tg_chat, 0) < HELD_TTL) or not (oid := _holder(con, tg_chat)[2]):
+        if not fresh:
             if len(_unheld) > 10_000:  # a few bytes a chat; the bot sits in few
                 _unheld.clear()
             _unheld[tg_chat] = t
@@ -806,8 +777,8 @@ def chat_card(con, cid: int, card: dict) -> str | None:
     c = one(con, "SELECT title, about, photo FROM chats WHERE id = ?", cid)
     if not c:
         return None
-    title = " ".join(str(card.get("title") or "").split())[:80] or c["title"]
-    about = " ".join(str(card.get("about") or "").split())[:300] if card.get("about") is not None else c["about"]
+    title = _line(card.get("title")) or c["title"]
+    about = _line(card["about"], 300) if card.get("about") is not None else c["about"]
     photo = card.get("photo") or c["photo"]
     con.execute("UPDATE chats SET title = ?, about = ?, photo = ?, members = COALESCE(?, members) WHERE id = ?", (title, about or None, photo, card.get("members"), cid))
     return c["photo"] if c["photo"] and c["photo"] != photo else None
@@ -822,7 +793,6 @@ def photo_free(con, path: str) -> bool:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import chatmod, core  # noqa: E402
-from .clubs import orgs  # noqa: E402
+from . import clubs, teams  # noqa: E402,F401  (unused here: loaded at this point, the package's import cycle needs them)
 from .oversight import _mod  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
-from .teams import invite  # noqa: E402
