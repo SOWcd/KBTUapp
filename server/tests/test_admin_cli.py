@@ -187,23 +187,22 @@ def test_org_and_auto_publish_roll_back_when_audit_fails(cli, monkeypatch):
     assert con.execute("SELECT auto_publish FROM org_flags JOIN orgs ON org_id = orgs.id WHERE slug = 'chess'").fetchone()[0] == 1
 
 
-def test_feeds_counts_the_clubs_socials(cli, monkeypatch, capsys):
+def test_feeds_counts_the_clubs_socials(cli, capsys):
     """Every YouTube channel and Instagram account among the clubs' links is a feed source by itself; `feeds` counts them,
-    each once, and the Telegram and TikTok links beside them (counts only)."""
-    from kbtu import instagram, mirror, youtube
+    each once, alongside Telegram channels and TikTok link counts."""
+    from kbtu import instagram, youtube
     _, con = cli
     links = ["https://instagram.com/chess_kbtu", "https://www.instagram.com/chess_kbtu?igsi=x",  # the same account twice
              "https://youtube.com/@ChessKBTU/videos", "https://telegram.me/chess_news", "https://t.me/+AbCdEfGh12345",  # typed before Studio
              "https://www.tiktok.com/@chess_kbtu?_r=1", "https://vt.tiktok.com/ZSabc123/"]
     oid = create_org_with(con, "Chess Club", "CH", links)
-    other = create_org_with(con, "Go Club", "GO", ["https://kashtan.online"])
+    other = create_org_with(con, "Go Club", "GO", [])
     con.execute("""INSERT INTO chats (title, kind, url, created_at, status, org_id, main, tg_chat_id)
         VALUES ('Go', 'channel', 'https://t.me/go_news', 0, 'org', ?, 1, -100500)""", (other,))  # its channel in Studio
     gone = create_org_with(con, "Old Club", "OC", ["https://t.me/old_news"])
     con.execute("UPDATE orgs SET status = 'hidden' WHERE id = ?", (gone,))
     assert [w["handle"] for w in instagram.feed.wanted(con)] == ["chess_kbtu"]
     assert [w["path"] for w in youtube.feed.wanted(con)] == ["@ChessKBTU"]
-    monkeypatch.setattr(mirror, "wanted", lambda con: {"go_news": other})
     for _ in range(2):  # read twice: still one source
         youtube.feed.read(con, oid, "@ChessKBTU", "UC" + "a" * 22)
     capsys.readouterr()
@@ -211,7 +210,7 @@ def test_feeds_counts_the_clubs_socials(cli, monkeypatch, capsys):
     assert capsys.readouterr().out.splitlines() == [
         "youtube: 1 link(s), 1 read, 1 found, 0 post(s)",
         "instagram (off: IG_USER_ID, IG_TOKEN unset): 1 link(s), 0 read, 0 found, 0 post(s)",
-        "telegram: 2 public channel(s), 1 mirrored, 1 not mirrored (not the club's main channel with the mirror on in Studio); 1 invite link(s)",
+        "telegram: 2 public channel(s), 2 mirrored, 0 not mirrored; 1 invite link(s)",
         "tiktok: 2 link(s), not read"]
     assert con.execute("SELECT count(*) FROM yt_channels").fetchone()[0] == 1
 

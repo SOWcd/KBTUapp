@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import download, media, mirror
 from .logic import now, one, photo_free, rows, tx, wipe_post
-from .logic.clubs import stories_open
+from .logic.clubs import social_links, stories_open
 
 FIRST_TAKE, FIRST_DAYS, PER_ROUND = 5, 30, 5
 
@@ -21,7 +21,7 @@ class Feed:
     link: str
     account: str
     item: str
-    links: Callable[[str], Iterable[str]]
+    parse_link: Callable[[str], str | None]
     text: Callable[[dict, str], tuple[str, str]]
     picture: Callable[[dict], str | None]
     hosts: tuple[str, ...]
@@ -30,8 +30,8 @@ class Feed:
 
     def wanted(self, con) -> list[dict]:
         """All linked sources, including hidden clubs: only removing a link takes its posts down."""
-        links = [(o["id"], link) for o in rows(con, "SELECT id, links FROM orgs WHERE links IS NOT NULL")
-                 for link in self.links(o["links"])]
+        links = [(o["id"], link) for o in rows(con, "SELECT id, links FROM orgs WHERE links != '[]'")
+                 for url in social_links(o["links"]) if (link := self.parse_link(url))]
         known = {(r["org_id"], r[self.link]): r for r in rows(con, f"SELECT * FROM {self.accounts}")}
         return [{"org": oid, self.link: link, **({"account": k[self.account], "seen": k["seen_until"], "checked": k["checked_at"]}
                                                 if (k := known.get((oid, link))) else {"account": None, "seen": None, "checked": None})}

@@ -7,7 +7,6 @@ Here the database and the parsing; sweep() does the network, each feed on its ow
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import random
 import re
@@ -47,10 +46,6 @@ def channel_path(url: str) -> str | None:
     return m.group(1) if m else None
 
 
-def _links(raw: str):
-    return (path for url in json.loads(raw or "[]") if isinstance(url, str) and (path := channel_path(url)))
-
-
 def parse_feed(xml: bytes) -> list[dict]:
     """A channel feed's videos, newest first: {id, title, at}. Anything malformed is skipped, never raised."""
     try:
@@ -73,7 +68,7 @@ def watch_url(video: str) -> str:
     return f"https://www.youtube.com/watch?v={video}"
 
 
-feed = Feed("yt_channels", "yt_videos", "path", "channel_id", "video_id", _links,
+feed = Feed("yt_channels", "yt_videos", "path", "channel_id", "video_id", channel_path,
             lambda v, name: (v["title"], watch_url(v["id"])), lambda v: f"https://i.ytimg.com/vi/{v['id']}/hqdefault.jpg",
             THUMBS, TIMEOUT, channel_posts=True)
 

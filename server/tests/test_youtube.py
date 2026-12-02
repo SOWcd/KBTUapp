@@ -100,6 +100,7 @@ def test_new_videos_become_the_club_posts(env, monkeypatch):
     posts = _posts(c, oid)
     assert [p["title"] for p in posts] == [f"Game {n}" for n in range(5)]  # newest first, as News lists them
     assert posts[0]["body"] == "https://www.youtube.com/watch?v=newvideo000" and posts[0]["photo"] and not posts[0]["tg"]
+    assert all(p["sourceKind"] == "youtube" for p in posts)
     assert not con.execute("SELECT 1 FROM bot_outbox").fetchone()
     assert con.execute("SELECT channel_id FROM yt_channels WHERE org_id = ?", (oid,)).fetchone()[0] == CHANNEL
     # the handle resolved once: the next hour reads the feed alone; nothing new, nothing posted (the 6th and 7th were before)
@@ -125,6 +126,17 @@ def test_a_bad_feed_fails_nothing_else(env, monkeypatch):
     assert _sweep(cfg, con) == 1
     known = dict(con.execute("SELECT path, channel_id FROM yt_channels WHERE org_id = ?", (other,)).fetchall())
     assert known == {"@nochannel": None, "channel/UC" + "b" * 22: "UC" + "b" * 22}  # no channel: tried again a day later
+
+
+def test_handle_and_channel_id_do_not_duplicate_a_video(env, monkeypatch):
+    _, cfg, con, oid = _club(env, ["https://youtube.com/@kbtuchess", "https://www.youtube.com/@kbtuchess/videos?si=x",
+                                   f"https://youtube.com/channel/{CHANNEL}"])
+    canonical = f'<link rel="canonical" href="https://www.youtube.com/channel/{CHANNEL}">'.encode()
+    _web(monkeypatch, {"https://www.youtube.com/@kbtuchess": canonical,
+                       "https://www.youtube.com/feeds/": _feed([("abcdefghijk", "Game", int(time.time()) - 60)])})
+    assert _sweep(cfg, con) == 1 and _sweep(cfg, con) == 0
+    assert con.execute("SELECT count(*) FROM posts WHERE org_id = ?", (oid,)).fetchone()[0] == 1
+    assert con.execute("SELECT count(*) FROM yt_channels WHERE org_id = ?", (oid,)).fetchone()[0] == 2
 
 
 def test_a_slow_youtube_never_holds_the_round_past_its_budget(env, monkeypatch):
