@@ -226,7 +226,7 @@ def _notify(con, uid: int, did: int, revision: int, status: str) -> None:
 
 def queue(con, v: Viewer) -> list[dict]:
     _owner(con, v)
-    return [{"id": r["id"], "name": shown_name(r), "status": r["status"], "amount": r["amount"],
+    return [{"id": r["id"], "userId": r["user_id"], "name": shown_name(r), "status": r["status"], "amount": r["amount"],
              "readAmount": r["read_amount"], "recipient": r["recipient_name"], "sender": r["sender_name"],
              "no": r["receipt_no"], "paidAt": r["paid_at"], "flags": r["flags"].split(",") if r["flags"] else [],
              "auto": bool(r["auto"]), "image": r["file_id"] is not None, "at": r["created_at"],
