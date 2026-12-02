@@ -1,0 +1,282 @@
+"""Chess writes race across phones, while private games and ratings have separate lifetimes."""
+from helpers import delete_now, env, login, tma
+from kbtu import db
+from kbtu.logic import chess, chess_review
+
+
+def _students(c):
+    return [login(c, uid, name)["id"] for uid, name in ((101, "alina"), (102, "dana"), (103, "arin"))]
+
+
+def _join(c, uid):
+    assert c.put("/api/chess/player", headers=tma(uid), json={"consent": chess.CONSENT}).status_code == 204
+
+
+def _queue(c, uid, control=chess.DEFAULT_CONTROL):
+    r = c.put("/api/chess/queue", headers=tma(uid), json={"search": True, "control": control})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _send(c, gid, uid, state, move=None, action="move"):
+    return c.post(f"/api/chess/games/{gid}/{action}", headers=tma(uid),
+                  json={"version": state["version"], "ply": len(state["moves"]), "move": move})
+
+
+def _position(c, gid, uid):
+    r = c.get(f"/api/chess/games/{gid}", headers=tma(uid))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_friend_challenge_is_private_and_unrated(env):
+    c, cfg = env
+    a, b, unrelated = _students(c)
+    assert c.get("/api/me", headers=tma(104)).status_code == 200
+    assert c.get("/api/chess", headers=tma(104)).status_code == 401
+    assert c.put("/api/chess/queue", headers=tma(101), json={"search": True}).status_code == 403
+    _join(c, 101)
+    assert c.post(f"/api/chess/invites/{unrelated}", headers=tma(101)).status_code == 404
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 1)", (a, b))
+    con.close()
+    invite = c.post(f"/api/chess/invites/{b}", headers=tma(101)).json()["invites"][0]
+    route = f"/api/chess/invites/{invite['id']}/accept"
+    assert c.get("/api/me", headers=tma(102)).json()["chessInvites"] == 1
+    for who in (101, 103):
+        assert c.get("/api/chess/challenges", headers=tma(who)).json()["invites"] == []
+    inbox = c.get("/api/chess/challenges", headers=tma(102))
+    assert inbox.headers["cache-control"] == "private, no-store"
+    assert not inbox.json()["enrolled"]
+    assert inbox.json()["invites"][0]["person"]["id"] == a
+    assert inbox.json()["invites"][0]["id"] == invite["id"]
+    assert c.post(route, headers=tma(103)).status_code == 404
+    assert c.post(route, headers=tma(102)).status_code == 403
+    _join(c, 102)
+    gid = c.post(route, headers=tma(102)).json()["active"]
+    assert c.get("/api/chess/challenges", headers=tma(102)).json()["invites"] == []
+    assert c.post(route, headers=tma(102)).status_code == 404
+    assert c.get(f"/api/chess/games/{gid}", headers=tma(103)).status_code == 404
+    r = c.get(f"/api/chess/games/{gid}?v=1", headers=tma(101))
+    assert r.status_code == 204 and "no-store" in r.headers["cache-control"]
+    assert not _position(c, gid, 101)["ranked"]
+
+
+def test_matchmaking_requires_the_same_clock(env, monkeypatch):
+    c, _ = env
+    _students(c)
+    for uid in (101, 102):
+        _join(c, uid)
+
+    def queue(uid, control):
+        return c.put("/api/chess/queue", headers=tma(uid), json={"search": True, "control": control})
+
+    assert queue(101, "17+4").status_code == 400
+    assert queue(101, "1+1").json()["searchControl"] == "1+1"
+    assert queue(102, "1+0").json()["active"] is None
+    now = [chess.now_ms()]
+    monkeypatch.setattr(chess, "now_ms", lambda: now[0])
+    gid = queue(102, "1+1").json()["active"]
+    g = _position(c, gid, 101)
+    assert g["control"] == "1+1"
+    assert g["whiteMs"] == g["blackMs"] == 60_000
+    now[0] += 500
+    white = 101 if g["side"] == "w" else 102
+    assert _send(c, gid, white, g, "e2e4").json()["whiteMs"] == 60_500
+
+
+def test_friend_challenge_keeps_the_proposed_clock(env, monkeypatch):
+    c, cfg = env
+    a, b, _ = _students(c)
+    for uid in (101, 102):
+        _join(c, uid)
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 1)", (a, b))
+    con.close()
+    route = f"/api/chess/invites/{b}"
+    assert c.post(route, headers=tma(101), json={"control": "121+0"}).status_code == 400
+    c.post(route, headers=tma(101), json={"control": "17+4"}).raise_for_status()
+    invite = c.get("/api/chess/challenges", headers=tma(102)).json()["invites"][0]
+    assert invite["control"] == "17+4"
+    now = [chess.now_ms()]
+    monkeypatch.setattr(chess, "now_ms", lambda: now[0])
+    gid = c.post(f"/api/chess/invites/{invite['id']}/accept", headers=tma(102)).json()["active"]
+    g = _position(c, gid, 101)
+    assert g["control"] == "17+4" and not g["ranked"]
+    assert g["whiteMs"] == g["blackMs"] == 17 * 60_000
+    now[0] += 1000
+    white = 101 if g["side"] == "w" else 102
+    g = _send(c, gid, white, g, "e2e4").json()
+    assert g["whiteMs"] == 17 * 60_000 + 3000
+
+
+def test_board_theme_is_chosen_frozen_and_shared_with_roster_rules(env):
+    c, cfg = env
+    member, _, _ = _students(c)
+    _join(c, 101)
+    _join(c, 102)
+    route = "/api/chess/player/theme"
+    assert c.put(route, headers=tma(102), json={"theme": "larpers"}).status_code == 403
+    con = db.connect(cfg.db_path)
+    club = con.execute("""INSERT INTO orgs (slug, kind, name, short, emoji, created_at)
+        VALUES ('chesslarpers', 'club', 'Chess Larpers', 'Chess', 'chess', 1)""").lastrowid
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', 1)", (club, member))
+    con.execute("UPDATE orgs SET slug = 'chessclub' WHERE id = ?", (club,))
+    con.execute("INSERT INTO meta (key, value) VALUES ('slug:chesslarpers', ?)", (str(club),))
+    assert c.get("/api/chess", headers=tma(101)).json()["theme"] == "sage"
+    assert c.put(route, headers=tma(101), json={"theme": "larpers"}).json()["theme"] == "larpers"
+    _queue(c, 101)
+    gid = _queue(c, 102)["active"]
+    assert _position(c, gid, 101)["theme"] == "larpers"
+    assert _position(c, gid, 102)["opponentTheme"] == "larpers"
+    con.execute("UPDATE orgs SET members_hidden = 1 WHERE id = ?", (club,))
+    assert _position(c, gid, 102)["opponentTheme"] == "slate"
+    assert c.put(route, headers=tma(101), json={"theme": "slate"}).json()["theme"] == "slate"
+    assert _position(c, gid, 101)["theme"] == "larpers"
+    con.close()
+
+
+def test_legal_moves_and_ratings_settle_once(env, monkeypatch):
+    c, cfg = env
+    _students(c)
+    _join(c, 101)
+    _join(c, 102)
+    assert _queue(c, 101)["searchUntil"]
+    gid = _queue(c, 102)["active"]
+    g = _position(c, gid, 101)
+    assert g["whiteRating"] == g["blackRating"] == 800
+    white, black = (101, 102) if g["side"] == "w" else (102, 101)
+    assert _send(c, gid, black, g, "e7e5").status_code == 409
+    assert _send(c, gid, white, g, "e2e5").status_code == 400
+    for i, move in enumerate("e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5".split()):
+        uid = black if i % 2 else white
+        r = _send(c, gid, uid, g, move)
+        assert r.status_code == 200, r.text
+        retry = _send(c, gid, uid, g, move)
+        g = r.json()
+        assert retry.json()["moves"] == g["moves"]
+    # Draw offer changes the version, without invalidating a move made from the same board.
+    offered = _send(c, gid, black, g, action="draw").json()
+    assert offered["version"] > g["version"] and offered["drawBy"] == "b"
+    g = _send(c, gid, white, g, "a4b3").json()
+    assert g["moves"][-1] == "a4b3" and g["drawBy"] is None
+    samples = []
+
+    def analyze(positions):
+        assert [r["ply"] % 2 for r in positions].count(0) == 2
+        assert len(positions) == 4
+        samples.extend(r["ply"] for r in positions)
+        return [{"ply": r["ply"], "loss": 0 if r["ply"] % 2 else 400} for r in positions]
+
+    monkeypatch.setattr(chess_review, "_analyze", analyze)
+    end = _send(c, gid, black, g, action="resign")
+    assert end.json()["result"] == "w"
+    final = _position(c, gid, white)
+    assert final["delta"] == 20 and final["quality"] == 4 and len(final["samples"]) == 2
+    chess_review.background(cfg.db_path)
+    assert len(samples) == 4
+    board = c.get("/api/chess/standings", headers=tma(101)).json()
+    assert [r["rating"] for r in board["rows"]] == [820, 780]
+    assert all(r["played"] == 1 for r in board["rows"])
+    assert c.get("/api/chess", headers=tma(white)).json()["ratings"]["blitz"] == {"rating": 820, "played": 1}
+    delete_now(c, cfg, tma(black))
+    assert c.get(f"/api/chess/games/{gid}", headers=tma(white)).status_code == 404
+    board = c.get("/api/chess/standings", headers=tma(white)).json()
+    assert [r["rating"] for r in board["rows"]] == [820]
+
+
+def test_ratings_and_standings_are_separate_by_mode(env):
+    c, _ = env
+    _, dana, _ = _students(c)
+    for uid in (101, 102, 103):
+        _join(c, uid)
+
+    initial = {mode: {"rating": 800, "played": 0} for mode in chess.MODES}
+
+    def lobby():
+        return c.get("/api/chess", headers=tma(101)).json()["ratings"]
+
+    def standings(mode, offset=0):
+        return c.get("/api/chess/standings", headers=tma(101), params={"mode": mode, "offset": offset}).json()
+
+    def win(control, opponent):
+        _queue(c, 101, control)
+        gid = _queue(c, opponent, control)["active"]
+        g = _position(c, gid, 101)
+        white, black = (101, opponent) if g["side"] == "w" else (opponent, 101)
+        g = _send(c, gid, white, g, "e2e4").json()
+        g = _send(c, gid, black, g, "e7e5").json()
+        _send(c, gid, opponent, g, action="resign").raise_for_status()
+        return _position(c, gid, 101)
+
+    assert lobby() == initial
+    assert win("1+1", 102)["delta"] == 16
+    assert win("10+0", 103)["delta"] == 16
+    assert win("1+0", 102)["delta"] == 15
+    assert lobby() == initial | {"bullet": {"rating": 831, "played": 2}, "rapid": {"rating": 816, "played": 1}}
+    assert standings("blitz") == {"rows": [], "more": False, "place": None}
+    bullet = standings("bullet")
+    assert bullet["place"] == 1
+    assert [row["rating"] for row in bullet["rows"]] == [831, 769]
+    assert standings("bullet", 1)["rows"][0]["person"]["id"] == dana
+    assert [row["rating"] for row in standings("rapid")["rows"]] == [816, 784]
+    assert c.get("/api/chess/standings?mode=other", headers=tma(101)).status_code == 400
+    c.delete("/api/chess/player", headers=tma(102)).raise_for_status()
+    assert [row["rating"] for row in standings("bullet")["rows"]] == [831]
+    _join(c, 102)
+    assert c.get("/api/chess", headers=tma(102)).json()["ratings"] == initial
+
+
+def test_migration_recovers_mode_ratings_from_retained_games(tmp_path, monkeypatch):
+    path = str(tmp_path / "chess-v281.db")
+    with monkeypatch.context() as legacy:
+        legacy.setattr(db, "MIGRATIONS", [step for step in db.MIGRATIONS if step[0] <= 281])
+        db.init(path)
+    con = db.connect(path)
+    with db.tx(con):
+        con.executemany("INSERT INTO users (id, tg_id, created_at, seen_at) VALUES (?, ?, 1, 1)", [(1, 101), (2, 102)])
+        con.executemany("INSERT INTO chess_players (user_id, consent, joined_at, rating, played) VALUES (?, ?, 1, ?, ?)",
+                        [(1, chess.CONSENT, 819, 3), (2, chess.CONSENT, 775, 2)])
+        con.executemany("""INSERT INTO chess_games (white_id, black_id, ranked, fen, white_ms, black_ms,
+            deadline, started_at, white_rating, black_rating, time_control, result, white_delta)
+            VALUES (1, 2, 1, '', 0, 0, 0, 0, 819, 775, ?, ?, ?)""",
+                        [("1+1", "w", 17), ("10+0", "w", 8), ("10+0", None, None)])
+    con.close()
+    db.init(path)
+    con = db.connect(path)
+    assert [tuple(row) for row in con.execute("SELECT * FROM chess_ratings ORDER BY user_id, mode")] == [
+        (1, "blitz", 794, 1), (1, "bullet", 817, 1), (1, "rapid", 808, 1),
+        (2, "bullet", 783, 1), (2, "rapid", 792, 1),
+    ]
+    assert [tuple(row) for row in con.execute("SELECT rating_mode, white_rating, black_rating FROM chess_games ORDER BY id")] == [
+        ("bullet", 819, 775), ("rapid", 819, 775), ("rapid", 808, 792),
+    ]
+    assert con.execute("PRAGMA foreign_key_check").fetchall() == []
+    con.close()
+
+
+def test_timeout_is_authoritative_and_cleans_up_without_players(env, monkeypatch):
+    c, cfg = env
+    _students(c)
+    _join(c, 101)
+    _join(c, 102)
+    now = [chess.now_ms()]
+    monkeypatch.setattr(chess, "now_ms", lambda: now[0])
+    _queue(c, 101)
+    gid = _queue(c, 102)["active"]
+    g = _position(c, gid, 101)
+    white, black = (101, 102) if g["side"] == "w" else (102, 101)
+    now[0] += 10_000
+    g = _send(c, gid, white, g, "e2e4").json()
+    assert g["whiteMs"] == 293_000
+    now[0] += 5000
+    g = _send(c, gid, black, g, "e7e5").json()
+    assert g["blackMs"] == 298_000
+    now[0] = g["deadline"] + 30_000
+    con = db.connect(cfg.db_path)
+    chess_review.round_due(con)
+    con.close()
+    final = _send(c, gid, white, g, "g1f3").json()
+    assert final["whiteMs"] == 0
+    assert final["result"] == "b" and final["reason"] == "flag" and final["delta"] == -16
+    assert len(final["moves"]) == 2

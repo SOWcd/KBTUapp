@@ -43,6 +43,8 @@ cd ../server && python3 -m venv .venv && .venv/bin/pip install -r requirements.t
 
 Checks: `cd server && .venv/bin/python -m pytest -q -n auto tests`, `cd web && npm run check && npm test`.
 
+For local chess reviews, put Stockfish on your PATH or set `STOCKFISH` to its executable. The Docker image already includes it.
+
 ## The assistant's documents
 
 The university's documents never go in the repo. Rebuild: `scp -r docs/ sowcloud:<the kbtu volume>/docs-src`; in the

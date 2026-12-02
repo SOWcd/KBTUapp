@@ -15,6 +15,7 @@ from pathlib import Path
 import httpx
 
 from . import casting, db, download, logic, media, offsite
+from .logic import chess_review
 from .bot import _tg
 from .config import Config
 from .logic import now, one, rows
@@ -316,6 +317,7 @@ def _chores(cfg: Config, con) -> None:
     if cfg.event_end:
         logic.evend.ask_round(con)  # at ends_at: has it ended? to a few guests who came (off until the owner's yes)
     logic.daily.guest_age_round(con)  # guest-list data and age marks expire a day after the event
+    chess_review.round_due(con)
     logic.rooms.purge_round(con)  # game rooms 3 hours after their last change
     logic.santa.tick(con)  # Secret Santa's clock: the draw at the deadline, the reminders (one read of the games due)
     logic.stats_day(con)  # after midnight: yesterday's row for the admin's stats

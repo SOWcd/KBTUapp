@@ -380,6 +380,66 @@ CREATE TABLE chats (
   added_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at INTEGER NOT NULL
 , photo TEXT, forum INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'live', org_id INTEGER REFERENCES orgs(id) ON DELETE SET NULL, main INTEGER NOT NULL DEFAULT 0, about TEXT, mirror INTEGER NOT NULL DEFAULT 1, section TEXT CHECK (section IN ('study', 'reviews', 'admission', 'schools', 'clubs', 'fun')), section_ai INTEGER NOT NULL DEFAULT 0, section_try INTEGER, swear INTEGER NOT NULL DEFAULT 0, swear_miss TEXT, news_topic INTEGER) STRICT;
+CREATE TABLE chess_games (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      white_id INTEGER NOT NULL REFERENCES chess_players(user_id) ON DELETE CASCADE,
+      black_id INTEGER NOT NULL REFERENCES chess_players(user_id) ON DELETE CASCADE,
+      ranked INTEGER NOT NULL CHECK (ranked IN (0, 1)),
+      fen TEXT NOT NULL,
+      ply INTEGER NOT NULL DEFAULT 0,
+      version INTEGER NOT NULL DEFAULT 1,
+      white_ms INTEGER NOT NULL,
+      black_ms INTEGER NOT NULL,
+      deadline INTEGER NOT NULL,
+      draw_by TEXT CHECK (draw_by IN ('w', 'b')),
+      result TEXT CHECK (result IN ('w', 'b', 'draw', 'aborted')),
+      reason TEXT,
+      started_at INTEGER NOT NULL,
+      ended_at INTEGER,
+      white_rating INTEGER NOT NULL,
+      black_rating INTEGER NOT NULL,
+      white_delta INTEGER,
+      quality INTEGER,
+      review TEXT,
+      review_lease INTEGER
+    , white_theme TEXT NOT NULL DEFAULT 'sage'
+        CHECK (white_theme IN ('sage', 'slate', 'larpers')), black_theme TEXT NOT NULL DEFAULT 'sage'
+        CHECK (black_theme IN ('sage', 'slate', 'larpers')), time_control TEXT NOT NULL DEFAULT '5+3', rating_mode TEXT NOT NULL DEFAULT 'blitz'
+      CHECK (rating_mode IN ('bullet', 'blitz', 'rapid'))) STRICT;
+CREATE TABLE chess_invite_limits (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
+CREATE TABLE chess_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'closed'))
+    , time_control TEXT NOT NULL DEFAULT '5+3') STRICT;
+CREATE TABLE chess_moves (
+      game_id INTEGER NOT NULL REFERENCES chess_games(id) ON DELETE CASCADE,
+      ply INTEGER NOT NULL,
+      move TEXT NOT NULL,
+      before_fen TEXT NOT NULL,
+      position TEXT NOT NULL,
+      PRIMARY KEY(game_id, ply)
+    ) STRICT;
+CREATE TABLE chess_players (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      joined_at INTEGER NOT NULL,
+      search_until INTEGER,
+      active_game INTEGER REFERENCES chess_games(id) ON DELETE SET NULL
+    , board_theme TEXT NOT NULL DEFAULT 'sage'
+        CHECK (board_theme IN ('sage', 'slate', 'larpers')), search_control TEXT NOT NULL DEFAULT '5+3') STRICT;
+CREATE TABLE chess_ratings (
+      user_id INTEGER NOT NULL REFERENCES chess_players(user_id) ON DELETE CASCADE,
+      mode TEXT NOT NULL CHECK (mode IN ('bullet', 'blitz', 'rapid')),
+      rating INTEGER NOT NULL,
+      played INTEGER NOT NULL,
+      PRIMARY KEY(user_id, mode)
+    ) STRICT;
 CREATE TABLE "club_applications" (
       id          INTEGER PRIMARY KEY,
       user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1902,6 +1962,19 @@ CREATE INDEX chat_waits_by_chat ON chat_waits(chat_id);
 CREATE INDEX chats_by_org ON chats(org_id);
 CREATE INDEX chats_by_tg ON chats(tg_chat_id);
 CREATE UNIQUE INDEX chats_main ON chats(org_id) WHERE main = 1;
+CREATE INDEX chess_games_black ON chess_games(black_id, id DESC);
+CREATE INDEX chess_games_due ON chess_games(deadline) WHERE ended_at IS NULL;
+CREATE INDEX chess_games_ended ON chess_games(ended_at);
+CREATE INDEX chess_games_review ON chess_games(ended_at) WHERE ranked = 1 AND white_delta IS NULL;
+CREATE INDEX chess_games_white ON chess_games(white_id, id DESC);
+CREATE INDEX chess_invite_limits_by_user ON chess_invite_limits(user_id, at);
+CREATE INDEX chess_invite_limits_expiry ON chess_invite_limits(at);
+CREATE INDEX chess_invites_from ON chess_invites(from_id, at);
+CREATE INDEX chess_invites_to ON chess_invites(to_id, status, at);
+CREATE INDEX chess_moves_position ON chess_moves(game_id, position);
+CREATE INDEX chess_players_active ON chess_players(active_game);
+CREATE INDEX chess_players_search ON chess_players(search_until) WHERE search_until IS NOT NULL;
+CREATE INDEX chess_ratings_standings ON chess_ratings(mode, rating DESC, played DESC, user_id) WHERE played > 0;
 CREATE UNIQUE INDEX one_pending_application ON club_applications(user_id) WHERE status = 'pending';
 CREATE INDEX club_report_marks_by_user ON club_report_marks(user_id);
 CREATE INDEX comments_by_event ON comments(event_id, created_at);

@@ -164,4 +164,121 @@ MIGRATIONS: list[tuple[int, str]] = [
     BEGIN
       DELETE FROM friend_request_cvs WHERE from_id = NEW.from_id AND to_id = NEW.to_id;
     END;"""),
+    # Chess ratings outlive recent games. Erasing a player cascades to their invitations and matches.
+    (279, """CREATE TABLE chess_players (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      joined_at INTEGER NOT NULL,
+      rating INTEGER NOT NULL DEFAULT 800,
+      played INTEGER NOT NULL DEFAULT 0,
+      search_until INTEGER,
+      active_game INTEGER REFERENCES chess_games(id) ON DELETE SET NULL
+    ) STRICT;
+    CREATE TABLE chess_games (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      white_id INTEGER NOT NULL REFERENCES chess_players(user_id) ON DELETE CASCADE,
+      black_id INTEGER NOT NULL REFERENCES chess_players(user_id) ON DELETE CASCADE,
+      ranked INTEGER NOT NULL CHECK (ranked IN (0, 1)),
+      fen TEXT NOT NULL,
+      ply INTEGER NOT NULL DEFAULT 0,
+      version INTEGER NOT NULL DEFAULT 1,
+      white_ms INTEGER NOT NULL,
+      black_ms INTEGER NOT NULL,
+      deadline INTEGER NOT NULL,
+      draw_by TEXT CHECK (draw_by IN ('w', 'b')),
+      result TEXT CHECK (result IN ('w', 'b', 'draw', 'aborted')),
+      reason TEXT,
+      started_at INTEGER NOT NULL,
+      ended_at INTEGER,
+      white_rating INTEGER NOT NULL,
+      black_rating INTEGER NOT NULL,
+      white_delta INTEGER,
+      quality INTEGER,
+      review TEXT,
+      review_lease INTEGER
+    ) STRICT;
+    CREATE TABLE chess_moves (
+      game_id INTEGER NOT NULL REFERENCES chess_games(id) ON DELETE CASCADE,
+      ply INTEGER NOT NULL,
+      move TEXT NOT NULL,
+      before_fen TEXT NOT NULL,
+      position TEXT NOT NULL,
+      PRIMARY KEY(game_id, ply)
+    ) STRICT;
+    CREATE TABLE chess_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'closed'))
+    ) STRICT;
+    CREATE TABLE chess_invite_limits (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX chess_invite_limits_by_user ON chess_invite_limits(user_id, at);
+    CREATE INDEX chess_invite_limits_expiry ON chess_invite_limits(at);
+    CREATE INDEX chess_players_active ON chess_players(active_game);
+    CREATE INDEX chess_players_search ON chess_players(search_until) WHERE search_until IS NOT NULL;
+    CREATE INDEX chess_players_rating ON chess_players(rating DESC, played DESC, user_id) WHERE played > 0;
+    CREATE INDEX chess_games_white ON chess_games(white_id, id DESC);
+    CREATE INDEX chess_games_black ON chess_games(black_id, id DESC);
+    CREATE INDEX chess_games_due ON chess_games(deadline) WHERE ended_at IS NULL;
+    CREATE INDEX chess_games_ended ON chess_games(ended_at);
+    CREATE INDEX chess_games_review ON chess_games(ended_at) WHERE ranked = 1 AND white_delta IS NULL;
+    CREATE INDEX chess_moves_position ON chess_moves(game_id, position);
+    CREATE INDEX chess_invites_to ON chess_invites(to_id, status, at);
+    CREATE INDEX chess_invites_from ON chess_invites(from_id, at);"""),
+    # Save each player's chosen board on the match so replays keep both themes.
+    (280, """ALTER TABLE chess_players ADD COLUMN board_theme TEXT NOT NULL DEFAULT 'sage'
+        CHECK (board_theme IN ('sage', 'slate', 'larpers'));
+    ALTER TABLE chess_games ADD COLUMN white_theme TEXT NOT NULL DEFAULT 'sage'
+        CHECK (white_theme IN ('sage', 'slate', 'larpers'));
+    ALTER TABLE chess_games ADD COLUMN black_theme TEXT NOT NULL DEFAULT 'sage'
+        CHECK (black_theme IN ('sage', 'slate', 'larpers'));"""),
+    # Existing games and invitations keep their original 5+3 clocks.
+    (281, """ALTER TABLE chess_players ADD COLUMN search_control TEXT NOT NULL DEFAULT '5+3';
+    ALTER TABLE chess_games ADD COLUMN time_control TEXT NOT NULL DEFAULT '5+3';
+    ALTER TABLE chess_invites ADD COLUMN time_control TEXT NOT NULL DEFAULT '5+3';"""),
+    # Recover ratings by clock from retained results. Older, pruned results stay with the original blitz ladder.
+    (282, """CREATE TABLE chess_ratings (
+      user_id INTEGER NOT NULL REFERENCES chess_players(user_id) ON DELETE CASCADE,
+      mode TEXT NOT NULL CHECK (mode IN ('bullet', 'blitz', 'rapid')),
+      rating INTEGER NOT NULL,
+      played INTEGER NOT NULL,
+      PRIMARY KEY(user_id, mode)
+    ) STRICT;
+    CREATE INDEX chess_ratings_standings ON chess_ratings(mode, rating DESC, played DESC, user_id) WHERE played > 0;
+    ALTER TABLE chess_games ADD COLUMN rating_mode TEXT NOT NULL DEFAULT 'blitz'
+      CHECK (rating_mode IN ('bullet', 'blitz', 'rapid'));
+    WITH clocks AS (
+      SELECT id, CAST(substr(time_control, 1, instr(time_control, '+') - 1) AS INTEGER) * 60
+        + CAST(substr(time_control, instr(time_control, '+') + 1) AS INTEGER) * 40 AS seconds
+      FROM chess_games WHERE ranked = 1
+    )
+    UPDATE chess_games SET rating_mode = CASE WHEN clocks.seconds < 180 THEN 'bullet' ELSE 'rapid' END
+    FROM clocks WHERE chess_games.id = clocks.id AND (clocks.seconds < 180 OR clocks.seconds >= 600);
+    WITH results AS (
+      SELECT white_id AS user_id, rating_mode, white_delta AS delta FROM chess_games
+      WHERE ranked = 1 AND rating_mode != 'blitz' AND white_delta IS NOT NULL
+      UNION ALL
+      SELECT black_id, rating_mode, -white_delta FROM chess_games
+      WHERE ranked = 1 AND rating_mode != 'blitz' AND white_delta IS NOT NULL
+    )
+    INSERT INTO chess_ratings (user_id, mode, rating, played)
+    SELECT user_id, rating_mode, 800 + SUM(delta), COUNT(*) FROM results GROUP BY user_id, rating_mode;
+    WITH recovered AS (
+      SELECT user_id, SUM(rating - 800) AS delta, SUM(played) AS played FROM chess_ratings GROUP BY user_id
+    )
+    INSERT INTO chess_ratings (user_id, mode, rating, played)
+    SELECT p.user_id, 'blitz', p.rating - COALESCE(r.delta, 0), p.played - COALESCE(r.played, 0)
+    FROM chess_players p LEFT JOIN recovered r ON r.user_id = p.user_id WHERE p.played > COALESCE(r.played, 0);
+    UPDATE chess_games AS g SET
+      white_rating = COALESCE((SELECT rating FROM chess_ratings WHERE user_id = g.white_id AND mode = g.rating_mode), 800),
+      black_rating = COALESCE((SELECT rating FROM chess_ratings WHERE user_id = g.black_id AND mode = g.rating_mode), 800),
+      version = version + 1
+    WHERE ranked = 1 AND white_delta IS NULL AND (result IS NULL OR result != 'aborted');
+    DROP INDEX chess_players_rating;
+    ALTER TABLE chess_players DROP COLUMN rating;
+    ALTER TABLE chess_players DROP COLUMN played;"""),
 ]

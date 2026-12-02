@@ -26,7 +26,7 @@ from typing import Annotated, Any, Literal
 
 import anyio
 import httpx
-from fastapi import BackgroundTasks, Body, Depends, FastAPI, Header, Query, Request
+from fastapi import BackgroundTasks, Body, Depends, FastAPI, Header, Path as PathParam, Query, Request
 from fastapi.datastructures import Default, DefaultPlaceholder
 from fastapi.dependencies.utils import get_typed_return_annotation
 from fastapi.routing import APIRoute
@@ -39,7 +39,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import ai, auth, bot, bot_dm, bot_groups, calpage, casting, checkin as qr, config, db, docs, llm, logic, media, mirror, msauth, receipt, roster, texts, video, wallet, webpush
 from .logic import ApiError, Viewer, donations
-from .logic import web_auth
+from .logic import chess, chess_review, web_auth
 
 log = logging.getLogger("kbtu.app")
 # httpx logs every request URL at INFO, and Telegram's URL carries the bot token
@@ -342,6 +342,7 @@ def _viewer_user(con, u) -> Viewer:
 
 
 Me = Annotated[Viewer, Depends(viewer)]
+ChessId = Annotated[int, PathParam(ge=1, le=2**63 - 1)]
 
 
 def _web_csrf(request: Request, domain: str) -> None:
@@ -3100,6 +3101,64 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     @app.post("/api/rooms/{rid}")  # one move: {id, v, type, ...}
     def room_act(rid: int, con: Con, v: Me, body: dict = Body(...)):
         return logic.rooms.act(con, v, rid, body)
+
+    # Verified KBTU chess (logic/chess.py).
+    @app.get("/api/chess")
+    def chess_lobby(con: Con, v: Me, _: NoStore):
+        return chess.lobby(con, v)
+
+    @app.get("/api/chess/challenges")
+    def chess_challenges(con: Con, v: Me, _: NoStore):
+        return chess.challenges(con, v)
+
+    @app.get("/api/chess/standings")
+    def chess_standings(con: Con, v: Me, _: NoStore, offset: int = Query(0, ge=0, le=100_000),
+                        mode: chess.RatingMode = "blitz"):
+        return chess.standings(con, v, offset, mode)
+
+    @app.put("/api/chess/player", status_code=204)
+    def chess_enroll(con: Con, v: Me, consent: str = Body(embed=True, max_length=32)):
+        chess.enroll(con, v, consent)
+
+    @app.put("/api/chess/player/theme")
+    def chess_theme(con: Con, v: Me, theme: Literal["sage", "slate", "larpers"] = Body(embed=True)):
+        return chess.set_theme(con, v, theme)
+
+    @app.delete("/api/chess/player", status_code=204)
+    def chess_withdraw(con: Con, v: Me):
+        chess.withdraw(con, v)
+
+    @app.put("/api/chess/queue")
+    def chess_queue(con: Con, v: Me, search: bool = Body(embed=True),
+                    control: str = Body(chess.DEFAULT_CONTROL, max_length=6)):
+        return chess.queue(con, v, search, control)
+
+    @app.post("/api/chess/invites/{uid}")
+    def chess_invite(uid: ChessId, con: Con, v: Me, control: str = Body(chess.DEFAULT_CONTROL, embed=True, max_length=6)):
+        return chess.invite(con, v, uid, control)
+
+    @app.post("/api/chess/invites/{iid}/{action}")
+    def chess_answer(iid: ChessId, action: Literal["accept", "decline", "cancel"], con: Con, v: Me):
+        return chess.answer(con, v, iid, action)
+
+    def after_chess(request, tasks, game):
+        if game and game["ranked"] and game["result"] in ("w", "b", "draw") and game["delta"] is None:
+            tasks.add_task(chess_review.background, request.app.state.cfg.db_path)
+
+    @app.get("/api/chess/games/{gid}")
+    def chess_game(gid: ChessId, con: Con, v: Me, _: NoStore, request: Request, tasks: BackgroundTasks,
+                   version: int | None = Query(None, alias="v")):
+        game = chess.game(con, v, gid, version)
+        after_chess(request, tasks, game)
+        return Response(status_code=204, headers={"Cache-Control": "no-store"}) if game is None else game
+
+    @app.post("/api/chess/games/{gid}/{action}")
+    def chess_play(gid: ChessId, action: Literal["move", "resign", "draw", "decline"], con: Con, v: Me,
+                   request: Request, tasks: BackgroundTasks, version: int = Body(embed=True, ge=1),
+                   ply: int = Body(embed=True, ge=0), move: str | None = Body(None, max_length=5)):
+        game = chess.play(con, v, gid, action, version, ply, move)
+        after_chess(request, tasks, game)
+        return game
 
     # Secret Santa (logic/santa.py): the one draw. No route reads pairs: each giver's own is on the event's page
     @app.post("/api/orgs/{oid}/santa")  # Studio's one button: the club's game, made and published (or the running one)
