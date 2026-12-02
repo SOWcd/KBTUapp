@@ -46,7 +46,9 @@
   $effect(() => { api.event(id).then((x) => (detail = x)).catch(() => {}); });
   const until = $derived(e?.my?.holdUntil ?? null);
   let now = $state(nowTs());
-  const expired = $derived(e?.my?.status === 'cancelled' || (e?.my?.status === 'hold' && until !== null && until < now));
+  // the server's word closes the upload; the phone's clock only warns (a clock running ahead must not cost a paid seat)
+  const gone = $derived(e?.my?.status === 'cancelled');
+  const expired = $derived(gone || (e?.my?.status === 'hold' && until !== null && until < now));
   $effect(() => {
     if (until === null) return;
     // The server expires a hold once the current second is past its deadline.
@@ -71,7 +73,7 @@
   async function upload(ev: Event) {
     const el = ev.currentTarget as HTMLInputElement, file = el.files?.[0];
     el.value = '';
-    if (!file || busy || expired) return;
+    if (!file || busy || gone) return;
     count('paid.file');
     if (file.size > 30 * 1024 * 1024) { say(t('ed.photoBig'), 'pleading_face_3d'); return; }
     const job = shrink(file, 2400).then((f) => api.uploadReceipt(id, f)); // a PDF goes as it is (shrink can't draw it); OCR wants the detail
@@ -156,7 +158,7 @@
   {/if}
 
   {#snippet footer()}
-    <Button kind="primary" size="l" full loading={busy} disabled={expired} onclick={() => picker?.click()}>{#snippet icon()}<ReceiptIcon size={18} />{/snippet}{doubt.length ? t('pay.another') : t('pay.upload')}</Button>
+    <Button kind="primary" size="l" full loading={busy} disabled={gone} onclick={() => picker?.click()}>{#snippet icon()}<ReceiptIcon size={18} />{/snippet}{doubt.length ? t('pay.another') : t('pay.upload')}</Button>
     {#if doubt.length}<div class="rel"><Button kind="plain" size="m" onclick={keep}>{t('pay.keep')}</Button></div>{/if}
     <input type="file" accept="image/*,application/pdf" hidden bind:this={picker} onchange={upload} />
   {/snippet}

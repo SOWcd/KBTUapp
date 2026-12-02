@@ -172,7 +172,8 @@ test('a paid hold expires in the open sheet and Release never reserves it again'
   // The open sheet must notice the deadline without another tap or a server refresh.
   await page.clock.fastForward(31 * 60_000);
   await expect(pay.getByText(s('pay.expired'), { exact: true })).toBeVisible();
-  await expect(pay.getByRole('button', { name: s('pay.upload'), exact: true })).toBeDisabled();
+  // the phone's clock only warns: the upload stays open until the server says the hold is gone
+  await expect(pay.getByRole('button', { name: s('pay.upload'), exact: true })).toBeEnabled();
   // The server's next read sweeps the hold; returning to the sheet publishes that cancelled card.
   qa.sql("UPDATE registrations SET hold_until = 1 WHERE event_id = 1 AND status = 'hold'");
   const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/events/1');
@@ -180,6 +181,7 @@ test('a paid hold expires in the open sheet and Release never reserves it again'
   expect((await (await refreshed).json()).my.status).toBe('cancelled');
   await expect(page.getByRole('dialog', { name: s('cap.event'), includeHidden: true })
     .getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`), includeHidden: true })).toHaveCount(1);
+  await expect(pay.getByRole('button', { name: s('pay.upload'), exact: true })).toBeDisabled();
   const mutations: string[] = [];
   page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/events/1/registration') mutations.push(r.method()); });
   // let the seat go: back to "Going · price"
