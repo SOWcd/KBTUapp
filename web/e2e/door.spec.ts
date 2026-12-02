@@ -121,7 +121,7 @@ test('marking by name and undo release the next guest without reloading the rost
     if (++reads > 1) await held; // a slow roster must never delay the next guest
     await route.continue();
   });
-  const door = p.locator('.door');
+  const door = p.locator('section.door'); // EventManage and the Forum have a .door too
   const row = (name: string) => door.locator('.kb-row').filter({ hasText: name });
   const mark = (name: string) => row(name).getByRole('button', { name: T('door.mark'), exact: true });
   const count = (came: number) => expect(door.locator('..').locator('.count')).toHaveText(T('scan.came', { came, going: 2 }));
@@ -159,7 +159,7 @@ test('marking by name and undo release the next guest without reloading the rost
   expect(reads).toBe(2);
 });
 
-test('an 18+ door asks the age after the scan', async ({ open, qa }) => {
+for (const fail of [false, true]) test(fail ? 'an 18+ door keeps the guest after a failed age save and retries' : 'an 18+ door asks the age after the scan', async ({ open, qa }) => {
   // a guest-list event with the age check: only the creator makes one (admin event-new, then the list's import)
   admin(qa, ['founder', '1003', '--yes']); // Bota is the creator here; she isn't in this test
   const at = new Date(Date.now() + 2 * 3600_000).toISOString();
@@ -179,10 +179,50 @@ test('an 18+ door asks the age after the scan', async ({ open, qa }) => {
   await expect(dana.page.getByText(T('scan.ok'), { exact: true })).toBeVisible();
   await expect(dana.page.getByText(T('age.look'))).toBeVisible();
   await dana.look('18+ question');
-  await dana.page.getByRole('button', { name: T('age.adult'), exact: true }).click();
+  const adult = dana.page.getByRole('button', { name: T('age.adult'), exact: true });
+  const minor = dana.page.getByRole('button', { name: T('age.minor'), exact: true });
+  if (fail) {
+    // Hold the first write, then reject it: the guest and both choices must survive for a retry.
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const writes: unknown[] = [];
+    await dana.page.route(`**/api/events/${id}/age`, async (route) => {
+      writes.push(route.request().postDataJSON());
+      if (writes.length > 1) return route.continue();
+      await held;
+      await route.fulfill({ status: 503, json: { error: 'unavailable' } });
+    });
+    dana.allow(new RegExp(`/api/events/${id}/age 503$`));
+    dana.allow(/status of 503 \(Service Unavailable\)$/);
+    const name = dana.page.locator('.res .nm');
+    const saved = dana.page.locator('.toast').filter({ hasText: T('age.minor') });
+    const popups = await scanPopups(dana);
+    await minor.click();
+    try {
+      await expect.poll(() => writes).toEqual([{ user_id: 2, adult: false }]);
+      await expect(name).toContainText('Ali');
+      await expect(adult).toBeDisabled();
+      await expect(minor).toBeDisabled();
+      await expect(saved).toHaveCount(0);
+      await dana.page.getByRole('button', { name: T('scan.open') }).click();
+      expect(await scanPopups(dana)).toBe(popups);
+      await dana.look('age save pending');
+    } finally { release(); }
+    await expect(dana.page.locator('.toast')).toContainText(T('common.error'));
+    await expect(name).toContainText('Ali');
+    await expect(adult).toBeEnabled();
+    await expect(minor).toBeEnabled();
+    await expect(saved).toHaveCount(0);
+    expect((await dana.api<{ person: { id: number }; adult?: boolean | null }[]>(`/api/events/${id}/door`)).find((d) => d.person.id === 2)?.adult).toBeNull();
+    await dana.look('age save failed');
+    await minor.click();
+    await expect.poll(() => writes).toEqual([{ user_id: 2, adult: false }, { user_id: 2, adult: false }]);
+    await expect(saved).toBeVisible();
+    await expect.poll(() => scanPopups(dana), { message: 'the next guest can be scanned after the retry succeeds' }).toBeGreaterThan(popups);
+  } else await adult.click();
   await expect(dana.page.getByText(T('age.look'))).toBeHidden(); // answered: the card goes, the next guest is scanned
   await expect.poll(async () => (await dana.api<{ person: { id: number }; adult?: boolean | null }[]>(`/api/events/${id}/door`)).find((d) => d.person.id === 2)?.adult,
-    { message: 'the door recorded Ali as 18+' }).toBe(true);
+    { message: 'the door recorded Ali\'s age' }).toBe(!fail);
   await dana.look('18+ answered');
 
   const mine = await calm(await open('Ali', { path: `/?startapp=tk_${id}` }));

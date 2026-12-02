@@ -83,6 +83,7 @@
   // 18+ at the door (age_check): no self check-in by the rotating QR, it would skip the ID; the entrance QR opens
   // the ticket, the scanner reads it and asks 18+ (owner, Nov 21)
   const aged18 = $derived(!!e?.ageCheck);
+  const agePending = $derived(aged18 && (res?.result === 'ok' || res?.result === 'already'));
   const eskin = $derived(e?.org ? skinOf(e.org) : undefined); // the entrance QR wears the club's look, as its tickets do
   $effect(() => { if (aged18 && mode === 'qr') untrack(() => { mode = 'entry'; closeScanner(); }); });
   // list buyers not in the app yet (guest list): ticked by name in the guest list (People, guestsOnly)
@@ -109,19 +110,19 @@
   const ours = (raw: string) => raw.trim().match(/^(?:https?:\/\/)?t\.me\/KBTUappBot(?:\/\w+)?\?startapp=([\w-]{1,64})$/i)?.[1];
   let last = ''; // the code just read: a flagged receipt is let in by it after a look (admit)
   async function check(raw: string, admit = false) {
+    if (busy || agePending || !raw.trim()) return;
     const p = ours(raw);
     // our own QRs open as if tapped (the door's check-in QR marks a team member), but a badge (u_) is a walk-in: checked in
     if (p && !p.startsWith('u_')) { haptic.tap(); leave(); sheets.deepLink(p); return; }
-    if (busy || !raw.trim()) return;
     busy = true; last = raw;
     try {
       const r = await api.checkin(id, raw, admit);
-      res = r; seq++; aged = false;
+      res = r; seq++;
       if (r.result === 'ok' || r.result === 'already') count = { came: r.came, going: r.going };
       if (r.result === 'ok') {
         haptic.ok();
         code = '';
-        if (camera && live === 'failed') setTimeout(() => { if (!gone) scan(); }, 1100); // the popup: the next one in the queue
+        if (!aged18 && camera && live === 'failed') setTimeout(() => { if (!gone) scan(); }, 1100); // the popup: the next one in the queue
       } else haptic.error(); // "already" too: a ticket used twice is a problem at the door
     } catch (e) {
       haptic.error();
@@ -129,7 +130,7 @@
       say(t(code === 'rate_limited' ? 'scan.rateLimited' : code === 'bad_input' ? 'scan.badInput' : 'common.error'), 'warning_3d');
     } finally { busy = false; }
   }
-  const scan = () => scanQr(t('scan.prompt'), (text) => { void check(text); return true; });
+  const scan = () => { if (!busy && !agePending) scanQr(t('scan.prompt'), (text) => { void check(text); return true; }); };
 
   // ---- no QR (a dead phone): find them among the people going and check in by hand ----
   let byName = $state(untrack(() => names));
@@ -149,11 +150,11 @@
   }
   let pendingAdmit = $state<DoorPerson | null>(null); // a flagged receipt by name: let in by it after a look
   async function mark(d: DoorPerson, admit = false) {
-    if (busy) return;
+    if (busy || agePending) return;
     busy = true;
     try {
       const r = await api.checkinPerson(id, d.person.id, admit);
-      res = r; seq++; aged = false; pendingAdmit = r.result === 'flagged' ? d : null;
+      res = r; seq++; pendingAdmit = r.result === 'flagged' ? d : null;
       if (r.result === 'ok' || r.result === 'already') {
         count = { came: r.came, going: r.going };
         const row = people?.find((p) => p.person.id === r.person.id);
@@ -167,7 +168,8 @@
   }
   async function undo() {
     const uid = undoFor;
-    if (uid == null) return;
+    if (busy || uid == null) return;
+    busy = true;
     try {
       await api.undoCheckin(id, uid);
       undoFor = null; res = null;
@@ -175,23 +177,25 @@
       const row = people?.find((p) => p.person.id === uid);
       if (row) { row.checkedInAt = null; row.manual = false; }
       haptic.soft(); say(t('door.undone'), 'waving_hand_3d_default');
-    } catch { say(t('common.error'), 'warning_3d'); }
+    } catch { say(t('common.error'), 'warning_3d'); } finally { busy = false; }
   }
 
-  // ---- an age_check event (server organizing.mark_age): the ID looked at, one tap marks 18+ or not; the queue never waits ----
-  let aged = $state(false); // marked by a tap on this result (else a mark shown came from the imported list)
+  // ---- an age_check event (server organizing.mark_age): keep the guest until the ID check is saved ----
   async function setAge(adult: boolean) {
     const r = res;
-    if (!r || !('person' in r)) return; // the door checks every ID: its tap always records, whatever the list said
-    const was = r.adult ?? null, uid = r.person.id, d = people?.find((x) => x.person.id === uid);
-    r.adult = adult; aged = true; if (d) d.adult = adult; // at once; back if the server says no
-    const name = r.person.name.split(' ').slice(0, 2).join(' ');
-    haptic.ok(); say(`${name} · ${t(adult ? 'age.adult' : 'age.minor')}`, adult ? 'sparkles_3d' : 'warning_3d');
-    if (res === r) res = null; // done: the card goes, the next guest is scanned (owner: a card that stays looks unsaved)
-    try { await api.markAge(id, uid, adult); } catch {
-      r.adult = was; if (d) d.adult = was;
+    if (busy || !r || !('person' in r)) return; // the door checks every ID: its tap always records, whatever the list said
+    busy = true;
+    try {
+      await api.markAge(id, r.person.id, adult);
+      const d = people?.find((x) => x.person.id === r.person.id);
+      if (d) d.adult = adult;
+      const name = r.person.name.split(' ').slice(0, 2).join(' ');
+      haptic.ok(); say(`${name} · ${t(adult ? 'age.adult' : 'age.minor')}`, adult ? 'sparkles_3d' : 'warning_3d');
+      if (res === r) res = null; // saved: the card goes, the next guest is scanned
+    } catch {
       haptic.error(); say(t('common.error'), 'warning_3d');
-    }
+    } finally { busy = false; }
+    if (!res && !gone && !names && mode === 'scan' && camera && live === 'failed') scan();
   }
   let notifying = $state(false);
   async function notifyMinors() {
@@ -245,7 +249,7 @@
     {#if !names && live !== 'failed' && mode === 'scan'}
       <!-- the camera stays outside {#key}: a new <video> per scan had no stream (black after the first scan) -->
       <div class="cam" class:good={res?.result === 'ok'} class:warn={res?.result === 'already' || res?.result === 'flagged' || res?.result === 'ask_org'} class:bad={!!res && !['ok', 'already', 'flagged', 'ask_org'].includes(res.result)}>
-        {#if cam}<QrCam bind:live paused={busy} onscan={(v) => void check(v)} />{/if}
+        {#if cam}<QrCam bind:live paused={busy || agePending} onscan={(v) => void check(v)} />{/if}
         {#if live === 'off'}<span class="wait"><ScanLine size={36} /></span>{/if}
         {#key seq}<span class="aim" class:flash={seq > 0}></span>{/key}
       </div>
@@ -270,12 +274,12 @@
             <span>{res.result === 'ok' ? t('scan.ok') : t('scan.already', { time: time(res.at) })}</span>
             {#if res.walkIn || res.late >= 5 || undoFor === res.person.id}<span class="more">{[undoFor === res.person.id && t('door.byHand'), res.walkIn && t('scan.walkIn'), res.late >= 5 && t('scan.late', { n: res.late })].filter(Boolean).join(' · ')}</span>{/if}
             {#if res.flagged}<span class="flag"><TriangleAlert size={16} />{t('scan.flagged')}</span>{/if}
-            {#if undoFor === res.person.id}<Button kind="secondary" size="s" onclick={undo}>{t('door.undo')}</Button>{/if}
+            {#if undoFor === res.person.id}<Button kind="secondary" size="s" disabled={busy} onclick={undo}>{t('door.undo')}</Button>{/if}
             {#if e?.ageCheck}
               <span class="more">{t('age.look')}</span>
               <div class="age">
-                <Button kind={aged && res.adult === true ? 'primary' : 'secondary'} size="l" full onclick={() => setAge(true)}>{t('age.adult')}</Button>
-                <Button kind={aged && res.adult === false ? 'primary' : 'secondary'} destructive={aged && res.adult === false} size="l" full onclick={() => setAge(false)}>{t('age.minor')}</Button>
+                <Button kind="secondary" size="l" full disabled={busy} onclick={() => setAge(true)}>{t('age.adult')}</Button>
+                <Button kind="secondary" size="l" full disabled={busy} onclick={() => setAge(false)}>{t('age.minor')}</Button>
               </div>
             {/if}
           </div>
