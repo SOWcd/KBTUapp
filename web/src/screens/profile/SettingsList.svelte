@@ -1,10 +1,11 @@
 <script lang="ts" module>
   import { calm } from '../../ui/fold';
-  import { homeScreen } from '../../lib/tg';
+  import { homeScreen, inTelegram, onIos, openInstallGuide } from '../../lib/tg';
+  const iosInstall = inTelegram && onIos;
   // the app's icon on the home screen: asked once per launch when the chunk loads (warmed at 3 s), so the row never pops
   // in while the list rises
   const home = $state({ v: 'unsupported' });
-  void homeScreen.status().then((x) => (home.v = x));
+  if (!iosInstall) void homeScreen.status().then((x) => (home.v = x));
 </script>
 
 <script lang="ts">
@@ -44,7 +45,7 @@
   import { t, i18n, setLang, loadLang, LANGS, LANG_FULL, type Lang } from '../../lib/i18n/index.svelte';
   import { theme, chooseTheme, reveal, type Theme } from '../../lib/state/theme.svelte';
   import { power, setPowerMode, POWER_MODES } from '../../lib/state/power.svelte';
-  import { haptic, inTelegram, openLink, openTelegramLink, telegramAppLink, on } from '../../lib/tg';
+  import { haptic, openLink, openTelegramLink, telegramAppLink, on } from '../../lib/tg';
   import { copyText } from '../../ui/copy';
   import { menu } from '../../ui/menu';
   import { onMount } from 'svelte';
@@ -188,6 +189,7 @@
   let homeWait: ReturnType<typeof setTimeout> | undefined;
   function addHome() {
     haptic.tap();
+    if (iosInstall) return openInstallGuide();
     homeScreen.add();
     clearTimeout(homeWait);
     if (homeScreen.android()) homeWait = setTimeout(() => { if (home.v !== 'added') homeScreen.help(t('set.homeHelp')); }, 4000);
@@ -235,7 +237,7 @@
       {/if}
       <Row icon={BatteryMedium} title={t('power.title')} value={t(`power.${power.mode}`)} menu={POWER_MODES.map((m) => ({ label: t(`power.${m}`), checked: power.mode === m,
         onselect: () => { if (power.mode !== m) { setPowerMode(m); say(phrase(`say.power.${m}`), POWER_EMOJI[m]); } } }))} />
-      {#if home.v === 'unknown' || home.v === 'missed'}<Row icon={Smartphone} title={t('set.homeShort')} tone="action" onclick={addHome} />{/if}
+      {#if iosInstall || home.v === 'unknown' || home.v === 'missed'}<Row icon={Smartphone} title={t('set.homeShort')} tone="action" onclick={addHome} />{/if}
     </Group>
   </div>
 

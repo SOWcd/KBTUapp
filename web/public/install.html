@@ -9,6 +9,13 @@
 <!-- what the phone adds from this page is the app itself: the manifest's start_url is "/", and these are index.html's -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="KBTU App">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>
+  // Match the launch style on the page Safari adds to the Home Screen.
+  if (matchMedia('(prefers-color-scheme: dark)').matches) {
+    document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = 'black-translucent';
+  }
+</script>
 <title>KBTU App</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -213,7 +220,7 @@ li.on::before { background: var(--accent); color: #fff; }
   </div>
   <ol data-for="ios android"><li data-n="1" data-t="s1"></li><li data-n="2" data-t="s2"></li><li data-n="3" data-t="s3"></li><li data-n="4" data-t="s4" data-for="ios"></li></ol>
 
-  <span class="link" data-for="inapp webview">kbtu.sow.kz/install</span>
+  <span class="link" data-for="inapp webview">https://kbtu.sow.kz/install</span>
   <div class="qr" data-for="desk"><svg viewBox="-1 -1 31 31" role="img" aria-label="kbtu.sow.kz/install"><path fill="#07080F" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM15 0h1v1h-1zM16 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM25 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM14 1h1v1h-1zM15 1h1v1h-1zM20 1h1v1h-1zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM9 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM13 2h1v1h-1zM14 2h1v1h-1zM15 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM25 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM12 3h1v1h-1zM16 3h1v1h-1zM17 3h1v1h-1zM19 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM25 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM13 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM14 5h1v1h-1zM18 5h1v1h-1zM19 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM17 7h1v1h-1zM20 7h1v1h-1zM0 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM9 8h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1zM18 8h1v1h-1zM22 8h1v1h-1zM25 8h1v1h-1zM27 8h1v1h-1zM28 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM5 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM21 9h1v1h-1zM22 9h1v1h-1zM24 9h1v1h-1zM28 9h1v1h-1zM0 10h1v1h-1zM2 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM14 10h1v1h-1zM15 10h1v1h-1zM17 10h1v1h-1zM21 10h1v1h-1zM22 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM0 11h1v1h-1zM2 11h1v1h-1zM4 11h1v1h-1zM8 11h1v1h-1zM10 11h1v1h-1zM11 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM23 11h1v1h-1zM28 11h1v1h-1zM0 12h1v1h-1zM1 12h1v1h-1zM3 12h1v1h-1zM6 12h1v1h-1zM12 12h1v1h-1zM16 12h1v1h-1zM17 12h1v1h-1zM19 12h1v1h-1zM23 12h1v1h-1zM25 12h1v1h-1zM26 12h1v1h-1zM0 13h1v1h-1zM1 13h1v1h-1zM3 13h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM7 13h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM13 13h1v1h-1zM19 13h1v1h-1zM20 13h1v1h-1zM21 13h1v1h-1zM22 13h1v1h-1zM26 13h1v1h-1zM27 13h1v1h-1zM28 13h1v1h-1zM0 14h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM8 14h1v1h-1zM14 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM22 14h1v1h-1zM26 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM0 15h1v1h-1zM3 15h1v1h-1zM5 15h1v1h-1zM7 15h1v1h-1zM10 15h1v1h-1zM12 15h1v1h-1zM13 15h1v1h-1zM15 15h1v1h-1zM18 15h1v1h-1zM19 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM24 15h1v1h-1zM27 15h1v1h-1zM4 16h1v1h-1zM5 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM9 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM21 16h1v1h-1zM24 16h1v1h-1zM25 16h1v1h-1zM27 16h1v1h-1zM1 17h1v1h-1zM2 17h1v1h-1zM7 17h1v1h-1zM9 17h1v1h-1zM11 17h1v1h-1zM13 17h1v1h-1zM17 17h1v1h-1zM20 17h1v1h-1zM23 17h1v1h-1zM25 17h1v1h-1zM26 17h1v1h-1zM27 17h1v1h-1zM0 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM8 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM12 18h1v1h-1zM20 18h1v1h-1zM22 18h1v1h-1zM26 18h1v1h-1zM2 19h1v1h-1zM3 19h1v1h-1zM5 19h1v1h-1zM8 19h1v1h-1zM9 19h1v1h-1zM10 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM19 19h1v1h-1zM20 19h1v1h-1zM21 19h1v1h-1zM22 19h1v1h-1zM23 19h1v1h-1zM26 19h1v1h-1zM1 20h1v1h-1zM3 20h1v1h-1zM6 20h1v1h-1zM8 20h1v1h-1zM10 20h1v1h-1zM13 20h1v1h-1zM15 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM25 20h1v1h-1zM26 20h1v1h-1zM8 21h1v1h-1zM10 21h1v1h-1zM12 21h1v1h-1zM13 21h1v1h-1zM14 21h1v1h-1zM15 21h1v1h-1zM17 21h1v1h-1zM18 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM26 21h1v1h-1zM27 21h1v1h-1zM28 21h1v1h-1zM0 22h1v1h-1zM1 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM13 22h1v1h-1zM16 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM25 22h1v1h-1zM27 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM8 23h1v1h-1zM9 23h1v1h-1zM11 23h1v1h-1zM12 23h1v1h-1zM16 23h1v1h-1zM17 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM25 23h1v1h-1zM27 23h1v1h-1zM0 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM9 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM12 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM26 24h1v1h-1zM27 24h1v1h-1zM28 24h1v1h-1zM0 25h1v1h-1zM2 25h1v1h-1zM3 25h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM8 25h1v1h-1zM10 25h1v1h-1zM11 25h1v1h-1zM12 25h1v1h-1zM14 25h1v1h-1zM16 25h1v1h-1zM17 25h1v1h-1zM21 25h1v1h-1zM23 25h1v1h-1zM24 25h1v1h-1zM25 25h1v1h-1zM27 25h1v1h-1zM0 26h1v1h-1zM2 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM8 26h1v1h-1zM10 26h1v1h-1zM11 26h1v1h-1zM12 26h1v1h-1zM13 26h1v1h-1zM15 26h1v1h-1zM16 26h1v1h-1zM20 26h1v1h-1zM21 26h1v1h-1zM23 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM11 27h1v1h-1zM13 27h1v1h-1zM14 27h1v1h-1zM16 27h1v1h-1zM20 27h1v1h-1zM23 27h1v1h-1zM25 27h1v1h-1zM27 27h1v1h-1zM0 28h1v1h-1zM1 28h1v1h-1zM2 28h1v1h-1zM3 28h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM8 28h1v1h-1zM9 28h1v1h-1zM14 28h1v1h-1zM15 28h1v1h-1zM16 28h1v1h-1zM17 28h1v1h-1zM20 28h1v1h-1zM21 28h1v1h-1zM22 28h1v1h-1zM23 28h1v1h-1zM24 28h1v1h-1zM27 28h1v1h-1z"/></svg></div>
 
   <div class="acts">
@@ -228,49 +235,49 @@ li.on::before { background: var(--accent); color: #fff; }
 (function () {
   var T = {
     ru: {
-      'h.ios': 'KBTU App на экран «Домой»', 'sub.ios': 'Отдельное приложение, не ярлык. Четыре касания в Safari.',
+      'h.ios': 'KBTU App на экран «Домой»', 'sub.ios': 'Добавь приложение в Safari.',
       'h.android': 'Установи KBTU App', 'sub.android': 'Отдельное приложение, не ярлык: иконка появится на главном экране.',
-      'h.inapp': 'Открой в Safari', 'sub.inapp': 'На экран «Домой» приложение добавляет только Safari.',
+      'h.inapp': 'Открой в Safari', 'sub.inapp': 'Добавь приложение на экран «Домой» в Safari. Если кнопка не сработает, скопируй ссылку и вставь её в Safari.',
       'h.webview': 'Открой в Chrome', 'sub.webview': 'Установить приложение можно из Chrome.',
       'h.desk': 'Открой на телефоне', 'sub.desk': 'Наведи камеру на код: дальше страница покажет шаги для твоего телефона.',
       'h.done': 'KBTU App установлен', 'sub.done': 'Он уже на главном экране.',
       more: 'Ещё', opts: 'Параметры', web: 'Открыть как веб-приложение',
-      's1.ios': 'Нажми «Поделиться» внизу экрана', 's1.android': 'Нажми ⋮ вверху справа',
-      's2.ios': 'Нажми «Ещё»: круглая кнопка справа внизу', 's2.android': 'Выбери «Добавить на главный экран»',
+      's1.ios': 'Нажми «Поделиться» на панели Safari или в меню страницы', 's1.android': 'Нажми ⋮ вверху справа',
+      's2.ios': 'Если нужно, нажми «Ещё»', 's2.android': 'Выбери «Добавить на главный экран»',
       's3.ios': 'Пролистай вниз и выбери «На экран „Домой“»', 's3.android': 'Нажми «Установить»',
-      's4.ios': 'Нажми «Добавить» справа вверху',
+      's4.ios': 'Оставь «Открыть как веб-приложение» включённым, если есть такой переключатель, и нажми «Добавить»',
       'row.ios': 'На экран «Домой»', 'row.android': 'Добавить на главный экран', 'ok.ios': 'Добавить', 'ok.android': 'Установить',
       install: 'Установить', 'open.inapp': 'Открыть в Safari', 'open.webview': 'Открыть в Chrome', copy: 'Скопировать ссылку', copied: 'Скопировано',
       go: 'Открыть приложение'
     },
     kk: {
-      'h.ios': 'KBTU App басты экранға', 'sub.ios': 'Жарлық емес, жеке қолданба. Safari-де төрт рет басу.',
+      'h.ios': 'KBTU App басты экранға', 'sub.ios': 'Қолданбаны Safari арқылы қос.',
       'h.android': 'KBTU App орнат', 'sub.android': 'Жарлық емес, жеке қолданба: белгіше басты экранда пайда болады.',
-      'h.inapp': 'Safari-де аш', 'sub.inapp': 'Қолданбаны басты экранға тек Safari қосады.',
+      'h.inapp': 'Safari-де аш', 'sub.inapp': 'Қолданбаны басты экранға Safari арқылы қос. Түйме істемесе, сілтемені көшіріп, Safari-ге қой.',
       'h.webview': 'Chrome-да аш', 'sub.webview': 'Қолданбаны Chrome арқылы орнатуға болады.',
       'h.desk': 'Телефоннан аш', 'sub.desk': 'Камераны кодқа бағытта: бет телефоныңа сай қадамдарды көрсетеді.',
       'h.done': 'KBTU App орнатылған', 'sub.done': 'Ол басты экранда тұр.',
       more: 'Тағы', opts: 'Параметрлер', web: 'Веб-қолданба ретінде ашу',
-      's1.ios': 'Экранның төменгі жағындағы «Бөлісу» түймесін бас', 's1.android': 'Жоғарғы оң жақтағы ⋮ бас',
-      's2.ios': 'Төменгі оң жақтағы дөңгелек «Тағы» түймесін бас', 's2.android': '«Басты экранға қосу» таңда',
+      's1.ios': 'Safari құралдар тақтасынан немесе бет мәзірінен «Бөлісу» түймесін бас', 's1.android': 'Жоғарғы оң жақтағы ⋮ бас',
+      's2.ios': 'Қажет болса, «Тағы» түймесін бас', 's2.android': '«Басты экранға қосу» таңда',
       's3.ios': 'Төмен айналдырып, «Басты экранға қосу» таңда', 's3.android': '«Орнату» түймесін бас',
-      's4.ios': 'Жоғарғы оң жақтағы «Қосу» түймесін бас',
+      's4.ios': '«Веб-қолданба ретінде ашу» ауыстырып-қосқышы көрінсе, оны қосулы қалдыр да, «Қосу» түймесін бас',
       'row.ios': 'Басты экранға қосу', 'row.android': 'Басты экранға қосу', 'ok.ios': 'Қосу', 'ok.android': 'Орнату',
       install: 'Орнату', 'open.inapp': 'Safari-де ашу', 'open.webview': 'Chrome-да ашу', copy: 'Сілтемені көшіру', copied: 'Көшірілді',
       go: 'Қолданбаны ашу'
     },
     en: {
-      'h.ios': 'Add KBTU App to your Home Screen', 'sub.ios': 'A real app, not a shortcut. Four taps in Safari.',
+      'h.ios': 'Add KBTU App to your Home Screen', 'sub.ios': 'Add the app from Safari.',
       'h.android': 'Install KBTU App', 'sub.android': 'A real app, not a shortcut: its icon will appear on your home screen.',
-      'h.inapp': 'Open in Safari', 'sub.inapp': 'Only Safari can add the app to the Home Screen.',
+      'h.inapp': 'Open in Safari', 'sub.inapp': 'Use Safari to add the app to your Home Screen. If the button does not open Safari, copy the link and paste it there.',
       'h.webview': 'Open in Chrome', 'sub.webview': 'Chrome can install the app.',
       'h.desk': 'Open on your phone', 'sub.desk': 'Point the camera at the code: the page will show the steps for your phone.',
       'h.done': 'KBTU App is installed', 'sub.done': 'It is already on your home screen.',
       more: 'View More', opts: 'Options', web: 'Open as Web App',
-      's1.ios': 'Tap Share at the bottom of the screen', 's1.android': 'Tap ⋮ at the top right',
-      's2.ios': 'Tap View More: the round button at the bottom right', 's2.android': 'Choose Add to Home screen',
+      's1.ios': 'Tap Share in Safari’s toolbar or Page Menu', 's1.android': 'Tap ⋮ at the top right',
+      's2.ios': 'Tap View More if needed', 's2.android': 'Choose Add to Home screen',
       's3.ios': 'Scroll down and tap Add to Home Screen', 's3.android': 'Tap Install',
-      's4.ios': 'Tap Add at the top right',
+      's4.ios': 'If shown, leave Open as Web App on, then tap Add',
       'row.ios': 'Add to Home Screen', 'row.android': 'Add to Home screen', 'ok.ios': 'Add', 'ok.android': 'Install',
       install: 'Install', 'open.inapp': 'Open in Safari', 'open.webview': 'Open in Chrome', copy: 'Copy link', copied: 'Copied',
       go: 'Open the app'
@@ -280,21 +287,18 @@ li.on::before { background: var(--accent); color: #fff; }
   var lang = nl.indexOf('kk') === 0 ? 'kk' : nl.indexOf('en') === 0 ? 'en' : 'ru', d = T[lang];
   root.lang = lang;
 
-  // the device. An iPad says it is a Mac, with touch points. In-app browsers on iOS (Telegram's, Instagram's) carry no
-  // "Safari/"; other iOS browsers name themselves. Safari 26 still says "OS 18_x": its own Version/ tells.
+  // An iPad can identify as a Mac with touch points.
   var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var safari = ios && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\//.test(ua);
-  // Telegram's own in-app browser says "Safari/" like Safari itself but brings its bridge: it can't add to the Home Screen
-  if (window.TelegramWebviewProxy || window.TelegramWebview) safari = false;
+  // Telegram can look like Safari. Channel links also mark this case for clients without a detectable bridge.
+  // The Safari link leaves off the marker and opens only on a tap.
+  if (window.TelegramWebviewProxy || window.TelegramWebview || new URLSearchParams(location.search).has('safari')) safari = false;
   var android = /Android/.test(ua);
   var v = matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'done'
     : ios ? (safari ? 'ios' : 'inapp') : android ? (/; wv\)/.test(ua) ? 'webview' : 'android') : 'desk';
   var sub = v;
   // opened as the installed app (a home-screen icon saved from this page): straight into the app, not "installed"
   if (v === 'done') location.replace('/');
-  // the channel's link (/install?safari): Telegram opens links in its own browser, where Safari's in-app view looks just
-  // like Safari and has no "Add to Home Screen"; hand the page to Safari itself at once (iOS 17+), the plain page after
-  else if (ios && /[?&]safari\b/.test(location.search)) location.replace('x-safari-https://kbtu.sow.kz/install');
 
   function paint() {
     var tags = [v, sub];
@@ -328,11 +332,20 @@ li.on::before { background: var(--accent); color: #fff; }
   install.addEventListener('click', function () { if (ask) { ask.prompt(); ask = null; install.hidden = true; } });
   addEventListener('appinstalled', function () { v = sub = 'done'; clearTimeout(timer); install.hidden = true; paint(); });
 
-  var copy = document.getElementById('copy');
+  var copy = document.getElementById('copy'), link = document.querySelector('.link');
   copy.addEventListener('click', function () {
-    var url = 'https://kbtu.sow.kz/install', ok = function () { copy.textContent = d.copied; setTimeout(function () { copy.textContent = d.copy; }, 2000); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, function () {});
-    else { var r = document.createRange(); r.selectNodeContents(document.querySelector('.link')); var s = getSelection(); s.removeAllRanges(); s.addRange(r); try { if (document.execCommand('copy')) ok(); } catch (e) {} }
+    function ok() { copy.textContent = d.copied; setTimeout(function () { copy.textContent = d.copy; }, 2000); }
+    function selectLink() {
+      var s = getSelection();
+      if (!s) return;
+      var r = document.createRange();
+      r.selectNodeContents(link);
+      s.removeAllRanges();
+      s.addRange(r);
+      try { if (document.execCommand('copy')) ok(); } catch (e) {}
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link.textContent).then(ok, selectLink);
+    else selectLink();
   });
 
   // iOS takes the launch picture from the page it adds: index.html's, by this phone's size and theme
