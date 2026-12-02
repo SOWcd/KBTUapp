@@ -1,15 +1,6 @@
-"""A club's Instagram posts in its news, by themselves (owner, Nov 25): no club signs in anywhere. The app's own
-Instagram professional account (IG_USER_ID, IG_TOKEN) asks Meta's Graph API for each club's public business or
-creator account by its handle (Business Discovery), every half hour (outbox.send_due); each new post becomes one of the
-club's posts, as the Telegram mirror (mirror.py) does with a channel's: the caption as the club's own public text (its
-first line the title), the picture copied (a video's cover), the post's link last (News draws it as an Instagram
-button). Nobody is notified; the club's rules for stories hold (clubs.stories_open). A handle taken off the club takes
-its posts down. Only the club's media is asked for: no follower, liker or commenter, nothing about people is stored.
-
-Meta's limit for the app is 200 calls an hour per user (we are one): a round makes at most CALLS (one per account,
-sent BATCH to an HTTP request), the accounts least recently read first; a usage header past BUSY %, a rate-limit error
-or a failed request pauses every round (doubling up to PAUSE_MAX); a refused token pauses PAUSE_MAX and says so in the
-log. Here the database and the parsing; sweep() does the network."""
+"""Clubs' public Instagram posts via Graph API Business Discovery (IG_USER_ID, IG_TOKEN; setup in README).
+Each half-hour sweep fetches captions, pictures and links; Feed handles posting and removed links.
+Rounds cap calls and back off on busy usage headers, request failures or a refused token."""
 from __future__ import annotations
 
 import asyncio
@@ -18,6 +9,7 @@ import logging
 import re
 import time
 from datetime import datetime
+from itertools import batched
 from pathlib import Path
 
 import httpx
@@ -100,12 +92,6 @@ feed = Feed("ig_accounts", "ig_media", "handle", "ig_id", "media_id", _links,
             lambda p, name: text(p["caption"], name, p["link"]), lambda p: p["picture"], CDN, PIC_TIMEOUT)
 
 
-def query(cfg, h: str) -> str:
-    """One account's Business Discovery call (h is a checked handle: letters, digits, dots, underscores)."""
-    fields = f"media.limit({ASK}){{id,caption,media_type,media_url,thumbnail_url,permalink,timestamp}}"
-    return f"{cfg.ig_user_id}?fields=business_discovery.username({h}){{id,{fields}}}"
-
-
 def _error(body) -> int | None:
     """A Graph error's code (None: not an error answer)."""
     try:
@@ -124,16 +110,16 @@ def busy(headers) -> bool:
         except ValueError:
             continue
         found = [v] if name == "x-app-usage" else [x for lst in v.values() if isinstance(lst, list) for x in lst]
-        for d in found:
-            if isinstance(d, dict):
-                worst = max([worst, *(float(d[k]) for k in ("call_count", "total_cputime", "total_time")
-                                      if isinstance(d.get(k), (int, float)))])
+        worst = max([worst, *(float(d[k]) for d in found if isinstance(d, dict)
+                              for k in ("call_count", "total_cputime", "total_time") if isinstance(d.get(k), (int, float)))])
     return worst >= BUSY
 
 
-async def _batch(http: httpx.AsyncClient, cfg, urls: list[str]) -> tuple[list | None, int | None, httpx.Headers]:
+async def _batch(http: httpx.AsyncClient, cfg, handles: list[str]) -> tuple[list | None, int | None, httpx.Headers]:
     """One batch request: each call's answer in order ({code, body}, or None when that call timed out at Meta), or None
     for the whole with its error code; and the usage headers. The token goes in the body, never in a URL or a log."""
+    fields = f"media.limit({ASK}){{id,caption,media_type,media_url,thumbnail_url,permalink,timestamp}}"
+    urls = [f"{cfg.ig_user_id}?fields=business_discovery.username({h}){{id,{fields}}}" for h in handles]
     try:
         r = await http.post(GRAPH, data={"access_token": cfg.ig_token, "include_headers": "false",
                                          "batch": json.dumps([{"method": "GET", "relative_url": u} for u in urls])},
@@ -178,9 +164,8 @@ async def sweep(cfg, http: httpx.AsyncClient, con) -> int:
         return 0
     ws = await asyncio.to_thread(due, con, now())
     made, end, trouble = 0, time.monotonic() + BUDGET, None
-    for i in range(0, len(ws), BATCH):
-        chunk = ws[i:i + BATCH]
-        answers, code, headers = await _batch(http, cfg, [query(cfg, w["handle"]) for w in chunk])
+    for chunk in batched(ws, BATCH):
+        answers, code, headers = await _batch(http, cfg, [w["handle"] for w in chunk])
         if answers is None:
             trouble = code if code is not None else "request"
             break
