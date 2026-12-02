@@ -35,18 +35,20 @@ export function measure(): void {
   const dock = document.querySelector('nav.nav')?.parentElement;
   const root = document.documentElement;
   if (dock && !('sheet' in root.dataset) && !('ntabs' in root.dataset)) at('gap', innerHeight - dock.getBoundingClientRect().bottom);
-  // the window against the screen, the visual viewport and #app's box, at the first useful frame (stats.ts wins)
-  const w = wins.launch;
-  if (w) { at('scr', w.scr); at('vv', w.vv); at('app_b', w.app); }
-  if (!inTelegram) count(`lay.${platform}.${major}.bt.${wins.bt ? 1 : 0}`); // the status bar meta at launch (index.html)
+  // the window against the screen, the visual viewport and #app's box at launch (stats.ts wins)
+  const [scr, vv, app] = wins[0];
+  at('scr', scr); at('vv', vv); at('app_b', app);
+  // the status bar style index.html set before the first paint, outside Telegram only; never changed after
+  const bt = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]')?.content === 'black-translucent';
+  if (!inTelegram) count(`lay.${platform}.${major}.bt.${bt ? 1 : 0}`);
   resized();
 }
 
 let resizeDone = false;
 /** The same three a frame after the window's first resize: once, after measure() (stats.ts calls it on that resize). */
 export function resized(): void {
-  const w = wins.resized;
-  if (!done || resizeDone || !w) return;
+  if (!done || resizeDone || !wins[1]) return;
   resizeDone = true;
-  at('scr_r', w.scr); at('vv_r', w.vv); at('app_b_r', w.app);
+  const [scr, vv, app] = wins[1];
+  at('scr_r', scr); at('vv_r', vv); at('app_b_r', app);
 }

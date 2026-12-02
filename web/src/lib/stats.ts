@@ -33,14 +33,14 @@ type JsKind = 'type' | 'ref' | 'range' | 'syntax' | 'chunk' | 'fetch' | 'other';
 // of forbidden's reasons are no failure, so they count apart: the policy's consent asked, Telegram's sign-in data expired
 export type ApiKind = 'network' | 'server' | 'unauthorized' | 'need_student' | 'forbidden' | 'not_found' | 'full' | 'closed' | 'conflict'
   | 'guest_list' | 'rate_limited' | 'bad_input' | 'unavailable' | 'consent' | 'expired';
-type Platform = 'ios' | 'android' | 'desktop' | 'web-ios-safari' | 'web-ios-standalone' | 'web-other';
+type Platform = 'ios' | 'android' | 'desktop' | 'web_ios_safari' | 'web_ios_standalone' | 'web_other';
 type Bucket = 0 | 1 | 2 | 3 | 4 | 5;
 type Long = Bucket | 6;
 // the phone's layout numbers, once a launch (server stats.LAY_*): by platform and Telegram's major version, each value by its bucket only
 export type LayMetric = 'safe_b' | 'safe_t' | 'content_b' | 'content_t' | 'env_b' | 'stable' | 'gap' | 'scr' | 'vv' | 'app_b' | 'scr_r' | 'vv_r' | 'app_b_r';
 type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.${'full' | 'bt'}.${0 | 1}`;
 type Key = Screen | Action | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
-  | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform}.${Bucket}` | Lay
+  | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
   | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)
 
 // the routes a failed call is counted by, every student's own (server stats.CALLS, the same list): a staff route's
@@ -119,28 +119,24 @@ let hid = document.hidden; // opened in the background: its time says nothing ab
 // outside Telegram, where the page runs: an iPhone's Safari tab, its home-screen app (navigator.standalone), or anything
 // else (Android, a computer, the iPhone app's own web view, which has window.kbNative)
 export const platform: Platform = inTelegram ? (onIos ? 'ios' : onAndroid ? 'android' : 'desktop')
-  : onIos && !window.kbNative ? ((navigator as { standalone?: boolean }).standalone ? 'web-ios-standalone' : 'web-ios-safari') : 'web-other';
+  : onIos && !window.kbNative ? ((navigator as { standalone?: boolean }).standalone ? 'web_ios_standalone' : 'web_ios_safari') : 'web_other';
 
-// The window's numbers for the layout chunk (layoutStats.ts): at the first useful frame, and a frame after the first
-// resize (iOS may open the home-screen app's window at one height and fix it later). Bucketed there, never sent as they are.
-export type Win = { scr: number; vv: number; app: number };
-export const wins: { launch?: Win; resized?: Win; bt?: boolean } = {};
-const win = (): Win => {
-  const vh = window.visualViewport?.height, app = document.getElementById('app')?.getBoundingClientRect().bottom;
-  return { scr: screen.height - innerHeight, vv: vh ? innerHeight - vh : NaN, app: app === undefined ? NaN : innerHeight - app };
-};
+// The window's numbers for layoutStats.ts, [screen.height - innerHeight, innerHeight - visualViewport.height, innerHeight
+// - #app's bottom]: the first two as this script starts (no layout read), the third at the first useful frame; then all
+// three a frame after the window's first resize (iOS may open the home-screen app at one height and fix it later)
+const win = (): number[] => [screen.height - innerHeight, innerHeight - (window.visualViewport?.height ?? NaN)];
+const appGap = () => innerHeight - (document.getElementById('app')?.getBoundingClientRect().bottom ?? NaN);
+export const wins = [win()];
 addEventListener('resize', () => requestAnimationFrame(() => {
-  wins.resized = win();
-  // before the first useful frame the chunk waits (painted() loads it, and measure() counts this too)
-  if (wins.launch) void import('./layoutStats').then((m) => m.resized()).catch(() => {});
+  wins[1] = [...win(), appGap()];
+  if (wins[0].length > 2) void import('./layoutStats').then((m) => m.resized()).catch(() => {}); // else measure() counts it
 }), { once: true });
 
 /** The first useful frame is on the screen: the app's open time, counted from navigation start. Then, as a chunk of
  *  its own (out of the start's budget), the launch's layout numbers once Telegram's insets have come in. */
 export function painted(): void {
   if (!hid) count(`open.${platform}.${bucketOf(performance.now()) as Bucket}`);
-  wins.launch = win();
-  wins.bt = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]')?.content === 'black-translucent';
+  wins[0][2] = appGap();
   setTimeout(() => { void import('./layoutStats').then((m) => m.measure()).catch(() => {}); }, 2000);
 }
 
@@ -149,7 +145,8 @@ export function painted(): void {
 export function timed(screen: Screen, since: number): void {
   if (document.hidden) return;
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (!document.hidden) count(`tti.${screen}.${platform}.${bucketOf(performance.now() - since, TTI_EDGES) as Bucket}`);
+    // outside Telegram one 'web': a screen's day on a platform of a few people would say what one of them did
+    if (!document.hidden) count(`tti.${screen}.${inTelegram ? platform : 'web'}.${bucketOf(performance.now() - since, TTI_EDGES) as Bucket}`);
   }));
 }
 

@@ -65,7 +65,9 @@ EXPECTED = ("consent", "expired")  # forbidden's two reasons that are no failure
 API_KINDS = ("network", "server", "unauthorized", "need_student", "forbidden", "not_found", "full", "closed", "conflict",
              "guest_list", "rate_limited", "bad_input", "unavailable", *EXPECTED)  # a failed call: no answer, a 5xx, or the server's code
 # Telegram's three, then outside it: an iPhone's Safari tab, its home-screen app, anything else (web stats.ts platform)
-PLATFORMS = ("ios", "android", "desktop", "web-ios-safari", "web-ios-standalone", "web-other")
+PLATFORMS = ("ios", "android", "desktop", "web_ios_safari", "web_ios_standalone", "web_other")
+# a screen's open time keeps one 'web': a day's tti on a platform of a few people would say what one of them opened
+TTI_PLATFORMS = ("ios", "android", "desktop", "web")
 BUCKETS = ("≤1", "≤2", "≤3", "≤5", "≤8", "8+")  # seconds from navigation start to the first useful paint
 TTI = ("≤100ms", "≤250ms", "≤500ms", "≤1s", "≤2s", "2s+")  # a tab's or a sheet's tap to its first frame
 SESSIONS = ("≤30s", "≤1m", "≤3m", "≤5m", "≤10m", "≤20m", "20m+")  # one visit's visible time, ended by 30 s or more hidden
@@ -91,7 +93,7 @@ KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *
                   *(k for k in FLOW_KEYS if not k.startswith("andr.")),  # the page's own come by page_hit only
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
                   *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"api.{s}.{k}" for s in SCREENS for k in API_KINDS),
-                  *(f"tti.{s}.{p}.{b}" for s in SCREENS if s not in STAFF_SCREENS for p in PLATFORMS for b in range(len(TTI))),
+                  *(f"tti.{s}.{p}.{b}" for s in SCREENS if s not in STAFF_SCREENS for p in TTI_PLATFORMS for b in range(len(TTI))),
                   *(f"open.{p}.{b}" for p in PLATFORMS for b in range(len(BUCKETS))),
                   *(f"sess.{b}" for b in range(len(SESSIONS))), *(f"time.{b}" for b in range(len(DAY_TIMES))), *LAY_KEYS))
 ONE_A_BATCH = ("open.", "uniq.", "sess.", "time.", "lay.")  # samples, not taps
@@ -318,7 +320,7 @@ def week(con, upto: int | None = None) -> str:
 
     slow = []
     for s in SCREENS:
-        for p in PLATFORMS:
+        for p in TTI_PLATFORMS:
             bars = [now.get(f"tti.{s}.{p}.{b}", 0) for b in range(len(TTI))]
             if sum(bars) >= 5:  # fewer samples say nothing
                 old = [was.get(f"tti.{s}.{p}.{b}", 0) for b in range(len(TTI))]
