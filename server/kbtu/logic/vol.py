@@ -513,7 +513,7 @@ def ledger(con, v: Viewer) -> dict:
     pres = _president(con, v, org)
     access = [person_ref(r) for r in rows(con, f"""SELECT {PERSON_COLS} FROM vol_access a JOIN users u ON u.id = a.user_id
         LEFT JOIN students s ON s.user_id = u.id WHERE a.org_id = ? ORDER BY a.at""", org)] if pres else []
-    return {"edit": pres,"people": people, "meets": meets, "access": access}
+    return {"edit": pres, "people": people, "meets": meets, "access": access}
 
 
 def person(con, v: Viewer, vid: int | None) -> dict:
