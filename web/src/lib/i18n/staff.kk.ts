@@ -179,6 +179,7 @@ const kk: StaffDict = {
   'adm.drafts': "Арналардан",
   'adm.doneList': "Жасалды",
   'adm.undo': "Болдырмау",
+  'adm.donorProfile': "Профиль",
   'adm.undone': "болдырылмады",
   'adm.undoneSay': "Болдырылмады",
   'adm.tooLate': "Енді болдырмау мүмкін емес",
