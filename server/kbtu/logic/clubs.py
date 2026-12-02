@@ -102,7 +102,9 @@ def _org_parts(con, found: list[sqlite3.Row]) -> dict[int, dict]:
         **({"i18n": json.loads(o["i18n"])} if o["i18n"] else {}),
         "round": {"id": (rid := live[o["id"]]["id"]), "closesAt": live[o["id"]]["closes_at"], "quick": rid in quick} if o["id"] in live else None,
         "subscribers": subs.get(o["id"], 0), "members": members.get(o["id"], 0), "upcoming": upcoming.get(o["id"], 0),
-        "last": {"id": e["id"], "title": e["title"], "startsAt": e["starts_at"], **({"i18n": json.loads(e["i18n"])} if e["i18n"] else {})}
+        # The preview shows only the title; full descriptions still come from the event's own page.
+        "last": {"id": e["id"], "title": e["title"], "startsAt": e["starts_at"],
+                 **({"i18n": {k: {"title": x["title"]} for k, x in json.loads(e["i18n"]).items()}} if e["i18n"] else {})}
         if (e := last.get(o["id"])) else None,
         "recruiting": bool(o["recruiting"]), "membersHidden": bool(o["members_hidden"]), "joinQuestions": _join_qs(o),
         "canBroadcast": bool(o["can_broadcast"]), "canOversee": bool(o["can_oversee"]),

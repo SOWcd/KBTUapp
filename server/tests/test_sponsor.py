@@ -288,6 +288,11 @@ def test_receipts_and_amounts_are_private_even_from_other_staff(support, monkeyp
     c, _, _, ids, clock = support
     did = upload(support, monkeypatch, fields(clock[0]))["receipts"][0]["id"]
     assert consent(support, False).status_code == 200  # hidden: the medal leaves other people's view too
+    other = upload(support, monkeypatch, {}, tg=8, shade=239)["receipts"][0]["id"]
+    queue = c.get("/api/admin/donations", headers=tma(60))
+    assert queue.status_code == 200
+    assert {row["id"]: row["userId"] for row in queue.json()} == {did: ids[7], other: ids[8]}
+    assert c.get("/api/admin/donations", headers=tma(7)).status_code == 403
     for tg in (8, 63, 64):
         assert c.get("/api/admin/donations", headers=tma(tg)).status_code == 403
         assert decide(support, did, "reject", tg=tg).status_code == 403
