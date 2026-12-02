@@ -1,11 +1,6 @@
 <script lang="ts">
-  // The Mark screen's «People» (a club wants its whole roster by department,
-  // came / not came, many without the app): one list of everyone this event's door records, the team by department
-  // (server checkin.team: members, roster rows with no account) and the guests going (the door list), each group with
-  // its own «12 of 18». The whole row is the tap (not a button on every row): its circle turns into a check
-  // at once, the row stays where it is (no jump under the thumb) and moves to «Came» at the next tab switch; an Undo in
-  // the toast. A tap on a hand mark offers to take it back (a scan stays: it proves they came). Fixable until the
-  // midnight ending the day after the event.
+  // The event's team and guests by department, including people without the app. Taps mark at once with Undo;
+  // rows stay until the next tab switch. Only hand marks can be undone, until midnight after the following day.
   import UsersRound from '@lucide/svelte/icons/users-round';
   import Circle from '@lucide/svelte/icons/circle';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -42,7 +37,6 @@
   // the organizers' list of buyers not in the app (and people with no student ID): ticked by name
   const { state: pendingRead, load: loadPending } = readState<ListGuest[]>(async () => (await api.doorPending(id)).list ?? []);
   const team = $derived(teamRead.value);
-  const guests = $derived(guestsRead.value);
   const pend = $derived(pendingRead.value ?? []);
   const load = () => {
     if (!guestsOnly) void loadTeam();
@@ -57,12 +51,11 @@
   const items = $derived.by<Item[]>(() => [
     ...pend.map((x) => ({ key: `p:${x.key}`, pend: x.key, name: x.name, group: x.team || t('mk.guestsGroup'), at: x.came ? x.at ?? nowTs() : null, manual: true, app: false, adult: x.adult, walk: !!x.walkIn })),
     ...(aud !== 'guests' && !guestsOnly ? (team?.rows ?? []).map((r) => ({ ...r, group: r.group ?? t('mk.noGroup') })) : []),
-    ...(aud !== 'team' ? (guests ?? []).map((d) => ({ key: `g${d.person.id}`, uid: d.person.id, name: d.person.realName, group: d.team || t('mk.guestsGroup'),
+    ...(aud !== 'team' ? (guestsRead.value ?? []).map((d) => ({ key: `g${d.person.id}`, uid: d.person.id, name: d.person.realName, group: d.team || t('mk.guestsGroup'),
       at: d.checkedInAt, manual: d.manual, app: true, adult: d.adult })) : []), // adult: an age_check event's door mark
   ]);
   let tab = $state<'not' | 'came' | 'other'>('not');
-  // inside each group; the groups stay where they are. By the time they came: in «Came» only, so a row ticked in
-  // «Not came» stays under the thumb
+  // Sort within groups; arrival order only in «Came», so a row ticked in «Not came» stays under the thumb.
   const ORDERS: Order<Item>[] = [usual(), byName((x) => x.name), { id: 'came', label: 'sort.came', by: (x) => (tab === 'came' ? x.at : null), desc: true }];
   $effect(() => { if (tab === 'other' && !team) tab = 'not'; });
   const reads = $derived(tab === 'other' ? (guestsOnly ? [] : [teamRead])
@@ -91,45 +84,36 @@
   const others = $derived((aud !== 'guests' ? team?.other ?? [] : []).filter(want));
 
   const err = (e: unknown) => { haptic.error(); say(e instanceof ApiErr && e.code === 'closed' ? t('mk.closed') : errorText(e), 'warning_3d'); };
-  const keep = (x: Item) => { if (!stay.includes(x.key)) stay.push(x.key); };
-  async function mark(x: Item, admit = false) {
-    haptic.ok(); keep(x);
+  const guest = (x: Item) => x.pend ? pend.find((y) => y.key === x.pend) : guestsRead.value?.find((y) => y.person.id === x.uid);
+  async function mark(x: Item, came = true, admit = false) {
+    if (came) haptic.ok();
+    if (!stay.includes(x.key)) stay.push(x.key);
     const was = { at: x.at, manual: x.manual };
-    set(x, nowTs(), true); // at once; back if the server says no
-    say(t('mk.marked', { name: x.name.split(' ').slice(0, 2).join(' ') }), 'sparkles_3d', () => void unmark(x), undefined, true);
+    set(x, came ? nowTs() : null, came); // at once; back if the server says no
+    if (came) say(t('mk.marked', { name: x.name.split(' ').slice(0, 2).join(' ') }), 'sparkles_3d', () => void mark(x, false), undefined, true);
     try {
-      if (x.pend) { await api.tickPending(id, x.pend); const p = pend.find((y) => y.key === x.pend); if (p) p.came = true; }
-      else if (x.uid == null) teamRead.value = await api.teamMark(id, x.key, true);
+      if (x.pend) { await api.tickPending(id, x.pend, came); if (came) { const p = pend.find((y) => y.key === x.pend); if (p) p.came = true; } }
+      else if (x.uid == null) teamRead.value = await api.teamMark(id, x.key, came);
+      else if (!came) await api.undoCheckin(id, x.uid);
       else {
         const r = await api.checkinPerson(id, x.uid, admit);
         if (r.result === 'flagged' || r.result === 'ask_org') { // a receipt nobody checked: nothing recorded (server organizing._held)
           set(x, was.at, was.manual);
           if (r.result === 'ask_org') { haptic.error(); say(t('mk.askOrg'), 'warning_3d'); }
-          else if (!admit && await sheets.ask({ title: t('mk.admitAsk'), ok: t('mk.admit'), cancel: t('common.cancel') })) void mark(x, true);
+          else if (!admit && await sheets.ask({ title: t('mk.admitAsk'), ok: t('mk.admit'), cancel: t('common.cancel') })) void mark(x, true, true);
           return;
         }
         if (!('at' in r)) { set(x, was.at, was.manual); haptic.error(); say(t(checkinMessages[r.result]), 'warning_3d'); return; }
         set(x, r.at, r.result === 'ok');
       }
+      if (!came && !x.pend) { haptic.soft(); say(t('door.undone'), 'waving_hand_3d_default', undefined, undefined, true); }
       onchange?.();
-    } catch (e) { set(x, was.at, was.manual); err(e); }
-  }
-  async function unmark(x: Item) {
-    keep(x);
-    const was = { at: x.at, manual: x.manual };
-    set(x, null, false);
-    try {
-      if (x.pend) { await api.tickPending(id, x.pend, false); onchange?.(); return; }
-      if (x.uid == null) teamRead.value = await api.teamMark(id, x.key, false);
-      else await api.undoCheckin(id, x.uid);
-      haptic.soft(); say(t('door.undone'), 'waving_hand_3d_default', undefined, undefined, true); onchange?.();
     } catch (e) { set(x, was.at, was.manual); err(e); }
   }
   // the list a row came from, changed in place (the derived items follow)
   function set(x: Item, at: number | null, manual: boolean) {
-    if (x.pend) { const p = pend.find((y) => y.key === x.pend); if (p) { p.came = at != null; p.at = at; } return; }
-    if (x.uid == null) { const r = team?.rows.find((y) => y.key === x.key); if (r) { r.at = at; r.manual = manual; } }
-    else { const d = guests?.find((y) => y.person.id === x.uid); if (d) { d.checkedInAt = at; d.manual = manual; } }
+    const row = x.pend || x.uid != null ? guest(x) : team?.rows.find((y) => y.key === x.key);
+    if (row) Object.assign(row, x.pend ? { came: at != null, at } : x.uid == null ? { at, manual } : { checkedInAt: at, manual });
   }
   const shut = (x: Item) => x.uid == null && !!team && !team.open;
   // an 18+ door: the guest's age right where they are ticked (the door saw the ID card)
@@ -140,10 +124,7 @@
   ] : []);
   async function setAge(x: Item, adult: boolean) {
     const was = x.adult;
-    const put = (a: boolean | null | undefined) => {
-      if (x.pend) { const p = pend.find((y) => y.key === x.pend); if (p) p.adult = a ?? null; }
-      else { const d = guests?.find((y) => y.person.id === x.uid); if (d) d.adult = a ?? null; }
-    };
+    const put = (a: boolean | null | undefined) => { const row = guest(x); if (row) row.adult = a ?? null; };
     put(adult); haptic.ok();
     try { if (x.pend) await api.tickPending(id, x.pend, true, adult); else await api.markAge(id, x.uid!, adult); }
     catch (e) { put(was); err(e); }
@@ -151,14 +132,13 @@
   function tap(x: Item, ev: MouseEvent) {
     const el = ev.currentTarget as Element;
     if (!x.at) { if (!shut(x)) { void mark(x); if (ageItems(x).length) menu(el, ageItems(x)); } return; }
-    const items = [...ageItems(x), ...(x.manual ? [{ label: t('mk.unmark'), destructive: true, onselect: () => void unmark(x) }] : [])];
+    const items = [...ageItems(x), ...(x.manual ? [{ label: t('mk.unmark'), destructive: true, onselect: () => void mark(x, false) }] : [])];
     if (items.length) { haptic.tap(); menu(el, items); }
   }
   const sub = (x: Item) => (x.at ? [time(x.at), x.walk ? t('gl.walkTag') : x.manual && t('mk.byHand')] : [!x.app && t('mk.noApp')]).filter(Boolean).join(' · ') || undefined;
 
   // «Add a guest» (server guests.walk_in): someone not on the organizers' list, let in now; on the list at once,
   // the server's key in place of the made-up one when it answers, gone again if it says no
-  const listed = $derived(!!eventById(id)?.guestList);
   let adding = $state(false);
   let newName = $state('');
   let newTeam = $state('');
@@ -185,7 +165,7 @@
 <Sheet {overlay} icon={UsersRound} full title={t('mk.people')}>
   <div class="col">
     <SearchField bind:value={q} placeholder={t('door.search')} />
-    {#if listed}
+    {#if eventById(id)?.guestList}
       <Group>
         <Row icon={UserPlus} tone="add" title={t('gl.walkIn')} accessory="disclosure" open={adding} onclick={() => { haptic.tap(); adding = !adding; }} />
       </Group>
