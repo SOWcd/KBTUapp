@@ -14,7 +14,8 @@
     okId: number; seen: number; draft: { ver: Ver; f: number; u: number; v: number } | null;
   } = $props();
   const legsHere = $derived(rt.route ? rt.route.legs.map((l, i) => ({ ...l, i })).filter((l) => l.f === cur) : []);
-  const line = (pts: { u: number; v: number }[]) => pts.map((p) => `${p.u * 1000},${p.v * 1000 * ar}`).join(' ');
+  // The glow, line and moving dots share one string, retained when only the active step changes.
+  const lines = $derived(legsHere.map((l) => ({ i: l.i, points: l.pts.map((p) => `${p.u * 1000},${p.v * 1000 * ar}`).join(' ') })));
 </script>
 
 <!-- a route's end being picked: where the tap (or the typed room) landed, A green, B blue -->
@@ -26,10 +27,10 @@
 {#if legsHere.length}
   <svg class="way" viewBox="0 0 1000 {1000 * ar}" preserveAspectRatio="none" aria-hidden="true">
     <!-- the way: a soft glow, the line, white dots running along the step on screen -->
-    {#each legsHere as l (l.i)}
-      {#if l.i === rt.step}<polyline class="glow" points={line(l.pts)} />{/if}
-      <polyline points={line(l.pts)} class:now={l.i === rt.step} />
-      {#if l.i === rt.step}<polyline class="run" points={line(l.pts)} />{/if}
+    {#each lines as l (l.i)}
+      {#if l.i === rt.step}<polyline class="glow" points={l.points} />{/if}
+      <polyline points={l.points} class:now={l.i === rt.step} />
+      {#if l.i === rt.step}<polyline class="run" points={l.points} />{/if}
     {/each}
   </svg>
 {/if}

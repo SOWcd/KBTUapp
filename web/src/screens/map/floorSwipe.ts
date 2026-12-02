@@ -12,8 +12,6 @@ export type SwipeHost = {
   knobWidth: () => number;
   /** the stage's width, px */
   stageWidth: () => number;
-  /** the knob's place, in floors along the rail (fractional while dragged) */
-  kp: () => number;
   setKp: (p: number) => void;
   setDragging: (on: boolean) => void;
   goTo: (floor: number) => void;
@@ -23,8 +21,14 @@ export type SwipeHost = {
 export type FloorSwipe = ReturnType<typeof floorSwipe>;
 
 export function floorSwipe(host: SwipeHost) {
-  let sw: { x0: number; y0: number; dx: number; on: boolean; hist: [number, number][]; rail: boolean; k0: number } | null = null;
-  function start(px: number, py: number, rail = false) { sw = { x0: px, y0: py, dx: 0, on: false, hist: [], rail, k0: host.floors().indexOf(host.cur()) }; }
+  let sw: { x0: number; y0: number; on: boolean; hist: [number, number][]; rail: boolean; k0: number; p: number; span: number } | null = null;
+  let raf = 0;
+  function start(px: number, py: number, rail = false) {
+    cancelAnimationFrame(raf); raf = 0;
+    const k0 = host.floors().indexOf(host.cur());
+    sw = { x0: px, y0: py, on: false, hist: [], rail, k0, p: k0, span: 0 };
+  }
+  function paint() { raf = 0; if (sw) host.setKp(sw.p); }
   /** a finger moved: true once it's a floor swipe (the caller then neither pans nor taps) */
   function move(px: number, py: number): boolean {
     if (!sw) return false;
@@ -34,25 +38,29 @@ export function floorSwipe(host: SwipeHost) {
       // on the map more sideways than up or down is a floor (a natural swipe runs a bit diagonal); up or down, nothing:
       // zoomed out the plan has nowhere to go. Along the rail only a clear drag
       if (Math.abs(dx) <= Math.abs(dy) * (sw.rail ? 2 : 1)) { sw = null; return false; }
+      // Read once before changing styles: reading the knob after every update forced layout during the drag.
+      sw.span = sw.rail ? host.knobWidth() : host.stageWidth() / 2;
       sw.on = true; host.setDragging(true);
     }
-    sw.dx = dx;
     const now = performance.now();
     sw.hist.push([now, dx]);
     while (sw.hist.length > 2 && now - sw.hist[0][0] > 90) sw.hist.shift();
-    const last = host.floors().length - 1, fb = host.knobWidth();
+    const last = host.floors().length - 1;
     // on the rail the knob stays under the finger; on the map a half screen's swipe is one floor, the other way
-    let p = sw.rail ? sw.k0 + dx / fb : sw.k0 - Math.max(-1, Math.min(1, dx / (host.stageWidth() / 2)));
+    let p = sw.rail ? sw.k0 + dx / sw.span : sw.k0 - Math.max(-1, Math.min(1, dx / sw.span));
     if (p < 0) p = -(1 - 1 / (1 - p * 0.6)); else if (p > last) p = last + (1 - 1 / (1 + (p - last) * 0.6)); // a rubber band at the ends
-    host.setKp(p);
+    sw.p = p;
+    // Keep every velocity sample, but publish only the latest position once per displayed frame.
+    if (!raf) raf = requestAnimationFrame(paint);
     return true;
   }
   /** the finger let go (or a second came): to the nearest floor, a flick carrying it one further */
   function end(cancel = false) {
+    cancelAnimationFrame(raf); raf = 0;
     const z = sw; sw = null;
     if (!z?.on) return;
     host.setDragging(false);
-    const h = z.hist, floors = host.floors(), last = floors.length - 1, kp = host.kp();
+    const h = z.hist, floors = host.floors(), last = floors.length - 1, kp = z.p;
     const vx = h.length > 1 ? (h[h.length - 1][1] - h[0][1]) / Math.max(16, h[h.length - 1][0] - h[0][0]) : 0;
     const fling = Math.abs(vx) > 0.4 ? Math.sign(vx) * (z.rail ? 0.4 : -0.6) : 0;
     const step = Math.round(kp + fling) - z.k0, far = Math.abs(kp - z.k0) > 0.5 || fling !== 0;
@@ -77,8 +85,8 @@ export function railGestures(s: FloorSwipe, off: () => boolean) {
   const up = () => s.end();
   function swipeable(el: HTMLElement) {
     const on = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]] as const;
-    on.forEach(([k, f]) => el.addEventListener(k, f as EventListener));
-    return { destroy: () => on.forEach(([k, f]) => el.removeEventListener(k, f as EventListener)) };
+    on.forEach(([k, f]) => el.addEventListener(k, f as EventListener, { passive: true }));
+    return { destroy() { on.forEach(([k, f]) => el.removeEventListener(k, f as EventListener)); s.end(true); } };
   }
   return { swipeable, swiped: () => swiped };
 }
