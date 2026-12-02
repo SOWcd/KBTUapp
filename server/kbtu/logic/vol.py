@@ -23,6 +23,7 @@ import hmac
 import json
 import re
 import secrets
+from collections import Counter
 
 from ..db import tx
 from .core import PERSON_COLS, ApiError, Viewer, log_action, now, one, person_ref, rows, _qs
@@ -51,11 +52,14 @@ def org_id(con) -> int | None:
     return r[0] if r else None
 
 
-def _org(con) -> int:
-    o = org_id(con)
-    if not o:
+def _found(r):
+    if not r:
         raise ApiError("not_found")
-    return o
+    return r
+
+
+def _org(con) -> int:
+    return _found(org_id(con))
 
 
 def _president(con, v: Viewer, org: int) -> bool:
@@ -84,15 +88,12 @@ def _reason(body: dict) -> str:
 
 
 def _person(con, org: int, vid: object):
-    p = isinstance(vid, int) and one(con, "SELECT * FROM vol_people WHERE id = ? AND org_id = ?", vid, org)
-    if not p:
-        raise ApiError("not_found")
-    return p
+    return _found(isinstance(vid, int) and one(con, "SELECT * FROM vol_people WHERE id = ? AND org_id = ?", vid, org))
 
 
-def _edit(con, v: Viewer, vid: int, what: str, ref: int | None, old, new, reason: str) -> None:
+def _edit(con, by: int | None, vid: int, what: str, ref: int | None, old, new, reason: str) -> None:
     con.execute("INSERT INTO vol_edits (vol_id, what, ref, old, new, reason, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (vid, what, ref, None if old is None else json.dumps(old), None if new is None else json.dumps(new), reason, v.id, now()))
+                (vid, what, ref, None if old is None else json.dumps(old), None if new is None else json.dumps(new), reason, by, now()))
 
 
 # ------------------------------------------------------------ the roster and its sessions
@@ -112,16 +113,13 @@ def _attach(con, by: int | None, org: int, vid: int, uid: int) -> None:
         raw = json.loads(p["raw"])
         for k, x in json.loads(y["raw"]).items():
             raw[k if k not in raw else f"{k} ({y['id']})"] = x
-        con.execute("UPDATE vol_shifts SET vol_id = ? WHERE vol_id = ?", (vid, y["id"]))
-        con.execute("UPDATE vol_misses SET vol_id = ? WHERE vol_id = ?", (vid, y["id"]))
-        con.execute("UPDATE vol_edits SET vol_id = ? WHERE vol_id = ?", (vid, y["id"]))
-        con.execute("UPDATE vol_keys SET vol_id = ? WHERE vol_id = ?", (vid, y["id"]))  # its import keys stay as aliases
+        for t in ("vol_shifts", "vol_misses", "vol_edits", "vol_keys"):  # its import keys stay as aliases
+            con.execute(f"UPDATE {t} SET vol_id = ? WHERE vol_id = ?", (vid, y["id"]))
         con.execute("INSERT OR IGNORE INTO vol_expected (session_id, vol_id) SELECT session_id, ? FROM vol_expected WHERE vol_id = ?", (vid, y["id"]))
         con.execute("UPDATE vol_people SET raw = ?, balance = balance + ?, name = CASE WHEN name = '' THEN ? ELSE name END, tg = COALESCE(tg, ?) WHERE id = ?",
                     (json.dumps(raw, ensure_ascii=False), y["balance"], y["name"], y["tg"], vid))
         con.execute("DELETE FROM vol_people WHERE id = ?", (y["id"],))
-        con.execute("INSERT INTO vol_edits (vol_id, what, ref, old, new, reason, by, at) VALUES (?, 'merge', ?, NULL, ?, '', ?, ?)",
-                    (vid, y["id"], json.dumps({"balance": y["balance"]}), by, now()))
+        _edit(con, by, vid, "merge", y["id"], None, {"balance": y["balance"]}, "")
     con.execute("UPDATE vol_people SET user_id = ? WHERE id = ?", (uid, vid))
     _tie(con, vid, uid)
     log_action(con, by, "vol_link", f"user:{uid}", json.dumps({"vol": vid, **({} if by else {"auto": "name_tg"})}))
@@ -243,24 +241,19 @@ def _mine(con, s) -> bool:
     return bool(s["org_id"] and s["org_id"] == org_id(con) and not s["crew_event_id"])
 
 
-def _runs(con, s, v: Viewer) -> None:
-    """A President, a Vice or the link's holder is noted as running this door (the same meta mark as a member showing an
-    event's QR, checkin.control): only for what they did themselves, Start or pairing the screen, never a later tap."""
-    if _president(con, v, s["org_id"]) or holds(con, v, s):
+def paired(con, s, v: Viewer) -> None:
+    """checkin.bind: this person's scan paired a screen to the session (or their Start began it, started). A President,
+    a Vice or the link's holder is noted as running this door (the same meta mark as a member showing an event's QR,
+    checkin.control): only for what they did themselves, Start or pairing the screen, never a later tap."""
+    if _mine(con, s) and (_president(con, v, s["org_id"]) or holds(con, v, s)):
         con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"qrshow:{s['id']}:{v.id}",))
 
 
 def started(con, s, v: Viewer) -> None:
     """checkin.control: this person's Start began the session (ids only in the log)."""
     if _mine(con, s):
-        _runs(con, s, v)
+        paired(con, s, v)
         log_action(con, v.id, "vol_session_start", f"qr:{s['id']}")
-
-
-def paired(con, s, v: Viewer) -> None:
-    """checkin.bind: this person's scan paired a screen to the session."""
-    if _mine(con, s):
-        _runs(con, s, v)
 
 
 def on_shift(con, s, uid: int) -> bool:
@@ -306,14 +299,13 @@ def _thash(token: object) -> str:
     return hashlib.sha256(f"kbtu-vol-hand:{token}".encode("utf-8", "replace")).hexdigest()
 
 
-def _door(con, v: Viewer, sid: object):
-    """(session, am I the President or a Vice) of a session of the club whose door is mine; raises otherwise."""
+def _door(con, v: Viewer, sid: object, lead_only: bool = False):
+    """(session, am I the President or a Vice) of a session of the club whose door is mine (lead_only: as the President
+    or a Vice); raises otherwise."""
     org = _org(con)
-    s = isinstance(sid, int) and one(con, "SELECT s.* FROM qr_sessions s JOIN vol_meets m ON m.session_id = s.id WHERE s.id = ? AND m.org_id = ?", sid, org)
-    if not s:
-        raise ApiError("not_found")
+    s = _found(isinstance(sid, int) and one(con, "SELECT s.* FROM qr_sessions s JOIN vol_meets m ON m.session_id = s.id WHERE s.id = ? AND m.org_id = ?", sid, org))
     lead = _president(con, v, org)
-    if not lead and not holds(con, v, s):
+    if not lead and (lead_only or not holds(con, v, s)):
         raise ApiError("forbidden")
     return s, lead
 
@@ -324,10 +316,8 @@ def _door_view(con, s, lead: bool) -> dict:
         WHERE h.session_id = ? AND h.gone_at IS NULL AND (h.out_at IS NULL OR EXISTS (SELECT 1 FROM vol_edits e WHERE e.vol_id = h.vol_id
         AND e.what = 'resolve' AND e.ref = h.id)) ORDER BY h.out_at IS NOT NULL, h.in_at, h.id""", s["id"])
     who = _names(con, hs)
-    hand = None
-    if lead:
-        r = one(con, "SELECT user_id FROM vol_hands WHERE session_id = ? AND revoked_at IS NULL AND created_at > ?", s["id"], now() - HAND_MAX)
-        hand = r and {"holder": r[0] and _names(con, [r]).get(r[0])}
+    r = one(con, "SELECT user_id FROM vol_hands WHERE session_id = ? AND revoked_at IS NULL AND created_at > ?", s["id"], now() - HAND_MAX) if lead else None
+    hand = r and {"holder": r[0] and _names(con, [r]).get(r[0])}
     # the link's holder: who handed the door to them
     by = None if lead else one(con, "SELECT made_by AS user_id FROM vol_hands WHERE session_id = ? AND revoked_at IS NULL", s["id"])
     return {"session": s["id"], "lead": lead, "ended": s["ended_at"], "hand": hand, "by": by and by[0] and _names(con, [by]).get(by[0]),
@@ -347,10 +337,8 @@ def resolve(con, v: Viewer, hid: int, body: dict) -> dict:
     the President or a Vice answers again, inside the same window."""
     org = _org(con)
     with tx(con):
-        h = one(con, """SELECT h.*, p.user_id FROM vol_shifts h JOIN vol_people p ON p.id = h.vol_id
-            WHERE h.id = ? AND p.org_id = ? AND h.gone_at IS NULL AND h.session_id IS NOT NULL""", hid, org)
-        if not h:
-            raise ApiError("not_found")
+        h = _found(one(con, """SELECT h.*, p.user_id FROM vol_shifts h JOIN vol_people p ON p.id = h.vol_id
+            WHERE h.id = ? AND p.org_id = ? AND h.gone_at IS NULL AND h.session_id IS NOT NULL""", hid, org))
         s, lead = _door(con, v, h["session_id"])
         if not _open(con, s):
             raise ApiError("closed")
@@ -363,16 +351,14 @@ def resolve(con, v: Viewer, hid: int, body: dict) -> dict:
             raise ApiError("bad_input", "left")
         out = end if left is None else max(left, h["in_at"])  # the check-in's own minute: from the check-in
         con.execute("UPDATE vol_shifts SET out_at = ?, out_by = ? WHERE id = ?", (out, v.id, hid))
-        _edit(con, v, h["vol_id"], "resolve", hid, {"out": h["out_at"]}, {"out": out, "left_unmarked": True, "until_end": left is None}, "")
+        _edit(con, v.id, h["vol_id"], "resolve", hid, {"out": h["out_at"]}, {"out": out, "left_unmarked": True, "until_end": left is None}, "")
     return _door_view(con, s, lead)
 
 
 def hand(con, v: Viewer, sid: int) -> dict:
     """The President or a Vice makes the one-time link to this session's door (a new one ends the last). The token is
     given once, here; only its hash is kept, and it is never logged."""
-    s, lead = _door(con, v, sid)
-    if not lead:
-        raise ApiError("forbidden")
+    s, _ = _door(con, v, sid, True)
     if s["ended_at"] is not None:
         raise ApiError("closed")
     token = secrets.token_hex(16)
@@ -385,9 +371,7 @@ def hand(con, v: Viewer, sid: int) -> dict:
 
 def unhand(con, v: Viewer, sid: int) -> dict:
     """Taken back: the link and its holder's right end at once."""
-    s, lead = _door(con, v, sid)
-    if not lead:
-        raise ApiError("forbidden")
+    s, _ = _door(con, v, sid, True)
     with tx(con):
         if con.execute("UPDATE vol_hands SET revoked_at = ? WHERE session_id = ? AND revoked_at IS NULL", (now(), s["id"])).rowcount:
             log_action(con, v.id, "vol_hand_off", f"qr:{s['id']}")
@@ -462,12 +446,10 @@ def _missed(con, org: int, vid: int | None = None) -> list:
 
 
 def _misses(con, org: int, vid: int | None = None) -> dict[int, int]:
-    n: dict[int, int] = {}
-    for r in _missed(con, org, vid):
-        n[r[0]] = n.get(r[0], 0) + 1
+    n = Counter(r[0] for r in _missed(con, org, vid))
     for r in rows(con, f"""SELECT x.vol_id, SUM(x.n) FROM vol_misses x JOIN vol_people p ON p.id = x.vol_id WHERE p.org_id = ? AND x.gone_at IS NULL
             {'AND x.vol_id = ?' if vid else ''} GROUP BY x.vol_id""", org, *([vid] if vid else [])):
-        n[r[0]] = n.get(r[0], 0) + r[1]
+        n[r[0]] += r[1]
     return {k: max(0, x) for k, x in n.items()}
 
 
@@ -487,9 +469,15 @@ def _name(p, who: dict | None) -> str:
     return p["name"] or (who or {}).get("realName") or (who or {}).get("name") or ""
 
 
-def _row(p, who: dict | None, mins: tuple[int, int], misses: int, unmarked: int) -> dict:
-    return {"id": p["id"], "name": _name(p, who), "tg": p["tg"], "person": who,
-            "minutes": p["balance"] + mins[0], "open": mins[1], "misses": misses, "unmarked": unmarked}
+def _row(p, who: dict | None, mins: dict, misses: dict, unmarked: dict) -> dict:
+    """One volunteer's line, from the numbers read once for all (_minutes, _misses, _unmarked)."""
+    m = mins.get(p["id"], (0, 0))
+    return {"id": p["id"], "name": _name(p, who), "tg": p["tg"], "person": who, "minutes": p["balance"] + m[0], "open": m[1],
+            "misses": misses.get(p["id"], 0), "unmarked": unmarked.get(p["id"], 0)}
+
+
+def _own(con, org: int, p, who: dict | None) -> dict:
+    return _row(p, who, _minutes(con, org, p["id"]), _misses(con, org, p["id"]), _unmarked(con, org, p["id"]))
 
 
 def summary(con, v: Viewer) -> dict | None:
@@ -502,11 +490,7 @@ def summary(con, v: Viewer) -> dict | None:
     ledger = pres or _reader(con, v, org)
     if not me and not ledger:
         return None
-    mine = None
-    if me:
-        mins = _minutes(con, org, me["id"]).get(me["id"], (0, 0))
-        mine = {"id": me["id"], "minutes": me["balance"] + mins[0], "open": mins[1], "misses": _misses(con, org, me["id"]).get(me["id"], 0),
-                "unmarked": _unmarked(con, org, me["id"]).get(me["id"], 0)}
+    mine = me and {k: x for k, x in _own(con, org, me, None).items() if k in ("id", "minutes", "open", "misses", "unmarked")}
     return {"org": org, "ledger": ledger, "edit": pres, "mine": mine}
 
 
@@ -516,7 +500,7 @@ def ledger(con, v: Viewer) -> dict:
         raise ApiError("forbidden")
     ps = rows(con, "SELECT * FROM vol_people WHERE org_id = ?", org)
     who, mins, miss, unm = _names(con, ps), _minutes(con, org), _misses(con, org), _unmarked(con, org)
-    people = sorted((_row(p, who.get(p["user_id"]), mins.get(p["id"], (0, 0)), miss.get(p["id"], 0), unm.get(p["id"], 0)) for p in ps), key=lambda x: x["name"].lower())
+    people = sorted((_row(p, who.get(p["user_id"]), mins, miss, unm) for p in ps), key=lambda x: x["name"].lower())
     t = now()
     held = {r[0] for r in rows(con, f"SELECT m.session_id FROM vol_meets m JOIN qr_sessions s ON s.id = m.session_id WHERE m.org_id = ? AND {_HELD}", org, t - GRACE)}
     meets = [{"session": r["session_id"], "title": r["title"], "at": r["started_at"] or r["created_at"], "ended": r["ended_at"], "team": bool(r["team"]),
@@ -526,11 +510,10 @@ def ledger(con, v: Viewer) -> dict:
                 JOIN vol_expected y ON y.vol_id = h.vol_id AND y.session_id = h.session_id WHERE h.session_id = m.session_id AND h.gone_at IS NULL) AS marked,
                 (SELECT COUNT(*) FROM vol_shifts h WHERE h.session_id = m.session_id AND h.gone_at IS NULL AND h.out_at IS NULL) AS unresolved
                 FROM vol_meets m JOIN qr_sessions s ON s.id = m.session_id WHERE m.org_id = ? ORDER BY m.session_id DESC LIMIT 40""", org)]
-    access = []
-    if _president(con, v, org):
-        access = [person_ref(r) for r in rows(con, f"""SELECT {PERSON_COLS} FROM vol_access a JOIN users u ON u.id = a.user_id
-            LEFT JOIN students s ON s.user_id = u.id WHERE a.org_id = ? ORDER BY a.at""", org)]
-    return {"edit": _president(con, v, org), "people": people, "meets": meets, "access": access}
+    pres = _president(con, v, org)
+    access = [person_ref(r) for r in rows(con, f"""SELECT {PERSON_COLS} FROM vol_access a JOIN users u ON u.id = a.user_id
+        LEFT JOIN students s ON s.user_id = u.id WHERE a.org_id = ? ORDER BY a.at""", org)] if pres else []
+    return {"edit": pres, "people": people, "meets": meets, "access": access}
 
 
 def person(con, v: Viewer, vid: int | None) -> dict:
@@ -538,15 +521,12 @@ def person(con, v: Viewer, vid: int | None) -> dict:
     org = _org(con)
     reader = _reader(con, v, org)
     if vid is None:
-        r = v.student and one(con, "SELECT id FROM vol_people WHERE org_id = ? AND user_id = ?", org, v.id)
-        if not r:
-            raise ApiError("not_found")
-        vid = r[0]
+        vid = _found(v.student and one(con, "SELECT id FROM vol_people WHERE org_id = ? AND user_id = ?", org, v.id))[0]
     p = _person(con, org, vid)
     if not reader and not (v.student and p["user_id"] == v.id):
         raise ApiError("forbidden")
     who = _names(con, [p]).get(p["user_id"])
-    out = _row(p, who, _minutes(con, org, vid).get(vid, (0, 0)), _misses(con, org, vid).get(vid, 0), _unmarked(con, org, vid).get(vid, 0))
+    out = _own(con, org, p, who)
     out["balance"] = p["balance"]
     unm = {r[0] for r in rows(con, "SELECT ref FROM vol_edits WHERE vol_id = ? AND what = 'resolve'", vid)}
     # a shift taken out stays on its volunteer's own page, with why: they see that hours were removed
@@ -582,16 +562,14 @@ def edit_shift(con, v: Viewer, hid: int, body: dict) -> dict:
     or changed by hand stay as recorded; the old values are in vol_edits."""
     org = _need_pres(con, v)
     reason = _reason(body)
-    h = one(con, "SELECT h.* FROM vol_shifts h JOIN vol_people p ON p.id = h.vol_id WHERE h.id = ? AND p.org_id = ?", hid, org)
-    if not h:
-        raise ApiError("not_found")
+    h = _found(one(con, "SELECT h.* FROM vol_shifts h JOIN vol_people p ON p.id = h.vol_id WHERE h.id = ? AND p.org_id = ?", hid, org))
     _not_own(con, v, h["vol_id"])
     if not isinstance(body.get("gone"), bool):
         raise ApiError("bad_input", "gone")
     gone = (h["gone_at"] or now()) if body["gone"] else None
     with tx(con):
         con.execute("UPDATE vol_shifts SET gone_at = ? WHERE id = ?", (gone, hid))
-        _edit(con, v, h["vol_id"], "shift", hid, {"gone": h["gone_at"] is not None}, {"gone": gone is not None}, reason)
+        _edit(con, v.id, h["vol_id"], "shift", hid, {"gone": h["gone_at"] is not None}, {"gone": gone is not None}, reason)
     return person(con, v, h["vol_id"])
 
 
@@ -605,20 +583,18 @@ def add_miss(con, v: Viewer, vid: int, body: dict) -> dict:
         raise ApiError("bad_input")
     with tx(con):
         mid = con.execute("INSERT INTO vol_misses (vol_id, session_id, n, by, at) VALUES (?, ?, ?, ?, ?)", (vid, sid, n, v.id, now())).lastrowid
-        _edit(con, v, vid, "miss", mid, None, {"n": n, "session": sid}, reason)
+        _edit(con, v.id, vid, "miss", mid, None, {"n": n, "session": sid}, reason)
     return person(con, v, vid)
 
 
 def drop_miss(con, v: Viewer, mid: int, body: dict) -> dict:
     org = _need_pres(con, v)
     reason = _reason(body)
-    m = one(con, "SELECT x.* FROM vol_misses x JOIN vol_people p ON p.id = x.vol_id WHERE x.id = ? AND p.org_id = ? AND x.gone_at IS NULL", mid, org)
-    if not m:
-        raise ApiError("not_found")
+    m = _found(one(con, "SELECT x.* FROM vol_misses x JOIN vol_people p ON p.id = x.vol_id WHERE x.id = ? AND p.org_id = ? AND x.gone_at IS NULL", mid, org))
     _not_own(con, v, m["vol_id"])
     with tx(con):
         con.execute("UPDATE vol_misses SET gone_at = ? WHERE id = ?", (now(), mid))
-        _edit(con, v, m["vol_id"], "miss_gone", mid, {"n": m["n"]}, None, reason)
+        _edit(con, v.id, m["vol_id"], "miss_gone", mid, {"n": m["n"]}, None, reason)
     return person(con, v, m["vol_id"])
 
 
@@ -693,18 +669,12 @@ def _role(head: str) -> str | None:
 
 
 def _sheet(book: dict, want: str, hint: str):
-    for name in book:
-        if _norm(name) == _norm(want):
-            return name
-    return next((n for n in book if hint in _norm(n)), None)
+    return next((n for n in book if _norm(n) == _norm(want)), None) or next((n for n in book if hint in _norm(n)), None)
 
 
 def _table(grid: list[list[str]]):
     """(header row index, headers) — the first row with two cells or more, within the first ten."""
-    for i, r in enumerate(grid[:10]):
-        if sum(1 for c in r if c) >= 2:
-            return i, r
-    return None, []
+    return next(((i, r) for i, r in enumerate(grid[:10]) if sum(1 for c in r if c) >= 2), (None, []))
 
 
 def plan(data: bytes, balance: str | None = None) -> dict:
@@ -771,9 +741,8 @@ def plan(data: bytes, balance: str | None = None) -> dict:
                     out["problems"].append(f"{name} row {r}: on no row of the members sheet (a person of its own; the President may link both to one account)")
             else:
                 info["matched"] += 1
-            for k in (tgk, nk):
-                if k:
-                    recs.setdefault(k, rec)
+            for k in filter(None, (tgk, nk)):
+                recs.setdefault(k, rec)
             rec["sheets"][want] = r
             rec["raw"][name] = row
             rec["name"] = rec["name"] or nm
