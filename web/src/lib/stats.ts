@@ -33,12 +33,12 @@ type JsKind = 'type' | 'ref' | 'range' | 'syntax' | 'chunk' | 'fetch' | 'other';
 // of forbidden's reasons are no failure, so they count apart: the policy's consent asked, Telegram's sign-in data expired
 export type ApiKind = 'network' | 'server' | 'unauthorized' | 'need_student' | 'forbidden' | 'not_found' | 'full' | 'closed' | 'conflict'
   | 'guest_list' | 'rate_limited' | 'bad_input' | 'unavailable' | 'consent' | 'expired';
-type Platform = 'ios' | 'android' | 'desktop' | 'web';
+type Platform = 'ios' | 'android' | 'desktop' | 'web-ios-safari' | 'web-ios-standalone' | 'web-other';
 type Bucket = 0 | 1 | 2 | 3 | 4 | 5;
 type Long = Bucket | 6;
 // the phone's layout numbers, once a launch (server stats.LAY_*): by platform and Telegram's major version, each value by its bucket only
-export type LayMetric = 'safe_b' | 'safe_t' | 'content_b' | 'content_t' | 'env_b' | 'stable' | 'gap';
-type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.full.${0 | 1}`;
+export type LayMetric = 'safe_b' | 'safe_t' | 'content_b' | 'content_t' | 'env_b' | 'stable' | 'gap' | 'scr' | 'vv' | 'app_b' | 'scr_r' | 'vv_r' | 'app_b_r';
+type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.${'full' | 'bt'}.${0 | 1}`;
 type Key = Screen | Action | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
   | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform}.${Bucket}` | Lay
   | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)
@@ -87,12 +87,12 @@ export function flush(): void {
   clearTimeout(timer);
   timer = undefined;
   roll();
-  if (bag.size && tg.initData) {
+  if (bag.size) { // outside Telegram, the web session's cookie (signed out: the call fails, the batch is dropped)
     // ponytail: uniq.* is per device, not per person (two phones count twice): the share of people it gives is close, not
     // exact; per person would need an id next to the numbers, which this feature must never have
     if (canKeep) for (const k of [...bag.keys()]) if (/^(tab|sheet|do)\./.test(k) && !kept.u.includes(k)) { kept.u.push(k); bag.set(`uniq.${k}` as Key, 1); }
     // keepalive, not sendBeacon: a beacon can't carry the Authorization header
-    void fetch('/api/stats', { method: 'POST', keepalive: true, headers: { Authorization: `tma ${tg.initData}`, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(bag)) }).catch(() => {});
+    void fetch('/api/stats', { method: 'POST', keepalive: true, headers: { ...(tg.initData ? { Authorization: `tma ${tg.initData}` } : { 'X-KBTU': '1' }), 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(bag)) }).catch(() => {});
   }
   bag.clear();
   save();
@@ -116,12 +116,31 @@ export function bucketOf(ms: number, edges = OPEN_EDGES): number {
 }
 
 let hid = document.hidden; // opened in the background: its time says nothing about loading
-export const platform = !inTelegram ? 'web' : onIos ? 'ios' : onAndroid ? 'android' : 'desktop';
+// outside Telegram, where the page runs: an iPhone's Safari tab, its home-screen app (navigator.standalone), or anything
+// else (Android, a computer, the iPhone app's own web view, which has window.kbNative)
+export const platform: Platform = inTelegram ? (onIos ? 'ios' : onAndroid ? 'android' : 'desktop')
+  : onIos && !window.kbNative ? ((navigator as { standalone?: boolean }).standalone ? 'web-ios-standalone' : 'web-ios-safari') : 'web-other';
+
+// The window's numbers for the layout chunk (layoutStats.ts): at the first useful frame, and a frame after the first
+// resize (iOS may open the home-screen app's window at one height and fix it later). Bucketed there, never sent as they are.
+export type Win = { scr: number; vv: number; app: number };
+export const wins: { launch?: Win; resized?: Win; bt?: boolean } = {};
+const win = (): Win => {
+  const vh = window.visualViewport?.height, app = document.getElementById('app')?.getBoundingClientRect().bottom;
+  return { scr: screen.height - innerHeight, vv: vh ? innerHeight - vh : NaN, app: app === undefined ? NaN : innerHeight - app };
+};
+addEventListener('resize', () => requestAnimationFrame(() => {
+  wins.resized = win();
+  // before the first useful frame the chunk waits (painted() loads it, and measure() counts this too)
+  if (wins.launch) void import('./layoutStats').then((m) => m.resized()).catch(() => {});
+}), { once: true });
 
 /** The first useful frame is on the screen: the app's open time, counted from navigation start. Then, as a chunk of
  *  its own (out of the start's budget), the launch's layout numbers once Telegram's insets have come in. */
 export function painted(): void {
   if (!hid) count(`open.${platform}.${bucketOf(performance.now()) as Bucket}`);
+  wins.launch = win();
+  wins.bt = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]')?.content === 'black-translucent';
   setTimeout(() => { void import('./layoutStats').then((m) => m.measure()).catch(() => {}); }, 2000);
 }
 
