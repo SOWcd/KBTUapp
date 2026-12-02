@@ -32,7 +32,8 @@ export function stageGestures(h: GestureHost) {
     // sheet opened over it, so every later press read as a second finger and never held)
     fingers = e.isPrimary ? 1 : fingers + 1;
     if (!e.isPrimary) { press = null; h.swipe().end(true); h.map().dragPan.enable(); return; } // a second finger: a pinch, never a hold or a floor
-    const at = (press = local(e)), id = e.pointerId;
+    const at = local(e), id = e.pointerId;
+    press = { x: e.clientX, y: e.clientY };
     if (h.busy()) return; // on the way, or an end being tapped: no note held down
     // held: the finger is the stage's from here on, and the click its let-go may bring is swallowed, so neither lands
     // on the note's sheet that has just opened under the finger and shuts it
@@ -48,8 +49,8 @@ export function stageGestures(h: GestureHost) {
   }
   function move(e: PointerEvent) {
     if (!e.isPrimary || !press) return;
-    const p = local(e);
-    if (Math.hypot(p.x - press.x, p.y - press.y) > 8) clearTimeout(holdT); // it moved: not a hold
+    // Client deltas need no layout read while the camera and floor knob are changing styles.
+    if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) clearTimeout(holdT); // it moved: not a hold
     if (h.swipe().move(e.clientX, e.clientY)) h.swiped();
   }
   function up(e: PointerEvent) {
@@ -58,12 +59,18 @@ export function stageGestures(h: GestureHost) {
     fingers = Math.max(0, fingers - 1);
     if (e.isPrimary) { press = null; h.swipe().end(); h.map().dragPan.enable(); }
   }
+  function cancel() { clearTimeout(holdT); press = null; fingers = 0; h.swipe().end(true); }
+  function listen(el: HTMLElement) {
+    const on = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]] as const;
+    on.forEach(([k, f]) => el.addEventListener(k, f as EventListener, { passive: true }));
+    return { destroy() { on.forEach(([k, f]) => el.removeEventListener(k, f as EventListener)); cancel(); } };
+  }
   return {
-    down, move, up,
+    listen,
     fingers: () => fingers,
     /** the let-go of a hold is not a tap: true once, for the click that follows it */
     takeHeld: () => { const was = held; held = false; return was; },
     /** the map closing: no note's sheet opens over it */
-    cancel: () => clearTimeout(holdT),
+    cancel,
   };
 }

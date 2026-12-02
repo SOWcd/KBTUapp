@@ -89,8 +89,9 @@
   // only when it changes (the picked end's ring drops in again whenever its point is a new one)
   const pickAt = $derived(rt.pick?.at ? onMap(rt.pick.at) : null);
   const legs = $derived(rt.route?.legs.map((l) => ({ ...l, pts: l.pts.map(onMap) })));
+  const mappedRoute = $derived(rt.route && { ...rt.route, legs: legs! });
   const shown = $derived<RouteView>(ver === 'main' ? rt : {
-    ...rt, pick: rt.pick && { ...rt.pick, at: pickAt }, route: rt.route && { ...rt.route, legs: legs! },
+    ...rt, pick: rt.pick && { ...rt.pick, at: pickAt }, route: mappedRoute,
   });
   let routeUI = $state<ReturnType<typeof RouteUI>>();
   let leaving = $state(untrack(() => exit)); // opened by the "help me get out" link: everyone gets that one
@@ -145,7 +146,7 @@
     untrack(() => { layers.sync(want); follow(); });
   });
   // ---- fingers: MapLibre's, and ours on top (mapGestures.ts): a hold, the floor swipe zoomed out; taps: tap below ----
-  const { down, move, up, fingers, takeHeld, cancel: cancelHold } = stageGestures({
+  const { listen: gestures, fingers, takeHeld, cancel: cancelHold } = stageGestures({
     stage: () => stage, map: () => map, swipe: () => swipe, out,
     touch: (primary) => { menu = false; clearTimeout(glideT); touched++; framed = null; grab(primary); }, // a finger first: the glide gives way
     busy: () => !!(rt.route || rt.pick), hold: flaw, swiped: () => (lastTap = 0),
@@ -235,17 +236,21 @@
     liftFloor(first, ghostEl, map.getCanvas(), up, W() / 2, H() / 2, () => { if (ghost === src) ghost = null; });
   }
   // the floors next to this one decoded ahead (each one's overview: its coarsest tile), so the new one is there the
-  // moment the floor changes (a swipe goes one floor; a far one on the rail decodes from the cache under the
-  // cross-fade). Only the neighbours: all six were ~60 MB of decoded pixels kept for the whole visit (the glass went grey)
+  // moment the floor changes. Reuse overlapping neighbours instead of creating and decoding all three again;
+  // retain only this floor and its neighbours (at most three 512px sheets).
+  const previews = new Map<string, HTMLImageElement>();
   $effect(() => {
     const i = railFloors.indexOf(cur), dark = ver === 'kbtu' && look === 'dark';
-    const held = railFloors.slice(Math.max(0, i - 1), i + 2).map((f) => { const im = new Image(); im.src = overview(ver, dark, f); void im.decode().catch(() => {}); return im; });
-    return () => { held.length = 0; };
+    const urls = railFloors.slice(Math.max(0, i - 1), i + 2).map((f) => overview(ver, dark, f));
+    for (const url of previews.keys()) if (!urls.includes(url)) previews.delete(url);
+    for (const url of urls) if (!previews.has(url)) {
+      const im = new Image(); im.src = url; void im.decode().catch(() => {}); previews.set(url, im);
+    }
   });
   // the gestures themselves: floorSwipe.ts (the rail's listeners too: railGestures)
   const swipe = floorSwipe({
     floors: () => railFloors, cur: () => cur, knobWidth: () => knob?.offsetWidth || 42, stageWidth: W,
-    kp: () => kp, setKp: (p) => (kp = p), setDragging: (on) => (dragging = on), goTo: (n) => void goTo(n), settle: () => jelly(knob),
+    setKp: (p) => (kp = p), setDragging: (on) => (dragging = on), goTo: (n) => void goTo(n), settle: () => jelly(knob),
   });
   const { swipeable, swiped: railSwiped } = railGestures(swipe, () => !!rt.route);
   /** another map: the same part of the building stays on screen at the same size (it zoomed out) */
@@ -361,7 +366,13 @@
     layers.seed({ ver, cur, dark, wk: wordsNow() });
     map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData() });
     map.getCanvasContainer().append(plan); // over the canvas, inside what MapLibre listens on
-    map.on('move', follow); map.on('resize', follow);
+    // MapLibre can emit several camera events before a paint. Follow its final camera in that same render frame.
+    let followQueued = false;
+    const queueFollow = () => { followQueued = true; };
+    map.on('move', queueFollow); map.on('resize', queueFollow);
+    map.on('render', () => { if (followQueued) { followQueued = false; follow(); } });
+    map.on('movestart', () => { first.style.willChange = 'transform'; });
+    map.on('moveend', () => { first.style.removeProperty('will-change'); });
     map.on('moveend', (e) => { if ((e as { originalEvent?: Event }).originalEvent) rest(); });
     map.on('click', tap);
     map.once('load', () => { ready = true; });
@@ -378,7 +389,7 @@
     const clockT = setInterval(() => (clock = nowTs()), 60_000); // "free now" moves on with the hour
     return () => {
       gone = true; cancelHold(); clearTimeout(reframeT); clearTimeout(okT); under?.cancel(); // closed without leave(): the page under unscaled
-      clearInterval(clockT); delete d.map; underEl?.style.removeProperty('visibility'); uncover(); ro.disconnect(); clearTimeout(glideT); layers.stop(); undoChrome(); map.remove(); if (own) paintFor(theme.current); };
+      clearInterval(clockT); delete d.map; underEl?.style.removeProperty('visibility'); uncover(); ro.disconnect(); clearTimeout(glideT); previews.clear(); layers.stop(); undoChrome(); map.remove(); if (own) paintFor(theme.current); };
   });
 
   function leave() {
@@ -394,8 +405,7 @@
 
 <div class="panel theme-{look}" class:main={ver !== 'kbtu'} class:kbtu={ver === 'kbtu'} bind:this={panel}>
   {#if !inTelegram}<button class="x" onclick={() => close(overlay.id)} aria-label={t('common.close')}><X size={22} /></button>{/if}
-  <div class="stage" bind:this={stage} role="img" aria-label={title}
-       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+  <div class="stage" bind:this={stage} role="img" aria-label={title} use:gestures>
     <div class="first" bind:this={first}>{#if ghost}{#key ghost}<img class="ghost" bind:this={ghostEl} src={ghost} alt="" draggable="false" />{/key}{/if}{#key `${ver}${cur}`}<img src={overview(ver, look === 'dark', cur)} alt="" draggable="false" />{/key}</div>
     <div class="gl" bind:this={gl}></div>
     <div class="plan" bind:this={plan} style:aspect-ratio="1 / {AR}">
@@ -444,7 +454,7 @@
   .gl :global(canvas) { touch-action: none; outline: none; }
   /* the floor's whole sheet in one small picture, there from the first frame and under the tiles ever after; it
      follows the camera by a transform alone */
-  .first { position: absolute; left: 0; top: 0; width: 512px; height: 512px; transform-origin: 0 0; will-change: transform; pointer-events: none; }
+  .first { position: absolute; left: 0; top: 0; width: 512px; height: 512px; transform-origin: 0 0; pointer-events: none; }
   .first img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
   /* on the picture itself: iOS stopped drawing a filter on its parent once the iris animated the panel and the stage
      over it (owner's screenshot, Oct 26: a white plan in the dark look). The tiles are inverted the same in MapLibre */
