@@ -19,7 +19,7 @@
   import ReceiptIcon from '@lucide/svelte/icons/receipt';
   import { api, ApiErr } from '../../lib/api';
   import { close, overlays, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { eventById, put, toggleGoing } from '../../lib/state/data.svelte';
+  import { cancelGoing, eventById, put } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
   import { time, nowTs } from '../../lib/time';
@@ -45,6 +45,16 @@
   // taken as the finger touched "Go" was asked before the hold
   $effect(() => { api.event(id).then((x) => (detail = x)).catch(() => {}); });
   const until = $derived(e?.my?.holdUntil ?? null);
+  let now = $state(nowTs());
+  // the server's word closes the upload; the phone's clock only warns (a clock running ahead must not cost a paid seat)
+  const gone = $derived(e?.my?.status === 'cancelled');
+  const expired = $derived(gone || (e?.my?.status === 'hold' && until !== null && until < now));
+  $effect(() => {
+    if (until === null) return;
+    // The server expires a hold once the current second is past its deadline.
+    const timer = setTimeout(() => { now = nowTs(); }, Math.max(0, (until + 1) * 1000 - Date.now()));
+    return () => clearTimeout(timer);
+  });
   const doubt = $derived(e?.my?.status === 'going' ? (e.my.receiptFlags ?? []) : []);
   const phone = $derived(fmtPhone(detail?.payPhone ?? ''));
 
@@ -68,7 +78,7 @@
   async function upload(ev: Event) {
     const el = ev.currentTarget as HTMLInputElement, file = el.files?.[0];
     el.value = '';
-    if (!file) return;
+    if (!file || busy || gone) return;
     count('paid.file');
     if (file.size > 30 * 1024 * 1024) { say(t('ed.photoBig'), 'pleading_face_3d'); return; }
     const job = shrink(file, 2400).then((f) => api.uploadReceipt(id, f)); // a PDF goes as it is (shrink can't draw it); OCR wants the detail
@@ -89,16 +99,18 @@
       say(x instanceof ApiErr && x.code === 'closed' ? t('pay.expired') : x instanceof ApiErr && x.code === 'rate_limited' ? t('pay.tooMany') : x instanceof ApiErr && x.message === 'not_receipt' ? t('pay.notReceipt') : x instanceof ApiErr && x.code === 'bad_input' ? t('ed.photoBad') : t('common.error'), 'warning_3d');
     } finally { busy = false; if (going.get(id) === job) going.delete(id); }
   }
-  function release() { toggleGoing(id); close(overlay.id); }
+  function release() { if (busy) return; cancelGoing(id); close(overlay.id); }
   function keep() { close(overlay.id); sheets.ticket(id); }
 
   // the receipt went to the bot while the app waited in the background: show its result on return, just like an upload
   async function recheck() {
+    now = nowTs();
     if (busy || document.hidden || eventById(id)?.my?.status !== 'hold') return;
     try {
       const x = await api.event(id);
-      if (owner.get(id) !== me) return;
+      if (busy || owner.get(id) !== me) return;
       if (x.my?.status === 'going') { count('paid.bot'); received(x); }
+      else if (eventById(id)?.my?.status === 'hold') put(x); // an older read must not overwrite a paid ticket
     } catch { /* offline: the next return checks again */ }
   }
   // the newest sheet for this event answers the upload; one closed before it lands still does if none came after
@@ -140,15 +152,16 @@
           {/if}
         </Group>
       </div>
-      {#if until}<Notice tone={until < nowTs() ? 'danger' : 'warning'} text={until < nowTs() ? t('pay.expired') : t('pay.until', { time: time(until) })} />{/if}
+      {#if expired}<Notice tone="danger" text={t('pay.expired')} />
+      {:else if until}<Notice tone="warning" text={t('pay.until', { time: time(until) })} />{/if}
       <Notice tone="accent" icon={TelegramMark} text={t('pay.bot')} />
       <p class="fs-sub faint note">{t(e.teamMax ? 'pay.teamNote' : 'pay.note')}</p>
-      <div class="rel"><Button kind="plain" size="m" onclick={release}>{t('pay.release')}</Button></div>
+      <div class="rel"><Button kind="plain" size="m" disabled={busy} onclick={release}>{t('pay.release')}</Button></div>
     </div>
   {/if}
 
   {#snippet footer()}
-    <Button kind="primary" size="l" full loading={busy} onclick={() => picker?.click()}>{#snippet icon()}<ReceiptIcon size={18} />{/snippet}{doubt.length ? t('pay.another') : t('pay.upload')}</Button>
+    <Button kind="primary" size="l" full loading={busy} disabled={gone} onclick={() => picker?.click()}>{#snippet icon()}<ReceiptIcon size={18} />{/snippet}{doubt.length ? t('pay.another') : t('pay.upload')}</Button>
     {#if doubt.length}<div class="rel"><Button kind="plain" size="m" onclick={keep}>{t('pay.keep')}</Button></div>{/if}
     <input type="file" accept="image/*,application/pdf" hidden bind:this={picker} onchange={upload} />
   {/snippet}

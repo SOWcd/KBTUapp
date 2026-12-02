@@ -147,10 +147,12 @@ test('a plain venue name opens 2GIS from the hero, timeline, event and ticket', 
   await ali.look('venue in the ticket');
 });
 
-test('a paid event: release a hold, then return from the bot with a flagged receipt', async ({ open, qa }) => {
+test('a paid hold expires in the open sheet, Release never reserves it again, then a flagged receipt comes by the bot', async ({ open, qa }) => {
   const ali = await open('Ali');
   await asideLaunchMoments(ali.page);
   const { page } = ali;
+  await page.clock.install();
+  await reload(page);
   await card(page, PAID).click();
   const ev = sheet(page, 'cap.event');
   const go = ev.getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`) });
@@ -167,10 +169,26 @@ test('a paid event: release a hold, then return from the bot with a flagged rece
   // the seat is held on the server until the receipt comes
   expect((await ali.api<{ my: { status: string } | null }>('/api/events/1')).my?.status).toBe('hold');
 
+  // The open sheet must notice the deadline without another tap or a server refresh.
+  await page.clock.fastForward(31 * 60_000);
+  await expect(pay.getByText(s('pay.expired'), { exact: true })).toBeVisible();
+  // the phone's clock only warns: the upload stays open until the server says the hold is gone
+  await expect(pay.getByRole('button', { name: s('pay.upload'), exact: true })).toBeEnabled();
+  // The server's next read sweeps the hold; returning to the sheet publishes that cancelled card.
+  qa.sql("UPDATE registrations SET hold_until = 1 WHERE event_id = 1 AND status = 'hold'");
+  const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/events/1');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  expect((await (await refreshed).json()).my.status).toBe('cancelled');
+  await expect(page.getByRole('dialog', { name: s('cap.event'), includeHidden: true })
+    .getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`), includeHidden: true })).toHaveCount(1);
+  await expect(pay.getByRole('button', { name: s('pay.upload'), exact: true })).toBeDisabled();
+  const mutations: string[] = [];
+  page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/events/1/registration') mutations.push(r.method()); });
   // let the seat go: back to "Going · price"
   await pay.getByRole('button', { name: s('pay.release'), exact: true }).click();
   await expect(pay).toBeHidden();
   await expect.poll(async () => (await ali.api<{ my: { status: string } | null }>('/api/events/1')).my?.status).not.toBe('hold');
+  expect(mutations).toEqual(['DELETE']);
   await expect(page.getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`) }).first()).toBeVisible();
   await ali.look('hold released');
 
@@ -214,6 +232,37 @@ test('a paid event: release a hold, then return from the bot with a flagged rece
   await expect(ticket).toBeVisible();
   await expect(ticket.getByText(s('tk.code'), { exact: true })).toBeVisible();
   await ali.look('ticket after flagged receipt');
+});
+
+test('Release stays disabled while a receipt uploads, including after reopening the sheet', async ({ open }) => {
+  const ali = await open('Ali');
+  const { page } = ali;
+  await asideLaunchMoments(page);
+  await card(page, PAID).click();
+  const ev = sheet(page, 'cap.event'), pay = sheet(page, 'pay.title');
+  await ev.getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`) }).click();
+  await expect(pay).toBeVisible();
+  ali.allow(/\/api\/events\/1\/receipt 400$/);
+  ali.allow(/status of 400 \(Bad Request\)$/);
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
+  await page.route('**/api/events/1/receipt', async (route) => {
+    await pending;
+    await route.fulfill({ status: 400, json: { error: 'bad_input', message: 'not_receipt' } });
+  });
+  const sent = page.waitForRequest('**/api/events/1/receipt');
+  await pay.locator('input[type=file]').setInputFiles({ name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
+  await sent;
+  await expect(pay.getByRole('button', { name: s('pay.release'), exact: true })).toBeDisabled();
+  await ali.back.press();
+  await expect(pay).toBeHidden();
+  await ev.getByRole('button', { name: new RegExp(`^${esc(lead('event.pay'))}`) }).click();
+  await expect(pay.getByRole('button', { name: s('pay.release'), exact: true })).toBeDisabled();
+  finish();
+  await expect(pay.getByRole('button', { name: s('pay.release'), exact: true })).toBeEnabled();
+  await pay.getByRole('button', { name: s('pay.release'), exact: true }).click();
+  await expect(pay).toBeHidden();
+  await expect.poll(async () => (await ali.api<{ my: { status: string } }>('/api/events/1')).my.status).toBe('cancelled');
 });
 
 // the footer's island arrives a frame after the sheet (EventSheet's `soon`): it shows every time, not only on the first
