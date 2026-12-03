@@ -21,7 +21,7 @@ cd server && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt 
 # before every commit:
 cd server && .venv/bin/python -m pytest -q -n auto tests   # ~5 min on 4 cores; one file ~1 min (schema built per process)
 cd web && npm run check && npm test                        # svelte-check 0 errors, 0 warnings; vitest + design ratchet
-git config core.hooksPath .githooks                        # once per clone: English only outside UI strings and texts.py (\u escapes in tests)
+git config core.hooksPath .githooks                        # once per clone: English only outside UI strings and server/kbtu/texts/ (\u escapes in tests)
 ```
 
 Check a screen through a `qa.py` link at 375 and 320 px, both themes, in a **visible** tab (hidden tabs freeze

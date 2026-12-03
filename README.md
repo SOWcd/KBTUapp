@@ -246,6 +246,6 @@ Already completed legacy payments retain the earlier anonymous handling and Fuel
 
 Before rollout, the owner confirms the rate, thresholds and recipient configuration, approves the Russian-binding
 privacy clause with its Kazakh/English translations in `server/kbtu/i18n/legal/privacy.*.html`, and previews
-`BOT.donation_confirmed`, `BOT.donation_rejected` and `STARS_INVOICE` in `server/kbtu/texts.py` in all three languages.
+`BOT.donation_confirmed`, `BOT.donation_rejected` and `STARS_INVOICE` in `server/kbtu/texts/` (`bot_ru.py`, `bot_kk.py`, `bot_en.py`, `bot.py`) in all three languages.
 CI must run the server tests, Svelte check, frontend tests and build; phone review remains at 320/375 px in both themes,
 including a redacted Kaspi receipt to check issuer recognition. No tests or builds were run locally for this change.
