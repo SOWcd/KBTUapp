@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # KBTU App: one image — the built web app plus the Python server that serves it, the API and the bot
 # (server/kbtu/app.py). Coolify builds it from the repository root.
 
@@ -28,10 +29,11 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked --mount=type=cache,t
         curl tesseract-ocr tesseract-ocr-rus tesseract-ocr-kaz ffmpeg age fonts-dejavu-core; \
     if [ -f /tmp/docker-clean ]; then mv /tmp/docker-clean "$docker_clean"; fi
 WORKDIR /app/server
-# yt-dlp uses Node to resolve YouTube's player challenges.
-COPY --from=web /usr/local/bin/node /usr/local/bin/node
+# Install Python dependencies before waiting for the frontend stage.
 COPY server/requirements.txt ./
 RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
+# yt-dlp uses Node to resolve YouTube's player challenges.
+COPY --from=web /usr/local/bin/node /usr/local/bin/node
 COPY server/kbtu ./kbtu
 COPY --from=web /web/dist /app/web/dist
 # the map's room list: the assistant gives a room's floor only from it (logic/assistant.py MAP_ROOMS)
