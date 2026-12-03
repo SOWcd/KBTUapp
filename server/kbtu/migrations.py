@@ -292,4 +292,8 @@ MIGRATIONS: list[tuple[int, str]] = [
     DROP INDEX chess_players_rating;
     ALTER TABLE chess_players DROP COLUMN rating;
     ALTER TABLE chess_players DROP COLUMN played;"""),
+    # Tables no code reads: the call admins' list (gone with #522) and the campus map's editor copy (the map is
+    # kbtu/map_graph.json now). Neither has a child table.
+    (284, """DROP TABLE chat_call_admins;
+    DROP TABLE map_graph;"""),
 ]
