@@ -1,5 +1,5 @@
-"""An organizers' sheet of expected people (.xlsx) -> JSON for `admin checkin new` (kbtu/checkin.py). Standard library
-only. The file never enters the repo. Columns are found by their header words (the volunteers' sheet, Oct 29: No,
+"""An organizers' sheet of expected people (.xlsx, its first sheet, read by kbtu/xlsx.py) -> JSON for `admin checkin new`
+(kbtu/checkin.py). The file never enters the repo. Columns are found by their header words (the volunteers' sheet, Oct 29: No,
 student ID, full name, name in English, KBTU mail, phone, Telegram nick, school, year, then up to three classes
 excused with time and teacher); rows without a mail are skipped. Phones as +7 (700) 000 00 00.
     python3 -I tools/checkin_convert.py <sheet.xlsx> <out.json>"""
@@ -8,10 +8,11 @@ from __future__ import annotations
 import json
 import re
 import sys
-import xml.etree.ElementTree as ET
-import zipfile
+from pathlib import Path
 
-M = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from kbtu import xlsx  # noqa: E402
+
 # header word (lower case, first match) -> field; the Cyrillic is escaped (the repo's text is English)
 FIELDS = [("id \u0441\u0442\u0443\u0434\u0435\u043d\u0442\u0430", "studentId"), ("\u043d\u0430 \u0430\u043d\u0433\u043b\u0438\u0439\u0441\u043a\u043e\u043c", "nameEn"),
           ("\u0444\u0438\u043e", "name"), ("\u043f\u043e\u0447\u0442\u0430", "email"), ("\u0442\u0435\u043b", "phone"),
@@ -20,20 +21,10 @@ FIELDS = [("id \u0441\u0442\u0443\u0434\u0435\u043d\u0442\u0430", "studentId"), 
 LATIN = str.maketrans('\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425', 'ABEKMHOPCTX')
 
 
-def cells(path: str) -> list[dict[str, str]]:
-    z = zipfile.ZipFile(path)
-    shared = [''.join(t.text or '' for t in si.iter(M + 't')) for si in ET.fromstring(z.read('xl/sharedStrings.xml')).findall(M + 'si')] \
-        if 'xl/sharedStrings.xml' in z.namelist() else []
-    out = []
-    for row in ET.fromstring(z.read('xl/worksheets/sheet1.xml')).iter(M + 'row'):
-        r = {}
-        for c in row.findall(M + 'c'):
-            v = c.find(M + 'v')
-            text = (shared[int(v.text)] if c.get('t') == 's' else v.text) if v is not None else ''.join(t.text or '' for t in c.iter(M + 't'))
-            if text and text.strip():
-                r[re.sub(r'\d', '', c.get('r'))] = text.strip()
-        out.append(r)
-    return out
+def cells(path: str) -> list[dict[int, str]]:
+    """The first sheet's rows: {column: text} of the cells that aren't empty."""
+    grid = next(iter(xlsx.read(Path(path).read_bytes())[0].values()), [])
+    return [{i: v for i, v in enumerate(row) if v} for row in grid]
 
 
 def phone(raw: str) -> str | None:

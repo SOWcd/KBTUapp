@@ -1707,8 +1707,6 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("""UPDATE audit_log SET data = json_remove(data, '$.who') WHERE action IN ('checkin_hand', 'checkin_unhand')
             AND json_extract(data, '$.who') = ?""", (f"u{v.id}",))
         con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'presidency_transfer' AND json_extract(data, '$.to') = ?", (v.id,))
-        con.execute("""UPDATE audit_log SET data = '{}' WHERE action IN ('checkin_hand', 'checkin_unhand')
-            AND json_extract(data, '$.who') = ?""", (f"u{v.id}",))
         con.execute("""UPDATE audit_log SET data = '{}' WHERE action IN ('seat_remove', 'came_by_hand', 'unseat_by_hand')
             AND json_extract(data, '$.user') = ?""", (v.id,))
         # a lifted take-down of my subject listing (logic/subjects.lift) names me and the subject: it and its undo go

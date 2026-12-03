@@ -3,51 +3,25 @@ JSON stay outside the repo, and this prints counts only, never a row.
 
     server/.venv/bin/python server/tools/roster_convert.py <sheet.xlsx> <out.json>
 
-Read with the standard library (an .xlsx is a zip of XML; no new package). One org per sheet; the sheet listing the
-orgs is skipped. Headers differ per sheet (position, department, full name, school, year, city, Telegram or e-mail,
-phone): matched by their words, a second full-name column ignored."""
+Read by kbtu/xlsx.py (the standard library, sizes capped). One org per sheet; the sheet listing the orgs is skipped.
+Headers differ per sheet (position, department, full name, school, year, city, Telegram or e-mail, phone): matched by
+their words, a second full-name column ignored."""
 from __future__ import annotations
 
 import json
-import re
 import sys
-import zipfile
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from kbtu import xlsx  # noqa: E402
 from kbtu.roster import classify, course_of, email_of, latin, tg_of  # noqa: E402
 
-N = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
 LIST_SHEET = "organizatsii"  # the sheet of org names, in latin()
 
 
-def _col(ref: str) -> int:
-    n = 0
-    for ch in re.match(r"[A-Z]+", ref).group():
-        n = n * 26 + ord(ch) - 64
-    return n - 1
-
-
 def sheets(path: str):
-    """(sheet name, rows as lists of cell strings) for each sheet."""
-    z = zipfile.ZipFile(path)
-    shared = [("".join(t.text or "" for t in si.iter(f"{{{N['m']}}}t")))
-              for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", N)] if "xl/sharedStrings.xml" in z.namelist() else []
-    wb = ET.fromstring(z.read("xl/workbook.xml"))
-    rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
-    for s in wb.find("m:sheets", N):
-        target = rels[s.get(f"{{{N['r']}}}id")].lstrip("/")
-        out = []
-        for row in ET.fromstring(z.read(target if target.startswith("xl/") else "xl/" + target)).iter(f"{{{N['m']}}}row"):
-            vals = {}
-            for c in row.findall("m:c", N):
-                v, inline = c.find("m:v", N), c.find("m:is", N)
-                vals[_col(c.get("r"))] = (shared[int(v.text)] if c.get("t") == "s" and v is not None
-                                          else "".join(e.text or "" for e in inline.iter(f"{{{N['m']}}}t")) if inline is not None
-                                          else v.text if v is not None else None)
-            out.append([vals.get(i) for i in range(max(vals) + 1)] if vals else [])
-        yield s.get("name"), out
+    """(sheet name, rows as lists of cell strings, '' empty) for each sheet."""
+    return xlsx.read(Path(path).read_bytes())[0].items()
 
 
 # a header's words (latin(), lowercase) -> the field; the first matching column wins

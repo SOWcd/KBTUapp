@@ -256,16 +256,6 @@ def joined(con, oid: int, uid: int) -> None:
         promote(con, e)
 
 
-def refill(con) -> None:
-    """At start: the upcoming events migration 135 took team seats from hand them to their waitlists (a migration is SQL,
-    promote() is not); after that it finds nothing to move."""
-    with tx(con):
-        for e in rows(con, """SELECT * FROM events WHERE status = 'published' AND starts_at > ?
-                AND id IN (SELECT event_id FROM registrations WHERE cancel_reason = 'removed')
-                AND id IN (SELECT event_id FROM registrations WHERE status = 'waitlist')""", core.now()):
-            promote(con, e)
-
-
 def _remind(con, uid: int, e: sqlite3.Row) -> None:
     """The 2-hour reminder, unless the person turned it off; ref carries the start, so a moved event re-arms it."""
     if one(con, "SELECT n_remind FROM users WHERE id = ?", uid)[0] and e["starts_at"] - 7200 > core.now():

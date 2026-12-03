@@ -85,7 +85,7 @@ def test_only_its_leaders_decide(env):
     assert con.execute("SELECT status FROM team_asks").fetchone()[0] == "pending"
 
 
-def test_joined_and_refill_keep_a_permitted_seat(env):
+def test_joined_keeps_a_permitted_seat(env):
     c, cfg = env
     con = _club(c, cfg)
     _member(con, 10)
@@ -96,5 +96,4 @@ def test_joined_and_refill_keep_a_permitted_seat(env):
     assert _go(c, eid, 12)["my"]["status"] == "waitlist"
     logic.joined(con, 1, uid_of(con, 10))  # joining again by any path
     _member(con, 10, "head")
-    logic.refill(con)
     assert _reg(con, eid, 10)["status"] == "going" and _reg(con, eid, 12)["status"] == "waitlist"
