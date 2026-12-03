@@ -375,7 +375,7 @@ def test_replay_after_crash_before_erasure_commit(env, con, monkeypatch):
         write(*args)
         raise OSError("interrupted before commit")
 
-    monkeypatch.setattr(logic.account, "_deletion_log", interrupted)
+    monkeypatch.setattr(logic.account.deletion, "_deletion_log", interrupted)
     logic.delete_due(con)
     assert con.execute("SELECT 1 FROM students WHERE user_id = ?", (uid,)).fetchone()
     server.create(cfg)

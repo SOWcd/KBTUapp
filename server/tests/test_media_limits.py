@@ -100,7 +100,7 @@ def test_avatar_attempts_include_bad_images_and_expire(organizer, monkeypatch):
 
 def test_unused_covers_bounded_without_removing_a_club_logo(organizer, monkeypatch):
     c, cfg, con, _ = organizer
-    monkeypatch.setattr(logic.account, "UNUSED_COVERS", 1)
+    monkeypatch.setattr(logic.account.settings, "UNUSED_COVERS", 1)
     def cover(color):
         raw = io.BytesIO()
         Image.new("RGB", (3, 3), color).save(raw, "PNG")

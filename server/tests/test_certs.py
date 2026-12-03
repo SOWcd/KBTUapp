@@ -331,7 +331,7 @@ def test_certificate_changes_fail_closed_when_journal_cannot_be_written(env, mon
     cid, code = con.execute('SELECT id, code FROM certs').fetchone()
     def failed(*args):
         raise OSError('journal unavailable')
-    monkeypatch.setattr(account, '_durable_text', failed)
+    monkeypatch.setattr(account.journal, '_durable_text', failed)
     with pytest.raises(OSError, match='journal unavailable'):
         if drop:
             _drop(c, oid, cid, code)

@@ -124,7 +124,7 @@ def events_gone(con) -> tuple[list[str], list[str]]:
 # the other domains' and organizing's, imported last (as organizing.py does): each needs their names only
 # when a function runs
 from . import core, evteams, gallery  # noqa: E402
-from .account import _drop_photo, _drop_unused  # noqa: E402
+from .account.settings import _drop_photo, _drop_unused  # noqa: E402
 from .clubs import _keep_name  # noqa: E402
 from .seats import notify  # noqa: E402
 from .organizing import _staff_event, _draft_event  # noqa: E402

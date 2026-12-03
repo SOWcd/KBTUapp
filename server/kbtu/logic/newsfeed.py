@@ -317,7 +317,7 @@ def react(con, v: Viewer, pid: int, kind: str, on: bool) -> dict:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import clubs, core  # noqa: E402
-from .account import _drop_unused  # noqa: E402
+from .account.settings import _drop_unused  # noqa: E402
 from .autoev import uncover  # noqa: E402
 from .clubs import orgs, stories_open  # noqa: E402
 from .moderation import _thread, comments  # noqa: E402

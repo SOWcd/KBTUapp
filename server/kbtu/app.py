@@ -684,7 +684,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
 
     # ------------------------------------------------------------ me and sign-in
 
-    policy = logic.CONSENT  # the version in force (logic/account.py)
+    policy = logic.CONSENT  # the version in force (logic/account/consents.py)
     ai_on = logic.ai_on(cfg)
     # off (BOARD=staff, FORUM=founder): the visible policy names the EU host alone, so staff-only AI stays on it
     assist_only = ai.ASSIST_PROVIDERS if ai_on else ai.EU_ONLY

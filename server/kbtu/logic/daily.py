@@ -370,7 +370,8 @@ def wipe_hidden_posts(con) -> list[str]:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import core  # noqa: E402
-from .account import _prune_deletion_log, me  # noqa: E402
+from .account.journal import _prune_deletion_log  # noqa: E402
+from .account.me_page import me  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402

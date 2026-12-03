@@ -164,5 +164,5 @@ async def take(con, cfg, http: httpx.AsyncClient | None, tg_id: int, msg: dict, 
 
 
 from . import assistant, autoev  # noqa: E402  (they import the other domains last too)
-from .account import ai_on  # noqa: E402
+from .account.consents import ai_on  # noqa: E402
 from .seats import notify  # noqa: E402

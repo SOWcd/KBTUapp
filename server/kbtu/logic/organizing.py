@@ -2,7 +2,7 @@
 
 This module is the map; each part lives in its own file beside it, and every name stays importable from here:
 - organizing.py  Studio's reads: who may run an event (_staff_event), Studio's list, a meeting's and a leaders
-                 meeting's answers; kz_phone and the walk-ins' names linked later (account.py imports both from here
+                 meeting's answers; kz_phone and the walk-ins' names linked later (logic/account imports both from here
                  while this module is still loading, so they stay)
 - evfields.py    the editor's fields, checked: sign-up questions, the campus place, online, covers, price, partner
 - evlife.py      a draft made, edited, reviewed, published, its followers told; the room changed, sign-up closed
