@@ -8,7 +8,7 @@ import json
 import os
 import re
 import secrets
-from collections import Counter
+from collections import Counter, defaultdict
 from itertools import combinations
 from math import comb
 from pathlib import Path
@@ -17,7 +17,7 @@ from .. import db, media, portal
 from ..db import tx
 
 from . import appchats, birthdays, notifications, pymk
-from .core import (_LAT, LATIN_NAME, NAME, STUDENT_ID, ApiError, NO_END, PERSON, RANK, Viewer, _rights_from, avatar_of, clean_bio, clean_nick, log, log_action,
+from .core import (_LAT, LATIN_NAME, NAME, STUDENT_ID, ApiError, NO_END, PERSON, RANK, Viewer, _qs, _rights_from, avatar_of, clean_bio, clean_nick, log, log_action,
     name_i18n, need_student, one, org_ref, person_ref, rows, shown_name)
 
 
@@ -82,21 +82,25 @@ def norm_sid(raw: object) -> str | None:
 
 
 def prefill_mine(p, first: str | None, last: str | None) -> bool:
-    """The freshmen list's row is this KBTU account's: its name matches too, as a club roster's row (roster.same_person:
-    Cyrillic or Latin, two words shared)."""
+    """Match the freshmen list's name to the KBTU account using the club roster's rule."""
     from .. import roster  # imports logic: here, not at the top
     return roster.same_person(f"{p['last_name'] or ''} {p['first_name'] or ''} {p['middle_name'] or ''}", first or "", last or "")
 
 
+def _grant_initiation_badge(con, uid: int) -> bool:
+    if one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'init26f'", uid):
+        return False
+    profiles._grant(con, None, uid, "init26f")
+    return True
+
+
 def _from_list(con, uid: int, p) -> dict:
-    """A freshmen list's row that is mine (ms_link): what my row lacks, the initiation badge if I came. Returns its names
-    that are in Latin, for _fill_lat: a Latin middle name goes to middle_lat, never into the Cyrillic column."""
-    lat = {c: p[k] for c, k in (("last_lat", "last_name"), ("first_lat", "first_name"), ("middle_lat", "middle_name"))
-           if p[k] and LATIN_NAME.fullmatch(p[k])}
+    """Fill missing fields from a matched list row and return its Latin names for _fill_lat."""
+    lat = {c: p[k] for c, k in zip(LAT_COLS, ("last_name", "first_name", "middle_name")) if p[k] and LATIN_NAME.fullmatch(p[k])}
     con.execute("""UPDATE students SET middle_name = COALESCE(NULLIF(middle_name, ''), ?), school = COALESCE(NULLIF(school, ''), ?),
         phone = COALESCE(NULLIF(phone, ''), ?) WHERE user_id = ?""", (None if "middle_lat" in lat else p["middle_name"], p["school"], p["phone"], uid))
-    if p["came"] and not one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'init26f'", uid):
-        profiles._grant(con, None, uid, "init26f")
+    if p["came"]:
+        _grant_initiation_badge(con, uid)
     return lat
 
 
@@ -105,11 +109,8 @@ _LAT_WORD = re.compile(f"[{_LAT}]+(?:[-'][{_LAT}]+)*")
 
 
 def latin_from_ms(profile: dict, middle: str | None = None) -> tuple[dict | None, str]:
-    """My name in Latin from Microsoft's displayName, read word by word against its givenName and surname (Cyrillic in
-    KBTU's directory): every word Latin letters only (no login, mail, initial, digits or
-    note), each word one side's alone, both sides whole; one word more is the middle name only when it is my known one,
-    else dropped; two more: nothing. A wrong Latin name would reach the university's lists, a missing one shows blank.
-    (columns or None, why)"""
+    """Return Latin name columns and a diagnostic. Each display name word must match one side of the directory name.
+    Allow one extra word, kept only if it matches the known middle name. A wrong name would reach university lists."""
     from .. import roster  # imports logic: here, not at the top
     toks = str(profile.get("displayName") or "").split()
     given, sur = roster._words(profile.get("givenName")), roster._words(profile.get("surname"))
@@ -133,8 +134,7 @@ def latin_from_ms(profile: dict, middle: str | None = None) -> tuple[dict | None
 
 
 def _fill_lat(con, uid: int, profile: dict, listed: dict) -> int:
-    """The Latin name columns still empty that I never corrected: from KBTU's directory, else my freshmen list row's.
-    Never over a value or a fix of mine (a relink, the backfill). Returns how many columns it filled."""
+    """Count Latin columns filled from the directory or list, preserving existing values and user corrections."""
     s = one(con, "SELECT middle_name, last_lat, first_lat, middle_lat, fixed FROM students WHERE user_id = ?", uid)
     ms = latin_from_ms(profile, s["middle_name"])[0] or {}
     sets = {c: v for c in LAT_COLS if (v := ms.get(c) or listed.get(c)) and s[c] is None and c not in s["fixed"].split(",")}
@@ -144,8 +144,7 @@ def _fill_lat(con, uid: int, profile: dict, listed: dict) -> int:
 
 
 def latin_names(con, apply: bool = False) -> Counter:
-    """admin latin-names: the shape of what KBTU's directory gives (counts only, never a value), and with
-    `apply` the backfill of the students linked before the Latin columns, in one transaction (idempotent: empty columns only)."""
+    """Count directory name formats and optionally backfill missing Latin names in one transaction."""
     from .. import roster
     n: Counter = Counter()
     cyr = re.compile("[\u0400-\u04ff]")
@@ -159,10 +158,9 @@ def latin_names(con, apply: bool = False) -> Counter:
             for c in s["fixed"].split(","):
                 n[f"fixed_{c}"] += bool(c)
             dn = str(ms.get("displayName") or "")
-            if not dn.strip():
+            if not (toks := dn.split()):
                 continue
             n["display_name"] += 1
-            toks = dn.split()
             n["script_" + ("junk" if re.search(r"[@_\d.]", dn) else "mixed" if cyr.search(dn) and re.search("[A-Za-z]", dn)
                            else "cyrillic" if cyr.search(dn) else "latin")] += 1
             n[f"tokens_{min(len(toks), 4)}"] += 1
@@ -192,13 +190,12 @@ _text = lambda x, k: " ".join(str(x or "").split())[:k] or None  # noqa: E731
 
 
 def _prefill_sort(got: list[dict]) -> tuple[Counter, dict[str, dict], list[dict]]:
-    """The freshmen list's rows sorted: the good ones by KBTU mail (one ID each, the ID one mail's), and the rest, each
-    with its parsed mail (or "") and ID (or None)."""
+    """Split the list into a one-to-one email-to-ID mapping and the remaining rows, with counts."""
     n = Counter(rows=len(got))
     good: dict[str, dict] = {}
     rest: list[dict] = []
-    by_email: dict[str, list[dict]] = {}
-    for r in got:  # each row lands in exactly one count: they add up to `rows` (bad_phone aside: the row stays)
+    by_email = defaultdict(list)
+    for r in got:  # each row lands in exactly one count
         email, sid = "".join(str(r.get("email") or "").split()).lower(), norm_sid(r.get("student_id"))
         x = {**r, "raw_id": r.get("student_id"), "email": email, "student_id": sid, "came": int(str(r.get("came") or "").strip() == "1")}
         if not re.fullmatch(r"[a-z0-9._%+-]+@kbtu\.kz", email):
@@ -208,14 +205,15 @@ def _prefill_sort(got: list[dict]) -> tuple[Counter, dict[str, dict], list[dict]
             n["bad_id"] += 1
             rest.append(x)
         else:
-            by_email.setdefault(email, []).append(x)
-            n["same"] += email in good  # the same mail again: one row, "came" if any of them says so
-            good.setdefault(email, {**x, "came": 0})["came"] |= x["came"]
-    for e in [e for e, xs in by_email.items() if len({x["student_id"] for x in xs}) > 1]:  # one mail, two IDs: which one is it
-        n["dup_email"] += len(by_email[e])
-        n["same"] -= len(by_email[e]) - 1
-        rest += by_email[e]
-        del good[e]
+            n["same"] += email in by_email
+            by_email[email].append(x)
+    for email, entries in by_email.items():
+        if len({x["student_id"] for x in entries}) > 1:  # one mail, two IDs
+            n["dup_email"] += len(entries)
+            n["same"] -= len(entries) - 1
+            rest.extend(entries)
+        else:
+            good[email] = {**entries[0], "came": max(x["came"] for x in entries)}
     ids = Counter(r["student_id"] for r in good.values())
     for e in [e for e, r in good.items() if ids[r["student_id"]] > 1]:  # one ID, two mails: a typo somewhere
         n["dup_id"] += 1
@@ -224,15 +222,10 @@ def _prefill_sort(got: list[dict]) -> tuple[Counter, dict[str, dict], list[dict]
 
 
 def prefill_rest_import(con, got: list[dict], name: str) -> dict[str, int]:
-    """The rest of a freshmen list (admin prefill-rest, the same CSV as prefill-import): the rows the main import didn't
-    keep. A confirmed student whose KBTU mail or student ID the row has, and
-    whose name it is: the badge if they came, nothing else (their profile is theirs: a phone they deleted must not
-    come back), nothing stored. Otherwise the row waits in
-    prefill_rest for ms_link: a KBTU mail only (else NULL), the ID only when it is valid and the list's one person's,
-    the phone only well-formed; the ID as typed stays for the owner (never shown, never matched). A row with neither
-    mail nor ID waits for the same intake period. Rows still in prefill, or kept once and gone since (used, or an
-    account deleted: no student has its mail, and its ID wasn't held when the main import ran), are skipped. Each
-    `name` once, after prefill-import ran it. Counts only. ValueError: ran already, or the main import never did."""
+    """Import the same CSV after prefill-import. Matched students can get the badge without changing their profile.
+    Unmatched rows wait for ms_link during the same intake period, even without a usable mail or ID. The raw ID
+    is kept for the owner alone and excluded from matching. Skip rows still in prefill or already used or erased.
+    Return counts and raise ValueError if this list already ran or has no current main import."""
     _, good, rest = _prefill_sort(got)
     n = Counter(rows=len(got))
     # an ID given to two mails, or a mail given two IDs: which person is it? Those rows match by their mail only
@@ -255,8 +248,7 @@ def prefill_rest_import(con, got: list[dict], name: str) -> dict[str, int]:
             if x["email"] in good and one(con, "SELECT 1 FROM prefill WHERE email = ?", x["email"]):
                 n["in_prefill"] += 1
             elif s and prefill_mine(p, s["first_name"], s["last_name"]):
-                if p["came"] and not one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'init26f'", s["user_id"]):
-                    profiles._grant(con, None, s["user_id"], "init26f")
+                if p["came"] and _grant_initiation_badge(con, s["user_id"]):
                     n["badged"] += 1
                 n["matched"] += 1
             elif x["email"] in good and not one(con, "SELECT 1 FROM students WHERE lower(email) = ?", x["email"]) \
@@ -273,10 +265,8 @@ def prefill_rest_import(con, got: list[dict], name: str) -> dict[str, int]:
 
 
 def prefill_import(con, got: list[dict], name: str) -> dict[str, int]:
-    """The freshmen list (admin prefill-import): one row per KBTU mail. Each list `name` runs once (meta), so a row
-    whose account was deleted never comes back. Dropped: a bad mail or ID, an ID given to two mails, a mail given two
-    IDs, a mail or ID a student already has; a student already confirmed with the row's ID and name who came gets the badge
-    now (badged). Counts only: the caller prints them, never a value. ValueError: this list ran already."""
+    """Import unique KBTU mail and ID pairs and grant badges to matching confirmed students who came.
+    Return counts only. A repeated list name raises ValueError so erased rows cannot return."""
     n, good, _ = _prefill_sort(got)
     with tx(con):
         if one(con, "SELECT 1 FROM meta WHERE key = ?", f"prefill_list:{name}"):
@@ -286,8 +276,7 @@ def prefill_import(con, got: list[dict], name: str) -> dict[str, int]:
             s = one(con, "SELECT user_id, student_id, ms_oid, first_name, last_name FROM students WHERE lower(email) = ?", r["email"])
             if s and r["came"] and s["ms_oid"] and s["student_id"] == r["student_id"] \
                     and prefill_mine({"last_name": r.get("last"), "first_name": r.get("first"), "middle_name": r.get("middle")}, s["first_name"], s["last_name"]) \
-                    and not one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'init26f'", s["user_id"]):
-                profiles._grant(con, None, s["user_id"], "init26f")  # signed up before the list came: the badge, not the row
+                    and _grant_initiation_badge(con, s["user_id"]):
                 n["badged"] += 1
             elif s:
                 n["signed_up"] += 1
@@ -488,9 +477,14 @@ def id_clash(con, sid: str, new: int, old: int) -> None:
 
 
 def _channel(c) -> dict | None:
-    """An org's main chat for Studio's tile: its name, and whether its posts reach the news (a public channel, the switch on, proven its own)."""
+    """The main chat's title and whether its posts reach News."""
     from .. import mirror  # it imports this package
     return {"title": c["title"], "mirror": chatlist.mirrored(c) and c["kind"] == "channel" and bool(mirror.username(c["url"]))} if c else None
+
+
+def _main_chats(con, orgs: list[int]) -> dict:
+    return {c["org_id"]: c for c in rows(con, f"""SELECT org_id, title, kind, url, mirror, tg_chat_id FROM chats
+        WHERE main = 1 AND org_id IN ({_qs(orgs)})""", *orgs)} if orgs else {}
 
 
 def _membership(con, m, mains: dict, logos: dict, desks: tuple[set[int], set[int]] | None = None) -> dict:
@@ -512,9 +506,8 @@ def lent_studio(con, v: Viewer, oid: int) -> dict:
     o = one(con, "SELECT * FROM orgs WHERE id = ?", oid)
     if not (v.lent_full and v.staff_org == oid and o):
         raise ApiError("forbidden", "staff")
-    main = one(con, "SELECT org_id, title, kind, url, mirror, tg_chat_id FROM chats WHERE main = 1 AND org_id = ?", oid)
     m = {**dict(o), "role": "president", "rights": None, "title": None, "title_kk": None, "title_en": None}
-    out = _membership(con, m, {oid: main} if main else {}, core._by_id(con, "files", [o["logo_file_id"]]))
+    out = _membership(con, m, _main_chats(con, [oid]), core._by_id(con, "files", [o["logo_file_id"]]))
     lent = lambda lv, r: [x for x in _ordered(core.club_rights(lv, r, o)) if x != "reports"]  # noqa: E731
     out["rights"] = lent("president", None)
     own = rows(con, "SELECT id, name, name_kk, name_en, level, rights FROM org_roles WHERE org_id = ? ORDER BY id", oid)
@@ -565,17 +558,14 @@ def me(con, v: Viewer) -> dict:
     ms, dmp = (ms_pending(con, v.id), dmp_listed(con, v.id)) if not s and not relink else (None, None)
     members = rows(con, f"""SELECT m.role, m.user_id, {core.TITLES}, t.rights, o.* FROM org_members m JOIN orgs o ON o.id = m.org_id
         LEFT JOIN org_roles t ON t.id = m.role_id WHERE m.user_id = ? AND o.status = 'active'""", v.id) if s else []
-    # Studio's "Channel → news" tile (Vice+, who link chats): each org's main chat, one read for all of them
-    mains = {c["org_id"]: c for c in rows(con, f"SELECT org_id, title, kind, url, mirror, tg_chat_id FROM chats WHERE main = 1 AND org_id IN ({','.join('?' * len(members))})",
-                                          *(m["id"] for m in members))} if members else {}
-    logos = core._by_id(con, "files", (m["logo_file_id"] for m in members))  # every club's logo in one read, not one per membership
-    desks = ako.desks(con, (m["id"] for m in members), v.id)  # admissions, likewise
+    mains = _main_chats(con, [m["id"] for m in members])
+    logos = core._by_id(con, "files", (m["logo_file_id"] for m in members))
+    desks = ako.desks(con, (m["id"] for m in members), v.id)
     tickets = one(con, """SELECT COUNT(*) FROM registrations r JOIN events e ON e.id = r.event_id
         WHERE r.user_id = ? AND r.status = 'going' AND COALESCE(e.ends_at, e.starts_at + ?) > ?""", v.id, NO_END, core.now())[0]
     name_row = one(con, PERSON + " WHERE u.id = ?", v.id)
     own = one(con, "SELECT path FROM files WHERE id = ?", u["avatar_file_id"]) if u["avatar_file_id"] else None
-    # the card number at the KBTU sign-in, in the order people came (one sees who came 84th); staff (kbtu.admin staff)
-    # take none. A deleted account's number is never given again. A qualifying number missing its award gets it now.
+    # Student card numbers follow sign-in order and are never reused. Repair missing awards for qualifying numbers.
     new = u["card_no"] is None and not u["is_founder"]
     if s and not core.is_staff(s) and (new or (u["is_founder"] or (u["card_no"] or profiles.FIRST_N + 1) <= profiles.FIRST_N)
                                        and not one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'first50'", v.id)):
@@ -601,8 +591,7 @@ def me(con, v: Viewer) -> dict:
                     "fixable": [k for k, c in ONCE.items() if (c not in s["fixed"].split(",") or c in ("school", "course") and s[c] is None) and (c == "school" or not core.is_staff(s))],
                     # spent, yet the value before it can come back once (_spend)
                     "undo": {k: x for k, x in json.loads(s["once_was"] or "{}").items() if k in s["fixed"].split(",")}} if s else None,
-        # signed in with Microsoft, the student ID and year still to type: the form shows the account's names
-        # prefill: the student ID an organizers' check-in list, or the freshmen list when the name matches, has for this KBTU mail (checkin.py)
+        # Microsoft supplied the names; check-in and freshmen lists may supply the ID.
         "msPending": {**{k: ms[k] for k in ("first", "last", "email")}, "prefill": checkin.prefill(con, ms["email"], ms)} if ms else None,
         "relink": relink,
         # the creator's staff (staff_ok): Microsoft and the policy, no student ID (the welcome's sign-in, the form without it)
@@ -616,13 +605,10 @@ def me(con, v: Viewer) -> dict:
         "oversee": any(m["can_oversee"] and m["role"] != "member" for m in members),
         "bio": u["bio"], "showcase": [x for x in u["showcase"].split(",") if x],
         "settings": {**{k: (u[c] if k in ("lang", "theme") else bool(u[c])) for k, c in SETTINGS.items()}, "suggestMe": pymk.is_on(con, v.id)},
-        # oversee: this org is DMP and I lead in it: Studio shows the registry with it picked
         "memberships": [_membership(con, m, mains, logos, desks) for m in members],
-        # an office's own person before the KBTU sign-in: the app greets them as the team once (web App teamHi); no rights in it
-        # (DMP's own hello already left on another phone: not again as the office's)
+        # Skip the office greeting if DMP's greeting was already shown on another device.
         "office": org_ref(con, o) if not s and (o := one(con, """SELECT o.* FROM org_members m JOIN orgs o ON o.id = m.org_id
             WHERE m.user_id = ? AND o.kind = 'office' AND o.status = 'active'""", v.id)) and not (o["slug"] == "dmp" and dmp and dmp["greeted_at"]) else None,
-        # on DMP's list, not signed in, not greeted yet: the office's one-time hello, then Microsoft (web App teamHi)
         "dmpHi": org_ref(con, d) if dmp and dmp["greeted_at"] is None
                  and (d := one(con, "SELECT * FROM orgs WHERE slug = 'dmp' AND status = 'active'")) else None,
         "counters": {"tickets": tickets, "unreadBroadcasts": unread_broadcasts(con, v),
@@ -651,54 +637,44 @@ def me(con, v: Viewer) -> dict:
 def roster_requests(con, v: Viewer, org: int | None = None) -> list[dict]:
     """Claims I confirm (roster.requests) with the club and the student as the app shows them."""
     from .. import roster
-    out, got = [], roster.requests(con, v, org)
-    orgs = core._by_id(con, "orgs", (r["org"] for r in got))  # the clubs, their logos and the people: one read each for the list
+    got = roster.requests(con, v, org)
+    orgs = core._by_id(con, "orgs", (r["org"] for r in got))
     logos = core._by_id(con, "files", (o["logo_file_id"] for o in orgs.values()))
     uids = list({r["user"] for r in got})
-    people = {p["id"]: p for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(uids))})", *uids)} if uids else {}
-    for r in got:
-        o, p = orgs.get(r["org"]), people.get(r["user"])
-        if o and p:
-            out.append({**r, "org": org_ref(con, o, logos), "person": person_ref(p)})
-    return out
+    people = {p["id"]: p for p in rows(con, PERSON + f" WHERE u.id IN ({_qs(uids)})", *uids)} if uids else {}
+    return [{**r, "org": org_ref(con, o, logos), "person": person_ref(p)}
+            for r in got if (o := orgs.get(r["org"])) and (p := people.get(r["user"]))]
 
 
 def _roster_mine(con, uid: int) -> dict | None:
     """roster.mine with the clubs as the app shows them."""
     from .. import roster
-    got = roster.mine(con, uid)
-    if not got:
-        return None
-    orgs = {i: org_ref(con, o) for i, o in core._by_id(con, "orgs", (x["org"] for k in got for x in got[k])).items()}
-    return {k: [{**x, "org": orgs[x["org"]]} for x in got[k] if x["org"] in orgs] for k in got}
+    got = roster.mine(con, uid) or {}
+    orgs = {i: org_ref(con, o) for i, o in core._by_id(con, "orgs", (x["org"] for group in got.values() for x in group)).items()}
+    return {k: [{**x, "org": orgs[x["org"]]} for x in group if x["org"] in orgs] for k, group in got.items()} or None
 
 
-# the frames over a photo on the lanyard, anyone's to pick, apart from the lanyard (web: public/frames/<id>.svg)
-# ponytail: one list for everyone; a club's own frame for its members alone comes with the first club that draws one
+# ponytail: everyone shares these photo frames until the first club supplies a members-only frame.
 FRAMES = ("flowers", "space", "hearts", "sparkles", "laurel", "leaves", "snow", "notes", "neon", "blossom", "gold")  # web: SettingsList FRAMES, public/frames/<id>.svg (test_frames)
 
 
-# the clubs with a lanyard of their own, by slug (stable, the same in prod and tests); any club may have one, official or
-# not. The web's list is awards.ts `SKINS` + `CLUB_LOOKS`: tests/test_lanyards.py holds the two equal
+# Club lanyard slugs match awards.ts SKINS and CLUB_LOOKS (test_lanyards.py).
 LANYARDS = ("studex", "kbtucheerleadingclub", "kbtuknights", "moments", "faceskbtu", "mountainkingskbtu", "crystalkbtu", "spekbtu",
             "aichekbtu", "arthousekbtu", "qairymdylyqkbtu", "shadekbtu", "japanesecultureclub", "choice", "teentertainmentkbtu",
             "klubanimeshnikov", "kbtumag",  # kbtu.mag: matched by its name (SKINNED)
             "enactuskbtu", "caseclubkbtu", "knlknolimits", "literatureclub", "tumarorchestrakbtu", "web", "zhylyzhurekkbtu",
             "kbtucinema", "nisalumnikbtuchapter", "cybersportkbtu", "diceanddestinykbtu", "thebayharborsociety", "qoloner")
-# the archive: looks made and not in use (owner, Nov 25), anyone's to try on in the picker (the web alone), the creator's
-# alone to wear; stored as skin_pick 'sower' with skin_look. The web's list is awards.ts ARCHIVE_LOOKS (test_lanyards)
+# Archived lanyards are stored as skin_pick 'sower' with skin_look and match awards.ts ARCHIVE_LOOKS.
 ARCHIVE = ("dota_ancient", "dota_clash", "dota_rune")
 _LIST = "(" + ", ".join(f"'{x}'" for x in LANYARDS) + ")"
-# a club by slug, or by its name without dots, spaces and dashes (awards.ts lookKey: "kbtu.mag" is kbtumag, made in the
-# app under another slug), or by another name it goes by (awards.ts ALIASES: kbtu.mag is just "Mag")
+# Aliases for clubs whose normalized names can identify a lanyard even when their slug differs.
 LANYARD_NAMES = ("mag", "kbtumag", "kbtumagazine", "\u043c\u0430\u0433", "\u043a\u0431\u0442\u0443\u043c\u0430\u0433")
 _NAMES = "(" + ", ".join(f"'{x}'" for x in (*LANYARDS, *LANYARD_NAMES)) + ")"
 SKINNED = (f"o.status = 'active' AND (o.slug IN {_LIST} OR o.kind != 'school' AND "
            f"lower(replace(replace(replace(replace(o.name, '.', ''), ' ', ''), '-', ''), '_', '')) IN {_NAMES})")
 
 
-# the schools' lanyards (their official shields and colours): each its own students' alone, by students.school,
-# with no joining; web: awards.ts SCHOOL_LOOKS
+# School lanyards follow students.school and match awards.ts SCHOOL_LOOKS.
 SCHOOL_LANYARDS = ("site", "seogi", "geology", "business", "ise", "kma", "law", "sam", "sce", "smsgt", "sss")
 # how prod's students.school writes a school beyond schools.json's names (the portal's older abbreviations)
 _SCHOOL_ALIAS = {"\u0448\u044d\u0438\u043d\u0433\u0438": "seogi"}  # ShEiNGI
@@ -709,8 +685,7 @@ def _norm(s: str) -> str:
 
 
 def school_slug(school: str | None) -> str | None:
-    """The school org's slug a student's school is, as the portal or Settings wrote it: its full name or abbreviation in
-    any of the three languages (schools.json), its own slug or short name; None for none or not a KBTU school ("DIT")."""
+    """Find a KBTU school's slug by its name, abbreviation or short name in any supported language."""
     from .clubs import SCHOOLS  # the schools' names: clubs imports this module
     k = _norm(school or "")
     if not k:
@@ -732,10 +707,8 @@ def _my_school_org(con, uid: int) -> int | None:
 
 
 def _skin(con, uid: int) -> int | str | None:
-    """The badge I show (badges as skins): a club's id, "sower" (the creator's own), None for KBTU's.
-    My pick holds; a club picked holds while I'm in it. Never picked (or that club left): the creator's own for the
-    creator; else the club I joined that has a badge (of several, where my role is highest, then the newest); else my
-    school's; else KBTU's. A new club's badge or a school set comes by itself."""
+    """Use the current pick while eligible. Fall back to the creator's lanyard or the club with the highest role
+    and newest membership, then the school, then KBTU's default."""
     u = one(con, "SELECT skin_pick, skin_org, skin_look, is_founder FROM users WHERE id = ?", uid)
     if u["skin_pick"] == "kbtu":
         return None
@@ -1745,8 +1718,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
 
 
 def class_ends(hm: str) -> str:
-    """When a class really ends: the portal gives the hour's slot ("14:00-15:00"), a class lasts 50 minutes of it:
-    an end on the hour is ten minutes earlier. Any other end is the portal's own."""
+    """Shorten a portal slot ending on the hour by ten minutes, except at midnight."""
     h, m = hm.split(":")
     return f"{int(h) - 1:02d}:50" if m == "00" and int(h) else hm
 
@@ -1755,25 +1727,22 @@ def schedule(con, v: Viewer) -> list[dict]:
     if not v.student:
         return []
     got = rows(con, "SELECT * FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins", v.id)
+    _, names = _names(got)
     return [{"weekday": c["weekday"], "begins": c["begins"], "ends": class_ends(c["ends"]), "subject": c["subject"], "kind": c["kind"],
-             "room": c["room"], "teacher": c["teacher"], "names": n or None} for c, n in zip(got, _names(got))]
+             "room": c["room"], "teacher": c["teacher"], "names": n or None} for c, n in zip(got, names)]
 
 
-def _names(saved, guess: bool = True) -> list[dict]:
-    """Each saved class's names by language. A week the bot saved before it kept them has its subject
-    alone: with `guess`, in the language its letters tell (portal.guess_lang), the same for the whole week (one page).
-    The guess is for showing and matching only, never written: a wrong one would stick."""
-    out = [json.loads(c["names"]) if c["names"] else {} for c in saved]
-    bare = [(c["subject"], n) for c, n in zip(saved, out) if c["subject"] not in n.values()]
-    if guess and (lang := portal.guess_lang([s for s, _ in bare])):
-        for s, n in bare:
-            n.setdefault(lang, s)
-    return out
+def _names(saved) -> tuple[list[dict], list[dict]]:
+    """Return stored names and display names, guessing one language per week for display and matching only."""
+    stored = [json.loads(c["names"]) if c["names"] else {} for c in saved]
+    bare = {i: c["subject"] for i, (c, n) in enumerate(zip(saved, stored)) if c["subject"] not in n.values()}
+    if not (lang := portal.guess_lang(list(bare.values()))):
+        return stored, stored
+    return stored, [{**n, lang: bare[i]} if i in bare and lang not in n else n for i, n in enumerate(stored)]
 
 
 def sched_langs(names: list[dict]) -> list[str]:
-    """The languages a week is in: those at least half its classes have a name in (a class new in the last page has
-    that page's alone)."""
+    """Languages with a name for at least half the week's classes."""
     return [x for x in ("ru", "kk", "en") if names and 2 * sum(x in n for n in names) >= len(names)]
 
 
@@ -1788,24 +1757,16 @@ def _room(c: dict) -> str:
 
 
 def _who(c: dict) -> str:
-    """The teacher as the page in any language writes them, down to the consonants of each name (Akhmetov A. and its
-    Cyrillic spelling: "mtv"; TRANSLIT, then kh = h, ts = c, q = k, j = zh, x = ks; vowels, y and h out, a doubled
-    letter once); "" without one."""
+    """Match teacher names across languages by their normalized consonants (Akhmetov A. becomes mtv)."""
     words = re.findall(r"[a-z]{2,}", (c["teacher"] or "").lower().translate(TRANSLIT))
     bones = (re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiouyh]", "", w.replace("kh", "h").replace("ts", "c").replace("q", "k")
                                                                 .replace("j", "zh").replace("x", "ks"))) for w in words)
     return " ".join(sorted({b for b in bones if b}))
 
 
-# How a new page's class finds itself among the saved ones, tier by tier, each class taken once. By its name in the
-# page's language, when the saved class has one: the same class; then moved within its day or to another room; then to
-# another day. A class with no name in that language (a page in a new language: other words, no course code) by its
-# place and its teacher (a course dropped and another taken in its slot, a new semester: another teacher), never
-# without one: day, time, kind, room; then another room at the same time; then another time on its day in its room.
-# By place only a class alone with its key in both weeks pairs (two of one teacher's in one room on one day: course A
-# swapped for B would take A's names); what could go two ways pairs none: a wrong name is worse than one in another
-# language. ponytail: a teacher spelt apart in Latin and Cyrillic beyond _who's rules, or missing, carries no names
-# over (the safe side); one course swapped for another of the same teacher, room and day, the only one there, does
+# Match each class once, in order of decreasing specificity. Classes without a name in the page's language
+# can match by teacher and place only when the key is unique in both weeks, including classes already paired.
+# ponytail: _who misses some cross-language spellings. A unique match may carry names across a course swap.
 _BY_NAME = (lambda c: (c["weekday"], c["begins"], c["ends"], c["kind"], _room(c), c["name"]),
             lambda c: (c["weekday"], c["kind"], c["name"]),
             lambda c: (c["kind"], c["name"]))
@@ -1816,9 +1777,7 @@ PAIR_MAX = 200  # ways to pair one group weighed at most (a real group has 1-4 c
 
 
 def _pair(old: list[dict], new: list[dict]) -> list[tuple[dict, dict]]:
-    """One group's saved and new classes by name (each in the week's order) paired in that order, the fewest minutes
-    moved: the bigger side's extra ones stay unpaired; more ways than PAIR_MAX (a made-up page) in order (the same
-    names either way)."""
+    """Pair classes in week order with the fewest minutes moved, or use the first pairing above the cap."""
     few, many = sorted((old, new), key=len)
     keep = (min(combinations(many, len(few)), key=lambda k: sum(abs(_at(a) - _at(b)) for a, b in zip(few, k)))
             if comb(len(many), len(few)) <= PAIR_MAX else many)
@@ -1852,24 +1811,26 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None) -> dict
 def _merge(saved, lessons: list, lang: str | None) -> tuple[dict, list[dict], list[dict]]:
     """save_schedule's matching, no database: what changed, the new classes, each one's names."""
     page, lang = lang, lang or portal.guess_lang([x.subject for x in lessons])
-    old = [{**c, "known": n, "stored": s, "name": n.get(lang)} for c, n, s in zip(map(dict, saved), _names(saved), _names(saved, False))]
+    stored, known = _names(saved)
+    old = [{**c, "known": n, "stored": s, "name": n.get(lang)} for c, n, s in zip(map(dict, saved), known, stored)]
     new = sorted(({**vars(x), "name": x.subject} for x in lessons), key=_at)
     for c in old + new:
         c["who"] = _who(c)
     for keys, among in ((_BY_NAME, old), (_BY_PLACE, [o for o in old if o["name"] is None and o["who"]])):
         for key in keys:
-            groups: dict = {}
+            groups = defaultdict(lambda: ([], []))
             for o in among:
                 if not o.get("taken"):
-                    groups.setdefault(key(o), ([], []))[0].append(o)
+                    groups[key(o)][0].append(o)
             for x in new:
-                if "was" not in x and key(x) in groups:
-                    groups[key(x)][1].append(x)
-            if keys is _BY_PLACE:  # alone with its key in both whole weeks, taken or not
-                alone = [{k for k, n in Counter(map(key, side)).items() if n == 1} for side in (old, new)]
-                groups = {k: g for k, g in groups.items() if k in alone[0] and k in alone[1]}
-            for o, x in (p for g in groups.values() if g[0] and g[1] for p in (_pair(*g) if keys is _BY_NAME else zip(*g))):
-                o["taken"], x["was"] = True, o
+                if "was" not in x and (group := groups.get(key(x))):
+                    group[1].append(x)
+            if keys is _BY_PLACE:
+                counts_old, counts_new = (Counter(map(key, week)) for week in (old, new))
+                groups = {k: g for k, g in groups.items() if counts_old[k] == counts_new[k] == 1}
+            for before, after in (g for g in groups.values() if g[1]):
+                for o, x in (_pair(before, after) if keys is _BY_NAME else zip(before, after)):
+                    o["taken"], x["was"] = True, o
     names = [{**(x["was"]["stored"] if "was" in x else {}), **({page: x["subject"]} if page else {})} for x in new]
     kept = [x for x in new if "was" in x]
     return {"lang": page, "was": len(old), "had": sched_langs([o["known"] for o in old]), "has": sched_langs(names), "added": len(new) - len(kept),
@@ -1883,8 +1844,7 @@ def drop_my_schedule(con, v: Viewer) -> None:
         con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (v.id,))
 
 
-# the other domains', imported last: they import this one too, and each needs the other's names only
-# when a function runs
+# Late imports for modules that also import account.
 from . import ako, chatlist, chess, core, credits, guests, inbox, profiles, rooms, santa  # noqa: E402
 from .clubs import TRANSLIT, stories_open  # noqa: E402
 from .newsfeed import unread_broadcasts  # noqa: E402
@@ -1895,14 +1855,13 @@ from .teams import _ordered  # noqa: E402
 from . import gallery  # noqa: E402
 
 
-# "Support & ideas" at the bottom of Me: the creator, then the main admin (Alikhan). A new main admin:
-# this line. Their Telegram usernames are the chat links; the cards are the app's own (photo as everywhere).
+# Telegram links in "Support & ideas", in display order.
 SUPPORT = ("Sowers", "Relson69")
 
 
 def support(con) -> list[dict]:
     found = {p["tg_username"].lower(): p for p in rows(con, f"""SELECT {core.PERSON_COLS}, u.tg_username FROM users u
-        LEFT JOIN students s ON s.user_id = u.id WHERE lower(u.tg_username) IN ({",".join("?" * len(SUPPORT))}) AND u.banned_at IS NULL""",
+        LEFT JOIN students s ON s.user_id = u.id WHERE lower(u.tg_username) IN ({_qs(SUPPORT)}) AND u.banned_at IS NULL""",
         *(n.lower() for n in SUPPORT))}
     return [{**person_ref(p), "username": p["tg_username"]} for n in SUPPORT if (p := found.get(n.lower()))]
 from . import chatsync  # noqa: E402  (ms_link, consent: a look in the linked chats)
