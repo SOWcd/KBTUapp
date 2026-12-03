@@ -586,12 +586,15 @@ MS_AGE_CUTOFF: str | None = None
 
 
 def first_year_free(con, uid: int) -> bool:
-    """A first-year bachelor needs directory evidence before a paid seat can be issued for free."""
-    cut = f"{academic_year()}-{MS_AGE_CUTOFF}" if MS_AGE_CUTOFF else None
+    """A first-year bachelor needs directory evidence before a paid seat can be issued for free. The ID names this
+    academic year's intake, or the coming one's (handed out in August, before the year turns on September 1); the
+    intake date, if configured, is read in the ID's own year."""
+    ay = academic_year() % 100
     return bool(one(con, """SELECT 1 FROM students WHERE user_id = ? AND manual = 0 AND ms_oid IS NOT NULL
-        AND course = 1 AND student_id GLOB ? AND
+        AND course = 1 AND (student_id GLOB ? OR student_id GLOB ?) AND
         (upper(json_extract(ms_profile, '$.employeeId')) = student_id OR
-         date(json_extract(ms_profile, '$.createdDateTime')) >= ?)""", uid, f"{academic_year() % 100:02d}B*", cut))
+         date(json_extract(ms_profile, '$.createdDateTime')) >= '20' || substr(student_id, 1, 2) || '-' || ?)""",
+        uid, f"{ay:02d}B*", f"{(ay + 1) % 100:02d}B*", MS_AGE_CUTOFF))
 
 
 def _free_seat(con, e: sqlite3.Row, uid: int) -> bool:
