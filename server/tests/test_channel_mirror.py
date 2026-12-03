@@ -126,6 +126,46 @@ def test_channel_refused_post_skipped(env, con):
     assert logic.channel_due(con, cfg.bot_username) == [] and con.execute("SELECT channel_msg FROM events WHERE id = ?", (ids[1],)).fetchone()[0] == 9
 
 
+def test_social_channel_links():
+    from kbtu.mirror import social_username
+
+    for url in ("https://t.me/Chess_News/", "@Chess_News", "t.me/s/Chess_News", "https://www.telegram.dog/Chess_News?single"):
+        assert social_username(url) == "chess_news"
+    for url in ("t.me/+AbCdEfGh12345", "https://telegram.me/joinchat/AbCdEfGh12345", "https://t.me/ChessBot?start=x",
+                "@chess_bot", "https://t.me/chess_news/42", "https://t.me/share", "https://t.me.example.com/chess_news"):
+        assert social_username(url) is None
+
+
+def test_org_social_channels_use_the_existing_mirror(env, con):
+    from kbtu import mirror
+
+    c, _ = env
+    login(c, 81, "ali")
+    studio = logic.create_org(con, None, "Studio Club", "SC", "trophy_3d", True)
+    social = logic.create_org(con, None, "Social Club", "SO", "trophy_3d", True)
+    empty = logic.create_org(con, None, "No Links Club", "NL", "trophy_3d", True)
+    con.execute("UPDATE orgs SET links = ? WHERE id = ?", (json.dumps(["@studio_news"]), studio))
+    con.execute("UPDATE orgs SET links = ? WHERE id = ?", (json.dumps([
+        "https://telegram.me/Chess_News", "@chess_news", "https://t.me/+AbCdEfGh12345", "https://t.me/chess_bot",
+    ]), social))
+    con.execute("""INSERT INTO chats (title, kind, url, created_at, status, org_id, main, tg_chat_id)
+        VALUES ('Studio News', 'channel', 'https://t.me/studio_news', 0, 'org', ?, 1, -100500)""", (studio,))
+    mirror.joined(con, 500, "studio_news")
+    assert mirror.wanted(con) == {"studio_news": studio, "chess_news": social}
+    assert mirror.to_join(con) == ["chess_news"] and mirror.to_leave(con) == []
+    mirror.joined(con, 600, "chess_news")
+    msg = mirror.Msg(id=10, date=logic.now(), text="Club update")
+    pid = mirror.take(con, 600, msg)
+    assert pid is not None and mirror.take(con, 600, msg) == pid and mirror.to_join(con) == []
+
+    posts = c.get(f"/api/posts?scope=org:{social}", headers=tma(81)).json()
+    assert [(p["id"], p["sourceKind"], p["tg"]["url"]) for p in posts] == [(pid, "telegram", "https://t.me/chess_news/10")]
+    assert c.get(f"/api/posts?scope=org:{empty}", headers=tma(81)).json() == []
+
+    con.execute("UPDATE chats SET mirror = 0 WHERE org_id = ?", (studio,))
+    assert mirror.wanted(con) == {"chess_news": social} and mirror.to_leave(con) == [(500, "studio_news")]
+
+
 def test_channel_mirror(env, tmp_path):
     """An org's main public channel in its news (mirror.py, fed by userbot.py with fake messages here):
     a post's first line is its title, its photo copied; an album is one post; an edit follows and reads "edited"; a

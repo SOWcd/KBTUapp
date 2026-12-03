@@ -1088,7 +1088,7 @@ def main(args: list[str]) -> None:
             print(f"{name}{state}: {t['links']} link(s), {t['read']} read, {t['found']} found, {t['posts']} post(s)")
         t = mirror.socials(con)
         print(f"telegram: {t['public']} public channel(s), {t['mirrored']} mirrored, {t['not_mirrored']} not mirrored"
-              f" (not the club's main channel with the mirror on in Studio); {t['invites']} invite link(s)")
+              f"; {t['invites']} invite link(s)")
         tiktok = {(o["id"], u.strip().lower()) for o in rows(con, "SELECT id, links FROM orgs") for u in json.loads(o["links"] or "[]")
                   if isinstance(u, str) and re.match(r"https://(?:[a-z]+\.)?tiktok\.com/", u.strip(), re.I)}
         print(f"tiktok: {len(tiktok)} link(s), not read")

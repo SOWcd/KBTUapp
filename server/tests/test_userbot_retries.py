@@ -236,9 +236,36 @@ def test_refused_leave_does_not_block_the_queue(work, monkeypatch, flood, resolv
     assert mirror.to_leave(work.con) == ([(100, "old_100"), (200, "old_200")] if flood else [])
 
 
+def test_join_skips_an_alias_of_an_existing_channel(work, monkeypatch):
+    work.con.execute("UPDATE orgs SET links = '[\"@mic_alias\"]' WHERE id = 1")
+    resolved, joined = [], []
+
+    class Client:
+        async def iter_dialogs(self):
+            for d in ():
+                yield d
+
+        async def get_entity(self, name):
+            resolved.append(name)
+            return Channel(id=500, title=name, photo=None, date=None, broadcast=True)
+
+        async def __call__(self, request):
+            joined.append(request)
+
+    async def stop(_):
+        raise asyncio.CancelledError
+
+    work.client = Client()
+    monkeypatch.setattr(userbot.asyncio, "sleep", stop)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(work.joins())
+    assert resolved == ["mic_alias"] and joined == []
+    assert work.con.execute("SELECT username FROM tg_channels WHERE id = 500").fetchone()[0] == "mic_news"
+
+
 @pytest.mark.parametrize("where,error", [("resolve", UsernameInvalidError), ("resolve", ChannelPrivateError),
                                          ("join", ChannelPrivateError), ("join", InviteRequestSentError)])
-def test_join_rpc_error_skips_the_channel_for_a_day(env, monkeypatch, where, error):
+def test_join_rpc_error_skips_the_channel_for_a_day(env, con, monkeypatch, where, error):
     _, cfg = env
     clock, sleeps, resolved, joined = [100000], [], [], []
     monkeypatch.setattr(userbot.time, "time", lambda: clock[0])
@@ -271,7 +298,7 @@ def test_join_rpc_error_skips_the_channel_for_a_day(env, monkeypatch, where, err
         if len(sleeps) == 3:
             raise asyncio.CancelledError
 
-    work = userbot.Mirror(cfg, Client(), None)
+    work = userbot.Mirror(cfg, Client(), con)
     monkeypatch.setattr(work, "mute", nothing)
     monkeypatch.setattr(work, "first", nothing)
     monkeypatch.setattr(userbot.asyncio, "sleep", sleep)
