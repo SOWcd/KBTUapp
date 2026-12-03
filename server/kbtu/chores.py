@@ -307,7 +307,6 @@ def _offsite_run(db_path: str, home: Path, date: str, jobs: list) -> None:
 def _chores(cfg: Config, con) -> None:
     """The round's own database work, in a thread (send_due): with 15 s of busy_timeout a write burst would otherwise
     hold the API worker's event loop, /healthz included."""
-    logic.strip_emoji_names(con)  # Normalize stored names once so the displayed names follow the club naming rules.
     logic.memo_week(con)  # Wednesday morning: next week's memo for DMP is ready (each runs once, by its meta key)
     logic.tba_day(con)    # 10:00: events still without a place, to their organizers
     logic.saved_day(con)  # 12:00: saved events tomorrow, to those not going

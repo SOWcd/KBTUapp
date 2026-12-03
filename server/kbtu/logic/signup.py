@@ -68,7 +68,9 @@ def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None,
             raise ApiError("bad_input", "phone")  # the app asks for it and sends it with the same tap
         given = _answers(e, answers)  # the app asks the event's questions first and sends them with the same tap
         santa.wish(con, eid, v.id, wish)  # Secret Santa: the wishlist with the same tap, kept apart from the answers
-        is_full = e["seats"] is not None and taken(con, eid) >= e["seats"]
+        # someone waiting means full: a seat left empty while paid holds wait out the receipts' cap (promote) is theirs
+        is_full = e["seats"] is not None and (taken(con, eid) >= e["seats"] or bool(one(
+            con, "SELECT 1 FROM registrations WHERE event_id = ? AND status = 'waitlist'", eid)))
         free = not is_full and _free_seat(con, e, v.id)
         status = "waitlist" if is_full else "hold" if e["price"] and not free else "going"
         if status == "hold" and _unchecked(con, eid) >= max(UNCHECKED_CAP, (e["seats"] or 0) // 4):

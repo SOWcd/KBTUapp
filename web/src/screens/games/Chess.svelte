@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import Bell from '@lucide/svelte/icons/bell';
+  import BellOff from '@lucide/svelte/icons/bell-off';
   import Hourglass from '@lucide/svelte/icons/hourglass';
   import ChessPawn from '@lucide/svelte/icons/chess-pawn';
   import Trophy from '@lucide/svelte/icons/trophy';
   import Users from '@lucide/svelte/icons/users';
   import { ApiErr } from '../../lib/api';
-  import { cachedChess, chess, CHESS_MODES, DEFAULT_CHESS_CONTROL, warmChess, type ChessLobby, type ChessMode, type ChessTable, type ChessTheme } from '../../lib/api/chess';
+  import { cachedChess, chess, chessAlerts, CHESS_MODES, DEFAULT_CHESS_CONTROL, warmChess, type ChessLobby, type ChessMode, type ChessTable, type ChessTheme } from '../../lib/api/chess';
   import { chessError, clockLabel, confirmChessConsent, matchView, openChessGame } from '../../lib/games/chess';
   import { chessSound } from '../../lib/games/chessSound';
   import { cw } from '../../lib/i18n/chess';
@@ -19,23 +21,27 @@
   import { haptic } from '../../lib/tg';
   import Avatar from '../../ui/Avatar.svelte';
   import Button from '../../ui/Button.svelte';
+  import IconButton from '../../ui/IconButton.svelte';
+  import Row from '../../ui/Row.svelte';
   import Pane from '../../ui/Pane.svelte';
   import ChessPiece from './ChessPiece.svelte';
   import ChessClockPicker from './ChessClockPicker.svelte';
   import ChessSwatch from './ChessSwatch.svelte';
 
-  let { overlay }: { overlay: Overlay } = $props();
+  let { overlay, friendsFirst = false }: { overlay: Overlay; friendsFirst?: boolean } = $props();
   let lobby = $state.raw<ChessLobby>();
   let rankMode = $state<ChessMode>('blitz');
   let tables = $state.raw<Partial<Record<ChessMode, ChessTable & { offset: number }>>>({});
   let rankStatus = $state<Partial<Record<ChessMode, 'loading' | 'error'>>>({});
   const table = $derived(tables[rankMode]);
-  let tab = $state<'play' | 'friends' | 'rank'>('play');
+  let view = $state<'play' | 'friends' | 'rank'>();
+  const tab = $derived(view ?? (friendsFirst ? 'friends' : 'play'));
   let top = $derived(overlays.filter((o) => !o.closing).at(-1)?.id === overlay.id);
   let busy = $state(false);
   let looking = $state<boolean>();
   let quickControl = $state(DEFAULT_CHESS_CONTROL);
   let friendControl = $state(DEFAULT_CHESS_CONTROL);
+  let friendRanked = $state(false);
   let selectedFriend = $state<number>();
   let selectedTheme = $state<ChessTheme>();
   let offline = $state(false);
@@ -55,7 +61,7 @@
     const prior = lobby;
     lobby = next;
     offline = false;
-    if (session.me) session.me.chessInvites = next.invites.filter((i) => i.incoming).length;
+    if (session.me) session.me.chessInvites = chessAlerts(next).length;
     if (auto && top && prior && next.active && next.active !== prior.active) openChessGame(next.active);
   }
 
@@ -90,7 +96,7 @@
 
   function openRank(mode = rankMode) {
     rankMode = mode;
-    tab = 'rank';
+    view = 'rank';
     void ranks(mode);
   }
 
@@ -142,6 +148,17 @@
     }, on);
   }
 
+  function toggleMute(uid: number, muted: boolean) {
+    const before = lobby;
+    if (!before || busy) return;
+    const previous = before.muted ?? [];
+    lobby = { ...before, muted: muted ? [...previous, uid] : previous.filter((id) => id !== uid) };
+    void perform(async () => {
+      try { return await chess.mute(uid, muted); }
+      catch (error) { lobby = before; throw error; }
+    }, false);
+  }
+
   function chooseTheme(choice: ChessTheme) {
     if (busy || choice === theme) return;
     selectedTheme = choice;
@@ -182,10 +199,10 @@
       <p class="note">{cw('students')}</p>
     {:else}
       <nav aria-label={cw('title')} class="views">
-        <Button full kind="plain" size="m" on={tab === 'play'} onclick={() => (tab = 'play')}>
+        <Button full kind="plain" size="m" on={tab === 'play'} onclick={() => (view = 'play')}>
           {#snippet icon()}<ChessPawn size={17} />{/snippet}{cw('play')}
         </Button>
-        <Button full kind="plain" size="m" on={tab === 'friends'} onclick={() => (tab = 'friends')}>
+        <Button full kind="plain" size="m" on={tab === 'friends'} onclick={() => (view = 'friends')}>
           {#snippet icon()}<Users size={17} />{/snippet}{t('page.friends')}{#if invitations.length} <span class="count">{invitations.length}</span>{/if}
         </Button>
         <Button full kind="plain" size="m" on={tab === 'rank'} onclick={() => openRank()}>
@@ -215,7 +232,7 @@
         </section>
 
         {#if invitations.length}
-          <button class="shortcut surface" type="button" onclick={() => (tab = 'friends')}>
+          <button class="shortcut surface" type="button" onclick={() => (view = 'friends')}>
             <Users size={20} /><span>{cw('invites')}</span><b>{invitations.length}</b><ArrowUpRight size={18} />
           </button>
         {/if}
@@ -263,7 +280,7 @@
               <div class="invite">
                 <div class="person">
                   <Avatar person={i.person} size={38} tappable={false} />
-                  <span><strong>{i.person.name}</strong><small>{cw(i.incoming ? 'invited' : 'sent')} · {clockLabel(i.control)}</small></span>
+                  <span><strong>{i.person.name}</strong><small>{cw(i.ranked ? 'ratedGame' : 'casual')} · {clockLabel(i.control)}</small></span>
                 </div>
                 <div class="answer">
                   {#if i.incoming}
@@ -282,19 +299,26 @@
           {#each friends as { person } (person.id)}
             {@const invited = sent.some((i) => i.person.id === person.id)}
             {@const incoming = invitations.some((i) => i.person.id === person.id)}
+            {@const muted = lobby?.muted?.includes(person.id) ?? false}
             <div class="row">
               <div class="person"><Avatar {person} size={36} tappable={false} /><strong>{person.name}</strong></div>
+              <IconButton icon={muted ? BellOff : Bell} kind="plain" size="s" on={muted} disabled={busy || !lobby}
+                label={cw(muted ? 'unmuteInvites' : 'muteInvites', { name: person.name })}
+                onclick={() => toggleMute(person.id, !muted)} />
               <Button kind="plain" size="m" disabled={busy || invited || incoming || !!lobby?.active}
                 onclick={() => {
                   selectedFriend = selectedFriend === person.id ? undefined : person.id;
                   friendControl = quickControl;
+                  friendRanked = false;
                 }}>{cw(invited ? 'sent' : incoming ? 'invited' : 'challenge')}</Button>
             </div>
             {#if selectedFriend === person.id && lobby?.controls?.length && !invited && !incoming && !lobby.active}
               <div class="challengeClock">
                 <ChessClockPicker controls={lobby.controls} custom bind:control={friendControl} disabled={busy} />
+                <Row title={cw('ratedGame')} accessory="switch" checked={friendRanked} disabled={busy}
+                  onchange={(value) => (friendRanked = value)} />
                 <Button full kind="primary" size="l" disabled={busy || !friendControl} onclick={() => void perform(async () => {
-                  const next = await chess.invite(person.id, friendControl);
+                  const next = await chess.invite(person.id, friendControl, friendRanked);
                   selectedFriend = undefined;
                   return next;
                 })}>{cw('sendChallenge')}</Button>
@@ -355,6 +379,9 @@
   .count { font-variant-numeric: tabular-nums; }
   .playCard, .score, .group, .shortcut, .themes { border-radius: var(--r-group); }
   .playCard, .score, .themes { padding: var(--s-4); }
+  .playCard :global(.btn.k-primary), .challengeClock :global(.btn.k-primary) {
+    background: var(--chess-action); color: var(--chess-cover-text);
+  }
   .playCard { display: grid; gap: var(--s-4); }
   .lead { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
   h2 { margin: 0; font: var(--type-heading); letter-spacing: var(--track-heading); }

@@ -74,8 +74,12 @@ def test_checkin_by_name(env, con):
     assert c.post("/api/events/1/checkin", headers=M, json={"userId": zhan["id"]}).json()["result"] == "not_found"
     assert c.post("/api/events/1/checkin", headers=M, json={"userId": mem["id"]}).status_code == 403  # not myself at the door
     assert [a["manual"] for a in c.get("/api/events/1/attendees", headers=tma(70, "Pres")).json()] == [True]
+    came = lambda: ([r[0] for r in con.execute("SELECT level FROM achievement_levels WHERE user_id = ? AND code = 'first_in'", (ali["id"],))],  # noqa: E731
+                    con.execute("SELECT COUNT(*) FROM bot_outbox WHERE user_id = ? AND kind = 'rate' AND ref = 'rate:1'", (ali["id"],)).fetchone()[0])
+    assert came() == ([1], 1)                                                              # first in, and asked to rate later
     assert c.delete(f"/api/events/1/checkin/{ali['id']}", headers=M).status_code == 204       # a wrong tap
     assert c.get("/api/events/1/door", headers=M).json()[0]["checkedInAt"] is None
+    assert came() == ([], 0)                                                                   # both taken back with it
     assert c.delete(f"/api/events/1/checkin/{ali['id']}", headers=M).status_code == 409       # nothing to take back
     con.execute("UPDATE registrations SET checked_in_at = ?, checkin_manual = 1", (int(time.time()) - 3600,))
     assert c.delete(f"/api/events/1/checkin/{ali['id']}", headers=M).status_code == 409       # too late to undo

@@ -14,7 +14,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from fastapi.testclient import TestClient
 
-from kbtu import app as server, db, outbox, webpush
+from kbtu import app as server, db, outbox, push, webpush
+from kbtu.logic import web_auth
 from test_core import delete_now, env, login, tma  # noqa: F401
 from test_web_auth import ORIGIN, WEB, WRITE, widget
 
@@ -128,6 +129,16 @@ def test_sign_out_takes_the_subscription(android):
     assert c.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 204
     assert c.post("/api/web/logout", headers=WRITE).status_code == 204
     assert _rows(cfg) == []  # signed out: no more pushes to that phone
+
+
+def test_browser_subscription_lasts_for_the_active_session(android):
+    c, cfg, uid = android
+    assert c.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 204
+    with db.connect(cfg.db_path) as con:
+        seen = con.execute("SELECT last_used_at FROM web_sessions WHERE user_id = ?", (uid,)).fetchone()[0]
+        con.execute("UPDATE push_devices SET created_at = ?", (seen - push.STALE - 1,))
+        assert push.live(con, uid, seen)
+        assert not push.live(con, uid, seen + web_auth.IDLE)
 
 
 def test_deletion_takes_the_subscription(android):

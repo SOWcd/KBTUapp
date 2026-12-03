@@ -17,6 +17,7 @@ from Chessnut.game import InvalidMove
 from ..db import tx
 from . import core
 from .core import ApiError, Viewer, one, rows
+from .seats import notify
 
 CONSENT = "chess1"
 DEFAULT_CONTROL = "5+3"
@@ -73,15 +74,17 @@ def _invitations(con, uid: int, t: int, *, count=False, incoming=False):
     incoming = incoming or count
     person = "i.from_id" if incoming else "CASE WHEN i.to_id = ?1 THEN i.from_id ELSE i.to_id END"
     addressed = "i.to_id = ?1" if incoming else "(i.to_id = ?1 OR i.from_id = ?1)"
-    select = "SELECT COUNT(*)" if count else f"SELECT {core.PERSON_COLS}, i.id AS invite, i.time_control, i.to_id = ?1 AS incoming"
+    select = "SELECT COUNT(*)" if count else f"SELECT {core.PERSON_COLS}, i.id AS invite, i.time_control, i.ranked, i.to_id = ?1 AS incoming"
+    quiet = "AND NOT EXISTS (SELECT 1 FROM chess_invite_mutes m WHERE m.user_id = ?1 AND m.from_id = i.from_id)" if incoming else ""
     sql = f"""{select} FROM chess_invites i
         JOIN users u ON u.id = {person}
         JOIN students s ON s.user_id = u.id
         WHERE {addressed} AND i.status = 'pending' AND i.at > ?2
-        AND {ELIGIBLE} AND {FRIEND} AND NOT {BLOCKED}"""
+        AND {ELIGIBLE} AND {FRIEND} AND NOT {BLOCKED} {quiet}"""
     if count:
         return one(con, sql, uid, t - INVITE_LIFE)[0]
-    return [{"id": r["invite"], "person": _person(r), "incoming": bool(r["incoming"]), "control": r["time_control"]}
+    return [{"id": r["invite"], "person": _person(r), "incoming": bool(r["incoming"]),
+             "control": r["time_control"], "ranked": bool(r["ranked"])}
             for r in rows(con, sql + " ORDER BY i.at DESC, i.id DESC", uid, t - INVITE_LIFE)]
 
 
@@ -143,7 +146,8 @@ def lobby(con, v: Viewer) -> dict:
     if p:
         for r in rows(con, "SELECT mode, rating, played FROM chess_ratings WHERE user_id = ?", v.id):
             ratings[r["mode"]] = {"rating": r["rating"], "played": r["played"]}
-    return {"consent": CONSENT, "enrolled": p is not None, "ratings": ratings,
+    muted = [r[0] for r in rows(con, "SELECT from_id FROM chess_invite_mutes WHERE user_id = ?", v.id)]
+    return {"consent": CONSENT, "enrolled": p is not None, "ratings": ratings, "muted": muted,
             "searchUntil": searching if searching and searching > t else None, "active": active,
             "latest": latest[0] if latest else None, "invites": _invitations(con, v.id, t),
             "theme": theme, "themes": themes, "controls": PRESETS,
@@ -282,7 +286,33 @@ def queue(con, v: Viewer, search: bool, control: str = DEFAULT_CONTROL) -> dict:
     return lobby(con, v)
 
 
-def invite(con, v: Viewer, uid: int, control: str = DEFAULT_CONTROL) -> dict:
+def set_invite_mute(con, v: Viewer, uid: int, muted: bool) -> dict:
+    with tx(con):
+        _student(con, v)
+        if muted:
+            if not _pair(con, v.id, uid, True):
+                raise ApiError("not_found")
+            con.execute("INSERT OR IGNORE INTO chess_invite_mutes VALUES (?, ?)", (v.id, uid))
+        else:
+            con.execute("DELETE FROM chess_invite_mutes WHERE user_id = ? AND from_id = ?", (v.id, uid))
+    return lobby(con, v)
+
+
+def _invite_muted(con, uid: int, sender: int) -> bool:
+    return one(con, "SELECT 1 FROM chess_invite_mutes WHERE user_id = ? AND from_id = ?", uid, sender) is not None
+
+
+def invitation_sender(con, uid: int, iid: int) -> str | None:
+    """Resolve the recipient's pending, unmuted challenge at delivery time."""
+    sender = one(con, """SELECT from_id FROM chess_invites WHERE id = ? AND to_id = ?
+        AND status = 'pending' AND at > ?""", iid, uid, core.now() - INVITE_LIFE)
+    if not sender or _invite_muted(con, uid, sender[0]) or not _pair(con, uid, sender[0], True):
+        return None
+    person = one(con, core.PERSON + " WHERE u.id = ?", sender[0])
+    return core.shown_name(person) if person else None
+
+
+def invite(con, v: Viewer, uid: int, control: str = DEFAULT_CONTROL, ranked: bool = False) -> dict:
     _clock(control)
     with tx(con):
         _student(con, v)
@@ -296,11 +326,16 @@ def invite(con, v: Viewer, uid: int, control: str = DEFAULT_CONTROL) -> dict:
             raise ApiError("conflict", "chess_incoming")
         if not found:
             if (one(con, "SELECT COUNT(*) FROM chess_invite_limits WHERE user_id = ? AND at > ?", v.id, t - INVITE_LIFE)[0] >= 20
+                or one(con, "SELECT 1 FROM chess_invite_limits WHERE user_id = ? AND to_id = ? AND at > ?", v.id, uid, t - 120)
                 or one(con, "SELECT 1 FROM chess_invites WHERE from_id = ? AND to_id = ? AND at > ?", v.id, uid, t - 120)):
                 raise ApiError("rate_limited", "chess_invites")
-            con.execute("INSERT INTO chess_invite_limits VALUES (?, ?)", (v.id, t))
-            con.execute("INSERT INTO chess_invites (from_id, to_id, at, status, time_control) VALUES (?, ?, ?, 'pending', ?)",
-                        (v.id, uid, t, control))
+            # one bot message per friend a day: cancel and re-invite every 2 minutes must not become 20 DMs
+            told = one(con, "SELECT 1 FROM chess_invite_limits WHERE user_id = ? AND to_id = ? AND at > ?", v.id, uid, t - INVITE_LIFE)
+            con.execute("INSERT INTO chess_invite_limits (user_id, to_id, at) VALUES (?, ?, ?)", (v.id, uid, t))
+            iid = con.execute("""INSERT INTO chess_invites (from_id, to_id, at, status, time_control, ranked)
+                VALUES (?, ?, ?, 'pending', ?, ?)""", (v.id, uid, t, control, int(ranked))).lastrowid
+            if not told and not _invite_muted(con, uid, v.id):
+                notify(con, uid, "chess_invite", f"ch:{iid}")
     return lobby(con, v)
 
 
@@ -315,7 +350,7 @@ def answer(con, v: Viewer, iid: int, action: str) -> dict:
         if action == "accept":
             if not _pair(con, v.id, r["from_id"], True):
                 raise ApiError("not_found")
-            _start(con, _ready(con, v.id), _ready(con, r["from_id"]), False, r["time_control"])
+            _start(con, _ready(con, v.id), _ready(con, r["from_id"]), bool(r["ranked"]), r["time_control"])
         con.execute("UPDATE chess_invites SET status = 'closed' WHERE id = ?", (iid,))
     return lobby(con, v)
 

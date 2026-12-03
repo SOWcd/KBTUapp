@@ -12,7 +12,7 @@
   "navigationDividerColor": "#F2F2F7",
   "navigationDividerColorDark": "#000000",
   "backgroundColor": "#F2F2F7",
-  "enableNotifications": false,
+  "enableNotifications": true,
   "startUrl": "/",
   "iconUrl": "https://kbtu.sow.kz/icon-512.png",
   "maskableIconUrl": "https://kbtu.sow.kz/icon-maskable-512.png",

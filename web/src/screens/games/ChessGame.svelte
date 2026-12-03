@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import X from '@lucide/svelte/icons/x';
   import Flag from '@lucide/svelte/icons/flag';
   import ChessPawn from '@lucide/svelte/icons/chess-pawn';
   import Handshake from '@lucide/svelte/icons/handshake';
@@ -10,6 +11,7 @@
   import VolumeX from '@lucide/svelte/icons/volume-x';
   import { chess, type ChessAction, type ChessGame, type ChessSide } from '../../lib/api/chess';
   import { ApiErr } from '../../lib/api';
+  import { materialBalance, moveInPosition } from '../../lib/games/chessPosition';
   import { chessSound } from '../../lib/games/chessSound';
   import { cw } from '../../lib/i18n/chess';
   import { t } from '../../lib/i18n/index.svelte';
@@ -30,6 +32,7 @@
   let clock = $state(0);
   let pending = $state(false);
   let preview = $state<{ uci: string; fen: string; at: number; left: number }>();
+  let queued = $state<{ uci: string; ply: number }>();
   let reviewing = $state<number | null>(null);
   let viewBoard = $state(false);
   let intro = $state(false);
@@ -55,8 +58,33 @@
   });
   const boardFen = $derived(reviewing === null ? preview?.fen ?? game?.fen : history?.[reviewing]?.fen);
   const step = $derived(reviewing === null ? preview?.uci ?? game?.moves.at(-1) : history?.[reviewing]?.uci);
-  const playable = $derived(!!game && !game.result && current && turn === game.side && !pending && clock < received + (game.deadline - game.now));
+  const canPlay = $derived(!!game && !game.result && current && !gone && !overlay.closing && !pending &&
+    clock < received + (game.deadline - game.now));
+  const playable = $derived(canPlay && turn === game?.side);
+  const premovable = $derived(canPlay && turn !== game?.side);
+  const balance = $derived(boardFen ? materialBalance(boardFen) : 0);
   const status = $derived(game?.result ? resultText(game) : cw((preview || turn !== game?.side) ? 'wait' : 'turn'));
+
+  function usePremove() {
+    if (!queued || !game) return;
+    if (game.result || gone || stopped || overlay.closing || !current || game.moves.length > queued.ply + 1) {
+      queued = undefined;
+    } else if (playable && game.moves.length === queued.ply + 1) {
+      const { uci } = queued;
+      queued = undefined;
+      void act('move', uci);
+    }
+  }
+
+  function chooseMove(uci: string) {
+    if (playable) {
+      queued = undefined;
+      void act('move', uci);
+    } else if (premovable && game) {
+      queued = { uci, ply: game.moves.length };
+      haptic.tap();
+    }
+  }
 
   function resultText(g: ChessGame) {
     return cw(g.result === 'draw' ? 'draw' : g.result === 'aborted' ? 'aborted' : g.result === g.side ? 'won' : 'lost');
@@ -84,6 +112,7 @@
       chessSound.play(history?.at(-1)?.san?.includes('x') ? 'capture' : 'move');
       haptic.soft();
     }
+    usePremove();
   }
 
   function finishIntro() {
@@ -100,8 +129,10 @@
       offline = false;
     } catch (err) {
       if (stopped) return;
-      if (err instanceof ApiErr && ['not_found', 'need_student'].includes(err.code)) gone = true;
-      else offline = true;
+      if (err instanceof ApiErr && ['not_found', 'need_student'].includes(err.code)) {
+        gone = true;
+        queued = undefined;
+      } else offline = true;
     }
   }
 
@@ -147,15 +178,15 @@
 
   async function act(action: ChessAction, uci?: string) {
     const old = game;
-    if (!old || pending || old.result) return;
+    if (!old || pending || old.result || stopped || overlay.closing) return;
+    const move = uci ? moveInPosition(old.fen, uci) : undefined;
+    if (uci && !move) return;
     chessSound.unlock();
     pending = true;
     const start = performance.now();
-    if (uci) {
-      const board = new Chess(old.fen);
-      const m = board.move({ from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square, promotion: uci[4] });
-      preview = { uci, fen: m.after, at: start, left: Math.max(0, old.deadline - old.now - (start - received)) + chessClock(old.control).seconds * 1000 };
-      chessSound.play(m.captured ? 'capture' : 'move');
+    if (uci && move) {
+      preview = { uci, fen: move.after, at: start, left: Math.max(0, old.deadline - old.now - (start - received)) + chessClock(old.control).seconds * 1000 };
+      chessSound.play(move.captured ? 'capture' : 'move');
       haptic.tap();
     }
     try {
@@ -171,6 +202,7 @@
     } finally {
       preview = undefined;
       pending = false;
+      usePremove();
     }
   }
 
@@ -182,6 +214,7 @@
   function navigate(by: number) {
     const total = game?.moves.length ?? 0;
     const i = Math.max(0, Math.min(total, (reviewing ?? total) + by));
+    if (i !== total) queued = undefined;
     reviewing = i === total ? null : i;
   }
 </script>
@@ -189,6 +222,7 @@
 {#snippet player(side: ChessSide)}
   {#if game}
     {@const p = side === 'w' ? game.white : game.black}
+    {@const edge = side === 'w' ? balance : -balance}
     {@const active = !game.result && (preview ? opposite(game.side) : turn) === side}
     <div class="player">
       <Avatar person={p} size={38} tappable={false} />
@@ -196,6 +230,7 @@
         <strong>{p.name}</strong>
         <span>{cw(side === 'w' ? 'white' : 'black')}{#if game.ranked} · {side === 'w' ? game.whiteRating : game.blackRating}{/if}</span>
       </div>
+      {#if edge > 0}<span class="material" aria-label={cw('materialEdge', { n: edge })}>+{edge}</span>{/if}
       <span class={['clock', { active }]} aria-label={`${p.name} ${timeLeft(side)}`}>{timeLeft(side)}</span>
     </div>
   {/if}
@@ -220,8 +255,8 @@
       {:else}
         {@render player(opposite(game.side))}
         <div class="position" role="presentation" onpointerdowncapture={finishIntro} onkeydowncapture={finishIntro}>
-          <Board fen={boardFen} side={game.side} theme={game.theme} opponentTheme={intro ? game.opponentTheme : undefined} {step} {playable}
-            move={(uci) => void act('move', uci)} />
+          <Board fen={boardFen} side={game.side} theme={game.theme} opponentTheme={intro ? game.opponentTheme : undefined} {step} {playable} {premovable}
+            premove={queued?.uci} move={chooseMove} />
           {#if intro}
             <div class="opening" aria-live="polite">
               <div data-chess-theme={game.opponentTheme}><span>{cw('opponentTheme')}</span><strong>{cw(game.opponentTheme)}</strong></div>
@@ -233,10 +268,14 @@
         <div class="playline">
           <div class={['turn', { mine: playable }]} aria-live="polite">
             {#if offline}{cw('reconnect')}
+            {:else if queued}{cw('premove')}
             {:else if current}<span class="signal"></span>{status}
             {:else}{cw('moveNo', { current: reviewing ?? 0, total: game.moves.length })}{/if}
           </div>
           <div class="actions">
+            {#if queued}
+              <IconButton icon={X} kind="plain" size="s" label={cw('cancelPremove')} onclick={() => (queued = undefined)} />
+            {/if}
             <IconButton icon={ChevronLeft} kind="plain" size="s" label={cw('prev')} disabled={(reviewing ?? game.moves.length) === 0 || pending}
               onclick={() => navigate(-1)} />
             <IconButton icon={ChevronRight} kind="plain" size="s" label={cw('next')} disabled={current || pending}
@@ -283,6 +322,8 @@
   .who { min-width: 0; flex: 1; display: grid; gap: 2px; }
   .who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-body); font-weight: 700; }
   .who span, .message { color: var(--text-2); font: var(--type-sub); }
+  .material { padding: var(--s-1) var(--s-2); border-radius: var(--r-s); background: var(--success-soft);
+    color: var(--success-text); font: var(--type-cap); font-variant-numeric: tabular-nums; }
   .clock { min-width: 4.3ch; text-align: center; font: var(--type-heading); font-variant-numeric: tabular-nums;
     padding: var(--s-2) var(--s-3); border-radius: var(--r-s); background: var(--surface-2); color: var(--text); }
   .clock.active { background: var(--text); color: var(--bg); }

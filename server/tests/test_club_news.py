@@ -185,7 +185,7 @@ def test_important_post(env, con):
 
 def test_club_short_links(env, con):
     """A5: a club's slug comes from its name (Cyrillic in Latin letters, unique, never the app's own paths); only the
-    President changes it; kbtu.sow.kz/<slug> opens the club in the bot; the clubs made before take their names' slugs."""
+    President changes it; kbtu.sow.kz/<slug> opens the club in the bot."""
     c, cfg = env
     pres, vice = login(c, 90, "pres"), login(c, 91, "vice")
     with db.tx(con):
@@ -195,12 +195,6 @@ def test_club_short_links(env, con):
         old = con.execute("INSERT INTO orgs (slug, kind, name, short, emoji, created_at) VALUES ('club7', 'club', 'Open Mic', 'OM', 'trophy_3d', 0)").lastrowid
     slug = lambda oid: con.execute("SELECT slug FROM orgs WHERE id = ?", (oid,)).fetchone()[0]  # noqa: E731
     assert (slug(a), slug(b), slug(x)) == ("shahmatnyiklub", "shahmatnyiklub2", "api2")
-    con.execute("DELETE FROM meta WHERE key = 'slugs_named'")  # the app's start ran it already
-    logic.name_slugs(con)
-    assert slug(old) == "openmic"
-    con.execute("UPDATE orgs SET slug = 'club7' WHERE id = ?", (old,))
-    logic.name_slugs(con)
-    assert slug(old) == "club7"                                                        # once: a chosen club7 stays
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'president', 0), (?, ?, 'vice', 0)", (a, pres["id"], a, vice["id"]))
     P = tma(90, "Pres")
     assert c.patch(f"/api/orgs/{a}", headers=tma(91, "Vice"), json={"slug": "chess"}).status_code == 403   # the President's

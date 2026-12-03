@@ -1,5 +1,5 @@
-"""The userbot: an old Telegram account, signed in once (tools/userbot_login.py), that joins each org's
-main public channel and mirrors its posts into the org's news (mirror.py has the rules). It runs in the bot's process
+"""The userbot: an old Telegram account, signed in once (tools/userbot_login.py), that joins orgs' public
+channels and mirrors their posts into the orgs' news (mirror.py has the rules). It runs in the bot's process
 beside the postman (bot.run), never in a request: one account is one point of failure, and Telegram makes it wait
 (FloodWait) when it hurries. TG_API_ID, TG_API_HASH and TG_SESSION in the environment; any missing: off, nothing else
 changes. It reads the channels it mirrors (or the one topic of a club's forum group picked instead: mirror.py), and (/all calls everyone) the member list of a group it
@@ -253,6 +253,7 @@ class Mirror:
         from telethon.tl.functions.channels import JoinChannelRequest, LeaveChannelRequest
         from telethon.tl.types import Channel, PeerChannel
         skip: dict[str, float] = {}
+        aliases: dict[str, int] = {}
         try:  # Mute unmuted dialogs too so joining outside the sync cannot leave notifications enabled.
             async for d in self.client.iter_dialogs():
                 ns = getattr(d.dialog, "notify_settings", None)
@@ -276,6 +277,9 @@ class Mirror:
                         except (ValueError, TypeError, RPCError):
                             pass  # not in it any more: forget it all the same
                     mirror.left(self.con, channel)
+                    for alias in [n for n, peer in aliases.items() if peer == channel]:
+                        del aliases[alias]
+                        skip.pop(alias, None)
                     self.retry.difference_update({key for key in self.retry if key[0] == channel})
                     log.warning("userbot: left @%s", name)
                 elif todo := [n for n in mirror.to_join(self.con) if skip.get(n, 0) < time.time()]:
@@ -284,6 +288,9 @@ class Mirror:
                     ent = await self.entity(name)
                     if not isinstance(ent, Channel) or not ent.broadcast:
                         skip[name] = time.time() + 86400  # no such channel, or a group: the bot keeps its card, nothing to mirror
+                    elif logic.one(self.con, "SELECT 1 FROM tg_channels WHERE id = ?", ent.id):
+                        aliases[name] = ent.id
+                        skip[name] = time.time() + 86400  # another username of a channel we already mirror
                     else:
                         await self.client(JoinChannelRequest(ent))
                         await self.mute(ent)
