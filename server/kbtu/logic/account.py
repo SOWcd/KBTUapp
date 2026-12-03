@@ -1528,10 +1528,11 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
     """Delete my data (consent withdrawn), run by delete_due after the week. The Telegram account stays a guest:
     its settings and a club's ban stay on the Telegram ID. Future tickets are given up first, so
     seats free up and the waitlist moves. My part of what is over moves to a nameless placeholder, its free text
-    blanked: who came to an ended event, ratings, volunteering, done casting rounds, comments written as the club.
+    blanked: who came to a started event, ratings, volunteering, done casting rounds, comments written as the club.
     Album photos I added stay without my name unless I asked them gone; everything else of mine is deleted.
     Returns the receipt images and photos to remove from disk."""
-    me_, ended = {"u": v.id}, "SELECT id FROM events WHERE COALESCE(ends_at, starts_at + :end) <= :now"
+    # an event already started counts: a seat at one going on now (a check-in at its door) stays, as an ended one's
+    me_, begun = {"u": v.id}, "SELECT id FROM events WHERE starts_at <= :now"
     with tx(con):
         _hand_over(con, v.id)
         con.execute("DELETE FROM donations WHERE user_id = ?", (v.id,))
@@ -1553,12 +1554,12 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             if e["status"] == "published" and not e["hidden_at"]:  # a cancelled or hidden event offers nobody a seat
                 promote(con, e)
         pid = _placeholder(con)
-        me_.update(p=pid, end=NO_END, now=core.now())
-        for rid, eid in con.execute(f"SELECT id, event_id FROM registrations WHERE user_id = :u AND status = 'going' AND event_id IN ({ended})", me_).fetchall():
+        me_.update(p=pid, now=core.now())
+        for rid, eid in con.execute(f"SELECT id, event_id FROM registrations WHERE user_id = :u AND status = 'going' AND event_id IN ({begun})", me_).fetchall():
             con.execute("""UPDATE registrations SET user_id = ?, note = NULL, answers = NULL, team_want = NULL,
                 phone_shared = 0, rating_dismissed = 0, ticket_code = ? WHERE id = ?""", (pid, _ticket_code(con, eid), rid))
         con.execute("UPDATE event_ratings SET user_id = :p, comment = '' WHERE user_id = :u", me_)
-        con.execute(f"UPDATE volunteers SET user_id = :p, note = '' WHERE user_id = :u AND event_id IN ({ended})", me_)
+        con.execute(f"UPDATE volunteers SET user_id = :p, note = '' WHERE user_id = :u AND event_id IN ({begun})", me_)
         done = "SELECT id FROM rounds WHERE status = 'done'"
         con.execute(f"UPDATE round_votes SET note = '' WHERE app_id IN (SELECT id FROM round_apps WHERE user_id = :u AND round_id IN ({done}))", me_)
         con.execute(f"UPDATE round_apps SET user_id = :p, answers = '{{}}', source = NULL WHERE user_id = :u AND round_id IN ({done})", me_)
