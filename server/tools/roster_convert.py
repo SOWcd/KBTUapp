@@ -20,8 +20,10 @@ LIST_SHEET = "organizatsii"  # the sheet of org names, in latin()
 
 
 def sheets(path: str):
-    """(sheet name, rows as lists of cell strings, '' empty) for each sheet."""
-    return xlsx.read(Path(path).read_bytes())[0].items()
+    """(sheet name, rows as lists of cell strings, '' empty) for each sheet, from its first row with text (the header;
+    xlsx.read keeps the empty rows above it)."""
+    for name, rows in xlsx.read(Path(path).read_bytes())[0].items():
+        yield name, rows[next((i for i, r in enumerate(rows) if any(r)), len(rows)):]
 
 
 # a header's words (latin(), lowercase) -> the field; the first matching column wins
