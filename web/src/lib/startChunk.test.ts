@@ -33,8 +33,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  notification tapped before sign-in (it must be there before the app mounts); the switch is lazy. +50 for chess
  *  (PR 719: +12 measured): the friend-challenge deep link; the chess notice and lobby load separately. +200 for
  *  birthdays (PR 716: 215,118): the date's Settings words in the ru dictionary and Avatar's birthday mark. +50 for the
- *  new-club name message (PR 731: 215,166): the no-KBTU words in the ru dictionary. */
-const MAX_START_GZIP = 215_200;
+ *  new-club name message (PR 731: 215,166): the no-KBTU words in the ru dictionary. +200 for Patron levels and the
+ *  medal ranking (PR 734): their words in the ru dictionary; the ranking screen is lazy. */
+const MAX_START_GZIP = 215_400;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
