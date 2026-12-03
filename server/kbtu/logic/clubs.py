@@ -853,7 +853,7 @@ def _rename_ok(con, oid: int | None, name: str) -> None:
         raise ApiError("bad_input", "club_word")
     no_emoji(name)
     if _PAIR.search(unicodedata.normalize("NFKC", name)):  # "JCC × Crystal" would pose as a collab's signature in the channel
-        raise ApiError("bad_input", "name")
+        raise ApiError("bad_input", "pair")
     skel = _skeleton(name)
     if any(_skeleton(r[0]) == skel for r in rows(con, "SELECT name FROM orgs WHERE status != 'archived' AND id IS NOT ?", oid)):
         raise ApiError("conflict", "taken")
