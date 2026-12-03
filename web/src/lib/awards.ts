@@ -197,7 +197,7 @@ export function hero(p: PersonCard, mine = false): HeroData {
     // the shelf under the badge replaced "0 events · 1 award · 2 clubs" (owner, Oct 14: zeros read as a reproach, the
     // clubs are on the badge already); the events count lives in Awards
     loaded: p.attended >= 0,
-    earned: earned.length,
+    earned: p.awards.achievements.filter((a) => a.level > 0).length,  // the count keeps Recruiter (only the shelf leaves it to the Invite tile)
     total: p.awards.achievements.length,
     next: close ? `${achName(close)}: ${leftLine(close).replace(/^./, (c) => c.toLowerCase())}` : null,
     // the picked ones first, then the rest in their free places: a new award shows at once (owner, Nov 1)
@@ -393,8 +393,8 @@ export function lookVars(look: Look): string {
 }
 export const banded = (look: Look) => look !== 'sower';
 
-/** Support's own card uses the same three-tier medal as the profile. */
+/** Support and Sponsors use the same medal as the profile. */
 export const sponsorMedal = (level: number): Achievement => ({
   code: 'sponsor', emoji: 'blue_heart_3d', secret: false, count: level, level, rarity: 0,
-  levels: [1, 2, 3].map((need) => ({ need, reached: need <= level, rarity: 0 })), at: null,
+  levels: [1, 2, 3, 4].map((need) => ({ need, reached: need <= level, rarity: 0 })), at: null,
 });

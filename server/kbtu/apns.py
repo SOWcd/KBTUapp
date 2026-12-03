@@ -1,5 +1,5 @@
 """The iPhone app's push provider (push.py picks the channel): Apple's APNs. Its words are the same server template
-the bot sends (texts.py), never a user's.
+the bot sends (texts/), never a user's.
 
 HTTP/2 with a provider token: an ES256 JWT over the .p8 key (APNS_KEY), made again every 50 minutes (Apple refuses one
 older than an hour and throttles one remade too often). TestFlight and App Store builds both use production APNs."""

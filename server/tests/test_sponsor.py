@@ -134,9 +134,62 @@ def test_failed_medal_write_rolls_back_the_payment_and_replay_grants_once(suppor
     assert con.execute("SELECT COUNT(*) FROM achievement_grants WHERE user_id = ? AND code = 'sponsor'", (ids[7],)).fetchone()[0] == 1
 
 
-@pytest.mark.parametrize("amount,level", [(0, 0), (1, 1), (4999, 1), (5000, 2), (19999, 2), (20000, 3), (99999, 3)])
+@pytest.mark.parametrize("amount,level", [
+    (0, 0), (1, 1), (4999, 1), (5000, 2), (19999, 2), (20000, 3), (49999, 3), (50000, 4), (99999, 4),
+])
 def test_tier_boundaries(amount, level):
     assert donations.tier(amount) == level
+
+
+def test_patron_next_level_from_receipts_and_manual_donations(support, monkeypatch):
+    c, cfg, con, ids, clock = support
+    monkeypatch.setattr(admin.config, "load", lambda: cfg)
+    h = tma(7)
+    admin.main(["donation", "add", "7", "27000"])
+    first = clock[0]
+    assert c.post("/api/me/unlocked", headers=h, json={"code": "sponsor", "level": 3}).json()["unlocked"] == []
+    clock[0] += 60
+    pending = upload(support, monkeypatch, fields(clock[0], amount=22999))
+    [r] = [r for r in pending["receipts"] if r["status"] == "pending"]
+    assert (pending["total"], pending["tier"]) == (27000, 3)
+    assert decide(support, r["id"], "reject").status_code == 204
+    assert (mine(support)["total"], mine(support)["tier"]) == (27000, 3)
+    assert decide(support, r["id"], "confirm", 22999).status_code == 204
+    assert (mine(support)["total"], mine(support)["tier"]) == (49999, 3)
+    clock[0] += 60
+    admin.main(["donation", "add", "7", "1"])
+    assert (mine(support)["total"], mine(support)["tier"]) == (50000, 4)
+    assert c.get("/api/me", headers=h).json()["unlocked"] == [{"code": "sponsor", "level": 4}]
+    card = c.get(f"/api/users/{ids[7]}", headers=h).json()
+    [medal] = [a for a in card["awards"]["achievements"] if a["code"] == "sponsor"]
+    assert medal["count"] == medal["level"] == 4
+    assert [step["need"] for step in medal["levels"]] == [1, 2, 3, 4]
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'achievement'", (ids[7],)).fetchone()
+    did = con.execute("SELECT id FROM donations WHERE user_id = ? AND flags = 'manual' AND amount = 1", (ids[7],)).fetchone()[0]
+    clock[0] += 60
+    later = donations.add_manual(con, ids[7], 50000)
+    admin.main(["donation", "remove", str(did), "--yes"])
+    assert (mine(support)["total"], mine(support)["tier"]) == (99999, 4)
+    assert con.execute("SELECT reached_at FROM achievement_levels WHERE user_id = ? AND code = 'sponsor'", (ids[7],)).fetchone()[0] == clock[0]
+    donations.remove_manual(con, later)
+    assert (mine(support)["total"], mine(support)["tier"]) == (49999, 3)
+    assert con.execute("SELECT reached_at FROM achievement_levels WHERE user_id = ? AND code = 'sponsor'", (ids[7],)).fetchone()[0] == first
+
+
+def test_patron_backfills_retained_donations_quietly(support):
+    c, _, con, _, clock = support
+    uid = c.get("/api/me", headers=tma(75)).json()["id"]  # a donor without a student row
+    before = clock[0] - 120
+    reached = clock[0] - 60
+    con.executemany("""INSERT INTO donations (user_id, source, status, amount, consent, created_at, reviewed_at)
+        VALUES (?, 'receipt', 'confirmed', ?, 'manual', ?, ?)""", [(uid, 30000, before, before), (uid, 20000, reached, reached)])
+    con.execute("INSERT INTO achievement_levels (user_id, code, level, reached_at, seen) VALUES (?, 'sponsor', 3, ?, 3)", (uid, before))
+    con.execute("""UPDATE meta SET value = REPLACE(value, '["sponsor", [1, 2, 3, 4]]', '["sponsor", [1, 2, 3]]')
+        WHERE key IN ('achievements', 'achievements_filled')""")
+    for _ in range(2):
+        logic.sync_levels(con)
+        assert con.execute("""SELECT level, reached_at, seen FROM achievement_levels
+            WHERE user_id = ? AND code = 'sponsor'""", (uid,)).fetchone()[:] == (4, reached, 4)
 
 
 def test_clean_kaspi_receipt_is_confirmed_and_granted_in_the_upload(support, monkeypatch):

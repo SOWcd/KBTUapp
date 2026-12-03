@@ -72,6 +72,7 @@
   import { useDraft } from '../../lib/draft';
   import { sheets } from '../../lib/state/sheets';
   import { placeOf, t, tn } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { sw, swn } from '../../lib/i18n/staff';
   import { campusPlace } from '../../lib/campusPlace';
   import PlaceFields from './PlaceFields.svelte';
@@ -1152,9 +1153,9 @@
           {#if session.board}
           {#each f.form as q, i (i)}
             <div class="qc">
-              <div class="qrow"><Field label={t('cast.qText')} bind:value={q.label} maxlength={80} placeholder={sw('ed.formQ')} />
+              <div class="qrow"><Field label={cw('cast.qText')} bind:value={q.label} maxlength={80} placeholder={sw('ed.formQ')} />
                 <IconButton icon={X} kind="plain" size="s" label={sw('ed.photoRemove')} onclick={() => (f.form = f.form.filter((_, k) => k !== i))} /></div>
-              <Segmented items={[{ value: 'text', label: sw('ed.formText') }, { value: 'choice', label: sw('ed.formChoice') }]} bind:value={q.kind} label={t('cast.qText')} />
+              <Segmented items={[{ value: 'text', label: sw('ed.formText') }, { value: 'choice', label: sw('ed.formChoice') }]} bind:value={q.kind} label={cw('cast.qText')} />
               {#if q.kind === 'choice'}<Field label={sw('ed.formOptsL')} bind:value={q.opts} maxlength={300} placeholder={sw('ed.formOpts')} />{/if}
               <Group><Row title={sw('ed.formReq')} accessory="switch" checked={q.required} onchange={(v) => (q.required = v)} /></Group>
             </div>

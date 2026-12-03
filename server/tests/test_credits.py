@@ -517,6 +517,20 @@ def test_cli(env, capsys, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM credits").fetchone()[0] == 0
 
 
+def test_credit_cli_resolves_an_app_user_id(env, monkeypatch):
+    c, cfg = env
+    monkeypatch.setattr(admin.config, "load", lambda: cfg)
+    uid = login(c, 7000602, "lee")["id"]
+    con = _con(cfg)
+    admin.main(["credit", "add", f"uid:{uid}", "idea", "ru medals", "kk medals", "en medals"])
+    admin.main(["credit", "ship", "1"])
+    assert con.execute("SELECT tg_id FROM credits").fetchone()[0] == 7000602
+    assert c.get("/api/me", headers=tma(7000602)).json()["unlocked"] == [{"code": "ideas", "level": 1}]
+    with pytest.raises(SystemExit):
+        admin.main(["credit", "add", "uid:999999", "idea", "a", "b", "c"])
+    con.close()
+
+
 def test_ai_tag_cli_and_api(env, capsys, monkeypatch):
     """Only the tag changes: it follows each line through naming, hiding and the owner's CLI."""
     c, cfg = env

@@ -28,6 +28,7 @@
   import { untrack } from 'svelte';
   import { sheets, registration } from '../../lib/state/sheets';
   import { t, tn, placeOf } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { sw, swn } from '../../lib/i18n/staff';
   import { relDay, time, nowTs, dayNo, dayMonth, duration } from '../../lib/time';
   import { endOf } from '../../lib/eventTime';
@@ -423,7 +424,7 @@
             <span class="n num">{data.team[m.org.id]?.length ?? members}</span>{/snippet}
         </Row>
         {#if writes.length}<Row icon={PenLine} title={sw('studio.write')} menu={writes} />{/if}
-        {#if recruitTile}<Row icon={UserPlus} title={t('cast.card')} value={fresh ? undefined : round?.open ? t('cast.until', { when: dayMonth(round.closesAt) }) : t(round ? 'cast.intakeClosed' : recruiting ? 'jr.always' : 'studio.recruitClosed')} count={fresh} accessory="chevron" onclick={openRecruit} />{/if}
+        {#if recruitTile}<Row icon={UserPlus} title={cw('cast.card')} value={fresh ? undefined : round?.open ? cw('cast.until', { when: dayMonth(round.closesAt) }) : cw(round ? 'cast.intakeClosed' : recruiting ? 'jr.always' : 'studio.recruitClosed')} count={fresh} accessory="chevron" onclick={openRecruit} />{/if}
         {#if m.ako}<Row icon={GraduationCap} title={t('studio.ako')} accessory="chevron" onclick={() => { haptic.tap(); void import('./AkoDesk.svelte').then((x) => open(x.default, { org: m.org.id, slug: m.org.slug })); }} />{/if}
         {#if may(m, 'memo')}<Row icon={Mail} title={t('studio.memoShort')} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
         {#if staff || presVice || m.role === 'head'}<Row icon={QrCode} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, undefined, undefined, m.org.id); }} />{/if}

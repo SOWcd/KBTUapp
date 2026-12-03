@@ -8,7 +8,7 @@
   import { t, money, i18n } from '../../lib/i18n/index.svelte';
   import { haptic, on } from '../../lib/tg';
   import { shrink } from '../../lib/photo';
-  import { sponsorMedal, tierLabel } from '../../lib/awards';
+  import { sponsorMedal, tierLabel, tierName } from '../../lib/awards';
   import { dayMonth } from '../../lib/time';
   import Medal from '../../ui/Medal.svelte';
   import Button from '../../ui/Button.svelte';
@@ -17,6 +17,7 @@
   import Award from '@lucide/svelte/icons/award';
 
   const mine = $derived(data.support);
+  const tiers = $derived(mine?.thresholds.map((amount, i, all) => `${tierLabel(i + 1, all.length)} — ${money(amount)}`).join(' · ') ?? '');
   let busy = $state(false);
   let picker = $state<HTMLInputElement>();
   let choosing = $state(false);
@@ -73,13 +74,14 @@
 <div class="support">
   {#if mine}
     {#if mine.tier}
+      {@const medal = sponsorMedal(mine.tier)}
       <div class="earned">
-        <Medal a={sponsorMedal(mine.tier)} size={96} />
-        <div><h2 class="t-h2">{t('ach.sponsor.name')} · {tierLabel(mine.tier, 3)}</h2>
+        <Medal a={medal} size={96} />
+        <div><h2 class="t-h2">{t('ach.sponsor.name')} · {tierName(medal)}</h2>
           <p class="fs-body">{t('sp.total', { amount: money(mine.total) })}</p><p class="fs-sub dim">{t(mine.showAmount ? 'sp.amountShown' : 'sp.private')}</p></div>
       </div>
     {:else}<p class="fs-body">{t('sp.total', { amount: money(mine.total) })}</p>{/if}
-    <p class="fs-sub dim">{t('sp.tiers', { second: money(mine.thresholds[1]), third: money(mine.thresholds[2]), rate: money(mine.starRate) })}</p>
+    <p class="fs-sub dim">{t('sp.tiers', { tiers, rate: money(mine.starRate) })}</p>
   {/if}
   {#if session.donate}
     <Button kind="secondary" full loading={busy} disabled={choosing || mine?.receiptConsent !== RECEIPT_CONSENT} onclick={attach}>{t('sp.attach')}</Button>

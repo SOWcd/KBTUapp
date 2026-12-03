@@ -86,7 +86,7 @@
                                 card to that one person now (the owner's preview); on (after the owner's yes) every Friday
                                 at 18:00 to students with something unread; off stops it
   .venv/bin/python -m kbtu.admin team add|del <@username | telegram id>   People of the app's Team (core developers), audited
-  .venv/bin/python -m kbtu.admin credit add <telegram id | gh:login> <idea | find | code> "<ru>" "<kk>" "<en>" [--gh <login>] [--ai]   "People of the app"
+  .venv/bin/python -m kbtu.admin credit add <telegram id | uid:app user id | gh:login> <idea | find | code> "<ru>" "<kk>" "<en>" [--gh <login>] [--ai]   "People of the app"
                                 (logic/credits.py): a line in OUR words about what they gave (an account isn't needed;
                                 gh:login: a pull request's author, listed under the public login; --gh: the same person's
                                 login beside a Telegram id, on their named card; a name and face only after the person's own
@@ -177,6 +177,14 @@
                                 club sets it in Studio), in the audit log; prints `draft <id>`
   .venv/bin/python -m kbtu.admin event publish <event id>   that draft (any draft) out by the usual rules (followers hear by
                                 the weekly rule), in the audit log; prints `published <id>`
+  .venv/bin/python -m kbtu.admin event new <club slug> --json <file | -> | --gz <base64 gzip json>   event create and, by
+                                default ("status": "published"), published QUIETLY in the same transaction: in Afisha, no
+                                bot message to anyone, no channel post. The editor's fields as event create, and: startsAt/
+                                endsAt may be ISO times with an offset, "form" the sign-up questions (kept whatever BOARD
+                                says: the creator's own decision), "needsPhone", "coverPath" a picture file on this machine,
+                                emoji, color and seats (no limit) have defaults; "status": "draft" keeps it a draft.
+                                Prints `published <id>` (or `draft <id>`) and the event's t.me link
+  .venv/bin/python -m kbtu.admin event list <club slug>   its events, newest first: id, status, start (Almaty), title
   .venv/bin/python -m kbtu.admin casting from-event <event id> "<YYYY-MM-DD HH:MM>"   its text, cover and place as the club's offline casting, from now to that time (Almaty); tells nobody
   .venv/bin/python -m kbtu.admin fill-categories               clubs with no category get one from the AI (name and description only)
   .venv/bin/python -m kbtu.admin photo-call <event id> [--send]   "add your photos to the album" (bot photo_call) to everyone
@@ -534,6 +542,39 @@ def _event_new(con, cfg: config.Config, org_ref: str, gz: bytes | None = None) -
     except ApiError as exc:
         sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
     print(f"published {eid}")
+    print(f"https://t.me/{cfg.bot_username}?startapp=ev_{eid}")
+
+
+def _event_new_quiet(con, cfg: config.Config, slug: str, raw: bytes) -> None:
+    """`event new`: event create's draft, by the editor's own rules, then published in the same transaction with no
+    word to anyone (silent_publish: no follower message, no channel post); a refused one leaves nothing behind."""
+    import base64
+    from .logic import publish_event
+    boss = one(con, "SELECT id FROM users WHERE is_founder = 1") or sys.exit("needs the creator (`founder`)")
+    org = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", slug) or sys.exit(f"no active club {slug!r} (see `orgs`)")
+    body = _event_input(raw)
+    status = body.pop("status", "published")
+    if status not in ("draft", "published"):
+        sys.exit("status: draft or published")
+    for k in ("startsAt", "endsAt"):
+        if isinstance(body.get(k), str):
+            body[k] = _event_time(body[k], k)
+    if (cover := body.pop("coverPath", None)) is not None:
+        try:
+            body["cover"] = base64.b64encode(Path(cover).read_bytes()).decode()
+        except (OSError, TypeError):
+            sys.exit("coverPath: no such file")
+    body = {"emoji": "sparkles_3d", "color": "#3B6BFF", "seats": None} | body
+    v = Viewer(boss[0], "admin", True, staff_org=org[0])
+
+    def publish(eid: int) -> None:
+        publish_event(con, v, eid, announce=False)
+        log_action(con, v.id, "staff_event", f"event:{eid}", json.dumps({"do": "publish", "via": "server"}))
+    try:
+        eid = _staged_event(con, cfg, v, org[0], body, body, "cover", publish if status == "published" else None)
+    except ApiError as exc:  # the code alone: its message may be a field's name, never the event's words
+        sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
+    print(f"{status} {eid}")
     print(f"https://t.me/{cfg.bot_username}?startapp=ev_{eid}")
 
 
@@ -1405,6 +1446,16 @@ def main(args: list[str]) -> None:
         except ApiError as exc:
             sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
         print(f"published event {e['id']}")
+    elif cmd == "event" and args[1:2] == ["new"] and (len(args) == 3 and gz is not None or len(args) == 5 and args[3] == "--json"):
+        try:
+            raw = gz if gz is not None else getattr(sys.stdin, "buffer", sys.stdin).read(EVENT_STDIN + 1) if args[4] == "-" else Path(args[4]).read_bytes()
+        except OSError:
+            sys.exit(f"{args[4]}: can't read it")
+        _event_new_quiet(con, cfg, args[2], raw)
+    elif cmd == "event" and len(args) == 3 and args[1] == "list":
+        org = one(con, "SELECT id FROM orgs WHERE slug = ?", args[2]) or sys.exit(f"no club {args[2]!r} (see `orgs`)")
+        for e in rows(con, "SELECT id, status, starts_at, title FROM events WHERE org_id = ? ORDER BY starts_at DESC", org[0]):
+            print(e["id"], e["status"], time.strftime("%Y-%m-%d %H:%M", time.gmtime(e["starts_at"] + TZ)), e["title"], sep="\t")
     elif cmd == "event" and len(args) == 3 and args[1] in ("create", "publish"):
         from .logic import publish_event
         boss = one(con, "SELECT id FROM users WHERE is_founder = 1")

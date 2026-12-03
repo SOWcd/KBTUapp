@@ -1,0 +1,90 @@
+"""Friends, people you may know, the invite link, a person's page (logic/profiles.py, logic/friends.py)."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Body
+
+from .. import logic
+from ..app import Con, Me, NoStore
+from ..logic import ApiError
+from .shared import Setup
+
+
+def add(api: APIRouter, s: Setup) -> None:
+    cfg = s.cfg
+
+    @api.get("/api/users/{uid}")
+    def person(uid: int, con: Con, v: Me, _: NoStore):
+        out = logic.person(con, v, uid)
+        if cfg.forum and v.role in ("admin", "moderator") and (profile := logic.forum.public_profile(con, v, uid)):
+            out["forum"] = profile
+        return out
+
+    # ---- friends ----
+    @api.get("/api/friends")
+    def friends(con: Con, v: Me):
+        return logic.friends(con, v)
+
+    @api.get("/api/me/career-people")
+    def career_people(con: Con, v: Me, _: NoStore):
+        return logic.career_people.browse(con, v)
+
+    @api.put("/api/me/career-people")
+    def career_people_change(con: Con, v: Me, _: NoStore, body: dict = Body(...)):
+        return logic.career_people.change(con, v, body)
+
+    @api.get("/api/streaks/board")  # the app-wide streak board: the first 50 and my place
+    def streak_board(con: Con, v: Me):
+        return logic.profiles.board(con, v)
+
+    @api.get("/api/awards/ranking")
+    def medal_ranking(con: Con, v: Me, _: NoStore):
+        return logic.profiles.medal_ranking(con, v)
+
+    @api.get("/api/friends/find")
+    def find_friend(con: Con, v: Me, username: str = ""):
+        return logic.find_student(con, v, username)
+
+    @api.post("/api/friends/requests")
+    def ask_friend(con: Con, v: Me, body: dict = Body(...)):
+        uid = body.get("userId")
+        if not isinstance(uid, int) or isinstance(uid, bool) or not 0 < uid < 2 ** 53:
+            raise ApiError("bad_input")
+        return logic.ask_friend(con, v, uid, body.get("cv"), body.get("cvConsent"))
+
+    @api.get("/api/friends/requests/{uid}/cv")
+    def request_cv(uid: int, con: Con, v: Me, _: NoStore):
+        return logic.friend_cv.show(con, v, uid)
+
+    @api.delete("/api/friends/requests/{uid}/cv", status_code=204)
+    def hide_request_cv(uid: int, con: Con, v: Me, _: NoStore):
+        logic.friend_cv.hide(con, v, uid)
+
+    @api.post("/api/friends/requests/{uid}/{answer}")
+    def answer_friend(uid: int, answer: str, con: Con, v: Me):
+        if answer not in ("accept", "decline"):
+            raise ApiError("not_found")
+        return logic.answer_friend(con, v, uid, answer == "accept")
+
+    @api.delete("/api/friends/requests/{uid}", status_code=204)
+    def take_back_request(uid: int, con: Con, v: Me):
+        logic.take_back_request(con, v, uid)
+
+    @api.delete("/api/friends/{uid}", status_code=204)
+    def unfriend(uid: int, con: Con, v: Me):
+        logic.unfriend(con, v, uid)
+
+    @api.post("/api/pymk/dismiss", status_code=204)  # People you may know: the card's x (logic/pymk.py)
+    def pymk_dismiss(con: Con, v: Me, body: dict = Body(...)):
+        logic.pymk.dismiss(con, v, body.get("id"))
+
+    @api.get("/api/friends/joined")  # my invite QR on screen: who has just become my friend
+    def friend_joined(con: Con, v: Me, since: int = 0):
+        return logic.friend_joined(con, v, since)
+
+    @api.get("/api/invite/{code}")  # my one invite link r_<link code> opened: whose it is (adds nobody)
+    def link_card(code: str, con: Con, v: Me):
+        return logic.link_card(con, v, code)
+
+    @api.post("/api/invite/{code}")  # its "Add as a friend": friends at once
+    def add_by_link(code: str, con: Con, v: Me):
+        return logic.add_by_link(con, v, code)

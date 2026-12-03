@@ -21,7 +21,7 @@ cd server && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt 
 # before every commit:
 cd server && .venv/bin/python -m pytest -q -n auto tests   # ~5 min on 4 cores; one file ~1 min (schema built per process)
 cd web && npm run check && npm test                        # svelte-check 0 errors, 0 warnings; vitest + design ratchet
-git config core.hooksPath .githooks                        # once per clone: English only outside UI strings and texts.py (\u escapes in tests)
+git config core.hooksPath .githooks                        # once per clone: English only outside UI strings and server/kbtu/texts/ (\u escapes in tests)
 ```
 
 Check a screen through a `qa.py` link at 375 and 320 px, both themes, in a **visible** tab (hidden tabs freeze
@@ -30,8 +30,10 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
 ## Gotchas
 
 - `web/src/lib/i18n/{ru,kk,en}.ts` are ~70k tokens each: never read them whole. Add a string from `web/` with
-  `node tools/i18n.mjs add <key> --ru "…" --kk "…" --en "…"` (`--staff` for Admin/Studio-only words, read with `sw()`).
-- Find an API route without reading `app.py`: `python3 server/tools/routes.py <text>`.
+  `node tools/i18n.mjs add <key> --ru "…" --kk "…" --en "…"` (`--staff` for Admin/Studio-only words, read with `sw()`; `--club` for a club's recruitment `cast.*` and memo
+  `memo.*` words, read with `cw()`).
+- API routes live in `server/kbtu/routes/<area>.py` (`app.py` keeps the setup and the shared dependencies); find one
+  without reading them: `python3 server/tools/routes.py <text>`.
 - Today's tables: `server/kbtu/schema.current.sql` (generated). Never edit `schema.sql`: append to `MIGRATIONS` in
   `migrations.py` (one transaction), then run `server/tools/schema_dump.py`. SQLite can't alter a CHECK, and a table
   rebuild with foreign keys on cascades deletes into children: prefer a new table or column.

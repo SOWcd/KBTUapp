@@ -1,0 +1,276 @@
+"""Help and safety: comments, reports, appeals to the Student Government, the help desk, the assistant, research,
+helpus (logic/appeals.py, logic/assistant.py, logic/moderation.py)."""
+from __future__ import annotations
+
+import asyncio
+
+import httpx
+from fastapi import APIRouter, Body, Depends, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
+
+from .. import ai, db, docs, llm, logic
+from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body, log
+from ..logic import ApiError
+from .shared import Setup
+
+
+def add(api: APIRouter, s: Setup) -> None:
+    app, cfg, assist_only, ai_http, kri_google, screen = s.app, s.cfg, s.assist_only, s.ai_http, s.kri_google, s.screen
+
+    @api.post("/api/reports/consent")
+    def report_agree(con: Con, v: Reports, _: NoStore, body: dict = Body(...)):
+        return logic.evreports.agree(con, v, body)
+
+    @api.delete("/api/reports/consent")
+    def report_withdraw(con: Con, v: Reports):
+        return logic.evreports.withdraw(con, v)
+
+    # comments under posts and events, reports
+    @api.get("/api/{kind}s/{tid}/comments")
+    def get_comments(kind: str, tid: int, con: Con, v: Me):
+        return logic.comments(con, v, kind, tid)
+
+    @api.post("/api/{kind}s/{tid}/comments")
+    def add_comment(kind: str, tid: int, con: Con, v: Me, body: dict = Body(...)):
+        return logic.add_comment(con, v, kind, tid, body.get("body"), body.get("asOrg"), body.get("replyTo"))
+
+    @api.patch("/api/{kind}s/{tid}/comments")
+    def switch_comments(kind: str, tid: int, con: Con, v: Me, body: dict = Body(...)):
+        return logic.set_comments_on(con, v, kind, tid, body.get("on"))
+
+    @api.delete("/api/comments/{cid}", status_code=204)
+    def delete_comment(cid: int, con: Con, v: Me):
+        logic.delete_comment(con, v, cid)
+
+    @api.post("/api/reports", status_code=204)
+    async def report(con: Con, v: Me, body: dict = Body(...)):
+        def file_it():
+            target, tid = body.get("target"), body.get("id")
+            ask = target == "ask" and type(tid) is int
+            with db.tx(con):
+                enough = ask and logic.reported_enough(con, tid)
+                logic.report(con, v, target, tid, body.get("reason"), body.get("note"))
+                # Only crossing the threshold starts an AI look. The rest is for a moderator.
+                if ask and not enough and logic.reported_enough(con, tid):
+                    return logic.one(con, "SELECT title, body, user_id, created_at FROM asks WHERE id = ? AND expires_at > ?", tid, logic.now())
+        a = await run_in_threadpool(file_it)
+        if a and await screen(con, a["user_id"], f"{a['title']}\n{a['body']}") is False:  # the very row the AI read, or nothing
+            await run_in_threadpool(lambda: logic.hide_ask(con, body["id"], "reports", made=(a["user_id"], a["created_at"])))
+
+    async def eu_ai(con, msgs: list[dict], whole: float = 30, lead: str | None = None, **kw) -> str:
+        """The assistant's model call: the providers the policy's section 5 names for it (ai.ASSIST_PROVIDERS); none answered: 503.
+        lead (llm.chat's): asked first, only where the policy in force applies (never on the EU host alone)."""
+        only = _ai_only(assist_only)
+        lead = lead if only == ai.ASSIST_PROVIDERS and cfg.assist_lead in ("", "google") else None
+        # a bad answer is asked once more (with one provider down, another's one malformed reply would be "busy")
+        try:
+            async with asyncio.timeout(whole):  # the whole chain: a link's own timeout is 25 s, and two may be slow
+                for last in (False, True):
+                    try:
+                        # the lead on the first round alone: the chain's bad answer never sends the question to it again
+                        return (await llm.chat(cfg, ai_http(), msgs, con=con, only=only, chain=ai.chain(cfg), lead=None if last else lead, **kw))[0]
+                    except llm.BadAnswers:
+                        if last:
+                            raise
+        except (llm.BadAnswers, llm.Busy, TimeoutError):
+            raise ApiError("unavailable", "assistant") from None
+
+    # appeals to the Student Government (logic/appeals.py): mine (with the Solved feed), a new one, delete mine; AI help on a draft; SG's queue
+    @api.get("/api/appeals")
+    def my_appeals(con: Con, v: Appeals):
+        return logic.appeals.mine(con, v)
+
+    @api.post("/api/appeals")
+    def new_appeal(con: Con, v: Appeals, body: dict = Body(...)):
+        return logic.appeals.send(con, v, body)
+
+    @api.delete("/api/appeals/{aid}", status_code=204)
+    def drop_appeal(con: Con, v: Appeals, aid: int):
+        logic.appeals.delete(con, v, aid)
+
+    @api.post("/api/appeals/help")
+    async def appeal_help(con: Con, v: Appeals, request: Request, body: dict = Body(...)):
+        """2-3 tips on what's missing, never a rewrite; the AI down: 503 and sending still works (the app says so).
+        Signs of self-harm: the helplines, with or without the model."""
+        lang = body.get("lang") if body.get("lang") in ("ru", "kk", "en") else "ru"
+        if logic.assistant.distress(body.get("text")):  # first, past every limit and the consent: the helplines (nothing kept)
+            return {"tips": [], **await run_in_threadpool(logic.assistant.care, con, lang)}
+        text = await run_in_threadpool(logic.appeals.help_ok, con, v, body)
+        try:
+            answer = await eu_ai(con, logic.appeals.help_prompt(text, lang), whole=40, max_tokens=400, temperature=0.2,
+                                 check=logic.appeals.tips_usable, timeout=20, race=True, effort="none")
+        except ApiError:
+            if logic.assistant.distress(text):
+                return {"tips": [], **await run_in_threadpool(logic.assistant.care, con, lang)}
+            raise
+        return await run_in_threadpool(logic.appeals.help_reply, con, answer, text, lang)
+
+    @api.get("/api/sg/appeals")
+    def sg_queue(con: Con, v: Appeals):
+        return logic.appeals.queue(con, v)
+
+    @api.get("/api/sg/appeals/{aid}")
+    def sg_appeal(con: Con, v: Appeals, aid: int):
+        return logic.appeals.detail(con, v, aid)
+
+    @api.post("/api/sg/appeals/{aid}")
+    def sg_act(con: Con, v: Appeals, aid: int, body: dict = Body(...)):
+        return logic.appeals.act(con, v, aid, body)
+
+    # "Solved by your appeals": SG's people add and delete (undo: restore); everyone reads it with /api/appeals
+    @api.post("/api/sg/solved")
+    def sg_solved_add(con: Con, v: Appeals, body: dict = Body(...)):
+        return logic.appeals.solved_add(con, v, body)
+
+    @api.delete("/api/sg/solved/{sid}", status_code=204)
+    def sg_solved_drop(con: Con, v: Appeals, sid: int):
+        logic.appeals.solved_delete(con, v, sid)
+
+    @api.post("/api/sg/solved/{sid}/restore")
+    def sg_solved_restore(con: Con, v: Appeals, sid: int):
+        return logic.appeals.solved_restore(con, v, sid)
+
+    # the help desk (logic/appeals.py, desk "help"): KRI's question handed to a person; mine, a new one, delete mine; its queue
+    @api.get("/api/ask")
+    def my_asks(con: Con, v: Asker):
+        return logic.appeals.mine(con, v, "help")
+
+    @api.post("/api/ask")
+    def new_ask(con: Con, v: Asker, body: dict = Body(...)):
+        return logic.appeals.send(con, v, body, "help")
+
+    @api.delete("/api/ask/{aid}", status_code=204)
+    def drop_ask(con: Con, v: Asker, aid: int):
+        logic.appeals.delete(con, v, aid, "help")
+
+    @api.get("/api/help/appeals")
+    def help_queue(con: Con, v: Asker):
+        return logic.appeals.queue(con, v, "help")
+
+    @api.get("/api/help/appeals/{aid}")
+    def help_appeal(con: Con, v: Asker, aid: int):
+        return logic.appeals.detail(con, v, aid, "help")
+
+    @api.post("/api/help/appeals/{aid}")
+    def help_act(con: Con, v: Asker, aid: int, body: dict = Body(...)):
+        return logic.appeals.act(con, v, aid, body, "help")
+
+    async def question_vec(body: dict):
+        """DOCS=hybrid: the question's embedding for the documents' search, from Cloudflare, only where the policy names
+        Cloudflare for the assistant's questions (ai_on) and the docs file has vectors to compare it with; 3 s at most in
+        all, else None: the words' search alone."""
+        ix = logic.assistant.DOCS
+        if cfg.docs != "hybrid" or "cf" not in _ai_only(assist_only) or not (cfg.cf_account_id and cfg.cf_ai_token) \
+                or not ix or not await run_in_threadpool(ix.ready) or not ix.vectors:
+            return None
+        try:
+            async with asyncio.timeout(3):
+                r = await ai_http().post(**docs.request([logic.assistant.docs_query(body)], cfg.cf_account_id, cfg.cf_ai_token))
+            return docs.vectors(r)[0]
+        except (TimeoutError, httpx.HTTPError, KeyError, TypeError, ValueError, IndexError) as exc:
+            log.warning("docs: no question embedding (%s)", type(exc).__name__)
+            return None
+
+    # the students' assistant (logic/assistant.py): with the forum's switch and policy section; the EU host only
+    @api.post("/api/assistant")
+    async def assistant(con: Con, v: BoardWrite, request: Request, body: dict = Body(...)):
+        lang = logic.one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0] or "ru"
+        try:
+            now_cfg = request.app.state.cfg  # the forum's and the subjects' switches: their buttons only where they're on
+            msgs, ok = await run_in_threadpool(logic.assistant.prompt, con, v, body, lang, cfg.ask, bool(now_cfg.forum_channel),
+                                               logic.subjects.on(now_cfg.subjects_file))
+            if logic.assistant.DOCS:
+                year = logic.assistant.intake(logic.one(con, "SELECT course FROM students WHERE user_id = ?", v.id))
+                msgs = await run_in_threadpool(logic.assistant.with_docs, msgs, logic.assistant.docs_query(body),
+                                               await question_vec(body), year, ok=ok)
+            # Disable reasoning so the token budget goes to the cited answer.
+            # Hedge slow responses with a second key after llm.HEDGE seconds.
+            # Google first, for this answer alone (policy section 5), only with this student's own yes
+            # (assistant.GOOGLE_YES) where kri_google allows it; no yes, or its failure: the usual chain
+            yes = await run_in_threadpool(lambda: kri_google(con, v) and logic.assistant.google_yes(con, v.id))
+            text = await eu_ai(con, logic.assistant.with_lang(msgs), max_tokens=700, temperature=0.3, check=logic.assistant.usable, timeout=25,
+                               race=True, effort="none", lead=llm.GOOGLE if yes else None,
+                               lead_ok=lambda: logic.assistant.google_yes_now(cfg.db_path, v.id))  # withdrawn meanwhile: not sent
+        except ApiError as e:  # no model answer (down, or the day's 30 used): the helplines still come to one in distress
+            if e.code in ("unavailable", "rate_limited") and logic.assistant.distress(body.get("q")):
+                return {"text": "", "actions": [], **await run_in_threadpool(logic.assistant.care, con, lang)}
+            raise
+        return await run_in_threadpool(logic.assistant.reply, con, text, ok, lang, msgs[-1]["content"])
+
+    # its feedback (logic/assistant.py): a 👍/👎 on an answer's signed topic; on 👎, the one question and answer if sent
+    # Google's own yes (assistant.GOOGLE_YES): given only where kri_google allows it; withdrawn always
+    @api.post("/api/assistant/google")
+    def assistant_google_yes(con: Con, v: Me, body: dict = Body(...)):
+        if not kri_google(con, v):
+            raise ApiError("not_found")
+        p = app.state.policy
+        return logic.assistant.google_agree(con, v, body, (p, p + logic.account.CONSENT_VOL), lambda: kri_google(con, v))
+
+    @api.delete("/api/assistant/google")
+    def assistant_google_no(con: Con, v: Me):
+        return logic.assistant.google_withdraw(con, v)
+
+    @api.post("/api/assistant/vote", status_code=204)
+    def assistant_vote(con: Con, v: BoardWrite, body: dict = Body(...)):
+        logic.assistant.vote(con, v, body)
+
+    @api.post("/api/assistant/send", status_code=204)
+    def assistant_send(con: Con, v: BoardWrite, body: dict = Body(...)):
+        logic.assistant.send(con, v, body)
+
+    # a new event filled from its announcement (logic/assistant.py, below the assistant): the same switch, host and allowance
+    @api.post("/api/orgs/{oid}/events/fill")
+    async def event_fill(oid: int, con: Con, v: BoardWrite, body: dict = Body(...)):
+        msgs, source, local = logic.assistant.fill_prompt(con, v, oid, body.get("text"), body.get("have"), body.get("question"))
+        if not msgs:
+            return local
+        chat = body.get("question") is not None
+        # a long announcement's form is long (1500 tokens cut it, then no time is left to ask again): room for both
+        text = await eu_ai(con, msgs, whole=70, max_tokens=3500, temperature=0.1, check=lambda answer: logic.assistant.fill_answered(answer, chat, source), timeout=30, race=True, effort="none")  # a person waits: a slow first host races another
+        patch = logic.assistant.filled(text, source, chat=chat)
+        return {**local, **patch}
+
+    # Native research: verified students answer once; proposals are reviewed only in Admin.
+    research_body = Depends(json_body(logic.research.BODY_MOST))
+
+    @api.get("/api/research")
+    def research_surveys(con: Con, v: Me, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return logic.research.surveys(con, v)
+
+    @api.post("/api/research/requests", status_code=204)
+    def research_propose(con: Con, v: Me, body: object = research_body):
+        logic.research.propose(con, v, body)
+
+    @api.post("/api/research/{slug}/answers", status_code=204)
+    def research_answer(slug: str, con: Con, v: Me, body: object = Depends(json_body(logic.forms.MOST))):
+        logic.research.answer(con, v, slug, body)
+
+    @api.get("/api/admin/research")
+    def research_requests(con: Con, v: Me, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return logic.research.requests(con, v)
+
+    @api.post("/api/admin/research/{rid}", status_code=204)
+    def research_approve(rid: int, con: Con, v: Me, body: object = research_body):
+        logic.research.approve(con, v, rid, body)
+
+    # to the creator (logic/helpus.py): an anonymous line (no author kept), a signed offer to help; the admin's list
+    helpus_body = Depends(json_body(logic.helpus.BODY_MOST))
+
+    @api.post("/api/helpus/anon", status_code=204)
+    def helpus_anon(con: Con, v: Me, body: object = helpus_body):
+        logic.helpus.send_anon(con, v, body)
+
+    @api.post("/api/helpus/offer", status_code=204)
+    def helpus_offer(con: Con, v: Me, body: object = helpus_body):
+        logic.helpus.offer(con, v, body)
+
+    @api.get("/api/helpus")
+    def helpus_list(con: Con, v: Me, _: NoStore):  # contacts and notes never kept on the device
+        return logic.helpus.listing(con, v)
+
+    @api.post("/api/helpus/seen", status_code=204)
+    def helpus_seen(con: Con, v: Me, body: object = helpus_body):
+        logic.helpus.seen(con, v, body)

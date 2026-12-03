@@ -3,7 +3,10 @@
 // "casting" right by level (logic/core.py RIGHTS), so she is the club's team here.
 import type { APIRequestContext } from '@playwright/test';
 import { test, expect, type Phone, type Qa, type Who, reload } from './fixtures';
-import ru from '../src/lib/i18n/ru';
+import main from '../src/lib/i18n/ru';
+import clubWords from '../src/lib/i18n/club.ru';
+
+const ru = { ...main, ...clubWords };
 
 const tr = (k: keyof typeof ru) => ru[k] as string;
 /** the text of a key up to its first {hole}: for strings with a date in them */

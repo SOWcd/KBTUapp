@@ -21,7 +21,7 @@
   import { t, money } from '../../lib/i18n/index.svelte';
   import { haptic, openLink } from '../../lib/tg';
   import { lineOf } from '../../lib/credits';
-  import { sponsorMedal, tierLabel } from '../../lib/awards';
+  import { sponsorMedal, tierName } from '../../lib/awards';
   import { CODE } from '../../lib/feedback';
   import { session } from '../../lib/state/session.svelte';
   import Pane from '../../ui/Pane.svelte';
@@ -154,8 +154,9 @@
         <div {@attach jump}><div class="up" style:--d="4">
           <Group caption={t('cr.support')} note={data.sponsors?.length ? String(data.sponsors.length) : undefined} footnote={t('sp.listHint')}>
             {#each data.sponsors ?? [] as p, i (i)}
-              <Row title={p.name} subtitle={`${t('ach.sponsor.name')} · ${tierLabel(p.tier, 3)}`} value={p.amount ? money(p.amount) : undefined} whole>
-                {#snippet lead()}<Medal a={sponsorMedal(p.tier)} size={40} />{/snippet}
+              {@const medal = sponsorMedal(p.tier)}
+              <Row title={p.name} subtitle={`${t('ach.sponsor.name')} · ${tierName(medal)}`} value={p.amount ? money(p.amount) : undefined} whole>
+                {#snippet lead()}<Medal a={medal} size={40} />{/snippet}
               </Row>
             {/each}
             {#if data.sponsors && !data.sponsors.length}<Row title={t('sp.empty')} />{/if}

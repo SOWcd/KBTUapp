@@ -49,7 +49,7 @@ it('every medal is one drawing, the one-time ones are pins or coins', () => {
 });
 
 it("Patron's medal goes by its tier, and suggests nothing", () => {
-  for (const level of [1, 2, 3]) {
+  for (const level of [1, 2, 3, 4]) {
     const medal = sponsorMedal(level);
     expect([isMedallion(medal), medal.level]).toEqual([true, level]);
     expect(closest([medal])).toBeUndefined(); // no suggestion to spend toward the next award

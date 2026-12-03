@@ -317,7 +317,7 @@ export interface Settings {
   nProjectPings: boolean;
   showGoing: boolean;
   canFriend: boolean;           // others may send me a friend request
-  showBoard: boolean;           // the app-wide streak board shows me (name, photo, streak) to every student
+  showBoard: boolean;           // show me in the app-wide student leaderboards
   suggestMe: boolean;           // People you may know: shared clubs or mutual friends, both opted in (server logic/pymk.py)
   hideFirstYear: boolean;
 }
@@ -922,6 +922,7 @@ export interface SharedCv {
  *  equals share a `place`. `me`: my place, null when I have no run alive or turned "Show me in the leaderboard" off.
  *  `total`: how many are on it. */
 export interface StreakBoard { top: { person: PersonRef; now: number; best: number; place: number }[]; me: { place: number } | null; total: number }
+export interface MedalRank { person: PersonRef; levels: number }
 /** The Friends page: requests both ways, and the coming events friends go to (only those who let friends see
  *  it; each card's `friends` says who). A quietly declined request of mine stays in `outgoing` for 30 days. */
 /** People you may know: both opted in; shared club and mutual friend counts, never their names (server logic/pymk.py). */

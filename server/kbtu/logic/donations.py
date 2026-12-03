@@ -19,24 +19,24 @@ from .. import media, receipt
 from ..db import tx
 from . import core, seats
 from .core import ApiError, Viewer, one, rows, shown_name
+from .medals import PATRON_THRESHOLDS as TIERS
 
 CONSENT = "sp1"         # recorded on each answer row; any version: only a no hides
 AMOUNT_CONSENT = "sa1"  # the total beside the name: hidden by its own switch, and with the name
 RECEIPT_CONSENT = "dn2"  # dn1 said a name is published only on a separate yes
 STAR_KZT = 10  # A fixed recognition rate, not a market price; owner confirms before rollout.
-TIERS = (1, 5000, 20000)
 RECEIPTS_A_DAY = 5
 FRESH = 7 * 86400
 KEEP = 30 * 86400
 PENDING_KEEP = 90 * 86400
 MAX_AMOUNT = 100_000_000
-_LAST = "LEFT JOIN sponsor_consents c ON c.id = (SELECT id FROM sponsor_consents WHERE user_id = u.id ORDER BY id DESC LIMIT 1)"
+PUBLIC_JOIN = "LEFT JOIN sponsor_consents c ON c.id = (SELECT id FROM sponsor_consents WHERE user_id = u.id ORDER BY id DESC LIMIT 1)"
 _NAMES = "u.nick, u.tg_first_name, s.first_name, s.last_name"
 # the donation texts that say the name is shown unless hidden (dn2's receipt consent; the creator's own manual rows):
 # a reworded Stars invoice that says so too adds its version here
 BY_DEFAULT = ("dn2", "manual")
 _DEFAULT = f"EXISTS (SELECT 1 FROM donations d WHERE d.user_id = u.id AND d.consent IN ({', '.join(repr(x) for x in BY_DEFAULT)}))"
-_SHOWN = f"((c.id IS NULL AND {_DEFAULT}) OR c.show = 1)"  # over _LAST: no answer and shown by default, or a show
+PUBLIC_NAME = f"(u.tg_id > 0 AND ((c.id IS NULL AND {_DEFAULT}) OR c.show = 1))"  # over PUBLIC_JOIN
 
 
 def tier(amount: int) -> int:
@@ -48,8 +48,8 @@ def total(con, uid: int) -> int:
 
 
 def public(con, uid: int) -> bool:
-    return bool(one(con, f"""SELECT 1 FROM users u {_LAST} WHERE u.id = ? AND u.tg_id > 0
-        AND u.banned_at IS NULL AND {_SHOWN}""", uid))
+    return bool(one(con, f"""SELECT 1 FROM users u {PUBLIC_JOIN} WHERE u.id = ?
+        AND u.banned_at IS NULL AND {PUBLIC_NAME}""", uid))
 
 
 def _named(con, uid: int, last) -> bool:
@@ -66,18 +66,29 @@ def _owner(con, v: Viewer) -> None:
         raise ApiError("forbidden")
 
 
-def sync_medal(con, uid: int) -> None:
+def sync_medal(con, uid: int, *, quiet: bool = False) -> None:
     """Inside the payment/review transaction, including a correction or Undo. No public bot award card."""
-    level = tier(total(con, uid))
+    confirmed = rows(con, """SELECT amount, COALESCE(reviewed_at, created_at) AS confirmed_at
+        FROM donations WHERE user_id = ? AND status = 'confirmed' ORDER BY confirmed_at, id""", uid)
+    level = tier(sum(amount for amount, _ in confirmed))
     if not level:
         con.execute("DELETE FROM achievement_grants WHERE user_id = ? AND code = 'sponsor'", (uid,))
         con.execute("DELETE FROM achievement_levels WHERE user_id = ? AND code = 'sponsor'", (uid,))
         return
+    # Corrections and historical tiers use the confirmation that first filled the current tier in the retained ledger.
+    need = TIERS[level - 1]
+    for amount, at in confirmed:
+        need -= amount
+        if need <= 0:
+            break
     con.execute("""INSERT INTO achievement_grants (user_id, code, created_at)
         SELECT ?, 'sponsor', ? WHERE NOT EXISTS (SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'sponsor')""", (uid, core.now(), uid))
-    con.execute("""INSERT INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, 'sponsor', ?, ?)
-        ON CONFLICT (user_id, code) DO UPDATE SET level = excluded.level, reached_at = excluded.reached_at
-        WHERE achievement_levels.level != excluded.level""", (uid, level, core.now()))
+    con.execute("""INSERT INTO achievement_levels (user_id, code, level, reached_at, seen) VALUES (?, 'sponsor', ?, ?, ?)
+        ON CONFLICT (user_id, code) DO UPDATE SET level = excluded.level, reached_at = excluded.reached_at,
+        seen = CASE WHEN achievement_levels.level != excluded.level THEN MAX(achievement_levels.seen, excluded.seen)
+            ELSE achievement_levels.seen END
+        WHERE achievement_levels.level != excluded.level OR achievement_levels.reached_at != excluded.reached_at""",
+        (uid, level, at, level if quiet else 0))
 
 
 def mine(con, v: Viewer) -> dict:
@@ -100,8 +111,8 @@ def listing(con) -> list[dict]:
             for r in rows(con, f"""SELECT {_NAMES}, l.level, CASE WHEN c.id IS NULL OR c.amount IS NOT NULL THEN
               (SELECT SUM(amount) FROM donations WHERE user_id = u.id AND status = 'confirmed') END AS shown
         FROM achievement_levels l JOIN users u ON u.id = l.user_id AND l.code = 'sponsor'
-        LEFT JOIN students s ON s.user_id = u.id {_LAST}
-        WHERE u.tg_id > 0 AND u.banned_at IS NULL AND {_SHOWN}
+        LEFT JOIN students s ON s.user_id = u.id {PUBLIC_JOIN}
+        WHERE u.banned_at IS NULL AND {PUBLIC_NAME}
         ORDER BY l.level DESC, shown IS NULL, shown DESC, COALESCE(u.nick, s.first_name, u.tg_first_name), u.id""")]
 
 
