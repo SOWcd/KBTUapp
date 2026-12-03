@@ -11,6 +11,7 @@
   import { data, studioChanged } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
+  import { sw } from '../../lib/i18n/staff';
   import { canGive, canManage, isAbove, may, RANK, rightsLine, roleLabel, roleTitle } from '../../lib/perms';
   import { haptic } from '../../lib/tg';
   import Avatar from '../../ui/Avatar.svelte';
@@ -41,12 +42,12 @@
   const lent = $derived(staffOrg.id === org);
 
   /** true when the job went through (a failure says so itself) */
-  async function run(job: () => Promise<TeamMember[] | void>, done: string, emoji: string): Promise<boolean> {
+  async function run(job: () => Promise<TeamMember[] | void>, done: string, emoji: string, undo?: () => void): Promise<boolean> {
     busy = true;
     try {
       const fresh = await job();
       if (fresh) data.team[org] = fresh;
-      haptic.ok(); say(done, emoji);
+      haptic.ok(); say(done, emoji, undo);
       onchange(); studioChanged();
       return true;
     } catch (e) {
@@ -65,8 +66,22 @@
     Object.assign(p, r ? { role: r.level, roleId: r.id, title: r.name, titleKk: r.nameKk, titleEn: r.nameEn, titleColor: r.color }
       : { role: 'member', roleId: null, title: null, titleKk: null, titleEn: null, titleColor: null });
     haptic.select();
+    const done = t('team.roleSet', { name: p.person.name, role: r ? roleTitle(r) : t('role.member') });
+    const undo = async (): Promise<void> => {
+      if (busy) { say(done, 'raising_hands_3d_default', undo); return; }
+      // the save replaced the roster: restore the current row, not the object captured before it
+      const current = data.team[org]?.find((y) => y.person.id === p.person.id);
+      if (!current) return;
+      const after = { role: current.role, roleId: current.roleId, title: current.title, titleKk: current.titleKk, titleEn: current.titleEn, titleColor: current.titleColor };
+      Object.assign(current, was); haptic.select();
+      // the server's recorded role wins if another leader changed it after our roster loaded
+      const restored = await run(() => api.updateMember(org, p.person.id, { undo: true }),
+        sw('adm.undoneSay'), 'raising_hands_3d_default');
+      if (!restored) Object.assign(current, after);
+      else if (me) void loadMe();
+    };
     const ok = await run(() => api.updateMember(org, p.person.id, r ? { roleId: r.id } : { role: 'member' as OrgRole, roleId: null }),
-      t('team.roleSet', { name: p.person.name, role: r ? roleTitle(r) : t('role.member') }), 'raising_hands_3d_default');
+      done, 'raising_hands_3d_default', undo);
     if (!ok) Object.assign(p, was);
     else if (me) void loadMe(); // my own role: my rights follow it
   }
