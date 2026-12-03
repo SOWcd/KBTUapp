@@ -613,7 +613,7 @@ def friend_ids(con, uid: int) -> list[int]:
 
 
 def media_shape(f: sqlite3.Row) -> dict:
-    """types.ts Media. Relative URLs: the app resolves them against its own address (app.py serves /media/)."""
+    """types.ts Media. Relative URLs: the app resolves them against its own address (routes/pages.py serves /media/)."""
     return {"id": f["id"], "url": f"media/{f['path']}.webp", "thumb": f"media/{f['path']}.t.webp", "w": f["width"], "h": f["height"], "blur": "", "color": f["color"]}
 
 

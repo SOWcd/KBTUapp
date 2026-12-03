@@ -55,7 +55,7 @@ function compileHints(names: RegExp): Plugin {
 }
 
 // The hashed text files under assets/ written once more as .br and .gz, at the strongest levels: the server sends the
-// ready one (app.py file()) instead of gzipping the same bundle on its event loop for every new client, and brotli is
+// ready one (server/kbtu/routes/pages.py file()) instead of gzipping the same bundle on its event loop for every new client, and brotli is
 // smaller still. Only text, and only what compression pays for.
 function precompress(): Plugin {
   return {
