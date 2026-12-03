@@ -34,7 +34,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  (PR 719: +12 measured): the friend-challenge deep link; the chess notice and lobby load separately. +200 for
  *  birthdays (PR 716: 215,118): the date's Settings words in the ru dictionary and Avatar's birthday mark. +50 for the
  *  new-club name message (PR 731: 215,166): the no-KBTU words in the ru dictionary. +200 for Patron levels and the
- *  medal ranking (PR 734): their words in the ru dictionary; the ranking screen is lazy. */
+ *  medal ranking (PR 734): their words in the ru dictionary; the ranking screen is lazy. Then down to MEASURED: the club
+ *  screens' recruitment and memo words (cast.*, memo.*: 253 entries) left ru.ts for lib/i18n/club, their screens' chunk. */
 const MAX_START_GZIP = 215_400;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;

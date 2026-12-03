@@ -7,6 +7,7 @@
   import { data } from '../../lib/state/data.svelte';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { haptic } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
@@ -25,13 +26,13 @@
     try {
       const x = await api.updateOrg(org, { joinQuestions: toSave(qs) });
       if (o) o.joinQuestions = x.joinQuestions;
-      haptic.ok(); say(t('cast.updated'), 'sparkles_3d'); close(overlay.id);
+      haptic.ok(); say(cw('cast.updated'), 'sparkles_3d'); close(overlay.id);
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
 </script>
 
-<Sheet {overlay} icon={ClipboardPen} full title={t('cast.questions')}>
+<Sheet {overlay} icon={ClipboardPen} full title={cw('cast.questions')}>
   <div class="stack">
     <p class="hint">{t('jr.qsHint')}</p>
     <QuestionsEditor bind:qs error={tried && unfinished(qs)} />

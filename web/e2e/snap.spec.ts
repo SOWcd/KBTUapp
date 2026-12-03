@@ -6,7 +6,10 @@
 // wider than the screen, no text out of its button). Accepting a change: e2e/README.md.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, settled, type Phone } from './fixtures';
-import ru from '../src/lib/i18n/ru';
+import main from '../src/lib/i18n/ru';
+import clubWords from '../src/lib/i18n/club.ru';
+
+const ru = { ...main, ...clubWords };
 
 const tr = (k: keyof typeof ru) => ru[k] as string;
 const nav = (page: Page) => page.getByRole('navigation', { name: tr('nav.label') });

@@ -14,6 +14,7 @@
   import { data, studioChanged } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { sw } from '../../lib/i18n/staff';
   import { dateInput, fromInputs, nowTs, time } from '../../lib/time';
   import { haptic } from '../../lib/tg';
@@ -52,7 +53,7 @@
   $effect(() => { void readTags(); });
 
   const r0 = untrack(() => round); // the form starts from it once
-  let title = $state(r0?.title ?? t('cast.defTitle', { club: data.orgs.find((o) => o.id === org)?.name ?? '' }));
+  let title = $state(r0?.title ?? cw('cast.defTitle', { club: data.orgs.find((o) => o.id === org)?.name ?? '' }));
   let picks = $state(r0?.picks ?? 2);
   let closeDate = $state(dateInput(r0?.closesAt ?? nowTs() + 7 * 86400)), closeTime = $state(r0 ? time(r0.closesAt) : '23:59');
   let resultsDate = $state(r0?.resultsBy ? dateInput(r0.resultsBy) : '');
@@ -97,72 +98,72 @@
       questions: toSave(qs) };
     try {
       if (r0) await api.updateRound(r0.id, input); else await api.openRound(org, input);
-      haptic.ok(); say(r0 ? t('cast.updated') : t('cast.opened'), 'party_popper_3d');
+      haptic.ok(); say(r0 ? cw('cast.updated') : cw('cast.opened'), 'party_popper_3d');
       studioChanged(); onsaved?.(); close(overlay.id);
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
 </script>
 
-<Sheet {overlay} icon={Megaphone} full title={r0 ? t('cast.edit') : t('cast.open')}>
+<Sheet {overlay} icon={Megaphone} full title={r0 ? cw('cast.edit') : cw('cast.open')}>
   <div class="stack">
     {#if team && o}
       <Group footnote={t('jr.openHint')}>
         <Row icon={UserPlus} title={t('jr.open')} accessory="switch" checked={o.recruiting} onchange={(on) => { haptic.tap(); void setOpen(on); }} />
-        {#if o.recruiting}<Row icon={ClipboardPen} title={t('cast.questions')} value={o.joinQuestions?.length ? String(o.joinQuestions.length) : t('jr.qsNone')} accessory="chevron" onclick={() => sheets.joinQuestions(org)} />{/if}
+        {#if o.recruiting}<Row icon={ClipboardPen} title={cw('cast.questions')} value={o.joinQuestions?.length ? String(o.joinQuestions.length) : t('jr.qsNone')} accessory="chevron" onclick={() => sheets.joinQuestions(org)} />{/if}
       </Group>
     {/if}
-    <p class="hint">{t('cast.openSub')}</p>
+    <p class="hint">{cw('cast.openSub')}</p>
 
-    <Field label={t('cast.name')} bind:value={title} maxlength={80} error={tried && err === 'title' ? t('ed.need') : undefined} />
+    <Field label={cw('cast.name')} bind:value={title} maxlength={80} error={tried && err === 'title' ? t('ed.need') : undefined} />
 
-    <h3 class="cap">{t('cast.deps')}</h3>
-    <p class="hint">{t('cast.depsHint')}</p>
+    <h3 class="cap">{cw('cast.deps')}</h3>
+    <p class="hint">{cw('cast.depsHint')}</p>
     {#if tags.length}
       <div class="wrap">
         {#each tags as g (g.id)}<Chip selected={deps.some((d) => d.tagId === g.id)} onclick={() => toggleDep(g.id)}><i class="dot" style:--c={g.color}></i>{g.name}</Chip>{/each}
       </div>
     {/if}
-    <div class="newtag"><Field label={t('cast.newTag')} bind:value={newTag} maxlength={30} />
-      <IconButton icon={Plus} kind="tinted" label={t('cast.newTag')} disabled={!newTag.trim()} onclick={makeTag} /></div>
-    <Group><Row dense title={t('cast.manageDeps')} accessory="chevron" onclick={() => sheets.teamSetup(org, readTags)} /></Group>
+    <div class="newtag"><Field label={cw('cast.newTag')} bind:value={newTag} maxlength={30} />
+      <IconButton icon={Plus} kind="tinted" label={cw('cast.newTag')} disabled={!newTag.trim()} onclick={makeTag} /></div>
+    <Group><Row dense title={cw('cast.manageDeps')} accessory="chevron" onclick={() => sheets.teamSetup(org, readTags)} /></Group>
     {#each deps as d (d.tagId)}
       {@const g = tags.find((x) => x.id === d.tagId)}
       <div class="dep" style:--c={g?.color ?? 'var(--accent)'}>
         <b>{g?.name ?? '…'}</b>
         <div class="two">
-          <Field label={t('cast.about')} bind:value={d.about} maxlength={200} placeholder={t('cast.aboutPh')} />
-          <Field label={t('cast.places')} bind:value={d.places} type="number" inputmode="numeric" placeholder="—" />
+          <Field label={cw('cast.about')} bind:value={d.about} maxlength={200} placeholder={cw('cast.aboutPh')} />
+          <Field label={cw('cast.places')} bind:value={d.places} type="number" inputmode="numeric" placeholder="—" />
         </div>
       </div>
     {/each}
     {#if deps.length > 1}
-      <span class="lbl">{t('cast.picks')}</span>
-      <Segmented items={[1, 2, 3].slice(0, deps.length).map((n) => ({ value: n, label: String(n) }))} bind:value={picks} label={t('cast.picks')} />
+      <span class="lbl">{cw('cast.picks')}</span>
+      <Segmented items={[1, 2, 3].slice(0, deps.length).map((n) => ({ value: n, label: String(n) }))} bind:value={picks} label={cw('cast.picks')} />
     {/if}
 
-    <h3 class="cap">{t('cast.questions')}</h3>
-    <p class="hint">{locked ? t('cast.qsLocked') : t('cast.qsHint')}</p>
+    <h3 class="cap">{cw('cast.questions')}</h3>
+    <p class="hint">{locked ? cw('cast.qsLocked') : cw('cast.qsHint')}</p>
     <QuestionsEditor bind:qs {locked} deps={deps.map((d) => d.tagId)} {tagName} error={tried && err === 'qs'} />
 
-    <h3 class="cap">{t('cast.dates')}</h3>
+    <h3 class="cap">{cw('cast.dates')}</h3>
     <!-- engine: Field has no date/time type: by hand, in Field's look (.fl) -->
     <div class="two">
-      <label class="fl" class:bad={tried && err === 'when'}><span>{t('cast.closes')}</span><input type="date" bind:value={closeDate} /></label>
+      <label class="fl" class:bad={tried && err === 'when'}><span>{cw('cast.closes')}</span><input type="date" bind:value={closeDate} /></label>
       <label class="fl" class:bad={tried && err === 'when'}><span>{sw('ed.regTime')}</span><input type="time" bind:value={closeTime} /></label>
     </div>
-    <label class="fl" class:bad={tried && err === 'results'}><span>{t('cast.resultsBy')}</span><input type="date" bind:value={resultsDate} /></label>
-    <p class="hint">{t('cast.resultsHint')}</p>
+    <label class="fl" class:bad={tried && err === 'results'}><span>{cw('cast.resultsBy')}</span><input type="date" bind:value={resultsDate} /></label>
+    <p class="hint">{cw('cast.resultsHint')}</p>
 
-    <Field label={t('cast.next')} multiline rows={3} maxlength={300} bind:value={next} placeholder={t('cast.nextPh')} />
-    <Field label={t('cast.decline')} multiline rows={3} maxlength={500} bind:value={decline} placeholder={t('cast.declinePh')} />
-    <Field label={t('cast.group')} bind:value={group} maxlength={140} inputmode="url" placeholder="https://t.me/+…"
-      error={tried && err === 'group' ? t('cast.groupBad') : undefined} />
-    <p class="hint">{t('cast.groupHint')}</p>
+    <Field label={cw('cast.next')} multiline rows={3} maxlength={300} bind:value={next} placeholder={cw('cast.nextPh')} />
+    <Field label={cw('cast.decline')} multiline rows={3} maxlength={500} bind:value={decline} placeholder={cw('cast.declinePh')} />
+    <Field label={cw('cast.group')} bind:value={group} maxlength={140} inputmode="url" placeholder="https://t.me/+…"
+      error={tried && err === 'group' ? cw('cast.groupBad') : undefined} />
+    <p class="hint">{cw('cast.groupHint')}</p>
   </div>
 
   {#snippet footer()}
-    <Button kind="primary" size="l" full loading={busy} onclick={save}>{r0 ? t('common.save') : t('cast.openGo')}</Button>
+    <Button kind="primary" size="l" full loading={busy} onclick={save}>{r0 ? t('common.save') : cw('cast.openGo')}</Button>
   {/snippet}
 </Sheet>
 

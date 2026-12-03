@@ -5,6 +5,7 @@
   import { api, type Id, type MemoAsks } from '../../lib/api';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { sw } from '../../lib/i18n/staff';
   import { dateInput, fromInputs } from '../../lib/time';
   import { haptic } from '../../lib/tg';
@@ -31,7 +32,7 @@
   function insert() { if (!text) return; haptic.ok(); oninsert(text); close(overlay.id); }
 </script>
 
-<Sheet {overlay} icon={StickyNote} tall title={t(`memo.${kind}`)}>
+<Sheet {overlay} icon={StickyNote} tall title={cw(`memo.${kind}`)}>
   <div class="stack">
     {#if timed}
       <!-- engine: Field has no date/time type (nor min): by hand, in Field's look (.fl) -->
@@ -40,14 +41,14 @@
         <label class="fl"><span>{sw('ed.start')}</span><input type="time" bind:value={f.start} /></label>
         <label class="fl"><span>{sw('ed.end')}</span><input type="time" bind:value={f.end} /></label>
       </div>
-      <Field label={t('ed.place')} bind:value={f.place} maxlength={80} placeholder={t('memo.itemPlacePh')} />
+      <Field label={t('ed.place')} bind:value={f.place} maxlength={80} placeholder={cw('memo.itemPlacePh')} />
     {/if}
     <MemoAsksForm bind:memo={f.memo} seats="" date={f.date} only={kind} />
-    {#if text}<h3 class="lbl">{t('memo.itemPreview')}</h3><p class="preview">{text}</p>{/if}
+    {#if text}<h3 class="lbl">{cw('memo.itemPreview')}</h3><p class="preview">{text}</p>{/if}
   </div>
 
   {#snippet footer()}
-    <Button kind="primary" size="l" full disabled={!text} onclick={insert}>{t('memo.itemInsert')}</Button>
+    <Button kind="primary" size="l" full disabled={!text} onclick={insert}>{cw('memo.itemInsert')}</Button>
   {/snippet}
 </Sheet>
 
