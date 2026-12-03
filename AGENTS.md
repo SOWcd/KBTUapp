@@ -30,7 +30,8 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
 ## Gotchas
 
 - `web/src/lib/i18n/{ru,kk,en}.ts` are ~70k tokens each: never read them whole. Add a string from `web/` with
-  `node tools/i18n.mjs add <key> --ru "…" --kk "…" --en "…"` (`--staff` for Admin/Studio-only words, read with `sw()`).
+  `node tools/i18n.mjs add <key> --ru "…" --kk "…" --en "…"` (`--staff` for Admin/Studio-only words, read with `sw()`; `--club` for a club's recruitment `cast.*` and memo
+  `memo.*` words, read with `cw()`).
 - API routes live in `server/kbtu/routes/<area>.py` (`app.py` keeps the setup and the shared dependencies); find one
   without reading them: `python3 server/tools/routes.py <text>`.
 - Today's tables: `server/kbtu/schema.current.sql` (generated). Never edit `schema.sql`: append to `MIGRATIONS` in

@@ -1,9 +1,11 @@
 // Adds one UI string to ru.ts, kk.ts and en.ts at the same spot, so the three files keep one key order (a vitest,
 // src/lib/i18n/i18n.test.ts, checks it): after --after, else after the last key that shares the longest prefix
 // with the new one (look.frame.x goes after the last look.frame.*, else after the last look.*).
-// usage: node tools/i18n.mjs add <key> --ru "..." --kk "..." --en "..." [--after <key>] [--staff]   (from web/)
+// usage: node tools/i18n.mjs add <key> --ru "..." --kk "..." --en "..." [--after <key>] [--staff | --club]   (from web/)
 // --staff: into staff.ru.ts, staff.kk.ts and staff.en.ts, the words only staff and organizer screens show (sw() from
 // lib/i18n/staff, out of the start bundle); never a word a start-bundle file shows.
+// --club: into club.ru.ts, club.kk.ts and club.en.ts, the club screens' cast.* and memo.* words (cw() from lib/i18n/club,
+// out of the start bundle too); never a word a start-bundle file shows.
 // Plain strings only; a plural ({ one, few, many, other }) is added by hand.
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -12,8 +14,9 @@ const LANGS = ['ru', 'kk', 'en'];
 const fail = (msg) => { console.error(`i18n: ${msg}`); process.exit(1); };
 
 const [cmd, key, ...args] = process.argv.slice(2);
-const staff = args.includes('--staff'), rest = args.filter((a) => a !== '--staff');
-const file = (l) => (staff ? `staff.${l}` : l);
+const set = args.includes('--staff') ? 'staff.' : args.includes('--club') ? 'club.' : '';
+const rest = args.filter((a) => a !== '--staff' && a !== '--club');
+const file = (l) => set + l;
 if (cmd !== 'add' || !key || key.startsWith('--')) fail('usage: node tools/i18n.mjs add <key> --ru "..." --kk "..." --en "..." [--after <key>]');
 if (!/^[\w-]+(\.[\w-]+)+$/.test(key)) fail(`"${key}" is not a key like area.name`);
 // the map's places live in spots.ts for kk and en (see its header): add those by hand

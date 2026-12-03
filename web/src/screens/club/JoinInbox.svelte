@@ -10,7 +10,8 @@
   import { data, phrase, studioChanged } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { t, tn } from '../../lib/i18n/index.svelte';
+  import { t } from '../../lib/i18n/index.svelte';
+  import { cw, cwn } from '../../lib/i18n/club';
   import { sw } from '../../lib/i18n/staff';
   import { relDay } from '../../lib/time';
   import { haptic, openLink } from '../../lib/tg';
@@ -67,19 +68,19 @@
   const line = (r: JoinRequest) => [r.course && t('person.course', { n: r.course }), schoolShort(r.school)].filter(Boolean).join(' · ');
 </script>
 
-<Sheet {overlay} icon={Inbox} full title={t('cast.card')}>
+<Sheet {overlay} icon={Inbox} full title={cw('cast.card')}>
   <div class="list">
     {#if casting}
       <Group>
-        <Row icon={Megaphone} title={round ? round.title : t('cast.cardOpen')} count={round?.counts?.new ?? 0}
-          value={round && !round.counts?.new ? tn('cast.apps', total) : undefined} accessory="chevron"
+        <Row icon={Megaphone} title={round ? round.title : cw('cast.cardOpen')} count={round?.counts?.new ?? 0}
+          value={round && !round.counts?.new ? cwn('cast.apps', total) : undefined} accessory="chevron"
           onclick={() => (round ? sheets.roundBoard(org) : sheets.roundSetup(org, null, loadRound))} />
       </Group>
     {:else if o}
       <!-- no casting right (a club's custom levels): the switch stays here -->
       <Group footnote={t('jr.openHint')}>
         <Row icon={UserPlus} title={t('jr.open')} accessory="switch" checked={o.recruiting} onchange={(on) => { haptic.tap(); void setOpen(on); }} />
-        {#if o.recruiting}<Row icon={ClipboardPen} title={t('cast.questions')} value={o.joinQuestions?.length ? String(o.joinQuestions.length) : t('jr.qsNone')} accessory="chevron" onclick={() => sheets.joinQuestions(org)} />{/if}
+        {#if o.recruiting}<Row icon={ClipboardPen} title={cw('cast.questions')} value={o.joinQuestions?.length ? String(o.joinQuestions.length) : t('jr.qsNone')} accessory="chevron" onclick={() => sheets.joinQuestions(org)} />{/if}
       </Group>
     {/if}
     {#if rs.status === 'error' && !rs.value}<EmptyState onretry={load} />

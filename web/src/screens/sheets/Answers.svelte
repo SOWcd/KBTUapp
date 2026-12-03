@@ -10,6 +10,7 @@
   // A student's answers to a club's own questions: a recruitment round's (RoundApply) and the always-open
   // applications' (JoinApply). Choices are chips; the rest fields, as long as the server takes them.
   import { t } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { haptic } from '../../lib/tg';
   import Field from '../../ui/Field.svelte';
   import Chip from '../../ui/Chip.svelte';
@@ -24,7 +25,7 @@
 </script>
 
 {#each questions as q (q.id)}
-  {@const label = q.text + (q.required ? '' : ' · ' + t('cast.optional'))}
+  {@const label = q.text + (q.required ? '' : ' · ' + cw('cast.optional'))}
   {@const error = tried && missing(q, answers) ? t('ed.need') : undefined}
   {#if q.kind === 'one' || q.kind === 'many'}
     <div class="q">

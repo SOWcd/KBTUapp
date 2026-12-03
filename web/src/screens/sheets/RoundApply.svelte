@@ -16,6 +16,7 @@
   import { readState } from '../../lib/state/readState.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { placeOf, t } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { dayMonth, time, slotTime } from '../../lib/time';
   import { haptic, openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
@@ -70,7 +71,7 @@
     if (picks.includes(id)) picks = picks.filter((x) => x !== id);
     else if (r && picks.length < r.picks) picks = [...picks, id];
     else if (r && r.picks === 1) picks = [id];
-    else say(t('cast.pickMax', { n: r?.picks ?? 1 }), 'raising_hands_3d_default');
+    else say(cw('cast.pickMax', { n: r?.picks ?? 1 }), 'raising_hands_3d_default');
   }
   const shown = $derived((r?.questions ?? []).filter((q) => q.tagId == null || picks.includes(q.tagId)));
   const payload = () => Object.fromEntries(shown.map((q) => [String(q.id), answers[q.id] ?? '']));
@@ -93,7 +94,7 @@
       sent = true; editing = false; saved = sending;
       haptic.ok();
       if (first) burst();
-      say(first ? t('cast.sent') : t('cast.saved'), 'party_popper_3d');
+      say(first ? cw('cast.sent') : cw('cast.saved'), 'party_popper_3d');
       void loadAfisha(); // the club's "applied" mark
     } catch (x) {
       haptic.error();
@@ -119,14 +120,14 @@
       const m = slots.find((x) => x.mine);
       if (r.mine) r.mine.slot = m ? { id: m.id, startsAt: m.startsAt, minutes: m.minutes, place: m.place } : null;
       picking = false; haptic.ok();
-      if (m) say(t('cast.ivBooked', { when: dayMonth(m.startsAt) + ', ' + slotTime(m) }), 'spiral_calendar_3d');
-    } catch (x) { haptic.error(); say(x instanceof ApiErr && x.code === 'full' ? t('cast.ivFull') : t('common.error'), 'warning_3d');
+      if (m) say(cw('cast.ivBooked', { when: dayMonth(m.startsAt) + ', ' + slotTime(m) }), 'spiral_calendar_3d');
+    } catch (x) { haptic.error(); say(x instanceof ApiErr && x.code === 'full' ? cw('cast.ivFull') : t('common.error'), 'warning_3d');
       api.roundSlots(r.id).then((y) => (slots = y)).catch(() => {}); }
   }
   // no time fits: "Message the club" (its President's DM, lib/clubdm), fetched ahead so the tap opens it at once
   let contact = $state<string | null>(null);
   function nothingFits() {
-    if (contact && club) openLink(clubDm(contact, club, session.me?.memberships ?? [])); else say(t('cast.ivWrite'), 'raising_hands_3d_default');
+    if (contact && club) openLink(clubDm(contact, club, session.me?.memberships ?? [])); else say(cw('cast.ivWrite'), 'raising_hands_3d_default');
   }
 
   function cancelEdit() {
@@ -142,13 +143,13 @@
   }
 
   async function withdraw() {
-    if (!r || !(await sheets.ask({ title: t('join.withdrawAsk'), text: t('cast.withdrawText'), ok: t('join.withdraw'), cancel: t('join.keep'), danger: true }))) return;
+    if (!r || !(await sheets.ask({ title: t('join.withdrawAsk'), text: cw('cast.withdrawText'), ok: t('join.withdraw'), cancel: t('join.keep'), danger: true }))) return;
     try { await api.withdrawRound(r.id); draft.discard(); haptic.soft(); void loadAfisha(); close(overlay.id); }
     catch { say(t('common.error'), 'warning_3d'); }
   }
 </script>
 
-<Sheet {overlay} icon={ClipboardPen} tall title={club?.name ?? t('cast.title')} hold={changed} onhold={askLeave}>
+<Sheet {overlay} icon={ClipboardPen} tall title={club?.name ?? cw('cast.title')} hold={changed} onhold={askLeave}>
   {#if round.status === 'error'}
     <EmptyState onretry={loadRound} />
   {:else if round.status === 'loading'}
@@ -157,10 +158,10 @@
     <EmptyState icon={ClipboardPen} title={t('cast.closed')} />
   {:else}
     {@const final = r.mine?.stage === 'yes' || r.mine?.stage === 'no'}
-    {@const steps = [[t('cast.stepSent'), sent], [t('cast.stepReview'), !!r.mine?.invited || final], ...(r.interviews ? [[t('cast.stepAudition'), final]] : []),
-      [r.resultsBy ? t('cast.stepResultsBy', { when: dayMonth(r.resultsBy) }) : t('cast.stepResults'), final]] as [string, boolean][]}
+    {@const steps = [[cw('cast.stepSent'), sent], [cw('cast.stepReview'), !!r.mine?.invited || final], ...(r.interviews ? [[cw('cast.stepAudition'), final]] : []),
+      [r.resultsBy ? cw('cast.stepResultsBy', { when: dayMonth(r.resultsBy) }) : cw('cast.stepResults'), final]] as [string, boolean][]}
     <header class="who">{#if club}<OrgLogo org={club} size={48} />{/if}
-      <div><h2 class="t-h2">{r.title}</h2><p class="t-foot">{club?.name} · {t('cast.until', { when: dayMonth(r.closesAt) + ', ' + time(r.closesAt) })}</p></div></header>
+      <div><h2 class="t-h2">{r.title}</h2><p class="t-foot">{club?.name} · {cw('cast.until', { when: dayMonth(r.closesAt) + ', ' + time(r.closesAt) })}</p></div></header>
     <div class="body">
     <!-- sent: the steps as one track, done as they pass, and the word on where it stands; the club's own "what's next"
          in the same card (before sending it stands alone) -->
@@ -168,28 +169,28 @@
       <div class="card">
         {#if sent}<ol class="steps">{#each steps as [label, done] (label)}<li class={{ done }}><i>{#if done}<Check size={13} strokeWidth={3} />{/if}</i>{label}</li>{/each}</ol>{/if}
         {#if r.nextText}<p class="t-body selectable">{r.nextText}</p>{/if}
-        {#if r.mine?.stage === 'yes'}<p class="t-callout">{t('cast.youreIn')}</p>{:else if r.mine?.stage === 'no' && r.declineText}<p class="t-callout">{r.declineText}</p>{:else if sent && !final}<p class="t-foot">{t('cast.botTells')}</p>{/if}
+        {#if r.mine?.stage === 'yes'}<p class="t-callout">{cw('cast.youreIn')}</p>{:else if r.mine?.stage === 'no' && r.declineText}<p class="t-callout">{r.declineText}</p>{:else if sent && !final}<p class="t-foot">{cw('cast.botTells')}</p>{/if}
       </div>
     {/if}
     {#if r.mine?.invited}
       <!-- the interview: the time to pick, or mine -->
       {#if r.mine.slot && !picking}
-        <Group caption={t('cast.ivTitle')}>
+        <Group caption={cw('cast.ivTitle')}>
           <Row title="{dayMonth(r.mine.slot.startsAt)}, {slotTime(r.mine.slot)}" subtitle={placeOf(r.mine.slot.place)} />
-          <Row tone="action" title={t('cast.ivChange')} onclick={() => (picking = true)} />
+          <Row tone="action" title={cw('cast.ivChange')} onclick={() => (picking = true)} />
         </Group>
       {:else}
-        <Group caption={t('cast.ivTitle')} footnote={days.length ? t('cast.ivPick') : t('cast.ivNone')}>
+        <Group caption={cw('cast.ivTitle')} footnote={days.length ? cw('cast.ivPick') : cw('cast.ivNone')}>
           {#each days as [day, list] (day)}
             <!-- each time under its own place: the bot's "the place changed" lands here for one who hasn't picked a time -->
             <div class="kb-row ivday"><span class="dl">{day}</span>
               {#each byPlace(list) as [at, ss] (at)}
                 <span class="pl">{at}</span>
-                <div class="chips">{#each ss as s (s.id)}<Chip selected={!!s.mine} onclick={() => take(s)}>{slotTime(s)}{s.capacity > 1 && s.capacity < 500 ? ' · ' + t('cast.ivLeft', { n: s.left }) : ''}</Chip>{/each}</div>
+                <div class="chips">{#each ss as s (s.id)}<Chip selected={!!s.mine} onclick={() => take(s)}>{slotTime(s)}{s.capacity > 1 && s.capacity < 500 ? ' · ' + cw('cast.ivLeft', { n: s.left }) : ''}</Chip>{/each}</div>
               {/each}</div>
           {/each}
-          <Row tone="action" title={t('cast.ivNothing')} onclick={nothingFits} />
-          {#if r.mine.slot}<Row tone="action" title={t('cast.ivDrop')} onclick={() => take(null)} />{/if}
+          <Row tone="action" title={cw('cast.ivNothing')} onclick={nothingFits} />
+          {#if r.mine.slot}<Row tone="action" title={cw('cast.ivDrop')} onclick={() => take(null)} />{/if}
         </Group>
       {/if}
     {/if}
@@ -197,7 +198,7 @@
     <fieldset disabled={!r.open}>
     {#if r.departments.length > 1}
     <div>
-      <Group caption={r.picks > 1 ? t('cast.picksMany', { n: r.picks }) : t('cast.picksOne')}>
+      <Group caption={r.picks > 1 ? cw('cast.picksMany', { n: r.picks }) : cw('cast.picksOne')}>
         {#each r.departments as d (d.tagId)}
           {@const n = picks.indexOf(d.tagId)}
           <Row title={d.name} subtitle={d.about || undefined} accessory="check" checked={n >= 0} onclick={() => pick(d.tagId)}>
@@ -206,7 +207,7 @@
           </Row>
         {/each}
       </Group>
-      {#if tried && !picks.length}<p class="err">{t('cast.pickOne')}</p>{/if}
+      {#if tried && !picks.length}<p class="err">{cw('cast.pickOne')}</p>{/if}
     </div>
     {/if}
     <Answers questions={shown} bind:answers {tried} />
@@ -217,19 +218,19 @@
   {/if}
   {#snippet footer()}
     {#if r?.open && !sent}
-      <p class="t-foot shares">{t('cast.shares')}</p>
-      <Button kind="primary" size="l" full loading={busy} onclick={send}>{t('cast.send')}</Button>
+      <p class="t-foot shares">{cw('cast.shares')}</p>
+      <Button kind="primary" size="l" full loading={busy} onclick={send}>{cw('cast.send')}</Button>
     {:else if r?.open && editing}
       <div class="btns">
         <Button kind="neutral" size="l" onclick={cancelEdit}>{t('common.cancel')}</Button>
-        <Button kind="primary" size="l" full loading={busy} disabled={snap === saved} onclick={send}>{t('cast.save')}</Button>
+        <Button kind="primary" size="l" full loading={busy} disabled={snap === saved} onclick={send}>{cw('cast.save')}</Button>
       </div>
     {:else if r?.mine?.stage === 'yes' && r.groupLink}
       <!-- accepted: the club's group, one tap (the bot only says it's here) -->
       {@const link = r.groupLink}
-      <Button kind="primary" size="l" full onclick={() => { haptic.tap(); openLink(link); }}>{#snippet icon()}<TelegramMark size={20} />{/snippet}{t('cast.joinGroup')}</Button>
+      <Button kind="primary" size="l" full onclick={() => { haptic.tap(); openLink(link); }}>{#snippet icon()}<TelegramMark size={20} />{/snippet}{cw('cast.joinGroup')}</Button>
     {:else if r?.open && r.mine?.stage === 'sent'}
-      <Button kind="secondary" size="l" full onclick={() => { haptic.select(); editing = true; }}>{t('cast.change')}</Button>
+      <Button kind="secondary" size="l" full onclick={() => { haptic.select(); editing = true; }}>{cw('cast.change')}</Button>
     {/if}
   {/snippet}
 </Sheet>

@@ -10,6 +10,7 @@
   import { data, phrase } from '../../lib/state/data.svelte';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { haptic } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { burst } from '../../ui/burst';
@@ -78,8 +79,8 @@
     <Answers questions={qs} bind:answers {tried} />
   </div>
   {#snippet footer()}
-    <p class="t-foot shares">{t('cast.shares')}</p>
-    <Button kind="primary" size="l" full loading={busy} onclick={send}>{t('cast.send')}</Button>
+    <p class="t-foot shares">{cw('cast.shares')}</p>
+    <Button kind="primary" size="l" full loading={busy} onclick={send}>{cw('cast.send')}</Button>
   {/snippet}
 </Sheet>
 

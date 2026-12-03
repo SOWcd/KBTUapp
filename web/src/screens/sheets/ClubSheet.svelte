@@ -35,6 +35,7 @@
   import { clubPage, data, toggleJoin, toggleSub, type ClubPage } from '../../lib/state/data.svelte';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { t, tn, fmtNum } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { roleLabel } from '../../lib/perms';
   import { sheets } from '../../lib/state/sheets';
   import { social } from '../../lib/social';
@@ -108,7 +109,7 @@
   {#if o}
     <!-- the caps line: my place there, else its recruiting, else that it takes no one -->
     <ClubCover org={o} sub={service(o) ? t('clubs.office') : o.official ? t('clubs.official') : t('club.initiative')} edit={t('ce.title')} onedit={o.myRights?.includes('profile') ? () => sheets.clubEdit(o.id) : undefined}
-      tag={o.myRole ? t('club.myRole', { role: roleLabel({ role: o.myRole, title: o.myTitle, titleKk: o.myTitleKk, titleEn: o.myTitleEn }) }) : o.round ? t('cast.recruiting', { when: dayMonth(o.round.closesAt) }) : shut && o.members ? t('club.closedTag') : undefined}>
+      tag={o.myRole ? t('club.myRole', { role: roleLabel({ role: o.myRole, title: o.myTitle, titleKk: o.myTitleKk, titleEn: o.myTitleEn }) }) : o.round ? cw('cast.recruiting', { when: dayMonth(o.round.closesAt) }) : shut && o.members ? t('club.closedTag') : undefined}>
       <span class="ellipsis">{[tn('club.members', o.members), tn('clubs.subscribers', o.subscribers)].join(' · ')}</span>
       {#if eventRating != null && (o.kind === 'club' || o.kind === 'school')}<span class="rate" role="img" aria-label="{t('rate.orgTitle')}: {t('rate.orgValue', { n: fmtNum(eventRating) })}"><Star size={12} fill="currentColor" />{fmtNum(eventRating)}</span>{/if}
     </ClubCover>
@@ -209,7 +210,7 @@
           <!-- next to a join action the bell needs no words -->
           <Button round kind={o.subscribed ? 'neutral' : 'secondary'} size="l" label={sub} icon={bell} onclick={() => toggleSub(id)} />
           {#if o.round}
-            <Button kind={o.round.applied ? 'neutral' : 'primary'} size="l" full onclick={() => sheets.roundApply(o.id)}>{o.round.applied ? t('cast.applied') : t('join.apply')}</Button>
+            <Button kind={o.round.applied ? 'neutral' : 'primary'} size="l" full onclick={() => sheets.roundApply(o.id)}>{o.round.applied ? cw('cast.applied') : t('join.apply')}</Button>
           {:else if o.myRequest === 'rejected'}
             <Button kind="neutral" size="l" full disabled>{t('join.notNow')}</Button>
           {:else if o.myRequest || o.recruiting}
@@ -224,7 +225,7 @@
     {:else if o && fetched?.groupLink}
       <!-- a member the club took through a round: its group, one tap (the bot's "you're in" leads here) -->
       {@const link = fetched.groupLink}
-      <Button kind="primary" size="l" full icon={send} onclick={() => tap(link)}>{t('cast.joinGroup')}</Button>
+      <Button kind="primary" size="l" full icon={send} onclick={() => tap(link)}>{cw('cast.joinGroup')}</Button>
     {/if}
   {/snippet}
 </Sheet>
