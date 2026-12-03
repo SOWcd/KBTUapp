@@ -7,8 +7,7 @@ import pytest
 
 from kbtu import logic, receipt
 from kbtu.logic import receipts, seats, signup
-from helpers import env, login, set_clock, _shot, tma, uid_of  # noqa: F401 (env is a fixture)
-from test_event_teams import _event, _go, _list, _people
+from helpers import env, login, set_clock, _shot, tma, uid_of  # noqa: F401 (env is a fixture)from test_event_teams import _event, _go, _list, _people
 from test_paid_teams import _rid
 from test_team_guests import PAID, _club
 
@@ -490,5 +489,9 @@ def test_waitlist_hands_no_paid_hold_past_the_cap(paid, monkeypatch):
     row = _send(paid, monkeypatch, a, {**_fields(now), "amount": 1500})                 # unreviewed: the cap is reached
     assert c.delete(f"/api/events/{eid}/registration", headers=tma(b)).status_code == 200
     assert status(d) == "waitlist"
+    con.execute("UPDATE registrations SET checked_in_at = ? WHERE id = ?", (now, row["registration_id"]))  # the cap lifts at the door
+    new, = _people(c, 1, first=103)
+    assert _go(c, eid, new).json()["my"]["status"] == "waitlist"                           # behind those waiting, never ahead
+    con.execute("UPDATE registrations SET checked_in_at = NULL WHERE id = ?", (row["registration_id"],))
     assert c.post(f"/api/receipts/{row['id']}/review", headers=tma(20), json={"reject": False}).status_code == 204
     assert status(d) == "hold"
