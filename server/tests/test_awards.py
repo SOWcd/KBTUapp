@@ -347,6 +347,59 @@ def test_streak_board(env, con):
     assert line(board("cat")) == [(cat["id"], 2, 2, 1)] and board("cat")["me"] == {"place": 1}
 
 
+def test_medal_ranking_sums_levels_and_breaks_ties_by_last_reach(env, con):
+    c, _ = env
+    ali, bea, cat, dan = (login(c, 80 + i, name)["id"] for i, name in enumerate(("ali", "bea", "cat", "dan")))
+    con.executemany("INSERT INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, ?, ?, ?)", [
+        (ali, "regular", 3, 50), (ali, "honor", 1, 140),
+        (bea, "regular", 2, 80), (bea, "streak", 2, 120),
+        (cat, "first50", 1, 25), (cat, "init26", 1, 25),
+        (dan, "regular", 4, 150), (dan, "ideas", 1, 160),
+    ])
+    con.commit()
+    response = c.get("/api/awards/ranking", headers=tma(80))
+    assert response.status_code == 200 and response.headers["cache-control"] == "private, no-store"
+    assert [(r["person"]["id"], r["levels"]) for r in response.json()] == [(dan, 5), (bea, 4), (ali, 4)]
+    assert all(set(r) == {"person", "levels"} for r in response.json())
+
+
+def test_medal_ranking_respects_profile_and_medal_visibility(env, con):
+    c, _ = env
+    ali, bea, cat, dan, emi = (login(c, 80 + i, name)["id"] for i, name in enumerate(("ali", "bea", "cat", "dan", "emi")))
+    guest = c.get("/api/me", headers=tma(85)).json()["id"]
+    con.executemany("INSERT INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, ?, ?, ?)", [
+        (bea, "regular", 1, 80), (bea, "activist", 4, 90),
+        (cat, "regular", 3, 80), (dan, "regular", 3, 80), (emi, "regular", 3, 80), (guest, "regular", 3, 80),
+    ])
+    con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (cat,))
+    con.execute("UPDATE students SET consent_version = 'staff' WHERE user_id = ?", (dan,))
+    con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (emi,))
+    con.commit()
+    logic.donations.add_manual(con, bea, 50000)
+
+    def ranking(tg=80):
+        return [(r["person"]["id"], r["levels"]) for r in c.get("/api/awards/ranking", headers=tma(tg)).json()]
+
+    assert ranking() == [(bea, 5)]
+    denied = c.get("/api/awards/ranking", headers=tma(85))
+    assert denied.status_code == 401 and denied.json()["error"] == "need_student"
+    hidden = c.put("/api/donate/consent", headers=tma(81), json={
+        "show": False, "consent": logic.donations.CONSENT, "rev": None,
+    })
+    assert hidden.status_code == 200 and ranking() == [(bea, 1)]
+    c.patch("/api/me", headers=tma(81), json={"showBoard": False})
+    assert ranking() == []
+    c.patch("/api/me", headers=tma(81), json={"showBoard": True})
+    assert ranking() == [(bea, 1)]
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (bea, ali))
+    con.commit()
+    assert ranking() == []
+    con.execute("DELETE FROM blocks")
+    con.execute("UPDATE users SET delete_at = 1 WHERE id = ?", (bea,))
+    con.commit()
+    assert ranking() == []
+
+
 def test_badge_skin(env, con):
     """Badge skins: I show the lanyard of a club I'm in (by slug, official or not), or the KBTU one; never picked, a club
     with a badge shows by itself; my pick holds, and others see it. A club's is its members' alone (Oct 31); the

@@ -51,6 +51,7 @@ def _streak(mine: set[int], busy: set[int], this_week: int) -> tuple[int, int]:
 
 ACTIVIST_POSTS = (1, 3, 8, 15)
 ACTIVIST_EVENTS = (2, 6, 15, 30)
+PATRON_THRESHOLDS = (1, 5_000, 20_000, 50_000)
 
 
 def _activist_posts(con, uid: int) -> int:
@@ -108,7 +109,7 @@ ACHIEVEMENTS = [  # code, emoji, needs, secret
     ("anthem", "headphone_3d", (1,), False),  # listened to KBTU's anthem start to finish without skipping (the anthem sheet: anthem_heard)
     ("supporter", "fire_3d", (1,), False),  # "Fuel": a new Stars gift (stars.paid), or the creator by hand; others see it only on the showcase
     ("honor", "puzzle_piece_3d", (1,), False),
-    ("sponsor", "blue_heart_3d", (1, 2, 3), False),  # counts are tiers, never donation amounts
+    ("sponsor", "blue_heart_3d", tuple(range(1, len(PATRON_THRESHOLDS) + 1)), False),  # profiles carry tiers only
     ("club_founder", "rocket_3d", (1,), False),  # founded a club (official or at the Ascent's top): by hand in Admin, the club on the grant's note
 ]
 # Couch critic: the forum channel's posts I commented under, each once (critic()). Off until the
@@ -262,6 +263,22 @@ def board(con, v) -> dict:
             "me": {"place": place[v.id]} if v.id in shown and v.id in place else None, "total": len(order)}
 
 
+def medal_ranking(con, v) -> list[dict]:
+    """Rank by recorded earned levels of public medals, using the last included reach to break a tie."""
+    core.need_student(v)
+    # Honor is a one-level medal in Awards. Activist levels can identify anonymous writers.
+    codes = [code for code, _, needs, _ in ACHIEVEMENTS if (len(needs) > 1 or code == "honor") and code != "activist"]
+    ranked = rows(con, f"""SELECT {core.PERSON_COLS}, SUM(l.level) AS score
+        FROM achievement_levels l JOIN users u ON u.id = l.user_id JOIN students s ON s.user_id = u.id
+        {donations.PUBLIC_JOIN}
+        WHERE {_BOARD_OK} AND s.manual = 0 AND NOT {core.staff_sql()}
+          AND l.level > 0 AND l.code IN ({','.join('?' * len(codes))})
+          AND (l.code != 'sponsor' OR {donations.PUBLIC_NAME})
+          AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ? UNION SELECT user_id FROM blocks WHERE blocked_id = ?)
+        GROUP BY u.id ORDER BY score DESC, MAX(l.reached_at), u.id LIMIT ?""", *codes, v.id, v.id, BOARD_TOP)
+    return [{"person": core.person_ref(r), "levels": r["score"]} for r in ranked]
+
+
 def brought(con, uid: int) -> int:
     """Students my invite link brought: only those who finished the KBTU sign-in count (a Telegram account alone is free)."""
     return one(con, """SELECT COUNT(*) FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 0
@@ -343,12 +360,17 @@ def sync_levels(con) -> None:
     put = lambda key: con.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, mark))  # noqa: E731
     if not last or last[0] != mark:
         with tx(con):  # the re-tier moves stored levels once: done with its mark in one transaction, never twice
-            for code in was.keys() & now.keys():
+            for code in (was.keys() & now.keys()) - {"sponsor"}:
                 if list(was[code]) != list(now[code]):
                     for r in rows(con, "SELECT user_id, level, seen FROM achievement_levels WHERE code = ?", code):
                         con.execute("UPDATE achievement_levels SET level = ?, seen = ? WHERE user_id = ? AND code = ?",
                                     (to(code, min(r["level"], len(was[code]))), to(code, min(r["seen"], len(was[code]))), r["user_id"], code))
             put("achievements")
+    # Patron follows the ledger, including donors without a student row.
+    if not filled or dict(json.loads(filled[0])).get("sponsor") != now["sponsor"]:
+        with tx(con):
+            for r in rows(con, "SELECT DISTINCT user_id FROM donations WHERE status = 'confirmed'"):
+                donations.sync_medal(con, r[0], quiet=True)
     # the fill only raises levels (safe to repeat): ~300 students a commit, so one write lock isn't held over all of them
     # (3.2 s at 5k). Stopped midway, the next start finishes it, quietly (`was` is the new list by then).
     students = [r[0] for r in rows(con, "SELECT user_id FROM students")]

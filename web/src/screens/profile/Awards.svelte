@@ -5,10 +5,12 @@
   // app's one-time ones, then the events'. "Showcase" turns the page into a picker: up to 6 medals or pins for the badge on Me, in the order tapped, with the shelf previewed on top. A tap otherwise opens the award card.
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Check from '@lucide/svelte/icons/check';
+  import Trophy from '@lucide/svelte/icons/trophy';
   import { api, type Achievement } from '../../lib/api';
   import { session } from '../../lib/state/session.svelte';
   import { data, loadMyCard } from '../../lib/state/data.svelte';
-  import { ui, say } from '../../lib/state/ui.svelte';
+  import { loadMedalRanking, medalRanking } from '../../lib/state/medalRanking.svelte';
+  import { open, say } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { achItem, achKey, achName, awardRatio, awardTier, badgeItem, closest as closestOf, hero, isMedal, isRound, leftLine, METALS, metalOf, nextOf, shelfItem, tierName, weakestBar, yearOf, type ShelfItem } from '../../lib/awards';
@@ -18,8 +20,11 @@
   import Pin from '../../ui/Pin.svelte';
   import Award from '../../ui/Award.svelte';
   import Button from '../../ui/Button.svelte';
+  import Group from '../../ui/Group.svelte';
+  import Row from '../../ui/Row.svelte';
   import KbtuMark from '../../ui/KbtuMark.svelte';
   import Recent from './Recent.svelte';
+  import MedalRanking from './MedalRanking.svelte';
   import Segmented from '../../ui/Segmented.svelte';
 
   const me = $derived(session.me);
@@ -76,7 +81,9 @@
     finally { saving = false; }
   }
   const preview = $derived(p ? picked.map((k) => shelfItem(p!, k)).filter((x): x is ShelfItem => !!x) : []);
-  const open = (it: ShelfItem) => sheets.award(it, true);
+  const openAward = (it: ShelfItem) => sheets.award(it, true);
+  const openRanking = () => open(MedalRanking, {}, undefined, 'medal-ranking');
+  $effect(() => { if (me?.student && (medalRanking.owner !== me.id || !medalRanking.rows)) void loadMedalRanking(true); });
 </script>
 
 <div class="page" class:editing>
@@ -93,6 +100,9 @@
         <p class="t-foot">{p && p.attended >= 0 ? `${p.attended} ${tn('person.eventsWord', p.attended)}` : ' '}</p></span>
       {#if p && !editing}<button class="pill" onclick={edit}><Sparkles size={17} />{t('awp.showcase')}</button>{/if}
     </header>
+    {#if me?.student && !editing}
+      <Group><Row icon={Trophy} title={t('awp.ranking')} accessory="chevron" onclick={openRanking} /></Group>
+    {/if}
 
     {#if p}
       {#if editing}
@@ -117,7 +127,7 @@
         {@const bar = weakestBar(a)}
         {@const order = picked.indexOf(a.code)}
         <button class="ach {tierClass(a)}" class:zn={!isRound(a)} class:off={a.level === 0} class:on={editing && order >= 0} style="--i:{i}"
-                onclick={() => (editing ? toggle(a.code, a.level > 0) : open(achItem(a)))}>
+                onclick={() => (editing ? toggle(a.code, a.level > 0) : openAward(achItem(a)))}>
           <span class="md"><Medal {a} size={62} /></span>
           <b class="nm">{achName(a)}</b>
           <i class="tr">{a.level ? (a.levels.length > 1 ? t('aw.level', { tier: tierName(a) }) : t('aw.have')) : t('ach.locked')}</i>
@@ -136,7 +146,7 @@
       <div class="pane" class:gone={tab !== 'ach'}>
         {#if closest && !editing}
           {@const n = nextOf(closest)}
-          <button class="next" onclick={() => open(achItem(closest))}>
+          <button class="next" onclick={() => openAward(achItem(closest))}>
             <Medal a={closest} size={60} />
             <span class="nx">
               <i class="t-cap">{t('awp.next')}</i>
@@ -156,7 +166,7 @@
         <div class="pins">
           {#each p.awards.badges as b, i (b.eventId)}
             {@const order = picked.indexOf('b' + b.eventId)}
-            <button class="pinc" class:on={editing && order >= 0} style="--i:{i}" onclick={() => (editing ? toggle('b' + b.eventId, true) : open(badgeItem(b)))}>
+            <button class="pinc" class:on={editing && order >= 0} style="--i:{i}" onclick={() => (editing ? toggle('b' + b.eventId, true) : openAward(badgeItem(b)))}>
               <Pin emoji={b.emoji} color={b.color} year={yearOf(b.at)} size={64} />
               <b class="nm">{b.title}</b>
               <i class="tr">{dayMonth(b.at)}</i>

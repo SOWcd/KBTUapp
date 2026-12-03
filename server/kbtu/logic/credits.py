@@ -250,20 +250,26 @@ def _login(gh: str) -> str:
 
 
 def add(con, who: int | str, kind: str, ru: str, kk: str, en: str, gh: str | None = None, via_ai: bool = False) -> int:
-    """who: a Telegram id, or "gh:<login>" alone; gh: the same person's login beside a Telegram id (`--gh`), on their
+    """who: a Telegram id, "uid:<app user id>", or "gh:<login>" alone; gh: the same person's login beside their account, on their
     named card (after their yes).
     via_ai: help running our tasks with their own AI subscription (`--ai`), a tag beside the unchanged line."""
     lines = [" ".join(x.split()) for x in (ru, kk, en)]
     alone = isinstance(who, str) and who.startswith("gh:")
+    internal = isinstance(who, str) and who.startswith("uid:")
     if alone and gh is not None:
         raise ValueError("gh:<login> or a Telegram id with --gh <login>, not both")
     gh = _login(who[3:] if alone else gh) if alone or gh is not None else None
-    tg_id = None if alone else int(who)
+    tg_id = None if alone or internal else int(who)
     if (tg_id is not None and tg_id <= 0) or kind not in KINDS or not all(0 < len(x) <= LINE_MAX for x in lines):
         raise ValueError(f"a Telegram id, one of {KINDS}, three lines of 1..{LINE_MAX} characters")
     if any(re.search(r"@\w|https?://|t\.me/|www\.|\d{5,}", x, re.I) for x in lines):
         raise ValueError(f"no handle, link or id in a line: {REMIND}")
     with tx(con):
+        if internal:
+            user = one(con, "SELECT tg_id FROM users WHERE id = ? AND tg_id > 0 AND delete_at IS NULL", int(who[4:]))
+            if not user:
+                raise ValueError("no active Telegram account for that app user id")
+            tg_id = user["tg_id"]
         return con.execute("INSERT INTO credits (tg_id, gh, kind, ru, kk, en, created_at, via_ai) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                            (tg_id, gh, kind, *lines, core.now(), int(via_ai))).lastrowid
 

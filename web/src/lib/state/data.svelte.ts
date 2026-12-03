@@ -261,7 +261,7 @@ export async function deleteGallery(p: AlbumPhoto): Promise<AlbumPhoto[] | null>
 /** A load that a quiet refresh (join: the app's start, a page coming into view) shares with the one already on its way:
  *  at a launch several asked at once and the same read went several times. A refresh after a write never joins: it must
  *  see the write. latest(): this load is still the newest one. */
-function joinable(run: (latest: () => boolean) => Promise<void>): (join?: boolean) => Promise<void> {
+export function joinable(run: (latest: () => boolean) => Promise<void>): (join?: boolean) => Promise<void> {
   let flight: Promise<void> | null = null;
   return (join = false) => {
     if (join && flight) return flight;
@@ -350,7 +350,7 @@ export const loadRegistry = () => quiet(async () => { data.registry = await api.
 export const loadChatTrees = () => quiet(async () => { data.chatTrees = await api.registryChats(); });
 
 /** Pictures a page is about to show, into the browser's cache once the app is idle. */
-function warm(...lists: (string | null | undefined)[][]): void {
+export function warm(...lists: (string | null | undefined)[][]): void {
   setTimeout(() => { for (const u of lists.flat()) if (u) { const img = new Image(); img.decoding = 'async'; img.src = u; } }, 300);
 }
 

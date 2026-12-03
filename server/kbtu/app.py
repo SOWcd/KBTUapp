@@ -1769,6 +1769,10 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     def streak_board(con: Con, v: Me):
         return logic.profiles.board(con, v)
 
+    @app.get("/api/awards/ranking")
+    def medal_ranking(con: Con, v: Me, _: NoStore):
+        return logic.profiles.medal_ranking(con, v)
+
     @app.get("/api/friends/find")
     def find_friend(con: Con, v: Me, username: str = ""):
         return logic.find_student(con, v, username)
