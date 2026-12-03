@@ -129,7 +129,10 @@ def test_status_answer_overdue_and_message(ap, monkeypatch):
     assert act(status="closed").status_code == 400                                   # closing needs an answer
     assert act(status="work").json()["status"] == "work"
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'appeal_answer'").fetchone()   # a status alone: no message
-    monkeypatch.setattr(logic.core, "now", lambda: a["due"] + 60)                      # past due, still open: overdue
+    sg_over = appeals._day(a["due"]) + 86400                                        # SG's flag: the due day over (its time would pin an anonymous one's)
+    monkeypatch.setattr(logic.core, "now", lambda: a["due"] + 60)                      # past due, still open: overdue to the author
+    assert c.get("/api/appeals", headers=tma(ANN)).json()["items"][0]["overdue"] and not act(status="work").json()["overdue"]
+    monkeypatch.setattr(logic.core, "now", lambda: sg_over)                            # and to SG once the day is over
     assert c.get("/api/appeals", headers=tma(ANN)).json()["items"][0]["overdue"]
     r = act(status="closed", answer="Fixed on Wednesday").json()
     assert r["status"] == "closed" and r["answer"] == "Fixed on Wednesday" and r["overdue"]   # closing doesn't reset it
