@@ -31,15 +31,13 @@
   // the status bar's colour: this theme's ground, whichever the system's is
   var light = document.documentElement.dataset.boot === 'light', c = light ? '#F2F2F7' : '#000000', m = document.querySelectorAll('meta[name="theme-color"]');
   for (var i = 0; i < m.length; i++) m[i].content = c;
-  // The home-screen app's status bar: iOS fixes its style at launch and never recolours its strip after (theme-color
-  // changed at runtime left a black band over the light page; owner, Nov 25). Dark: the page draws under it
-  // (black-translucent: the bar is our own ground, whatever the screen's, a sheet's blue too) with its white clock.
-  // Light: translucent would put that white clock on the light ground, so the default strip in theme-color, a dark clock.
-  // Chosen here from the kept theme, before the first paint; a switch takes the matching style from the next launch.
-  // Telegram never gets here (returned above).
+  // The home-screen app's status bar: always the default strip in theme-color (the ground above), never
+  // black-translucent. iOS 26 with black-translucent puts the window at the screen's top but keeps it a status bar
+  // shorter (measured Dec 2, web_ios_standalone: screen.height - innerHeight 49-64 px, #app fills the window), so a black
+  // band stood under the nav. Telegram never gets here (returned above).
   var sb = document.createElement('meta');
   sb.name = 'apple-mobile-web-app-status-bar-style';
-  sb.content = light ? 'default' : 'black-translucent';
+  sb.content = 'default';
   document.head.appendChild(sb);
   // The home-screen app on an iPhone: the launch picture covers the whole screen, the window may not. With the default
   // strip it begins under the status bar, and iOS may keep that strip in dark too (the style it had when the app was

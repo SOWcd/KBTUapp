@@ -1,7 +1,7 @@
 """Nov 6: club socials without Telegram, "Message the club" to the President, no emoji in org names."""
 from __future__ import annotations
 
-from kbtu import logic, outbox
+from kbtu import logic
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 from test_team_link import _club
 
@@ -62,45 +62,3 @@ def test_no_emoji_in_names(env):
     r = c.post("/api/admin/orgs", headers=tma(20, "Pres"), json={"name": "Art \u2728", "short": "AR", "emoji": "trophy_3d"})
     assert r.status_code == 400 and "emoji" in r.text
     assert c.post("/api/admin/orgs", headers=tma(20, "Pres"), json={"name": "Caf\u00e9 \u00d8rsted", "short": "CO", "emoji": "trophy_3d"}).status_code == 200
-
-
-def test_strip_emoji_names_once(env):
-    """Old names lose their emoji once (letters like \u00f3 stay), slug kept, audited, the President told in a template."""
-    c, cfg = env
-    pres = login(c, 20, "pres")
-    con = _club(cfg, pres["id"])
-    con.execute("UPDATE orgs SET name = ?, i18n = ? WHERE id = 1", ("\u0442\u0438\u043a\u0442\u043e\u043a \u0445\u0430\u0443\u0441 kbTTu\U0001f919\U0001f3ff\U0001f919\U0001f3ff",
-                                                                    '{"en": {"name": "tiktok house kbTTu\U0001f919"}}'))
-    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'sol', 'club', 'Sol\u00f3 \u00d8', 'SO', 'trophy_3d', 0)")
-    logic.strip_emoji_names(con)
-    o = con.execute("SELECT name, slug, i18n FROM orgs WHERE id = 1").fetchone()
-    assert (o["name"], o["slug"]) == ("\u0442\u0438\u043a\u0442\u043e\u043a \u0445\u0430\u0443\u0441 kbTTu", "it") and "\\ud83e" not in o["i18n"] and "\U0001f919" not in o["i18n"]
-    assert con.execute("SELECT name FROM orgs WHERE id = 2").fetchone()[0] == "Sol\u00f3 \u00d8"
-    assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'org_edit' AND target = 'org:1'").fetchone()[0] == 1
-    m = con.execute("SELECT * FROM bot_outbox WHERE kind = 'club_emoji'").fetchone()
-    assert m["user_id"] == pres["id"] and m["ref"] == "emo:1"
-    for lang in ("ru", "kk", "en"):
-        text, button, start = outbox._render(con, {**dict(m), "lang": lang})
-        assert "kbTTu" in text and button and start == "cl_1"
-    con.execute("UPDATE orgs SET name = 'X \U0001f976' WHERE id = 2")
-    logic.strip_emoji_names(con)  # once: the meta key
-    assert con.execute("SELECT name FROM orgs WHERE id = 2").fetchone()[0] == "X \U0001f976"
-
-
-def test_strip_emoji_empty_i18n_and_atomic(env, monkeypatch):
-    """An empty translation map is written back as "{}"; a failure midway leaves no marker, so the next round redoes it."""
-    c, cfg = env
-    pres = login(c, 20, "pres")
-    con = _club(cfg, pres["id"])
-    con.execute("UPDATE orgs SET name = 'Chess \U0001f976', i18n = '{}' WHERE id = 1")
-    real = logic.clubs.notify
-    monkeypatch.setattr(logic.clubs, "notify", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
-    try:
-        logic.strip_emoji_names(con)
-    except RuntimeError:
-        pass
-    assert con.execute("SELECT name FROM orgs WHERE id = 1").fetchone()[0] == "Chess \U0001f976"
-    assert not con.execute("SELECT 1 FROM meta WHERE key = 'emoji_names'").fetchone()
-    monkeypatch.setattr(logic.clubs, "notify", real)
-    logic.strip_emoji_names(con)
-    assert tuple(con.execute("SELECT name, i18n FROM orgs WHERE id = 1").fetchone()) == ("Chess", "{}")

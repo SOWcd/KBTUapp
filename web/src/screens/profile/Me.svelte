@@ -20,7 +20,8 @@
   import Music from '@lucide/svelte/icons/music';
   import ChessPawn from '@lucide/svelte/icons/chess-pawn';
   import { warmChess } from '../../lib/api/chess';
-  import { lazy, warm } from '../../lib/state/openers';
+  import { warm } from '../../lib/state/openers';
+  import { lobbyView, openChessLobby } from '../../lib/games/chess';
   import { cw } from '../../lib/i18n/chess';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
@@ -76,11 +77,10 @@
   $effect(() => { if (ui.tab === 'profile' && me?.student) void untrack(() => loadMyCard(true)); });
   const shown = $derived(myShown()); // at once from what the app knows (looks.svelte.ts)
 
-  const chessPage = () => import('../games/Chess.svelte');
   const chessStudent = $derived(!me?.deleteAt && me?.student && !me.student.manual && !me.student.studentId.startsWith('staff') && me.student.consent !== 'staff');
   $effect(() => {
     if (ui.tab !== 'profile' || !session.verified || !chessStudent || !me) return;
-    warm(chessPage);
+    warm(lobbyView);
     void warmChess(me.id).catch(() => {});
   });
 
@@ -322,9 +322,9 @@
       </button>
       {#if me.referrals}<Invite r={me.referrals} ach={card?.awards.achievements.find((a) => a.code === 'referral')} />{/if}
     </div>{/if}
-    {#if rest && chessStudent}<div data-away><Group>
+    {#if rest && chessStudent}<div class="chessEntry" data-away><Group>
       <Row icon={ChessPawn} title={cw('title')} value={me.chessInvites ? String(me.chessInvites) : undefined} accessory="chevron"
-        onclick={() => { haptic.tap(); void lazy(chessPage, {}); }} />
+        onclick={() => { haptic.tap(); void openChessLobby(); }} />
     </Group></div>{/if}
   {:else if session.failed}
     <!-- the app couldn't reach us (a bad network at start): not the guest card, which reads as being signed out -->
@@ -496,6 +496,7 @@
   .sem-l span:nth-child(2) { position: absolute; translate: -50% 0; color: var(--warning-text); }
   .sem-l span:last-child { color: var(--danger-text); }
 
+  .chessEntry :global(.li) { color: var(--success-text); }
   .tail { flex: none; height: calc(var(--bottom) + var(--s-3)); }
   .crash { padding: var(--s-4); color: var(--danger-text); word-break: break-word; }
 </style>

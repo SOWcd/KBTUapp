@@ -29,6 +29,9 @@ def post_shapes(con, v: Viewer, found: list[sqlite3.Row]) -> list[dict]:
     read = {r[0] for r in rows(con, f"SELECT post_id FROM post_reads WHERE user_id = ? AND post_id IN ({q})", v.id, *ids)}
     rights, orgs = _rights(con, v), _by_id(con, "orgs", (p["org_id"] for p in found))
     files = _by_id(con, "files", [*(p["photo_file_id"] for p in found), *(o["logo_file_id"] for o in orgs.values())])
+    oq = _qs(orgs)
+    sources = dict(rows(con, f"""SELECT post_id, 'youtube' FROM yt_videos WHERE org_id IN ({oq}) AND post_id IN ({q})
+        UNION ALL SELECT post_id, 'instagram' FROM ig_media WHERE org_id IN ({oq}) AND post_id IN ({q})""", *orgs, *ids, *orgs, *ids))
     return [{
         "id": p["id"], "org": org_ref(con, orgs[p["org_id"]], files), "audience": p["audience"], "title": p["title"], "body": p["body"],
         "tag": p["tag"], "photo": media_shape(files[p["photo_file_id"]]) if p["photo_file_id"] in files else None,
@@ -37,6 +40,7 @@ def post_shapes(con, v: Viewer, found: list[sqlite3.Row]) -> list[dict]:
         "canDelete": "posts" in rights.get(p["org_id"], ()) and not p["hidden_at"] and casting_state(p, core.now()) not in ("scheduled", "open"),  # a live casting is cancelled, not deleted
         # a channel's post (mirror.py) is edited in Telegram, and its reactions and comments live there
         "canEdit": "posts" in rights.get(p["org_id"], ()) and not p["tg_url"] and not p["hidden_at"], "editedAt": p["edited_at"], "tg": _tg_shape(p),
+        "sourceKind": "telegram" if p["tg_url"] else sources.get(p["id"]),
         "commentsOn": bool(p["comments_on"]),
         "comments": comments.get(p["id"], 0),
         "reactions": {k: reactions.get((p["id"], k), 0) for k in ("fire", "heart")}, "mine": {k: (p["id"], k) in mine for k in ("fire", "heart")},

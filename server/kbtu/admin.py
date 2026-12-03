@@ -927,15 +927,6 @@ def main(args: list[str]) -> None:
             notify(con, uid, "seat_removed", f"event:{eid}:{now()}")  # the same template as an organizer's removal
             log_action(con, None, "unseat_by_hand", f"event:{eid}", json.dumps({"user": uid}))
         print("removed")
-    elif cmd == "u18" and len(args) in (2, 3) and all(CLI_ID.fullmatch(a) for a in args[1:]):
-        # the organizers' "under 18, please leave" to every checked-in minor, now or at a set unix time (the bot sends it then)
-        eid, at = int(args[1]), int(args[2]) if args[2:] else now()
-        with db.tx(con):
-            got = rows(con, """SELECT r.user_id FROM registrations r JOIN reg_age a ON a.registration_id = r.id
-                WHERE r.event_id = ? AND r.status = 'going' AND r.checked_in_at IS NOT NULL AND a.adult = 0""", eid)
-            for (uid,) in got:
-                notify(con, uid, "u18_leave", f"u18:{eid}:{at}", after=at)
-        print(len(got))
     elif cmd == "round-nudge" and len(args) in (2, 3) and args[1].isdigit() and args[2:] in ([], ["--dry"]):
         from . import casting
         n = casting.nudge_now(con, int(args[1]), dry=bool(args[2:]))
@@ -1088,7 +1079,7 @@ def main(args: list[str]) -> None:
             print(f"{name}{state}: {t['links']} link(s), {t['read']} read, {t['found']} found, {t['posts']} post(s)")
         t = mirror.socials(con)
         print(f"telegram: {t['public']} public channel(s), {t['mirrored']} mirrored, {t['not_mirrored']} not mirrored"
-              f" (not the club's main channel with the mirror on in Studio); {t['invites']} invite link(s)")
+              f"; {t['invites']} invite link(s)")
         tiktok = {(o["id"], u.strip().lower()) for o in rows(con, "SELECT id, links FROM orgs") for u in json.loads(o["links"] or "[]")
                   if isinstance(u, str) and re.match(r"https://(?:[a-z]+\.)?tiktok\.com/", u.strip(), re.I)}
         print(f"tiktok: {len(tiktok)} link(s), not read")

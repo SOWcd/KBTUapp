@@ -1448,7 +1448,8 @@ _DEL_GONE = {
     ("fchan_feed_pages", "user_id"), ("broadcast_votes", "user_id"), ("user_platforms", "user_id"), ("android_app", "user_id"),
     ("web_sessions", "user_id"),
     ("identities", "user_id"), ("push_devices", "user_id"),  # my Apple sign-in and my iPhones' push tokens (logic/apple.py)
-    ("chess_players", "user_id"), ("chess_invites", "from_id"), ("chess_invites", "to_id"), ("chess_invite_limits", "user_id"),
+    ("chess_invite_mutes", "user_id"), ("chess_invite_mutes", "from_id"),
+    ("chess_players", "user_id"), ("chess_invites", "from_id"), ("chess_invites", "to_id"), ("chess_invite_limits", "user_id"), ("chess_invite_limits", "to_id"),
     ("game_rooms", "host_id"), ("game_players", "user_id"),  # rooms.gone takes them first
     ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
     ("club_applications", "user_id"), ("subscriptions", "user_id"), ("registrations", "user_id"), ("saved_events", "user_id"),
@@ -1528,10 +1529,12 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
     """Delete my data (consent withdrawn), run by delete_due after the week. The Telegram account stays a guest:
     its settings and a club's ban stay on the Telegram ID. Future tickets are given up first, so
     seats free up and the waitlist moves. My part of what is over moves to a nameless placeholder, its free text
-    blanked: who came to an ended event, ratings, volunteering, done casting rounds, comments written as the club.
+    blanked: who came to an ended event (or checked in at one going on), ratings, volunteering, done casting rounds, comments written as the club.
     Album photos I added stay without my name unless I asked them gone; everything else of mine is deleted.
     Returns the receipt images and photos to remove from disk."""
     me_, ended = {"u": v.id}, "SELECT id FROM events WHERE COALESCE(ends_at, starts_at + :end) <= :now"
+    # a check-in at an event going on now stays too, as an ended one's (a seat nobody used yet goes: someone may take it)
+    begun = "SELECT id FROM events WHERE starts_at <= :now"
     with tx(con):
         _hand_over(con, v.id)
         con.execute("DELETE FROM donations WHERE user_id = ?", (v.id,))
@@ -1554,7 +1557,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
                 promote(con, e)
         pid = _placeholder(con)
         me_.update(p=pid, end=NO_END, now=core.now())
-        for rid, eid in con.execute(f"SELECT id, event_id FROM registrations WHERE user_id = :u AND status = 'going' AND event_id IN ({ended})", me_).fetchall():
+        for rid, eid in con.execute(f"""SELECT id, event_id FROM registrations WHERE user_id = :u AND status = 'going'
+                AND (event_id IN ({ended}) OR checked_in_at IS NOT NULL AND event_id IN ({begun}))""", me_).fetchall():
             con.execute("""UPDATE registrations SET user_id = ?, note = NULL, answers = NULL, team_want = NULL,
                 phone_shared = 0, rating_dismissed = 0, ticket_code = ? WHERE id = ?""", (pid, _ticket_code(con, eid), rid))
         con.execute("UPDATE event_ratings SET user_id = :p, comment = '' WHERE user_id = :u", me_)
@@ -1679,7 +1683,6 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
                 con.execute(f"UPDATE {t} SET {c} = NULL WHERE {c} = ?", (v.id,))
             elif (t, c) not in _DEL_KEEP and one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", v.id):
                 raise RuntimeError(f"deleting account {v.id}: {t}.{c} is in no list")  # the transaction rolls back
-        con.execute("UPDATE map_graph SET updated_by = NULL WHERE updated_by = ?", (v.id,))  # no foreign key there
         con.execute("DELETE FROM profile_views WHERE viewer_id = ? OR user_id = ?", (v.id, v.id))  # no foreign keys either
         con.execute("DELETE FROM meta WHERE key = ?", (f"ms:{v.id}",))  # an unfinished Microsoft sign-in: its profile too
         con.execute("""DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;'
@@ -1707,8 +1710,6 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("""UPDATE audit_log SET data = json_remove(data, '$.who') WHERE action IN ('checkin_hand', 'checkin_unhand')
             AND json_extract(data, '$.who') = ?""", (f"u{v.id}",))
         con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'presidency_transfer' AND json_extract(data, '$.to') = ?", (v.id,))
-        con.execute("""UPDATE audit_log SET data = '{}' WHERE action IN ('checkin_hand', 'checkin_unhand')
-            AND json_extract(data, '$.who') = ?""", (f"u{v.id}",))
         con.execute("""UPDATE audit_log SET data = '{}' WHERE action IN ('seat_remove', 'came_by_hand', 'unseat_by_hand')
             AND json_extract(data, '$.user') = ?""", (v.id,))
         # a lifted take-down of my subject listing (logic/subjects.lift) names me and the subject: it and its undo go

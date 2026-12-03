@@ -22,6 +22,7 @@
   import { onComputer, onIos } from '../lib/tg';
   import { bootOut, bootOver, bootUnder } from '../lib/boot';
   import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, telegramProof, tgAuthResult } from '../lib/native';
+  import { loadWebPush } from '../lib/webpush.svelte';
   import { say } from '../lib/state/ui.svelte';
   import { dropTickets, keptTickets, type OfflineTicket } from '../lib/offlineTickets';
 
@@ -97,6 +98,7 @@
     entered = true;
     void telegramBack();
     void syncPush();
+    void loadWebPush();
   }
 
   // the iPhone app: Apple's own prompt once, then this phone's token each launch and return (it can change), for this
@@ -196,7 +198,7 @@
     void check();
     const ended = () => { if (entered) location.reload(); };
     const switched = (e: StorageEvent) => { if (e.key === WEB_SESSION_CHANGE) location.reload(); };
-    const back = () => { if (entered && document.visibilityState === 'visible') void syncPush(); };
+    const back = () => { if (entered && document.visibilityState === 'visible') { void syncPush(); void loadWebPush(); } };
     addEventListener('kb:web-session-ended', ended);
     addEventListener('storage', switched);
     document.addEventListener('visibilitychange', back);

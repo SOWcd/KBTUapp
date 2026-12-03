@@ -96,10 +96,12 @@ def test_rights_and_anonymity(ap):
     assert "author" not in items[a["id"]] and items[b["id"]]["author"] == "Bek T"     # a named one: the short name only
     assert items[b["id"]]["text"] == "named one" and "answer" not in items[b["id"]]   # a row: the first line only; the whole from detail
     assert "z" * 10 not in q.text
-    # when an anonymous one was written: the Almaty day only (its due keeps the time of day: the day too); a named one, exact
-    day = items[a["id"]]["at"]
-    assert day == appeals._day(a["at"]) <= a["at"] and (day + 5 * 3600) % 86400 == 0 and items[a["id"]]["due"] == appeals._day(a["due"])
-    assert items[b["id"]]["at"] == b["at"]
+    # when one was written: the Almaty day only (its due keeps the time of day: the day too), a named one's too, or its
+    # exact time beside the anonymous one in the queue's order would pin the anonymous one's
+    for x in (a, b):
+        day = items[x["id"]]["at"]
+        assert day == appeals._day(x["at"]) <= x["at"] and (day + 5 * 3600) % 86400 == 0 and items[x["id"]]["due"] == appeals._day(x["due"])
+    assert c.get(f"/api/sg/appeals/{b['id']}", headers=tma(SG)).json()["at"] == appeals._day(b["at"])  # the detail alike
     d = c.get(f"/api/sg/appeals/{a['id']}", headers=tma(SG))
     # nothing of the anonymous author anywhere SG reads: name, ids, student ID, Telegram
     ann = con.execute("SELECT u.id, u.tg_id FROM users u WHERE tg_id = ?", (ANN,)).fetchone()
@@ -127,7 +129,10 @@ def test_status_answer_overdue_and_message(ap, monkeypatch):
     assert act(status="closed").status_code == 400                                   # closing needs an answer
     assert act(status="work").json()["status"] == "work"
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'appeal_answer'").fetchone()   # a status alone: no message
-    monkeypatch.setattr(logic.core, "now", lambda: a["due"] + 60)                      # past due, still open: overdue
+    sg_over = appeals._day(a["due"]) + 86400                                        # SG's flag: the due day over (its time would pin an anonymous one's)
+    monkeypatch.setattr(logic.core, "now", lambda: a["due"] + 60)                      # past due, still open: overdue to the author
+    assert c.get("/api/appeals", headers=tma(ANN)).json()["items"][0]["overdue"] and not act(status="work").json()["overdue"]
+    monkeypatch.setattr(logic.core, "now", lambda: sg_over)                            # and to SG once the day is over
     assert c.get("/api/appeals", headers=tma(ANN)).json()["items"][0]["overdue"]
     r = act(status="closed", answer="Fixed on Wednesday").json()
     assert r["status"] == "closed" and r["answer"] == "Fixed on Wednesday" and r["overdue"]   # closing doesn't reset it

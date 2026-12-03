@@ -6,6 +6,8 @@ import { lazy } from '../state/openers';
 import { sheets } from '../state/sheets';
 import { chessSound } from './chessSound';
 
+export const lobbyView = () => import('../../screens/games/Chess.svelte');
+export const openChessLobby = (friendsFirst = false) => lazy(lobbyView, { friendsFirst });
 export const matchView = () => import('../../screens/games/ChessGame.svelte');
 
 export function openChessGame(id: number): void {
