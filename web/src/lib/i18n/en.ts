@@ -1449,6 +1449,7 @@ const en: Dict = {
   'nc.taken': "A club with this name already exists",
   'nc.bad': "Check the fields and the link (https://…)",
   'nc.club_word': "No “Club” in the name: the app already says it",
+  'nc.noKbtu': "No “KBTU” in a club's name: only the university's own pages carry it",
   'nc.emoji': "No emoji in the name: the club’s picture is its avatar",
   'ce.title': "Club profile",
   'ce.links': "Links",
