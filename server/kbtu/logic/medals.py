@@ -285,16 +285,21 @@ def _came(con, e: sqlite3.Row, uid: int, write) -> None:
         _celebrate(con, p, before[p])
 
 
-def _uncame(con, eid: int, uid: int) -> None:
-    """A check-in taken back (written already): the levels it brought fall back, to the one marked and to their
-    inviter; a card not yet sent goes with its level (the outbox checks it), and the rating ask not yet sent goes.
-    Only the levels counted from check-ins: Streak and Activist are never lowered, the rest aren't theirs."""
-    con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'rate' AND ref = ? AND sent_at IS NULL", (uid, f"rate:{eid}"))
+def _uncame(con, eid: int, uid: int, write) -> None:
+    """A check-in taken back (`write` takes it): each level falls by what this one check-in counted, to the one marked
+    and to their inviter (a level earned from events since unpublished stays earned); a card not yet sent goes with its
+    level (the outbox checks it), and so does the rating ask not yet sent. Only the levels counted from check-ins:
+    Streak and Activist are never lowered, the rest aren't theirs."""
     inviter = one(con, "SELECT invited_by FROM registrations WHERE event_id = ? AND user_id = ?", eid, uid)["invited_by"]
-    for p in [p for p in dict.fromkeys((uid, inviter)) if p]:
+    people = [p for p in dict.fromkeys((uid, inviter)) if p]
+    before = {p: _levels(con, p) for p in people}
+    write()
+    con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'rate' AND ref = ? AND sent_at IS NULL", (uid, f"rate:{eid}"))
+    for p in people:
         for code, level in _levels(con, p).items():
-            if code in CHECKIN_CODES:
-                con.execute("UPDATE achievement_levels SET level = ? WHERE user_id = ? AND code = ? AND level > ?", (level, p, code, level))
+            if code in CHECKIN_CODES and level < before[p][code]:
+                con.execute("UPDATE achievement_levels SET level = MAX(0, level - ?), seen = MIN(seen, MAX(0, level - ?)) WHERE user_id = ? AND code = ?",
+                            (before[p][code] - level, before[p][code] - level, p, code))
         con.execute(f"DELETE FROM achievement_levels WHERE user_id = ? AND level = 0 AND code IN ({','.join('?' * len(CHECKIN_CODES))})", (p, *CHECKIN_CODES))
 
 

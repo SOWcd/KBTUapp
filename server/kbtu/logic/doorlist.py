@@ -185,12 +185,13 @@ def undo_checkin(con, v: Viewer, eid: int, uid: int) -> None:
     linked would keep saying they came. The levels it brought fall back (_uncame)."""
     _door_ok(con, v, _staff_event(con, v, eid, "door", cohost=True, helper=("door",)))
     with tx(con):
-        cur = con.execute("""UPDATE registrations SET checked_in_at = NULL, checked_in_by = NULL, checkin_manual = 0, updated_at = ?
-            WHERE event_id = ? AND user_id = ? AND checkin_manual = 1 AND checked_in_at > ?""", (core.now(), eid, uid, core.now() - UNDO))
-        if not cur.rowcount:
+        r = one(con, "SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND checkin_manual = 1 AND checked_in_at > ?",
+                eid, uid, core.now() - UNDO)
+        if not r:
             raise ApiError("conflict")
+        _uncame(con, eid, uid, lambda: con.execute("""UPDATE registrations SET checked_in_at = NULL, checked_in_by = NULL, checkin_manual = 0,
+            updated_at = ? WHERE id = ?""", (core.now(), r["id"])))
         con.execute("DELETE FROM door_guests WHERE event_id = ? AND user_id = ?", (eid, uid))
-        _uncame(con, eid, uid)
 
 
 # the other domains' and organizing's, imported last (as organizing.py does): each needs their names only
