@@ -11,7 +11,7 @@ Thanks for wanting to make KBTU App better.
 - **Code:** fork, make a branch, open a pull request against `main`. Keep it small and about one thing; say what it
   changes for students and how you checked it. The tests (`server/tests`, `web` vitest) and `npm run check` must pass.
 - **Style:** match the code around your change. Code, comments and commit messages are in English; UI text lives
-  only in `web/src/lib/i18n/` (ru, kk, en: add all three) and the bot's in `server/kbtu/texts.py`.
+  only in `web/src/lib/i18n/` (ru, kk, en: add all three) and the bot's in `server/kbtu/texts/`.
 - **Data:** never commit real people's data, tokens or screenshots with personal details.
 - **Database:** never edit `schema.sql`; append a migration to `MIGRATIONS` in `server/kbtu/migrations.py`.
 - **For AI agents:** never stop to ask the person running you; they don't know this project. Pick the smallest

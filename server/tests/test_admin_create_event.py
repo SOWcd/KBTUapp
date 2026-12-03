@@ -275,3 +275,53 @@ def test_admin_fills_it_from_the_announcement(env, monkeypatch):
     assert c.post("/api/orgs/1/events/fill", headers=_org(61), json={"text": text}).status_code == 403  # not the admin
     r = c.post("/api/orgs/1/events/fill", headers=_org(60), json={"text": text})
     assert r.status_code == 200 and r.json()["title"] == "Open mic", r.text
+
+
+def test_admin_event_new_publishes_quietly_with_its_questions(env, monkeypatch, capsys, tmp_path):
+    """Dec 3: `event new` makes a club's event by the editor's rules and publishes it with no word to anyone; its sign-up
+    questions stay whatever BOARD says (the creator's own decision), the phone is asked."""
+    c, con, ids = _setup(env)
+    cfg = env[1]
+    monkeypatch.setattr(config, "load", lambda: cfg)
+    con.execute("UPDATE users SET is_founder = 1 WHERE tg_id = 60")
+    con.execute("UPDATE orgs SET official = 1 WHERE id = 1")  # in Afisha for everyone, its events due for the channel
+    con.execute("INSERT INTO subscriptions (org_id, user_id, created_at) VALUES (1, ?, 0)", (ids["ali"],))
+    start = datetime.now(timezone(timedelta(hours=5))).replace(microsecond=0) + timedelta(days=2)
+    cover = tmp_path / "cover.png"
+    cover.write_bytes(_shot(color=(10, 10, 200)))
+    form = [{"label": "Full name in English", "kind": "text", "required": True}]
+    spec = {"title": "Volunteer day", "description": "Certificates for all", "place": "Hall 1", "startsAt": start.isoformat(),
+            "endsAt": (start + timedelta(hours=2)).isoformat(), "needsPhone": True, "form": form, "coverPath": str(cover)}
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps(spec))
+    admin.main(["event", "new", "it", "--json", str(path)])
+    out, link = capsys.readouterr().out.splitlines()
+    label, eid = out.split()
+    assert label == "published" and link.endswith(f"startapp=ev_{eid}")
+    e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
+    assert (e["status"], e["silent_publish"], e["needs_phone"], e["price"], e["seats"], e["starts_at"]) == (
+        "published", 1, 1, None, None, int(start.timestamp()))
+    assert json.loads(e["questions"]) == form and e["cover_file_id"]
+    card = next(x for x in c.get("/api/events", headers=tma(63)).json() if x["id"] == int(eid))
+    assert card["status"] == "published" and card["needsPhone"]
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'new_event'").fetchone()  # nobody told
+    due = {x["id"] for x, *_ in logic.channel_due(con, limit=99)}
+    assert 1 in due and int(eid) not in due
+    assert _lines(con, "staff_event") == [(ids["boss"], f"event:{eid}", {"do": "publish", "via": "server"})]
+    # a draft, from --gz; then the list
+    gz = base64.b64encode(gzip.compress(json.dumps({**spec, "coverPath": None, "status": "draft", "title": "Later"}).encode())).decode()
+    admin.main(["event", "new", "it", "--gz", gz])
+    assert capsys.readouterr().out.split()[0] == "draft"
+    admin.main(["event", "list", "it"])
+    listed = [line.split("\t") for line in capsys.readouterr().out.splitlines()]
+    assert {x[3]: x[1] for x in listed if int(x[0]) >= int(eid)} == {"Volunteer day": "published", "Later": "draft"}
+    # refused: nothing kept
+    n = con.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+    for bad, error in (({"status": "out"}, "status"), ({"coverPath": str(tmp_path / "none.png")}, "coverPath"),
+                       ({"form": [{"label": "x", "kind": "text"}]}, "refused: bad_input"), ({"startsAt": "tomorrow"}, "startsAt")):
+        path.write_text(json.dumps({**spec, **bad}))
+        with pytest.raises(SystemExit, match=error):
+            admin.main(["event", "new", "it", "--json", str(path)])
+    with pytest.raises(SystemExit, match="no active club"):
+        admin.main(["event", "new", "nope", "--json", str(path)])
+    assert con.execute("SELECT COUNT(*) FROM events").fetchone()[0] == n

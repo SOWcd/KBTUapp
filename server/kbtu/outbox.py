@@ -1,4 +1,4 @@
-"""The postman: sends what logic.notify() queued in bot_outbox, as server templates (texts.py) in the user's
+"""The postman: sends what logic.notify() queued in bot_outbox, as server templates (texts/) in the user's
 language with a button into the app; only to users who let the bot write (can_dm). A user who blocked the bot loses
 can_dm until Telegram says otherwise. bot.py's _postman runs send_due every POLL seconds, in the worker that leads.
 Transport errors after the request went out leave contact_ask and tgc_* lost: Telegram may already have accepted them. Other kinds use
