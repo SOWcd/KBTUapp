@@ -312,4 +312,10 @@ MIGRATIONS: list[tuple[int, str]] = [
     (286, """DROP TABLE thread_joins;
     DROP TABLE thread_replies;
     DROP TABLE threads;"""),
+    # SQLite STRICT has no DATE type: an ISO date, checked again with age at the API boundary.
+    (287, """ALTER TABLE users ADD COLUMN birth_date TEXT CHECK (birth_date IS NULL OR
+      (length(birth_date) = 10 AND birth_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date));
+    ALTER TABLE users ADD COLUMN birth_date_consent_at INTEGER;
+    ALTER TABLE users ADD COLUMN birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1));"""),
 ]

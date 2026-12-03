@@ -286,7 +286,8 @@ def _faces(con, ids: list[int]) -> dict[int, list[dict]]:
     out: dict[int, list[dict]] = {}
     for r in got:
         # name: one letter, the avatar's fallback without a photo (the name the app shows, its first letter)
-        out.setdefault(r["post_id"], []).append({"avatar": avatar_of(r), "name": (shown_name(r) or "?")[:1].upper()})
+        out.setdefault(r["post_id"], []).append({"avatar": avatar_of(r), "name": (shown_name(r) or "?")[:1].upper(),
+                                               "birthdayToday": core.birthday_today(r["birth_date"])})
     return out
 
 

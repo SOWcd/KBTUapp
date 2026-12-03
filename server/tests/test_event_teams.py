@@ -173,7 +173,7 @@ def test_who_sees_rosters(club):
     assert c.get(f"/api/events/{eid}/teams", headers=tma(mate)).status_code == 403  # the whole list: organizers
     mine = _mine(c, eid, mate)
     assert mine["name"] == "Owls" and "token" not in mine and [p["id"] for p in mine["members"]] == _ids(con, [cap, mate])
-    assert set(mine["members"][0]) <= {"id", "name", "nick", "avatar", "founder", "mark", "staff", "realName", "i18n"}  # a person's reference, nothing more
+    assert set(mine["members"][0]) <= {"id", "name", "nick", "avatar", "founder", "mark", "staff", "realName", "i18n", "birthdayToday"}  # a person's reference, nothing more
     assert _sheet(c, eid, 20)["teams"]["count"] == 1 and _list(c, eid)["teams"][0]["name"] == "Owls"
     # leaving the event: no roster any more
     c.delete(f"/api/events/{eid}/registration", headers=tma(mate))

@@ -6,7 +6,7 @@
   import { touchAhead } from '../lib/touch';
   import { haptic } from '../lib/tg';
 
-  type P = { id?: number; name: string; avatar?: string | null; founder?: boolean; mark?: 'idea' | null };
+  type P = { birthdayToday?: boolean; id?: number; name: string; avatar?: string | null; founder?: boolean; mark?: 'idea' | null };
   let { person, size = 40, tappable = true, ring = false }: { person: P; size?: number; tappable?: boolean; ring?: boolean } = $props();
 
   const TONES = ['#3B6BFF', '#7C4DFF', '#F2542D', '#2FBF71', '#FFB23D', '#18A9DB', '#FF4FA3'];
@@ -37,9 +37,9 @@
 {/snippet}
 
 {#if can}
-  <button class="av" class:ring style="width:{size}px;height:{size}px" onclick={tap} onpointerdown={(ev) => touchAhead(ev, () => prefetchPerson(person.id!))} aria-label={person.name}>{@render face()}</button>
+  <button class="av" class:ring class:is-birthday={person.birthdayToday === true} style="width:{size}px;height:{size}px" onclick={tap} onpointerdown={(ev) => touchAhead(ev, () => prefetchPerson(person.id!))} aria-label={person.name}>{@render face()}</button>
 {:else}
-  <span class="av" class:ring style="width:{size}px;height:{size}px">{@render face()}</span>
+  <span class="av" class:ring class:is-birthday={person.birthdayToday === true} style="width:{size}px;height:{size}px">{@render face()}</span>
 {/if}
 
 <style>
