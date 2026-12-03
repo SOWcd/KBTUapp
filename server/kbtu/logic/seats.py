@@ -212,7 +212,8 @@ def notify_staff(con, uids, kind: str, ref: str) -> None:
 
 def promote(con, e: sqlite3.Row) -> None:
     """Free seats go to the waitlist in order: going, or a 30-min hold for paid events; a 1st-year student
-    takes one of a paid event's free seats while any are left."""
+    takes one of a paid event's free seats while any are left. Past the unreviewed receipts' cap (as at sign-up) no
+    paid hold is handed out: those stay on the waitlist in their place."""
     if e["guest_list"] or e["status"] != "published" or end_of(e) <= core.now():
         return  # a cancelled or finished event hands out no seats (a hold to pay for nothing)
     if one(con, "SELECT 1 FROM santa_events WHERE event_id = ? AND drawn_at IS NOT NULL", e["id"]):
@@ -220,8 +221,11 @@ def promote(con, e: sqlite3.Row) -> None:
     places = -1 if e["seats"] is None else max(0, e["seats"] - taken(con, e["id"]))
     waiting = rows(con, """SELECT id, user_id FROM registrations WHERE event_id = ? AND status = 'waitlist'
         ORDER BY waitlisted_at, id LIMIT ?""", e["id"], places)
+    capped = bool(e["price"]) and bool(waiting) and _unchecked(con, e["id"]) >= max(UNCHECKED_CAP, (e["seats"] or 0) // 4)
     for nxt in waiting:
         pay = bool(e["price"]) and not _free_seat(con, e, nxt["user_id"])
+        if pay and capped:
+            continue
         if pay:
             con.execute("UPDATE registrations SET status = 'hold', hold_until = ?, waitlisted_at = NULL, created_at = ?, updated_at = ? WHERE id = ?",
                         (min(core.now() + HOLD, end_of(e)), core.now(), core.now(), nxt["id"]))

@@ -207,7 +207,7 @@ def review_receipt(con, v: Viewer, rid: int, reject: object, why: object = None)
             if not e["guest_list"] and c["reg"] == "going" and not c["free"] and e["price"] and c["created_at"] >= c["since"] and rid == one(con, "SELECT MAX(id) FROM receipts WHERE registration_id = ?", c["registration_id"])[0]:
                 _seat_out(con, one(con, "SELECT * FROM registrations WHERE id = ?", c["registration_id"]), "receipt_rejected")  # the captain hears it
                 notify(con, c["user_id"], "receipt_rejected", f"event:{e['id']}:{rid}", json.dumps({"why": why}))
-                promote(con, e)
+        promote(con, e)  # a freed seat, or a review under the cap: the waitlist's paid holds move again
 
 
 def seat_by_hand(con, uid: int, eid: int) -> str:
