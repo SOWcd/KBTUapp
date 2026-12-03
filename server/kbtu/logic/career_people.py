@@ -7,6 +7,8 @@ from .core import ApiError, PERSON_COLS, Viewer, need_current_student, need_stud
 from ..db import tx
 
 CONSENT = "career_people4"  # 4: same-school students fill spare slots, a wider audience, so everyone agrees again
+# Consent to programme matches only: still shown to and shown shared programmes, never schoolmates, until they agree to 4.
+PROGRAMME_ONLY = "career_people3"
 # IDs in web/src/lib/i18n/cvPrograms.ts. Names are translated in the picker.
 TRACKS = (
     "site-automation", "site-information-systems", "site-computer-technology", "site-it-management", "site-robotics",
@@ -19,7 +21,7 @@ TRACKS = (
 SHOWN = 8
 _CANDIDATES = """SELECT u.id, s.school FROM career_people c
     JOIN users u ON u.id = c.user_id JOIN students s ON s.user_id = u.id
-    WHERE c.version = :consent AND u.id != :viewer AND s.manual = 0
+    WHERE c.version IN (:consent, :programme) AND u.id != :viewer AND s.manual = 0
       AND u.can_friend = 1 AND u.banned_at IS NULL AND u.delete_at IS NULL"""
 
 
@@ -38,8 +40,10 @@ def _browse(con, v: Viewer) -> dict:
     chosen = {r[0] for r in con.execute("SELECT track FROM career_tracks WHERE user_id = ?", (v.id,))}
     selected = [track for track in TRACKS if track in chosen]
     eligible = bool(me and me["eligible"])
-    active = bool(me and me["version"] == CONSENT and selected)
-    result = {"selected": selected, "active": active, "hasPreference": bool(me and me["version"]), "eligible": eligible,
+    active = bool(me and me["version"] in (CONSENT, PROGRAMME_ONLY) and selected)
+    # current: the picker shows the current text again before a save moves a programme-only consent to CONSENT.
+    result = {"selected": selected, "active": active, "current": bool(me and me["version"] == CONSENT),
+              "hasPreference": bool(me and me["version"]), "eligible": eligible,
               "tracks": TRACKS, "consent": CONSENT, "people": []}
     if not eligible or not active:
         return result
@@ -48,7 +52,7 @@ def _browse(con, v: Viewer) -> dict:
     barred = {b if a == v.id else a for a, b in pymk.barred_pairs(con, v.id)}
     picks, covered = {}, set()
     allowed = set(selected)
-    params = {"viewer": v.id, "consent": CONSENT}
+    params = {"viewer": v.id, "consent": CONSENT, "programme": PROGRAMME_ONLY}
     for match in con.execute(f"""WITH eligible AS ({_CANDIDATES})
         SELECT e.id, GROUP_CONCAT(candidate.track) AS matches
         FROM career_tracks own JOIN career_tracks candidate ON candidate.track = own.track
@@ -66,8 +70,9 @@ def _browse(con, v: Viewer) -> dict:
         if len(picks) >= SHOWN and covered == allowed:
             break
 
-    if len(picks) < SHOWN and (school := school_slug(me["school"])):
-        for uid, candidate_school in con.execute(_CANDIDATES + " ORDER BY c.user_id", params):
+    # Only people who agreed to the wider text both see and are seen by schoolmates.
+    if len(picks) < SHOWN and me["version"] == CONSENT and (school := school_slug(me["school"])):
+        for uid, candidate_school in con.execute(_CANDIDATES + " AND c.version = :consent ORDER BY c.user_id", params):
             if uid in picks or uid in barred or school_slug(candidate_school) != school:
                 continue
             picks[uid] = []
