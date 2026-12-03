@@ -125,6 +125,11 @@
      while the bar is a search field */
   :global(:root[data-pills]) .cap, :global(:root[data-pills]) .cap.wide, :global(:root[data-pills]) .cap.boot {
     right: calc(22px + var(--pill)); width: calc(var(--col) - 44px - 2 * var(--pill)); }
+  @media (min-width: 800px) {
+    :global(:root[data-pills]) .cap, :global(:root[data-pills]) .cap.wide, :global(:root[data-pills]) .cap.boot {
+      right: calc((var(--col) - 360px) / 2); width: 360px;
+    }
+  }
   :global(:root[data-search]) .cap { opacity: 0; pointer-events: none; }
   .cap.boot { width: min(152px, calc(100vw - 230px)); }
   .cap > .tone-base { background: var(--glass-bar); } /* the tab bar's body */

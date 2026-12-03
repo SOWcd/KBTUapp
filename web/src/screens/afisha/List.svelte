@@ -425,6 +425,8 @@
   {#if searching}
     <Everything {q} events={searchable} />
   {:else}
+  <div class="home-layout">
+  <div class="overview stagger">
   <StoryRow feed={shown.length > 0} />
   {#if showClasses && offToday}<p class="off t-foot">{t('list.dayOff')}</p>{/if}
 
@@ -482,6 +484,8 @@
     <div class="ask"><ActionCard icon={CalendarPlus} title={t('sched.cardTitle')} action={t('sched.cardAdd')} onclick={() => sheets.schedHowTo()} /></div>
   {/if}
 
+  </div>
+  <div class="agenda stagger">
   <h2 class="sec events">{t('list.title')}</h2>
   <!-- no timetable: nothing to show or hide (kept while off: switching it back on brings the card that asks for one) -->
   {#if hasCls || filtering || coming.length > 1}
@@ -564,6 +568,8 @@
     <!-- the first weeks of the pilot: a short list should read as "more is coming", not as an empty app -->
     <EmptyState icon={Sparkles} title={t('list.moreSoon')} text={t('list.moreSoonText')} action={{ label: t('list.toClubs'), onclick: () => { ui.tab = 'club'; } }} />
   {/if}
+  </div>
+  </div>
   {/if}
   <div class="tail"></div>
 </div>
@@ -751,4 +757,19 @@
 
   .ask { margin-top: var(--s-4); }
   .tail { height: calc(var(--bottom) + 24px); }
+  .home-layout, .overview, .agenda { display: contents; }
+  @media (min-width: 800px) {
+    .page { --gutter: var(--s-6); }
+    .home-layout { display: block; width: min(100%, 1120px); margin-inline: auto; }
+    .overview, .agenda { display: block; min-width: 0; }
+    .heroes {
+      --hh: clamp(290px, 40vh, 350px); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(280px, 1fr);
+      margin: 0; padding: 0 0 var(--s-2); scroll-padding-inline: 0; scrollbar-width: thin;
+    }
+    .heroes::-webkit-scrollbar { display: revert; }
+    .heroes:has(> :only-child) { grid-auto-columns: minmax(0, 660px); }
+    .heroes::after, .back, .dots { display: none; }
+    .agenda .day, .agenda .chips { margin-inline: 0; padding-inline: 0; }
+  }
+  @media (min-width: 920px) { .heroes { overflow: visible; } }
 </style>
