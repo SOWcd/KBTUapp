@@ -1715,34 +1715,6 @@ CREATE TABLE tgc_undel (
       at      INTEGER NOT NULL,
       PRIMARY KEY (chat_id, msg_id)
     ) STRICT;
-CREATE TABLE thread_joins (
-      thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-      user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      at        INTEGER NOT NULL,
-      PRIMARY KEY (thread_id, user_id)
-    ) STRICT;
-CREATE TABLE thread_replies (
-      id         INTEGER PRIMARY KEY,
-      thread_id  INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      body       TEXT NOT NULL CHECK (status = 'gone' OR length(body) BETWEEN 1 AND 500),
-      anon       INTEGER NOT NULL DEFAULT 0,
-      status     TEXT NOT NULL CHECK (status IN ('live', 'held', 'hidden', 'gone')),
-      why        TEXT,
-      created_at INTEGER NOT NULL
-    ) STRICT;
-CREATE TABLE threads (
-      id         INTEGER PRIMARY KEY,
-      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      topic      TEXT NOT NULL CHECK (topic IN ('thing', 'go', 'help', 'vol', 'talk')),
-      body       TEXT NOT NULL CHECK (status = 'gone' OR length(body) BETWEEN 2 AND 1000),
-      anon       INTEGER NOT NULL DEFAULT 0,
-      status     TEXT NOT NULL CHECK (status IN ('live', 'held', 'hidden', 'gone')),  -- gone: its author deleted it (words wiped; still counts toward the allowance)
-      why        TEXT,                                  -- held / hidden: 'ai', 'check' (no AI answer), 'reports', 'moderator'
-      created_at INTEGER NOT NULL,
-      bumped_at  INTEGER NOT NULL,                      -- the last live reply: the feed's order
-      expires_at INTEGER NOT NULL
-    ) STRICT;
 CREATE TABLE usage_days (
       day INTEGER NOT NULL,
       key TEXT NOT NULL,
@@ -2143,10 +2115,6 @@ CREATE INDEX tg_post_msgs_by_album ON tg_post_msgs(channel, grouped);
 CREATE INDEX tg_post_msgs_by_post ON tg_post_msgs(post_id);
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);
-CREATE INDEX thread_replies_by_thread ON thread_replies(thread_id, id);
-CREATE INDEX thread_replies_by_user ON thread_replies(user_id, created_at);
-CREATE INDEX threads_by_user ON threads(user_id, created_at);
-CREATE INDEX threads_feed ON threads(status, bumped_at);
 CREATE INDEX user_platforms_by_kind ON user_platforms(kind, user_id);
 CREATE INDEX user_skills_by_skill ON user_skills(skill_id);
 CREATE INDEX users_by_referrer ON users(referred_by) WHERE referred_by IS NOT NULL;

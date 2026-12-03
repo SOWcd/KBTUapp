@@ -307,8 +307,13 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE chess_invite_limits ADD COLUMN to_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
     CREATE INDEX chess_invite_limits_pair ON chess_invite_limits(user_id, to_id, at);
     CREATE INDEX chess_invite_limits_recipient ON chess_invite_limits(to_id);"""),
+    # The old forum (threads, their replies and joins): no route since the forum channel took over, and production
+    # holds no rows. Children first. reports' CHECK still lists 'thread' and 'reply' (a CHECK can't be altered).
+    (286, """DROP TABLE thread_joins;
+    DROP TABLE thread_replies;
+    DROP TABLE threads;"""),
     # SQLite STRICT has no DATE type: an ISO date, checked again with age at the API boundary.
-    (286, """ALTER TABLE users ADD COLUMN birth_date TEXT CHECK (birth_date IS NULL OR
+    (287, """ALTER TABLE users ADD COLUMN birth_date TEXT CHECK (birth_date IS NULL OR
       (length(birth_date) = 10 AND birth_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
        AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date));
     ALTER TABLE users ADD COLUMN birth_date_consent_at INTEGER;

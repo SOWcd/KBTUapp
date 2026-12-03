@@ -765,7 +765,9 @@ export interface RemovalRequest { id: Id; person: PersonRef; fullName: string; b
 export interface ClubBan { person: PersonRef; fullName: string; at: Ts }
 export interface TeamSetup { roles: ClubRole[]; tags: ClubTag[]; myDepts?: Id[]; inDept?: boolean; removals?: RemovalRequest[]; bans?: ClubBan[]; teamLink?: { expiresAt: Ts } | null }
 /** One person in Team, only what is sent: a level or a club role (Vice+), tags (Head+), probation (on: Head+, off: Vice+). */
-export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; addDept?: Id; dropDept?: Id; probation?: boolean }
+export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; addDept?: Id; dropDept?: Id; probation?: boolean;
+  undo?: true; // my last role change within ten minutes; optional role + roleId must match its recorded previous role
+}
 
 export interface JoinRequest { id: Id; person: PersonRef; fullName: string; course: number | null; school: string | null; username: string | null; createdAt: Ts;
   answers?: { q: string; a: string | string[] }[] } // to the club's questions, each with the question's text as it was
