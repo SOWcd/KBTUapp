@@ -6,7 +6,7 @@ innocent word: Russian stems count only at a word's start or after a known prefi
 Each word is tried in a few spellings: lower case, look-alike Latin letters and digits folded into Cyrillic (and the
 other way for the English list), Kazakh letters folded to their Russian twins, runs of the same letter squeezed (to one,
 and runs of 3+ to two), single letters spaced or dotted apart joined ("b l y a"), one masked letter ("b*ya") tried as every letter.
-The lists are \\u-escaped (the repo's hook keeps Cyrillic in the i18n files and texts.py); each line says it in Latin."""
+The lists are \\u-escaped (the repo's hook keeps Cyrillic in the i18n files and texts/); each line says it in Latin."""
 from __future__ import annotations
 
 import re

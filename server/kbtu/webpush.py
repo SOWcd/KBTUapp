@@ -1,6 +1,6 @@
 """The Android app's push provider (push.py picks the channel): the standard Web Push the TWA's browser gives a page
 (VAPID, RFC 8292; the message encrypted for the browser alone, aes128gcm, RFC 8291), so the push service (Google's FCM
-for Chrome) carries words it can't read. Its words are the same server template the bot sends (texts.py), never a user's.
+for Chrome) carries words it can't read. Its words are the same server template the bot sends (texts/), never a user's.
 
 A subscription is stored as one push_devices token, "<endpoint> <p256dh> <auth>" (sub_token checks each part), so
 push.py and the device rows treat it like an iPhone's token. Only known push services' hosts are accepted: the server
