@@ -357,6 +357,9 @@ def delete_tag(con, v: Viewer, oid: int, tid: int) -> dict:
     return team_setup(con, v, oid)
 
 
+UNDO_WAIT = 10 * 60  # a mistaken role change: only its author may restore the exact previous role
+
+
 def _set_role(con, v: Viewer, oid: int, uid: int, rid: object, level: object) -> None:
     """One person's role (update_member's rule): `rid` one of the club's roles, or None and `level` a level."""
     mine = role_in(con, v, oid) if uid == v.id and rid is not None else _manage(con, v, oid, uid)
@@ -377,8 +380,43 @@ def _set_role(con, v: Viewer, oid: int, uid: int, rid: object, level: object) ->
             given = _rights_from(role, one(con, "SELECT rights FROM org_roles WHERE id = ?", rid)[0])
     if (RANK[role] != RANK[mine] if uid == v.id else RANK[role] >= RANK[mine]) or not _has(con, v, oid, given):  # only rights I have myself (as in Telegram)
         raise ApiError("forbidden")
+    was = one(con, """SELECT m.role, m.role_id, r.rights FROM org_members m LEFT JOIN org_roles r ON r.id = m.role_id
+        WHERE m.org_id = ? AND m.user_id = ?""", oid, uid)
+    if not was or (was["role"], was["role_id"]) == (role, rid):
+        return  # a repeated save must not replace the change's Undo or extend its window
+    previous = {"role": was["role"], "roleId": was["role_id"], "rights": _ordered(_rights_from(was["role"], was["rights"]))}
     con.execute("UPDATE org_members SET role = ?, role_id = ? WHERE org_id = ? AND user_id = ?", (role, rid, oid, uid))
-    log_action(con, v.id, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": role, "roleId": rid, "by": "team"}))
+    log_action(con, v.id, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": role, "roleId": rid, "by": "team", "previous": previous}))
+
+
+def _undo_role(con, v: Viewer, oid: int, uid: int, body: dict) -> None:
+    """Inside update_member's transaction: only the latest change, once, with no new rights or role picked by the caller."""
+    if set(body) not in ({"undo"}, {"undo", "role", "roleId"}) or body["undo"] is not True:
+        raise ApiError("bad_input")
+    if "role" in body and (not isinstance(body["role"], str) or body["roleId"] is not None and type(body["roleId"]) is not int):
+        raise ApiError("bad_input")
+    last = one(con, """SELECT * FROM audit_log WHERE action = 'role_change' AND target = ?
+        AND json_extract(data, '$.org') = ? ORDER BY id DESC LIMIT 1""", f"user:{uid}", oid)
+    if not last or last["actor_id"] != v.id or not 0 <= core.now() - last["at"] < UNDO_WAIT:
+        raise ApiError("forbidden")
+    change = json.loads(last["data"])
+    previous = change.get("previous")
+    if change.get("undo") or change.get("by") != "team" or not previous \
+            or "role" in body and (body["role"], body["roleId"]) != (previous["role"], previous["roleId"]):
+        raise ApiError("forbidden")
+    current = one(con, "SELECT role, role_id FROM org_members WHERE org_id = ? AND user_id = ?", oid, uid)
+    if not current or (current["role"], current["role_id"]) != (change["role"], change["roleId"]):
+        raise ApiError("forbidden")
+    mine = role_in(con, v, oid) if uid == v.id else _manage(con, v, oid, uid)
+    role, rid = previous["role"], previous["roleId"]
+    if not mine or (RANK[role] != RANK[mine] if uid == v.id else RANK[role] >= RANK[mine]):
+        raise ApiError("forbidden")
+    if rid is not None:
+        r = one(con, "SELECT level, rights FROM org_roles WHERE id = ? AND org_id = ?", rid, oid)
+        if not r or r["level"] != role or not _rights_from(role, r["rights"]) <= set(previous["rights"]):
+            raise ApiError("forbidden")  # the old role must not have gained rights meanwhile
+    con.execute("UPDATE org_members SET role = ?, role_id = ? WHERE org_id = ? AND user_id = ?", (role, rid, oid, uid))
+    log_action(con, v.id, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": role, "roleId": rid, "by": "team", "undo": True}))
 
 
 def assign_role(con, v: Viewer, oid: int, rid: int, body: dict) -> dict:
@@ -418,11 +456,14 @@ def update_member(con, v: Viewer, oid: int, uid: int, body: dict) -> list[dict]:
     President and the Vice tag each other; departments in it are left as they are); `addDept` / `dropDept` — one
     department (a tag marked so; a person may be in several) given or taken, the others stay: Vice+ on anyone; a Head
     on those below them, only the departments the Head was given by hand, never their own; `probation` — Head+ put someone
-    below them on it, only the President or Vice take it off (passed: the bot congratulates)."""
-    if not body or not set(body) <= {"role", "roleId", "tags", "addDept", "dropDept", "probation"}:
+    below them on it, only the President or Vice take it off (passed: the bot congratulates).
+    `undo` restores the caller's last role change within ten minutes; if supplied, role and roleId must match it exactly."""
+    if not body or not set(body) <= {"role", "roleId", "tags", "addDept", "dropDept", "probation", "undo"}:
         raise ApiError("bad_input")
     with tx(con):
-        if "role" in body or "roleId" in body:
+        if "undo" in body:
+            _undo_role(con, v, oid, uid, body)
+        elif "role" in body or "roleId" in body:
             _set_role(con, v, oid, uid, body.get("roleId"), body.get("role"))
         if "tags" in body:
             tags = body["tags"]

@@ -106,7 +106,7 @@ export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; st
   person: PersonRef | null /* a signed post's author; never on an anonymous one */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
   /** the newest commenters (app students who agreed to it), newest first, for students only (a guest: []): a face, no
    *  id, no name (name: one letter, the photo's fallback) */
-  faces: { avatar: string | null; name: string }[]
+  faces: { avatar: string | null; name: string; birthdayToday?: boolean }[]
   /** Telegram's top reactions on the channel post; a custom emoji as "custom:<id>", a paid one as "paid" */
   reactions: { emoji: string; n: number }[]
   hot: boolean /* being discussed: 5+ students' comments in the last hour, or 3+ people besides its author in the last day */
@@ -284,7 +284,7 @@ export interface OrgPatch { category?: OrgCategory | null; name?: string; short?
 /** Someone in a club as anyone sees them: name and role, never the @username (api.team is the club's own) */
 export interface Member { person: PersonRef; role: OrgRole; title: string | null; titleKk?: string | null; titleEn?: string | null }
 
-export interface PersonRef { id: Id; name: string; nick?: string | null; realName?: string /* with a nick: the short name, the lanyard shows it first */; avatar: string | null; founder: boolean; mark?: 'idea' | null; staff?: 'admin' | 'moderator' | null }  // mark: the idea author's blue seal
+export interface PersonRef { birthdayToday?: boolean; id: Id; name: string; nick?: string | null; realName?: string /* with a nick: the short name, the lanyard shows it first */; avatar: string | null; founder: boolean; mark?: 'idea' | null; staff?: 'admin' | 'moderator' | null }  // mark: the idea author's blue seal
 /** The people of the app (server logic/credits.py). A line is the team's words about what shipped; `person: null`:
  *  no yes from them (or no account, banned, deleted): the app signs the line "Student", each such line a row of its
  *  own (nothing says two of them are one person's), nothing else comes */
@@ -318,7 +318,7 @@ export interface Settings {
   showGoing: boolean;
   canFriend: boolean;           // others may send me a friend request
   showBoard: boolean;           // show me in the app-wide student leaderboards
-  suggestMe: boolean;           // People you may know: suggested to clubmates who turned it on, and they to me (server logic/pymk.py)
+  suggestMe: boolean;           // People you may know: shared clubs or mutual friends, both opted in (server logic/pymk.py)
   hideFirstYear: boolean;
 }
 
@@ -357,6 +357,9 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
 export interface Me {
+  birthDate?: string | null; // full ISO date, only in my own account
+  birthdayToday?: boolean;
+  birthdayNotify?: boolean;
   id: Id;
   tg: { id: number; username: string | null; firstName: string; lastName: string };
   avatar: string | null;        // what everyone sees: my own photo, or Telegram's
@@ -762,7 +765,9 @@ export interface RemovalRequest { id: Id; person: PersonRef; fullName: string; b
 export interface ClubBan { person: PersonRef; fullName: string; at: Ts }
 export interface TeamSetup { roles: ClubRole[]; tags: ClubTag[]; myDepts?: Id[]; inDept?: boolean; removals?: RemovalRequest[]; bans?: ClubBan[]; teamLink?: { expiresAt: Ts } | null }
 /** One person in Team, only what is sent: a level or a club role (Vice+), tags (Head+), probation (on: Head+, off: Vice+). */
-export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; addDept?: Id; dropDept?: Id; probation?: boolean }
+export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; addDept?: Id; dropDept?: Id; probation?: boolean;
+  undo?: true; // my last role change within ten minutes; optional role + roleId must match its recorded previous role
+}
 
 export interface JoinRequest { id: Id; person: PersonRef; fullName: string; course: number | null; school: string | null; username: string | null; createdAt: Ts;
   answers?: { q: string; a: string | string[] }[] } // to the club's questions, each with the question's text as it was
@@ -920,17 +925,19 @@ export interface StreakBoard { top: { person: PersonRef; now: number; best: numb
 export interface MedalRank { person: PersonRef; levels: number }
 /** The Friends page: requests both ways, and the coming events friends go to (only those who let friends see
  *  it; each card's `friends` says who). A quietly declined request of mine stays in `outgoing` for 30 days. */
-/** People you may know: a clubmate who turned it on too; `clubs` is how many we share, never which (server logic/pymk.py). */
-export interface Suggestion { person: PersonRef; course: number | null; school: string | null; clubs: number }
+/** People you may know: both opted in; shared club and mutual friend counts, never their names (server logic/pymk.py). */
+export interface Suggestion { person: PersonRef; course: number | null; school: string | null; clubs: number; mutualFriends: number }
 export interface CareerPeople {
   selected: string[];
   active: boolean;
+  /** Agreed to the current consent text; false on the older programme-only one, whose next save asks again. */
+  current: boolean;
   hasPreference: boolean;
   eligible: boolean;
   tracks: string[];
   consent: string;
   /** An empty matches list marks a suggestion from the viewer's school. */
-  people: { person: Pick<PersonRef, 'id' | 'name' | 'avatar'>; course: number | null; school: string | null; matches: string[] }[];
+  people: { person: Pick<PersonRef, 'id' | 'name' | 'avatar' | 'birthdayToday'>; course: number | null; school: string | null; matches: string[] }[];
 }
 /** `suggest`: null while I haven't turned "Suggest me" on (the page offers it), else up to 5 to show. */
 export interface Friends { friends: FriendRow[]; incoming: FriendRow[]; outgoing: FriendRow[]; going: EventCard[]; suggest: Suggestion[] | null }

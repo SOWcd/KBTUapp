@@ -1,19 +1,29 @@
+<script lang="ts" module>
+  export { openChessLobby } from '../../lib/games/chess';
+</script>
+
 <script lang="ts">
   import { onMount } from 'svelte';
+  import BellOff from '@lucide/svelte/icons/bell-off';
+  import ChessPawn from '@lucide/svelte/icons/chess-pawn';
   import { ApiErr } from '../../lib/api';
-  import { chess, type ChessChallenges } from '../../lib/api/chess';
-  import { chessError, clockLabel, confirmChessConsent, matchView, openChessGame } from '../../lib/games/chess';
+  import { chess, chessAlerts, type ChessChallenges } from '../../lib/api/chess';
+  import { chessError, clockLabel, confirmChessConsent, lobbyView, matchView, openChessGame, openChessLobby } from '../../lib/games/chess';
   import { chessSound } from '../../lib/games/chessSound';
   import { cw } from '../../lib/i18n/chess';
   import { warm } from '../../lib/state/openers';
   import { session } from '../../lib/state/session.svelte';
-  import { say } from '../../lib/state/ui.svelte';
-  import { haptic, on } from '../../lib/tg';
+  import { moment, say } from '../../lib/state/ui.svelte';
+  import { haptic, on, tg } from '../../lib/tg';
   import Avatar from '../../ui/Avatar.svelte';
+  import IconButton from '../../ui/IconButton.svelte';
 
   let inbox = $state.raw<ChessChallenges>();
   const invite = $derived(inbox?.invites[0]);
   let busy = $state(false);
+  let welcome = $state(false);
+  let welcomeRequested = false;
+  let welcomeTimer: ReturnType<typeof setTimeout> | undefined;
   let sending = false;
   let available = false;
   let reading = false;
@@ -25,6 +35,27 @@
     if (next.invites.length && !inbox?.invites.length) warm(matchView);
     inbox = next;
     if (session.me) session.me.chessInvites = next.invites.length;
+    if (next.invites.length) welcome = false;
+    else if (!welcomeRequested && !tg.startParam) {
+      welcomeRequested = true;
+      moment(announce);
+    }
+  }
+
+  function announce() {
+    if (!current()) return;
+    if (invite || document.hidden) {
+      welcomeRequested = false;
+      return;
+    }
+    try {
+      const key = 'kb-chess-welcome';
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+    } catch { return; }
+    warm(lobbyView);
+    welcome = true;
+    welcomeTimer = setTimeout(() => (welcome = false), 10_000);
   }
 
   async function refresh() {
@@ -56,32 +87,35 @@
     return () => {
       available = false;
       clearInterval(timer);
+      clearTimeout(welcomeTimer);
       off();
       document.removeEventListener('visibilitychange', visible);
     };
   });
 
-  async function answer(action: 'accept' | 'decline') {
-    const before = inbox, id = invite?.id;
-    if (!before || !id || sending || !current()) return;
+  async function answer(action: 'accept' | 'decline' | 'mute') {
+    const before = inbox, challenge = invite;
+    if (!before || !challenge || sending || !current()) return;
+    const { id, person } = challenge;
     sending = busy = true;
     revision++;
     haptic.tap();
     if (action === 'accept') chessSound.unlock();
+    if (action === 'mute') receive({ ...before, invites: before.invites.filter((i) => i.person.id !== person.id) });
     try {
       if (action === 'accept' && !before.enrolled) {
         if (!(await confirmChessConsent(before.consent, current))) return;
         receive({ ...before, enrolled: true });
       }
-      const next = await chess.answer(id, action);
+      const next = await (action === 'mute' ? chess.mute(person.id, true) : chess.answer(id, action));
       if (!current()) return;
-      receive({ invites: next.invites.filter((i) => i.incoming), enrolled: next.enrolled, consent: next.consent });
+      receive({ invites: chessAlerts(next), enrolled: next.enrolled, consent: next.consent });
       if (action === 'accept' && next.active) openChessGame(next.active);
     } catch (error) {
       if (current()) {
         if (error instanceof ApiErr && error.code === 'not_found') {
           receive({ ...before, invites: before.invites.filter((i) => i.id !== id) });
-        }
+        } else if (action === 'mute') receive(before);
         haptic.error();
         say(chessError(error), 'warning_3d');
       }
@@ -95,9 +129,11 @@
       <div class="sender">
         <Avatar person={invite.person} size={38} tappable={false} />
         <div aria-live="polite">
-          <span>{cw('title')} · {clockLabel(invite.control)}</span>
+          <span>{cw(invite.ranked ? 'ratedGame' : 'casual')} · {clockLabel(invite.control)}</span>
           <strong>{cw('inviteReceived', { name: invite.person.name })}</strong>
         </div>
+        <IconButton icon={BellOff} kind="plain" size="s" disabled={busy}
+          label={cw('muteInvites', { name: invite.person.name })} onclick={() => void answer('mute')} />
       </div>
       <div class="actions">
         <button type="button" class="decline" disabled={busy} onclick={() => void answer('decline')}>{cw('decline')}</button>
@@ -105,6 +141,13 @@
       </div>
     </section>
   {/key}
+{:else if welcome && current()}
+  <section class="invite welcome" aria-label={cw('welcome')}>
+    <div class="welcome-title" role="status"><ChessPawn size={26} /><strong>{cw('welcome')}</strong></div>
+    <button type="button" class="accept" onclick={() => { welcome = false; void openChessLobby(); }}>
+      {cw('welcomeOpen')}
+    </button>
+  </section>
 {/if}
 
 <style>
@@ -115,8 +158,13 @@
     display: grid; gap: var(--s-3); background: var(--surface-solid); box-shadow: var(--elev-3);
     animation: invitation-in var(--t-spring) var(--ease-bounce) both;
   }
+  .welcome { top: auto; bottom: calc(var(--bottom) + var(--s-3)); z-index: calc(var(--z-nav) + 1);
+    animation-name: welcome-in; }
+  .welcome-title { display: flex; align-items: center; gap: var(--s-2); font: var(--type-body); }
+  .welcome-title :global(svg) { flex: none; color: var(--success-text); }
+  @keyframes welcome-in { from { transform: translateY(var(--s-4)); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
   .sender { display: flex; align-items: center; min-width: 0; gap: var(--s-3); }
-  .sender div { min-width: 0; display: grid; gap: 3px; }
+  .sender div { flex: 1; min-width: 0; display: grid; gap: 3px; }
   .sender span { color: var(--text-2); font: var(--type-cap); }
   .sender strong { font: var(--type-body); font-weight: 700; overflow-wrap: anywhere; }
   .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }

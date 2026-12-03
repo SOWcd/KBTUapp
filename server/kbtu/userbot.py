@@ -254,10 +254,11 @@ class Mirror:
         from telethon.tl.types import Channel, PeerChannel
         skip: dict[str, float] = {}
         aliases: dict[str, int] = {}
-        try:  # Mute unmuted dialogs too so joining outside the sync cannot leave notifications enabled.
+        try:  # Mute and archive the rest too so joining outside the sync cannot leave a chat loud or in the main list.
             async for d in self.client.iter_dialogs():
                 ns = getattr(d.dialog, "notify_settings", None)
-                if (d.is_group or d.is_channel) and not (ns and ns.mute_until and ns.mute_until.timestamp() > time.time()):
+                loud = not (ns and ns.mute_until and ns.mute_until.timestamp() > time.time())
+                if (d.is_group or d.is_channel) and (loud or d.folder_id != 1):
                     await self.mute(d.entity)
                     await asyncio.sleep(1)
         except FloodWaitError as exc:
@@ -358,11 +359,13 @@ class Mirror:
         mirror.topics(self.con, group, [(t.id, t.title) for t in r.topics if isinstance(t, ForumTopic)])
 
     async def mute(self, ent) -> None:
-        """Silence a chat it's in for good: the account's phone stays quiet."""
+        """Silence a chat it's in for good and move it to the archive: the account's phone stays quiet and its main
+        chat list stays for people."""
         from telethon.tl.functions.account import UpdateNotifySettingsRequest
         from telethon.tl.types import InputNotifyPeer, InputPeerNotifySettings
         await self.client(UpdateNotifySettingsRequest(InputNotifyPeer(await self.client.get_input_entity(ent)),
                                                       InputPeerNotifySettings(mute_until=2**31 - 1)))
+        await self.client.edit_folder(ent, 1)
 
     async def first(self, ent, topic: int | None = None, group: int = 0) -> None:
         """A first link: the channel's (or the group topic's admins') last few posts of the last month (an album is

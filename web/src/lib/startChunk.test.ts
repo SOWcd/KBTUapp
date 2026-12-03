@@ -30,8 +30,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  review's fixes (PR 717: 214,130): today's uniq flags given back when the server turns a batch down, #app's launch gap
  *  read only on the screen. +200 for the Dec 2 audit fixes (PRs 702, 709: ban handling and the kept-on-phone fixes ship with the start).
  *  +500 for Android's Web Push (PR 710): its Settings words in the ru dictionary, and main.ts's listener for a
- *  notification tapped before sign-in (it must be there before the app mounts); the switch is lazy. */
-const MAX_START_GZIP = 214_900;
+ *  notification tapped before sign-in (it must be there before the app mounts); the switch is lazy. +50 for chess
+ *  (PR 719: +12 measured): the friend-challenge deep link; the chess notice and lobby load separately. +200 for
+ *  birthdays (PR 716: 215,118): the date's Settings words in the ru dictionary and Avatar's birthday mark. */
+const MAX_START_GZIP = 215_150;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

@@ -50,7 +50,7 @@
   export function stand(text: string, was: boolean, human = false, photos: Media[] = [], help: number | null = null): ChannelFeedPost {
     const me = session.me;
     const temp: ChannelFeedPost = { id: -Date.now(), body: text, status: 'held', human, at: nowTs(), msg: null, anon: was, nick: null, sign: was ? t('fc.nickSoon') : signOf(), mine: true,
-      person: !was && me ? { id: me.id, name: me.name, avatar: me.avatar, founder: false } : null, comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos,
+      person: !was && me ? { id: me.id, name: me.name, avatar: me.avatar, birthdayToday: me.birthdayToday, founder: false } : null, comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos,
       ...(help ? { help: { until: nowTs() + help * 3600, coming: 0, me: false, who: [] } } : {}) };
     updateChannelPosts((posts) => [temp, ...posts]);
     return temp;

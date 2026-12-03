@@ -16,7 +16,7 @@ from pathlib import Path
 from .. import db, media, portal
 from ..db import tx
 
-from . import appchats, notifications, pymk
+from . import appchats, birthdays, notifications, pymk
 from .core import (_LAT, LATIN_NAME, NAME, STUDENT_ID, ApiError, NO_END, PERSON, RANK, Viewer, _rights_from, avatar_of, clean_bio, clean_nick, log, log_action,
     name_i18n, need_student, one, org_ref, person_ref, rows, shown_name)
 
@@ -589,6 +589,8 @@ def me(con, v: Viewer) -> dict:
         "id": u["id"], "tg": {"id": u["tg_id"], "username": u["tg_username"], "firstName": u["tg_first_name"], "lastName": u["tg_last_name"]},
         "consentAccepted": u["policy_version"] == CONSENT or bool(s and not s["manual"] and s["consent_version"] == CONSENT),
         "avatar": avatar_of(name_row), "name": shown_name(name_row), **name_i18n(name_row), "nick": u["nick"],
+        "birthDate": u["birth_date"], "birthdayToday": core.birthday_today(u["birth_date"]),
+        "birthdayNotify": bool(u["birthday_notify"]),
         "photo": {"telegram": bool(u["avatar_tg"]), "tg": avatar_of({**name_row, "own_photo": None}), "own": f"media/{own['path']}.t.webp" if own else None},
         "student": {"studentId": s["student_id"], "firstName": s["first_name"], "lastName": s["last_name"], "middleName": s["middle_name"], "email": s["email"],
                     "lastLat": s["last_lat"], "firstLat": s["first_lat"], "middleLat": s["middle_lat"],
@@ -916,6 +918,24 @@ def update_me(con, v: Viewer, patch: dict) -> dict:
 
 def _update_me(con, v: Viewer, patch: dict) -> None:
     sets: dict[str, object] = {}
+    if "birthDate" in patch or "birthdayNotify" in patch:
+        need_student(v)
+        core.need_current_student(con, v)
+        if "birthDate" in patch:
+            birth_date = birthdays.validate(patch["birthDate"])
+            if birth_date is not None and patch.get("birthDateConsent") is not True:
+                raise ApiError("bad_input", "birthDateConsent")
+            sets.update(birth_date=birth_date, birth_date_consent_at=core.now() if birth_date else None)
+            if birth_date is None:
+                sets["birthday_notify"] = 0
+        if "birthdayNotify" in patch:
+            on = patch["birthdayNotify"]
+            if type(on) is not bool or on and not (sets.get("birth_date") if "birthDate" in patch else
+                    one(con, "SELECT birth_date FROM users WHERE id = ?", v.id)[0]):
+                raise ApiError("bad_input", "birthdayNotify")
+            sets["birthday_notify"] = int(on)
+        # An opt-in in the day's last hour must still reach the next postman round.
+        con.execute("DELETE FROM meta WHERE key = 'birthdays_hour'")
     for k, col in SETTINGS.items():
         if k not in patch:
             continue
@@ -1448,7 +1468,8 @@ _DEL_GONE = {
     ("fchan_feed_pages", "user_id"), ("broadcast_votes", "user_id"), ("user_platforms", "user_id"), ("android_app", "user_id"),
     ("web_sessions", "user_id"),
     ("identities", "user_id"), ("push_devices", "user_id"),  # my Apple sign-in and my iPhones' push tokens (logic/apple.py)
-    ("chess_players", "user_id"), ("chess_invites", "from_id"), ("chess_invites", "to_id"), ("chess_invite_limits", "user_id"),
+    ("chess_invite_mutes", "user_id"), ("chess_invite_mutes", "from_id"),
+    ("chess_players", "user_id"), ("chess_invites", "from_id"), ("chess_invites", "to_id"), ("chess_invite_limits", "user_id"), ("chess_invite_limits", "to_id"),
     ("game_rooms", "host_id"), ("game_players", "user_id"),  # rooms.gone takes them first
     ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
     ("club_applications", "user_id"), ("subscriptions", "user_id"), ("registrations", "user_id"), ("saved_events", "user_id"),
@@ -1461,7 +1482,7 @@ _DEL_GONE = {
     ("friend_invites", "from_id"), ("friend_invites", "to_id"), ("grant_links", "created_by"), ("door_guests", "user_id"), ("door_misses", "user_id"),
     ("takedowns", "user_id"), ("user_skills", "user_id"), ("asks", "user_id"), ("contacts", "from_id"), ("contacts", "to_id"),
     ("blocks", "user_id"), ("blocks", "blocked_id"), ("ask_pings", "user_id"),
-    ("thread_replies", "user_id"), ("thread_joins", "user_id"), ("threads", "user_id"), ("assist_uses", "user_id"),  # the forum: mine go (a thread with its replies)
+    ("assist_uses", "user_id"),
     ("appeal_authors", "user_id"), ("appeal_sends", "user_id"), ("appeal_consents", "user_id"), ("appeal_staff", "user_id"), ("help_staff", "user_id"), ("help_consents", "user_id"),  # my appeals go first (delete_me)
     ("tgc_comments", "author_id"), ("tgc_reports", "reporter_id"), ("tgc_closed", "user_id"),  # the channel's comments: copies of mine, my reports
     ("chat_asks", "user_id"),  # the chats I suggested, waiting to tell me
@@ -1628,7 +1649,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             avatar_file_id = NULL, tg_username = NULL, tg_first_name = '', tg_last_name = '', tg_photo_url = NULL, tg_photo_path = NULL, tg_photo_src = NULL, tg_photo_at = NULL, mark = NULL,
             skin_org = NULL, skin_pick = NULL, skin_look = NULL, frame = NULL, card_no = NULL, delete_at = NULL, city = NULL, city_hidden = 0, referred_by = NULL, announce_ok = NULL,
             policy_version = NULL, policy_at = NULL, role = 'user', is_founder = 0, forum_seen_msg = 0,
-            notification_undo = '{}' WHERE id = ?""", (v.id,))  # a burnt number isn't given again
+            notification_undo = '{}', birth_date = NULL, birth_date_consent_at = NULL, birthday_notify = 0 WHERE id = ?""", (v.id,))  # a burnt number isn't given again
         con.execute("UPDATE roster_pending SET claimed_by = NULL WHERE claimed_by = ?", (v.id,))
         # what a moderator took down of mine, kept for an undo: gone now with its files, no 30 days
         kept = [r[0] for r in rows(con, "DELETE FROM takedowns WHERE user_id = ? RETURNING file_id", v.id)]
@@ -1703,7 +1724,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("DELETE FROM bot_outbox WHERE kind = 'sid_page_clash' AND ref LIKE ?", (f"sp:{v.id}:%",))  # so does his schedule-page alert
         # other people's queues that name me by id, sent or not; who he was in the role history
         for kind, ref in (("friend_invite", f"fi:%:{v.id}"), ("friend_new", f"fn:{v.id}:%"), ("friend_request", f"fq:{v.id}:%"), ("join_request", f"jr:%:{v.id}:%"),
-                          ("team_ask", f"ta:%:{v.id}:%"), ("roster_claim", f"rq:%:{v.id}"), ("tgc_good", f"gr:{v.id}"), ("org_ask", f"oa:%:{v.id}")):
+                          ("team_ask", f"ta:%:{v.id}:%"), ("roster_claim", f"rq:%:{v.id}"), ("tgc_good", f"gr:{v.id}"), ("org_ask", f"oa:%:{v.id}"),
+                          ("birthday", f"bd:{v.id}:%")):
             con.execute("DELETE FROM bot_outbox WHERE kind = ? AND ref LIKE ?", (kind, ref))
         con.execute("UPDATE audit_log SET target = 'user', data = '{}' WHERE target IN (?, ?)", (f"user:{v.id}", f"tgreport:{v.id}"))
         con.execute("""UPDATE audit_log SET data = json_remove(data, '$.who') WHERE action IN ('checkin_hand', 'checkin_unhand')
