@@ -197,7 +197,7 @@ export function hero(p: PersonCard, mine = false): HeroData {
     // the shelf under the badge replaced "0 events · 1 award · 2 clubs" (owner, Oct 14: zeros read as a reproach, the
     // clubs are on the badge already); the events count lives in Awards
     loaded: p.attended >= 0,
-    earned: earned.length,
+    earned: p.awards.achievements.filter((a) => a.level > 0).length,  // the count keeps Recruiter (only the shelf leaves it to the Invite tile)
     total: p.awards.achievements.length,
     next: close ? `${achName(close)}: ${leftLine(close).replace(/^./, (c) => c.toLowerCase())}` : null,
     // the picked ones first, then the rest in their free places: a new award shows at once (owner, Nov 1)
