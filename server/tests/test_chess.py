@@ -131,6 +131,11 @@ def test_muting_chess_challenges_is_private_and_stops_telegram_delivery(env, mon
     second = c.get("/api/chess/challenges", headers=tma(102)).json()["invites"][0]
     c.post(f"/api/chess/invites/{second['id']}/decline", headers=tma(102)).raise_for_status()
     now[0] += 121
+    c.post(route, headers=tma(101)).raise_for_status()  # the same day: in the app only, no second bot message
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'chess_invite'").fetchone()[0] == 1
+    third_id = c.get("/api/chess/challenges", headers=tma(102)).json()["invites"][0]["id"]
+    c.post(f"/api/chess/invites/{third_id}/decline", headers=tma(102)).raise_for_status()
+    now[0] += chess.INVITE_LIFE
     c.post(route, headers=tma(101)).raise_for_status()
     con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (b,))
     sent = []

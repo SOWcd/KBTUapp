@@ -203,7 +203,6 @@ def gone(con, uid: int) -> None:
                 winner = "b" if r["white_id"] == uid else "w"
                 _finish(con, _freeze(con, r, t), winner, "resign", t)
     con.execute("DELETE FROM chess_invites WHERE from_id = ?1 OR to_id = ?1", (uid,))
-    con.execute("DELETE FROM chess_invite_mutes WHERE user_id = ?", (uid,))
     con.execute("DELETE FROM chess_players WHERE user_id = ?", (uid,))
 
 
@@ -330,10 +329,12 @@ def invite(con, v: Viewer, uid: int, control: str = DEFAULT_CONTROL, ranked: boo
                 or one(con, "SELECT 1 FROM chess_invite_limits WHERE user_id = ? AND to_id = ? AND at > ?", v.id, uid, t - 120)
                 or one(con, "SELECT 1 FROM chess_invites WHERE from_id = ? AND to_id = ? AND at > ?", v.id, uid, t - 120)):
                 raise ApiError("rate_limited", "chess_invites")
+            # one bot message per friend a day: cancel and re-invite every 2 minutes must not become 20 DMs
+            told = one(con, "SELECT 1 FROM chess_invite_limits WHERE user_id = ? AND to_id = ? AND at > ?", v.id, uid, t - INVITE_LIFE)
             con.execute("INSERT INTO chess_invite_limits (user_id, to_id, at) VALUES (?, ?, ?)", (v.id, uid, t))
             iid = con.execute("""INSERT INTO chess_invites (from_id, to_id, at, status, time_control, ranked)
                 VALUES (?, ?, ?, 'pending', ?, ?)""", (v.id, uid, t, control, int(ranked))).lastrowid
-            if not _invite_muted(con, uid, v.id):
+            if not told and not _invite_muted(con, uid, v.id):
                 notify(con, uid, "chess_invite", f"ch:{iid}")
     return lobby(con, v)
 
