@@ -1715,34 +1715,6 @@ CREATE TABLE tgc_undel (
       at      INTEGER NOT NULL,
       PRIMARY KEY (chat_id, msg_id)
     ) STRICT;
-CREATE TABLE thread_joins (
-      thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-      user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      at        INTEGER NOT NULL,
-      PRIMARY KEY (thread_id, user_id)
-    ) STRICT;
-CREATE TABLE thread_replies (
-      id         INTEGER PRIMARY KEY,
-      thread_id  INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      body       TEXT NOT NULL CHECK (status = 'gone' OR length(body) BETWEEN 1 AND 500),
-      anon       INTEGER NOT NULL DEFAULT 0,
-      status     TEXT NOT NULL CHECK (status IN ('live', 'held', 'hidden', 'gone')),
-      why        TEXT,
-      created_at INTEGER NOT NULL
-    ) STRICT;
-CREATE TABLE threads (
-      id         INTEGER PRIMARY KEY,
-      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      topic      TEXT NOT NULL CHECK (topic IN ('thing', 'go', 'help', 'vol', 'talk')),
-      body       TEXT NOT NULL CHECK (status = 'gone' OR length(body) BETWEEN 2 AND 1000),
-      anon       INTEGER NOT NULL DEFAULT 0,
-      status     TEXT NOT NULL CHECK (status IN ('live', 'held', 'hidden', 'gone')),  -- gone: its author deleted it (words wiped; still counts toward the allowance)
-      why        TEXT,                                  -- held / hidden: 'ai', 'check' (no AI answer), 'reports', 'moderator'
-      created_at INTEGER NOT NULL,
-      bumped_at  INTEGER NOT NULL,                      -- the last live reply: the feed's order
-      expires_at INTEGER NOT NULL
-    ) STRICT;
 CREATE TABLE usage_days (
       day INTEGER NOT NULL,
       key TEXT NOT NULL,
@@ -1783,7 +1755,9 @@ CREATE TABLE users (
   ban_reason      TEXT,
   created_at      INTEGER NOT NULL,
   seen_at         INTEGER NOT NULL
-, qr_code TEXT, cal_token TEXT, card_no INTEGER, nick TEXT CHECK (nick IS NULL OR length(nick) BETWEEN 2 AND 24), avatar_tg INTEGER NOT NULL DEFAULT 1, mark TEXT, skin_org INTEGER REFERENCES orgs(id) ON DELETE SET NULL, skin_pick TEXT CHECK (skin_pick IN ('kbtu', 'org', 'sower')), delete_at INTEGER, city TEXT, city_hidden INTEGER NOT NULL DEFAULT 0, open_projects INTEGER NOT NULL DEFAULT 0, ask_pings INTEGER NOT NULL DEFAULT 0, referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL, tg_photo_path TEXT, tg_photo_src TEXT, n_forum INTEGER NOT NULL DEFAULT 1, link_code TEXT, frame TEXT, can_friend INTEGER NOT NULL DEFAULT 1, announce_ok INTEGER, tg_photo_at INTEGER, forum_seen_msg INTEGER NOT NULL DEFAULT 0, n_forum_comments INTEGER NOT NULL DEFAULT 1, n_broadcasts INTEGER NOT NULL DEFAULT 1, n_digests INTEGER NOT NULL DEFAULT 1, n_door INTEGER NOT NULL DEFAULT 1, notification_undo TEXT NOT NULL DEFAULT '{}', notify_via TEXT NOT NULL DEFAULT 'app' CHECK (notify_via IN ('app', 'telegram')), skin_look TEXT, n_forum_digest INTEGER NOT NULL DEFAULT 1, policy_version TEXT, policy_at INTEGER, show_board INTEGER NOT NULL DEFAULT 1) STRICT;
+, qr_code TEXT, cal_token TEXT, card_no INTEGER, nick TEXT CHECK (nick IS NULL OR length(nick) BETWEEN 2 AND 24), avatar_tg INTEGER NOT NULL DEFAULT 1, mark TEXT, skin_org INTEGER REFERENCES orgs(id) ON DELETE SET NULL, skin_pick TEXT CHECK (skin_pick IN ('kbtu', 'org', 'sower')), delete_at INTEGER, city TEXT, city_hidden INTEGER NOT NULL DEFAULT 0, open_projects INTEGER NOT NULL DEFAULT 0, ask_pings INTEGER NOT NULL DEFAULT 0, referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL, tg_photo_path TEXT, tg_photo_src TEXT, n_forum INTEGER NOT NULL DEFAULT 1, link_code TEXT, frame TEXT, can_friend INTEGER NOT NULL DEFAULT 1, announce_ok INTEGER, tg_photo_at INTEGER, forum_seen_msg INTEGER NOT NULL DEFAULT 0, n_forum_comments INTEGER NOT NULL DEFAULT 1, n_broadcasts INTEGER NOT NULL DEFAULT 1, n_digests INTEGER NOT NULL DEFAULT 1, n_door INTEGER NOT NULL DEFAULT 1, notification_undo TEXT NOT NULL DEFAULT '{}', notify_via TEXT NOT NULL DEFAULT 'app' CHECK (notify_via IN ('app', 'telegram')), skin_look TEXT, n_forum_digest INTEGER NOT NULL DEFAULT 1, policy_version TEXT, policy_at INTEGER, show_board INTEGER NOT NULL DEFAULT 1, birth_date TEXT CHECK (birth_date IS NULL OR
+      (length(birth_date) = 10 AND birth_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1))) STRICT;
 CREATE TABLE videos (
       id         INTEGER PRIMARY KEY,
       owner_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -2141,10 +2115,6 @@ CREATE INDEX tg_post_msgs_by_album ON tg_post_msgs(channel, grouped);
 CREATE INDEX tg_post_msgs_by_post ON tg_post_msgs(post_id);
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);
-CREATE INDEX thread_replies_by_thread ON thread_replies(thread_id, id);
-CREATE INDEX thread_replies_by_user ON thread_replies(user_id, created_at);
-CREATE INDEX threads_by_user ON threads(user_id, created_at);
-CREATE INDEX threads_feed ON threads(status, bumped_at);
 CREATE INDEX user_platforms_by_kind ON user_platforms(kind, user_id);
 CREATE INDEX user_skills_by_skill ON user_skills(skill_id);
 CREATE INDEX users_by_referrer ON users(referred_by) WHERE referred_by IS NOT NULL;

@@ -39,6 +39,7 @@ def _befriend(con, a: int, b: int) -> None:
     """Friends from now on; requests between the two, either way, are settled by it. Each hears it from the bot
     except the one who made it happen (the caller notifies the other)."""
     con.execute("INSERT OR IGNORE INTO friendships (a, b, created_at) VALUES (?, ?, ?)", (min(a, b), max(a, b), core.now()))
+    con.execute("DELETE FROM meta WHERE key = 'birthdays_hour'")  # a new friend can still hear on today's birthday
     con.execute("""UPDATE friend_requests SET status = 'accepted', decided_at = ? WHERE status = 'pending'
         AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))""", (core.now(), a, b, b, a))
 
