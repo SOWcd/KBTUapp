@@ -182,13 +182,15 @@ def checkin_by_name(con, v: Viewer, eid: int, uid: int, admit: bool = False) -> 
 def undo_checkin(con, v: Viewer, eid: int, uid: int) -> None:
     """Take back a check-in by name made in the last 10 minutes (a scanned ticket stays: it proves the person came). One
     that came from a walk-in's typed name (link_door_guests) takes that name with it: it wasn't them, and a name left
-    linked would keep saying they came."""
+    linked would keep saying they came. The levels it brought fall back (_uncame)."""
     _door_ok(con, v, _staff_event(con, v, eid, "door", cohost=True, helper=("door",)))
     with tx(con):
-        cur = con.execute("""UPDATE registrations SET checked_in_at = NULL, checked_in_by = NULL, checkin_manual = 0, updated_at = ?
-            WHERE event_id = ? AND user_id = ? AND checkin_manual = 1 AND checked_in_at > ?""", (core.now(), eid, uid, core.now() - UNDO))
-        if not cur.rowcount:
+        r = one(con, "SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND checkin_manual = 1 AND checked_in_at > ?",
+                eid, uid, core.now() - UNDO)
+        if not r:
             raise ApiError("conflict")
+        _uncame(con, eid, uid, lambda: con.execute("""UPDATE registrations SET checked_in_at = NULL, checked_in_by = NULL, checkin_manual = 0,
+            updated_at = ? WHERE id = ?""", (core.now(), r["id"])))
         con.execute("DELETE FROM door_guests WHERE event_id = ? AND user_id = ?", (eid, uid))
 
 
@@ -198,5 +200,6 @@ from . import core, guests  # noqa: E402
 from .cohosts import runs  # noqa: E402
 from .seats import end_of, notify  # noqa: E402
 from .profiles import _came  # noqa: E402
+from .medals import _uncame  # noqa: E402
 from .organizing import _staff_event, _team_door, _expected  # noqa: E402
 from .doorscan import _walk_in_seat, _admission_shut, _audience_ok, _door_answer, _held, _door_ok  # noqa: E402
