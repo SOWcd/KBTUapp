@@ -418,7 +418,7 @@ CREATE TABLE chess_invites (
       to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL,
       status TEXT NOT NULL CHECK (status IN ('pending', 'closed'))
-    , time_control TEXT NOT NULL DEFAULT '5+3', ranked INTEGER NOT NULL DEFAULT 0 CHECK (ranked IN (0, 1))) STRICT;
+    , time_control TEXT NOT NULL DEFAULT '5+3', ranked INTEGER NOT NULL DEFAULT 0 CHECK (ranked IN (0, 1)), via_search INTEGER NOT NULL DEFAULT 0 CHECK (via_search IN (0, 1))) STRICT;
 CREATE TABLE chess_moves (
       game_id INTEGER NOT NULL REFERENCES chess_games(id) ON DELETE CASCADE,
       ply INTEGER NOT NULL,

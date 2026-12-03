@@ -132,8 +132,10 @@
           <span>{cw(invite.ranked ? 'ratedGame' : 'casual')} · {clockLabel(invite.control)}</span>
           <strong>{cw('inviteReceived', { name: invite.person.name })}</strong>
         </div>
-        <IconButton icon={BellOff} kind="plain" size="s" disabled={busy}
-          label={cw('muteInvites', { name: invite.person.name })} onclick={() => void answer('mute')} />
+        {#if !invite.viaSearch}
+          <IconButton icon={BellOff} kind="plain" size="s" disabled={busy}
+            label={cw('muteInvites', { name: invite.person.name })} onclick={() => void answer('mute')} />
+        {/if}
       </div>
       <div class="actions">
         <button type="button" class="decline" disabled={busy} onclick={() => void answer('decline')}>{cw('decline')}</button>

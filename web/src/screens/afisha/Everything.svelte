@@ -115,6 +115,8 @@
 
   // ---- opening
   const tap = (fn: () => void) => () => { haptic.tap(); fn(); };
+  const openPerson = (id: number) =>
+    sheets.person(id, undefined, farPeople.has(id) && /^@[a-z0-9_]{4,32}$/.test(key) ? key : true);
   const openNews = (p: Post) => {
     const list = news.filter((x) => x.org.id === p.org.id);
     sheets.stories([{ org: p.org, items: list.map((post) => ({ post })), unread: false, cast: false }], 0, list.indexOf(p));
@@ -128,7 +130,7 @@
   {#if it.kind === 'event'}<EventRow e={it.x} showDate dateLine={dayMonth(it.x.startsAt)} wasThere />
   {:else if it.kind === 'club'}<ClubRow org={it.x} />
   {:else if it.kind === 'person'}{@const p = it.x}
-    <Row dense title={p.person.name} subtitle={p.sub || undefined} accessory="chevron" onclick={tap(() => sheets.person(p.person.id))}>
+    <Row dense title={p.person.name} subtitle={p.sub || undefined} accessory="chevron" onclick={tap(() => openPerson(p.person.id))}>
       {#snippet lead()}<Avatar person={p.person} size={36} tappable={false} />{/snippet}
     </Row>
   {:else if it.kind === 'news'}{@const p = it.x}

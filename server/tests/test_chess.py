@@ -4,8 +4,8 @@ import json
 
 import httpx
 
-from helpers import delete_now, env, login, tma
-from kbtu import db, outbox
+from helpers import BOT, delete_now, env, login, tma
+from kbtu import auth, db, outbox
 from kbtu.logic import chess
 
 
@@ -154,6 +154,60 @@ def test_muting_chess_challenges_is_private_and_stops_telegram_delivery(env, mon
     assert len(sent) == 1 and sent[0]["chat_id"] == 102
     assert sent[0]["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("?startapp=chess_invites")
     con.close()
+
+
+def test_challenge_from_exact_people_search(env):
+    c, cfg = env
+    sender, recipient, stranger = _students(c)
+    a, third = tma(101), tma(103)
+    b = {"Authorization": "tma " + auth.sign_init_data({"id": 102, "first_name": "Dana", "username": "dana_qa"}, BOT)}
+    _join(c, 101)
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    found = c.get("/api/search/more", headers=a, params={"q": "@Dana_qa"}).json()["people"]
+    assert [row["person"]["id"] for row in found] == [recipient]
+    url = f"/api/chess/invites/{recipient}"
+    proposed = {"username": "@DANA_qa", "control": "5+3"}
+    assert c.post(url, headers=a).status_code == 404
+    assert c.post(url, headers=a, json={**proposed, "username": "@other_qa"}).status_code == 404
+    assert c.post(f"/api/chess/invites/{stranger}", headers=a, json=proposed).status_code == 404
+    con.execute("UPDATE users SET can_friend = 0 WHERE id = ?", (recipient,))
+    assert c.post(url, headers=a, json=proposed).status_code == 404
+    con.execute("UPDATE users SET can_friend = 1 WHERE id = ?", (recipient,))
+    assert c.post(url, headers=a, json={**proposed, "ranked": True}).status_code == 404
+
+    invite = c.post(url, headers=a, json=proposed).json()["invites"][0]
+    assert c.post(url, headers=a, json=proposed).json()["invites"] == [invite]
+    assert invite["person"]["id"] == recipient and not invite["incoming"]
+    inbox = "/api/chess/challenges"
+    incoming = c.get(inbox, headers=b).json()
+    assert not incoming["enrolled"]
+    assert [(i["id"], i["person"]["id"], i["control"]) for i in incoming["invites"]] == [(invite["id"], sender, "5+3")]
+    assert c.get("/api/me", headers=b).json()["chessInvites"] == 1
+    assert c.get(inbox, headers=third).json()["invites"] == []
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'chess_invite'").fetchone()
+    assert incoming["invites"][0]["viaSearch"]
+    accept = f"/api/chess/invites/{invite['id']}/accept"
+    assert c.post(accept, headers=third).status_code == 404
+    assert c.post(accept, headers=b).status_code == 403
+    assert c.put("/api/chess/player", headers=b, json={"consent": chess.CONSENT}).status_code == 204
+
+    for blocker, blocked in ((sender, recipient), (recipient, sender)):
+        con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 1)", (blocker, blocked))
+        assert c.get(inbox, headers=b).json()["invites"] == []
+        assert c.get("/api/chess", headers=a).json()["invites"] == []
+        assert c.post(url, headers=a, json=proposed).status_code == 404
+        assert c.post(accept, headers=b).status_code == 404
+        con.execute("DELETE FROM blocks")
+    con.execute("UPDATE users SET can_friend = 0 WHERE id = ?", (recipient,))
+    assert c.get("/api/me", headers=b).json()["chessInvites"] == 0
+    assert c.post(accept, headers=b).status_code == 404
+    con.execute("UPDATE users SET can_friend = 1 WHERE id = ?", (recipient,))
+    con.close()
+
+    gid = c.post(accept, headers=b).json()["active"]
+    game = _position(c, gid, 101)
+    assert game["control"] == "5+3" and not game["ranked"]
 
 
 def test_matchmaking_requires_the_same_clock(env, monkeypatch):

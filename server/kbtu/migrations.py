@@ -318,4 +318,5 @@ MIGRATIONS: list[tuple[int, str]] = [
        AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date));
     ALTER TABLE users ADD COLUMN birth_date_consent_at INTEGER;
     ALTER TABLE users ADD COLUMN birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1));"""),
+    (288, """ALTER TABLE chess_invites ADD COLUMN via_search INTEGER NOT NULL DEFAULT 0 CHECK (via_search IN (0, 1));"""),
 ]
