@@ -476,3 +476,19 @@ def test_unchecked_receipts_capped_per_event(paid, monkeypatch):
     assert _go(c, eid, d).json()["my"]["status"] == "hold"
     _send(paid, monkeypatch, b, None, 241)  # ocr_unavailable: our outage, not counted
     assert seats._unchecked(con, eid) == 0
+
+
+def test_waitlist_hands_no_paid_hold_past_the_cap(paid, monkeypatch):
+    # the waitlist is no way around the cap: a freed seat waits for the organizer's review, which moves it then
+    c, con, eid, (a, b, d), now = paid
+    for mod in (signup, seats):
+        monkeypatch.setattr(mod, "UNCHECKED_CAP", 1)
+    status = lambda tg: con.execute("SELECT status FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, tg))).fetchone()[0]  # noqa: E731
+    assert [_go(c, eid, tg).json()["my"]["status"] for tg in (a, b)] == ["hold", "hold"]
+    con.execute("UPDATE events SET seats = 2 WHERE id = ?", (eid,))
+    assert _go(c, eid, d).json()["my"]["status"] == "waitlist"
+    row = _send(paid, monkeypatch, a, {**_fields(now), "amount": 1500})                 # unreviewed: the cap is reached
+    assert c.delete(f"/api/events/{eid}/registration", headers=tma(b)).status_code == 200
+    assert status(d) == "waitlist"
+    assert c.post(f"/api/receipts/{row['id']}/review", headers=tma(20), json={"reject": False}).status_code == 204
+    assert status(d) == "hold"
