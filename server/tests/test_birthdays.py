@@ -7,7 +7,8 @@ import pytest
 
 from helpers import delete_now, env, it_club, login, set_clock, tma  # noqa: F401
 from kbtu import outbox, texts
-from kbtu.logic import account, birthdays, career_people, chess, core, fchannel_feed, friends
+from kbtu.logic import account, birthdays, career_people, chess, core, fchannel_feed
+from kbtu.logic.friends import _befriend
 
 
 @pytest.fixture
@@ -90,7 +91,7 @@ def test_full_date_never_in_other_person_payloads(env, con, clock):
     c, _ = env
     uid, other = login(c, 10, "ann")["id"], login(c, 11, "ben")["id"]
     save(c)
-    friends._befriend(con, uid, other)
+    _befriend(con, uid, other)
     it_club(con, uid, (other, "member"))
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (other,))
     for path in (f"/api/users/{uid}", "/api/friends", "/api/orgs/1/people", "/api/admin/people?q=Ann"):
@@ -125,7 +126,7 @@ def test_notes_need_opt_in_and_accepted_friendship_once_per_day(env, con, clock)
     con.execute("UPDATE users SET can_dm = 1, lang = 'en'")
     clock[0] = core.at("2026-12-02", "23:30")
     save(c)
-    friends._befriend(con, uid, pal)
+    _befriend(con, uid, pal)
     birthdays.round_due(con)
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'birthday'").fetchone()  # switch defaults off
     con.execute("DELETE FROM friendships")
@@ -133,7 +134,7 @@ def test_notes_need_opt_in_and_accepted_friendship_once_per_day(env, con, clock)
     save(c, birthdayNotify=True)
     birthdays.round_due(con)
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'birthday'").fetchone()  # a pending request is not friendship
-    friends._befriend(con, uid, pal)
+    _befriend(con, uid, pal)
     birthdays.round_due(con)  # no wait for midnight after the new friendship
     queued = con.execute("SELECT * FROM bot_outbox WHERE kind = 'birthday'").fetchall()
     assert len(queued) == 1 and queued[0]["user_id"] == pal and queued[0]["payload"] == "{}"
@@ -164,7 +165,7 @@ def test_queued_note_rechecks_current_conditions(env, con, clock, change, monkey
     c, cfg = env
     uid, pal = login(c, 10, "ann")["id"], login(c, 11, "ben")["id"]
     con.execute("UPDATE users SET can_dm = 1")
-    friends._befriend(con, uid, pal)
+    _befriend(con, uid, pal)
     save(c, birthdayNotify=True)
     birthdays.round_due(con)
     m, = [r for r in outbox._due(con) if r["kind"] == "birthday"]
@@ -194,7 +195,7 @@ def test_withdrawal_after_render_prevents_telegram_send(env, con, clock, monkeyp
     c, cfg = env
     uid, pal = login(c, 10, "ann")["id"], login(c, 11, "ben")["id"]
     con.execute("UPDATE users SET can_dm = 1")
-    friends._befriend(con, uid, pal)
+    _befriend(con, uid, pal)
     save(c, birthdayNotify=True)
     birthdays.round_due(con)
     render = outbox._render
@@ -217,7 +218,7 @@ def test_erasure_clears_date_and_notes_and_rejects_stale_save(env, con, clock):
     c, cfg = env
     uid, pal = login(c, 10, "ann")["id"], login(c, 11, "ben")["id"]
     con.execute("UPDATE users SET can_dm = 1")
-    friends._befriend(con, uid, pal)
+    _befriend(con, uid, pal)
     save(c, birthdayNotify=True)
     save(c, tg=11, birthdayNotify=True)
     birthdays.round_due(con)
