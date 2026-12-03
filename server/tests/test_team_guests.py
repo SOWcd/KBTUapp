@@ -87,21 +87,6 @@ def test_paid_and_past_seats_stay(env):
     assert _reg(con, past, 10)["status"] == "going"
 
 
-def test_startup_refill_promotes_after_a_removed_seat_once(env):
-    c, cfg = env
-    con = _club(c, cfg)
-    eid = _event(c, seats=2)
-    for tg in (10, 11):
-        assert _go(c, eid, tg)["my"]["status"] == "going"
-    assert _go(c, eid, 12)["my"]["status"] == "waitlist"
-    con.execute("UPDATE registrations SET status = 'cancelled', cancel_reason = 'removed' WHERE event_id = ? AND user_id = ?",
-                (eid, uid_of(con, 10)))
-    logic.refill(con)
-    assert _reg(con, eid, 12)["status"] == "going"
-    logic.refill(con)  # again: nothing left to move
-    assert con.execute("SELECT COUNT(*) FROM registrations WHERE event_id = ? AND status = 'going'", (eid,)).fetchone()[0] == 2
-
-
 def test_member_at_the_door_still_counts(env):
     c, cfg = env
     con = _club(c, cfg)

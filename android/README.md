@@ -136,14 +136,14 @@ Things a reviewer may question, answered in advance:
 - User-generated content (forum, comments, profiles, friends): terms accepted before posting, Report on every post and
   profile, **Block** on every person's card (any avatar opens it: friends end, no requests either way, gone from each
   other's forum), moderators in the Admin sheet, the contact (@Sowers) on Profile's app card and in the policy.
-- Notifications: `enableNotifications` stays `false`: the app's reminders come from the Telegram bot, and the site
-  sends no web push, so Bubblewrap's notification delegation would ask for a permission it never uses.
+- With `VAPID_KEY` configured, students can turn on notifications in Profile → Settings → Notifications.
+  The Play wrapper delegates them to Android under the app's name. Changing `enableNotifications` requires a new Play bundle.
 - "Support the app" (Settings, when `DONATE_PHONE` is set) is a voluntary Kaspi transfer to the creator. Play treats
   tipping a developer as digital: if a reviewer objects, the row has to stay hidden in the Android app.
 
 ## Data safety answers
 
-Derived from the privacy policy (`server/kbtu/i18n/legal/privacy.en.html`, the revision of 22 Nov 2026); re-check
+Derived from the privacy policy (`server/kbtu/i18n/legal/privacy.en.html`, the revision of 28 Nov 2026); re-check
 them whenever the policy changes. General answers:
 
 - Does the app collect or share any of the required user data types? **Yes.**
@@ -168,8 +168,9 @@ noted; none for advertising or marketing):
 | App activity → App interactions | Required | openings, profile views, staff actions (§7); also **Analytics** (counters, §7) |
 | App activity → Other user-generated content | Optional | posts, bio, answers, reviews, timetable, map notes, KRI questions (§3, §5, §6) |
 | App info and performance → Diagnostics | Required | technical logs: time, address, errors (§7); purpose **App functionality** and **Fraud prevention, security, and compliance** |
+| Device or other IDs | Optional | browser push subscription for notifications on this device (§2), for **App functionality** |
 
-Not collected: precise location, contacts, calendar, health, audio, web history, installed apps, device or advertising IDs.
+Not collected: precise location, contacts, calendar, health, audio, web history, installed apps, advertising IDs.
 
 Shared (Play's meaning: to a third party that is not a service provider acting for us): **No**, with one caution.
 Telegram, Microsoft, Cloudflare and the AI hosts (§9) act as processors for us, and forum posts are published at the

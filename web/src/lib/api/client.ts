@@ -11,7 +11,7 @@ import type { Graph } from '../route';
 import { ApiErr } from './errors';
 import type { ApiKind } from '../stats';
 import { sheets } from '../state/sheets';
-import { tg } from '../tg';
+import { onAndroid, tg } from '../tg';
 import { accountClosed, accountRequest } from '../state/recovery';
 import { i18n } from '../i18n/index.svelte';
 
@@ -24,7 +24,10 @@ type ApplePass = { token: string; nonce: string; consent: string; lang?: string 
 
 async function changeWebSession(path: '/web/login' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
-  if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) dispatchEvent(new Event('kb:signedOut'));
+  if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
+    if (onAndroid) await import('../webpush.svelte').then((m) => m.endWebPush()).catch(() => {});
+    dispatchEvent(new Event('kb:signedOut'));
+  }
   webSessionChanged();
 }
 
@@ -119,11 +122,11 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   if (r.status === 204) return undefined as T;
   if (r.status === 403 && (data as ApiError | null)?.message === 'init_data') dispatchEvent(new Event('kb:initExpired'));
   if (r.status === 401 && (data as ApiError | null)?.message === 'web_session') dispatchEvent(new Event('kb:web-session-ended'));
-  // banned mid-session: the app hears it from any call, not only at launch
-  if (r.status === 403 && (data as ApiError | null)?.message === 'banned') dispatchEvent(new CustomEvent('kb:banned', { detail: data }));
+  const why = r.status === 403 ? (data as ApiError | null)?.message : undefined; // a 400's 'consent' is a stale version sent: an error
+  // Only the platform ban includes both fields, even when empty. A club can refuse just its own application.
+  if (why === 'banned' && data && typeof data === 'object' && 'reason' in data && 'contact' in data) dispatchEvent(new CustomEvent('kb:banned', { detail: data }));
   // held for the policy in force: the gate asks now, in place (App: sheets.consent), never on opening the app
   if (!r.ok && (data as ApiError | null)?.error === 'forbidden' && (data as ApiError | null)?.message === 'consent') sheets.consent();
-  const why = r.status === 403 ? (data as ApiError | null)?.message : undefined; // a 400's 'consent' is a stale version sent: an error
   // the launch's "did a browser sign-in wait for me?" (no secret): the usual "no" is a 403, not a failure
   const noClaim = why === 'ms' && path === '/ms/claim' && !(body as { claim: string }).claim;
   if (!r.ok && !noClaim) onFail.fn?.(r.status >= 500 ? 'server' : why === 'consent' ? 'consent' : why === 'init_data' ? 'expired' : (data as ApiError | null)?.error ?? 'unavailable', routeOf(method, path));
@@ -235,7 +238,9 @@ export const server = {
   telegramLinkStart: (state: string, app?: boolean): Promise<{ url: string }> => call('GET', '/me/logins/telegram' + query({ state, ios: app ? 1 : undefined })),
   linkTelegram: (widget: unknown): Promise<void> => changeWebSession('/me/logins/telegram', widget), // a new session: the old one ends
   pushDevice: (token: string, consent: string): Promise<void> => call('POST', '/me/devices', { token, consent }),
-  dropPushDevice: (): Promise<void> => call('DELETE', '/me/devices'), // notifications off in iOS Settings
+  dropPushDevice: (): Promise<void> => call('DELETE', '/me/devices'), // notifications off on this device
+  webPush: (): Promise<{ key: string; on: boolean }> => call('GET', '/me/webpush'),
+  subscribeWebPush: (subscription: PushSubscriptionJSON): Promise<void> => call('POST', '/me/webpush', { subscription, consent: 'push1' }),
   msStart: (): Promise<{ url: string }> => call('POST', '/ms/start'), // the KBTU Microsoft sign-in link, opened outside Telegram
   dmpHi: (): Promise<void> => call('POST', '/me/dmp-hi'), // DMP's one-time hello left (me.dmpHi): never again
   msClaim: (claim: string): Promise<{ ok: true }> => call('POST', '/ms/claim', { claim }), // back from /ms.html (startapp=ms_<claim>): only the Telegram that started it takes it

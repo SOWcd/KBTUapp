@@ -300,6 +300,22 @@ def test_free_first_needs_a_new_ms_account(env, con):
     logic.core.MS_AGE_CUTOFF = None  # a module global (app.py sets it): not into the next test
 
 
+def test_free_first_in_august(env, con, monkeypatch):
+    """Late August 2027: the coming intake (27B, IDs handed out in August) are first-years already, as course_of says;
+    so is the year just ending (26B); an older ID never is, course 1 or not."""
+    c, _ = env
+    for uid, name in ((10, "new"), (11, "cur"), (12, "old")):
+        login(c, uid, name)
+    for tg, sid in ((10, "27B0000010"), (11, "26B0000011"), (12, "25B0000012")):
+        con.execute("""UPDATE students SET course = 1, student_id = ?, manual = 0, ms_oid = ?, ms_profile = json_object('employeeId', ?)
+                       WHERE user_id = (SELECT id FROM users WHERE tg_id = ?)""", (sid, f"oid{tg}", sid, tg))
+    set_clock(monkeypatch, lambda: 1818990000)  # 2027-08-23 (Almaty)
+    assert logic.core.academic_year() == 2026 and logic.core.course_of("27B0000010") == 1
+    assert [logic.core.first_year_free(con, uid_of(con, t)) for t in (10, 11, 12)] == [True, True, False]
+    set_clock(monkeypatch, lambda: 1820000000)  # 2027-09-04: the year turned, 26B are second-years now
+    assert [logic.core.first_year_free(con, uid_of(con, t)) for t in (10, 11, 12)] == [True, False, False]
+
+
 def test_cancelled_event_promotes_waitlist_into_hold(env):
     """A cancelled event: someone leaving must not hand the waitlist a "pay within 30 min" seat (promote() ignores status)."""
     c, cfg = env

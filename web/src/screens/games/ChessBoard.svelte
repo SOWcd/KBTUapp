@@ -2,12 +2,14 @@
   import { Chess, SQUARES, type Color, type PieceSymbol, type Square } from 'chess.js';
   import ChessPiece from './ChessPiece.svelte';
   import type { ChessTheme } from '../../lib/api/chess';
+  import { canPremove } from '../../lib/games/chessPosition';
   import { cw } from '../../lib/i18n/chess';
   import { haptic } from '../../lib/tg';
 
   type Piece = { type: PieceSymbol; color: Color };
-  let { fen, side, step, playable, theme, opponentTheme, move }: {
-    fen: string; side: Color; step?: string; playable: boolean; theme: ChessTheme; opponentTheme?: ChessTheme; move: (uci: string) => void;
+  let { fen, side, step, playable, premovable, premove, theme, opponentTheme, move }: {
+    fen: string; side: Color; step?: string; playable: boolean; premovable: boolean; premove?: string;
+    theme: ChessTheme; opponentTheme?: ChessTheme; move: (uci: string) => void;
   } = $props();
 
   const position = $derived(new Chess(fen));
@@ -18,16 +20,21 @@
   const selected = $derived(selection?.fen === fen ? selection.square : undefined);
   let focus = $state<Square>('e2');
   let choices = $state<{ fen: string; from: Square; to: Square }>();
-  const promotion = $derived(choices?.fen === fen && playable ? choices : undefined);
+  const interactive = $derived(playable || premovable);
+  const promotion = $derived(choices?.fen === fen && interactive ? choices : undefined);
   let drag = $state<{ fen: string; id: number; from: Square; piece: Piece; x: number; y: number; left: number; top: number; size: number; startX: number; startY: number; moved: boolean }>();
   let dragClick = false;
   const targets = $derived(selected && playable ? position.moves({ square: selected, verbose: true }) : []);
   const legal = $derived(new Set(targets.map((m) => m.to)));
 
+  function allowed(from: Square, to: Square): boolean {
+    return playable ? legal.has(to) : premovable && canPremove(position, from, to);
+  }
+
   function choose(square: Square) {
-    if (!playable || promotion) return;
-    if (selected && legal.has(square)) {
-      if (targets.some((m) => m.to === square && m.promotion)) choices = { fen, from: selected, to: square };
+    if (!interactive || promotion) return;
+    if (selected && allowed(selected, square) && (playable || position.get(square)?.color !== side)) {
+      if (position.get(selected)?.type === 'p' && square[1] === (side === 'w' ? '8' : '1')) choices = { fen, from: selected, to: square };
       else move(selected + square);
       selection = undefined;
     } else {
@@ -38,7 +45,7 @@
 
   function press(e: PointerEvent, from: Square) {
     const piece = position.get(from);
-    if (!playable || promotion || e.button !== 0 || !e.isPrimary || piece?.color !== side) return;
+    if (!interactive || promotion || e.button !== 0 || !e.isPrimary || piece?.color !== side) return;
     const cell = e.currentTarget as HTMLElement;
     const r = cell.parentElement!.getBoundingClientRect();
     cell.setPointerCapture(e.pointerId);
@@ -56,14 +63,14 @@
 
   function release(e: PointerEvent) {
     if (!drag || drag.fen !== fen || e.pointerId !== drag.id) return;
-    const { moved, left, top, size } = drag;
+    const { moved, left, top, size, from } = drag;
     drag = undefined;
     if (!moved) return;
     dragClick = true;
     setTimeout(() => { dragClick = false; }, 0);
     const x = Math.floor((e.clientX - left) * 8 / size);
     const y = Math.floor((e.clientY - top) * 8 / size);
-    if (x >= 0 && x < 8 && y >= 0 && y < 8 && legal.has(squares[y * 8 + x])) choose(squares[y * 8 + x]);
+    if (x >= 0 && x < 8 && y >= 0 && y < 8 && allowed(from, squares[y * 8 + x])) choose(squares[y * 8 + x]);
   }
 
   function arrows(e: KeyboardEvent, i: number) {
@@ -90,7 +97,8 @@
     {@const piece = position.get(square)}
     {@const dark = (i + Math.floor(i / 8)) % 2 === 1}
     {@const last = step?.slice(0, 2) === square || step?.slice(2, 4) === square}
-    <button type="button" class={['cell', { dark, last, chosen: selected === square, check: check && piece?.type === 'k' && piece.color === turn,
+    {@const queued = premove?.slice(0, 2) === square || premove?.slice(2, 4) === square}
+    <button type="button" class={['cell', { dark, last, queued, chosen: selected === square, check: check && piece?.type === 'k' && piece.color === turn,
       target: legal.has(square) && piece, emptyTarget: legal.has(square) && !piece }]} data-square={square} tabindex={square === focus ? 0 : -1}
       aria-label={piece ? cw('square', { piece: `${cw(piece.color === 'w' ? 'white' : 'black')} · ${cw(piece.type)}`, square }) : square}
       onfocus={() => (focus = square)} onkeydown={(e) => arrows(e, i)}
@@ -147,6 +155,7 @@
   .dark.last { background: var(--chess-last-dark); }
   .chosen { box-shadow: inset 0 0 0 2px currentColor; }
   .check { background: var(--chess-check); color: var(--chess-dark-ink); }
+  .queued { background: var(--chess-premove); color: var(--chess-light-ink); }
   .target::before, .emptyTarget::before { content: ''; position: absolute; border-radius: var(--r-full); }
   .target::before { inset: 3%; outline: 2px solid currentColor; outline-offset: -3px; opacity: .6; }
   .emptyTarget::before { width: 24%; aspect-ratio: 1; background: currentColor; opacity: .42; }

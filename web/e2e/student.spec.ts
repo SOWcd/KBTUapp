@@ -1,5 +1,5 @@
 // A student's own path through events: the Afisha from the last launch's copy, a free event's sign-up, ticket and
-// cancel, and a paid event up to its Kaspi receipt step.
+// cancel, and a paid event through a flagged Kaspi receipt sent to the bot.
 import type { Page } from '@playwright/test';
 import { test, expect, reload } from './fixtures';
 import ru from '../src/lib/i18n/ru';
@@ -147,7 +147,7 @@ test('a plain venue name opens 2GIS from the hero, timeline, event and ticket', 
   await ali.look('venue in the ticket');
 });
 
-test('a paid hold expires in the open sheet and Release never reserves it again', async ({ open, qa }) => {
+test('a paid hold expires in the open sheet, Release never reserves it again, then a flagged receipt comes by the bot', async ({ open, qa }) => {
   const ali = await open('Ali');
   await asideLaunchMoments(ali.page);
   const { page } = ali;
@@ -191,6 +191,47 @@ test('a paid hold expires in the open sheet and Release never reserves it again'
   expect(mutations).toEqual(['DELETE']);
   await expect(page.getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`) }).first()).toBeVisible();
   await ali.look('hold released');
+
+  await go.click();
+  await expect(pay).toBeVisible();
+  await expect(pay.getByText('Arman A.')).toBeVisible();
+  expect((await ali.api<{ my: { status: string } | null }>('/api/events/1')).my?.status).toBe('hold');
+  // Stand in for the bot accepting a short payment while the sheet waits: the real API reads its receipt and ticket.
+  // Reuse a made-up seed image; OCR and Telegram delivery are covered by the server's paid-event tests.
+  qa.sql(`
+    BEGIN IMMEDIATE;
+    INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at)
+      SELECT sha256, 'receipt', mime, bytes, width, height, path, 2, unixepoch()
+      FROM files WHERE kind = 'event_photo' AND owner_id = 2 LIMIT 1;
+    INSERT INTO receipts (registration_id, file_id, via, amount, flags, created_at)
+      SELECT id, last_insert_rowid(), 'bot', 1000, 'amount_short', unixepoch()
+      FROM registrations WHERE event_id = 1 AND user_id = 2;
+    UPDATE registrations SET status = 'going', hold_until = NULL, updated_at = unixepoch()
+      WHERE event_id = 1 AND user_id = 2;
+    COMMIT;
+  `);
+  const result = await ali.api<{ my: { status: string; receipt: string; receiptFlags: string[]; ticketCode: string | null } }>('/api/events/1');
+  expect(result.my).toMatchObject({ status: 'going', receipt: 'accepted', receiptFlags: ['amount_short'] });
+  expect(result.my.ticketCode).toBeTruthy();
+  // Return to the still-open app after sharing the file with the bot.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const doubt = sheet(page, 'pay.doubtTitle');
+  await expect(doubt).toBeVisible();
+  await expect(doubt.getByText(s('pay.doubtLead'), { exact: true })).toBeVisible();
+  await expect(doubt.getByText(s('rc.flag.amount_short'), { exact: true })).toBeVisible();
+  const another = doubt.getByRole('button', { name: s('pay.another'), exact: true });
+  await expect(another).toBeVisible();
+  await expect(another).toBeEnabled();
+  const ticket = page.getByRole('group', { name: s('event.ticket') });
+  await expect(ticket).toBeHidden();
+  await ali.look('flagged bot receipt');
+
+  // The student can keep this receipt and open the ticket after reading the warning.
+  await doubt.getByRole('button', { name: s('pay.keep'), exact: true }).click();
+  await expect(doubt).toBeHidden();
+  await expect(ticket).toBeVisible();
+  await expect(ticket.getByText(s('tk.code'), { exact: true })).toBeVisible();
+  await ali.look('ticket after flagged receipt');
 });
 
 test('Release stays disabled while a receipt uploads, including after reopening the sheet', async ({ open }) => {

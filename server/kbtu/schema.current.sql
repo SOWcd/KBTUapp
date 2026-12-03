@@ -307,7 +307,6 @@ CREATE TABLE chat_asks (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       PRIMARY KEY (chat_id, user_id)
     ) STRICT;
-CREATE TABLE chat_call_admins (chat_id INTEGER PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE) STRICT;
 CREATE TABLE chat_opens (
   user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   chat_id   INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -406,6 +405,12 @@ CREATE TABLE chess_games (
 CREATE TABLE chess_invite_limits (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL
+    , to_id INTEGER REFERENCES users(id) ON DELETE CASCADE) STRICT;
+CREATE TABLE chess_invite_mutes (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY(user_id, from_id),
+      CHECK (user_id != from_id)
     ) STRICT;
 CREATE TABLE chess_invites (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -413,7 +418,7 @@ CREATE TABLE chess_invites (
       to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL,
       status TEXT NOT NULL CHECK (status IN ('pending', 'closed'))
-    , time_control TEXT NOT NULL DEFAULT '5+3') STRICT;
+    , time_control TEXT NOT NULL DEFAULT '5+3', ranked INTEGER NOT NULL DEFAULT 0 CHECK (ranked IN (0, 1))) STRICT;
 CREATE TABLE chess_moves (
       game_id INTEGER NOT NULL REFERENCES chess_games(id) ON DELETE CASCADE,
       ply INTEGER NOT NULL,
@@ -1044,8 +1049,6 @@ CREATE TABLE map_flaws (
       created_at INTEGER NOT NULL,
       done_at    INTEGER
     ) STRICT;
-CREATE TABLE map_graph (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, ver INTEGER NOT NULL,
-    updated_by INTEGER, updated_at INTEGER NOT NULL);
 CREATE TABLE member_tags (
         tag_id INTEGER NOT NULL REFERENCES org_tags(id) ON DELETE CASCADE,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, sync INTEGER NOT NULL DEFAULT 0,
@@ -1974,6 +1977,9 @@ CREATE INDEX chess_games_ended ON chess_games(ended_at);
 CREATE INDEX chess_games_white ON chess_games(white_id, id DESC);
 CREATE INDEX chess_invite_limits_by_user ON chess_invite_limits(user_id, at);
 CREATE INDEX chess_invite_limits_expiry ON chess_invite_limits(at);
+CREATE INDEX chess_invite_limits_pair ON chess_invite_limits(user_id, to_id, at);
+CREATE INDEX chess_invite_limits_recipient ON chess_invite_limits(to_id);
+CREATE INDEX chess_invite_mutes_sender ON chess_invite_mutes(from_id);
 CREATE INDEX chess_invites_from ON chess_invites(from_id, at);
 CREATE INDEX chess_invites_to ON chess_invites(to_id, status, at);
 CREATE INDEX chess_moves_position ON chess_moves(game_id, position);

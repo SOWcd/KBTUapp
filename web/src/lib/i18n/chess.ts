@@ -2,6 +2,8 @@ import { i18n, show } from './index.svelte';
 
 const lines = [
   ["title", "Шахматы", "Шахмат", "Chess"],
+  ["welcome", "В KBTU App появились шахматы", "KBTU App-қа шахмат қосылды", "Chess is now in KBTU App"],
+  ["welcomeOpen", "Открыть шахматы", "Шахматты ашу", "Open chess"],
   ["inviteReceived", "{name} зовёт сыграть", "{name} ойнауға шақырды", "{name} challenges you"],
   ["boardTheme", "Тема доски", "Тақта тақырыбы", "Board theme"],
   ["shareTheme", "Соперник увидит твою тему в начале партии.", "Қарсыласың тақта тақырыбыңды партия басында көреді.", "Your opponent sees your theme at the start of a game."],
@@ -28,6 +30,12 @@ const lines = [
   ["bullet", "Пуля", "Буллет", "Bullet"],
   ["blitz", "Блиц", "Блиц", "Blitz"],
   ["rapid", "Рапид", "Рапид", "Rapid"],
+  ["ratedGame", "На рейтинг", "Рейтингке", "Rated"],
+  ["muteInvites", "Заглушить вызовы от {name}", "{name} жіберген шақыруларды өшіру", "Mute challenges from {name}"],
+  ["unmuteInvites", "Включить вызовы от {name}", "{name} жіберген шақыруларды қосу", "Unmute challenges from {name}"],
+  ["premove", "Предход готов", "Алдын ала жүріс дайын", "Premove queued"],
+  ["cancelPremove", "Отменить предход", "Алдын ала жүрісті болдырмау", "Cancel premove"],
+  ["materialEdge", "Перевес по материалу {n}", "Материалдық басымдық {n}", "Material advantage {n}"],
   ["sendChallenge", "Отправить вызов", "Шақыру жіберу", "Send challenge"],
   ["ownTheme", "Твоя тема", "Сенің тақырыбың", "Your theme"],
   ["searching", "Поиск соперника…", "Қарсылас ізделуде…", "Finding an opponent…"],

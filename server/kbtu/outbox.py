@@ -22,7 +22,7 @@ from .bot import _send, _stopping, _tg
 from .bot_dm import MUTE_ROW, _feedback_buttons
 from .chores import _chores, _userpics, offsite_round, post_channel, refresh_chats
 from .config import Config
-from .logic import birthdays, notifications, now, one, rows
+from .logic import birthdays, chess, notifications, now, one, rows
 from .logic.core import evdel
 
 log = logging.getLogger("kbtu.bot")
@@ -240,6 +240,9 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     if kind == "club_hidden":  # chid:<org>, to its president, once; gone if the club has gathered its people meanwhile
         c = one(con, """SELECT o.id, o.name, (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id) AS n FROM orgs o WHERE o.id = ? AND o.status = 'active'""", int(ref[1]))
         return (*texts.bot_message(lang, kind, org=c["name"], n=c["n"], need=logic.clubs.CLUB_MIN), f"cl_{c['id']}") if c and c["n"] < logic.clubs.CLUB_MIN else None
+    if kind == "chess_invite":
+        name = chess.invitation_sender(con, m["user_id"], int(ref[1]))
+        return (*texts.bot_message(lang, kind, name=name), "chess_invites") if name else None
     if kind == "friend_request":  # fq:<asker>:<day>; gone once answered or taken back
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[1]))
         ok = p and one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", int(ref[1]), m["user_id"])
@@ -275,9 +278,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         if not a or a["status"] != ("approved" if ref[2] == "yes" else "rejected"):  # an Undo since: nothing to say
             return None
         return (*texts.bot_message(lang, "club_yes" if ref[2] == "yes" else "club_no", name=a["name"]), f"cl_{a['org_id']}" if ref[2] == "yes" and a["org_id"] else "newclub")
-    # ho:<org>, to the new President: the old one deleted the account (logic.account._hand_over); emo:<org>, to the
-    # President: the name lost its emoji (logic.strip_emoji_names)
-    if kind in ("club_handover", "club_emoji"):
+    # ho:<org>, to the new President: the old one deleted the account (logic.account._hand_over)
+    if kind == "club_handover":
         o = one(con, "SELECT name FROM orgs WHERE id = ?", int(ref[1]))
         return (*texts.bot_message(lang, kind, name=o["name"]), f"cl_{ref[1]}") if o else None
     if kind in ("club_official", "club_unofficial"):  # off:<org>, to the club's President: DMP gave the ✓ or took it (said only while still so)
@@ -557,7 +559,7 @@ def _pushes(cfg: Config, m, start) -> bool:
     """This message goes to the app instead of Telegram (push.py): a template with one way into the app (never a
     keyboard of votes or links, a forum comment's edits, or the credits' ask, which follow Telegram's own account)."""
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
-        and m["kind"] not in ("fch_comments", "credit_ask", "birthday")
+        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday")
 
 
 def _mark(con, m, sent: bool, error: str | None = None) -> None:
@@ -764,6 +766,9 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         async with lock:  # it reads the connection first (and returns at once for any other kind)
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
                 return  # the account moved after the batch was read; the retry will use the new chat
+            if m["kind"] == "chess_invite" and not chess.invitation_sender(con, m["user_id"], int(m["ref"].split(":")[1])):
+                _mark(con, m, False, "gone")
+                return
             r = await tgc.edit_first(cfg, http, con, m, body)  # a comment's verdict: its first message edited
         if r is None:
             r = await send(body, m)

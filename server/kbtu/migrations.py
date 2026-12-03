@@ -292,8 +292,23 @@ MIGRATIONS: list[tuple[int, str]] = [
     DROP INDEX chess_players_rating;
     ALTER TABLE chess_players DROP COLUMN rating;
     ALTER TABLE chess_players DROP COLUMN played;"""),
+    # Tables no code reads: the call admins' list (gone with #522) and the campus map's editor copy (the map is
+    # kbtu/map_graph.json now). Neither has a child table.
+    (284, """DROP TABLE chat_call_admins;
+    DROP TABLE map_graph;"""),
+    (285, """ALTER TABLE chess_invites ADD COLUMN ranked INTEGER NOT NULL DEFAULT 0 CHECK (ranked IN (0, 1));
+    CREATE TABLE chess_invite_mutes (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY(user_id, from_id),
+      CHECK (user_id != from_id)
+    ) STRICT;
+    CREATE INDEX chess_invite_mutes_sender ON chess_invite_mutes(from_id);
+    ALTER TABLE chess_invite_limits ADD COLUMN to_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+    CREATE INDEX chess_invite_limits_pair ON chess_invite_limits(user_id, to_id, at);
+    CREATE INDEX chess_invite_limits_recipient ON chess_invite_limits(to_id);"""),
     # SQLite STRICT has no DATE type: an ISO date, checked again with age at the API boundary.
-    (284, """ALTER TABLE users ADD COLUMN birth_date TEXT CHECK (birth_date IS NULL OR
+    (286, """ALTER TABLE users ADD COLUMN birth_date TEXT CHECK (birth_date IS NULL OR
       (length(birth_date) = 10 AND birth_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
        AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date));
     ALTER TABLE users ADD COLUMN birth_date_consent_at INTEGER;

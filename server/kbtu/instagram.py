@@ -48,14 +48,6 @@ def handle(url: str) -> str | None:
     return h if h and h not in _NOT_HANDLE and not h.startswith(".") and ".." not in h else None
 
 
-def _links(raw: str):
-    try:
-        urls = json.loads(raw or "[]")
-    except ValueError:
-        return []
-    return [h for url in urls if (h := handle(url))] if isinstance(urls, list) else []
-
-
 def due(con, at: int) -> list[dict]:
     """This round's accounts: the least recently read first, CALLS at most; a handle with no account waits RETRY."""
     ws = [w for w in feed.wanted(con) if not (w["checked"] is not None and w["account"] is None and at - w["checked"] < RETRY)]
@@ -88,7 +80,7 @@ def text(caption: str, name: str, link: str) -> tuple[str, str]:
     return p["title"], f"{p['body']}\n\n{link}" if p["body"] else link
 
 
-feed = Feed("ig_accounts", "ig_media", "handle", "ig_id", "media_id", _links,
+feed = Feed("ig_accounts", "ig_media", "handle", "ig_id", "media_id", handle,
             lambda p, name: text(p["caption"], name, p["link"]), lambda p: p["picture"], CDN, PIC_TIMEOUT)
 
 

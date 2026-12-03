@@ -24,8 +24,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  their own; Rollup splits the shared modules finer for them, 23 -> 31 files, all preloaded at once). +200 for the
  *  app-wide chess invite and its Profile notification dot. The invite UI and the chess engine load separately. +800 for
  *  the web audit's fixes (PRs 702-709): a released seat stays a cancellation, a lost reply re-read, class skips kept per
- *  account, the ban told apart; all in data.svelte.ts, session and App.svelte, which are the start. */
-const MAX_START_GZIP = 214_000;
+ *  account, the ban told apart; all in data.svelte.ts, session and App.svelte, which are the start. +100 for the web's
+ *  platform split and the window's numbers read as the script starts and on its first resize (PR 715: 214,084; they
+ *  must be taken before the first paint, so stats.ts, the start, reads them; the counting is in layoutStats.ts). +100 for its
+ *  review's fixes (PR 717: 214,130): today's uniq flags given back when the server turns a batch down, #app's launch gap
+ *  read only on the screen. +200 for the Dec 2 audit fixes (PRs 702, 709: ban handling and the kept-on-phone fixes ship with the start).
+ *  +500 for Android's Web Push (PR 710): its Settings words in the ru dictionary, and main.ts's listener for a
+ *  notification tapped before sign-in (it must be there before the app mounts); the switch is lazy. +50 for chess
+ *  (PR 719: +12 measured): the friend-challenge deep link; the chess notice and lobby load separately. */
+const MAX_START_GZIP = 214_950;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

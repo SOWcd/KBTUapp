@@ -1,3 +1,11 @@
+<script lang="ts" module>
+  import Ban from '@lucide/svelte/icons/ban';
+  import { t } from './lib/i18n/index.svelte';
+  import { openLink } from './lib/tg';
+
+  export { banScreen };
+</script>
+
 <script lang="ts">
   // App shell: the tabs (one scrolling screen each; what used to be their other pages opens as a sheet), the capsule on
   // top, the nav at the bottom, one overlay stack for sheets. Telegram's Back button closes the top overlay.
@@ -8,25 +16,25 @@
   import { may } from './lib/perms';
   import { session, loadMe, setLoginHook, asStudent, takeAgain, runningCheckin } from './lib/state/session.svelte';
   import { askAfterTeamMark } from './lib/reports';
-  import { readCache, writeCache } from './lib/state/cache';
+  import { readCache, savedGallery, writeCache } from './lib/state/cache';
+  import { recovery } from './lib/state/recovery';
   import { channel, channelUnread, warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
-  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadSchedule, loadCredits, loadSupport, loadGallery, loadFriends, loadMyCard, loadNews, loadInbox, loadRegistry, loadVol, loadAppeals, loadLibrary, loadSg, loadAsks, loadHelpq, loadStudio, loadTeam, loadMeetups, loadMeetupSetup, phrase, studioChanged, eventById, eventTeamChunk, toggleGoing, retryRegistrationReads, skipped, classKey } from './lib/state/data.svelte';
+  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadSchedule, loadCredits, loadSupport, loadGallery, loadFriends, loadMyCard, loadNews, loadInbox, loadRegistry, loadVol, loadAppeals, loadLibrary, loadSg, loadAsks, loadHelpq, loadStudio, loadTeam, loadMeetups, loadMeetupSetup, phrase, studioChanged, eventById, eventTeamChunk, toggleGoing, retryRegistrationReads, skipped, loadSkipped, classKey } from './lib/state/data.svelte';
   import { burst } from './ui/burst';
   import { hiNow, nextUp, once, opened, returning, seen } from './lib/greet';
   import { visit } from './lib/helpus';
   import { nameOf } from './lib/short';
   import { sheets } from './lib/state/sheets';
-  import { i18n, t, subjectOf } from './lib/i18n/index.svelte';
+  import { i18n, subjectOf } from './lib/i18n/index.svelte';
   import { classEmoji } from './lib/i18n/subjects';
   import { classesLeft } from './lib/classes';
-  import { backButton, haptic, inTelegram, on, onAndroid, onComputer, openLink, tg } from './lib/tg';
+  import { backButton, haptic, inTelegram, on, onAndroid, onComputer, tg } from './lib/tg';
   import { deskRegistry } from './lib/desk';
   import { api, ApiErr, localize, onFail } from './lib/api';
   import { dayNo, nowTs, time } from './lib/time';
   import { endOf } from './lib/eventTime';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import Ban from '@lucide/svelte/icons/ban';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Nav from './ui/Nav.svelte';
   import Capsule, { type Live } from './ui/Capsule.svelte';
@@ -48,6 +56,7 @@
 
   // sheets reachable from anywhere: their openers are lib/state/openers.ts; App sets the few that need its state or its
   // own components (login, ask, askText, assistant, consent, registry, celebrate, deepLink)
+  const chessChallenges = () => import('./screens/games/ChessChallenges.svelte');
   const settingsList = () => import('./screens/profile/SettingsList.svelte'); // the settings under my lanyard (Me)
   const channelPage = () => import('./screens/forum/Channel.svelte'); // the forum: posts to the public channel, its own tab (Nov 1)
   // tabs in chunks of their own, out of the start's bundle (the Afisha opens first): Profile, with the lanyards' art (Hero,
@@ -134,6 +143,11 @@
   });
   const forumViewer = $derived(!session.banned && !session.revoked && session.boardKnown && session.channel ? session.me?.id : null);
   $effect(() => { if (forumViewer) return watchChannelVisit(); });
+  const skipAccount = $derived(session.verified && !session.banned && !session.revoked ? session.me?.id : null);
+  $effect(() => {
+    const account = skipAccount;
+    untrack(() => loadSkipped(account ? recovery.scope() : null));
+  });
   // a role changes a tab's content, never its name
   const TAB_LABEL: Record<Tab, () => string> = { afisha: () => t('tab.afisha'), forum: () => t('tab.forum'), club: () => t('page.clubs'), profile: () => t('tab.profile') };
   const TAB_DOT: Record<Tab, () => boolean> = {
@@ -341,6 +355,10 @@
   // u_<id>_<code> (a profile: the QR on someone's badge; the code is for the door scanner),
   // friends (Profile with the Friends sheet: the bot's request message), donate, sponsors (Made together at its Support section) ----
   function deepLink(p = tg.startParam, afterSignIn = false) {
+    if (p === 'chess_invites') {
+      asStudent(() => void chessChallenges().then((m) => m.openChessLobby(true)).catch(() => {}), p);
+      return;
+    }
     if (p === 'donate') { ui.tab = 'profile'; sheets.settings(p); return; }
     if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
     if (p === 'verify') { sheets.login(); return; }
@@ -458,7 +476,7 @@
   // The effect reads only the lists' references and data.kept (a tap's change inside a list): no deep read before the
   // paint; the JSON is made when the app is idle, and again as it goes to the background.
   // ponytail: a change deep inside a list that bumps no data.kept waits for the next reload or the background; bump it there if one matters
-  const snap = () => ({ me: session.me, events: data.events, orgs: data.orgs, schedule: data.schedule, posts: data.posts, castings: data.castings, gallery: data.gallery.filter((p) => !p.pending).slice(0, 4), galleryAlbums: data.galleryAlbums.slice(0, 4), galleryPost: data.galleryPost, friends: data.friends, myCard: data.myCard, news: data.news, studio: data.studio, team: data.team });
+  const snap = () => ({ me: session.me, events: data.events, orgs: data.orgs, schedule: data.schedule, posts: data.posts, castings: data.castings, gallery: savedGallery(data.gallery), galleryAlbums: data.galleryAlbums.slice(0, 4), galleryPost: data.galleryPost, friends: data.friends, myCard: data.myCard, news: data.news, studio: data.studio, team: data.team });
   const keepable = () => booted && session.verified && !data.error && !session.failed && !session.banned;
   let keepTimer: ReturnType<typeof setTimeout> | undefined;
   // no $state.snapshot: a clone through the proxies cost more. A part whose list is the same object as last time (and no
@@ -715,6 +733,16 @@
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !gated && overlays.some((o) => !o.closing)) close(); };
 </script>
 
+{#snippet banScreen(ban: NonNullable<typeof session.banned>)}
+  <div class="banned" role="alertdialog" aria-labelledby="ban-t">
+    <span class="bico"><Ban size={34} /></span>
+    <h2 id="ban-t" class="t-h2">{t('ban.title')}</h2>
+    {#if ban.reason}<p class="t-callout">{t('ban.reason', { reason: ban.reason })}</p>{/if}
+    {#if ban.contact}<button class="bapp" onclick={() => openLink('https://t.me/' + ban.contact)}>{t('ban.appeal')}</button>{/if}
+    <p class="t-foot">{t('ban.data')}</p>
+  </div>
+{/snippet}
+
 <svelte:window onkeydown={esc} onoffline={() => (data.offline = true)} ononline={online} />
 <svelte:document onvisibilitychange={visibility} />
 
@@ -748,21 +776,13 @@
       {#each overlays as o (o.id)}<o.component {...o.props} overlay={o} />{/each}
       {#if booted && session.me?.student && !session.me.student.manual && !session.me.deleteAt}
         {#key session.me.id}
-          {#await import('./screens/games/ChessChallenges.svelte') then challenge}<challenge.default />{:catch}{/await}
+          {#await chessChallenges() then challenge}<challenge.default />{:catch}{/await}
         {/key}
       {/if}
     {/if}
     <Toast />
   {/if}
-  {#if session.banned}
-    <div class="banned" role="alertdialog" aria-labelledby="ban-t">
-      <span class="bico"><Ban size={34} /></span>
-      <h2 id="ban-t" class="t-h2">{t('ban.title')}</h2>
-      {#if session.banned.reason}<p class="t-callout">{t('ban.reason', { reason: session.banned.reason })}</p>{/if}
-      {#if session.banned.contact}<button class="bapp" onclick={() => openLink('https://t.me/' + session.banned!.contact)}>{t('ban.appeal')}</button>{/if}
-      <p class="t-foot">{t('ban.data')}</p>
-    </div>
-  {/if}
+  {#if session.banned}{@render banScreen(session.banned)}{/if}
   <!-- a phone turned sideways in the home-screen app (iOS can't lock it; Telegram's Mini App is locked by Telegram) -->
   <div class="turn" aria-hidden="true"><Smartphone size={34} /><p class="t-callout">{t('app.turn')}</p></div>
 </main>
