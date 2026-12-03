@@ -754,16 +754,6 @@ def slug_for(con, name: str, oid: int | None = None) -> str:
                 if _slug_free(con, s, oid))
 
 
-def name_slugs(con) -> None:
-    """At start: the clubs made before short links got club<N>; they take their names' slugs, once (every start would rename
-    a club<N> its President chose)."""
-    with tx(con):
-        if not _once(con, "slugs_named", "1"):
-            return
-        for o in rows(con, "SELECT id, name FROM orgs WHERE slug GLOB 'club[0-9]*'"):
-            con.execute("UPDATE orgs SET slug = ? WHERE id = ?", (slug_for(con, o["name"], o["id"]), o["id"]))
-
-
 # words a club's initials leave out: "Club of Film and Theatre" is CFT; Russian and Kazakh ones as code
 # points (the code stays ASCII)
 LINK_WORDS = {*"\u0438 \u0432 \u0432\u043e \u043d\u0430 \u043f\u043e \u0434\u043b\u044f \u0441 \u0441\u043e \u043e \u043e\u0431 \u043e\u0442 \u043f\u0440\u0438 \u0437\u0430 \u0438\u0437 \u043a \u0436\u04d9\u043d\u0435 \u043c\u0435\u043d \u043f\u0435\u043d \u0431\u0435\u043d".split(),
@@ -852,28 +842,6 @@ def no_emoji(name: str) -> None:
     """Every org name (create, rename, application, the admin's create)."""
     if any(map(_emoji, name)):
         raise ApiError("bad_input", "emoji")
-
-
-def strip_emoji_names(con) -> None:
-    """Once: names from before the rule lose their emoji ("Chess larpers\U0001f976" -> "Chess larpers"; letters
-    like \u00f3 stay), the slug kept, audit-logged, and the club's President told how (the club's look has an emoji)."""
-    if one(con, "SELECT 1 FROM meta WHERE key = 'emoji_names'"):  # done: no write lock every bot round
-        return
-    clean = lambda n: re.sub(r"\s+", " ", "".join(c for c in n if not _emoji(c))).strip()  # noqa: E731
-    with tx(con):  # the marker, the reads and the writes at once: a failure leaves it to the next round, a rename can't race
-        if not _once(con, "emoji_names", "1"):
-            return
-        for o in rows(con, "SELECT id, name, i18n FROM orgs"):
-            if (new := clean(o["name"])) == o["name"] or len(new) < 2:
-                continue  # ponytail: a name that was all emoji stays for the admin to rename by hand
-            tr = {lang: {**f, **({"name": clean(f["name"])} if isinstance(f.get("name"), str) else {})}
-                  for lang, f in json.loads(o["i18n"]).items()} if o["i18n"] else None
-            con.execute("UPDATE orgs SET name = ?, i18n = ? WHERE id = ?",
-                        (new, None if tr is None else json.dumps(tr, ensure_ascii=False), o["id"]))
-            log_action(con, None, "org_edit", f"org:{o['id']}", json.dumps({"emoji": [o["name"], new]}, ensure_ascii=False))
-            for (uid,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role = 'president'", o["id"]):
-                notify(con, uid, "club_emoji", f"emo:{o['id']}")
-    core._SHARED.clear()
 
 
 def _rename_ok(con, oid: int | None, name: str) -> None:
