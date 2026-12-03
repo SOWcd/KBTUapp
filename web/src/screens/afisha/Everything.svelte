@@ -67,7 +67,8 @@
     const local: Person[] = f ? [
       ...f.friends.map((r) => ({ person: r.person, names: [r.person.name, r.fullName, r.person.nick], sub: t('gs.friend') })),
       ...[...f.incoming, ...f.outgoing].map((r) => ({ person: r.person, names: [r.person.name, r.fullName, r.person.nick], sub: r.course ? t('person.course', { n: r.course }) : '' })),
-      ...(f.suggest ?? []).map((s) => ({ person: s.person, names: [s.person.name, s.person.realName, s.person.nick], sub: tn('pymk.clubs', s.clubs) })),
+      ...(f.suggest ?? []).map((s) => ({ person: s.person, names: [s.person.name, s.person.realName, s.person.nick],
+        sub: [s.clubs ? tn('pymk.clubs', s.clubs) : '', s.mutualFriends ? tn('pymk.mutualFriends', s.mutualFriends) : ''].filter(Boolean).join(' · ') })),
     ] : [];
     const far = (more?.r.people ?? []).map((p) => ({ person: p.person, names: [p.person.name, p.person.realName, p.person.nick], sub: p.course ? t('person.course', { n: p.course }) : '' }));
     return once([...local, ...far], (p) => p.person.id);

@@ -1,5 +1,8 @@
-"""People you may know (logic/pymk.py): clubmates who both turned it on, counts only, never a barred pair."""
+"""People you may know (logic/pymk.py): shared clubs and mutual friends, opt-in, counts only, never a barred pair."""
+import json
 import time
+
+import pytest
 
 from kbtu import db, logic
 from test_core import delete_now, env, login, tma  # noqa: F401  (env: the fixture)
@@ -14,6 +17,10 @@ def _club(con, oid: int, *uids: int, hidden: int = 0, probation: tuple = ()) -> 
                 (oid, f"c{oid}x", f"Secret Club {oid}", hidden))
     for u in uids:
         con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at, probation) VALUES (?, ?, 'member', 0, ?)", (oid, u, int(u in probation)))
+
+
+def _friends(con, uid: int, *others: int) -> None:
+    con.executemany("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 0)", [(min(uid, b), max(uid, b)) for b in others])
 
 
 def _on(c, tg: int, on: bool = True) -> dict:
@@ -32,13 +39,19 @@ def _night(con) -> None:
     logic.pymk.night(con)
 
 
-def test_opt_in_and_reciprocal(env):
+@pytest.mark.parametrize("signal", ("clubs", "mutual"))
+def test_opt_in_and_reciprocal(env, signal):
     """Off: nothing to see and in nobody's list. On: my list at once; theirs tonight. Off again: gone both ways now.
-    The card carries counts only: no club's name or id."""
+    The card carries counts only: no club or mutual friend's name or id."""
     c, cfg = env
-    ann, ben, cat = login(c, 10, "ann"), login(c, 11, "ben"), login(c, 12, "cat")
+    ann = login(c, 10, "ann")
+    friend = login(c, 90, "secretmutual")                    # between ann and ben: both stored edge directions
+    ben, cat = login(c, 11, "ben"), login(c, 12, "cat")
     con = _con(cfg)
-    _club(con, 1, ann["id"], ben["id"], cat["id"])
+    if signal == "clubs":
+        _club(con, 1, ann["id"], ben["id"], cat["id"])
+    else:
+        _friends(con, friend["id"], ann["id"], ben["id"], cat["id"])  # the mutual friend needn't opt in
     assert _sug(c, 10) is None and c.get("/api/me", headers=tma(10)).json()["settings"]["suggestMe"] is False
     assert _on(c, 10)["settings"]["suggestMe"] is True
     assert _sug(c, 10) == []                                    # nobody else has it on
@@ -49,8 +62,10 @@ def test_opt_in_and_reciprocal(env):
     assert _sug(c, 10) == [ben["id"]]                           # cat never: not turned on
     body = c.get("/api/friends", headers=tma(10))
     card = body.json()["suggest"][0]
-    assert set(card) == {"person", "course", "school", "clubs"} and card["clubs"] == 1
+    assert set(card) == {"person", "course", "school", "clubs", "mutualFriends"}
+    assert card["clubs"] == int(signal == "clubs") and card["mutualFriends"] == int(signal == "mutual")
     assert "Secret Club" not in body.text and "c1x" not in body.text
+    assert "Secretmutual" not in json.dumps(body.json()["suggest"])  # my own friends appear elsewhere in the response
     _on(c, 11, False)
     assert _sug(c, 11) is None and _sug(c, 10) == []
     assert not con.execute("SELECT 1 FROM pymk WHERE user_id = ? OR other_id = ?", (ben["id"], ben["id"])).fetchone()
@@ -59,6 +74,69 @@ def test_opt_in_and_reciprocal(env):
     for bad in ("true", 1, {}):                                 # a consent: an explicit yes only
         assert c.patch("/api/me", headers=tma(12), json={"suggestMe": bad}).status_code == 400
     assert c.get("/api/me", headers=tma(12)).json()["settings"]["suggestMe"] is False
+
+
+def test_clubs_and_mutual_friends_score_equally(env):
+    c, cfg = env
+    ann, ben, cat, dan, eve, fay = [login(c, 10 + i, name) for i, name in enumerate(("ann", "ben", "cat", "dan", "eve", "fay"))]
+    con = _con(cfg)
+    _club(con, 1, ann["id"], ben["id"], cat["id"])
+    _friends(con, eve["id"], ann["id"], ben["id"], dan["id"])
+    _friends(con, fay["id"], ann["id"], dan["id"])
+    for tg in (11, 12, 13, 10):
+        _on(c, tg)
+    expected = [(ben["id"], 1, 1), (dan["id"], 0, 2), (cat["id"], 1, 0)]
+    for recount in (False, True):
+        if recount:
+            _night(con)
+        cards = c.get("/api/friends", headers=tma(10)).json()["suggest"]
+        assert [(p["person"]["id"], p["clubs"], p["mutualFriends"]) for p in cards] == expected
+        scores = dict(con.execute("SELECT other_id, score FROM pymk WHERE user_id = ?", (ann["id"],)))
+        assert scores == {ben["id"]: 5, dan["id"]: 5, cat["id"]: 3}
+    con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (eve["id"],))
+    cards = c.get("/api/friends", headers=tma(10)).json()["suggest"]
+    assert [(p["person"]["id"], p["clubs"], p["mutualFriends"]) for p in cards] == [(ben["id"], 1, 0), (dan["id"], 0, 1), (cat["id"], 1, 0)]
+    con.execute("UPDATE orgs SET members_hidden = 1 WHERE id = 1")
+    assert _sug(c, 10) == [dan["id"]]                        # either signal can keep a card alive
+
+
+@pytest.mark.parametrize("change", ("banned", "deleting", "deleted", "unfriend", "viewer_blocks", "candidate_blocks", "blocks_viewer", "blocks_candidate"))
+def test_mutual_friend_counts_are_live(env, change):
+    c, cfg = env
+    ann, ben, friend = login(c, 10, "ann"), login(c, 11, "ben"), login(c, 12, "mutual")
+    con = _con(cfg)
+    _friends(con, friend["id"], ann["id"], ben["id"])
+    _on(c, 10)
+    _on(c, 11)
+    _night(con)
+    assert _sug(c, 10) == [ben["id"]] and _sug(c, 11) == [ann["id"]]
+    if change in ("banned", "deleting"):
+        column = "banned_at" if change == "banned" else "delete_at"
+        con.execute(f"UPDATE users SET {column} = ? WHERE id = ?", (int(time.time()) + 86400, friend["id"]))
+    elif change == "deleted":
+        delete_now(c, cfg, tma(12))
+    elif change == "unfriend":
+        assert c.delete(f"/api/friends/{friend['id']}", headers=tma(11)).status_code == 204
+    else:
+        person = ann["id"] if "viewer" in change else ben["id"]
+        pair = (friend["id"], person) if change.startswith("blocks_") else (person, friend["id"])
+        con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", pair)
+    assert _sug(c, 10) == [] and _sug(c, 11) == []             # no stale count until tonight
+    _night(con)
+    assert not con.execute("SELECT 1 FROM pymk").fetchone()   # invalid friends cannot rank a pair either
+
+
+def test_old_clubs_only_consent_does_not_enable_mutual_friends(env):
+    c, cfg = env
+    ann, ben, friend = login(c, 10, "ann"), login(c, 11, "ben"), login(c, 12, "mutual")
+    con = _con(cfg)
+    _friends(con, friend["id"], ann["id"], ben["id"])
+    con.execute("INSERT INTO pymk_consents (user_id, version, at) VALUES (?, 'pymk1', 0)", (ann["id"],))
+    _on(c, 11)
+    _night(con)
+    assert _sug(c, 10) is None and _sug(c, 11) == []
+    _on(c, 10)
+    assert _sug(c, 10) == [ben["id"]]
 
 
 def test_switching_again_deals_nothing_new(env):
@@ -101,7 +179,8 @@ def test_card_counts_clubs_as_they_stand_now(env):
     assert clubs() == {}
 
 
-def test_who_never_appears(env):
+@pytest.mark.parametrize("signal", ("clubs", "mutual"))
+def test_who_never_appears(env, signal):
     """Requests closed, banned, leaving, a typed-in row or a guest: never suggested, whatever their switch said."""
     c, cfg = env
     ann = login(c, 10, "ann")
@@ -112,7 +191,11 @@ def test_who_never_appears(env):
     con = _con(cfg)
     con.execute("INSERT INTO pymk_consents (user_id, version, at) VALUES (?, ?, 0)", (gus["id"], logic.pymk.CONSENT))
     ben, cat, dan, eve, fay = (p["id"] for p in others)
-    _club(con, 1, ann["id"], ben, cat, dan, eve, fay, gus["id"])
+    if signal == "clubs":
+        _club(con, 1, ann["id"], ben, cat, dan, eve, fay, gus["id"])
+    else:
+        friend = login(c, 90, "mutual")
+        _friends(con, friend["id"], ann["id"], ben, cat, dan, eve, fay, gus["id"])
     con.execute("UPDATE users SET can_friend = 0 WHERE id = ?", (ben,))
     con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (cat,))
     con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (int(time.time()) + 86400, dan))
@@ -126,7 +209,8 @@ def test_who_never_appears(env):
     assert _sug(c, 10) == [ben, fay]
 
 
-def test_barred_pairs(env):
+@pytest.mark.parametrize("signal", ("clubs", "mutual"))
+def test_barred_pairs(env, signal):
     """A block either way, a request either way (a decline a year old too), friends, a dismissal by either, an open
     report, an unfriend: never suggested. Checked again when the page loads, not only at night."""
     c, cfg = env
@@ -136,7 +220,11 @@ def test_barred_pairs(env):
         _on(c, 10 + i)
     con = _con(cfg)
     ann, ben, cat, dan, eve, fay, gil, hal, ivy, joe = (p["id"] for p in people)
-    _club(con, 1, *(p["id"] for p in people))
+    if signal == "clubs":
+        _club(con, 1, *(p["id"] for p in people))
+    else:
+        friend = login(c, 90, "mutual")
+        _friends(con, friend["id"], *(p["id"] for p in people))
     now = int(time.time())
     con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (ann, ben))
     con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (cat, ann))
