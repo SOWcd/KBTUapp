@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier, BrokenBarrierError
+from threading import Barrier, Lock
 
 import httpx
 import pytest
@@ -116,15 +116,17 @@ def test_concurrent_writes_share_last_quota_slot(env, con, monkeypatch, kind):
         con.executemany("INSERT INTO comments (event_id, user_id, body, created_at) VALUES (1, ?, 'Earlier comment', ?)",
                         [(uid, logic.now()) for _ in range(limit - 1)])
     barrier = Barrier(2)
+    probe = Lock()
     one = logic.moderation.one
 
     def counted(conn, sql, *args):
         row = one(conn, sql, *args)
         if sql.startswith(f"SELECT COUNT(*) FROM {table} WHERE"):
-            try:
+            # Only wait for a second reader when SQLite lets another connection take the write lock.
+            with probe:
+                unlocked = db.maybe(con, lambda: True, ms=0)
+            if unlocked:
                 barrier.wait(timeout=2)  # unprotected readers both see the last free slot
-            except BrokenBarrierError:  # a transaction keeps the other reader outside until commit
-                pass
         return row
 
     monkeypatch.setattr(logic.moderation, "one", counted)

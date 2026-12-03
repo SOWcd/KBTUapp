@@ -59,8 +59,9 @@ def env(tmp_path, monkeypatch, _schema_db):
     shutil.copy(_schema_db, cfg.db_path)
     DB[:] = [cfg.db_path]
     logic.forms._sent.clear()  # the public forms' per-address count lives in memory: a fresh one per test
-    client = TestClient(server.create(cfg))
-    return client, cfg
+    # Keep Starlette's event loop and worker threads for all requests in this test.
+    with TestClient(server.create(cfg)) as client:
+        yield client, cfg
 
 
 DB: list[str] = []  # the env's database (login() writes students straight into it)
