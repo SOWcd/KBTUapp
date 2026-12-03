@@ -71,12 +71,15 @@ export const tgDesktop = inTelegram && /^(tdesktop|macos|unigram|web)/.test(W!.p
 export const onAndroid = inTelegram ? /^android/.test(W!.platform) : typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent);
 /** Inside the installed Android app (the Google Play TWA, android/). Its launcher opens the page with the referrer
  *  android-app://<package>, the one mark only that app sets: display-mode standalone is also any home-screen shortcut
- *  Chrome made. The referrer is there on the launch's first load only, so the TWA's own storage remembers it. */
+ *  Chrome made. Keep it across reloads of this tab. Ordinary Chrome tabs share local storage with the TWA, so the
+ *  phone-wide mark counts only in a standalone window: the app's window a notification tap opened has no referrer. */
 export const inPlayApp = !inTelegram && onAndroid && (() => {
+  const launch = /^android-app:\/\/kz\.sow\.kbtu(?:\/|$)/.test(document.referrer);
   try {
-    if (document.referrer.startsWith('android-app://kz.sow.kbtu')) localStorage.setItem('twa', '1');
-    return !!localStorage.getItem('twa');
-  } catch { return document.referrer.startsWith('android-app://kz.sow.kbtu'); }
+    if (launch) sessionStorage.setItem('twa', '1'), localStorage.setItem('twa', '1');
+    return !!sessionStorage.getItem('twa')
+      || (!!localStorage.getItem('twa') && matchMedia('(display-mode: standalone)').matches);
+  } catch { return launch; }
 })();
 
 /** An iPhone or iPad (Telegram's ios, or a plain browser saying so). */

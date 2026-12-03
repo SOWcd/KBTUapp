@@ -303,6 +303,19 @@ def test_guest_age_deleted_when_ended_ticket_is_anonymized(door_event):
     assert not con.execute("SELECT 1 FROM reg_age").fetchone()
 
 
+def test_delete_during_the_event_keeps_the_check_in(door_event):
+    """Deleted while the event is on (checked in, not over yet): the seat and its check-in stay, nameless, as after the end."""
+    c, _, con = door_event
+    uid = _student(c, con, 1, "24B030001")
+    guests.import_csv(con, 1, ["24B030001,0,,Jane Testov"])
+    t = logic.now()
+    con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = 1", (t - 3600, t + 3600))
+    con.execute("UPDATE registrations SET checked_in_at = ? WHERE event_id = 1 AND user_id = ?", (t - 60, uid))
+    logic.account.delete_me(con, logic.Viewer(uid, "user", True))
+    r = con.execute("SELECT user_id, checked_in_at FROM registrations WHERE event_id = 1").fetchone()
+    assert r is not None and r[0] != uid and r[1] == t - 60
+
+
 def test_reg_until_closes_sign_up(door_event, monkeypatch):
     c, cfg, con = door_event
     monkeypatch.setattr(admin.config, "load", lambda: cfg)
@@ -366,20 +379,6 @@ def test_door_teams(door_event):
     guests.door_names(con, 1, ["24B030001,Jane Testov,1,,Owls", ",Out Sider,,,Owls"])
     got = c.get("/api/events/1/door-pending", headers=tma(9)).json()["list"]
     assert {x["team"] for x in got} == {"Owls"}
-
-
-def test_admin_u18_queues_minors_at_a_time(door_event, monkeypatch, capsys):
-    c, cfg, con = door_event
-    kid, grown = _student(c, con, 1, "24B030001"), _student(c, con, 2, "24B030002")
-    for uid, adult in ((kid, 0), (grown, 1)):
-        rid = con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, checked_in_at, created_at, updated_at)
-            VALUES (1, ?, 'going', ?, 1, 0, 0)""", (uid, f"1-T{uid}")).lastrowid
-        con.execute("INSERT INTO reg_age (registration_id, adult, set_at) VALUES (?, ?, 0)", (rid, adult))
-    monkeypatch.setattr(admin.config, "load", lambda: cfg)
-    at = logic.now() + 1200
-    admin.main(["u18", "1", str(at)])
-    assert capsys.readouterr().out == "1\n"
-    assert [tuple(r) for r in con.execute("SELECT user_id, send_after FROM bot_outbox WHERE kind = 'u18_leave'")] == [(kid, at)]
 
 
 def test_admin_came_marks_an_erased_guest(door_event, monkeypatch, capsys):

@@ -307,7 +307,6 @@ CREATE TABLE chat_asks (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       PRIMARY KEY (chat_id, user_id)
     ) STRICT;
-CREATE TABLE chat_call_admins (chat_id INTEGER PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE) STRICT;
 CREATE TABLE chat_opens (
   user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   chat_id   INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -1050,8 +1049,6 @@ CREATE TABLE map_flaws (
       created_at INTEGER NOT NULL,
       done_at    INTEGER
     ) STRICT;
-CREATE TABLE map_graph (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, ver INTEGER NOT NULL,
-    updated_by INTEGER, updated_at INTEGER NOT NULL);
 CREATE TABLE member_tags (
         tag_id INTEGER NOT NULL REFERENCES org_tags(id) ON DELETE CASCADE,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, sync INTEGER NOT NULL DEFAULT 0,

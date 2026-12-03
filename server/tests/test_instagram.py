@@ -112,6 +112,7 @@ def test_new_posts_become_the_club_posts(env, monkeypatch):
     assert [p["title"] for p in posts] == ["Chess night this Friday!", "Blitz finals in 60 seconds", "Tournament photos \U0001F4F8"]
     assert posts[0]["body"].endswith("\n\nhttps://www.instagram.com/p/C0aaaaaaaa4/") and posts[1]["body"] == "https://www.instagram.com/reel/C0aaaaaaaa3/"
     assert all(p["photo"] for p in posts) and not any(p["tg"] for p in posts)
+    assert all(p["sourceKind"] == "instagram" for p in posts)
     assert not con.execute("SELECT 1 FROM bot_outbox").fetchone()  # nobody notified
     assert con.execute("SELECT ig_id FROM ig_accounts WHERE org_id = ?", (oid,)).fetchone()[0] == "17841400000000001"
     # nothing about people: the rows hold the club's handle and its media ids alone

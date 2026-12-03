@@ -292,7 +292,11 @@ MIGRATIONS: list[tuple[int, str]] = [
     DROP INDEX chess_players_rating;
     ALTER TABLE chess_players DROP COLUMN rating;
     ALTER TABLE chess_players DROP COLUMN played;"""),
-    (284, """ALTER TABLE chess_invites ADD COLUMN ranked INTEGER NOT NULL DEFAULT 0 CHECK (ranked IN (0, 1));
+    # Tables no code reads: the call admins' list (gone with #522) and the campus map's editor copy (the map is
+    # kbtu/map_graph.json now). Neither has a child table.
+    (284, """DROP TABLE chat_call_admins;
+    DROP TABLE map_graph;"""),
+    (285, """ALTER TABLE chess_invites ADD COLUMN ranked INTEGER NOT NULL DEFAULT 0 CHECK (ranked IN (0, 1));
     CREATE TABLE chess_invite_mutes (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

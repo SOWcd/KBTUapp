@@ -276,9 +276,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         if not a or a["status"] != ("approved" if ref[2] == "yes" else "rejected"):  # an Undo since: nothing to say
             return None
         return (*texts.bot_message(lang, "club_yes" if ref[2] == "yes" else "club_no", name=a["name"]), f"cl_{a['org_id']}" if ref[2] == "yes" and a["org_id"] else "newclub")
-    # ho:<org>, to the new President: the old one deleted the account (logic.account._hand_over); emo:<org>, to the
-    # President: the name lost its emoji (logic.strip_emoji_names)
-    if kind in ("club_handover", "club_emoji"):
+    # ho:<org>, to the new President: the old one deleted the account (logic.account._hand_over)
+    if kind == "club_handover":
         o = one(con, "SELECT name FROM orgs WHERE id = ?", int(ref[1]))
         return (*texts.bot_message(lang, kind, name=o["name"]), f"cl_{ref[1]}") if o else None
     if kind in ("club_official", "club_unofficial"):  # off:<org>, to the club's President: DMP gave the ✓ or took it (said only while still so)
