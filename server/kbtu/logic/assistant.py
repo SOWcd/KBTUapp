@@ -1001,7 +1001,7 @@ def google_yes(con, uid: int) -> bool:
 
 
 def google_agree(con, v: Viewer, body: dict, policies: tuple[str, ...], open_: Callable[[], bool]) -> dict:
-    """Mine given: the app sends the version it showed. open_ (app.py's kri_google) and the write in one transaction,
+    """Mine given: the app sends the version it showed. open_ (routes/shared.py's kri_google) and the write in one transaction,
     the write itself only while my student row is there on the policy in force (policies) or a staff row: a request
     that waited past my account's deletion inserts nothing."""
     need_student(v)
