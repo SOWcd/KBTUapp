@@ -285,6 +285,22 @@ def _came(con, e: sqlite3.Row, uid: int, write) -> None:
         _celebrate(con, p, before[p])
 
 
+def _uncame(con, eid: int, uid: int) -> None:
+    """A check-in taken back (written already): the levels it brought fall back, to the one marked and to their
+    inviter; a card not yet sent goes with its level (the outbox checks it), and the rating ask not yet sent goes.
+    Only the levels counted from check-ins: Streak and Activist are never lowered, the rest aren't theirs."""
+    con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'rate' AND ref = ? AND sent_at IS NULL", (uid, f"rate:{eid}"))
+    inviter = one(con, "SELECT invited_by FROM registrations WHERE event_id = ? AND user_id = ?", eid, uid)["invited_by"]
+    for p in [p for p in dict.fromkeys((uid, inviter)) if p]:
+        for code, level in _levels(con, p).items():
+            if code in CHECKIN_CODES:
+                con.execute("UPDATE achievement_levels SET level = ? WHERE user_id = ? AND code = ? AND level > ?", (level, p, code, level))
+        con.execute(f"DELETE FROM achievement_levels WHERE user_id = ? AND level = 0 AND code IN ({','.join('?' * len(CHECKIN_CODES))})", (p, *CHECKIN_CODES))
+
+
+CHECKIN_CODES = ("regular", "first_in", "soul", "team", "season")  # the levels a check-in (mine, or my invitee's) counts toward
+
+
 def _celebrate(con, uid: int, before: dict[str, int], after: int | None = None) -> None:
     """Every level above `before` gets its date, the bot's card (once; at `after`) and the app's unlock moment."""
     for code, level in _levels(con, uid).items():
