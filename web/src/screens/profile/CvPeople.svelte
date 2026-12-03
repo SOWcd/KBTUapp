@@ -76,7 +76,7 @@
 
   function choose() {
     if (!result?.eligible || working) return;
-    open(CvCareerPicker, { owner, tracks: result.tracks, initial: result.selected, active: result.active, onsave: change },
+    open(CvCareerPicker, { owner, tracks: result.tracks, initial: result.selected, active: result.active && result.current, onsave: change },
       undefined, 'cv-career-picker');
   }
 

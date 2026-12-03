@@ -3,7 +3,7 @@ import { asked, offerDue, offerLater, restored, without } from './pymk';
 import type { Friends, Suggestion } from './api';
 
 const person = (id: number) => ({ id, name: `P${id}`, avatar: null, founder: false });
-const s = (id: number, clubs = 1): Suggestion => ({ person: person(id), course: 2, school: 'SITE', clubs });
+const s = (id: number, clubs = 1): Suggestion => ({ person: person(id), course: 2, school: 'SITE', clubs, mutualFriends: 0 });
 const page = (suggest: Suggestion[] | null): Friends => ({ friends: [], incoming: [], outgoing: [], going: [], suggest });
 
 test('Add moves the card into my waiting requests at once, the next one moves up', () => {

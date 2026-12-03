@@ -56,6 +56,7 @@
 
   // sheets reachable from anywhere: their openers are lib/state/openers.ts; App sets the few that need its state or its
   // own components (login, ask, askText, assistant, consent, registry, celebrate, deepLink)
+  const chessChallenges = () => import('./screens/games/ChessChallenges.svelte');
   const settingsList = () => import('./screens/profile/SettingsList.svelte'); // the settings under my lanyard (Me)
   const channelPage = () => import('./screens/forum/Channel.svelte'); // the forum: posts to the public channel, its own tab (Nov 1)
   // tabs in chunks of their own, out of the start's bundle (the Afisha opens first): Profile, with the lanyards' art (Hero,
@@ -354,6 +355,10 @@
   // u_<id>_<code> (a profile: the QR on someone's badge; the code is for the door scanner),
   // friends (Profile with the Friends sheet: the bot's request message), donate, sponsors (Made together at its Support section) ----
   function deepLink(p = tg.startParam, afterSignIn = false) {
+    if (p === 'chess_invites') {
+      asStudent(() => void chessChallenges().then((m) => m.openChessLobby(true)).catch(() => {}), p);
+      return;
+    }
     if (p === 'donate') { ui.tab = 'profile'; sheets.settings(p); return; }
     if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
     if (p === 'verify') { sheets.login(); return; }
@@ -771,7 +776,7 @@
       {#each overlays as o (o.id)}<o.component {...o.props} overlay={o} />{/each}
       {#if booted && session.me?.student && !session.me.student.manual && !session.me.deleteAt}
         {#key session.me.id}
-          {#await import('./screens/games/ChessChallenges.svelte') then challenge}<challenge.default />{:catch}{/await}
+          {#await chessChallenges() then challenge}<challenge.default />{:catch}{/await}
         {/key}
       {/if}
     {/if}

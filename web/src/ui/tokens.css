@@ -331,6 +331,8 @@
   --chess-last-light: #e3d18b;
   --chess-last-dark: #b9a55f;
   --chess-check: #e6a78f;
+  --chess-action: #296345;
+  --chess-premove: #a64236;
   --chess-black-edge: #101617;
   --chess-frame: #778a7e;
   --chess-cover: #233a34;

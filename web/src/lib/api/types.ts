@@ -318,7 +318,7 @@ export interface Settings {
   showGoing: boolean;
   canFriend: boolean;           // others may send me a friend request
   showBoard: boolean;           // the app-wide streak board shows me (name, photo, streak) to every student
-  suggestMe: boolean;           // People you may know: suggested to clubmates who turned it on, and they to me (server logic/pymk.py)
+  suggestMe: boolean;           // People you may know: shared clubs or mutual friends, both opted in (server logic/pymk.py)
   hideFirstYear: boolean;
 }
 
@@ -762,7 +762,9 @@ export interface RemovalRequest { id: Id; person: PersonRef; fullName: string; b
 export interface ClubBan { person: PersonRef; fullName: string; at: Ts }
 export interface TeamSetup { roles: ClubRole[]; tags: ClubTag[]; myDepts?: Id[]; inDept?: boolean; removals?: RemovalRequest[]; bans?: ClubBan[]; teamLink?: { expiresAt: Ts } | null }
 /** One person in Team, only what is sent: a level or a club role (Vice+), tags (Head+), probation (on: Head+, off: Vice+). */
-export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; addDept?: Id; dropDept?: Id; probation?: boolean }
+export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; addDept?: Id; dropDept?: Id; probation?: boolean;
+  undo?: true; // my last role change within ten minutes; optional role + roleId must match its recorded previous role
+}
 
 export interface JoinRequest { id: Id; person: PersonRef; fullName: string; course: number | null; school: string | null; username: string | null; createdAt: Ts;
   answers?: { q: string; a: string | string[] }[] } // to the club's questions, each with the question's text as it was
@@ -919,11 +921,13 @@ export interface SharedCv {
 export interface StreakBoard { top: { person: PersonRef; now: number; best: number; place: number }[]; me: { place: number } | null; total: number }
 /** The Friends page: requests both ways, and the coming events friends go to (only those who let friends see
  *  it; each card's `friends` says who). A quietly declined request of mine stays in `outgoing` for 30 days. */
-/** People you may know: a clubmate who turned it on too; `clubs` is how many we share, never which (server logic/pymk.py). */
-export interface Suggestion { person: PersonRef; course: number | null; school: string | null; clubs: number }
+/** People you may know: both opted in; shared club and mutual friend counts, never their names (server logic/pymk.py). */
+export interface Suggestion { person: PersonRef; course: number | null; school: string | null; clubs: number; mutualFriends: number }
 export interface CareerPeople {
   selected: string[];
   active: boolean;
+  /** Agreed to the current consent text; false on the older programme-only one, whose next save asks again. */
+  current: boolean;
   hasPreference: boolean;
   eligible: boolean;
   tracks: string[];
