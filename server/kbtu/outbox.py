@@ -22,7 +22,7 @@ from .bot import _send, _stopping, _tg
 from .bot_dm import MUTE_ROW, _feedback_buttons
 from .chores import _chores, _userpics, offsite_round, post_channel, refresh_chats
 from .config import Config
-from .logic import chess, notifications, now, one, rows
+from .logic import birthdays, chess, notifications, now, one, rows
 from .logic.core import evdel
 
 log = logging.getLogger("kbtu.bot")
@@ -46,6 +46,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     """(text, button, startapp) for one outbox row, or None when what it was about is gone. A list in place of startapp
     is the whole keyboard (rows of buttons: "start" opens the app there, "url" a link, "callback_data" a tap)."""
     kind, ref, lang = m["kind"], m["ref"].split(":"), m["lang"]
+    if kind == "birthday":
+        return birthdays.render(con, m)
     if kind == "app_broadcast":  # the creator's CLI announcement, with a Telegram URL button
         msg = texts.broadcast_message(lang, m["ref"])
         url = json.loads(m["payload"]).get("url")
@@ -557,7 +559,7 @@ def _pushes(cfg: Config, m, start) -> bool:
     """This message goes to the app instead of Telegram (push.py): a template with one way into the app (never a
     keyboard of votes or links, a forum comment's edits, or the credits' ask, which follow Telegram's own account)."""
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
-        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite")
+        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday")
 
 
 def _mark(con, m, sent: bool, error: str | None = None) -> None:
@@ -686,7 +688,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
         await asyncio.sleep(at - time.monotonic())
         return not (halt.is_set() or _stopping())  # between messages: one cut mid-send would go again after its LEASE, maybe twice
 
-    async def send(body: dict, uid: int) -> httpx.Response | None:
+    async def send(body: dict, m) -> httpx.Response | None:
         # Concurrent push failures can reach Telegram together, after their original slots.
         nonlocal next_telegram
         async with telegram_gate:
@@ -695,8 +697,11 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
             async with lock:
                 if halt.is_set():
                     return None  # no new Telegram sends after a 429 or transport failure
-                if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, body["chat_id"]):
+                if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], body["chat_id"]):
                     return None  # an account can move while waiting for its Telegram send slot
+                if m["kind"] == "birthday" and birthdays.render(con, m) is None:
+                    _mark(con, m, False, "gone")
+                    return None  # consent, friendship or the day changed while waiting for this slot
             next_telegram = time.monotonic() + GAP
         return await _send(cfg, http, body)
 
@@ -717,7 +722,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
 
 
 async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.Lock, halt: asyncio.Event,
-                   send: Callable[[dict, int], Awaitable[httpx.Response | None]]) -> None:
+                   send: Callable[[dict, sqlite3.Row], Awaitable[httpx.Response | None]]) -> None:
     """One queued message taken, sent and marked. The connection serves one thread at a time (lock), the sends run
     side by side; the network down or a 429 sets halt."""
     async with lock:
@@ -743,6 +748,8 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
                 _mark(con, m, False, "gone")
                 return
         body = {"chat_id": to, "text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}}
+        if m["kind"] == "birthday":
+            body["disable_notification"] = True
         if isinstance(start, list) or button:  # a whole keyboard, or one button; "start" buttons open the app there
             keys = start if isinstance(start, list) else [[{"text": button, "start": start}]]
             body["reply_markup"] = {"inline_keyboard": [[{"text": b["text"], "url": f"https://t.me/{cfg.bot_username}?startapp={b['start']}"}
@@ -764,7 +771,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
                 return
             r = await tgc.edit_first(cfg, http, con, m, body)  # a comment's verdict: its first message edited
         if r is None:
-            r = await send(body, m["user_id"])
+            r = await send(body, m)
         if r is None:
             return
         answer = r.json()
@@ -773,7 +780,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         halt.set()  # the network is down: the rest stays queued for the next round
         # A refused or timed-out connection never reached Telegram: those stay queued like any other kind.
         sent_maybe = not isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))
-        if sent_maybe and (m["kind"] == "contact_ask" or m["kind"].startswith("tgc_")):
+        if sent_maybe and (m["kind"] in ("contact_ask", "birthday") or m["kind"].startswith("tgc_")):
             async with lock:
                 await anyio.to_thread.run_sync(_mark, con, m, False, "lost")
         return

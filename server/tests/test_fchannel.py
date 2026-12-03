@@ -663,7 +663,7 @@ def test_post_faces_and_reactions(env, monkeypatch):
     monkeypatch.setattr(logic.fchannel, "FACES", 2)
     assert names() == ["B", "E"]                                                                # up to FACES (the card shows what fits)
     monkeypatch.setattr(logic.fchannel, "FACES", 10)
-    assert k["faces"][0] == {"avatar": None, "name": "B"} and "Bob" not in json.dumps(k["faces"])  # no id, no name
+    assert k["faces"][0] == {"avatar": None, "name": "B", "birthdayToday": False} and "Bob" not in json.dumps(k["faces"])  # no id, no name
     assert card(q["id"])["faces"] == [] and card(q["id"])["comments"] == 0
     # a guest (no KBTU sign-in) sees the count, never the people
     guest = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(9)).json()["posts"] if x["id"] == p["id"])
