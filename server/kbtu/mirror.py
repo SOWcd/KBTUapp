@@ -1,10 +1,10 @@
-"""An org's main Telegram channel in its news: what the userbot (userbot.py) saw,
+"""An org's Telegram channels in its news: what the userbot (userbot.py) saw,
 written as the org's posts. Here only the database: the Telegram side hands over messages (Msg), so the rules
 are tested without Telegram.
 
-The source is the org's MAIN public channel with its Studio switch on (chats.main, chats.mirror) and our bot an admin
-there, which proves the channel is the org's (or an admin's say-so: chats.mirror = 2); the userbot joins it
-itself and leaves it when it stops being one. A post is a channel post (an album is one post): its text as typed (the
+Sources include public channels in the org's stored socials and its main public channel in Studio. The Studio channel
+needs its switch on (chats.main, chats.mirror) and our bot an admin there (or an admin's say-so: chats.mirror = 2).
+The userbot joins a source and leaves it when unlinked. A post is a channel post (an album is one post): its text as typed (the
 first line the title), its photo copied, a video or a file only as a link to the post; edits follow, a deletion takes
 it down and wipes its text and photo; Telegram's views and reaction counts show instead of ours, and comments stay in Telegram. Nobody is notified
 of a mirrored post. Nothing but the channel's own posts is kept.
@@ -28,7 +28,8 @@ import httpx
 from . import ai, media
 from .logic import ApiError, now, one, photo_free, rows, tx, wipe_post
 from .logic import autoev
-from .logic.clubs import stories_open
+from .logic.chatlist import TG_PAGES, chat_handle
+from .logic.clubs import social_links, stories_open
 from .logic.core import per_minute
 
 FIRST_TAKE = 5            # on a first link: at most the last 5 posts ...
@@ -72,6 +73,19 @@ def invite(url: str) -> str | None:
     return m.group(1) if m else None
 
 
+_SOCIAL_HOST = re.compile(r"^(?:https?://)?(?:www\.)?(?:t|telegram)\.(?:me|dog)/", re.I)
+
+
+def _social_url(url: str) -> str:
+    return _SOCIAL_HOST.sub("https://t.me/", re.split(r"[?#]", url.strip(), maxsplit=1)[0])
+
+
+def social_username(url: str) -> str | None:
+    """A public Telegram username from a stored social link, excluding bots and Telegram's own pages."""
+    name = chat_handle(_social_url(url))
+    return name if name and name.isascii() and name not in TG_PAGES and not name.endswith("bot") else None
+
+
 def tid(tg_chat_id: int | None) -> int | None:
     """A supergroup's Telethon id from its Bot API id (-100<id>); None for anything else."""
     s = str(tg_chat_id or "")
@@ -95,14 +109,20 @@ def groups(con) -> dict[int, dict]:
 
 
 def wanted(con) -> dict[str, int]:
-    """The channels to mirror, by name: each active org's main public channel with the switch on and proven its own
-    (_MIRRORED), unless the org picked a group's topic instead. name -> org id."""
-    out = {}
-    for c in rows(con, f"""SELECT c.url, c.org_id FROM chats c JOIN orgs o ON o.id = c.org_id
-            WHERE c.main = 1 AND {_MIRRORED} AND c.kind = 'channel' AND o.status = 'active'
-            AND NOT EXISTS (SELECT 1 FROM chats g WHERE g.org_id = o.id AND {_GROUP_SRC.format(a='g')}) ORDER BY c.id"""):
+    """The active orgs' public Telegram sources by name, with Studio controlling each org's main channel."""
+    out, managed = {}, set()
+    for c in rows(con, f"""SELECT c.url, c.org_id, {_MIRRORED} AND NOT EXISTS (
+            SELECT 1 FROM chats g WHERE g.org_id = o.id AND {_GROUP_SRC.format(a='g')}) AS enabled
+            FROM chats c JOIN orgs o ON o.id = c.org_id
+            WHERE c.main = 1 AND c.kind = 'channel' AND o.status = 'active' ORDER BY c.id"""):
         if name := username(c["url"]):
-            out.setdefault(name, c["org_id"])
+            managed.add((name, c["org_id"]))
+            if c["enabled"]:
+                out.setdefault(name, c["org_id"])
+    for o in rows(con, "SELECT id, links FROM orgs WHERE status = 'active' AND links != '[]' ORDER BY id"):
+        for url in social_links(o["links"]):
+            if (name := social_username(url)) and (name, o["id"]) not in managed:
+                out.setdefault(name, o["id"])
     return out
 
 
@@ -121,17 +141,12 @@ def socials(con) -> dict[str, int]:
     (wanted), the rest, and invite links (no name to read a channel by)."""
     urls = [c["url"] for c in rows(con, "SELECT c.url FROM chats c JOIN orgs o ON o.id = c.org_id WHERE c.kind = 'channel' AND o.status = 'active'")]
     for o in rows(con, "SELECT links FROM orgs WHERE status = 'active'"):
-        try:
-            got = json.loads(o["links"] or "[]")
-        except ValueError:
-            continue
-        urls += [u for u in got if isinstance(u, str)] if isinstance(got, list) else []
+        urls += social_links(o["links"])
     names, invites = set(), set()
     for url in urls:
-        url = re.sub(r"^https?://(?:www\.)?(?:t|telegram)\.(?:me|dog)/", "https://t.me/", (url or "").strip().split("?")[0], flags=re.I)
-        if name := username(url):
+        if name := social_username(url):
             names.add(name)
-        elif invite(url):
+        elif invite(url := _social_url(url)):
             invites.add(url)
     read = names & set(wanted(con))
     return {"public": len(names), "mirrored": len(read), "not_mirrored": len(names - read), "invites": len(invites)}
@@ -191,8 +206,9 @@ def _source(con, channel: int) -> dict | None:
         return {"org": g["org_id"], "topic": g["news_topic"], "title": g["title"], "url": g["url"]}
     if (oid := wanted(con).get(c["username"])) is None:
         return None
-    m = one(con, "SELECT title FROM chats WHERE org_id = ? AND main = 1", oid)
-    return {"org": oid, "topic": None, "title": m["title"] if m else c["username"], "url": f"https://t.me/{c['username']}"}
+    url = f"https://t.me/{c['username']}"
+    m = one(con, "SELECT title FROM chats WHERE org_id = ? AND main = 1 AND rtrim(lower(url), '/') = ?", oid, url)
+    return {"org": oid, "topic": None, "title": m["title"] if m else c["username"], "url": url}
 
 
 def source(con, channel: int) -> int | None:

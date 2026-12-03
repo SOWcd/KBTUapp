@@ -424,6 +424,15 @@ LINK = re.compile(r"https://[A-Za-z0-9.-]+\.[a-z]{2,}(/[^\s]*)?")
 TG_LINK = re.compile(r"https://(?:www\.)?(?:t|telegram)\.(?:me|dog)(?:/|$)", re.I)
 
 
+def social_links(raw: str) -> list[str]:
+    """Stored social links, including the legacy Telegram links hidden by shown_links."""
+    try:
+        urls = json.loads(raw or "[]")
+    except ValueError:
+        return []
+    return [url for url in urls if isinstance(url, str)] if isinstance(urls, list) else []
+
+
 def shown_links(raw: str) -> list[str]:
     """The club's stored links as shown: t.me ones already saved stay stored, unseen (an edit drops them)."""
     return [x for x in json.loads(raw) if not TG_LINK.match(x)]
