@@ -28,8 +28,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  platform split and the window's numbers read as the script starts and on its first resize (PR 715: 214,084; they
  *  must be taken before the first paint, so stats.ts, the start, reads them; the counting is in layoutStats.ts). +100 for its
  *  review's fixes (PR 717: 214,130): today's uniq flags given back when the server turns a batch down, #app's launch gap
- *  read only on the screen. +200 for the Dec 2 audit fixes (PRs 702, 709: ban handling and the kept-on-phone fixes ship with the start). */
-const MAX_START_GZIP = 214_400;
+ *  read only on the screen. +200 for the Dec 2 audit fixes (PRs 702, 709: ban handling and the kept-on-phone fixes ship with the start).
+ *  +500 for Android's Web Push (PR 710): its Settings words in the ru dictionary, and main.ts's listener for a
+ *  notification tapped before sign-in (it must be there before the app mounts); the switch is lazy. */
+const MAX_START_GZIP = 214_900;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

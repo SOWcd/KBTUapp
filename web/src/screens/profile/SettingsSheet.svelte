@@ -40,6 +40,7 @@
   import Notice from '../../ui/Notice.svelte';
   import { photoItems, editNick, setNick, editBio, setBio } from './mine';
   import { notificationSettings } from './notificationSettings';
+  import { loadWebPush, setWebPush, webPush } from '../../lib/webpush.svelte';
   import { answerCredits } from '../../lib/credits';
   import { setReportConsent } from '../../lib/reports';
   import { setKriGoogle } from '../../lib/kriGoogle';
@@ -55,8 +56,19 @@
 
   onMount(() => {
     void loadMe();  // my current club memberships and switches
-    if (kind === 'notify') return on('activated', () => void loadMe(true));
+    if (kind === 'notify') {
+      void loadWebPush();
+      return on('activated', () => void loadMe(true));
+    }
   });
+
+  async function pushChanged(on: boolean) {
+    haptic.tap();
+    try {
+      if (await setWebPush(on)) void loadMe(true);
+      else if (on && Notification.permission === 'denied') say(t('set.pushDenied'), 'warning_3d');
+    } catch { say(t('common.error'), 'warning_3d'); }
+  }
 
   // a switch saves at once and puts itself back if the server says no
   // (quiet: no toast, the label says it all: whether friends see where I'm going)
@@ -254,17 +266,23 @@
   {#if kind === 'app'}
     <SettingsList />
   {:else if kind === 'notify' && me}
-    <!-- both ways open (a live app token, the bot may write): one picked, never both; else the one there is -->
+    {@const deviceSwitch = !!webPush.key || webPush.on}
     {@const both = me.notify?.app && me.canDm}
+    {#if deviceSwitch}
+      <Group footnote={t('set.pushConsent')}>
+        <Row title={t('set.pushDevice')} accessory="switch" checked={webPush.on} disabled={webPush.busy} onchange={pushChanged} />
+      </Group>
+    {/if}
+    <!-- both ways open (a live app token, the bot may write): one picked, never both; else the one there is -->
     {#if both}
-      <Group footnote={t('set.viaHint')}>
+      <div class:sw={deviceSwitch}><Group footnote={t('set.viaHint')}>
         <Row title={t('set.via')} value={t(me.notify.via === 'app' ? 'set.viaApp' : 'set.viaTg')} menu={[
           { label: t('set.viaApp'), checked: me.notify.via === 'app', onselect: () => void pickVia('app') },
           { label: t('set.viaTg'), checked: me.notify.via === 'telegram', onselect: () => void pickVia('telegram') }]} />
-      </Group>
+      </Group></div>
     {/if}
     {#each notificationSettings as [k, title, hint], i (k)}
-      <div class={{ sw: i > 0 || both }}><Group footnote={t(hint)}><Row title={t(title)} accessory="switch" checked={me.settings[k]} onchange={(on) => set(k, on)} /></Group></div>
+      <div class={{ sw: i > 0 || both || deviceSwitch }}><Group footnote={t(hint)}><Row title={t(title)} accessory="switch" checked={me.settings[k]} onchange={(on) => set(k, on)} /></Group></div>
     {/each}
     <p class="foot always">{t('set.always')}</p>
   {:else if kind === 'me' && me?.student}
