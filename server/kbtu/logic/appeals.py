@@ -222,9 +222,12 @@ def _sg(con, v: Viewer, desk: str = "sg") -> None:
 def _for_sg(con, a, t: int) -> dict:
     """An appeal as SG sees it: a named one's author as a short name only (no id, profile or contact); an anonymous one, nothing."""
     out = _shape(a, t)
-    if a["anon"]:  # when it was written only to the Almaty day (due_at keeps its time of day: the day too); overdue is still exact
-        out["at"], out["due"] = _day(a["created_at"]), _day(a["due_at"])
-    else:
+    # when it was written only to the Almaty day (due_at keeps its time of day: the day too), every appeal's alike: a
+    # named one's exact time beside an anonymous one in the queue's order would pin the anonymous one's; overdue once
+    # the due day is over (its flip at the exact due time would tell the time of day too)
+    out["at"], out["due"] = _day(a["created_at"]), _day(a["due_at"])
+    out["overdue"] = (a["answered_at"] or t) >= out["due"] + 86400
+    if not a["anon"]:
         p = one(con, PERSON + " JOIN appeal_authors w ON w.user_id = u.id WHERE w.appeal_id = ?", a["id"])
         out["author"] = short_name(p) if p else None
     return out
