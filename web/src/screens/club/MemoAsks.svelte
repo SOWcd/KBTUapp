@@ -14,7 +14,6 @@
   import Segmented from '../../ui/Segmented.svelte';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
-  import { t } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';
   import { sw } from '../../lib/i18n/staff';
 
