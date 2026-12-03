@@ -18,14 +18,10 @@ For any coding agent and for people. What the app is: [README.md](README.md). Be
 cd web && npm ci && npm run build          # fails if a bundle uses regex lookbehind (old iOS)
 cd server && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest pytest-xdist
 .venv/bin/python tools/qa.py --port 8790   # a seeded server; prints a signed link per made-up person
-```
-
-Before every commit:
-
-```bash
+# before every commit:
 cd server && .venv/bin/python -m pytest -q -n auto tests   # ~5 min on 4 cores; one file ~1 min (schema built per process)
 cd web && npm run check && npm test                        # svelte-check 0 errors, 0 warnings; vitest + design ratchet
-git config core.hooksPath .githooks                        # once per clone: refuses Cyrillic outside UI strings (\u escapes in tests)
+git config core.hooksPath .githooks                        # once per clone: English only outside UI strings and texts.py (\u escapes in tests)
 ```
 
 Check a screen through a `qa.py` link at 375 and 320 px, both themes, in a **visible** tab (hidden tabs freeze
@@ -60,4 +56,3 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
 - **One Back**: Telegram's BackButton (outside Telegram, our Back pill) is the only way out, overlays included; a
   photo viewer also closes by swiping down. No back links, arrows or close buttons of our own.
 - **Security review**: money, check-in, anonymity or personal data get an adversarial second-agent review before shipping.
-- English everywhere except UI strings (`web/src/lib/i18n/`) and bot texts (`server/kbtu/texts.py`).
