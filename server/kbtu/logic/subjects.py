@@ -245,4 +245,4 @@ def offer_delivered(con, cid: int, uid: int, chat: int, mid: int) -> None:
 from . import core  # noqa: E402
 from .forum import _link, contact  # noqa: E402
 from .oversight import _mod  # noqa: E402
-from .account import accepted  # noqa: E402
+from .account.consents import accepted  # noqa: E402

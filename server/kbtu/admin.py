@@ -227,7 +227,9 @@ import time
 from . import config, db, texts
 from pathlib import Path
 
-from .logic.account import _DEL_GONE, PLATFORMS, staff_row
+from .logic.account.deletion import _DEL_GONE
+from .logic.account.me_page import PLATFORMS
+from .logic.account.signin import staff_row
 from .logic import credits, guests
 from .logic.core import NO_END, TZ, is_staff, staff_sql
 from .logic import RANK, STUDENT_ID, ApiError, Viewer, fix_identity, log_action, _slug_free, create_org, replay_deletions, find_user, notify, now, one, rows, set_role

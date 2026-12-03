@@ -1,0 +1,158 @@
+"""My class schedule from the portal's page: matching a new week against the saved one, its names by language."""
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter
+from itertools import combinations
+from math import comb
+
+from ... import portal
+from ...db import tx
+from ..core import Viewer, one, rows
+
+
+def class_ends(hm: str) -> str:
+    """When a class really ends: the portal gives the hour's slot ("14:00-15:00"), a class lasts 50 minutes of it:
+    an end on the hour is ten minutes earlier. Any other end is the portal's own."""
+    h, m = hm.split(":")
+    return f"{int(h) - 1:02d}:50" if m == "00" and int(h) else hm
+
+
+def schedule(con, v: Viewer) -> list[dict]:
+    if not v.student:
+        return []
+    got = rows(con, "SELECT * FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins", v.id)
+    return [{"weekday": c["weekday"], "begins": c["begins"], "ends": class_ends(c["ends"]), "subject": c["subject"], "kind": c["kind"],
+             "room": c["room"], "teacher": c["teacher"], "names": n or None} for c, n in zip(got, _names(got))]
+
+
+def _names(saved, guess: bool = True) -> list[dict]:
+    """Each saved class's names by language. A week the bot saved before it kept them has its subject
+    alone: with `guess`, in the language its letters tell (portal.guess_lang), the same for the whole week (one page).
+    The guess is for showing and matching only, never written: a wrong one would stick."""
+    out = [json.loads(c["names"]) if c["names"] else {} for c in saved]
+    bare = [(c["subject"], n) for c, n in zip(saved, out) if c["subject"] not in n.values()]
+    if guess and (lang := portal.guess_lang([s for s, _ in bare])):
+        for s, n in bare:
+            n.setdefault(lang, s)
+    return out
+
+
+def sched_langs(names: list[dict]) -> list[str]:
+    """The languages a week is in: those at least half its classes have a name in (a class new in the last page has
+    that page's alone)."""
+    return [x for x in ("ru", "kk", "en") if names and 2 * sum(x in n for n in names) >= len(names)]
+
+
+def _at(c: dict) -> int:
+    """A class's start in minutes from Monday 00:00."""
+    h, m = c["begins"].split(":")
+    return (c["weekday"] * 24 + int(h)) * 60 + int(m)
+
+
+def _room(c: dict) -> str:
+    return (c["room"] or "").strip().casefold()
+
+
+def _who(c: dict) -> str:
+    """The teacher as the page in any language writes them, down to the consonants of each name (Akhmetov A. and its
+    Cyrillic spelling: "mtv"; TRANSLIT, then kh = h, ts = c, q = k, j = zh, x = ks; vowels, y and h out, a doubled
+    letter once); "" without one."""
+    words = re.findall(r"[a-z]{2,}", (c["teacher"] or "").lower().translate(TRANSLIT))
+    bones = (re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiouyh]", "", w.replace("kh", "h").replace("ts", "c").replace("q", "k")
+                                                                .replace("j", "zh").replace("x", "ks"))) for w in words)
+    return " ".join(sorted({b for b in bones if b}))
+
+
+# How a new page's class finds itself among the saved ones, tier by tier, each class taken once. By its name in the
+# page's language, when the saved class has one: the same class; then moved within its day or to another room; then to
+# another day. A class with no name in that language (a page in a new language: other words, no course code) by its
+# place and its teacher (a course dropped and another taken in its slot, a new semester: another teacher), never
+# without one: day, time, kind, room; then another room at the same time; then another time on its day in its room.
+# By place only a class alone with its key in both weeks pairs (two of one teacher's in one room on one day: course A
+# swapped for B would take A's names); what could go two ways pairs none: a wrong name is worse than one in another
+# language. ponytail: a teacher spelt apart in Latin and Cyrillic beyond _who's rules, or missing, carries no names
+# over (the safe side); one course swapped for another of the same teacher, room and day, the only one there, does
+_BY_NAME = (lambda c: (c["weekday"], c["begins"], c["ends"], c["kind"], _room(c), c["name"]),
+            lambda c: (c["weekday"], c["kind"], c["name"]),
+            lambda c: (c["kind"], c["name"]))
+_BY_PLACE = (lambda c: (c["weekday"], c["begins"], c["ends"], c["kind"], _room(c), c["who"]),
+             lambda c: (c["weekday"], c["begins"], c["ends"], c["kind"], c["who"]),
+             lambda c: (c["weekday"], c["kind"], _room(c), c["who"]))
+PAIR_MAX = 200  # ways to pair one group weighed at most (a real group has 1-4 classes)
+
+
+def _pair(old: list[dict], new: list[dict]) -> list[tuple[dict, dict]]:
+    """One group's saved and new classes by name (each in the week's order) paired in that order, the fewest minutes
+    moved: the bigger side's extra ones stay unpaired; more ways than PAIR_MAX (a made-up page) in order (the same
+    names either way)."""
+    few, many = sorted((old, new), key=len)
+    keep = (min(combinations(many, len(few)), key=lambda k: sum(abs(_at(a) - _at(b)) for a, b in zip(few, k)))
+            if comb(len(many), len(few)) <= PAIR_MAX else many)
+    return [(a, b) if few is old else (b, a) for a, b in zip(few, keep)]
+
+
+def save_schedule(con, uid: int, lessons: list, lang: str | None = None) -> dict | None:
+    """A week from the portal's page (portal.Lesson): the truth about times, rooms and which classes there are, so it
+    replaces the student's rows, while each class keeps the names earlier pages in other languages gave it and gets this
+    page's (`lang`, by its day names; None: matched as its words' letters tell, with nothing written under a guess).
+    Matched outside the write lock, written in one short transaction (matching can hold it for seconds);
+    None when the student is gone meanwhile. What changed, for the bot's answer: the page's language, the week's
+    languages before and after, classes added, removed and moved."""
+    q = "SELECT * FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins, id"
+    saved = rows(con, q, uid)
+    lessons = [x for x in lessons if x.weekday < 7]  # no Sunday classes (the online duplicates)
+    got, new, names = _merge(saved, lessons, lang)
+    with tx(con):
+        if not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", uid):
+            return None  # the account (or its KBTU sign-in) deleted while the page was matched: its week doesn't come back
+        if (now := rows(con, q, uid)) != saved:  # another page landed meanwhile: matched again (the caps keep it short)
+            got, new, names = _merge(now, lessons, lang)
+        con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (uid,))
+        con.executemany("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, teacher, names)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", [(uid, x["weekday"], x["begins"], x["ends"], x["subject"], x.get("code"), x["kind"],
+                                                         x["room"], x["teacher"], json.dumps(n, ensure_ascii=False) if n else None)
+                                                        for x, n in zip(new, names)])
+    return got
+
+
+def _merge(saved, lessons: list, lang: str | None) -> tuple[dict, list[dict], list[dict]]:
+    """save_schedule's matching, no database: what changed, the new classes, each one's names."""
+    page, lang = lang, lang or portal.guess_lang([x.subject for x in lessons])
+    old = [{**c, "known": n, "stored": s, "name": n.get(lang)} for c, n, s in zip(map(dict, saved), _names(saved), _names(saved, False))]
+    new = sorted(({**vars(x), "name": x.subject} for x in lessons), key=_at)
+    for c in old + new:
+        c["who"] = _who(c)
+    for keys, among in ((_BY_NAME, old), (_BY_PLACE, [o for o in old if o["name"] is None and o["who"]])):
+        for key in keys:
+            groups: dict = {}
+            for o in among:
+                if not o.get("taken"):
+                    groups.setdefault(key(o), ([], []))[0].append(o)
+            for x in new:
+                if "was" not in x and key(x) in groups:
+                    groups[key(x)][1].append(x)
+            if keys is _BY_PLACE:  # alone with its key in both whole weeks, taken or not
+                alone = [{k for k, n in Counter(map(key, side)).items() if n == 1} for side in (old, new)]
+                groups = {k: g for k, g in groups.items() if k in alone[0] and k in alone[1]}
+            for o, x in (p for g in groups.values() if g[0] and g[1] for p in (_pair(*g) if keys is _BY_NAME else zip(*g))):
+                o["taken"], x["was"] = True, o
+    names = [{**(x["was"]["stored"] if "was" in x else {}), **({page: x["subject"]} if page else {})} for x in new]
+    kept = [x for x in new if "was" in x]
+    return {"lang": page, "was": len(old), "had": sched_langs([o["known"] for o in old]), "has": sched_langs(names), "added": len(new) - len(kept),
+            "removed": len(old) - len(kept), "moved": sum(1 for x in kept if (_at(x), x["ends"], _room(x)) != (_at(x["was"]), x["was"]["ends"], _room(x["was"])))}, new, names
+
+
+def drop_my_schedule(con, v: Viewer) -> None:
+    """My week deleted (the Week sheet). These rows are all of it: the names ride in them, the page sent to the bot is
+    never kept, the assistant reads the rows live. A guest has none, as with the GET."""
+    if v.student:
+        con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (v.id,))
+
+
+# Last: the package's other areas first, so all its names exist before any other domain loads (as when it
+# was one module), then the other domains: they import this package too, and each needs the other's names
+# only when a function runs
+from . import badges, consents, deletion, journal, me_page, prefill, settings, signin  # noqa: E402,F401
+from ..clubs import TRANSLIT  # noqa: E402

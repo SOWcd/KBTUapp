@@ -219,6 +219,6 @@ def mine_gone(con, uid: int) -> list[int]:
     return fids
 
 
-from .account import _drop_unused  # noqa: E402
+from .account.settings import _drop_unused  # noqa: E402
 from .evextras import PHOTO_SHOWN, _album_room, _photo_by, attach_album_photo, event_photo_file  # noqa: E402
 from .seats import _event, afisha_ok, on_afisha, on_afisha_args  # noqa: E402

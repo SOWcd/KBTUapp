@@ -199,7 +199,7 @@ def undo(con, v: Viewer, aid: int) -> list[str]:
 
 # the other domains', imported last: they import this one too
 from . import autoev, fchannel, helpus, santa, subjects, tgcomments  # noqa: E402
-from .account import roster_requests  # noqa: E402
+from .account.me_page import roster_requests  # noqa: E402
 from .chatlist import pending_chats, undo_chat  # noqa: E402
 from .clubs import club_applications, official_requests, undo_club_refusal, undo_official  # noqa: E402
 from .core import ADMIN_DONE, DECISIONS, MOD_DONE, UNDOES, decided, same_targets  # noqa: E402

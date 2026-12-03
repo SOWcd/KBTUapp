@@ -389,7 +389,7 @@ def purge_takedowns(con) -> list[str]:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import core, pymk  # noqa: E402
-from .account import _drop_unused  # noqa: E402
+from .account.settings import _drop_unused  # noqa: E402
 from .forum import hide_ask, may_touch_ask  # noqa: E402
 from . import fchannel, gallery  # noqa: E402
 from .organizing import _asking  # noqa: E402
