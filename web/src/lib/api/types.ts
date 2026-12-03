@@ -927,6 +927,8 @@ export interface Suggestion { person: PersonRef; course: number | null; school: 
 export interface CareerPeople {
   selected: string[];
   active: boolean;
+  /** Agreed to the current consent text; false on the older programme-only one, whose next save asks again. */
+  current: boolean;
   hasPreference: boolean;
   eligible: boolean;
   tracks: string[];

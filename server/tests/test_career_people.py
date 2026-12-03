@@ -120,3 +120,27 @@ def test_school_fallback_requires_current_consent_and_eligibility(env):
     assert _shown(c, 10) == []
     assert _pick(c, 10, ["site-data-science"]).is_success
     assert _shown(c, 10) == [users["schoolmate"]]
+
+
+def test_programme_only_consent_keeps_matches_without_schoolmates(env):
+    c, cfg = env
+    names = ("viewer", "oldmatch", "oldschoolmate", "schoolmate")
+    users = {name: login(c, tg, name)["id"] for tg, name in enumerate(names, 10)}
+    assert _pick(c, 10, ["site-data-science"]).is_success
+    assert _pick(c, 11, ["site-data-science"]).is_success
+    assert _pick(c, 12, ["site-games"]).is_success
+    assert _pick(c, 13, ["bs-finance"]).is_success
+    con = db.connect(cfg.db_path)
+    with db.tx(con):
+        con.execute("UPDATE career_people SET version = ? WHERE user_id IN (?, ?)",
+                    (logic.career_people.PROGRAMME_ONLY, users["oldmatch"], users["oldschoolmate"]))
+
+    # The old consent still counts for shared programmes, never for the same-school fill-up.
+    assert _shown(c, 10) == [users["oldmatch"], users["schoolmate"]]
+    assert _shown(c, 11) == [users["viewer"]]
+    old = c.get(PATH, headers=tma(12)).json()
+    assert old["active"] is True and old["current"] is False and old["people"] == []
+    # Agreeing to the current text again opens the fill-up both ways.
+    assert _pick(c, 12, ["site-games"]).json()["current"] is True
+    assert _shown(c, 12) == [users["viewer"], users["schoolmate"]]
+    assert _shown(c, 10) == [users["oldmatch"], users["oldschoolmate"], users["schoolmate"]]
