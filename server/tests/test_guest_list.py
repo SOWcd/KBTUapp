@@ -303,6 +303,19 @@ def test_guest_age_deleted_when_ended_ticket_is_anonymized(door_event):
     assert not con.execute("SELECT 1 FROM reg_age").fetchone()
 
 
+def test_delete_during_the_event_keeps_the_check_in(door_event):
+    """Deleted while the event is on (checked in, not over yet): the seat and its check-in stay, nameless, as after the end."""
+    c, _, con = door_event
+    uid = _student(c, con, 1, "24B030001")
+    guests.import_csv(con, 1, ["24B030001,0,,Jane Testov"])
+    t = logic.now()
+    con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = 1", (t - 3600, t + 3600))
+    con.execute("UPDATE registrations SET checked_in_at = ? WHERE event_id = 1 AND user_id = ?", (t - 60, uid))
+    logic.account.delete_me(con, logic.Viewer(uid, "user", True))
+    r = con.execute("SELECT user_id, checked_in_at FROM registrations WHERE event_id = 1").fetchone()
+    assert r is not None and r[0] != uid and r[1] == t - 60
+
+
 def test_reg_until_closes_sign_up(door_event, monkeypatch):
     c, cfg, con = door_event
     monkeypatch.setattr(admin.config, "load", lambda: cfg)
