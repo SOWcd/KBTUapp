@@ -6,7 +6,7 @@ const { register, unregister, decline, event, actions } = vi.hoisted(() => ({
 }));
 vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { register, unregister, decline, event } }));
 vi.mock('./session.svelte', () => ({
-  session: { me: { student: {}, memberships: [], canDm: true } }, loadMe: vi.fn(),
+  session: { me: { student: {}, memberships: [], canDm: true } }, loadMe: vi.fn(), areaOn: () => true,
   asStudent: (action: () => Promise<void>) => { actions.push(action()); },
 }));
 vi.mock('./ui.svelte', () => ({ close: vi.fn(), overlays: [], say: vi.fn() }));

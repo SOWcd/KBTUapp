@@ -168,7 +168,7 @@
   /* gray controls: buttons, chips, inputs, the segmented track (iOS's secondary fill); -2 pressed */
   --fill: rgba(235, 235, 245, 0.12);
   --fill-2: rgba(235, 235, 245, 0.2);
-  /* the tab bar's lens: the active tab on a raised, lighter glass pill with its icon in full ink (Nov 1: the darker
+  /* the tab bar's lens: the active tab on a raised, lighter glass pill with its icon in the accent (Nov 1: the darker
      pill merged into the bar, you couldn't tell which tab was on) */
   --lens: rgba(235, 235, 245, 0.16);
   --lens-top: rgba(255, 255, 255, 0.08);
@@ -222,10 +222,8 @@
   --elev-3: 0 12px 32px -10px rgba(0, 0, 0, 0.55);       /* a glass island */
   --elev-4: 0 22px 44px -14px rgba(0, 0, 0, 0.45), 0 3px 10px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(255, 255, 255, 0.12); /* a sheet, a menu */
   --tint-veil: rgba(0, 0, 0, 0.5); /* the ground over a page's tint (--bg at half): the event editor and what opens over it */
-  --glass-clear: rgba(255, 255, 255, 0.1); /* a lens on glass (a fill, never a body: clear glass is for media alone) */
   --glass-solid: rgba(28, 28, 30, 0.96);
   --glass-bloom: rgba(255, 255, 255, 0.5);
-  --glass-sheen: rgba(255, 255, 255, 0.32);
   --shadow-card: none; --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.3); /* the names from before */
   --scrim: rgba(0, 0, 0, 0.62);
   --card-rim: var(--elev-1);
@@ -304,10 +302,8 @@
   --elev-3: 0 16px 32px -14px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
   --elev-4: 0 22px 44px -14px rgba(0, 0, 0, 0.22), 0 3px 10px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
   --tint-veil: rgba(242, 242, 247, 0.72);
-  --glass-clear: rgba(255, 255, 255, 0.14);
   --glass-solid: rgba(255, 255, 255, 0.97);
   --glass-bloom: rgba(255, 255, 255, 0.95);
-  --glass-sheen: rgba(255, 255, 255, 0.32);
   --shadow-thumb: var(--elev-2);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 6px 18px rgba(0, 0, 0, 0.04);
   --scrim: rgba(0, 0, 0, 0.3);

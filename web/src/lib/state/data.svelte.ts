@@ -10,7 +10,7 @@ import { t, tn, type Key, subjectOf, i18n } from '../i18n/index.svelte';
 import { galleryJpeg } from '../photo';
 import { sited, type Place } from '../place';
 import { close, overlays, say } from './ui.svelte';
-import { asStudent, loadMe, session } from './session.svelte';
+import { areaOn, asStudent, loadMe, session } from './session.svelte';
 import { staffStill, onStaffLoss } from './staffAccess.svelte';
 import { sheets } from './sheets';
 import { onTeam } from '../perms';
@@ -408,7 +408,7 @@ export async function loadAfisha(): Promise<void> {
 
 let scheduleLoad: Promise<void> | null = null, scheduleDeleting = false;
 export function loadSchedule(join = false): Promise<void> {
-  if (scheduleDeleting) return Promise.resolve();
+  if (scheduleDeleting || !areaOn('timetable')) return Promise.resolve();
   if (join && scheduleLoad) return scheduleLoad;
   const read = api.schedule().then((items) => {
     if (scheduleLoad === read) { data.schedule = joinClasses(items); data.scheduleReady = true; }

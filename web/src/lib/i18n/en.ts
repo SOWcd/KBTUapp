@@ -1149,6 +1149,7 @@ const en: Dict = {
   'login.sidEg': "e.g. {sid}",
   'login.badManual': "Check your name and student ID — like {sid}",
   'login.sidTaken': "Another student has this ID. Check yours: if it's right, we've asked them to check theirs, and the bot will message you when it frees up.",
+  'login.closed': "Student sign-in isn't open here yet",
   'me.settings': "Settings",
   'me.admin': "Admin panel",
   'me.ai': "AI accounts",

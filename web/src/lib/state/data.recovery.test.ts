@@ -7,7 +7,7 @@ const { postGalleryPhoto, deleteSchedule, ask, session } = vi.hoisted(() => ({
   session: { me: { id: 1, tg: { id: 101 }, student: {}, memberships: [] }, verified: true, revoked: false, banned: null },
 }));
 vi.mock('../api', async () => ({ api: { postGalleryPhoto, deleteSchedule }, ApiErr: (await import('../api/errors')).ApiErr }));
-vi.mock('./session.svelte', () => ({ session, asStudent: vi.fn(), loadMe: vi.fn() }));
+vi.mock('./session.svelte', () => ({ session, asStudent: vi.fn(), loadMe: vi.fn(), areaOn: () => true }));
 vi.mock('./ui.svelte', () => ({ close: vi.fn(), overlays: [], say: vi.fn() }));
 vi.mock('./sheets', () => ({ sheets: { ask } }));
 vi.mock('./staffAccess.svelte', () => ({ onStaffLoss: vi.fn(), staffStill: vi.fn() }));

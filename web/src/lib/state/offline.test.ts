@@ -7,7 +7,7 @@ vi.mock('../api', async () => ({
   ApiErr: (await import('../api/errors')).ApiErr,
   api: new Proxy({}, { get: (_, k: string) => (calls[k] ??= vi.fn(async () => [])) }),
 }));
-vi.mock('./session.svelte', () => ({ session: { me: null }, loadMe: vi.fn(), asStudent: vi.fn() }));
+vi.mock('./session.svelte', () => ({ session: { me: null }, loadMe: vi.fn(), areaOn: () => true, asStudent: vi.fn() }));
 vi.mock('./ui.svelte', () => ({ close: vi.fn(), overlays: [], say: vi.fn() }));
 vi.mock('../i18n/index.svelte', () => ({ t: (k: string) => k, tn: (k: string) => k, i18n: { lang: 'en' }, subjectOf: (s: string) => s }));
 vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: {}, requestWriteAccess: vi.fn() }));

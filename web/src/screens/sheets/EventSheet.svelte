@@ -64,7 +64,7 @@
   import { api, ApiErr, translated, type AlbumPhoto, type EventCard, type DoorAudience, type EventFull, type EventUpdate, type Id, type Media, type MeetingAnswer } from '../../lib/api';
   import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
   import { data, eventById, eventDetails, eventTeamChunk, galleryGone, goingBusy, loadGallery, toggleGoing, toggleSaved, studioChanged, phrase, declineInvite, saveEventRating } from '../../lib/state/data.svelte';
-  import { session } from '../../lib/state/session.svelte';
+  import { session, kriOn, onMap } from '../../lib/state/session.svelte';
   import { may, withNick, inner, onTeam, RANK } from '../../lib/perms';
   import { t, tn, money, friendsLine, fmtNum, type Key, placeOf, subjectOf } from '../../lib/i18n/index.svelte';
   import { relDay, time, nowTs, dayMonthShort, parts, at, duration, ago, multiDay, daySpan, endTime } from '../../lib/time';
@@ -151,7 +151,7 @@
   const viewPics = (list: Media[], i: number) => sheets.photos(list.map((x, k) => ({ ...x, id: x.id ?? -k - 1, by: null, mine: true, canDelete: false })), i);
   const still = $derived(!wide && !strip && !e?.video?.url);
   // a place that leads somewhere has a row (our map for a room or a campus spot, 2GIS, the meeting's link); the picture says it in words
-  const found = $derived(e && !e.online ? eventPlace(e.place, e.placeUrl) : null);
+  const found = $derived(e && !e.online ? onMap(eventPlace(e.place, e.placeUrl)) : null);
   const leads = $derived(!e ? false : e.online ? !!(meetUrl && meetAt) : !!found);
   const ours = $derived(found?.kind === 'room'); // on our map: its icon, not the pin
   const started = $derived(!!e && e.startsAt <= nowTs());
@@ -642,7 +642,7 @@
     <!-- questions and talk, each a row that says where it goes: KRI (the server reads only a public, published event's
          facts: no row where it would know nothing), the event's chat, the talk under the channel post (Telegram's
          replies and reactions); what was asked here before the Telegram talk stays readable -->
-    {@const askKri = session.board && !preview && e.status !== 'draft' && (e.visibility ?? 'public') === 'public'}
+    {@const askKri = kriOn() && !preview && e.status !== 'draft' && (e.visibility ?? 'public') === 'public'}
     {@const chat = !preview && !cancelled && !over ? detail?.chat : null}
     {@const talkTg = !!detail?.discuss && !preview && !cancelled}
     {@const talkOld = !!detail && !preview && !cancelled && ((detail.commentsOn && !detail.discuss) || !!detail.comments)}

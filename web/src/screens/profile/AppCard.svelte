@@ -46,7 +46,7 @@
 
 <div data-away><!-- data-away: it leaves while Me's settings are open -->
   <Group>
-    <h2 class="hd">KBTU App</h2>
+    <h2 class="hd">{__APP_NAME__}</h2>
     {#if play}<Row icon={PlayMark} title={t('andr.row')} value={t('andr.rowSub')} accessory="external" onclick={playRow} />{/if}
     <!-- the channel and the group only for who isn't in them yet (server logic/appchats.py: the bot hears joins and leaves) -->
     {#if !session.me?.inChannel}<Row icon={Megaphone} title={t('app.channel')} value={t('app.channelSub')} accessory="external" onclick={() => go(TG_NEWS)} />{/if}

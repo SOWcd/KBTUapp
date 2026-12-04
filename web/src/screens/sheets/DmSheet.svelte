@@ -30,7 +30,7 @@
         <div class="note n{i}">
           <span class="app"><KbtuMark size={20} /></span>
           <span class="words">
-            <span class="top"><b>KBTU App</b><span>{t('dm.now')}</span></span>
+            <span class="top"><b>{__APP_NAME__}</b><span>{t('dm.now')}</span></span>
             <span class="msg">{t(key)}</span>
           </span>
         </div>

@@ -16,7 +16,7 @@
   import Newspaper from '@lucide/svelte/icons/newspaper';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { menu } from '../../ui/menu';
-  import { kriCorner } from '../../lib/state/session.svelte';
+  import { areaOn, kriCorner } from '../../lib/state/session.svelte';
   import { openMapFrom, irisFrom } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
@@ -45,7 +45,7 @@
   const few = $derived(groups.length < 3);
   // the map only once KRI took the bar's corner (a guest's corner is the map itself). Each opens out of this circle (the iris)
   const more = $derived([
-    ...(kriCorner() ? [{ icon: MapIcon, label: t('map.open'), go: (e: MouseEvent) => openMapFrom(e) }] : []),
+    ...(kriCorner() && areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: (e: MouseEvent) => openMapFrom(e) }] : []),
     ...(feed ? [{ icon: Play, label: t('list.inRow'), go: (e: MouseEvent) => { irisFrom(e); sheets.feed(); } }] : []),
     { icon: Images, label: t('gallery.title'), go: (e: MouseEvent) => { irisFrom(e); sheets.gallery(); } },
     { icon: Newspaper, label: t('page.news'), go: (e: MouseEvent) => { irisFrom(e); sheets.news(); } },

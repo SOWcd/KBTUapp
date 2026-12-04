@@ -8,11 +8,12 @@
   import { t, placeOf } from '../lib/i18n/index.svelte';
   import { eventPlace } from '../lib/map';
   import { sheets } from '../lib/state/sheets';
+  import { onMap } from '../lib/state/session.svelte';
   import { openLink } from '../lib/tg';
 
   let { e, pin = false }: { e: Pick<EventCard, 'place' | 'placeUrl' | 'online'>; pin?: boolean } = $props();
   // a campus spot the map can't point at ("Atrium") stays plain text
-  const found = $derived(e.online ? null : eventPlace(e.place, e.placeUrl));
+  const found = $derived(e.online ? null : onMap(eventPlace(e.place, e.placeUrl)));
   const target = $derived(found?.kind === 'campus' ? null : found);
   const label = $derived(target && !e.place.trim() ? t('event.route') : placeOf(e.place, e.online));
 

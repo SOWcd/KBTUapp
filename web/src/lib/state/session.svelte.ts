@@ -1,6 +1,6 @@
 // Who is looking: the account from /api/me. Guests browse; any action goes through asStudent(),
 // which opens the KBTU sign-in sheet and runs the action by itself after sign-in.
-import { api, type Me, type ReportLogEntry, type Settings } from '../api';
+import { api, type Area, type Me, type ReportLogEntry, type Settings } from '../api';
 import { CONSENT_VERSION } from '../legal';
 import { inTelegram, tg } from '../tg';
 import { clearCache } from './cache';
@@ -10,7 +10,7 @@ import { accountRequest, cancelAccountRequests, recovery } from './recovery';
 // (the server's word: its forum part counts only with the forum on)
 // board: the student forum (and the assistant, the event questions) is open to me: GET /api/me says so, the other
 // answers that carry Me don't, so it's kept here; channel (the forum channel's tab) and tgComment too (a deleted Telegram comment of mine waits: App's moment)
-export const session = $state({ me: null as Me | null, ready: false, verified: false, revoked: false, failed: false, banned: null as { reason: string | null; contact: string | null } | null, policy: CONSENT_VERSION, board: false, boardKnown: false, channel: false, tgComment: false,
+export const session = $state({ me: null as Me | null, ready: false, verified: false, revoked: false, failed: false, banned: null as { reason: string | null; contact: string | null } | null, policy: CONSENT_VERSION, board: false, boardKnown: false, off: [] as Area[], channel: false, tgComment: false,
   // /api/me alone carries these (a PATCH's me doesn't): kept apart so a settings change never drops them
   donate: '', support: [] as NonNullable<Me['support']>,
   reportLog: null as { owner: number; entries: ReportLogEntry[] } | null,
@@ -109,7 +109,7 @@ export async function loadMe(quiet = false, withReportLog = false, initial?: Awa
     else if (!me.reports?.consent) session.reportLog = null;
     else if (reportLog) session.reportLog = { owner: me.id, entries: reportLog };
     else if (session.reportLog?.owner !== me.id) session.reportLog = null;
-    session.me = me; session.failed = false; session.banned = null; session.policy = me.consentNow ?? session.policy; session.board = !!me.board; session.channel = !!me.forumChannel; session.boardKnown = true; session.tgComment = !!me.tgComment; session.donate = me.donate ?? ''; session.support = me.support ?? [];
+    session.me = me; session.failed = false; session.banned = null; session.policy = me.consentNow ?? session.policy; session.board = !!me.board; session.off = me.off ?? []; session.channel = !!me.forumChannel; session.boardKnown = true; session.tgComment = !!me.tgComment; session.donate = me.donate ?? ''; session.support = me.support ?? [];
     if (consentGranted && !withReportLog) void loadMe(true, true);
     if (me.avatar) new Image().src = me.avatar; // the profile tab opens with its photo in place
   } catch {
@@ -129,7 +129,14 @@ export function setLoginHook(fn: (after: () => void, lock?: boolean) => void): v
 const AGAIN = 'kb-again', AGAIN_AGE = 30 * 60_000;
 /** The bar's corner is KRI (Nav): the assistant open to me (BOARD) and I'm a student; else it is the map (a guest, BOARD
  *  off), and Afisha's header drops its own map button. */
-export const kriCorner = (): boolean => session.board && !!session.me?.student;
+export const kriCorner = (): boolean => kriOn() && !!session.me?.student;
+/** A deployment switches whole areas off (the server's ENABLE_*=0, named in GET /api/me `off`): their tabs and rows are
+ *  not drawn. The server refuses their routes whatever the app shows. */
+export const areaOn = (a: Area): boolean => !session.off.includes(a);
+/** The assistant is open to me: the policy's section in force (BOARD) and the area on. */
+export const kriOn = (): boolean => session.board && areaOn('assistant');
+/** An event's place as lib/map eventPlace found it: without our map a room or a campus spot is plain text. */
+export const onMap = <T extends { kind: string } | null>(p: T): T | null => (p && !areaOn('map') && (p.kind === 'room' || p.kind === 'campus') ? null : p);
 // lock: the sheet fills the screen and can't be pulled or backed away until signed in (a check-in scan)
 export function asStudent(action: () => void, again?: string, lock = false): void {
   if (session.revoked || session.banned) return;
