@@ -33,6 +33,7 @@
   // for this visit; the app keeps its theme. The panel carries the theme as a class (tokens.css).
   import { onMount, tick, untrack } from 'svelte';
   import X from '@lucide/svelte/icons/x';
+  import IconButton from '../../ui/IconButton.svelte';
   import { theme, reveal, paintFor, type Theme } from '../../lib/state/theme.svelte';
   import { close, removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
   import { count } from '../../lib/stats';
@@ -82,7 +83,7 @@
   // (planUnits.ts); only the basement, which ours doesn't draw, opens Uni-Q's
   const VERS: Ver[] = ['kbtu', 'main', 'old'];
   let ver = $state<Ver>(untrack(() => openVer(cur)));
-  let menu = $state(false), routing = $state(false), openingRoute = $state(false);
+  let routing = $state(false), openingRoute = $state(false);
   let rt = $state<RouteView>({ graph: null, route: null, step: 0 });
   /** a point of Uni-Q's plan as it stands on the map on screen */
   const onMap = <T extends { u: number; v: number }>(p: T): T => { const [u, v] = fromMain(ver, p.u, p.v); return { ...p, u, v }; };
@@ -149,7 +150,7 @@
   // ---- fingers: MapLibre's, and ours on top (mapGestures.ts): a hold, the floor swipe zoomed out; taps: tap below ----
   const { listen: gestures, fingers, takeHeld, cancel: cancelHold } = stageGestures({
     stage: () => stage, map: () => map, swipe: () => swipe, out,
-    touch: (primary) => { menu = false; clearTimeout(glideT); touched++; framed = null; grab(primary); }, // a finger first: the glide gives way
+    touch: (primary) => { clearTimeout(glideT); touched++; framed = null; grab(primary); }, // a finger first: the glide gives way
     busy: () => !!(rt.route || rt.pick), hold: flaw, swiped: () => (lastTap = 0),
   });
   let lastTap = 0, tapAt = { x: 0, y: 0 };
@@ -405,7 +406,7 @@
 </script>
 
 <div class="panel theme-{look}" class:main={ver !== 'kbtu'} class:kbtu={ver === 'kbtu'} bind:this={panel}>
-  {#if !inTelegram}<button class="x" onclick={() => close(overlay.id)} aria-label={t('common.close')}><X size={22} /></button>{/if}
+  {#if !inTelegram}<span class="x"><IconButton icon={X} kind="glass" label={t('common.close')} onclick={() => close(overlay.id)} /></span>{/if}
   <div class="stage" bind:this={stage} role="img" aria-label={title} use:gestures>
     <div class="first" bind:this={first}>{#if ghost}{#key ghost}<img class="ghost" bind:this={ghostEl} src={ghost} alt="" draggable="false" />{/key}{/if}{#key `${ver}${cur}`}<img src={overview(ver, look === 'dark', cur)} alt="" draggable="false" />{/key}</div>
     <div class="gl" bind:this={gl}></div>
@@ -415,7 +416,7 @@
     </div>
   </div>
   <!-- the top: the maps, the floors, the look; "free now" and the original plan under them -->
-  <MapTopRow bind:menu bind:knob bind:orig free={!!week && ver === 'main'} {freeOn} ontogglefree={toggleFree} onWay={!!rt.route} {ver} vers={VERS} onver={setVer}
+  <MapTopRow bind:knob bind:orig free={!!week && ver === 'main'} {freeOn} ontogglefree={toggleFree} onWay={!!rt.route} {ver} vers={VERS} onver={setVer}
     floors={railFloors} {routeFloors} {cur} {kp} {dragging} {swipeable} swiped={railSwiped} onpick={goTo} {look} onflip={flip} />
   <!-- the credit under the map; the bottom row: the way out, the search, the map's own button -->
   <MapDock away={pad || card || routing} busy={openingRoute} note={ver === 'main' ? t('map.noteMain') : ver === 'kbtu' ? t('map.noteKbtu') : t('map.note')}
@@ -447,8 +448,11 @@
   .panel.main.theme-dark { background: #0d0d0d; }
   .panel.kbtu { background: #DCE0EA; }
   .panel.kbtu.theme-dark { background: #0A0B10; }
-  .x { position: absolute; z-index: 2; left: 12px; top: max(8px, calc(var(--safe-top) + (var(--tg-head) - 38px) / 2)); width: 38px; height: 38px;
-    border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--surface-solid); color: var(--text); }
+  .x { position: absolute; z-index: 2; left: 12px; top: max(4px, calc(var(--safe-top) + (var(--tg-head) - var(--ctl-m)) / 2)); }
+  /* a route's or a search's point, wherever it is named (the cards, the keypad, the ways): A green, B blue */
+  .panel :global(.pt) { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent);
+    font: 700 var(--fs-sub)/1 var(--font-display); }
+  .panel :global(.pt.a) { background: var(--success); }
   .stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
   /* MapLibre's canvas, clear where it has drawn nothing yet: the floor's overview shows through from under it */
   .gl { position: absolute; inset: 0; }

@@ -53,58 +53,51 @@
 {#if draft && draft.f === cur && draft.ver === ver}<span class="pin mark draft" style:left="{draft.u * 100}%" style:top="{draft.v * 100}%"></span>{/if}
 
 <style>
-  /* the room found: a ring that breathes out, its name in a blue flag above (mockup) */
-  .spot { position: absolute; width: 3.4%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none;
-    border: 3px solid var(--accent-text); background: rgba(59, 107, 255, 0.14); box-shadow: 0 0 22px rgba(59, 107, 255, 0.6); }
-  .spot::before, .spot::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid var(--accent-text); animation: ripple 2s var(--ease-spring) infinite; }
+  /* the room found: an accent ring that breathes out, its name in an ink capsule above; a dashed one is a neighbour, for bearings */
+  .spot, .room { position: absolute; width: 3.4%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+  .spot { border: 2.5px solid var(--accent); background: var(--accent-soft); }
+  .spot::before, .spot::after, .pin.cand::before, .pin.end::before, .pin.mark.draft::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2.5px solid; border-color: inherit;
+    animation: ripple 2s var(--ease-spring) infinite; }
   .spot::after { animation-delay: 1s; }
   @keyframes ripple { from { transform: scale(1); opacity: 0.9; } to { transform: scale(2.2); opacity: 0; } }
-  .spot.near { border-style: dashed; border-color: var(--text-3); background: none; box-shadow: none; } /* a neighbour, for bearings */
+  .spot.near { border-style: dashed; border-color: var(--text-3); background: none; }
   .spot.near::before, .spot.near::after { display: none; }
   /* "free now": a green disc over a free room's number, a grey one dims a busy room's; a tap opens its card */
-  .room { position: absolute; width: 3.4%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: auto;
-    background: rgba(142, 142, 147, 0.28); }
-  .room.free { background: rgba(48, 209, 88, 0.3); box-shadow: inset 0 0 0 2px rgba(48, 209, 88, 0.85); }
-  /* the way: a soft glow under the step on screen, the line, white dots running along it */
+  .room { pointer-events: auto; background: var(--fill-2); }
+  .room.free { background: var(--success-soft); box-shadow: inset 0 0 0 2px var(--success); }
+  /* the way: a soft band under the step on screen, the line, light dots running along it */
   .way { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
   .way polyline { fill: none; stroke: var(--accent); stroke-opacity: 0.35; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-  .way polyline.now { stroke: #6e92ff; stroke-opacity: 1; stroke-width: 7; }
-  .way polyline.glow { stroke: var(--accent); stroke-opacity: 0.22; stroke-width: 20; }
-  .way polyline.run { stroke: #fff; stroke-opacity: 1; stroke-width: 2.6; stroke-dasharray: 1 13; animation: run 0.9s linear infinite; }
+  .way polyline.now { stroke-opacity: 1; stroke-width: 6; }
+  .way polyline.glow { stroke-opacity: 0.2; stroke-width: 18; }
+  .way polyline.run { stroke: var(--on-accent); stroke-opacity: 1; stroke-width: 2.4; stroke-dasharray: 1 13; animation: run 0.9s linear infinite; }
   @keyframes run { to { stroke-dashoffset: -14; } }
-  .pin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
-  .pin.start { width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 3px solid var(--accent); opacity: 0.5; }
+  .pin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; border-radius: 50%; }
+  .pin.start { width: 14px; height: 14px; background: var(--surface-solid); border: 3px solid var(--accent); opacity: 0.5; }
   .pin.start.now { opacity: 1; }
-  .pin.me { width: 22px; height: 22px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.22), 0 4px 14px rgba(0, 0, 0, 0.5); }
-  .pin.me::after { content: ''; width: 12px; height: 12px; border-radius: 50%; background: #2fc277; } /* A is green, B blue */
-  .pin.tag { transform: translate(-50%, calc(-100% - 20px)); padding: 6px 10px; border-radius: 10px; background: #fff; color: #0a0f24; font: 750 12px/1 var(--font-text); white-space: nowrap;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+  /* A is green, B blue */
+  .pin.me { width: 22px; height: 22px; background: var(--on-accent); display: grid; place-items: center; box-shadow: var(--elev-2); }
+  .pin.me::after { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--success); }
+  .pin.end { width: 18px; height: 18px; background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 3px var(--on-accent), var(--elev-2); }
   /* a route's end being picked: a ring in its point's colour (the room's number shows through), dropped in where the finger was */
-  .pin.cand { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--accent); background: rgba(59, 107, 255, 0.16); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); animation: drop 0.45s var(--ease-bounce); }
-  .pin.cand.a { border-color: var(--success); background: rgba(47, 191, 113, 0.16); }
-  .pin.cand::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid; border-color: inherit; animation: ripple 2s var(--ease-spring) infinite; }
-  .pin.end { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px #fff, 0 6px 18px rgba(59, 107, 255, 0.8); }
-  .pin.end::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid var(--accent-text); animation: ripple 2s var(--ease-spring) infinite; }
-  .pin.flag { transform: translate(-50%, calc(-100% - 24px)); padding: 7px 12px; border-radius: 12px; white-space: nowrap; background: var(--accent); color: #fff;
-    font: 750 14px/1 var(--font-text); box-shadow: 0 8px 22px -6px rgba(59, 107, 255, 0.8); animation: flagIn 0.5s var(--ease-bounce) backwards 0.2s; }
-  .pin.flag::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; background: inherit; border-radius: 2px; transform: translateX(-50%) rotate(45deg); }
-  @keyframes flagIn { from { opacity: 0; transform: translate(-50%, calc(-100% - 10px)) scale(0.7); } }
-  .pin.badge { transform: translate(-50%, -130%); padding: 5px 9px; border-radius: 10px; background: #f5b13d; color: #1d1300; font: 800 13px/1 var(--font-text); white-space: nowrap;
-    box-shadow: 0 6px 16px -4px rgba(245, 177, 61, 0.7); }
+  .pin.cand { width: 34px; height: 34px; border: 2.5px solid var(--accent); background: var(--accent-soft); animation: drop var(--t-spring) var(--ease-bounce); }
+  .pin.cand.a { border-color: var(--success); background: var(--success-soft); }
+  /* the words on the plan: capsules above their point; the place looked for in ink, the rest on a solid surface */
+  .pin.tag, .pin.badge, .pin.flag, .pin.memo { transform: translate(-50%, calc(-100% - 18px)); padding: 6px 10px; border-radius: var(--r-full); white-space: nowrap;
+    background: var(--surface-solid); color: var(--text); font: var(--type-label); box-shadow: var(--elev-2); }
+  .pin.flag { background: var(--text); color: var(--bg); animation: flag var(--t-spring) var(--ease-bounce) backwards 0.2s; }
+  @keyframes flag { from { opacity: 0; transform: translate(-50%, calc(-100% - 6px)) scale(0.7); } }
+  .pin.memo { width: max-content; max-width: 220px; padding: var(--s-2) var(--s-3); border-radius: var(--r-s); font: var(--type-sub); text-align: center; white-space: normal; overflow-wrap: anywhere;
+    animation: flag var(--t-base) var(--ease-spring); }
   /* "something's wrong here": the spot being marked, a check once it's sent, then a small dot of mine (a 28 px target) */
-  .pin.mark { width: 28px; height: 28px; display: grid; place-items: center; pointer-events: auto; color: white; }
-  .pin.mark::before { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px white, 0 1px 5px rgba(0, 0, 0, 0.35); transition: inset 0.45s var(--ease-spring); }
-  .pin.mark :global(svg) { position: relative; opacity: 0; transform: scale(0.4); transition: opacity 0.2s, transform 0.35s var(--ease-spring); }
-  .pin.mark.ok::before, .pin.mark.draft::before { inset: 3px; box-shadow: 0 0 0 3px white, 0 4px 14px rgba(0, 0, 0, 0.35); }
+  .pin.mark { width: 28px; height: 28px; display: grid; place-items: center; pointer-events: auto; color: var(--on-accent); border-color: var(--warning); }
+  .pin.mark::before { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--on-accent), var(--elev-2); transition: inset var(--t-spring) var(--ease-spring); }
+  .pin.mark :global(svg) { position: relative; opacity: 0; transform: scale(0.4); transition: opacity var(--t-base), transform var(--t-slow) var(--ease-spring); }
+  .pin.mark.ok::before, .pin.mark.draft::before { inset: 3px; }
   .pin.mark.ok :global(svg) { opacity: 1; transform: none; }
-  .pin.mark.draft { pointer-events: none; animation: drop 0.45s var(--ease-bounce); }
-  .pin.mark.draft::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; border: 2px solid var(--warning); animation: ripple 1.8s var(--ease-spring) infinite; }
+  .pin.mark.draft { pointer-events: none; animation: drop var(--t-spring) var(--ease-bounce); }
+  .pin.mark.draft::after { inset: 3px; }
   @keyframes drop { from { opacity: 0; transform: translate(-50%, -50%) scale(0.3); } }
-  .pin.memo { transform: translate(-50%, calc(-100% - 12px)); width: max-content; max-width: 220px; padding: 8px 11px; border-radius: var(--r-s); background: var(--surface-solid); color: var(--text);
-    font: 600 var(--fs-sub)/1.35 var(--font-text); text-align: center; overflow-wrap: anywhere; box-shadow: 0 6px 20px -4px rgba(0, 0, 0, 0.35); animation: noteIn 0.3s var(--ease-spring); }
-  @keyframes noteIn { from { opacity: 0; transform: translate(-50%, calc(-100% - 6px)) scale(0.92); } }
-  :global(html.lowfx) .pin.mark.draft::after,
-  :global(html.lowfx) .way polyline.run, :global(html.lowfx) .spot::before, :global(html.lowfx) .spot::after, :global(html.lowfx) .pin.end::before, :global(html.lowfx) .pin.cand::before { animation: none; }
-  @media (prefers-reduced-motion: reduce) { .way polyline.run, .spot::before, .spot::after, .pin.end::before, .pin.cand, .pin.cand::before, .pin.flag, .pin.mark.draft::after { animation: none; } }
-
+  :global(html.lowfx) .way polyline.run, :global(html.lowfx) .spot::before, :global(html.lowfx) .spot::after, :global(html.lowfx) .pin::before, :global(html.lowfx) .pin::after { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .way polyline.run, .spot::before, .spot::after, .pin, .pin::before, .pin::after { animation: none; } }
 </style>

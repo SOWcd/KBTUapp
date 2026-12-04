@@ -13,7 +13,6 @@
   import { untrack } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-  import Check from '@lucide/svelte/icons/check';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Zap from '@lucide/svelte/icons/zap';
   import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
@@ -25,7 +24,11 @@
   import MapPin from '@lucide/svelte/icons/map-pin';
   import { roomOf, spotOf, adminZone, locate, tapAt } from '../../lib/map';
   import { attach, routes, openAt, showsOpen, examOnly, liftRush, RUSH_WAIT, type Mode } from '../../lib/route';
-  import { glass, refract, jelly } from '../../ui/glass';
+  import { glass, jelly } from '../../ui/glass';
+  import Button from '../../ui/Button.svelte';
+  import IconButton from '../../ui/IconButton.svelte';
+  import MapSheet from './MapSheet.svelte';
+  import FloorRail from './FloorRail.svelte';
   import MapPad, { placeGroups, exitTiles, doorHint, adminNote, type PadCheck } from './MapPad.svelte';
   import { floorName, doorNamed } from './mapFind';
 
@@ -99,8 +102,9 @@
     haptic.tap();
     chosen = o; rt.route = o.route; rt.ends = [label('a'), o.exit?.name ?? label('b')]; show(0);
   }
-  let drop = $state<HTMLSpanElement>();
-  $effect(() => { void cur; jelly(drop); }); // the floors' drop squashes as it slides, as the tab bar's does
+  let lens = $state<HTMLSpanElement>();
+  $effect(() => { void cur; jelly(lens); }); // the floors' lens squashes as it slides, as the tab bar's does
+  const wayFloors = $derived(new Set(rt.route?.legs.map((l) => l.f) ?? []));
   function show(i: number) { rt.step = i; const leg = rt.route!.legs[i]; go(leg.f, leg.pts); }
   function stop() { haptic.tap(); chosen = null; rt.route = null; rt.ends = undefined; onclose(); }
   /** the step card's X: back to the ways, A kept (looked at the fast one, wants the lift); the exit has one way */
@@ -171,21 +175,18 @@
 
 {#if chosen && rt.route}
   {@const n = rt.route.legs.length}
-  <!-- the step on the way: glass over the plan, a bar per step; the floors are the rail's -->
-  <div class="card step glass" data-cover use:glass={{ bloom: true }} use:refract>
-    <div class="top"><span>{t('route.step', { i: rt.step + 1, n })} · {floorName(rt.route.legs[rt.step].f)} · {t('route.min', { n: mins(secs(rt.route)) })}</span>
-      <button onclick={toWays} aria-label={t('common.close')}><X size={18} /></button></div>
+  <!-- the step on the way: a glass island over the plan, a bar per step; the floors are its last row (the rail at the
+       top hid the way) -->
+  <div class="card glass" data-cover use:glass>
+    <div class="top"><span class="cap ellipsis">{t('route.step', { i: rt.step + 1, n })} · {floorName(rt.route.legs[rt.step].f)} · {t('route.min', { n: mins(secs(rt.route)) })}</span>
+      <IconButton icon={X} label={t('common.close')} size="s" onclick={toWays} /></div>
     <div class="bars" aria-hidden="true">{#each rt.route.legs as _, i (i)}<i class:on={i <= rt.step}></i>{/each}</div>
-    <div class="nav">{#key rt.step}<p class="txt">{words(rt.step)}</p>{/key}
-      {#if n > 1}<button disabled={rt.step === 0} onclick={() => { haptic.tap(); show(rt.step - 1); }} aria-label={t('route.back')}><ChevronLeft size={22} /></button>{/if}
-      {#if rt.step < n - 1}<button class="p" onclick={() => { haptic.tap(); show(rt.step + 1); }} aria-label={t('route.next')}><ChevronRight size={22} /></button>
-      {:else}<button class="p ok" onclick={() => { haptic.ok(); say(t('pad.arrived'), 'partying_face_3d'); stop(); }} aria-label={t('pad.arrived')}><Check size={22} /></button>{/if}
+    <div class="top">{#key rt.step}<p class="txt">{words(rt.step)}</p>{/key}
+      {#if n > 1}<IconButton icon={ChevronLeft} label={t('route.back')} disabled={rt.step === 0} onclick={() => show(rt.step - 1)} />{/if}
+      {#if rt.step < n - 1}<IconButton icon={ChevronRight} kind="primary" label={t('route.next')} onclick={() => show(rt.step + 1)} />
+      {:else}<Button round done label={t('pad.arrived')} onclick={() => { haptic.ok(); say(t('pad.arrived'), 'partying_face_3d'); stop(); }} />{/if}
     </div>
-    <!-- on the way the floors are the card's last row, the rail is gone (it hid the way) -->
-    <div class="fls" role="tablist" aria-label={t('map.floors')}>
-      <span class="drop" bind:this={drop} style:left="calc(3px + (100% - 6px) * {cur} / 6)" aria-hidden="true"></span>
-      {#each [0, 1, 2, 3, 4, 5] as f (f)}<button role="tab" aria-selected={cur === f} class:on={cur === f} class:r={rt.route.legs.some((l) => l.f === f)} onclick={() => pick(f)}>{f || t('map.bShort')}</button>{/each}
-    </div>
+    <FloorRail wide bind:knob={lens} floors={[0, 1, 2, 3, 4, 5]} routeFloors={wayFloors} {cur} kp={cur} onpick={pick} />
   </div>
 {:else if leaving}
   <MapPad title={t('pad.whereTitle')} go={t('route.lead')} point="a" placeTab={t('pad.place')} groups={placeGroups()} {check}
@@ -193,11 +194,11 @@
 {:else if edit?.by === 'map'}
   {@const e = edit.end}
   <!-- an end on the map: tap a room, an entrance, a place or any point; the map stays free to move above the card -->
-  <div class="card pick glass pt-{e}" data-cover use:glass={{ bloom: true }} use:refract>
-    <div class="top"><span class="dot {e}">{e === 'a' ? t('pad.a') : t('pad.b')}</span>
+  <div class="card glass" data-cover use:glass>
+    <div class="top"><span class="pt {e}">{e === 'a' ? t('pad.a') : t('pad.b')}</span>
       <span class="grow"><b class="ellipsis">{cand ? candName : t(e === 'a' ? 'route.tapFrom' : 'route.tapTo')}</b><small class="ellipsis">{candHint}</small></span>
-      <button onclick={back} aria-label={t('common.close')}><X size={18} /></button></div>
-    <button class="set" disabled={!cand} onclick={() => { haptic.tap(); set(e, cand!.text, cand!.pin); }}>{t(e === 'a' ? 'route.setFrom' : 'route.setTo')}</button>
+      <IconButton icon={X} label={t('common.close')} size="s" onclick={back} /></div>
+    <Button size="l" full disabled={!cand} onclick={() => set(e, cand!.text, cand!.pin)}>{t(e === 'a' ? 'route.setFrom' : 'route.setTo')}</Button>
   </div>
 {:else if edit}
   {@const e = edit.end}
@@ -207,111 +208,59 @@
           onsubmit={(v) => { haptic.tap(); set(e, v); }} onclose={back} />
   {/key}
 {:else}
-  <div class="scrim" onclick={onclose} aria-hidden="true"></div>
-  <div class="card ways" data-cover>
-    <span class="grab" aria-hidden="true"></span>
-    <div class="top"><b>{t('route.title')}</b>
-      <button onclick={onclose} aria-label={t('common.close')}><X size={18} /></button></div>
+  <MapSheet label={t('route.title')} {onclose}>
+    {#snippet head()}<h2 class="ellipsis">{t('route.title')}</h2>{/snippet}
     <!-- either end: tap to change it (the keypad, and the map from there) -->
-    {#each ['a', 'b'] as const as e (e)}
-      <button class="end" onclick={() => { haptic.tap(); edit = { end: e, by: 'pad' }; }}><span class="dot {e}">{e === 'a' ? t('pad.a') : t('pad.b')}</span><b class="ellipsis">{label(e)}</b>{#if !pins[e] && shut(textOf(e))}<small class="shut">{shut(textOf(e))}</small>{/if}{#if pins[e]}<MapPin size={14} />{:else}<Pencil size={14} />{/if}</button>
-    {/each}
-    <div class="opts">
+    <div class="group">
+      {#each ['a', 'b'] as const as e (e)}
+        <button class="row" onclick={() => { haptic.tap(); edit = { end: e, by: 'pad' }; }}><span class="pt {e}">{e === 'a' ? t('pad.a') : t('pad.b')}</span><b class="grow ellipsis">{label(e)}</b>{#if !pins[e] && shut(textOf(e))}<small class="shut">{shut(textOf(e))}</small>{/if}{#if pins[e]}<MapPin size={16} />{:else}<Pencil size={16} />{/if}</button>
+      {/each}
+    </div>
+    <!-- the ways, the quickest first (its mark tinted) -->
+    <div class="group">
       {#each options as o, i (i)}
         {@const Icon = ICON[o.route.mode]}
-        <button class="opt" class:sel={i === 0} style:animation-delay="{i * 50}ms" onclick={() => start(o)}>
-          <span class="ic"><Icon size={18} /></span>
+        <button class="row" class:best={i === 0} onclick={() => start(o)}>
+          <Icon size={20} />
           <span class="grow"><b>{o.route.mode === 'fast' && options.some((x) => secs(x.route) < secs(o.route)) ? t('route.m.stairs') : t(`route.m.${o.route.mode}`)}</b>
             {#if o.route.mode === 'lift' && rush}<small class="rush">{t('route.rush')}</small>
             {:else}<small>{o.route.legs.length > 1 ? o.route.legs.map((l) => floorName(l.f)).join(' → ') : t('route.sameFloor')}</small>{/if}</span>
           <span class="min">{mins(secs(o.route))} <small>{t('route.minShort')}</small></span>
         </button>
       {:else}
-        <p class="none">{t('route.noWay')}</p>
+        <p class="row">{t('route.noWay')}</p>
       {/each}
     </div>
-  </div>
+  </MapSheet>
 {/if}
 
 <style>
-  .card { position: absolute; z-index: 4; left: 10px; right: 10px; bottom: calc(var(--safe-bottom) + 14px); padding: 12px 14px 14px; border-radius: 22px; color: var(--text); }
-  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 600 13px/1.3 var(--font-text); color: var(--text-3); margin-bottom: 4px; }
-  .top b { font: 800 24px/1.15 var(--font-display); color: var(--text); letter-spacing: -0.01em; }
-  .top button { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-2); }
-  /* the ways: the keypad's panel, short */
-  .scrim { position: absolute; inset: 0; z-index: 5; background: rgba(2, 3, 8, 0.45); animation: fade 0.4s ease; }
-  @keyframes fade { from { opacity: 0; } }
-  .ways { z-index: 6; left: 0; right: 0; bottom: 0; padding: 8px 16px calc(var(--safe-bottom) + 16px); border-radius: 36px 36px 0 0; background: var(--surface-solid);
-    box-shadow: 0 -20px 60px -20px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.08); animation: rise 0.6s var(--ease-spring); }
-  @keyframes rise { from { transform: translate3d(0, 105%, 0); } }
-  .grab { display: block; width: 38px; height: 5px; border-radius: 3px; background: var(--line-2); margin: 0 auto 8px; }
-  .ways .top { margin-bottom: 10px; }
-  .ways .top button:last-child { width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); }
-  .end { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 2px; font: 600 15px/1.3 var(--font-text); color: var(--text); text-align: left; }
-  .end :global(svg) { color: var(--text-3); }
-  .end .shut { font-size: 13px; color: var(--danger-text); }
-  .dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff; font: 800 13px/1 var(--font-display); }
-  .dot.a { background: #2fc277; }
-  .dot.b { background: var(--accent); }
-  .opts { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-  .opt { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 18px; background: var(--surface); text-align: left; box-shadow: inset 0 0 0 1.5px transparent;
-    animation: optIn 0.5s var(--ease-spring) backwards; }
-  @keyframes optIn { from { opacity: 0; transform: translateY(14px); } }
-  .opt.sel { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
-  .ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); flex: none; }
-  .opt.sel .ic { background: var(--accent); color: #fff; }
-  .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .grow b { font: 650 16px/1.2 var(--font-text); }
-  .grow small.rush { color: var(--warning-text); font-weight: 650; }
-  .grow small, .min small { font: 500 13px/1.2 var(--font-text); color: var(--text-2); }
-  .min { font: 800 22px/1 var(--font-display); white-space: nowrap; }
-  .none { font: 500 14px/1.3 var(--font-text); color: var(--text-2); padding: 4px 2px; }
-  /* the step card as the tab bar's glass; off the floors row, a bar per step */
-  .step { left: 10px; right: 10px; bottom: calc(var(--safe-bottom) + 14px); padding: 12px 12px 12px 16px; border-radius: 28px; animation: rise 0.6s var(--ease-spring);
-    -webkit-backdrop-filter: blur(20px) saturate(170%) brightness(1.05); backdrop-filter: var(--refract, blur(20px) saturate(170%) brightness(1.05));
-    background: rgba(18, 22, 36, 0.38); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.6), 0 0 28px -8px rgba(90, 130, 255, 0.45); }
-  .step::after { background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.16) 40%, rgba(255, 255, 255, 0.3)),
-      linear-gradient(90deg, rgba(255, 120, 200, 0.45), transparent 22%, transparent 78%, rgba(90, 190, 255, 0.5)); }
-  .step .top { margin: -2px -4px 0 0; }
-  .bars { display: flex; gap: 4px; margin: 6px 4px 10px 0; }
-  .bars i { flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); transition: background 0.3s; }
-  .bars i.on { background: var(--accent-text); }
-  .txt { flex: 1; min-width: 0; font: 650 16px/1.3 var(--font-text); margin: 0; animation: txtIn 0.45s var(--ease-spring); }
-  @keyframes txtIn { from { opacity: 0; transform: translateY(8px); filter: blur(4px); } }
-  .nav { display: flex; align-items: center; gap: 10px; }
-  .nav button { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: var(--text);
-    background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.35), inset 0 0 0 0.5px rgba(255, 255, 255, 0.12); }
-  .nav button.p { color: #fff; background: radial-gradient(120% 90% at 30% 0%, #7f9dff, var(--accent) 55%, #2448d8);
-    box-shadow: 0 6px 18px -4px rgba(59, 107, 255, 0.7), inset 0 1px 0.5px rgba(255, 255, 255, 0.7), inset 0 -2px 4px rgba(0, 0, 40, 0.25); }
-  .nav button.p.ok { color: #04140b; background: radial-gradient(120% 90% at 30% 0%, #8ff0bd, #2fc277 55%, #1e9d5c); box-shadow: 0 6px 18px -4px rgba(47, 194, 119, 0.7), inset 0 1px 0.5px rgba(255, 255, 255, 0.7); }
-  .nav button:disabled { opacity: 0.3; }
-  .fls { position: relative; display: flex; margin: 10px 0 0 -4px; padding: 3px; border-radius: 999px;
-    background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 -0.5px 0 rgba(255, 255, 255, 0.18); }
-  .drop { position: absolute; top: 3px; bottom: 3px; width: calc((100% - 6px) / 6); border-radius: 999px; transition: left 380ms var(--ease-spring);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(225, 232, 255, 0.82));
-    box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.45), inset 0 1px 0.5px #fff, inset 0 -2px 4px rgba(90, 120, 255, 0.25); }
-  .fls button { position: relative; flex: 1; height: 38px; border-radius: 999px; display: grid; place-items: center; font: 700 16px/1 var(--font-display); color: var(--text-2); transition: color 0.2s ease; }
-  .fls button.on { color: #0b1433; }
-  .fls button.r::after { content: ''; position: absolute; bottom: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-  :global(.theme-light) .fls { background: rgba(11, 20, 51, 0.06); box-shadow: inset 0 1px 2px rgba(11, 20, 51, 0.15); }
-  :global(.theme-light) .drop { background: #0b1433; }
-  :global(.theme-light) .fls button.on { color: #fff; }
-  :global(.theme-light) .step { background: rgba(255, 255, 255, 0.5); box-shadow: 0 14px 34px -12px rgba(24, 36, 90, 0.4), 0 0 0 0.5px rgba(11, 20, 51, 0.14); }
-  :global(.theme-light) .bars i { background: rgba(11, 20, 51, 0.12); }
-  :global(.theme-light) .bars i.on { background: var(--accent); }
-  :global(.theme-light) .nav button:not(.p) { background: rgba(11, 20, 51, 0.07); }
-  /* an end on the map: the step card's glass and its point's colour; one row and the button, low, so the map stays free */
-  .pick { padding: 12px 12px 12px 14px; border-radius: var(--r-xl); animation: rise 0.6s var(--ease-spring);
-    -webkit-backdrop-filter: blur(20px) saturate(170%) brightness(1.05); backdrop-filter: var(--refract, blur(20px) saturate(170%) brightness(1.05));
-    background: rgba(18, 22, 36, 0.38); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.6), 0 0 28px -8px rgba(90, 130, 255, 0.45); }
-  .pick .top { margin: 0 -4px 10px 0; gap: 10px; }
-  .pick .dot { width: 30px; height: 30px; font-size: var(--fs-body); }
-  .pick .grow b { font: 700 var(--fs-card)/1.2 var(--font-text); color: var(--text); }
-  .pick .grow small { color: var(--text-2); }
-  .set { display: grid; place-items: center; width: 100%; height: 50px; border-radius: var(--r-full); font: 700 var(--fs-body)/1 var(--font-text); color: var(--on-accent); background: var(--accent); transition: opacity 0.25s, filter 0.25s; }
-  .pt-a .set { background: var(--success); }
-  .set:disabled { opacity: 0.35; filter: saturate(0.4); }
-  .end b { min-width: 0; }
-  :global(.theme-light) .pick { background: rgba(255, 255, 255, 0.5); box-shadow: 0 14px 34px -12px rgba(24, 36, 90, 0.4), 0 0 0 0.5px rgba(11, 20, 51, 0.14); }
-  @media (prefers-reduced-motion: reduce) { .ways, .step, .pick, .opt, .txt { animation: none; } }
+  /* the cards over the plan (a step, an end being picked): glass islands, low, so the map stays free above them */
+  .card { position: absolute; z-index: 4; left: 10px; right: 10px; bottom: calc(var(--safe-bottom) + 10px); padding: var(--s-3); border-radius: var(--r-xl); color: var(--text);
+    display: flex; flex-direction: column; gap: var(--s-3); animation: rise var(--t-slow) var(--ease-spring); }
+  @keyframes rise { from { transform: translate3d(0, calc(100% + 24px), 0); } }
+  .top { display: flex; align-items: center; gap: var(--s-3); padding-left: var(--s-1); }
+  .cap { flex: 1; font: var(--type-sub); color: var(--text-2); }
+  .bars { display: flex; gap: var(--s-1); margin: calc(var(--s-1) * -1) var(--s-1) 0; }
+  .bars i { flex: 1; height: 3px; border-radius: var(--r-full); background: var(--fill-2); transition: background var(--t-base); }
+  .bars i.on { background: var(--text); }
+  .txt { flex: 1; min-width: 0; margin: 0; font: 600 var(--fs-card)/1.3 var(--font-text); animation: txt var(--t-slow) var(--ease-spring); }
+  @keyframes txt { from { opacity: 0; transform: translateY(8px); } }
+  .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
+  .grow b, b.grow { display: block; font: 600 var(--fs-card)/1.2 var(--font-text); color: var(--text); }
+  small { font: var(--type-sub); color: var(--text-2); }
+  small.rush { color: var(--warning-text); }
+  small.shut { flex: none; color: var(--danger-text); }
+  /* the ways' sheet: the two ends, then the ways, as grouped rows with hairlines */
+  h2 { flex: 1; min-width: 0; margin: 0 0 0 var(--s-1); font: var(--type-section); letter-spacing: var(--track-section); }
+  .group { border-radius: var(--in); background: var(--surface); box-shadow: var(--card-rim); overflow: hidden; }
+  .group + .group { margin-top: var(--s-3); }
+  .row { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: var(--row-h); margin: 0; padding: var(--s-2) var(--s-4) var(--s-2) var(--s-3);
+    font: var(--type-body); color: var(--text-2); }
+  .row + .row { box-shadow: inset 0 0.5px 0 var(--separator); }
+  button.row:active { background: var(--fill); }
+  .row > :global(svg) { flex: none; color: var(--text-3); }
+  .row.best > :global(svg) { color: var(--accent-text); }
+  .min { flex: none; font: 700 var(--fs-sec)/1 var(--font-display); color: var(--text); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { .card, .txt { animation: none; } }
 </style>
