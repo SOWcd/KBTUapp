@@ -1,5 +1,5 @@
 // The rank rule (one acts only on people strictly below), the UI's copy: it hides what you can't do; the server enforces it (logic.py).
-import type { ClubLevel, ClubRole, Membership, OrgRole, Right } from './api/types';
+import type { ClubLevel, ClubRole, OrgRole, Right } from './api/types';
 import { i18n, t } from './i18n/index.svelte';
 
 export const RANK: Record<OrgRole, number> = { member: 1, head: 2, vice: 3, president: 4 };

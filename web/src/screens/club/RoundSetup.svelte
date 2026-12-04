@@ -7,7 +7,6 @@
   // accepted (https://t.me/... only: the app shows it to them, the bot never posts it).
   // Once someone has applied the questions stay as they are (answers would stop matching them).
   import { untrack } from 'svelte';
-  import X from '@lucide/svelte/icons/x';
   import Plus from '@lucide/svelte/icons/plus';
   import { api, type ClubTag, type Id, type Round, type RoundQuestion } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
