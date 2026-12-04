@@ -89,8 +89,8 @@ const cases: [string, unknown[][], string?][] = [
   ['cp_5', [['asStudent'], ['sheets.comments', 'post', 5, 'cm.title']]],
   ['cm_5', [['sheets.event', 5], ['asStudent'], ['api.event', 5], ['sheets.comments', 'event', 5, 'T']]],
   ['aw_init26f', [['asStudent'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
-  [`aw_init26f_${H10}`, [['api.refer', H10], ['asStudent'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
-  [`aw_first_in_${H10}`, [['api.refer', H10], ['asStudent'], ['sheets.awards'], ['api.person', 7]], 'profile'], // a code with _ in it
+  [`aw_init26f_${H10}`, [['api.refer', H10, 'aw_init26f'], ['asStudent'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
+  [`aw_first_in_${H10}`, [['api.refer', H10, 'aw_first_in'], ['asStudent'], ['sheets.awards'], ['api.person', 7]], 'profile'], // a code with _ in it
   [`ci_1_2_${H16}`, [['app.checkIn', `ci_1_2_${H16}`]]],
   [`hq_1_2_3_${H16}`, [['asStudent', `hq_1_2_3_${H16}`], ['app.helpRun', `hq_1_2_3_${H16}`]]],
   [`et_${H24}`, [['sheets.teamInvite', H24]]],
@@ -99,24 +99,24 @@ const cases: [string, unknown[][], string?][] = [
   [`sh_${H16}`, [['asStudent'], ['sheets.screens', H16]]],
   ['fp', [], 'forum'],
   ['fp_5', [], 'forum'],
-  [`fp_5_${H10}`, [['api.refer', H10]], 'forum'],
+  [`fp_5_${H10}`, [['api.refer', H10, 'fp_5']], 'forum'],
   ['sj_0123abcdef', [['sheets.subject', '0123abcdef']]],
   ['fa_5', [['asStudent'], ['sheets.forum', 5]]],
-  [`r_${H10}`, [['api.refer', H10], ['api.linkCard', H10], ['sheets.person', 9, { code: H10, card: { friendship: 'none', person: { id: 9 }, registered: true }, alreadyRegistered: true }]]],
+  [`r_${H10}`, [['api.refer', H10, 'r'], ['api.linkCard', H10], ['sheets.person', 9, { code: H10, card: { friendship: 'none', person: { id: 9 }, registered: true }, alreadyRegistered: true }]]],
   ['ce_5', [['asStudent'], ['sheets.clubEdit', 5, 'chats']]],
   ['rc_5', [['asStudent'], ['sheets.roundApply', 5, 'link']]],
   ['iv_5', [['asStudent'], ['sheets.roundApply', 5, 'bot']]],
   ['tc_5', [['asStudent'], ['open', 'EventSheet', { id: 5 }, 'sheet.event', undefined], ['setTeamConsent', true]]],
   ['memo_5', [['asStudent'], ['sheets.memo', 5]]],
   ['ev_5', [['sheets.event', 5]]],
-  [`ev_5_${H10}`, [['keepRef', 5, H10], ['api.refer', H10], ['sheets.event', 5]]],
+  [`ev_5_${H10}`, [['keepRef', 5, H10], ['api.refer', H10, 'ev_5'], ['sheets.event', 5]]],
   ['tk_5', [['sheets.ticket', 5]]],
   [`tk_5_${H10}`, [['sheets.ticket', 5]]],
   ['cl_5', [['sheets.club', 5]]],
   [`cl_5_${H10}`, [['sheets.club', 5]]],
   ['jr_5', [['sheets.joinInbox', 5]]],
   ['u_5', [['sheets.person', 5]]],
-  [`u_5_${H10}`, [['api.refer', `5_${H10}`], ['sheets.person', 5]]],
+  [`u_5_${H10}`, [['api.refer', `5_${H10}`, 'u'], ['sheets.person', 5]]],
   ['tm_3', [['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined], ['sheets.team']], 'club'],
   ['tm_4', [['sheets.club', 4]]],
   ['st_3', [['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined]], 'club'],
@@ -193,7 +193,7 @@ it('r_ right after the sign-in: not "already registered"; my own link opens noth
   const { log } = await run(`r_${H10}`, true);
   expect(log.at(-1)).toEqual(['sheets.person', 9, { code: H10, card: h.answers.linkCard, alreadyRegistered: false }]);
   h.answers.linkCard = { friendship: 'self', person: { id: 7 }, registered: true };
-  expect((await run(`r_${H10}`)).log).toEqual([['api.refer', H10], ['api.linkCard', H10]]);
+  expect((await run(`r_${H10}`)).log).toEqual([['api.refer', H10, 'r'], ['api.linkCard', H10]]);
 });
 
 it('mg_ falls back to the event when its details fail', async () => {

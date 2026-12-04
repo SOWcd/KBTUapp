@@ -136,7 +136,8 @@ def me(con, v: Viewer) -> dict:
         "relink": relink,
         # the creator's staff (staff_ok): Microsoft and the policy, no student ID (the welcome's sign-in, the form without it)
         **({"msOnly": True} if not s and not relink and staff_ok(con, v.id, ms) else {}),
-        "referrals": {"count": brought(con, v.id), "code": _qr_code(con, v.id, "link_code")} if s else None,
+        # students my links brought (signed in with KBTU) and my shared links' opens (signin.refer): counts, never who
+        "referrals": {"count": brought(con, v.id), "opens": u["link_opens"], "code": _qr_code(con, v.id, "link_code")} if s else None,
         "role": u["role"], "canDm": bool(u["can_dm"]),
         # notifications on one channel (push.py): my pick, and app: a live app token of mine (Settings shows the pick then)
         "notify": {"via": u["notify_via"], "app": bool(one(con, f"SELECT {push.LIVE.format('?')}", v.id, *push.bounds(core.now()))[0])},

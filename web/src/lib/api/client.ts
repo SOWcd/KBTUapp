@@ -579,7 +579,8 @@ export const server = {
   hideAsk: (id: Id): Promise<void> => call('POST', `/forum/asks/${id}/hide`),
   liftHold: (id: Id): Promise<void> => call('POST', `/forum/holds/${id}`), // a subject take-down lifted (Done's Undo makes it again)
   skillMod: (id: Id, change: { approve?: true; name?: string; into?: Id; delete?: true }): Promise<Skill | null> => call('PATCH', `/forum/skills/${id}`, change),
-  refer: (code: string): Promise<void> => call('POST', '/referral', { code }), // opened by someone's invite link
+  // opened by someone's invite link or shared card; link: which one (ev_12, r, ...), each counted for them once a day
+  refer: (code: string, link: string): Promise<void> => call('POST', '/referral', { code, link }),
   channelRevealed: (): Promise<{ revealed: number; next: number | null /* when I may post again (the pace); null: now */ }> => call('GET', '/forum-posts/revealed'), // how many anonymous authors were ever revealed (a count)
   channelFeed: (order: import('./types').ChannelOrder, cursor?: string): Promise<import('./types').ChannelFeedPage> =>
     call('GET', '/forum-posts/feed/page' + query({ order, cursor })),

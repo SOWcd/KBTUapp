@@ -373,8 +373,8 @@ type Link = [open: (...g: string[]) => unknown, student?: boolean, arg?: RegExp]
 const ID = /^(\d+)$/;
 const REF = /^(\d+)(?:_([A-Z2-7]{10}))?$/; // an id, and a shared card's code (ev_) or a profile QR's code (u_) after it
 // a shared card's code (server seats.ev_ref, a student's event, post and award cards): noted as the sharer's referral
-// (server account.refer: the first link, before the KBTU sign-in); it names nobody and adds no friend
-const shared = (code?: string) => { if (code) void api.refer(code).catch(() => {}); };
+// (server account.refer: the first link, before the KBTU sign-in) and an open of their link; it names nobody and adds no friend
+const shared = (code: string | undefined, link: string) => { if (code) void api.refer(code, link).catch(() => {}); };
 
 /** The launch: a game I'm still in (/api/me's `game`, server rooms.mine) opens again, unless a link brought me
  *  elsewhere (the link wins) or that answer didn't come (the last launch's copy may name a game long over). */
@@ -448,7 +448,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     // the bot's question / answer card: the event and its thread
     cm: [(s) => { const id = Number(s); sheets.event(id); asStudent(() => { api.event(id).then((e) => sheets.comments('event', id, e.title)).catch(() => {}); }); }],
     aw: [(code, by) => { // someone's award card: my own way to the same one
-      shared(by);
+      shared(by, `aw_${code}`);
       ui.tab = 'profile';
       asStudent(async () => {
         sheets.awards();
@@ -471,13 +471,13 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     }],
     sh: [(code) => sheets.screens(code), true, /^([0-9a-f]{16})$/], // /show's pairing QR: only a session's organizers bind it
     // the bot's first comment under a post, or a shared post: the Forum tab, that post in view (bare fp: the tab)
-    fp: [(id, by) => { shared(by); channel.focus = id ? Number(id) : null; if (session.channel) ui.tab = 'forum'; }, false, /^(?:(\d+)(?:_([A-Z2-7]{10}))?)?$/],
+    fp: [(id, by) => { shared(by, id ? `fp_${id}` : 'fp'); channel.focus = id ? Number(id) : null; if (session.channel) ui.tab = 'forum'; }, false, /^(?:(\d+)(?:_([A-Z2-7]{10}))?)?$/],
     sj: [(id) => sheets.subject(id), false, /^([0-9a-f]{10})$/], // the bot: my listing on a subject was hidden: its card
     fa: [(id) => sheets.forum(Number(id)), true], // the bot's ping or "your request is hidden": the forum, that request in sight
     // someone's invite link (Nov 2: the one link): noted for them as a referral, and their card with "Add as a friend"
     // (opening adds nobody); my own: nothing
     r: [(code) => {
-      void api.refer(code).catch(() => {});
+      shared(code, 'r');
       api.linkCard(code).then((card) => {
         if (card.friendship !== 'self') sheets.person(card.person.id, { code, card, alreadyRegistered: card.registered && !afterSignIn });
       })
@@ -490,12 +490,12 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     tc: [(id) => void lazy(chunks.event, { id: Number(id) }, 'sheet.event').then(() => setTeamConsent(true)), true],
     memo: [(id) => sheets.memo(Number(id)), true], // the bot's Wednesday "next week's memo is ready"
     // ev_<id>_<code>: a shared event card: the sharer's referral, and a club member's sign-up credit ("Who brought")
-    ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref); } sheets.event(Number(id)); }, false, REF],
+    ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref, `ev_${id}`); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
     // u_<id>_<code>: someone's profile QR (the invite sheet shows it too): noted for them as an invite
-    u: [(id, code) => { if (code) void api.refer(`${id}_${code}`).catch(() => {}); sheets.person(Number(id)); }, false, REF],
+    u: [(id, code) => { if (code) shared(`${id}_${code}`, 'u'); sheets.person(Number(id)); }, false, REF],
     tm: [(id) => team(Number(id)), false, REF],
     st: [(id) => studio(Number(id)), false, REF],
     // ed_<club>_<event>: the bot's "draft ready" for a forwarded announcement (server logic/fwdev.py): the editor on it
