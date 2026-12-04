@@ -42,6 +42,10 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 @media (min-width: 600px) { #app { left: 50%; right: auto; width: 480px; transform: translateX(-50%); } }
 /* ...but DMP's registry opened wide (screens/dmp/RegistrySheet.svelte) takes the whole window while it is up */
 :root[data-wide] #app { left: 0; right: 0; width: auto; transform: none; }
+@media (min-width: 800px) {
+  :root:not([data-wide]) { --col: min(100vw, 1320px); }
+  :root:not([data-wide]) #app { width: var(--col); }
+}
 
 /* ---- type: the composite tokens (tokens.css --type-*), one class per step; Inter's own tracking per size; a long word
    breaks at its soft hyphen or at the edge, never "anywhere" ---- */

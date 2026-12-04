@@ -104,7 +104,6 @@
     const go = () => { if (Login && !overlays.some((o) => o.component === Login && !o.closing)) open(Login, { after, why: after ? 'go' : 'other', lock }); };
     if (Login) go(); else void loginSheet().then(go, offline);
   };
-  const pcSheet = () => import('./screens/sheets/PcSheet.svelte');
   sheets.ask = (q) => new Promise((done) => { void askSheet().then((Ask) => open(Ask, { ...q, done }), () => { offline(); done(false); }); });
   sheets.askText = ({ placeholder, max, tel, value, line, count, ...q }) => new Promise((done) => {
     void askSheet().then((Ask) => open(Ask, { ...q, input: { placeholder, max, tel, value, line, count }, done: (yes: boolean, text: string) => done(yes ? text : null) }), () => { offline(); done(null); });
@@ -288,7 +287,7 @@
     const id = setInterval(() => { if (!document.hidden) void loadMe(true); }, 60_000);
     return () => clearInterval(id);
   });
-  const capTitle = $derived(ui.busy || (capOf ? (capOf.mark ? null : capOf.title) : live && (resting || live.kind === 'checkin') ? null : TAB_LABEL[ui.tab]()) || null);
+  const capTitle = $derived(ui.busy || (capOf ? (capOf.mark ? null : capOf.title) : live && (resting || onComputer || live.kind === 'checkin') ? null : TAB_LABEL[ui.tab]()) || null);
   // a spinner while a tap's work runs; a view that forgot its own icon gets the app's mark (Sparkles is the assistant's alone)
   const capIcon = $derived(ui.busy ? LoaderCircle : capOf ? (capOf.icon ?? KbtuMark) : TAB_ICON[ui.tab]);
 
@@ -618,13 +617,6 @@
     });
   }
 
-  // a computer: a sheet that the app is made for phones, with a code for the phone, until "continue on the computer"
-  // (never forbid; warn properly, not a toast)
-  function computerHint() {
-    try { if (!onComputer || localStorage.getItem('kb-pc2')) return; } catch { return; }
-    return lazy(pcSheet, { ok: () => { try { localStorage.setItem('kb-pc2', '1'); } catch { /* blocked: it asks again next time */ } } });
-  }
-
   // the home-screen app, offered once per phone (InstallSheet marks it shown): phones in Telegram only, (for everyone later) never on this
   // phone's first launch (the welcome, the sign-in and the policy come first) nor on a launch that came for something
   // (a deep link); the last of the launch's moments
@@ -720,10 +712,13 @@
       setTimeout(chunks.ticket, 1500); setTimeout(warmPages, 3000); setTimeout(warmChannel, 1800); setTimeout(warmSubjects, 3500); setTimeout(prebuild, 2500);
       if (!inTelegram && session.me && !session.me.student?.ms) sheets.login();
       // the launch's own moments, in this order, one at a time once the screen is free; the roster's queue up as it comes
-      // DMP at a computer: its registry, wide, instead of the phone hint (once per launch; Back leaves it for the app)
+      // DMP at a computer: its registry, wide (once per launch; Back leaves it for the app)
       const desk = deskRegistry(session.me?.oversee, tg.startParam, inTelegram && onComputer);
       // asked again when its turn comes: opened by hand meanwhile (a slow start), it stays as the person left it
-      if (inTelegram) { moment(tgComment); moment(desk ? () => { if (deskRegistry(session.me?.oversee, tg.startParam, inTelegram && onComputer, registryOpened)) sheets.registry(); } : computerHint); }
+      if (inTelegram) {
+        moment(tgComment);
+        if (desk) moment(() => { if (deskRegistry(session.me?.oversee, tg.startParam, inTelegram && onComputer, registryOpened)) sheets.registry(); });
+      }
       booted = true; setTimeout(() => { moment(celebrate); moment(installHint); moment(dmHint); });
     });
     const clockTimer = setInterval(() => (clock = nowTs()), 30000);
@@ -752,7 +747,7 @@
     <div class="banned" role="alert"><p>{t('common.error')}</p></div>
   {:else if !session.banned}
     {#each tabs as tab (tab)}
-      <section class="tab" class:on={ui.tab === tab} class:out={leaving === tab} class:drawing={drawing === tab && ui.tab !== tab} aria-hidden={ui.tab !== tab} inert={gated}
+      <section class="tab" class:home={tab === 'afisha'} class:on={ui.tab === tab} class:out={leaving === tab} class:drawing={drawing === tab && ui.tab !== tab} aria-hidden={ui.tab !== tab} inert={gated}
                onanimationend={(e) => { if (e.target === e.currentTarget && leaving === tab) leaving = null; }}>
         {#if tab === 'afisha'}
           {#if built.afisha}<ListPage />{/if}
@@ -792,7 +787,7 @@
   .cap-theme { display: contents; }
   .cap-theme.bare :global(.cap) { visibility: hidden; }
   .turn { display: none; }
-  @media (orientation: landscape) and (max-height: 500px) {
+  @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
     :global(html[data-web]) .turn { position: absolute; inset: 0; z-index: 10001; display: flex; flex-direction: column; align-items: center;
       justify-content: center; gap: 12px; background: var(--bg); color: var(--text-2); }
   }
@@ -811,6 +806,15 @@
   .botfade { position: absolute; inset: 0; z-index: calc(var(--z-nav) - 1); pointer-events: none; background: var(--bg);
     -webkit-mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent calc(var(--bottom) + 40px));
     mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent calc(var(--bottom) + 40px)); }
+  @media (min-width: 800px) {
+    :global(html:not([data-ntabs])) .botfade { display: none; }
+    .tab:not(.home) { width: min(100%, 560px); margin-inline: auto; }
+    :global(html:not([data-sheet], [data-ntabs])) .cap-theme :global(.cap:not(:has(.spin, .live:not(.off)))) { visibility: hidden; }
+    :global(html:not([data-sheet], [data-ntabs])) .cap-theme :global(.cap:has(.spin, .live:not(.off))) { top: calc(var(--head-bottom) + var(--s-2)); }
+    :global(html:not([data-sheet], [data-ntabs])) .app:has(:global(.cap .spin, .cap .live:not(.off))) .tab {
+      --page-top: calc(var(--head-bottom) + 60px);
+    }
+  }
   /* clip, not just hidden: a hidden box can still be scrolled by code, and a sheet's scrollIntoView (the club's chats)
      scrolled the whole app 80 px up, the tab bar back into view over the sheet; hidden stays for older webviews */
   .app { position: absolute; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); isolation: isolate; }
