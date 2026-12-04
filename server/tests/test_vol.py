@@ -363,7 +363,7 @@ def test_one_policy_for_the_ledger(zz):
     assert c.post(f"/api/vol/people/{vid}/link", headers=tma(P), json={"user": uid}).status_code == 200
     r = c.get("/api/vol/mine", headers=tma(3))
     assert r.status_code == 403 and r.json()["message"] == "consent"
-    con.execute("UPDATE students SET consent_version = '2026-11-unified1+vol1' WHERE user_id = ?", (uid,))
+    con.execute("UPDATE students SET consent_version = ? WHERE user_id = ?", (logic.account.LEGACY_VOL_POLICY, uid))
     assert c.get("/api/me", headers=tma(3)).json()["consentAccepted"] is False
     assert c.get("/api/vol/mine", headers=tma(3)).status_code == 200
     _agree(c, 3)

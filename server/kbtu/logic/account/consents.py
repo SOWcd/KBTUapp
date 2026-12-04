@@ -5,7 +5,7 @@ from ...db import tx
 from ..core import ApiError, Viewer, one
 
 
-CONSENT = "2026-12-04"  # web/src/lib/legal.ts says the same. One policy by data categories, one version, whatever the flags;
+CONSENT = "2026-11-28"  # web/src/lib/legal.ts says the same. One policy by data categories, one version, whatever the flags;
 # a new category of personal data asks its own consent inside its feature (appeals.CONSENT), never a suffix here
 
 
@@ -15,8 +15,8 @@ def ai_on(cfg) -> bool:
 
 
 CONSENT_VOL = "+vol1"  # historical volunteer-ledger consent, retained during re-acceptance
-PREVIOUS = "2026-11-28"  # the policy before CONSENT: it already covered chat sync (chatsync._consents)
-LEGACY_VOL_POLICY = "2026-11-unified1" + CONSENT_VOL  # the historical ledger consent, independent of policy rollovers
+PREVIOUS = "2026-11-unified1"  # the policy before CONSENT: it already covered chat sync (chatsync._consents)
+LEGACY_VOL_POLICY = PREVIOUS + CONSENT_VOL
 
 
 def on_policy(version: object, current: str) -> bool:

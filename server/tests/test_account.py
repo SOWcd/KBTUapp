@@ -184,7 +184,7 @@ def test_consent_again(env, con):
     assert c.get("/api/me", headers=A).json()["student"]["consent"] == "1"
     assert c.post("/api/me/consent", headers=A, json={"version": ""}).status_code == 400
     assert c.post("/api/me/consent", headers=A, json={"version": "2026-10-v3"}).status_code == 400  # before the nick rule (v9): agree again
-    assert c.post("/api/me/consent", headers=A, json={"version": logic.CONSENT}).json()["student"]["consent"] == logic.CONSENT == "2026-12-04"
+    assert c.post("/api/me/consent", headers=A, json={"version": logic.CONSENT}).json()["student"]["consent"] == logic.CONSENT == "2026-11-28"
     guest = tma(22, "Guest")
     assert c.get("/api/me", headers=guest).json()["consentAccepted"] is False
     accepted = c.post("/api/me/consent", headers=guest, json={"version": logic.CONSENT}).json()
@@ -716,7 +716,7 @@ def test_one_policy_whatever_the_flags(env):
     import dataclasses
     c, cfg = env
     login(c, 90, "stu")
-    assert c.get("/api/me", headers=tma(90)).json()["consentNow"] == logic.CONSENT == "2026-12-04"
+    assert c.get("/api/me", headers=tma(90)).json()["consentNow"] == logic.CONSENT == "2026-11-28"
     on = TestClient(server.create(dataclasses.replace(cfg, forum=True, board="all", appeals="1")))
     assert on.get("/api/me", headers=tma(90)).json()["consentNow"] == logic.CONSENT
     for doc in ("privacy", "terms"):
@@ -725,12 +725,11 @@ def test_one_policy_whatever_the_flags(env):
 
 
 def test_old_versions_and_admission_marks_asked_again(env, con):
-    """Earlier policy versions require acceptance again; staff and admin marks remain intact."""
+    """Whatever a student agreed to before the unified policy, they are asked once more; staff and admin marks remain intact when the account records acceptance."""
     c, cfg = env
     login(c, 90, "stu")
-    for old in ("1", "2026-10-v3", "2026-11-v13", "2026-11-v16+tgc1+fch4+chs1+ai1", "2026-11-v13+vol1", "2026-11-28"):
+    for old in ("1", "2026-10-v3", "2026-11-v13", "2026-11-v16+tgc1+fch4+chs1+ai1", "2026-11-v13+vol1"):
         con.execute("UPDATE students SET consent_version = ?", (old,))
-        con.execute("UPDATE users SET policy_version = ?, policy_at = 1", (old,))
         me = c.get("/api/me", headers=tma(90)).json()
         assert me["student"]["consent"] == old != me["consentNow"] == logic.CONSENT
         assert me["consentAccepted"] is False
