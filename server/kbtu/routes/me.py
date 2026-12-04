@@ -244,6 +244,8 @@ def add(api: APIRouter, s: Setup) -> None:
         sends ends up in a message from our bot: an event (a photo card), my friend invite, a club's invite, a live forum post or
         one of my achievements (a line of text and our bot's button; no bare links in chats)."""
         kind = body.get("kind")
+        if kind == "fp" and not cfg.enable_forum:
+            raise ApiError("not_found")
         try:
             ref = int(body.get("id") or 0)
         except (TypeError, ValueError):

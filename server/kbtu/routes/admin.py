@@ -8,7 +8,8 @@ from fastapi.concurrency import run_in_threadpool
 
 from .. import llm, logic, media
 from ..app import Con, Me, NoStore, _visitor_ip
-from ..logic import donations
+from ..logic import ApiError, donations
+from ..logic.moderation import FORUM_TARGETS
 from .shared import Setup
 
 
@@ -55,10 +56,14 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/admin/taken-down/{target}/{tid}/restore", status_code=204)
     def restore(target: str, tid: int, con: Con, v: Me):
+        if not cfg.enable_forum and target in FORUM_TARGETS:
+            raise ApiError("not_found")
         media.drop(photos, logic.restore(con, v, target, tid))  # a kept photo nothing shows after the undo
 
     @api.post("/api/admin/reports/{target}/{tid}", status_code=204)
     def resolve_report(target: str, tid: int, con: Con, v: Me, body: dict = Body(...)):
+        if not cfg.enable_forum and target in FORUM_TARGETS:
+            raise ApiError("not_found")
         if target == "tgc":  # a comment in the channel's Telegram group: remove, keep, or keep and call the reports abuse
             logic.tgcomments.resolve(con, v, tid, "remove" if body.get("remove") else "abuse" if body.get("abuse") else "keep", body.get("rule"))
             return
@@ -174,7 +179,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/admin/ai")
     async def admin_ai(con: Con, v: Me):
-        out = logic.admin_ai(con, v, [x.name for x in llm.links(cfg, llm.GOOGLE) + llm.links(cfg)])  # Google's lead first
+        out = logic.admin_ai(con, v, [x.name for x in llm.links(cfg, llm.GOOGLE) + llm.links(cfg)], kri=cfg.enable_kri)
         async with httpx.AsyncClient() as http:
             out["accounts"] = await llm.munito_account(cfg, http)  # Munito's usage and limits per key
         return out
@@ -215,11 +220,11 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/admin/inbox")
     def admin_inbox(con: Con, v: Me):
-        return logic.inbox.inbox(con, v)
+        return logic.inbox.inbox(con, v, forum=cfg.enable_forum, campus_map=cfg.enable_campus_map)
 
     @api.post("/api/admin/done/{aid}/undo", status_code=204)
     def admin_undo(aid: int, con: Con, v: Me):
-        media.drop(photos, logic.inbox.undo(con, v, aid))
+        media.drop(photos, logic.inbox.undo(con, v, aid, forum=cfg.enable_forum))
 
     @api.get("/api/admin/notifications")
     def admin_notifications(con: Con, v: Me):

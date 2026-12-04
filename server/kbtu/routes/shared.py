@@ -44,7 +44,7 @@ class Setup:
         (off: the operator's kill switch), the assistant open to them, the policy that names Google in force (ai_on) and
         agreed to by them (an earlier version stays on the EU host, board_writer). eu_ai checks the host list again."""
         cfg = self.cfg
-        return bool(cfg.gemini_key) and cfg.assist_lead in ("", "google") and self.ai_on and bool(v.student) \
+        return cfg.enable_kri and bool(cfg.gemini_key) and cfg.assist_lead in ("", "google") and self.ai_on and bool(v.student) \
             and board_on(self.app.state.cfg, v) and logic.account.accepted(con, v.id, self.app.state.policy)
 
     @contextlib.contextmanager

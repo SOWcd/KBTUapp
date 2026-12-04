@@ -400,7 +400,7 @@ def unban_due(con) -> list[int]:
     return out
 
 
-def sweep(con) -> None:
+def sweep(con, *, notify: bool = True) -> None:
     """Every 5 minutes (the bot's round): strangers' texts after the hour (every read checks the hour too); the old
     records (the policy's 30 and 90 days) and the moderators' hourly digest when something new waits."""
     if not _once(con, "tgc_sweep", str(core.now() // 300)):  # a DELETE takes the write lock even finding nothing
@@ -414,7 +414,7 @@ def sweep(con) -> None:
     # key ranges, not LIKE: LIKE (case-blind, `_` a wildcard) can't use meta's primary key
     con.execute("DELETE FROM meta WHERE key >= 'tgcok:' AND key < 'tgcok;' AND CAST(value AS INTEGER) < ?", (core.now() - KEEP,))
     con.execute("DELETE FROM meta WHERE key >= 'tgcedit:' AND key < 'tgcedit;' AND key NOT LIKE ?", (f"tgcedit:%:{core.now() // 86400}",))
-    if one(con, "SELECT 1 FROM tgc_comments WHERE (status = 'queued' OR review = 1) AND decided_at > ?", core.now() - 3600):
+    if notify and one(con, "SELECT 1 FROM tgc_comments WHERE (status = 'queued' OR review = 1) AND decided_at > ?", core.now() - 3600):
         notify_staff(con, _mods(con), "tgc_queue", f"tq:{core.now() // 3600}")
 
 

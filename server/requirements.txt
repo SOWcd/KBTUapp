@@ -1,6 +1,7 @@
 # the versions server/.venv runs and the tests pass with
 fastapi==0.162.2
 starlette==1.10.0
+opentelemetry-api==1.45.3  # fastapi's telemetry calls get_logger the 1.45 way; 1.46 breaks every request
 pydantic==2.14.3
 uvicorn==0.54.0
 uvloop==0.23.0      # uvicorn picks both up by itself: a faster event loop and HTTP parser (owner yes, Oct 20)

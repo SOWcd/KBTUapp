@@ -155,7 +155,7 @@ def inline_answer(cfg: Config, con, q: dict) -> dict:
     pop-up never makes one), my recent signed forum posts live in the channel, and the afisha's upcoming events as an anonymous student sees them. Anyone else: one button."""
     tg = (q.get("from") or {}).get("id")
     if held := re.fullmatch(r"sh_([\w-]{22})", str(q.get("query") or "").strip()):  # _share_start's button: that card alone, to its maker alone
-        card = logic.share_card(con, tg, held[1])
+        card = logic.share_card(con, tg, held[1], forum=cfg.enable_forum)
         return {"inline_query_id": q["id"], "results": [card] if card else [], "is_personal": True, "cache_time": 0}
     me = _student(con, tg)
     lang = me["lang"] if me else str((q.get("from") or {}).get("language_code") or "")[:2]
@@ -184,10 +184,11 @@ def inline_answer(cfg: Config, con, q: dict) -> dict:
             out.append(article(f"jm-{o['id']}", title, text, button, f"join_{o['id']}_{o['token']}"))
         # my own live forum posts, signed ones only: the one who sends an inline card shows in the chat, so an anonymous
         # post here would tell whose it is
-        for p in rows(con, """SELECT id, body FROM fchan_posts WHERE user_id = ? AND anon = 0 AND status = 'live' AND tg_msg > 0
-                ORDER BY id DESC LIMIT ?""", me["id"], INLINE_POSTS):
-            title, text, button, desc = texts.share_post(lang, p["body"])
-            out.append(article(f"fp-{p['id']}", title, text, button, f"fp_{p['id']}", **({"description": desc} if desc else {})))
+        if cfg.enable_forum:
+            for p in rows(con, """SELECT id, body FROM fchan_posts WHERE user_id = ? AND anon = 0 AND status = 'live' AND tg_msg > 0
+                    ORDER BY id DESC LIMIT ?""", me["id"], INLINE_POSTS):
+                title, text, button, desc = texts.share_post(lang, p["body"])
+                out.append(article(f"fp-{p['id']}", title, text, button, f"fp_{p['id']}", **({"description": desc} if desc else {})))
     # the afisha as a nobody sees it: published, public, on the general afisha (never drafts, hidden or members-only)
     evs = [e for e in logic.seats.events(con, logic.Viewer(0, "user", False)) if e["status"] == "published"
            and (not words or logic.search.hit(words, [e["title"], *((x or {}).get("title") for x in (e.get("i18n") or {}).values())]))]
@@ -547,15 +548,17 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                         log.warning("receipt: %s", type(exc).__name__)
                         await asyncio.sleep(1)
                         return upd["update_id"]
+                elif _sched_file(msg):
+                    body = await _schedule(cfg, http, con, msg) if cfg.enable_timetable else None
                 else:
-                    body = await _schedule(cfg, http, con, msg) if _sched_file(msg) else _welcome(con, cfg, msg)
+                    body = _welcome(con, cfg, msg)
                 if body:
                     con.execute("UPDATE users SET can_dm = 1 WHERE tg_id = ?", (body["chat_id"],))  # writing to the bot unblocks it
                     _save(cfg, con, offset, False, body)  # the work is done: a stop now costs at most the answer, which the next process sends
                     await _send(cfg, http, body)
             except Exception as exc:  # one update that breaks (a page the parser chokes on) never stops the bot for everyone
                 log.warning("ears: %s", type(exc).__name__)  # the type only: never a page's words
-                if not isinstance(exc, httpx.HTTPError) and _sched_file(msg) and (msg.get("chat") or {}).get("type") == "private":
+                if cfg.enable_timetable and not isinstance(exc, httpx.HTTPError) and _sched_file(msg) and (msg.get("chat") or {}).get("type") == "private":
                     try:
                         await _send(cfg, http, _reply(msg["chat"]["id"], *texts.bot_message(_lang(con, msg), "sched_bad")))
                     except Exception as again:

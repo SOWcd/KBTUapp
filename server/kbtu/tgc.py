@@ -268,6 +268,10 @@ def _gone(r: dict) -> bool:
         for s in ("message to delete not found", "message to edit not found"))
 
 
+def drop_post_photos(cfg: Config, con) -> None:
+    media.drop(Path(cfg.db_path).resolve().parent / "media", logic.fchannel.pics_gone(con))
+
+
 async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
     """The forum channel's posts (logic/fchannel.py), in the bot's round: first what must leave (deleted by the author,
     taken down, a deleted account's), then their copies in the discussion group, then what the AI or a moderator let
@@ -275,7 +279,7 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
     preview. The bot needs in the channel: post, edit and delete others' messages."""
     F = logic.fchannel
     pics_dir = Path(cfg.db_path).resolve().parent / "media"  # never `root`: the copies' loop below names its own
-    media.drop(pics_dir, F.pics_gone(con))  # photos whose rows left (deleted, swept, never posted): off the disk, the feature on or off
+    drop_post_photos(cfg, con)
     if not cfg.forum_channel:
         return
     await asyncio.to_thread(F.lost, con)  # (in a thread: an UPDATE takes the write lock) a send cut off last round (a timeout, a crash): to a moderator, never sent twice by itself
