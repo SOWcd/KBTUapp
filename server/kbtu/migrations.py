@@ -318,5 +318,48 @@ MIGRATIONS: list[tuple[int, str]] = [
        AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date));
     ALTER TABLE users ADD COLUMN birth_date_consent_at INTEGER;
     ALTER TABLE users ADD COLUMN birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1));"""),
-    (288, """ALTER TABLE chess_invites ADD COLUMN via_search INTEGER NOT NULL DEFAULT 0 CHECK (via_search IN (0, 1));"""),
+    # Opens of the links a person shared (account.refer): a running count on the sharer, and today's opens to count
+    # each opener once per link per day (the nightly sweep drops older days: who opened whose link isn't kept on).
+    (288, """ALTER TABLE users ADD COLUMN link_opens INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE link_opens (
+      sharer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      opener_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day INTEGER NOT NULL,
+      link TEXT NOT NULL,
+      PRIMARY KEY (sharer_id, opener_id, day, link)
+    ) STRICT;
+    CREATE INDEX link_opens_opener ON link_opens(opener_id);"""),
+    # App-open feeds and staff counters, and event check-in: index the filtered rows only.
+    # The small credit-team ordering index keeps its join from walking every user.
+    (289, """CREATE INDEX chats_by_status ON chats(status);
+    CREATE INDEX gallery_standalone ON gallery_photos(file_id) WHERE event_id IS NULL;
+    CREATE INDEX event_guests_by_username ON event_guests(username) WHERE username IS NOT NULL;
+    CREATE INDEX tgc_comments_by_author ON tgc_comments(author_id) WHERE shown = 0 AND status IN ('deleted', 'restored');
+    CREATE INDEX tgc_comments_pending ON tgc_comments(id) WHERE status IN ('open', 'queued') OR review = 1;
+    CREATE INDEX fchan_replies_by_status ON fchan_replies(status);
+    CREATE INDEX santa_msgs_reported ON santa_msgs(done_at) WHERE text IS NULL;
+    CREATE INDEX blocks_by_blocked ON blocks(blocked_id);
+    CREATE INDEX users_by_seen ON users(seen_at);
+    CREATE INDEX users_by_created ON users(created_at);
+    CREATE INDEX students_by_verified ON students(verified_at);
+    CREATE INDEX students_staff ON students(user_id) WHERE student_id GLOB 'staff*' OR consent_version = 'staff';
+    CREATE INDEX door_guests_by_event ON door_guests(event_id);
+    CREATE INDEX credits_by_shipped ON credits(shipped_on) WHERE shipped_on IS NOT NULL;
+    CREATE INDEX credit_team_by_added ON credit_team(added_at);
+    CREATE INDEX vol_people_by_org ON vol_people(org_id);
+    CREATE INDEX vol_meets_by_org ON vol_meets(org_id);
+    CREATE INDEX org_invites_live_team ON org_invites(org_id) WHERE multi = 1 AND revoked_at IS NULL;
+    CREATE INDEX reports_open_by_target ON reports(target, target_id) WHERE status = 'open';
+    CREATE INDEX questions_by_round ON round_questions(round_id);
+    CREATE INDEX club_applications_queue ON club_applications((status = 'pending') DESC, COALESCE(decided_at, created_at) DESC);
+    CREATE INDEX official_requests_pending ON official_requests(id) WHERE status = 'pending';
+    CREATE INDEX roster_toasts_by_user ON roster_toasts(user_id);
+    CREATE INDEX roster_claimed ON roster_pending(id) WHERE claimed_by IS NOT NULL;
+    CREATE INDEX qr_hand_marks_by_who ON qr_hand_marks(who);
+    CREATE INDEX qr_marks_pending_user ON qr_marks(user_id) WHERE done_at IS NULL;
+    CREATE INDEX qr_helpers_by_user ON qr_helpers(user_id);
+    CREATE INDEX qr_screens_by_created ON qr_screens(created_at);
+    CREATE INDEX qr_sessions_club_day ON qr_sessions(org_id, created_at) WHERE event_id IS NULL AND crew_event_id IS NULL;
+    CREATE INDEX qr_sessions_by_ended ON qr_sessions(ended_at, started_at);"""),
+    (290, """ALTER TABLE chess_invites ADD COLUMN via_search INTEGER NOT NULL DEFAULT 0 CHECK (via_search IN (0, 1));"""),
 ]

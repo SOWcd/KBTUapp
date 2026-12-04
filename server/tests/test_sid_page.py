@@ -49,7 +49,7 @@ def test_one_counter_for_settings_and_page(env, monkeypatch):
     bek = login(env[0], 71, "bek")["id"]
     con.execute("UPDATE students SET student_id = '26B000002' WHERE user_id = ?", (bek,))
     locked = []
-    monkeypatch.setattr(account, "id_clash", lambda c, *a: locked.append(c.in_transaction))
+    monkeypatch.setattr(account.settings, "id_clash", lambda c, *a: locked.append(c.in_transaction))
     v = logic.Viewer(uid, "user", True)
     for _ in range(4):                                                   # 4 from Settings, all taken: counted under the lock
         with pytest.raises(logic.ApiError):

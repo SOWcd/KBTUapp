@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from . import pymk
-from .account import school_slug
+from .account.badges import school_slug
 from .core import ApiError, PERSON_COLS, Viewer, need_current_student, need_student, now, one, person_ref
 from ..db import tx
 

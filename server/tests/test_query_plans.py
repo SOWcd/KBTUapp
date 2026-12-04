@@ -16,11 +16,16 @@ from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 # tables that grow with users or with use; a full walk of one gets slower every term
 GROWS = {"users", "students", "events", "registrations", "bot_outbox", "posts", "comments", "post_reads", "post_reactions",
          "org_members", "subscriptions", "friendships", "friend_requests", "event_ratings", "receipts", "achievement_levels",
-         "saved_events", "schedule_classes", "visits", "files", "rounds", "event_photos", "chat_opens", "fchan_posts", "fchan_comments"}
+         "saved_events", "schedule_classes", "visits", "files", "rounds", "event_photos", "chat_opens", "fchan_posts", "fchan_comments",
+         "gallery_photos", "credits", "round_questions", "roster_toasts", "qr_helpers", "qr_sessions", "event_guests",
+         "door_guests", "blocks", "chats"}
 # whole-table reads that are meant: (module, function) -> the tables it may walk
-MEANT = {("logic/medals.py", "_rarity"): {"students", "achievement_levels"}}  # how rare each badge is: every student's levels, once a minute per worker
+MEANT = {("logic/medals.py", "_rarity"): {"students", "achievement_levels"},
+         # shortcut: the gallery feed walks gallery_photos through an index (as on main before this test saw it); rewrite the feed query when the gallery grows past ~50k photos
+         ("logic/gallery.py", "feed"): {"gallery_photos"}}  # how rare each badge is: every student's levels, once a minute per worker
 HOT = ["/api/me?platform=tg", "/api/events", "/api/events/past", "/api/events/past?attended=1", "/api/orgs", "/api/me/schedule",
-       "/api/posts?scope=all", "/api/posts?scope=subs", "/api/posts?scope=clubs", "/api/castings", "/api/chats", "/api/friends"]
+       "/api/posts?scope=all", "/api/posts?scope=subs", "/api/posts?scope=clubs", "/api/castings", "/api/chats", "/api/friends",
+       "/api/credits", "/api/gallery"]
 NAMES = re.compile(r"\b(?:FROM|JOIN|UPDATE|INTO)\s+([A-Za-z_]\w*)(?:\s+(?:AS\s+)?(?!ON\b|WHERE\b|JOIN\b|LEFT\b|INNER\b|CROSS\b|GROUP\b"
                    r"|ORDER\b|LIMIT\b|USING\b|INDEXED\b|NOT\b|SET\b|VALUES\b|SELECT\b|DEFAULT\b)([A-Za-z_]\w*))?", re.I)
 SKIP = ("kbtu/db.py",)

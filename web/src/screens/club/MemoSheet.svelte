@@ -15,6 +15,7 @@
   import { phrase } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { dayMonth, nowTs, relDay, time } from '../../lib/time';
   import { haptic, openLink } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';
@@ -50,8 +51,8 @@
     const back = async () => {
       if (document.visibilityState !== 'visible' || !opened || !draft?.events.length) return;
       opened = false;
-      if (!(await sheets.ask({ title: t('memo.sentAsk'), ok: t('memo.sentYes'), cancel: t('memo.sentNo') }))) return;
-      try { await api.memoSent(org, draft.events.map((e) => e.id)); haptic.ok(); say(t('memo.sentDone'), 'sparkles_3d'); load(); }
+      if (!(await sheets.ask({ title: cw('memo.sentAsk'), ok: cw('memo.sentYes'), cancel: cw('memo.sentNo') }))) return;
+      try { await api.memoSent(org, draft.events.map((e) => e.id)); haptic.ok(); say(cw('memo.sentDone'), 'sparkles_3d'); load(); }
       catch { oops(); }
     };
     document.addEventListener('visibilitychange', back);
@@ -63,9 +64,9 @@
   function outlook(to: string, subject: string, body: string) {
     haptic.tap();
     const q = (s: string) => encodeURIComponent(s);
-    openLink(`${location.origin}/outlook.html#to=${q(to)}&subject=${q(subject)}&body=${q(body)}&b=${q(t('memo.outlook'))}&w=${q(t('memo.web'))}`);
+    openLink(`${location.origin}/outlook.html#to=${q(to)}&subject=${q(subject)}&body=${q(body)}&b=${q(cw('memo.outlook'))}&w=${q(cw('memo.web'))}`);
   }
-  const copy = (body: string) => copyText(body, t('memo.copied'));
+  const copy = (body: string) => copyText(body, cw('memo.copied'));
   // only DMP's letter asks "Sent it?" on the way back
   function toDmp() { if (draft) { mark(); outlook(draft.to, draft.subject, text); } }
   async function copyDmp() { if (await copy(text)) mark(); }
@@ -93,49 +94,49 @@
   const when = (ts: number) => `${relDay(ts)}, ${time(ts)}`;
 </script>
 
-<Sheet {overlay} icon={NotebookPen} full title={t('memo.title')}>
+<Sheet {overlay} icon={NotebookPen} full title={cw('memo.title')}>
   {#if draft}
     <div class="stack">
-      <p class="hint">{t('memo.week', { from: dayMonth(draft.from), to: dayMonth(draft.until - 1) })}</p>
-      <Notice text={t('memo.rules')} />
+      <p class="hint">{cw('memo.week', { from: dayMonth(draft.from), to: dayMonth(draft.until - 1) })}</p>
+      <Notice text={cw('memo.rules')} />
       {#if draft.opened && draft.opened.at > nowTs() - 7 * 86400}
-        <p class="hint state">{t('memo.openedBy', { name: draft.opened.by ?? '—', when: when(draft.opened.at) })}</p>
+        <p class="hint state">{cw('memo.openedBy', { name: draft.opened.by ?? '—', when: when(draft.opened.at) })}</p>
       {/if}
       {#if draft.later.length || later}
-        <Group footnote={t('memo.laterHint', { n: draft.later.length })}>
-          <Row title={t('memo.later')} accessory="switch" checked={later} onchange={(on) => { later = on; load(); }} />
+        <Group footnote={cw('memo.laterHint', { n: draft.later.length })}>
+          <Row title={cw('memo.later')} accessory="switch" checked={later} onchange={(on) => { later = on; load(); }} />
         </Group>
       {/if}
       {#if draft.text}
         <!-- items without an event: a small form writes the paragraph, it goes in before the signature -->
-        <h3 class="cap">{t('memo.add')}</h3>
+        <h3 class="cap">{cw('memo.add')}</h3>
         <div class="adds">
-          {#each ITEMS as k (k)}<Button kind="tinted" size="s" onclick={() => sheets.memoItem(org, k, draft!.from, put)}>{#snippet icon()}<Plus size={15} />{/snippet}{t(`memo.${k}`)}</Button>{/each}
-          <Button kind="tinted" size="s" onclick={() => put('')}>{#snippet icon()}<Plus size={15} />{/snippet}{t('memo.ownItem')}</Button>
+          {#each ITEMS as k (k)}<Button kind="tinted" size="s" onclick={() => sheets.memoItem(org, k, draft!.from, put)}>{#snippet icon()}<Plus size={15} />{/snippet}{cw(`memo.${k}`)}</Button>{/each}
+          <Button kind="tinted" size="s" onclick={() => put('')}>{#snippet icon()}<Plus size={15} />{/snippet}{cw('memo.ownItem')}</Button>
         </div>
-        <div bind:this={areaBox}><Field label={t('memo.letterText')} multiline rows={16} bind:value={text} /></div>
-        {#if draft.guests}<p class="hint">{t('memo.speakers')}</p>{/if}
+        <div bind:this={areaBox}><Field label={cw('memo.letterText')} multiline rows={16} bind:value={text} /></div>
+        {#if draft.guests}<p class="hint">{cw('memo.speakers')}</p>{/if}
       {/if}
       {#if draft.print}
         {@const pr = draft.print}
-        <h3 class="cap">{t('memo.printTitle')}</h3>
-        <p class="hint">{t('memo.attach')}</p>
-        <Field label={t('memo.letterText')} multiline rows={10} bind:value={printText} />
-        <Button kind="secondary" size="m" full onclick={() => outlook(pr.to, pr.subject, printText)}>{#snippet icon()}<Mail size={17} />{/snippet}{t('memo.outlook')}</Button>
-        <Button kind="plain" full onclick={() => copy(printText)}>{#snippet icon()}<Copy size={16} />{/snippet}{t('memo.copy')}</Button>
+        <h3 class="cap">{cw('memo.printTitle')}</h3>
+        <p class="hint">{cw('memo.attach')}</p>
+        <Field label={cw('memo.letterText')} multiline rows={10} bind:value={printText} />
+        <Button kind="secondary" size="m" full onclick={() => outlook(pr.to, pr.subject, printText)}>{#snippet icon()}<Mail size={17} />{/snippet}{cw('memo.outlook')}</Button>
+        <Button kind="plain" full onclick={() => copy(printText)}>{#snippet icon()}<Copy size={16} />{/snippet}{cw('memo.copy')}</Button>
       {/if}
 
       <!-- my signature: the Latin name and the positions, fixed once -->
       {#if signing}
-        <h3 class="cap">{t('memo.sign')}</h3>
-        <Field label={t('memo.nameEn')} bind:value={signing.nameEn} maxlength={120} placeholder={draft.sign.nameEn} />
+        <h3 class="cap">{cw('memo.sign')}</h3>
+        <Field label={cw('memo.nameEn')} bind:value={signing.nameEn} maxlength={120} placeholder={draft.sign.nameEn} />
         {#each ['kk', 'ru', 'en'] as const as l (l)}
-          <Field label={t(`memo.pos.${l}`)} bind:value={signing[l]} maxlength={120} placeholder={draft.sign[l]} />
+          <Field label={cw(`memo.pos.${l}`)} bind:value={signing[l]} maxlength={120} placeholder={draft.sign[l]} />
         {/each}
         <Button kind="primary" size="m" full onclick={saveSign}>{t('common.save')}</Button>
       {:else}
         <Group>
-          <Row title={draft.sign.nameEn} subtitle={`${t('memo.sign')} · ${draft.sign.ru}`}
+          <Row title={draft.sign.nameEn} subtitle={`${cw('memo.sign')} · ${draft.sign.ru}`}
             onclick={() => (signing = { nameEn: draft!.sign.nameEn, kk: draft!.sign.kk, ru: draft!.sign.ru, en: draft!.sign.en })}>
             {#snippet detail()}<span class="pen"><Pencil size={17} /></span>{/snippet}
           </Row>
@@ -143,18 +144,18 @@
       {/if}
 
       {#if draft.sent.length}
-        <Group caption={t('memo.sent')}>
+        <Group caption={cw('memo.sent')}>
           {#each draft.sent as e (e.id)}
-            <Row dense title={e.title} subtitle={t('memo.sentBy', { name: e.sentBy ?? '—', when: when(e.sentAt ?? 0) })}>
-              {#snippet trailing()}<Button kind="gray" size="s" onclick={() => again(e.id)}>{t('memo.again')}</Button>{/snippet}
+            <Row dense title={e.title} subtitle={cw('memo.sentBy', { name: e.sentBy ?? '—', when: when(e.sentAt ?? 0) })}>
+              {#snippet trailing()}<Button kind="gray" size="s" onclick={() => again(e.id)}>{cw('memo.again')}</Button>{/snippet}
             </Row>
           {/each}
         </Group>
       {/if}
       {#if draft.without.length}
-        <Group caption={t('memo.without')}>
+        <Group caption={cw('memo.without')}>
           {#each draft.without as e (e.id)}
-            <Row dense title={e.title} subtitle={`${relDay(e.startsAt)}, ${time(e.startsAt)}${e.draft ? ' · ' + t('memo.draft') : ''}`}
+            <Row dense title={e.title} subtitle={`${relDay(e.startsAt)}, ${time(e.startsAt)}${e.draft ? ' · ' + cw('memo.draft') : ''}`}
               accessory={draft.canEdit ? 'chevron' : 'none'} onclick={draft.canEdit ? () => sheets.editor(org, e.id) : undefined} />
           {/each}
         </Group>
@@ -166,8 +167,8 @@
 
   {#snippet footer()}
     {#if draft?.text}
-      <Button kind="primary" size="l" full onclick={toDmp}>{#snippet icon()}<Mail size={18} />{/snippet}{t('memo.outlook')}</Button>
-      <Button kind="plain" full onclick={copyDmp}>{#snippet icon()}<Copy size={16} />{/snippet}{t('memo.copy')}</Button>
+      <Button kind="primary" size="l" full onclick={toDmp}>{#snippet icon()}<Mail size={18} />{/snippet}{cw('memo.outlook')}</Button>
+      <Button kind="plain" full onclick={copyDmp}>{#snippet icon()}<Copy size={16} />{/snippet}{cw('memo.copy')}</Button>
     {/if}
   {/snippet}
 </Sheet>

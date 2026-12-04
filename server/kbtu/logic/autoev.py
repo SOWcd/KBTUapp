@@ -276,5 +276,6 @@ def queue(con) -> list[dict]:
 
 
 from . import assistant, organizing  # noqa: E402  (they import the other domains last too)
-from .account import _drop_unused, ai_on  # noqa: E402
+from .account.consents import ai_on  # noqa: E402
+from .account.settings import _drop_unused  # noqa: E402
 from .seats import notify  # noqa: E402

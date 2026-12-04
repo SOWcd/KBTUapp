@@ -22,7 +22,7 @@ from .bot import FRESH, _student, _tg
 from .chores import _avatar, _drop_free
 from .config import Config
 from .logic import notifications, now, one, rows, web_auth
-from .logic.account import _Taken
+from .logic.account.settings import _Taken
 from .logic.core import ApiError
 
 log = logging.getLogger("kbtu.bot")

@@ -1,0 +1,264 @@
+"""Signing in with the KBTU Microsoft account and what it confirms: a pending sign-in, its claim from the Mini App, the
+student ID that someone else holds, KBTU staff, DMP's list, invite links."""
+from __future__ import annotations
+
+import hmac
+import json
+import re
+import secrets
+
+from ...db import tx
+from ..core import ApiError, Viewer, one, rows
+
+
+def ms_link(con, uid: int, who: dict) -> None:
+    """A student signed in with the KBTU Microsoft account (msauth.py): confirmed, with that account's email, and its
+    names over typed ones (otherwise "confirmed" proved nothing about who it is); the old portal's
+    names stay (they came from KBTU already). Whoever's invite link brought them now counts it (awards.brought)."""
+    from ... import checkin  # imports logic: here, not at the top
+    by = one(con, """SELECT u.referred_by FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 1 WHERE u.id = ?""", uid)
+    before = _levels(con, by[0]) if by and by[0] else None
+    con.execute("""UPDATE students SET ms_oid = ?, email = ?, manual = 0, verified_at = ?, ms_profile = ?,
+        first_name = CASE WHEN manual = 1 THEN COALESCE(NULLIF(?, ''), first_name) ELSE first_name END,
+        last_name = CASE WHEN manual = 1 THEN COALESCE(NULLIF(?, ''), last_name) ELSE last_name END WHERE user_id = ?""",
+                (who["oid"], who["email"], core.now(), json.dumps(who.get("profile") or {}, ensure_ascii=False), who["first"], who["last"], uid))
+    con.execute("DELETE FROM meta WHERE key = ?", (f"ms:{uid}",))
+    chatsync.check_later(con, uid)  # verified: a club chat they're in already counts (once they agree to the policy in force)
+    # the freshmen list's row for this mail (typed at registration, so a classmate's by mistake is possible): mine only
+    # when the name matches too. Mine: what my row lacks, the initiation badge, then gone. Not mine: nothing, it stays.
+    # Mine, the owner hears (ids only) what to check: another ID than the row's, the row's ID held. Not mine, silence: nothing
+    # was used, and an alert he can't act on is noise
+    p = one(con, "SELECT * FROM prefill WHERE email = ?", str(who["email"] or "").lower())
+    s = one(con, "SELECT first_name, last_name, student_id FROM students WHERE user_id = ?", uid)
+    if p:
+        mine = prefill_mine(p, s["first_name"], s["last_name"])
+        held = one(con, "SELECT user_id FROM students WHERE student_id = ? AND user_id != ?", p["student_id"], uid)
+        alert = (None if not mine else ("prefill_id_held", f"ph:{uid}:{held[0]}") if held
+                 else ("prefill_other_id", f"pf:{uid}") if s["student_id"] != p["student_id"] else None)
+        for (owner,) in rows(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND tg_id > 0") if alert else []:
+            notify(con, owner, *alert)
+    listed = {}
+    if p and mine:
+        con.execute("DELETE FROM prefill WHERE email = ?", (p["email"],))
+        listed = _from_list(con, uid, p)
+    # the rest of that list (prefill_rest_import): a row with my KBTU mail or my student ID, and my name. Never the ID
+    # (it is mine already); what my row lacks, the badge; then gone. No alert: nothing of it is used unchecked
+    for r in rows(con, "SELECT * FROM prefill_rest WHERE email = ? OR student_id = ?", str(who["email"] or "").lower(), s["student_id"]):
+        if prefill_mine(r, s["first_name"], s["last_name"]):
+            con.execute("DELETE FROM prefill_rest WHERE id = ?", (r["id"],))
+            listed = {**_from_list(con, uid, r), **listed}  # the main list's row first
+    _fill_lat(con, uid, who.get("profile") or {}, listed)
+    guests.claim(con, uid)
+    link_door_guests(con, uid)
+    checkin.became_student(con, uid)  # a QR scan waiting for the sign-up counts now (the form's and the relink's path)
+    if before is not None:
+        _celebrate(con, by[0], before)
+
+
+
+LINK = re.compile(r"r|u|fp|(?:ev|fp)_\d{1,12}|aw_[a-z0-9_]{1,40}")  # which link was opened: the deep link's kind and id
+LINKS_A_DAY = 5  # opens one opener can add to one sharer a day: cycling through every event's card is no way up
+
+
+def refer(con, v: Viewer, code: object, link: object = "") -> None:
+    """Opened by someone's invite link (r_<their link code>, never a user ID), a card they shared (ev_, fp_, aw_ with
+    their share code, seats.ev_ref: it names nobody and adds no friend) or their profile QR (u_<id>_<badge code>, the
+    same QR the invite sheet shows; both halves must match): the first link wins, and only before I signed in with
+    KBTU; it counts for them once I have (ms_link). Any open, signed in or not, adds to their opens: once per opener
+    per link per day (raw taps are a game), at most LINKS_A_DAY from one opener a day."""
+    m = re.fullmatch(r"(?:(\d{1,12})_)?([A-Z2-7]{10})", code) if isinstance(code, str) else None
+    if not m:
+        raise ApiError("bad_input")
+    link = link if isinstance(link, str) and LINK.fullmatch(link) else ""  # an older app's or an odd one: one key, the referral still counts
+    by = (one(con, "SELECT id FROM users WHERE id = ? AND qr_code = ? AND id != ?", int(m[1]), m[2], v.id) if m[1]
+          else one(con, "SELECT id FROM users WHERE link_code = ? AND id != ?", m[2], v.id))
+    if not by and not m[1]:  # a shared card's code: only students' cards carry one
+        # ponytail: one HMAC per student (microseconds each) per shared card opened; a stored code at 100k
+        by = next((s for s in rows(con, "SELECT user_id AS id FROM students WHERE user_id != ?", v.id)
+                   if hmac.compare_digest(ev_ref(s["id"]), m[2])), None)
+    if not by:
+        return
+    day = core.day_of(core.now())
+    with tx(con):
+        if not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", v.id):  # signed in with KBTU: too late
+            con.execute("UPDATE users SET referred_by = ? WHERE id = ? AND referred_by IS NULL", (by["id"], v.id))
+        if one(con, "SELECT COUNT(*) FROM link_opens WHERE sharer_id = ? AND opener_id = ? AND day = ?", by["id"], v.id, day)[0] < LINKS_A_DAY \
+                and con.execute("INSERT OR IGNORE INTO link_opens (sharer_id, opener_id, day, link) VALUES (?, ?, ?, ?)",
+                                (by["id"], v.id, day, link)).rowcount:
+            con.execute("UPDATE users SET link_opens = link_opens + 1 WHERE id = ?", (by["id"],))
+
+
+def forget_opens(con) -> None:
+    """Who opened whose link is kept for the once-a-day check only: the counts stay, the pairs go at the nightly
+    sweep (the encrypted backups hold them for their own 30 days, as every table)."""
+    con.execute("DELETE FROM link_opens WHERE day < ?", (core.day_of(core.now()),))
+
+
+def ms_remember(con, uid: int, who: dict) -> None:
+    """Signed in with Microsoft before typing the student ID and year: kept a week (MS_KEEP) for kbtu_manual"""
+    con.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                (f"ms:{uid}", json.dumps({**who, "at": core.now()})))
+
+
+MS_KEEP = 7 * 86400  # a Microsoft sign-in waits a week for the student ID and year (a day is too short)
+
+
+def ms_pending(con, uid: int) -> dict | None:
+    who = json.loads(r[0]) if (r := one(con, "SELECT value FROM meta WHERE key = ?", f"ms:{uid}")) else None
+    return who if who and who["at"] > core.now() - MS_KEEP else None
+
+
+def ms_check(con, uid: int, who: dict):
+    """Whether this Microsoft account may go on this Telegram (raises why not); my student row, if any."""
+    other = one(con, "SELECT user_id FROM students WHERE ms_oid = ?", who["oid"])
+    if other and other[0] != uid:
+        raise ApiError("conflict", "linked")  # this Microsoft account is someone else's student already
+    mine = one(con, "SELECT ms_oid FROM students WHERE user_id = ?", uid)
+    if mine and mine[0] and mine[0] != who["oid"]:
+        raise ApiError("conflict", "other_ms")  # already confirmed with another KBTU account: no silent swap
+    return mine
+
+
+MS_CLAIM_TTL = 15 * 60  # the browser's way back into the Mini App (msauth.TTL, the link's own life)
+
+
+def ms_hold(con, uid: int, who: dict) -> str:
+    """A Microsoft sign-in done in a browser waits for the Mini App of the Telegram that started it: the browser gets a
+    one-time secret for the app's start link, so a sign-in link sent to someone else can't tie their account to the
+    sender's Telegram (only their own app opens, and it is not his)."""
+    ms_check(con, uid, who)  # the browser hears "linked" / "other_ms" at once
+    secret = secrets.token_urlsafe(18)
+    con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"ms_claim:{secret}", json.dumps({"uid": uid, "who": who, "at": core.now()})))
+    return secret
+
+
+def ms_release(con, secret: str) -> None:
+    """The browser's "it didn't open": the start link never reached the Mini App (Telegram's own browser on Android shows
+    t.me as a web page), so the one who signed in agrees, seeing the Telegram's name, that its app may take the sign-in
+    by itself (ms_claim with no secret). The same guard the page's "Link to <name>?" tap was: a forwarded link still
+    binds nothing unseen."""
+    if not re.fullmatch(r"[\w-]{24}", secret) or not con.execute(
+            "UPDATE meta SET value = json_set(value, '$.open', 1) WHERE key = ? AND json_extract(value, '$.at') >= ?",
+            (f"ms_claim:{secret}", core.now() - MS_CLAIM_TTL)).rowcount:
+        raise ApiError("forbidden", "ms")
+
+
+def ms_claim(con, v: Viewer, secret: str) -> bool:
+    """The Mini App's own step after the browser: only the Telegram that started the sign-in takes it (ms_apply's bool).
+    No secret: my newest sign-in the browser released (ms_release), when the start link didn't bring it. The secret from
+    another Telegram proves the link was forwarded: the hold is gone for good (were it kept, the page's
+    "Doesn't open?" would lead the one who signed in to release it to the link's sender)."""
+    if not secret:  # read first: no write lock for the usual "nothing waits"
+        mine = one(con, """SELECT key FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;' AND json_extract(value, '$.uid') = ?
+            AND json_extract(value, '$.open') = 1 ORDER BY json_extract(value, '$.at') DESC LIMIT 1""", v.id)
+        secret = mine[0][len("ms_claim:"):] if mine else ""
+    with tx(con):
+        row = one(con, "DELETE FROM meta WHERE key = ? RETURNING value", f"ms_claim:{secret}") if re.fullmatch(r"[\w-]{24}", secret) else None
+        held = json.loads(row[0]) if row else None
+        if held and held["uid"] == v.id and held["at"] >= core.now() - MS_CLAIM_TTL:
+            return ms_apply(con, v.id, held["who"])
+    raise ApiError("forbidden", "ms")
+
+
+def staff_row(con, uid: int, first: str, last: str, school: str | None = None, consent: str = "staff") -> None:
+    """A KBTU staff member acts as a student: no student ID of theirs exists, so a placeholder no real one can
+    match (`staff<id>`). The 'staff' admission marker is set by the creator (kbtu.admin staff). A Microsoft sign-in
+    via staff_ok supplies the accepted policy version instead."""
+    t = core.now()
+    con.execute("""INSERT INTO students (user_id, student_id, first_name, last_name, school, consent_version, consent_at,
+        verified_at, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (uid, f"staff{uid}", first, last, school, consent, t, t, t))
+
+
+def staff_ok(con, uid: int, who: dict | None) -> bool:
+    """The creator said this account is KBTU staff (kbtu.admin staff-ok), and Microsoft doesn't call it a student: its
+    sign-in asks no student ID; DMP's list (kbtu.admin dmp) is the same word given ahead. Office membership, roles,
+    audit lines: never a reason."""
+    if not one(con, "SELECT 1 FROM staff_ok WHERE user_id = ?", uid) and not dmp_listed(con, uid):
+        return False
+    # ponytail: KBTU's directory field read as is; "student" anywhere in it wins (exact values unmeasured)
+    return "student" not in str(((who or {}).get("profile") or {}).get("companyName") or "").lower()
+
+
+_DMP_MINE = "FROM dmp_list d JOIN users u ON u.id = ? AND d.tg_id = u.tg_id"  # the id alone: a stored username can be stale
+
+
+def dmp_listed(con, uid: int):
+    """This Telegram on DMP's list (kbtu.admin dmp), by its id (a username row binds to one first: dmp_bind)."""
+    return one(con, "SELECT d.* " + _DMP_MINE, uid)
+
+
+def dmp_bind(con, tg: dict) -> None:
+    """A username on DMP's list binds to the Telegram whose own signed data (a Mini App open, never a browser session's
+    stored name) shows it first; from then on only that id counts, whoever holds the name next. The same person listed
+    by id too: one row."""
+    name = tg.get("username")
+    if not isinstance(name, str) or not name or not one(con, "SELECT 1 FROM dmp_list WHERE tg_username = ? AND tg_id IS NULL", name):
+        return  # the usual open: one indexed read
+    # ponytail: a handle given away before its owner's first open binds to its new holder; `dmp list` shows whom
+    with tx(con):
+        if one(con, "SELECT 1 FROM dmp_list WHERE tg_id = ?", tg["id"]):
+            con.execute("DELETE FROM dmp_list WHERE tg_username = ? AND tg_id IS NULL", (name,))
+            con.execute("UPDATE dmp_list SET tg_username = ? WHERE tg_id = ? AND tg_username IS NULL", (name, tg["id"]))
+        else:
+            con.execute("UPDATE dmp_list SET tg_id = ? WHERE tg_username = ? AND tg_id IS NULL", (tg["id"], name))
+
+
+def dmp_greeted(con, v: Viewer) -> None:
+    """The one-time "Hi, DMP" left for Microsoft: never shown again to this Telegram."""
+    with tx(con):
+        con.execute(f"UPDATE dmp_list SET greeted_at = ? WHERE greeted_at IS NULL AND id IN (SELECT d.id {_DMP_MINE})", (core.now(), v.id))
+
+
+def dmp_ids(row) -> list[str]:
+    """A grant's names in the deletion journal: a restored copy can hold it by id, or still as the invitation's username."""
+    return ([f"dmp:{row['tg_id']}"] if row["tg_id"] else []) + ([f"dmp:@{row['tg_username'].lower()}"] if row["tg_username"] else [])
+
+
+def ms_apply(con, uid: int, who: dict) -> bool:
+    """The Microsoft account on this Telegram: a student already confirmed (True), or remembered for the form."""
+    if ms_check(con, uid, who):
+        ms_link(con, uid, who)
+        return True
+    ms_remember(con, uid, who)
+    return False
+
+
+def ms_sweep(con) -> None:
+    """Every 5 minutes (the bot's round): Microsoft sign-ins never finished (they hold the Graph profile), the used-link
+    marks, and share cards past their hour (core.share_hold). Key ranges, not LIKE: LIKE (case-blind, `_` a wildcard)
+    can't use meta's primary key."""
+    if not core._once(con, "ms_sweep", str(core.now() // 300)):
+        return
+    con.execute("DELETE FROM meta WHERE key >= 'ms:' AND key < 'ms;' AND (NOT json_valid(value) OR json_extract(value, '$.at') < ?)", (core.now() - MS_KEEP,))
+    con.execute("DELETE FROM meta WHERE key >= 'ms_used:' AND key < 'ms_used;' AND CAST(value AS INTEGER) < ?", (core.now() - 86400,))
+    con.execute("DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;' AND json_extract(value, '$.at') < ?", (core.now() - MS_CLAIM_TTL,))
+    con.execute("DELETE FROM meta WHERE key >= 'chpick:' AND key < 'chpick;' AND CAST(substr(value, instr(value, ':') + 1) AS INTEGER) < ?", (core.now(),))
+    con.execute("DELETE FROM chat_waits WHERE until < ?", (core.now(),))
+    con.execute("DELETE FROM meta WHERE key >= 'share:' AND key < 'share;' AND json_extract(value, '$.at') < ?", (core.now() - core.SHARE_TTL,))
+
+
+SID_WAIT = 30 * 86400  # how long the one turned away waits to hear the ID is free (then the parked message lapses)
+
+
+def id_clash(con, sid: str, new: int, old: int) -> None:
+    """Someone signed in with Microsoft gave a student ID another student holds (no hand work on IDs:
+    two people can be one digit apart, the holder with the typo). No admin: the holder is asked to check
+    theirs (once per ID), and the newcomer gets a parked message that migration 127's triggers send the moment the ID
+    is freed, however (a fix, an unlink, a deleted account); unfreed, it lapses unsent. Three IDs per newcomer, so
+    nobody can ping every holder by trying numbers. The rare real dispute (a holder keeping someone else's ID) stays
+    the support's: both sides are real KBTU Microsoft accounts."""
+    if one(con, "SELECT COUNT(*) FROM bot_outbox WHERE user_id = ? AND kind = 'sid_free' AND sent_at IS NULL", new)[0] >= 3:
+        return
+    notify(con, old, "sid_check", f"sc:{sid}")
+    notify(con, new, "sid_free", f"sf:{sid}", after=core.now() + SID_WAIT)
+
+
+# Last: the package's other areas first, so all its names exist before any other domain loads (as when it
+# was one module), then the other domains: they import this package too, and each needs the other's names
+# only when a function runs
+from . import badges, consents, deletion, journal, me_page, prefill, schedules, settings  # noqa: E402,F401
+from .. import chatsync, core, guests  # noqa: E402
+from ..organizing import link_door_guests  # noqa: E402
+from ..profiles import _celebrate, _levels  # noqa: E402
+from ..seats import ev_ref, notify  # noqa: E402
+from .prefill import _fill_lat, _from_list, prefill_mine  # noqa: E402

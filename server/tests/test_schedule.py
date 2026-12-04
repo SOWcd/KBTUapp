@@ -518,10 +518,10 @@ def test_schedule_match_unlocked(env, monkeypatch):
             with db.tx(other):
                 other.execute("UPDATE schedule_classes SET names = '{\"en\": \"Calculus\"}' WHERE user_id = ?", (me["id"],))
         return real(saved, lessons, lang)
-    monkeypatch.setattr(account, "_merge", merge)
+    monkeypatch.setattr(account.schedules, "_merge", merge)
     assert logic.save_schedule(con, me["id"], [x9], "en")["removed"] == 1 and seen == [False, True]
     assert logic.save_schedule(con, me["id"], [x9], "en")["removed"] == 0
-    monkeypatch.setattr(account, "_merge", lambda *a: (logic.account.delete_me(other, logic.Viewer(me["id"], "user", True)), real(*a))[1])
+    monkeypatch.setattr(account.schedules, "_merge", lambda *a: (logic.account.delete_me(other, logic.Viewer(me["id"], "user", True)), real(*a))[1])
     assert logic.save_schedule(con, me["id"], [x9], "en") is None                    # gone meanwhile: nothing written
     assert con.execute("SELECT count(*) FROM schedule_classes WHERE user_id = ?", (me["id"],)).fetchone()[0] == 0
 

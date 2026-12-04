@@ -1,6 +1,7 @@
 <script lang="ts">
   import { CAMPUS_SIDES, campusPlace, campusSides, type CampusSide } from '../../lib/campusPlace';
   import { campusPlaceLabel, t } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { sw } from '../../lib/i18n/staff';
   import { haptic } from '../../lib/tg';
   import Chip from '../../ui/Chip.svelte';
@@ -19,7 +20,7 @@
     const { min, max } = CAMPUS_SIDES[side];
     return Array.from({ length: max - min + 1 }, (_, i) => min + i);
   });
-  const sideName = (key: CampusSide) => t(key === 'panfilov' ? 'campus.side.panfilov' : `memo.side.${key}`);
+  const sideName = (key: CampusSide) => cw(key === 'panfilov' ? 'campus.side.panfilov' : `memo.side.${key}`);
 
   function typePlace(text: string) {
     pending = null;

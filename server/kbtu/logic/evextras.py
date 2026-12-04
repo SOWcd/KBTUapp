@@ -236,7 +236,7 @@ def delete_update(con, v: Viewer, eid: int, uid: int) -> None:
 # the other domains' and organizing's, imported last (as organizing.py does): each needs their names only
 # when a function runs
 from . import core, gallery  # noqa: E402
-from .account import _drop_unused  # noqa: E402
+from .account.settings import _drop_unused  # noqa: E402
 from .cohosts import ACCEPTED  # noqa: E402
 from .seats import _event, end_of, notify, sees_school  # noqa: E402
 from .organizing import _staff_event  # noqa: E402
