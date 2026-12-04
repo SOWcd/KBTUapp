@@ -246,8 +246,7 @@ def save_role(con, v: Viewer, oid: int, body: dict, rid: int | None = None) -> d
     fills the other two (queues.ai_next), except what `tr` ({lang: title}, every correction the person keeps) sets by
     hand. No `tr`: the corrections stay. The same text keeps the AI's translations."""
     mine = role_in(con, v, oid)
-    if not can(con, v, oid, "team"):
-        raise ApiError("forbidden")
+    _may(con, v, oid, "team")
     name, color = _named(body)
     src = ai.lang_of(name)
     tr = body.get("tr")
@@ -307,8 +306,7 @@ def delete_role(con, v: Viewer, oid: int, rid: int) -> dict:
     """A role goes; whoever held it keeps the level and its rights, without the name."""
     mine = role_in(con, v, oid)
     r = one(con, "SELECT * FROM org_roles WHERE id = ? AND org_id = ?", rid, oid)
-    if not can(con, v, oid, "team"):
-        raise ApiError("forbidden")
+    _may(con, v, oid, "team")
     if not r:
         raise ApiError("not_found")
     if RANK[r["level"]] >= RANK[mine] or r["fixed"]:

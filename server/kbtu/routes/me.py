@@ -278,8 +278,7 @@ def add(api: APIRouter, s: Setup) -> None:
                     raise ApiError("closed")
                 start, fields = f"rc_{ref}", {"club": r["name"], "until": texts.when(r["closes_at"], lang)}
             elif kind == "rf":  # my one invite link (referral and friends): my link code, never my ID nor my badge's secret
-                if not v.student:
-                    raise ApiError("need_student")
+                logic.need_student(v)
                 start = f"r_{logic._qr_code(con, v.id, 'link_code')}"
                 fields = {"name": logic.shown_name(logic.one(con, logic.PERSON + " WHERE u.id = ?", v.id))}
             elif kind == "join":  # a one-time member link, Vice+; each card is a fresh link; many: the team's 7-day link
