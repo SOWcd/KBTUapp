@@ -80,7 +80,7 @@ def test_off_without_a_key(env):
     c, cfg = env
     web = TestClient(c.app, base_url=ORIGIN)
     assert web.post("/api/web/login", headers=WRITE, json=widget(717)).status_code == 204
-    assert web.get("/api/me/webpush", headers=WEB).status_code == 404
+    assert web.get("/api/me/webpush", headers=WEB).json() == {"key": "", "on": False}  # no failure the app counts
     assert web.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 404
     assert not webpush.on(cfg)
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { api, ApiErr } from './api';
+import { api } from './api';
 
 vi.mock('./api', async () => ({ ...(await import('./api/errors')), api: { webPush: vi.fn(), subscribeWebPush: vi.fn(), dropPushDevice: vi.fn() } }));
 const platform = vi.hoisted(() => ({ inPlayApp: true, inTelegram: false, onAndroid: true }));
@@ -167,7 +167,7 @@ it('still unsubscribes locally if server cleanup fails, keeping the switch retry
 it('allows opt-out after the operator disables VAPID', async () => {
   notification.permission = 'granted';
   manager.getSubscription.mockResolvedValue(sub);
-  vi.mocked(api.webPush).mockRejectedValue(new ApiErr('not_found'));
+  vi.mocked(api.webPush).mockResolvedValue({ key: '', on: false });
   await push.loadWebPush();
   expect(push.webPush).toMatchObject({ key: '', on: true });
   await push.setWebPush(false);
