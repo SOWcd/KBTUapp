@@ -338,7 +338,7 @@
       <KbtuMark size={44} />
       <h1 class="t-h1">{areaOn('portal') ? t('guest.title') : __APP_NAME__}</h1>
       <p class="t-body">{t('guest.text')}</p>
-      {#if areaOn('portal')}<Button kind="primary" size="l" full onclick={() => sheets.login()}>{t('guest.button')}</Button>{/if}
+      {#if areaOn('portal') || me?.memberList}<Button kind="primary" size="l" full onclick={() => sheets.login()}>{areaOn('portal') ? t('guest.button') : t('member.confirm')}</Button>{/if}
     </section>
   {/if}
   {#if rest}

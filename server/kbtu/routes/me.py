@@ -43,6 +43,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"logins": lg} if web or lg["apple"] else {}),  # the Mini App too once Apple is linked: a link from a borrowed session is seen and undone there
                                    **({"forumChannel": True} if app.state.cfg.forum_channel else {}),
                                    **({"off": off} if off else {}),
+                                   # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
+                                   **({"memberList": True} if logic.memberlist.on(cfg) else {}),
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)
                                    **({"wallet": x} if passes and not demo and (x := wallet.link(cfg, con, v.id)) else {}),
                                    **({"subjects": True} if v.student and logic.subjects.on(cfg.subjects_file) else {}),  # the subjects' cards

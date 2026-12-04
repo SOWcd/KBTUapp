@@ -9,6 +9,7 @@
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import Users from '@lucide/svelte/icons/users';
+  import ListChecks from '@lucide/svelte/icons/list-checks';
   import Bell from '@lucide/svelte/icons/bell';
   import BellRing from '@lucide/svelte/icons/bell-ring';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -102,6 +103,8 @@
   type Place = { icon: Component<any>; title: string; to: () => unknown; count?: number; value?: string; on?: boolean };
   const places = $derived<Place[]>([
     { icon: Users, title: sw('adm.team'), to: () => open(AdminPeople, {}), on: admin },
+    // a client's deployment: the organiser's member list people confirm themselves against (lazy: KBTU never loads it)
+    { icon: ListChecks, title: sw('adm.memberList'), to: () => void import('./AdminMembers.svelte').then((m) => open(m.default, {})), on: admin && !!session.me?.memberList },
     { icon: Building, title: sw('adm.clubs'), to: () => sheets.adminClubs(), on: admin },
     { icon: MedalIcon, title: sw('adm.awards'), to: () => open(AdminAwards, {}), on: admin },
     { icon: Bell, title: sw('adm.notify'), to: () => open(AdminNotify, {}) },

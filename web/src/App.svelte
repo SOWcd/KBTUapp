@@ -95,12 +95,19 @@
   // The sign-in sheet and the question sheet are chunks with the Sheet they draw on: the first Afisha frame needs neither
   // (issue 339). They are fetched right after the first paint (warmNavigation), so a tap opens them in its frame.
   let Login: Component<any> | null = null;
+  let MemberLogin: Component<any> | null = null;
   const loginSheet = () => import('./screens/sheets/LoginSheet.svelte').then((m) => (Login = m.default));
   const askSheet = () => import('./ui/Ask.svelte').then((m) => m.default);
   const offline = () => say(t('common.offline'), 'pleading_face_3d');
   sheets.login = (after, lock) => {
     if (session.me?.student?.ms) { after?.(); return; }
-    if (!areaOn('portal')) { say(t('login.closed'), 'locked_3d'); return; } // no university sign-in here: nothing to open
+    if (!areaOn('portal')) {
+      // a client's deployment: its own member list instead (an e-mail code), or no sign-in at all
+      if (!session.me?.memberList) { say(t('login.closed'), 'locked_3d'); return; }
+      const show = () => { if (MemberLogin && !overlays.some((o) => o.component === MemberLogin && !o.closing)) open(MemberLogin, { after, why: after ? 'go' : 'other', lock }); };
+      if (MemberLogin) show(); else void import('./screens/sheets/MemberLoginSheet.svelte').then((m) => { MemberLogin = m.default; show(); }, offline);
+      return;
+    }
     // (asked twice while the chunk comes: the second finds the first open)
     const go = () => { if (Login && !overlays.some((o) => o.component === Login && !o.closing)) open(Login, { after, why: after ? 'go' : 'other', lock }); };
     if (Login) go(); else void loginSheet().then(go, offline);

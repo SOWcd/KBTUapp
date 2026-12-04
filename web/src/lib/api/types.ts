@@ -384,6 +384,7 @@ export interface Me {
   logins?: { telegram: boolean; apple: boolean }; // GET /api/me outside Telegram: which sign-ins reach this account (logic/apple.py)
   board?: boolean;     // GET /api/me only: the policy's section 12 is in force for me (the assistant, the event questions; the server's BOARD switch)
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
+  memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
   off?: Area[];        // GET /api/me only: the areas this deployment switched off (the server's ENABLE_*=0); absent: none
   subjects?: boolean;  // GET /api/me only: the subjects' cards are on (SUBJECTS_FILE): the Forum tab's row, the timetable's way in
   teams?: { consent: boolean };   // GET /api/me only: my own consent to team events (server evteams.CONSENT)
@@ -1143,3 +1144,5 @@ export interface AkoPackage extends AkoRow {
 export interface AkoSlot { id: Id; at: Ts; minutes: number; cap: number; who: string; teams: string | null; apps: Id[] }
 /** the team's desk in Studio: manage (head+) or read only (a reviewer); days: each day's Teams link by YYYY-MM-DD */
 export interface AkoDesk { manage: boolean; programs: AkoProgram[]; apps: AkoRow[]; slots: AkoSlot[]; days: Record<string, string>; cutoff: number }
+
+export interface MemberCounts { waiting: number; confirmed: number } // Admin's member list: still on the list, confirmed from it

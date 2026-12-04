@@ -235,6 +235,9 @@ def stats_day(con) -> None:
     from .account import PREFILL_KEEP
     for table in ("prefill", "prefill_rest"):
         con.execute(f"DELETE FROM {table} WHERE loaded_at <= ?", (core.now() - PREFILL_KEEP,))
+    from . import memberlist
+    con.execute("DELETE FROM member_list WHERE loaded_at <= ?", (core.now() - memberlist.KEEP,))  # never confirmed: as the freshmen list
+    con.execute("DELETE FROM member_codes WHERE sent_at <= ?", (core.now() - 86400,))
     con.execute("DELETE FROM profile_views WHERE day < ?", (day,))  # strangers' profile counts: today's and yesterday's stay
     con.execute("DELETE FROM fchan_feed_pages WHERE expires_at <= ?", (core.now(),))
     from .organizing import GUEST_DAYS

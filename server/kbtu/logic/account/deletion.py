@@ -114,7 +114,7 @@ _DEL_KEEP = {("org_bans", "user_id")}  # a club's ban stays on the Telegram acco
 _DEL_GONE = {
     ("donations", "user_id"), ("sponsor_consents", "user_id"),
     ("fchan_feed_pages", "user_id"), ("broadcast_votes", "user_id"), ("user_platforms", "user_id"), ("android_app", "user_id"),
-    ("web_sessions", "user_id"),
+    ("web_sessions", "user_id"), ("member_codes", "user_id"),
     ("identities", "user_id"), ("push_devices", "user_id"),  # my Apple sign-in and my iPhones' push tokens (logic/apple.py)
     ("chess_invite_mutes", "user_id"), ("chess_invite_mutes", "from_id"),
     ("chess_search_attempts", "viewer_id"),

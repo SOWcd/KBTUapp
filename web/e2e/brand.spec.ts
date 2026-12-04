@@ -5,6 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import { test, expect, settled, type Phone } from './fixtures';
 import ru from '../src/lib/i18n/ru';
+import sru from '../src/lib/i18n/staff.ru';
 
 const OUT = 'e2e/results/brand';
 const tr = (k: keyof typeof ru) => ru[k] as string;
@@ -49,6 +50,40 @@ test('the brand and the areas switched off', async ({ open }) => {
   await expect(list).toBeVisible();
   await expect(list.getByText(tr('set.schedule'))).toHaveCount(0); // no timetable here: no row for it
   await shot(p, 'settings');
+});
+
+test('a member confirms against the organiser\'s list', async ({ open }) => {
+  // Dana, the deployment's admin, uploads the list from a file
+  const d = await settled(await open('Dana'));
+  d.allow(/\/api\/me\/schedule/); d.allow(/status of 404 \(Not Found\)$/);
+  await d.page.locator('nav.nav').getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await d.page.getByRole('button', { name: tr('me.admin'), exact: true }).click();
+  await d.page.getByText(sru['adm.memberList'], { exact: true }).click();
+  await expect(d.page.getByText(sru['adm.memberList.hint'])).toBeVisible();
+  await shot(d, 'members-admin');
+  await d.page.locator('input[type=file]').setInputFiles({ name: 'members.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Name;ID;E-mail\nAskarova Bota;U-1003;bota@uni.example\nTestov Timur;U-1004;timur@uni.example\n') });
+  await expect(d.page.getByText('Askarova Bota')).toBeVisible();
+  await shot(d, 'members-file');
+  await d.page.getByRole('button', { name: sru['adm.memberList.load'], exact: true }).click();
+  await expect(d.page.getByText(sru['adm.memberList.added'])).toBeVisible();
+  await shot(d, 'members-loaded');
+
+  // Bota, not confirmed yet: the guest card's button opens the e-mail step, then the code step
+  const b = await settled(await open('Bota')), page = b.page;
+  b.allow(/\/api\/me\/schedule/); b.allow(/status of 404 \(Not Found\)$/);
+  await page.locator('nav.nav').getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('member.confirm'), exact: true }).click();
+  await expect(page.getByText(tr('member.big'))).toBeVisible();
+  await shot(b, 'member-email');
+  await page.getByLabel(tr('member.email')).fill('bota@uni.example');
+  await page.getByRole('button', { name: tr('member.send'), exact: true }).click();
+  await expect(page.getByRole('button', { name: tr('member.confirm'), exact: true })).toBeVisible();
+  await shot(b, 'member-code');
+  b.allow(/\/api\/members\/confirm/); b.allow(/status of 400 \(Bad Request\)$/);
+  await page.getByLabel(tr('member.code')).fill('000000'); // the sixth digit sends it; a made-up code is refused
+  await expect(page.getByText(tr('member.badCode'))).toBeVisible();
+  await shot(b, 'member-wrong');
 });
 
 test('the entrance outside Telegram', async ({ page, qa }, info) => {
