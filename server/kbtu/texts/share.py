@@ -26,13 +26,13 @@ SHARE_EVENT = {
 # Invites shared from the app (no bare links in chats — a line of text and our bot's button under it)
 SHARE_REFER = {  # Use one invite link so it can connect existing students and credit new sign-ins.
     "ru": ("Добавляйся в друзья", "👋 <b>{name}</b> зовёт тебя в друзья!\n\n👀 Смотри, кто куда идёт\n🎟 Все события и клубы", "🤝 Добавить в друзья"),
-    "kk": ("Дос бол", "👋 <b>{name}</b> сені досқа шақырады!\n\n👀 Кім қайда баратынын көр\n🎟 Барлық іс-шаралар мен клубтар", "🤝 Досқа қосу"),
-    "en": ("Be my friend", "👋 <b>{name}</b> wants to be friends!\n\n👀 See who's going where\n🎟 All events and clubs", "🤝 Add friend"),
+    "kk": ("Мені досқа қос", "👋 <b>{name}</b> сені досқа шақырады!\n\n👀 Кім қайда баратынын көр\n🎟 Барлық іс-шаралар мен клубтар", "🤝 Досқа қосу"),
+    "en": ("Add me as a friend", "👋 <b>{name}</b> wants to be friends with you!\n\n👀 See who's going where\n🎟 All events and clubs", "🤝 Add friend"),
 }
 SHARE_PRES = {  # the admin's one-time President link: a new club's President opens it
     "ru": ("Клуб ждёт президента", "👑 <b>Президент клуба {club}</b>\nТебя назначают в KBTU App\n\n🔐 Войди через KBTU\n🔒 Одноразовая · ⏳ 7 дней", "Стать президентом"),
     "kk": ("Клуб президентін күтеді", "👑 <b>{club} клубының президенті</b>\nСені KBTU App-та тағайындайды\n\n🔐 KBTU арқылы кір\n🔒 Бір реттік · ⏳ 7 күн", "Президент болу"),
-    "en": ("A club awaits its President", "👑 <b>President of {club}</b>\nYou're being appointed on KBTU App\n\n🔐 Sign in with KBTU\n🔒 One use · ⏳ 7 days", "Become President"),
+    "en": ("A club awaits its President", "👑 <b>President of {club}</b>\nYou're being appointed in KBTU App\n\n🔐 Sign in with KBTU\n🔒 One use · ⏳ 7 days", "Become President"),
 }
 SHARE_GRANT = {  # Admin → Awards: an award link (logic.grant_link), from any admin
     "ru": ("Тебе награда", "🏅 <b>{award}</b>\nНаграда от KBTU App. Спасибо!\n\n⏳ До {until}", "🏅 Забрать награду"),
@@ -67,12 +67,12 @@ SHARE_ROUND = {  # a club's open recruitment round (casting.py)
 SHARE_JOIN_MANY = {  # Studio → Team, the link for the whole team (logic.team_link): one card for the club's chat
     "ru": ("Вступай в команду", "🎉 <b>Команда {club}</b>\nОткрой и вступай в KBTU App\n\n⏳ До {until}", "Вступить в команду"),
     "kk": ("Командаға қосыл", "🎉 <b>{club} командасы</b>\nKBTU App-та аш та, қосыл\n\n⏳ {until} дейін", "Командаға қосылу"),
-    "en": ("Join the team", "🎉 <b>The {club} team</b>\nOpen it to join on KBTU App\n\n⏳ Until {until}", "Join the team"),
+    "en": ("Join the team", "🎉 <b>The {club} team</b>\nOpen it to join in KBTU App\n\n⏳ Until {until}", "Join the team"),
 }
 SHARE_JOIN = {
     "ru": ("Вступай в клуб", "🎉 <b>{club}</b> зовёт тебя в команду\n\n🤝 Вступай в KBTU App", "Вступить в клуб"),
     "kk": ("Клубқа қосыл", "🎉 <b>{club}</b> сені командаға шақырады\n\n🤝 KBTU App-та қосыл", "Клубқа қосылу"),
-    "en": ("Join the club", "🎉 <b>{club}</b> invites you to the team\n\n🤝 Join on KBTU App", "Join the club"),
+    "en": ("Join the club", "🎉 <b>{club}</b> invites you to the team\n\n🤝 Join in KBTU App", "Join the club"),
 }
 
 
@@ -81,7 +81,7 @@ SHARE_JOIN = {
 SHARE_AWARD = {
     "ru": ("Моя награда в KBTU App", "🏅 <b>{name}</b>{tier}\nМоя новая награда в KBTU App\n\n💎 Есть у {p}% студентов. Получится так же?", "🏅 Посмотреть награду"),
     "kk": ("KBTU App-тағы марапатым", "🏅 <b>{name}</b>{tier}\nKBTU App-тағы жаңа марапатым\n\n💎 Студенттердің {p}%-ында бар. Сен де аласың ба?", "🏅 Марапатты көру"),
-    "en": ("My award on KBTU App", "🏅 <b>{name}</b>{tier}\nMy new award on KBTU App\n\n💎 {p}% of students have it. Can you get one too?", "🏅 See the award"),
+    "en": ("My award in KBTU App", "🏅 <b>{name}</b>{tier}\nMy new award in KBTU App\n\n💎 {p}% of students have it. Can you get one too?", "🏅 See the award"),
 }
 SHARE_SEND = {  # under a card the app made outside Telegram (bot_dm._share_start): Telegram's chat picker, then the same card there
     "ru": "📤 Отправить в чат",
@@ -96,7 +96,7 @@ ACH_NAMES = {
            "creator_laugh": "Стендапшы", "creator_found": "Ғасыр кездесуі", "bugs": "Баг аңшысы", "ideas": "Идея генераторы", "coder": "Вайб-кодер", "dmp": "Келу міндетті", "team": "Тимбилдинг шебері", "referral": "Шақырушы",
            "init26": "Бағыштау волонтері", "init26f": "Бағыштау 2026", "init26p": "Бағыштауда өнер көрсетуші", "anthem": "Абсолюттік есту", "critic": "Диван сыншысы", "supporter": "Отын", "honor": "Құрмет медалі", "club_founder": "Клуб негізін қалаушы"},
     "en": {"activist": "Chief activist", "regular": "Season ticket", "streak": "Streak", "first_in": "Early bird", "soul": "Life of the party", "season": "Season", "first50": "First 500",
-           "creator_laugh": "Stand-up comic", "creator_found": "Meeting of the century", "bugs": "Bug hunter", "ideas": "Idea generator", "coder": "Vibe coder", "dmp": "Attendance required", "team": "Teambuilding thunder", "referral": "Recruiter",
+           "creator_laugh": "Stand-up comic", "creator_found": "Meeting of the century", "bugs": "Bug hunter", "ideas": "Idea generator", "coder": "Vibe coder", "dmp": "Attendance required", "team": "Team-building terror", "referral": "Recruiter",
            "init26": "Initiation volunteer", "init26f": "Initiation 2026", "init26p": "Initiation performer", "anthem": "Perfect pitch", "critic": "Couch critic", "supporter": "Fuel", "honor": "Honor medal", "club_founder": "Club founder"},
 }
 SCHED_LANG = {  # a schedule's languages in the bot's words ({language} and {languages} in sched_same, sched_added)
@@ -111,7 +111,7 @@ ROMAN = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")
 def tier_name(lang: str, level: int, tiers: int) -> str:
     """A level as the app names it (web lib/awards.ts tierLabel): Roman numerals, the last one of four or more is Legend."""
     return pick(LEGEND, lang) if level == tiers >= 4 else ROMAN[level - 1]
-BAN = {"ru": " с баном", "kk": " (бан)", "en": " and ban them"}
+BAN = {"ru": " с баном", "kk": " (бұғаттаумен)", "en": " and ban them"}
 
 
 # The page between the app and the phone's calendar (/cal/<token>, calpage.py): Apple's calendar gets the feed at once
