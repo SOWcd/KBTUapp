@@ -322,7 +322,7 @@ def share_hold(con, uid: int, tg: int, card: dict) -> str:
     return secret
 
 
-def share_card(con, tg: int, secret: str, start: bool = False) -> dict | None:
+def share_card(con, tg: int, secret: str, start: bool = False, *, forum: bool = True) -> dict | None:
     """The card held for this Telegram account, or None (unknown, expired, someone else's: one answer for all).
     start: the bot's /start, once per secret; the Share button's inline query may ask again until SHARE_TTL."""
     if not re.fullmatch(r"[\w-]{22}", secret):
@@ -330,6 +330,8 @@ def share_card(con, tg: int, secret: str, start: bool = False) -> dict | None:
     r = one(con, "SELECT value FROM meta WHERE key = ?", f"share:{secret}")
     held = json.loads(r[0]) if r else None
     if not held or held["tg"] != tg or held["at"] < now() - SHARE_TTL:
+        return None
+    if not forum and held["card"]["id"].startswith("fp-"):
         return None
     if start and not con.execute("UPDATE meta SET value = json_set(value, '$.started', 1) WHERE key = ? AND json_extract(value, '$.started') IS NULL",
                                  (f"share:{secret}",)).rowcount:

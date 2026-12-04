@@ -330,7 +330,7 @@ def _chores(cfg: Config, con) -> None:
     optimize_day(con)     # the query planner's statistics, once a night
     userbot_round(con)    # the owner hears when the channels' userbot goes quiet, and when it's back
     logic.close_gone(con)  # reports of what went by itself (the queue, a GET, never writes)
-    logic.tgcomments.sweep(con)  # the policy's retention even with the forum switched off (its old rows still go)
+    logic.tgcomments.sweep(con, notify=cfg.enable_forum)  # old rows still expire with the forum off
     logic.fchannel.sweep(con)
     if cfg.forum_channel:
         logic.fchannel.digest_week(con)  # Friday evening: the Forum's week, counts only (off until the owner's yes)

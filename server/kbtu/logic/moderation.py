@@ -199,14 +199,17 @@ def _about(con, target: str, tid: int) -> int | None:
 
 
 FPOST_UP = "(status = 'live' OR status = 'hidden' AND why = 'reports')"  # in the channel, or out by its reports (fchannel.reported) and waiting
+FORUM_TARGETS = ("ask", "fpost", "tgc", "fchan", "fchanr", "fchane", "tgreport", "subject_hold")
 
 
-def report_queue(con, v: Viewer) -> list[dict]:
+def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
     """The admin's queue: one row per reported thing still up, the reasons counted, oldest first."""
     _mod(v)
     out = []
     for r in rows(con, """SELECT target, target_id, MIN(created_at) AS first, COUNT(*) AS n, GROUP_CONCAT(reason) AS reasons FROM reports
             WHERE status = 'open' GROUP BY target, target_id ORDER BY first"""):
+        if not forum and r["target"] in FORUM_TARGETS:
+            continue
         if r["target"] == "comment":
             c = one(con, "SELECT body, post_id, event_id FROM comments WHERE id = ? AND deleted_at IS NULL", r["target_id"])
             text, where = (c["body"], ("post", c["post_id"]) if c["post_id"] else ("event", c["event_id"])) if c else (None, None)
@@ -248,7 +251,7 @@ def report_queue(con, v: Viewer) -> list[dict]:
         out.append({**({"photos": photos, "was": was} if r["target"] == "fpost" else {}), "target": r["target"], "id": r["target_id"], "text": text, "where": {"kind": where[0], "id": where[1], **({"msg": where[2]} if len(where) > 2 else {})}, "count": r["n"],
                     "reasons": {k: reasons.count(k) for k in dict.fromkeys(reasons)}, "notes": notes, "at": r["first"]})
     # and the channel's comments in Telegram; those the reports removed first (a person waits for the verdict)
-    return sorted(out + tgcomments.queue_items(con, v), key=lambda x: (not x.get("removed"), x["at"]))
+    return sorted(out + (tgcomments.queue_items(con, v) if forum else []), key=lambda x: (not x.get("removed"), x["at"]))
 
 
 def close_gone(con) -> None:

@@ -91,7 +91,10 @@ def me(con, v: Viewer) -> dict:
     s = one(con, "SELECT * FROM students WHERE user_id = ?", v.id)
     relink = bool(s and s["manual"])  # typed in before Microsoft only: signed out until Microsoft confirms
     s = None if relink else s
-    ms, dmp = (ms_pending(con, v.id), dmp_listed(con, v.id)) if not s and not relink else (None, None)
+    caller = core.CALLER.get() or {}
+    kbtu_signin = caller.get("kbtu_signin_enabled", True)
+    ms = ms_pending(con, v.id) if kbtu_signin and not s and not relink else None
+    dmp = dmp_listed(con, v.id) if not s and not relink else None
     members = rows(con, f"""SELECT m.role, m.user_id, {core.TITLES}, t.rights, o.* FROM org_members m JOIN orgs o ON o.id = m.org_id
         LEFT JOIN org_roles t ON t.id = m.role_id WHERE m.user_id = ? AND o.status = 'active'""", v.id) if s else []
     # Studio's "Channel → news" tile (Vice+, who link chats): each org's main chat, one read for all of them
@@ -133,11 +136,11 @@ def me(con, v: Viewer) -> dict:
         # signed in with Microsoft, the student ID and year still to type: the form shows the account's names
         # prefill: the student ID an organizers' check-in list, or the freshmen list when the name matches, has for this KBTU mail (checkin.py)
         "msPending": {**{k: ms[k] for k in ("first", "last", "email")}, "prefill": checkin.prefill(con, ms["email"], ms)} if ms else None,
-        "relink": relink,
+        "relink": relink and kbtu_signin,
         # what an organizer's guest list has that my profile lacks: asked once, saved only on my yes (phonesuggest.py)
         "suggested": phonesuggest.pending(con, s, u["tg_username"]) if s and not (s["phone"] and s["school"] and s["course"]) else None,
         # the creator's staff (staff_ok): Microsoft and the policy, no student ID (the welcome's sign-in, the form without it)
-        **({"msOnly": True} if not s and not relink and staff_ok(con, v.id, ms) else {}),
+        **({"msOnly": True} if kbtu_signin and not s and not relink and staff_ok(con, v.id, ms) else {}),
         # students my links brought (signed in with KBTU) and my shared links' opens (signin.refer): counts, never who
         "referrals": {"count": brought(con, v.id), "opens": u["link_opens"], "code": _qr_code(con, v.id, "link_code")} if s else None,
         "role": u["role"], "canDm": bool(u["can_dm"]),
@@ -159,7 +162,7 @@ def me(con, v: Viewer) -> dict:
                  and (d := one(con, "SELECT * FROM orgs WHERE slug = 'dmp' AND status = 'active'")) else None,
         "counters": {"tickets": tickets, "unreadBroadcasts": unread_broadcasts(con, v),
                      "friendRequests": one(con, "SELECT COUNT(*) FROM friend_requests WHERE to_id = ? AND status = 'pending'", v.id)[0] if v.student else 0,
-                     "inbox": inbox.count(con, v)},  # Admin's shield: everything waiting for the staff (logic/inbox.py)
+                     "inbox": inbox.count(con, v, forum=caller.get("forum_enabled", True))},  # Admin's shield (logic/inbox.py)
         "unlocked": unlocked(con, v),
         **appchats.mine(con, v.id),  # in the app's channel / group: Profile hides their rows
         "skin": _skin(con, v.id) if s else None,

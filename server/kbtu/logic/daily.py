@@ -351,7 +351,7 @@ _AI_EVENTS = """FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.status = 'p
 _AI_ORGS = "FROM orgs WHERE status = 'active' AND trim(description) != ''"
 
 
-def admin_ai(con, v: Viewer, chain: list[str] | None = None) -> dict:
+def admin_ai(con, v: Viewer, chain: list[str] | None = None, *, kri: bool = True) -> dict:
     """The AI page in Admin: the translator's state, what it has done and what waits or failed; the AI
     chain (llm.py: app.py gives its links) and each link's answers and failures by day."""
     _admin(v)
@@ -363,7 +363,8 @@ def admin_ai(con, v: Viewer, chain: list[str] | None = None) -> dict:
     return {**ai_state(con), "chain": chain or [], "usage": llm.usage(con),
             "events": {"done": count(f"{ev} AND e.lang IS NOT NULL", core.now()), "waiting": count(f"{ev} AND e.lang IS NULL AND e.ai_tries < ?", core.now(), AI_TRIES)},
             "clubs": {"done": count(f"{og} AND lang IS NOT NULL"), "waiting": count(f"{og} AND lang IS NULL AND ai_tries < ?", AI_TRIES)},
-            "failed": failed, "assistant": assistant.seen(con)}
+            "failed": failed, "assistant": assistant.seen(con) if kri else {
+                "unknown": [], "down": [], "up": 0, "downs": 0, "sent": [], "care": []}}
 
 
 def ai_retry(con, v: Viewer) -> None:

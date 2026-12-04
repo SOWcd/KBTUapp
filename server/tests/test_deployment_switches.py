@@ -1,0 +1,134 @@
+"""Deployment switches for the KBTU-specific server areas."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock
+
+from fastapi.testclient import TestClient
+
+from helpers import BOT, env, login, tma  # noqa: F401  (env is a fixture)
+from kbtu import app, bot_dm, config, logic, outbox
+
+
+SWITCHES = ("enable_timetable", "enable_campus_map", "enable_kri", "enable_forum", "enable_kbtu_signin")
+
+
+def test_config_defaults_and_env_overrides(monkeypatch):
+    monkeypatch.setattr(config, "_dotenv", lambda: {})
+    monkeypatch.setenv("BOT_TOKEN", BOT)
+    monkeypatch.setenv("TOKEN_KEY", base64.b64encode(b"0" * 32).decode())
+    monkeypatch.setenv("FORUM", "founder")
+    monkeypatch.setenv("FORUM_CHANNEL", "-1001")
+    monkeypatch.setenv("FORUM_GROUP", "-1002")
+    for name in SWITCHES:
+        monkeypatch.delenv(name.upper(), raising=False)
+    cfg = config.load()
+    assert all(getattr(cfg, name) for name in SWITCHES)
+    assert (cfg.forum_founder, cfg.forum_channel, cfg.tgc_chat) == (True, -1001, -1002)
+    for name in SWITCHES:
+        with monkeypatch.context() as m:
+            m.setenv(name.upper(), "0")
+            off = config.load()
+            assert [key for key in SWITCHES if not getattr(off, key)] == [name]
+            if name == "enable_forum":
+                assert not (off.forum or off.forum_founder or off.forum_channel or off.tgc_chat or off.subjects_file)
+
+
+def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatch):
+    c, cfg = env
+    login(c, 1, "ann")
+    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002)
+    on = TestClient(app.create(cfg))
+    headers = tma(1)
+    assert on.get("/api/me/schedule", headers=headers).status_code == 200
+    assert on.get("/api/map/graph", headers=headers).status_code == 200
+    assert on.delete("/api/assistant/google", headers=headers).status_code == 200
+    assert on.get("/api/forum-posts", headers=headers).status_code == 200
+    assert on.post("/api/ms/start", headers=headers).status_code == 200
+    assert on.get("/ms.html").status_code == 200
+
+    index = Mock(side_effect=AssertionError("disabled KRI opened the document index"))
+    monkeypatch.setattr(app.docs, "Index", index)
+    off = TestClient(app.create(replace(cfg, docs="fts", **dict.fromkeys(SWITCHES, False))))
+    for method, path in (
+        ("GET", "/api/me/schedule"), ("DELETE", "/api/me/schedule"),
+        ("GET", "/api/map/graph"), ("GET", "/api/map/rooms"), ("GET", "/api/map/flaws/mine"),
+        ("POST", "/api/map/flaws/1/done"),
+        ("POST", "/api/assistant"), ("POST", "/api/assistant/google"), ("DELETE", "/api/assistant/google"),
+        ("POST", "/api/assistant/vote"), ("POST", "/api/assistant/send"),
+        ("GET", "/api/forum/me"), ("POST", "/api/forum-posts"), ("GET", "/api/forum-posts/feed/page"),
+        ("POST", "/api/forum-edits/1/mod"), ("DELETE", "/api/forum-replies/1"), ("GET", "/api/subjects"),
+        ("POST", "/api/me/tg-comment"),
+        ("POST", "/api/ms/start"), ("GET", "/api/ms/verifier"), ("POST", "/api/ms/finish"),
+        ("POST", "/api/ms/release"), ("POST", "/api/ms/claim"), ("POST", "/api/kbtu/manual"),
+        ("GET", "/ms/go"), ("GET", "/ms.html"),
+    ):
+        r = off.request(method, path, headers={"Content-Type": "application/json"}, content="{")
+        assert r.status_code == 404, (method, path, r.text)
+    index.assert_not_called()
+
+    assert off.post("/api/share", headers=headers, json={"kind": "fp", "id": 1}).status_code == 404
+    assert off.post("/api/reports", headers=headers, json={"target": "fpost", "id": 1}).status_code == 404
+    assert off.get("/api/me", headers=headers).json()["consentNow"] == logic.CONSENT
+    assert off.post("/api/roster/seen", headers=headers).status_code == 204
+    assert off.get("/api/web/telegram").status_code == 200
+
+
+def test_disabled_timetable_import_skips_the_student_lookup(env, monkeypatch):
+    _, cfg = env
+    lookup = Mock(side_effect=AssertionError("disabled timetable looked up the sender"))
+    monkeypatch.setattr(bot_dm, "_student", lookup)
+    assert asyncio.run(bot_dm._schedule(replace(cfg, enable_timetable=False), None, None, {"chat": {"type": "private", "id": 1}})) is None
+    lookup.assert_not_called()
+
+
+def test_timetable_import_does_not_sync_identity_when_signin_is_off(env, con, monkeypatch):
+    c, cfg = env
+    me = login(c, 1, "ann")
+    sync = Mock(side_effect=AssertionError("disabled sign-in synced the portal identity"))
+    monkeypatch.setattr(bot_dm, "_page_sid", sync)
+    page = (Path(__file__).parent / "fixtures" / "portal_week.html").read_bytes()
+    http = Mock(get=AsyncMock(side_effect=[
+        Mock(json=lambda: {"result": {"file_path": "week.html"}}), Mock(content=page),
+    ]))
+    msg = {"chat": {"type": "private", "id": 1}, "document": {"file_name": "week.html", "file_id": "week"}}
+    assert asyncio.run(bot_dm._schedule(replace(cfg, enable_kbtu_signin=False), http, con, msg))
+    assert any(lesson["subject"] == "Imaginary Algebra" for lesson in logic.schedule(con, logic.Viewer(me["id"], "user", True)))
+    sync.assert_not_called()
+
+
+def test_kri_omits_disabled_schedule_and_map(env, con):
+    c, _ = env
+    me = login(c, 1, "ann")
+    statements = []
+    con.set_trace_callback(statements.append)
+    msgs, allowed = logic.assistant.prompt(con, logic.Viewer(me["id"], "user", True), {"q": "Where is my class?"}, "en",
+                                           timetable=False, campus_map=False)
+    assert not any("schedule_classes" in sql or "campus_places" in sql for sql in statements)
+    assert "The timetable is unavailable." in msgs[1]["content"]
+    reply = json.dumps({"text": "Here.", "actions": [{"type": "timetable"}, {"type": "map"}]})
+    assert logic.assistant.answer(reply, allowed)["actions"] == []
+
+
+def test_disabled_forum_skips_channel_and_contact_jobs(env, monkeypatch):
+    _, cfg = env
+    tick, posts, offers = AsyncMock(), AsyncMock(), AsyncMock()
+    monkeypatch.setattr(outbox.tgc, "tick", tick)
+    monkeypatch.setattr(outbox.tgc, "post_tick", posts)
+    monkeypatch.setattr(outbox, "_withdrawn_offers", offers)
+    monkeypatch.setattr(outbox, "_chores", Mock())
+    monkeypatch.setattr(outbox, "offsite_round", Mock())
+    monkeypatch.setattr(outbox, "post_channel", AsyncMock())
+    monkeypatch.setattr(outbox, "_userpics", AsyncMock())
+    monkeypatch.setattr(logic, "_once", lambda *args: False)
+    cfg = replace(cfg, forum_channel=-1001, tgc_chat=-1002)
+    asyncio.run(outbox.send_due(cfg, None))
+    for job in (tick, posts, offers):
+        job.assert_awaited_once()
+    asyncio.run(outbox.send_due(replace(cfg, enable_forum=False), None))
+    for job in (tick, posts, offers):
+        job.assert_awaited_once()

@@ -13,25 +13,26 @@ DONE_MAX = 100
 HARM = ("danger",)  # a report's reasons that hurt a person go first among the ones still up
 
 
-def inbox(con, v: Viewer) -> dict:
+def inbox(con, v: Viewer, *, forum: bool = True, campus_map: bool = True) -> dict:
     """The waiting items, those already hidden first (a person waits for the verdict), then harm, then the oldest;
     each {kind, key, at, hidden, data} with data in the shape the old lists had. And the Done list."""
     _mod(v)
     admin = v.role == "admin"
     items = []
-    for r in report_queue(con, v):
+    for r in report_queue(con, v, forum=forum):
         harm = any(k in HARM for k in r["reasons"]) or r.get("rule") in ("abuse", "pdata")
         items.append(_item("report", f"{r['target']}:{r['id']}", r["at"], bool(r.get("removed")), r, harm))
-    m = fchannel.mod_queue(con, v)
-    for p in m["held"]:
-        items.append(_item("fpost", p["id"], p["at"], True, p))
-    for p in m["edits"]:  # an edit of a live post: the post's card with its new words, the live ones beside them
-        items.append(_item("fpost", f"e{p['edit']['id']}", p["at"], False, p))
-    for r in m["replies"]["held"]:
-        items.append(_item("freply", r["id"], r["at"], True, r))
-    for r in m["replies"]["live"]:
-        if r["reports"]:
-            items.append(_item("freply", r["id"], r["at"], False, r))
+    if forum:
+        m = fchannel.mod_queue(con, v)
+        for p in m["held"]:
+            items.append(_item("fpost", p["id"], p["at"], True, p))
+        for p in m["edits"]:  # an edit of a live post: the post's card with its new words, the live ones beside them
+            items.append(_item("fpost", f"e{p['edit']['id']}", p["at"], False, p))
+        for r in m["replies"]["held"]:
+            items.append(_item("freply", r["id"], r["at"], True, r))
+        for r in m["replies"]["live"]:
+            if r["reports"]:
+                items.append(_item("freply", r["id"], r["at"], False, r))
     for c in pending_chats(con):
         items.append(_item("chat", c["id"], c["at"], False, c))
     if admin:
@@ -46,8 +47,8 @@ def inbox(con, v: Viewer) -> dict:
             items.append(_item("autoev", e["id"], e["at"], False, e))
     items.sort(key=lambda x: (not x["hidden"], not x.pop("harm"), x["at"]))
     # the map's open flaws: a count for a quiet row at Admin's bottom, not a card to decide
-    flaws = one(con, "SELECT COUNT(*) FROM map_flaws WHERE done_at IS NULL")[0] if admin else 0
-    return {"items": items, "done": done(con, v), "flaws": flaws, "santa": one(con, "SELECT COUNT(*) " + santa._OPEN_FOR, v.id, v.id)[0],
+    flaws = one(con, "SELECT COUNT(*) FROM map_flaws WHERE done_at IS NULL")[0] if admin and campus_map else 0
+    return {"items": items, "done": done(con, v, forum=forum), "flaws": flaws, "santa": one(con, "SELECT COUNT(*) " + santa._OPEN_FOR, v.id, v.id)[0],
             "voices": helpus.unread(con, v) if admin else 0}  # its own row in Admin, as the flaws
 
 
@@ -55,12 +56,13 @@ def _item(kind: str, key, at: int, hidden: bool, data: dict, harm: bool = False)
     return {"kind": kind, "key": f"{kind}:{key}", "at": at, "hidden": hidden, "harm": harm, "data": data}
 
 
-def count(con, v: Viewer) -> int:
+def count(con, v: Viewer, *, forum: bool = True) -> int:
     """The shield's number on /api/me: the inbox's length, counted (no report_queue's per-row reads on every /me)."""
     if v.role not in ("admin", "moderator"):
         return 0
     # the report queue's rule in one query: not those about me (moderation._about); a thing gone meanwhile counts till the bot's round closes its reports
-    n = one(con, """SELECT COUNT(*) FROM (SELECT DISTINCT target, target_id FROM reports WHERE status = 'open') r WHERE NOT (
+    n = one(con, """SELECT COUNT(*) FROM (SELECT DISTINCT target, target_id FROM reports WHERE status = 'open') r
+        WHERE (? OR r.target NOT IN ('ask', 'fpost')) AND NOT (
         r.target = 'user' AND r.target_id = :me
         OR r.target = 'comment' AND EXISTS (SELECT 1 FROM comments WHERE id = r.target_id AND user_id = :me)
         OR r.target = 'photo' AND EXISTS (SELECT 1 FROM event_photos WHERE file_id = r.target_id AND added_by = :me)
@@ -69,15 +71,16 @@ def count(con, v: Viewer) -> int:
         OR r.target = 'fpost' AND EXISTS (SELECT 1 FROM fchan_posts WHERE id = r.target_id AND user_id = :me)
         OR r.target = 'ask' AND ? AND NOT EXISTS (SELECT 1 FROM asks WHERE id = r.target_id AND subject IS NOT NULL)
         OR r.target = 'ask' AND ? AND EXISTS (SELECT 1 FROM asks WHERE id = r.target_id AND subject IS NOT NULL))""".replace(":me", "?"),
-            *[v.id] * 6, int(limited := not may_touch_ask(con, None)), int(limited and not subjects.may_read(con, v.id)))[0]  # may_touch_ask's rule
-    n += one(con, """SELECT COUNT(*) FROM tgc_comments c WHERE (c.status IN ('open', 'queued') OR c.review = 1)
-        AND c.author_id IS NOT ? AND NOT EXISTS (SELECT 1 FROM tgc_reports r WHERE r.comment_id = c.id AND r.reporter_id = ?)
-        AND EXISTS (SELECT 1 FROM tgc_reports r WHERE r.comment_id = c.id)""", v.id, v.id)[0]  # tgcomments.queue_items' rule
-    n += one(con, "SELECT COUNT(*) FROM fchan_posts WHERE status = 'held' AND (why != 'check' OR created_at < ?)", now() - 60)[0]
-    n += one(con, """SELECT COUNT(*) FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id AND p.status = 'live'
-        WHERE e.status = 'held' OR e.status = 'check' AND e.created_at < ?""", now() - 60)[0]  # fchannel.edit_mod_queue's rule
-    n += one(con, """SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE r.status = 'held' AND (r.why != 'check' OR r.created_at < ?)
-        OR r.status = 'live' AND p.status = 'live' AND EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id)""", now() - 60)[0]
+            forum, *[v.id] * 6, int(limited := not may_touch_ask(con, None)), int(forum and limited and not subjects.may_read(con, v.id)))[0]
+    if forum:
+        n += one(con, """SELECT COUNT(*) FROM tgc_comments c WHERE (c.status IN ('open', 'queued') OR c.review = 1)
+            AND c.author_id IS NOT ? AND NOT EXISTS (SELECT 1 FROM tgc_reports r WHERE r.comment_id = c.id AND r.reporter_id = ?)
+            AND EXISTS (SELECT 1 FROM tgc_reports r WHERE r.comment_id = c.id)""", v.id, v.id)[0]  # tgcomments.queue_items' rule
+        n += one(con, "SELECT COUNT(*) FROM fchan_posts WHERE status = 'held' AND (why != 'check' OR created_at < ?)", now() - 60)[0]
+        n += one(con, """SELECT COUNT(*) FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id AND p.status = 'live'
+            WHERE e.status = 'held' OR e.status = 'check' AND e.created_at < ?""", now() - 60)[0]  # fchannel.edit_mod_queue's rule
+        n += one(con, """SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE r.status = 'held' AND (r.why != 'check' OR r.created_at < ?)
+            OR r.status = 'live' AND p.status = 'live' AND EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id)""", now() - 60)[0]
     n += one(con, "SELECT COUNT(*) FROM chats WHERE status = 'pending'")[0]
     if v.role == "admin":
         from .. import roster  # it imports kbtu.logic itself
@@ -99,7 +102,7 @@ def _undoable(action: str, target: str) -> bool:
     return action in UNDOABLE and ref.isdigit() and kind not in NO_UNDO_KINDS
 
 
-def done(con, v: Viewer) -> list[dict]:
+def done(con, v: Viewer, *, forum: bool = True) -> list[dict]:
     _mod(v)
     acts = MOD_DONE + (ADMIN_DONE if v.role == "admin" else ())
     found = rows(con, f"""SELECT * FROM audit_log WHERE at > ? AND action IN ({','.join('?' * len(DECISIONS))})
@@ -107,6 +110,8 @@ def done(con, v: Viewer) -> list[dict]:
     later: dict[str, str] = {}  # a thing's newest line, read newest first: was a decision undone, or decided again?
     out = []
     for a in found:
+        if not forum and a["target"].partition(":")[0] in FORUM_TARGETS:
+            continue
         key = same_targets(a["target"])[-1]
         first = key not in later
         later.setdefault(key, a["action"])
@@ -153,13 +158,16 @@ def _texts(con, targets: list[str]) -> dict[str, str]:
     return {f"{k}:{i}": x for k, ids in by.items() for i, x in rows(con, _TEXT[k].format(",".join("?" * len(ids))), *ids)}
 
 
-def undo(con, v: Viewer, aid: int) -> list[str]:
+def undo(con, v: Viewer, aid: int, *, forum: bool = True) -> list[str]:
     """One Done row's Undo, by the action it took back: only the newest decision on its thing, of the last DONE_DAYS,
     by me (an admin: anyone's). Each undo then keeps its own rules (how long, not one's own). Returns files to remove
     from disk (a restore's leftovers)."""
     _mod(v)
     a = one(con, "SELECT * FROM audit_log WHERE id = ? AND at > ?", aid, now() - DONE_DAYS * 86400)
     if not a or not _undoable(a["action"], a["target"]):
+        raise ApiError("not_found")
+    kind, _, ref = a["target"].partition(":")
+    if not forum and kind in FORUM_TARGETS:
         raise ApiError("not_found")
     if a["actor_id"] != v.id and v.role != "admin":
         raise ApiError("forbidden")
@@ -168,7 +176,6 @@ def undo(con, v: Viewer, aid: int) -> list[str]:
         AND action IN ({','.join('?' * len(DECISIONS))})""", *ts, *DECISIONS)[0]
     if last != aid:
         raise decided(con, a["target"])  # undone already, or decided again since
-    kind, _, ref = a["target"].partition(":")
     tid = int(ref)
     act = a["action"]
     if act == "fchan_hide" or act == "report_remove" and kind == "fpost":
@@ -204,6 +211,6 @@ from .chatlist import pending_chats, undo_chat  # noqa: E402
 from .clubs import club_applications, official_requests, undo_club_refusal, undo_official  # noqa: E402
 from .core import ADMIN_DONE, DECISIONS, MOD_DONE, UNDOES, decided, same_targets  # noqa: E402
 from .forum import may_touch_ask  # noqa: E402
-from .moderation import report_queue, restore  # noqa: E402
+from .moderation import FORUM_TARGETS, report_queue, restore  # noqa: E402
 from .evgone import undo_delete_event  # noqa: E402
 from .oversight import _mod  # noqa: E402

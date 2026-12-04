@@ -568,7 +568,7 @@ def _mark(con, m, sent: bool, error: str | None = None) -> None:
                 (now() if sent else None, error, m["id"], m["user_id"], m["kind"], m["ref"]))
 
 
-def _take(con, m, forum_channel: bool, pushable: bool = False):
+def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = True):
     """One queued message taken and rendered, or None (the other postman has it, or it can't go: marked why).
     pushable: the app may get it (push.on and a live device), so no Telegram is no reason to drop it yet."""
     # take it first: during a deploy the old and the new container run side by side for a few seconds, and
@@ -579,6 +579,8 @@ def _take(con, m, forum_channel: bool, pushable: bool = False):
                        AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
                        (t + lease, m["id"], m["user_id"], m["kind"], m["ref"], m["send_after"])).rowcount:
         return None
+    if not enabled:
+        return _mark(con, m, False, "gone")
     if not m["can_dm"] and not pushable:
         return _mark(con, m, False, "no_dm")
     if m["banned_at"]:  # banned: the bot stops writing
@@ -655,9 +657,12 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
         await anyio.to_thread.run_sync(_chores, cfg, con)
         offsite_round(cfg, con)  # and that copy, encrypted, to R2 (Sundays the media too); reads, a write an hour at most
         await post_channel(cfg, http, con)  # public events to @KBTUevents, edits and cancels too
-        await tgc.tick(cfg, http, con)  # the forum channel's comments: strangers' texts after the hour, deletions, unbans
-        await tgc.post_tick(cfg, http, con)  # the forum channel's posts: taken down, then the new ones published
-        await _withdrawn_offers(cfg, http, con)
+        if cfg.enable_forum:
+            await tgc.tick(cfg, http, con)  # the forum channel's comments: strangers' texts after the hour, deletions, unbans
+            await tgc.post_tick(cfg, http, con)  # the forum channel's posts: taken down, then the new ones published
+            await _withdrawn_offers(cfg, http, con)
+        else:
+            tgc.drop_post_photos(cfg, con)  # remove orphaned files on the normal retention schedule
         await akosend.tick(cfg, http, con)  # applicants' interview reminders (AKO_REMIND), once a minute
         await _userpics(cfg, http, con)  # Telegram photos copied to /media: t.me takes ~1 s on every open
         if await anyio.to_thread.run_sync(logic._once, con, "yt_hour", str(now() // 3600)):
@@ -728,7 +733,13 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
     async with lock:
         if halt.is_set():  # while this one waited its turn at the database
             return
-        msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]))
+        kind = m["kind"]
+        disabled = (
+            not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("forum_week", "ask_match", "ask_hidden", "contact_ask", "contact_ok"))
+            or not cfg.enable_kbtu_signin and kind in ("sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
+            or not (cfg.enable_timetable and cfg.enable_kbtu_signin) and kind == "sid_page_clash"
+        )
+        msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled)
         if msg is None:
             return
         text, button, start = msg

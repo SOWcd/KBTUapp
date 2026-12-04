@@ -67,7 +67,7 @@ def _share_start(cfg: Config, con, chat_id: int, secret: str, lang: str) -> dict
     """t.me/<bot>?start=sh_<secret>, from the app outside Telegram (a browser, the phone apps: tg.ts shareVia): the card
     as it will look, with one button that opens Telegram's chat picker and drops the same card there (inline_answer).
     Not the card's own button: the giver's tap on "Claim" would use up a one-time link."""
-    card = logic.share_card(con, chat_id, secret, start=True)
+    card = logic.share_card(con, chat_id, secret, start=True, forum=cfg.enable_forum)
     if not card:  # expired, opened already, or another person's link: one answer
         text, button = texts.bot_message(lang, "share_gone")
         return {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
@@ -241,7 +241,7 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     The answer has counts and language names only. The file is read in memory and never kept; nothing of the page
     goes to the log. The student ID on it, once the name matched, may correct the account's (_page_sid)."""
     chat = msg.get("chat") or {}
-    if chat.get("type") != "private":
+    if not cfg.enable_timetable or chat.get("type") != "private":
         return None
     u = _student(con, chat["id"])
     lang = u["lang"] if u else str((msg.get("from") or {}).get("language_code") or "")[:2]
@@ -267,7 +267,8 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang)
     if got is None:  # the account deleted while the page was read: its week doesn't come back
         return say("sched_signin")
-    await asyncio.to_thread(_page_sid, con, u["id"], week.sid)
+    if cfg.enable_kbtu_signin:
+        await asyncio.to_thread(_page_sid, con, u["id"], week.sid)
     page, words = got["lang"], texts.pick(texts.SCHED_LANG, lang)
     same, changes = page in got["had"], got["added"] + got["removed"] + got["moved"]
     if not got["was"] or not page or not same and len(got["has"]) < 2:
@@ -456,7 +457,7 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
     msg, data = cq.get("message") or {}, str(cq.get("data") or "")
     f = re.fullmatch(r"(ct|ps):(\d+)(?::([0-9a-f]{8}))?(?::([yn]))?|an:([yn])", data)
     ack = {"callback_query_id": cq["id"]}
-    if not f or f[1] != "ct":
+    if not f or f[1] != "ct" or not cfg.enable_forum:
         await _tg(cfg, http, "answerCallbackQuery", ack)
     if m := re.fullmatch(r"wl:([A-Za-z0-9_-]{43})", data):
         sender, chat = cq.get("from") or {}, msg.get("chat") or {}
@@ -487,6 +488,8 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
         return
     # the forum's cards: Accept/Decline an offer, stop the pings; an: more messages like the elective's? (the tapper's own row)
     if f:
+        if not cfg.enable_forum and f[1] in ("ct", "ps"):
+            return
         u = one(con, "SELECT id, lang FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
         if not u or not msg:
             if f[1] == "ct":
