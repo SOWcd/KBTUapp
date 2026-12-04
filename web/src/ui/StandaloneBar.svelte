@@ -120,13 +120,14 @@
 </header>
 
 <style>
-  /* Centre the 34 px pills on the 38 px capsule, with 10 px clearance on each side. */
+  /* One line of three islands: the pills as tall as the capsule (38 px), 10 px clear of it, 12 px from the edges
+     (the bottom bar keeps the same gutters and gap, ui/Nav.svelte). */
   .bar { position: absolute; inset: max(8px, calc(var(--safe-top) + (var(--tg-head) - 38px) / 2)) 0 auto; height: 38px;
     z-index: calc(var(--z-sheet) + 7); padding-inline: 12px; display: flex; align-items: center; pointer-events: none; }
   @media (min-width: 800px) {
     :global(html:not([data-sheet], [data-ntabs])) .bar { top: calc(var(--dock-top) + 8px); }
   }
-  .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
+  .side { position: relative; flex: none; width: var(--pill); height: 38px; border-radius: var(--r-full); background: none; color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
   .side > .tone-base { background: var(--glass-bar); }
@@ -140,10 +141,10 @@
   .side:active { transform: scale(var(--swell)); opacity: 1; }
   .face:active { transform: none; opacity: 1; } /* the left pill's face rides its pill's swell */
   .side :global(svg) { flex: none; }
-  .more { position: absolute; right: 12px; top: 2px; display: flex; align-items: center; justify-content: center; }
+  .more { position: absolute; right: 12px; top: 0; display: flex; align-items: center; justify-content: center; }
   .more.away, .grid.away { opacity: 0; transform: translateX(12px) scale(.9); }
-  .face::after { content: ''; position: absolute; inset: -5px 0; } /* 34 seen, 44 to the finger, on what takes the tap: the left pill's face, the right pill itself */
-  .more > .tone-base::after { content: ''; position: absolute; inset: -5px 0; pointer-events: auto; }
+  .face::after { content: ''; position: absolute; inset: -3px 0; } /* 38 seen, 44 to the finger, on what takes the tap: the left pill's face, the right pill itself */
+  .more > .tone-base::after { content: ''; position: absolute; inset: -3px 0; pointer-events: auto; }
 
   /* The shelf springs 8 px below the bar with 2% overshoot. On closing, glass and tiles travel together;
      the glass fades before it shrinks to the dots, avoiding a dark box around them. */
@@ -152,10 +153,10 @@
     .bar { --spring: linear(0, 0.083 4%, 0.26 8%, 0.503 13%, 0.707 18%, 0.875 24%, 0.967 30%, 1.011 37%, 1.02 45%, 1.011 55%, 1.003 67%, 1 80%, 1); }
   }
   .catch { position: fixed; inset: 0; pointer-events: auto; }
-  .shelf { position: absolute; right: 12px; top: 2px; width: var(--pill); height: 34px; border-radius: var(--r-xl); opacity: 0; pointer-events: none;
+  .shelf { position: absolute; right: 12px; top: 0; width: var(--pill); height: 38px; border-radius: var(--r-xl); opacity: 0; pointer-events: none;
     transition: transform 420ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring), opacity 180ms linear; }
   .shelf > .tone-base { background: var(--glass-thick); }
-  .shelf.open { width: 192px; height: 172px; transform: translateY(42px); opacity: 1; pointer-events: auto;
+  .shelf.open { width: 192px; height: 172px; transform: translateY(44px); opacity: 1; pointer-events: auto;
     transition: transform 520ms var(--spring), width 520ms var(--spring), height 520ms var(--spring), opacity 120ms var(--ease); }
   /* the pill's face: the dots leave it (they are the tiles, below), an x turns in where they were */
   .more > :global(svg) { opacity: 0; transform: rotate(-90deg) scale(.5); transition: opacity 180ms var(--ease) 80ms, transform 320ms var(--ease) 40ms; }
@@ -212,7 +213,7 @@
   .left.field { width: 100%; }
   .left.field:active { transform: none; }
   .field .face { opacity: 0; }
-  .fld { position: absolute; inset: 0; display: flex; align-items: center; gap: 6px; padding: 0 2px 0 11px; opacity: 0;
+  .fld { position: absolute; inset: 0; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 12px; opacity: 0;
     transition: opacity 140ms var(--ease); }
   .field .fld { opacity: 1; transition: opacity 260ms var(--ease) 120ms; }
   .fld input { flex: 1; min-width: 0; height: 100%; font: 450 var(--fs-row)/1.2 var(--font-text); letter-spacing: -0.012em; color: var(--text); }

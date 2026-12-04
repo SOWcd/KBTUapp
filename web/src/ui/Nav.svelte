@@ -1,7 +1,8 @@
 <script lang="ts">
   // Bottom nav (floating glass: base.css .glass-pill is this bar's recipe, kept there so every island is the same glass): icons only, the capsule above says the tab's name (a label under
-  // each icon only repeated it); the active one in the accent on a raised lighter pill that glides to it on the tab
-  // spring, a slight stretch on the way. Equal tabs
+  // each icon only repeated it); the active one in full ink on a raised lighter pill that glides to it on the tab
+  // spring, a slight stretch on the way. One family with the top bar (ui/StandaloneBar, ui/Capsule): its 12 px gutters
+  // and 10 px gap, its 3 px inset, its heavy monochrome icons; taller only because a thumb lands here. Equal tabs
   // that stay put, so nothing jumps while a drag previews them. Press and drag along the bar previews tabs; the tab
   // switches on release. Always the slim size; hides under a sheet (and the Feed). The corner: its own round glass
   // button beside it, KRI (the assistant leads anywhere, the map is its first row); the map for a guest
@@ -79,7 +80,7 @@
     {@const Icon = TAB_ICON[tab]}
     <button class="tab" class:on={shown === i} aria-current={ui.tab === tab ? 'page' : undefined} aria-label={labels[i]} onclick={() => pick(i)}>
       <span class="ic">
-        <Icon size={24} strokeWidth={2} />
+        <Icon size={22} strokeWidth={2.2} />
         {#if dot[i]}<i class="dot"></i>{/if}
       </span>
       <span class="label" aria-hidden="true">{labels[i]}</span>
@@ -91,14 +92,14 @@
 <button class="mapb glass glass-pill" aria-label={kri ? t('as.askAi') : t('map.open')} use:glass={{ bloom: true }} use:refract
         onpointerdown={warm} onclick={corner}>
   <span class="tone-base" aria-hidden="true"></span>
-  {#if kri}<Sparkles size={24} strokeWidth={2} />{:else}<MapIcon size={24} strokeWidth={2} />{/if}
+  {#if kri}<Sparkles size={22} strokeWidth={2.2} />{:else}<MapIcon size={22} strokeWidth={2.2} />{/if}
 </button>
 </div>
 
 <style>
   .dock {
-    position: absolute; left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + 10px); z-index: var(--z-nav);
-    display: flex; justify-content: center; align-items: center; gap: 8px; pointer-events: none;
+    position: absolute; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 10px); z-index: var(--z-nav);
+    display: flex; justify-content: center; align-items: center; gap: 10px; pointer-events: none;
     transition: transform var(--t-slow) var(--ease-spring), visibility 0s;
   }
   .dock > * { pointer-events: auto; }
@@ -113,11 +114,12 @@
   :global(html[data-sheet]) .dock { transform: translateY(calc(100% + 40px)); visibility: hidden;
     transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
   .nav, .mapb {
-    position: relative; flex: none; height: 54px; border-radius: var(--r-full); touch-action: none; overflow: hidden;
+    position: relative; flex: none; height: 50px; border-radius: var(--r-full); touch-action: none; overflow: hidden;
     background: none; /* the body is .tone-base (it glides to solid and back: base.css glass-wake) */
   }
-  .nav { width: min(250px, calc(100% - 100px)); padding: 4px; display: flex; }
-  .mapb { width: 54px; display: grid; place-items: center; color: var(--text); }
+  /* edge to edge on a phone, the corner button under the top bar's right pill; a wide phone keeps the group centred */
+  .nav { width: min(360px, calc(100% - 60px)); padding: 3px; display: flex; }
+  .mapb { width: 50px; display: grid; place-items: center; color: var(--text); }
   .mapb > :global(svg) { position: relative; }
   .mapb:active { transform: scale(var(--swell)); opacity: 1; }
   .nav > .tone-base, .mapb > .tone-base { background: var(--glass-bar); }
@@ -125,7 +127,7 @@
      Three properties, one each, so they compose on the compositor: `translate` slides it on the tab spring (the pages
      crossfade on the same tokens, App's .tab), `scale` is the lift, `transform` the stretch on the way (the script) */
   .lens {
-    position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--n)); border-radius: var(--r-full);
+    position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: var(--r-full);
     /* a convex body: lighter at the top, like the bar itself */
     background: linear-gradient(var(--lens-top), transparent 70%), var(--lens);
     box-shadow: var(--lens-shadow);
@@ -151,7 +153,7 @@
     transition: color var(--t-base) var(--ease), transform var(--t-spring) var(--ease-bounce);
   }
   .tab:active { transform: scale(0.94); transition-duration: var(--t-base), var(--t-press); }
-  .tab.on { color: var(--accent-text); }
+  .tab.on { color: var(--text); }
   .ic { position: relative; display: inline-flex; flex: none; transition: transform var(--t-slow) var(--ease-spring), scale var(--t-spring) var(--ease-bounce); }
   .dot { position: absolute; top: -1px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
   .label { display: none; }
