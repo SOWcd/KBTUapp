@@ -298,6 +298,9 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
                       AND expected_name(full_name, s.ms_oid, s.ms_profile, s.manual, s.first_name, s.last_name)))
                 RETURNING key""", v.id, v.id, v.id, v.id, v.id):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (f"roster_done:{key}", str(core.now())))
+        # what an organizer's list suggested for my profile, never answered (keyed by my ID or username: no foreign key): read before the username is cleared
+        con.execute("""DELETE FROM profile_suggestions WHERE student_id = (SELECT student_id FROM students WHERE user_id = ?)
+            OR username = (SELECT lower(tg_username) FROM users WHERE id = ?)""", (v.id, v.id))
         con.execute("""UPDATE users SET bio = '', showcase = '', qr_code = NULL, link_code = NULL, cal_token = NULL, nick = NULL, avatar_tg = 1,
             avatar_file_id = NULL, tg_username = NULL, tg_first_name = '', tg_last_name = '', tg_photo_url = NULL, tg_photo_path = NULL, tg_photo_src = NULL, tg_photo_at = NULL, mark = NULL,
             skin_org = NULL, skin_pick = NULL, skin_look = NULL, frame = NULL, card_no = NULL, delete_at = NULL, city = NULL, city_hidden = 0, referred_by = NULL, link_opens = 0, announce_ok = NULL,
@@ -318,9 +321,6 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("""DELETE FROM qr_expected WHERE email IN (SELECT lower(email) FROM students WHERE user_id = ?
             UNION SELECT lower(json_extract(value, '$.email')) FROM meta WHERE key = ? AND json_valid(value))
             OR email = ?""", (v.id, f"ms:{v.id}", f"#u{v.id}"))  # '#u<id>': my row a roll call took from its event's sign-ups (roll.py)
-        # what an organizer's list suggested for my profile, never answered (keyed by my ID or username: no foreign key)
-        con.execute("""DELETE FROM profile_suggestions WHERE student_id = (SELECT student_id FROM students WHERE user_id = ?)
-            OR username = (SELECT lower(tg_username) FROM users WHERE id = ?)""", (v.id, v.id))
         if s_ := one(con, "SELECT student_id, first_name, last_name FROM students WHERE user_id = ?", v.id):
             from ... import roster  # imports logic: here, not at the top
             # by my student ID only where the name is mine too (a typed ID may be a classmate's)
