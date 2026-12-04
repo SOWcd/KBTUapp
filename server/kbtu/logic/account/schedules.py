@@ -24,19 +24,20 @@ def schedule(con, v: Viewer) -> list[dict]:
         return []
     got = rows(con, "SELECT * FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins", v.id)
     return [{"weekday": c["weekday"], "begins": c["begins"], "ends": class_ends(c["ends"]), "subject": c["subject"], "kind": c["kind"],
-             "room": c["room"], "teacher": c["teacher"], "names": n or None} for c, n in zip(got, _names(got))]
+             "room": c["room"], "teacher": c["teacher"], "names": n or None} for c, n in zip(got, _names(got)[1])]
 
 
-def _names(saved, guess: bool = True) -> list[dict]:
-    """Each saved class's names by language. A week the bot saved before it kept them has its subject
-    alone: with `guess`, in the language its letters tell (portal.guess_lang), the same for the whole week (one page).
-    The guess is for showing and matching only, never written: a wrong one would stick."""
-    out = [json.loads(c["names"]) if c["names"] else {} for c in saved]
-    bare = [(c["subject"], n) for c, n in zip(saved, out) if c["subject"] not in n.values()]
-    if guess and (lang := portal.guess_lang([s for s, _ in bare])):
+def _names(saved) -> tuple[list[dict], list[dict]]:
+    """Each saved class's names by language, decoded once: (stored, shown). A week the bot saved before it kept them
+    has its subject alone: shown also names it in the language its letters tell (portal.guess_lang), the same for the
+    whole week (one page). The guess is for showing and matching only, never written: a wrong one would stick."""
+    stored = [json.loads(c["names"]) if c["names"] else {} for c in saved]
+    shown = [dict(n) for n in stored]
+    bare = [(c["subject"], n) for c, n in zip(saved, shown) if c["subject"] not in n.values()]
+    if lang := portal.guess_lang([s for s, _ in bare]):
         for s, n in bare:
             n.setdefault(lang, s)
-    return out
+    return stored, shown
 
 
 def sched_langs(names: list[dict]) -> list[str]:
@@ -120,7 +121,8 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None) -> dict
 def _merge(saved, lessons: list, lang: str | None) -> tuple[dict, list[dict], list[dict]]:
     """save_schedule's matching, no database: what changed, the new classes, each one's names."""
     page, lang = lang, lang or portal.guess_lang([x.subject for x in lessons])
-    old = [{**c, "known": n, "stored": s, "name": n.get(lang)} for c, n, s in zip(map(dict, saved), _names(saved), _names(saved, False))]
+    stored, shown = _names(saved)
+    old = [{**c, "known": n, "stored": s, "name": n.get(lang)} for c, n, s in zip(map(dict, saved), shown, stored)]
     new = sorted(({**vars(x), "name": x.subject} for x in lessons), key=_at)
     for c in old + new:
         c["who"] = _who(c)
