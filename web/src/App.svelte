@@ -14,7 +14,7 @@
   import { ui, TABS, overlays, open, close, say, moment, backTo, goTab, here, type Tab } from './lib/state/ui.svelte';
   import { native, nativeTabs, nativeTickets } from './lib/native';
   import { may } from './lib/perms';
-  import { session, loadMe, setLoginHook, asStudent, takeAgain, runningCheckin } from './lib/state/session.svelte';
+  import { session, loadMe, setLoginHook, asStudent, takeAgain, runningCheckin, areaOn } from './lib/state/session.svelte';
   import { askAfterTeamMark } from './lib/reports';
   import { readCache, savedGallery, writeCache } from './lib/state/cache';
   import { recovery } from './lib/state/recovery';
@@ -100,6 +100,7 @@
   const offline = () => say(t('common.offline'), 'pleading_face_3d');
   sheets.login = (after, lock) => {
     if (session.me?.student?.ms) { after?.(); return; }
+    if (!areaOn('portal')) { say(t('login.closed'), 'locked_3d'); return; } // no university sign-in here: nothing to open
     // (asked twice while the chunk comes: the second finds the first open)
     const go = () => { if (Login && !overlays.some((o) => o.component === Login && !o.closing)) open(Login, { after, why: after ? 'go' : 'other', lock }); };
     if (Login) go(); else void loginSheet().then(go, offline);
@@ -131,7 +132,7 @@
 
   // ---- the Clubs tab: one feed for everyone; a club of mine opens its Studio pushed over it (round 5) ----
   // the bar's tabs: the forum only where the server opened it (FORUM_CHANNEL; its policy section in force)
-  const tabs = $derived(TABS.filter((k) => k !== 'forum' || session.channel));
+  const tabs = $derived(TABS.filter((k) => k !== 'forum' || session.channel && areaOn('forum')));
   $effect(() => { if (session.boardKnown && !session.channel && ui.tab === 'forum') ui.tab = 'afisha'; }); // the server's word, not the launch copy's
   $effect(() => {
     const uid = session.me?.id, blocked = session.banned || session.revoked;
@@ -189,7 +190,7 @@
     if (session.banned) return;
     // the tabs are built: now the map, with MapLibre, its workers and the first floor (owner, Nov 15: the first tap on
     // the map opens it at once, no blank frame)
-    if (!k) { idle(warmMap); return; }
+    if (!k) { if (areaOn('map')) idle(warmMap); return; }
     built[k] = true;
     const draw = () => idle(() => {
       if (ui.tab === k) { idle(prebuild); return; }
@@ -362,6 +363,7 @@
     if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
     if (p === 'verify') { sheets.login(); return; }
     if (p === 'afisha') { ui.tab = 'afisha'; return; }
+    if ((p === 'map' || p === 'exit') && !areaOn('map') || p === 'sched' && !areaOn('timetable')) return; // a link into an area switched off
     if (p === 'map') { sheets.map(); return; }
     if (p === 'awards') { ui.tab = 'profile'; asStudent(() => sheets.awards()); return; }
     if (p === 'feed') { ui.tab = 'afisha'; sheets.feed(); return; }
@@ -655,7 +657,7 @@
     if (snap) {
       localize(snap); // translate the plain cache before assigning it to reactive state
       if (inTelegram) {
-        session.me = snap.me; session.ready = true; session.board = !!snap.me?.board; session.channel = !!snap.me?.forumChannel; // the last launch's word until the server's
+        session.me = snap.me; session.ready = true; session.board = !!snap.me?.board; session.off = snap.me?.off ?? []; session.channel = !!snap.me?.forumChannel; // the last launch's word until the server's
       }
       data.events = snap.events; data.orgs = snap.orgs; data.schedule = snap.schedule; data.posts = snap.posts; data.castings = snap.castings ?? []; data.friends = snap.friends ?? null; data.myCard = snap.myCard ?? null; data.news = snap.news ?? null; data.studio = snap.studio ?? {}; data.team = snap.team ?? {}; data.eventsReady = true;
       data.scheduleReady = !!snap.schedule.length; data.postsReady = !!snap.posts.length;
@@ -683,7 +685,7 @@
       // a game I'm still in: straight back into it (a sheet like a tap's: the launch's moments wait behind it)
       // (not on the last launch's copy: an /api/me that failed or was overtaken; not over a Microsoft return)
       const game = !microsoftReturn && resumeGame(session.me?.game, tg.startParam, session.failed || session.me === cached);
-      if (inTelegram && !tg.startParam && session.me && !session.me.student?.ms && !microsoftReturn) {
+      if (inTelegram && !tg.startParam && session.me && !session.me.student?.ms && !microsoftReturn && areaOn('portal')) {
         void api.msClaim('').then(async () => {
           await loadMe();
           if (session.banned || session.revoked) return;

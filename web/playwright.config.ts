@@ -40,7 +40,7 @@ export default defineConfig({
   // every flow in every browser, phone size and theme: 8 projects
   ...browsers.flatMap((b) => phones.flatMap((p) => themes.map((theme) => ({
     name: `${b.name}-${p.name}-${theme}`,
-    testIgnore: /(snap|a11y|android|desktop)\.spec\.ts$/,
+    testIgnore: /(snap|a11y|android|desktop|brand)\.spec\.ts$/,
     use: {
       ...b.device,
       browserName: b.device.defaultBrowserType,
@@ -93,5 +93,21 @@ export default defineConfig({
     },
     metadata: { theme: 'dark', platform: 'tdesktop', now: SNAP_AT },
   },
+  // a client's build (e2e/brand.spec.ts; .github/workflows/brand.yml builds it with BRAND=unorta and the KBTU-only areas
+  // off): the same checks, and its screens as pictures a person looks at, 390 px at 2x
+  ...themes.map((theme) => ({
+    name: `brand-${theme}`,
+    testMatch: /brand\.spec\.ts$/,
+    use: {
+      ...devices['Pixel 7'],
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      locale: 'ru-RU', // the entrance outside Telegram takes the browser's language
+      colorScheme: theme,
+      hasTouch: true,
+      reducedMotion: 'reduce' as const,
+    },
+    metadata: { theme, now: SNAP_AT },
+  })),
   ],
 });

@@ -52,7 +52,7 @@
   import { answer } from '../../lib/answer';
   import { power } from '../../lib/state/power.svelte';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
-  import { session, asStudent } from '../../lib/state/session.svelte';
+  import { session, asStudent, areaOn } from '../../lib/state/session.svelte';
   import type { AssistAction } from '../../lib/api/types';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic, openLink } from '../../lib/tg';
@@ -406,7 +406,7 @@
     {/if}
     <div class="bar">
       <!-- the map, one tap away as when it had the bar's corner: beside the field, there with or without a conversation -->
-      <button class="mapb" aria-label={t('as.map')} onclick={openMap}><MapIcon size={20} /></button>
+      {#if areaOn('map')}<button class="mapb" aria-label={t('as.map')} onclick={openMap}><MapIcon size={20} /></button>{/if}
       <div class="inp"><Composer bind:value={draft} placeholder={t('as.ph')} maxlength={300} sending={busy} label={t('cm.send')} onsend={() => ask(draft)} pill {focus} /></div>
     </div>
     <p class="note">{t('as.note')}</p>

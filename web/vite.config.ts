@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
@@ -6,6 +6,7 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { shellOf } from './src/lib/shell';
+import type { Brand } from './src/lib/brand';
 
 // What the first screen needs is asked for with the HTML, not after the bundle runs: Inter's latin and cyrillic files
 // (the CSS names them only once it is parsed) and a Kazakh or English student's language chunk (main.ts waits for it
@@ -113,10 +114,59 @@ function lucideIcon(): Plugin {
   };
 }
 
+// A client's build: `BRAND=<id> npm run build` takes brands/<id>/brand.json (src/lib/brand.ts says what is in it). The
+// app reads it as __BRAND__ (its name in every string, its mark in KbtuMark's place); here the page gets the name, the mark on the boot
+// screen and the accent over the tokens, and the manifest the name. The folder's other files replace public/'s
+// (favicon.svg). Without BRAND nothing here runs: KBTU's build is what it always was.
+// shortcut: a brand has no PNG icons or launch pictures of its own (the page and the manifest name only its SVG);
+// draw them into brands/<id>/ and list them here when a client goes on home screens.
+const brandId = process.env.BRAND ?? '';
+if (!/^[a-z0-9-]*$/.test(brandId)) throw new Error('BRAND is a folder name under web/brands');
+const brandDir = fileURLToPath(new URL(`./brands/${brandId}/`, import.meta.url));
+const brand: Brand | null = brandId ? JSON.parse(readFileSync(join(brandDir, 'brand.json'), 'utf8')) : null;
+function branded(b: Brand): Plugin {
+  const hex = /^#[0-9a-f]{6}$/i;
+  if (![b.accent, b.accent2, b.accentText.dark, b.accentText.light].every((c) => hex.test(c)) || !/^[\w .,-]+$/.test(b.mark) || /[<>&"]/.test(b.name + b.short))
+    throw new Error('brand.json: colours are #RRGGBB, the mark is one path, the names are plain text');
+  const rgb = [1, 3, 5].map((i) => parseInt(b.accent.slice(i, i + 2), 16)).join(', ');
+  // after the app's stylesheet and one step more specific than tokens.css, which stays KBTU's
+  const css = `html:root{--accent:${b.accent};--accent-2:${b.accent2};--tile-accent:${b.accent};--grad-accent:linear-gradient(135deg,${b.accent},${b.accent2})}
+html.theme-dark,html .theme-dark{--accent-text:${b.accentText.dark};--accent-soft:rgba(${rgb}, 0.18)}
+html.theme-light,html .theme-light{--accent-text:${b.accentText.light};--accent-soft:rgba(${rgb}, 0.12)}
+#boot b:nth-child(1){--c:${b.accent}}#boot b:nth-child(2){--c:${b.accent2}}`;
+  const swap = (html: string, re: RegExp, to: string) => { if (!re.test(html)) throw new Error(`kb-brand: index.html has no ${re}`); return html.replace(re, to); };
+  const mark = fileURLToPath(new URL('./src/ui/BrandMark.svelte', import.meta.url));
+  return {
+    name: 'kb-brand',
+    enforce: 'pre',
+    // the app's mark, wherever it is drawn (ui/KbtuMark.svelte's importers): the brand's
+    resolveId(source) {
+      if (/(^|\/)KbtuMark\.svelte$/.test(source)) return mark;
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        html = swap(html, /KBTU App/g, b.name);
+        html = swap(html, /KBTU APP · /, b.name.toUpperCase() + ' · '); // the boot screen's legend
+        html = swap(html, /<div class="mk">.*?<\/div>/, `<svg class="mk" viewBox="0 0 28 24"><path fill="currentColor" d="${b.mark}"/></svg>`);
+        html = swap(html, /<!-- splash:start -->[\s\S]*<!-- splash:end -->\n?/, '');
+        html = swap(html, /<link rel="apple-touch-icon"[^>]*>\n?/, '');
+        return { html, tags: [{ tag: 'style', attrs: { id: 'brand-css' }, children: css, injectTo: 'head' }] };
+      },
+    },
+    writeBundle(opts) {
+      cpSync(brandDir, opts.dir!, { recursive: true, filter: (f) => !f.endsWith('brand.json') });
+      const file = join(opts.dir!, 'manifest.json'), m = JSON.parse(readFileSync(file, 'utf8'));
+      writeFileSync(file, JSON.stringify({ ...m, name: b.name, short_name: b.name, icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' }] }, null, 2));
+    },
+  };
+}
+
 export default defineConfig({
   // relative URLs: the same build works at kbtu.sow.kz/ and under a sub-path like /next/
   base: './',
-  plugins: [lucideIcon(), svelte(), preloads(), compileHints(/^(EventSheet|PersonSheet|ClubSheet|CampusMap)$/), precompress(), serviceWorker()],
+  define: { __BRAND__: JSON.stringify(brand), __APP_NAME__: JSON.stringify(brand?.name ?? 'KBTU App') },
+  plugins: [...(brand ? [branded(brand)] : []), lucideIcon(), svelte(), preloads(), compileHints(/^(EventSheet|PersonSheet|ClubSheet|CampusMap)$/), precompress(), serviceWorker()],
   server: { host: true, port: 5180 },
   // not prebundled in dev, so the dev server's icons go through ui/LucideIcon.svelte too (plugins don't run in a prebundle)
   optimizeDeps: { exclude: ['@lucide/svelte'] },

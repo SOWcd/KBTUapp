@@ -26,6 +26,7 @@ vi.mock('../../screens/club/StudioPane.svelte', () => ({ default: 'StudioPane' }
 vi.mock('./session.svelte', () => ({
   session: h.session,
   loadMe: () => Promise.resolve(),
+  areaOn: () => true,
   asStudent: (action: () => void, ...again: unknown[]) => { h.log.push(['asStudent', ...again]); action(); },
 }));
 // open's tap time (its 5th argument, for the counters) is left out: only what opens matters here

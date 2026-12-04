@@ -1,6 +1,7 @@
 // Language: the person's explicit choice → their Telegram language → Russian.
 // `i18n.lang` is reactive state, so every t() in a template re-renders when it changes —
 // no reload (a reload looks like a crash).
+import { rebrand } from '../brand';
 import ru, { type Dict, type Key, type Plural } from './ru';
 import { tg } from '../tg';
 import { campusPlace, EVENT_BUILDINGS, type CampusPlace } from '../campusPlace';
@@ -48,6 +49,7 @@ const rules: Record<Lang, Intl.PluralRules> = {
 };
 
 function fill(s: string, vars?: Record<string, string | number>): string {
+  if (__BRAND__) s = rebrand(s, __BRAND__); // (the build's own constant: KBTU's build drops the line) before the holes are filled: a person's own words are never renamed
   return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
 }
 

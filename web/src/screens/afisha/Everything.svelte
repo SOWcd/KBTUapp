@@ -17,7 +17,7 @@
   import { data } from '../../lib/state/data.svelte';
   import { channel, channelPosts } from '../../lib/state/channel.svelte';
   import { subj, subjIndex, subjReady } from '../../lib/state/subjects.svelte';
-  import { session } from '../../lib/state/session.svelte';
+  import { areaOn, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { ui } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
@@ -78,7 +78,7 @@
   const news = $derived(once([...data.posts, ...(data.news?.casts ?? []), ...(data.news?.posts ?? [])], (p) => p.id));
   const posts = $derived(session.channel ? once([...channelPosts(), ...(more?.r.posts ?? [])], (p) => p.id) : []);
   const farPosts = $derived(new Set(fresh ? more!.r.posts.map((p) => p.id) : []));
-  const places = $derived.by((): Place[] => SPOTS.map((s) => {
+  const places = $derived.by((): Place[] => (areaOn('map') ? SPOTS : []).map((s) => {
     const name = t(`route.spot.${s.k}` as 'route.spot.canteen');
     return { name, names: spotNames(s), open: s.room ?? name, floor: s.f ?? floorOf(s.room) };
   }));
