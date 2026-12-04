@@ -20,7 +20,7 @@ FORM_PAGE = {
            "shut": "Форма жабылған.", "empty": "Кемінде бір сұраққа жауап беріңіз.",
            "closed": ("Форма жабық", "Жауаптар енді қабылданбайды. Қызығушылығыңызға рақмет!"),
            "none": ("Мұндай форма жоқ", "Сілтемені тексеріңіз: қате кеткен болуы мүмкін.")},
-    "en": {"openApp": "Open in KBTU App", "research": "This research is for verified students. Answer once in the Research section of the Forum in the app.",
+    "en": {"openApp": "Open in KBTU App", "research": "This study is for verified students. You can answer it once in the app: Forum → Research.",
            "anon": "Anonymous", "other": "Other", "otherHint": "Your own answer", "many": "Choose any that apply",
            "required": "Please answer this question", "send": "Submit", "thanks": "Thank you!", "made": "Made in KBTU App",
            "fail": "It didn't send. Check your connection and try again.", "full": "Too many answers today. Please try again tomorrow.",
@@ -51,7 +51,7 @@ MS_PAGE = {
            "nope": ("Ештеңе байланбады", "Бұл бетті жаба бер."),
            "fail": ("Болмады", "Бетті жауып, қосымшадан қайта көр."),
            "linked": ("Аккаунт бос емес", "Бұл ҚБТУ аккаунты басқа Telegram-ға байланған. Қате болса, @Sowers-ке жаз."),
-           "otherMs": ("Расталған", "Профилің басқа ҚБТУ аккаунтымен расталған."),
+           "otherMs": ("Бұрыннан расталған", "Профилің басқа ҚБТУ аккаунтымен расталған."),
            "notKbtu": ("ҚБТУ аккаунты керек", "s_tegi@kbtu.kz түріндегі логинмен кір — жеке не басқа Microsoft аккаунты жарамайды. Қосымшаға оралып, қайта көр."),
            "expired": ("Сілтеменің мерзімі өтті", "Кіру сілтемесі 15 минут жарамды. Қосымшаға оралып, батырманы қайта бас."),
            "open": "Telegram-ға оралу",
@@ -103,7 +103,7 @@ AKO_MAIL = {
 CERT_CONSENT = {
     "ru": "Подтверждаю, что АКО получила согласие каждого владельца в этом списке на обработку данных сертификата и публикацию его статуса, имени владельца, программы, даты, номера и организации, выдавшей сертификат, по ссылке или QR-коду согласно разделу 17 политики конфиденциальности.",
     "kk": "Осы тізімдегі әрбір иесінің сертификат деректерін өңдеуге және құпиялылық саясатының 17-бөліміне сәйкес сілтеме немесе QR-код арқылы сертификаттың мәртебесін, иесінің аты-жөнін, бағдарламаны, күнін, нөмірін және сертификатты берген ұйымды жариялауға келісімін КББА алғанын растаймын.",
-    "en": "I confirm that AKO obtained each holder's consent in this list to process their certificate data and publish its status, holder name, program, date, number and issuing organisation through a link or QR code under section 17 of the privacy policy.",
+    "en": "I confirm that AKO obtained each holder's consent in this list to process their certificate data and publish its status, the holder's name, the program, date, number and issuing organization through a link or QR code under section 17 of the privacy policy.",
 }
 
 # the public page of a certificate an org issued (logic/certs.py page, /c/<code>)
@@ -111,7 +111,7 @@ CERT_PAGE = {
     "ru": {"title": "Проверка сертификата", "valid": "Сертификат действителен", "revoked": "Сертификат отозван",
            "none": "Сертификат не найден", "noneLine": "Проверьте ссылку или код на сертификате.",
            "name": "Владелец", "program": "Программа", "date": "Дата", "number": "Номер", "by": "Выдан"},
-    "kk": {"title": "Сертификатты тексеру", "valid": "Сертификат жарамды", "revoked": "Сертификат кері қайтарылды",
+    "kk": {"title": "Сертификатты тексеру", "valid": "Сертификат жарамды", "revoked": "Сертификаттың күші жойылды",
            "none": "Сертификат табылмады", "noneLine": "Сертификаттағы сілтемені немесе кодты тексеріңіз.",
            "name": "Иесі", "program": "Бағдарлама", "date": "Күні", "number": "Нөмірі", "by": "Берген"},
     "en": {"title": "Certificate check", "valid": "The certificate is valid", "revoked": "The certificate was revoked",
