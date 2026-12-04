@@ -36,9 +36,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  new-club name message (PR 731: 215,166): the no-KBTU words in the ru dictionary. +200 for Patron levels and the
  *  medal ranking (PR 734): their words in the ru dictionary; the ranking screen is lazy. Then down to 210,978 (215,333 ->
  *  210,928): the club screens' recruitment and memo words (cast.*, memo.*: 255 entries) left ru.ts for lib/i18n/club, their screens' chunk.
- *  +250 for a deployment's switched-off areas (211,244): session's areaOn and its checks in the shell, the bar, the Afisha's
+ *  +300 for a deployment's switched-off areas (211,318): session's areaOn and its checks in the shell, the bar, the Afisha's
  *  rows and the launch (they decide what the first screen draws), and the closed sign-in's word in the ru dictionary. */
-const MAX_START_GZIP = 211_286;
+const MAX_START_GZIP = 211_336;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
