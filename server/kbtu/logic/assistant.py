@@ -364,8 +364,7 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
 
 # ------------------------------------------------------------ the university's documents (DOCS, kbtu/docs.py)
 # Their excerpts join the brief: the chunks the question finds, each with its source for the answer to cite. The
-# question is searched here, in the docs file on our server; with DOCS=hybrid its embedding comes from Cloudflare
-# (app.py, only where the policy names Cloudflare for the questions). Nothing of the search is kept.
+# question is searched here, in the docs file on our server. Nothing of the search is kept.
 
 def intake(s) -> int | None:
     """The year a student most likely entered, from their year of study (both already in the brief): a curriculum is
@@ -413,14 +412,14 @@ def docs_query(body: dict) -> str:
     return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and len(q.split()) < 4 else q
 
 
-def with_docs(msgs: list[dict], q: str, qvec=None, year: int | None = None, *, ok: dict | None = None) -> list[dict]:
+def with_docs(msgs: list[dict], q: str, year: int | None = None, *, ok: dict | None = None) -> list[dict]:
     """The messages with the documents' rule in the system message and their excerpts quoted in a message just before
     the question (none found, or no docs file: as they were; the question stays the last message). The same excerpts
     join the reply's trusted facts in `ok`. `year`: the student's intake, whose curricula come first."""
     from .. import docs
     try:
-        hits = DOCS.search(q, qvec, k=DOCS_K, intake=year) if DOCS else []
-    except Exception as exc:  # no docs file yet, a rebuild mid-swap, another model's vectors: the answer goes without
+        hits = DOCS.search(q, k=DOCS_K, intake=year) if DOCS else []
+    except Exception as exc:  # no docs file yet or a failed search: the answer goes without
         if not isinstance(exc, (OSError, sqlite3.Error)):
             logging.getLogger("kbtu.assistant").warning("docs: search failed (%s)", type(exc).__name__)
         hits = []

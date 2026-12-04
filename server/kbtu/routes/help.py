@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import asyncio
 
-import httpx
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
-from .. import ai, db, docs, llm, logic
-from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body, log
+from .. import ai, db, llm, logic
+from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body
 from ..logic import ApiError
 from .shared import Setup
 
@@ -156,22 +155,6 @@ def add(api: APIRouter, s: Setup) -> None:
     def help_act(con: Con, v: Asker, aid: int, body: dict = Body(...)):
         return logic.appeals.act(con, v, aid, body, "help")
 
-    async def question_vec(body: dict):
-        """DOCS=hybrid: the question's embedding for the documents' search, from Cloudflare, only where the policy names
-        Cloudflare for the assistant's questions (ai_on) and the docs file has vectors to compare it with; 3 s at most in
-        all, else None: the words' search alone."""
-        ix = logic.assistant.DOCS
-        if cfg.docs != "hybrid" or "cf" not in _ai_only(assist_only) or not (cfg.cf_account_id and cfg.cf_ai_token) \
-                or not ix or not await run_in_threadpool(ix.ready) or not ix.vectors:
-            return None
-        try:
-            async with asyncio.timeout(3):
-                r = await ai_http().post(**docs.request([logic.assistant.docs_query(body)], cfg.cf_account_id, cfg.cf_ai_token))
-            return docs.vectors(r)[0]
-        except (TimeoutError, httpx.HTTPError, KeyError, TypeError, ValueError, IndexError) as exc:
-            log.warning("docs: no question embedding (%s)", type(exc).__name__)
-            return None
-
     # the students' assistant (logic/assistant.py): with the forum's switch and policy section; the EU host only
     @api.post("/api/assistant")
     async def assistant(con: Con, v: BoardWrite, request: Request, body: dict = Body(...)):
@@ -183,7 +166,7 @@ def add(api: APIRouter, s: Setup) -> None:
             if logic.assistant.DOCS:
                 year = logic.assistant.intake(logic.one(con, "SELECT course FROM students WHERE user_id = ?", v.id))
                 msgs = await run_in_threadpool(logic.assistant.with_docs, msgs, logic.assistant.docs_query(body),
-                                               await question_vec(body), year, ok=ok)
+                                               year, ok=ok)
             # Disable reasoning so the token budget goes to the cited answer.
             # Hedge slow responses with a second key after llm.HEDGE seconds.
             # Google first, for this answer alone (policy section 5), only with this student's own yes
