@@ -256,6 +256,8 @@ export const server = {
   deleteInfo: (): Promise<{ photos: number; paid: boolean }> => call('GET', '/me/delete'), // what the delete sheet says first
   consent: (version: string): Promise<Me> => call('POST', '/me/consent', { version }), // agree to a new policy version
   keepMe: (): Promise<Me> => call('POST', '/me/keep'),
+  /** an organizer's list suggested my phone, school or year: yes saves what my profile lacks (the server's phonesuggest.CONSENT), no saves nothing */
+  answerSuggested: (id: Id, yes: boolean): Promise<Me> => call('POST', '/me/suggested', yes ? { id, yes, consent: 'sug1' } : { id, yes }),
   starsInvoice: (amount: number): Promise<{ url: string }> => call('POST', '/donate/stars', { amount }), // Support the app in Telegram Stars: a link for openInvoice
   dmOn: (event?: Id): Promise<Me> => call('POST', '/me/dm', { event }),
 

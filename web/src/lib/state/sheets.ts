@@ -18,7 +18,7 @@ export function returnToSheet(stack: Overlay[], component: Overlay['component'],
 }
 
 // wait: ms before "ok" can be tapped (a second confirm, so a double tap doesn't go through both)
-export type Ask = { title: string; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string } };
+export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string } };
 export type InviteLanding = { code: string; card: LinkCard; alreadyRegistered: boolean };
 
 /** where the map was opened from (the nav's round button): it opens out of that circle and closes back into it */

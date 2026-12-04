@@ -127,6 +127,13 @@
                                 After the event ends, only guests checked in at the door qualify. Counts only.
   .venv/bin/python -m kbtu.admin event-new <org slug or id> < event.json   publish a free guest-list event quietly.
                                 (guests and event-new also take `--gz <base64 gzip>` at the end instead of stdin)
+  .venv/bin/python -m kbtu.admin phone-suggest <event id> < list.csv   an organizer's guest list
+                                (student_id,username,first,last,phone,school,course; school and course optional, a
+                                username counts only without a valid ID): each row is only a suggestion, shown once in
+                                the app to the account of that ID or username whose name matches; what the profile
+                                lacks is saved on the person's own yes; gone on any answer and after 30 days.
+                                The list goes in on stdin, so no phone is in the process list or the shell's history;
+                                `--gz <base64 gzip>` at the end only where stdin can't be passed (the prod gate). A new list for the event replaces its old one. Counts only.
   .venv/bin/python -m kbtu.admin ai-limits --gz <base64 gzip of JSON>   the owner's AI accounts and their limits, as his
                                 machine collected them (logic/ailimits.py): shown to the creator alone in Profile; a warning
                                 level that rose is one bot message to him. Counts only.
@@ -702,6 +709,13 @@ def main(args: list[str]) -> None:
                     WHERE event_id = ? AND came_at IS NULL AND walk_in = 0 AND student_id IN ({",".join("?" * len(sids))})""",
                     (eid, eid, *sids)).rowcount
             print(f"came {marked}, claimed {guests.claim_event(con, eid)}")
+    elif cmd == "phone-suggest" and len(args) == 2 and re.fullmatch(r"[0-9]{1,18}", args[1]):
+        from .logic import phonesuggest
+        try:
+            kept, known, bad = phonesuggest.load(con, int(args[1]), gz.decode("utf-8", "replace").splitlines(keepends=True) if gz is not None else list(sys.stdin))
+        except ApiError:
+            sys.exit("no such event")
+        print(f"kept {kept}, with an account {known}, bad rows {bad}")
     elif cmd == "ai-limits" and len(args) == 1 and gz is not None:
         from .logic import ailimits
         try:

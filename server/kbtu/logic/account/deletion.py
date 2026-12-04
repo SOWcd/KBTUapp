@@ -132,7 +132,7 @@ _DEL_GONE = {
     ("takedowns", "user_id"), ("user_skills", "user_id"), ("asks", "user_id"), ("contacts", "from_id"), ("contacts", "to_id"),
     ("blocks", "user_id"), ("blocks", "blocked_id"), ("ask_pings", "user_id"),
     ("assist_uses", "user_id"),
-    ("appeal_authors", "user_id"), ("appeal_sends", "user_id"), ("appeal_consents", "user_id"), ("appeal_staff", "user_id"), ("help_staff", "user_id"), ("help_consents", "user_id"),  # my appeals go first (delete_me)
+    ("appeal_authors", "user_id"), ("appeal_sends", "user_id"), ("appeal_consents", "user_id"), ("suggestion_consents", "user_id"), ("appeal_staff", "user_id"), ("help_staff", "user_id"), ("help_consents", "user_id"),  # my appeals go first (delete_me)
     ("tgc_comments", "author_id"), ("tgc_reports", "reporter_id"), ("tgc_closed", "user_id"),  # the channel's comments: copies of mine, my reports
     ("chat_asks", "user_id"),  # the chats I suggested, waiting to tell me
     ("fwd_events", "user_id"),  # the announcements I forwarded to the bot (the drafts stay the club's, nobody's)
@@ -314,6 +314,9 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # the check-in screens' expected lists an organizer uploaded: my name, mail, phone (keyed by mail or ID, no foreign key)
         con.execute("""DELETE FROM qr_expected WHERE email IN (SELECT lower(email) FROM students WHERE user_id = ?
             UNION SELECT lower(json_extract(value, '$.email')) FROM meta WHERE key = ? AND json_valid(value))""", (v.id, f"ms:{v.id}"))
+        # what an organizer's list suggested for my profile, never answered (keyed by my ID or username: no foreign key)
+        con.execute("""DELETE FROM profile_suggestions WHERE student_id = (SELECT student_id FROM students WHERE user_id = ?)
+            OR username = (SELECT lower(tg_username) FROM users WHERE id = ?)""", (v.id, v.id))
         if s_ := one(con, "SELECT student_id, first_name, last_name FROM students WHERE user_id = ?", v.id):
             from ... import roster  # imports logic: here, not at the top
             # by my student ID only where the name is mine too (a typed ID may be a classmate's)

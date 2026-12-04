@@ -1215,6 +1215,20 @@ CREATE TABLE prefill_rest (
       phone       TEXT,
       came        INTEGER NOT NULL DEFAULT 0 CHECK (came IN (0, 1))
     , loaded_at INTEGER NOT NULL DEFAULT 0) STRICT;
+CREATE TABLE profile_suggestions (  -- an organizer's guest list has these for someone: suggestions until that person says yes (logic/phonesuggest.py)
+      id INTEGER PRIMARY KEY,
+      student_id TEXT,
+      username TEXT,                                  -- Telegram's, lowercase, only without a student ID
+      first_name TEXT NOT NULL,                       -- the list's name: a row is shown only to an account of the same name
+      last_name TEXT NOT NULL,
+      phone TEXT,                                     -- +7XXXXXXXXXX
+      school TEXT,                                    -- a school org's name, as students.school keeps it
+      course INTEGER CHECK (course BETWEEN 1 AND 6),
+      event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      CHECK (student_id IS NOT NULL OR username IS NOT NULL),
+      CHECK (phone IS NOT NULL OR school IS NOT NULL OR course IS NOT NULL)
+    ) STRICT;
 CREATE TABLE profile_views (
       day       INTEGER NOT NULL,   -- Almaty day number
       viewer_id INTEGER NOT NULL,
@@ -1627,6 +1641,13 @@ CREATE TABLE subscriptions (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, org_id)
 ) STRICT;
+CREATE TABLE suggestion_consents (  -- a row per yes, never rewritten
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,  -- whose guest list it was
+      fields TEXT NOT NULL,                           -- JSON: which of phone, school, course the yes saved (names, not values)
+      at INTEGER NOT NULL) STRICT;
 CREATE TABLE swear_hits (
       id INTEGER PRIMARY KEY,
       chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -2079,6 +2100,9 @@ CREATE INDEX posts_feed ON posts(audience, pinned, created_at);
 CREATE INDEX posts_recent ON posts(audience, created_at);
 CREATE INDEX prefill_rest_email ON prefill_rest(email);
 CREATE INDEX prefill_rest_sid ON prefill_rest(student_id);
+CREATE INDEX profile_suggestions_by_event ON profile_suggestions(event_id);
+CREATE INDEX profile_suggestions_by_sid ON profile_suggestions(student_id);
+CREATE INDEX profile_suggestions_by_username ON profile_suggestions(username);
 CREATE INDEX push_devices_session ON push_devices(session);
 CREATE INDEX push_devices_user ON push_devices(user_id);
 CREATE INDEX pymk_other ON pymk (other_id);
@@ -2145,6 +2169,8 @@ CREATE INDEX students_by_verified ON students(verified_at);
 CREATE UNIQUE INDEX students_ms_oid ON students(ms_oid) WHERE ms_oid IS NOT NULL;
 CREATE INDEX students_staff ON students(user_id) WHERE student_id GLOB 'staff*' OR consent_version = 'staff';
 CREATE INDEX subs_by_org ON subscriptions(org_id, created_at);
+CREATE INDEX suggestion_consents_by_event ON suggestion_consents(event_id);
+CREATE INDEX suggestion_consents_by_user ON suggestion_consents(user_id);
 CREATE INDEX swear_hits_by_person ON swear_hits(chat_id, tg_id, at);
 CREATE INDEX swear_hits_by_user ON swear_hits(user_id);
 CREATE INDEX takedowns_by_target ON takedowns(target, target_id);

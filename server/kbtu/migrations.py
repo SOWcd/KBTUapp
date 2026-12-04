@@ -368,4 +368,30 @@ MIGRATIONS: list[tuple[int, str]] = [
     ) STRICT;
     CREATE INDEX chess_search_attempts_by_viewer ON chess_search_attempts(viewer_id, at);
     ALTER TABLE chess_invite_limits ADD COLUMN declined_at INTEGER;"""),
+    (292, """CREATE TABLE profile_suggestions (  -- an organizer's guest list has these for someone: suggestions until that person says yes (logic/phonesuggest.py)
+      id INTEGER PRIMARY KEY,
+      student_id TEXT,
+      username TEXT,                                  -- Telegram's, lowercase, only without a student ID
+      first_name TEXT NOT NULL,                       -- the list's name: a row is shown only to an account of the same name
+      last_name TEXT NOT NULL,
+      phone TEXT,                                     -- +7XXXXXXXXXX
+      school TEXT,                                    -- a school org's name, as students.school keeps it
+      course INTEGER CHECK (course BETWEEN 1 AND 6),
+      event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      CHECK (student_id IS NOT NULL OR username IS NOT NULL),
+      CHECK (phone IS NOT NULL OR school IS NOT NULL OR course IS NOT NULL)
+    ) STRICT;
+    CREATE INDEX profile_suggestions_by_sid ON profile_suggestions(student_id);
+    CREATE INDEX profile_suggestions_by_username ON profile_suggestions(username);
+    CREATE INDEX profile_suggestions_by_event ON profile_suggestions(event_id);
+    CREATE TABLE suggestion_consents (  -- a row per yes, never rewritten
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,  -- whose guest list it was
+      fields TEXT NOT NULL,                           -- JSON: which of phone, school, course the yes saved (names, not values)
+      at INTEGER NOT NULL) STRICT;
+    CREATE INDEX suggestion_consents_by_user ON suggestion_consents(user_id);
+    CREATE INDEX suggestion_consents_by_event ON suggestion_consents(event_id);"""),
 ]

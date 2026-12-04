@@ -631,6 +631,8 @@
     dmHinted = true;
     return lazy(dmSheet, {});
   }
+  // an organizer's guest list has what my profile lacks: asked once (lib/suggested.ts, fetched only then)
+  const suggestedAsk = () => session.me?.suggested && !session.banned && !session.revoked && import('./lib/suggested').then((m) => m.askSuggested());
   function installHint() {
     if (hinted) return;
     if (!inTelegram || onComputer || tg.startParam || seen('kb-install')) return;
@@ -719,7 +721,7 @@
         moment(tgComment);
         if (desk) moment(() => { if (deskRegistry(session.me?.oversee, tg.startParam, inTelegram && onComputer, registryOpened)) sheets.registry(); });
       }
-      booted = true; setTimeout(() => { moment(celebrate); moment(installHint); moment(dmHint); });
+      booted = true; setTimeout(() => { moment(celebrate); moment(suggestedAsk); moment(installHint); moment(dmHint); });
     });
     const clockTimer = setInterval(() => (clock = nowTs()), 30000);
 

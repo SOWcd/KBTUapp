@@ -371,6 +371,8 @@ export interface Me {
   student: StudentProfile | null; // null = guest
   msOnly?: boolean;             // the creator's staff (kbtu.admin staff-ok): Microsoft and the policy, no student ID
   msPending?: { first: string; last: string; email: string; prefill?: { studentId: string } | null } | null; // signed in with Microsoft, the student ID still to type (prefill: an organizers' check-in list has it)
+  /** what an organizer's guest list has that my profile lacks (the phone's middle digits hidden): asked once, saved only on my yes */
+  suggested?: { id: Id; event: string; phone?: string; school?: string; course?: number } | null;
   consentNow?: string; // GET /api/me only: the policy version in force
   consentAccepted?: boolean; // this account accepted the policy in force
   logins?: { telegram: boolean; apple: boolean }; // GET /api/me outside Telegram: which sign-ins reach this account (logic/apple.py)

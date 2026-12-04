@@ -134,6 +134,8 @@ def me(con, v: Viewer) -> dict:
         # prefill: the student ID an organizers' check-in list, or the freshmen list when the name matches, has for this KBTU mail (checkin.py)
         "msPending": {**{k: ms[k] for k in ("first", "last", "email")}, "prefill": checkin.prefill(con, ms["email"], ms)} if ms else None,
         "relink": relink,
+        # what an organizer's guest list has that my profile lacks: asked once, saved only on my yes (phonesuggest.py)
+        "suggested": phonesuggest.pending(con, s, u["tg_username"]) if s and not (s["phone"] and s["school"] and s["course"]) else None,
         # the creator's staff (staff_ok): Microsoft and the policy, no student ID (the welcome's sign-in, the form without it)
         **({"msOnly": True} if not s and not relink and staff_ok(con, v.id, ms) else {}),
         # students my links brought (signed in with KBTU) and my shared links' opens (signin.refer): counts, never who
@@ -220,7 +222,7 @@ def support(con) -> list[dict]:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, deletion, journal, prefill, schedules, settings, signin  # noqa: E402,F401
-from .. import ako, chatlist, chess, core, inbox, profiles, rooms  # noqa: E402
+from .. import ako, chatlist, chess, core, inbox, phonesuggest, profiles, rooms  # noqa: E402
 from ..clubs import stories_open  # noqa: E402
 from ..newsfeed import unread_broadcasts  # noqa: E402
 from ..profiles import brought, first_fifty, unlocked  # noqa: E402
