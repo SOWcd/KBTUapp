@@ -50,6 +50,8 @@ container `cd /app/server && python -m kbtu.docs build /var/lib/kbtu/docs-src /v
 `.doc` → `.docx` first), delete `docs-src`; `python -m kbtu.docs audit /var/lib/kbtu/docs.db` must show no `left`; `DOCS=1` turns it on.
 Curricula: any file whose path has "RUP" (Latin or Cyrillic) is read as a table, one chunk per semester; the year in its
 name, else its folder's, is the intake.
+The one source in the repo: `server/kbtu/kbtu-qa/` (salyamq's public Q&A set, MIT, LICENSE and CHANGES beside it),
+added by every build; into an existing `docs.db`: `python -m kbtu.admin docs-qa`.
 
 ## Free rooms on the map
 

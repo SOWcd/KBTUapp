@@ -6,6 +6,10 @@ Kazakh endings match without a stemmer). Personal contacts are cut out before an
     python -m kbtu.docs build SRC_DIR OUT_DB   # text (scanned pages through tesseract), chunks, FTS
     python -m kbtu.docs ask OUT_DB "question"  # the top chunks, to look at
     python -m kbtu.docs audit OUT_DB           # anything left that looks like a contact: read it before DOCS=1
+    python -m kbtu.docs qa OUT_DB              # the students' Q&A set (kbtu-qa/, in the repo) put into a built file
+
+The one source that IS in the repo: kbtu-qa/ (a student's public MIT dataset, its LICENSE beside it), added by every
+build and by `qa` (admin docs-qa on production, where the documents' sources are gone after a build).
 """
 from __future__ import annotations
 
@@ -36,7 +40,8 @@ _HEAD = re.compile(r"^(?:[Hh]eading ?|[Tt]itle)?[1-3]$|^[Tt]itle$")  # Word's he
 # own (a person's is any other; one cut by a line break counts too), a mobile number with or without +7/8 (70x, 74x-78x;
 # city lines, 71x and 72x, stay), a WhatsApp link, a Telegram handle that isn't the university's or a club's ("kbtu" in
 # it), an IIN, a student ID (with the Cyrillic lookalikes OCR gives)
-OFFICES = {"helpdesk", "officeregistrar", "library", "medcenter", "studentfee", "startup", "site_1course", "helpingstudents"}
+OFFICES = {"helpdesk", "officeregistrar", "library", "medcenter", "studentfee", "startup", "helpingstudents", "sitepge",
+           "site_1course", "site_2course", "site_3course", "site_4course", "site_5-7course"}
 _MAIL = re.compile(r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)*")
 _MOBILE = re.compile(r"(?<![\d+])(?:(?:\+7|8)[\s(-]*7[04-8]\d[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}|7?7[04-8]\d{8})(?!\d)")
 _WA = re.compile(r"(?:https?://)?(?:wa\.me|api\.whatsapp\.com)/\S+", re.I)
@@ -324,6 +329,46 @@ CREATE VIRTUAL TABLE fts USING fts5(title, text, content='chunks', content_rowid
 """
 
 
+QA = Path(__file__).with_name("kbtu-qa") / "kbtu_qa.csv"
+QA_DOC, QA_TITLE, QA_YEAR = "kbtu-qa", "kbtu-qa (salyamq, MIT)", "2025-26"  # its answers name 2025-26: newer documents win
+
+
+def _qa(con) -> int:
+    """The Q&A set's rows into an open docs file, replacing what it held of them: a row's question and answer in Russian
+    and English together (either language finds it, and one row takes one place among the hits)."""
+    import csv
+    con.execute("DELETE FROM chunks WHERE doc = ?", (QA_DOC,))
+    n = 0
+    with QA.open(encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            text = redact("\n".join(r[k] for k in ("question", "answer", "question_eng", "answer_eng")))[0]
+            for c in split(text):
+                con.execute("INSERT INTO chunks (doc, title, at, year, text) VALUES (?, ?, ?, ?, ?)",
+                            (QA_DOC, QA_TITLE, f"#{r['id']}", QA_YEAR, c))
+                n += 1
+    return n
+
+
+def _done(con, tmp: Path, out: Path) -> None:
+    """The index rebuilt, a new generation, and the file swapped in whole (a running server reads the old one until then)."""
+    con.execute("INSERT INTO fts (fts) VALUES ('rebuild')")
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('gen', ?)", (secrets.token_hex(8),))  # a search's snapshot key
+    con.commit()
+    con.close()
+    tmp.replace(out)
+
+
+def add_qa(out: Path) -> dict:
+    """The Q&A set put into a built docs file (a copy, swapped in whole), its other documents as they were."""
+    import shutil
+    tmp = out.with_suffix(".building")
+    shutil.copyfile(out, tmp)
+    con = sqlite3.connect(tmp)
+    n = _qa(con)
+    _done(con, tmp, out)
+    return {"qa": n}
+
+
 def build(src: Path, out: Path) -> dict:
     """The documents under src into a new file at out (replaced whole at the end: a running server reads the old one
     until then). Returns what was read, skipped and cut."""
@@ -357,11 +402,8 @@ def build(src: Path, out: Path) -> dict:
             report["chunks"] += n
         else:
             report["skipped"].append(rel)  # .doc, pictures, an empty scan
-    con.execute("INSERT INTO fts (fts) VALUES ('rebuild')")
-    con.execute("INSERT INTO meta (key, value) VALUES ('gen', ?)", (secrets.token_hex(8),))  # a search's snapshot key
-    con.commit()
-    con.close()
-    tmp.replace(out)
+    report["qa"] = _qa(con)
+    _done(con, tmp, out)
     return report
 
 
@@ -517,6 +559,8 @@ if __name__ == "__main__":
     cmd = sys.argv[1:2]
     if cmd == ["build"] and len(sys.argv) == 4:
         print(build(Path(sys.argv[2]), Path(sys.argv[3])))
+    elif cmd == ["qa"] and len(sys.argv) == 3:
+        print(add_qa(Path(sys.argv[2])))
     elif cmd == ["audit"] and len(sys.argv) == 3:
         print(json.dumps(audit(sys.argv[2]), indent=1))
     elif cmd == ["ask"] and len(sys.argv) == 4:

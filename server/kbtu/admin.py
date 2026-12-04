@@ -59,6 +59,8 @@
                                 support: the student ID or a name changed (no once, no year rule, no name tolerance;
                                 the old value to the audit log); "" clears the middle name
   .venv/bin/python -m kbtu.admin fix <@username | telegram id> reset   My data's one-time corrections allowed again
+  .venv/bin/python -m kbtu.admin docs-qa                                the assistant's documents (DOCS_DB) get the students' Q&A
+                                set from the repo (kbtu/kbtu-qa), replacing its earlier rows; the other documents stay
   .venv/bin/python -m kbtu.admin stats                                  usage in numbers (counts only), e.g. for a pitch
   .venv/bin/python -m kbtu.admin stats-usage [days]                     anonymous usage (default 7 days, today included): screens,
                                 sources, errors, open time; the numbers of the Monday message to the creator
@@ -716,6 +718,9 @@ def main(args: list[str]) -> None:
         except ApiError:
             sys.exit("no such event")
         print(f"kept {kept}, with an account {known}, bad rows {bad}")
+    elif cmd == "docs-qa" and len(args) == 1:  # the students' Q&A set (kbtu/kbtu-qa) into the built docs file
+        from . import docs
+        print(docs.add_qa(Path(cfg.docs_db)))
     elif cmd == "ai-limits" and len(args) == 1 and gz is not None:
         from .logic import ailimits
         try:
