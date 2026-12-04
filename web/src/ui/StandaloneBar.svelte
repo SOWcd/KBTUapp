@@ -102,7 +102,7 @@
     </label>
   </div>
   {#if launching}<div class="catch" role="presentation" onclick={() => (launching = false)}></div>{/if}
-  <div class="glass glass-pill shelf" class:open={launching} aria-hidden="true"><span class="tone-base"></span></div>
+  <div class="glass glass-pill shelf" class:open={launching} class:tinted={!!tint} class:flat={onAndroid} aria-hidden="true"><span class="tone-base"></span></div>
   <button class="glass glass-pill side more" class:open={launching} class:away={shown} class:tinted={!!tint} class:flat={onAndroid} type="button" inert={shown}
     aria-label={act?.label ?? t('web.menu')} aria-haspopup={act ? undefined : 'menu'} aria-expanded={act ? undefined : launching}
     onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }}>
@@ -129,13 +129,14 @@
   .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
-  .side > .tone-base { background: var(--glass-bar); }
-  :global(html[data-theme='light'][data-sheet]) .side > .tone-base { background: var(--glass-solid); }
+  /* the menu's shelf is the right pill grown: the bars' own body in every state, never a thicker slab of its own */
+  :is(.side, .shelf) > .tone-base { background: var(--glass-bar); }
+  :global(html[data-theme='light'][data-sheet]) :is(.side, .shelf) > .tone-base { background: var(--glass-solid); }
   /* the capsule's twins (ui/Capsule.svelte): no live blur on Android, and solid over a tinted page takes the page's mix */
-  .side.flat { -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .side.flat > .tone-base { background: var(--glass-solid); }
-  :global(html:is(.lowfx, .vt-solid, .glass-wake)) .side.tinted > .tone-base, .side.flat.tinted > .tone-base,
-  :global(html[data-theme='light'][data-sheet]) .side.tinted > .tone-base {
+  :is(.side, .shelf).flat { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :is(.side, .shelf).flat > .tone-base { background: var(--glass-solid); }
+  :global(html:is(.lowfx, .vt-solid, .glass-wake)) :is(.side, .shelf).tinted > .tone-base, :is(.side, .shelf).flat.tinted > .tone-base,
+  :global(html[data-theme='light'][data-sheet]) :is(.side, .shelf).tinted > .tone-base {
     background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
   .side:active { transform: scale(var(--swell)); opacity: 1; }
   .face:active { transform: none; opacity: 1; } /* the left pill's face rides its pill's swell */
@@ -152,9 +153,8 @@
     .bar { --spring: linear(0, 0.083 4%, 0.26 8%, 0.503 13%, 0.707 18%, 0.875 24%, 0.967 30%, 1.011 37%, 1.02 45%, 1.011 55%, 1.003 67%, 1 80%, 1); }
   }
   .catch { position: fixed; inset: 0; pointer-events: auto; }
-  .shelf { position: absolute; right: 12px; top: 2px; width: var(--pill); height: 34px; border-radius: var(--r-xl); opacity: 0; pointer-events: none;
+  .shelf { position: absolute; right: 12px; top: 2px; width: var(--pill); height: 34px; border-radius: var(--r-xl); background: none; opacity: 0; pointer-events: none;
     transition: transform 420ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring), opacity 180ms linear; }
-  .shelf > .tone-base { background: var(--glass-thick); }
   .shelf.open { width: 192px; height: 172px; transform: translateY(42px); opacity: 1; pointer-events: auto;
     transition: transform 520ms var(--spring), width 520ms var(--spring), height 520ms var(--spring), opacity 120ms var(--ease); }
   /* the pill's face: the dots leave it (they are the tiles, below), an x turns in where they were */
@@ -177,11 +177,9 @@
   .tile:active, .tile:disabled { opacity: 1; }
   .chip { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border-radius: var(--r-full);
     background: var(--text); transition: background-color 200ms var(--ease) 140ms, transform 200ms var(--ease-bounce); }
-  /* Glass lenses: clear fill, top sheen and rim light above and below. */
-  .open .chip { background: radial-gradient(120% 90% at 50% 0%, var(--glass-sheen), transparent 60%), var(--glass-clear);
-    box-shadow: inset 0 1px 0 var(--lens-rim), inset 0 -1px 0 var(--lens-rim-low), inset 0 0 0 1px var(--lg-rim-base);
-    transition-delay: calc(var(--i) * 30ms), 0s; }
-  .open .tile:active:not(:disabled) .chip { transform: scale(.9); background: var(--fill); }
+  /* On glass a piece is a quiet fill, never a second glass: the disc the capsule's live icon sits in. */
+  .open .chip { background: var(--fill); transition-delay: calc(var(--i) * 30ms), 0s; }
+  .open .tile:active:not(:disabled) .chip { transform: scale(.9); background: var(--fill-2); }
   .open .tile:focus-visible { outline: none; }
   .open .tile:focus-visible .chip { box-shadow: 0 0 0 2px var(--accent); }
   .chip :global(svg), .lb { opacity: 0; transition: opacity 80ms var(--ease); }

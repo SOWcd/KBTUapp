@@ -45,7 +45,8 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
   tint?: string | null;
   /** the screen's one action in the web app's top-right pill (ui/StandaloneBar), as the capsule shows its name; null:
    *  it has none (the app menu shows); unset: the one below decides. On a phone inside Telegram that corner is Telegram's, so
-   *  the screen keeps its own button there (`ui.pills`: the pill has it) */
+   *  the screen keeps its own button there (`ui.pills`: the pill has it). A direct action only when it is the screen's main,
+   *  harmless one (an event's Share); anything rare or destructive (Report, Delete) goes under ⋯ with its name */
   action?: TopAction | null;
   /** what the anonymous counters call it (lib/stats.ts); a generic error toast is counted against the top one that has it */
   stat?: Screen }
