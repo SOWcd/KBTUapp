@@ -1,7 +1,7 @@
 <script lang="ts">
   // An event's rotating check-in QR on the organizer's own phone, for a hall with no big screen (admin/BadgeQr.svelte's
   // look). Opening starts the event's session if it isn't running; closing leaves it running and keeps every mark.
-  // The code is the server's, and each poll renews its 15 s lease: nothing showing it, it stops (server checkin.py).
+  // The code is the server's, and each poll renews its lease (a minute): nothing showing it, it stops (server checkin.py).
   // `sess`: a session someone was let help (the same QR, a running session only); with `hand`, the QR that lets them in.
   import { onMount } from 'svelte';
   import { api, ApiErr, type Id, type ScreenSession } from '../../lib/api';
@@ -14,6 +14,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
   import { haptic } from '../../lib/tg';
+  import { keepAwake } from '../../lib/wake';
   import Qr from '../../ui/Qr.svelte';
   import '../../lib/qrnow'; // its code in the first frame (lib/qr.svelte.ts)
   import KbtuMark from '../../ui/KbtuMark.svelte';
@@ -32,6 +33,8 @@
   const covered = $derived([...overlays].reverse().find((o) => !o.closing)?.id !== overlay.id);
   const halt = () => { epoch++; clearTimeout(timer); };
   const out = $derived(q?.phase === 'out');
+  const showing = $derived(!!q?.param && !covered);
+  $effect(() => { if (showing) return keepAwake(); }); // a phone that dims and locks stops renewing the code
   const fetchQr = () => (hand ? api.screenHand(sid) : api.screenAct(sid, 'show'));
   const poll = () => { if (covered || off) return; const at = epoch; void fetchQr().then((r) => { if (at === epoch) got(r); }, (e) => { if (at === epoch) stop(e); }); };
   // Under the scanner nothing shows this code, so nothing renews its lease; back on top, a fresh one at once

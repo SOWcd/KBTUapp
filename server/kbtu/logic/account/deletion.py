@@ -313,7 +313,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             UNION SELECT lower(json_extract(value, '$.email')) FROM meta WHERE key = ? AND json_valid(value))""", (v.id, f"ms:{v.id}"))
         # the check-in screens' expected lists an organizer uploaded: my name, mail, phone (keyed by mail or ID, no foreign key)
         con.execute("""DELETE FROM qr_expected WHERE email IN (SELECT lower(email) FROM students WHERE user_id = ?
-            UNION SELECT lower(json_extract(value, '$.email')) FROM meta WHERE key = ? AND json_valid(value))""", (v.id, f"ms:{v.id}"))
+            UNION SELECT lower(json_extract(value, '$.email')) FROM meta WHERE key = ? AND json_valid(value))
+            OR email = ?""", (v.id, f"ms:{v.id}", f"#u{v.id}"))  # '#u<id>': my row a roll call took from its event's sign-ups (roll.py)
         # what an organizer's list suggested for my profile, never answered (keyed by my ID or username: no foreign key)
         con.execute("""DELETE FROM profile_suggestions WHERE student_id = (SELECT student_id FROM students WHERE user_id = ?)
             OR username = (SELECT lower(tg_username) FROM users WHERE id = ?)""", (v.id, v.id))

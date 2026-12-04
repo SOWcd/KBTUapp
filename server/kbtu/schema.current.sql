@@ -1287,7 +1287,7 @@ CREATE TABLE qr_marks (
       session_id INTEGER NOT NULL REFERENCES qr_sessions(id) ON DELETE CASCADE,
       user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       scanned_at INTEGER NOT NULL,
-      done_at    INTEGER, left_at INTEGER, marked_by INTEGER REFERENCES users(id) ON DELETE SET NULL, hand INTEGER NOT NULL DEFAULT 0, meetup_review TEXT CHECK (meetup_review IN ('added', 'declined')),
+      done_at    INTEGER, left_at INTEGER, marked_by INTEGER REFERENCES users(id) ON DELETE SET NULL, hand INTEGER NOT NULL DEFAULT 0, meetup_review TEXT CHECK (meetup_review IN ('added', 'declined')), list_key TEXT,
       PRIMARY KEY (session_id, user_id)
     ) STRICT;
 CREATE TABLE qr_meet_scans (
@@ -1312,7 +1312,7 @@ CREATE TABLE qr_sessions (
       started_at INTEGER,
       ended_at   INTEGER,
       created_at INTEGER NOT NULL
-    , org_id INTEGER REFERENCES orgs(id) ON DELETE SET NULL, event_id INTEGER REFERENCES events(id) ON DELETE SET NULL, phase TEXT NOT NULL DEFAULT 'in' CHECK (phase IN ('in', 'out')), lease_until INTEGER, help_until INTEGER, help_gen INTEGER NOT NULL DEFAULT 0, crew_event_id INTEGER REFERENCES events(id) ON DELETE SET NULL, meetup INTEGER NOT NULL DEFAULT 0 CHECK (meetup IN (0, 1)), department_id INTEGER REFERENCES org_tags(id) ON DELETE SET NULL, department_name TEXT) STRICT;
+    , org_id INTEGER REFERENCES orgs(id) ON DELETE SET NULL, event_id INTEGER REFERENCES events(id) ON DELETE SET NULL, phase TEXT NOT NULL DEFAULT 'in' CHECK (phase IN ('in', 'out')), lease_until INTEGER, help_until INTEGER, help_gen INTEGER NOT NULL DEFAULT 0, crew_event_id INTEGER REFERENCES events(id) ON DELETE SET NULL, meetup INTEGER NOT NULL DEFAULT 0 CHECK (meetup IN (0, 1)), department_id INTEGER REFERENCES org_tags(id) ON DELETE SET NULL, department_name TEXT, roll INTEGER NOT NULL DEFAULT 0, roll_event_id INTEGER REFERENCES events(id) ON DELETE SET NULL) STRICT;
 CREATE TABLE receipt_auto_checks (  -- IF NOT EXISTS: tests rewind user_version
       receipt_id INTEGER PRIMARY KEY REFERENCES receipts(id) ON DELETE CASCADE
     ) STRICT;
@@ -2122,6 +2122,7 @@ CREATE UNIQUE INDEX qr_sessions_by_crew ON qr_sessions(crew_event_id) WHERE crew
 CREATE INDEX qr_sessions_by_ended ON qr_sessions(ended_at, started_at);
 CREATE UNIQUE INDEX qr_sessions_by_event ON qr_sessions(event_id) WHERE event_id IS NOT NULL;
 CREATE INDEX qr_sessions_club_day ON qr_sessions(org_id, created_at) WHERE event_id IS NULL AND crew_event_id IS NULL;
+CREATE INDEX qr_sessions_roll ON qr_sessions(org_id) WHERE roll = 1 AND ended_at IS NULL;
 CREATE INDEX receipt_replaced_by_no ON receipt_replaced(receipt_no) WHERE receipt_no IS NOT NULL;
 CREATE INDEX receipt_replaced_by_reg ON receipt_replaced(registration_id);
 CREATE INDEX receipt_replaced_by_sha ON receipt_replaced(sha256);

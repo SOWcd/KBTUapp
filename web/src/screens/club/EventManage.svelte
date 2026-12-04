@@ -7,6 +7,7 @@
   // ponytail: no "message the participants" yet (no such API; the questions thread and the bot's changes cover it).
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import QrCode from '@lucide/svelte/icons/qr-code';
+  import ScanLine from '@lucide/svelte/icons/scan-line';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import TournamentRows from '../sheets/TournamentRows.svelte';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -344,9 +345,11 @@
         </Row>
       </Group>
 
+      <!-- The roll call (Roll.svelte): always, whatever the event's day or status; the door's ticket scanner under it on its day -->
+      {#if head}<Button kind="primary" size="l" full onclick={() => sheets.roll({ event: id })}>{#snippet icon()}<QrCode size={19} />{/snippet}{sw('roll.title')}</Button>{/if}
       {#if doorDay}
         <div class="door">
-          <Button kind="primary" size="l" full onclick={showQr}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>
+          <Button kind={head ? 'secondary' : 'primary'} size="l" full onclick={showQr}>{#snippet icon()}<ScanLine size={19} />{/snippet}{sw(head ? 'roll.tickets' : 'mk.title')}</Button>
           {#if !doorOpen}<p class="t-foot">{t('door.openAt', { time: time(doorAt) })}</p>{/if}
         </div>
       {/if}
@@ -502,7 +505,6 @@
               <!-- the big screen at the door (/show): connect a laptop, finish, the CSV -->
               <!-- a partner's event has no door of ours: its team is marked here -->
               {#if e.guestHost && teamMark}<Row icon={UserCheck} title={sw('scr.team')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, undefined, undefined, undefined, id); }} />{/if}
-              {#if live && !e.guestHost}<Row icon={MonitorUp} title={t('scr.title')} accessory="chevron" onclick={() => sheets.screens(undefined, id)} />{/if}
             {/if}
             {#if reports}<Row icon={ClipboardCheck} title={t('evr.title')} accessory="chevron" onclick={() => sheets.eventReport(id, co ? org : undefined)} />{/if}
             {#if head && live && !e.guestHost && !e.guestList && !e.meeting && !e.santa?.drawn && (!started || e.lateSignup)}

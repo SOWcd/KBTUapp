@@ -19,7 +19,6 @@
   import Check from '@lucide/svelte/icons/check';
   import ScanLine from '@lucide/svelte/icons/scan-line';
   import QrCode from '@lucide/svelte/icons/qr-code';
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import TournamentRows from './TournamentRows.svelte';
   import Hourglass from '@lucide/svelte/icons/hourglass';
@@ -541,11 +540,12 @@
     <!-- the event's own people: everything they do with it in one group of plain rows, under its own heading -->
     {#if tooled || (head && crew)}
       <Group caption={t('event.tools')}>
+        <!-- the roll call: always, whatever the event's day or status (server roll.py); the door's scanner under it -->
+        {#if head}<Row icon={QrCode} title={t('mk.title')} accessory="chevron" onclick={() => sheets.roll({ event: id })} />{/if}
         {#if crew}
           {#if e.guestHost}{:else if inner(e)}<Row icon={UserCheck} title={t('studio.marks')} accessory="chevron" onclick={() => sheets.scanner(id, true)} />
-            {#if head && !over}<Row icon={QrCode} title={t('scr.showQr')} accessory="chevron" onclick={() => sheets.eventQr(id)} />{/if}
           <!-- the registration mode: the scanner and the event's QR on this phone, one switch apart -->
-          {:else}<Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => register(head)} />
+          {:else}<Row icon={ScanLine} title={t(head ? 'studio.scanner' : 'mk.title')} accessory="chevron" onclick={() => register(head)} />
             {#if head && detail && !over && !e.guestHost}<Row icon={UserCheck} title={t('mk.audience')} value={t(AUD[detail.audience ?? 'both'])}
               menu={(['both', 'guests', 'team'] as const).map((a) => ({ label: t(AUD[a]), checked: a === (detail?.audience ?? 'both'), onselect: () => void setAud(a) }))} />{/if}
           {/if}
@@ -562,7 +562,6 @@
         {#if coCrew}
           <Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => register(true)} />
           <Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(id)} />
-          {#if !over}<Row icon={MonitorUp} title={t('scr.title')} accessory="chevron" onclick={() => sheets.screens(undefined, id)} />{/if}
         {/if}
         <!-- a door helper: the same Mark screen as the club's own (QR, scanner; a «door» helper the lists too) -->
         {#if helper}<Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => (helper === 'scan' ? sheets.scannerOnly(id) : sheets.scanner(id, false, true))} />{/if}

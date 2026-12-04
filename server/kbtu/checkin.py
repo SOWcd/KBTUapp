@@ -24,14 +24,15 @@ from .logic import guests
 from .texts import _cell
 
 SLOT = 10           # the QR on the screen changes this often (s)
-SCAN_OK = 90        # a scan is taken this long after its QR was shown: 5 min lets a photo relay too long, 60 s is tight for
-                    # a cold Telegram start on crowded wifi
+SCAN_OK = 150       # a scan is taken this long after its QR was shown: 5 min lets a photo relay too long, 90 s lost
+                    # cold Telegram starts on mobile data
 GRACE = 30 * 60     # after Finish, someone who scanned in time may still finish signing in this long
 PAIR_TTL = 120      # a screen's pairing QR turns this often while nobody has bound it (a photo of it goes stale)
 PAIR_MAX = 5000     # unpaired screens at once, all together: junk requests can't fill the table
 PAIR_PER_IP = 10    # ... and from one address (its hash): one machine can't take them all and lock every screen out
 CSV_TTL = 300       # the CSV link the app hands Telegram's download works this long
-LEASE = logic.profiles.QR_LEASE  # each poll of a screen showing the QR renews this: nothing showing it, its code stops this soon after
+LEASE = 60           # each poll of a screen showing the QR renews this: nothing showing it, its code stops this soon after (15 s
+                    # died with every blip of mobile data off campus; a locked phone still stops within the minute)
 HAND_OK = 45        # how old the helper's QR may be: it gives a whole session's QR, so a forwarded photo dies sooner than SCAN_OK's
 HAND_GRACE = 30     # the helper's QR, once its sheet closed: time to read "help run this?" and say yes
 SCREEN_SEEN = 60    # a paired screen counts as connected this long after its last poll (a closed tab says nothing: it just stops)
@@ -282,7 +283,7 @@ def _mine(con, v: Viewer, sid: int, cohost: bool = True, door: bool = False):
 def _row(con, key: bytes | None, s, counts: dict | None = None) -> dict:
     c = counts if counts is not None else _counts(con, [s["id"]])[s["id"]]
     # screens: polling now; paired: "disconnect" still has something to cut; vol: the volunteers ledger's session (its door: GET /api/vol/meets/<id>/door)
-    return {**_state(con, key, s, c), "org": s["org_id"], "meetup": bool(s["meetup"]), "department": s["department_name"],
+    return {**_state(con, key, s, c), "org": s["org_id"], "meetup": bool(s["meetup"]), "department": s["department_name"], "roll": bool(s["roll"]),
             **{k: c[k] for k in ("flagged", "scans", "screens", "paired", "vol", "came")}}
 
 
@@ -894,6 +895,9 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
             if fresh:
                 _attendance(con, s, uid, t)
     con.execute("INSERT OR IGNORE INTO qr_marks (session_id, user_id, scanned_at) VALUES (?, ?, ?)", (sid, uid, t))
+    if s["roll"]:
+        from . import roll  # imports this module: here, not at the top
+        roll.scanned(con, sid, uid)
     if fresh and s["ended_at"] is None:
         _meet_scan(con, s, uid, t, out)
     if out:
@@ -909,8 +913,9 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
             logic.vol.on_scan(con, s, uid, t, out)
     # event: the confirmation's cover and the sheet it settles into; again: counted by an earlier scan already
     # team: an event's team session (crew), the app's cue to ask the reports' consent after a first team mark
-    return {"title": title, "done": student, "left": out, "event": event, "again": bool(student and not out and had and had["done_at"]),
-            **({"team": True} if s["crew_event_id"] else {})}
+    # a roll call lists whoever scanned, under their Telegram name until they sign in: nobody is left "waiting"
+    return {"title": title, "done": student or bool(s["roll"]), "left": out, "event": event,
+            "again": bool(not out and had and (had["done_at"] if student else s["roll"])), **({"team": True} if s["crew_event_id"] else {})}
 
 
 def _before_day(e, t: int) -> bool:

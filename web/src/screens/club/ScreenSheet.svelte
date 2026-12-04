@@ -181,7 +181,7 @@
     creating = true;
     try {
       const s = await api.clubScreen(o, sw('scr.meeting', { date: dayMonth(nowTs()) }), who);
-      const n = await api.screenAct(s.session, 'start').catch(() => s);
+      const n = await api.screenAct(s.session, 'start').catch(() => { say(t('common.error'), 'warning_3d'); return s; }); // made but not started: said, its Start button is on the page
       haptic.ok(); void loadMe(true); // the capsule
       list = [n, ...(list ?? []).filter((x) => x.session !== n.session)]; sel = n.session; note = '';
       return n;

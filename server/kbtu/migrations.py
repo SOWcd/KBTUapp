@@ -394,4 +394,8 @@ MIGRATIONS: list[tuple[int, str]] = [
       at INTEGER NOT NULL) STRICT;
     CREATE INDEX suggestion_consents_by_user ON suggestion_consents(user_id);
     CREATE INDEX suggestion_consents_by_event ON suggestion_consents(event_id);"""),
+    (293, """ALTER TABLE qr_sessions ADD COLUMN roll INTEGER NOT NULL DEFAULT 0;  -- 1: a roll call (roll.py), the one-button session
+    ALTER TABLE qr_sessions ADD COLUMN roll_event_id INTEGER REFERENCES events(id) ON DELETE SET NULL;  -- its title and first list came from this event; never its door
+    ALTER TABLE qr_marks ADD COLUMN list_key TEXT;  -- the list's row (qr_expected.door_key) this scan is: matched at the scan or by the organizer's tap
+    CREATE INDEX qr_sessions_roll ON qr_sessions(org_id) WHERE roll = 1 AND ended_at IS NULL;"""),
 ]
