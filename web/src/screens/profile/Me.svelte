@@ -39,7 +39,7 @@
   import Avatar from '../../ui/Avatar.svelte';
   import { photosFirst } from '../../lib/faces';
   import { sheets } from '../../lib/state/sheets';
-  import { api, type PersonCard } from '../../lib/api';
+  import { api } from '../../lib/api';
   import { nextUp, nameOf, whenOf, semester, termsOf, MASTER, PSYCHOLOGIST } from '../../lib/academic';
   import { t, tn, i18n } from '../../lib/i18n/index.svelte';
   import { dateInput, dayMonth, dayNo, nowTs, time as clock } from '../../lib/time';

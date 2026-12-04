@@ -36,7 +36,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  new-club name message (PR 731: 215,166): the no-KBTU words in the ru dictionary. +200 for Patron levels and the
  *  medal ranking (PR 734): their words in the ru dictionary; the ranking screen is lazy. Then down to 210,978 (215,333 ->
  *  210,928): the club screens' recruitment and memo words (cast.*, memo.*: 255 entries) left ru.ts for lib/i18n/club, their screens' chunk. */
-const MAX_START_GZIP = 210_978;
+const MAX_START_GZIP = 211_036;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

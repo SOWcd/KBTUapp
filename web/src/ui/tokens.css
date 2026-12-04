@@ -134,10 +134,17 @@
 /* the two side pills (StandaloneBar; the home-screen app, and Telegram on a computer): one width, a step smaller than
    the capsule, which sits centred between them 10 px from each (12 + pill + 10 a side) */
 :root[data-pills] {
-  --col: 100vw; /* the app column's width (base.css #app: 480 px at >= 600 px, unless data-wide) */
+  --col: 100vw; /* the app shell's width, capped by base.css on wide screens */
   --pill: clamp(78px, calc((var(--col) - 184px) / 2 - 22px), 92px);
 }
-@media (min-width: 600px) { :root[data-pills]:not([data-wide]) { --col: 480px; } }
+@media (min-width: 600px) and (max-width: 799.98px) { :root[data-pills]:not([data-wide]) { --col: 480px; } }
+@media (min-width: 800px) {
+  :root:not([data-ntabs]) {
+    --dock-top: max(8px, calc(var(--safe-top) + (var(--tg-head) - 54px) / 2));
+    --head-bottom: calc(var(--dock-top) + 54px);
+    --nav-h: 0px;
+  }
+}
 /* the iPhone app's own tab bar (UITabBar, 49 pt above the home indicator) in place of Nav's: pages end above it */
 :root[data-ntabs] { --nav-h: 49px; }
 
@@ -161,7 +168,7 @@
   /* gray controls: buttons, chips, inputs, the segmented track (iOS's secondary fill); -2 pressed */
   --fill: rgba(235, 235, 245, 0.12);
   --fill-2: rgba(235, 235, 245, 0.2);
-  /* the tab bar's lens: the active tab on a raised, lighter glass pill with its icon in the accent (Nov 1: the darker
+  /* the tab bar's lens: the active tab on a raised, lighter glass pill with its icon in full ink (Nov 1: the darker
      pill merged into the bar, you couldn't tell which tab was on) */
   --lens: rgba(235, 235, 245, 0.16);
   --lens-top: rgba(255, 255, 255, 0.08);

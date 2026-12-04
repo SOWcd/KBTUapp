@@ -405,7 +405,7 @@ CREATE TABLE chess_games (
 CREATE TABLE chess_invite_limits (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL
-    , to_id INTEGER REFERENCES users(id) ON DELETE CASCADE) STRICT;
+    , to_id INTEGER REFERENCES users(id) ON DELETE CASCADE, declined_at INTEGER) STRICT;
 CREATE TABLE chess_invite_mutes (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -418,7 +418,7 @@ CREATE TABLE chess_invites (
       to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL,
       status TEXT NOT NULL CHECK (status IN ('pending', 'closed'))
-    , time_control TEXT NOT NULL DEFAULT '5+3', ranked INTEGER NOT NULL DEFAULT 0 CHECK (ranked IN (0, 1))) STRICT;
+    , time_control TEXT NOT NULL DEFAULT '5+3', ranked INTEGER NOT NULL DEFAULT 0 CHECK (ranked IN (0, 1)), via_search INTEGER NOT NULL DEFAULT 0 CHECK (via_search IN (0, 1))) STRICT;
 CREATE TABLE chess_moves (
       game_id INTEGER NOT NULL REFERENCES chess_games(id) ON DELETE CASCADE,
       ply INTEGER NOT NULL,
@@ -440,6 +440,10 @@ CREATE TABLE chess_ratings (
       rating INTEGER NOT NULL,
       played INTEGER NOT NULL,
       PRIMARY KEY(user_id, mode)
+    ) STRICT;
+CREATE TABLE chess_search_attempts (
+      viewer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
     ) STRICT;
 CREATE TABLE "club_applications" (
       id          INTEGER PRIMARY KEY,
@@ -1039,6 +1043,13 @@ CREATE TABLE lib_tables (
       created_at INTEGER NOT NULL,
       gone_at    INTEGER
     ) STRICT;
+CREATE TABLE link_opens (
+      sharer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      opener_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day INTEGER NOT NULL,
+      link TEXT NOT NULL,
+      PRIMARY KEY (sharer_id, opener_id, day, link)
+    ) STRICT;
 CREATE TABLE map_flaws (
       id         INTEGER PRIMARY KEY,
       user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -1204,6 +1215,20 @@ CREATE TABLE prefill_rest (
       phone       TEXT,
       came        INTEGER NOT NULL DEFAULT 0 CHECK (came IN (0, 1))
     , loaded_at INTEGER NOT NULL DEFAULT 0) STRICT;
+CREATE TABLE profile_suggestions (  -- an organizer's guest list has these for someone: suggestions until that person says yes (logic/phonesuggest.py)
+      id INTEGER PRIMARY KEY,
+      student_id TEXT,
+      username TEXT,                                  -- Telegram's, lowercase, only without a student ID
+      first_name TEXT NOT NULL,                       -- the list's name: a row is shown only to an account of the same name
+      last_name TEXT NOT NULL,
+      phone TEXT,                                     -- +7XXXXXXXXXX
+      school TEXT,                                    -- a school org's name, as students.school keeps it
+      course INTEGER CHECK (course BETWEEN 1 AND 6),
+      event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      CHECK (student_id IS NOT NULL OR username IS NOT NULL),
+      CHECK (phone IS NOT NULL OR school IS NOT NULL OR course IS NOT NULL)
+    ) STRICT;
 CREATE TABLE profile_views (
       day       INTEGER NOT NULL,   -- Almaty day number
       viewer_id INTEGER NOT NULL,
@@ -1616,6 +1641,13 @@ CREATE TABLE subscriptions (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, org_id)
 ) STRICT;
+CREATE TABLE suggestion_consents (  -- a row per yes, never rewritten
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,  -- whose guest list it was
+      fields TEXT NOT NULL,                           -- JSON: which of phone, school, course the yes saved (names, not values)
+      at INTEGER NOT NULL) STRICT;
 CREATE TABLE swear_hits (
       id INTEGER PRIMARY KEY,
       chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -1757,7 +1789,7 @@ CREATE TABLE users (
   seen_at         INTEGER NOT NULL
 , qr_code TEXT, cal_token TEXT, card_no INTEGER, nick TEXT CHECK (nick IS NULL OR length(nick) BETWEEN 2 AND 24), avatar_tg INTEGER NOT NULL DEFAULT 1, mark TEXT, skin_org INTEGER REFERENCES orgs(id) ON DELETE SET NULL, skin_pick TEXT CHECK (skin_pick IN ('kbtu', 'org', 'sower')), delete_at INTEGER, city TEXT, city_hidden INTEGER NOT NULL DEFAULT 0, open_projects INTEGER NOT NULL DEFAULT 0, ask_pings INTEGER NOT NULL DEFAULT 0, referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL, tg_photo_path TEXT, tg_photo_src TEXT, n_forum INTEGER NOT NULL DEFAULT 1, link_code TEXT, frame TEXT, can_friend INTEGER NOT NULL DEFAULT 1, announce_ok INTEGER, tg_photo_at INTEGER, forum_seen_msg INTEGER NOT NULL DEFAULT 0, n_forum_comments INTEGER NOT NULL DEFAULT 1, n_broadcasts INTEGER NOT NULL DEFAULT 1, n_digests INTEGER NOT NULL DEFAULT 1, n_door INTEGER NOT NULL DEFAULT 1, notification_undo TEXT NOT NULL DEFAULT '{}', notify_via TEXT NOT NULL DEFAULT 'app' CHECK (notify_via IN ('app', 'telegram')), skin_look TEXT, n_forum_digest INTEGER NOT NULL DEFAULT 1, policy_version TEXT, policy_at INTEGER, show_board INTEGER NOT NULL DEFAULT 1, birth_date TEXT CHECK (birth_date IS NULL OR
       (length(birth_date) = 10 AND birth_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1))) STRICT;
+       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1)), link_opens INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE videos (
       id         INTEGER PRIMARY KEY,
       owner_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -1927,6 +1959,7 @@ CREATE INDEX audit_by_at ON audit_log(at);
 CREATE INDEX audit_by_target ON audit_log(target, id);
 CREATE INDEX auto_events_event ON auto_events(event_id);
 CREATE INDEX auto_events_org ON auto_events(org_id, at);
+CREATE INDEX blocks_by_blocked ON blocks(blocked_id);
 CREATE INDEX outbox_due ON bot_outbox(sent_at, send_after);
 CREATE INDEX outbox_todo ON bot_outbox(send_after, id) WHERE sent_at IS NULL AND error IS NULL;
 CREATE INDEX outbox_u18 ON bot_outbox (ref) WHERE kind = 'u18_leave';
@@ -1941,6 +1974,7 @@ CREATE UNIQUE INDEX chat_sync_main ON chat_sync(org_id) WHERE kind = 'main';
 CREATE INDEX chat_sync_todo_user ON chat_sync_todo(user_id);
 CREATE INDEX chat_waits_by_chat ON chat_waits(chat_id);
 CREATE INDEX chats_by_org ON chats(org_id);
+CREATE INDEX chats_by_status ON chats(status);
 CREATE INDEX chats_by_tg ON chats(tg_chat_id);
 CREATE UNIQUE INDEX chats_main ON chats(org_id) WHERE main = 1;
 CREATE INDEX chess_games_black ON chess_games(black_id, id DESC);
@@ -1958,6 +1992,8 @@ CREATE INDEX chess_moves_position ON chess_moves(game_id, position);
 CREATE INDEX chess_players_active ON chess_players(active_game);
 CREATE INDEX chess_players_search ON chess_players(search_until) WHERE search_until IS NOT NULL;
 CREATE INDEX chess_ratings_standings ON chess_ratings(mode, rating DESC, played DESC, user_id) WHERE played > 0;
+CREATE INDEX chess_search_attempts_by_viewer ON chess_search_attempts(viewer_id, at);
+CREATE INDEX club_applications_queue ON club_applications((status = 'pending') DESC, COALESCE(decided_at, created_at) DESC);
 CREATE UNIQUE INDEX one_pending_application ON club_applications(user_id) WHERE status = 'pending';
 CREATE INDEX club_report_marks_by_user ON club_report_marks(user_id);
 CREATE INDEX comments_by_event ON comments(event_id, created_at);
@@ -1966,12 +2002,15 @@ CREATE INDEX contacts_by_sender ON contacts(from_id, created_at);
 CREATE UNIQUE INDEX one_contact ON contacts(from_id, to_id, COALESCE(ask_id, 0)) WHERE withdrawn_at IS NULL;
 CREATE INDEX withdrawn_offer_messages ON contacts(id) WHERE withdrawn_at IS NOT NULL AND offer_message IS NOT NULL;
 CREATE INDEX credit_consents_user ON credit_consents (user_id, id);
+CREATE INDEX credit_team_by_added ON credit_team(added_at);
+CREATE INDEX credits_by_shipped ON credits(shipped_on) WHERE shipped_on IS NOT NULL;
 CREATE INDEX credits_tg ON credits (tg_id);
 CREATE INDEX donations_by_no ON donations(receipt_no) WHERE receipt_no IS NOT NULL;
 CREATE INDEX donations_by_payment ON donations(paid_at, read_amount, recipient_name);
 CREATE INDEX donations_by_sha ON donations(sha256) WHERE sha256 IS NOT NULL;
 CREATE INDEX donations_by_status ON donations(source, status, created_at);
 CREATE INDEX donations_by_user ON donations(user_id, created_at);
+CREATE INDEX door_guests_by_event ON door_guests(event_id);
 CREATE INDEX door_guests_by_norm ON door_guests(norm) WHERE user_id IS NULL;
 CREATE INDEX end_asks_by_user ON end_asks(user_id, asked_at);
 CREATE INDEX ev_matches_away ON ev_matches(away);
@@ -1983,6 +2022,7 @@ CREATE INDEX cohosts_by_org ON event_cohosts(org_id, status);
 CREATE UNIQUE INDEX one_cohost ON event_cohosts(event_id) WHERE status != 'declined';
 CREATE INDEX crew_by_user ON event_crew(user_id);
 CREATE INDEX event_guests_by_student ON event_guests (student_id);
+CREATE INDEX event_guests_by_username ON event_guests(username) WHERE username IS NOT NULL;
 CREATE UNIQUE INDEX event_guests_door_key ON event_guests(door_key);
 CREATE INDEX event_photos_by_file ON event_photos (file_id);
 CREATE INDEX event_team_members_by_team ON event_team_members(team_id);
@@ -2011,6 +2051,7 @@ CREATE INDEX fchan_posts_edit_sync ON fchan_posts(edit_sync) WHERE edit_sync IS 
 CREATE INDEX fchan_posts_help ON fchan_posts(help_until) WHERE help_until IS NOT NULL;
 CREATE INDEX fchan_replies_by_msg ON fchan_replies(tg_msg) WHERE tg_msg > 0;
 CREATE INDEX fchan_replies_by_post ON fchan_replies(post_id, created_at);
+CREATE INDEX fchan_replies_by_status ON fchan_replies(status);
 CREATE INDEX fchan_replies_todo ON fchan_replies(status, send_at) WHERE tg_msg IS NULL;
 CREATE INDEX fchan_reply_reports_by_user ON fchan_reply_reports(user_id);
 CREATE INDEX fchan_voted_by_user ON fchan_voted(user_id);
@@ -2022,6 +2063,7 @@ CREATE INDEX friendships_b ON friendships(b);
 CREATE INDEX fwd_events_event ON fwd_events(event_id);
 CREATE INDEX fwd_events_user ON fwd_events(user_id, at);
 CREATE INDEX gallery_by_user ON gallery_photos(user_id, created_at);
+CREATE INDEX gallery_standalone ON gallery_photos(file_id) WHERE event_id IS NULL;
 CREATE INDEX game_players_by_user ON game_players(user_id);
 CREATE INDEX game_rooms_by_age ON game_rooms(updated_at);
 CREATE INDEX game_rooms_by_host ON game_rooms(host_id);
@@ -2040,10 +2082,13 @@ CREATE UNIQUE INDEX lib_sits_mine ON lib_sits(user_id) WHERE ended_at IS NULL;
 CREATE UNIQUE INDEX lib_sits_seat ON lib_sits(table_id, seat) WHERE ended_at IS NULL;
 CREATE INDEX lib_sits_until ON lib_sits(until) WHERE ended_at IS NULL;
 CREATE INDEX lib_tables_by_room ON lib_tables(room_id);
+CREATE INDEX link_opens_opener ON link_opens(opener_id);
 CREATE INDEX map_flaws_open ON map_flaws(done_at, created_at);
 CREATE INDEX official_requests_by_org ON official_requests(org_id, id);
+CREATE INDEX official_requests_pending ON official_requests(id) WHERE status = 'pending';
 CREATE UNIQUE INDEX one_official_request ON official_requests(org_id) WHERE status = 'pending';
 CREATE INDEX history_by_user ON org_history(user_id, org_id);
+CREATE INDEX org_invites_live_team ON org_invites(org_id) WHERE multi = 1 AND revoked_at IS NULL;
 CREATE INDEX members_by_role ON org_members (role_id);
 CREATE INDEX members_by_user ON org_members(user_id);
 CREATE UNIQUE INDEX one_president ON org_members(org_id) WHERE role = 'president';
@@ -2055,19 +2100,28 @@ CREATE INDEX posts_feed ON posts(audience, pinned, created_at);
 CREATE INDEX posts_recent ON posts(audience, created_at);
 CREATE INDEX prefill_rest_email ON prefill_rest(email);
 CREATE INDEX prefill_rest_sid ON prefill_rest(student_id);
+CREATE INDEX profile_suggestions_by_event ON profile_suggestions(event_id);
+CREATE INDEX profile_suggestions_by_sid ON profile_suggestions(student_id);
+CREATE INDEX profile_suggestions_by_username ON profile_suggestions(username);
 CREATE INDEX push_devices_session ON push_devices(session);
 CREATE INDEX push_devices_user ON push_devices(user_id);
 CREATE INDEX pymk_other ON pymk (other_id);
 CREATE INDEX pymk_dismissed_other ON pymk_dismissed (other_id);
 CREATE INDEX qr_expected_by_email ON qr_expected(email);
 CREATE UNIQUE INDEX qr_expected_door_key ON qr_expected(door_key);
+CREATE INDEX qr_hand_marks_by_who ON qr_hand_marks(who);
+CREATE INDEX qr_helpers_by_user ON qr_helpers(user_id);
+CREATE INDEX qr_marks_pending_user ON qr_marks(user_id) WHERE done_at IS NULL;
 CREATE INDEX qr_meet_scans_session ON qr_meet_scans(session_id, id);
 CREATE INDEX qr_meet_scans_user ON qr_meet_scans(user_id);
+CREATE INDEX qr_screens_by_created ON qr_screens(created_at);
 CREATE INDEX qr_screens_by_ip ON qr_screens(ip) WHERE session_id IS NULL;
 CREATE INDEX qr_screens_by_session ON qr_screens(session_id);
 CREATE INDEX qr_running ON qr_sessions(id) WHERE started_at IS NOT NULL AND ended_at IS NULL;
 CREATE UNIQUE INDEX qr_sessions_by_crew ON qr_sessions(crew_event_id) WHERE crew_event_id IS NOT NULL;
+CREATE INDEX qr_sessions_by_ended ON qr_sessions(ended_at, started_at);
 CREATE UNIQUE INDEX qr_sessions_by_event ON qr_sessions(event_id) WHERE event_id IS NOT NULL;
+CREATE INDEX qr_sessions_club_day ON qr_sessions(org_id, created_at) WHERE event_id IS NULL AND crew_event_id IS NULL;
 CREATE INDEX receipt_replaced_by_no ON receipt_replaced(receipt_no) WHERE receipt_no IS NOT NULL;
 CREATE INDEX receipt_replaced_by_reg ON receipt_replaced(registration_id);
 CREATE INDEX receipt_replaced_by_sha ON receipt_replaced(sha256);
@@ -2082,6 +2136,7 @@ CREATE INDEX regs_holds ON registrations(hold_until) WHERE status = 'hold';
 CREATE UNIQUE INDEX one_removal_ask ON removal_requests(org_id, user_id) WHERE status = 'pending';
 CREATE UNIQUE INDEX one_report ON reports(reporter_id, target, target_id) WHERE status = 'open';
 CREATE INDEX reports_by_target ON reports (target, target_id);
+CREATE INDEX reports_open_by_target ON reports(target, target_id) WHERE status = 'open';
 CREATE INDEX research_answers_by_form ON research_answers(form_id);
 CREATE INDEX research_answers_by_user ON research_answers(user_id);
 CREATE INDEX research_participants_by_user ON research_participants(user_id);
@@ -2090,13 +2145,17 @@ CREATE INDEX retired_tickets_event ON retired_tickets(event_id);
 CREATE INDEX roster_by_email ON roster_pending(email);
 CREATE INDEX roster_by_org ON roster_pending(org_id);
 CREATE INDEX roster_by_tg ON roster_pending(tg);
+CREATE INDEX roster_claimed ON roster_pending(id) WHERE claimed_by IS NOT NULL;
 CREATE UNIQUE INDEX roster_pending_door_key ON roster_pending(door_key);
 CREATE INDEX roster_rejections_by_user ON roster_rejections(user_id);
+CREATE INDEX roster_toasts_by_user ON roster_toasts(user_id);
 CREATE INDEX round_apps_by_user ON round_apps (user_id);
+CREATE INDEX questions_by_round ON round_questions(round_id);
 CREATE INDEX slots_by_round ON round_slots(round_id, starts_at);
 CREATE UNIQUE INDEX one_live_round ON rounds(org_id) WHERE status != 'done';
 CREATE INDEX rounds_by_org ON rounds(org_id, status);
 CREATE INDEX santa_msgs_giver ON santa_msgs (giver_id);
+CREATE INDEX santa_msgs_reported ON santa_msgs(done_at) WHERE text IS NULL;
 CREATE INDEX santa_msgs_thread ON santa_msgs (event_id, giver_id, to_id);
 CREATE INDEX santa_msgs_to ON santa_msgs (to_id);
 CREATE INDEX santa_people_to ON santa_people (gives_to);
@@ -2106,18 +2165,26 @@ CREATE INDEX saved_by_event ON saved_events(event_id);
 CREATE INDEX schedule_by_user ON schedule_classes(user_id, weekday);
 CREATE INDEX short_links_by_org ON short_links(org_id);
 CREATE INDEX sponsor_consents_by_user ON sponsor_consents(user_id, id);
+CREATE INDEX students_by_verified ON students(verified_at);
 CREATE UNIQUE INDEX students_ms_oid ON students(ms_oid) WHERE ms_oid IS NOT NULL;
+CREATE INDEX students_staff ON students(user_id) WHERE student_id GLOB 'staff*' OR consent_version = 'staff';
 CREATE INDEX subs_by_org ON subscriptions(org_id, created_at);
+CREATE INDEX suggestion_consents_by_event ON suggestion_consents(event_id);
+CREATE INDEX suggestion_consents_by_user ON suggestion_consents(user_id);
 CREATE INDEX swear_hits_by_person ON swear_hits(chat_id, tg_id, at);
 CREATE INDEX swear_hits_by_user ON swear_hits(user_id);
 CREATE INDEX takedowns_by_target ON takedowns(target, target_id);
 CREATE INDEX tg_post_msgs_by_album ON tg_post_msgs(channel, grouped);
 CREATE INDEX tg_post_msgs_by_post ON tg_post_msgs(post_id);
+CREATE INDEX tgc_comments_by_author ON tgc_comments(author_id) WHERE shown = 0 AND status IN ('deleted', 'restored');
+CREATE INDEX tgc_comments_pending ON tgc_comments(id) WHERE status IN ('open', 'queued') OR review = 1;
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);
 CREATE INDEX user_platforms_by_kind ON user_platforms(kind, user_id);
 CREATE INDEX user_skills_by_skill ON user_skills(skill_id);
+CREATE INDEX users_by_created ON users(created_at);
 CREATE INDEX users_by_referrer ON users(referred_by) WHERE referred_by IS NOT NULL;
+CREATE INDEX users_by_seen ON users(seen_at);
 CREATE UNIQUE INDEX users_cal_token ON users(cal_token);
 CREATE UNIQUE INDEX users_card_no ON users(card_no);
 CREATE INDEX users_handle ON users (lower(tg_username));
@@ -2127,7 +2194,9 @@ CREATE INDEX vol_edits_by_vol ON vol_edits(vol_id);
 CREATE INDEX vol_hands_by_user ON vol_hands(user_id);
 CREATE UNIQUE INDEX vol_hands_live ON vol_hands(session_id) WHERE revoked_at IS NULL;
 CREATE INDEX vol_keys_by_vol ON vol_keys(vol_id);
+CREATE INDEX vol_meets_by_org ON vol_meets(org_id);
 CREATE INDEX vol_misses_by_vol ON vol_misses(vol_id);
+CREATE INDEX vol_people_by_org ON vol_people(org_id);
 CREATE UNIQUE INDEX vol_people_user ON vol_people(org_id, user_id) WHERE user_id IS NOT NULL;
 CREATE INDEX vol_shifts_by_session ON vol_shifts(session_id);
 CREATE INDEX vol_shifts_by_vol ON vol_shifts(vol_id);

@@ -19,7 +19,8 @@ from .settings import (CITY_RE, drop_my_photo, _drop_photo, _drop_unused, _FILE_
 from .deletion import (ask_delete, _DEL_GONE, _DEL_KEEP, delete_due, delete_info, delete_me, DELETE_WAIT,
                        drain_deleted_files, _hand_over, _may_delete, _paid_ahead, _placeholder, _user_fks)
 from .journal import (_certificate_log, _certificate_state, _deletion_hash, _deletion_log, DELETION_LOG_DAYS,
-                      _durable_text, _journal, _prune_deletion_log, _replay_certificates, replay_deletions, _salt,
+                      _durable_text, _journal, _prune_deletion_log, _replay_certificates, _salt,
                       seed_certificate_revocations)
 from .schedules import (_at, _BY_NAME, _BY_PLACE, class_ends, drop_my_schedule, _merge, _names, _pair, PAIR_MAX, _room,
                         save_schedule, sched_langs, schedule, _who)
+from .replay import replay_deletions  # last: it imports deletion and journal, which need not import each other

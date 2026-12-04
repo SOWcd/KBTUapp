@@ -59,6 +59,8 @@
                                 support: the student ID or a name changed (no once, no year rule, no name tolerance;
                                 the old value to the audit log); "" clears the middle name
   .venv/bin/python -m kbtu.admin fix <@username | telegram id> reset   My data's one-time corrections allowed again
+  .venv/bin/python -m kbtu.admin docs-qa                                the assistant's documents (DOCS_DB) get the students' Q&A
+                                set from the repo (kbtu/kbtu-qa), replacing its earlier rows; the other documents stay
   .venv/bin/python -m kbtu.admin stats                                  usage in numbers (counts only), e.g. for a pitch
   .venv/bin/python -m kbtu.admin stats-usage [days]                     anonymous usage (default 7 days, today included): screens,
                                 sources, errors, open time; the numbers of the Monday message to the creator
@@ -86,14 +88,12 @@
                                 card to that one person now (the owner's preview); on (after the owner's yes) every Friday
                                 at 18:00 to students with something unread; off stops it
   .venv/bin/python -m kbtu.admin team add|del <@username | telegram id>   People of the app's Team (core developers), audited
-  .venv/bin/python -m kbtu.admin credit add <telegram id | uid:app user id | gh:login> <idea | find | code> "<ru>" "<kk>" "<en>" [--gh <login>] [--ai]   "People of the app"
+  .venv/bin/python -m kbtu.admin credit add <telegram id | uid:app user id | gh:login> <idea | find | code> "<ru>" "<kk>" "<en>" [--gh <login>]   "People of the app"
                                 (logic/credits.py): a line in OUR words about what they gave (an account isn't needed;
                                 gh:login: a pull request's author, listed under the public login; --gh: the same person's
                                 login beside a Telegram id, on their named card; a name and face only after the person's own
                                 yes: `credit ask`, then the app's sheet; changed in Settings);
                                 credit gh <id> <login> puts a login on a line already written;
-                                --ai: help running our tasks with their own AI subscription, a quiet tag beside the line;
-                                credit ai <id> [0|1] toggles that tag, or sets it off/on explicitly; the line's words stay;
                                 gender-neutral, no name, handle, link or identifying detail: it is shown under "Student";
                                 credit ship <id> [YYYY-MM-DD] lists it (today), credit list, credit del <id> [--yes];
                                 `move ... --merge-credits` puts the target Telegram's lines under the moved account for good:
@@ -129,6 +129,13 @@
                                 After the event ends, only guests checked in at the door qualify. Counts only.
   .venv/bin/python -m kbtu.admin event-new <org slug or id> < event.json   publish a free guest-list event quietly.
                                 (guests and event-new also take `--gz <base64 gzip>` at the end instead of stdin)
+  .venv/bin/python -m kbtu.admin phone-suggest <event id> < list.csv   an organizer's guest list
+                                (student_id,username,first,last,phone,school,course; school and course optional, a
+                                username counts only without a valid ID): each row is only a suggestion, shown once in
+                                the app to the account of that ID or username whose name matches; what the profile
+                                lacks is saved on the person's own yes; gone on any answer and after 30 days.
+                                The list goes in on stdin, so no phone is in the process list or the shell's history;
+                                `--gz <base64 gzip>` at the end only where stdin can't be passed (the prod gate). A new list for the event replaces its old one. Counts only.
   .venv/bin/python -m kbtu.admin ai-limits --gz <base64 gzip of JSON>   the owner's AI accounts and their limits, as his
                                 machine collected them (logic/ailimits.py): shown to the creator alone in Profile; a warning
                                 level that rose is one bot message to him. Counts only.
@@ -704,6 +711,16 @@ def main(args: list[str]) -> None:
                     WHERE event_id = ? AND came_at IS NULL AND walk_in = 0 AND student_id IN ({",".join("?" * len(sids))})""",
                     (eid, eid, *sids)).rowcount
             print(f"came {marked}, claimed {guests.claim_event(con, eid)}")
+    elif cmd == "phone-suggest" and len(args) == 2 and re.fullmatch(r"[0-9]{1,18}", args[1]):
+        from .logic import phonesuggest
+        try:
+            kept, known, bad = phonesuggest.load(con, int(args[1]), gz.decode("utf-8", "replace").splitlines(keepends=True) if gz is not None else list(sys.stdin))
+        except ApiError:
+            sys.exit("no such event")
+        print(f"kept {kept}, with an account {known}, bad rows {bad}")
+    elif cmd == "docs-qa" and len(args) == 1:  # the students' Q&A set (kbtu/kbtu-qa) into the built docs file
+        from . import docs
+        print(docs.add_qa(Path(cfg.docs_db)))
     elif cmd == "ai-limits" and len(args) == 1 and gz is not None:
         from .logic import ailimits
         try:
@@ -867,7 +884,7 @@ def main(args: list[str]) -> None:
             else:
                 fchannel.digest_preview(con, _user(con, args[1])["id"])
         print(args[1] if args[1] in ("on", "off") else "queued 1")
-    elif cmd == "credit" and args[1:2] in (["add"], ["ai"], ["gh"], ["ship"], ["list"], ["del"], ["ask"]):  # the people of the app (logic/credits.py)
+    elif cmd == "credit" and args[1:2] in (["add"], ["gh"], ["ship"], ["list"], ["del"], ["ask"]):  # the people of the app (logic/credits.py)
         try:
             if args[1] == "add" and len(args) >= 7:
                 opts, rest = {}, args[7:]
@@ -875,17 +892,12 @@ def main(args: list[str]) -> None:
                     opt = rest.pop(0)
                     if opt in opts:
                         sys.exit(__doc__)
-                    if opt == "--ai":
-                        opts[opt] = True
-                    elif opt == "--gh" and rest and not rest[0].startswith("--"):
+                    if opt == "--gh" and rest and not rest[0].startswith("--"):
                         opts[opt] = rest.pop(0)
                     else:
                         sys.exit(__doc__)
-                print(f"credit {credits.add(con, *args[2:7], gh=opts.get('--gh'), via_ai=opts.get('--ai', False))} (suggested; `credit ship` lists it)")
+                print(f"credit {credits.add(con, *args[2:7], gh=opts.get('--gh'))} (suggested; `credit ship` lists it)")
                 print(f"check before shipping: {credits.REMIND}")
-            elif args[1] == "ai" and len(args) in (3, 4) and (len(args) == 3 or args[3] in ("0", "1")):
-                on = credits.set_ai(con, int(args[2]), None if len(args) == 3 else args[3] == "1")
-                print(f"credit {int(args[2])}: ai {int(on)}")
             elif args[1] == "gh" and len(args) == 4:
                 credits.set_gh(con, int(args[2]), args[3])
                 print(f"credit {int(args[2])}: gh {args[3]}")
@@ -903,7 +915,7 @@ def main(args: list[str]) -> None:
                     tg = None if r["tg_id"] is None else f"tg {r['tg_id']}" + ("" if r["uid"] else " (no account)")
                     who = " + ".join(x for x in (tg, r["gh"] and f"gh {r['gh']}", r["name"] and f"name {r['name']}") if x) or "deleted account"
                     said = {None: "no answer", True: "yes", False: "no"}[credits._said(r)]
-                    print(f"#{r['id']}  {r['shipped_on'] or 'suggested'}  {r['kind']}{' [AI]' if r['via_ai'] else ''}  {who}, {said}  {r['ru']} | {r['kk']} | {r['en']}")
+                    print(f"#{r['id']}  {r['shipped_on'] or 'suggested'}  {r['kind']}  {who}, {said}  {r['ru']} | {r['kk']} | {r['en']}")
             else:
                 sys.exit(__doc__)
         except ValueError as exc:

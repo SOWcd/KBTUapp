@@ -466,9 +466,7 @@ def form(con, v: Viewer, eid: int, fill_all: object = False) -> dict:
     receipt the organizer hasn't checked (`unchecked` in the list). Everyone placed hears it from the bot.
     The answer: the list as teams_list, with `placed` and `left` (who couldn't be)."""
     with tx(con):
-        e = _staff_event(con, v, eid, "events")
-        if e["team_max"] is None:
-            raise ApiError("not_found")
+        e = staff_event(con, v, eid)
         _open_now(e)
         every = fill_all is True or bool(e["reg_until"] and e["reg_until"] <= core.now())
         alone = rows(con, """SELECT r.user_id, c.user_id IS NOT NULL AS ok FROM registrations r JOIN users u ON u.id = r.user_id AND u.banned_at IS NULL
@@ -509,9 +507,7 @@ def move(con, v: Viewer, eid: int, uid: int, team: object) -> dict:
     if team is not None and type(team) is not int:
         raise ApiError("bad_input")
     with tx(con):
-        e = _staff_event(con, v, eid, "events")
-        if e["team_max"] is None:
-            raise ApiError("not_found")
+        e = staff_event(con, v, eid)
         _open_now(e)
         _going(con, e, uid)
         if one(con, "SELECT 1 FROM users WHERE id = ? AND banned_at IS NOT NULL", uid):
@@ -539,9 +535,7 @@ def remind(con, v: Viewer, eid: int, uid: int) -> dict:
     once a day per person (the consent is one for all events), whoever queued the last one. queued: false when asked
     within the day, agreed meanwhile (consent) or withdrew it (off: never asked again until they say yes)."""
     with tx(con):
-        e = _staff_event(con, v, eid, "events")
-        if e["team_max"] is None:
-            raise ApiError("not_found")
+        e = staff_event(con, v, eid)
         _open_now(e)
         if not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", eid, uid):
             raise ApiError("not_found")  # as the board: only a ticket waits for a team

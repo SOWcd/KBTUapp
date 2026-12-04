@@ -163,12 +163,13 @@ def _event_about(text: str, limit: int = 320) -> str:
     return f"{intro} ... {excerpt}" if intro else excerpt
 
 
-def brief(con, v: Viewer, lang: str = "en", q: str = "") -> tuple[str, set[str], set[int], set[int]]:
+def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = True,
+          campus_map: bool = True) -> tuple[str, set[str], set[int], set[int]]:
     """The facts for this student (and the rooms, events and clubs a button may open)."""
     s = one(con, "SELECT school, course FROM students WHERE user_id = ?", v.id)
     t = now()
     local = time.gmtime(t + TZ)
-    facts = rows(con, "SELECT * FROM campus_places ORDER BY kind, id")
+    facts = rows(con, "SELECT * FROM campus_places ORDER BY kind, id") if campus_map else []
     school = s["school"] if s else None
     dean = next((r for r in facts if r["kind"] == "dean" and school and r["school"] == school.upper()), None)
     lines = [f"Now: {WEEKDAYS[local.tm_wday]}, {time.strftime('%d %B %Y, %H:%M', local)} (Almaty).",
@@ -179,13 +180,16 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "") -> tuple[str, set[str],
     lesson = lambda c: (f"{c['begins']}-{class_ends(c['ends'])} {c['subject']}{' (' + c['kind'] + ')' if c['kind'] else ''}, "
                         f"room {c['room'] or 'unknown'}")  # noqa: E731
     next_class = None
-    for label, wd in (("today", local.tm_wday + 1), ("tomorrow", (local.tm_wday + 1) % 7 + 1)):
-        cls = rows(con, "SELECT begins, ends, subject, kind, room FROM schedule_classes WHERE user_id = ? AND weekday = ? ORDER BY begins", v.id, wd)
-        lines.append(f"Their classes {label}: " + ("; ".join(lesson(c) for c in cls) or "none (or the timetable isn't loaded)"))
-        if next_class is None and (upcoming := next((c for c in cls if label == "tomorrow" or c["begins"] + ':00' >= time.strftime('%H:%M:%S', local)), None)):
-            next_class = f"{label}, {lesson(upcoming)}"
-        rooms |= {c["room"].lower() for c in cls if c["room"]}  # "260A" as the portal writes it; the answer's is lowered
-    lines.insert(2, "Next class (not yet started): " + (next_class or "none today or tomorrow (or the timetable isn't loaded)"))
+    if timetable:
+        for label, wd in (("today", local.tm_wday + 1), ("tomorrow", (local.tm_wday + 1) % 7 + 1)):
+            cls = rows(con, "SELECT begins, ends, subject, kind, room FROM schedule_classes WHERE user_id = ? AND weekday = ? ORDER BY begins", v.id, wd)
+            lines.append(f"Their classes {label}: " + ("; ".join(lesson(c) for c in cls) or "none (or the timetable isn't loaded)"))
+            if next_class is None and (upcoming := next((c for c in cls if label == "tomorrow" or c["begins"] + ':00' >= time.strftime('%H:%M:%S', local)), None)):
+                next_class = f"{label}, {lesson(upcoming)}"
+            rooms |= {c["room"].lower() for c in cls if c["room"]}  # "260A" as the portal writes it; the answer's is lowered
+        lines.insert(2, "Next class (not yet started): " + (next_class or "none today or tomorrow (or the timetable isn't loaded)"))
+    else:
+        lines.append("The timetable is unavailable.")
     # what students call a place helps match the question; a room opens on the map only in the pattern a button takes
     said = lambda r: _name(r, lang) + (f" (also: {r['aliases']})" if r["aliases"] else "")  # noqa: E731
     for kind, label in (("place", "Campus places"), ("office", "University offices")):
@@ -333,7 +337,8 @@ def rooms_asked(q: str) -> tuple[str, set[str]]:
     return "Rooms the question names, as the app's map of the main building has them: " + "; ".join(said) + ".", {r for r in got if r in fl}
 
 
-def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = False, subjects: bool = False) -> tuple[list[dict], dict]:
+def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = False, subjects: bool = False,
+           *, timetable: bool = True, campus_map: bool = True) -> tuple[list[dict], dict]:
     """The messages for the model, after the day's allowance (counted here, before the model is asked), and what each
     button may open. The rules in the system message; the facts (clubs' and students' words among them) in a bounded
     data message of their own, quoted, which they can't close."""
@@ -344,8 +349,9 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
         raise ApiError("bad_input")
     on = card(con, body.get("context"))  # before the allowance: a bad context costs nothing
     _spend(con, v)
-    facts, rooms, events, clubs = brief(con, v, lang, docs_query(body))
-    named, found = rooms_asked(docs_query(body))  # a short follow-up ("and 405?") with the turn before it
+    question = docs_query(body)
+    facts, rooms, events, clubs = brief(con, v, lang, question, timetable=timetable, campus_map=campus_map)
+    named, found = rooms_asked(question) if campus_map else ("The campus map is unavailable.", set())
     facts = f"{facts}\nThe forum: {'on' if forum else 'off'}. The subjects: {'on' if subjects else 'off'}."
     facts, rooms = f"{facts}\n{named}" if named else facts, rooms | found
     if on:
@@ -359,13 +365,13 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     msgs.append({"role": "user", "content": q})
     from .appeals import ask_on
     return msgs, {"facts": quoted, "map": rooms, "event": events, "club": clubs, "ask": ask_on(con, ask, v),  # ask: the help desk open to me (ASK)
+                  "timetable": timetable, "campus_map": campus_map,
                   **studio(con, v), "opt": {*(("forum", "post") if forum else ()), *(("subjects",) if subjects else ())}}
 
 
 # ------------------------------------------------------------ the university's documents (DOCS, kbtu/docs.py)
 # Their excerpts join the brief: the chunks the question finds, each with its source for the answer to cite. The
-# question is searched here, in the docs file on our server; with DOCS=hybrid its embedding comes from Cloudflare
-# (app.py, only where the policy names Cloudflare for the questions). Nothing of the search is kept.
+# question is searched here, in the docs file on our server. Nothing of the search is kept.
 
 def intake(s) -> int | None:
     """The year a student most likely entered, from their year of study (both already in the brief): a curriculum is
@@ -413,14 +419,14 @@ def docs_query(body: dict) -> str:
     return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and len(q.split()) < 4 else q
 
 
-def with_docs(msgs: list[dict], q: str, qvec=None, year: int | None = None, *, ok: dict | None = None) -> list[dict]:
+def with_docs(msgs: list[dict], q: str, year: int | None = None, *, ok: dict | None = None) -> list[dict]:
     """The messages with the documents' rule in the system message and their excerpts quoted in a message just before
     the question (none found, or no docs file: as they were; the question stays the last message). The same excerpts
     join the reply's trusted facts in `ok`. `year`: the student's intake, whose curricula come first."""
     from .. import docs
     try:
-        hits = DOCS.search(q, qvec, k=DOCS_K, intake=year) if DOCS else []
-    except Exception as exc:  # no docs file yet, a rebuild mid-swap, another model's vectors: the answer goes without
+        hits = DOCS.search(q, k=DOCS_K, intake=year) if DOCS else []
+    except Exception as exc:  # no docs file yet or a failed search: the answer goes without
         if not isinstance(exc, (OSError, sqlite3.Error)):
             logging.getLogger("kbtu.assistant").warning("docs: search failed (%s)", type(exc).__name__)
         hits = []
@@ -488,6 +494,8 @@ def answer(text: str, ok: dict) -> dict:
     acts: list[dict] = []
     for a in x["actions"] if isinstance(x.get("actions"), list) else []:  # a model told otherwise may send anything
         k = a.get("type") if isinstance(a, dict) else None
+        if k == "timetable" and not ok.get("timetable", True) or k in ("map", "route") and not ok.get("campus_map", True):
+            continue
         if k == "map" and a.get("room") in (None, ""):  # the map as a whole
             b = {"type": "map"}
         elif k == "map" and str(a.get("room", "")).lower() in ok.get("map", ()):

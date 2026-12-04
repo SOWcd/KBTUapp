@@ -1,5 +1,5 @@
 """The assistant's documents (kbtu/docs.py): a made-up handbook and FAQ (no real document's text in the repo) built into a
-docs file; personal contacts cut out, Russian endings found by the trigram search, an embedding-only hit fused in, and
+docs file; personal contacts cut out, Russian endings found by the trigram search, and
 the excerpts with their sources in the assistant's brief only when DOCS is on."""
 from __future__ import annotations
 
@@ -8,8 +8,7 @@ import re
 import sqlite3
 import zipfile
 
-import httpx
-import numpy as np
+import pytest
 
 from kbtu import docs, llm, logic
 from test_core import _board_on, env, login, tma  # noqa: F401  (env: the fixture)
@@ -18,6 +17,57 @@ W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 # "The scholarship is paid on the 25th of each month to a Halyk card." / "Questions about the scholarship"
 SCHOLARSHIP = "\u0421\u0442\u0438\u043f\u0435\u043d\u0434\u0438\u044f \u0432\u044b\u043f\u043b\u0430\u0447\u0438\u0432\u0430\u0435\u0442\u0441\u044f 25 \u0447\u0438\u0441\u043b\u0430 \u043d\u0430 \u043a\u0430\u0440\u0442\u0443 Halyk."
 ASK = "\u041a\u043e\u0433\u0434\u0430 \u043f\u0440\u0438\u0434\u0451\u0442 \u0441\u0442\u0438\u043f\u0435\u043d\u0434\u0438\u044e?"  # "when does the scholarship (acc.) come?"
+
+
+REAL_QA = docs.QA
+
+
+@pytest.fixture(autouse=True)
+def _no_qa(tmp_path, monkeypatch):
+    """The made-up documents alone: the real Q&A set (kbtu/kbtu-qa) only where a test puts it back."""
+    empty = tmp_path / "qa.csv"
+    empty.write_text("id,question,answer,question_eng,answer_eng\n")
+    monkeypatch.setattr(docs, "QA", empty)
+
+
+def _qa_rows() -> dict[str, dict]:
+    import csv
+    with REAL_QA.open(encoding="utf-8", newline="") as f:
+        return {r["id"]: r for r in csv.DictReader(f)}
+
+
+def test_qa_set_answers_its_questions(tmp_path, monkeypatch):
+    monkeypatch.setattr(docs, "QA", REAL_QA)
+    rep, out = _build(tmp_path)
+    rows = _qa_rows()
+    assert rep["qa"] >= len(rows) == 186
+    ix = docs.Index(str(out))
+    # each language's own question finds its row among the excerpts the assistant gets (DOCS_K = 4)
+    for rid, key in (("30", "question"), ("56", "question"), ("105", "question_eng"), ("161", "question"),
+                     ("78", "question_eng"), ("132", "question")):
+        hits = ix.search(rows[rid][key], k=4)
+        assert f"#{rid}" in [h["at"] for h in hits if h["title"] == docs.QA_TITLE], (rid, [h["at"] for h in hits])
+    hit = next(h for h in ix.search(rows["56"]["question"], k=4) if h["at"] == "#56")
+    assert hit["year"] == "2025-26" and docs.cite([hit]).startswith("[kbtu-qa (salyamq, MIT), #56] (academic year 2025-26) ")
+    con = sqlite3.connect(out)
+    text = " ".join(r[0] for r in con.execute("SELECT text FROM chunks WHERE doc = 'kbtu-qa'"))
+    assert "site_2course@kbtu.kz" in text and "[...]" not in text  # the offices' mailboxes stay, nothing personal to cut
+    con.close()
+
+
+def test_add_qa_into_a_built_file(tmp_path, monkeypatch):
+    _, out = _build(tmp_path)  # built without the set, as production's file was
+    con = sqlite3.connect(out)
+    before = con.execute("SELECT COUNT(*), (SELECT value FROM meta WHERE key = 'gen') FROM chunks").fetchone()
+    con.close()
+    monkeypatch.setattr(docs, "QA", REAL_QA)
+    n = docs.add_qa(out)["qa"]
+    assert docs.add_qa(out)["qa"] == n >= 186  # again: replaced, not doubled
+    con = sqlite3.connect(out)
+    count, gen = con.execute("SELECT COUNT(*), (SELECT value FROM meta WHERE key = 'gen') FROM chunks").fetchone()
+    con.close()
+    assert count == before[0] + n and gen != before[1] and not tmp_path.joinpath("docs.building").exists()
+    assert docs.Index(str(out)).search(ASK, k=4)  # the index rebuilt over both
 
 
 def _docx(path, paras: list[tuple[str | None, str]]) -> None:
@@ -82,23 +132,6 @@ def test_index_closes_read_connections(tmp_path, monkeypatch):
         raise AssertionError("document search left its connection open")
 
 
-def test_hybrid_fuses_an_embedding_hit(tmp_path):
-    _, out = _build(tmp_path)
-    con = sqlite3.connect(out)
-    ids = [r[0] for r in con.execute("SELECT id FROM chunks ORDER BY id")]
-    dorm = con.execute("SELECT id FROM chunks WHERE at = 'Dorm'").fetchone()[0]
-    for i in ids:  # the dorm chunk alone points along the question's vector
-        v = np.zeros(4, dtype=np.float32)
-        v[0 if i == dorm else 1] = 1
-        con.execute("UPDATE chunks SET vec = ? WHERE id = ?", (v.tobytes(), i))
-    con.commit()
-    con.close()
-    ix = docs.Index(str(out))
-    q = "where can I sleep at night?"     # no word of the dorm chunk: bm25 alone can't find it
-    assert all(h["at"] != "Dorm" for h in ix.search(q, k=3))
-    assert ix.search(q, np.array([1, 0, 0, 0], dtype=np.float32), k=1)[0]["at"] == "Dorm"
-
-
 def test_assistant_brief_has_the_documents(env, tmp_path, monkeypatch):
     c, cfg = env
     login(c, 1, "ann")
@@ -121,7 +154,7 @@ def test_assistant_brief_has_the_documents(env, tmp_path, monkeypatch):
     assert quoted["role"] == "user" and "<excerpts>" in quoted["content"] and "[First year FAQ, Money] Money " + SCHOLARSHIP in quoted["content"]
     assert last == {"role": "user", "content": ASK} and "a.petrova" not in everything()
     got, real = [], docs.Index.search  # the curricula of the student's intake (from their year, in the brief) first
-    monkeypatch.setattr(docs.Index, "search", lambda self, q, qvec=None, k=4, intake=None: got.append(intake) or real(self, q, qvec, k, intake))
+    monkeypatch.setattr(docs.Index, "search", lambda self, q, k=4, intake=None: got.append(intake) or real(self, q, k, intake))
     ask(ASK)
     year = re.search(r"most likely intake (\d{4})", seen[-1][1]["content"])
     assert got == [int(year[1]) if year else None] and "programme unknown" in seen[-1][1]["content"]
@@ -212,38 +245,12 @@ def test_titles_years_and_one_edition(tmp_path):
     assert "(academic year 2023-24)" in docs.cite(hits)
 
 
-def test_stale_vectors_never_break_a_search(tmp_path, monkeypatch):
-    """The snapshot is the opened file's own generation: an old build's snapshot is replaced at the next search; ids
-    the file lacks are skipped; a question's vector of another length, or not finite, leaves the words' search; and
-    whatever the search raises, the assistant answers without the documents."""
-    _, out = _build(tmp_path)
-    ix = docs.Index(str(out))
-    ix.ready()
-    gen = ix._snap[0]
-    ix._snap = (gen, np.asarray([10_000]), np.ones((1, 4), dtype=np.float32), 5)  # vectors naming a chunk this file lacks
-    assert all(h["id"] != 10_000 for h in ix.search("retake", np.ones(4, dtype=np.float32)))
-    ix._snap = ("an older build", *ix._snap[1:])
-    ix.search("retake")
-    assert ix._snap[0] == gen and not ix.vectors                               # reloaded from the file: it has none
-    con = sqlite3.connect(out)
-    con.execute("UPDATE chunks SET vec = ?", (np.ones(4, dtype=np.float32).tobytes(),))
-    con.execute("UPDATE meta SET value = 'g2'")
-    con.commit()
-    con.close()
-    for bad in (np.ones(1024, dtype=np.float32), np.array([np.nan, 1, 1, 1], dtype=np.float32)):
-        assert ix.search("retake", bad)[0]["title"] == "Fixture Handbook"     # another model's, or broken: words only
-    assert ix.vectors and ix._snap[2].flags.writeable is False
-    con = sqlite3.connect(out)
-    con.execute("UPDATE chunks SET vec = ? WHERE id = 1", (np.ones(3, dtype=np.float32).tobytes(),))  # mixed lengths
-    con.execute("UPDATE meta SET value = 'g3'")
-    con.commit()
-    con.close()
-    assert ix.search("retake", np.ones(4, dtype=np.float32)) and not ix.vectors
+def test_assistant_survives_search_errors(monkeypatch):
     msgs = [{"role": "system", "content": "facts"}]
 
     class Broken:
         def search(self, *a, **kw):
-            raise ValueError("shapes (1024,) and (4,) not aligned")           # another model's vectors
+            raise ValueError("invalid document index")
     monkeypatch.setattr(logic.assistant, "DOCS", Broken())
     assert logic.assistant.with_docs(list(msgs), "q") == msgs
 
@@ -252,71 +259,6 @@ def test_follow_up_only_when_short():
     h = [{"role": "user", "text": "where is the dorm?"}, {"role": "assistant", "text": "..."}]
     assert logic.assistant.docs_query({"q": "and when?", "history": h}) == "where is the dorm? and when?"
     assert logic.assistant.docs_query({"q": "how much is the scholarship this year?", "history": h}) == "how much is the scholarship this year?"
-
-
-def _build_with(tmp_path, acc, tok):
-    src = tmp_path / "src2"
-    src.mkdir()
-    (src / "Fixture Handbook.txt").write_text("Retake: a paid retake of the whole course.")
-    return docs.build(src, tmp_path / "docs.db", acc, tok), tmp_path / "docs.db"
-
-
-def test_build_survives_embedding_errors(tmp_path, monkeypatch):
-    """Cloudflare down after the OCR pass: the words-only file is in place and `embed` later fills it, in a copy."""
-    calls = []
-
-    def down(**kw):
-        calls.append(1)
-        raise httpx.ConnectError("down")
-    monkeypatch.setattr(docs.httpx, "post", down)
-    monkeypatch.setattr(docs.time, "sleep", lambda s: None)
-    rep, out = _build_with(tmp_path, "acc", "tok")
-    assert rep["embed"] == "stopped" and len(calls) == 4                     # tried again with backoff, then gave up
-    assert docs.Index(str(out)).search("retake") and not tmp_path.joinpath("docs.embedding").exists()
-
-    def ok(**kw):
-        return httpx.Response(200, json={"result": {"data": [[1.0, 0, 0]] * len(kw["json"]["text"])}}, request=httpx.Request("POST", kw["url"]))
-    monkeypatch.setattr(docs.httpx, "post", ok)
-    assert docs.embed_all(out, "acc", "tok") > 0
-    ix = docs.Index(str(out))
-    assert ix.ready() and ix.vectors
-
-
-def test_question_goes_to_cloudflare_only_with_vectors(env, tmp_path, monkeypatch):
-    """DOCS=hybrid sends the question's embedding request only when the docs file has vectors to compare it with."""
-    import dataclasses
-
-    from fastapi.testclient import TestClient
-
-    from kbtu import app as server
-    _, cfg = env
-    h = TestClient(server.create(dataclasses.replace(cfg, board="all", docs="hybrid", cf_account_id="acc", cf_ai_token="tok")))
-    h.app.state.policy = "1"
-    login(h, 1, "ann")
-    sent: list = []
-
-    async def post(self, url, **kw):
-        sent.append(url)
-        return httpx.Response(200, json={"result": {"data": [[1.0, 0, 0, 0]]}}, request=httpx.Request("POST", url))
-    monkeypatch.setattr(httpx.AsyncClient, "post", post)
-
-    async def fake(cfg_, http, msgs, **kw):
-        return json.dumps({"text": "ok", "actions": []}), "x"
-    monkeypatch.setattr(llm, "chat", fake)
-    _, out = _build(tmp_path)
-    monkeypatch.setattr(logic.assistant, "DOCS", docs.Index(str(out)))
-    assert h.post("/api/assistant", headers=tma(1), json={"q": "retake rules?"}).status_code == 200
-    assert sent == []                                                        # words only: nothing to Cloudflare
-    con = sqlite3.connect(out)
-    con.execute("UPDATE chunks SET vec = ?", (np.ones(4, dtype=np.float32).tobytes(),))
-    con.execute("UPDATE meta SET value = 'embedded'")                        # as embed_all marks a new generation
-    con.commit()
-    con.close()
-    assert h.post("/api/assistant", headers=tma(1), json={"q": "retake rules?"}).status_code == 200
-    assert len(sent) == 1 and "/ai/run/@cf/baai/bge-m3" in sent[0]
-    h.app.state.policy = "newer"
-    assert h.post("/api/assistant", headers=tma(1), json={"q": "retake rules?"}).status_code == 200
-    assert len(sent) == 1
 
 
 def _rup_cells(calc: str) -> list[tuple]:

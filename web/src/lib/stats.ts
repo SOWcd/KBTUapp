@@ -47,7 +47,9 @@ type Key = Screen | Action | Appeal | Android | Source | Funnel | `hero.${'show'
 // failure would say who, and a path with a token never leaves the phone
 export const CALLS = new Set(['GET /me', 'GET /events', 'GET /events/past', 'GET /events/N', 'POST /events/N/registration', 'GET /orgs', 'GET /orgs/N',
   'POST /orgs/N/join-requests', 'GET /me/schedule', 'GET /posts', 'GET /castings', 'GET /users/N', 'GET /friends',
-  'GET /gallery', 'GET /credits', 'GET /chats', 'GET /donate', 'GET /sponsors', 'GET /library', 'GET /appeals', 'GET /ask']);
+  'GET /gallery', 'GET /credits', 'GET /chats', 'GET /donate', 'GET /sponsors', 'GET /library', 'GET /appeals', 'GET /ask',
+  // polled or read at launch on every tab (games, medals, streaks, research): api.tab.*.not_found had no route (Dec 3-4)
+  'GET /chess', 'GET /chess/challenges', 'GET /chess/games/N', 'GET /rooms/N', 'GET /awards/ranking', 'GET /streaks/board', 'GET /research']);
 
 const EVERY = 60_000, GAP = 30_000; // GAP: hidden this long, the next showing is a new session
 const OPEN_EDGES = [1000, 2000, 3000, 5000, 8000];

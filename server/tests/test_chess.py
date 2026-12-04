@@ -3,10 +3,22 @@ import asyncio
 import json
 
 import httpx
+import pytest
 
-from helpers import delete_now, env, login, tma
-from kbtu import db, outbox
-from kbtu.logic import chess
+from helpers import BOT, delete_now, env, login, tma
+from kbtu import auth, db, outbox
+from kbtu.logic import chess, profiles
+
+
+def _release(monkeypatch, at):
+    monkeypatch.setattr(chess, "INVITE_ALLOWED", chess.INVITE_ALLOWED.replace(
+        f">= {chess.STRANGER_RELEASE}", f">= {at}"))
+    monkeypatch.setattr(chess, "STRANGER_RELEASE", at)
+
+
+@pytest.fixture(autouse=True)
+def _stranger_release(monkeypatch):
+    _release(monkeypatch, 0)  # players here enroll today; test_stranger_challenges_need_post_release_enrollment checks the gate
 
 
 def _students(c):
@@ -154,6 +166,246 @@ def test_muting_chess_challenges_is_private_and_stops_telegram_delivery(env, mon
     assert len(sent) == 1 and sent[0]["chat_id"] == 102
     assert sent[0]["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("?startapp=chess_invites")
     con.close()
+
+
+def test_challenge_from_exact_people_search(env):
+    c, cfg = env
+    sender, recipient, stranger = _students(c)
+    a, third = tma(101), tma(103)
+    b = {"Authorization": "tma " + auth.sign_init_data({"id": 102, "first_name": "Dana", "username": "dana_qa"}, BOT)}
+    _join(c, 101)
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    found = c.get("/api/search/more", headers=a, params={"q": "@Dana_qa"}).json()["people"]
+    assert [row["person"]["id"] for row in found] == [recipient]
+    assert found[0]["exactHandle"] == "@dana_qa"
+    url = f"/api/chess/invites/{recipient}"
+    proposed = {"username": "@DANA_qa", "control": "5+3"}
+    assert c.post(url, headers=a).status_code == 404
+    assert c.post(url, headers=a, json={**proposed, "username": "@other_qa"}).status_code == 404
+    assert c.post(f"/api/chess/invites/{stranger}", headers=a, json=proposed).status_code == 404
+    con.execute("UPDATE users SET can_friend = 0 WHERE id = ?", (recipient,))
+    assert c.post(url, headers=a, json=proposed).status_code == 404
+    con.execute("UPDATE users SET can_friend = 1 WHERE id = ?", (recipient,))
+    assert c.post(url, headers=a, json={**proposed, "ranked": True}).status_code == 404
+    # Search must never alert someone who has not enrolled in Chess.
+    assert c.post(url, headers=a, json=proposed).status_code == 404
+    assert c.get("/api/chess/challenges", headers=b).json()["invites"] == []
+    assert c.get("/api/me", headers=b).json()["chessInvites"] == 0
+    assert not con.execute("SELECT 1 FROM chess_invites").fetchone()
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'chess_invite'").fetchone()
+    c.put("/api/chess/player", headers=b, json={"consent": chess.CONSENT}).raise_for_status()
+
+    invite = c.post(url, headers=a, json=proposed).json()["invites"][0]
+    assert c.post(url, headers=a, json=proposed).json()["invites"] == [invite]
+    assert invite["person"]["id"] == recipient and not invite["incoming"]
+    inbox = "/api/chess/challenges"
+    incoming = c.get(inbox, headers=b).json()
+    assert incoming["enrolled"]
+    assert [(i["id"], i["person"]["id"], i["control"]) for i in incoming["invites"]] == [(invite["id"], sender, "5+3")]
+    assert c.get("/api/me", headers=b).json()["chessInvites"] == 1
+    assert c.get(inbox, headers=third).json()["invites"] == []
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'chess_invite'").fetchone()
+    assert incoming["invites"][0]["viaSearch"]
+    accept = f"/api/chess/invites/{invite['id']}/accept"
+    assert c.post(accept, headers=third).status_code == 404
+    con.execute("UPDATE chess_players SET consent = 'old' WHERE user_id = ?", (recipient,))
+    assert c.get(inbox, headers=b).json()["invites"] == []
+    assert c.get("/api/me", headers=b).json()["chessInvites"] == 0
+    assert c.post(accept, headers=b).status_code == 404
+    con.execute("UPDATE chess_players SET consent = ? WHERE user_id = ?", (chess.CONSENT, recipient))
+
+    for blocker, blocked in ((sender, recipient), (recipient, sender)):
+        con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 1)", (blocker, blocked))
+        assert c.get(inbox, headers=b).json()["invites"] == []
+        assert c.get("/api/chess", headers=a).json()["invites"] == []
+        assert c.post(url, headers=a, json=proposed).status_code == 404
+        assert c.post(accept, headers=b).status_code == 404
+        con.execute("DELETE FROM blocks")
+    con.execute("UPDATE users SET can_friend = 0 WHERE id = ?", (recipient,))
+    assert c.get("/api/me", headers=b).json()["chessInvites"] == 0
+    assert c.post(accept, headers=b).status_code == 404
+    con.execute("UPDATE users SET can_friend = 1 WHERE id = ?", (recipient,))
+    con.close()
+
+    gid = c.post(accept, headers=b).json()["active"]
+    game = _position(c, gid, 101)
+    assert game["control"] == "5+3" and not game["ranked"]
+
+
+def test_non_player_sender_learns_nothing_about_the_target(env, con):
+    c, _ = env
+    _, recipient, _ = _students(c)
+    _join(c, 102)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    for uid, name in ((recipient, "@dana_qa"), (recipient, "@other_qa"), (999999, "@dana_qa")):
+        r = c.post(f"/api/chess/invites/{uid}", headers=tma(101), json={"username": name})
+        assert r.status_code == 403 and r.json()["message"] == "chess_consent"
+    assert not con.execute("SELECT 1 FROM chess_search_attempts").fetchone()
+
+
+def test_stranger_challenges_need_post_release_enrollment(env, con, monkeypatch):
+    c, _ = env
+    sender, recipient, _ = _students(c)
+    for uid in (101, 102):
+        _join(c, uid)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    joined = con.execute("SELECT joined_at FROM chess_players WHERE user_id = ?", (recipient,)).fetchone()[0]
+    url, body = f"/api/chess/invites/{recipient}", {"username": "@dana_qa"}
+    _release(monkeypatch, joined + 1)  # enrolled under the friends-only text
+    assert c.post(url, headers=tma(101), json=body).status_code == 404
+    _release(monkeypatch, joined)
+    invite = c.post(url, headers=tma(101), json=body).json()["invites"][0]
+    b = {"Authorization": "tma " + auth.sign_init_data({"id": 102, "first_name": "Dana", "username": "dana_qa"}, BOT)}
+    assert c.get("/api/chess/challenges", headers=b).json()["invites"][0]["id"] == invite["id"]
+    _release(monkeypatch, joined + 1)  # a pending stranger challenge to a pre-release player is hidden too
+    assert c.get("/api/chess/challenges", headers=b).json()["invites"] == []
+    assert c.post(f"/api/chess/invites/{invite['id']}/accept", headers=b).status_code == 404
+
+
+def test_search_invite_failures_are_indistinguishable_and_counted(env, con):
+    c, _ = env
+    sender, recipient, _ = _students(c)
+    _join(c, 101)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    body = {"username": "@dana_qa"}
+    missing = c.post("/api/chess/invites/999999", headers=tma(101), json=body)
+    assert missing.status_code == 404
+    attempts = 1
+
+    def unavailable(uid=recipient, proposal=body):
+        nonlocal attempts
+        result = c.post(f"/api/chess/invites/{uid}", headers=tma(101), json=proposal)
+        assert result.status_code == missing.status_code and result.json() == missing.json()
+        attempts += 1
+        # A fresh request connection has committed each failed attempt despite its invite rollback.
+        assert con.execute("SELECT COUNT(*) FROM chess_search_attempts WHERE viewer_id = ?", (sender,)).fetchone()[0] == attempts
+
+    unavailable()  # no Chess consent on the recipient
+    _join(c, 102)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    for proposal in ({}, {"username": "bad"}, {"username": "@other_qa"}, {**body, "ranked": True}):
+        unavailable(proposal=proposal)
+    for column, value in (("can_friend", 0), ("banned_at", 1), ("delete_at", 1)):
+        con.execute(f"UPDATE users SET {column} = ? WHERE id = ?", (value, recipient))
+        unavailable()
+        con.execute(f"UPDATE users SET {column} = ? WHERE id = ?", (1 if column == "can_friend" else None, recipient))
+    for blocker, blocked in ((sender, recipient), (recipient, sender)):
+        con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 1)", (blocker, blocked))
+        unavailable()
+        con.execute("DELETE FROM blocks")
+    assert not con.execute("SELECT 1 FROM chess_invites").fetchone()
+    invalid_clock = c.post(f"/api/chess/invites/{recipient}", headers=tma(101), json={**body, "control": "bad"})
+    assert invalid_clock.status_code == 400
+    attempts += 1
+    assert c.post(f"/api/chess/invites/{recipient}", headers=tma(101), json=body).status_code == 200
+    assert con.execute("SELECT COUNT(*) FROM chess_search_attempts WHERE viewer_id = ?", (sender,)).fetchone()[0] == attempts + 1
+
+
+def test_search_invite_attempts_share_profile_allowance(env, con, monkeypatch):
+    c, _ = env
+    sender, recipient, third = _students(c)
+    monkeypatch.setattr(profiles, "PROFILES_A_DAY", 3)
+    _join(c, 101)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    # An exact search and the profile it opens cost one view together.
+    assert c.get("/api/search/more", headers=tma(101), params={"q": "@dana_qa"}).json()["people"]
+    assert c.get(f"/api/users/{recipient}", headers=tma(101)).status_code == 200
+    for _ in range(2):
+        assert c.post("/api/chess/invites/999999", headers=tma(101), json={"username": "@missing"}).status_code == 404
+    assert con.execute("SELECT COUNT(*) FROM chess_search_attempts WHERE viewer_id = ?", (sender,)).fetchone()[0] == 2
+    for uid in (recipient, 999999):
+        assert c.post(f"/api/chess/invites/{uid}", headers=tma(101), json={"username": "@dana_qa"}).status_code == 429
+    assert c.get(f"/api/users/{third}", headers=tma(101)).status_code == 429
+    con.execute("UPDATE users SET tg_username = 'arin_qa' WHERE id = ?", (third,))
+    assert c.get("/api/search/more", headers=tma(101), params={"q": "@arin_qa"}).json()["people"] == []
+    assert c.get(f"/api/users/{recipient}", headers=tma(101)).status_code == 200  # reopening remains free
+    later = chess.core.now() + 86400
+    monkeypatch.setattr(chess.core, "now", lambda: later)
+    chess.sweep(con)
+    assert not con.execute("SELECT 1 FROM chess_search_attempts").fetchone()
+    assert c.post("/api/chess/invites/999999", headers=tma(101), json={"username": "@missing"}).status_code == 404
+
+
+def test_search_invite_daily_limit_and_decline_survive_withdrawal(env, con, monkeypatch):
+    c, _ = env
+    sender, recipient, _ = _students(c)
+    for uid in (101, 102):
+        _join(c, uid)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    now = [chess.core.now()]
+    monkeypatch.setattr(chess.core, "now", lambda: now[0])
+    url, body = f"/api/chess/invites/{recipient}", {"username": "@dana_qa"}
+
+    def send():
+        return c.post(url, headers=tma(101), json=body)
+
+    invite = send().json()["invites"][0]
+    assert send().json()["invites"] == [invite]  # retry returns the existing invitation
+    assert con.execute("SELECT COUNT(*) FROM chess_search_attempts WHERE viewer_id = ?", (sender,)).fetchone()[0] == 2
+    c.post(f"/api/chess/invites/{invite['id']}/cancel", headers=tma(101)).raise_for_status()
+    c.delete("/api/chess/player", headers=tma(101)).raise_for_status()
+    now[0] += 86400 - 1
+    assert send().json()["message"] == "chess_consent"  # enrollment comes before any target check
+    _join(c, 101)
+    now[0] += 1
+    invite = send().json()["invites"][0]
+    now[0] += 60
+    c.post(f"/api/chess/invites/{invite['id']}/decline", headers=tma(102)).raise_for_status()
+    declined = now[0]
+    for uid in (101, 102):
+        c.delete("/api/chess/player", headers=tma(uid)).raise_for_status()
+        _join(c, uid)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    now[0] += 86400 + 1
+    chess.sweep(con)
+    assert not con.execute("SELECT 1 FROM chess_invites").fetchone()
+    assert send().status_code == 404
+    now[0] = declined + chess.DECLINE_LIFE - 1
+    chess.sweep(con)
+    assert send().status_code == 404
+    now[0] += 1
+    chess.sweep(con)
+    assert send().status_code == 200
+
+
+def test_search_challenge_sender_can_be_muted(env, con, monkeypatch):
+    c, _ = env
+    sender, recipient, _ = _students(c)
+    for uid in (101, 102):
+        _join(c, uid)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    b = {"Authorization": "tma " + auth.sign_init_data({"id": 102, "first_name": "Dana", "username": "dana_qa"}, BOT)}
+    url, body = f"/api/chess/invites/{recipient}", {"username": "@dana_qa"}
+    invite = c.post(url, headers=tma(101), json=body).json()["invites"][0]
+    mute = f"/api/chess/invites/{sender}/mute"
+    assert c.put(mute, headers=b, json={"muted": True}).json()["muted"] == [sender]
+    assert c.get("/api/chess/challenges", headers=b).json()["invites"] == []
+    assert c.get("/api/me", headers=b).json()["chessInvites"] == 0
+    assert c.get("/api/chess", headers=tma(101)).json()["muted"] == []
+    c.post(f"/api/chess/invites/{invite['id']}/cancel", headers=tma(101)).raise_for_status()
+    later = chess.core.now() + 86400
+    monkeypatch.setattr(chess.core, "now", lambda: later)
+    chess.sweep(con)
+    c.delete("/api/chess/player", headers=tma(101)).raise_for_status()
+    _join(c, 101)
+    assert c.post(url, headers=tma(101), json=body).status_code == 404
+    c.put(mute, headers=b, json={"muted": False}).raise_for_status()
+    assert c.post(url, headers=tma(101), json=body).status_code == 200
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'chess_invite'").fetchone()
+    # Withdrawing cannot prevent the recipient from muting a challenge already displayed.
+    c.delete("/api/chess/player", headers=tma(101)).raise_for_status()
+    assert c.put(mute, headers=b, json={"muted": True}).json()["muted"] == [sender]
+
+
+def test_search_invite_attempts_are_erased_with_account(env, con):
+    c, cfg = env
+    sender, _, _ = _students(c)
+    _join(c, 101)
+    assert c.post("/api/chess/invites/999999", headers=tma(101), json={"username": "@missing"}).status_code == 404
+    assert con.execute("SELECT 1 FROM chess_search_attempts WHERE viewer_id = ?", (sender,)).fetchone()
+    delete_now(c, cfg, tma(101))
+    assert not con.execute("SELECT 1 FROM chess_search_attempts WHERE viewer_id = ?", (sender,)).fetchone()
 
 
 def test_matchmaking_requires_the_same_clock(env, monkeypatch):

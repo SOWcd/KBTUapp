@@ -91,6 +91,13 @@ def add(api: APIRouter, s: Setup) -> None:
         logic.consent(con, v, body.get("version"), policy)
         return me_payload(request, con, v)  # the app replaces its Me, while the personal report log lives separately
 
+    @api.post("/api/me/suggested")
+    def suggested(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        """An organizer's list suggested my phone, school or year: yes (with the consent's version) saves what my
+        profile lacks, no saves nothing."""
+        logic.phonesuggest.answer(con, v, body.get("id"), body.get("yes") is True, body.get("consent"))
+        return me_payload(request, con, v)
+
     @api.post("/api/me/dm")
     def dm_on(request: Request, con: Con, v: Me, body: dict | None = Body(None)):
         _mini_app_only(request)
@@ -156,7 +163,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/referral", status_code=204)
     def refer(con: Con, v: Me, body: dict = Body(...)):
-        logic.refer(con, v, body.get("code"))
+        logic.refer(con, v, body.get("code"), body.get("link", ""))
 
     @api.post("/api/me/calendar")
     def my_calendar(con: Con, v: Me):
@@ -237,6 +244,8 @@ def add(api: APIRouter, s: Setup) -> None:
         sends ends up in a message from our bot: an event (a photo card), my friend invite, a club's invite, a live forum post or
         one of my achievements (a line of text and our bot's button; no bare links in chats)."""
         kind = body.get("kind")
+        if kind == "fp" and not cfg.enable_forum:
+            raise ApiError("not_found")
         try:
             ref = int(body.get("id") or 0)
         except (TypeError, ValueError):
@@ -278,8 +287,7 @@ def add(api: APIRouter, s: Setup) -> None:
                     raise ApiError("closed")
                 start, fields = f"rc_{ref}", {"club": r["name"], "until": texts.when(r["closes_at"], lang)}
             elif kind == "rf":  # my one invite link (referral and friends): my link code, never my ID nor my badge's secret
-                if not v.student:
-                    raise ApiError("need_student")
+                logic.need_student(v)
                 start = f"r_{logic._qr_code(con, v.id, 'link_code')}"
                 fields = {"name": logic.shown_name(logic.one(con, logic.PERSON + " WHERE u.id = ?", v.id))}
             elif kind == "join":  # a one-time member link, Vice+; each card is a fresh link; many: the team's 7-day link

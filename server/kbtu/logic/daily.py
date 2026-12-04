@@ -230,6 +230,8 @@ def stats_day(con) -> None:
     con.execute("DELETE FROM user_platforms WHERE seen_at < ?", (core.now() - 90 * 86400,))  # 90 days, as the policy says
     con.execute("DELETE FROM android_app WHERE seen_at < ?", (core.now() - 90 * 86400,))  # the same device kind, the same 90
     con.execute("DELETE FROM roster_pending WHERE created_at <= ?", (core.now() - 90 * 86400,))
+    from . import phonesuggest
+    con.execute("DELETE FROM profile_suggestions WHERE created_at <= ?", (core.now() - phonesuggest.KEEP,))  # 30 days, as the policy says
     from .account import PREFILL_KEEP
     for table in ("prefill", "prefill_rest"):
         con.execute(f"DELETE FROM {table} WHERE loaded_at <= ?", (core.now() - PREFILL_KEEP,))
@@ -262,6 +264,7 @@ def stats_day(con) -> None:
     # retention among them) until tomorrow, and every night while it keeps failing (Inkar's review, #349)
     for sweep in (notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep,
                   stats.forget,      # the anonymous usage counters: 180 days
+                  forget_opens,      # who opened whose shared link: today only (the counts stay)
                   appeals.forget,    # appeals to SG: 90 days after closing, 180 at most
                   mapflaws.sweep,
                   library.sweep,     # library seats: sits and reports a week
@@ -308,8 +311,22 @@ def admin_stats(con, v: Viewer) -> dict:
             "msCutoff": core.MS_AGE_CUTOFF,
             "ai": ai_state(con), "today": one(con, "SELECT COUNT(*) FROM visits WHERE day = ?", day_of(t))[0],
             "notificationCounts": notifications.summary(con, t),
+            "referrers": _referrers(con),
             "days": [{"day": r["day"], "active": r["active"], "new": r["new"], "students": r["students"]}
                      for r in rows(con, "SELECT * FROM stats_days WHERE day >= ? ORDER BY day", day_of(t) - 30)]}
+
+
+def _referrers(con, top: int = 20) -> dict:
+    """The top sharers: by students brought (medals.brought: signed in with KBTU) and by their links' opens
+    (signin.refer). Only the sharers and their counts, never whom they brought."""
+    brought = rows(con, """SELECT u.referred_by AS id, COUNT(*) AS n FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 0
+        WHERE u.referred_by IS NOT NULL GROUP BY u.referred_by ORDER BY n DESC, id LIMIT ?""", top)
+    opens = rows(con, "SELECT id, link_opens AS n FROM users WHERE link_opens > 0 ORDER BY n DESC, id LIMIT ?", top)
+    ids = {r["id"] for r in [*brought, *opens]}
+    # students only: a deleted account (its student row gone) keeps others' referred_by, never a place here
+    who = {p["id"]: p for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(ids))}) AND s.user_id IS NOT NULL", *ids)} if ids else {}
+    return {k: [{"person": core.person_ref(who[r["id"]]), "n": r["n"]} for r in got if r["id"] in who]
+            for k, got in (("brought", brought), ("opens", opens))}
 
 
 def admin_day(con, v: Viewer, day: int) -> dict:
@@ -334,7 +351,7 @@ _AI_EVENTS = """FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.status = 'p
 _AI_ORGS = "FROM orgs WHERE status = 'active' AND trim(description) != ''"
 
 
-def admin_ai(con, v: Viewer, chain: list[str] | None = None) -> dict:
+def admin_ai(con, v: Viewer, chain: list[str] | None = None, *, kri: bool = True) -> dict:
     """The AI page in Admin: the translator's state, what it has done and what waits or failed; the AI
     chain (llm.py: app.py gives its links) and each link's answers and failures by day."""
     _admin(v)
@@ -346,7 +363,8 @@ def admin_ai(con, v: Viewer, chain: list[str] | None = None) -> dict:
     return {**ai_state(con), "chain": chain or [], "usage": llm.usage(con),
             "events": {"done": count(f"{ev} AND e.lang IS NOT NULL", core.now()), "waiting": count(f"{ev} AND e.lang IS NULL AND e.ai_tries < ?", core.now(), AI_TRIES)},
             "clubs": {"done": count(f"{og} AND lang IS NOT NULL"), "waiting": count(f"{og} AND lang IS NULL AND ai_tries < ?", AI_TRIES)},
-            "failed": failed, "assistant": assistant.seen(con)}
+            "failed": failed, "assistant": assistant.seen(con) if kri else {
+                "unknown": [], "down": [], "up": 0, "downs": 0, "sent": [], "care": []}}
 
 
 def ai_retry(con, v: Viewer) -> None:
@@ -372,6 +390,7 @@ def wipe_hidden_posts(con) -> list[str]:
 from . import core  # noqa: E402
 from .account.journal import _prune_deletion_log  # noqa: E402
 from .account.me_page import me  # noqa: E402
+from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402

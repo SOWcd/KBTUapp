@@ -158,7 +158,9 @@ export interface AdminStats { online: number; day: number; week: number; month: 
   ai?: { on: boolean; today: number; error: string | null };
   today?: number /* opened the app today so far (the visits log) */;
   /** Microsoft-confirmed students by the month their account was made ('YYYY-MM'; '' unknown), counts only; msCutoff the MS_AGE_CUTOFF in force (MM-DD) or null */
-  msMonths?: Record<string, number>; msCutoff?: string | null }
+  msMonths?: Record<string, number>; msCutoff?: string | null;
+  /** the top 20 sharers by students brought and by their links' opens: the sharers and counts only */
+  referrers?: Record<'brought' | 'opens', { person: PersonRef; n: number }[]> }
 /** One day of the admin's chart: who opened the app; people null for a day before the visits were kept. */
 export interface AdminDay { day: number; active: number; new: number; people: { id: Id; name: string; username: string | null; new: boolean; student: boolean; profile: boolean }[] | null }
 /** The AI page in Admin: the translator's state and work. */
@@ -289,7 +291,7 @@ export interface PersonRef { birthdayToday?: boolean; id: Id; name: string; nick
  *  no yes from them (or no account, banned, deleted): the app signs the line "Student", each such line a row of its
  *  own (nothing says two of them are one person's), nothing else comes */
 export type CreditKind = 'idea' | 'find' | 'code';
-export interface CreditItem { kind: CreditKind; text: Record<Lang, string>; on: string /* YYYY-MM-DD it shipped */; via_ai: boolean }
+export interface CreditItem { kind: CreditKind; text: Record<Lang, string>; on: string /* YYYY-MM-DD it shipped */ }
 export interface CreditPerson { honor?: boolean; person: PersonRef | null; gh?: string /* a GitHub login: a nameless card's lines together under it, or a named person's own */; items: CreditItem[] }
 export interface Credits {
   founder: PersonRef | null;
@@ -369,6 +371,8 @@ export interface Me {
   student: StudentProfile | null; // null = guest
   msOnly?: boolean;             // the creator's staff (kbtu.admin staff-ok): Microsoft and the policy, no student ID
   msPending?: { first: string; last: string; email: string; prefill?: { studentId: string } | null } | null; // signed in with Microsoft, the student ID still to type (prefill: an organizers' check-in list has it)
+  /** what an organizer's guest list has that my profile lacks (the phone's middle digits hidden): asked once, saved only on my yes */
+  suggested?: { id: Id; event: string; phone?: string; school?: string; course?: number } | null;
   consentNow?: string; // GET /api/me only: the policy version in force
   consentAccepted?: boolean; // this account accepted the policy in force
   logins?: { telegram: boolean; apple: boolean }; // GET /api/me outside Telegram: which sign-ins reach this account (logic/apple.py)
@@ -388,7 +392,8 @@ export interface Me {
   founder: boolean;
   mark?: 'idea' | null;
   no: number | null;            // the card number: the order of first KBTU sign-in, the Creator's 0; null for guests
-  referrals: { count: number; code: string } | null; // students my invite link brought (signed in with KBTU), my badge's code for the link
+  // students my links brought (signed in with KBTU), my shared links' opens (once per opener per link per day), my badge's code for the link
+  referrals: { count: number; opens: number; code: string } | null;
   qr: string | null;            // my badge QR, "<id>_<code>": a random code, so nobody can make up another's; null for guests
   wallet?: string;              // my badge as an Apple Wallet pass (server/kbtu/wallet.py): its link; absent: off
   oversee: boolean;             // DMP staff: the registry in Studio with DMP picked
@@ -946,7 +951,7 @@ export type Friendship = PersonCard['friendship'];
 export interface FoundStudent { person: PersonRef; course: number | null; school: string | null; friendship: Friendship; me: boolean; closed?: boolean }
 /** The global search's server half (GET /api/search/more, server logic/search.more): people who made themselves
  *  findable (an exact @username; "open to projects" where the find-people forum is open to me), the channel's live posts. */
-export interface SearchMore { people: { person: PersonRef; course: number | null }[]; posts: ChannelFeedPost[] }
+export interface SearchMore { people: { person: PersonRef; course: number | null; exactHandle?: string }[]; posts: ChannelFeedPost[] }
 /** Opening someone's one-time friend link: friends at once, or why not. */
 /** someone's invite link r_<code> opened: whose it is, and where we stand ('self': my own) */
 export interface LinkCard { person: PersonRef; friendship: Friendship | 'self'; registered: boolean }

@@ -78,6 +78,24 @@ class _Secure:
         await self.app(scope, receive, start)
 
 
+class _DisabledAreas:
+    """Refuse disabled namespaces before auth, body parsing or the frontend fallback."""
+    def __init__(self, app, paths: tuple[str, ...]):
+        self.app = app
+        self.paths = frozenset(paths)
+        self.prefixes = tuple(path + "/" for path in paths)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            path = scope["path"]
+            root = scope.get("root_path", "")
+            if root and (path == root or path.startswith(root + "/")):
+                path = path[len(root):]
+            if path in self.paths or path.startswith(self.prefixes):
+                return await JSONResponse({"error": "not_found", "message": ""}, status_code=404)(scope, receive, send)
+        await self.app(scope, receive, send)
+
+
 THREADS = 16               # see lifespan
 BODY_BYTES = 1_000_000      # a Body(...) route's JSON; uploads and json_body routes keep their own caps
 GUEST_LIST_BYTES = 2_000_000  # a guest list's JSON body (logic.guests.LIST_ROWS rows); bigger is refused before it is read
@@ -240,6 +258,10 @@ def viewer(request: Request, con: Con) -> Iterator[Viewer]:
     if (caller := logic.core.CALLER.get()) is not None:
         caller["student"] = v.student  # person_ref: the real name beside a nick only for students
         caller["uid"] = v.id  # forum.may_touch_ask reads whether I may see a subject's listings (subjects.may_read)
+        if not cfg.enable_forum:
+            caller["forum_enabled"] = False
+        if not cfg.enable_kbtu_signin:
+            caller["kbtu_signin_enabled"] = False
         # the find-people forum's own requests surface for its people alone (FORUM, forum_viewer's rule): forum.may_touch_ask
         caller["asks_all"] = cfg.forum and v.role in ("admin", "moderator") or cfg.forum_founder and bool(
             logic.one(con, "SELECT 1 FROM users WHERE id = ? AND is_founder = 1", v.id))
@@ -577,8 +599,7 @@ Library = Annotated[Viewer, Depends(library_viewer)]
 
 def library_admin(v: Library) -> Viewer:
     """The admin's library routes whose body is big (the sticker pages): refused before a byte of it is read."""
-    if v.role != "admin":
-        raise ApiError("forbidden")
+    logic.core._admin(v)
     return v
 
 
@@ -623,6 +644,16 @@ def create(cfg: config.Config | None = None) -> FastAPI:
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)  # JSON lists; pictures and video are excluded
+    disabled = tuple(path for enabled, paths in (
+        (cfg.enable_timetable, ("/api/me/schedule",)),
+        (cfg.enable_campus_map, ("/api/map",)),
+        (cfg.enable_kri, ("/api/assistant",)),
+        (cfg.enable_forum, ("/api/forum", "/api/forum-posts", "/api/forum-edits", "/api/forum-replies", "/api/subjects",
+                            "/api/me/tg-comment")),
+        (cfg.enable_kbtu_signin, ("/api/kbtu/manual", "/api/ms", "/ms/go", "/ms.html")),
+    ) if not enabled for path in paths)
+    if disabled:
+        app.add_middleware(_DisabledAreas, paths=disabled)
     app.add_middleware(_Secure)
     app.router.route_class = _Route
     dist = Path(cfg.web_dist).resolve()
@@ -641,8 +672,8 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     logic.guests.KEY = hmac.digest(cfg.token_key, b"kbtu-guest-name", "sha256")
     logic.core.MS_AGE_CUTOFF = cfg.ms_age_cutoff or None  # free 1st-year seats by account age: off unless set
     logic.assistant.KEY = hmac.new(cfg.token_key, b"kbtu-assist", hashlib.sha256).digest()  # an answer's topic, signed for its vote
-    logic.assistant.DOCS = docs.Index(cfg.docs_db) if cfg.docs else None  # the university's documents (DOCS; kbtu/docs.py)
-    if cfg.docs and not logic.assistant.DOCS.ready():
+    logic.assistant.DOCS = docs.Index(cfg.docs_db) if cfg.enable_kri and cfg.docs else None
+    if logic.assistant.DOCS is not None and not logic.assistant.DOCS.ready():
         log.warning("DOCS is on but %s doesn't open: the assistant answers without the documents", cfg.docs_db)
     logic.profiles.QR_KEY = hmac.new(cfg.token_key, b"kbtu-badge-qr", hashlib.sha256).digest()  # Admin → Awards → Show QR
     passes = wallet.signer(cfg)  # Apple Wallet's badge pass (WALLET_PASS_*); None: off

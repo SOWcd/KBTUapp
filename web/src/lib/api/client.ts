@@ -99,9 +99,10 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   });
   try {
     let p = (method === 'GET' && body === undefined && first(path)) || send();
-    // /me decides whether the app opens at all: a deploy's restart (the proxy's 502-504, or a dropped line for a few
-    // seconds) is waited out, ~8 s in all, instead of the failure screen. Reads only, so a repeat is harmless
-    if (method === 'GET' && /^\/me(?:\?|$)/.test(path)) for (const ms of RESTART) {
+    // a deploy's restart (the proxy's 502-504, or a dropped line for a few seconds) is waited out, ~8 s in all, instead
+    // of a failure: /me decides whether the app opens at all, and the launch's other reads (posts, past events, chats,
+    // clubs) failed without it: /posts 8x as often as /me (stats, Nov 29-Dec 4). Reads only, so a repeat is harmless
+    if (method === 'GET') for (const ms of RESTART) {
       const x = await p.catch(() => null);
       if (x && !RESTARTING.has(x.status) || account.aborted) break;
       await new Promise((ok) => setTimeout(ok, ms));
@@ -255,6 +256,8 @@ export const server = {
   deleteInfo: (): Promise<{ photos: number; paid: boolean }> => call('GET', '/me/delete'), // what the delete sheet says first
   consent: (version: string): Promise<Me> => call('POST', '/me/consent', { version }), // agree to a new policy version
   keepMe: (): Promise<Me> => call('POST', '/me/keep'),
+  /** an organizer's list suggested my phone, school or year: yes saves what my profile lacks (the server's phonesuggest.CONSENT), no saves nothing */
+  answerSuggested: (id: Id, yes: boolean): Promise<Me> => call('POST', '/me/suggested', yes ? { id, yes, consent: 'sug1' } : { id, yes }),
   starsInvoice: (amount: number): Promise<{ url: string }> => call('POST', '/donate/stars', { amount }), // Support the app in Telegram Stars: a link for openInvoice
   dmOn: (event?: Id): Promise<Me> => call('POST', '/me/dm', { event }),
 
@@ -579,7 +582,8 @@ export const server = {
   hideAsk: (id: Id): Promise<void> => call('POST', `/forum/asks/${id}/hide`),
   liftHold: (id: Id): Promise<void> => call('POST', `/forum/holds/${id}`), // a subject take-down lifted (Done's Undo makes it again)
   skillMod: (id: Id, change: { approve?: true; name?: string; into?: Id; delete?: true }): Promise<Skill | null> => call('PATCH', `/forum/skills/${id}`, change),
-  refer: (code: string): Promise<void> => call('POST', '/referral', { code }), // opened by someone's invite link
+  // opened by someone's invite link or shared card; link: which one (ev_12, r, ...), each counted for them once a day
+  refer: (code: string, link: string): Promise<void> => call('POST', '/referral', { code, link }),
   channelRevealed: (): Promise<{ revealed: number; next: number | null /* when I may post again (the pace); null: now */ }> => call('GET', '/forum-posts/revealed'), // how many anonymous authors were ever revealed (a count)
   channelFeed: (order: import('./types').ChannelOrder, cursor?: string): Promise<import('./types').ChannelFeedPage> =>
     call('GET', '/forum-posts/feed/page' + query({ order, cursor })),

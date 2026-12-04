@@ -4,7 +4,8 @@
   // (the keyboard needs it). Back, Escape, a tap outside (and a pull, on the sheet) count as "no".
   // Destructive actions are always confirmed here, never by a system dialog. With `input`, a few words to write first (at least 2 characters), handed to `done`; with `input.tel`, a phone number (+7XXXXXXXXXX);
   // `input.value` fills it in (an edit), `input.line` makes it one line (a nick: Enter saves), `input.count` shows the
-  // characters used of `max` under it (a bio). `link`: a consent's policy.
+  // characters used of `max` under it (a bio). `link`: a consent's policy. `facts`: the few values the question is about
+  // (a phone, a school), one per line on a quiet tile, so they read first.
   import { calm } from './fold';
   import { onMount, untrack } from 'svelte';
   import Sheet from './Sheet.svelte';
@@ -14,9 +15,9 @@
   import { openLink } from '../lib/tg';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 
-  type Props = { overlay: Overlay; title: string; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string };
+  type Props = { overlay: Overlay; title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string };
     input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; count?: boolean }; done: (yes: boolean, written: string) => void };
-  let { overlay, title, text = '', ok, cancel, danger = false, wait = 0, link, input, done }: Props = $props();
+  let { overlay, title, facts, text = '', ok, cancel, danger = false, wait = 0, link, input, done }: Props = $props();
 
   // wait: "ok" stays dim this long (a second confirm: a double tap must not pass both)
   let ready = $state(untrack(() => !wait));
@@ -65,6 +66,7 @@
   <div class="alert glass" bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
     <div class="say-it">
       <h2 class="t-h3" id="{uid}t">{title}</h2>
+      {#if facts?.length}<ul class="facts">{#each facts as f (f)}<li>{f}</li>{/each}</ul>{/if}
       {#if text}<p class="t-foot txt" id="{uid}d">{text}</p>{/if}
       {#if link}<button class="t-foot lnk-a" onclick={() => openLink(link.url)}>{link.label}<ArrowUpRight size={14} /></button>{/if}
     </div>
@@ -117,6 +119,11 @@
   .alert:focus { outline: none; }
   .still, .still .alert { animation: none; }
   .say-it { padding: 20px 18px 18px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+  /* the first line leads (a phone's digits, each as wide as the next); the rest sit quieter under it */
+  .facts { margin: var(--s-3) 0 var(--s-1); padding: var(--s-3); border-radius: var(--r-s); background: var(--fill); list-style: none;
+    font: 500 var(--fs-body)/1.35 var(--font-text); color: var(--text-2); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+  .facts li:first-child { font: 600 var(--fs-t3)/1.25 var(--font-display); letter-spacing: -0.02em; color: var(--text); }
+  .facts li + li { margin-top: 2px; }
   .txt { margin-top: 6px; white-space: pre-line; overflow-wrap: break-word; }
   .lnk-a { position: relative; display: inline-flex; align-items: center; gap: 3px; margin-top: 10px; color: var(--accent-text); }
   .lnk-a::after { content: ''; position: absolute; inset: -13px -8px; } /* 44 to the finger */

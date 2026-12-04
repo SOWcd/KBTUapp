@@ -23,7 +23,7 @@ class Config:
     events_channel: str = ""    # where public events are posted (@KBTUevents on prod); empty: nowhere
     admins: frozenset[int] = frozenset()  # Telegram IDs that get the platform admin role
     old_dir: str | None = None  # Serve /old/ for the pitch when its files are configured.
-    background: bool = True     # the postman and the schedule refresh (bot.py); tests turn them off
+    background: bool = True     # the bot and its background jobs (bot.py); tests turn them off
     cf_account_id: str = ""     # Cloudflare Workers AI translates event and club texts (ai.py); either empty: off
     cf_ai_token: str = field(default="", repr=False)
     cf_zone_id: str = ""        # the domain's Cloudflare zone: removed photos are purged from its cache (media.drop)
@@ -71,8 +71,7 @@ class Config:
     # CHAT_SYNC=1: clubs' members mirrored from their linked Telegram chats (logic/chatsync.py); off: none of it runs
     chat_sync: bool = False
     # DOCS=1: the assistant answers from the university's documents too (kbtu/docs.py, a separate file at DOCS_DB, next
-    # to the database by default); DOCS=hybrid: and the question's own embedding from Cloudflare, only where the policy
-    # names Cloudflare for the assistant's questions (app.py); empty: off
+    # to the database by default); empty: off
     docs: str = ""
     docs_db: str = ""
     # TIKTOK=1: answer supported group links with the video (tiktok.py). INSTAGRAM_COOKIES (Instagram stories) is
@@ -125,6 +124,18 @@ class Config:
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = field(default="", repr=False)
+    # Deployment switches. An enabled area still uses its own settings for access and integrations.
+    enable_timetable: bool = True
+    enable_campus_map: bool = True
+    enable_kri: bool = True
+    enable_forum: bool = True
+    enable_kbtu_signin: bool = True
+
+    def __post_init__(self) -> None:
+        if not self.enable_forum:
+            for name, off in (("forum", False), ("forum_founder", False), ("forum_channel", 0),
+                              ("tgc_chat", 0), ("subjects_file", "")):
+                object.__setattr__(self, name, off)
 
 
 def _dotenv() -> dict[str, str]:
@@ -196,6 +207,8 @@ def load() -> Config:
         admins=frozenset(int(x) for x in env.get("ADMIN_TG_IDS", "").replace(",", " ").split()),
         old_dir=env.get("OLD_DIR") or None,
         background=env.get("BACKGROUND", "1") != "0",  # 0: no postman (tools/loadtest.py)
+        **{f: s(f.upper()) != "0" for f in ("enable_timetable", "enable_campus_map", "enable_kri", "enable_forum",
+                                            "enable_kbtu_signin")},
         # these fields read the variable of their own name in capitals: CF_ACCOUNT_ID, TIKTOK=1, APPEALS=staff, ...
         **{f: s(f.upper()) for f in ("cf_account_id", "cf_ai_token", "cf_zone_id", "cf_purge_token", "tg_api_id", "tg_api_hash",
                                       "tg_session", "ai_chain", "ig_token", "apns_key_id", "apns_team_id", "apple_team_id",
@@ -215,7 +228,7 @@ def load() -> Config:
         donate_phone=_kz_phone(s("DONATE_PHONE")),
         donate_recipient=s("DONATE_RECIPIENT")[:120],
         volunteers=s("VOLUNTEERS").lower(),
-        docs={"1": "fts", "hybrid": "hybrid"}.get(s("DOCS"), ""),
+        docs="fts" if s("DOCS") == "1" else "",
         ig_user_id=uid if (uid := s("IG_USER_ID")).isdigit() else "",  # a typo: off, never a call with it
         **{f: env.get(f.upper()) or str(Path(db_path).parent / n) for f, n in (("docs_db", "docs.db"), ("rooms_file", "rooms.json"), ("subjects_file", "subjects.json"))},
         ios_bundle=s("IOS_BUNDLE_ID"),

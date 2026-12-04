@@ -577,7 +577,9 @@ const people = new Map<Id, { at: number; p: Promise<PersonCard>; card?: PersonCa
 export function prefetchPerson(id: Id): void {
   const a = people.get(id);
   if (a && Date.now() - a.at < 10_000) return;
-  const e: { at: number; p: Promise<PersonCard>; card?: PersonCard } = { at: Date.now(), p: api.person(id), card: a?.card };
+  // a guest's card is refused (server profiles.person): no request; every avatar's touch sent one (need_student, stats)
+  const p = session.me?.student ? api.person(id) : Promise.reject(new ApiErr('need_student'));
+  const e: { at: number; p: Promise<PersonCard>; card?: PersonCard } = { at: Date.now(), p, card: a?.card };
   e.p.then((c) => (e.card = c), () => (e.at = 0));
   people.set(id, e);
 }

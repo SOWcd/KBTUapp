@@ -9,7 +9,7 @@ vi.mock('./state/ui.svelte', () => ({ say: vi.fn() }));
 vi.mock('./i18n/index.svelte', () => ({ t: (k: string) => k, i18n: { lang: 'en' } }));
 vi.mock('./tg', () => ({ haptic: {} }));
 
-const item = (en: string): CreditItem => ({ kind: 'code', text: { ru: en, kk: en, en }, on: '2026-11-01', via_ai: false });
+const item = (en: string): CreditItem => ({ kind: 'code', text: { ru: en, kk: en, en }, on: '2026-11-01' });
 const who = (id: number) => ({ id, name: `P${id}` }) as PersonRef;
 
 it('my no takes me off every card at once, the Team and the idea included; my lines stay, each a nameless row', () => {
