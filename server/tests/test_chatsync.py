@@ -258,7 +258,7 @@ def test_consent_version_and_policy_page(env):
     c, cfg = env
     on = TestClient(server.create(dataclasses.replace(cfg, chat_sync=True)))
     assert chatsync.POLICY == logic.CONSENT  # no version of its own
-    assert chatsync._consents() == (logic.CONSENT, logic.CONSENT + "+vol1", "2026-11-unified1", "2026-11-unified1+vol1")  # the policy in force and the one before
+    assert chatsync._consents() == (logic.CONSENT, logic.CONSENT + "+vol1", "2026-11-28", "2026-11-28+vol1")  # the policy in force and the one before
     assert on.get("/privacy?lang=ru").text == c.get("/privacy?lang=ru").text and "CHAT_SYNC" not in c.get("/privacy?lang=ru").text
     chatsync.POLICY = ""  # app.create set the module global: not into the next test
 
