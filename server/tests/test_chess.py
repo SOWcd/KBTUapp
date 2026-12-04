@@ -256,10 +256,11 @@ def test_stranger_challenges_need_post_release_enrollment(env, con, monkeypatch)
     assert c.post(url, headers=tma(101), json=body).status_code == 404
     _release(monkeypatch, joined)
     invite = c.post(url, headers=tma(101), json=body).json()["invites"][0]
-    assert c.get("/api/chess/challenges", headers=tma(102)).json()["invites"][0]["id"] == invite["id"]
+    b = {"Authorization": "tma " + auth.sign_init_data({"id": 102, "first_name": "Dana", "username": "dana_qa"}, BOT)}
+    assert c.get("/api/chess/challenges", headers=b).json()["invites"][0]["id"] == invite["id"]
     _release(monkeypatch, joined + 1)  # a pending stranger challenge to a pre-release player is hidden too
-    assert c.get("/api/chess/challenges", headers=tma(102)).json()["invites"] == []
-    assert c.post(f"/api/chess/invites/{invite['id']}/accept", headers=tma(102)).status_code == 404
+    assert c.get("/api/chess/challenges", headers=b).json()["invites"] == []
+    assert c.post(f"/api/chess/invites/{invite['id']}/accept", headers=b).status_code == 404
 
 
 def test_search_invite_failures_are_indistinguishable_and_counted(env, con):
@@ -305,6 +306,7 @@ def test_search_invite_attempts_share_profile_allowance(env, con, monkeypatch):
     c, _ = env
     sender, recipient, third = _students(c)
     monkeypatch.setattr(profiles, "PROFILES_A_DAY", 3)
+    _join(c, 101)
     con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
     # An exact search and the profile it opens cost one view together.
     assert c.get("/api/search/more", headers=tma(101), params={"q": "@dana_qa"}).json()["people"]
