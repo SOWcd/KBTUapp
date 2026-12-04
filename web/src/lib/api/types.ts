@@ -158,7 +158,9 @@ export interface AdminStats { online: number; day: number; week: number; month: 
   ai?: { on: boolean; today: number; error: string | null };
   today?: number /* opened the app today so far (the visits log) */;
   /** Microsoft-confirmed students by the month their account was made ('YYYY-MM'; '' unknown), counts only; msCutoff the MS_AGE_CUTOFF in force (MM-DD) or null */
-  msMonths?: Record<string, number>; msCutoff?: string | null }
+  msMonths?: Record<string, number>; msCutoff?: string | null;
+  /** the top 20 sharers by students brought and by their links' opens: the sharers and counts only */
+  referrers?: Record<'brought' | 'opens', { person: PersonRef; n: number }[]> }
 /** One day of the admin's chart: who opened the app; people null for a day before the visits were kept. */
 export interface AdminDay { day: number; active: number; new: number; people: { id: Id; name: string; username: string | null; new: boolean; student: boolean; profile: boolean }[] | null }
 /** The AI page in Admin: the translator's state and work. */
@@ -388,7 +390,8 @@ export interface Me {
   founder: boolean;
   mark?: 'idea' | null;
   no: number | null;            // the card number: the order of first KBTU sign-in, the Creator's 0; null for guests
-  referrals: { count: number; code: string } | null; // students my invite link brought (signed in with KBTU), my badge's code for the link
+  // students my links brought (signed in with KBTU), my shared links' opens (once per opener per link per day), my badge's code for the link
+  referrals: { count: number; opens: number; code: string } | null;
   qr: string | null;            // my badge QR, "<id>_<code>": a random code, so nobody can make up another's; null for guests
   wallet?: string;              // my badge as an Apple Wallet pass (server/kbtu/wallet.py): its link; absent: off
   oversee: boolean;             // DMP staff: the registry in Studio with DMP picked

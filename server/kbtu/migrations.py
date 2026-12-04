@@ -318,9 +318,20 @@ MIGRATIONS: list[tuple[int, str]] = [
        AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date));
     ALTER TABLE users ADD COLUMN birth_date_consent_at INTEGER;
     ALTER TABLE users ADD COLUMN birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1));"""),
+    # Opens of the links a person shared (account.refer): a running count on the sharer, and today's opens to count
+    # each opener once per link per day (the nightly sweep drops older days: who opened whose link isn't kept on).
+    (288, """ALTER TABLE users ADD COLUMN link_opens INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE link_opens (
+      sharer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      opener_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day INTEGER NOT NULL,
+      link TEXT NOT NULL,
+      PRIMARY KEY (sharer_id, opener_id, day, link)
+    ) STRICT;
+    CREATE INDEX link_opens_opener ON link_opens(opener_id);"""),
     # App-open feeds and staff counters, and event check-in: index the filtered rows only.
     # The small credit-team ordering index keeps its join from walking every user.
-    (288, """CREATE INDEX chats_by_status ON chats(status);
+    (289, """CREATE INDEX chats_by_status ON chats(status);
     CREATE INDEX gallery_standalone ON gallery_photos(file_id) WHERE event_id IS NULL;
     CREATE INDEX event_guests_by_username ON event_guests(username) WHERE username IS NOT NULL;
     CREATE INDEX tgc_comments_by_author ON tgc_comments(author_id) WHERE shown = 0 AND status IN ('deleted', 'restored');
