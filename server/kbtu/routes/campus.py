@@ -254,8 +254,8 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/chess/invites/{uid}")
     def chess_invite(uid: ChessId, con: Con, v: Me, control: str = Body(chess.DEFAULT_CONTROL, embed=True, max_length=6),
-                     ranked: bool = Body(False)):
-        return chess.invite(con, v, uid, control, ranked)
+                     ranked: bool = Body(False), username: str | None = Body(None, max_length=33)):
+        return chess.invite(con, v, uid, control, ranked, username)
 
     @api.put("/api/chess/invites/{uid}/mute")
     def chess_mute(uid: ChessId, con: Con, v: Me, muted: bool = Body(embed=True)):

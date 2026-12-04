@@ -268,18 +268,26 @@ def more(con, v: Viewer, q: object, *, forum: bool, channel: bool, n: int = 8) -
     return {"people": _findable(con, v, q, forum, n) if v.student else [], "posts": _posts(con, v, q, n) if channel else []}
 
 
+def exact_handle(con, v: Viewer, q: str) -> dict | None:
+    q = q.strip()
+    if not re.fullmatch(r"@[A-Za-z0-9_]{4,32}", q):
+        return None
+    # Requests off hides the exact match regardless of any old or pending request between the pair.
+    hidden = con.execute(f"""SELECT 1 FROM users u WHERE lower(u.tg_username) = lower(:name)
+        AND (u.can_friend = 0 OR u.banned_at IS NOT NULL OR u.delete_at IS NOT NULL
+             OR NOT {forum_mod._UNBLOCKED.format(u='u.id')})""", {"name": q[1:], "me": v.id}).fetchone()
+    if hidden:
+        return None
+    try:
+        s = profiles.find_student(con, v, q)
+    except ApiError:
+        return None
+    return {"person": s["person"], "course": s["course"], "exactHandle": q.lower()} if not s["me"] and not s.get("closed") else None
+
+
 def _findable(con, v: Viewer, q: str, forum: bool, n: int) -> list[dict]:
-    out = []
-    # a block either way, or a banned account: not found, and not counted as a profile opened (find_student checks neither)
-    hidden = re.fullmatch(r"@[A-Za-z0-9_]{4,32}", q.strip()) and con.execute(f"""SELECT 1 FROM users u WHERE lower(u.tg_username) = lower(:name)
-        AND (u.banned_at IS NOT NULL OR NOT {forum_mod._UNBLOCKED.format(u='u.id')})""", {"name": q.strip()[1:], "me": v.id}).fetchone()
-    if re.fullmatch(r"@[A-Za-z0-9_]{4,32}", q.strip()) and not hidden:
-        try:
-            s = profiles.find_student(con, v, q.strip())
-        except ApiError:
-            s = None
-        if s and not s["me"] and not s.get("closed"):
-            out.append({"person": s["person"], "course": s["course"]})
+    exact = exact_handle(con, v, q)
+    out = [exact] if exact else []
     if forum:
         matcher = _Search(q)
         found = con.execute(f"""SELECT {PERSON_COLS}, s.student_id FROM users u JOIN students s ON s.user_id = u.id

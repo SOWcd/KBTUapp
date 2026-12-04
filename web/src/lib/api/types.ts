@@ -291,7 +291,7 @@ export interface PersonRef { birthdayToday?: boolean; id: Id; name: string; nick
  *  no yes from them (or no account, banned, deleted): the app signs the line "Student", each such line a row of its
  *  own (nothing says two of them are one person's), nothing else comes */
 export type CreditKind = 'idea' | 'find' | 'code';
-export interface CreditItem { kind: CreditKind; text: Record<Lang, string>; on: string /* YYYY-MM-DD it shipped */; via_ai: boolean }
+export interface CreditItem { kind: CreditKind; text: Record<Lang, string>; on: string /* YYYY-MM-DD it shipped */ }
 export interface CreditPerson { honor?: boolean; person: PersonRef | null; gh?: string /* a GitHub login: a nameless card's lines together under it, or a named person's own */; items: CreditItem[] }
 export interface Credits {
   founder: PersonRef | null;
@@ -949,7 +949,7 @@ export type Friendship = PersonCard['friendship'];
 export interface FoundStudent { person: PersonRef; course: number | null; school: string | null; friendship: Friendship; me: boolean; closed?: boolean }
 /** The global search's server half (GET /api/search/more, server logic/search.more): people who made themselves
  *  findable (an exact @username; "open to projects" where the find-people forum is open to me), the channel's live posts. */
-export interface SearchMore { people: { person: PersonRef; course: number | null }[]; posts: ChannelFeedPost[] }
+export interface SearchMore { people: { person: PersonRef; course: number | null; exactHandle?: string }[]; posts: ChannelFeedPost[] }
 /** Opening someone's one-time friend link: friends at once, or why not. */
 /** someone's invite link r_<code> opened: whose it is, and where we stand ('self': my own) */
 export interface LinkCard { person: PersonRef; friendship: Friendship | 'self'; registered: boolean }

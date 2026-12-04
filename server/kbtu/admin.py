@@ -86,14 +86,12 @@
                                 card to that one person now (the owner's preview); on (after the owner's yes) every Friday
                                 at 18:00 to students with something unread; off stops it
   .venv/bin/python -m kbtu.admin team add|del <@username | telegram id>   People of the app's Team (core developers), audited
-  .venv/bin/python -m kbtu.admin credit add <telegram id | uid:app user id | gh:login> <idea | find | code> "<ru>" "<kk>" "<en>" [--gh <login>] [--ai]   "People of the app"
+  .venv/bin/python -m kbtu.admin credit add <telegram id | uid:app user id | gh:login> <idea | find | code> "<ru>" "<kk>" "<en>" [--gh <login>]   "People of the app"
                                 (logic/credits.py): a line in OUR words about what they gave (an account isn't needed;
                                 gh:login: a pull request's author, listed under the public login; --gh: the same person's
                                 login beside a Telegram id, on their named card; a name and face only after the person's own
                                 yes: `credit ask`, then the app's sheet; changed in Settings);
                                 credit gh <id> <login> puts a login on a line already written;
-                                --ai: help running our tasks with their own AI subscription, a quiet tag beside the line;
-                                credit ai <id> [0|1] toggles that tag, or sets it off/on explicitly; the line's words stay;
                                 gender-neutral, no name, handle, link or identifying detail: it is shown under "Student";
                                 credit ship <id> [YYYY-MM-DD] lists it (today), credit list, credit del <id> [--yes];
                                 `move ... --merge-credits` puts the target Telegram's lines under the moved account for good:
@@ -867,7 +865,7 @@ def main(args: list[str]) -> None:
             else:
                 fchannel.digest_preview(con, _user(con, args[1])["id"])
         print(args[1] if args[1] in ("on", "off") else "queued 1")
-    elif cmd == "credit" and args[1:2] in (["add"], ["ai"], ["gh"], ["ship"], ["list"], ["del"], ["ask"]):  # the people of the app (logic/credits.py)
+    elif cmd == "credit" and args[1:2] in (["add"], ["gh"], ["ship"], ["list"], ["del"], ["ask"]):  # the people of the app (logic/credits.py)
         try:
             if args[1] == "add" and len(args) >= 7:
                 opts, rest = {}, args[7:]
@@ -875,17 +873,12 @@ def main(args: list[str]) -> None:
                     opt = rest.pop(0)
                     if opt in opts:
                         sys.exit(__doc__)
-                    if opt == "--ai":
-                        opts[opt] = True
-                    elif opt == "--gh" and rest and not rest[0].startswith("--"):
+                    if opt == "--gh" and rest and not rest[0].startswith("--"):
                         opts[opt] = rest.pop(0)
                     else:
                         sys.exit(__doc__)
-                print(f"credit {credits.add(con, *args[2:7], gh=opts.get('--gh'), via_ai=opts.get('--ai', False))} (suggested; `credit ship` lists it)")
+                print(f"credit {credits.add(con, *args[2:7], gh=opts.get('--gh'))} (suggested; `credit ship` lists it)")
                 print(f"check before shipping: {credits.REMIND}")
-            elif args[1] == "ai" and len(args) in (3, 4) and (len(args) == 3 or args[3] in ("0", "1")):
-                on = credits.set_ai(con, int(args[2]), None if len(args) == 3 else args[3] == "1")
-                print(f"credit {int(args[2])}: ai {int(on)}")
             elif args[1] == "gh" and len(args) == 4:
                 credits.set_gh(con, int(args[2]), args[3])
                 print(f"credit {int(args[2])}: gh {args[3]}")
@@ -903,7 +896,7 @@ def main(args: list[str]) -> None:
                     tg = None if r["tg_id"] is None else f"tg {r['tg_id']}" + ("" if r["uid"] else " (no account)")
                     who = " + ".join(x for x in (tg, r["gh"] and f"gh {r['gh']}", r["name"] and f"name {r['name']}") if x) or "deleted account"
                     said = {None: "no answer", True: "yes", False: "no"}[credits._said(r)]
-                    print(f"#{r['id']}  {r['shipped_on'] or 'suggested'}  {r['kind']}{' [AI]' if r['via_ai'] else ''}  {who}, {said}  {r['ru']} | {r['kk']} | {r['en']}")
+                    print(f"#{r['id']}  {r['shipped_on'] or 'suggested'}  {r['kind']}  {who}, {said}  {r['ru']} | {r['kk']} | {r['en']}")
             else:
                 sys.exit(__doc__)
         except ValueError as exc:

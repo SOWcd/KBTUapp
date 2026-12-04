@@ -7,7 +7,7 @@ export type ChessMode = (typeof CHESS_MODES)[number];
 export type ChessSide = 'w' | 'b';
 export type ChessTheme = 'sage' | 'slate' | 'larpers';
 export type ChessPerson = Pick<PersonRef, 'id' | 'name' | 'avatar'>;
-export type ChessInvite = { id: Id; person: ChessPerson; incoming: boolean; control: string; ranked: boolean };
+export type ChessInvite = { id: Id; person: ChessPerson; incoming: boolean; control: string; ranked: boolean; viaSearch: boolean };
 export type ChessChallenges = { invites: ChessInvite[]; consent: string; enrolled: boolean };
 export type ChessLobby = {
   consent: string; enrolled: boolean; ratings: Record<ChessMode, { rating: number; played: number }>; searchUntil: number | null;
@@ -35,8 +35,8 @@ export const chess = {
   theme: (theme: ChessTheme) => call<ChessLobby>('PUT', '/chess/player/theme', { theme }),
   withdraw: () => call<void>('DELETE', '/chess/player'),
   queue: (search: boolean, control = DEFAULT_CHESS_CONTROL) => call<ChessLobby>('PUT', '/chess/queue', { search, control }),
-  invite: (uid: Id, control = DEFAULT_CHESS_CONTROL, ranked = false) =>
-    call<ChessLobby>('POST', `/chess/invites/${uid}`, { control, ranked }),
+  invite: (uid: Id, control = DEFAULT_CHESS_CONTROL, ranked = false, username?: string) =>
+    call<ChessLobby>('POST', `/chess/invites/${uid}`, { control, ranked, username }),
   mute: (uid: Id, muted: boolean) => call<ChessLobby>('PUT', `/chess/invites/${uid}/mute`, { muted }),
   answer: (id: Id, action: 'accept' | 'decline' | 'cancel') => call<ChessLobby>('POST', `/chess/invites/${id}/${action}`),
   game: (id: Id, version?: number) => call<ChessGame | undefined>('GET', `/chess/games/${id}${version === undefined ? '' : `?v=${version}`}`),

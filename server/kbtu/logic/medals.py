@@ -268,14 +268,16 @@ def medal_ranking(con, v) -> list[dict]:
     core.need_student(v)
     # Honor is a one-level medal in Awards. Activist levels can identify anonymous writers.
     codes = [code for code, _, needs, _ in ACHIEVEMENTS if (len(needs) > 1 or code == "honor") and code != "activist"]
-    ranked = rows(con, f"""SELECT {core.PERSON_COLS}, SUM(l.level) AS score
-        FROM achievement_levels l JOIN users u ON u.id = l.user_id JOIN students s ON s.user_id = u.id
-        {donations.PUBLIC_JOIN}
+    # each one's sum first, then their row: joining people (and the sponsor consent) per level row was 4x slower
+    ranked = rows(con, f"""SELECT {core.PERSON_COLS}, t.score FROM (
+            SELECT l.user_id, SUM(l.level) AS score, MAX(l.reached_at) AS last FROM achievement_levels l
+            WHERE l.level > 0 AND l.code IN ({','.join('?' * len(codes))})
+              AND (l.code != 'sponsor' OR EXISTS (SELECT 1 FROM users u {donations.PUBLIC_JOIN} WHERE u.id = l.user_id AND {donations.PUBLIC_NAME}))
+            GROUP BY l.user_id) t
+        JOIN users u ON u.id = t.user_id JOIN students s ON s.user_id = u.id
         WHERE {_BOARD_OK} AND s.manual = 0 AND NOT {core.staff_sql()}
-          AND l.level > 0 AND l.code IN ({','.join('?' * len(codes))})
-          AND (l.code != 'sponsor' OR {donations.PUBLIC_NAME})
           AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ? UNION SELECT user_id FROM blocks WHERE blocked_id = ?)
-        GROUP BY u.id ORDER BY score DESC, MAX(l.reached_at), u.id LIMIT ?""", *codes, v.id, v.id, BOARD_TOP)
+        ORDER BY t.score DESC, t.last, u.id LIMIT ?""", *codes, v.id, v.id, BOARD_TOP)
     return [{"person": core.person_ref(r), "levels": r["score"]} for r in ranked]
 
 
