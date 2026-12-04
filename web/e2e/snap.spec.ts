@@ -378,6 +378,57 @@ test('the campus map', async ({ open }) => {
   await shot(p, 'map');
 });
 
+// SHOTS ONLY (scratch branch): the map's other states
+async function mapOpen(open: (who: 'Ali') => Promise<Phone>) {
+  const p = await ali(open);
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  await p.page.locator('[data-more]').click();
+  await p.page.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
+  await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
+  return p;
+}
+async function typeRoom(p: Phone, room: string) {
+  const pad = p.page.getByRole('dialog');
+  for (const d of room) await pad.getByRole('button', { name: d, exact: true }).first().click();
+}
+test('map shots: keypad and places', async ({ open }) => {
+  const p = await mapOpen(open);
+  await p.page.getByRole('button', { name: tr('map.find') }).click();
+  await typeRoom(p, '30');
+  await shot(p, 'mapx-pad');
+  await p.page.getByRole('radio', { name: tr('pad.entranceOrPlace') }).click();
+  await shot(p, 'mapx-places');
+});
+test('map shots: room card', async ({ open }) => {
+  const p = await mapOpen(open);
+  await p.page.getByRole('button', { name: tr('map.find') }).click();
+  await typeRoom(p, '305');
+  await p.page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await p.page.waitForTimeout(2500);
+  await shot(p, 'mapx-room');
+});
+test('map shots: maps menu', async ({ open }) => {
+  const p = await mapOpen(open);
+  await p.page.getByRole('button', { name: tr('map.maps') }).click();
+  await p.page.waitForTimeout(800);
+  await shot(p, 'mapx-menu');
+});
+test('map shots: ways and a step', async ({ open }) => {
+  const p = await mapOpen(open);
+  await p.page.getByRole('button', { name: tr('map.find') }).click();
+  await typeRoom(p, '305');
+  await p.page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('map.routeHere') }).click();
+  await typeRoom(p, '101');
+  await p.page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
+  await p.page.waitForTimeout(800);
+  await shot(p, 'mapx-ways');
+  await p.page.getByRole('dialog').locator('.group').last().getByRole('button').first().click();
+  await p.page.waitForTimeout(2500);
+  await shot(p, 'mapx-step');
+});
+
 test('a club\'s Studio', async ({ open }) => {
   const p = await settled(await open('Dana')); // Dana runs the Open Mic Club
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
