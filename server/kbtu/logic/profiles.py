@@ -154,16 +154,29 @@ def seen_unlock(con, v: Viewer, code: object, level: object) -> None:
 PROFILES_A_DAY = 200  # strangers' profiles a day: browsing needs a few dozen, a scrape needs thousands
 
 
+def _view_allowance(con, v: Viewer) -> None:
+    views = one(con, "SELECT COUNT(*) FROM profile_views WHERE day = ? AND viewer_id = ?", day_of(core.now()), v.id)[0]
+    attempts = one(con, "SELECT COUNT(*) FROM chess_search_attempts WHERE viewer_id = ? AND at > ?", v.id, core.now() - 86400)[0]
+    if views + attempts >= PROFILES_A_DAY:
+        raise ApiError("rate_limited")
+
+
+def search_invite_attempt(con, v: Viewer) -> None:
+    """Reserve the shared profile/search allowance before an invite's transaction can fail. No target is stored."""
+    with tx(con):
+        _view_allowance(con, v)
+        con.execute("INSERT INTO chess_search_attempts (viewer_id, at) VALUES (?, ?)", (v.id, core.now()))
+
+
 def _stranger_view(con, v: Viewer, uid: int) -> None:
     """Counts a profile opened by someone who is neither a friend nor a clubmate; past the day's limit, refused. One
     row per (Almaty day, viewer, profile), so reopening the same one is free; old days go in the daily job (stats_day)."""
-    day = day_of(core.now())
-    if one(con, "SELECT 1 FROM profile_views WHERE day = ? AND viewer_id = ? AND user_id = ?", day, v.id, uid):
-        return
-    # ponytail: count then insert, a burst can pass 200 by a few
-    if one(con, "SELECT COUNT(*) FROM profile_views WHERE day = ? AND viewer_id = ?", day, v.id)[0] >= PROFILES_A_DAY:
-        raise ApiError("rate_limited")
-    con.execute("INSERT INTO profile_views (day, viewer_id, user_id) VALUES (?, ?, ?)", (day, v.id, uid))
+    with tx(con):
+        day = day_of(core.now())
+        if one(con, "SELECT 1 FROM profile_views WHERE day = ? AND viewer_id = ? AND user_id = ?", day, v.id, uid):
+            return
+        _view_allowance(con, v)
+        con.execute("INSERT INTO profile_views (day, viewer_id, user_id) VALUES (?, ?, ?)", (day, v.id, uid))
 
 
 def person(con, v: Viewer, uid: int) -> dict:

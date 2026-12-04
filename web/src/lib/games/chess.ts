@@ -15,8 +15,9 @@ export function openChessGame(id: number): void {
   void lazy(matchView, { id }, undefined, id);
 }
 
-export async function confirmChessConsent(version: string, active: () => boolean): Promise<boolean> {
-  const ok = await sheets.ask({ title: cw('join'), text: cw('consent'), ok: cw('agree'), cancel: t('common.cancel'),
+export async function confirmChessConsent(version: string, active: () => boolean, challenge = false): Promise<boolean> {
+  const text = challenge ? `${cw('challengeConsent')} ${cw('consent')}` : cw('consent');
+  const ok = await sheets.ask({ title: cw('join'), text, ok: cw('agree'), cancel: t('common.cancel'),
     link: { label: cw('privacy'), url: `${location.origin}/privacy?lang=${i18n.lang}` } });
   if (!ok || !active()) return false;
   await chess.enroll(version);
@@ -28,7 +29,9 @@ export function chessError(error: unknown): string {
     switch (error.message) {
       case 'chess_playing': return cw('playing');
       case 'chess_incoming': return cw('incoming');
+      case 'chess_target': return cw('challengeUnavailable');
     }
+    if (error.code === 'need_student') return cw('students');
     if (error.code === 'not_found') return cw('unavailable');
     if (error.code === 'rate_limited') return cw('limit');
   }

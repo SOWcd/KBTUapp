@@ -405,7 +405,7 @@ CREATE TABLE chess_games (
 CREATE TABLE chess_invite_limits (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL
-    , to_id INTEGER REFERENCES users(id) ON DELETE CASCADE) STRICT;
+    , to_id INTEGER REFERENCES users(id) ON DELETE CASCADE, declined_at INTEGER) STRICT;
 CREATE TABLE chess_invite_mutes (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -418,7 +418,7 @@ CREATE TABLE chess_invites (
       to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL,
       status TEXT NOT NULL CHECK (status IN ('pending', 'closed'))
-    , time_control TEXT NOT NULL DEFAULT '5+3', ranked INTEGER NOT NULL DEFAULT 0 CHECK (ranked IN (0, 1))) STRICT;
+    , time_control TEXT NOT NULL DEFAULT '5+3', ranked INTEGER NOT NULL DEFAULT 0 CHECK (ranked IN (0, 1)), via_search INTEGER NOT NULL DEFAULT 0 CHECK (via_search IN (0, 1))) STRICT;
 CREATE TABLE chess_moves (
       game_id INTEGER NOT NULL REFERENCES chess_games(id) ON DELETE CASCADE,
       ply INTEGER NOT NULL,
@@ -440,6 +440,10 @@ CREATE TABLE chess_ratings (
       rating INTEGER NOT NULL,
       played INTEGER NOT NULL,
       PRIMARY KEY(user_id, mode)
+    ) STRICT;
+CREATE TABLE chess_search_attempts (
+      viewer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
     ) STRICT;
 CREATE TABLE "club_applications" (
       id          INTEGER PRIMARY KEY,
@@ -1967,6 +1971,7 @@ CREATE INDEX chess_moves_position ON chess_moves(game_id, position);
 CREATE INDEX chess_players_active ON chess_players(active_game);
 CREATE INDEX chess_players_search ON chess_players(search_until) WHERE search_until IS NOT NULL;
 CREATE INDEX chess_ratings_standings ON chess_ratings(mode, rating DESC, played DESC, user_id) WHERE played > 0;
+CREATE INDEX chess_search_attempts_by_viewer ON chess_search_attempts(viewer_id, at);
 CREATE INDEX club_applications_queue ON club_applications((status = 'pending') DESC, COALESCE(decided_at, created_at) DESC);
 CREATE UNIQUE INDEX one_pending_application ON club_applications(user_id) WHERE status = 'pending';
 CREATE INDEX club_report_marks_by_user ON club_report_marks(user_id);
