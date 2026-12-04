@@ -71,8 +71,7 @@ class Config:
     # CHAT_SYNC=1: clubs' members mirrored from their linked Telegram chats (logic/chatsync.py); off: none of it runs
     chat_sync: bool = False
     # DOCS=1: the assistant answers from the university's documents too (kbtu/docs.py, a separate file at DOCS_DB, next
-    # to the database by default); DOCS=hybrid: and the question's own embedding from Cloudflare, only where the policy
-    # names Cloudflare for the assistant's questions (app.py); empty: off
+    # to the database by default); empty: off
     docs: str = ""
     docs_db: str = ""
     # TIKTOK=1: answer supported group links with the video (tiktok.py). INSTAGRAM_COOKIES (Instagram stories) is
@@ -215,7 +214,7 @@ def load() -> Config:
         donate_phone=_kz_phone(s("DONATE_PHONE")),
         donate_recipient=s("DONATE_RECIPIENT")[:120],
         volunteers=s("VOLUNTEERS").lower(),
-        docs={"1": "fts", "hybrid": "hybrid"}.get(s("DOCS"), ""),
+        docs="fts" if s("DOCS") == "1" else "",
         ig_user_id=uid if (uid := s("IG_USER_ID")).isdigit() else "",  # a typo: off, never a call with it
         **{f: env.get(f.upper()) or str(Path(db_path).parent / n) for f, n in (("docs_db", "docs.db"), ("rooms_file", "rooms.json"), ("subjects_file", "subjects.json"))},
         ios_bundle=s("IOS_BUNDLE_ID"),

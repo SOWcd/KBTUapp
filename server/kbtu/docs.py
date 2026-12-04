@@ -1,12 +1,9 @@
 """The university's documents for the assistant: handbooks, the academic calendar, curricula, syllabi,
 electives lists. Built once by hand into a SEPARATE SQLite file (DOCS_DB, never the app's database, never the repo: the
-documents and their text stay off GitHub), searched at each question: FTS5 bm25 over trigrams (Russian and Kazakh
-endings match without a stemmer), plus cosine over Cloudflare Workers AI's bge-m3 embeddings when the file has them
-(DOCS=hybrid), the two lists merged by reciprocal rank fusion. Only the documents' own text goes to Cloudflare at
-build time; personal contacts are cut out before anything is stored (redact).
+documents and their text stay off GitHub), searched locally at each question: FTS5 bm25 over trigrams (Russian and
+Kazakh endings match without a stemmer). Personal contacts are cut out before anything is stored (redact).
 
-    python -m kbtu.docs build SRC_DIR OUT_DB   # text (scanned pages through tesseract), chunks, FTS; embeddings if CF_* set
-    python -m kbtu.docs embed OUT_DB           # the chunks still without an embedding (CF_ACCOUNT_ID, CF_AI_TOKEN)
+    python -m kbtu.docs build SRC_DIR OUT_DB   # text (scanned pages through tesseract), chunks, FTS
     python -m kbtu.docs ask OUT_DB "question"  # the top chunks, to look at
     python -m kbtu.docs audit OUT_DB           # anything left that looks like a contact: read it before DOCS=1
 """
@@ -20,21 +17,17 @@ import secrets
 import sqlite3
 import subprocess
 import sys
-import threading
-import time
 import zipfile
 from contextlib import closing
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-import httpx
 import numpy as np
 
 log = logging.getLogger("kbtu.docs")
 
-MODEL = "@cf/baai/bge-m3"
 CHUNK, OVERLAP = 900, 150      # characters: a chunk holds a rule with its context; four of them fit the prompt
-POOL, RRF = 30, 60             # candidates per list; the fusion's constant (the usual 60)
+POOL, RRF = 30, 60             # candidates per FTS list; rank weighting for general and curriculum matches
 COMMON = 0.2                   # a question's word in more than this share of chunks says nothing ("how", "can I")
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -325,13 +318,13 @@ def split(text: str) -> list[str]:
 
 
 SCHEMA = """
-CREATE TABLE chunks (id INTEGER PRIMARY KEY, doc TEXT NOT NULL, title TEXT NOT NULL, at TEXT NOT NULL, year TEXT, text TEXT NOT NULL, vec BLOB);
+CREATE TABLE chunks (id INTEGER PRIMARY KEY, doc TEXT NOT NULL, title TEXT NOT NULL, at TEXT NOT NULL, year TEXT, text TEXT NOT NULL);
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE VIRTUAL TABLE fts USING fts5(title, text, content='chunks', content_rowid='id', tokenize='trigram remove_diacritics 1');
 """
 
 
-def build(src: Path, out: Path, account: str = "", token: str = "") -> dict:
+def build(src: Path, out: Path) -> dict:
     """The documents under src into a new file at out (replaced whole at the end: a running server reads the old one
     until then). Returns what was read, skipped and cut."""
     tmp = out.with_suffix(".building")
@@ -341,7 +334,7 @@ def build(src: Path, out: Path, account: str = "", token: str = "") -> dict:
     report = {"docs": 0, "chunks": 0, "redacted": 0, "skipped": []}
     for f in sorted(p for p in src.rglob("*") if p.is_file()):
         rel = str(f.relative_to(src))
-        name = redact(title(f))[0]  # a file's name and a heading reach citations and embeddings too
+        name = redact(title(f))[0]  # a file's name and a heading reach citations too
         yr = year(f.stem) or year(str(Path(rel).parent))  # "2024-2025/6V04101 Management.pdf"
         # a curriculum's every chunk says whose and which intake (its year: the intake's, not the year it's in force)
         head = f"{CURR} {name}, intake {yr[:4] if yr else 'unknown'}" if RUP.search(rel) else ""
@@ -368,66 +361,8 @@ def build(src: Path, out: Path, account: str = "", token: str = "") -> dict:
     con.execute("INSERT INTO meta (key, value) VALUES ('gen', ?)", (secrets.token_hex(8),))  # a search's snapshot key
     con.commit()
     con.close()
-    tmp.replace(out)  # the words' search is ready; the embeddings come next, swapped in on their own
-    if account and token:
-        try:
-            embed_all(out, account, token)
-        except Exception as exc:  # the OCR pass isn't lost to Cloudflare's bad minute
-            log.warning("embeddings stopped (%s): run `python -m kbtu.docs embed %s`", type(exc).__name__, out)
-            report["embed"] = "stopped"
+    tmp.replace(out)
     return report
-
-
-# ------------------------------------------------------------ embeddings (Cloudflare Workers AI)
-
-def request(texts: list[str], account: str, token: str) -> dict:
-    """The Cloudflare call for these texts' embeddings (httpx.post's or an AsyncClient.post's arguments)."""
-    return {"url": f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{MODEL}",
-            "headers": {"Authorization": f"Bearer {token}"}, "json": {"text": texts}}
-
-
-def vectors(r: httpx.Response) -> np.ndarray:
-    """The answer's vectors, normalised (rows of float32). Raises httpx.HTTPError, or KeyError/ValueError on a bad body."""
-    r.raise_for_status()
-    v = np.asarray(r.json()["result"]["data"], dtype=np.float32)
-    return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
-
-
-def embed(texts: list[str], account: str, token: str) -> np.ndarray:
-    """bge-m3's vectors for these texts; a refusal or a network error is tried again after 2, 4, 8 s."""
-    timeout, tries = 60, 4
-    for i in range(tries):
-        try:
-            return vectors(httpx.post(**request(texts, account, token), timeout=timeout))
-        except httpx.HTTPError:
-            if i == tries - 1:
-                raise
-            time.sleep(2 ** (i + 1))
-    raise AssertionError  # not reached
-
-
-def embed_all(path: Path, account: str, token: str) -> int:
-    """Each chunk still without a vector gets one (its title with its text), in a copy swapped in at the end (a running
-    server never reads a half-written file); resumable: what was done stays even when it stops."""
-    batch = 20
-    work = path.with_suffix(".embedding")
-    src, dst = sqlite3.connect(path), sqlite3.connect(work)
-    src.backup(dst)
-    src.close(), dst.close()
-    con = sqlite3.connect(work)
-    todo = con.execute("SELECT id, title, at, text FROM chunks WHERE vec IS NULL").fetchall()
-    try:
-        for i in range(0, len(todo), batch):
-            part = todo[i:i + batch]
-            vecs = embed([f"{t} {a}\n{x}" for _, t, a, x in part], account, token)
-            con.executemany("UPDATE chunks SET vec = ? WHERE id = ?", [(v.tobytes(), r[0]) for v, r in zip(vecs, part)])
-            con.commit()
-    finally:
-        con.execute("UPDATE meta SET value = ? WHERE key = 'gen'", (secrets.token_hex(8),))  # new vectors: a new snapshot
-        con.commit()
-        con.close()
-        work.replace(path)
-    return len(todo)
 
 
 # ------------------------------------------------------------ search
@@ -460,45 +395,25 @@ def stem(w: str) -> str:
 
 
 class Index:
-    """A docs file, opened read-only per search; its vectors held in memory once per worker, as one read-only snapshot
-    keyed to the build's generation (meta.gen, read from the very connection that searches): a rebuild or an embed pass
-    swapped in mid-search is seen by the next search, never mixed into this one."""
+    """A docs file, opened read-only per search; its chunk count cached per build's generation (meta.gen, read from
+    the very connection that searches): a rebuild swapped in mid-search is seen by the next search."""
 
     def __init__(self, path: str):
         self.path = path
-        self._lock = threading.Lock()
-        self._snap: tuple = (None, None, None, 0)  # (generation, ids, vectors or None, chunks)
+        self._snap: tuple = (None, 0)  # (generation, chunks)
 
     def _con(self) -> sqlite3.Connection:
         con = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, check_same_thread=False)
         con.row_factory = sqlite3.Row
         return con
 
-    def _load(self, con) -> tuple:
-        """This connection's build's snapshot: the one held, or read now (vectors of mixed lengths or not finite:
-        none, the words' search alone)."""
+    def _load(self, con) -> int:
+        """This connection's chunk count, cached for its build's generation."""
         gen = con.execute("SELECT value FROM meta WHERE key = 'gen'").fetchone()[0]
         snap = self._snap
-        if snap[0] == gen:
-            return snap
-        with self._lock:
-            got = con.execute("SELECT id, vec FROM chunks WHERE vec IS NOT NULL").fetchall()
-            ids = np.asarray([r[0] for r in got], dtype=np.int64)
-            try:
-                vecs = np.vstack([np.frombuffer(r[1], dtype=np.float32) for r in got]) if got else None
-                if vecs is not None and not np.isfinite(vecs).all():
-                    raise ValueError("not finite")
-            except ValueError as exc:
-                log.warning("docs: vectors unusable (%s): words only", exc)
-                vecs = None
-            if vecs is not None:
-                vecs.setflags(write=False)
-            self._snap = snap = (gen, ids, vecs, con.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
-        return snap
-
-    @property
-    def vectors(self) -> bool:
-        return self._snap[2] is not None
+        if snap[0] != gen:
+            self._snap = snap = (gen, con.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
+        return snap[1]
 
     def ready(self) -> bool:
         try:
@@ -524,21 +439,18 @@ class Index:
             return []
         ask = lambda m: [r[0] for r in con.execute("SELECT rowid FROM fts WHERE fts MATCH ? ORDER BY bm25(fts, 0.5, 1) LIMIT ?", (m, POOL))]  # noqa: E731
         # a question about a curriculum: the curricula's semesters ranked on their own beside the whole index (a FAQ's
-        # "subjects" and "intake" outrank a table's rows), fused like the vectors' list
+        # "subjects" and "intake" outrank a table's rows); both FTS lists contribute to the final rank
         # (there every word of the question counts: "information systems" is common in the index, not among curricula)
         every = " OR ".join(dict.fromkeys(keep + ['"' + t.replace('"', "") + '"' for t in terms]))
         return [ask(" OR ".join(keep))] + ([ask(f'"{CURR}" AND "(columns:" AND ({every})')] if cur or sems else [])
 
-    def search(self, q: str, qvec: np.ndarray | None = None, k: int = 4, intake: int | None = None) -> list[dict]:
-        """The k best chunks for a question: bm25's list and, with a question's vector of the file's length, cosine's,
-        fused by rank. One edition per handbook (the question's language when it has hits there): the three say the same.
+    def search(self, q: str, k: int = 4, intake: int | None = None) -> list[dict]:
+        """The k best chunks for a question, ranked by the general and curriculum bm25 lists.
+        One edition per handbook (the question's language when it has hits there): the three say the same.
         `intake`: the student's year of entry, its curricula first when the question names no year."""
         with closing(self._con()) as con:
-            _, ids, vecs, n = self._load(con)
+            n = self._load(con)
             lists = self._fts(con, q, n, intake)
-            qv = None if qvec is None else np.asarray(qvec, dtype=np.float32).ravel()
-            if vecs is not None and qv is not None and qv.shape == (vecs.shape[1],) and np.isfinite(qv).all():
-                lists.append(ids[np.argsort(-(vecs @ qv))[:POOL]].tolist())
             score: dict[int, float] = {}
             for got in lists:
                 for rank, cid in enumerate(got):
@@ -602,17 +514,13 @@ def cite(hits: list[dict]) -> str:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    acc, tok = os.environ.get("CF_ACCOUNT_ID", "").strip(), os.environ.get("CF_AI_TOKEN", "").strip()
     cmd = sys.argv[1:2]
     if cmd == ["build"] and len(sys.argv) == 4:
-        print(build(Path(sys.argv[2]), Path(sys.argv[3]), acc, tok))
-    elif cmd == ["embed"] and len(sys.argv) == 3 and acc and tok:
-        print(embed_all(Path(sys.argv[2]), acc, tok), "embedded")
+        print(build(Path(sys.argv[2]), Path(sys.argv[3])))
     elif cmd == ["audit"] and len(sys.argv) == 3:
         print(json.dumps(audit(sys.argv[2]), indent=1))
     elif cmd == ["ask"] and len(sys.argv) == 4:
         ix = Index(sys.argv[2])
-        qv = embed([sys.argv[3]], acc, tok)[0] if acc and tok and ix.ready() and ix.vectors else None
-        print(cite(ix.search(sys.argv[3], qv, k=5)))
+        print(cite(ix.search(sys.argv[3], k=5)))
     else:
         sys.exit(__doc__)
