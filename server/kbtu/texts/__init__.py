@@ -10,7 +10,7 @@ from .channels import (CHANNEL_BUTTON, channel_post, CHANNEL_RULES, FCH_REPLY_NI
                        FORUM_RULES, nick, NICK_ADJ, NICK_NOUN)
 from .exports import (attendees_csv, _cell, CSV_CAPTION, CSV_HEAD, CSV_STATUS, _guess, GUEST_LIST_CAPTION,
                       guest_list_csv, GUEST_LIST_FROM, GUEST_LIST_HEAD, _LAT, latin, MEMBERS_CAPTION, members_csv,
-                      MEMBERS_GUESS, MEMBERS_HEAD, REGISTRY_CAPTION, registry_csv, REGISTRY_HEAD, TEAM_LOG_CAPTION,
+                      MEMBERS_GUESS, MEMBERS_HEAD, REGISTRY_CAPTION, ROLL_HEADER, roll_csv, registry_csv, REGISTRY_HEAD, TEAM_LOG_CAPTION,
                       team_log_csv, TEAM_LOG_HEAD, TEAM_LOG_MARKS)
 from .memo import (_dates, _day_of, _hm, _lines, MEMO2_BLANK, MEMO2_DATES, MEMO2_DENSITY, MEMO2_DORM, MEMO2_DORM_SIDES,
                    MEMO2_EVENT, MEMO2_FILM, MEMO2_FOR, MEMO2_GUESTS_DORM, MEMO2_INTRO, MEMO2_POS, MEMO2_POS_WORDS,

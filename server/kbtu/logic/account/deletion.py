@@ -285,6 +285,9 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # Username-only guests have no student ID to match. Read it before clearing the account.
         con.execute("""DELETE FROM event_guests WHERE lower(username) =
             (SELECT lower(NULLIF(tg_username, '')) FROM users WHERE id = ?)""", (v.id,))
+        # a roll call's pasted rows ('#…', roll.py) with my student ID or username: read before the username is cleared
+        con.execute("""DELETE FROM qr_expected WHERE email LIKE '#%' AND (student_id = (SELECT student_id FROM students WHERE user_id = ?)
+            OR tg = (SELECT lower(NULLIF(tg_username, '')) FROM users WHERE id = ?))""", (v.id, v.id))
         # A verified name protects against reused usernames and typo'd emails; an email claim is kept as before.
         for (key,) in rows(con, """DELETE FROM roster_pending WHERE
                 (lower(email) = (SELECT lower(email) FROM students WHERE user_id = ?)
@@ -313,7 +316,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             UNION SELECT lower(json_extract(value, '$.email')) FROM meta WHERE key = ? AND json_valid(value))""", (v.id, f"ms:{v.id}"))
         # the check-in screens' expected lists an organizer uploaded: my name, mail, phone (keyed by mail or ID, no foreign key)
         con.execute("""DELETE FROM qr_expected WHERE email IN (SELECT lower(email) FROM students WHERE user_id = ?
-            UNION SELECT lower(json_extract(value, '$.email')) FROM meta WHERE key = ? AND json_valid(value))""", (v.id, f"ms:{v.id}"))
+            UNION SELECT lower(json_extract(value, '$.email')) FROM meta WHERE key = ? AND json_valid(value))
+            OR email = ?""", (v.id, f"ms:{v.id}", f"#u{v.id}"))  # '#u<id>': my row a roll call took from its event's sign-ups (roll.py)
         # what an organizer's list suggested for my profile, never answered (keyed by my ID or username: no foreign key)
         con.execute("""DELETE FROM profile_suggestions WHERE student_id = (SELECT student_id FROM students WHERE user_id = ?)
             OR username = (SELECT lower(tg_username) FROM users WHERE id = ?)""", (v.id, v.id))

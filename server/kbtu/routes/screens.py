@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Body, Header, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from .. import checkin as qr
+from .. import roll, texts
 from ..app import Con, Me, _visitor_ip
 from .shared import Setup
 
@@ -62,6 +64,40 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.put("/api/events/{eid}/audience")
     def door_audience(eid: int, con: Con, v: Me, body: dict = Body(...)):
         return qr.set_audience(con, v, eid, body.get("audience"))
+
+    # a roll call (roll.py): the one button, its board (each read keeps the QR alive), the list, marks, the CSV to my chat
+    @api.post("/api/roll")
+    def roll_start(con: Con, v: Me, body: dict = Body(...)):
+        return roll.start(con, cfg.token_key, v, body.get("org"), body.get("event"), body.get("title"))
+
+    @api.get("/api/roll/{sid}")
+    def roll_board(sid: int, con: Con, v: Me):
+        return roll.board(con, cfg.token_key, v, sid)
+
+    @api.post("/api/roll/{sid}/list")
+    def roll_list(sid: int, con: Con, v: Me, body: dict = Body(...)):
+        return roll.add_list(con, cfg.token_key, v, sid, body.get("text"))
+
+    @api.delete("/api/roll/{sid}/list")
+    def roll_clear(sid: int, con: Con, v: Me):
+        return roll.clear_list(con, cfg.token_key, v, sid)
+
+    @api.post("/api/roll/{sid}/hand")
+    def roll_hand(sid: int, con: Con, v: Me, body: dict = Body(...)):
+        return roll.hand(con, cfg.token_key, v, sid, body.get("row"), body.get("on") is not False)
+
+    @api.post("/api/roll/{sid}/link")
+    def roll_link(sid: int, con: Con, v: Me, body: dict = Body(...)):
+        return roll.link(con, cfg.token_key, v, sid, body.get("user"), body.get("row"))
+
+    @api.post("/api/roll/{sid}/finish")
+    def roll_finish(sid: int, con: Con, v: Me):
+        return roll.finish(con, cfg.token_key, v, sid)
+
+    @api.post("/api/roll/{sid}/csv", status_code=204)
+    async def roll_csv(sid: int, con: Con, v: Me, request: Request):
+        lang, title, board = await run_in_threadpool(roll.export, con, cfg.token_key, v, sid)
+        await s.send_file(request.state.tg["id"], *texts.roll_csv(lang, title, board))
 
     @api.post("/api/screens/{sid}/grant")
     def screen_grant(sid: int, con: Con, v: Me, body: dict = Body(...)):

@@ -26,12 +26,16 @@ from .texts import _cell
 SLOT = 10           # the QR on the screen changes this often (s)
 SCAN_OK = 90        # a scan is taken this long after its QR was shown: 5 min lets a photo relay too long, 60 s is tight for
                     # a cold Telegram start on crowded wifi
+ROLL_SCAN_OK = 150  # ... at a roll call (roll.py) only: 90 s lost cold Telegram starts on mobile data; ticket doors and
+                    # volunteer hours keep the tighter window
 GRACE = 30 * 60     # after Finish, someone who scanned in time may still finish signing in this long
 PAIR_TTL = 120      # a screen's pairing QR turns this often while nobody has bound it (a photo of it goes stale)
 PAIR_MAX = 5000     # unpaired screens at once, all together: junk requests can't fill the table
 PAIR_PER_IP = 10    # ... and from one address (its hash): one machine can't take them all and lock every screen out
 CSV_TTL = 300       # the CSV link the app hands Telegram's download works this long
 LEASE = logic.profiles.QR_LEASE  # each poll of a screen showing the QR renews this: nothing showing it, its code stops this soon after
+ROLL_LEASE = 60     # ... a roll call's (its organizer's phone off campus): 15 s died with every blip of mobile data; a locked
+                    # phone still stops within the minute
 HAND_OK = 45        # how old the helper's QR may be: it gives a whole session's QR, so a forwarded photo dies sooner than SCAN_OK's
 HAND_GRACE = 30     # the helper's QR, once its sheet closed: time to read "help run this?" and say yes
 SCREEN_SEEN = 60    # a paired screen counts as connected this long after its last poll (a closed tab says nothing: it just stops)
@@ -213,7 +217,8 @@ def _paired_by_runs(con, uid: int | None, s) -> bool:
 
 
 def _lease(con, sid: int) -> None:
-    con.execute("UPDATE qr_sessions SET lease_until = ? WHERE id = ? AND started_at IS NOT NULL AND ended_at IS NULL", (now() + LEASE, sid))
+    con.execute("UPDATE qr_sessions SET lease_until = ? + CASE roll WHEN 1 THEN ? ELSE ? END WHERE id = ? AND started_at IS NOT NULL AND ended_at IS NULL",
+                (now(), ROLL_LEASE, LEASE, sid))
 
 
 def _state(con, key: bytes | None, s, counts: dict | None = None) -> dict:
@@ -224,7 +229,7 @@ def _state(con, key: bytes | None, s, counts: dict | None = None) -> dict:
     return {"session": sid, "event": s["event_id"], "crew": s["crew_event_id"], "title": s["title"], "started": s["started_at"], "ended": s["ended_at"],
             "done": c["done"], "pending": c["pending"], "phase": s["phase"], "departed": c["departed"], "expected": c["expected"],
             "param": f"ci_{sid}_{slot}_{_sig(key, f"ci.{sid}.{slot}.{s['phase']}")}" if running and key else None,
-            "next": SLOT - int(time.time()) % SLOT, "created": s["created_at"], "ttl": LEASE}
+            "next": SLOT - int(time.time()) % SLOT, "created": s["created_at"], "ttl": ROLL_LEASE if s["roll"] else LEASE}
 
 
 def _runs(con, v: Viewer, s, cohost: bool = True) -> bool:
@@ -282,7 +287,7 @@ def _mine(con, v: Viewer, sid: int, cohost: bool = True, door: bool = False):
 def _row(con, key: bytes | None, s, counts: dict | None = None) -> dict:
     c = counts if counts is not None else _counts(con, [s["id"]])[s["id"]]
     # screens: polling now; paired: "disconnect" still has something to cut; vol: the volunteers ledger's session (its door: GET /api/vol/meets/<id>/door)
-    return {**_state(con, key, s, c), "org": s["org_id"], "meetup": bool(s["meetup"]), "department": s["department_name"],
+    return {**_state(con, key, s, c), "org": s["org_id"], "meetup": bool(s["meetup"]), "department": s["department_name"], "roll": bool(s["roll"]),
             **{k: c[k] for k in ("flagged", "scans", "screens", "paired", "vol", "came")}}
 
 
@@ -857,7 +862,7 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
     out = s["phase"] == "out" and s["ended_at"] is None
     # the same scan again after the sign-up (the app repeats it): its age doesn't matter, it was taken in time. Leaving
     # always looks at it: an old link in Telegram's history must not mark someone gone home as leaving at the end
-    fresh = 0 <= time.time() - slot * SLOT <= SCAN_OK + SLOT and (s["lease_until"] is None or s["lease_until"] >= now())
+    fresh = 0 <= time.time() - slot * SLOT <= (ROLL_SCAN_OK if s["roll"] else SCAN_OK) + SLOT and (s["lease_until"] is None or s["lease_until"] >= now())
     if (out or not had) and not fresh:
         raise ApiError("bad_input", "qr_old")
     if out and not had and s["event_id"] and (r := _team_left(con, s, uid)):  # came in on its team's list (_team): leaves there
@@ -894,6 +899,9 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
             if fresh:
                 _attendance(con, s, uid, t)
     con.execute("INSERT OR IGNORE INTO qr_marks (session_id, user_id, scanned_at) VALUES (?, ?, ?)", (sid, uid, t))
+    if s["roll"]:
+        from . import roll  # imports this module: here, not at the top
+        roll.scanned(con, sid, uid)
     if fresh and s["ended_at"] is None:
         _meet_scan(con, s, uid, t, out)
     if out:
@@ -909,8 +917,9 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
             logic.vol.on_scan(con, s, uid, t, out)
     # event: the confirmation's cover and the sheet it settles into; again: counted by an earlier scan already
     # team: an event's team session (crew), the app's cue to ask the reports' consent after a first team mark
-    return {"title": title, "done": student, "left": out, "event": event, "again": bool(student and not out and had and had["done_at"]),
-            **({"team": True} if s["crew_event_id"] else {})}
+    # a roll call lists whoever scanned, under their Telegram name until they sign in: nobody is left "waiting"
+    return {"title": title, "done": student or bool(s["roll"]), "left": out, "event": event,
+            "again": bool(not out and had and (had["done_at"] if student else s["roll"])), **({"team": True} if s["crew_event_id"] else {})}
 
 
 def _before_day(e, t: int) -> bool:

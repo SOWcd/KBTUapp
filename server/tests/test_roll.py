@@ -1,0 +1,232 @@
+"""A roll call (roll.py): one tap starts it, the pasted list, a scan's matching and its three states, links and hand
+marks, the CSV into the chat, and that the volunteers ledger still gets its shifts."""
+from __future__ import annotations
+
+import time
+
+import httpx
+
+from kbtu import checkin, logic, roll
+from helpers import _club_runs, env, login, tma  # noqa: F401  (env: the fixture)
+
+
+def _start(c, tg, **body):
+    return c.post("/api/roll", headers=tma(tg), json=body)
+
+
+def _scan(c, tg, p, first="Test"):
+    return c.post("/api/checkin", headers=tma(tg, first), json={"p": p})
+
+
+def _p(first, last, sid=None, tg=None, uid=1, manual=0):
+    return {"id": uid, "first_name": first, "last_name": last, "student_id": sid, "tg_username": tg, "manual": manual}
+
+
+def _x(key, name, sid=None, tg=None, email="#x"):
+    return {"door_key": key, "full_name": name, "student_id": sid, "tg": tg, "email": email}
+
+
+def test_parse():
+    got = roll.parse("Name;ID\n1. Testov Ann; 24B030001\n\"Bob Testov\",@Bob_tg\n3\tCat\thttps://t.me/cat_tg\n\n@only_tg\n24b030002\n=SUM(A1)")
+    assert got == [{"name": "Testov Ann", "sid": "24B030001", "tg": None}, {"name": "Bob Testov", "sid": None, "tg": "bob_tg"},
+                   {"name": "Cat", "sid": None, "tg": "cat_tg"}, {"name": "@only_tg", "sid": None, "tg": "only_tg"},
+                   {"name": "24B030002", "sid": "24B030002", "tg": None}, {"name": "=SUM(A1)", "sid": None, "tg": None}]
+    for bad in (None, 5, "x" * (roll.TEXT + 1)):
+        try:
+            roll.parse(bad)
+            raise AssertionError
+        except logic.ApiError as e:
+            assert e.code == "bad_input"
+
+
+def test_pick():
+    xs = [_x("a", "Testov Ann", "24B1"), _x("h", "24B2", "24B2"), _x("b", "Testov"), _x("c", "Someone", tg="bob_tg"), _x("d", "Seat", email="#u7"),
+          _x("e", "\u0418\u0432\u0430\u043d\u043e\u0432 \u0418\u0432\u0430\u043d"), _x("f", "Twin Tim"), _x("g", "Tim Twin")]
+    assert roll.pick(xs, _p("Zed", "Other", uid=7)) == "d"                      # the event's own sign-up
+    assert roll.pick(xs, _p("Ann", "Testov", "24B1")) == "a"                    # a student ID with its row's name
+    assert roll.pick(xs, _p("No", "Match", "24B1")) is None                     # ... another name on the row: not on the list
+    assert roll.pick(xs, _p("No", "Match", "24B2")) == "h"                      # a row that is an ID alone
+    assert roll.pick(xs, _p("No", "Match", "24B2", manual=1)) is None           # ... never a typed, unconfirmed one
+    assert roll.pick(xs, _p(None, None, tg="Bob_TG", manual=None)) == "c"       # a username: anyone's, a guest's too
+    assert roll.pick(xs, _p("Ivan", "Ivanov")) == "e"                           # the name across alphabets
+    assert roll.pick(xs, _p("Dana", "Testov")) == "b"                           # the only row with that surname alone
+    assert roll.pick(xs, _p("Ann", "Testov", "24B9")) == "b"                    # row a holds another's ID: not hers
+    assert roll.pick(xs, _p("Ann", "Testov")) == "a"                            # no ID of her own: the full name
+    assert roll.pick(xs, _p("Tim", "Twin")) is None                             # two rows fit: the organizer's call
+    assert roll.pick(xs, _p("Ann", "Testov", manual=None)) is None              # a Telegram name proves nothing
+    assert roll.pick([], _p("Ann", "Testov")) is None
+
+
+def test_one_tap_scan_states_link_hand_finish(env, con):
+    c, cfg = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    login(c, 1, "ann"), login(c, 2, "bob"), login(c, 3, "cat")
+    assert _start(c, 1, org=oid).status_code == 403                             # not hers to start
+    assert _start(c, 9, org="x").status_code == 400
+    b = _start(c, 9, org=oid, title="  Sunday  ").json()
+    sid, p = b["session"], b["param"]
+    assert b["title"] == "Sunday" and b["started"] and p.startswith(f"ci_{sid}_") and b["rows"] == b["other"] == []
+    assert _start(c, 9, org=oid).json()["session"] == sid                       # the button again: the same one
+    assert c.get("/api/me", headers=tma(9)).json()["checkin"]["roll"] is True   # the capsule opens the board
+    assert c.get(f"/api/roll/{sid}", headers=tma(1)).status_code == 403
+
+    assert _scan(c, 1, p).json()["done"]                                        # before any list: kept, on no row
+    r = _scan(c, 50, p, "Guest").json()                                         # never signed in: counted all the same
+    assert r["done"] and not r["again"] and _scan(c, 50, p, "Guest").json()["again"]
+    b = c.get(f"/api/roll/{sid}", headers=tma(9)).json()
+    assert {(o["name"], o["student"]) for o in b["other"]} == {("Testov Ann", True), ("Guest", False)}
+    assert con.execute("SELECT COUNT(*) FROM qr_marks WHERE session_id = ? AND done_at IS NOT NULL", (sid,)).fetchone()[0] == 1  # the guest waits elsewhere
+
+    lst = lambda text: c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": text})  # noqa: E731
+    assert lst("").status_code == 400 and lst(None).status_code == 400
+    assert c.post(f"/api/roll/{sid}/list", headers=tma(1), json={"text": "X"}).status_code == 403
+    con.execute("UPDATE students SET student_id = '24B030002' WHERE first_name = 'Bob'")
+    b = lst("Ann Testov\n24B030002\nGuest Person\nNobody Came").json()
+    rows = {r["name"]: r for r in b["rows"]}
+    assert rows["Ann Testov"]["how"] == "scan" and [o["name"] for o in b["other"]] == ["Guest"]   # the earlier scan found its row
+    assert len(lst("Ann Testov\nNew One").json()["rows"]) == 5                  # a row it has is not doubled
+    assert _scan(c, 2, p).json()["done"]                                        # Bob: by his ID, a row with no name
+    assert _scan(c, 3, p).json()["done"]                                        # Cat: on no row
+    b = c.get(f"/api/roll/{sid}", headers=tma(9)).json()
+    rows = {r["name"]: r for r in b["rows"]}
+    assert rows["24B030002"]["how"] == "scan" and rows["Guest Person"]["how"] is None
+    guest = next(o["user"] for o in b["other"] if o["name"] == "Guest")
+    cat = next(o["user"] for o in b["other"] if o["name"] == "Testov Cat")
+
+    link = lambda user, row, tg=9: c.post(f"/api/roll/{sid}/link", headers=tma(tg), json={"user": user, "row": row})  # noqa: E731
+    assert link(guest, rows["Guest Person"]["key"], 1).status_code == 403
+    assert link(guest, "nope").status_code == 404 and link(12345, rows["Guest Person"]["key"]).status_code == 404
+    b = link(guest, rows["Guest Person"]["key"]).json()                         # one tap: the guest is that row
+    assert next(r for r in b["rows"] if r["name"] == "Guest Person")["how"] == "scan" and [o["user"] for o in b["other"]] == [cat]
+    assert link(cat, rows["Guest Person"]["key"]).status_code == 409            # a row holds one person
+    assert {o["user"] for o in link(guest, None).json()["other"]} == {cat, guest}       # and off it again
+    link(guest, rows["Guest Person"]["key"])
+
+    hand = lambda row, on=True, tg=9: c.post(f"/api/roll/{sid}/hand", headers=tma(tg), json={"row": row, "on": on})  # noqa: E731
+    assert hand(rows["Nobody Came"]["key"], tg=1).status_code == 403 and hand("nope").status_code == 404
+    assert next(r for r in hand(rows["Nobody Came"]["key"]).json()["rows"] if r["name"] == "Nobody Came")["how"] == "hand"
+    assert next(r for r in hand(rows["Nobody Came"]["key"], False).json()["rows"] if r["name"] == "Nobody Came")["how"] is None
+
+    b = c.post(f"/api/roll/{sid}/finish", headers=tma(9)).json()
+    assert b["ended"] and b["param"] is None
+    assert _scan(c, 4, p).status_code == 409                                    # finished: no new scans
+    assert _start(c, 9, org=oid).json()["session"] != sid                       # the button after Finish: a new one
+    b = c.delete(f"/api/roll/{sid}/list", headers=tma(9)).json()                # a wrong paste cleared: everyone back on no row
+    assert b["rows"] == [] and len(b["other"]) == 4
+    con.close()
+
+
+def test_event_gives_title_and_list_whatever_its_status(env, con):
+    c, cfg = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    login(c, 1, "ann")
+    eid = con.execute("""INSERT INTO events (org_id, title, description, place, starts_at, status, created_by, created_at, updated_at)
+        VALUES (?, 'Draft night', '', '', ?, 'draft', (SELECT id FROM users WHERE tg_id = 9), 0, 0)""", (oid, logic.now() + 9 * 86400)).lastrowid
+    ann = c.get("/api/me", headers=tma(1)).json()["id"]
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 't1', 0, 0)", (eid, ann))
+    assert _start(c, 9, event=99999).status_code == 404
+    assert _start(c, 1, event=eid).status_code == 403
+    b = _start(c, 9, event=eid).json()                                          # a draft nine days off: still one tap
+    assert (b["title"], b["event"], [r["name"] for r in b["rows"]]) == ("Draft night", eid, ["Testov Ann"])
+    assert _start(c, 9, org=oid).json()["session"] != b["session"]              # the club's own, beside the event's
+    assert _scan(c, 1, b["param"]).json()["done"]
+    assert c.get(f"/api/roll/{b['session']}", headers=tma(9)).json()["rows"][0]["how"] == "scan"   # her seat's row
+    assert con.execute("SELECT checked_in_at FROM registrations WHERE event_id = ?", (eid,)).fetchone()[0] is None  # never the event's door
+    con.close()
+
+
+def test_csv_goes_to_the_chat(env, con, monkeypatch):
+    c, cfg = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    login(c, 1, "ann")
+    b = _start(c, 9, org=oid, title="Sunday").json()
+    c.post(f"/api/roll/{b['session']}/list", headers=tma(9), json={"text": "Ann Testov\n=Absent"})
+    _scan(c, 1, b["param"]), _scan(c, 50, b["param"], "Guest")
+    sent = []
+
+    async def send(_, url, *, data, files):
+        assert url.endswith("/sendDocument")
+        sent.append((data, files["document"]))
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", send)
+    assert c.post(f"/api/roll/{b['session']}/csv", headers=tma(1)).status_code == 403
+    assert c.post(f"/api/roll/{b['session']}/csv", headers=tma(9)).status_code == 204
+    data, (name, body, _) = sent[0]
+    text = body.decode("utf-8-sig").splitlines()
+    assert name == "roll.csv" and data["chat_id"] == "9" and data["caption"].startswith("\U0001f4cb") and "1" in data["caption"]
+    assert text[1].split(";")[1] == "Ann Testov" and text[2].split(";")[1] == "'=Absent" and text[3].split(";")[1] == "Guest"
+    con.close()
+
+
+def test_volunteers_ledger_still_counts_shifts(env, con, monkeypatch):
+    c, cfg = env
+    oid = _club_runs(c, con, 9, "dana", "vol")
+    monkeypatch.setattr(logic.vol, "ORG", "vol")
+    uid = login(c, 1, "ann")["id"]
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', 0)", (oid, uid))
+    b = _start(c, 9, org=oid).json()
+    assert con.execute("SELECT 1 FROM vol_meets WHERE session_id = ?", (b["session"],)).fetchone()   # the ledger's meet, as any session's
+    assert _scan(c, 1, b["param"]).json()["done"]
+    assert con.execute("SELECT COUNT(*) FROM vol_shifts WHERE session_id = ?", (b["session"],)).fetchone()[0] >= 1
+    con.close()
+
+
+def test_door_holder_sees_the_board_not_the_list(env, con, monkeypatch):
+    c, cfg = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    login(c, 1, "ann")
+    sid = _start(c, 9, org=oid).json()["session"]
+    monkeypatch.setattr(logic.vol, "holds", lambda con, v, s: True)             # the volunteers ledger handed her the door
+    assert c.get(f"/api/roll/{sid}", headers=tma(1)).status_code == 200
+    assert c.post(f"/api/roll/{sid}/list", headers=tma(1), json={"text": "X"}).status_code == 403
+    assert c.delete(f"/api/roll/{sid}/list", headers=tma(1)).status_code == 403
+    assert c.post(f"/api/roll/{sid}/csv", headers=tma(1)).status_code == 403
+    assert c.post(f"/api/roll/{sid}/hand", headers=tma(1), json={"row": "x"}).status_code == 403
+    con.close()
+
+
+def test_lease_and_scan_window_only_a_roll_calls(env, con):
+    c, cfg = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    login(c, 1, "ann"), login(c, 2, "bob")
+    b = _start(c, 9, org=oid).json()
+    sid = b["session"]
+    lease = lambda: con.execute("SELECT lease_until FROM qr_sessions WHERE id = ?", (sid,)).fetchone()[0] - logic.now()  # noqa: E731
+    assert lease() > checkin.LEASE + 5
+    s = con.execute("SELECT * FROM qr_sessions WHERE id = ?", (sid,)).fetchone()
+    slot = int(time.time()) // checkin.SLOT - (checkin.SCAN_OK + 40) // checkin.SLOT    # older than a door's window, inside a roll call's
+    old = f"ci_{sid}_{slot}_{checkin._sig(cfg.token_key, f'ci.{sid}.{slot}.{s["phase"]}')}"
+    assert _scan(c, 1, old).json()["done"]
+    con.execute("UPDATE qr_sessions SET roll = 0 WHERE id = ?", (sid,))         # any other session: the old values
+    assert _scan(c, 2, old).status_code == 400
+    checkin._lease(con, sid)
+    assert lease() <= checkin.LEASE == logic.profiles.QR_LEASE and checkin.SCAN_OK == 90
+    con.close()
+
+
+def test_account_deletion_takes_my_pasted_rows(env, con):
+    c, cfg = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    uid = login(c, 1, "ann")["id"]
+    con.execute("UPDATE users SET tg_username = 'Ann_tg' WHERE id = ?", (uid,))
+    sid = _start(c, 9, org=oid).json()["session"]
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Someone Else; @ann_tg\nOther Name; 24B030009\nKept Row"})
+    con.execute("UPDATE qr_expected SET student_id = '24Bann' WHERE full_name = 'Other Name'")   # her ID under another name
+    logic.account.delete_me(con, logic.Viewer(uid, "user", True))
+    assert [r[0] for r in con.execute("SELECT full_name FROM qr_expected WHERE session_id = ?", (sid,))] == ["Kept Row"]
+    con.close()
+
+
+def test_seed_caps_the_list(env, con, monkeypatch):
+    c, cfg = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    ann = login(c, 1, "ann")["id"]
+    eid = con.execute("""INSERT INTO events (org_id, title, description, place, starts_at, status, created_by, created_at, updated_at)
+        VALUES (?, 'Big', '', '', ?, 'draft', (SELECT id FROM users WHERE tg_id = 9), 0, 0)""", (oid, logic.now() + 86400)).lastrowid
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 't1', 0, 0)", (eid, ann))
+    for i in range(3):
+        con.execute("INSERT INTO event_guests (event_id, student_id, name) VALUES (?, ?, ?)", (eid, f"g{i}", f"Guest {i}"))
+    monkeypatch.setattr(roll, "ROWS", 2)
+    assert len(_start(c, 9, event=eid).json()["rows"]) == 2                     # the seat and one guest: ROWS in all
+    con.close()

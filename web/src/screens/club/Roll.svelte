@@ -1,0 +1,294 @@
+<script lang="ts">
+  // The roll call (server roll.py): the one way to mark who came. Opening it IS the start: a session runs
+  // and its rotating QR is on this phone (each read of the board renews the code's lease, the screen kept awake).
+  // Under the QR, one board: came N of M / absent / off the list. The list is pasted (or a CSV / Excel file read here);
+  // a tap marks an absent row by hand, a tap on someone off the list then on a row puts them on it.
+  // `org`: the club's own; `event`: named and first listed by that event; `session`: one already running (the capsule).
+  import { onMount, untrack } from 'svelte';
+  import { ApiErr, type Id, type RollBoard, type RollOther, type RollRow } from '../../lib/api';
+  import { call } from '../../lib/api/client';
+  import { overlays, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { sheets } from '../../lib/state/sheets';
+  import { loadMe, session as me } from '../../lib/state/session.svelte';
+  import { t } from '../../lib/i18n/index.svelte';
+  import { sw } from '../../lib/i18n/staff';
+  import { haptic } from '../../lib/tg';
+  import { dayMonth, nowTs, time } from '../../lib/time';
+  import { keepAwake } from '../../lib/wake';
+  import { QR_TONE } from '../../lib/awards';
+  import { readSheet, SheetError } from '../../lib/sheet';
+  import { menu } from '../../ui/menu';
+  import '../../lib/qrnow'; // the code in the first frame (lib/qr.svelte.ts)
+  import Pane from '../../ui/Pane.svelte';
+  import Qr from '../../ui/Qr.svelte';
+  import KbtuMark from '../../ui/KbtuMark.svelte';
+  import Button from '../../ui/Button.svelte';
+  import Group from '../../ui/Group.svelte';
+  import Row from '../../ui/Row.svelte';
+  import Tag from '../../ui/Tag.svelte';
+  import Field from '../../ui/Field.svelte';
+  import Notice from '../../ui/Notice.svelte';
+  import Segmented from '../../ui/Segmented.svelte';
+  import SearchField from '../../ui/SearchField.svelte';
+  import ScanQrCode from '@lucide/svelte/icons/scan-qr-code';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import Circle from '@lucide/svelte/icons/circle';
+  import CircleDashed from '@lucide/svelte/icons/circle-dashed';
+  import ListPlus from '@lucide/svelte/icons/list-plus';
+  import Send from '@lucide/svelte/icons/send';
+  import Square from '@lucide/svelte/icons/square';
+  import WifiOff from '@lucide/svelte/icons/wifi-off';
+  import UserSearch from '@lucide/svelte/icons/user-search';
+
+  // its own calls (not in lib/api's table: that is in the start chunk, this screen is a lazy one). The board, or an action
+  // answered with the board: list {text} (DELETE clears it), hand {row, on}, link {user, row}, finish; csv: the table to my chat
+  const roll = (id: Id, op = '', body?: object, method = op ? 'POST' : 'GET') => call<RollBoard>(method, `/roll/${id}${op && '/' + op}`, body);
+  const rollStart = (o: { org?: Id | null; event?: Id | null; title?: string }) => call<RollBoard>('POST', '/roll', o);
+
+  let { overlay, org, event, session }: { overlay: Overlay; org?: Id; event?: Id; session?: Id } = $props();
+
+  type Tab = 'came' | 'absent' | 'other';
+  let b = $state<RollBoard | null>(null);
+  let note = $state('');        // why there is no board (not mine, too many open): said in its place
+  let offline = $state(false);  // the last read failed: said, and tried again
+  let tab = $state<Tab>('came');
+  let find = $state('');
+  let linking = $state<RollOther | null>(null); // someone off the list picked: the next tap on an absent row is theirs
+  let editing = $state(false), text = $state(''), busy = $state<'' | 'list' | 'csv' | 'finish' | 'start'>('');
+  let input = $state<HTMLInputElement>();
+
+  const live = $derived(!!b?.started && !b.ended);
+  const came = $derived(b?.rows.filter((r) => r.how) ?? []);
+  const absent = $derived(b?.rows.filter((r) => !r.how) ?? []);
+  const listed = $derived(!!b?.rows.length);
+  const n = $derived(listed ? came.length : b?.other.length ?? 0);
+  const last = $derived([...came.filter((r) => r.how === 'scan'), ...(b?.other ?? [])].reduce<{ name: string; at: number } | null>((a, r) => (r.at && (!a || r.at > a.at) ? { name: r.name, at: r.at } : a), null));
+  const shown = $derived.by(() => {
+    const q = find.trim().toLowerCase(), all = !listed ? b?.other ?? [] : tab === 'came' ? [...came].sort((x, y) => (y.at ?? 0) - (x.at ?? 0)) : tab === 'absent' ? absent : b!.other;
+    return q ? all.filter((r) => r.name.toLowerCase().includes(q) || r.note?.toLowerCase().includes(q)) : all;
+  });
+  const total = $derived(!listed ? b?.other.length ?? 0 : tab === 'came' ? came.length : tab === 'absent' ? absent.length : b!.other.length);
+
+  // ---- the board, read while it shows the QR; an action's answer is the board too (epoch: a read begun before it says nothing after)
+  let timer: ReturnType<typeof setTimeout> | undefined, epoch = 0, gone = false;
+  const covered = $derived([...overlays].reverse().find((o) => !o.closing)?.id !== overlay.id); // the full-screen QR renews the lease itself
+  const marks = (x: RollBoard) => x.rows.filter((r) => r.how).length + x.other.length;
+  function got(r: RollBoard) {
+    if (gone) return;
+    if (b && marks(r) > marks(b)) haptic.soft();
+    offline = false; b = r; plan();
+  }
+  function plan() {
+    clearTimeout(timer);
+    if (!gone && b?.started && !b.ended && !covered && !document.hidden) timer = setTimeout(read, 3000);
+  }
+  function read() {
+    if (!b) return;
+    const at = ++epoch;
+    roll(b.session).then((r) => { if (at === epoch) got(r); }, (e) => { if (at === epoch) failed(e); });
+  }
+  function failed(e: unknown) {
+    if (e instanceof ApiErr && (e.code === 'forbidden' || e.code === 'not_found')) { b = null; note = sw('roll.notYours'); void loadMe(true); return; }
+    offline = true; plan(); // a blip of the network: said (the code can't renew meanwhile), tried again
+  }
+  async function begin(fresh = false) {
+    busy = 'start'; note = '';
+    const at = ++epoch;
+    try {
+      const r = await (session && !fresh ? roll(session) : rollStart({ org: b?.org ?? org, event: b?.event ?? event, title: sw('roll.name', { date: dayMonth(nowTs()) }) }));
+      if (at !== epoch) return;
+      if (fresh) { tab = 'came'; linking = null; haptic.ok(); }
+      got(r); void loadMe(true); // the capsule
+    } catch (e) {
+      haptic.error();
+      note = e instanceof ApiErr && e.code === 'forbidden' ? sw('roll.notYours') : e instanceof ApiErr && e.code === 'rate_limited' ? sw('scr.tooMany') : t('common.error');
+    } finally { busy = ''; }
+  }
+  // back on top, or the phone unlocked: a fresh code at once (its lease may have run out meanwhile)
+  $effect(() => { if (!covered) untrack(() => { if (b) read(); }); else clearTimeout(timer); });
+  $effect(() => { if (live && !covered) return keepAwake(); });
+  onMount(() => {
+    void begin();
+    const seen = () => { if (!document.hidden && b) read(); };
+    document.addEventListener('visibilitychange', seen);
+    return () => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', seen); };
+  });
+
+  /** an action: what it will look like at once, then the server's board; refused: back as it was, and said why */
+  async function act(next: RollBoard, send: () => Promise<RollBoard>, why?: (e: unknown) => string | undefined) {
+    const was = b!;
+    epoch++; clearTimeout(timer); b = next;
+    try { const r = await send(); epoch++; got(r); }
+    catch (e) { b = was; haptic.error(); say(why?.(e) ?? t('common.error'), 'warning_3d'); plan(); }
+  }
+  const patch = (key: string, to: Partial<RollRow>): RollRow[] => b!.rows.map((x) => (x.key === key ? { ...x, ...to } : x));
+
+  function hand(r: RollRow, on: boolean) {
+    haptic.tap();
+    const id = b!.session;
+    void act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => roll(id, 'hand', { row: r.key, on }));
+    if (on) say(sw('roll.handed', { name: r.name }), 'sparkles_3d', () => hand(r, false));
+  }
+  function link(o: RollOther, r: RollRow) {
+    haptic.ok(); linking = null; tab = 'came';
+    const id = b!.session;
+    void act({ ...b!, rows: patch(r.key, { how: 'scan', at: o.at, user: o.user }), other: b!.other.filter((x) => x.user !== o.user) },
+      () => roll(id, 'link', { user: o.user, row: r.key }), (e) => (e instanceof ApiErr && e.message === 'taken' ? sw('roll.taken') : undefined));
+  }
+  function unlink(r: RollRow) {
+    haptic.tap();
+    const id = b!.session, user = r.user!;
+    void act({ ...b!, rows: patch(r.key, { how: null, at: null, user: null }), other: [{ user, name: r.name, note: null, at: r.at ?? nowTs(), student: true }, ...b!.other] },
+      () => roll(id, 'link', { user, row: null }));
+  }
+  function tapped(ev: MouseEvent, r: RollRow | RollOther) {
+    if ('key' in r) {
+      if (!r.how) { if (linking) link(linking, r); else hand(r, true); return; }
+      haptic.tap();
+      menu(ev.currentTarget as Element, [r.how === 'hand' ? { label: sw('roll.unhand'), onselect: () => hand(r, false) } : { label: sw('roll.unlink'), onselect: () => unlink(r) }], 'end');
+    } else if (absent.length) { haptic.tap(); linking = r; tab = 'absent'; find = ''; }
+  }
+
+  // ---- the list: pasted, or a file read here into the same lines
+  async function picked() {
+    const f = input?.files?.[0];
+    if (input) input.value = '';
+    if (!f) return;
+    try { text = (await readSheet(f)).map((r) => r.join('; ')).join('\n'); haptic.ok(); }
+    catch (e) { haptic.error(); say(t(e instanceof SheetError && e.message === 'big' ? 'gl.err.big' : e instanceof SheetError && e.message === 'xls' ? 'gl.err.xls' : 'gl.err.read'), 'warning_3d'); }
+  }
+  async function addList() {
+    if (busy || !b) return;
+    busy = 'list'; epoch++; clearTimeout(timer);
+    try { const r = await roll(b.session, 'list', { text }); epoch++; got(r); text = ''; editing = false; tab = 'absent'; haptic.ok(); }
+    catch (e) {
+      haptic.error(); plan();
+      const m = e instanceof ApiErr ? e.message : '';
+      say(m === 'too_many' || m === 'too_big' ? sw('roll.listMany') : m === 'no_rows' ? sw('roll.listEmpty') : t('common.error'), 'warning_3d');
+    } finally { busy = ''; }
+  }
+  async function clearList() {
+    if (!b || !(await sheets.ask({ title: sw('roll.clear') + '?', text: sw('roll.clearText'), ok: sw('roll.clear'), cancel: t('common.cancel'), danger: true }))) return;
+    const id = b.session;
+    linking = null;
+    void act({ ...b, rows: [], other: [...b.rows.filter((r) => r.how === 'scan' && r.user).map((r) => ({ user: r.user!, name: r.name, note: null, at: r.at!, student: true })), ...b.other] }, () => roll(id, 'list', undefined, 'DELETE'));
+  }
+  async function csv() {
+    if (busy || !b) return;
+    busy = 'csv'; haptic.tap();
+    try { await roll(b.session, 'csv'); haptic.ok(); say(t('att.sent'), 'party_popper_3d'); }
+    catch (e) { haptic.error(); say(e instanceof ApiErr && e.message === 'no_dm' ? t('att.noDm') : t('common.error'), 'warning_3d'); }
+    finally { busy = ''; }
+  }
+  async function finish() {
+    if (busy || !b || !(await sheets.ask({ title: sw('roll.finishAsk'), text: sw('roll.finishText'), ok: sw('roll.finish'), cancel: t('common.cancel'), danger: true }))) return;
+    busy = 'finish'; epoch++; clearTimeout(timer);
+    try {
+      const r = await roll(b.session, 'finish'); epoch++; got(r); haptic.ok(); linking = null;
+      if (me.me?.checkin?.session === r.session) me.me.checkin = null; // the capsule lets go at once
+      void loadMe(true);
+    } catch { haptic.error(); say(t('common.error'), 'warning_3d'); plan(); }
+    finally { busy = ''; }
+  }
+  const full = () => { haptic.tap(); sheets.helperQr(b!.session, null, false); };
+  const tabs = $derived([{ value: 'came' as Tab, label: `${sw('roll.came')} ${came.length}` }, { value: 'absent' as Tab, label: `${sw('roll.absent')} ${absent.length}` },
+    { value: 'other' as Tab, label: `${sw('roll.other')} ${b?.other.length ?? 0}` }]);
+</script>
+
+<Pane {overlay} title={sw('roll.title')} icon={ScanQrCode}>
+  <div class="pg">
+    {#if note}
+      <div class="hero"><p class="lead">{note}</p>
+        {#if note !== sw('roll.notYours')}<Button kind="secondary" size="m" loading={busy === 'start'} onclick={() => begin()}>{t('common.retry')}</Button>{/if}</div>
+    {:else}
+      <section class="stage">
+        <header class="head">
+          <h2 class="ttl clamp-2">{b?.title ?? ' '}</h2>
+          {#if b}<Tag tone={live ? 'success' : 'neutral'}>{live ? sw('roll.live') : `${sw('roll.ended')} · ${dayMonth(b.ended ?? b.started ?? nowTs())}`}</Tag>{/if}
+        </header>
+        {#if !b || live}
+          <button class="plate" class:wait={!b?.param} onclick={full} disabled={!b?.param} aria-label={sw('roll.big')}>
+            {#if b?.param}<Qr text={`https://t.me/KBTUappBot?startapp=${b.param}`} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>{/if}
+          </button>
+          <p class="hint">{sw('roll.hint')}</p>
+        {/if}
+        <div class="score" aria-live="polite">
+          {#key n}<span class="n">{n}</span>{/key}
+          <span class="of">{listed ? sw('roll.of', { m: b!.rows.length }) : sw('roll.scanned')}</span>
+        </div>
+        {#if listed}<i class="bar" aria-hidden="true"><b style:transform="scaleX({came.length / b!.rows.length})"></b></i>{/if}
+        {#if last && live}<p class="last"><CircleCheck size={15} strokeWidth={2.4} />{last.name} · {time(last.at)}</p>{/if}
+      </section>
+
+      {#if offline}<Notice tone="warning" icon={WifiOff} text={sw('roll.offline')} />{/if}
+
+      {#if b}
+        {#if listed}<Segmented items={tabs} bind:value={tab} label={sw('roll.title')} onchange={() => { find = ''; if (tab !== 'absent') linking = null; }} />{/if}
+        {#if linking}<Notice tone="accent" icon={UserSearch} title={sw('roll.who', { name: linking.name })} text={sw('roll.whoText')} action={{ label: t('common.cancel'), onclick: () => { linking = null; tab = 'other'; } }} />{/if}
+        {#if total > 12}<SearchField bind:value={find} placeholder={t('web.search')} />{/if}
+        {#if shown.length}
+          <div class="people"><Group>
+            {#each shown as r ('key' in r ? r.key : `u${r.user}`)}
+              {@const row = 'key' in r ? r : null}
+              <Row dense title={r.name} subtitle={(row ? r.note : r.note ?? (!(r as RollOther).student ? sw('roll.guest') : null)) ?? undefined}
+                value={row && !row.how ? undefined : row?.how === 'hand' ? sw('roll.byHand') : r.at ? time(r.at) : undefined}
+                onclick={row || absent.length ? (ev) => tapped(ev, r) : undefined}>
+                {#snippet lead()}<span class="st" class:ok={!!row?.how}>{#if row?.how}<CircleCheck size={22} />{:else if row}<Circle size={22} />{:else}<CircleDashed size={22} />{/if}</span>{/snippet}
+              </Row>
+            {/each}
+          </Group></div>
+        {:else}
+          <p class="none">{find ? t('clubs.nothing') : !listed ? sw('roll.noneYet') : tab === 'came' ? sw('roll.noneYet') : tab === 'absent' ? sw('roll.allCame') : sw('roll.noOther')}</p>
+        {/if}
+
+        <Group footnote={editing ? sw('roll.listNote') : listed ? undefined : sw('roll.needList')}>
+          <Row icon={ListPlus} title={sw('roll.list')} value={listed ? String(b.rows.length) : undefined} accessory="disclosure" open={editing} onclick={() => { haptic.tap(); editing = !editing; }} />
+        </Group>
+        {#if editing}
+          <div class="edit">
+            <Field label={sw('roll.list')} bind:value={text} placeholder={sw('roll.listPh')} multiline rows={4} maxlength={200000} />
+            <div class="two">
+              <Button kind="primary" size="m" loading={busy === 'list'} disabled={!text.trim()} onclick={addList}>{sw('roll.add')}</Button>
+              <Button kind="secondary" size="m" onclick={() => input?.click()}>{sw('roll.file')}</Button>
+            </div>
+            <input bind:this={input} type="file" hidden onchange={picked} accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+            {#if listed}<Group><Row tone="destructive" title={sw('roll.clear')} onclick={clearList} /></Group>{/if}
+          </div>
+        {/if}
+
+        <Group><Row icon={Send} title={sw('roll.csv')} disabled={busy === 'csv'} onclick={csv} /></Group>
+        {#if live}<Group><Row tone="destructive" icon={Square} title={sw('roll.finish')} disabled={busy === 'finish'} onclick={finish} /></Group>
+        {:else}<Button kind="secondary" size="l" full loading={busy === 'start'} onclick={() => begin(true)}>{sw('roll.again')}</Button>{/if}
+      {/if}
+    {/if}
+  </div>
+</Pane>
+
+<style>
+  .pg { display: flex; flex-direction: column; gap: var(--gap-group); padding-bottom: calc(var(--s-6) + env(safe-area-inset-bottom)); }
+  .hero { display: flex; flex-direction: column; align-items: center; gap: var(--s-4); text-align: center; padding: 14vh var(--s-2) var(--s-4); }
+  .lead { margin: 0; max-width: 30ch; color: var(--text-2); font: var(--type-row); }
+  /* the stage: one card, the code its only bright thing; the count right under it, where the eye already is */
+  .stage { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--card-pad); border-radius: var(--r-group); background: var(--surface); }
+  .head { align-self: stretch; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); min-height: 28px; }
+  .ttl { margin: 0; min-width: 0; overflow-wrap: anywhere; font: var(--type-heading); letter-spacing: var(--track-heading); }
+  .plate { position: relative; display: block; width: min(100%, 264px); aspect-ratio: 1; padding: var(--s-3); border: 0; border-radius: var(--r-m); background: white; color: black;
+    box-shadow: 0 0 0 0.5px var(--line); transition: transform 0.2s cubic-bezier(.2, .9, .25, 1.1); }
+  .plate:active { transform: scale(0.98); }
+  .plate.wait { background: var(--fill); box-shadow: none; animation: breathe 1.4s ease-in-out infinite alternate; }
+  .hint { margin: 0; max-width: 32ch; text-align: center; color: var(--text-3); font: var(--type-sub); }
+  .score { display: flex; align-items: baseline; gap: var(--s-2); margin-top: var(--s-1); }
+  .n { display: inline-block; font: 800 var(--fs-title)/1 var(--font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; animation: pop 0.36s cubic-bezier(.2, .9, .25, 1.2); }
+  .of { color: var(--text-3); font: var(--type-row); }
+  .bar { align-self: stretch; height: 4px; border-radius: var(--r-full); background: var(--fill); overflow: hidden; }
+  .bar b { display: block; height: 100%; border-radius: var(--r-full); background: var(--success); transform-origin: left; transition: transform 0.5s cubic-bezier(.32, .72, 0, 1); }
+  .last { display: flex; align-items: center; gap: var(--s-1); margin: 0; color: var(--success-text, var(--success)); font: var(--type-label); line-height: 1.3; }
+  .st { display: grid; place-items: center; width: 24px; height: 24px; color: var(--text-3); }
+  .st.ok { color: var(--success-text, var(--success)); }
+  .none { margin: 0; padding: var(--s-4) var(--s-2); text-align: center; color: var(--text-3); font: var(--type-body); }
+  .edit { display: flex; flex-direction: column; gap: var(--s-3); margin-top: calc(var(--s-3) - var(--gap-group)); }
+  .two { display: grid; grid-template-columns: 1fr auto; gap: var(--s-2); }
+  @keyframes pop { from { transform: scale(0.86); opacity: 0.4; } }
+  @keyframes breathe { from { opacity: 0.55; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .n, .plate.wait { animation: none; } .bar b, .plate { transition: none; } }
+</style>

@@ -165,3 +165,27 @@ def team_log_csv(lang: str, org: str, people) -> tuple[str, bytes, str]:
         day = time.strftime("%Y-%m-%d", time.gmtime(ts + 5 * 3600)) if ts is not None else ""  # Almaty
         w.writerow([_cell(x) for x in (name, title, day, TEAM_LOG_MARKS[lang][status], comment)])
     return "team-log.csv", ("\ufeff" + out.getvalue()).encode(), TEAM_LOG_CAPTION[lang].format(org=org)[:1000]
+
+
+# a roll call (roll.py): a pasted list's header line, and its board as a file
+ROLL_HEADER = {"name", "full name", "фио", "имя", "фамилия", "фамилия имя", "имя фамилия", "аты-жөні", "аты", "тегі"}
+ROLL_HEAD = {"ru": ("Статус", "Имя", "ID или Telegram", "Время", "Как"), "kk": ("Күйі", "Аты", "ID немесе Telegram", "Уақыты", "Қалай"),
+             "en": ("Status", "Name", "ID or Telegram", "Time", "How")}
+ROLL_STATUS = {"ru": ("пришёл", "не пришёл", "не в списке"), "kk": ("келді", "келмеді", "тізімде жоқ"), "en": ("came", "absent", "not on the list")}
+ROLL_HOW = {"ru": {"scan": "QR", "hand": "вручную"}, "kk": {"scan": "QR", "hand": "қолмен"}, "en": {"scan": "QR", "hand": "by hand"}}
+ROLL_CAPTION = {"ru": "📋 Отметка: {title}\nПришли {came} из {of} · не в списке {other}", "kk": "📋 Белгілеу: {title}\nКелді {came} / {of} · тізімде жоқ {other}",
+                "en": "📋 Roll call: {title}\nCame {came} of {of} · not on the list {other}"}
+
+
+def roll_csv(lang: str, title: str, board: dict) -> tuple[str, bytes, str]:
+    """(file name, the file, caption), as attendees_csv: who of the list came, who didn't, then who came on no row."""
+    lang = lang if lang in ROLL_HEAD else "ru"
+    came, absent, other = ROLL_STATUS[lang]
+    hm = lambda ts: time.strftime("%H:%M", time.gmtime(ts + 5 * 3600)) if ts else ""  # noqa: E731
+    table = [(came if r["how"] else absent, r["name"], r["note"], hm(r["at"]), ROLL_HOW[lang].get(r["how"], "")) for r in board["rows"]]
+    table.sort(key=lambda r: r[0] != came)  # stable: by name within each
+    table += [(other, r["name"], r["note"], hm(r["at"]), "QR") for r in board["other"]]
+    out = io.StringIO()
+    csv.writer(out, delimiter=";").writerows([ROLL_HEAD[lang], *([_cell(c) for c in r] for r in table)])
+    n = sum(1 for r in board["rows"] if r["how"])
+    return "roll.csv", ("\ufeff" + out.getvalue()).encode(), ROLL_CAPTION[lang].format(title=title[:200], came=n, of=len(board["rows"]), other=len(board["other"]))

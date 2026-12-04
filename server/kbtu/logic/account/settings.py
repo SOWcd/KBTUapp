@@ -85,7 +85,7 @@ def fix_identity(con, uid: int, col: str, raw: object, admin: bool = False) -> N
         mail = (s["email"] or "").lower()
         held = col == "student_id" and (one(con, "SELECT user_id FROM students WHERE student_id = ? AND user_id != ?", v, uid)
                                         or one(con, "SELECT NULL FROM prefill WHERE student_id = ? AND email != ?", v, mail)
-                                        or one(con, "SELECT NULL FROM qr_expected WHERE upper(student_id) = ? AND email != ?", v, mail))
+                                        or one(con, "SELECT NULL FROM qr_expected WHERE upper(student_id) = ? AND email != ? AND email NOT LIKE '#%'", v, mail))  # '#': a roll call's pasted row (no mail), which holds nothing
         if held:
             raise _Taken(v, held[0])  # the once isn't spent; update_me counts the try and asks the holder (id_clash)
         con.execute(f"UPDATE students SET {col} = ?, fixed = ? WHERE user_id = ?",
