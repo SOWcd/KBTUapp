@@ -13,6 +13,7 @@
   import { session, loadMe } from '../../lib/state/session.svelte';
   import { loadAfisha, phrase } from '../../lib/state/data.svelte';
   import { t, i18n } from '../../lib/i18n/index.svelte';
+  import { sw } from '../../lib/i18n/staff'; // this sheet's own words sit with the staff's, out of the start bundle
   import { haptic, inTelegram, openLink, openTelegramLink, telegramAppLink } from '../../lib/tg';
 
   let { overlay, after, lock = false }: { overlay: Overlay; after?: () => void; why?: 'go' | 'other'; lock?: boolean } = $props();
@@ -33,7 +34,7 @@
   async function send(ev?: Event) {
     ev?.preventDefault();
     if (busy || (sentTo && left > 0)) return;
-    if (!/^\S+@\S+\.\S+$/.test(address)) { error = t('member.badEmail'); return; }
+    if (!/^\S+@\S+\.\S+$/.test(address)) { error = sw('member.badEmail'); return; }
     busy = true; error = '';
     try {
       await api.memberCode(address);
@@ -42,7 +43,7 @@
       haptic.error();
       const w = why(e);
       if (w === 'verified') { await loadMe(); close(overlay.id); return; } // confirmed elsewhere meanwhile
-      error = w === 'member_code' || w === 'rate_limited' ? t('member.wait') : w === 'email' ? t('member.badEmail') : t('common.error');
+      error = w === 'member_code' || w === 'rate_limited' ? sw('member.wait') : w === 'email' ? sw('member.badEmail') : t('common.error');
     } finally { busy = false; }
   }
   async function confirm(ev?: Event) {
@@ -61,7 +62,7 @@
     } catch (e) {
       haptic.error();
       const w = why(e);
-      error = w === 'consent' ? t('login.reopen') : w === 'code' ? t('member.badCode') : w === 'sid_taken' ? t('login.sidTaken') : t('common.error');
+      error = w === 'consent' ? t('login.reopen') : w === 'code' ? sw('member.badCode') : w === 'sid_taken' ? t('login.sidTaken') : t('common.error');
       if (w === 'code') code = '';
     } finally { busy = false; }
   }
@@ -71,7 +72,7 @@
   const other = () => { haptic.tap(); sentTo = ''; code = ''; error = ''; };
 </script>
 
-<Sheet {overlay} icon={MailCheck} title={t('member.title')} full={lock} hold={lock ? () => !session.me?.student : undefined}>
+<Sheet {overlay} icon={MailCheck} title={sw('member.title')} full={lock} hold={lock ? () => !session.me?.student : undefined}>
   {#if !inTelegram}
     <div class="wrap">
       <p class="t-body">{t('web.verify')}</p>
@@ -80,28 +81,28 @@
   {:else if !sentTo}
     <form class="wrap" onsubmit={send}>
       <div class="say">
-        <b>{t('member.big')}</b>
-        <p>{t('member.text')}</p>
+        <b>{sw('member.big')}</b>
+        <p>{sw('member.text')}</p>
       </div>
-      <Field label={t('member.email')} bind:value={email} type="email" inputmode="email" autocomplete="email" enterkeyhint="send" maxlength={254} placeholder="name@example.edu" />
+      <Field label={sw('member.email')} bind:value={email} type="email" inputmode="email" autocomplete="email" enterkeyhint="send" maxlength={254} placeholder="name@example.edu" />
       {#if error}<Notice tone="danger" text={error} />{/if}
-      <Button kind="primary" size="l" full type="submit" disabled={!address} loading={busy}>{t('member.send')}</Button>
+      <Button kind="primary" size="l" full type="submit" disabled={!address} loading={busy}>{sw('member.send')}</Button>
     </form>
   {:else}
     <form class="wrap" onsubmit={confirm}>
       <div class="say">
-        <b>{t('member.code')}</b>
-        <p>{t('member.sent', { email: sentTo })}</p>
+        <b>{sw('member.code')}</b>
+        <p>{sw('member.sent', { email: sentTo })}</p>
       </div>
-      <div class="code"><Field label={t('member.code')} bind:value={code} inputmode="numeric" autocomplete="one-time-code" enterkeyhint="done" maxlength={6} placeholder="······" /></div>
+      <div class="code"><Field label={sw('member.code')} bind:value={code} inputmode="numeric" autocomplete="one-time-code" enterkeyhint="done" maxlength={6} placeholder="······" /></div>
       {#if error}<Notice tone="danger" text={error} />{/if}
-      <Button kind="primary" size="l" full type="submit" disabled={digits.length !== 6} loading={busy}>{t('member.confirm')}</Button>
+      <Button kind="primary" size="l" full type="submit" disabled={digits.length !== 6} loading={busy}>{sw('member.confirm')}</Button>
       <p class="what t-foot">{t('login.consent')}<br /><button type="button" onclick={() => legal('terms')}>{t('login.terms')}</button> · <button type="button" onclick={() => legal('privacy')}>{t('login.consentLink')}</button></p>
       <div class="more">
-        <button type="button" disabled={left > 0 || busy} onclick={() => send()}>{left > 0 ? t('member.againIn', { n: left }) : t('member.again')}</button>
-        <button type="button" onclick={other}>{t('member.other')}</button>
+        <button type="button" disabled={left > 0 || busy} onclick={() => send()}>{left > 0 ? sw('member.againIn', { n: left }) : sw('member.again')}</button>
+        <button type="button" onclick={other}>{sw('member.other')}</button>
       </div>
-      <p class="t-foot hint">{t('member.noList')}</p>
+      <p class="t-foot hint">{sw('member.noList')}</p>
     </form>
   {/if}
 </Sheet>

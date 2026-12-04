@@ -73,16 +73,16 @@ test('a member confirms against the organiser\'s list', async ({ open }) => {
   const b = await settled(await open('Bota')), page = b.page;
   b.allow(/\/api\/me\/schedule/); b.allow(/status of 404 \(Not Found\)$/);
   await page.locator('nav.nav').getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await page.getByRole('button', { name: tr('member.confirm'), exact: true }).click();
-  await expect(page.getByText(tr('member.big'))).toBeVisible();
+  await page.locator('section.lone').getByRole('button').click(); // the guest card's one button
+  await expect(page.getByText(sru['member.big'])).toBeVisible();
   await shot(b, 'member-email');
-  await page.getByLabel(tr('member.email')).fill('bota@uni.example');
-  await page.getByRole('button', { name: tr('member.send'), exact: true }).click();
-  await expect(page.getByRole('button', { name: tr('member.confirm'), exact: true })).toBeVisible();
+  await page.getByLabel(sru['member.email']).fill('bota@uni.example');
+  await page.getByRole('button', { name: sru['member.send'], exact: true }).click();
+  await expect(page.getByRole('button', { name: sru['member.confirm'], exact: true })).toBeVisible();
   await shot(b, 'member-code');
   b.allow(/\/api\/members\/confirm/); b.allow(/status of 400 \(Bad Request\)$/);
-  await page.getByLabel(tr('member.code')).fill('000000'); // the sixth digit sends it; a made-up code is refused
-  await expect(page.getByText(tr('member.badCode'))).toBeVisible();
+  await page.getByLabel(sru['member.code']).fill('000000'); // the sixth digit sends it; a made-up code is refused
+  await expect(page.getByText(sru['member.badCode'])).toBeVisible();
   await shot(b, 'member-wrong');
 });
 
