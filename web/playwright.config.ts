@@ -102,6 +102,7 @@ export default defineConfig({
       ...devices['Pixel 7'],
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 2,
+      locale: 'ru-RU', // the entrance outside Telegram takes the browser's language
       colorScheme: theme,
       hasTouch: true,
       reducedMotion: 'reduce' as const,

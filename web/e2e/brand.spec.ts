@@ -26,9 +26,9 @@ test('the brand and the areas switched off', async ({ open }) => {
   // Events, Clubs, Profile: no Forum, and no corner button (neither the assistant nor the map)
   await expect(nav.getByRole('button')).toHaveCount(3);
   await expect(page.locator('.dock .mapb')).toHaveCount(0);
-  await expect(page.getByText(/KBTU App/)).toHaveCount(0);
+  expect(await page.getByText(/KBTU App/).evaluateAll((all) => all.map((e) => e.outerHTML.slice(0, 200))), 'the old name on the screen').toEqual([]);
   // the accent is the brand's, over the tokens
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())).toBe('#0A8580');
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toUpperCase())).toBe('#0A8580');
   await shot(p, 'afisha');
 
   await page.getByRole('button', { name: 'Board games night', exact: true }).first().click();

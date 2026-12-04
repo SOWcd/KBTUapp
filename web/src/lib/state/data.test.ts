@@ -8,7 +8,7 @@ vi.mock('../api', async () => ({
   api: { posts, gallery, events, schedule, castings, person, orgs: async () => [], pastEvents: async () => [], attendedEvents: async () => [], chats: async () => ({}) },
   ApiErr: (await import('../api/errors')).ApiErr,
 }));
-vi.mock('./session.svelte', () => ({ session: { me: { id: 1, student: {}, memberships: [{}] } }, asStudent: vi.fn(), loadMe: vi.fn() }));
+vi.mock('./session.svelte', () => ({ session: { me: { id: 1, student: {}, memberships: [{}] } }, asStudent: vi.fn(), loadMe: vi.fn(), areaOn: () => true }));
 vi.mock('./ui.svelte', () => ({ close: vi.fn(), overlays: [], say: vi.fn() }));
 vi.mock('../i18n/index.svelte', () => ({ t: (k: string) => k, tn: (k: string) => k, subjectOf: vi.fn(), i18n: { lang: 'en' } }));
 vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: {}, requestWriteAccess: vi.fn() }));

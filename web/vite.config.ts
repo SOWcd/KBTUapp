@@ -115,7 +115,7 @@ function lucideIcon(): Plugin {
 }
 
 // A client's build: `BRAND=<id> npm run build` takes brands/<id>/brand.json (src/lib/brand.ts says what is in it). The
-// app reads it as __BRAND__ (its name in every string, its mark); here the page gets the name, the mark on the boot
+// app reads it as __BRAND__ (its name in every string, its mark in KbtuMark's place); here the page gets the name, the mark on the boot
 // screen and the accent over the tokens, and the manifest the name. The folder's other files replace public/'s
 // (favicon.svg). Without BRAND nothing here runs: KBTU's build is what it always was.
 // shortcut: a brand has no PNG icons or launch pictures of its own (the page and the manifest name only its SVG);
@@ -135,8 +135,14 @@ html.theme-dark,html .theme-dark{--accent-text:${b.accentText.dark};--accent-sof
 html.theme-light,html .theme-light{--accent-text:${b.accentText.light};--accent-soft:rgba(${rgb}, 0.12)}
 #boot b:nth-child(1){--c:${b.accent}}#boot b:nth-child(2){--c:${b.accent2}}`;
   const swap = (html: string, re: RegExp, to: string) => { if (!re.test(html)) throw new Error(`kb-brand: index.html has no ${re}`); return html.replace(re, to); };
+  const mark = fileURLToPath(new URL('./src/ui/BrandMark.svelte', import.meta.url));
   return {
     name: 'kb-brand',
+    enforce: 'pre',
+    // the app's mark, wherever it is drawn (ui/KbtuMark.svelte's importers): the brand's
+    resolveId(source) {
+      if (/(^|\/)KbtuMark\.svelte$/.test(source)) return mark;
+    },
     transformIndexHtml: {
       order: 'pre',
       handler(html) {
