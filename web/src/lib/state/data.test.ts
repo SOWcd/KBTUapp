@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AlbumPhoto, ClassItem, EventCard, GalleryPage, Post } from '../api';
 
-const { posts, gallery, events, schedule, castings } = vi.hoisted(() => ({
-  posts: vi.fn(), gallery: vi.fn(), events: vi.fn(), schedule: vi.fn(), castings: vi.fn(),
+const { posts, gallery, events, schedule, castings, person } = vi.hoisted(() => ({
+  posts: vi.fn(), gallery: vi.fn(), events: vi.fn(), schedule: vi.fn(), castings: vi.fn(), person: vi.fn(),
 }));
 vi.mock('../api', async () => ({
-  api: { posts, gallery, events, schedule, castings, orgs: async () => [], pastEvents: async () => [], attendedEvents: async () => [], chats: async () => ({}) },
+  api: { posts, gallery, events, schedule, castings, person, orgs: async () => [], pastEvents: async () => [], attendedEvents: async () => [], chats: async () => ({}) },
   ApiErr: (await import('../api/errors')).ApiErr,
 }));
 vi.mock('./session.svelte', () => ({ session: { me: { id: 1, student: {}, memberships: [{}] } }, asStudent: vi.fn(), loadMe: vi.fn() }));
@@ -15,7 +15,8 @@ vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: {}, requestWriteAccess: 
 vi.mock('../stats', () => ({ count: vi.fn(), timed: vi.fn() }));
 vi.mock('../../ui/burst', () => ({ burst: vi.fn() }));
 vi.mock('./cache', () => ({ clearCache: vi.fn() }));
-import { data, galleryGone, loadAfisha, loadGallery, loadNews, loadSchedule } from './data.svelte';
+import { data, galleryGone, loadAfisha, loadGallery, loadNews, loadSchedule, personCard } from './data.svelte';
+import { session } from './session.svelte';
 
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (reason: Error) => void;
@@ -87,4 +88,16 @@ it('keeps published gallery pages and local changes when a later page fails', as
   expect(data.gallery.map((p) => p.id)).toEqual([6, -2, 5, 3]);
   expect(data.galleryState).toBe('ready');
   expect(gallery.mock.calls).toEqual([[], [4], [3], [3]]);
+});
+
+it("a guest's touch on someone's face sends no request: the server refuses guests their card", async () => {
+  const me = session.me!;
+  session.me = { ...me, student: null } as typeof me;
+  try {
+    await expect(personCard(41).p).rejects.toMatchObject({ code: 'need_student' });
+    expect(person).not.toHaveBeenCalled();
+    session.me = me;
+    person.mockResolvedValueOnce({ id: 41 });
+    await expect(personCard(41).p).resolves.toEqual({ id: 41 }); // signed in since: asked at once, not the refusal kept
+  } finally { session.me = me; }
 });

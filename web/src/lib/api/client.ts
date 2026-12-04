@@ -99,9 +99,10 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   });
   try {
     let p = (method === 'GET' && body === undefined && first(path)) || send();
-    // /me decides whether the app opens at all: a deploy's restart (the proxy's 502-504, or a dropped line for a few
-    // seconds) is waited out, ~8 s in all, instead of the failure screen. Reads only, so a repeat is harmless
-    if (method === 'GET' && /^\/me(?:\?|$)/.test(path)) for (const ms of RESTART) {
+    // a deploy's restart (the proxy's 502-504, or a dropped line for a few seconds) is waited out, ~8 s in all, instead
+    // of a failure: /me decides whether the app opens at all, and the launch's other reads (posts, past events, chats,
+    // clubs) failed without it: /posts 8x as often as /me (stats, Nov 29-Dec 4). Reads only, so a repeat is harmless
+    if (method === 'GET') for (const ms of RESTART) {
       const x = await p.catch(() => null);
       if (x && !RESTARTING.has(x.status) || account.aborted) break;
       await new Promise((ok) => setTimeout(ok, ms));
