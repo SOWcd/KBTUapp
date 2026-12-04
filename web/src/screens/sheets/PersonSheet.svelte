@@ -42,11 +42,15 @@
   import { nameOf } from '../../lib/short';
   import { cw } from '../../lib/i18n/cv';
   import { cvDrafts } from '../profile/cvDraft.svelte';
+  import ChessPawn from '@lucide/svelte/icons/chess-pawn';
+  import { chess, warmChess } from '../../lib/api/chess';
+  import { chessError, confirmChessConsent } from '../../lib/games/chess';
+  import { cw as chessWord } from '../../lib/i18n/chess';
   import { singleAction } from '../../ui/guard';
 
   // invite: opened by their invite link (r_<code>, the one link): the landing. A big "Add as a friend" makes
   // friends in one tap, no request (sharing the link was their yes); guests see the card too and sign in at the tap
-  let { overlay, id, invite }: { overlay: Overlay; id: Id; invite?: InviteLanding } = $props();
+  let { overlay, id, invite, search: username }: { overlay: Overlay; id: Id; invite?: InviteLanding; search?: string } = $props();
   const viewer = untrack(() => session.me?.id);
 
   // svelte-ignore state_referenced_locally
@@ -98,6 +102,29 @@
   // a friend tap moves the card at once (the speed rule): its answer-to-be until the server's card replaces it
   let next = $state<Friendship | null>(null);
   const shown = $derived.by(() => { const c = p ?? (late || me ? known : null); return c && next ? { ...c, friendship: next } : c; });
+
+  const canChallenge = $derived(!!username && !me && shown && !shown.blocked && !shown.closed
+    && session.me?.student && !session.me.student.manual && !session.me.student.studentId.startsWith('staff') && session.me.student.consent !== 'staff');
+  let challenging = $state(false);
+  let challengeSent = $state(false);
+
+  async function challenge() {
+    if (!canChallenge || challenging || challengeSent || !viewer) return;
+    challenging = true;
+    haptic.tap();
+    const active = () => !overlay.closing && viewer === session.me?.id && !!canChallenge;
+    try {
+      const lobby = await warmChess(viewer);
+      if (!active() || (!lobby.enrolled && !await confirmChessConsent(lobby.consent, active, true))) return;
+      const next = await chess.invite(id, undefined, false, username);
+      if (!active()) return;
+      challengeSent = next.invites.some((i) => !i.incoming && i.person.id === id);
+      haptic.ok();
+      say(chessWord('sent'), 'sparkles_3d');
+    } catch (e) {
+      if (active()) { haptic.error(); say(chessError(e), 'warning_3d'); }
+    } finally { challenging = false; }
+  }
 
   // friendship: ask, answer, take back, or end it quietly; the card reloads after a change (where they go)
   let acting = $state(false);
@@ -227,6 +254,11 @@
               <Button kind="primary" size="m" loading={acting} onclick={ask}>{t('person.addFriend')}</Button>
               {#if canAttach}<Button kind="neutral" size="m" disabled={acting} onclick={askWithCv}>{cw('attach')}</Button>{/if}
             {/if}
+          {/if}
+          {#if canChallenge}
+            <Button kind="neutral" size="m" loading={challenging} disabled={challengeSent} onclick={challenge}>
+              {#snippet icon()}<ChessPawn size={18} />{/snippet}{chessWord(challengeSent ? 'sent' : 'challengePerson')}
+            </Button>
           {/if}
         </div>
         {#if fr === 'friends'}<p class="t-foot quiet">{t('person.friendsSince', { date: shown.friendsSince ? dayMonth(shown.friendsSince) : '' })}</p>
