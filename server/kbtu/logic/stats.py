@@ -61,6 +61,7 @@ FUNNELS = {
 STREAK = (*(f"streak.t{i}" for i in range(5)), "streak.tap")  # my flame drawn, by its tier (0..4), and tapped
 # an uncaught error's class, never its message ("fetch": a request with no answer, a TypeError that is no bug)
 JS_KINDS = ("type", "ref", "range", "syntax", "chunk", "fetch", "other")
+JS_SHAPES = ("ext", "notfn", "iter", "undef", "other")  # a TypeError's shape (web stats.ts shapeOf), never its message
 EXPECTED = ("consent", "expired")  # forbidden's two reasons that are no failure (the consent asked, initData expired)
 API_KINDS = ("network", "server", "unauthorized", "need_student", "forbidden", "not_found", "full", "closed", "conflict",
              "guest_list", "rate_limited", "bad_input", "unavailable", *EXPECTED)  # a failed call: no answer, a 5xx, or the server's code
@@ -92,7 +93,8 @@ FLOW_KEYS = tuple(k for steps, ends in FUNNELS.values() for k in (*steps, *ends)
 KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK,
                   *(k for k in FLOW_KEYS if not k.startswith("andr.")),  # the page's own come by page_hit only
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
-                  *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"api.{s}.{k}" for s in SCREENS for k in API_KINDS),
+                  *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"jst.{s}.{k}" for s in SCREENS for k in JS_SHAPES),
+                  *(f"api.{s}.{k}" for s in SCREENS for k in API_KINDS),
                   *(f"tti.{s}.{p}.{b}" for s in SCREENS if s not in STAFF_SCREENS for p in TTI_PLATFORMS for b in range(len(TTI))),
                   *(f"open.{p}.{b}" for p in PLATFORMS for b in range(len(BUCKETS))),
                   *(f"sess.{b}" for b in range(len(SESSIONS))), *(f"time.{b}" for b in range(len(DAY_TIMES))), *LAY_KEYS))
@@ -338,6 +340,9 @@ def week(con, upto: int | None = None) -> str:
     calls = sorted((k for k in now if k.startswith("call.")), key=lambda k: -now[k])[:6]
     if calls:
         out.append("  calls: " + " · ".join(f"{k[5:].rpartition('.')[0]} {k.rpartition('.')[2]} {now[k]}" for k in calls))
+    shapes = sorted((k for k in now if k.startswith("jst.")), key=lambda k: -now[k])[:6]
+    if shapes:
+        out.append("  type errors: " + " · ".join(f"{k[4:]} {now[k]}" for k in shapes))
     lost = sum(n for k, n in now.items() if k.startswith("js.") and k.endswith(".fetch"))
     if lost:
         out.append(f"  no answer outside api calls: {lost}")

@@ -40,8 +40,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  rows and the launch (they decide what the first screen draws), and the closed sign-in's word in the ru dictionary. +100 when the
  *  map's Liquid Glass redesign (PR 762) met main on one branch (66 B over before the +300).
  *  +210 for the roll call (measured +208): its screen is lazy, but the capsule opens it, so its chunk and that chunk's
- *  imports are in the start's import map. */
-const MAX_START_GZIP = 211_646;
+ *  imports are in the start's import map. +100 for a TypeError's shape (PR 777: +79 measured): stats.ts reads it where
+ *  the crash is counted, from the first error on. */
+const MAX_START_GZIP = 211_746;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

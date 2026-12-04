@@ -1,5 +1,5 @@
 // Android's notifications switch. Reading status never asks permission or creates a subscription.
-import { api, ApiErr } from './api';
+import { api } from './api';
 import { inPlayApp, inTelegram, onAndroid } from './tg';
 
 export const webPush = $state({ key: '', on: false, busy: false });
@@ -26,7 +26,7 @@ export async function loadWebPush(): Promise<void> {
   const at = ++revision;
   try {
     const [state, registration] = await Promise.all([
-      api.webPush().catch((e) => { if (e instanceof ApiErr && e.code === 'not_found') return { key: '', on: false }; throw e; }),
+      api.webPush(), // off on the server: { key: '', on: false }
       navigator.serviceWorker.ready,
     ]);
     const sub = await registration.pushManager.getSubscription();

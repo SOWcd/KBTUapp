@@ -29,6 +29,9 @@ type Funnel = 'signup.can' | 'signup.tap' | 'signup.done' | 'signup.fail'
 // a JS error's class (by its constructor, a chunk that didn't load, or a fetch with no answer: a TypeError too, not a
 // bug), never its message (server stats.JS_KINDS)
 type JsKind = 'type' | 'ref' | 'range' | 'syntax' | 'chunk' | 'fetch' | 'other';
+// a TypeError's shape, read from its message here and never sent (server stats.JS_SHAPES): thrown outside our bundle,
+// a call of a non-function, a spread of a non-list, a read off undefined/null; Afisha's steady one had no clue (Dec 5)
+type JsShape = 'ext' | 'notfn' | 'iter' | 'undef' | 'other';
 // a failed API call: no answer, a 5xx, or the server's error code (server stats.API_KINDS; api/types.ts ApiError); two
 // of forbidden's reasons are no failure, so they count apart: the policy's consent asked, Telegram's sign-in data expired
 export type ApiKind = 'network' | 'server' | 'unauthorized' | 'need_student' | 'forbidden' | 'not_found' | 'full' | 'closed' | 'conflict'
@@ -40,7 +43,7 @@ type Long = Bucket | 6;
 export type LayMetric = 'safe_b' | 'safe_t' | 'content_b' | 'content_t' | 'env_b' | 'stable' | 'gap' | 'scr' | 'vv' | 'app_b' | 'scr_r' | 'vv_r' | 'app_b_r';
 type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.${'full' | 'bt'}.${0 | 1}`;
 type Key = Screen | Action | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
-  | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
+  | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `jst.${Screen}.${JsShape}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
   | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)
 
 // the routes a failed call is counted by, every student's own (server stats.CALLS, the same list): a staff route's
@@ -173,7 +176,10 @@ export function crashed(screen: Screen, e: unknown): void {
     : /^(Failed to fetch|Load failed|NetworkError|The network connection was lost|The Internet connection appears)/.test(text) ? 'fetch'
     : JS[(e as Error)?.name] ?? 'other';
   count(`js.${screen}.${kind}`);
+  if (kind === 'type') count(`jst.${screen}.${shapeOf(e as Error, text)}`);
 }
+const shapeOf = (e: Error, text: string): JsShape => !e.stack?.includes(location.origin) ? 'ext' : /is not a function/.test(text) ? 'notfn'
+  : /iterable|spread/i.test(text) ? 'iter' : /undefined|null/.test(text) ? 'undef' : 'other';
 const JS: Record<string, JsKind> = { TypeError: 'type', ReferenceError: 'ref', RangeError: 'range', SyntaxError: 'syntax' };
 
 let shownAt = 0; // 0: not on the screen now
