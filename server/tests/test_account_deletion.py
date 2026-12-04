@@ -192,7 +192,7 @@ def test_delete_covers_tables_keyed_by_mail_or_id(env, con, monkeypatch):
     # handled in delete_me (or the account row itself); roster_pending: a club's one-off sheet, only the row I claimed goes;
     # ako_apps: an applicant to an org's programs has no account (logic/ako.py): the org deletes it, or retention does
     assert keyed == {"ako_apps", "users", "students", "prefill", "prefill_rest", "qr_expected", "tgc_saved", "tgc_strangers", "chat_seen_free", "tgc_comments",
-                     "roster_pending", "swear_hits", "chat_seen", "credits", "event_guests", "dmp_list", "web_bot_logins"}, keyed
+                     "roster_pending", "swear_hits", "chat_seen", "credits", "event_guests", "dmp_list", "web_bot_logins", "profile_suggestions"}, keyed
 
     ali = login(c, 21, "ali")
     con.execute("UPDATE students SET email = 'ali@kbtu.kz' WHERE user_id = ?", (ali["id"],))

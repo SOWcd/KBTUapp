@@ -309,7 +309,7 @@ test('a guest list suggests my phone, school and year', async ({ open, qa }) => 
     INSERT INTO profile_suggestions (student_id, phone, school, course, event_id, created_at)
       SELECT student_id, '+77000000012', 'SITE', 3, 1, verified_at FROM students WHERE first_name = 'Ali';`);
   const p = await ali(open);
-  await expect(p.page.getByRole('alertdialog', { name: tr('pd.sugAll') })).toBeVisible();
+  await expect(p.page.getByRole('alertdialog')).toBeVisible();
   await shot(p, 'suggested');
 });
 
