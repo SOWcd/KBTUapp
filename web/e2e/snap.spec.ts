@@ -306,8 +306,8 @@ async function person(p: Phone) {
 // An organizer's guest list has what Ali's profile lacks: the one-time question over the Afisha (made-up number)
 test('a guest list suggests my phone, school and year', async ({ open, qa }) => {
   qa.sql(`UPDATE students SET phone = NULL, school = NULL, course = NULL WHERE first_name = 'Ali';
-    INSERT INTO profile_suggestions (student_id, phone, school, course, event_id, created_at)
-      SELECT student_id, '+77000000012', 'SITE', 3, 1, verified_at FROM students WHERE first_name = 'Ali';`);
+    INSERT INTO profile_suggestions (student_id, first_name, last_name, phone, school, course, event_id, created_at)
+      SELECT student_id, first_name, last_name, '+77000000012', 'SITE', 3, 1, verified_at FROM students WHERE first_name = 'Ali';`);
   const p = await ali(open);
   await expect(p.page.getByRole('alertdialog')).toBeVisible();
   await shot(p, 'suggested');

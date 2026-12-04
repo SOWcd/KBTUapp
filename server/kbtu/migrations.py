@@ -372,6 +372,8 @@ MIGRATIONS: list[tuple[int, str]] = [
       id INTEGER PRIMARY KEY,
       student_id TEXT,
       username TEXT,                                  -- Telegram's, lowercase, only without a student ID
+      first_name TEXT NOT NULL,                       -- the list's name: a row is shown only to an account of the same name
+      last_name TEXT NOT NULL,
       phone TEXT,                                     -- +7XXXXXXXXXX
       school TEXT,                                    -- a school org's name, as students.school keeps it
       course INTEGER CHECK (course BETWEEN 1 AND 6),
@@ -383,8 +385,13 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX profile_suggestions_by_sid ON profile_suggestions(student_id);
     CREATE INDEX profile_suggestions_by_username ON profile_suggestions(username);
     CREATE INDEX profile_suggestions_by_event ON profile_suggestions(event_id);
-    CREATE TABLE suggestion_consents (
-      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    CREATE TABLE suggestion_consents (  -- a row per yes, never rewritten
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       version TEXT NOT NULL,
-      at INTEGER NOT NULL) STRICT;"""),
+      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,  -- whose guest list it was
+      fields TEXT NOT NULL,                           -- JSON: which of phone, school, course the yes saved (names, not values)
+      at INTEGER NOT NULL) STRICT;
+    CREATE INDEX suggestion_consents_by_user ON suggestion_consents(user_id);
+    CREATE INDEX suggestion_consents_by_event ON suggestion_consents(event_id);"""),
 ]
