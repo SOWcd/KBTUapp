@@ -577,8 +577,7 @@ Library = Annotated[Viewer, Depends(library_viewer)]
 
 def library_admin(v: Library) -> Viewer:
     """The admin's library routes whose body is big (the sticker pages): refused before a byte of it is read."""
-    if v.role != "admin":
-        raise ApiError("forbidden")
+    logic.core._admin(v)
     return v
 
 

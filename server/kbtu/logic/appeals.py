@@ -145,11 +145,8 @@ def help_prompt(text: str, lang: str) -> list[dict]:
 
 
 def _tips(answer: str) -> dict | None:
-    m = re.search(r"\{.*\}", answer or "", re.S)
-    try:
-        x = json.loads(m.group(0)) if m else None
-    except ValueError:
-        return None
+    from .assistant import _parse
+    x = _parse(answer or "")
     if not isinstance(x, dict) or not isinstance(x.get("tips"), list):
         return None
     tips = [" ".join(s.split())[:140] for s in x["tips"] if isinstance(s, str) and s.strip()][:3]
