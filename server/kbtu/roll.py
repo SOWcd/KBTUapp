@@ -54,7 +54,9 @@ def pick(xs: list, p) -> str | None:
     student = p["manual"] == 0
     sid = student and p["student_id"]
     tg = (p["tg_username"] or "").lower()
-    for test in (lambda x: x["email"] == f"#u{p['id']}", lambda x: sid and x["student_id"] == sid, lambda x: tg and x["tg"] == tg):
+    # an ID is typed by anyone: a row with a real name takes it only from that name's own account
+    by_id = lambda x: sid and x["student_id"] == sid and (x["full_name"] == sid or roster.same_person(x["full_name"], p["first_name"] or "", p["last_name"] or ""))
+    for test in (lambda x: x["email"] == f"#u{p['id']}", by_id, lambda x: tg and x["tg"] == tg):
         if x := next((x for x in xs if test(x)), None):
             return x["door_key"]
     if not student or not p["last_name"]:
@@ -83,9 +85,10 @@ def scanned(con, sid: int, uid: int) -> None:
             con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, uid))
 
 
-def _mine(con, v: Viewer, sid: int):
-    """A roll call I run (its club's events right, the app's admin) or whose door the volunteers ledger handed me."""
-    s = checkin._mine(con, v, sid, cohost=False, door=True)
+def _mine(con, v: Viewer, sid: int, door: bool = False):
+    """A roll call I run (its club's events right, the app's admin); door: or whose door the volunteers ledger handed me
+    (the board and Finish only: the list, its links and the CSV stay the organizers')."""
+    s = checkin._mine(con, v, sid, cohost=False, door=door)
     if not s["roll"]:
         raise ApiError("not_found")
     return s
@@ -121,7 +124,7 @@ def start(con, key: bytes, v: Viewer, org: object, event: object, title: object)
                 _seed(con, sid, e["id"])
         s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
         if con.execute("UPDATE qr_sessions SET started_at = ?, lease_until = ? WHERE id = ? AND started_at IS NULL AND ended_at IS NULL",
-                       (t, t + checkin.LEASE, sid)).rowcount:
+                       (t, t + checkin.ROLL_LEASE, sid)).rowcount:
             logic.vol.started(con, s, v)
     return board(con, key, v, sid)
 
@@ -131,7 +134,8 @@ def _seed(con, sid: int, eid: int) -> None:
     username copied) and the organizers' own guest list still waiting for its people."""
     for p in rows(con, _PERSON + " JOIN registrations r ON r.user_id = u.id AND r.event_id = ? AND r.status = 'going' LIMIT ?", eid, ROWS):
         con.execute("INSERT OR IGNORE INTO qr_expected (session_id, email, full_name) VALUES (?, ?, ?)", (sid, f"#u{p['id']}", _name(p)))
-    for g in rows(con, "SELECT student_id, name, username FROM event_guests WHERE event_id = ? LIMIT ?", eid, ROWS):
+    left = ROWS - one(con, "SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", sid)[0]
+    for g in rows(con, "SELECT student_id, name, username FROM event_guests WHERE event_id = ? LIMIT ?", eid, max(left, 0)):
         known = logic.STUDENT_ID.fullmatch(g["student_id"] or "")
         if g["name"] or known:
             _add(con, sid, {"name": g["name"] or g["student_id"], "sid": g["student_id"] if known else None, "tg": (g["username"] or "").lower() or None})
@@ -160,8 +164,11 @@ def add_list(con, key: bytes, v: Viewer, sid: int, text: object) -> dict:
             raise ApiError("bad_input", "too_many")
         for r in new:
             _add(con, sid, r)
-        for (uid,) in rows(con, "SELECT user_id FROM qr_marks WHERE session_id = ? AND list_key IS NULL ORDER BY scanned_at", sid):
-            scanned(con, sid, uid)
+        free = _free(con, sid)  # once per paste: a row taken leaves it
+        for p in rows(con, _PERSON + " JOIN qr_marks m ON m.user_id = u.id WHERE m.session_id = ? AND m.list_key IS NULL ORDER BY m.scanned_at", sid):
+            if key := pick(free, p):
+                con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, p["id"]))
+                free = [x for x in free if x["door_key"] != key]
         log_action(con, v.id, "roll_list", f"qr:{sid}", json.dumps({"n": len(new)}))
     return board(con, key, v, sid, lease=False)
 
@@ -207,7 +214,7 @@ def link(con, key: bytes, v: Viewer, sid: int, uid: object, row: object) -> dict
 
 
 def finish(con, key: bytes, v: Viewer, sid: int) -> dict:
-    _mine(con, v, sid)
+    _mine(con, v, sid, door=True)
     checkin.control(con, key, v, sid, "finish")
     return board(con, key, v, sid, lease=False)
 
@@ -216,7 +223,7 @@ def board(con, key: bytes, v: Viewer, sid: int, lease: bool = True) -> dict:
     """The one screen: the session's QR (each read renews its lease: the board is what shows it), the list's rows with
     who came (by a scan, by hand), and the scans on no row.
     ponytail: the whole board every poll (a 1000-row list is ~60 KB); a `since` cursor if lists that long get common."""
-    s = _mine(con, v, sid)
+    s = _mine(con, v, sid, door=True)
     if lease:
         checkin._lease(con, sid)
     marks = rows(con, _PERSON.replace("SELECT", "SELECT m.scanned_at, m.list_key,", 1) + " JOIN qr_marks m ON m.user_id = u.id WHERE m.session_id = ? ORDER BY m.scanned_at DESC", sid)
@@ -237,6 +244,7 @@ def board(con, key: bytes, v: Viewer, sid: int, lease: bool = True) -> dict:
 
 def export(con, key: bytes, v: Viewer, sid: int) -> tuple[str, str, dict]:
     """The board as the CSV's rows, for the asker's chat with the bot: (their language, the title, the board)."""
+    _mine(con, v, sid)  # the names leave the app: the organizers only, never the ledger's door holder
     b = board(con, key, v, sid, lease=False)
     log_action(con, v.id, "checkin_csv", f"qr:{sid}")  # names: who took the list is on record
     return one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0], b["title"], b

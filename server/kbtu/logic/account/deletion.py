@@ -285,6 +285,9 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # Username-only guests have no student ID to match. Read it before clearing the account.
         con.execute("""DELETE FROM event_guests WHERE lower(username) =
             (SELECT lower(NULLIF(tg_username, '')) FROM users WHERE id = ?)""", (v.id,))
+        # a roll call's pasted rows ('#…', roll.py) with my student ID or username: read before the username is cleared
+        con.execute("""DELETE FROM qr_expected WHERE email LIKE '#%' AND (student_id = (SELECT student_id FROM students WHERE user_id = ?)
+            OR tg = (SELECT lower(NULLIF(tg_username, '')) FROM users WHERE id = ?))""", (v.id, v.id))
         # A verified name protects against reused usernames and typo'd emails; an email claim is kept as before.
         for (key,) in rows(con, """DELETE FROM roster_pending WHERE
                 (lower(email) = (SELECT lower(email) FROM students WHERE user_id = ?)
