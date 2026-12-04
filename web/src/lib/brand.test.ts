@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APP_NAME, rebrand } from './brand';
+import { rebrand } from './brand';
 import ru from './i18n/ru';
 import kk from './i18n/kk';
 import en from './i18n/en';
@@ -9,7 +9,7 @@ const b = { name: 'Unorta', short: 'AITU' };
 describe('brand', () => {
   it('is KBTU when the build names none', () => {
     expect(__BRAND__).toBeNull();
-    expect(APP_NAME).toBe('KBTU App');
+    expect(__APP_NAME__).toBe('KBTU App');
   });
   it('renames the app and the university, never a handle', () => {
     expect(rebrand('KBTU App', b)).toBe('Unorta');

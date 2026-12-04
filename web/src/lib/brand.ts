@@ -6,7 +6,6 @@ export type Brand = {
   mark: string;   // the mark: one filled path in KbtuMark's 28x24 box
   accent: string; accent2: string; accentText: { dark: string; light: string }; // six-digit hex
 };
-export const APP_NAME = __BRAND__?.name ?? 'KBTU App';
 
 /** A UI string in a brand's words: the app's name, then the university's wherever it stands alone (@KBTUevents stays). */
 export const rebrand = (s: string, b: Pick<Brand, 'name' | 'short'>): string =>

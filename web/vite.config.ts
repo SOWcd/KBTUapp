@@ -165,7 +165,7 @@ html.theme-light,html .theme-light{--accent-text:${b.accentText.light};--accent-
 export default defineConfig({
   // relative URLs: the same build works at kbtu.sow.kz/ and under a sub-path like /next/
   base: './',
-  define: { __BRAND__: JSON.stringify(brand) },
+  define: { __BRAND__: JSON.stringify(brand), __APP_NAME__: JSON.stringify(brand?.name ?? 'KBTU App') },
   plugins: [...(brand ? [branded(brand)] : []), lucideIcon(), svelte(), preloads(), compileHints(/^(EventSheet|PersonSheet|ClubSheet|CampusMap)$/), precompress(), serviceWorker()],
   server: { host: true, port: 5180 },
   // not prebundled in dev, so the dev server's icons go through ui/LucideIcon.svelte too (plugins don't run in a prebundle)

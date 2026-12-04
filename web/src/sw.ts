@@ -29,7 +29,7 @@ sw.addEventListener('push', (e) => {
   try { payload = e.data?.json(); } catch { return; }
   if (!payload || typeof payload !== 'object' || !('body' in payload) || typeof payload.body !== 'string') return;
   const start = 'start' in payload && typeof payload.start === 'string' ? payload.start : '';
-  const title = 'title' in payload && typeof payload.title === 'string' && payload.title ? payload.title : 'KBTU App';
+  const title = 'title' in payload && typeof payload.title === 'string' && payload.title ? payload.title : __APP_NAME__;
   e.waitUntil(sw.registration.showNotification(title, {
     body: payload.body, icon: new URL('icon-192.png', scope()).href, data: { start },
   }));

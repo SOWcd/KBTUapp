@@ -31,7 +31,7 @@ function sticker(g: CanvasRenderingContext2D, x: number, y: number, w: number, h
   g.setLineDash([10, 10]); g.strokeStyle = CUT; g.lineWidth = 2; g.strokeRect(x, y, w, h); g.setLineDash([]);
   const cx = x + w / 2;
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  g.fillStyle = ACCENT; g.font = `800 26px ${FONT}`; g.fillText(fit(g, `KBTU App · ${room}`, w - 60), cx, y + 56);
+  g.fillStyle = ACCENT; g.font = `800 26px ${FONT}`; g.fillText(fit(g, `${__APP_NAME__} · ${room}`, w - 60), cx, y + 56);
   g.fillStyle = INK; g.font = `800 64px ${FONT}`; g.fillText(fit(g, t('lib.sticker.table', { table: tb.label }), w - 60), cx, y + 130);
   // the QR, its quiet zone kept: crisp whole-pixel modules
   const q = qrcode(0, 'M');
