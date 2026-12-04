@@ -160,6 +160,7 @@ def test_link_opens_and_brought(env, con, monkeypatch):
     assert set(top["brought"][0]) == {"person", "n"}
     delete_now(c, cfg, tma(300))                                                       # gone with the account
     assert con.execute("SELECT link_opens FROM users WHERE id = ?", (ann["id"],)).fetchone()[0] == 0
+    assert c.get("/api/admin/stats", headers=tma(301)).json()["referrers"] == {"brought": [], "opens": []}
 
 
 def test_invite_link_adds_friend(env, con):

@@ -89,7 +89,8 @@ def refer(con, v: Viewer, code: object, link: object = "") -> None:
 
 
 def forget_opens(con) -> None:
-    """Who opened whose link is kept for today's once-a-day check only: the counts stay, the pairs go."""
+    """Who opened whose link is kept for the once-a-day check only: the counts stay, the pairs go at the nightly
+    sweep (the encrypted backups hold them for their own 30 days, as every table)."""
     con.execute("DELETE FROM link_opens WHERE day < ?", (core.day_of(core.now()),))
 
 

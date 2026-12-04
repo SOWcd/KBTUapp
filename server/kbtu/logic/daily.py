@@ -321,7 +321,8 @@ def _referrers(con, top: int = 20) -> dict:
         WHERE u.referred_by IS NOT NULL GROUP BY u.referred_by ORDER BY n DESC, id LIMIT ?""", top)
     opens = rows(con, "SELECT id, link_opens AS n FROM users WHERE link_opens > 0 ORDER BY n DESC, id LIMIT ?", top)
     ids = {r["id"] for r in [*brought, *opens]}
-    who = {p["id"]: p for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
+    # students only: a deleted account (its student row gone) keeps others' referred_by, never a place here
+    who = {p["id"]: p for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(ids))}) AND s.user_id IS NOT NULL", *ids)} if ids else {}
     return {k: [{"person": core.person_ref(who[r["id"]]), "n": r["n"]} for r in got if r["id"] in who]
             for k, got in (("brought", brought), ("opens", opens))}
 

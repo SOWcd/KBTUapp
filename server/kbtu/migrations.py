@@ -319,7 +319,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE users ADD COLUMN birth_date_consent_at INTEGER;
     ALTER TABLE users ADD COLUMN birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1));"""),
     # Opens of the links a person shared (account.refer): a running count on the sharer, and today's opens to count
-    # each opener once per link per day (the nightly sweep drops older days: who opened whose link is never kept).
+    # each opener once per link per day (the nightly sweep drops older days: who opened whose link isn't kept on).
     (288, """ALTER TABLE users ADD COLUMN link_opens INTEGER NOT NULL DEFAULT 0;
     CREATE TABLE link_opens (
       sharer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
