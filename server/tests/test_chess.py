@@ -401,6 +401,7 @@ def test_search_challenge_sender_can_be_muted(env, con, monkeypatch):
 def test_search_invite_attempts_are_erased_with_account(env, con):
     c, cfg = env
     sender, _, _ = _students(c)
+    _join(c, 101)
     assert c.post("/api/chess/invites/999999", headers=tma(101), json={"username": "@missing"}).status_code == 404
     assert con.execute("SELECT 1 FROM chess_search_attempts WHERE viewer_id = ?", (sender,)).fetchone()
     delete_now(c, cfg, tma(101))
