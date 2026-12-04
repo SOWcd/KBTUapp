@@ -20,8 +20,8 @@ from .core import ApiError, Viewer, one, rows
 from .seats import notify
 
 CONSENT = "chess1"
-# Players who enrolled before this (Almaty 2026-12-07) agreed to friends-only challenges: strangers can't challenge them.
-STRANGER_RELEASE = 1796583600
+# Players who enrolled before this (Almaty 2026-12-04 16:00) agreed to friends-only challenges: strangers can't challenge them.
+STRANGER_RELEASE = 1796382000
 DEFAULT_CONTROL = "5+3"
 PRESETS = ("1+0", "1+1", "2+1", "3+0", "3+2", "5+0", DEFAULT_CONTROL, "10+0", "15+10", "30+0")
 RatingMode = Literal["bullet", "blitz", "rapid"]
