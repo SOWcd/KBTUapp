@@ -10,7 +10,7 @@ For any coding agent and for people. What the app is: [README.md](README.md). Be
    Design goes to the best model by contest (so far Fable); one screen per PR, checked on a phone in both themes.
 3. **A simple repository**: no bloat, no speculative layers, delete before adding.
 
-**A push to `main` deploys production**: never push or merge there without the owner's yes.
+**A push to `main` deploys production**: work on a branch, open a PR, merge once CI is green; never push to `main` directly.
 
 ## Run and check
 
@@ -18,7 +18,7 @@ For any coding agent and for people. What the app is: [README.md](README.md). Be
 cd web && npm ci && npm run build          # fails if a bundle uses regex lookbehind (old iOS)
 cd server && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest pytest-xdist
 .venv/bin/python tools/qa.py --port 8790   # a seeded server; prints a signed link per made-up person
-# before every commit:
+# the full suites run in CI on every PR; locally run only the file you touched:
 cd server && .venv/bin/python -m pytest -q -n auto tests   # ~5 min on 4 cores; one file ~1 min (schema built per process)
 cd web && npm run check && npm test                        # svelte-check 0 errors, 0 warnings; vitest + design ratchet
 git config core.hooksPath .githooks                        # once per clone: English only outside UI strings and server/kbtu/texts/ (\u escapes in tests)
