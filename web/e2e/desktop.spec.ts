@@ -31,6 +31,7 @@ test('the home screen', async ({ open }) => {
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await pill(p, 'web.menu').click();
   await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
+  await shot(p, 'desktop-menu');
 });
 
 test('an event open', async ({ open }) => {
