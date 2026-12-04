@@ -4,7 +4,7 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { sheets } from '../lib/state/sheets';
-  import { session } from '../lib/state/session.svelte';
+  import { kriOn } from '../lib/state/session.svelte';
   import type { AskCtx } from '../lib/state/assistant.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { haptic } from '../lib/tg';
@@ -12,7 +12,7 @@
   let { ctx, hint }: { ctx: AskCtx; hint: string } = $props();
 </script>
 
-{#if session.board}
+{#if kriOn()}
   <button class="ai" onclick={() => { haptic.tap(); sheets.assistant(ctx); }}>
     <span class="sp"><Sparkles size={17} strokeWidth={2.1} /></span>
     <span class="tx"><b>{t('as.askAi')}</b><i>{hint}</i></span>

@@ -50,10 +50,13 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
     assert on.get("/api/forum-posts", headers=headers).status_code == 200
     assert on.post("/api/ms/start", headers=headers).status_code == 200
     assert on.get("/ms.html").status_code == 200
+    assert "off" not in on.get("/api/me", headers=headers).json()  # nothing switched off: the answer as it always was
 
     index = Mock(side_effect=AssertionError("disabled KRI opened the document index"))
     monkeypatch.setattr(app.docs, "Index", index)
     off = TestClient(app.create(replace(cfg, docs="fts", **dict.fromkeys(SWITCHES, False))))
+    # the app hides these areas' tabs and rows by this list
+    assert off.get("/api/me", headers=headers).json()["off"] == ["timetable", "map", "assistant", "forum", "portal"]
     for method, path in (
         ("GET", "/api/me/schedule"), ("DELETE", "/api/me/schedule"),
         ("GET", "/api/map/graph"), ("GET", "/api/map/rooms"), ("GET", "/api/map/flaws/mine"),

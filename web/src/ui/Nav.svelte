@@ -8,7 +8,7 @@
   // and where the assistant is off (BOARD).
   import MapIcon from '@lucide/svelte/icons/map';
   import Sparkles from '@lucide/svelte/icons/sparkles';
-  import { kriCorner } from '../lib/state/session.svelte';
+  import { areaOn, kriCorner } from '../lib/state/session.svelte';
   import { sheets, openMapFrom, irisFrom } from '../lib/state/sheets';
   import { ui, goTab, type Tab } from '../lib/state/ui.svelte';
   import { haptic } from '../lib/tg';
@@ -88,11 +88,13 @@
 </nav>
 <!-- KRI beside the tabs, under the thumb on every screen; a round glass button of its own, like iOS 26's search, so
      the tabs keep their width. Its class stays .mapb: the map's iris closes into it when it opened from here -->
+{#if kri || areaOn('map')}
 <button class="mapb glass glass-pill" aria-label={kri ? t('as.askAi') : t('map.open')} use:glass={{ bloom: true }} use:refract
         onpointerdown={warm} onclick={corner}>
   <span class="tone-base" aria-hidden="true"></span>
   {#if kri}<Sparkles size={24} strokeWidth={2} />{:else}<MapIcon size={24} strokeWidth={2} />{/if}
 </button>
+{/if}
 </div>
 
 <style>

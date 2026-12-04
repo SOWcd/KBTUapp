@@ -23,7 +23,7 @@
   import { say, close, open, type Overlay } from '../../lib/state/ui.svelte';
   import { dateInput, nowTs } from '../../lib/time';
   import CvDatePicker from './CvDatePicker.svelte';
-  import { session, loadMe, saveSwitch } from '../../lib/state/session.svelte';
+  import { session, loadMe, saveSwitch, areaOn } from '../../lib/state/session.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { data, phrase, loadMyCard, loadCredits, loadSupport, loadFriends, loadBoard } from '../../lib/state/data.svelte';
   import { loadMedalRanking } from '../../lib/state/medalRanking.svelte';
@@ -456,7 +456,7 @@
     <!-- no "no school" here: two students cleared theirs by mistake, and the once went with it -->
   {:else if kind === 'sees'}
     <!-- who sees what: read rather than tapped -->
-    <Group>{#each SEES as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
+    <Group>{#each SEES.filter(([h]) => h !== 'set.portal' || areaOn('portal')) as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
   {:else if kind === 'about'}
     <Group>
       {@render link(t('set.terms'), () => page('terms'), '', true)}

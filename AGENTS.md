@@ -39,6 +39,9 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
   rebuild with foreign keys on cascades deletes into children: prefer a new table or column.
 - A new nightly cleanup goes in `logic/daily.py::stats_day`. A per-day cap counts the table's own rows in the last
   86400 s inside `db.tx` and raises `ApiError("rate_limited", ...)`.
+- A client's build: `BRAND=<id> npm run build` reads `web/brands/<id>/brand.json` (name, mark, accent; `lib/brand.ts`);
+  no `BRAND` is KBTU's build. Areas the server switched off (`ENABLE_*=0`) arrive as `/api/me` `off`: gate a tab or row
+  with `areaOn()` (`lib/state/session.svelte.ts`). The `brand` workflow builds Unorta and uploads its screens.
 - Svelte: runes only; `@keyframes` are scoped per component. Run a changed component through the Svelte MCP's
   `svelte-autofixer` until it reports nothing.
 - Deliberate shortcuts are marked `# ponytail:` / `// ponytail:` with their ceiling and upgrade path. Comments state

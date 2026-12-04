@@ -358,6 +358,8 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
  *  club's model (the levels, then the club's own) with the rights the server lends him as it (X-Staff-Role: key) */
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
+/** an area a deployment can switch off: `portal` is the university's own sign-in */
+export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal';
 export interface Me {
   birthDate?: string | null; // full ISO date, only in my own account
   birthdayToday?: boolean;
@@ -378,6 +380,7 @@ export interface Me {
   logins?: { telegram: boolean; apple: boolean }; // GET /api/me outside Telegram: which sign-ins reach this account (logic/apple.py)
   board?: boolean;     // GET /api/me only: the policy's section 12 is in force for me (the assistant, the event questions; the server's BOARD switch)
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
+  off?: Area[];        // GET /api/me only: the areas this deployment switched off (the server's ENABLE_*=0); absent: none
   subjects?: boolean;  // GET /api/me only: the subjects' cards are on (SUBJECTS_FILE): the Forum tab's row, the timetable's way in
   teams?: { consent: boolean };   // GET /api/me only: my own consent to team events (server evteams.CONSENT)
   kriGoogle?: boolean; // GET /api/me only: Google may answer my assistant first (key, switch, my policy); my own yes to it (server assistant.GOOGLE_YES); absent: never

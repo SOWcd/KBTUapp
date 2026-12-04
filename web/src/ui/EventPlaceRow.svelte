@@ -8,12 +8,13 @@
   import { t, placeOf } from '../lib/i18n/index.svelte';
   import { eventPlace } from '../lib/map';
   import { sheets } from '../lib/state/sheets';
+  import { onMap } from '../lib/state/session.svelte';
   import { openLink } from '../lib/tg';
   import Row from './Row.svelte';
   import TwoGisMark from './TwoGisMark.svelte';
 
   let { e }: { e: Pick<EventCard, 'place' | 'placeUrl'> } = $props();
-  const found = $derived(eventPlace(e.place, e.placeUrl));
+  const found = $derived(onMap(eventPlace(e.place, e.placeUrl)));
   const hasText = $derived(!!e.place.trim());
 </script>
 

@@ -10,6 +10,7 @@
   import { flushSync, tick } from 'svelte';
   import { data } from '../lib/state/data.svelte';
   import { irisFrom, openMapFrom, sheets } from '../lib/state/sheets';
+  import { areaOn } from '../lib/state/session.svelte';
   import { goTab, topAction, ui } from '../lib/state/ui.svelte';
   import { backButton, onAndroid } from '../lib/tg';
   import { backOut, cubicIn } from 'svelte/easing';
@@ -24,7 +25,7 @@
   let launching = $state(false), grid = $state<HTMLDivElement>();
   const iris = (page: 'feed' | 'gallery' | 'news') => (e: MouseEvent) => { irisFrom(e); sheets[page](); };
   const tiles = $derived([
-    { icon: MapIcon, label: t('map.open'), go: openMapFrom },
+    ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: openMapFrom, off: false }] : []),
     { icon: Play, label: t('page.feed'), go: iris('feed'), off: !data.events.some((e) => e.status !== 'cancelled') },
     { icon: Images, label: t('gallery.title'), go: iris('gallery') },
     { icon: Newspaper, label: t('page.news'), go: iris('news') },
@@ -173,6 +174,8 @@
     --x: calc(136.5px - var(--pill) / 2); --y: -65.5px; transition: transform 420ms var(--ease-spring) calc((3 - var(--i)) * 12ms); }
   .tile:nth-child(even) { left: 98px; --x: calc(55.5px - var(--pill) / 2); }
   .tile:nth-child(n + 3) { top: 88px; --y: -136.5px; }
+  /* three tiles (no map here): the third under the middle of the two, its dot too */
+  .tile:nth-child(3):last-child { left: 53px; --x: calc(96px - var(--pill) / 2); }
   .open .tile { transform: none; transition: transform 560ms var(--spring) calc(var(--i) * 30ms); }
   .tile:active, .tile:disabled { opacity: 1; }
   .chip { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border-radius: var(--r-full);

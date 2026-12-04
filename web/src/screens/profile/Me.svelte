@@ -29,7 +29,8 @@
   import Armchair from '@lucide/svelte/icons/armchair';
   import Landmark from '@lucide/svelte/icons/landmark';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
-  import { session, loadMe } from '../../lib/state/session.svelte';
+  import { session, loadMe, areaOn } from '../../lib/state/session.svelte';
+  import { APP_NAME } from '../../lib/brand';
   import { setReportConsent } from '../../lib/reports';
   import { data, loadMyCard } from '../../lib/state/data.svelte';
   import { untrack, flushSync, type Component } from 'svelte';
@@ -336,9 +337,9 @@
     <!-- a guest: the app's mark in the card's ink, what signing in gives, the one calm action -->
     <section class="lone surface" data-away>
       <KbtuMark size={44} />
-      <h1 class="t-h1">{t('guest.title')}</h1>
+      <h1 class="t-h1">{areaOn('portal') ? t('guest.title') : APP_NAME}</h1>
       <p class="t-body">{t('guest.text')}</p>
-      <Button kind="primary" size="l" full onclick={() => sheets.login()}>{t('guest.button')}</Button>
+      {#if areaOn('portal')}<Button kind="primary" size="l" full onclick={() => sheets.login()}>{t('guest.button')}</Button>{/if}
     </section>
   {/if}
   {#if rest}
