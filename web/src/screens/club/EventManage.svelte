@@ -349,7 +349,7 @@
       {#if head}<Button kind="primary" size="l" full onclick={() => sheets.roll({ event: id })}>{#snippet icon()}<QrCode size={19} />{/snippet}{sw('roll.title')}</Button>{/if}
       {#if doorDay}
         <div class="door">
-          <Button kind={head ? 'secondary' : 'primary'} size="l" full onclick={showQr}>{#snippet icon()}<ScanLine size={19} />{/snippet}{sw(head ? 'roll.tickets' : 'mk.title')}</Button>
+          <Button kind={head ? 'gray' : 'primary'} size="l" full onclick={showQr}>{#snippet icon()}<ScanLine size={19} />{/snippet}{sw(head ? 'roll.tickets' : 'mk.title')}</Button>
           {#if !doorOpen}<p class="t-foot">{t('door.openAt', { time: time(doorAt) })}</p>{/if}
         </div>
       {/if}

@@ -189,8 +189,8 @@ export const openers = {
   /** the QR an organizer shows to let someone help */
   handQr: (sess: Id) => lazy(() => import('../../screens/club/EventQr.svelte'), { sess, hand: true }),
   // /show: pair a laptop's screen (its sh_ QR) and run the check-in; event: its own session; seed: that session alone (the capsule); org: the page from that club's Studio; crew: an event's team, made and started
-  /** The roll call: one tap starts it for a club (org) or an event and shows its QR; session: one already running (the capsule) */
-  roll: (o: { org?: Id; event?: Id; session?: Id }) => { haptic.tap(); return lazy(() => import('../../screens/club/Roll.svelte'), o, undefined, `${o.org ?? ''}:${o.event ?? ''}:${o.session ?? ''}`); },
+  /** the roll call (Roll.svelte): one tap starts it for a club (org) or an event and shows its QR; session: one already running (the capsule) */
+  roll: (o: { org?: Id; event?: Id; session?: Id }) => lazy(() => import('../../screens/club/Roll.svelte'), o),
   screens: (code?: string, event?: Id, seed?: ScreenSession, org?: Id, crew?: Id) => lazy(chunks.screen, { code, event, seed, org, crew }),
   /** Profile's "Big screen": my sessions first (start one, connect a laptop's /show from there: ScreenSheet); a helper's own QR */
   bigScreen: (): void => {

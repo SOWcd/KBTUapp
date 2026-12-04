@@ -5,7 +5,8 @@
   // a tap marks an absent row by hand, a tap on someone off the list then on a row puts them on it.
   // `org`: the club's own; `event`: named and first listed by that event; `session`: one already running (the capsule).
   import { onMount, untrack } from 'svelte';
-  import { api, ApiErr, type Id, type RollBoard, type RollOther, type RollRow } from '../../lib/api';
+  import { ApiErr, type Id, type RollBoard, type RollOther, type RollRow } from '../../lib/api';
+  import { call } from '../../lib/api/client';
   import { overlays, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { loadMe, session as me } from '../../lib/state/session.svelte';
@@ -36,9 +37,13 @@
   import ListPlus from '@lucide/svelte/icons/list-plus';
   import Send from '@lucide/svelte/icons/send';
   import Square from '@lucide/svelte/icons/square';
-  import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
   import UserSearch from '@lucide/svelte/icons/user-search';
+
+  // its own calls (not in lib/api's table: that is in the start chunk, this screen is a lazy one). The board, or an action
+  // answered with the board: list {text} (DELETE clears it), hand {row, on}, link {user, row}, finish; csv: the table to my chat
+  const roll = (id: Id, op = '', body?: object, method = op ? 'POST' : 'GET') => call<RollBoard>(method, `/roll/${id}${op && '/' + op}`, body);
+  const rollStart = (o: { org?: Id | null; event?: Id | null; title?: string }) => call<RollBoard>('POST', '/roll', o);
 
   let { overlay, org, event, session }: { overlay: Overlay; org?: Id; event?: Id; session?: Id } = $props();
 
@@ -80,7 +85,7 @@
   function read() {
     if (!b) return;
     const at = ++epoch;
-    api.roll(b.session).then((r) => { if (at === epoch) got(r); }, (e) => { if (at === epoch) failed(e); });
+    roll(b.session).then((r) => { if (at === epoch) got(r); }, (e) => { if (at === epoch) failed(e); });
   }
   function failed(e: unknown) {
     if (e instanceof ApiErr && (e.code === 'forbidden' || e.code === 'not_found')) { b = null; note = sw('roll.notYours'); void loadMe(true); return; }
@@ -90,7 +95,7 @@
     busy = 'start'; note = '';
     const at = ++epoch;
     try {
-      const r = await (session && !fresh ? api.roll(session) : api.rollStart({ org: b?.org ?? org, event: b?.event ?? event, title: sw('roll.name', { date: dayMonth(nowTs()) }) }));
+      const r = await (session && !fresh ? roll(session) : rollStart({ org: b?.org ?? org, event: b?.event ?? event, title: sw('roll.name', { date: dayMonth(nowTs()) }) }));
       if (at !== epoch) return;
       if (fresh) { tab = 'came'; linking = null; haptic.ok(); }
       got(r); void loadMe(true); // the capsule
@@ -121,20 +126,20 @@
   function hand(r: RollRow, on: boolean) {
     haptic.tap();
     const id = b!.session;
-    void act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => api.rollHand(id, r.key, on));
+    void act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => roll(id, 'hand', { row: r.key, on }));
     if (on) say(sw('roll.handed', { name: r.name }), 'sparkles_3d', () => hand(r, false));
   }
   function link(o: RollOther, r: RollRow) {
     haptic.ok(); linking = null; tab = 'came';
     const id = b!.session;
     void act({ ...b!, rows: patch(r.key, { how: 'scan', at: o.at, user: o.user }), other: b!.other.filter((x) => x.user !== o.user) },
-      () => api.rollLink(id, o.user, r.key), (e) => (e instanceof ApiErr && e.message === 'taken' ? sw('roll.taken') : undefined));
+      () => roll(id, 'link', { user: o.user, row: r.key }), (e) => (e instanceof ApiErr && e.message === 'taken' ? sw('roll.taken') : undefined));
   }
   function unlink(r: RollRow) {
     haptic.tap();
     const id = b!.session, user = r.user!;
     void act({ ...b!, rows: patch(r.key, { how: null, at: null, user: null }), other: [{ user, name: r.name, note: null, at: r.at ?? nowTs(), student: true }, ...b!.other] },
-      () => api.rollLink(id, user, null));
+      () => roll(id, 'link', { user, row: null }));
   }
   function tapped(ev: MouseEvent, r: RollRow | RollOther) {
     if ('key' in r) {
@@ -155,7 +160,7 @@
   async function addList() {
     if (busy || !b) return;
     busy = 'list'; epoch++; clearTimeout(timer);
-    try { const r = await api.rollList(b.session, text); epoch++; got(r); text = ''; editing = false; tab = 'absent'; haptic.ok(); }
+    try { const r = await roll(b.session, 'list', { text }); epoch++; got(r); text = ''; editing = false; tab = 'absent'; haptic.ok(); }
     catch (e) {
       haptic.error(); plan();
       const m = e instanceof ApiErr ? e.message : '';
@@ -166,20 +171,20 @@
     if (!b || !(await sheets.ask({ title: sw('roll.clear') + '?', text: sw('roll.clearText'), ok: sw('roll.clear'), cancel: t('common.cancel'), danger: true }))) return;
     const id = b.session;
     linking = null;
-    void act({ ...b, rows: [], other: [...b.rows.filter((r) => r.how === 'scan' && r.user).map((r) => ({ user: r.user!, name: r.name, note: null, at: r.at!, student: true })), ...b.other] }, () => api.rollClear(id));
+    void act({ ...b, rows: [], other: [...b.rows.filter((r) => r.how === 'scan' && r.user).map((r) => ({ user: r.user!, name: r.name, note: null, at: r.at!, student: true })), ...b.other] }, () => roll(id, 'list', undefined, 'DELETE'));
   }
   async function csv() {
     if (busy || !b) return;
     busy = 'csv'; haptic.tap();
-    try { await api.rollCsv(b.session); haptic.ok(); say(t('att.sent'), 'party_popper_3d'); }
+    try { await roll(b.session, 'csv'); haptic.ok(); say(t('att.sent'), 'party_popper_3d'); }
     catch (e) { haptic.error(); say(e instanceof ApiErr && e.message === 'no_dm' ? t('att.noDm') : t('common.error'), 'warning_3d'); }
     finally { busy = ''; }
   }
   async function finish() {
-    if (busy || !b || !(await sheets.ask({ title: sw('roll.finishAsk'), text: sw('roll.finishText'), ok: sw('roll.finish'), cancel: t('scr.keep'), danger: true }))) return;
+    if (busy || !b || !(await sheets.ask({ title: sw('roll.finishAsk'), text: sw('roll.finishText'), ok: sw('roll.finish'), cancel: t('common.cancel'), danger: true }))) return;
     busy = 'finish'; epoch++; clearTimeout(timer);
     try {
-      const r = await api.rollFinish(b.session); epoch++; got(r); haptic.ok(); linking = null;
+      const r = await roll(b.session, 'finish'); epoch++; got(r); haptic.ok(); linking = null;
       if (me.me?.checkin?.session === r.session) me.me.checkin = null; // the capsule lets go at once
       void loadMe(true);
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); plan(); }
@@ -203,8 +208,7 @@
         </header>
         {#if !b || live}
           <button class="plate" class:wait={!b?.param} onclick={full} disabled={!b?.param} aria-label={sw('roll.big')}>
-            {#if b?.param}<Qr text={`https://t.me/KBTUappBot?startapp=${b.param}`} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>
-              <span class="grow" aria-hidden="true"><Maximize2 size={14} strokeWidth={2.4} /></span>{/if}
+            {#if b?.param}<Qr text={`https://t.me/KBTUappBot?startapp=${b.param}`} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>{/if}
           </button>
           <p class="hint">{sw('roll.hint')}</p>
         {/if}
@@ -223,7 +227,7 @@
         {#if linking}<Notice tone="accent" icon={UserSearch} title={sw('roll.who', { name: linking.name })} text={sw('roll.whoText')} action={{ label: t('common.cancel'), onclick: () => { linking = null; tab = 'other'; } }} />{/if}
         {#if total > 12}<SearchField bind:value={find} placeholder={t('web.search')} />{/if}
         {#if shown.length}
-          <Group>
+          <div class="people"><Group>
             {#each shown as r ('key' in r ? r.key : `u${r.user}`)}
               {@const row = 'key' in r ? r : null}
               <Row dense title={r.name} subtitle={(row ? r.note : r.note ?? (!(r as RollOther).student ? sw('roll.guest') : null)) ?? undefined}
@@ -232,7 +236,7 @@
                 {#snippet lead()}<span class="st" class:ok={!!row?.how}>{#if row?.how}<CircleCheck size={22} />{:else if row}<Circle size={22} />{:else}<CircleDashed size={22} />{/if}</span>{/snippet}
               </Row>
             {/each}
-          </Group>
+          </Group></div>
         {:else}
           <p class="none">{find ? t('clubs.nothing') : !listed ? sw('roll.noneYet') : tab === 'came' ? sw('roll.noneYet') : tab === 'absent' ? sw('roll.allCame') : sw('roll.noOther')}</p>
         {/if}
@@ -272,7 +276,6 @@
     box-shadow: 0 0 0 0.5px var(--line); transition: transform 0.2s cubic-bezier(.2, .9, .25, 1.1); }
   .plate:active { transform: scale(0.98); }
   .plate.wait { background: var(--fill); box-shadow: none; animation: breathe 1.4s ease-in-out infinite alternate; }
-  .grow { position: absolute; right: var(--s-2); bottom: var(--s-2); display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-full); background: white; color: black; opacity: 0.55; }
   .hint { margin: 0; max-width: 32ch; text-align: center; color: var(--text-3); font: var(--type-sub); }
   .score { display: flex; align-items: baseline; gap: var(--s-2); margin-top: var(--s-1); }
   .n { display: inline-block; font: 800 var(--fs-title)/1 var(--font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; animation: pop 0.36s cubic-bezier(.2, .9, .25, 1.2); }

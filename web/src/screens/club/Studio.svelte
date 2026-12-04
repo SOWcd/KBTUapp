@@ -300,7 +300,7 @@
       {/if}
       <!-- The roll call, the one way to mark who came (Roll.svelte): a tap and its QR is on this phone. Today's own event names
            it and gives its list; any other day it is the club's own -->
-      {#if staff}<Button kind="primary" size="l" full onclick={() => sheets.roll(today && next && ours(next) ? { event: next.id } : { org: m.org.id })}>{#snippet icon()}<QrCode size={19} />{/snippet}{sw('roll.title')}</Button>{/if}
+      {#if staff}<div class="roll"><Button kind="primary" size="l" full onclick={() => sheets.roll(today && next && ours(next) ? { event: next.id } : { org: m.org.id })}>{#snippet icon()}<QrCode size={19} />{/snippet}{sw('roll.title')}</Button></div>{/if}
     </header>
 
     <!-- the event of the day as the Afisha shows it (the words on its cover; a tap: its organizer's screen), the door under it -->
@@ -319,7 +319,7 @@
         {#if staff && !ours(next)}<Group><Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(next.id)} /></Group>{/if}
         <!-- the door screen: one QR for guests and the team alike (the server sorts, checkin._team; the scanner a switch inside
              it). One we co-host: its door is our event team's alone (cohosts.py). Every member at the door: the same Mark screen -->
-        {#if qrDay || (!next.guestHost && (ours(next) || staff))}<Button kind={staff ? 'secondary' : 'primary'} size="l" full onclick={() => (qrDay && next.guestHost ? sheets.screens(undefined, undefined, undefined, undefined, next.id) : registration(next, qrDay, session.me?.vol?.org))}>{#snippet icon()}<ScanLine size={19} />{/snippet}{sw(staff ? 'roll.tickets' : 'mk.title')}</Button>{/if}
+        {#if qrDay || (!next.guestHost && (ours(next) || staff))}<Button kind={staff ? 'gray' : 'primary'} size="l" full onclick={() => (qrDay && next.guestHost ? sheets.screens(undefined, undefined, undefined, undefined, next.id) : registration(next, qrDay, session.me?.vol?.org))}>{#snippet icon()}<ScanLine size={19} />{/snippet}{sw(staff ? 'roll.tickets' : 'mk.title')}</Button>{/if}
       </section>
     {/if}
 
@@ -431,6 +431,8 @@
         {#if recruitTile}<Row icon={UserPlus} title={cw('cast.card')} value={fresh ? undefined : round?.open ? cw('cast.until', { when: dayMonth(round.closesAt) }) : cw(round ? 'cast.intakeClosed' : recruiting ? 'jr.always' : 'studio.recruitClosed')} count={fresh} accessory="chevron" onclick={openRecruit} />{/if}
         {#if m.ako}<Row icon={GraduationCap} title={t('studio.ako')} accessory="chevron" onclick={() => { haptic.tap(); void import('./AkoDesk.svelte').then((x) => open(x.default, { org: m.org.id, slug: m.org.slug })); }} />{/if}
         {#if may(m, 'memo')}<Row icon={Mail} title={t('studio.memoShort')} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
+        <!-- the volunteers ledger's club alone keeps the old sessions page: its leaving QR and door hand-over live only there -->
+        {#if vol?.ledger && (staff || presVice)}<Row icon={QrCode} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, undefined, undefined, m.org.id); }} />{/if}
         {#if staff}<Row icon={Gift} title={t('santa.title')} value={santa ? tn('santa.playing', santa.taken) : undefined} accessory="chevron" onclick={startSanta} />{/if}
         {#if path}<Row icon={MountainSnow} title={t('op.title')} value={path.steps.top ? t('op.atTop') : t('op.level', { n: level })} accessory="chevron" onclick={openAscent} />{/if}
         {#if vol?.ledger}<Row icon={HandHeart} title={sw('ledg.title')} value={data.vol ? swn('ledg.count', data.vol.people.length) : undefined} accessory="chevron" onclick={() => sheets.volLedger()} />{/if}
@@ -455,6 +457,7 @@
   .page > :global(*) { flex-shrink: 0; }
   .inpane { position: static; padding: 0; } /* the pane is the scroller, with its own edges */
 
+  .roll { margin-top: var(--s-4); }
   .top { display: flex; align-items: center; gap: var(--s-3); }
   .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); }
   button.title { text-align: left; }

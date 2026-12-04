@@ -654,15 +654,6 @@ export const server = {
   assistantSend: (mark: string, pair: string, q: string, a: string): Promise<void> => call('POST', '/assistant/send', { mark, pair, q, a }), // on 👎, the student's own tap: this one signed question and answer, no name
   eventFill: (org: Id, text: string, have?: ChatFill, question?: string): Promise<ChatFill> => call('POST', `/orgs/${org}/events/fill`, { text, have, question }),
   qrCheckin: (p: string): Promise<{ title: string; done: boolean; left?: boolean; event?: Id | null; again?: boolean; already?: Ts; flagged?: boolean; team?: boolean /* marked on the event's team list, not as a guest */ }> => call('POST', '/checkin', { p }), // a scan of the big screen's QR (ci_…): done = counted, else waits for my sign-up
-  /** a roll call (server roll.py): the one tap (my club's running one, else a new one, started), its board (each read keeps the QR alive), the list, a hand mark, a scan put on a row, the table to my chat */
-  rollStart: (o: { org?: Id; event?: Id; title?: string }): Promise<import('./types').RollBoard> => call('POST', '/roll', o),
-  roll: (id: Id): Promise<import('./types').RollBoard> => call('GET', `/roll/${id}`),
-  rollList: (id: Id, text: string): Promise<import('./types').RollBoard> => call('POST', `/roll/${id}/list`, { text }),
-  rollClear: (id: Id): Promise<import('./types').RollBoard> => call('DELETE', `/roll/${id}/list`),
-  rollHand: (id: Id, row: string, on: boolean): Promise<import('./types').RollBoard> => call('POST', `/roll/${id}/hand`, { row, on }),
-  rollLink: (id: Id, user: Id, row: string | null): Promise<import('./types').RollBoard> => call('POST', `/roll/${id}/link`, { user, row }),
-  rollFinish: (id: Id): Promise<import('./types').RollBoard> => call('POST', `/roll/${id}/finish`),
-  rollCsv: (id: Id): Promise<void> => call('POST', `/roll/${id}/csv`),
   screens: (): Promise<import('./types').ScreenSession[]> => call('GET', '/screens'), // the check-in sessions I run (/show)
   bindScreen: (code: string, session?: Id): Promise<import('./types').ScreenSession> => call('POST', '/screens/bind', { code, session }), // a scan of /show's pairing QR (sh_…); conflict/pick: say which session
   screenAct: (id: Id, act: 'start' | 'finish' | 'unpair' | 'out' | 'in' | 'show'): Promise<import('./types').ScreenSession> => call('POST', `/screens/${id}/${act}`), // out/in: the QR marks leaving or arriving; show: this phone is showing it (the lease, checkin.py)

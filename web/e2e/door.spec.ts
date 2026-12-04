@@ -5,7 +5,10 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test, expect, type Phone, type Qa } from './fixtures';
-import ru from '../src/lib/i18n/ru';
+import main from '../src/lib/i18n/ru';
+import staff from '../src/lib/i18n/staff.ru';
+
+const ru = { ...main, ...staff };
 
 const T = (k: string, vars: Record<string, string | number> = {}) =>
   ((ru as Record<string, unknown>)[k] as string).replace(/\{(\w+)\}/g, (_, v) => String(vars[v] ?? ''));
@@ -50,14 +53,14 @@ function admin(qa: Qa, args: string[], input = ''): string {
   return r.stdout;
 }
 
-/** Studio > the event > «Mark» (the door screen) > «Scanner»; the camera is refused here, so Telegram's scanner opens. */
+/** Studio > the event > «Ticket scanner» (the door screen) > «Scanner»; the camera is refused here, so Telegram's scanner opens. */
 async function openScanner(dana: Phone, title: string): Promise<void> {
   const p = dana.page;
   await p.getByRole('button', { name: T('page.clubs') }).first().click();
   await p.locator('section[aria-hidden="false"]').getByText('Open Mic Club', { exact: true }).first().click(); // the tab in view
   const studio = p.getByRole('region', { name: 'Open Mic Club' });
   await studio.getByText(title, { exact: true }).first().click();
-  const markBtn = p.getByRole('button', { name: T('mk.title') }).filter({ visible: true }).last();
+  const markBtn = p.getByRole('button', { name: T('roll.tickets') }).filter({ visible: true }).last(); // the organizer's door, under the roll call
   await expect(p.getByText(T('mg.title'), { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await dana.look('event in Studio');
   await markBtn.click();
