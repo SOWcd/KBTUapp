@@ -488,7 +488,7 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
         return
     # the forum's cards: Accept/Decline an offer, stop the pings; an: more messages like the elective's? (the tapper's own row)
     if f:
-        if not cfg.enable_forum and f[1] in ("ct", "ps"):
+        if not cfg.enable_forum:  # every forum card, the elective's an:y/n too (f[1] is None there)
             return
         u = one(con, "SELECT id, lang FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
         if not u or not msg:

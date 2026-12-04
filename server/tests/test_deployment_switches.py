@@ -75,7 +75,7 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
     assert off.post("/api/reports", headers=headers, json={"target": "fpost", "id": 1}).status_code == 404
     assert off.get("/api/me", headers=headers).json()["consentNow"] == logic.CONSENT
     assert off.post("/api/roster/seen", headers=headers).status_code == 204
-    assert off.get("/api/web/telegram").status_code == 200
+    assert off.get("/api/web/telegram", params={"state": "s" * 32}).status_code == 200
 
 
 def test_disabled_timetable_import_skips_the_student_lookup(env, monkeypatch):
@@ -132,3 +132,17 @@ def test_disabled_forum_skips_channel_and_contact_jobs(env, monkeypatch):
     asyncio.run(outbox.send_due(replace(cfg, enable_forum=False), None))
     for job in (tick, posts, offers):
         job.assert_awaited_once()
+
+
+def test_disabled_forum_ignores_the_elective_card_tap(env, con, monkeypatch):
+    c, cfg = env
+    me = login(c, 1, "ann")
+    tg = AsyncMock()
+    monkeypatch.setattr(bot_dm, "_tg", tg)
+    tg_id = con.execute("SELECT tg_id FROM users WHERE id = ?", (me["id"],)).fetchone()[0]
+    cq = {"id": "q", "from": {"id": tg_id}, "data": "an:y", "message": {"message_id": 5, "chat": {"id": tg_id, "type": "private"}}}
+    asyncio.run(bot_dm._tapped(replace(cfg, enable_forum=False), None, con, cq))
+    assert con.execute("SELECT announce_ok FROM users WHERE id = ?", (me["id"],)).fetchone()[0] is None
+    assert [call.args[2] for call in tg.await_args_list] == ["answerCallbackQuery"]
+    asyncio.run(bot_dm._tapped(cfg, None, con, cq))
+    assert con.execute("SELECT announce_ok FROM users WHERE id = ?", (me["id"],)).fetchone()[0] == 1
