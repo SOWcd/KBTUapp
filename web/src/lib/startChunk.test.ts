@@ -35,8 +35,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  birthdays (PR 716: 215,118): the date's Settings words in the ru dictionary and Avatar's birthday mark. +50 for the
  *  new-club name message (PR 731: 215,166): the no-KBTU words in the ru dictionary. +200 for Patron levels and the
  *  medal ranking (PR 734): their words in the ru dictionary; the ranking screen is lazy. Then down to 210,978 (215,333 ->
- *  210,928): the club screens' recruitment and memo words (cast.*, memo.*: 255 entries) left ru.ts for lib/i18n/club, their screens' chunk. */
-const MAX_START_GZIP = 211_036;
+ *  210,928): the club screens' recruitment and memo words (cast.*, memo.*: 255 entries) left ru.ts for lib/i18n/club, their screens' chunk. +100 when the map's
+ *  Liquid Glass redesign (PR 762) met main on one branch (211,102: 66 B over). */
+const MAX_START_GZIP = 211_136;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
