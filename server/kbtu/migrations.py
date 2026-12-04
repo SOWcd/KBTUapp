@@ -362,4 +362,10 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX qr_sessions_club_day ON qr_sessions(org_id, created_at) WHERE event_id IS NULL AND crew_event_id IS NULL;
     CREATE INDEX qr_sessions_by_ended ON qr_sessions(ended_at, started_at);"""),
     (290, """ALTER TABLE chess_invites ADD COLUMN via_search INTEGER NOT NULL DEFAULT 0 CHECK (via_search IN (0, 1));"""),
+    (291, """CREATE TABLE chess_search_attempts (
+      viewer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX chess_search_attempts_by_viewer ON chess_search_attempts(viewer_id, at);
+    ALTER TABLE chess_invite_limits ADD COLUMN declined_at INTEGER;"""),
 ]

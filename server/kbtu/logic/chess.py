@@ -27,6 +27,7 @@ MODES = ("bullet", "blitz", "rapid")
 START_RATING = 800
 SEARCH = 90
 INVITE_LIFE = 86400
+DECLINE_LIFE = 7 * 86400
 GAME_LIFE = 30 * 86400
 MOVE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?")
 BOARD_THEMES = ("sage", "slate")
@@ -38,7 +39,8 @@ PAIR = f"""JOIN students s ON s.user_id = u.id WHERE {ELIGIBLE} AND NOT {BLOCKED
 FRIENDS = """EXISTS (SELECT 1 FROM friendships f WHERE f.a = MIN({a}, {b}) AND f.b = MAX({a}, {b}))"""
 SEARCHABLE = "{u}.can_friend = 1 AND {u}.tg_username IS NOT NULL"
 INVITE_ALLOWED = f"""({FRIENDS.format(a='i.from_id', b='i.to_id')} OR (i.via_search AND EXISTS (
-    SELECT 1 FROM users recipient WHERE recipient.id = i.to_id AND {SEARCHABLE.format(u='recipient')})))"""
+    SELECT 1 FROM users recipient JOIN chess_players p ON p.user_id = recipient.id
+    WHERE recipient.id = i.to_id AND {SEARCHABLE.format(u='recipient')} AND p.consent = '{CONSENT}')))"""
 
 
 def now_ms() -> int:
@@ -293,7 +295,9 @@ def set_invite_mute(con, v: Viewer, uid: int, muted: bool) -> dict:
     with tx(con):
         _student(con, v)
         if muted:
-            if not _pair(con, v.id, uid, True):
+            if not (one(con, "SELECT 1 WHERE " + FRIENDS.format(a="?1", b="?2"), v.id, uid)
+                    or one(con, "SELECT 1 FROM chess_invites WHERE from_id = ? AND to_id = ?", uid, v.id)
+                    or one(con, "SELECT 1 FROM chess_invite_limits WHERE user_id = ? AND to_id = ?", uid, v.id)):
                 raise ApiError("not_found")
             con.execute("INSERT OR IGNORE INTO chess_invite_mutes VALUES (?, ?)", (v.id, uid))
         else:
@@ -316,22 +320,34 @@ def invitation_sender(con, uid: int, iid: int) -> str | None:
 
 
 def invite(con, v: Viewer, uid: int, control: str = DEFAULT_CONTROL, ranked: bool = False, username: str | None = None) -> dict:
-    from .search import exact_handle
+    from .profiles import search_invite_attempt
 
+    _student(con, v)
+    friend = one(con, "SELECT 1 WHERE " + FRIENDS.format(a="?1", b="?2"), v.id, uid)
+    searching = username is not None or not friend
+    if searching:
+        # Commit even a missing, closed, mismatched or malformed target's attempt before validation.
+        search_invite_attempt(con, v)
     _clock(control)
     with tx(con):
         _student(con, v)
         if not _pair(con, v.id, uid, False):
             raise ApiError("not_found", "chess_target")
         friend = one(con, "SELECT 1 WHERE " + FRIENDS.format(a="?1", b="?2"), v.id, uid)
+        if not searching and not friend:
+            # A friendship removed before this transaction cannot bypass the search allowance.
+            raise ApiError("not_found", "chess_target")
         # Outside the friends list, require the exact handle the sender searched for.
-        if not friend:
-            found = exact_handle(con, v, username or "")
-            if ranked or not found or found["person"]["id"] != uid or not one(
-                    con, f"SELECT 1 FROM users u WHERE u.id = ? AND {SEARCHABLE.format(u='u')}", uid):
+        if searching or not friend:
+            handle = (username or "").strip()
+            if ranked or not re.fullmatch(r"@[A-Za-z0-9_]{4,32}", handle) or not one(
+                    con, f"SELECT 1 FROM users u WHERE u.id = ? AND {SEARCHABLE.format(u='u')} AND lower(u.tg_username) = lower(?)",
+                    uid, handle[1:]) or (not friend and (not _player(con, uid) or _invite_muted(con, uid, v.id))):
                 raise ApiError("not_found", "chess_target")
-        _ready(con, v.id)
         t = core.now()
+        if not friend and one(con, """SELECT 1 FROM chess_invite_limits
+                WHERE user_id = ? AND to_id = ? AND declined_at > ?""", v.id, uid, t - DECLINE_LIFE):
+            raise ApiError("not_found", "chess_target")
         pending = """i.status = 'pending' AND i.at > ?3
             AND ((i.from_id = ?1 AND i.to_id = ?2) OR (i.from_id = ?2 AND i.to_id = ?1))"""
         pair = (v.id, uid, t - INVITE_LIFE)
@@ -340,9 +356,14 @@ def invite(con, v: Viewer, uid: int, control: str = DEFAULT_CONTROL, ranked: boo
             raise ApiError("conflict", "chess_incoming")
         if not found:
             if (one(con, "SELECT COUNT(*) FROM chess_invite_limits WHERE user_id = ? AND at > ?", v.id, t - INVITE_LIFE)[0] >= 20
-                or one(con, "SELECT 1 FROM chess_invite_limits WHERE user_id = ? AND to_id = ? AND at > ?", v.id, uid, t - 120)
-                or one(con, "SELECT 1 FROM chess_invites WHERE from_id = ? AND to_id = ? AND at > ?", v.id, uid, t - 120)):
+                or one(con, "SELECT 1 FROM chess_invite_limits WHERE user_id = ? AND to_id = ? AND at > ?",
+                       v.id, uid, t - (INVITE_LIFE if searching or not friend else 120))
+                or one(con, "SELECT 1 FROM chess_invites WHERE from_id = ? AND to_id = ? AND at > ?",
+                       v.id, uid, t - (INVITE_LIFE if searching or not friend else 120))):
                 raise ApiError("rate_limited", "chess_invites")
+        # Only an actionable challenge may prompt the sender to enroll.
+        _ready(con, v.id)
+        if not found:
             # one bot message per friend a day: cancel and re-invite every 2 minutes must not become 20 DMs
             told = friend and one(con, "SELECT 1 FROM chess_invite_limits WHERE user_id = ? AND to_id = ? AND at > ?", v.id, uid, t - INVITE_LIFE)
             con.execute("INSERT INTO chess_invite_limits (user_id, to_id, at) VALUES (?, ?, ?)", (v.id, uid, t))
@@ -368,6 +389,10 @@ def answer(con, v: Viewer, iid: int, action: str) -> dict:
                     con, f"SELECT 1 FROM chess_invites i WHERE i.id = ? AND {INVITE_ALLOWED}", iid):
                 raise ApiError("not_found")
             _start(con, _ready(con, v.id), _ready(con, r["from_id"]), bool(r["ranked"]), r["time_control"])
+        elif action == "decline" and (r["via_search"] or not one(
+                con, "SELECT 1 WHERE " + FRIENDS.format(a="?1", b="?2"), r["from_id"], v.id)):
+            con.execute("""UPDATE chess_invite_limits SET declined_at = ?
+                WHERE user_id = ? AND to_id = ? AND at = ?""", (core.now(), r["from_id"], v.id, r["at"]))
         con.execute("UPDATE chess_invites SET status = 'closed' WHERE id = ?", (iid,))
     return lobby(con, v)
 
@@ -574,6 +599,8 @@ def sweep(con) -> None:
     t = core.now()
     with tx(con):
         con.execute("DELETE FROM chess_invites WHERE at <= ?", (t - INVITE_LIFE,))
-        con.execute("DELETE FROM chess_invite_limits WHERE at <= ?", (t - INVITE_LIFE,))
+        con.execute("DELETE FROM chess_invite_limits WHERE at <= ? AND (declined_at IS NULL OR declined_at <= ?)",
+                    (t - INVITE_LIFE, t - DECLINE_LIFE))
+        con.execute("DELETE FROM chess_search_attempts WHERE at <= ?", (t - INVITE_LIFE,))
         con.execute("UPDATE chess_players SET search_until = NULL WHERE search_until <= ?", (t,))
         con.execute("DELETE FROM chess_games WHERE ended_at <= ?", (t - GAME_LIFE,))

@@ -272,16 +272,17 @@ def exact_handle(con, v: Viewer, q: str) -> dict | None:
     q = q.strip()
     if not re.fullmatch(r"@[A-Za-z0-9_]{4,32}", q):
         return None
-    # a block either way, or a banned account: not found, and not counted as a profile opened (find_student checks neither)
+    # Requests off hides the exact match regardless of any old or pending request between the pair.
     hidden = con.execute(f"""SELECT 1 FROM users u WHERE lower(u.tg_username) = lower(:name)
-        AND (u.banned_at IS NOT NULL OR NOT {forum_mod._UNBLOCKED.format(u='u.id')})""", {"name": q[1:], "me": v.id}).fetchone()
+        AND (u.can_friend = 0 OR u.banned_at IS NOT NULL OR u.delete_at IS NOT NULL
+             OR NOT {forum_mod._UNBLOCKED.format(u='u.id')})""", {"name": q[1:], "me": v.id}).fetchone()
     if hidden:
         return None
     try:
         s = profiles.find_student(con, v, q)
     except ApiError:
         return None
-    return {"person": s["person"], "course": s["course"]} if not s["me"] and not s.get("closed") else None
+    return {"person": s["person"], "course": s["course"], "exactHandle": q.lower()} if not s["me"] and not s.get("closed") else None
 
 
 def _findable(con, v: Viewer, q: str, forum: bool, n: int) -> list[dict]:

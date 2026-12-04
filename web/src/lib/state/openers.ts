@@ -118,7 +118,7 @@ export function openCheckin(c: MyCheckin): void {
 export const openers = {
   /** invite: opened by their invite link r_<code> (its landing: "Add as a friend", one tap; guests see it too). Any other
    *  card is for students only (server profiles.person): a guest signs in first, then it opens (u_<id> after Microsoft) */
-  person: (id: Id, invite?: InviteLanding, search?: true | string) => invite ? lazy(chunks.person, { id, invite }, 'sheet.person', `invite:${id}:${invite.code}`)
+  person: (id: Id, invite?: InviteLanding, search?: string) => invite ? lazy(chunks.person, { id, invite }, 'sheet.person', `invite:${id}:${invite.code}`)
     : asStudent(() => lazy(chunks.person, search ? { id, search } : { id }, 'sheet.person', id), `u_${id}`),
   /** my QR full screen (the corner of my badge) */
   myQr: (link: string, p: PersonCard) => lazy(() => import('../../screens/profile/MyQr.svelte'), { link, p }),

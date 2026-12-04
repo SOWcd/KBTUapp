@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 
+import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic
@@ -25,6 +26,8 @@ def test_search_more(env, monkeypatch):
     assert people(A, "Bob") == [] and people(A, "Cat") == []
     # an exact @username finds a student who may be added as a friend, and nobody once they turned that off
     assert people(A, "@cat_tg") == [cat]
+    exact = c.get("/api/search/more", headers=A, params={"q": " @CAT_TG "}).json()["people"]
+    assert exact[0]["exactHandle"] == "@cat_tg"
     # ... never across a block (either way) or once banned, and not counted as a profile opened then
     for blocker, blocked in ((cat, ann), (ann, cat)):
         con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (blocker, blocked))
@@ -37,6 +40,7 @@ def test_search_more(env, monkeypatch):
     assert people(A, "@cat_tg") == []
     # the forum open to me (a moderator with FORUM=1): those open to projects by name, never the others, never me
     assert people(M, "Bob") == [bob] and people(M, "Cat") == [] and people(M, "Mod") == []
+    assert "exactHandle" not in c.get("/api/search/more", headers=M, params={"q": "Bob"}).json()["people"][0]
     con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (bob, mod))
     assert people(M, "Bob") == []                                                                    # a block hides both ways
 
@@ -57,3 +61,21 @@ def test_search_more(env, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM meta WHERE key LIKE ?", (f"gsearch:{ann}:%",)).fetchone()[0] == 1
     monkeypatch.setattr(logic.search, "MORE_AN_HOUR", 0)
     assert c.get("/api/search/more", headers=A, params={"q": "calculus"}).status_code == 429
+
+
+@pytest.mark.parametrize("status", ("pending", "declined"))
+@pytest.mark.parametrize("outgoing", (False, True))
+def test_exact_handle_requests_off_overrides_request_history(env, con, status, outgoing):
+    c, _ = env
+    sender = login(c, 140, "ann")["id"]
+    recipient = login(c, 141, "cat")["id"]
+    con.execute("UPDATE users SET tg_username = 'cat_tg', can_friend = 0 WHERE id = ?", (recipient,))
+    a, b = (sender, recipient) if outgoing else (recipient, sender)
+    con.execute("""INSERT INTO friend_requests (from_id, to_id, status, created_at, decided_at)
+        VALUES (?, ?, ?, ?, ?)""", (a, b, status, logic.now(), logic.now()))
+    result = c.get("/api/search/more", headers=tma(140), params={"q": "@cat_tg"})
+    assert result.status_code == 200 and result.json()["people"] == []
+    assert not con.execute("SELECT 1 FROM profile_views").fetchone()
+    con.execute("UPDATE users SET can_friend = 1 WHERE id = ?", (recipient,))
+    exact = c.get("/api/search/more", headers=tma(140), params={"q": "@cat_tg"}).json()["people"]
+    assert [(p["person"]["id"], p["exactHandle"]) for p in exact] == [(recipient, "@cat_tg")]

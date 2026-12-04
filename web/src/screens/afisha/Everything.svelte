@@ -74,6 +74,7 @@
     return once([...local, ...far], (p) => p.person.id);
   });
   const farPeople = $derived(new Set(fresh ? more!.r.people.map((p) => p.person.id) : []));
+  const exactPeople = $derived(new Map(fresh ? more!.r.people.filter((p) => p.exactHandle === key).map((p) => [p.person.id, p.exactHandle!]) : []));
   const news = $derived(once([...data.posts, ...(data.news?.casts ?? []), ...(data.news?.posts ?? [])], (p) => p.id));
   const posts = $derived(session.channel ? once([...channelPosts(), ...(more?.r.posts ?? [])], (p) => p.id) : []);
   const farPosts = $derived(new Set(fresh ? more!.r.posts.map((p) => p.id) : []));
@@ -116,7 +117,7 @@
   // ---- opening
   const tap = (fn: () => void) => () => { haptic.tap(); fn(); };
   const openPerson = (id: number) =>
-    sheets.person(id, undefined, farPeople.has(id) && /^@[a-z0-9_]{4,32}$/.test(key) ? key : true);
+    sheets.person(id, undefined, exactPeople.get(id));
   const openNews = (p: Post) => {
     const list = news.filter((x) => x.org.id === p.org.id);
     sheets.stories([{ org: p.org, items: list.map((post) => ({ post })), unread: false, cast: false }], 0, list.indexOf(p));

@@ -43,14 +43,14 @@
   import { cw } from '../../lib/i18n/cv';
   import { cvDrafts } from '../profile/cvDraft.svelte';
   import ChessPawn from '@lucide/svelte/icons/chess-pawn';
-  import { chess, warmChess } from '../../lib/api/chess';
+  import { chess, warmChess, type ChessLobby } from '../../lib/api/chess';
   import { chessError, confirmChessConsent } from '../../lib/games/chess';
   import { cw as chessWord } from '../../lib/i18n/chess';
   import { singleAction } from '../../ui/guard';
 
   // invite: opened by their invite link (r_<code>, the one link): the landing. A big "Add as a friend" makes
   // friends in one tap, no request (sharing the link was their yes); guests see the card too and sign in at the tap
-  let { overlay, id, invite, search }: { overlay: Overlay; id: Id; invite?: InviteLanding; search?: true | string } = $props();
+  let { overlay, id, invite, search: username }: { overlay: Overlay; id: Id; invite?: InviteLanding; search?: string } = $props();
   const viewer = untrack(() => session.me?.id);
 
   // svelte-ignore state_referenced_locally
@@ -103,8 +103,7 @@
   let next = $state<Friendship | null>(null);
   const shown = $derived.by(() => { const c = p ?? (late || me ? known : null); return c && next ? { ...c, friendship: next } : c; });
 
-  const username = $derived(typeof search === 'string' ? search : undefined);
-  const canChallenge = $derived(!!search && !me && shown && !shown.blocked && (shown.friendship === 'friends' || !!username && !shown.closed)
+  const canChallenge = $derived(!!username && !me && shown && !shown.blocked && !shown.closed
     && session.me?.student && !session.me.student.manual && !session.me.student.studentId.startsWith('staff') && session.me.student.consent !== 'staff');
   let challenging = $state(false);
   let challengeSent = $state(false);
@@ -115,9 +114,16 @@
     haptic.tap();
     const active = () => !overlay.closing && viewer === session.me?.id && !!canChallenge;
     try {
-      const lobby = await warmChess(viewer);
-      if (!active() || (!lobby.enrolled && !await confirmChessConsent(lobby.consent, active, true))) return;
-      const next = await chess.invite(id, undefined, false, username);
+      let next: ChessLobby;
+      try {
+        next = await chess.invite(id, undefined, false, username);
+      } catch (e) {
+        // The server checks the target and cooldowns before asking the sender to enroll.
+        if (!(e instanceof ApiErr) || e.message !== 'chess_consent' || !active()) throw e;
+        const lobby = await warmChess(viewer);
+        if (!active() || !await confirmChessConsent(lobby.consent, active, true)) return;
+        next = await chess.invite(id, undefined, false, username);
+      }
       if (!active()) return;
       challengeSent = next.invites.some((i) => !i.incoming && i.person.id === id);
       haptic.ok();
