@@ -20,6 +20,8 @@ from .core import ApiError, Viewer, one, rows
 from .seats import notify
 
 CONSENT = "chess1"
+# Players who enrolled before this (Almaty 2026-12-07) agreed to friends-only challenges: strangers can't challenge them.
+STRANGER_RELEASE = 1796583600
 DEFAULT_CONTROL = "5+3"
 PRESETS = ("1+0", "1+1", "2+1", "3+0", "3+2", "5+0", DEFAULT_CONTROL, "10+0", "15+10", "30+0")
 RatingMode = Literal["bullet", "blitz", "rapid"]
@@ -40,7 +42,8 @@ FRIENDS = """EXISTS (SELECT 1 FROM friendships f WHERE f.a = MIN({a}, {b}) AND f
 SEARCHABLE = "{u}.can_friend = 1 AND {u}.tg_username IS NOT NULL"
 INVITE_ALLOWED = f"""({FRIENDS.format(a='i.from_id', b='i.to_id')} OR (i.via_search AND EXISTS (
     SELECT 1 FROM users recipient JOIN chess_players p ON p.user_id = recipient.id
-    WHERE recipient.id = i.to_id AND {SEARCHABLE.format(u='recipient')} AND p.consent = '{CONSENT}')))"""
+    WHERE recipient.id = i.to_id AND {SEARCHABLE.format(u='recipient')} AND p.consent = '{CONSENT}'
+    AND p.joined_at >= {STRANGER_RELEASE})))"""
 
 
 def now_ms() -> int:
@@ -319,10 +322,24 @@ def invitation_sender(con, uid: int, iid: int) -> str | None:
     return core.shown_name(person) if person else None
 
 
+def _stranger_ok(con, uid: int) -> bool:
+    p = _player(con, uid)
+    return bool(p and p["joined_at"] >= STRANGER_RELEASE)
+
+
+def _daily_invites(con, uid: int) -> None:
+    if one(con, "SELECT COUNT(*) FROM chess_invite_limits WHERE user_id = ? AND at > ?", uid, core.now() - INVITE_LIFE)[0] >= 20:
+        raise ApiError("rate_limited", "chess_invites")
+
+
 def invite(con, v: Viewer, uid: int, control: str = DEFAULT_CONTROL, ranked: bool = False, username: str | None = None) -> dict:
     from .profiles import search_invite_attempt
 
     _student(con, v)
+    # Sender-only checks first: a sender who can't challenge anyone must learn nothing about the target.
+    with tx(con):
+        _ready(con, v.id)
+        _daily_invites(con, v.id)
     friend = one(con, "SELECT 1 WHERE " + FRIENDS.format(a="?1", b="?2"), v.id, uid)
     searching = username is not None or not friend
     if searching:
@@ -331,6 +348,7 @@ def invite(con, v: Viewer, uid: int, control: str = DEFAULT_CONTROL, ranked: boo
     _clock(control)
     with tx(con):
         _student(con, v)
+        _ready(con, v.id)
         if not _pair(con, v.id, uid, False):
             raise ApiError("not_found", "chess_target")
         friend = one(con, "SELECT 1 WHERE " + FRIENDS.format(a="?1", b="?2"), v.id, uid)
@@ -342,7 +360,7 @@ def invite(con, v: Viewer, uid: int, control: str = DEFAULT_CONTROL, ranked: boo
             handle = (username or "").strip()
             if ranked or not re.fullmatch(r"@[A-Za-z0-9_]{4,32}", handle) or not one(
                     con, f"SELECT 1 FROM users u WHERE u.id = ? AND {SEARCHABLE.format(u='u')} AND lower(u.tg_username) = lower(?)",
-                    uid, handle[1:]) or (not friend and (not _player(con, uid) or _invite_muted(con, uid, v.id))):
+                    uid, handle[1:]) or (not friend and (not _stranger_ok(con, uid) or _invite_muted(con, uid, v.id))):
                 raise ApiError("not_found", "chess_target")
         t = core.now()
         if not friend and one(con, """SELECT 1 FROM chess_invite_limits
@@ -355,14 +373,12 @@ def invite(con, v: Viewer, uid: int, control: str = DEFAULT_CONTROL, ranked: boo
         if found and found["from_id"] != v.id:
             raise ApiError("conflict", "chess_incoming")
         if not found:
-            if (one(con, "SELECT COUNT(*) FROM chess_invite_limits WHERE user_id = ? AND at > ?", v.id, t - INVITE_LIFE)[0] >= 20
-                or one(con, "SELECT 1 FROM chess_invite_limits WHERE user_id = ? AND to_id = ? AND at > ?",
+            _daily_invites(con, v.id)
+            if (one(con, "SELECT 1 FROM chess_invite_limits WHERE user_id = ? AND to_id = ? AND at > ?",
                        v.id, uid, t - (INVITE_LIFE if searching or not friend else 120))
                 or one(con, "SELECT 1 FROM chess_invites WHERE from_id = ? AND to_id = ? AND at > ?",
                        v.id, uid, t - (INVITE_LIFE if searching or not friend else 120))):
                 raise ApiError("rate_limited", "chess_invites")
-        # Only an actionable challenge may prompt the sender to enroll.
-        _ready(con, v.id)
         if not found:
             # one bot message per friend a day: cancel and re-invite every 2 minutes must not become 20 DMs
             told = friend and one(con, "SELECT 1 FROM chess_invite_limits WHERE user_id = ? AND to_id = ? AND at > ?", v.id, uid, t - INVITE_LIFE)

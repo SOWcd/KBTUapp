@@ -43,7 +43,7 @@
   import { cw } from '../../lib/i18n/cv';
   import { cvDrafts } from '../profile/cvDraft.svelte';
   import ChessPawn from '@lucide/svelte/icons/chess-pawn';
-  import { chess, warmChess, type ChessLobby } from '../../lib/api/chess';
+  import { chess, warmChess } from '../../lib/api/chess';
   import { chessError, confirmChessConsent } from '../../lib/games/chess';
   import { cw as chessWord } from '../../lib/i18n/chess';
   import { singleAction } from '../../ui/guard';
@@ -114,16 +114,9 @@
     haptic.tap();
     const active = () => !overlay.closing && viewer === session.me?.id && !!canChallenge;
     try {
-      let next: ChessLobby;
-      try {
-        next = await chess.invite(id, undefined, false, username);
-      } catch (e) {
-        // The server checks the target and cooldowns before asking the sender to enroll.
-        if (!(e instanceof ApiErr) || e.message !== 'chess_consent' || !active()) throw e;
-        const lobby = await warmChess(viewer);
-        if (!active() || !await confirmChessConsent(lobby.consent, active, true)) return;
-        next = await chess.invite(id, undefined, false, username);
-      }
+      const lobby = await warmChess(viewer);
+      if (!active() || (!lobby.enrolled && !await confirmChessConsent(lobby.consent, active, true))) return;
+      const next = await chess.invite(id, undefined, false, username);
       if (!active()) return;
       challengeSent = next.invites.some((i) => !i.incoming && i.person.id === id);
       haptic.ok();

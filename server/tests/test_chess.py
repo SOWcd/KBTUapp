@@ -10,6 +10,17 @@ from kbtu import auth, db, outbox
 from kbtu.logic import chess, profiles
 
 
+def _release(monkeypatch, at):
+    monkeypatch.setattr(chess, "INVITE_ALLOWED", chess.INVITE_ALLOWED.replace(
+        f">= {chess.STRANGER_RELEASE}", f">= {at}"))
+    monkeypatch.setattr(chess, "STRANGER_RELEASE", at)
+
+
+@pytest.fixture(autouse=True)
+def _stranger_release(monkeypatch):
+    _release(monkeypatch, 0)  # players here enroll today; test_stranger_challenges_need_post_release_enrollment checks the gate
+
+
 def _students(c):
     return [login(c, uid, name)["id"] for uid, name in ((101, "alina"), (102, "dana"), (103, "arin"))]
 
@@ -222,12 +233,39 @@ def test_challenge_from_exact_people_search(env):
     assert game["control"] == "5+3" and not game["ranked"]
 
 
-@pytest.mark.parametrize("enrolled", (False, True))
-def test_search_invite_failures_are_indistinguishable_and_counted(env, con, enrolled):
+def test_non_player_sender_learns_nothing_about_the_target(env, con):
+    c, _ = env
+    _, recipient, _ = _students(c)
+    _join(c, 102)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    for uid, name in ((recipient, "@dana_qa"), (recipient, "@other_qa"), (999999, "@dana_qa")):
+        r = c.post(f"/api/chess/invites/{uid}", headers=tma(101), json={"username": name})
+        assert r.status_code == 403 and r.json()["message"] == "chess_consent"
+    assert not con.execute("SELECT 1 FROM chess_search_attempts").fetchone()
+
+
+def test_stranger_challenges_need_post_release_enrollment(env, con, monkeypatch):
     c, _ = env
     sender, recipient, _ = _students(c)
-    if enrolled:
-        _join(c, 101)
+    for uid in (101, 102):
+        _join(c, uid)
+    con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
+    joined = con.execute("SELECT joined_at FROM chess_players WHERE user_id = ?", (recipient,)).fetchone()[0]
+    url, body = f"/api/chess/invites/{recipient}", {"username": "@dana_qa"}
+    _release(monkeypatch, joined + 1)  # enrolled under the friends-only text
+    assert c.post(url, headers=tma(101), json=body).status_code == 404
+    _release(monkeypatch, joined)
+    invite = c.post(url, headers=tma(101), json=body).json()["invites"][0]
+    assert c.get("/api/chess/challenges", headers=tma(102)).json()["invites"][0]["id"] == invite["id"]
+    _release(monkeypatch, joined + 1)  # a pending stranger challenge to a pre-release player is hidden too
+    assert c.get("/api/chess/challenges", headers=tma(102)).json()["invites"] == []
+    assert c.post(f"/api/chess/invites/{invite['id']}/accept", headers=tma(102)).status_code == 404
+
+
+def test_search_invite_failures_are_indistinguishable_and_counted(env, con):
+    c, _ = env
+    sender, recipient, _ = _students(c)
+    _join(c, 101)
     con.execute("UPDATE users SET tg_username = 'dana_qa' WHERE id = ?", (recipient,))
     body = {"username": "@dana_qa"}
     missing = c.post("/api/chess/invites/999999", headers=tma(101), json=body)
@@ -259,10 +297,7 @@ def test_search_invite_failures_are_indistinguishable_and_counted(env, con, enro
     invalid_clock = c.post(f"/api/chess/invites/{recipient}", headers=tma(101), json={**body, "control": "bad"})
     assert invalid_clock.status_code == 400
     attempts += 1
-    result = c.post(f"/api/chess/invites/{recipient}", headers=tma(101), json=body)
-    assert result.status_code == (200 if enrolled else 403)
-    if not enrolled:
-        assert result.json()["message"] == "chess_consent"
+    assert c.post(f"/api/chess/invites/{recipient}", headers=tma(101), json=body).status_code == 200
     assert con.execute("SELECT COUNT(*) FROM chess_search_attempts WHERE viewer_id = ?", (sender,)).fetchone()[0] == attempts + 1
 
 
@@ -309,7 +344,7 @@ def test_search_invite_daily_limit_and_decline_survive_withdrawal(env, con, monk
     c.post(f"/api/chess/invites/{invite['id']}/cancel", headers=tma(101)).raise_for_status()
     c.delete("/api/chess/player", headers=tma(101)).raise_for_status()
     now[0] += 86400 - 1
-    assert send().status_code == 429  # the daily limit is checked before prompting for enrollment
+    assert send().json()["message"] == "chess_consent"  # enrollment comes before any target check
     _join(c, 101)
     now[0] += 1
     invite = send().json()["invites"][0]
