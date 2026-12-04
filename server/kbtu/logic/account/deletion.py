@@ -168,6 +168,7 @@ _DEL_GONE = {
     ("appeal_ai_consents", "user_id"),  # my last opt-in to send an appeal draft abroad
     ("pymk_consents", "user_id"), ("pymk", "user_id"), ("pymk", "other_id"), ("pymk_dismissed", "user_id"), ("pymk_dismissed", "other_id"),  # People you may know: my switch, suggestions to me and of me, dismissals both ways
     ("career_people", "user_id"),  # my career recommendation consent and its directions (career_tracks cascades)
+    ("link_opens", "sharer_id"), ("link_opens", "opener_id"),  # today's opens of shared links, mine and of mine
     ("swear_hits", "user_id"),  # the bot's swear warnings to me in clubs' groups (chatmod.py; by my Telegram id too, below)
     ("org_history", "user_id"),  # last: org_members' trigger writes it
 }
@@ -295,7 +296,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (f"roster_done:{key}", str(core.now())))
         con.execute("""UPDATE users SET bio = '', showcase = '', qr_code = NULL, link_code = NULL, cal_token = NULL, nick = NULL, avatar_tg = 1,
             avatar_file_id = NULL, tg_username = NULL, tg_first_name = '', tg_last_name = '', tg_photo_url = NULL, tg_photo_path = NULL, tg_photo_src = NULL, tg_photo_at = NULL, mark = NULL,
-            skin_org = NULL, skin_pick = NULL, skin_look = NULL, frame = NULL, card_no = NULL, delete_at = NULL, city = NULL, city_hidden = 0, referred_by = NULL, announce_ok = NULL,
+            skin_org = NULL, skin_pick = NULL, skin_look = NULL, frame = NULL, card_no = NULL, delete_at = NULL, city = NULL, city_hidden = 0, referred_by = NULL, link_opens = 0, announce_ok = NULL,
             policy_version = NULL, policy_at = NULL, role = 'user', is_founder = 0, forum_seen_msg = 0,
             notification_undo = '{}', birth_date = NULL, birth_date_consent_at = NULL, birthday_notify = 0 WHERE id = ?""", (v.id,))  # a burnt number isn't given again
         con.execute("UPDATE roster_pending SET claimed_by = NULL WHERE claimed_by = ?", (v.id,))

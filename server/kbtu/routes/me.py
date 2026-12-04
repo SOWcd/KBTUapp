@@ -156,7 +156,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/referral", status_code=204)
     def refer(con: Con, v: Me, body: dict = Body(...)):
-        logic.refer(con, v, body.get("code"))
+        logic.refer(con, v, body.get("code"), body.get("link", ""))
 
     @api.post("/api/me/calendar")
     def my_calendar(con: Con, v: Me):

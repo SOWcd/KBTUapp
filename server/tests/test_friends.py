@@ -5,7 +5,7 @@ import time
 
 from kbtu import db, logic
 from kbtu.logic import evextras, Viewer
-from helpers import api_code, delete_now, env, ev_row, it_club, login, racing, tma  # noqa: F401  (env: the fixture)
+from helpers import api_code, delete_now, env, ev_row, it_club, login, racing, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
 def test_friends(env, con):
@@ -88,7 +88,7 @@ def test_referrals(env, con):
     c, cfg = env
     ann = login(c, 100, "ann")
     code = ann["referrals"]["code"]
-    assert ann["referrals"] == {"count": 0, "code": code} and len(code) == 10
+    assert ann["referrals"] == {"count": 0, "opens": 0, "code": code} and len(code) == 10
     other = login(c, 101, "ole")["referrals"]["code"]
     refer = lambda tg, cd: c.post("/api/referral", headers=tma(tg), json={"code": cd}).status_code  # noqa: E731
     assert refer(100, code) == 204 and con.execute("SELECT referred_by FROM users WHERE tg_id = 100").fetchone()[0] is None  # not myself
@@ -115,6 +115,52 @@ def test_referrals(env, con):
     assert con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND ref = 'ach:referral:2'", (ann["id"],)).fetchone()
     delete_now(c, cfg, tma(103))                                                         # one of them leaves: no longer counted
     assert c.get("/api/me", headers=tma(100)).json()["referrals"]["count"] == 2
+
+
+def test_link_opens_and_brought(env, con, monkeypatch):
+    """A shared link's opens: once per opener per link per day (signed in or not; my own never), at most
+    LINKS_A_DAY links from one opener a day, again the next day; brought: only who signed in with KBTU. Both in my
+    /api/me and in the Admin stats' top, counts only; the pairs go with the night, the counts stay."""
+    from kbtu.logic.account.signin import LINKS_A_DAY, forget_opens
+    c, cfg = env
+    ann, ole = login(c, 300, "ann"), login(c, 301, "ole")
+    code = ann["referrals"]["code"]
+    share = logic.seats.ev_ref(ann["id"])                                              # her event cards' code
+    refer = lambda tg, cd, link: c.post("/api/referral", headers=tma(tg), json={"code": cd, "link": link}).status_code  # noqa: E731
+    opens = lambda: c.get("/api/me", headers=tma(300)).json()["referrals"]["opens"]  # noqa: E731
+    t = [logic.now()]
+    set_clock(monkeypatch, lambda: t[0])
+    for _ in range(3):                                                                 # tapped again and again: one
+        assert refer(301, code, "r") == 204
+    assert refer(300, code, "r") == 204 and opens() == 1                                # my own: nothing
+    assert refer(301, share, "ev_7") == 204 and refer(301, share, "ev_8") == 204 and opens() == 3  # another link: counts
+    assert refer(301, share, "<script>") == 204 and opens() == 4                     # an odd link: one key, still an open
+    for e in range(9, 9 + LINKS_A_DAY):                                                # cycling every event's card
+        refer(301, share, f"ev_{e}")
+    assert opens() == LINKS_A_DAY
+    c.get("/api/me", headers=tma(302))                                                  # a guest's open counts too
+    assert refer(302, code, "r") == 204 and opens() == LINKS_A_DAY + 1
+    t[0] += 86400                                                                      # the next day: once more
+    forget_opens(con)
+    assert con.execute("SELECT COUNT(*) FROM link_opens").fetchone()[0] == 0
+    assert refer(301, code, "r") == 204 and refer(301, code, "r") == 204 and opens() == LINKS_A_DAY + 2
+    # brought: the guest (302) came by Ann's link, counts once signed in with KBTU; Ole (signed in already) never
+    assert c.get("/api/me", headers=tma(300)).json()["referrals"]["count"] == 0
+    uid = con.execute("SELECT id FROM users WHERE tg_id = 302").fetchone()[0]
+    con.execute("""INSERT INTO students (user_id, student_id, first_name, last_name, course, consent_version, consent_at, manual, synced_at, verified_at)
+        VALUES (?, '25B000302', 'X', 'Testov', 1, '1', 0, 1, 0, 0)""", (uid,))
+    logic.ms_link(con, uid, {"oid": "o302", "email": "x302@kbtu.kz", "first": "X", "last": "Testov"})
+    assert c.get("/api/me", headers=tma(300)).json()["referrals"]["count"] == 1
+    # the Admin stats: the top sharers and their counts, nobody they brought
+    assert c.get("/api/admin/stats", headers=tma(301)).status_code == 403
+    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (ole["id"],))
+    top = c.get("/api/admin/stats", headers=tma(301)).json()["referrers"]
+    assert [(r["person"]["id"], r["n"]) for r in top["brought"]] == [(ann["id"], 1)]
+    assert [(r["person"]["id"], r["n"]) for r in top["opens"]] == [(ann["id"], LINKS_A_DAY + 2)]
+    assert set(top["brought"][0]) == {"person", "n"}
+    delete_now(c, cfg, tma(300))                                                       # gone with the account
+    assert con.execute("SELECT link_opens FROM users WHERE id = ?", (ann["id"],)).fetchone()[0] == 0
+    assert c.get("/api/admin/stats", headers=tma(301)).json()["referrers"] == {"brought": [], "opens": []}
 
 
 def test_invite_link_adds_friend(env, con):

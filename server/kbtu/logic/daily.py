@@ -262,6 +262,7 @@ def stats_day(con) -> None:
     # retention among them) until tomorrow, and every night while it keeps failing (Inkar's review, #349)
     for sweep in (notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep,
                   stats.forget,      # the anonymous usage counters: 180 days
+                  forget_opens,      # who opened whose shared link: today only (the counts stay)
                   appeals.forget,    # appeals to SG: 90 days after closing, 180 at most
                   mapflaws.sweep,
                   library.sweep,     # library seats: sits and reports a week
@@ -308,8 +309,22 @@ def admin_stats(con, v: Viewer) -> dict:
             "msCutoff": core.MS_AGE_CUTOFF,
             "ai": ai_state(con), "today": one(con, "SELECT COUNT(*) FROM visits WHERE day = ?", day_of(t))[0],
             "notificationCounts": notifications.summary(con, t),
+            "referrers": _referrers(con),
             "days": [{"day": r["day"], "active": r["active"], "new": r["new"], "students": r["students"]}
                      for r in rows(con, "SELECT * FROM stats_days WHERE day >= ? ORDER BY day", day_of(t) - 30)]}
+
+
+def _referrers(con, top: int = 20) -> dict:
+    """The top sharers: by students brought (medals.brought: signed in with KBTU) and by their links' opens
+    (signin.refer). Only the sharers and their counts, never whom they brought."""
+    brought = rows(con, """SELECT u.referred_by AS id, COUNT(*) AS n FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 0
+        WHERE u.referred_by IS NOT NULL GROUP BY u.referred_by ORDER BY n DESC, id LIMIT ?""", top)
+    opens = rows(con, "SELECT id, link_opens AS n FROM users WHERE link_opens > 0 ORDER BY n DESC, id LIMIT ?", top)
+    ids = {r["id"] for r in [*brought, *opens]}
+    # students only: a deleted account (its student row gone) keeps others' referred_by, never a place here
+    who = {p["id"]: p for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(ids))}) AND s.user_id IS NOT NULL", *ids)} if ids else {}
+    return {k: [{"person": core.person_ref(who[r["id"]]), "n": r["n"]} for r in got if r["id"] in who]
+            for k, got in (("brought", brought), ("opens", opens))}
 
 
 def admin_day(con, v: Viewer, day: int) -> dict:
@@ -372,6 +387,7 @@ def wipe_hidden_posts(con) -> list[str]:
 from . import core  # noqa: E402
 from .account.journal import _prune_deletion_log  # noqa: E402
 from .account.me_page import me  # noqa: E402
+from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
