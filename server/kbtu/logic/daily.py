@@ -230,6 +230,8 @@ def stats_day(con) -> None:
     con.execute("DELETE FROM user_platforms WHERE seen_at < ?", (core.now() - 90 * 86400,))  # 90 days, as the policy says
     con.execute("DELETE FROM android_app WHERE seen_at < ?", (core.now() - 90 * 86400,))  # the same device kind, the same 90
     con.execute("DELETE FROM roster_pending WHERE created_at <= ?", (core.now() - 90 * 86400,))
+    from . import phonesuggest
+    con.execute("DELETE FROM profile_suggestions WHERE created_at <= ?", (core.now() - phonesuggest.KEEP,))  # 30 days, as the policy says
     from .account import PREFILL_KEEP
     for table in ("prefill", "prefill_rest"):
         con.execute(f"DELETE FROM {table} WHERE loaded_at <= ?", (core.now() - PREFILL_KEEP,))

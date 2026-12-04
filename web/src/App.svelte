@@ -24,7 +24,7 @@
   import { burst } from './ui/burst';
   import { hiNow, nextUp, once, opened, returning, seen } from './lib/greet';
   import { visit } from './lib/helpus';
-  import { nameOf } from './lib/short';
+  import { nameOf, schoolShort } from './lib/short';
   import { sheets } from './lib/state/sheets';
   import { i18n, subjectOf } from './lib/i18n/index.svelte';
   import { classEmoji } from './lib/i18n/subjects';
@@ -631,6 +631,17 @@
     dmHinted = true;
     return lazy(dmSheet, {});
   }
+  // an organizer's guest list has what my profile lacks (a phone, a school, a year): asked once, whatever the answer;
+  // only a yes saves it (server logic/phonesuggest.py). A launch that never got an answer through asks again.
+  async function suggestedAsk() {
+    const s = session.me?.suggested;
+    if (!s || session.banned || session.revoked) return;
+    const rest = [s.school && schoolShort(s.school), s.course && t('person.course', { n: s.course })].filter(Boolean).join(' \u00b7 ');
+    const yes = await sheets.ask({ title: t(rest ? 'pd.sugAll' : 'pd.sugPhone'), facts: [s.phone, rest].filter((x): x is string => !!x),
+      text: t('pd.sugText', { event: s.event }), ok: t('pd.sugYes'), cancel: t(rest ? 'pd.sugNoAll' : 'pd.sugNo') });
+    try { const me = await api.answerSuggested(s.id, yes); if (session.me) session.me = { ...session.me, ...me }; if (yes) { haptic.ok(); say(t('pd.sugSaved'), 'sparkles_3d'); } }
+    catch { if (yes) { haptic.error(); say(t('common.error'), 'warning_3d'); } }
+  }
   function installHint() {
     if (hinted) return;
     if (!inTelegram || onComputer || tg.startParam || seen('kb-install')) return;
@@ -719,7 +730,7 @@
         moment(tgComment);
         if (desk) moment(() => { if (deskRegistry(session.me?.oversee, tg.startParam, inTelegram && onComputer, registryOpened)) sheets.registry(); });
       }
-      booted = true; setTimeout(() => { moment(celebrate); moment(installHint); moment(dmHint); });
+      booted = true; setTimeout(() => { moment(celebrate); moment(suggestedAsk); moment(installHint); moment(dmHint); });
     });
     const clockTimer = setInterval(() => (clock = nowTs()), 30000);
 

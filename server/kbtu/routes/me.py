@@ -91,6 +91,13 @@ def add(api: APIRouter, s: Setup) -> None:
         logic.consent(con, v, body.get("version"), policy)
         return me_payload(request, con, v)  # the app replaces its Me, while the personal report log lives separately
 
+    @api.post("/api/me/suggested")
+    def suggested(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        """An organizer's list suggested my phone, school or year: yes (with the consent's version) saves what my
+        profile lacks, no saves nothing."""
+        logic.phonesuggest.answer(con, v, body.get("id"), body.get("yes") is True, body.get("consent"))
+        return me_payload(request, con, v)
+
     @api.post("/api/me/dm")
     def dm_on(request: Request, con: Con, v: Me, body: dict | None = Body(None)):
         _mini_app_only(request)
