@@ -47,6 +47,14 @@ test('an event open', async ({ open }) => {
   await expect(pill(p, 'web.menu')).toBeVisible();
 });
 
+test('a photo open: its actions are named under ⋯, never one blind tap', async ({ open }) => {
+  const p = await settled(await open('Ali'));
+  await pill(p, 'web.menu').click();
+  await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('fc.photo'), exact: true }).first().click();
+  await pill(p, 'common.more').click();
+  await expect(p.page.getByRole('menuitem', { name: tr('cm.report'), exact: true })).toBeVisible();
+});
 
 test('wide Events page puts navigation and featured cards above the agenda', async ({ page, open }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
