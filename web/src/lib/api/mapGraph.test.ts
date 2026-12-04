@@ -9,13 +9,14 @@ import { server } from './client';
 
 it('shares a map graph read, retries a failure and reuses the loaded graph', async () => {
   const graph = { n: [], e: [], ver: 0 };
-  const fetch = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(Response.json(graph));
+  // a 500, not a dropped line or a restart's 502-504: those a read waits out itself (client.ts RESTART)
+  const fetch = vi.fn().mockResolvedValueOnce(new Response('', { status: 500 })).mockResolvedValueOnce(Response.json(graph));
   vi.stubGlobal('window', {});
   vi.stubGlobal('fetch', fetch);
   try {
     const failed = server.mapGraph();
     expect(server.mapGraph()).toBe(failed);
-    await expect(failed).rejects.toThrow('network');
+    await expect(failed).rejects.toThrow('unavailable');
     const loaded = server.mapGraph();
     expect(server.mapGraph()).toBe(loaded);
     await expect(loaded).resolves.toEqual(graph);

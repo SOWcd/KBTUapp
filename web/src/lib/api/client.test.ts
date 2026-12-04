@@ -88,3 +88,17 @@ it('loadMe does not turn a refusal without platform details into a global ban', 
   expect(request.aborted).toBe(false);
   expect([...values]).toEqual(saved);
 });
+
+it('a read waits out a deploy restart; a write is never sent twice', async () => {
+  const { server } = await signedIn();
+  fetcher.mockRejectedValueOnce(new TypeError('Load failed'))
+    .mockResolvedValueOnce(new Response('', { status: 502 }))
+    .mockResolvedValueOnce(new Response('[]', { status: 200 }));
+  await expect(server.castings()).resolves.toEqual([]);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+
+  fetcher.mockReset();
+  fetcher.mockResolvedValueOnce(new Response('', { status: 502 }));
+  await expect(server.applyRound(1, application)).rejects.toMatchObject({ code: 'unavailable' });
+  expect(fetcher).toHaveBeenCalledOnce();
+});
