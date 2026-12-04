@@ -1,6 +1,6 @@
 #!/bin/sh
 # English everywhere outside UI strings (AGENTS.md): refuses Cyrillic in added lines, except in the UI strings
-# (web/src/lib/i18n/), the bot's texts (server/kbtu/texts/) and server/kbtu/i18n/ (legal pages, school names), the pitch pages (web/public/pitch*.html), the brief (web/public/sabit.html), the join page (web/public/join.html: its card for people), the install pages (web/public/install.html, android.html: their three languages inline), the Play store listing (android/listing.md) and the iPhone app's system prompts (ios/KBTUApp/*.lproj).
+# (web/src/lib/i18n/), the bot's texts (server/kbtu/texts/) and server/kbtu/i18n/ (legal pages, school names), the pitch pages (web/public/pitch*.html), the brief (web/public/sabit.html), the join page (web/public/join.html: its card for people), the install pages (web/public/install.html, android.html: their three languages inline), the Play store listing (android/listing.md) the iPhone app's system prompts (ios/KBTUApp/*.lproj) and the students' Q&A data (server/kbtu/kbtu-qa/).
 # In tests, write Cyrillic as \u escapes. It also refuses citations of the private spec and plan (section or item
 # numbers): a comment states its rule itself.
 #   as the pre-commit hook, on what is staged:  git config core.hooksPath .githooks  (once per clone)
@@ -11,7 +11,7 @@ if [ -n "$1" ]; then set -- "$1...HEAD"
 elif git rev-parse -q --verify MERGE_HEAD >/dev/null; then set -- --cached MERGE_HEAD
 else set -- --cached; fi
 git -c core.quotepath=off diff "$@" -U0 --no-color --no-ext-diff --diff-filter=d -- . \
-    ':(exclude)web/src/lib/i18n' ':(exclude)server/kbtu/texts' ':(exclude)server/kbtu/i18n' ':(exclude)web/public/pitch*.html' ':(exclude)web/public/sabit.html' ':(exclude)web/public/install.html' ':(exclude)web/public/join.html' ':(exclude)web/public/android.html' ':(exclude)android/listing.md' ':(exclude)ios/KBTUApp/*.lproj/*' |
+    ':(exclude)web/src/lib/i18n' ':(exclude)server/kbtu/texts' ':(exclude)server/kbtu/i18n' ':(exclude)web/public/pitch*.html' ':(exclude)web/public/sabit.html' ':(exclude)web/public/install.html' ':(exclude)web/public/join.html' ':(exclude)web/public/android.html' ':(exclude)android/listing.md' ':(exclude)ios/KBTUApp/*.lproj/*' ':(exclude)server/kbtu/kbtu-qa' |
   perl -CS -ne '
     if (/^\+\+\+ b\/(.*)/) { $f = $1; next }
     if (/^@@ -\d+(?:,\d+)? \+(\d+)/) { $n = $1; next }

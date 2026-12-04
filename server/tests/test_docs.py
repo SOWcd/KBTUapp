@@ -8,6 +8,8 @@ import re
 import sqlite3
 import zipfile
 
+import pytest
+
 from kbtu import docs, llm, logic
 from test_core import _board_on, env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -15,6 +17,57 @@ W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 # "The scholarship is paid on the 25th of each month to a Halyk card." / "Questions about the scholarship"
 SCHOLARSHIP = "\u0421\u0442\u0438\u043f\u0435\u043d\u0434\u0438\u044f \u0432\u044b\u043f\u043b\u0430\u0447\u0438\u0432\u0430\u0435\u0442\u0441\u044f 25 \u0447\u0438\u0441\u043b\u0430 \u043d\u0430 \u043a\u0430\u0440\u0442\u0443 Halyk."
 ASK = "\u041a\u043e\u0433\u0434\u0430 \u043f\u0440\u0438\u0434\u0451\u0442 \u0441\u0442\u0438\u043f\u0435\u043d\u0434\u0438\u044e?"  # "when does the scholarship (acc.) come?"
+
+
+REAL_QA = docs.QA
+
+
+@pytest.fixture(autouse=True)
+def _no_qa(tmp_path, monkeypatch):
+    """The made-up documents alone: the real Q&A set (kbtu/kbtu-qa) only where a test puts it back."""
+    empty = tmp_path / "qa.csv"
+    empty.write_text("id,question,answer,question_eng,answer_eng\n")
+    monkeypatch.setattr(docs, "QA", empty)
+
+
+def _qa_rows() -> dict[str, dict]:
+    import csv
+    with REAL_QA.open(encoding="utf-8", newline="") as f:
+        return {r["id"]: r for r in csv.DictReader(f)}
+
+
+def test_qa_set_answers_its_questions(tmp_path, monkeypatch):
+    monkeypatch.setattr(docs, "QA", REAL_QA)
+    rep, out = _build(tmp_path)
+    rows = _qa_rows()
+    assert rep["qa"] >= len(rows) == 186
+    ix = docs.Index(str(out))
+    # each language's own question finds its row among the excerpts the assistant gets (DOCS_K = 4)
+    for rid, key in (("30", "question"), ("56", "question"), ("105", "question_eng"), ("161", "question"),
+                     ("78", "question_eng"), ("132", "question")):
+        hits = ix.search(rows[rid][key], k=4)
+        assert f"#{rid}" in [h["at"] for h in hits if h["title"] == docs.QA_TITLE], (rid, [h["at"] for h in hits])
+    hit = next(h for h in ix.search(rows["56"]["question"], k=4) if h["at"] == "#56")
+    assert hit["year"] == "2025-26" and docs.cite([hit]).startswith("[kbtu-qa (salyamq, MIT), #56] (academic year 2025-26) ")
+    con = sqlite3.connect(out)
+    text = " ".join(r[0] for r in con.execute("SELECT text FROM chunks WHERE doc = 'kbtu-qa'"))
+    assert "site_2course@kbtu.kz" in text and "[...]" not in text  # the offices' mailboxes stay, nothing personal to cut
+    con.close()
+
+
+def test_add_qa_into_a_built_file(tmp_path, monkeypatch):
+    _, out = _build(tmp_path)  # built without the set, as production's file was
+    con = sqlite3.connect(out)
+    before = con.execute("SELECT COUNT(*), (SELECT value FROM meta WHERE key = 'gen') FROM chunks").fetchone()
+    con.close()
+    monkeypatch.setattr(docs, "QA", REAL_QA)
+    n = docs.add_qa(out)["qa"]
+    assert docs.add_qa(out)["qa"] == n >= 186  # again: replaced, not doubled
+    con = sqlite3.connect(out)
+    count, gen = con.execute("SELECT COUNT(*), (SELECT value FROM meta WHERE key = 'gen') FROM chunks").fetchone()
+    con.close()
+    assert count == before[0] + n and gen != before[1] and not tmp_path.joinpath("docs.building").exists()
+    assert docs.Index(str(out)).search(ASK, k=4)  # the index rebuilt over both
 
 
 def _docx(path, paras: list[tuple[str | None, str]]) -> None:
