@@ -291,7 +291,7 @@ export interface PersonRef { birthdayToday?: boolean; id: Id; name: string; nick
  *  no yes from them (or no account, banned, deleted): the app signs the line "Student", each such line a row of its
  *  own (nothing says two of them are one person's), nothing else comes */
 export type CreditKind = 'idea' | 'find' | 'code';
-export interface CreditItem { kind: CreditKind; text: Record<Lang, string>; on: string /* YYYY-MM-DD it shipped */; via_ai: boolean }
+export interface CreditItem { kind: CreditKind; text: Record<Lang, string>; on: string /* YYYY-MM-DD it shipped */ }
 export interface CreditPerson { honor?: boolean; person: PersonRef | null; gh?: string /* a GitHub login: a nameless card's lines together under it, or a named person's own */; items: CreditItem[] }
 export interface Credits {
   founder: PersonRef | null;

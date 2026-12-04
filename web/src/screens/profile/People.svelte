@@ -82,7 +82,7 @@
 
 {#snippet lines(items: CreditItem[])}
   {#each items as i, n (n)}
-    <span class="ln"><span>{lineOf(i)}{#if i.via_ai} <span class="ai">{t('cr.ai')}</span>{/if}</span></span>
+    <span class="ln"><span>{lineOf(i)}</span></span>
   {/each}
 {/snippet}
 
@@ -187,7 +187,6 @@
   .nm { font: 600 var(--fs-row)/1.25 var(--font-text); letter-spacing: -0.01em; overflow-wrap: anywhere; }
   .rl { font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--accent-text); }
   .ln { display: flex; gap: 6px; font: 450 var(--fs-body)/1.35 var(--font-text); letter-spacing: -0.008em; color: var(--text-2); overflow-wrap: anywhere; }
-  .ai { display: inline-block; padding: 0 var(--s-1); border-radius: var(--r-xs); background: var(--fill); color: var(--text-3); font: 500 var(--fs-cap)/1.5 var(--font-text); white-space: nowrap; vertical-align: baseline; }
   .ki { flex: none; display: inline-flex; align-items: center; height: 1.35em; color: var(--text-3); }
   .mk { flex: none; display: inline-flex; margin-right: -4px; color: var(--text-3); opacity: 0.6; }
   /* under the lines, from the text's edge; 44 to the finger */

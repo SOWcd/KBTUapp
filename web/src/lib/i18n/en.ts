@@ -1917,7 +1917,6 @@ const en: Dict = {
   'cr.founder': "Creator",
   'cr.idea': "The app's idea",
   'cr.team': "Chief vibe coder",
-  'cr.ai': "Helped with AI",
   'cr.n.idea': "Ideas",
   'cr.n.find': "Bugs found",
   'cr.student': "Student",
