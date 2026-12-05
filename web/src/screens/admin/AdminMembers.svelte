@@ -19,9 +19,8 @@
 
   let { overlay }: { overlay: Overlay } = $props();
   staffOnly(() => overlay);
-  type Loaded = Awaited<ReturnType<typeof api.memberLoad>>;
-  let counts = $state<MemberCounts | null>(null), done = $state<Loaded | null>(null);
-  $effect(() => { api.memberCounts().then((c) => (counts = c)).catch(() => say(t('common.error'), 'warning_3d')); });
+  let counts = $state<MemberCounts | null>(null), done = $state<MemberCounts | null>(null);
+  $effect(() => { api.members('GET').then((c) => (counts = c)).catch(() => say(t('common.error'), 'warning_3d')); });
 
   const MAIL = /^\S+@\S+\.\S+$/;
   let input = $state<HTMLInputElement>(), file = $state(''), rows = $state<string[][]>([]), busy = $state(false);
@@ -54,7 +53,7 @@
   async function load() {
     if (busy) return;
     busy = true;
-    try { done = await api.memberLoad(rows); counts = done; rows = []; file = ''; haptic.ok(); }
+    try { done = await api.members('POST', rows); counts = done; rows = []; file = ''; haptic.ok(); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
@@ -62,7 +61,7 @@
   async function clear() {
     haptic.tap();
     if (!(await sheets.ask({ title: sw('adm.memberList.clearAsk'), text: sw('adm.memberList.clearText', { n: counts?.waiting ?? 0 }), ok: sw('adm.memberList.clear'), cancel: t('common.cancel'), danger: true }))) return;
-    try { counts = await api.memberClear(); done = null; haptic.ok(); }
+    try { counts = await api.members('DELETE'); done = null; haptic.ok(); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
 </script>
@@ -77,7 +76,7 @@
     </Group>
     {#if done}
       <Group footnote={done.bad ? sw('adm.memberList.badHint') : undefined}>
-        <Row dense title={sw('adm.memberList.added')} value={String(done.added)} />
+        <Row dense title={sw('adm.memberList.added')} value={String(done.added ?? 0)} />
         {#if done.updated}<Row dense title={sw('adm.memberList.updated')} value={String(done.updated)} />{/if}
         {#if done.known}<Row dense title={sw('adm.memberList.known')} value={String(done.known)} />{/if}
         {#if done.bad}<Row dense title={sw('adm.memberList.bad')} value={String(done.bad)} invalid />{/if}

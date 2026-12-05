@@ -248,9 +248,7 @@ export const server = {
   // a client deployment's own verification (server logic/memberlist.py): a code to the listed e-mail, then the code back
   memberCode: (email: string): Promise<void> => call('POST', '/members/code', { email }),
   memberConfirm: (code: string, consentVersion: string): Promise<void> => call('POST', '/members/confirm', { code, consentVersion }),
-  memberCounts: (): Promise<MemberCounts> => call('GET', '/admin/members'),
-  memberClear: (): Promise<MemberCounts> => call('DELETE', '/admin/members'), // the rows nobody confirmed; confirmed members stay
-  memberLoad: (rows: string[][]): Promise<MemberCounts & { added: number; updated: number; known: number; bad: number }> => call('POST', '/admin/members', { rows }),
+  members: (how: 'GET' | 'POST' | 'DELETE', rows?: string[][]): Promise<MemberCounts> => call(how, '/admin/members', rows && { rows }), // Admin's list: its counts, an upload (the counts with added, updated, known, bad), the waiting rows cleared
   manualLogin: (i: { firstName: string; lastName: string; studentId: string; course: number }, consentVersion: string): Promise<Me> => call('POST', '/kbtu/manual', { ...i, consentVersion }), // only while it isn't
   updateMe: (patch: Partial<Settings> & { birthDate?: string | null; birthDateConsent?: boolean; birthdayNotify?: boolean; bio?: string; showcase?: string[]; nick?: string | null; avatarTg?: boolean; skin?: Id | 'sower' | Archived | null; frame?: string | null; phone?: string | null; school?: string | null; course?: number; city?: string | null; cityHidden?: boolean; notifyVia?: 'app' | 'telegram' }
     & { [k in Exclude<Fixable, 'course' | 'school'>]?: string }): Promise<Me> => call('PATCH', '/me', patch), // phone, city: null deletes it; a Fixable: once each (the server says `fixed` after)

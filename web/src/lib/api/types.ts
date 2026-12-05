@@ -1145,4 +1145,4 @@ export interface AkoSlot { id: Id; at: Ts; minutes: number; cap: number; who: st
 /** the team's desk in Studio: manage (head+) or read only (a reviewer); days: each day's Teams link by YYYY-MM-DD */
 export interface AkoDesk { manage: boolean; programs: AkoProgram[]; apps: AkoRow[]; slots: AkoSlot[]; days: Record<string, string>; cutoff: number }
 
-export interface MemberCounts { waiting: number; confirmed: number } // Admin's member list: still on the list, confirmed from it
+export interface MemberCounts { waiting: number; confirmed: number; added?: number; updated?: number; known?: number; bad?: number } // Admin's member list: still on the list, confirmed from it
