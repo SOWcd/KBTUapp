@@ -401,7 +401,7 @@
     <!-- KBTU's anthem: the words and the song -->
     <Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => sheets.anthem()} />
     <!-- games: a student's row sits up by the squares; anyone else signed in (a friend's room link) has it here -->
-    {#if !me?.student}<Row icon={Gamepad2} title={t('games.title')} accessory="chevron" onclick={() => sheets.games(false)} />{/if}
+    {#if me && !me.student}<Row icon={Gamepad2} title={t('games.title')} accessory="chevron" onclick={() => sheets.games(false)} />{/if}
     <!-- appeals to the Student Government (APPEALS): their entry is the Forum tab's card under the composer;
          here only for a person without that tab, so nobody loses it (SG's queue is its panel, top right) -->
     {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
