@@ -415,4 +415,18 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX member_codes_by_email ON member_codes(email, sent_at);"""),
     (295, """ALTER TABLE chess_games ADD COLUMN w_draw_ply INTEGER;  -- the ply of white's last draw offer: one per DRAW_GAP plies
     ALTER TABLE chess_games ADD COLUMN b_draw_ply INTEGER;"""),
+    (296, """CREATE TABLE tt_accounts (  -- a club's TikTok profile among its links (tiktokfeed.py)
+      org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle     TEXT NOT NULL,                       -- lowercase, no @
+      tt_id      TEXT,                                -- the handle once its posts were read; NULL: no such profile (yet)
+      seen_until INTEGER,
+      checked_at INTEGER NOT NULL,
+      PRIMARY KEY (org_id, handle)) STRICT;
+    CREATE TABLE tt_videos (
+      video_id     TEXT PRIMARY KEY,
+      org_id       INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle       TEXT NOT NULL,
+      post_id      INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+      published_at INTEGER NOT NULL) STRICT;
+    CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);"""),
 ]
