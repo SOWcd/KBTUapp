@@ -63,6 +63,8 @@
   const playable = $derived(canPlay && turn === game?.side);
   const premovable = $derived(canPlay && turn !== game?.side);
   const balance = $derived(boardFen ? materialBalance(boardFen) : 0);
+  // a bullet game waiting on the opponent asks five times a second: at 620 ms each move cost over half a second of a minute
+  const fast = $derived(!!game && turn !== game.side && clockGroup(game.control) === 'bullet');
   const status = $derived(game?.result ? resultText(game) : cw((preview || turn !== game?.side) ? 'wait' : 'turn'));
 
   function usePremove() {
@@ -149,10 +151,17 @@
       force = false;
       await refresh(full);
       running = false;
-      if (!stopped && !game?.result) timer = setTimeout(poll, force ? 0 : offline ? 1800 : 620);
+      if (!stopped && !game?.result) timer = setTimeout(poll, force ? 0 : offline ? 1800 : fast ? 200 : 620);
     }
     const visible = () => { if (!document.hidden) { force = true; void poll(); } };
-    const ticker = setInterval(() => { if (game && !game.result && !document.hidden) clock = performance.now(); }, 100);
+    let second = 0;
+    const ticker = setInterval(() => {
+      if (!game || game.result || document.hidden) return;
+      clock = performance.now();
+      const s = Math.ceil(msLeft(game.side) / 1000);
+      if (s !== second && playable && low(game.side)) chessSound.play('tick');
+      second = s;
+    }, 100);
     void poll();
     document.addEventListener('visibilitychange', visible);
     return () => {
@@ -164,15 +173,20 @@
     };
   });
 
-  function timeLeft(side: ChessSide) {
-    if (!game) return '';
+  function msLeft(side: ChessSide) {
+    if (!game) return 0;
     let left = side === 'w' ? game.whiteMs : game.blackMs;
     if (!game.result) {
       if (preview && game.side === side) left = preview.left;
       else if (preview) left -= clock - preview.at;
       else if (turn === side) left = game.deadline - game.now - (clock - received);
     }
-    const seconds = Math.ceil(Math.max(0, left) / 1000);
+    return Math.max(0, left);
+  }
+  const LOW = 10_000; // the last seconds: the clock turns red, and my own ticks
+  const low = (side: ChessSide) => !!game && !game.result && game.moves.length > 1 && msLeft(side) < LOW;
+  function timeLeft(side: ChessSide) {
+    const seconds = Math.ceil(msLeft(side) / 1000);
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   }
 
@@ -233,7 +247,7 @@
         <span>{cw(side === 'w' ? 'white' : 'black')}{#if game.ranked} · {side === 'w' ? game.whiteRating : game.blackRating}{/if}</span>
       </div>
       {#if edge > 0}<span class="material" aria-label={cw('materialEdge', { n: edge })}>+{edge}</span>{/if}
-      <span class={['clock', { active }]} aria-label={`${p.name} ${timeLeft(side)}`}>{timeLeft(side)}</span>
+      <span class={['clock', { active, low: active && low(side) }]} aria-label={`${p.name} ${timeLeft(side)}`}>{timeLeft(side)}</span>
     </div>
   {/if}
 {/snippet}
@@ -329,6 +343,7 @@
   .clock { min-width: 4.3ch; text-align: center; font: var(--type-heading); font-variant-numeric: tabular-nums;
     padding: var(--s-2) var(--s-3); border-radius: var(--r-s); background: var(--surface-2); color: var(--text); }
   .clock.active { background: var(--text); color: var(--bg); }
+  .clock.low { background: var(--danger); color: white; }
   .turn { display: flex; align-items: center; gap: var(--s-2); color: var(--text-2); font: var(--type-cap); }
   .turn.mine { color: var(--text); }
   .signal { width: 6px; height: 6px; border-radius: var(--r-full); background: currentColor; flex: none; }

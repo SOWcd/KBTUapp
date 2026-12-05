@@ -1,4 +1,4 @@
-type Sound = 'move' | 'capture' | 'end';
+type Sound = 'move' | 'capture' | 'end' | 'tick';
 
 let context: AudioContext | undefined;
 let enabled = true;
@@ -15,7 +15,7 @@ function strike(t: number, noise: number, scale = 1): number {
 }
 
 function clip(audio: AudioContext, kind: Sound): AudioBuffer {
-  const length = kind === 'end' ? .28 : kind === 'capture' ? .105 : .064;
+  const length = kind === 'end' ? .28 : kind === 'capture' ? .105 : kind === 'tick' ? .04 : .064;
   const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * length), audio.sampleRate);
   const samples = buffer.getChannelData(0);
   for (let i = 0; i < samples.length; i++) {
@@ -25,6 +25,8 @@ function clip(audio: AudioContext, kind: Sound): AudioBuffer {
       samples[i] = strike(t, noise, 1.55) * .85 + strike(t - .082, noise, 2.3) * .6;
     } else if (kind === 'capture') {
       samples[i] = strike(t, noise, .83) + strike(t - .027, noise, 1.45) * .7;
+    } else if (kind === 'tick') { // a clock's dry click: higher and quieter than a piece
+      samples[i] = strike(t, noise * .3, 3.4) * .45;
     } else {
       samples[i] = strike(t, noise);
     }
