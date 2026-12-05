@@ -1,10 +1,10 @@
 // The crop's math (PhotoCrop): a w×h photo under a box-px square window. Zoom 1 fills the window with the photo's
 // short side; x, y: the photo's centre off the window's, screen px. The photo never leaves the window.
 export type View = { zoom: number; x: number; y: number };
-export const MAX_ZOOM = 5;
+const MAX_ZOOM = 5;
 
 /** screen px per photo px */
-export const scaleOf = (w: number, h: number, box: number, zoom: number) => (box / Math.min(w, h)) * zoom;
+const scaleOf = (w: number, h: number, box: number, zoom: number) => (box / Math.min(w, h)) * zoom;
 
 /** the view with the photo covering the window: zoom in [1, MAX_ZOOM], the offset held at the edges */
 export function clampView(w: number, h: number, box: number, v: View): View {

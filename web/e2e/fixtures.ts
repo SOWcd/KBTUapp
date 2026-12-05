@@ -94,7 +94,7 @@ export type Phone = {
 };
 
 /** path: open another page (/show); moments: keep the launch's award and home-screen offer (see openPhone) */
-export type OpenOpts = { path?: string; moments?: boolean; chessWelcome?: boolean };
+export type OpenOpts = { path?: string; moments?: boolean };
 
 const theme = (info: TestInfo) => (info.project.metadata?.theme as 'dark' | 'light') ?? 'dark';
 /** a project's fixed clock (Unix seconds; the snapshot projects): the server's and the browser's, so every screen says
@@ -119,9 +119,6 @@ async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: F
     // (and on Android, the Google Play tester sheet: lib/androidTest.ts, already opened its page)
     await page.addInitScript(() => { try { localStorage.setItem('kb-install', '1'); localStorage.setItem('andr.asked', '1'); localStorage.setItem('andr.went', '1'); } catch { /* storage blocked */ } });
   }
-  if (!opts.chessWelcome) await page.addInitScript(() => {
-    try { localStorage.setItem('kb-chess-welcome', '1'); } catch { /* storage blocked */ }
-  });
   // a phone that has opened the app before: on its first launch no moment shows at all (lib/moments.ts: the budget)
   await page.addInitScript(() => { try { localStorage.setItem('kb-open', '1'); } catch { /* storage blocked */ } });
   await page.addInitScript(() => {

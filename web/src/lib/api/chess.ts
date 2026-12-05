@@ -6,17 +6,17 @@ export const CHESS_MODES = ['bullet', 'blitz', 'rapid'] as const;
 export type ChessMode = (typeof CHESS_MODES)[number];
 export type ChessSide = 'w' | 'b';
 export type ChessTheme = 'sage' | 'slate' | 'larpers';
-export type ChessPerson = Pick<PersonRef, 'id' | 'name' | 'avatar'>;
-export type ChessInvite = { id: Id; person: ChessPerson; incoming: boolean; control: string; ranked: boolean; viaSearch: boolean };
+type ChessPerson = Pick<PersonRef, 'id' | 'name' | 'avatar'>;
+type ChessInvite = { id: Id; person: ChessPerson; incoming: boolean; control: string; ranked: boolean; viaSearch: boolean };
 export type ChessChallenges = { invites: ChessInvite[]; consent: string; enrolled: boolean };
 export type ChessLobby = {
   consent: string; enrolled: boolean; ratings: Record<ChessMode, { rating: number; played: number }>; searchUntil: number | null;
   active: Id | null; latest: Id | null; invites: ChessInvite[]; muted: Id[];
   theme: ChessTheme; themes: ChessTheme[]; controls: string[]; searchControl: string | null;
 };
-export type ChessRank = { person: ChessPerson; rating: number; played: number; place: number };
+type ChessRank = { person: ChessPerson; rating: number; played: number; place: number };
 export type ChessTable = { rows: ChessRank[]; more: boolean; place: number | null };
-export type ChessReason = 'mate' | 'flag' | 'resign' | 'stalemate' | 'material' | 'repetition' | 'fifty' |
+type ChessReason = 'mate' | 'flag' | 'resign' | 'stalemate' | 'material' | 'repetition' | 'fifty' |
   'agreement' | 'flag_draw' | 'no_start' | 'unavailable';
 export type ChessGame = {
   id: Id; version: number; fen: string; side: ChessSide; white: ChessPerson; black: ChessPerson;

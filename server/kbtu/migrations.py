@@ -437,4 +437,21 @@ MIGRATIONS: list[tuple[int, str]] = [
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       look TEXT NOT NULL,
       PRIMARY KEY (user_id, look)) STRICT;"""),
+    # Lookups that walked the whole table on a request or a bot update (tests/test_hot_scan_indexes.py plans each):
+    # the per-minute and per-day caps, a Telegram reaction or discussion message, a file's path.
+    # comments, contacts, round_apps and gallery_photos also seek the child rows a parent's delete touches.
+    # files.owner_id stays unindexed: on an unanalyzed file it would beat files_by_hash in every upload's duplicate check.
+    (299, """CREATE INDEX comments_by_user ON comments(user_id, created_at);
+    CREATE INDEX comments_by_reply ON comments(reply_to) WHERE reply_to IS NOT NULL;
+    CREATE INDEX reports_by_reporter ON reports(reporter_id, created_at);
+    CREATE INDEX contacts_by_recipient ON contacts(to_id);
+    CREATE INDEX contacts_by_ask ON contacts(ask_id) WHERE ask_id IS NOT NULL;
+    CREATE INDEX club_applications_by_user ON club_applications(user_id, created_at);
+    CREATE INDEX fchan_posts_by_tg ON fchan_posts(tg_msg);
+    CREATE INDEX events_by_chat ON events(chat_id) WHERE chat_id IS NOT NULL;
+    CREATE INDEX events_by_channel_msg ON events(channel_msg) WHERE channel_msg IS NOT NULL;
+    CREATE INDEX files_by_path ON files(path);
+    CREATE INDEX round_apps_by_slot ON round_apps(slot_id) WHERE slot_id IS NOT NULL;
+    CREATE INDEX gallery_by_event ON gallery_photos(event_id) WHERE event_id IS NOT NULL;
+    CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;"""),
 ]

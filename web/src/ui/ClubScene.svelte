@@ -21,7 +21,7 @@
   const SCN: Partial<Record<Look, string>> = { enactuskbtu: 'en', caseclubkbtu: 'cs', knlknolimits: 'knl', literatureclub: 'lit', tumarorchestrakbtu: 'tm', web: 'w3', zhylyzhurekkbtu: 'zh', kbtucinema: 'cin', nisalumnikbtuchapter: 'nis', cybersportkbtu: 'cyb', diceanddestinykbtu: 'dd', thebayharborsociety: 'bh' };
   const MARK: Partial<Record<Look, string>> = { enactuskbtu: 'enactus-logo', caseclubkbtu: 'case-logo', knlknolimits: 'knl-logo', literatureclub: 'literature-logo', tumarorchestrakbtu: 'tumar-logo', web: 'web3-st', zhylyzhurekkbtu: 'zhurek-heart', kbtucinema: 'cinema-camera', nisalumnikbtuchapter: 'nis-tree', cybersportkbtu: 'cyber-pan', diceanddestinykbtu: 'dd-dragon', thebayharborsociety: 'bh-dexter' };
   // the archive's (lib/awards.ts ARCHIVE_LOOKS): one still picture each, the card's and the badge's band alike
-  const ARC: Partial<Record<Look, string>> = { dota_ancient: 'dt-ancient', dota_clash: 'dt-clash', dota_rune: 'dt-rune' };
+  const ARC: Partial<Record<Look, string>> = { dota_ancient: 'dt-ancient', dota_clash: 'dt-clash', dota_rune: 'dt-rune', sigil: 'sg' };
   const L = (n: string) => wide ? CARD[`../assets/lanyards/scenes/${n}-card.webp`] : SC[`../assets/lanyards/scenes/${n}-band.svg`];
 </script>
 
@@ -102,6 +102,9 @@
          Radiant and the Dire split by a seam of light; a rune over the river at night. Each hero under the medallion,
          the left calm behind the text -->
     <img class="l" src={CARD[`../assets/lanyards/scenes/${ARC[look]}-card.webp`]} alt="" />
+    <!-- SIGIL: the sigil large, a third of the card, glowing red behind the medallion; on the card its red light
+         breathes and its bar's ends and the lines' crossing catch the light in turn -->
+    {#if look === 'sigil' && wide}<i class="sgr"></i><i class="sgl"></i><i class="sgl"></i><i class="sgl"></i>{/if}
   {:else if SCN[look]}
     <!-- three depths, one hero each drawn big and fine under the medallion, the area behind the text calm, light from the
          upper left, depth by overlap and tone, no bloom. The badge's band: the far and mid layers, their mark on top -->
@@ -359,6 +362,18 @@
     background: radial-gradient(closest-side, rgba(226, 48, 58, 0.22), rgba(179, 18, 30, 0.08) 60%, transparent); animation: bhglow 9s ease-in-out infinite alternate; }
   .sc:not(.wide) .bhglow { right: auto; left: 50%; margin-left: -60px; bottom: -15px; }
   @keyframes bhglow { from { opacity: 0.55; } to { opacity: 1; } }
+  /* SIGIL: its red light breathing over it, slow; a glint on its bar's two ends and the lines' crossing in turn (the art
+     anchors at the card's bottom right, so each sits on its point from that corner); transform and opacity only */
+  .sgr { right: -8px; bottom: 27px; width: 100px; height: 150px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(255, 34, 56, 0.4), rgba(160, 8, 24, 0.14) 60%, transparent); animation: sgred 5s ease-in-out infinite alternate; }
+  @keyframes sgred { from { opacity: 0.35; transform: scale(0.94); } to { opacity: 1; transform: scale(1.04); } }
+  .sgl { width: 10px; height: 10px; opacity: 0;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cpath d='M0-10Q.4-.4 10 0Q.4.4 0 10Q-.4.4-10 0Q-.4-.4 0-10Z' fill='white'/%3E%3Ccircle r='1.4' fill='white'/%3E%3C/svg%3E") 0 0 / 100% 100%;
+    filter: drop-shadow(0 0 1.5px rgba(255, 120, 130, 0.9)); animation: sgglint 7.5s ease-in-out infinite; }
+  .sgl:nth-of-type(2) { right: 64.9px; bottom: 155px; }
+  .sgl:nth-of-type(3) { right: 37px; bottom: 74.1px; animation-delay: 2.5s; }
+  .sgl:nth-of-type(4) { right: 9.1px; bottom: 155px; animation-delay: 5s; }
+  @keyframes sgglint { 0%, 74%, 100% { opacity: 0; transform: scale(0.2) rotate(0deg); } 82% { opacity: 1; transform: scale(1) rotate(25deg); } 90% { opacity: 0; transform: scale(0.3) rotate(50deg); } }
   .bw.thebayharborsociety { top: 12px; height: 46px; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.75)); }
   .bw.cybersportkbtu { top: 4px; height: 118px; max-width: none; filter: drop-shadow(0 0 14px rgba(214, 58, 240, 0.55)); }
   /* round 19: a holographic foil sheen sliding with the tilt, a neon rim round the card */
@@ -375,8 +390,8 @@
   .bw.zhylyzhurekkbtu { top: 12px; height: 96px; filter: drop-shadow(0 4px 12px rgba(120, 40, 60, 0.25)); }
 
   /* still: no loop under reduced motion or power saving; each scene's resting frame is a whole picture */
-  @media (prefers-reduced-motion: reduce) { .snow, .prism, .sun, .bub i, .spw, .motes, .petals, .fall, .ash, .flick, .bhglow, .qtw { animation: none; } .spark { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .snow, .prism, .sun, .bub i, .spw, .motes, .petals, .fall, .ash, .flick, .bhglow, .qtw, .sgl, .sgr { animation: none; } .spark { display: none; } }
   :global(html.lowfx) .snow, :global(html.lowfx) .prism, :global(html.lowfx) .sun, :global(html.lowfx) .bub i, 
-  :global(html.lowfx) .spw, :global(html.lowfx) .motes, :global(html.lowfx) .petals, :global(html.lowfx) .fall, :global(html.lowfx) .ash, :global(html.lowfx) .flick, :global(html.lowfx) .bhglow, :global(html.lowfx) .qtw { animation: none; }
+  :global(html.lowfx) .spw, :global(html.lowfx) .motes, :global(html.lowfx) .petals, :global(html.lowfx) .fall, :global(html.lowfx) .ash, :global(html.lowfx) .flick, :global(html.lowfx) .bhglow, :global(html.lowfx) .qtw, :global(html.lowfx) .sgl, :global(html.lowfx) .sgr { animation: none; }
   :global(html.lowfx) .spark { display: none; }
 </style>
