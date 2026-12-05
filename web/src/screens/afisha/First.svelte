@@ -78,6 +78,15 @@
     // shortcut: a day past the list's first screenfuls isn't built yet and the tap does nothing; build up to it first if this look wins
     (ev.currentTarget as HTMLElement).closest('.scroll')?.querySelector(`.day[data-d="${d}"]`)?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
   }
+  // a: the cover reaches the screen's top edge, so the tab's scroll edge (its fade under the capsule, App.svelte .tab)
+  // steps aside while the cover is in view: over a picture the fade read as a hard band
+  function bare(node: HTMLElement) {
+    const tab = node.closest<HTMLElement>('.tab');
+    if (!tab) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) tab.style.setProperty('--edge-mask', 'none'); else tab.style.removeProperty('--edge-mask'); });
+    io.observe(node);
+    return () => { io.disconnect(); tab.style.removeProperty('--edge-mask'); };
+  }
   const openMap = (e: MouseEvent) => { haptic.tap(); openMapFrom(e); };
   const openMore = (e: MouseEvent) => more?.(e);
 </script>
@@ -102,7 +111,7 @@
     {/if}
   </div>
   {#if !searching && picks.length}
-    <div class="heroes a-pager" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
+    <div class="heroes a-pager" role="group" aria-label={t('list.heroPicks')} onscroll={slid} {@attach bare}>
       {#each picks as m, i (m.c.key)}
         <section class="a-hero theme-dark" class:tix={m.e?.my?.status === 'going' && i === 0} class:nopic={!m.pic} onclickcapture={() => tap(m.c)}>
           <button class="hit" onpointerdown={(ev) => { const e = m.e; if (e) touchAhead(ev, () => prefetchEvent(e.id)); }} onclick={(ev) => m.open(ev.currentTarget.parentElement)} aria-label={m.title}></button>
@@ -288,15 +297,15 @@
   .dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--text-3); }
   .dots i.mine { background: var(--accent-text); }
   /* the tickets side by side, the next one's edge in view; the scroller keeps room for a card's shadow */
-  .b-rail { display: flex; gap: var(--s-3); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
+  .b-rail { display: flex; gap: var(--s-4); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
     margin: calc(-1 * var(--s-2)) calc(-1 * var(--gutter)); padding: var(--s-2) var(--gutter); scroll-padding-inline: var(--gutter); }
   .b-rail::-webkit-scrollbar { display: none; }
-  .b-tk { position: relative; flex: 0 0 calc(100% - 28px); min-width: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 14px; padding: var(--s-3);
+  .b-tk { position: relative; flex: 0 0 calc(100% - 32px); min-width: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 14px; padding: var(--s-3);
     border-radius: var(--r-group); background: var(--surface); box-shadow: var(--card-rim); scroll-snap-align: start; scroll-snap-stop: always; }
   .b-tk:only-child { flex-basis: 100%; }
   .b-art { position: relative; height: 124px; overflow: hidden; border-radius: var(--r-s); pointer-events: none; transition: transform var(--t-fast) var(--ease); }
   .b-tk:has(> .hit:active) .b-art { transform: scale(0.97); }
-  .b-art :global(.mark) { top: 20%; height: 60%; }
+  .b-art :global(.mark) { top: 16%; height: 68%; }
   .b-tx { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--s-1); pointer-events: none; }
   .b-tt { font: 700 var(--fs-t3)/1.15 var(--font-display); letter-spacing: -0.03em; }
   .b-by { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 2px; font: 500 var(--fs-sub)/1.2 var(--font-text); color: var(--text-2); }
@@ -306,9 +315,9 @@
   /* the stub under a perforation: a dashed line between two notches cut out of the card's sides (the ground's colour) */
   .b-stub { position: relative; grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-s); margin-top: var(--s-3); padding-top: var(--s-3);
     border-top: 1px dashed var(--line-2); color: var(--text-3); }
-  .b-stub::before, .b-stub::after { content: ''; position: absolute; top: -7.5px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); }
-  .b-stub::before { left: calc(-1 * var(--s-3) - 8px); }
-  .b-stub::after { right: calc(-1 * var(--s-3) - 8px); }
+  .b-stub::before, .b-stub::after { content: ''; position: absolute; top: -6.5px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); }
+  .b-stub::before { left: calc(-1 * var(--s-3) - 7px); }
+  .b-stub::after { right: calc(-1 * var(--s-3) - 7px); }
   .b-st { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2); overflow: hidden; pointer-events: none; }
   .b-pr { flex: none; padding-left: var(--s-1); font: 600 var(--fs-body)/1.2 var(--font-text); color: var(--text); }
 
