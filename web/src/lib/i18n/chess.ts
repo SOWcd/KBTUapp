@@ -96,6 +96,8 @@ const lines = [
   ["no_start", "Оба игрока не успели сделать по ходу", "Екі ойыншы да жүріс жасап үлгермеді", "Both players didn’t make a move"],
   ["unavailable", "Партия больше недоступна", "Партия енді қолжетімсіз", "Game is no longer available"],
   ["reject", "Ход не принят. Доска обновлена.", "Жүріс қабылданбады. Тақта жаңартылды.", "Move rejected. Board updated."],
+  ["stale", "Партия изменилась. Доска обновлена.", "Партия өзгерді. Тақта жаңартылды.", "The game changed. Board updated."],
+  ["drawSoon", "Снова предложить ничью можно через 5 ходов", "Тең ойынды 5 жүрістен кейін қайта ұсынуға болады", "You can offer a draw again in 5 moves"],
   ["playing", "Один из игроков уже в партии", "Ойыншылардың бірі партияда", "One player is already in a game"],
   ["incoming", "Вызов уже ждёт твоего ответа", "Саған шақыру келіп тұр", "You already have a challenge to answer"],
   ["limit", "Слишком много вызовов. Попробуй позже.", "Шақыру тым көп. Кейінірек қайталап көр.", "Too many challenges. Try later."],
