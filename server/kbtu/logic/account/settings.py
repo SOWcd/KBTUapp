@@ -183,7 +183,7 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
             sets.update(skin_pick="kbtu", skin_org=None, skin_look=None)
         elif val == "sower" and founder:
             sets.update(skin_pick="sower", skin_org=None, skin_look=None)
-        elif val in ARCHIVE and founder:  # an archived look: anyone tries it on in the picker, the creator alone wears it
+        elif val in ARCHIVE and (founder or val in granted(con, v.id)):  # an archived look: anyone tries it on, the creator and its grantees wear it
             sets.update(skin_pick="sower", skin_org=None, skin_look=val)
         elif type(val) is int and _skin_ok(con, v.id, val):
             sets.update(skin_pick="org", skin_org=val, skin_look=None)
@@ -325,7 +325,7 @@ from . import badges, consents, deletion, journal, me_page, prefill, schedules, 
 from .. import chatlist, core  # noqa: E402
 from ..organizing import kz_phone  # noqa: E402
 from ..profiles import ACHIEVEMENTS  # noqa: E402
-from .badges import ARCHIVE, FRAMES, _one_off, _skin_ok  # noqa: E402
+from .badges import ARCHIVE, FRAMES, _one_off, _skin_ok, granted  # noqa: E402
 from .me_page import SETTINGS, me  # noqa: E402
 from .prefill import LAT_COLS  # noqa: E402
 from .signin import id_clash  # noqa: E402

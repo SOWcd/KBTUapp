@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 
 // awards.ts reads the clubs for a lanyard (lookOf); the real state pulls in the DOM
 vi.mock('./state/data.svelte', () => ({ data: { orgs: [] } }));
-import { activistBars, artOf, awardRatio, awardTier, coinOf, isCoin, isMedal, isMedallion, isRound, hero, leftLine, weakestBar, splitVariants, QR_LOOK, CLUB_LOOKS, SCHOOL_LOOKS, ARCHIVE_LOOKS, MANUAL, CATALOG, codesOf, sponsorMedal, closest } from './awards';
+import { activistBars, artOf, awardRatio, awardTier, coinOf, isCoin, isMedal, isMedallion, isRound, hero, leftLine, weakestBar, splitVariants, QR_LOOK, CLUB_LOOKS, SCHOOL_LOOKS, ARCHIVE_LOOKS, MANUAL, CATALOG, codesOf, sponsorMedal, closest, archiveLocked } from './awards';
 import type { Achievement, PersonCard } from './api';
 import { i18n, loadLang } from './i18n/index.svelte';
 
@@ -101,4 +101,12 @@ it('uses the weakest active Chief activist bar and the selected tier requirement
   } finally { i18n.lang = previous; }
   expect(awardTier(a, 4)).toBe('IV');
   expect(isMedallion(a)).toBe(true);
+});
+
+it('archived looks: locked for others, open for the creator and for a look granted me (Me.looks)', () => {
+  expect(archiveLocked(null, 'dota_rune')).toBe(true);
+  expect(archiveLocked({ founder: false }, 'dota_rune')).toBe(true);
+  expect(archiveLocked({ founder: true }, 'dota_rune')).toBe(false);
+  expect(archiveLocked({ founder: false, looks: ['dota_rune'] }, 'dota_rune')).toBe(false);
+  expect(archiveLocked({ founder: false, looks: ['dota_rune'] }, 'dota_clash')).toBe(true);
 });

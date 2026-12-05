@@ -25,7 +25,7 @@
 
 {#if me}
   <div class="looks">
-    {#if L.skins.length || me.founder}
+    {#if L.skins.length || me.founder || me.looks?.length}
       <!-- each lanyard drawn small, as it hangs above (names alone said nothing; with many clubs the row scrolls) -->
       {#each L.rows as [label, ks], r (label)}
         <h3 class="sub" class:first={r === 0}>{t(label)}</h3>

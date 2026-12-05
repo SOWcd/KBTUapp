@@ -88,3 +88,28 @@ def test_archive(env):
     con.execute("UPDATE users SET skin_pick = 'sower', skin_look = 'dota_clash', is_founder = 0 WHERE id = ?", (bob["id"],))
     con.commit()
     assert c.get("/api/me", headers=B).json()["skin"] != "dota_clash"                     # no longer the creator: not his
+
+
+def test_look_grant(env, monkeypatch, capsys):
+    """An archived look the creator grants one person (admin look-grant): theirs to wear like the creator's, /me unlocks it
+    in the picker, others see it; revoked, the pick falls back and is refused."""
+    from kbtu import admin, config
+    c, cfg = env
+    monkeypatch.setattr(config, "load", lambda: cfg)
+    login(c, 84, "cat")
+    dan = login(c, 85, "dan")
+    C, D = tma(84, "Cat"), tma(85, "Dan")
+    assert c.get("/api/me", headers=D).json()["looks"] == []
+    assert c.patch("/api/me", headers=D, json={"skin": "dota_rune"}).status_code == 400
+    admin.main(["look-grant", "85", "all-dota"])
+    assert "granted" in capsys.readouterr().out
+    assert c.get("/api/me", headers=D).json()["looks"] == ["dota_ancient", "dota_clash", "dota_rune"]
+    assert c.patch("/api/me", headers=D, json={"skin": "dota_rune"}).json()["skin"] == "dota_rune"
+    assert c.get(f"/api/users/{dan['id']}", headers=C).json()["skin"] == "dota_rune"      # a stranger sees it too
+    assert c.get("/api/me", headers=C).json()["looks"] == []                                # nobody else's
+    admin.main(["look-revoke", "85", "dota_rune"])
+    assert c.get("/api/me", headers=D).json()["looks"] == ["dota_ancient", "dota_clash"]
+    assert c.get("/api/me", headers=D).json()["skin"] != "dota_rune"                       # revoked: it falls back
+    assert c.get(f"/api/users/{dan['id']}", headers=C).json()["skin"] != "dota_rune"
+    assert c.patch("/api/me", headers=D, json={"skin": "dota_rune"}).status_code == 400
+    assert c.patch("/api/me", headers=D, json={"skin": "dota_clash"}).json()["skin"] == "dota_clash"

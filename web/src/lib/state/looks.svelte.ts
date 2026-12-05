@@ -6,7 +6,7 @@ import { data } from './data.svelte';
 import { ui } from './ui.svelte';
 import { byRank } from '../perms';
 import { nameOf, schoolOf } from '../short';
-import { skinOf, skinned, STRAP, comingLooks, ARCHIVE_LOOKS } from '../awards';
+import { skinOf, skinned, STRAP, comingLooks, ARCHIVE_LOOKS, archiveLocked } from '../awards';
 import type { Archived } from '../api/types';
 
 export function lookData() {
@@ -33,8 +33,8 @@ export function lookData() {
   const isMine = (k: Sw) => typeof k.id !== 'number' || own.some((o) => o.id === k.id);
   const orgs = swatches.filter((k) => kindOf(k) !== 'school');
   const sorted = [...orgs.filter((k) => isMine(k) && k.id !== null), ...orgs.filter((k) => k.id === null), ...orgs.filter((k) => !isMine(k))];
-  // the archive (looks made and not in use) last: anyone opens one full size on the card, the creator alone wears it
-  const archive = (Object.keys(ARCHIVE_LOOKS) as Archived[]).map((id) => ({ id, kind: id, name: ARCHIVED[id], word: STRAP[id], locked: !me?.founder }));
+  // the archive (looks made and not in use) last: anyone opens one full size on the card, the creator and its grantees wear it
+  const archive = (Object.keys(ARCHIVE_LOOKS) as Archived[]).map((id) => ({ id, kind: id, name: ARCHIVED[id], word: STRAP[id], locked: archiveLocked(me, id) }));
   const rows = ([['look.gClubs', sorted], ['look.gSchools', swatches.filter((k) => kindOf(k) === 'school')], ['look.gArchive', archive]] as const).filter(([, ks]) => ks.length);
   // a locked one can be tried on: the lanyard wears it, the check then says it isn't mine (Me) and turns it back
   const worn = skinNow();
