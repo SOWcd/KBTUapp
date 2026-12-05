@@ -347,7 +347,9 @@ def restore(con, v: Viewer, target: str, tid: int) -> list[str]:
     gone: list[str] = []
     with tx(con):
         if target == "comment":
-            n = con.execute("UPDATE comments SET deleted_at = NULL, deleted_by = NULL WHERE id = ? AND deleted_at IS NOT NULL", (tid,)).rowcount
+            # never the author's own delete, even when a later "take down" of its report logged report_remove over it
+            n = con.execute("""UPDATE comments SET deleted_at = NULL, deleted_by = NULL WHERE id = ? AND deleted_at IS NOT NULL
+                AND deleted_by IS NOT user_id""", (tid,)).rowcount
         elif target in ("post", "event"):
             # a wiped post (its club deleted it, or 30 days passed: wipe_post) has nothing left to bring back
             n = con.execute(f"UPDATE {target}s SET hidden_at = NULL WHERE id = ? AND hidden_at IS NOT NULL AND title != ''", (tid,)).rowcount

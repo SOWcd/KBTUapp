@@ -156,8 +156,10 @@
 <svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} onblur={reset} />
 <svelte:document onvisibilitychange={() => document.hidden && reset()} />
 
+<!-- the live region stays in the page: screen readers miss one that appears with its words already in it -->
+<div class="live" role="status">
 {#if toast.text}
-  <div class="toast glass glass-pill" class:top role="status" style={vars} use:glass bind:this={pill} in:grow out:shrink
+  <div class="toast glass glass-pill" class:top role="group" style={vars} use:glass bind:this={pill} in:grow out:shrink
     onpointerdown={down}>
     {#key toast.id}
       <span class="em" in:come|global={{ at: fresh ? T.bounceAt : T.swapAt }} out:leave><span class:bounce={fresh}>{#if toast.emoji.startsWith('seal:')}<Founder size={28} idea={toast.emoji === 'seal:idea'} />{:else}<Emoji name={toast.emoji} size={26} />{/if}</span></span>
@@ -167,8 +169,10 @@
     {/key}
   </div>
 {/if}
+</div>
 
 <style>
+  .live { display: contents; } /* no box of its own: the toast places itself */
   /* width: max-content — with left: 50% the shrink-to-fit width stopped at half the screen and short phrases wrapped */
   .toast {
     position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 82px); z-index: var(--z-toast);

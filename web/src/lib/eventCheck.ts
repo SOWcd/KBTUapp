@@ -16,7 +16,7 @@ export type Finding =
 
 const MONEY = /(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d{3,7})\s*(?:\u20b8|\u0442\u0433|\u0442\u0435\u043d\u0433|tg\b|kzt|tenge)/i;
 const SEATS = /(\d{1,4})\s*(?:\u043c\u0435\u0441\u0442|\u043e\u0440\u044b\u043d|seats|spots|places)/i;
-export const LONG_TITLE = 48;
+const LONG_TITLE = 48;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** the title without the club's own name around it ("TSS by BCL", "BCL | TSS", "TSS x KBTU"), or null when there's none:
@@ -42,7 +42,7 @@ export function priceIn(text: string): number | null {
 }
 
 /** every sum the text names, in tenge */
-export function pricesIn(text: string): number[] {
+function pricesIn(text: string): number[] {
   return [...text.matchAll(new RegExp(MONEY.source, 'gi'))].map((m) => +m[1].replace(/\D/g, ''));
 }
 
