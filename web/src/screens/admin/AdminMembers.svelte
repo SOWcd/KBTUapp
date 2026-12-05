@@ -1,12 +1,13 @@
 <script lang="ts">
   // Admin → Member list (a client's deployment; server logic/memberlist.py): the organiser's own .xlsx or .csv, read in
   // the browser. A row needs an e-mail (found wherever it sits); the cells without digits are the name, family name
-  // first, and the first cell with a digit is the ID. The first row is shown before anything is sent, so a wrong
+  // first, and the first cell with a digit is the ID. The first rows are shown before anything is sent, so a wrong
   // layout is seen here and not after people fail to confirm. Uploading adds and updates; it removes nobody.
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
   import { staffOnly } from '../../lib/state/staffGate.svelte';
   import { api, type MemberCounts } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
+  import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
   import { haptic } from '../../lib/tg';
@@ -24,13 +25,17 @@
 
   const MAIL = /^\S+@\S+\.\S+$/;
   let input = $state<HTMLInputElement>(), file = $state(''), rows = $state<string[][]>([]), busy = $state(false);
-  /** [name, ID, e-mail] of a sheet row; null without an e-mail (a header, an empty line) */
+  /** [name, ID, e-mail] of a sheet row; null without an e-mail (a header, an empty line). A row with anything more
+   *  than those three goes without its name, so the server refuses it: a phone or a birth date must never be taken
+   *  for the ID. */
   function member(r: string[]): string[] | null {
     const cells = r.map((c) => c.trim()).filter(Boolean), at = cells.findIndex((c) => MAIL.test(c));
     if (at < 0) return null;
     const rest = cells.filter((_, i) => i !== at);
+    if (rest.length > 2) return ['', '', cells[at]];
     return [rest.filter((c) => !/\d/.test(c)).join(' '), rest.find((c) => /\d/.test(c)) ?? '', cells[at]];
   }
+  const extra = $derived(rows.filter((r) => !r[0]).length);
   async function picked() {
     const f = input?.files?.[0];
     if (input) input.value = ''; // the same file again after a fix still fires
@@ -54,6 +59,12 @@
     finally { busy = false; }
   }
   const pick = () => { haptic.tap(); input?.click(); };
+  async function clear() {
+    haptic.tap();
+    if (!(await sheets.ask({ title: sw('adm.memberList.clearAsk'), text: sw('adm.memberList.clearText', { n: counts?.waiting ?? 0 }), ok: sw('adm.memberList.clear'), cancel: t('common.cancel'), danger: true }))) return;
+    try { counts = await api.memberClear(); done = null; haptic.ok(); }
+    catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+  }
 </script>
 
 <Pane {overlay} title={sw('adm.memberList')}>
@@ -75,12 +86,14 @@
     {#if rows.length}
       <Group caption={sw('adm.memberList.first')}>
         <Row icon={FileSpreadsheet} title={file} subtitle={`${sw('adm.memberList.rows')}: ${rows.length}`} value={t('gl.other')} onclick={pick} />
-        <Row dense title={rows[0][0] || '—'} subtitle={[rows[0][1], rows[0][2]].filter(Boolean).join(' · ')} />
+        {#each rows.slice(0, 5) as r, i (i)}<Row dense title={r[0] || '—'} subtitle={[r[1], r[2]].filter(Boolean).join(' · ')} invalid={!r[0]} />{/each}
       </Group>
+      {#if extra}<p class="t-foot hint">{sw('adm.memberList.extra', { n: extra })}</p>{/if}
       <Button kind="primary" size="l" full loading={busy} onclick={load}>{sw('adm.memberList.load')}</Button>
     {:else}
       <p class="t-foot hint">{sw('adm.memberList.hint')}</p>
       <Button kind={done ? 'secondary' : 'primary'} size="l" full onclick={pick}>{#snippet icon()}<FileSpreadsheet size={19} />{/snippet}{sw('adm.memberList.pick')}</Button>
+      {#if counts?.waiting}<Group><Row title={sw('adm.memberList.clear')} tone="destructive" onclick={clear} /></Group>{/if}
     {/if}
   </div>
 </Pane>

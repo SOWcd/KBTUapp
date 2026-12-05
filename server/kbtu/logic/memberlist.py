@@ -20,6 +20,7 @@ RESEND = 60        # between two codes for one person
 A_DAY = 5          # codes one person may ask for in a day
 EMAIL_A_DAY = 10   # codes one address gets in a day, whoever asks (no mail-bombing a member from many accounts)
 TRIES = 5          # wrong guesses a code takes
+MAIL_A_DAY = 2000  # codes mailed in a day by the whole deployment: the sender's reputation outlives a flood of accounts
 KEEP = 180 * 86400  # a listed member who never confirmed, from the list's load
 MAX_ROWS = 20000
 EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s.]{1,63}(?:\.[^@\s.]{1,63}){1,8}")
@@ -74,9 +75,20 @@ def load(con, v: Viewer, table: object) -> dict:
     return n | counts(con, v)
 
 
+def clear(con, v: Viewer) -> dict:
+    """The waiting list emptied (a wrong file, people who left): only rows nobody confirmed, and their codes with them.
+    Confirmed members stay; the same file uploaded again brings the list back."""
+    _admin(v)
+    with tx(con):
+        n = con.execute("DELETE FROM member_list").rowcount
+        con.execute("DELETE FROM member_codes")
+        core.log_action(con, v.id, "member_list_clear", "members", json.dumps({"removed": n}))
+    return counts(con, v)
+
+
 def ask(con, v: Viewer, raw: object, key: bytes) -> tuple[str, str] | None:
     """A code for this e-mail: (e-mail, code) to send, or None when nothing goes (not on the list, or the address's
-    daily cap). The caller answers the same either way, so the list can't be read by asking."""
+    or the deployment's daily cap). The caller answers the same either way, so the list can't be read by asking."""
     email = str(raw or "").strip().lower()
     if not EMAIL.fullmatch(email) or len(email) > 254:
         raise ApiError("bad_input", "email")
@@ -88,7 +100,8 @@ def ask(con, v: Viewer, raw: object, key: bytes) -> tuple[str, str] | None:
         if mine[0] >= A_DAY or (mine[1] or 0) > t - RESEND:
             raise ApiError("rate_limited", "member_code")
         send = bool(one(con, "SELECT 1 FROM member_list WHERE email = ?", email)) and one(
-            con, "SELECT COUNT(*) FROM member_codes WHERE email = ? AND code_hash != '' AND sent_at > ?", email, t - 86400)[0] < EMAIL_A_DAY
+            con, "SELECT COUNT(*) FROM member_codes WHERE email = ? AND code_hash != '' AND sent_at > ?", email, t - 86400)[0] < EMAIL_A_DAY and one(
+            con, "SELECT COUNT(*) FROM member_codes WHERE code_hash != '' AND sent_at > ?", t - 86400)[0] < MAIL_A_DAY
         code = f"{secrets.randbelow(10**6):06d}"
         con.execute("INSERT INTO member_codes (user_id, email, code_hash, sent_at) VALUES (?, ?, ?, ?)",
                     (v.id, email, _digest(key, v.id, email, code) if send else "", t))
@@ -137,7 +150,7 @@ def mail(cfg, lang: str, email: str, code: str) -> EmailMessage:
     words = texts.pick(texts.MEMBER_MAIL, lang)
     msg = EmailMessage()
     msg["From"], msg["To"] = cfg.members_mail_from, email
-    msg["Subject"] = words["subject"].format(code=code)
+    msg["Subject"] = words["subject"].format(site=cfg.domain)  # never the code: a lock screen shows subjects
     msg["Message-ID"] = make_msgid(domain=cfg.domain)
     msg.set_content(words["body"].format(code=code, site=cfg.domain))
     return msg

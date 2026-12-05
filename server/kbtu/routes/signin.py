@@ -297,6 +297,13 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("not_found")
         return members.load(con, v, body.get("rows"))
 
+    @api.delete("/api/admin/members")
+    def member_clear(con: Con, v: Me):
+        """Admin's "Clear the waiting list": the rows nobody confirmed; confirmed members stay"""
+        if not members.on(cfg):
+            raise ApiError("not_found")
+        return members.clear(con, v)
+
     @api.post("/api/ms/start")
     def ms_start(request: Request, v: Me):
         """The Microsoft sign-in link for me (msauth.py); the Mini App opens it outside Telegram"""

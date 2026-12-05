@@ -101,9 +101,9 @@ AKO_MAIL = {
 
 # the member list's one-time code (logic/memberlist.py, only with MEMBERS_MAIL_FROM): the code and where it was asked, no name
 MEMBER_MAIL = {
-    "ru": {"subject": "Код подтверждения: {code}", "body": "Здравствуйте!\n\nВаш код для {site}: {code}\nОн действует 10 минут. Никому его не сообщайте.\n\nЕсли вы не запрашивали код, просто не отвечайте на это письмо."},
-    "kk": {"subject": "Растау коды: {code}", "body": "Сәлеметсіз бе!\n\n{site} үшін кодыңыз: {code}\nОл 10 минут жарамды. Оны ешкімге айтпаңыз.\n\nКодты сұрамаған болсаңыз, бұл хатқа жауап бермеңіз."},
-    "en": {"subject": "Confirmation code: {code}", "body": "Hello,\n\nYour code for {site}: {code}\nIt works for 10 minutes. Do not share it with anyone.\n\nIf you did not ask for a code, just ignore this message."},
+    "ru": {"subject": "Код подтверждения для {site}", "body": "Здравствуйте!\n\nВаш код для {site}: {code}\nОн действует 10 минут. Никому его не сообщайте.\n\nЕсли вы не запрашивали код, просто не отвечайте на это письмо."},
+    "kk": {"subject": "{site} үшін растау коды", "body": "Сәлеметсіз бе!\n\n{site} үшін кодыңыз: {code}\nОл 10 минут жарамды. Оны ешкімге айтпаңыз.\n\nКодты сұрамаған болсаңыз, бұл хатқа жауап бермеңіз."},
+    "en": {"subject": "Your confirmation code for {site}", "body": "Hello,\n\nYour code for {site}: {code}\nIt works for 10 minutes. Do not share it with anyone.\n\nIf you did not ask for a code, just ignore this message."},
 }
 
 # The issuer confirms this for every holder in the batch; the version, issuer and time stay on cert_runs.

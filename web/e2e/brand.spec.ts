@@ -62,7 +62,7 @@ test('a member confirms against the organiser\'s list', async ({ open }) => {
   await expect(d.page.getByText(sru['adm.memberList.hint'])).toBeVisible();
   await shot(d, 'members-admin');
   await d.page.locator('input[type=file]').setInputFiles({ name: 'members.csv', mimeType: 'text/csv',
-    buffer: Buffer.from('Name;ID;E-mail\nAskarova Bota;U-1003;bota@uni.example\nTestov Timur;U-1004;timur@uni.example\n') });
+    buffer: Buffer.from('Name;ID;E-mail\nAskarova Bota;U-1003;bota@uni.example\nTestov Timur;U-1004;timur@uni.example\nTestova Aina;U-1005;aina@uni.example;+7 700 000 00 00\n') });
   await expect(d.page.getByText('Askarova Bota')).toBeVisible();
   await shot(d, 'members-file');
   await d.page.getByRole('button', { name: sru['adm.memberList.load'], exact: true }).click();

@@ -46,6 +46,7 @@ def test_only_a_deployment_without_the_kbtu_sign_in_has_it(env, monkeypatch):
         assert off.post("/api/members/confirm", headers=tma(1), json={"code": "000000"}).status_code == 404
         assert off.get("/api/admin/members", headers=tma(1)).status_code == 404
         assert off.post("/api/admin/members", headers=tma(1), json={"rows": ROWS}).status_code == 404
+        assert off.delete("/api/admin/members", headers=tma(1)).status_code == 404
     assert "memberList" not in c.get("/api/me", headers=tma(1)).json()  # KBTU's own answer is as it was
 
 
@@ -63,6 +64,7 @@ def test_a_listed_member_confirms_by_the_code_from_their_mail(env, monkeypatch):
     assert ask(c, 5, " ANN@uni.example ") == 204 and len(sent) == 1
     assert sent[0]["To"] == "ann@uni.example" and sent[0]["From"] == MAIL["members_mail_from"]
     code = code_of(sent[0])
+    assert code not in sent[0]["Subject"]  # a lock screen shows subjects
     wrong = f"{(int(code) + 1) % 10**6:06d}"
     assert confirm(c, 5, wrong).status_code == 400
     assert confirm(c, 6, code).status_code == 400  # someone else's code is nobody's
@@ -116,6 +118,30 @@ def test_one_address_gets_ten_codes_a_day_whoever_asks(env, monkeypatch):
     for uid in range(10, 10 + logic.memberlist.EMAIL_A_DAY + 2):
         assert ask(c, uid, "ann@uni.example") == 204
     assert len(sent) == logic.memberlist.EMAIL_A_DAY
+
+
+def test_the_deployment_mails_only_so_many_codes_a_day(env, monkeypatch):
+    _, cfg = env
+    c, sent, _ = client(cfg, monkeypatch)
+    monkeypatch.setattr(logic.memberlist, "MAIL_A_DAY", 1)
+    c.post("/api/admin/members", headers=tma(1), json={"rows": ROWS})
+    assert ask(c, 5, "ann@uni.example") == 204 and ask(c, 6, "bob@uni.example") == 204
+    assert len(sent) == 1
+
+
+def test_the_admin_clears_the_waiting_list_and_the_confirmed_stay(env, monkeypatch):
+    _, cfg = env
+    c, sent, _ = client(cfg, monkeypatch)
+    c.post("/api/admin/members", headers=tma(1), json={"rows": ROWS})
+    assert ask(c, 5, "ann@uni.example") == 204 and confirm(c, 5, code_of(sent[0])).status_code == 204
+    assert ask(c, 6, "bob@uni.example") == 204
+    assert c.delete("/api/admin/members", headers=tma(6)).status_code == 403
+    assert c.delete("/api/admin/members", headers=tma(1)).json() == {"waiting": 0, "confirmed": 1}
+    assert confirm(c, 6, code_of(sent[1])).status_code == 400  # a code for a row that is gone opens nothing
+    assert c.get("/api/me", headers=tma(5)).json()["student"]["studentId"] == "A-1"
+    con = db.connect(cfg.db_path)
+    assert con.execute("SELECT data FROM audit_log WHERE action = 'member_list_clear'").fetchone()[0] == '{"removed": 1}'
+    con.close()
 
 
 def test_the_list_refuses_rows_it_cannot_trust(env, monkeypatch):
