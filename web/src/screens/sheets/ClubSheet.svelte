@@ -110,7 +110,7 @@
     <!-- the caps line: my place there, else its recruiting, else that it takes no one -->
     <ClubCover org={o} sub={service(o) ? t('clubs.office') : o.official ? t('clubs.official') : t('club.initiative')} edit={t('ce.title')} onedit={o.myRights?.includes('profile') ? () => sheets.clubEdit(o.id) : undefined}
       tag={o.myRole ? t('club.myRole', { role: roleLabel({ role: o.myRole, title: o.myTitle, titleKk: o.myTitleKk, titleEn: o.myTitleEn }) }) : o.round ? cw('cast.recruiting', { when: dayMonth(o.round.closesAt) }) : shut && o.members ? t('club.closedTag') : undefined}>
-      <span class="ellipsis">{[tn('club.members', o.members), tn('clubs.subscribers', o.subscribers)].join(' · ')}</span>
+      <span class="ellipsis">{tn('club.members', o.members)}{o.subscribers ? ' · ' + tn('clubs.subscribers', o.subscribers) : ''}</span>
       {#if eventRating != null && (o.kind === 'club' || o.kind === 'school')}<span class="rate" role="img" aria-label="{t('rate.orgTitle')}: {t('rate.orgValue', { n: fmtNum(eventRating) })}"><Star size={12} fill="currentColor" />{fmtNum(eventRating)}</span>{/if}
     </ClubCover>
 
@@ -139,7 +139,7 @@
         <!-- KBTU Awards it won: a calm plaque, type and one line icon (never drawn medals); it opens nothing -->
         <div class="card">{#each o.awards as a (a.year + a.title)}<Row icon={Award} title={a.title} subtitle={t('club.award', { year: a.year })} />{/each}</div>
       {/if}
-      <div class="ask"><AskAi ctx={{ kind: 'club', id: o.id, title: o.name }} hint={t('as.askClub')} /></div>
+      <AskAi ctx={{ kind: 'club', id: o.id, title: o.name }} />
       <!-- the page's own part, all of it in one step (the Afisha's events for this club too: shown first, they were
            pushed down as its chats and its people came in above them) -->
       {#if settled}
@@ -250,14 +250,14 @@
   .acts { gap: var(--s-2); }
   .act { flex: 1 0 calc(var(--ctl-m) * 2); min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: var(--s-3) var(--s-2); border-radius: var(--r-m);
     background: var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); color: var(--text); font: 600 var(--fs-cap)/1.2 var(--font-text); }
-  .act:only-child { flex-direction: row; justify-content: center; gap: var(--s-2); font-size: var(--fs-body); }
+  /* alone it is one row of the page: a single-row group's height and corners */
+  .act:only-child { flex-direction: row; justify-content: center; gap: var(--s-2); min-height: var(--row-h); border-radius: var(--r-group); font-size: var(--fs-body); }
   .act span { max-width: 100%; }
   .team { gap: var(--s-1); padding: var(--s-2) 10px 14px; scroll-padding-inline: 10px; align-items: flex-start; }
   .me { flex: none; width: calc(var(--ctl-m) * 2); display: flex; flex-direction: column; align-items: center; scroll-snap-align: start; color: var(--text); text-align: center; }
   .me b { max-width: 100%; margin-top: var(--s-2); font: 600 var(--fs-cap)/1.2 var(--font-text); }
   .me small { max-width: 100%; margin-top: 2px; font: 500 var(--fs-micro)/1.2 var(--font-text); color: var(--text-3); }
   .rest { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-full); background: var(--fill); font: 700 var(--fs-card)/1 var(--font-display); font-variant-numeric: tabular-nums; }
-  .ask :global(.ai) { margin: 0; } /* the column's gap spaces it */
   .ph { width: 40px; height: 40px; border-radius: var(--r-xs); object-fit: cover; }
   .lock { display: inline-flex; color: var(--text-3); }
 </style>

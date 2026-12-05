@@ -34,7 +34,7 @@
     font: 450 var(--fs-row)/1.35 var(--font-text); letter-spacing: -0.012em; transition: box-shadow var(--t-fast); }
   textarea.box { display: block; padding: 13px var(--s-4); resize: none; }
   .box::placeholder { color: var(--text-3); }
-  .box:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .box:focus { box-shadow: var(--field-focus); }
   .bad .box { box-shadow: inset 0 0 0 1.5px var(--danger); }
   .title .box { padding: var(--s-3) var(--s-4); border-radius: var(--r-l); font: 700 var(--fs-t1)/1.18 var(--font-display); letter-spacing: -0.02em; }
   .err { padding: 0 var(--s-4); font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--danger-text); }

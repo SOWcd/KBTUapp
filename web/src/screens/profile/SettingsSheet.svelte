@@ -545,7 +545,7 @@
   /* --fs-row, 17 px: iOS doesn't zoom in on the field */
   .own { width: 100%; padding: 0 var(--s-1); text-align: center; font-size: var(--fs-row); }
   .own::placeholder { color: var(--text-2); }
-  .own:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .own:focus { box-shadow: var(--field-focus); }
   .send { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-l); border-radius: var(--r-m);
     background: var(--surface); font: 600 var(--fs-body)/1 var(--font-text); font-variant-numeric: tabular-nums; color: var(--accent-text); }
   .dfoot { margin-top: var(--s-5); max-width: 280px; text-wrap: balance; }
