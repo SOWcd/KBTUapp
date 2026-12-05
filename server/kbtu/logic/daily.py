@@ -410,9 +410,8 @@ def wipe_hidden_posts(con) -> list[str]:
 # when a function runs
 from . import core  # noqa: E402
 from .account.journal import _prune_deletion_log  # noqa: E402
-from .account.me_page import me  # noqa: E402
 from .account.signin import forget_opens  # noqa: E402
-from .forum import asks, forum_sweep  # noqa: E402
+from .forum import forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
 from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, forms, groupev, helpus, library, mapflaws, research, rooms, santa, stats, web_auth  # noqa: E402
