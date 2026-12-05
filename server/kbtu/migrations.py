@@ -413,4 +413,6 @@ MIGRATIONS: list[tuple[int, str]] = [
       sent_at INTEGER NOT NULL) STRICT;
     CREATE INDEX member_codes_by_user ON member_codes(user_id, sent_at);
     CREATE INDEX member_codes_by_email ON member_codes(email, sent_at);"""),
+    (295, """ALTER TABLE chess_games ADD COLUMN w_draw_ply INTEGER;  -- the ply of white's last draw offer: one per DRAW_GAP plies
+    ALTER TABLE chess_games ADD COLUMN b_draw_ply INTEGER;"""),
 ]
