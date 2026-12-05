@@ -52,7 +52,7 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
   /** what the anonymous counters call it (lib/stats.ts); a generic error toast is counted against the top one that has it */
   stat?: Screen }
 /** run gets the pill's tap, so a menu opens at the pill (ui/menu) */
-export interface TopAction { icon: Component<any>; label: string; run: (e: MouseEvent) => void }
+interface TopAction { icon: Component<any>; label: string; run: (e: MouseEvent) => void }
 export const overlays: Overlay[] = $state([]);
 /** the top-right pill's action: the top overlay that speaks (a titled one, or one that set action) decides, so a
  *  menu or a quiet helper over a screen leaves that screen's action in place */

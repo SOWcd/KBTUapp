@@ -6,7 +6,7 @@ import { haptic } from '../../lib/tg';
 import type { Overlay } from '../../lib/state/ui.svelte';
 
 type Pt = { x: number; y: number };
-export type MapIris = ((r: number) => string) & { at: Pt & { r: number }; el: HTMLElement | null };
+type MapIris = ((r: number) => string) & { at: Pt & { r: number }; el: HTMLElement | null };
 const BACK_AFTER = 180; // ms into the iris: lands on the animation
 
 /** the button the map was opened from, taken once as the map is made; null: it just fades in */
