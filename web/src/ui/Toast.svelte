@@ -157,8 +157,7 @@
 <svelte:document onvisibilitychange={() => document.hidden && reset()} />
 
 <!-- the live region stays in the page: screen readers miss one that appears with its words already in it -->
-<p class="say" role="status">{toast.text}</p>
-
+<div class="live" role="status">
 {#if toast.text}
   <div class="toast glass glass-pill" class:top role="group" style={vars} use:glass bind:this={pill} in:grow out:shrink
     onpointerdown={down}>
@@ -170,9 +169,10 @@
     {/key}
   </div>
 {/if}
+</div>
 
 <style>
-  .say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .live { display: contents; } /* no box of its own: the toast places itself */
   /* width: max-content — with left: 50% the shrink-to-fit width stopped at half the screen and short phrases wrapped */
   .toast {
     position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 82px); z-index: var(--z-toast);
