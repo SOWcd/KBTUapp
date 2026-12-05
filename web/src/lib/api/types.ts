@@ -148,6 +148,8 @@ export interface TakenDown { target: 'comment' | 'post' | 'event' | 'photo' | 'u
 /** My own comment the bot deleted in the forum channel's Telegram group (POST /api/me/tg-comment): to me alone. */
 export interface TgComment { body: string; link: string | null; student: boolean; removed?: boolean;
   verdict?: 'pending' | 'confirmed' | 'restored'; rule?: TgcRule | null } // removed after reports: what became of it
+/** The creator's slides' numbers (/smp): the app's totals, counts only; growth: students by each night's end, oldest first. */
+export interface DeckStats { students: number; users: number; week: number; month: number; events: number; tickets: number; checkins: number; clubs: number; members: number; friendships: number; growth: number[] }
 /** The admin panel's numbers: online (10 min), active day/week/month, totals, new today; 30 nightly rows. */
 export interface AdminStats { online: number; day: number; week: number; month: number; users: number; students: number; newToday: number; studentsToday: number;
   days: { day: number; active: number; new: number; students: number }[];

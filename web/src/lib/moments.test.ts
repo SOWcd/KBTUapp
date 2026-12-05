@@ -33,4 +33,24 @@ describe('moment queue', () => {
     expect(shown).toEqual(['slow', 'next']);
     vi.useRealTimers();
   });
+
+  it('shows no more than the launch budget, drops the rest, and always shows a must', async () => {
+    vi.useFakeTimers();
+    let n = 0, cap = 1;
+    const shown: string[] = [];
+    const moment = queue(() => false, 600, 800, () => cap, () => n);
+    const sheet = (name: string) => () => { shown.push(name); n++; };
+    moment(() => { shown.push('nothing to show'); }); // opened nothing: not counted
+    moment(sheet('award'));
+    moment(sheet('install offer'));
+    moment(() => { shown.push('banner'); return true; });
+    moment(sheet('my deleted comment'), true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(shown).toEqual(['nothing to show', 'award', 'my deleted comment']);
+    cap = 0; // a first session
+    moment(sheet('award'));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(shown).toHaveLength(3);
+    vi.useRealTimers();
+  });
 });

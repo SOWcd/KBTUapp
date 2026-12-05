@@ -86,10 +86,45 @@ def premium(text: str) -> str:
     return _custom_re.sub(lambda m: f'<tg-emoji emoji-id="{_custom[m.group(0).replace(chr(0xFE0F), "")]}">{m.group(0)}</tg-emoji>', text)
 
 
+# Buttons' colours (Bot API "style"), by the tap's data: confirming my sign-in, "it ended", accepting a contact green;
+# declining a contact red. Every other tap (votes, mutes, pick lists, "still on") keeps Telegram's own look.
+_SUCCESS, _DANGER = re.compile(r"wl:|ee:\d+:y$|ct:.*:y$"), re.compile(r"ct:.*:n$")
+
+
+def paint(keyboard: list) -> list:
+    """An inline keyboard with its buttons' styles: the first link (or share) button is the message's way in, "primary";
+    a tap by `_SUCCESS` / `_DANGER`; a style already set (a keyboard Telegram sent back to edit) stays."""
+    main, rows = True, []
+    for row in keyboard:
+        out = []
+        for b in row:
+            data = b.get("callback_data")
+            style = ("success" if _SUCCESS.match(data) else "danger" if _DANGER.match(data) else None) if data else "primary" if main else None
+            main = main and bool(data)
+            out.append({**b, "style": style} if style and "style" not in b else b)
+        rows.append(out)
+    return rows
+
+
+def styled(body: dict) -> dict:
+    """A Telegram call's body with its keyboards painted: the message's own, an inline query's results', a prepared message's."""
+    def mark(item):
+        kb = isinstance(item, dict) and isinstance(m := item.get("reply_markup"), dict) and m.get("inline_keyboard")
+        return {**item, "reply_markup": {**m, "inline_keyboard": paint(kb)}} if kb else item
+    out = mark(body)
+    if isinstance(body.get("results"), list):
+        out = {**out, "results": [mark(r) for r in body["results"]]}
+    if isinstance(body.get("result"), dict):
+        out = {**out, "result": mark(body["result"])}
+    return out
+
+
 async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, files: dict | None = None) -> httpx.Response:
     """A Telegram call whose text or caption (HTML) gets the pack's emoji (everywhere the bot writes, the
-    channel and groups too); refused for them (400), once more plain, and the pack is off until a restart."""
+    channel and groups too); refused for them (400), once more plain, and the pack is off until a restart.
+    Its buttons get their colours (`styled`)."""
     global _custom_re
+    body = styled(body)
     url, key = f"https://api.telegram.org/bot{cfg.bot_token}/{method}", "caption" if "caption" in body else "text"
     fancy = {**body, key: premium(body[key])} if body.get(key) and body.get("parse_mode") == "HTML" else body
 

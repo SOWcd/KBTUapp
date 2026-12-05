@@ -88,6 +88,21 @@ test('Afisha, the top', async ({ open }) => {
   await shot(await ali(open), 'afisha');
 });
 
+// The first-day fixes' variants (lib/ux.ts), for the owner to pick from: the Afisha's first screen at 390x844 under
+// each, saved beside the baselines (e2e/snapshots/ux: looked at, never compared, never committed). Goes with the
+// variants once he picks.
+for (const v of ['a', 'b', 'c'] as const) test(`the first-day variants: ${v}`, async ({ open, page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const p = await settled(await open('Ali', { path: `/?ux=${v}` }));
+  await p.page.clock.fastForward(5000);
+  await p.look(`ux-${v}`);
+  expect.soft(await sticksOut(p.page), `ux-${v}: past the screen's sides`).toEqual([]);
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/afisha-${v}-${info.project.name}.png`, animations: 'disabled' });
+  await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
+  await expect(p.page.getByText('KBTU Cybersport').first()).toBeVisible();
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/clubs-${v}-${info.project.name}.png`, animations: 'disabled' });
+});
+
 // qa.py's events have no cover: one drawn here is put on them, so the hero's glass is seen over a picture. Two posters:
 // a dark colourful one, and a near-white one (white words on the slab must hold on it)
 const POSTER = {
@@ -370,6 +385,8 @@ test('the anthem', async ({ open }) => {
   await p.page.getByRole('button', { name: tr('anthem.title') }).click();
   const sheet = p.page.getByRole('dialog', { name: tr('anthem.title') });
   await expect(sheet).toBeVisible();
+  // the words are on top where they stand, not under the light (it covered them whole once)
+  expect(await sheet.getByRole('heading', { name: tr('anthem.title') }).evaluate((h) => { const r = h.getBoundingClientRect(); return h.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
   await shot(p, 'anthem', sheet); // the sheet alone: the Profile dimmed above it settles at its own pace (a friend's face)
 });
 
@@ -385,8 +402,7 @@ test('the campus map', async ({ open }) => {
   // the map's "free now" rooms are off on this server: it answers 404 by design (client.ts mapRooms)
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
-  await p.page.locator('[data-more]').click(); // the map opens from the Afisha's "More"
-  await p.page.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
+  await p.page.locator('[data-map] button').click(); // the map opens from the Afisha's top row
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await shot(p, 'map');
 });
@@ -421,6 +437,7 @@ async function spy(p: Phone, room?: SpyRoom) {
   });
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await page.locator('[data-game=spy]').click(); // the Games picker
   const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
   await expect(sheet.locator('.home')).toBeVisible();
   if (room) {
@@ -430,6 +447,57 @@ async function spy(p: Phone, room?: SpyRoom) {
   }
   return sheet;
 }
+
+test('Games, the picker', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await expect(page.locator('[data-game=chess]')).toBeVisible();
+  await shot(p, 'games');
+});
+
+// Alias: its setup and a team's turn about to start (the words are drawn at random: no picture of one)
+test('Alias, the setup and the first team', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await page.locator('[data-game=alias]').click();
+  const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
+  await expect(sheet.locator('.home')).toBeVisible();
+  await shot(p, 'alias-home');
+  await sheet.locator('.foot .island .btn').click();
+  await expect(sheet.locator('.who')).toBeVisible();
+  await shot(p, 'alias-ready');
+  await sheet.locator('.foot .island .btn').click();
+  await sheet.locator('.foot .island .btn').click(); // one word guessed
+  await expect(sheet.locator('.word')).toBeVisible();
+  await page.clock.fastForward(61_000); // the minute runs out: the second team's turn, the first one's point kept
+  await expect(sheet.locator('.rows li').first().locator('b')).toHaveText('1');
+});
+
+// Mafia: its setup and a player's sealed plate; then the phone goes round and the host marks a player out (the
+// roles are dealt at random: no picture of the host's table)
+test('Mafia, the setup, the plate and the host', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await page.locator('[data-game=mafia]').click();
+  const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
+  const main = sheet.locator('.foot .island .btn');
+  await expect(sheet.locator('.home')).toBeVisible();
+  await shot(p, 'mafia-home');
+  await main.click();
+  await expect(main).toBeDisabled(); // nobody passes the phone on unseen
+  await shot(p, 'mafia-plate');
+  for (let i = 0; i < 6; i++) {
+    await sheet.locator('.plate').press('Enter');
+    await main.click();
+  }
+  await main.click(); // the gate: the host opens the roles
+  await expect(sheet.locator('.rows li')).toHaveCount(6);
+  await sheet.locator('.rows button').first().click();
+  await expect(sheet.locator('.rows button').first()).toHaveAttribute('aria-pressed', 'true');
+});
 
 test('Spy, no room yet', async ({ open }) => {
   const p = await ali(open);

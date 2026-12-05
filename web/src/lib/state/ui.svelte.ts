@@ -5,6 +5,7 @@ import { haptic, onShareBusy } from '../tg';
 import { t } from '../i18n/index.svelte';
 import { count, timed, type Screen } from '../stats';
 import { queue } from '../moments';
+import { returning } from '../greet';
 import { switching } from './theme.svelte';
 import { returnToSheet, type SheetKey } from './sheets';
 import type { Archived } from '../api/types';
@@ -101,7 +102,8 @@ export function hideChrome(): () => void {
 export const coming = { n: 0 };
 /** A moment nobody tapped for (the computer sheet, a roster sheet, an award): it opens only once nothing is open and
  *  the policy's gate is down, 600 ms after the last one (lib/moments.ts). A tap or a deep link opens at once. */
-export const moment = queue(() => ui.gate || coming.n > 0 || overlays.some((o) => !o.closing));
+/** One a launch, and none on this phone's first (lib/moments.ts: the budget; lib/greet.ts: `returning`, set by App as it starts). */
+export const moment = queue(() => ui.gate || coming.n > 0 || overlays.some((o) => !o.closing), 600, 800, () => (returning() ? 1 : 0), () => seq);
 
 /** The screen in front, as the counters name it: the top overlay that has a name, else the tab. */
 export const here = (): Screen => untrack(() => [...overlays].reverse().find((o) => !o.closing && o.stat)?.stat ?? (`tab.${ui.tab}` as const));
