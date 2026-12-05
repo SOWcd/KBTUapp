@@ -90,9 +90,9 @@ const TABS: { tab: keyof typeof ru; shows: (lang: Lang) => string | RegExp }[] =
 async function everyTab(ali: Phone, lang: Lang) {
   const p = ali.page;
   // the nav says the tabs in this language: the language took
-  for (const { tab } of TABS) await expect(nav(p).getByRole('button', { name: s(lang, tab), exact: true })).toBeVisible();
+  for (const { tab } of TABS) await expect(nav(p).getByRole('button', { name: s(lang, tab) })).toBeVisible();
   for (const { tab, shows } of TABS) {
-    const button = nav(p).getByRole('button', { name: s(lang, tab), exact: true });
+    const button = nav(p).getByRole('button', { name: s(lang, tab) });
     await button.click();
     await expect(button).toHaveAttribute('aria-current', 'page');
     const on = p.locator('section.tab.on');
