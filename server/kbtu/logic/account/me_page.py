@@ -166,6 +166,7 @@ def me(con, v: Viewer) -> dict:
         "unlocked": unlocked(con, v),
         **appchats.mine(con, v.id),  # in the app's channel / group: Profile hides their rows
         "skin": _skin(con, v.id) if s else None,
+        "looks": granted(con, v.id) if s else [],  # the archived lanyards unlocked for me (the picker's lock)
         "frame": u["frame"] if s and u["frame"] in FRAMES else None,
         "deleteAt": u["delete_at"],  # my week to change my mind, whoever may ask it (a student, relink, an Apple account)
         "city": {"name": u["city"], "hidden": bool(u["city_hidden"])} if u["city"] else None,
@@ -231,7 +232,7 @@ from ..newsfeed import unread_broadcasts  # noqa: E402
 from ..profiles import brought, first_fifty, unlocked  # noqa: E402
 from ..seats import notify  # noqa: E402
 from ..teams import _ordered  # noqa: E402
-from .badges import FRAMES, _qr_code, _skin  # noqa: E402
+from .badges import FRAMES, _qr_code, _skin, granted  # noqa: E402
 from .consents import CONSENT  # noqa: E402
 from .settings import ONCE  # noqa: E402
 from .signin import dmp_listed, ms_pending, staff_ok  # noqa: E402

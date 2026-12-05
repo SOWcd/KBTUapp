@@ -16,7 +16,7 @@ export type Pick = { key: string; kind: Kind; today?: boolean };
 
 /** s, t: shows and taps per kind; d, k, hit: today's first card and whether it was tapped; pd, pk, phit: the day before's;
  *  seen, tk: the items shown and tapped today (each counts once a day). */
-export type Mem = { s: Partial<Record<Kind, number>>; t: Partial<Record<Kind, number>>; d: number; k: string; hit: boolean;
+type Mem = { s: Partial<Record<Kind, number>>; t: Partial<Record<Kind, number>>; d: number; k: string; hit: boolean;
   pd: number; pk: string; phit: boolean; seen: string[]; tk: string[] };
 export const fresh = (): Mem => ({ s: {}, t: {}, d: 0, k: '', hit: false, pd: 0, pk: '', phit: false, seen: [], tk: [] });
 

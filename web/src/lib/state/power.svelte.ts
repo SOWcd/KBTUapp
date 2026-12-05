@@ -17,7 +17,7 @@ import { t } from '../i18n/index.svelte';
 import { on } from '../tg';
 import { say } from './ui.svelte';
 
-export type PowerMode = 'auto' | 'on' | 'off';
+type PowerMode = 'auto' | 'on' | 'off';
 export const POWER_MODES: PowerMode[] = ['auto', 'on', 'off'];
 const KEY = 'kb-power';
 

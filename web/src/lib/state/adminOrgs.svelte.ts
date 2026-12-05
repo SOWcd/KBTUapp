@@ -48,7 +48,7 @@ export function patchOrg(id: Id, change: (o: AdminOrg) => Partial<AdminOrg>): vo
   adminOrgs.list = adminOrgs.list?.map((x) => (x.id === id ? { ...x, ...change(x) } : x)) ?? null;
 }
 /** The admin's role is gone: nothing of the list stays. */
-export function clearAdminOrgs(): void {
+function clearAdminOrgs(): void {
   rev++;
   adminOrgs.list = null; adminOrgs.failed = false;
 }

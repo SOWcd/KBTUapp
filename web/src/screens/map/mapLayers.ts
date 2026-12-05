@@ -1,21 +1,21 @@
 // What MapLibre draws for the campus map (CampusMap.svelte): the floor's tiles, the labels, the pins' places. Plain
 // builders of MapLibre's sources, layers and paint, from the map's version, frame and look; CampusMap gives them to
 // the map and gives them again when one of those changes.
-import { Map as GLMap, type GeoJSONSource, type ImageSource, type LayerSpecification, type LngLat, type SourceSpecification, type StyleSpecification } from 'maplibre-gl';
+import { Map as GLMap, type GeoJSONSource, type MapMouseEvent, type ImageSource, type LayerSpecification, type LngLat, type SourceSpecification, type StyleSpecification } from 'maplibre-gl';
 import { FRAMES, Z0, LEVELS, SCAN_AT, lngLat, scan, zoomFor, widthAt, tilesOf, tileSize, type Frame, type Ver } from '../../lib/mapgl';
 
-export type RasterPaint = 'raster-brightness-min' | 'raster-brightness-max' | 'raster-hue-rotate';
+type RasterPaint = 'raster-brightness-min' | 'raster-brightness-max' | 'raster-hue-rotate';
 const INVERT: Record<RasterPaint, number> = { 'raster-brightness-min': 0.95, 'raster-brightness-max': 0.05, 'raster-hue-rotate': 180 }; // as the CSS did: invert(0.95) hue-rotate(180deg), the colours keep their hue
 const PLAIN: Record<RasterPaint, number> = { 'raster-brightness-min': 0, 'raster-brightness-max': 1, 'raster-hue-rotate': 0 };
 /** Uni-Q's plans and the 2023 one are black on white paper: the dark look inverts them; ours is drawn twice */
-export const inkOf = (ver: Ver, dark: boolean) => (ver !== 'kbtu' && dark ? INVERT : PLAIN);
+const inkOf = (ver: Ver, dark: boolean) => (ver !== 'kbtu' && dark ? INVERT : PLAIN);
 
 /** the floor's tiles, inside the plan's bounds */
-export function planSource(fr: Frame, ver: Ver, dark: boolean, floor: number): SourceSpecification {
+function planSource(fr: Frame, ver: Ver, dark: boolean, floor: number): SourceSpecification {
   const [w, n] = lngLat(fr, 0, 0), [e, s] = lngLat(fr, 1, 1);
   return { type: 'raster', tiles: [tilesOf(ver, dark, floor)], tileSize: tileSize(devicePixelRatio || 1), minzoom: Z0, maxzoom: Z0 + LEVELS, bounds: [w, s, e, n] };
 }
-export const planLayer = (ink: Record<RasterPaint, number>): LayerSpecification => ({ id: 'plan', type: 'raster', source: 'plan', paint: { ...ink, 'raster-fade-duration': 300 } });
+const planLayer = (ink: Record<RasterPaint, number>): LayerSpecification => ({ id: 'plan', type: 'raster', source: 'plan', paint: { ...ink, 'raster-fade-duration': 300 } });
 
 /** the labels: one layer a tier (always; from mid zoom; up close: far off the small ones were specks).
  *  Each is printed on the plan: its size (lib/mapgl.ts, in units of a 1000-wide plan) grows with the
@@ -30,7 +30,7 @@ const ZS = [-1, 0, 1, 2, 3, 4].map((n) => Z0 + n);
 const px = (fr: Frame, z: number) => ['min', ['case', ['==', ['get', 'tier'], 3], 999, ['<=', ['get', 'rank'], 1], 17, 14], ['*', ['get', 's'], widthAt(fr, z) / 1000]];
 // the size by two stops round every zoom the map goes to: MapLibre sizes a label between the stops round its tile's
 // zoom and holds it past them, so stops a zoom apart froze labels of a tile kept from another zoom at a wrong size
-export function wordSize(fr: Frame) { return ['interpolate', ['exponential', 2], ['zoom'], ZS[0], px(fr, ZS[0]), ZS[5], px(fr, ZS[5])]; }
+function wordSize(fr: Frame) { return ['interpolate', ['exponential', 2], ['zoom'], ZS[0], px(fr, ZS[0]), ZS[5], px(fr, ZS[5])]; }
 function wordFade(fr: Frame, ver: Ver): { 'text-opacity': unknown; 'icon-opacity': unknown } {
   // gone under 6 px, whole from 8 px (blended between the stops); Uni-Q's also hand over to the printed digits
   const seen = (z: number) => ['*', ['get', 'alpha'], ['max', 0, ['min', 1, ['/', ['-', px(fr, z), 6], 2]]]];
@@ -41,9 +41,9 @@ function wordFade(fr: Frame, ver: Ver): { 'text-opacity': unknown; 'icon-opacity
 }
 /** an area's name: seen whole while the plan is about the screen's size, gone once one zooms in to its rooms */
 const areaFade = (fr: Frame) => ({ 'text-opacity': ['interpolate', ['linear'], ['zoom'], ...ZS.flatMap((z) => [z, widthAt(fr, z) <= 1100 ? ['get', 'alpha'] : 0])], 'icon-opacity': 0 });
-export const fadeOf = (fr: Frame, ver: Ver, tier: number) => (tier === 3 ? areaFade(fr) : wordFade(fr, ver));
-export const TIERS = [3, 0, 1, 2]; // an area's name under the rest, in no one's way
-export function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
+const fadeOf = (fr: Frame, ver: Ver, tier: number) => (tier === 3 ? areaFade(fr) : wordFade(fr, ver));
+const TIERS = [3, 0, 1, 2]; // an area's name under the rest, in no one's way
+function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
   const f = FRAMES.old;
   return TIERS.map((tier) => ({
     id: `words${tier}`, type: 'symbol', source: 'words', filter: ['==', ['get', 'tier'], tier], minzoom: tier === 1 ? zoomFor(f, 700) : tier === 2 ? zoomFor(f, 1100) : 0,
@@ -65,10 +65,10 @@ export function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
  *  under a pin gives way */
 export const pinData = (fr: Frame, pts: { u: number; v: number }[]) => ({ type: 'FeatureCollection' as const, features: pts
   .map(({ u, v }) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: lngLat(fr, u, v) } })) });
-export const pinLayer = { id: 'pins', type: 'symbol', source: 'pins', layout: { 'icon-image': 'pin', 'icon-allow-overlap': true } } as LayerSpecification;
+const pinLayer = { id: 'pins', type: 'symbol', source: 'pins', layout: { 'icon-image': 'pin', 'icon-allow-overlap': true } } as LayerSpecification;
 
 /** what the map should show now; `wk` keys the labels' data, `sc` the 2023 plan's floor laid over (0: none) */
-export type Want = { ver: Ver; cur: number; dark: boolean; fr: Frame; wk: string; sc: number; words: () => Parameters<GeoJSONSource['setData']>[0] };
+type Want = { ver: Ver; cur: number; dark: boolean; fr: Frame; wk: string; sc: number; words: () => Parameters<GeoJSONSource['setData']>[0] };
 
 /** the state the map was last given; whatever changed since (the floor, the version, the look, the language, the
  *  original) is given again: the source anew for other tiles, paint for the look, the labels' data */
@@ -127,4 +127,22 @@ export function makeMap(o: {
     map.addImage('pin', { width: 24, height: 24, data: new Uint8Array(24 * 24 * 4) }); // a pin's place, drawn by the overlay
   });
   return map;
+}
+
+/** what the map does on MapLibre's events: the plan and the overview follow its final camera once a render frame (it can
+ *  emit several camera events before a paint), the overview is a layer of its own while it moves, a finger's let-go
+ *  settles the camera, taps, ready once loaded, and the QA scripts' "tap to plan" time (the first frame with the
+ *  floor's tiles in it; the overview is there from frame one) */
+export function wireMap(map: GLMap, o: { first: HTMLElement; follow: () => void; rest: () => void; tap: (e: MapMouseEvent) => void; ready: () => void }) {
+  let followQueued = false;
+  const queueFollow = () => { followQueued = true; };
+  map.on('move', queueFollow); map.on('resize', queueFollow);
+  map.on('render', () => { if (followQueued) { followQueued = false; o.follow(); } });
+  map.on('movestart', () => { o.first.style.willChange = 'transform'; });
+  map.on('moveend', () => { o.first.style.removeProperty('will-change'); });
+  map.on('moveend', (e) => { if ((e as { originalEvent?: Event }).originalEvent) o.rest(); });
+  map.on('click', o.tap);
+  map.once('load', o.ready);
+  const drawn = () => { if (map.areTilesLoaded()) { map.off('render', drawn); performance.mark('map-drawn'); } };
+  map.on('render', drawn);
 }

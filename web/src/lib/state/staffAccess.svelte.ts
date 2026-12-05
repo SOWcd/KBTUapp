@@ -14,7 +14,7 @@ const lost: ((has: (need: Need) => boolean) => void)[] = [];
 export const onStaffLoss = (f: (has: (need: Need) => boolean) => void): void => void lost.push(f);
 
 /** Notices a step down (called by the watcher below and before every check, so no answer slips in between). */
-export function syncStaff(): void {
+function syncStaff(): void {
   const now = rank(), down = now < was;
   was = now; // first: a store's clearing may ask again (a moderator's inbox) and come back through here
   if (down) { epoch++; for (const f of lost) f((need) => now >= needs(need)); }

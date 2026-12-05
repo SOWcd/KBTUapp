@@ -32,8 +32,8 @@ export const zoomFor = (f: Frame, px: number): number => Z0 + Math.log2(px / (51
 export const widthAt = (f: Frame, zoom: number): number => 512 * f.fx * 2 ** (zoom - Z0);
 
 /** the tiles: public/map, next to index.html; a cut's folder (dark: our map is drawn twice) */
-export const MAPS = `${import.meta.env.BASE_URL}map/`;
-export const cutOf = (ver: Ver, dark: boolean): string => (ver === 'main' ? 'u2' : ver === 'old' ? 'o2' : dark ? 'k3d' : 'k3');
+const MAPS = `${import.meta.env.BASE_URL}map/`;
+const cutOf = (ver: Ver, dark: boolean): string => (ver === 'main' ? 'u2' : ver === 'old' ? 'o2' : dark ? 'k3d' : 'k3');
 export const tilesOf = (ver: Ver, dark: boolean, floor: number): string => `${MAPS}${cutOf(ver, dark)}/f${floor}/{z}/{x}_{y}.webp`;
 /** a floor's whole sheet in one small picture (its coarsest tile): what shows the moment the map opens */
 export const overview = (ver: Ver, dark: boolean, floor: number): string =>
@@ -67,7 +67,7 @@ export function roomAt(ver: Ver, floor: number, room: string): number[][] {
   return (DRAWN[ver][floor] ?? []).filter((r) => isRoom(r) && roomName(r) === room).map((r) => [r[0], r[1]]);
 }
 
-export type Label = { u: number; v: number; t: string; s: number; turn: number; left: boolean; tier: number; color: string; halo: string; space: number; alpha: number; rank: number; plate: boolean };
+type Label = { u: number; v: number; t: string; s: number; turn: number; left: boolean; tier: number; color: string; halo: string; space: number; alpha: number; rank: number; plate: boolean };
 const INK = ['#1c1c1e', '#e5e5ea'], PAPER = ['#ffffff', '#0d0d0d'];
 
 // ---- a label printed inside its own room (labels "pasted on top" ran over walls) ----

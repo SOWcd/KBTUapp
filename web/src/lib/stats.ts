@@ -56,10 +56,10 @@ export const CALLS = new Set(['GET /me', 'GET /events', 'GET /events/past', 'GET
 
 const EVERY = 60_000, GAP = 30_000; // GAP: hidden this long, the next showing is a new session
 const OPEN_EDGES = [1000, 2000, 3000, 5000, 8000];
-export const TTI_EDGES = [100, 250, 500, 1000, 2000]; // a tab's or a sheet's tap to its first frame (server stats.TTI)
+const TTI_EDGES = [100, 250, 500, 1000, 2000]; // a tab's or a sheet's tap to its first frame (server stats.TTI)
 const min = 60_000;
-export const SESS_EDGES = [min / 2, min, 3 * min, 5 * min, 10 * min, 20 * min];
-export const DAY_EDGES = [min, 5 * min, 10 * min, 20 * min, 40 * min, 60 * min];
+const SESS_EDGES = [min / 2, min, 3 * min, 5 * min, 10 * min, 20 * min];
+const DAY_EDGES = [min, 5 * min, 10 * min, 20 * min, 40 * min, 60 * min];
 const bag = new Map<Key, number>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 

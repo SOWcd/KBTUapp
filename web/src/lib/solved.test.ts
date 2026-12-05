@@ -12,7 +12,11 @@ it('cleans as the server keeps it', () => {
 });
 
 it('names the month, the year only when not this one', () => {
-  const now = new Date('2026-11-13T10:00:00Z');
+  const now = Date.parse('2026-11-13T10:00:00Z') / 1000;
   expect(monthName('2026-11', 'en', now)).toBe('November');
   expect(monthName('2025-11', 'en', now)).toBe('November 2025');
+  // 31 Dec 21:00 UTC is already 1 January in Almaty: last month is of last year
+  const newYear = Date.parse('2026-12-31T21:00:00Z') / 1000;
+  expect(monthName('2026-12', 'en', newYear)).toBe('December 2026');
+  expect(monthName('2027-01', 'en', newYear)).toBe('January');
 });

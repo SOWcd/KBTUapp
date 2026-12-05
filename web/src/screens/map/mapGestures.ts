@@ -5,7 +5,7 @@ import type { Map as GLMap } from 'maplibre-gl';
 import type { FloorSwipe } from './floorSwipe';
 
 type Pt = { x: number; y: number };
-export type GestureHost = {
+type GestureHost = {
   stage: () => HTMLElement; map: () => GLMap; swipe: () => FloorSwipe;
   /** zoomed out: one finger turns floors and never pans */
   out: () => boolean;

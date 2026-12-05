@@ -38,6 +38,24 @@ def test_team_rank_rule(env, con):
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'presidency_transfer'").fetchone()[0] == 1
 
 
+def test_transfer_only_to_a_verified_active_member(env, con):
+    """The club is never handed to someone who can't run it: a member banned from the app, leaving it (deletion
+    pending) or not verified by Microsoft is refused, and the President stays."""
+    c, cfg = env
+    ids = {n: login(c, i, n)["id"] for i, n in ((20, "pres"), (21, "vice"))}
+    P = tma(20, "Pres")
+    it_club(con, ids["pres"], (ids["vice"], "vice"))
+    give = lambda: c.post("/api/orgs/1/transfer", headers=P, json={"userId": ids["vice"]}).status_code  # noqa: E731
+    for bad, undo in (("UPDATE users SET banned_at = 1, ban_reason = 'spam' WHERE id = ?", "UPDATE users SET banned_at = NULL, ban_reason = NULL WHERE id = ?"),
+                      ("UPDATE users SET delete_at = 1 WHERE id = ?", "UPDATE users SET delete_at = NULL WHERE id = ?"),
+                      ("UPDATE students SET manual = 1 WHERE user_id = ?", "UPDATE students SET manual = 0 WHERE user_id = ?")):
+        con.execute(bad, (ids["vice"],))
+        assert give() == 404, bad
+        assert con.execute("SELECT role FROM org_members WHERE org_id = 1 AND user_id = ?", (ids["pres"],)).fetchone()[0] == "president"
+        con.execute(undo, (ids["vice"],))
+    assert give() == 200                                                                   # control: a verified, active member
+
+
 def test_invite_link(env, con):
     """A club's invite link: Vice+ get a fresh one each time; a student who opens it is a Member at once (a
     pending application is settled); one person, once, within 48 hours; a member opening it doesn't use it up."""

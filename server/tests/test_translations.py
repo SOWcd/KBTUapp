@@ -78,7 +78,7 @@ def test_translations(env):
     assert call({})[1] == ["m2"]                                                         # m1 rests its two minutes
     assert call({"m2": httpx.Response(503)})[1] == ["m2", "gq"]                          # then Groq
     llm._rest.clear()
-    assert call({"m1": httpx.Response(200, json={"choices": [{"message": {"content": "no json here"}}]})})[1] == ["m1", "m2"]
+    assert call({"m1": httpx.Response(200, json={"choices": [{"message": {"content": "no json here"}}]})})[1] == ["m1", "gq"]  # not m2: the same model answers the same
     assert call({})[1] == ["m1"]                                                         # a bad answer doesn't rest the link
     llm._rest.clear()
     assert call({k: httpx.Response(503) for k in ("m1", "m2", "gq")})[1] == ["m1", "m2", "gq", "cf"]  # Cloudflare last

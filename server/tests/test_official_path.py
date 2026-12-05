@@ -196,7 +196,7 @@ def test_founder_told_once(env):
     told = con.execute("SELECT b.*, 'en' AS lang FROM bot_outbox b WHERE kind = 'club_top'").fetchall()
     assert [r["user_id"] for r in told] == [ids[ADMIN]] and told[0]["ref"] == f"top:{oid}"
     text, _, start = outbox._render(con, dict(told[0]))
-    assert "Chess" in text and "lanyard" in text and start == f"cl_{oid}"
+    assert "Chess" in text and "badge" in text and start == f"cl_{oid}"
 
 
 def test_nothing_locked(env):

@@ -49,8 +49,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +150 for Mafia (measured +146), likewise.
  *  +800 for the first-day fixes (212,895 measured with main's /smp entry beside them): the Afisha's top row (the search and the map at rest), the tab
  *  bar's labels and the launch's budget, all the first screen; three variants of each ship until the owner picks
- *  (lib/ux.ts), so lower it by what the two losing ones give back. */
-const MAX_START_GZIP = 212_950;
+ *  (lib/ux.ts), so lower it by what the two losing ones give back.
+ *  Then down to 153,900 (152,000 measured): the Russian dictionary (~61 KB) left the start for a chunk of its own, as
+ *  kk and en had; a Kazakh or English student no longer loads it beside theirs. The one language the app opens in is
+ *  preloaded by index.html's script with the entry (vite.config.ts preloads()), not counted here.
+ *  App.svelte's split into lib/state modules (+169: module boundaries minify a little longer) fits inside it. */
+const MAX_START_GZIP = 153_900;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

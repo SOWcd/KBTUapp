@@ -15,7 +15,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { springStep } from './tilt';
 import { drawCoinBack } from './coinback';
 
-export type CoinState = () => { x: number; y: number; spin: number }; // tilt -1..1, spin in degrees
+type CoinState = () => { x: number; y: number; spin: number }; // tilt -1..1, spin in degrees
 // the canvas round the medal, in medal sizes: wide enough for the swing, tall above for the ribbon
 const W = 1.55, UP = 1.42, DOWN = 0.8; // DOWN: room under the medal for a tilt toward me while it turns (at 0.62 its bottom was cut flat)
 // the chain in medal radii (the medal's centre at 0): lug, jump ring, the bar the ribbon loops under, the neck

@@ -448,3 +448,48 @@ def test_retention(env, monkeypatch):
     set_clock(monkeypatch, lambda: t0 + ako.KEEP + 1)
     ako.sweep(con)
     assert con.execute("SELECT COUNT(*) FROM ako_apps").fetchone()[0] == 0 and not list(folder.rglob("*.jpg"))
+
+
+def _slot(c, oid, sid):
+    return next(s for s in c.get(f"/api/orgs/{oid}/ako", headers=tma(HEAD)).json()["slots"] if s["id"] == sid)
+
+
+def test_a_slot_edited_by_its_managers_only(env, monkeypatch):
+    """update_slot: its own Teams link (Microsoft's only, empty clears it), its interviewer's name (one clean line), and
+    its seats (1..50, never under those still booked; an idle public draft gives its seat up first)."""
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    s1, s2 = _slots(c, oid, t0, cap=2)
+    url = f"/api/orgs/{oid}/ako/slots/{s1}"
+    for who in (MEMBER, STRANGER):  # a reviewer reads, never edits; a plain member has no say
+        assert c.patch(url, headers=tma(who), json={"who": "Me"}).status_code == 403
+    assert c.patch(f"/api/orgs/{oid}/ako/slots/999999", headers=tma(HEAD), json={"who": "X"}).status_code == 404
+    other = con.execute("""INSERT INTO orgs (slug, kind, name, short, emoji, official, created_at)
+        VALUES ('ako2', 'office', 'AKO 2', 'B', 'briefcase_3d', 1, ?)""", (t0,)).lastrowid
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT ?, user_id, 'head', ? FROM org_members WHERE org_id = ? AND role = 'head'", (other, t0, oid))
+    ako.seed(con, other)
+    assert c.patch(f"/api/orgs/{other}/ako/slots/{s1}", headers=tma(HEAD), json={"who": "X"}).status_code == 404  # another org's slot
+
+    assert c.patch(url, headers=tma(HEAD), json={"who": "  Dr.\tB\n Smith ", "teams": ""}).status_code == 204
+    s = _slot(c, oid, s1)
+    assert (s["who"], s["teams"], s["cap"]) == ("Dr. B Smith", None, 2)
+    assert c.patch(url, headers=tma(HEAD), json={"who": "W" * 200}).status_code == 204 and len(_slot(c, oid, s1)["who"]) == 80
+    for bad in ("https://evil.example/teams", "http://teams.microsoft.com/l/x", "https://teams.microsoft.com.evil.example/x"):
+        assert c.patch(url, headers=tma(HEAD), json={"teams": bad}).status_code == 400
+    assert c.patch(url, headers=tma(HEAD), json={"teams": f" {TEAMS} "}).status_code == 204 and _slot(c, oid, s1)["teams"] == TEAMS
+    assert _slot(c, oid, s2)["who"] == "Dr. A"  # only that slot changed
+
+    for bad in (0, 51, True, 1.5, "2", None):
+        r = c.patch(url, headers=tma(HEAD), json={"cap": bad})
+        assert r.status_code == 400 and r.json()["message"] == "cap", bad
+    # two booked: the seats can't go under them
+    for name in ("A", "B"):
+        tok = _new(c, oid, name=name, ready=True)
+        assert c.post("/api/ako/a/slot", headers={"X-Ako": tok}, json={"slot": s1}).status_code == 200
+    assert c.patch(url, headers=tma(HEAD), json={"cap": 1}).status_code == 400
+    assert c.patch(url, headers=tma(HEAD), json={"cap": 50}).status_code == 204 and _slot(c, oid, s1)["cap"] == 50
+    # a public draft left idle past DRAFT_HOLD frees its seat, so it no longer holds the cap up
+    con.execute("UPDATE ako_apps SET created_by = NULL, updated_at = ? WHERE name = 'B'", (t0,))
+    assert c.patch(url, headers=tma(HEAD), json={"cap": 1}).status_code == 400
+    set_clock(monkeypatch, lambda: t0 + ako.DRAFT_HOLD + 1)
+    assert c.patch(url, headers=tma(HEAD), json={"cap": 1}).status_code == 204 and _slot(c, oid, s1)["cap"] == 1
+    assert con.execute("SELECT slot_id FROM ako_apps WHERE name = 'B'").fetchone()[0] is None

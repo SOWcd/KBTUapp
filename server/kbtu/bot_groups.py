@@ -13,7 +13,7 @@ import time
 
 import httpx
 
-from . import bot, db, logic, media, mtbot, swear, texts, tgc, tiktok
+from . import bot, db, logic, mtbot, swear, texts, tgc, tiktok
 from .bot import FRESH, _call, _nap, _send, _tg, _video_seen, premium
 from .chores import chat_card
 from .config import Config

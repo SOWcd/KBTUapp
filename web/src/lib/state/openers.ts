@@ -368,7 +368,7 @@ Object.assign(sheets, openers);
 // ---- deep links `<prefix>_<arg>` (startapp=): one table, prefix -> its opener. App.deepLink asks it after the plain
 // words (donate, map, ask, ...); here, out of App, so a test runs every link through it (openers.test.ts) ----
 /** what only App has: its own steps for a few links */
-export type AppLinks = {
+type AppLinks = {
   join: (org: number, token: string) => void;
   president: (org: number, token: string) => void;
   msBack: (force?: boolean) => void;

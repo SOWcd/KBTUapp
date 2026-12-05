@@ -2,7 +2,7 @@
 // `i18n.lang` is reactive state, so every t() in a template re-renders when it changes —
 // no reload (a reload looks like a crash).
 import { rebrand } from '../brand';
-import ru, { type Dict, type Key, type Plural } from './ru';
+import type { Dict, Key, Plural } from './ru';
 import { tg } from '../tg';
 import { campusPlace, EVENT_BUILDINGS, type CampusPlace } from '../campusPlace';
 import { namedSpot } from '../map';
@@ -12,15 +12,16 @@ export const LANGS: Lang[] = ['ru', 'kk', 'en'];
 export const LANG_FULL: Record<Lang, string> = { ru: 'Русский', kk: 'Қазақша', en: 'English' };
 export type { Key };
 
-// Russian is every missing key's fallback, so it ships in the boot bundle; the other two are their own chunks (a quarter
-// of what the app loaded at start): the app's language is loaded before the first render (main.ts), the rest when idle
-const DICTS: Partial<Record<Lang, Dict>> = { ru };
-const LOAD: Record<Exclude<Lang, 'ru'>, () => Promise<{ default: Dict }>> = { kk: () => import('./kk'), en: () => import('./en') };
+// Each language is a chunk of its own (Russian was a third of the start, and a Kazakh or English student loaded it for
+// nothing: kk.ts and en.ts are typed as the whole Dict, so they miss no key). The app's language is loaded before the
+// first render (main.ts; index.html preloads it with the entry), the others with Settings.
+const DICTS: Partial<Record<Lang, Dict>> = {};
+const LOAD: Record<Lang, () => Promise<{ default: Dict }>> = { ru: () => import('./ru'), kk: () => import('./kk'), en: () => import('./en') };
 const KEY = 'kb-lang';
 
 /** Resolves once the language's dictionary is in memory (at once for one already there). */
 export function loadLang(lang: Lang): Promise<void> {
-  if (lang === 'ru' || DICTS[lang]) return Promise.resolve();
+  if (DICTS[lang]) return Promise.resolve();
   return LOAD[lang]().then((m) => { DICTS[lang] = m.default; });
 }
 
@@ -62,13 +63,16 @@ export function show(e: string | Plural, n?: number, vars?: Record<string, strin
 }
 
 /** Plain string. Plural entries need tn(). */
+// (Russian when the app's language failed to load: main.ts falls back to it; the key itself only before any has loaded)
+const entry = (key: Key): string | Plural => DICTS[i18n.lang]?.[key] ?? DICTS.ru?.[key] ?? key;
+
 export function t(key: Key, vars?: Record<string, string | number>): string {
-  return show(DICTS[i18n.lang]?.[key] ?? ru[key], undefined, vars);
+  return show(entry(key), undefined, vars);
 }
 
 /** Counted string: picks one / few / many / other by the language's own rules; {n} is the count. */
 export function tn(key: Key, n: number, vars?: Record<string, string | number>): string {
-  return show(DICTS[i18n.lang]?.[key] ?? ru[key], n, vars);
+  return show(entry(key), n, vars);
 }
 
 const nums: Partial<Record<Lang, Intl.NumberFormat>> = {};
