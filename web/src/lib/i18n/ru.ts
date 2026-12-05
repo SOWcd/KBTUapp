@@ -638,6 +638,8 @@ const ru = {
   'common.offline': 'Нет связи. Проверь интернет',
   'link.unknown': 'Эта ссылка не работает: возможно, она устарела',
   'common.retry': 'Повторить',
+  'common.clear': "Очистить",
+  'common.color': "Цвет",
 
   'event.go': 'Иду',
   'event.goPrice': 'Иду · {price}',
@@ -884,6 +886,7 @@ const ru = {
   'tk.cancelGo': "Да, отменить",
   'tk.keep': "Оставить",
   'nav.label': 'Разделы',
+  'nav.unread': "есть новое",
 
   'guest.title': 'Войди через KBTU',
   'me.retry': 'Повторить',

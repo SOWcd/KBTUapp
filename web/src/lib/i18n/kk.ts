@@ -637,6 +637,8 @@ const kk: Dict = {
   'common.offline': 'Байланыс жоқ. Интернетті тексер',
   'link.unknown': 'Бұл сілтеме жұмыс істемейді: ескірген болуы мүмкін',
   'common.retry': 'Қайталау',
+  'common.clear': "Тазалау",
+  'common.color': "Түс",
 
   'event.go': 'Барамын',
   'event.goPrice': 'Барамын · {price}',
@@ -881,6 +883,7 @@ const kk: Dict = {
   'tk.cancelGo': "Иә, бас тарту",
   'tk.keep': "Қалдыру",
   'nav.label': 'Бөлімдер',
+  'nav.unread': "жаңасы бар",
 
   'guest.title': 'KBTU арқылы кір',
   'me.retry': 'Қайталау',

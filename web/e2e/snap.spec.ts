@@ -238,7 +238,7 @@ test('Clubs, with my own', async ({ open }) => {
 
 test('Forum', async ({ open }) => {
   const p = await ali(open);
-  await nav(p.page).getByRole('button', { name: tr('tab.forum'), exact: true }).click();
+  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
   await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
   await shot(p, 'forum');
   // a long post over its photo: four lines, an ellipsis, More right under the words
@@ -250,7 +250,7 @@ test('Forum', async ({ open }) => {
 test('Forum, narrow, and writing', async ({ open, page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const p = await ali(open);
-  await nav(p.page).getByRole('button', { name: tr('tab.forum'), exact: true }).click();
+  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
   await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
   await shot(p, 'forum-320');
   await page.setViewportSize({ width: 375, height: 812 });
