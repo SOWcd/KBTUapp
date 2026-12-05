@@ -55,7 +55,7 @@ from .organizing import (ALBUM_FOR, _asking, _norm_name, add_album_photo, attend
     remove_album_photo, screen_came, staff_create_event, undo_checkin, update_event, set_reg_until, open_door,
     door_round)  # noqa: F401
 from .organizing import DOC_BYTES, doc_check, drop_doc, put_doc, render_doc  # noqa: F401
-from .daily import (_next_week, admin_ai, admin_day, admin_stats, ai_retry, day_of, memo, memo_again, memo_item,
+from .daily import (_next_week, admin_ai, admin_day, admin_stats, ai_retry, day_of, deck_stats, memo, memo_again, memo_item,
     memo_opened, memo_sent, memo_sign, memo_week, saved_day, stats_day, tba_day, visit, wipe_hidden_posts)  # noqa: F401
 from .teams import (accept_invite, banned, decide_removal, delete_role, delete_tag, invite, map_graph, map_rooms,
     members_export, president_link, remove, remove_member, save_role, save_tag, team, team_link, team_link_back, team_link_off,

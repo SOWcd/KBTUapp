@@ -36,6 +36,7 @@
 
   function begin() { scores = Array(teams).fill(0); turn = 0; last = null; phase = 'ready'; haptic.ok(); }
   function go() {
+    clearInterval(timer); // a double tap must not leave a second interval running
     got = 0; left = secs; deadline = Date.now() + secs * 1000; draw(); phase = 'play'; haptic.ok();
     timer = setInterval(() => { left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); if (!left) stop(); }, 250);
   }

@@ -39,6 +39,22 @@ def test_admin_stats(env, monkeypatch):
     assert [tuple(r) for r in con.execute("SELECT day, active, students FROM stats_days")] == [((t + 5 * 3600) // 86400 - 1, 1, 0)]  # both signed in today
 
 
+def test_deck_stats_are_the_creators_alone(env):
+    """/smp's numbers: counts only, and only for the creator; anyone else (an admin too) gets a plain 404."""
+    import dataclasses
+    c, cfg = env
+    c = TestClient(server.create(dataclasses.replace(cfg, admins=frozenset({60}))))
+    boss = login(c, 60, "boss"); login(c, 61, "ali")
+    assert c.get("/api/smp", headers=tma(60, "Boss")).status_code == 404
+    assert c.get("/api/smp", headers=tma(61, "Ali")).status_code == 404
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET is_founder = 1 WHERE id = ?", (boss["id"],))
+    con.commit()
+    st = c.get("/api/smp", headers=tma(60, "Boss")).json()
+    assert (st["students"], st["users"], st["week"], st["checkins"], st["growth"]) == (2, 2, 2, 0, [])
+    assert all(isinstance(x, int) for k, x in st.items() if k != "growth")
+
+
 def test_nightly_pending_lists_and_unresolved_map_notes_expire(env, con, monkeypatch):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
