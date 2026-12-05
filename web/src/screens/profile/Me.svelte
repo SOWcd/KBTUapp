@@ -4,7 +4,7 @@
   // term (a strip of its weeks, the academic calendar behind it), KBTU's own rows (its psychologist, the anthem, games)
   // and the app's card (AppCard; it stays on Me, not Settings). My tickets and saved events are on Afisha's list, not
   // repeated here. A guest: the sign-in card.
-  // Top left, the creator's alone: his AI accounts and their limits (screens/admin/AiLimits). Top right: the panels (the
+  // Top right: the panels (the
   // admin's shield, the Student Government's, the help desk's) in one capsule, and the gear (a guest's too). Settings
   // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
   // its own chunk) rises under the badge, the gear turns into a check; the check, Telegram's Back (SettingsMode, an
@@ -12,7 +12,6 @@
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
-  import Gauge from '@lucide/svelte/icons/gauge';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
@@ -281,7 +280,6 @@
 </script>
 
 <div class="page scroll stagger" class:set class:mode={phase !== 'idle'} class:hold bind:this={page}>
-  {#if me?.founder && me.role === 'admin'}<span class="ai"><IconButton icon={Gauge} size="s" label={t('me.ai')} onclick={() => sheets.aiLimits()} /></span>{/if}
   <div class="gears" class:out={!me?.student && !set}>
     {#if me?.student && (staff || sg || hd)}
       <!-- the panels (the only staff things on a normal tab), grouped in one capsule, each with what waits for it: the
@@ -433,13 +431,12 @@
   .log-comment { font-size: var(--fs-sub); white-space: pre-wrap; }
   /* settings in place: what leaves is gone after the swap; the panels' buttons step aside; no taps while a fade runs */
   .page.set :global([data-away]) { display: none; }
-  .mode .shield, .mode .ai { opacity: 0; pointer-events: none; }
+  .mode .shield { opacity: 0; pointer-events: none; }
   .hold { pointer-events: none; }
 
   /* the page's controls, in the lanyard's gap beside its strap: the creator's gauge on the left; on the right the
      panels grouped in one capsule and the gear, a circle of its own */
-  .ai, .gears { position: absolute; top: calc(var(--page-top) - 6px); z-index: 1; display: flex; gap: var(--s-2); }
-  .ai { left: var(--gutter); transition: opacity var(--t-fast); }
+  .gears { position: absolute; top: calc(var(--page-top) - 6px); z-index: 1; display: flex; gap: var(--s-2); }
   .gears { right: var(--gutter); }
   .shield { display: flex; border-radius: var(--r-full); background: linear-gradient(var(--fill), var(--fill)) var(--surface-solid); --plain-ink: var(--text); }
   /* a guest's gear sits in the sign-in card's corner */

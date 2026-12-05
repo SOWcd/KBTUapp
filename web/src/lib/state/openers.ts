@@ -226,7 +226,6 @@ export const openers = {
   feedback: () => asStudent(() => lazy(chunks.feedback, {})),
   adminVoices: () => lazy(chunks.voices, {}),
   /** the creator's AI accounts and their limits (Profile's top left, the bot's warning) */
-  aiLimits: () => lazy(() => import('../../screens/admin/AiLimits.svelte'), {}),
   research: () => { void loadResearch(); void lazy(chunks.research, {}); },
   researchForm: (survey: ResearchSurvey) => asResearchStudent(() => void lazy(chunks.researchForm, { survey })),
   researchPropose: () => asResearchStudent(() => void lazy(chunks.researchPropose, {})),

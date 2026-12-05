@@ -222,6 +222,9 @@ test('Forum', async ({ open }) => {
   await nav(p.page).getByRole('button', { name: tr('tab.forum'), exact: true }).click();
   await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
   await shot(p, 'forum');
+  // a long post over its photo: four lines, an ellipsis, More right under the words
+  const long = p.page.locator('article', { hasText: 'Who wants to team up' });
+  await shot(p, 'forum-long', undefined, false, () => long.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 120)));
 });
 
 // the Forum at 320 px (a post's row under the words wraps there), then its writing window out of the desk's row
@@ -482,21 +485,3 @@ test('Spy, the reveal', async ({ open }) => {
   await shot(p, 'spy-reveal', undefined, true);
 });
 
-test.describe('the creator', () => {
-  test.use({ qaArgs: ['--owner'] }); // Dana is the creator, with made-up AI accounts (qa.py owner)
-
-  test('AI accounts: the whole fleet on one screen, and a tile opened', async ({ open }) => {
-    const p = await settled(await open('Dana'));
-    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-    await p.page.getByRole('button', { name: tr('me.ai'), exact: true }).click();
-    const sheet = p.page.getByRole('dialog').filter({ hasText: 'Codex B' });
-    await expect(sheet.locator('.tile')).toHaveCount(14);
-    // every account is on the screen: nothing in the sheet scrolls, and the last tile ends above the screen's end
-    expect(await sheet.evaluate((el) => [el, ...el.querySelectorAll('*')].filter((x) => x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY)).length)).toBe(0);
-    expect((await sheet.locator('.tile').last().boundingBox())!.y + (await sheet.locator('.tile').last().boundingBox())!.height).toBeLessThan(p.page.viewportSize()!.height);
-    await shot(p, 'ai-accounts');
-    await sheet.locator('.tile', { hasText: 'Claude B' }).click();
-    await expect(sheet.locator('.more')).toBeVisible();
-    await shot(p, 'ai-accounts-open');
-  });
-});
