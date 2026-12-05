@@ -294,6 +294,8 @@ export const openers = {
   spy: (code?: string, back?: Id) => (count('do.spy'), lazy(() => import('../../screens/games/Spy.svelte'), { code, back })),
   /** Alias and Crocodile: one phone passed around, no server (the Games picker) */
   alias: () => lazy(() => import('../../screens/games/Alias.svelte'), {}),
+  /** Mafia: the roles dealt from one phone, the host's table (the Games picker) */
+  mafia: () => lazy(() => import('../../screens/games/Mafia.svelte'), {}),
   /** KBTU's anthem to listen to and learn: Profile's row, startapp=anthem */
   anthem: () => lazy(() => import('../../screens/sheets/AnthemSheet.svelte'), {}),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
