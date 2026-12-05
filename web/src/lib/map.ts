@@ -1,7 +1,6 @@
 // Campus rooms, named places and route endpoints. MapLibre draws the plans (lib/mapgl.ts); tools/map cuts their tiles.
 // Coordinates use Uni-Q's plans of floors 0-5, shared by the map and its route graph.
-import ru from './i18n/ru';
-import { KK_SPOTS, EN_SPOTS } from './i18n/spots';
+import { RU_SPOTS, KK_SPOTS, EN_SPOTS } from './i18n/spots';
 import { CAMPUS_SIDES, campusPlace, type CampusPlace, type CampusSide } from './campusPlace';
 
 /** Only a room at the start counts: "Room 412" and "251a", never an address like "Abaya 150".
@@ -40,7 +39,7 @@ export const SPOTS: Spot[] = [
 ];
 const HALLS = SPOTS.filter((s) => s.room && s.re);
 /** The named place a text means: "Canteen", "halyk co-working"; a number in it is a room or an address, never a spot */
-export const spotNames = (s: Spot) => [ru, KK_SPOTS, EN_SPOTS].map((d) => d[`route.spot.${s.k}` as 'route.spot.canteen'] as string);
+export const spotNames = (s: Spot) => [RU_SPOTS, KK_SPOTS, EN_SPOTS].map((d) => d[`route.spot.${s.k}` as 'route.spot.canteen'] as string);
 export const spotOf = (text: string): Spot | null =>
   /\d/.test(text) ? null : SPOTS.find((s) => s.re?.test(text) || spotNames(s).includes(text.trim())) ?? null;
 /** Floor 4's south side (Tole bi) is the administration, shut to students; Al-Farabi Hall (470) is not */

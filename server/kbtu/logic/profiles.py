@@ -261,6 +261,7 @@ def person(con, v: Viewer, uid: int) -> dict:
         # a badge picked to be shown, shows; the one that came by itself from a club would tell a stranger the club
         "frame": u["frame"] if u["frame"] in FRAMES else None,  # on the lanyard, as the photo under it: seen by anyone who sees the card
         "skin": _skin(con, uid) if close else creator_look(u) if u["is_founder"] and u["skin_pick"] in ("sower", None)
+                else u["skin_look"] if u["skin_pick"] == "sower" and u["skin_look"] in granted(con, uid)
                 else u["skin_org"] if u["skin_pick"] == "org" and _skin_ok(con, uid, u["skin_org"]) else None,
         **({} if close else {"limited": True}),
         **({"closed": True} if state == "none" and (not u["can_friend"] or block) else {}),  # no "Add friend": their setting, or a block
@@ -282,7 +283,7 @@ from .friends import (FRIEND_ASKS_A_DAY, REASK_AFTER, _befriend, _can_friend, _f
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import core, friend_cv, pymk  # noqa: E402
-from .account.badges import FRAMES, _skin, _skin_ok, creator_look  # noqa: E402
+from .account.badges import FRAMES, _skin, _skin_ok, creator_look, granted  # noqa: E402
 from .account.me_page import me  # noqa: E402
 from .clubs import people  # noqa: E402
 from .evextras import _ask_rating  # noqa: E402
