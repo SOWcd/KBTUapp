@@ -4,7 +4,7 @@
   // term (a strip of its weeks, the academic calendar behind it), KBTU's own rows (its psychologist, the anthem, games)
   // and the app's card (AppCard; it stays on Me, not Settings). My tickets and saved events are on Afisha's list, not
   // repeated here. A guest: the sign-in card.
-  // Top left, the creator's alone: his AI accounts and their limits (screens/admin/AiLimits). Top right: the panels (the
+  // Top right: the panels (the
   // admin's shield, the Student Government's, the help desk's) in one capsule, and the gear (a guest's too). Settings
   // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
   // its own chunk) rises under the badge, the gear turns into a check; the check, Telegram's Back (SettingsMode, an
@@ -12,17 +12,14 @@
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
-  import Gauge from '@lucide/svelte/icons/gauge';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import MessageCircleHeart from '@lucide/svelte/icons/message-circle-heart';
   import Music from '@lucide/svelte/icons/music';
-  import ChessPawn from '@lucide/svelte/icons/chess-pawn';
   import { warmChess } from '../../lib/api/chess';
-  import { warm } from '../../lib/state/openers';
-  import { lobbyView, openChessLobby } from '../../lib/games/chess';
-  import { cw } from '../../lib/i18n/chess';
+  import { chunks, warm } from '../../lib/state/openers';
+  import { lobbyView } from '../../lib/games/chess';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
@@ -81,6 +78,7 @@
   $effect(() => {
     if (ui.tab !== 'profile' || !session.verified || !chessStudent || !me) return;
     warm(lobbyView);
+    warm(chunks.games);
     void warmChess(me.id).catch(() => {});
   });
 
@@ -282,7 +280,6 @@
 </script>
 
 <div class="page scroll stagger" class:set class:mode={phase !== 'idle'} class:hold bind:this={page}>
-  {#if me?.founder && me.role === 'admin'}<span class="ai"><IconButton icon={Gauge} size="s" label={t('me.ai')} onclick={() => sheets.aiLimits()} /></span>{/if}
   <div class="gears" class:out={!me?.student && !set}>
     {#if me?.student && (staff || sg || hd)}
       <!-- the panels (the only staff things on a normal tab), grouped in one capsule, each with what waits for it: the
@@ -322,9 +319,10 @@
       </button>
       {#if me.referrals}<Invite r={me.referrals} ach={card?.awards.achievements.find((a) => a.code === 'referral')} />{/if}
     </div>{/if}
-    {#if rest && chessStudent}<div class="chessEntry" data-away><Group>
-      <Row icon={ChessPawn} title={cw('title')} value={me.chessInvites ? String(me.chessInvites) : undefined} accessory="chevron"
-        onclick={() => { haptic.tap(); void openChessLobby(); }} />
+    <!-- every game behind one row (the picker: Spy, and chess for whom it is open); the count is chess's waiting challenges -->
+    {#if rest}<div data-away><Group>
+      <Row icon={Gamepad2} title={t('games.title')} count={chessStudent ? me.chessInvites : 0} accessory="chevron"
+        onclick={() => sheets.games(!!chessStudent)} />
     </Group></div>{/if}
   {:else if session.failed}
     <!-- the app couldn't reach us (a bad network at start): not the guest card, which reads as being signed out -->
@@ -402,8 +400,8 @@
     {#if session.me?.bigScreen === 'qr' || (session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events')))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => sheets.bigScreen()} />{/if}
     <!-- KBTU's anthem: the words and the song -->
     <Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => sheets.anthem()} />
-    <!-- games played together, each on their own phone (Spy) -->
-    <Row icon={Gamepad2} title={t('games.title')} accessory="chevron" onclick={() => sheets.spy()} />
+    <!-- games: a student's row sits up by the squares; anyone else signed in (a friend's room link) has it here -->
+    {#if !me?.student}<Row icon={Gamepad2} title={t('games.title')} accessory="chevron" onclick={() => sheets.games(false)} />{/if}
     <!-- appeals to the Student Government (APPEALS): their entry is the Forum tab's card under the composer;
          here only for a person without that tab, so nobody loses it (SG's queue is its panel, top right) -->
     {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
@@ -433,13 +431,12 @@
   .log-comment { font-size: var(--fs-sub); white-space: pre-wrap; }
   /* settings in place: what leaves is gone after the swap; the panels' buttons step aside; no taps while a fade runs */
   .page.set :global([data-away]) { display: none; }
-  .mode .shield, .mode .ai { opacity: 0; pointer-events: none; }
+  .mode .shield { opacity: 0; pointer-events: none; }
   .hold { pointer-events: none; }
 
   /* the page's controls, in the lanyard's gap beside its strap: the creator's gauge on the left; on the right the
      panels grouped in one capsule and the gear, a circle of its own */
-  .ai, .gears { position: absolute; top: calc(var(--page-top) - 6px); z-index: 1; display: flex; gap: var(--s-2); }
-  .ai { left: var(--gutter); transition: opacity var(--t-fast); }
+  .gears { position: absolute; top: calc(var(--page-top) - 6px); z-index: 1; display: flex; gap: var(--s-2); }
   .gears { right: var(--gutter); }
   .shield { display: flex; border-radius: var(--r-full); background: linear-gradient(var(--fill), var(--fill)) var(--surface-solid); --plain-ink: var(--text); }
   /* a guest's gear sits in the sign-in card's corner */
@@ -496,7 +493,6 @@
   .sem-l span:nth-child(2) { position: absolute; translate: -50% 0; color: var(--warning-text); }
   .sem-l span:last-child { color: var(--danger-text); }
 
-  .chessEntry :global(.li) { color: var(--success-text); }
   .tail { flex: none; height: calc(var(--bottom) + var(--s-3)); }
   .crash { padding: var(--s-4); color: var(--danger-text); word-break: break-word; }
 </style>

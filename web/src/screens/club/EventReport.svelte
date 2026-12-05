@@ -216,5 +216,5 @@
   .comment textarea { flex: 1; width: 100%; min-width: 0; resize: none; padding: var(--s-2) var(--s-3); border-radius: var(--r-m);
     background: var(--fill); color: var(--text); font: 450 var(--fs-row)/1.35 var(--font-text); }
   .comment textarea::placeholder { color: var(--text-3); }
-  .comment textarea:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .comment textarea:focus { box-shadow: var(--field-focus); }
 </style>

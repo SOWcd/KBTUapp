@@ -39,6 +39,9 @@
      (a data row without a tile) */
   --ctl-l: 50px; --ctl-m: 44px; --ctl-s: 36px;
   --row-h: 50px; --row-h2: 60px; --row-dense: 44px;
+  /* a text field in focus: a quiet ink edge, one recipe (ui/Field and every field a screen draws itself); the keyboard's
+     ring on everything else is base.css :focus-visible */
+  --field-focus: inset 0 0 0 1px var(--text-3);
   --fw-row: 450; /* a row's title, every row system (Row, .set-row) */
   --fw-light: 300; /* display type's second voice: a headline's light line beside its 600 one (Afisha's date, KRI's greeting, an empty state's title) */
 

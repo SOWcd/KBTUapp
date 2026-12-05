@@ -222,6 +222,9 @@ test('Forum', async ({ open }) => {
   await nav(p.page).getByRole('button', { name: tr('tab.forum'), exact: true }).click();
   await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
   await shot(p, 'forum');
+  // a long post over its photo: four lines, an ellipsis, More right under the words
+  const long = p.page.locator('article', { hasText: 'Who wants to team up' });
+  await shot(p, 'forum-long', undefined, false, () => long.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 120)));
 });
 
 // the Forum at 320 px (a post's row under the words wraps there), then its writing window out of the desk's row
@@ -420,6 +423,7 @@ async function spy(p: Phone, room?: SpyRoom) {
   });
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await page.locator('[data-game=spy]').click(); // the Games picker
   const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
   await expect(sheet.locator('.home')).toBeVisible();
   if (room) {
@@ -429,6 +433,57 @@ async function spy(p: Phone, room?: SpyRoom) {
   }
   return sheet;
 }
+
+test('Games, the picker', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await expect(page.locator('[data-game=chess]')).toBeVisible();
+  await shot(p, 'games');
+});
+
+// Alias: its setup and a team's turn about to start (the words are drawn at random: no picture of one)
+test('Alias, the setup and the first team', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await page.locator('[data-game=alias]').click();
+  const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
+  await expect(sheet.locator('.home')).toBeVisible();
+  await shot(p, 'alias-home');
+  await sheet.locator('.foot .island .btn').click();
+  await expect(sheet.locator('.who')).toBeVisible();
+  await shot(p, 'alias-ready');
+  await sheet.locator('.foot .island .btn').click();
+  await sheet.locator('.foot .island .btn').click(); // one word guessed
+  await expect(sheet.locator('.word')).toBeVisible();
+  await page.clock.fastForward(61_000); // the minute runs out: the second team's turn, the first one's point kept
+  await expect(sheet.locator('.rows li').first().locator('b')).toHaveText('1');
+});
+
+// Mafia: its setup and a player's sealed plate; then the phone goes round and the host marks a player out (the
+// roles are dealt at random: no picture of the host's table)
+test('Mafia, the setup, the plate and the host', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await page.locator('[data-game=mafia]').click();
+  const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
+  const main = sheet.locator('.foot .island .btn');
+  await expect(sheet.locator('.home')).toBeVisible();
+  await shot(p, 'mafia-home');
+  await main.click();
+  await expect(main).toBeDisabled(); // nobody passes the phone on unseen
+  await shot(p, 'mafia-plate');
+  for (let i = 0; i < 6; i++) {
+    await sheet.locator('.plate').press('Enter');
+    await main.click();
+  }
+  await main.click(); // the gate: the host opens the roles
+  await expect(sheet.locator('.rows li')).toHaveCount(6);
+  await sheet.locator('.rows button').first().click();
+  await expect(sheet.locator('.rows button').first()).toHaveAttribute('aria-pressed', 'true');
+});
 
 test('Spy, no room yet', async ({ open }) => {
   const p = await ali(open);
@@ -475,21 +530,3 @@ test('Spy, the reveal', async ({ open }) => {
   await shot(p, 'spy-reveal', undefined, true);
 });
 
-test.describe('the creator', () => {
-  test.use({ qaArgs: ['--owner'] }); // Dana is the creator, with made-up AI accounts (qa.py owner)
-
-  test('AI accounts: the whole fleet on one screen, and a tile opened', async ({ open }) => {
-    const p = await settled(await open('Dana'));
-    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-    await p.page.getByRole('button', { name: tr('me.ai'), exact: true }).click();
-    const sheet = p.page.getByRole('dialog').filter({ hasText: 'Codex B' });
-    await expect(sheet.locator('.tile')).toHaveCount(14);
-    // every account is on the screen: nothing in the sheet scrolls, and the last tile ends above the screen's end
-    expect(await sheet.evaluate((el) => [el, ...el.querySelectorAll('*')].filter((x) => x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY)).length)).toBe(0);
-    expect((await sheet.locator('.tile').last().boundingBox())!.y + (await sheet.locator('.tile').last().boundingBox())!.height).toBeLessThan(p.page.viewportSize()!.height);
-    await shot(p, 'ai-accounts');
-    await sheet.locator('.tile', { hasText: 'Claude B' }).click();
-    await expect(sheet.locator('.more')).toBeVisible();
-    await shot(p, 'ai-accounts-open');
-  });
-});

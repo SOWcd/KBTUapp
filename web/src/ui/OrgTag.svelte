@@ -23,7 +23,7 @@
 
 <style>
   .tag { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; height: 30px; padding: 0 12px 0 5px; border-radius: var(--r-full);
-    background: rgba(12, 14, 24, 0.42); color: #fff; font: 620 13px/1 var(--font-text); }
+    background: rgba(12, 14, 24, 0.42); color: #fff; font: var(--type-label); }
   .tag :global(.logo) { border-radius: 50% !important; }
   .tag :global(.svc) { color: inherit; margin-left: -2px; } /* KBTU's own service, white on the photo like its name */
   /* two marks, the second over the first's edge */

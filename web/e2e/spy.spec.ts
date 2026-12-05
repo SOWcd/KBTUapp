@@ -10,6 +10,7 @@ test('a round of Spy: a room, three players, the role, the vote, the reveal, one
   const dana = await open('Dana'), { page } = dana;
   await page.getByRole('navigation', { name: ru['nav.label'] }).getByRole('button', { name: ru['tab.profile'], exact: true }).click();
   await page.getByRole('button', { name: ru['games.title'], exact: true }).click();
+  await page.locator('[data-game=spy]').click(); // the Games picker
   const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
   await sheet.locator('.home .btn.k-primary').click();
   const code = (await sheet.locator('.digits').innerText()).replace(/\D/g, '');
