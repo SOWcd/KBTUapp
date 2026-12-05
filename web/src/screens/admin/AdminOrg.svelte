@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publicHost, telegramAppLink } from '../../lib/links';
   // Admin → an organization (type an organization and go; no pills on the list's card). One page
   // a club, from the search, the recent ones or the list: its face (a tap opens its public page), one main action (the
   // creator: its Studio as its President; an admin: a new event for it as staff), then plain rows: its events (any
@@ -121,7 +122,7 @@
   ]);
   // a club's own short link: the admin takes any down (one leading somewhere it shouldn't)
   async function revoke(x: AdminOrg, slug: string) {
-    if (!(await sheets.ask({ title: sw('adm.linkAsk', { link: `${location.host}/${slug}` }), ok: sw('adm.linkGo'), cancel: t('tk.keep'), danger: true }))) return;
+    if (!(await sheets.ask({ title: sw('adm.linkAsk', { link: `${publicHost}/${slug}` }), ok: sw('adm.linkGo'), cancel: t('tk.keep'), danger: true }))) return;
     try {
       const still = staffStill();
       await api.dropShortLink(slug);
@@ -251,14 +252,14 @@
       <Group caption={sw('adm.links')}>
         <Row title={sw('adm.presLink')} menu={linkMenu} />
         {#each o.shortLinks as s (s)}
-          <Row dense title="{location.host}/{s}">
+          <Row dense title="{publicHost}/{s}">
             {#snippet trailing()}<Button kind="gray" size="s" destructive onclick={() => revoke(o, s)}>{sw('adm.revoke')}</Button>{/snippet}
           </Row>
         {/each}
       </Group>
       {#if qr != null}
         <div class="pq" transition:fold {@attach (el) => { setTimeout(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 260); }}>
-          <span class="plate">{#if qr}<Qr text={`https://t.me/KBTUappBot?startapp=pres_${org.id}_${qr}`} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>{:else}<span class="wait"></span>{/if}</span>
+          <span class="plate">{#if qr}<Qr text={telegramAppLink(`pres_${org.id}_${qr}`)} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>{:else}<span class="wait"></span>{/if}</span>
           <p class="note">{sw('adm.presQrNote')}</p>
         </div>
       {/if}

@@ -2,7 +2,10 @@
 // WebApp methods exist but THROW (WebAppMethodUnsupported), and one uncaught throw at start
 // leaves a blank screen. Nothing in the app calls window.Telegram directly.
 
+import { publicBaseUrl } from './links';
 import { inApp, native, scan as nativeScan, scanClose } from './native';
+
+export { telegramAppLink } from './links';
 
 type Inset = { top: number; bottom: number; left: number; right: number };
 export type InvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending';
@@ -205,8 +208,6 @@ export const backButton = {
   click: () => webBack?.(),
 };
 
-export const telegramAppLink = (p = ''): string => `https://t.me/KBTUappBot?startapp${p ? '=' + encodeURIComponent(p) : ''}`;
-
 export function openTelegramLink(url: string): void {
   if (inTelegram) tgTry((w) => w.openTelegramLink(url));
   else location.assign(url);
@@ -220,7 +221,7 @@ export function openLink(url: string, web = false): void {
 }
 
 export function openInstallGuide(): void {
-  openLink(location.origin + '/install', true);
+  openLink(publicBaseUrl + '/install', true);
 }
 
 /** QR scanner (phones only): the iPhone app's own, else Telegram's popup. `onText` returns true to close it.

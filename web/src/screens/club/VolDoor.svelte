@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { telegramAppLink } from '../../lib/links';
   // One session's door in the volunteers ledger (server logic/vol.py), for who runs it: the President, a Vice, or the
   // member the door was handed to. After Finish: everyone who left without checking out, one answer each ("was here
   // until the end" or the time they left, between their check-in and Finish); the app counts the minutes. Before it, for
@@ -60,7 +61,7 @@
     haptic.tap();
     try {
       const got = await api.volHand(sid);
-      d = got; link = `https://t.me/KBTUappBot?startapp=vh_${got.token}`; haptic.ok();
+      d = got; link = telegramAppLink(`vh_${got.token}`); haptic.ok();
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
   async function copy() {
