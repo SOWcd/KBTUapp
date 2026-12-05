@@ -558,8 +558,9 @@ def test_ratings_and_standings_are_separate_by_mode(env):
     assert c.get("/api/chess/standings?mode=other", headers=tma(101)).status_code == 400
     c.delete("/api/chess/player", headers=tma(102)).raise_for_status()
     assert [row["rating"] for row in standings("bullet")["rows"]] == [831]
-    _join(c, 102)
-    assert c.get("/api/chess", headers=tma(102)).json()["ratings"] == initial
+    _join(c, 102)  # withdrawal keeps ratings: re-enrolling resumes them, not 800
+    assert c.get("/api/chess", headers=tma(102)).json()["ratings"]["bullet"] == {"rating": 769, "played": 2}
+    assert [row["rating"] for row in standings("bullet")["rows"]] == [831, 769]
 
 
 def test_migration_recovers_mode_ratings_from_retained_games(tmp_path, monkeypatch):
@@ -639,3 +640,109 @@ def test_flag_fall_before_block_decides_game(env, monkeypatch):
     result = con.execute("SELECT result, reason FROM chess_games WHERE id = ?", (gid,)).fetchone()
     con.close()
     assert tuple(result) == ("b", "flag")
+
+
+def _game_between(c):
+    _students(c)
+    _join(c, 101)
+    _join(c, 102)
+    _queue(c, 101)
+    gid = _queue(c, 102)["active"]
+    g = _position(c, gid, 101)
+    return gid, g, ((101, 102) if g["side"] == "w" else (102, 101))
+
+
+def _play(c, gid, g, sides, moves):
+    for move in moves.split():
+        r = _send(c, gid, sides[len(g["moves"]) % 2], g, move)
+        assert r.status_code == 200, r.text
+        g = r.json()
+        assert g["moves"][-1] == move
+    return g
+
+
+@pytest.mark.parametrize("moves, fen, result, reason", [
+    ("e2e4 a7a6 e4e5 d7d5 e5d6", "rnbqkbnr/1pp1pppp/p2P4/8/8/8/PPPP1PPP/RNBQKBNR b", None, None),  # en passant
+    ("a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 b8c6 b7a8q", "Q2qkbnr/2pppppp/2n5/8/8/8/1PPPPPPP/RNBQKBNR b", None, None),
+    ("f2f3 e7e5 g2g4 d8h4", None, "b", "mate"),
+    ("e2e3 a7a5 d1h5 a8a6 h5a5 h7h5 h2h4 a6h6 a5c7 f7f6 c7d7 e8f7 d7b7 d8d3 b7b8 d3h7 b8c8 f7g6 c8e6", None, "draw", "stalemate"),
+    ("g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8", None, "draw", "repetition"),
+])
+def test_scripted_games_end_by_the_rules(env, moves, fen, result, reason):
+    c, _ = env
+    gid, g, sides = _game_between(c)
+    g = _play(c, gid, g, sides, moves)
+    if fen:
+        assert g["fen"].startswith(fen)
+    assert (g["result"], g["reason"]) == (result, reason)
+
+
+@pytest.mark.parametrize("fen, move, reason", [
+    ("4k3/8/8/8/8/8/R7/4K3 w - - 99 80", "a2a3", "fifty"),
+    ("4k3/8/8/8/8/8/3p4/4K3 w - - 0 40", "e1d2", "material"),
+])
+def test_fifty_moves_and_insufficient_material_draw(env, con, fen, move, reason):
+    c, _ = env
+    gid, g, sides = _game_between(c)
+    g = _play(c, gid, g, sides, "e2e4 e7e5")
+    con.execute("UPDATE chess_games SET fen = ? WHERE id = ?", (fen, gid))
+    g = _send(c, gid, sides[0], _position(c, gid, 101), move).json()
+    assert (g["result"], g["reason"]) == ("draw", reason)
+
+
+def test_stale_resign_counts_and_stale_draw_answers_say_so(env):
+    c, _ = env
+    gid, g, (white, black) = _game_between(c)
+    stale = g
+    g = _play(c, gid, g, (white, black), "e2e4 e7e5")
+    offered = _send(c, gid, white, g, action="draw").json()
+    r = _send(c, gid, black, g, action="decline")  # sent from before the offer
+    assert r.status_code == 409 and r.json()["message"] == "chess_stale"
+    assert _send(c, gid, black, g, action="draw").json()["message"] == "chess_stale"
+    assert _position(c, gid, black)["drawBy"] == "w"
+    end = _send(c, gid, black, stale, action="resign").json()
+    assert end["result"] == "w" and end["reason"] == "resign" and offered["drawBy"] == "w"
+
+
+def test_one_draw_offer_per_side_per_ten_plies(env):
+    c, _ = env
+    gid, g, sides = _game_between(c)
+    g = _play(c, gid, g, sides, "e2e4 e7e5")
+    g = _send(c, gid, sides[0], g, action="draw").json()
+    g = _send(c, gid, sides[1], g, action="decline").json()
+    g = _play(c, gid, g, sides, "g1f3 b8c6")
+    r = _send(c, gid, sides[0], g, action="draw")
+    assert r.status_code == 409 and r.json()["message"] == "chess_draw_soon"
+    g = _send(c, gid, sides[1], g, action="draw").json()  # the other side has its own allowance
+    assert g["drawBy"] == "b"
+    g = _send(c, gid, sides[0], g, action="decline").json()
+    g = _play(c, gid, g, sides, "f1c4 g8f6 d2d3 f8c5 e1g1 e8g8 c2c3 d7d6")
+    assert _send(c, gid, sides[0], g, action="draw").json()["drawBy"] == "w"  # ten plies later
+
+
+def test_pair_plays_three_rated_games_a_day_and_elo_has_no_floor(env, con):
+    c, _ = env
+    a, b, _ = _students(c)
+    for uid in (101, 102):
+        _join(c, uid)
+    ranked = []
+    for _ in range(4):
+        gid = chess._start(con, chess._player(con, a), chess._player(con, b), True, chess.DEFAULT_CONTROL)
+        ranked.append(con.execute("SELECT ranked FROM chess_games WHERE id = ?", (gid,)).fetchone()[0])
+        con.execute("UPDATE chess_games SET result = 'aborted', ended_at = 1 WHERE id = ?", (gid,))
+    assert ranked == [1, 1, 1, 0]
+    con.execute("UPDATE chess_games SET started_at = started_at - 86_400_001")
+    gid = chess._start(con, chess._player(con, a), chess._player(con, b), True, chess.DEFAULT_CONTROL)
+    assert con.execute("SELECT ranked FROM chess_games WHERE id = ?", (gid,)).fetchone()[0] == 1
+    assert chess._elo_delta({"white_rating": 1600, "black_rating": 800}, "w") == 0
+    assert chess._elo_delta({"white_rating": 800, "black_rating": 1600}, "b") == 0
+
+
+def test_withdrawal_keeps_opponents_games(env, con):
+    c, _ = env
+    gid, g, (white, black) = _game_between(c)
+    g = _play(c, gid, g, (white, black), "f2f3 e7e5 g2g4 d8h4")
+    c.delete("/api/chess/player", headers=tma(black)).raise_for_status()
+    assert _position(c, gid, white)["result"] == "b"
+    assert c.get("/api/chess", headers=tma(white)).json()["latest"] == gid
+    assert not c.get("/api/chess", headers=tma(black)).json()["enrolled"]
