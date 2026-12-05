@@ -6,7 +6,7 @@ import { data } from './data.svelte';
 import { ui } from './ui.svelte';
 import { byRank } from '../perms';
 import { nameOf, schoolOf } from '../short';
-import { skinOf, skinned, STRAP, comingLooks, ARCHIVE_LOOKS, archiveLocked } from '../awards';
+import { skinOf, skinned, STRAP, comingLooks, ARCHIVE_LOOKS } from '../awards';
 import type { Archived } from '../api/types';
 
 export function lookData() {
@@ -40,6 +40,9 @@ export function lookData() {
   const worn = skinNow();
   return { skins, swatches, rows, kindOf, worn, wornName: [...swatches, ...archive].find((k) => k.id === (worn ?? null))?.name ?? 'KBTU' };
 }
+
+/** an archived look is locked unless I'm the creator or it was granted me (Me.looks; the server holds it too) */
+const archiveLocked = (me: { founder: boolean; looks?: Archived[] } | null | undefined, id: Archived) => !me?.founder && !me?.looks?.includes(id);
 
 // the archive's swatches by name (proper names, the same in every language)
 const ARCHIVED: Record<Archived, string> = { dota_ancient: 'Dota \u00b7 Ancient', dota_clash: 'Dota \u00b7 Radiant', dota_rune: 'Dota \u00b7 Rune' };

@@ -341,8 +341,6 @@ export type ClubSlug = keyof typeof CLUB_LOOKS | keyof typeof SCHOOL_LOOKS | Arc
 const CLUBS: Record<string, ClubLook> = { ...CLUB_LOOKS, ...SCHOOL_LOOKS, ...ARCHIVE_LOOKS };
 /** an archived look (ARCHIVE_LOOKS), not a club's */
 export const isArchived = (x: unknown): x is Archived => typeof x === 'string' && x in ARCHIVE_LOOKS;
-/** an archived look is locked unless I'm the creator or it was granted me (Me.looks; the server holds it too) */
-export const archiveLocked = (me: { founder: boolean; looks?: Archived[] } | null | undefined, id: Archived) => !me?.founder && !me?.looks?.includes(id);
 /** a school's lanyard (ui/SchoolScene), not a club's */
 export const isSchool = (look: Look) => look in SCHOOL_LOOKS;
 export const clubLook = (look: Look): ClubLook | undefined => CLUBS[look];
