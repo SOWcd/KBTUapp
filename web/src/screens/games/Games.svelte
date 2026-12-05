@@ -25,10 +25,10 @@
   const v = asked === 'b' || asked === 'c' ? asked : 'a';
   const invites = $derived(session.me?.chessInvites ?? 0);
   const games = $derived([
-    { id: 'spy' as const, name: gw('spy.title'), line: gw('spy.f.players'), open: () => void sheets.spy() },
-    { id: 'mafia' as const, name: mw('title'), line: mw('f.players'), open: () => void sheets.mafia() },
-    { id: 'alias' as const, name: aw('title'), line: aw('f.players'), open: () => void sheets.alias() },
-    ...(chess ? [{ id: 'chess' as const, name: cw('title'), line: cw('duo'), open: () => void openChessLobby() }] : []),
+    { id: 'spy' as const, name: gw('spy.title'), line: gw('spy.f.players'), open: (): void => void sheets.spy() },
+    { id: 'mafia' as const, name: mw('title'), line: mw('f.players'), open: (): void => void sheets.mafia() },
+    { id: 'alias' as const, name: aw('title'), line: aw('f.players'), open: (): void => void sheets.alias() },
+    ...(chess ? [{ id: 'chess' as const, name: cw('title'), line: cw('duo'), open: (): void => void openChessLobby() }] : []),
   ]);
 </script>
 
