@@ -84,7 +84,11 @@ class Feed:
         """Insert the club's posts and advance the source's cursor together."""
         made = []
         with tx(con):
-            name = "" if self.channel_posts else one(con, "SELECT name FROM orgs WHERE id = ?", w["org"])["name"]
+            org = one(con, "SELECT * FROM orgs WHERE id = ? AND status = 'active'", w["org"])
+            if not org or not stories_open(con, org) or w[self.link] not in {
+                    self.parse_link(url) for url in social_links(org["links"])}:
+                return []  # a link removed or a club hidden while the network was read cannot publish
+            name = "" if self.channel_posts else org["name"]
             for p in items:
                 if one(con, f"SELECT 1 FROM {self.items} WHERE {self.item} = ?", p["id"]):
                     continue

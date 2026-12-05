@@ -669,6 +669,9 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
             await youtube.sweep(cfg, http, con)  # hourly: the clubs' YouTube channels' new videos as their posts
         if cfg.ig_user_id and cfg.ig_token and await anyio.to_thread.run_sync(logic._once, con, "ig_half", str(now() // 1800)):
             await instagram.sweep(cfg, http, con)  # every half hour: the clubs' Instagram posts as their posts
+        elif (not (cfg.ig_user_id and cfg.ig_token) and instagram.enabled(cfg)
+              and await anyio.to_thread.run_sync(logic._once, con, "ig_half", str(now() // 1800))):
+            await instagram.sweep(cfg, http, con)
         if await anyio.to_thread.run_sync(logic._once, con, "chats_day", str(now() // 86400)):
             await refresh_chats(cfg, http, con)  # daily: the chats' avatars and members from their t.me pages
         while True:  # batch after batch while the queue stays full (a broadcast); the chores above wait for it
