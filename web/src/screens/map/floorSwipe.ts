@@ -4,7 +4,7 @@
 // works out where the finger puts them.
 import { haptic } from '../../lib/tg';
 
-export type SwipeHost = {
+type SwipeHost = {
   /** the floors on the rail, in order */
   floors: () => number[];
   cur: () => number;

@@ -4,7 +4,7 @@
 // ponytail: no zip64 or encrypted workbooks (an organizer's list is far below 4 GB; Excel's password-protected file
 // says "save as CSV"); a webview without DecompressionStream (iOS before 16.4) gets the same hint.
 
-export const MAX_FILE = 5 * 1024 * 1024;
+const MAX_FILE = 5 * 1024 * 1024;
 
 export class SheetError extends Error {}
 

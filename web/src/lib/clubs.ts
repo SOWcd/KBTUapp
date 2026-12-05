@@ -11,7 +11,7 @@ export const byWeight = (a: Org, b: Org) =>
 export const hit = (o: OrgRef, q: string) => match(q, namesOf(o, 'name', 'abbr', 'short'));
 
 /** Whole days until a round closes, 1 at the least. */
-export const daysLeft = (closesAt: number) => Math.max(1, Math.ceil((closesAt - nowTs()) / 86400));
+const daysLeft = (closesAt: number) => Math.max(1, Math.ceil((closesAt - nowTs()) / 86400));
 /** A round's deadline in words: the days in the last three, else the date. */
 export const roundDue = (closesAt: number) => (daysLeft(closesAt) <= 3 ? tn('clubs.daysLeft', daysLeft(closesAt)) : t('clubs.until', { when: dayMonth(closesAt) }));
 

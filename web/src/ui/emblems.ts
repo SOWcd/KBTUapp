@@ -6,9 +6,9 @@
 // line, its gradient would have no box: draw that as a thin n or f bar). lo and hi: the part shows from this level,
 // or only below it (Recruiter's friends).
 export interface Part { k: 'n' | 'f' | 'i' | 'a' | 'c' | 's' | 'l'; d: string; w?: number; dash?: string; t?: string; lo?: number; hi?: number }
-export interface Layer { z: number; t?: string; p: Part[] }
+interface Layer { z: number; t?: string; p: Part[] }
 /** e, the enamel: its light, body and depth (the field's gradient), the inlay's tone, the bright accent */
-export interface Emblem { e: readonly string[]; layers: Layer[] }
+interface Emblem { e: readonly string[]; layers: Layer[] }
 
 const N = (d: string, t?: string): Part => ({ k: 'n', d, t });
 const F = (d: string, t?: string): Part => ({ k: 'f', d, t });
