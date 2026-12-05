@@ -136,9 +136,6 @@
                                 lacks is saved on the person's own yes; gone on any answer and after 30 days.
                                 The list goes in on stdin, so no phone is in the process list or the shell's history;
                                 `--gz <base64 gzip>` at the end only where stdin can't be passed (the prod gate). A new list for the event replaces its old one. Counts only.
-  .venv/bin/python -m kbtu.admin ai-limits --gz <base64 gzip of JSON>   the owner's AI accounts and their limits, as his
-                                machine collected them (logic/ailimits.py): shown to the creator alone in Profile; a warning
-                                level that rose is one bot message to him. Counts only.
   .venv/bin/python -m kbtu.admin reg-until <event id> <ISO time with offset>   close an event's sign-up at that time (an organizer's ask)
   .venv/bin/python -m kbtu.admin event-link <event id> <https url>   set or change an event's "register elsewhere" link (an organizer's ask:
                                 tickets sold in a Telegram DM, say); its sign-up in the app closes
@@ -721,12 +718,6 @@ def main(args: list[str]) -> None:
     elif cmd == "docs-qa" and len(args) == 1:  # the students' Q&A set (kbtu/kbtu-qa) into the built docs file
         from . import docs
         print(docs.add_qa(Path(cfg.docs_db)))
-    elif cmd == "ai-limits" and len(args) == 1 and gz is not None:
-        from .logic import ailimits
-        try:
-            print(f"stored {ailimits.store(con, gz)} accounts")
-        except (ValueError, KeyError, TypeError):
-            sys.exit("ai-limits: not the limits JSON")
     elif cmd == "groups-draw" and len(args) == 4 and all(re.fullmatch(r"[0-9]{1,4}", a) for a in args[1:]):
         from .logic import tournament
         boss, e = one(con, "SELECT id FROM users WHERE is_founder = 1"), one(con, "SELECT org_id FROM events WHERE id = ?", int(args[1]))

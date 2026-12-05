@@ -201,7 +201,7 @@
     width: 48px; height: 36px; border: 0; border-radius: var(--r-s); background: var(--fill); color: var(--text); text-align: center;
     font: 700 var(--fs-row)/1 var(--font-text); font-variant-numeric: tabular-nums; outline: none;
   }
-  .n:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .n:focus { box-shadow: var(--field-focus); }
   .colon { color: var(--text-3); font-weight: 700; }
   .acts { margin-left: auto; display: flex; gap: 6px; }
   @keyframes ed-in { from { opacity: 0; transform: translateY(-4px); } }

@@ -79,19 +79,22 @@
     if (!student || student.manual || student.studentId.startsWith('staff') || student.consent === 'staff') return;
     owner = session.me?.id;
     available = true;
-    void refresh();
-    const timer = setInterval(() => void refresh(), 3500);
+    // no timer: the count comes with /api/me (the effect below reads it); a return to the app asks once more
+    if (session.me?.chessInvites) void refresh();
+    else if (!tg.startParam) { welcomeRequested = true; moment(announce); }
     const visible = () => void refresh();
     document.addEventListener('visibilitychange', visible);
     const off = on('activated', visible);
     return () => {
       available = false;
-      clearInterval(timer);
       clearTimeout(welcomeTimer);
       off();
       document.removeEventListener('visibilitychange', visible);
     };
   });
+
+  // /api/me says someone is waiting whom this notice has not shown yet: read them
+  $effect(() => { if ((session.me?.chessInvites ?? 0) > (inbox?.invites.length ?? 0)) void refresh(); });
 
   async function answer(action: 'accept' | 'decline' | 'mute') {
     const before = inbox, challenge = invite;
