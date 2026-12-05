@@ -88,6 +88,21 @@ test('Afisha, the top', async ({ open }) => {
   await shot(await ali(open), 'afisha');
 });
 
+// The first-day fixes' variants (lib/ux.ts), for the owner to pick from: the Afisha's first screen at 390x844 under
+// each, saved beside the baselines (e2e/snapshots/ux: looked at, never compared, never committed). Goes with the
+// variants once he picks.
+for (const v of ['a', 'b', 'c'] as const) test(`the first-day variants: ${v}`, async ({ open, page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const p = await settled(await open('Ali', { path: `/?ux=${v}` }));
+  await p.page.clock.fastForward(5000);
+  await p.look(`ux-${v}`);
+  expect.soft(await sticksOut(p.page), `ux-${v}: past the screen's sides`).toEqual([]);
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/afisha-${v}-${info.project.name}.png`, animations: 'disabled' });
+  await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
+  await expect(p.page.getByText('KBTU Cybersport').first()).toBeVisible();
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/clubs-${v}-${info.project.name}.png`, animations: 'disabled' });
+});
+
 // qa.py's events have no cover: one drawn here is put on them, so the hero's glass is seen over a picture. Two posters:
 // a dark colourful one, and a near-white one (white words on the slab must hold on it)
 const POSTER = {
@@ -387,8 +402,7 @@ test('the campus map', async ({ open }) => {
   // the map's "free now" rooms are off on this server: it answers 404 by design (client.ts mapRooms)
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
-  await p.page.locator('[data-more]').click(); // the map opens from the Afisha's "More"
-  await p.page.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
+  await p.page.locator('[data-map] button').click(); // the map opens from the Afisha's top row
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await shot(p, 'map');
 });

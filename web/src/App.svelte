@@ -322,7 +322,7 @@
       if (!key || rosterShown.has(key)) return;
       rosterShown.add(key);
       // a launch moment: after whatever the start shows (the computer hint, ...) and after the policy gate, once nothing else is open
-      moment(() => (r.welcome?.length ? lazy(rosterWelcome, { spots: r.welcome }) : lazy(rosterAsk, { row: r.ask![0] })));
+      moment(() => (r.welcome?.length ? lazy(rosterWelcome, { spots: r.welcome }) : lazy(rosterAsk, { row: r.ask![0] })), true);
     });
   });
 
@@ -556,7 +556,7 @@
         void loadInbox(true); // staff only (it checks)
       }));
     });
-    if (st && !wasStudent && booted) { moment(tgComment); moment(celebrate); } // signed in just now: his comment first
+    if (st && !wasStudent && booted) { moment(tgComment, true); moment(celebrate); } // signed in just now: his comment first
     wasStudent = st;
   });
   function loadMine() {
@@ -698,32 +698,32 @@
       }
       if (!tg.startParam && !microsoftReturn && !gated && !session.tgComment && !overlays.length && !game) {
         // The greeting names the next class or event, so it still waits for the agenda.
-        void afisha.then(() => { if (!session.banned && !session.revoked) moment(greet); });
+        void afisha.then(() => { if (!session.banned && !session.revoked) moment(greet, true); }); // a toast, or the team's own hello: no offer
       }
       if (tg.startParam) deepLink();
       else if (session.me?.msPending) msBack();
       void credits.then(() => {
         const v = data.credits?.version, k = `cr.asked.${v}`;
         if (data.credits?.mine?.consent !== null || data.credits?.mine == null || ui.gate) return;
-        try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }
-        moment(() => sheets.creditAsk());
+        // marked asked as it shows, not as it queues: one the launch's budget dropped comes next launch
+        moment(() => { try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; } sheets.creditAsk(); });
       });
       // the owner: Android people are offered the Google Play closed test on entry (no broadcast), once more 3 days on
       // if they closed it (lib/androidTest.ts); never once they've opened the installed app. Profile's row stays.
       if (onAndroid && inTelegram && !ui.gate && !session.me?.androidApp) {
-        const due = offerDue();
-        if (due === 'again') count('andr.again');
-        if (due) moment(() => void lazy(() => import('./screens/sheets/AndroidTestSheet.svelte'), {}));
+        // (offerDue marks it offered: asked as it shows, so one the launch's budget dropped comes next launch)
+        moment(() => { const due = offerDue(); if (due === 'again') count('andr.again'); if (due) return lazy(() => import('./screens/sheets/AndroidTestSheet.svelte'), {}); });
       }
       setTimeout(chunks.ticket, 1500); setTimeout(warmPages, 3000); setTimeout(warmChannel, 1800); setTimeout(warmSubjects, 3500); setTimeout(prebuild, 2500);
       if (!inTelegram && session.me && !session.me.student?.ms) sheets.login();
-      // the launch's own moments, in this order, one at a time once the screen is free; the roster's queue up as it comes
+      // the launch's own moments, in this order, one at a time once the screen is free; the roster's queue up as it comes.
+      // Offers (an award, the home-screen app, ...): one a launch, none on this phone's first (ui.svelte.ts `moment`)
       // DMP at a computer: its registry, wide (once per launch; Back leaves it for the app)
       const desk = deskRegistry(session.me?.oversee, tg.startParam, inTelegram && onComputer);
       // asked again when its turn comes: opened by hand meanwhile (a slow start), it stays as the person left it
       if (inTelegram) {
-        moment(tgComment);
-        if (desk) moment(() => { if (deskRegistry(session.me?.oversee, tg.startParam, inTelegram && onComputer, registryOpened)) sheets.registry(); });
+        moment(tgComment, true);
+        if (desk) moment(() => { if (deskRegistry(session.me?.oversee, tg.startParam, inTelegram && onComputer, registryOpened)) sheets.registry(); }, true);
       }
       booted = true; setTimeout(() => { moment(celebrate); moment(suggestedAsk); moment(installHint); moment(dmHint); });
     });

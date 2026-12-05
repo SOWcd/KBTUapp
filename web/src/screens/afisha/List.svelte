@@ -19,8 +19,8 @@
   import { lead as leadHero, load as loadHero, rank as rankHero, save as saveHero, shown as heroShown, stale as heroStale, tapped as heroTapped, type Pick as HeroPick } from '../../lib/hero';
   import { data, skipped, classKey, skipClass, prefetchEvent, canAskRating, dismissEventRating, loadMyPast, ratingBusy, rateFromPrompt, toggleGoing, goingBusy } from '../../lib/state/data.svelte';
   import { touchAhead } from '../../lib/touch';
-  import { areaOn, session } from '../../lib/state/session.svelte';
-  import { sheets } from '../../lib/state/sheets';
+  import { areaOn, kriCorner, session } from '../../lib/state/session.svelte';
+  import { sheets, openMapFrom } from '../../lib/state/sheets';
   import { ui, toTickets, goTab } from '../../lib/state/ui.svelte';
   import { t, money, subjectOf, friendsLine } from '../../lib/i18n/index.svelte';
   import EventPlace from '../../ui/EventPlace.svelte';
@@ -53,6 +53,10 @@
   import ActionCard from '../../ui/ActionCard.svelte';
   import StoryRow from './StoryRow.svelte';
   import PullSearch from '../../ui/PullSearch.svelte';
+  import SearchField from '../../ui/SearchField.svelte';
+  import Search from '@lucide/svelte/icons/search';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import { ux } from '../../lib/ux';
   import HeroArt from './HeroArt.svelte';
   import { coverFor, focusPos } from '../../lib/photo';
   import Everything from './Everything.svelte';
@@ -291,6 +295,18 @@
   // the pull-down search: the app's global one (events, clubs, people, news, the forum, places, subjects)
   let q = $state('');
   const searching = $derived(!!q.trim());
+  // The top row (the first-day review: the search hid above the page and the map inside "More", so newcomers found
+  // neither): both at rest. lib/ux.ts `top`: a, the field with the map and "More" round at its end; b, the field, then
+  // a "Map" pill and "More" under it; c, three round buttons, the field still a pull away (its button brings it).
+  // Where the side pills are (ui.pills) the bar has its own search and nothing changes.
+  let stories = $state<ReturnType<typeof StoryRow>>();
+  const mapHere = $derived(kriCorner() && areaOn('map')); // a guest's corner of the tab bar is the map already
+  function toSearch(e: MouseEvent) {
+    const page = (e.currentTarget as HTMLElement).closest('.scroll');
+    if (!page) return;
+    page.scrollTop = 0;
+    setTimeout(() => page.querySelector<HTMLInputElement>('input[type=search]')?.focus({ preventScroll: true }), 60); // once the pull's field is live (PullSearch: inert while shut)
+  }
   // KRI's "My tickets": the search goes, my next event's ticket (the hero) comes into view
   onMount(() => {
     toTickets.fn = () => { q = ''; void tick().then(() => (document.querySelector('.tab.on .tix') ?? document.querySelector('.tab.on .heroes'))?.scrollIntoView({ block: 'center', behavior: 'smooth' })); };
@@ -420,7 +436,25 @@
 {/snippet}
 
 <div class="page scroll stagger">
-  <PullSearch bind:value={q} placeholder={t('list.search')} />
+  {#if ui.pills || ux.top === 'c'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
+  {#if !ui.pills}
+    <div class="top" class:b={ux.top === 'b'}>
+      {#if ux.top !== 'c'}<span class="find"><SearchField bind:value={q} placeholder={t('list.search')} /></span>{/if}
+      {#if !searching}
+        {@const size = ux.top === 'a' ? 'm' : 's'}
+        <span class="tools">
+          {#if ux.top === 'c'}<Button kind="gray" {size} round label={t('list.search')} onclick={toSearch}>{#snippet icon()}<Search size={18} />{/snippet}</Button>{/if}
+          {#if mapHere}
+            <span data-map>
+              {#if ux.top === 'b'}<Button kind="gray" {size} onclick={openMapFrom}>{#snippet icon()}<MapIcon size={16} />{/snippet}{t('map.open')}</Button>
+              {:else}<Button kind="gray" {size} round label={t('map.open')} onclick={openMapFrom}>{#snippet icon()}<MapIcon size={18} />{/snippet}</Button>{/if}
+            </span>
+          {/if}
+          {#if stories?.solo()}<span data-more><Button kind="gray" {size} round label={t('common.more')} onclick={(e) => stories?.openMore(e)}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button></span>{/if}
+        </span>
+      {/if}
+    </div>
+  {/if}
   <!-- no headline (owner, Nov 27): the clubs' circles, then the one big card. The screen's name stays for a reader and for
        the capsule, which shows it once this has scrolled away -->
   <h1 class="ttl" use:largeTitle={'afisha'}>{t('common.today')}</h1>
@@ -430,7 +464,7 @@
   {:else}
   <div class="home-layout">
   <div class="overview stagger">
-  <StoryRow feed={shown.length > 0} />
+  <StoryRow bind:this={stories} feed={shown.length > 0} bar={!ui.pills} />
   {#if showClasses && offToday}<p class="off t-foot">{t('list.dayOff')}</p>{/if}
 
   {#if cards.length}
@@ -632,9 +666,20 @@
   /* the hero's cards side by side, one in view, snapped; edge to edge so the next one waits just past the gutter. A
      scroller clips, so it leaves room under the cards for their shadow (it reaches 48px under a card) and takes it
      back with its margins */
-  .heroes { --hh: clamp(380px, 58vh, 480px); display: flex; gap: var(--s-3); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
+  /* (the first-day review: at 480 the card was the whole first screen and the list began under the fold. lib/ux.ts
+     `hero`: a, 300 on a tall phone, the list's head and first row in view; b, 360, the head in view; c, 250, a strip) */
+  .heroes { --hh: clamp(260px, 36vh, 320px); display: flex; gap: var(--s-3); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
     margin: calc(-1 * var(--s-4)) calc(-1 * var(--gutter)) -48px; padding: var(--s-4) 0 48px var(--gutter); }
   .heroes::-webkit-scrollbar { display: none; }
+  @media (max-width: 799px) {
+    :global(html[data-ux-hero='b']) .heroes { --hh: clamp(300px, 43vh, 370px); }
+    :global(html[data-ux-hero='c']) .heroes { --hh: clamp(220px, 29vh, 250px); }
+  }
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); margin-bottom: var(--s-3); }
+  .find { flex: 1; min-width: 0; }
+  .b .find { flex: 0 0 100%; }
+  .tools { display: flex; align-items: center; gap: var(--s-2); }
+  .tools > span { display: flex; }
   .heroes::after { content: ''; flex: 0 0 calc(var(--gutter) - var(--s-3)); } /* the end's gutter (a scroller's end padding is lost in older WebKit) */
   /* 100% here is the scroller's box minus its left padding: the page's width plus one gutter, so a card takes one gutter
      less and snaps to its start inside the gutter (centre snapping pushed it past both edges) */

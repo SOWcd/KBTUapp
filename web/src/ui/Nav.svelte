@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Bottom nav (floating glass: base.css .glass-pill is this bar's recipe, kept there so every island is the same glass): icons only, the capsule above says the tab's name (a label under
-  // each icon only repeated it); the active one in full ink on a raised lighter pill that glides to it on the tab
+  // Bottom nav (floating glass: base.css .glass-pill is this bar's recipe, kept there so every island is the same glass): each icon with its
+  // name under it (the first-day review: newcomers didn't read the icons alone; lib/ux.ts has the variants); the active one in full ink on a raised lighter pill that glides to it on the tab
   // spring, a slight stretch on the way. Equal tabs
   // that stay put, so nothing jumps while a drag previews them. Press and drag along the bar previews tabs; the tab
   // switches on release. Always the slim size; hides under a sheet (and the Feed). The corner: its own round glass
@@ -16,6 +16,7 @@
   import { glass, refract } from './glass';
   import { motion } from './motion';
   import { TAB_ICON } from './icons';
+  import '../lib/ux';
 
   // the tabs shown (the forum only where the server opened it), each with its label and dot
   let { tabs, labels, dot = [] }: { tabs: Tab[]; labels: string[]; dot?: boolean[] } = $props();
@@ -156,12 +157,18 @@
   .tab.on { color: var(--text); }
   .ic { position: relative; display: inline-flex; flex: none; transition: transform var(--t-slow) var(--ease-spring), scale var(--t-spring) var(--ease-bounce); }
   .dot { position: absolute; top: -1px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
-  .label { display: none; }
+  /* the tab's name under its icon, the icon a size down to make room: a, under every icon; b, under the active one
+     only; c, a roomier bar with a bigger word (lib/ux.ts) */
+  .label { display: block; max-width: 100%; font: 600 var(--fs-tab)/1.2 var(--font-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ic > :global(svg) { width: 22px; height: 22px; }
+  :global(html[data-ux-tabs='b']) .tab:not(.on) .label { display: none; }
+  :global(html[data-ux-tabs='c']) .nav { width: min(292px, calc(100% - 66px)); height: 58px; }
+  :global(html[data-ux-tabs='c']) .label { font: var(--type-micro); }
   @media (min-width: 800px) {
     :global(html:not([data-ntabs])) .dock { top: var(--dock-top); bottom: auto; }
     :global(html[data-sheet]:not([data-ntabs])) .dock { transform: translateY(calc(-100% - var(--dock-top))); }
     :global(html[data-search]:not([data-ntabs])) .dock { visibility: hidden; }
     .nav { width: min(428px, calc(100% - 100px)); }
-    .label { display: block; max-width: 100%; font: var(--type-cap); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .label, :global(html[data-ux-tabs='c']) .label { font: var(--type-cap); }
   }
 </style>

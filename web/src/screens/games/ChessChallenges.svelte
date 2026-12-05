@@ -42,7 +42,7 @@
     }
   }
 
-  function announce() {
+  function announce(): true | void {
     if (!current()) return;
     if (invite || document.hidden) {
       welcomeRequested = false;
@@ -56,6 +56,7 @@
     warm(lobbyView);
     welcome = true;
     welcomeTimer = setTimeout(() => (welcome = false), 10_000);
+    return true; // shown: it counts in the launch's budget (lib/moments.ts)
   }
 
   async function refresh() {
