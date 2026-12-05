@@ -637,6 +637,8 @@ const en: Dict = {
   'common.offline': 'No connection. Check your internet',
   'link.unknown': "This link doesn't work: it may be out of date",
   'common.retry': 'Try again',
+  'common.clear': "Clear",
+  'common.color': "Colour",
 
   'event.go': "I'm going",
   'event.goPrice': 'Going · {price}',
@@ -881,6 +883,7 @@ const en: Dict = {
   'tk.cancelGo': "Yes, cancel",
   'tk.keep': "Keep it",
   'nav.label': 'Sections',
+  'nav.unread': "new",
 
   'guest.title': 'Sign in with KBTU',
   'me.retry': 'Try again',

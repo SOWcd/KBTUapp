@@ -41,8 +41,8 @@
 {:else if detail.canRate || detail.myRating != null}
   <section class="rate">
     <b class="rq">{rated ? t('rate.thanks') : t('rate.ask')}</b>
-    <div class="faces">
-      {#each FACES as f, i (i)}<button class:on={rated === i + 1} class:dim={!!rated && rated !== i + 1} disabled={!detail.canRate} onclick={() => rateIt(i + 1, note.trim() || undefined)} aria-label={String(i + 1)}><Emoji name={f} size={34} /></button>{/each}
+    <div class="faces" role="group" aria-label={t('rate.ask')}>
+      {#each FACES as f, i (i)}<button class:on={rated === i + 1} aria-pressed={rated === i + 1} class:dim={!!rated && rated !== i + 1} disabled={!detail.canRate} onclick={() => rateIt(i + 1, note.trim() || undefined)} aria-label={String(i + 1)}><Emoji name={f} size={34} /></button>{/each}
     </div>
     {#if rated && detail.canRate && !noted}
       <!-- Enter sends too: the form's submit (the button is disabled, so is Enter, while the field is empty) -->

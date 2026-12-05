@@ -43,6 +43,8 @@ const lines = [
   ["resume", "Продолжить партию", "Партияны жалғастыру", "Resume game"],
   ["last", "Последняя партия", "Соңғы партия", "Last game"],
   ["invites", "Вызовы", "Шақырулар", "Challenges"],
+  ["duo", "2 игрока", "2 ойыншы", "2 players"],
+  ["fresh", "Новое", "Жаңа", "New"],
   ["challenge", "Вызвать", "Шақыру", "Challenge"],
   ["sent", "Вызов отправлен", "Шақыру жіберілді", "Challenge sent"],
   ["rematch", "Реванш", "Реванш", "Rematch"],

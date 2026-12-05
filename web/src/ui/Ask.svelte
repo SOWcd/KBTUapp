@@ -83,11 +83,11 @@
   <h2 class="t-h3 q">{title}</h2>
   {#if text}<p class="t-body dim">{text}</p>{/if}
   {#if link}<div class="lnk"><Button kind="plain" size="m" onclick={() => openLink(link.url)}>{link.label}<ArrowUpRight size={16} /></Button></div>{/if}
-  {#if input?.tel}<label class="field say"><input type="tel" inputmode="tel" autocomplete="tel" placeholder={input.placeholder} bind:value={written} oninput={() => (written = fmtPhone(written))} /></label>
-  {:else if input?.line}<label class="field say"><input bind:value={written} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off"
+  {#if input?.tel}<label class="field say"><input type="tel" inputmode="tel" aria-label={title} autocomplete="tel" placeholder={input.placeholder} bind:value={written} oninput={() => (written = fmtPhone(written))} /></label>
+  {:else if input?.line}<label class="field say"><input bind:value={written} aria-label={title} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off"
     onkeydown={(e) => { if (e.key === 'Enter' && said.length >= 2) answer(true); }} /></label>
     {#if input.count}<p class="t-foot left">{written.length}/{input.max}</p>{/if}
-  {:else if input}<label class="field say"><textarea bind:value={written} rows="3" maxlength={input.max} placeholder={input.placeholder}></textarea></label>{/if}
+  {:else if input}<label class="field say"><textarea bind:value={written} aria-label={title} rows="3" maxlength={input.max} placeholder={input.placeholder}></textarea></label>{/if}
   {#snippet footer()}
     <div class="row btns">
       <Button kind="neutral" size="l" full onclick={() => answer(false)}>{cancel}</Button>

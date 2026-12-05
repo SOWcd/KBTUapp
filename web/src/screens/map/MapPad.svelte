@@ -108,7 +108,7 @@
       </div>
     {/key}
     <p class="hint ellipsis" class:ok={res.tone === 'ok'} class:no={res.tone === 'no'}>{res.hint}</p>
-    <div class="sug">{#each sug as r, i (r)}<button class:on={asTyped(r) === typed} style:animation-delay="{i * 25}ms" onclick={() => take(asTyped(r))}>{asTyped(r)}</button>{/each}</div>
+    <div class="sug">{#each sug as r, i (r)}<button class:on={asTyped(r) === typed} aria-pressed={asTyped(r) === typed} style:animation-delay="{i * 25}ms" onclick={() => take(asTyped(r))}>{asTyped(r)}</button>{/each}</div>
   {/if}
   <div class="body" class:tall={side === 'place'}>
     <div class="pad" class:hide={side !== 'num'} inert={side !== 'num'}>
@@ -121,7 +121,7 @@
       {#each groups as g, gi (gi)}
         {#if g.title}<p class="cap">{g.title}</p>{/if}
         {#each g.tiles as tl (tl.v)}
-          <button class="tile" class:off={tl.off} class:evac={tl.evac} class:on={tl.v === typed} onclick={() => take(tl.v)}>
+          <button class="tile" class:off={tl.off} class:evac={tl.evac} class:on={tl.v === typed} aria-pressed={tl.v === typed} onclick={() => take(tl.v)}>
             {#if tl.door}<DoorOpen size={18} />{:else}<MapPin size={18} />{/if}
             <span><b>{tl.label}</b>{#if tl.sub}<small>{tl.sub}</small>{/if}</span>
           </button>

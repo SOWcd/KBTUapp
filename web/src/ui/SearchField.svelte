@@ -11,7 +11,7 @@
 <label class="search">
   <Search size={18} strokeWidth={2} />
   <input bind:value {placeholder} aria-label={placeholder} type="search" enterkeyhint="search" autocomplete="off" />
-  {#if value}<button onclick={() => (value = '')} aria-label={t('common.close')}><X size={16} strokeWidth={2.2} /></button>{/if}
+  {#if value}<button onclick={() => (value = '')} aria-label={t('common.clear')}><X size={16} strokeWidth={2.2} /></button>{/if}
 </label>
 
 <style>

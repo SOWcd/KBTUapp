@@ -183,8 +183,8 @@
         {/if}
       {/if}
     {/if}
-    <div class="colors">
-      {#each TEAM_COLORS as c (c)}<button class:on={fcolor === c} style="--c:{c}" onclick={() => (fcolor = c)} aria-label={c}></button>{/each}
+    <div class="colors" role="group" aria-label={t('common.color')}>
+      {#each TEAM_COLORS as c, i (c)}<button class:on={fcolor === c} aria-pressed={fcolor === c} style="--c:{c}" onclick={() => (fcolor = c)} aria-label={`${t('common.color')} ${i + 1}`}></button>{/each}
     </div>
     {#if kind === 'role'}
       <Group caption={t('ts.level')} footnote={TOGGLES.some((r) => !givable(r)) ? t('ts.locked') : undefined}>
