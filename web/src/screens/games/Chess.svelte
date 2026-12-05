@@ -106,12 +106,15 @@
     if (!data.friends) void loadFriends();
     void refresh();
     void ranks();
-    const timer = setInterval(() => void refresh(), 1000);
+    // every second only while an opponent may come any moment (the search, my own challenge out); else every five
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => { timer = setTimeout(() => { void refresh(); tick(); }, lobby?.searchUntil || lobby?.invites.some((i) => !i.incoming) ? 1000 : 5000); };
+    tick();
     const visible = () => { if (!document.hidden) void refresh(); };
     document.addEventListener('visibilitychange', visible);
     return () => {
       stopped = true;
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', visible);
     };
   });

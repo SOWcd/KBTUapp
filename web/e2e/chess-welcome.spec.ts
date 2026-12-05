@@ -9,7 +9,7 @@ test('Chess is announced once and opens the lobby', async ({ open }) => {
 
   await page.clock.install();
   await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith('/api/chess/challenges') && r.ok()),
+    page.waitForResponse((r) => r.url().endsWith('/api/me') && r.ok()),
     reload(page),
   ]);
   await page.clock.runFor(2000);

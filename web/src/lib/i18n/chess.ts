@@ -47,6 +47,7 @@ const lines = [
   ["invites", "Вызовы", "Шақырулар", "Challenges"],
   ["challenge", "Вызвать", "Шақыру", "Challenge"],
   ["sent", "Вызов отправлен", "Шақыру жіберілді", "Challenge sent"],
+  ["rematch", "Реванш", "Реванш", "Rematch"],
   ["invited", "Вызов на партию", "Партияға шақыру", "Game challenge"],
   ["accept", "Принять", "Қабылдау", "Accept"],
   ["decline", "Отклонить", "Бас тарту", "Decline"],
