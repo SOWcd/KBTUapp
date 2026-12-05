@@ -7,6 +7,7 @@ import sqlite3
 import time
 
 from .. import texts
+from ..config import BRAND_NAME
 
 from .core import ApiError, NO_END, Viewer, _roles, need_student, one, rows
 
@@ -47,7 +48,7 @@ def _vevent(e: sqlite3.Row, link: str, lang: str | None = None) -> list[str]:
 
 
 def _calendar(lines: list[str], *head: str) -> str:
-    return "\r\n".join(_fold(x) for x in ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//KBTU App//EN", "METHOD:PUBLISH", *head, *lines, "END:VCALENDAR"]) + "\r\n"
+    return "\r\n".join(_fold(x) for x in ["BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:-//{BRAND_NAME}//EN", "METHOD:PUBLISH", *head, *lines, "END:VCALENDAR"]) + "\r\n"
 
 
 def event_ics(con, eid: int, link: str) -> str:
@@ -95,7 +96,7 @@ def cal_feed(con, token: str, link) -> str:
         WHERE r.user_id = ? AND r.status IN ('going', 'hold') AND e.status IN ('published', 'cancelled') AND e.hidden_at IS NULL
         AND COALESCE(e.ends_at, e.starts_at + ?) > ? ORDER BY e.starts_at LIMIT 300""", u["id"], NO_END, core.now() - 30 * 86400)
         if _visible(con, v, e, roles, hidden)]
-    return _calendar([x for e in evs for x in _vevent(e, link(e["id"]), u["lang"])], "X-WR-CALNAME:KBTU App", "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H")
+    return _calendar([x for e in evs for x in _vevent(e, link(e["id"]), u["lang"])], "X-WR-CALNAME:" + _ics_text(BRAND_NAME), "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H")
 
 
 # the other domains' and organizing's, imported last (as seats.py does): each needs their names only

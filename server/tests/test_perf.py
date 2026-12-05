@@ -249,3 +249,50 @@ def test_upload_waits_off_the_loop(env, con):
             assert (await up).status_code == 200
             return took
     assert asyncio.run(run()) < 1.2  # on the loop: /healthz came only after the lock went, 1.5 s
+
+
+def _steps(con, run) -> int:
+    """SQLite's VM steps (in thousands) while `run` runs: rows walked, not wall time, so CI's speed doesn't matter."""
+    n = [0]
+
+    def tick():
+        n[0] += 1
+        return 0
+    con.set_progress_handler(tick, 1000)
+    try:
+        run()
+    finally:
+        con.set_progress_handler(None, 0)
+    return n[0]
+
+
+def test_list_imports_seek_each_row(env, con):
+    """A list import looks up each of its rows; with an index the work per row stays the same however many students
+    and guests there are (it walked them all per row: 4000 rows took 2-4 s holding the write lock)."""
+    _, cfg = env
+    t = logic.now()
+    v = logic.Viewer(con.execute("INSERT INTO users (tg_id, created_at, seen_at) VALUES (69999, 0, 0)").lastrowid, "admin", True)
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (900, 'imp', 'club', 'Imp', 'I', 'trophy_3d', 0)")
+    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, created_by, created_at, updated_at, published_at)
+        VALUES (900, 900, 'published', 'Ball', 'Hall', ?, ?, NULL, 0, 0, 0)""", (t + 86400, t + 90000))
+
+    def students(first: int, n: int) -> None:
+        with db.tx(con):
+            con.executemany("INSERT INTO users (id, tg_id, tg_first_name, created_at, seen_at) VALUES (?, ?, 'S', 0, 0)", [(i, 70000 + i) for i in range(first, first + n)])
+            con.executemany("""INSERT INTO students (user_id, student_id, first_name, last_name, email, course, school, consent_version,
+                consent_at, verified_at, synced_at) VALUES (?, ?, 'A', 'B', ?, 1, 'SITE', 'x', 0, 0, 0)""",
+                            [(i, f"25B{100000 + i}", f"S{i}@kbtu.kz") for i in range(first, first + n)])
+
+    def imports(k: int) -> None:
+        rows = range(k * 1000, k * 1000 + 200)
+        logic.memberlist.load(con, v, [["Last First", f"M{i}", f"m{i}@uni.example"] for i in rows])
+        got = [{"email": f"f{i}@kbtu.kz", "student_id": f"26B{300000 + i}", "last": "B", "first": "A"} for i in rows]
+        logic.account.prefill_import(con, got, f"list{k}")
+        logic.account.prefill_rest_import(con, [{"email": f"o{i}@kbtu.kz", "student_id": f"26B{300000 + i}"} for i in rows], f"list{k}")
+        logic.guests.door_names(con, 900, [f",Guest {k} {i}," for i in rows])
+
+    students(10_000, 100)
+    small = _steps(con, lambda: imports(1))
+    students(20_000, 4000)  # forty times the students; a walk per row would be ~40 times the work
+    big = _steps(con, lambda: imports(2))
+    assert big < 2 * small, (small, big)
