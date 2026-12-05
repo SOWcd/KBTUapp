@@ -13,7 +13,7 @@
   export const termsFrom = (budget: number | null | undefined, until: number, starts: number): Terms =>
     ({ budget: budget ? group(String(budget)) : '', day: dateInput(until), hm: time(until), gDay: dateInput(starts), gHm: time(starts), touched: false });
   /** One tap instead of typing: what students here usually agree on (a small thing, the usual, a generous one). */
-  export const SUMS = [3000, 5000, 10000];
+  const SUMS = [3000, 5000, 10000];
   /** The fields read: the values to send, or what is wrong (bounds as the server's: a sum of 100 to 1 000 000 ₸, now < until ≤ the gifts day − an hour). */
   export function readTerms(f: Terms) {
     const raw = f.budget.replace(/\s/g, ''), budget = raw ? Number(raw) : null, until = fromInputs(f.day, f.hm), starts = fromInputs(f.gDay, f.gHm);

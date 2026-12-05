@@ -3,6 +3,7 @@
   // a swatch of the caller's own first (the event's photo colour); no `emoji` binding hides the grid (a photo cover).
   import type { Snippet } from 'svelte';
   import EmojiPick from './EmojiPick.svelte';
+  import { t } from '../lib/i18n/index.svelte';
 
   let { emoji = $bindable(), color = $bindable(), colors, size = 30, lead }:
     { emoji?: string; color: string; colors: readonly string[]; size?: number; lead?: Snippet } = $props();
@@ -10,9 +11,9 @@
 
 <div class="look">
   {#if emoji !== undefined}<EmojiPick bind:value={emoji} {size} />{/if}
-  <div class="colors" style="--n:{colors.length + (lead ? 1 : 0)}">
+  <div class="colors" role="group" aria-label={t('common.color')} style="--n:{colors.length + (lead ? 1 : 0)}">
     {@render lead?.()}
-    {#each colors as c (c)}<button type="button" class:on={color === c} style="--c:{c}" onclick={() => (color = c)} aria-label={String(colors.indexOf(c) + 1)}></button>{/each}
+    {#each colors as c (c)}<button type="button" class:on={color === c} style="--c:{c}" onclick={() => (color = c)} aria-pressed={color === c} aria-label={`${t('common.color')} ${colors.indexOf(c) + 1}`}></button>{/each}
   </div>
 </div>
 

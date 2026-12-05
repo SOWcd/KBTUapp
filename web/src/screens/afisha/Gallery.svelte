@@ -87,8 +87,8 @@
         {#if named}<h2 class="fs-t3">{t(`gallery.place.${site.key}`)}</h2>{/if}
         <!-- div[role=button], not button: Pane's swipe from the left edge starts anywhere but on a button -->
         <div class="grid">
-          {#each site.photos as p (p.key ?? p.id)}
-            <div class="c" class:wait={p.pending} class:mine={p.key != null} role="button" tabindex="0" aria-label={t('fc.photo')} aria-busy={p.pending} data-id={p.id}
+          {#each site.photos as p, i (p.key ?? p.id)}
+            <div class="c" class:wait={p.pending} class:mine={p.key != null} role="button" tabindex="0" aria-label={`${t('fc.photo')} ${i + 1}`} aria-busy={p.pending} data-id={p.id}
               style:background-color={p.color ?? 'var(--surface-2)'} onclick={() => open(p)} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(p); } }}>
               <img src={p.thumb} alt="" loading="lazy" decoding="async" draggable="false" use:fade />
               {#if p.failed}

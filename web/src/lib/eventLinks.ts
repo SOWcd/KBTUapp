@@ -2,7 +2,7 @@
 // each once, its host in sight. An event has no link list of its own: the organizers type them into the description.
 import { linked } from './social';
 
-export interface EventLink { url: string; host: string; rest: string }
+interface EventLink { url: string; host: string; rest: string }
 
 const MAX = 6; // a description that is mostly links still gives a short group
 

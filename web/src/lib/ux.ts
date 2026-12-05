@@ -1,9 +1,5 @@
-// The first-day review's three visual fixes, each in up to three variants for the owner to pick from: the tab bar's
-// labels (ui/Nav), the Afisha's hero height and its top row with the search and the map (screens/afisha/List).
-// ?ux=a|b|c sets all three, ?tabs= / ?hero= / ?top= one each; no word in the link is "a". CSS reads html[data-ux-*].
-// shortcut: a link switch, not a setting; once he picks, delete this file and the two losing variants
-type V = 'a' | 'b' | 'c';
-const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
-const pick = (k: string): V => { const v = q.get(k) ?? q.get('ux'); return v === 'b' || v === 'c' ? v : 'a'; };
-export const ux = { tabs: pick('tabs'), hero: pick('hero'), top: pick('top') };
-if (typeof document !== 'undefined') Object.assign(document.documentElement.dataset, { uxTabs: ux.tabs, uxHero: ux.hero, uxTop: ux.top });
+// The Afisha's first screen redone in three looks for the owner to pick from (screens/afisha/First.svelte, a lazy
+// chunk): ?ux=a the marquee, ?ux=b the ticket under the week, ?ux=c the bento. No ?ux: the screen as it ships.
+// shortcut: a link switch, not a setting; once he picks, the winner moves into List.svelte and this file goes
+const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('ux');
+export const ux = v === 'a' || v === 'b' || v === 'c' ? v : null;

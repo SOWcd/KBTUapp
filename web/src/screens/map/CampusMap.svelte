@@ -35,7 +35,7 @@
   import X from '@lucide/svelte/icons/x';
   import IconButton from '../../ui/IconButton.svelte';
   import { theme, reveal, paintFor, type Theme } from '../../lib/state/theme.svelte';
-  import { close, removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { count } from '../../lib/stats';
   import { t, i18n, placeOf } from '../../lib/i18n/index.svelte';
   import { haptic, inTelegram } from '../../lib/tg';
@@ -43,12 +43,12 @@
   import { campusPlace } from '../../lib/campusPlace';
   import { FRAMES, HAS, widthAt, overview, labelsOf, labelData, type Ver } from '../../lib/mapgl';
   import type { Map as GLMap, MapMouseEvent, GeoJSONSource } from 'maplibre-gl';
-  import { pinData as pinDataOf, styleSync, makeMap } from './mapLayers';
+  import { pinData as pinDataOf, styleSync, makeMap, wireMap } from './mapLayers';
   import 'maplibre-gl/dist/maplibre-gl.css';
   import uniqRooms from '../../assets/map/uniq-rooms.json';
   import { UNITS, toPlan, fromPlan, fromMain, toMain, openVer, ringsOf } from './planUnits';
   import { jelly } from '../../ui/glass';
-  import { floorSwipe, railGestures, liftFloor } from './floorSwipe';
+  import { floorSwipe, railGestures, liftFloor, decodeAhead } from './floorSwipe';
   import { camera, MAX, spring } from './mapCamera';
   import { stageGestures } from './mapGestures';
   import MapPad, { placeGroups, exitTiles } from './MapPad.svelte';
@@ -58,10 +58,9 @@
   import MapTopRow from './MapTopRow.svelte';
   import MapDock from './MapDock.svelte';
   import { floorName, doorNamed, checkFind as checkFindIn, roomTitle } from './mapFind';
-  import { flawsOn, sendFlaw, type Flaw } from './myFlaws';
+  import { mapFlaws } from './myFlaws.svelte';
   import { api } from '../../lib/api';
-  import { session } from '../../lib/state/session.svelte';
-  import { takeMapIris, fadeIn, irisIn, fadeOut, irisOut } from './mapIris';
+  import { mapDoor } from './mapIris';
   import type { RoomWeek } from '../../lib/rooms';
   import { freeTints, roomLine as roomLineOf } from './freeRooms';
   import { nowTs } from '../../lib/time';
@@ -138,7 +137,7 @@
   // the room looked for is the first to get its place among the labels: its ring is never round nothing
   const words = () => labelData(fr, orig && ver === 'old' ? [] : labelsOf(ver, cur, look === 'dark', (k) => t(`kmap.${k}` as 'kmap.canteen'), room ?? ''));
   const wordsNow = () => `${ver}|${cur}|${look}|${i18n.lang}|${orig}|${room}`;
-  const pinData = () => pinDataOf(fr, [...flawsHere, ...(draft && draft.f === cur && draft.ver === ver ? [draft] : [])]);
+  const pinData = () => pinDataOf(fr, [...flaws.here, ...(flaws.draft && flaws.draft.f === cur && flaws.draft.ver === ver ? [flaws.draft] : [])]);
   $effect(() => { const d = pinData(); if (ready) untrack(() => (map.getSource('pins') as GeoJSONSource).setData(d)); });
   // the map is given what changed since it was last given it (mapLayers.ts styleSync)
   const layers = styleSync(() => map, () => gone);
@@ -151,18 +150,13 @@
   const { listen: gestures, fingers, takeHeld, cancel: cancelHold } = stageGestures({
     stage: () => stage, map: () => map, swipe: () => swipe, out,
     touch: (primary) => { clearTimeout(glideT); touched++; framed = null; grab(primary); }, // a finger first: the glide gives way
-    busy: () => !!(rt.route || rt.pick), hold: flaw, swiped: () => (lastTap = 0),
+    busy: () => !!(rt.route || rt.pick), hold: (at) => flaws.hold(at), swiped: () => (lastTap = 0),
   });
   let lastTap = 0, tapAt = { x: 0, y: 0 };
   const onPlan = (u: number, v: number) => u >= 0 && u <= 1 && v >= 0 && v <= 1;
-  // a long press in place: "something's wrong here", a line of text, the spot to the admin's list with its floor and
-  // the plan's units; a pin at the pressed point while the note is written, a check on it once saved, and my own open
-  // ones on the floor as small pins (myFlaws.ts); a tap on one shows its words
-  let mine = $state<Flaw[]>([]);
-  let draft = $state<{ ver: Ver; f: number; u: number; v: number } | null>(null);
-  let okId = $state(0), seen = $state(0), okT = 0;
-  const canFlaw = () => !!session.me?.student && session.board; // where the policy's section 12 is in force (BOARD), for everyone it covers
-  $effect(() => { if (canFlaw()) api.mapFlawsMine().then((l) => (mine = l), () => {}); });
+  // a long press in place: "something's wrong here", a line of text, the spot to the admin's list (myFlaws.svelte.ts)
+  const flaws = mapFlaws({ ver: () => ver, cur: () => cur, uvAt, gone: () => gone, held: () => (lastTap = 0),
+    lift: (at) => { if (!out() && at.y > H() * 0.4) map.panBy([0, at.y - H() * 0.3], { duration: 420 }); } });
   // "free now" by the timetable (lib/rooms): fetched as the map opens, nothing of it shows until it comes or if the
   // server has no timetable (404); the rooms the main map numbers, tinted where their number is printed
   let week = $state<Record<string, RoomWeek> | null>(null), freeOn = $state(false), clock = $state(nowTs());
@@ -170,22 +164,6 @@
   const freeHere = $derived(!week || !freeOn || ver !== 'main' ? [] : freeTints(ROOMS[cur], week, clock));
   const roomLine = $derived(roomLineOf(room, week, clock));
   function toggleFree() { haptic.select(); freeOn = !freeOn; clock = nowTs(); if (freeOn) { count('do.rooms'); say(t('map.freeHint'), 'sparkles_3d'); } }
-  const flawsHere = $derived(flawsOn(mine, cur, ver));
-  function flaw(at: { x: number; y: number }): boolean {
-    const [u, v] = uvAt(at.x, at.y);
-    if (gone || !onPlan(u, v) || !canFlaw()) return false; // a hold that fired as the map closed
-    haptic.soft(); lastTap = 0; seen = 0;
-    const [px, py] = toPlan(ver, u, v), f = cur, vr = ver;
-    draft = { ver: vr, f, u, v };
-    // zoomed in, a spot low on the screen comes up above the sheet the note is written in
-    if (!out() && at.y > H() * 0.4) map.panBy([0, at.y - H() * 0.3], { duration: 420 });
-    void sendFlaw({ ver: vr, floor: f, u, v, px, py }).then((m) => {
-      if (!m || gone) return; // cancelled, failed, or sent as the map closed: nothing of it to mark
-      mine = [...mine, m];
-      okId = m.id; clearTimeout(okT); okT = window.setTimeout(() => (okId = 0), 1400);
-    }).finally(() => (draft = null));
-    return true;
-  }
   /** a tap (MapLibre's click: a finger that didn't move): my own pin shows what I wrote there, a tinted room opens its
    *  card, a second tap within 300 ms of the first and near it zooms in, or back out to the whole floor */
   function tap(e: MapMouseEvent) {
@@ -196,7 +174,7 @@
       if (onPlan(u, v)) routeUI?.mapTap(cur, ...toMain(ver, u, v), (24 / widthAt(fr, map.getZoom())) * UNITS[ver] / UNITS.main);
     } else {
       const pin = Number(el.closest<HTMLElement>('[data-flaw]')?.dataset.flaw ?? 0), tinted = el.closest<HTMLElement>('[data-room]')?.dataset.room ?? '';
-      if (pin || seen) { if (pin) haptic.tap(); seen = pin && pin !== seen ? pin : 0; }
+      if (pin || flaws.seen) { if (pin) haptic.tap(); flaws.seen = pin && pin !== flaws.seen ? pin : 0; }
       if (pin) return;
       // a tap on a tinted room: its card, with when it is free (no glide: it is on screen already)
       if (tinted) { haptic.tap(); at = null; room = tinted; glided = true; lastTap = 0; return; }
@@ -237,17 +215,11 @@
     const src = ghost;
     liftFloor(first, ghostEl, map.getCanvas(), up, W() / 2, H() / 2, () => { if (ghost === src) ghost = null; });
   }
-  // the floors next to this one decoded ahead (each one's overview: its coarsest tile), so the new one is there the
-  // moment the floor changes. Reuse overlapping neighbours instead of creating and decoding all three again;
-  // retain only this floor and its neighbours (at most three 512px sheets).
+  // the floors next to this one decoded ahead, so the new one is there the moment the floor changes (floorSwipe.ts)
   const previews = new Map<string, HTMLImageElement>();
   $effect(() => {
     const i = railFloors.indexOf(cur), dark = ver === 'kbtu' && look === 'dark';
-    const urls = railFloors.slice(Math.max(0, i - 1), i + 2).map((f) => overview(ver, dark, f));
-    for (const url of previews.keys()) if (!urls.includes(url)) previews.delete(url);
-    for (const url of urls) if (!previews.has(url)) {
-      const im = new Image(); im.src = url; void im.decode().catch(() => {}); previews.set(url, im);
-    }
+    decodeAhead(previews, railFloors.slice(Math.max(0, i - 1), i + 2).map((f) => overview(ver, dark, f)));
   });
   // the gestures themselves: floorSwipe.ts (the rail's listeners too: railGestures)
   const swipe = floorSwipe({
@@ -317,7 +289,7 @@
       // just opened: the whole floor for a blink (so one sees where it came from; less than a tenth of
       // a second, no waiting for tiles); the landing's tiles come while it moves, over the coarser ones
       const t0 = ++touched;
-      await new Promise((done) => setTimeout(done, Math.max(0, shownAt + 90 - performance.now())));
+      await new Promise((done) => setTimeout(done, Math.max(0, door.shownAt() + 90 - performance.now())));
       await new Promise((done) => requestAnimationFrame(done));
       if (gone || touched !== t0) return; // a finger, a floor or the other version came first
       map.easeTo({ ...to, duration: 800, easing: spring }); // the spring: an easy ease felt too slow at 0.95 s and 0.62 s, too fast at 0.52 s
@@ -337,70 +309,32 @@
     else if (near.length) { say(t('map.lookHere', { room: room! }), 'pleading_face_3d'); frame(near); }
     else { glided = true; say(t(ver !== 'old' ? 'map.notFound' : 'map.noRoom', { room: room! }), 'pleading_face_3d'); } // the old plan won't have it either
   });
-  // the panel shows at once, or with its glide when it opens on a room (glideTo; a nearly transparent panel still gets painted)
-  let appeared = false, shownAt = 0, undoChrome = () => {};
-  function appear() {
-    if (appeared || gone) return;
-    appeared = true; shownAt = performance.now(); undoChrome = hideChrome();
-    if (!iris) fadeIn(panel, overlay);
-    else ({ under, underEl } = irisIn(iris, panel, stage, overlay, () => gone));
-    const run = panel.getAnimations?.();
-    if (run) Promise.all(run.map((a) => a.finished)).then(cover, () => {});
-  }
-  // once the map covers the screen nothing under it is drawn: the tab, and a sheet it was opened from (a room in the
-  // timetable or an event's place faded the map in over them, and their pictures, glass and an event's header video
-  // stayed composited under it the whole visit). Only what lies under the panel (z-index, then order): the home-screen
-  // app's bar above it stays. They show again the moment the map starts closing
-  let covered: HTMLElement[] = [];
-  function cover() {
-    if (gone) return;
-    const z = Number(getComputedStyle(panel).zIndex) || 0;
-    for (let el = panel.previousElementSibling; el; el = el.previousElementSibling)
-      if (el instanceof HTMLElement && !el.style.visibility && (Number(getComputedStyle(el).zIndex) || 0) <= z) { el.style.visibility = 'hidden'; covered.push(el); }
-  }
-  function uncover() { for (const el of covered) el.style.removeProperty('visibility'); covered = []; }
-  let under: Animation | null = null, underEl: HTMLElement | null = null;
-  const iris = takeMapIris(); // the button it opened from (mapIris.ts), null: it fades
-  untrack(() => { if (iris) overlay.holdBack = true; }); // until a moment into the circle (appear); set before the first frame
+  // the panel's coming and going: the iris out of the button it opened from, or a fade (mapIris.ts)
+  const door = untrack(() => mapDoor({ panel: () => panel, stage: () => stage, overlay, gone: () => gone }));
 
   onMount(() => {
     const dark = look === 'dark';
     layers.seed({ ver, cur, dark, wk: wordsNow() });
     map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData() });
     map.getCanvasContainer().append(plan); // over the canvas, inside what MapLibre listens on
-    // MapLibre can emit several camera events before a paint. Follow its final camera in that same render frame.
-    let followQueued = false;
-    const queueFollow = () => { followQueued = true; };
-    map.on('move', queueFollow); map.on('resize', queueFollow);
-    map.on('render', () => { if (followQueued) { followQueued = false; follow(); } });
-    map.on('movestart', () => { first.style.willChange = 'transform'; });
-    map.on('moveend', () => { first.style.removeProperty('will-change'); });
-    map.on('moveend', (e) => { if ((e as { originalEvent?: Event }).originalEvent) rest(); });
-    map.on('click', tap);
-    map.once('load', () => { ready = true; });
-    // the first frame with the floor's tiles in it, for the QA scripts' "tap to plan" time (the overview is there from frame one)
-    const drawn = () => { if (map.areTilesLoaded()) { map.off('render', drawn); performance.mark('map-drawn'); } };
-    map.on('render', drawn);
+    wireMap(map, { first, follow, rest, tap, ready: () => (ready = true) });
     follow();
     if (at) glideTo(...fromMain(ver, at.u, at.v), 3.2, true);
-    appear();
+    door.appear();
     const ro = new ResizeObserver(() => { clearTimeout(reframeT); reframeT = window.setTimeout(reframe, 200); });
     ro.observe(stage);
     const d = document.documentElement.dataset; d.map = ''; // the toast drops under the floor row there (Toast.svelte)
     if (leaving) void openRoute(); else void loadGraph();
     const clockT = setInterval(() => (clock = nowTs()), 60_000); // "free now" moves on with the hour
     return () => {
-      gone = true; cancelHold(); clearTimeout(reframeT); clearTimeout(okT); under?.cancel(); // closed without leave(): the page under unscaled
-      clearInterval(clockT); delete d.map; underEl?.style.removeProperty('visibility'); uncover(); ro.disconnect(); clearTimeout(glideT); previews.clear(); layers.stop(); undoChrome(); map.remove(); if (own) paintFor(theme.current); };
+      gone = true; cancelHold(); clearTimeout(reframeT); flaws.stop(); door.stop(); // closed without leave(): the page under unscaled
+      clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); previews.clear(); layers.stop(); map.remove(); if (own) paintFor(theme.current); };
   });
 
   function leave() {
     if (gone) return; gone = true;
     cancelHold(); // a finger still down: no note's sheet opens over the closing map
-    uncover();
-    if (!appeared) { removeOverlay(overlay.id); return; } // closed before it showed
-    const a = iris ? irisOut(iris, panel, stage, under, underEl, () => { undoChrome(); undoChrome = () => {}; }) : fadeOut(panel);
-    a.onfinish = () => removeOverlay(overlay.id);
+    door.leave();
   }
   $effect(() => { if (overlay.closing) leave(); });
 </script>
@@ -412,7 +346,7 @@
     <div class="gl" bind:this={gl}></div>
     <div class="plan" bind:this={plan} style:aspect-ratio="1 / {AR}">
       <!-- what stands on the plan: the room found, the way, the tints, my flaws' marks -->
-      <MapMarks rt={shown} {cur} {ver} ar={AR} {routing} {spots} {near} {card} {cardTitle} {freeHere} {flawsHere} {okId} {seen} {draft} />
+      <MapMarks rt={shown} {cur} {ver} ar={AR} {routing} {spots} {near} {card} {cardTitle} {freeHere} flawsHere={flaws.here} okId={flaws.okId} seen={flaws.seen} draft={flaws.draft} />
     </div>
   </div>
   <!-- the top: the maps, the floors, the look; "free now" and the original plan under them -->

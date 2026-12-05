@@ -128,7 +128,7 @@ EN = {
     "club_path": ("✅ <b>{name}</b> is at the top and is asking for official status", "Open applications"),
     "event_reported": ("🚨 3 people reported an event. Open it and decide: keep it or take it down.", "Open reports"),
     "santa_reported": ("🚨 A Secret Santa chat was reported. Open it and look into it.", "Open reports"),
-    "club_top": ("🏔 <b>{name}</b> reached the top: time to make its lanyard", "Open the club"),
+    "club_top": ("🏔 <b>{name}</b> reached the top: time to make its badge", "Open the club"),
     "club_yes": ("🎉 <b>{name}</b> is open and you're its President! Gather your team and publish the first event.", "Open the club"),
     "club_handover": ("👑 You are now the President of <b>{name}</b>: the previous President deleted their account.", "Open the club"),
     "club_official": ("✅ <b>{name}</b> is now an official club. Congratulations to the team!", "Open the club"),

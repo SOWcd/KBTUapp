@@ -8,7 +8,7 @@ import { say } from './state/ui.svelte';
 import { t, i18n } from './i18n/index.svelte';
 import { haptic } from './tg';
 
-export const REPORT_CONSENT = 'evr2';
+const REPORT_CONSENT = 'evr2';
 
 /** true once it is mine (asked if it wasn't); the switch answers at once, back if the server says no */
 export async function setReportConsent(on: boolean): Promise<boolean> {

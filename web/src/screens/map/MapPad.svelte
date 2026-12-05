@@ -1,6 +1,6 @@
 <script lang="ts" module>
   /** a named place on the "Place" side: a hall, the canteen, an entrance */
-  export type PadTile = { v: string; label: string; sub?: string; door?: boolean; off?: boolean; evac?: boolean };
+  type PadTile = { v: string; label: string; sub?: string; door?: boolean; off?: boolean; evac?: boolean };
   export type PadCheck = { ok: boolean; hint: string; tone?: 'ok' | 'no' };
   import { t as tr } from '../../lib/i18n/index.svelte';
   import { SPOTS, floorOf, normRoom, adminZone } from '../../lib/map';
@@ -11,7 +11,7 @@
   /** " · administration area" after a room on floor 4's south side, else nothing */
   export const adminNote = (r: string | null | undefined) => (adminZone(r) ? ' \u00b7 ' + tr('route.admin') : '');
   /** the places people know by name, with where they are */
-  export function placeTiles(adm = false): PadTile[] {
+  function placeTiles(adm = false): PadTile[] {
     return SPOTS.filter((s) => !!s.adm === adm).map((s) => { const name = tr(`route.spot.${s.k}` as 'route.spot.canteen'); return { v: name, label: name, sub: s.room ? `${s.room} \u00b7 ${fl(floorOf(s.room) ?? 0)}${adminNote(s.room)}` : fl(s.f ?? 0) }; });
   }
   /** the places, then the offices under their own title */
@@ -108,7 +108,7 @@
       </div>
     {/key}
     <p class="hint ellipsis" class:ok={res.tone === 'ok'} class:no={res.tone === 'no'}>{res.hint}</p>
-    <div class="sug">{#each sug as r, i (r)}<button class:on={asTyped(r) === typed} style:animation-delay="{i * 25}ms" onclick={() => take(asTyped(r))}>{asTyped(r)}</button>{/each}</div>
+    <div class="sug">{#each sug as r, i (r)}<button class:on={asTyped(r) === typed} aria-pressed={asTyped(r) === typed} style:animation-delay="{i * 25}ms" onclick={() => take(asTyped(r))}>{asTyped(r)}</button>{/each}</div>
   {/if}
   <div class="body" class:tall={side === 'place'}>
     <div class="pad" class:hide={side !== 'num'} inert={side !== 'num'}>
@@ -121,7 +121,7 @@
       {#each groups as g, gi (gi)}
         {#if g.title}<p class="cap">{g.title}</p>{/if}
         {#each g.tiles as tl (tl.v)}
-          <button class="tile" class:off={tl.off} class:evac={tl.evac} class:on={tl.v === typed} onclick={() => take(tl.v)}>
+          <button class="tile" class:off={tl.off} class:evac={tl.evac} class:on={tl.v === typed} aria-pressed={tl.v === typed} onclick={() => take(tl.v)}>
             {#if tl.door}<DoorOpen size={18} />{:else}<MapPin size={18} />{/if}
             <span><b>{tl.label}</b>{#if tl.sub}<small>{tl.sub}</small>{/if}</span>
           </button>

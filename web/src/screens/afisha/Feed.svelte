@@ -99,8 +99,8 @@
   {#each list as e, i (e.id)}
     {@const st = e.my?.status}
     {@const full = e.seats != null && e.taken >= e.seats && st !== 'going' && st !== 'hold'}
-    <div class="slide" class:cur={i === cur} data-i={i} style="--tint:{e.tint}" role="button" tabindex="0"
-         onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={(ev) => { if (!(ev.target as HTMLElement).closest('.side')) sheets.event(e.id); }} onkeydown={(k) => k.key === 'Enter' && sheets.event(e.id)}>
+    <div class="slide" class:cur={i === cur} data-i={i} style="--tint:{e.tint}" role="button" tabindex="0" aria-label={e.title}
+         onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={(ev) => { if (!(ev.target as HTMLElement).closest('.side')) sheets.event(e.id); }} onkeydown={(k) => { if (k.target === k.currentTarget && (k.key === 'Enter' || k.key === ' ')) { k.preventDefault(); sheets.event(e.id); } }}>
       <div class="bg">
         {#if e.video?.url && Math.abs(i - cur) <= 1}
           <video src={e.video.url} poster={e.video.poster?.url} muted={!sound} loop playsinline preload={i === cur ? 'auto' : 'metadata'} use:playing={i === cur && shown}></video>
