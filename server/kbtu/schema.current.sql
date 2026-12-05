@@ -1050,6 +1050,10 @@ CREATE TABLE link_opens (
       link TEXT NOT NULL,
       PRIMARY KEY (sharer_id, opener_id, day, link)
     ) STRICT;
+CREATE TABLE look_grants (  -- an archived lanyard (badges.ARCHIVE) the creator lets one person wear: admin look-grant
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      look TEXT NOT NULL,
+      PRIMARY KEY (user_id, look)) STRICT;
 CREATE TABLE map_flaws (
       id         INTEGER PRIMARY KEY,
       user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
