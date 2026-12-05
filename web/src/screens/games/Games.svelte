@@ -23,7 +23,7 @@
   const invites = $derived(session.me?.chessInvites ?? 0);
   const games = $derived([
     { id: 'spy', icon: HatGlasses, name: gw('spy.title'), line: gw('spy.f.players'), n: 0, open: () => void sheets.spy() },
-    { id: 'alias', icon: Speech, name: aw('title'), line: aw('f.phone'), n: 0, open: () => void sheets.alias() },
+    { id: 'alias', icon: Speech, name: aw('title'), line: aw('line'), n: 0, open: () => void sheets.alias() },
     ...(chess ? [{ id: 'chess', icon: ChessPawn, name: cw('title'), line: cw('leaderboard'), n: invites, open: () => void openChessLobby() }] : []),
   ]);
 </script>
