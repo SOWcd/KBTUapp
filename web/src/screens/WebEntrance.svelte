@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { botUsername } from '../lib/links';
   import { onMount } from 'svelte';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import SquareArrowUp from '@lucide/svelte/icons/square-arrow-up';
@@ -241,7 +242,7 @@
     const script = document.createElement('script');
     script.src = 'https://telegram.org/js/telegram-widget.js?22';
     script.async = true;
-    script.dataset.telegramLogin = 'KBTUappBot';
+    script.dataset.telegramLogin = botUsername;
     script.dataset.size = 'large';
     script.dataset.onauth = 'kbTelegramLogin(user)';
     script.dataset.requestAccess = 'write';

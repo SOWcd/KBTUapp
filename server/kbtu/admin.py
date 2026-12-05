@@ -81,7 +81,7 @@
                                 @username or Telegram ID queues it for one person first; --platform: only people who
                                 opened the app on that kind of device in the last 90 days (a preview goes regardless)
   .venv/bin/python -m kbtu.admin broadcast-android <name> [--dry | <@who>]   the template <name> (e.g. android_test) with
-                                a button to kbtu.sow.kz/android.html, only to people seen on Android in the last 90 days
+                                a button to the deployment's /android.html, only to people seen on Android in the last 90 days
                                 who never opened the installed Google Play app; the same rules as broadcast
   .venv/bin/python -m kbtu.admin android-welcome <@who> | on [--dry] | off   the bot's one thanks on the installed Android
                                 app's first launch: <@who> a preview; on (after the creator's yes) also thanks whoever
@@ -290,12 +290,9 @@ def _staff_undo(con, uid: int) -> int:
     return con.execute("DELETE FROM students WHERE user_id = ? AND student_id = ? AND consent_version != 'staff'", (uid, f"staff{uid}")).rowcount
 
 
-ANDROID_PAGE = "https://kbtu.sow.kz/android.html"  # the Google Play tester's steps, opened in the phone's browser
-
-
 def _broadcast(con, name: str, url: str, target: str | None = None, platform: str | None = None, android: bool = False) -> None:
     """android (broadcast-android): to people seen on Android who haven't opened the installed app (android_app),
-    the button to ANDROID_PAGE in each one's language."""
+    the button to the configured android.html page in each one's language."""
     if platform is not None and platform not in PLATFORMS:
         sys.exit(f"broadcast: --platform is one of {', '.join(PLATFORMS)}")
     if not android and not re.fullmatch(r"https://t\.me/[^\s\x00-\x1f\x7f-\x9f\\]*", url):
@@ -847,7 +844,7 @@ def main(args: list[str]) -> None:
             rest.pop(at)
         _broadcast(con, *rest, platform=platform)
     elif cmd == "broadcast-android" and len(args) in (2, 3) and gz is None:
-        _broadcast(con, args[1], ANDROID_PAGE, *args[2:], platform="android", android=True)
+        _broadcast(con, args[1], f"https://{cfg.domain}/android.html", *args[2:], platform="android", android=True)
     elif cmd == "android-welcome" and (len(args) == 2 or args[1:] == ["on", "--dry"]):
         from .logic.account import WELCOME
         if args[1] == "off":

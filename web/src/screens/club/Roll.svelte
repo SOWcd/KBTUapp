@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { telegramAppLink } from '../../lib/links';
   // The roll call (server roll.py): the one way to mark who came. Opening it IS the start: a session runs
   // and its rotating QR is on this phone (each read of the board renews the code's lease, the screen kept awake).
   // Under the QR, one board: came N of M / absent / off the list. The list is pasted (or a CSV / Excel file read here);
@@ -208,7 +209,7 @@
         </header>
         {#if !b || live}
           <button class="plate" class:wait={!b?.param} onclick={full} disabled={!b?.param} aria-label={sw('roll.big')}>
-            {#if b?.param}<Qr text={`https://t.me/KBTUappBot?startapp=${b.param}`} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>{/if}
+            {#if b?.param}<Qr text={telegramAppLink(b.param)} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>{/if}
           </button>
           <p class="hint">{sw('roll.hint')}</p>
         {/if}
