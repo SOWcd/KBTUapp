@@ -453,7 +453,8 @@ test('Games, the picker', async ({ open }) => {
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
-  await shot(p, 'games');
+  // the sheet alone: the profile behind it settles at a scroll a few px apart from run to run
+  await shot(p, 'games', page.getByRole('dialog').filter({ has: page.locator('[data-game=chess]') }));
 });
 
 // Alias: its setup and a team's turn about to start (the words are drawn at random: no picture of one)
