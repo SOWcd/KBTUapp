@@ -298,13 +298,15 @@ def set_photo(con, v: Viewer, saved: dict) -> list[str]:
     """My own photo (a processed upload, media.save) instead of Telegram's: the "Photo from Telegram" switch goes off
    . The one it replaces is deleted; returns its files to remove from disk."""
     need_student(v)
-    old = one(con, "SELECT avatar_file_id FROM users WHERE id = ?", v.id)[0]
-    f = one(con, "SELECT id FROM files WHERE sha256 = ? AND kind = 'avatar' AND owner_id = ?", saved["sha256"], v.id)
-    fid = f["id"] if f else con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at, color)
-        VALUES (?, 'avatar', 'image/webp', ?, ?, ?, ?, ?, ?, ?)""", (saved["sha256"], saved["bytes"], saved["width"], saved["height"],
-                                                                saved["path"], v.id, core.now(), saved["color"])).lastrowid
-    con.execute("UPDATE users SET avatar_file_id = ?, avatar_tg = 0 WHERE id = ?", (fid, v.id))
-    return _drop_unused(con, old) if old and old != fid else []  # a take-down's undo may still hold it
+    # one write: two uploads at once would both read the same "old" and the first one's photo would stay, shown nowhere
+    with tx(con):
+        old = one(con, "SELECT avatar_file_id FROM users WHERE id = ?", v.id)[0]
+        f = one(con, "SELECT id FROM files WHERE sha256 = ? AND kind = 'avatar' AND owner_id = ?", saved["sha256"], v.id)
+        fid = f["id"] if f else con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at, color)
+            VALUES (?, 'avatar', 'image/webp', ?, ?, ?, ?, ?, ?, ?)""", (saved["sha256"], saved["bytes"], saved["width"], saved["height"],
+                                                                    saved["path"], v.id, core.now(), saved["color"])).lastrowid
+        con.execute("UPDATE users SET avatar_file_id = ?, avatar_tg = 0 WHERE id = ?", (fid, v.id))
+        return _drop_unused(con, old) if old and old != fid else []  # a take-down's undo may still hold it
 
 
 def drop_my_photo(con, v: Viewer) -> list[str]:

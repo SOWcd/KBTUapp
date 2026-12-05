@@ -1117,7 +1117,7 @@ def main(args: list[str]) -> None:
             sys.exit(f"{args[1]}: no such club")
         print(f"{args[1]}: {len(links)} link(s)")
     elif cmd == "feeds" and len(args) == 1:
-        from . import instagram, mirror, youtube
+        from . import instagram, mirror, tiktokfeed, youtube
         for name, f in (("youtube", youtube.feed), ("instagram", instagram.feed)):
             t = f.tally(con)
             state = "" if name == "youtube" else " (off: IG_USER_ID, IG_TOKEN unset)" if not (cfg.ig_user_id and cfg.ig_token) \
@@ -1126,9 +1126,8 @@ def main(args: list[str]) -> None:
         t = mirror.socials(con)
         print(f"telegram: {t['public']} public channel(s), {t['mirrored']} mirrored, {t['not_mirrored']} not mirrored"
               f"; {t['invites']} invite link(s)")
-        tiktok = {(o["id"], u.strip().lower()) for o in rows(con, "SELECT id, links FROM orgs") for u in json.loads(o["links"] or "[]")
-                  if isinstance(u, str) and re.match(r"https://(?:[a-z]+\.)?tiktok\.com/", u.strip(), re.I)}
-        print(f"tiktok: {len(tiktok)} link(s), not read")
+        t = tiktokfeed.feed.tally(con)
+        print(f"tiktok{'' if cfg.tiktok else ' (off: TIKTOK unset)'}: {t['links']} link(s), {t['read']} read, {t['found']} found, {t['posts']} post(s)")
     elif cmd in ("honor", "honor-off"):
         from .logic.profiles import grant, take_back
         confirmed = args[1:2] == ["--yes"]

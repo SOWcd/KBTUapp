@@ -955,11 +955,16 @@ def filled(text: str, src: object = "", chat: bool = False) -> dict:
     out = _chat_fields(x, str(src or "")) if chat else {}
     if (link := meet_link(str(src or ""))) and link != out.get("externalUrl"):
         out["onlineUrl"] = link
+    full = ""
     for k, most in (("title", 80), ("place", 80), ("description", 2000)):
         if isinstance(x.get(k), str) and x[k].strip():
-            value = (_fill_contacts(x[k].strip(), "event")[0] if chat else x[k].strip())[:most]
-            if value:
+            value = _fill_contacts(x[k].strip(), "event")[0] if chat else x[k].strip()
+            if k == "title" and len(value) > most:  # shortened at a word; the whole title opens the description
+                full, value = " ".join(value.split()), value[:most - 1].rsplit(" ", 1)[0].rstrip(" ,.:;-–—") + "…"
+            if value := value[:most]:
                 out[k] = value
+    if full and full.lower() not in out.get("description", "").lower():
+        out["description"] = f"{full}\n\n{out.get('description', '')}".strip()[:2000]
     if "description" in out:
         out["description"] = _paras(out["description"])
     if _date(x.get("date")):

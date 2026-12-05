@@ -116,7 +116,7 @@ def test_usage_telemetry_cannot_break_answers_or_fallback(chain, budget_db, monk
         elif fault == "locked":
             con.execute("BEGIN IMMEDIATE")
         else:
-            key = "ai_use:" + time.strftime("%Y-%m-%d", time.gmtime())
+            key = "ai_use:" + time.strftime("%Y-%m-%d", time.gmtime(time.time() + 5 * 3600))
             con.execute("INSERT INTO meta VALUES (?, 'invalid json')", (key,))
 
         def respond(req):
@@ -138,6 +138,14 @@ def test_usage_still_counts_answers_failures_and_latency(budget_db):
     llm._count(budget_db, "groq:model", False)
     with closing(db.connect(budget_db)) as con:
         assert next(iter(llm.usage(con).values())) == {"groq:model": [1, 1, 42, 1]}
+
+
+def test_usage_day_is_almaty_day(budget_db, monkeypatch):
+    # 20:00 UTC on 4 December is 01:00 on the 5th in Almaty: the app's "today" (dateInput) is the 5th
+    monkeypatch.setattr(llm.time, "time", lambda: 1796414400.0)
+    llm._count(budget_db, "groq:model", True, 7)
+    with closing(db.connect(budget_db)) as con:
+        assert list(llm.usage(con)) == ["2026-12-05"]
 
 
 @pytest.mark.parametrize("contact", ["https://invented.example/help", "www.invented.example", "invented.example",
