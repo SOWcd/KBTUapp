@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="144" height="144">
+<!-- SIGIL's medallion: the whole sigil, close, glowing red on black velvet -->
+<defs>
+  <radialGradient id="g" cx="24" cy="24" r="30" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2a0a0e"/><stop offset="0.5" stop-color="#110506"/><stop offset="1" stop-color="#030303"/></radialGradient>
+  <linearGradient id="rc" gradientUnits="userSpaceOnUse" x1="80" y1="30" x2="300" y2="675">
+    <stop offset="0" stop-color="#ffd6da"/><stop offset="0.14" stop-color="#ff3346"/><stop offset="0.32" stop-color="#8a0612"/><stop offset="0.4" stop-color="#3a0207"/>
+    <stop offset="0.45" stop-color="#ff5262"/><stop offset="0.55" stop-color="#ffc2c8"/><stop offset="0.7" stop-color="#d0101f"/><stop offset="0.86" stop-color="#5a030b"/><stop offset="1" stop-color="#ff6a78"/></linearGradient>
+  <filter id="bevel" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="b"/>
+    <feSpecularLighting in="b" surfaceScale="4" specularConstant="1.2" specularExponent="22" lighting-color="#fff" result="s"><fePointLight x="-200" y="-300" z="900"/></feSpecularLighting>
+    <feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/><feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k2="1" k3="0.8"/>
+  </filter>
+  <filter id="bloom" filterUnits="userSpaceOnUse" x="-700" y="-500" width="1870" height="1650"><feGaussianBlur stdDeviation="22"/></filter>
+  <filter id="near" filterUnits="userSpaceOnUse" x="-200" y="-200" width="870" height="1050"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<rect width="48" height="48" fill="url(#g)"/>
+<g fill="none" stroke-linejoin="miter" stroke-miterlimit="10" stroke-linecap="butt" transform="translate(24 24) scale(0.06202) translate(-235 -352.5)">
+    <path d="M80,30 H390 M80,30 L340,470 M390,30 L130,470 M390,30 L200,592 C190,622 182,645 165,646 C145,647 128,628 127,605 C126,590 138,583 143,592 M80,30 L270,592 C280,622 288,645 305,646 C325,647 342,628 343,605 C344,590 332,583 327,592 M187.5,537.5 L235,675 L282.5,537.5 M167.5,537.5 H207.5 M262.5,537.5 H302.5" stroke="#ff1028" stroke-width="64" opacity="0.6" filter="url(#bloom)"/>
+    <path d="M80,30 H390 M80,30 L340,470 M390,30 L130,470 M390,30 L200,592 C190,622 182,645 165,646 C145,647 128,628 127,605 C126,590 138,583 143,592 M80,30 L270,592 C280,622 288,645 305,646 C325,647 342,628 343,605 C344,590 332,583 327,592 M187.5,537.5 L235,675 L282.5,537.5 M167.5,537.5 H207.5 M262.5,537.5 H302.5" stroke="#ff2a3c" stroke-width="34" opacity="0.55" filter="url(#near)"/>
+    <g filter="url(#bevel)"><path d="M80,30 H390 M80,30 L340,470 M390,30 L130,470 M390,30 L200,592 C190,622 182,645 165,646 C145,647 128,628 127,605 C126,590 138,583 143,592 M80,30 L270,592 C280,622 288,645 305,646 C325,647 342,628 343,605 C344,590 332,583 327,592 M187.5,537.5 L235,675 L282.5,537.5 M167.5,537.5 H207.5 M262.5,537.5 H302.5" stroke="url(#rc)" stroke-width="20"/></g>
+    <path d="M80,30 H390 M80,30 L340,470 M390,30 L130,470 M390,30 L200,592 C190,622 182,645 165,646 C145,647 128,628 127,605 C126,590 138,583 143,592 M80,30 L270,592 C280,622 288,645 305,646 C325,647 342,628 343,605 C344,590 332,583 327,592 M187.5,537.5 L235,675 L282.5,537.5 M167.5,537.5 H207.5 M262.5,537.5 H302.5" stroke="#fff1f2" stroke-width="4.4" opacity="0.75"/>
+  </g>
+</svg>

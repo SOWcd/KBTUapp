@@ -2,8 +2,6 @@ import { i18n, show } from './index.svelte';
 
 const lines = [
   ["title", "Шахматы", "Шахмат", "Chess"],
-  ["welcome", "В KBTU App появились шахматы", "KBTU App-қа шахмат қосылды", "Chess is now in KBTU App"],
-  ["welcomeOpen", "Открыть шахматы", "Шахматты ашу", "Open chess"],
   ["inviteReceived", "{name} зовёт сыграть", "{name} ойнауға шақырды", "{name} challenges you"],
   ["boardTheme", "Тема доски", "Тақта тақырыбы", "Board theme"],
   ["shareTheme", "Соперник увидит твою тему в начале партии.", "Қарсыласың тақта тақырыбыңды партия басында көреді.", "Your opponent sees your theme at the start of a game."],
@@ -45,6 +43,8 @@ const lines = [
   ["resume", "Продолжить партию", "Партияны жалғастыру", "Resume game"],
   ["last", "Последняя партия", "Соңғы партия", "Last game"],
   ["invites", "Вызовы", "Шақырулар", "Challenges"],
+  ["duo", "2 игрока", "2 ойыншы", "2 players"],
+  ["fresh", "Новое", "Жаңа", "New"],
   ["challenge", "Вызвать", "Шақыру", "Challenge"],
   ["sent", "Вызов отправлен", "Шақыру жіберілді", "Challenge sent"],
   ["rematch", "Реванш", "Реванш", "Rematch"],

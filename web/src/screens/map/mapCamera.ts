@@ -14,7 +14,7 @@ export const spring = (p: number) => (p >= 1 ? 1 : 1 - (1 + 10 * p) * Math.exp(-
  *  understand what I want"); a hair of zoom left by a pinch still counts, and the let-go takes it back (rest) */
 const NEAR = 1.15;
 
-export type CameraHost = {
+type CameraHost = {
   map: () => GLMap; fr: () => Frame; ver: () => Ver;
   panel: () => HTMLElement; stage: () => HTMLElement; side: () => HTMLElement; plan: () => HTMLElement; first: () => HTMLElement;
   /** fingers on the stage now */

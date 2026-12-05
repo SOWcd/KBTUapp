@@ -8,7 +8,7 @@ import { inApp, native, scan as nativeScan, scanClose } from './native';
 export { telegramAppLink } from './links';
 
 type Inset = { top: number; bottom: number; left: number; right: number };
-export type InvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending';
+type InvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending';
 type TgUser = { id: number; first_name: string; last_name?: string; username?: string; language_code?: string; photo_url?: string };
 
 interface WebApp {
@@ -243,7 +243,7 @@ export function openInvoice(url: string, cb: (status: InvoiceStatus) => void): v
 }
 
 /** true: sent; false: the picker closed; null: this client can't share a card (Telegram Desktop said UNSUPPORTED). */
-export function shareMessage(preparedId: string): Promise<boolean | null> {
+function shareMessage(preparedId: string): Promise<boolean | null> {
   return new Promise((done) => {
     if (!can('8.0') || !W?.shareMessage) return done(null);
     const off = on('shareMessageFailed', () => { off(); done(null); });

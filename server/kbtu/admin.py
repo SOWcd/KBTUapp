@@ -153,6 +153,8 @@
   .venv/bin/python -m kbtu.admin mapflaws          the map's open flaws marked in the app (floor, plan units, words)
   .venv/bin/python -m kbtu.admin places            the assistant's campus facts, STALE where never checked or 180+ days
                                 ago (edited by hand in campus_places)
+  .venv/bin/python -m kbtu.admin ai-health [days]  the AI chain's links over the last 2 (up to 7) days: dead / sick / slow / ok,
+                                answers, failures (unusable answers apart), average time, the top failure reasons; names only
   .venv/bin/python -m kbtu.admin checkin expect <sid> <base64 gzip json> [--only [--yes]]  add people to a session's expected list (--only: replace it)
   .venv/bin/python -m kbtu.admin checkin new "<title>" <people.json> [club-slug]   a QR check-in session (checkin.py) with
                                 its expected people from tools/checkin_convert.py, run by the club's organizers (who run
@@ -1000,6 +1002,13 @@ def main(args: list[str]) -> None:
         for r in rows(con, "SELECT * FROM map_flaws WHERE done_at IS NULL ORDER BY floor, created_at"):
             at = f"plan {r['px']:.1f},{r['py']:.1f}" if r["px"] is not None else f"sheet {r['u']:.4f},{r['v']:.4f}"
             print(f"#{r['id']}  {r['ver']} floor {r['floor']}  {at}  {r['body']}")
+    elif cmd == "ai-health" and (len(args) == 1 or len(args) == 2 and re.fullmatch(r"[1-7]", args[1])):  # the AI chain's links: names, counts and reasons, never a key
+        from . import llm
+        got = llm.health(con, int(args[1]) if args[1:] else 2)
+        for link, h in sorted(got.items(), key=lambda x: (x[1]["state"] != "dead", x[0])):
+            whys = ", ".join(f"{k} {n}" for k, n in sorted(h["why"].items(), key=lambda x: -x[1])[:3])
+            print(f"{h['state']:<5} {link:<52} ok {h['ok']:>4}  fail {h['fail']:>4} (bad answers {h['bad']})  {h['ms'] / 1000:.1f} s  {whys}")
+        print(f"{len(got)} links, {sum(h['state'] == 'dead' for h in got.values())} dead")
     elif cmd == "places":  # the assistant's campus facts: what to check on campus
         from .logic import assistant
         got = assistant.places(con, Viewer(0, "admin", False))

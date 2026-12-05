@@ -117,3 +117,8 @@ test('a friend request the other one accepts, then the event shows the friend go
 
   await aliSeesBota(ali);
 });
+
+test('The Telegram chess link opens the friends inbox', async ({ open }) => {
+  const { page } = await open('Dana', { path: '/?startapp=chess_invites' });
+  await expect(page.getByRole('heading', { name: '\u0422\u0432\u043e\u0438 \u0434\u0440\u0443\u0437\u044c\u044f' })).toBeVisible();
+});

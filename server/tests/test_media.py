@@ -247,6 +247,8 @@ def test_album_reports(env):
     ph = c.post("/api/events/1/photos", headers=A, content=raw.getvalue()).json()["photos"][0]
     assert ph["by"] == "Ali T" and ph["mine"] is True
     assert c.get("/api/events/1", headers=Z).json()["photos"][0]["mine"] is False
+    # the app's admin takes a photo down only through its reports (kept 30 days, with an Undo), never deletes it outright
+    assert c.delete(f"/api/events/1/photos/{ph['id']}", headers=B).status_code == 403
     rep = lambda h: c.post("/api/reports", headers=h, json={"target": "photo", "id": ph["id"], "reason": "insult"}).status_code  # noqa: E731
     assert rep(A) == 404                                                                    # not my own
     assert rep(Z) == 204

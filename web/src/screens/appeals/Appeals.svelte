@@ -5,7 +5,7 @@
 
   export const TOPICS: AppealTopic[] = ['study', 'dorm', 'food', 'campus', 'events', 'money', 'other'];
   export const CONSENT = 'apl2'; // the policy's appeals section (server appeals.CONSENT)
-  export const ASK_CONSENT = 'ask2'; // the help desk's own (server appeals.ASK_CONSENT)
+  const ASK_CONSENT = 'ask2'; // the help desk's own (server appeals.ASK_CONSENT)
   export type Desk = 'sg' | 'help';
   /** a list row's grey line: the status (or overdue) and the day it was sent */
   export const statusOf = (a: Appeal): string => (a.overdue && a.status !== 'closed' ? t('apl.overdue') : t(`apl.st.${a.status}`));

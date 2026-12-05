@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { Component } from 'svelte';
   /** onclick gets the tap: a ⋯ opens its Menu at e.currentTarget */
-  export type Tool = { icon: Component<any>; label: string; onclick: (e: MouseEvent) => void; badge?: number; on?: boolean };
+  type Tool = { icon: Component<any>; label: string; onclick: (e: MouseEvent) => void; badge?: number; on?: boolean };
 </script>
 
 <script lang="ts">

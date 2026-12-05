@@ -11,9 +11,9 @@ const locks = () => Object.fromEntries(lookData().rows.find(([label]) => label =
 
 it('archived looks: locked for others, open for the creator and for those granted me', () => {
   me.me = { founder: false, memberships: [], looks: [] };
-  expect(locks()).toEqual({ dota_ancient: true, dota_clash: true, dota_rune: true });
+  expect(locks()).toEqual({ dota_ancient: true, dota_clash: true, dota_rune: true, sigil: true });
   me.me = { founder: true, memberships: [] };
-  expect(locks()).toEqual({ dota_ancient: false, dota_clash: false, dota_rune: false });
+  expect(locks()).toEqual({ dota_ancient: false, dota_clash: false, dota_rune: false, sigil: false });
   me.me = { founder: false, memberships: [], looks: ['dota_rune'] };
-  expect(locks()).toEqual({ dota_ancient: true, dota_clash: true, dota_rune: false });
+  expect(locks()).toEqual({ dota_ancient: true, dota_clash: true, dota_rune: false, sigil: true });
 });

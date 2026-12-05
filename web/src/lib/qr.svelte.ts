@@ -3,7 +3,7 @@
 // imports lib/qrnow.ts, which hands the encoder over as its chunk loads, so its code is there in its first frame.
 import type qrcode from 'qrcode-generator';
 
-export type Encoder = typeof qrcode;
+type Encoder = typeof qrcode;
 export const qr = $state<{ enc: Encoder | null }>({ enc: null });
 let loading: Promise<unknown> | null = null;
 // a failed fetch (offline, a deploy in between) is tried again on the next need, not kept

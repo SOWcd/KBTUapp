@@ -5,7 +5,7 @@ import { parts } from './time';
 /** A room's busy hours by weekday ("1" Monday … "6" Saturday): [9, 10] is 09:00-11:00 */
 export type RoomWeek = Record<string, number[]>;
 /** free or busy now, and until which hour (null: no more classes today) */
-export type RoomNow = { free: boolean; until: number | null };
+type RoomNow = { free: boolean; until: number | null };
 
 // ponytail: whole hours, the scrape's grid (a 9:00 class shows busy 9:00-10:00, though the bell rings at 9:50); minutes
 // when our own timetable scrape lands
