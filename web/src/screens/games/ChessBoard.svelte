@@ -22,10 +22,12 @@
   let choices = $state<{ fen: string; from: Square; to: Square }>();
   const interactive = $derived(playable || premovable);
   const promotion = $derived(choices?.fen === fen && interactive ? choices : undefined);
-  let drag = $state<{ fen: string; id: number; from: Square; piece: Piece; x: number; y: number; left: number; top: number; size: number; startX: number; startY: number; moved: boolean }>();
+  let drag = $state<{ fen: string; id: number; from: Square; piece: Piece; x: number; y: number; left: number; top: number; size: number; startX: number; startY: number; moved: boolean; touch: boolean; over?: Square }>();
   let dragClick = false;
   const targets = $derived(selected && playable ? position.moves({ square: selected, verbose: true }) : []);
-  const legal = $derived(new Set(targets.map((m) => m.to)));
+  // the dots: my legal moves on my turn; while premoving, every square the piece could reach once the board changes
+  const legal = $derived(new Set<Square>(playable ? targets.map((m) => m.to)
+    : selected && premovable ? SQUARES.filter((to) => canPremove(position, selected, to) && position.get(to)?.color !== side) : []));
 
   function allowed(from: Square, to: Square): boolean {
     return playable ? legal.has(to) : premovable && canPremove(position, from, to);
@@ -50,7 +52,7 @@
     const r = cell.parentElement!.getBoundingClientRect();
     cell.setPointerCapture(e.pointerId);
     drag = { fen, id: e.pointerId, from, piece, x: e.clientX - r.left, y: e.clientY - r.top,
-             left: r.left, top: r.top, size: r.width, startX: e.clientX, startY: e.clientY, moved: false };
+             left: r.left, top: r.top, size: r.width, startX: e.clientX, startY: e.clientY, moved: false, touch: e.pointerType === 'touch' };
   }
 
   function slide(e: PointerEvent) {
@@ -59,6 +61,8 @@
     if (!drag.moved) { selection = { fen, square: drag.from }; drag.moved = true; }
     drag.x = e.clientX - drag.left;
     drag.y = e.clientY - drag.top;
+    const x = Math.floor(drag.x * 8 / drag.size), y = Math.floor(drag.y * 8 / drag.size);
+    drag.over = x >= 0 && x < 8 && y >= 0 && y < 8 ? squares[y * 8 + x] : undefined;
   }
 
   function release(e: PointerEvent) {
@@ -98,7 +102,7 @@
     {@const dark = (i + Math.floor(i / 8)) % 2 === 1}
     {@const last = step?.slice(0, 2) === square || step?.slice(2, 4) === square}
     {@const queued = premove?.slice(0, 2) === square || premove?.slice(2, 4) === square}
-    <button type="button" class={['cell', { dark, last, queued, chosen: selected === square, check: check && piece?.type === 'k' && piece.color === turn,
+    <button type="button" class={['cell', { dark, last, queued, over: drag?.moved && drag.over === square, chosen: selected === square, check: check && piece?.type === 'k' && piece.color === turn,
       target: legal.has(square) && piece, emptyTarget: legal.has(square) && !piece }]} data-square={square} tabindex={square === focus ? 0 : -1}
       aria-label={piece ? cw('square', { piece: `${cw(piece.color === 'w' ? 'white' : 'black')} · ${cw(piece.type)}`, square }) : square}
       onfocus={() => (focus = square)} onkeydown={(e) => arrows(e, i)}
@@ -122,7 +126,7 @@
       {/if}
     </button>
   {/each}
-  {#if drag?.moved && drag.fen === fen}<div class="drag" style:left={`${drag.x}px`} style:top={`${drag.y}px`}>
+  {#if drag?.moved && drag.fen === fen}<div class={['drag', { touch: drag.touch }]} style:left={`${drag.x}px`} style:top={`${drag.y}px`}>
     <ChessPiece type={drag.piece.type} color={drag.piece.color} />
   </div>{/if}
   {#if promotion}
@@ -166,6 +170,9 @@
   .slide { animation: chess-move 155ms var(--ease) both; z-index: 2; }
   @keyframes chess-move { from { transform: translate(var(--dx), var(--dy)); } to { transform: translate(0, 0); } }
   .drag { position: absolute; z-index: 3; width: 13.5%; height: 13.5%; transform: translate(-50%, -52%); }
+  /* under a finger the piece would be hidden: it rides above it, larger, and the square it would land on is ringed */
+  .drag.touch { transform: translate(-50%, -125%) scale(1.7); }
+  .over { box-shadow: inset 0 0 0 3px currentColor; }
   .promote { position: absolute; inset: 0; z-index: 4; display: flex; justify-content: center; align-items: center; gap: var(--s-1); background: var(--scrim); }
   .promote button { width: 17%; min-width: var(--tap); aspect-ratio: 1; border: 0; padding: 0; border-radius: var(--r-s); background: var(--chess-light); }
   @media (prefers-reduced-motion: reduce) { .slide, .opponent { animation: none; } }
