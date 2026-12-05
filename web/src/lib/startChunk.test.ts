@@ -45,8 +45,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  opens it, so its lazy chunk is in the start's import map; the separate Chess row and its words left the start.
  *  +104 when the picker met main's Afisha story cards and campus map on one branch (211,875 measured: nothing of the
  *  start itself added, Rollup splits the shared modules differently).
- *  +100 for Alias (211,936 measured): its lazy chunk and opener, in the start's import map the same way. */
-const MAX_START_GZIP = 212_000;
+ *  +100 for Alias (211,936 measured): its lazy chunk and opener, in the start's import map the same way.
+ *  +150 for Mafia (measured +146), likewise. */
+const MAX_START_GZIP = 212_150;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

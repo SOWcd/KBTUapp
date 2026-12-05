@@ -459,6 +459,30 @@ test('Alias, the setup and the first team', async ({ open }) => {
   await expect(sheet.locator('.rows li').first().locator('b')).toHaveText('1');
 });
 
+// Mafia: its setup and a player's sealed plate; then the phone goes round and the host marks a player out (the
+// roles are dealt at random: no picture of the host's table)
+test('Mafia, the setup, the plate and the host', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await page.locator('[data-game=mafia]').click();
+  const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
+  const main = sheet.locator('.foot .island .btn');
+  await expect(sheet.locator('.home')).toBeVisible();
+  await shot(p, 'mafia-home');
+  await main.click();
+  await expect(main).toBeDisabled(); // nobody passes the phone on unseen
+  await shot(p, 'mafia-plate');
+  for (let i = 0; i < 6; i++) {
+    await sheet.locator('.plate').press('Enter');
+    await main.click();
+  }
+  await main.click(); // the gate: the host opens the roles
+  await expect(sheet.locator('.rows li')).toHaveCount(6);
+  await sheet.locator('.rows button').first().click();
+  await expect(sheet.locator('.rows button').first()).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('Spy, no room yet', async ({ open }) => {
   const p = await ali(open);
   await spy(p);
