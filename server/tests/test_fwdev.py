@@ -124,3 +124,13 @@ def test_a_days_cap_before_the_model(env, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'fwd_suggest'").fetchone()[0] == 1
     # someone who never signed in with KBTU: asked to, no model call
     assert _send(con, cfg, _msg(999, 4))["text"].startswith("\U0001f44b") and len(calls) == 2
+
+
+def test_a_long_title_is_shortened_and_kept_whole_in_the_description(env, monkeypatch):
+    c, cfg, con, ids = _setup(env)
+    long = "Open mic night with the guitar club, the jazz band, poets from three faculties and a surprise guest from Almaty"
+    _model(monkeypatch, [_form(title=long)])
+    _send(con, cfg, _msg(20))
+    e = con.execute("SELECT title, description FROM events").fetchone()
+    assert len(e["title"]) <= 80 and e["title"].endswith("…") and long.startswith(e["title"][:-1])
+    assert e["description"] == f"{long}\n\nSongs."

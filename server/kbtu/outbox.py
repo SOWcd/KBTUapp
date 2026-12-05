@@ -17,7 +17,7 @@ from collections.abc import Awaitable, Callable
 import anyio.to_thread
 import httpx
 
-from . import akosend, casting, checkin, db, instagram, logic, mirror, push, texts, tgc, youtube
+from . import akosend, casting, checkin, db, instagram, logic, mirror, push, texts, tgc, tiktokfeed, youtube
 from .bot import _locked, _send, _stopping, _tg
 from .bot_dm import MUTE_ROW, _feedback_buttons
 from .chores import _chores, _userpics, offsite_round, post_channel, refresh_chats
@@ -682,6 +682,8 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
         await _chore("userpics", _userpics(cfg, http, con))  # Telegram photos copied to /media: t.me takes ~1 s on every open
         if await anyio.to_thread.run_sync(logic._once, con, "yt_hour", str(now() // 3600)):
             await _chore("youtube", youtube.sweep(cfg, http, con))  # hourly: the clubs' YouTube channels' new videos as their posts
+        if cfg.tiktok and await anyio.to_thread.run_sync(logic._once, con, "tt_hour", str(now() // 3600)):
+            await _chore("tiktok", tiktokfeed.sweep(cfg, http, con))  # hourly: the clubs' TikTok profiles' new videos as their posts
         if cfg.ig_user_id and cfg.ig_token and await anyio.to_thread.run_sync(logic._once, con, "ig_half", str(now() // 1800)):
             await _chore("instagram", instagram.sweep(cfg, http, con))  # every half hour: the clubs' Instagram posts as their posts
         if await anyio.to_thread.run_sync(logic._once, con, "chats_day", str(now() // 86400)):
