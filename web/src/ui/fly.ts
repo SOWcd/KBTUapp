@@ -81,8 +81,11 @@ function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => 
     copy.style.overflow = 'visible'; // a card taller than the header shows below it until the edge closes (the clip's negative inset)
     Object.assign(face.style, { position: 'absolute', left: '0', top: '0', margin: '0', zIndex: '9' });
     copy.append(face);
-    face.animate([{ opacity: 1 }, { opacity: 1, offset: 0.15 }, { opacity: 0, offset: 0.6 }, { opacity: 0 }], { duration: ms, fill: 'both' });
-    face.querySelector(':scope > .words')!.animate([{ transform: 'translateY(0px)' }, { transform: `translateY(${ride}px)` }], { duration: ms, easing: ease, fill: 'both' });
+    // the face goes late, once its picture has nearly reached the header's own crop of it (no double picture on the way)
+    face.animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0, offset: 0.65 }, { opacity: 0 }], { duration: ms, fill: 'both' });
+    const slide = (el: Element | null, y: number) => el?.animate([{ transform: 'translateY(0px)' }, { transform: `translateY(${y}px)` }], { duration: ms, easing: ease, fill: 'both' });
+    slide(face.querySelector(':scope > .words'), ride);
+    slide(face.querySelector(':scope > .art'), ride * fy);
   }
   anim.onfinish = stop;
   return { stop, reaim };
