@@ -1760,6 +1760,19 @@ CREATE TABLE tgc_undel (
       at      INTEGER NOT NULL,
       PRIMARY KEY (chat_id, msg_id)
     ) STRICT;
+CREATE TABLE tt_accounts (  -- a club's TikTok profile among its links (tiktokfeed.py)
+      org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle     TEXT NOT NULL,                       -- lowercase, no @
+      tt_id      TEXT,                                -- the handle once its posts were read; NULL: no such profile (yet)
+      seen_until INTEGER,
+      checked_at INTEGER NOT NULL,
+      PRIMARY KEY (org_id, handle)) STRICT;
+CREATE TABLE tt_videos (
+      video_id     TEXT PRIMARY KEY,
+      org_id       INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle       TEXT NOT NULL,
+      post_id      INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+      published_at INTEGER NOT NULL) STRICT;
 CREATE TABLE usage_days (
       day INTEGER NOT NULL,
       key TEXT NOT NULL,
@@ -2199,6 +2212,7 @@ CREATE INDEX tgc_comments_by_author ON tgc_comments(author_id) WHERE shown = 0 A
 CREATE INDEX tgc_comments_pending ON tgc_comments(id) WHERE status IN ('open', 'queued') OR review = 1;
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);
+CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);
 CREATE INDEX user_platforms_by_kind ON user_platforms(kind, user_id);
 CREATE INDEX user_skills_by_skill ON user_skills(skill_id);
 CREATE INDEX users_by_created ON users(created_at);

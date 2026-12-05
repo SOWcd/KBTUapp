@@ -419,4 +419,18 @@ MIGRATIONS: list[tuple[int, str]] = [
     (296, """CREATE INDEX students_by_email ON students(lower(email));  -- the member list, the freshmen lists, the roster
     CREATE INDEX prefill_by_sid ON prefill(student_id);  -- the freshmen lists: an ID another mail already holds
     CREATE INDEX event_guests_by_name ON event_guests(event_id, name);  -- a guest list by name: Studio's sheet, guest-names"""),
+    (297, """CREATE TABLE tt_accounts (  -- a club's TikTok profile among its links (tiktokfeed.py)
+      org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle     TEXT NOT NULL,                       -- lowercase, no @
+      tt_id      TEXT,                                -- the handle once its posts were read; NULL: no such profile (yet)
+      seen_until INTEGER,
+      checked_at INTEGER NOT NULL,
+      PRIMARY KEY (org_id, handle)) STRICT;
+    CREATE TABLE tt_videos (
+      video_id     TEXT PRIMARY KEY,
+      org_id       INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle       TEXT NOT NULL,
+      post_id      INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+      published_at INTEGER NOT NULL) STRICT;
+    CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);"""),
 ]
