@@ -5,6 +5,7 @@ own module: a changed predicate must still fit the index, including partial inde
 Run alone with python3 -m unittest discover -s server/tests -p test_hot_scan_indexes.py.
 """
 import ast
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -32,10 +33,17 @@ def query(module, function, fragment, replacements=None):
                 continue
         else:
             continue
-        if sql.lstrip().startswith(("SELECT ", "DELETE ", "INSERT ")) and fragment in sql:
+        if sql.lstrip().startswith(("SELECT ", "DELETE ", "INSERT ", "UPDATE ")) and fragment in sql:
             found.add(sql)
     assert len(found) == 1, (module, function, fragment, len(found))
     return found.pop()
+
+
+def args(sql):
+    """Placeholders for a plan: named (:me), numbered (?1) or plain."""
+    if named := set(re.findall(r":([a-z_]+)", sql)):
+        return {n: 1 for n in named}
+    return [1] * max([int(n) for n in re.findall(r"\?(\d+)", sql)] or [sql.count("?")])
 
 
 def source_parts(path, names, namespace=None):
@@ -77,13 +85,26 @@ class HotScanIndexes(unittest.TestCase):
             ("/checkin", "became_student", "FROM qr_marks m", "qr_marks_pending_user"),
             ("/checkin", "_club", "COUNT(*) FILTER", "qr_sessions_club_day"),
             ("/checkin", "pair", "DELETE FROM qr_screens", "qr_screens_by_created"),
+            ("moderation", "add_comment", "FROM comments WHERE user_id", "comments_by_user"),
+            ("moderation", "report", "FROM reports WHERE reporter_id", "reports_by_reporter"),
+            ("forum", "contacts", "FROM contacts WHERE (from_id", "contacts_by_recipient"),
+            ("clubs", "my_club_application", "FROM club_applications", "club_applications_by_user"),
+            ("fchannel_bot", "reacted", "UPDATE fchan_posts SET reactions", "fchan_posts_by_tg"),
+            ("core", "chat_owners", "FROM events WHERE chat_id", "events_by_chat"),
+            ("evchats", "chat_join", "FROM events WHERE chat_id", "events_by_chat"),
+            ("evchannel", "channel_discussion", "FROM events WHERE channel_msg", "events_by_channel_msg"),
+            ("receipts", "add_receipt", "FROM files WHERE path", "files_by_path"),
+            ("memberlist", "load", "FROM students WHERE lower(email)", "students_by_email"),
+            ("/casting", "_full", "FROM round_apps", "round_apps_by_slot"),
+            ("gallery", "album_gone", "DELETE FROM gallery_photos", "gallery_by_event"),
+            ("/mirror", "_fold_target", "FROM posts WHERE tg_channel", "posts_by_tg_channel"),
         ]
         with tempfile.TemporaryDirectory() as directory, closing(sqlite3.connect(f"{directory}/plans.db")) as con:
             con.executescript((KBTU / "schema.current.sql").read_text())
             for module, function, fragment, index in cases:
                 with self.subTest(module=module, function=function, index=index):
                     sql = query(module, function, fragment)
-                    plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, [1] * sql.count("?")))
+                    plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args(sql)))
                     self.assertIn(index, plan)
 
     def test_recruitment_questions_seek_each_round(self):
@@ -92,6 +113,13 @@ class HotScanIndexes(unittest.TestCase):
             sql = query("clubs", "_org_parts", "FROM round_questions", {"_qs(live)": "?,?"})
             plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, (1, 2)))
             self.assertIn("SEARCH round_questions USING COVERING INDEX questions_by_round (round_id=?)", plan)
+
+    def test_an_asks_offers_seek_the_ask(self):
+        with closing(sqlite3.connect(":memory:")) as con:
+            con.executescript((KBTU / "schema.current.sql").read_text())
+            sql = query("forum", "_ask_shapes", "FROM contacts WHERE ask_id", {"_qs(own)": "?,?"})
+            plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, [1] * sql.count("?")))
+            self.assertIn("contacts_by_ask (ask_id=?)", plan)
 
     def test_sessions_skip_old_finished_rows(self):
         with closing(sqlite3.connect(":memory:")) as con:
