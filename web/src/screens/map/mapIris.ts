@@ -1,9 +1,10 @@
 // How the campus map (CampusMap.svelte) comes and goes. Opened from the nav's round button (one with the bar), the map
 // grows out of that circle and shrinks back into it: clip-path only, the map under it is painted once. Otherwise (no
-// button, or reduced motion) it fades. Plain functions over the panel's elements; CampusMap calls them once each.
+// button, or reduced motion) it fades. Plain functions over the panel's elements; CampusMap calls them once each,
+// through mapDoor (the panel's coming and going, and covering what lies under it).
 import { mapFrom } from '../../lib/state/sheets';
 import { haptic } from '../../lib/tg';
-import type { Overlay } from '../../lib/state/ui.svelte';
+import { hideChrome, removeOverlay, type Overlay } from '../../lib/state/ui.svelte';
 
 type Pt = { x: number; y: number };
 export type MapIris = ((r: number) => string) & { at: Pt & { r: number }; el: HTMLElement | null };
@@ -142,4 +143,48 @@ export function irisOut(iris: MapIris, panel: HTMLElement, stage: HTMLElement, u
     ], { duration: 680, easing: 'cubic-bezier(.3, .7, .4, 1)' });
   }, o.duration * 0.94);
   return a;
+}
+
+/** The panel's coming and going (CampusMap): made as the map is made (the iris taken then), appear() as it mounts,
+ *  leave() as it closes, stop() as it unmounts. gone: the map closing or closed */
+export function mapDoor(o: { panel: () => HTMLElement; stage: () => HTMLElement; overlay: Overlay; gone: () => boolean }) {
+  const { overlay, gone } = o;
+  // the panel shows at once, or with its glide when it opens on a room (a nearly transparent panel still gets painted)
+  let appeared = false, shownAt = 0, undoChrome = () => {};
+  let under: Animation | null = null, underEl: HTMLElement | null = null;
+  const iris = takeMapIris(); // the button it opened from, null: it fades
+  if (iris) overlay.holdBack = true; // until a moment into the circle (appear); set before the first frame
+  // once the map covers the screen nothing under it is drawn: the tab, and a sheet it was opened from (a room in the
+  // timetable or an event's place faded the map in over them, and their pictures, glass and an event's header video
+  // stayed composited under it the whole visit). Only what lies under the panel (z-index, then order): the home-screen
+  // app's bar above it stays. They show again the moment the map starts closing
+  let covered: HTMLElement[] = [];
+  function cover() {
+    if (gone()) return;
+    const panel = o.panel(), z = Number(getComputedStyle(panel).zIndex) || 0;
+    for (let el = panel.previousElementSibling; el; el = el.previousElementSibling)
+      if (el instanceof HTMLElement && !el.style.visibility && (Number(getComputedStyle(el).zIndex) || 0) <= z) { el.style.visibility = 'hidden'; covered.push(el); }
+  }
+  function uncover() { for (const el of covered) el.style.removeProperty('visibility'); covered = []; }
+  return {
+    /** when it showed (performance.now()), 0: not yet */
+    shownAt: () => shownAt,
+    appear() {
+      if (appeared || gone()) return;
+      const panel = o.panel();
+      appeared = true; shownAt = performance.now(); undoChrome = hideChrome();
+      if (!iris) fadeIn(panel, overlay);
+      else ({ under, underEl } = irisIn(iris, panel, o.stage(), overlay, gone));
+      const run = panel.getAnimations?.();
+      if (run) Promise.all(run.map((a) => a.finished)).then(cover, () => {});
+    },
+    leave() {
+      uncover();
+      if (!appeared) { removeOverlay(overlay.id); return; } // closed before it showed
+      const a = iris ? irisOut(iris, o.panel(), o.stage(), under, underEl, () => { undoChrome(); undoChrome = () => {}; }) : fadeOut(o.panel());
+      a.onfinish = () => removeOverlay(overlay.id);
+    },
+    /** unmounted: closed without leave(), the page under unscaled and shown, the chrome back */
+    stop() { under?.cancel(); underEl?.style.removeProperty('visibility'); uncover(); undoChrome(); },
+  };
 }
