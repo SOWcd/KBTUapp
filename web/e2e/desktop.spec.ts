@@ -51,7 +51,7 @@ test('a photo open: its actions are named under ⋯, never one blind tap', async
   const p = await settled(await open('Ali'));
   await pill(p, 'web.menu').click();
   await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
-  await p.page.getByRole('button', { name: tr('fc.photo'), exact: true }).first().click();
+  await p.page.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \d+$`) }).first().click();
   await pill(p, 'common.more').click();
   await expect(p.page.getByRole('menuitem', { name: tr('cm.report'), exact: true })).toBeVisible();
 });

@@ -50,8 +50,8 @@ test('Afisha', async ({ page, open }) => {
 for (const [screen, tab] of [['clubs', 'page.clubs'], ['forum', 'tab.forum'], ['me', 'tab.profile']] as const) {
   test(`the ${screen} tab`, async ({ page, open }) => {
     const p = await ali(page, open);
-    await nav(p.page).getByRole('button', { name: tr(tab), exact: true }).click();
-    await expect(nav(p.page).getByRole('button', { name: tr(tab), exact: true })).toHaveAttribute('aria-current', 'page');
+    await nav(p.page).getByRole('button', { name: tr(tab) }).click();
+    await expect(nav(p.page).getByRole('button', { name: tr(tab) })).toHaveAttribute('aria-current', 'page');
     await check(p, screen);
   });
 }
