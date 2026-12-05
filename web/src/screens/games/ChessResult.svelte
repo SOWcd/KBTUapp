@@ -1,10 +1,20 @@
 <script lang="ts">
-  import type { ChessGame } from '../../lib/api/chess';
+  import { chess, type ChessGame } from '../../lib/api/chess';
+  import { chessError } from '../../lib/games/chess';
+  import { say } from '../../lib/state/ui.svelte';
+  import { haptic } from '../../lib/tg';
   import { cw } from '../../lib/i18n/chess';
   import Button from '../../ui/Button.svelte';
   import KbtuMark from '../../ui/KbtuMark.svelte';
 
   let { game, title, viewBoard }: { game: ChessGame; title: string; viewBoard: () => void } = $props();
+  // one more with the same person on the same clock: an ordinary challenge, theirs to accept
+  let asked = $state(false);
+  async function rematch() {
+    asked = true;
+    try { await chess.invite((game.side === 'w' ? game.black : game.white).id, game.control, game.ranked); haptic.ok(); say(cw('sent')); }
+    catch (err) { asked = false; haptic.error(); say(chessError(err), 'warning_3d'); }
+  }
   const win = $derived(game.result === game.side);
   const loss = $derived(game.result === (game.side === 'w' ? 'b' : 'w'));
   const delta = $derived(game.delta === null ? '' : game.delta > 0 ? `+${game.delta}` : game.delta < 0 ? `−${-game.delta}` : '0');
@@ -22,10 +32,14 @@
   {:else}
     <p>{cw(game.result === 'aborted' ? 'ratingUnchanged' : 'unrated')}</p>
   {/if}
-  <Button kind="primary" onmedia size="m" onclick={viewBoard}>{cw('viewBoard')}</Button>
+  <div class="acts theme-dark">
+    <Button kind="primary" onmedia size="m" disabled={asked} onclick={rematch}>{cw(asked ? 'sent' : 'rematch')}</Button>
+    <Button kind="glass" onmedia size="m" onclick={viewBoard}>{cw('viewBoard')}</Button>
+  </div>
 </section>
 
 <style>
+  .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
   .outcome {
     --panel: var(--chess-result);
     --halo: var(--chess-result-glow);

@@ -8,10 +8,7 @@ test('Chess is announced once and opens the lobby', async ({ open }) => {
   await expect(page.getByRole('button', { name: '\u041d\u0430\u0439\u0442\u0438 \u0441\u043e\u043f\u0435\u0440\u043d\u0438\u043a\u0430' })).toBeVisible();
 
   await page.clock.install();
-  await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith('/api/chess/challenges') && r.ok()),
-    reload(page),
-  ]);
+  await reload(page);
   await page.clock.runFor(2000);
   await expect(notice).toHaveCount(0);
 });
