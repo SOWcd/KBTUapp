@@ -502,7 +502,6 @@
               <!-- one «Helpers»: the door's (server crew.py, its sheet links the volunteers), else the volunteers -->
               <!-- the door's helpers live under the Mark screen's «Helper» (CrewSheet); here the volunteers who asked -->
               {#if e.needsVolunteers}<Row icon={HandHeart} title={t('mg.helpers')} count={e.volunteersAsked ?? 0} accessory="chevron" onclick={() => sheets.volunteers(id, e.needsVolunteers!)} />{/if}
-              <!-- the big screen at the door (/show): connect a laptop, finish, the CSV -->
               <!-- a partner's event has no door of ours: its team is marked here -->
               {#if e.guestHost && teamMark}<Row icon={UserCheck} title={sw('scr.team')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, undefined, id); }} />{/if}
             {/if}

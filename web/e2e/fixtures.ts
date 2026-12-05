@@ -93,7 +93,7 @@ export type Phone = {
   api: <T = unknown>(path: string, body?: unknown, method?: string) => Promise<T>;
 };
 
-/** path: open another page (/show); moments: keep the launch's award and home-screen offer (see openPhone) */
+/** path: open another page; moments: keep the launch's award and home-screen offer (see openPhone) */
 export type OpenOpts = { path?: string; moments?: boolean; chessWelcome?: boolean };
 
 const theme = (info: TestInfo) => (info.project.metadata?.theme as 'dark' | 'light') ?? 'dark';

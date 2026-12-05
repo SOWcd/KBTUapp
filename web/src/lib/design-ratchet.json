@@ -11,15 +11,6 @@
  "screens/ConsentGate.svelte": {
   "rawColor": 8
  },
- "screens/Screen.svelte": {
-  "font": 7,
-  "radius": 2,
-  "hex": 3,
-  "mix": 4,
-  "weight": 0,
-  "legacy": 0,
-  "rawColor": 1
- },
  "screens/admin/AdminAi.svelte": {
   "font": 3,
   "radius": 0,
