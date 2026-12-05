@@ -222,6 +222,9 @@ test('Forum', async ({ open }) => {
   await nav(p.page).getByRole('button', { name: tr('tab.forum'), exact: true }).click();
   await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
   await shot(p, 'forum');
+  // a long post over its photo: four lines, an ellipsis, More right under the words
+  const long = p.page.locator('article', { hasText: 'Who wants to team up' });
+  await shot(p, 'forum-long', undefined, false, () => long.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 120)));
 });
 
 // the Forum at 320 px (a post's row under the words wraps there), then its writing window out of the desk's row

@@ -126,7 +126,9 @@ def seed(path: str, admissions: bool = False) -> None:
     # the Forum tab (FORUM_CHANNEL on below): a few made-up channel posts, one of them Dana's anonymous one with its copy
     # in the group (her "Reply anonymously"), comments, faces and reactions
     for pid, uid, anon, body, ago, comments, rx in (
-            (1, 2, 0, "Who wants to team up for the hackathon next weekend? We need a designer and one more backend person.", 3 * 3600, 4,
+            (1, 2, 0, "Who wants to team up for the hackathon next weekend? We need a designer and one more backend person. "
+                   "The theme is campus life, the teams are up to five, and the first prize is a trip to the finals in Astana. "
+                   "We meet on Friday at six in the library to split the work.", 3 * 3600, 4,
              '{"\\ud83d\\udd25": 7, "\\ud83d\\udc4d": 3}'),
             (2, 1, 1, "Is the library open on Sunday during the exam weeks? The site says nothing.", 2 * 3600, 2, '{"\\ud83d\\udc4d": 5}'),
             (3, 3, 0, "Lost a black umbrella in room 256 yesterday. If you found it, leave it at the front desk please.", 40 * 60, 0, None)):
