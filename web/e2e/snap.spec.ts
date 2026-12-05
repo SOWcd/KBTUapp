@@ -370,6 +370,8 @@ test('the anthem', async ({ open }) => {
   await p.page.getByRole('button', { name: tr('anthem.title') }).click();
   const sheet = p.page.getByRole('dialog', { name: tr('anthem.title') });
   await expect(sheet).toBeVisible();
+  // the words are on top where they stand, not under the light (it covered them whole once)
+  expect(await sheet.getByRole('heading', { name: tr('anthem.title') }).evaluate((h) => { const r = h.getBoundingClientRect(); return h.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
   await shot(p, 'anthem', sheet); // the sheet alone: the Profile dimmed above it settles at its own pace (a friend's face)
 });
 
