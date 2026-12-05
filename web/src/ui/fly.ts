@@ -3,6 +3,9 @@ import { motion } from './motion';
 // scaled down and clipped to the poster's shape around the cover's focus, and opens up into place on the sheet's own
 // curve and time, so the two land together; the real header shows when it lands. Only where motion is welcome (not
 // lowfx, not "reduce motion"), only from a poster on screen; otherwise the sheet just rises as before.
+// A whole story card (the Afisha's hero: it has .words) opens instead of growing: the copy starts as the card itself, its
+// own face over the header's, and closes to the header's height while the face fades to the header under it and the
+// card's words ride the closing edge up to where the header's words stand. No picture is ever stretched or swapped.
 // Returns stop(): the copy goes at once (the sheet closing mid-flight).
 // It measures in the first ResizeObserver call, after the browser's own layout and before the first paint: measuring
 // at mount forced a layout of the whole new sheet inside the tap (~30 ms at 4x CPU), done again by the frame anyway.
@@ -30,7 +33,8 @@ function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => 
   const r0 = parseFloat(getComputedStyle(from).borderTopLeftRadius) || 0;
   const r1 = parseFloat(getComputedStyle(to).borderTopLeftRadius) || 0;
   const copy = to.cloneNode(true) as HTMLElement;
-  let anim: Animation | null = null;
+  const face = from.querySelector(':scope > .words') ? from.cloneNode(true) as HTMLElement : null;
+  let anim: Animation | null = null, ride = 0;
 
   // where the header rests: the sheet's rise has only begun, so take its current lift off
   const aim = () => {
@@ -41,6 +45,16 @@ function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => 
     const sw = a.width / a.height < W / H ? H * a.width / a.height : W, sh = sw * a.height / a.width;
     const L = (W - sw) * fx, T = (H - sh) * fy, k = a.width / sw;
     Object.assign(copy.style, { left: b.left + 'px', top: top + 'px', width: W + 'px', height: H + 'px' });
+    if (face) {
+      const k = a.width / W, h = a.height / k; // the card at the header's width
+      ride = H - h;
+      Object.assign(face.style, { width: W + 'px', height: h + 'px' });
+      face.style.setProperty('--hh', h + 'px'); // the card's height comes from its row (List.svelte), which the copy has left
+      return [
+        { transform: `translate(${a.left - b.left}px, ${a.top - top}px) scale(${k})`, clipPath: `inset(0px 0px ${ride}px 0px round ${r0 / k}px)` },
+        { transform: 'translate(0px, 0px) scale(1)', clipPath: `inset(0px 0px 0px 0px round ${r1}px)` },
+      ];
+    }
     return [
       { transform: `translate(${a.left - b.left - k * L}px, ${a.top - top - k * T}px) scale(${k})`,
         clipPath: `inset(${T}px ${W - sw - L}px ${H - sh - T}px ${L}px round ${r0 / k}px)` },
@@ -49,11 +63,12 @@ function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => 
   };
   const { slow: ms, easeSpring: ease } = motion();
   Object.assign(copy.style, { position: 'fixed', margin: '0', zIndex: '55', pointerEvents: 'none', transformOrigin: '0 0' });
-  copy.setAttribute('aria-hidden', 'true');
+  copy.setAttribute('aria-hidden', 'true'); copy.inert = true; // its buttons' copies take no tap
   const frames = aim();
   document.body.append(copy);
-  // the poster itself leaves the list (back in place under the sheet once it lands); the header lands
-  const src = from as HTMLElement;
+  // the poster itself leaves the list (back in place under the sheet once it lands); the header lands. [data-fly]:
+  // what leaves with it (the deck behind the first card)
+  const src = (from.closest('[data-fly]') ?? from) as HTMLElement;
   src.style.visibility = to.style.visibility = 'hidden';
   // the details arrive mid-flight and the sheet grows taller: the observer's next calls aim again, so the copy still
   // lands on the header
@@ -62,6 +77,16 @@ function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => 
   anim = copy.animate(frames, { duration: ms, easing: ease, fill: 'both' });
   // the header's chips were not on the small poster: they come in on the way
   copy.querySelectorAll(':scope > :not(.poster)').forEach((c) => c.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], { duration: ms }));
+  if (face) {
+    copy.style.overflow = 'visible'; // a card taller than the header shows below it until the edge closes (the clip's negative inset)
+    Object.assign(face.style, { position: 'absolute', left: '0', top: '0', margin: '0', zIndex: '9' });
+    copy.append(face);
+    // the face goes late, once its picture has nearly reached the header's own crop of it (no double picture on the way)
+    face.animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0, offset: 0.65 }, { opacity: 0 }], { duration: ms, fill: 'both' });
+    const slide = (el: Element | null, y: number) => el?.animate([{ transform: 'translateY(0px)' }, { transform: `translateY(${y}px)` }], { duration: ms, easing: ease, fill: 'both' });
+    slide(face.querySelector(':scope > .words'), ride);
+    slide(face.querySelector(':scope > .art'), ride * fy);
+  }
   anim.onfinish = stop;
   return { stop, reaim };
 }
