@@ -196,7 +196,9 @@
       if (uci && next.moves[old.moves.length] !== uci && !next.result) say(cw('reject'), 'warning_3d');
     } catch (err) {
       if (stopped) return;
-      if (err instanceof ApiErr && ['bad_input', 'conflict'].includes(err.code)) say(cw('reject'), 'warning_3d');
+      if (err instanceof ApiErr && ['bad_input', 'conflict'].includes(err.code)) {
+        say(cw(err.message === 'chess_stale' ? 'stale' : err.message === 'chess_draw_soon' ? 'drawSoon' : 'reject'), 'warning_3d');
+      }
       else offline = true;
       void refresh(true);
     } finally {

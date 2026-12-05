@@ -2,7 +2,7 @@
   // The hero's picture (List.svelte): the event's cover whole, or with none the club's colour as one calm field with the
   // event's 3D mark in its middle. Its own, not ui/Poster: the first card's cover is the screen's biggest picture, so it
   // is asked for at once and first (eager, fetchpriority high); the cards a swipe away load lazily. `clean`: no dark
-  // under the words (the Afisha's card keeps its words in a glass island; the event sheet's header writes on the cover).
+  // under the words (the Afisha's card melts the cover into its own colours there; the event sheet's header writes on the cover).
   import Emoji from '../../ui/Emoji.svelte';
   import { focusPos } from '../../lib/photo';
 
