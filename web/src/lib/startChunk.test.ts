@@ -52,7 +52,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  (lib/ux.ts), so lower it by what the two losing ones give back.
  *  Then down to 153,900 (152,000 measured): the Russian dictionary (~61 KB) left the start for a chunk of its own, as
  *  kk and en had; a Kazakh or English student no longer loads it beside theirs. The one language the app opens in is
- *  preloaded by index.html's script with the entry (vite.config.ts preloads()), not counted here. */
+ *  preloaded by index.html's script with the entry (vite.config.ts preloads()), not counted here.
+ *  App.svelte's split into lib/state modules (+169: module boundaries minify a little longer) fits inside it. */
 const MAX_START_GZIP = 153_900;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
