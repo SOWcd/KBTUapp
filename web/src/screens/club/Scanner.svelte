@@ -141,6 +141,7 @@
   let who = $state('');
   let undoFor = $state<number | null>(null); // just checked in by hand: "Undo" on the result for a few seconds
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(undoTimer));
   const found = $derived((people ?? []).filter((d) => !who.trim() || hit(who, [withNick(d.person.realName, d.person)]))
     .sort((a, b) => Number(a.checkedInAt != null) - Number(b.checkedInAt != null) || (b.checkedInAt ?? 0) - (a.checkedInAt ?? 0)
       || (a.person.name < b.person.name ? -1 : a.person.name > b.person.name ? 1 : 0)).slice(0, 40));

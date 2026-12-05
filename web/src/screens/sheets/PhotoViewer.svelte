@@ -272,6 +272,7 @@
     z = 2.5; x = (b.l + b.w / 2 - e.clientX) * 1.5; y = (b.t + b.h / 2 - e.clientY) * 1.5; clamp();
   }
   $effect(() => { void at; z = 1; x = 0; y = 0; }); // the next photo starts whole
+  $effect(() => () => clearTimeout(tapTimer)); // closed by Back within a tap's wait: no close or chrome toggle after
   // two fingers are a pinch, never the strip's swipe (a passive listener can't say so: Svelte's ontouchmove is one)
   $effect(() => {
     const two = (e: TouchEvent) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); };
