@@ -5,5 +5,5 @@
 type V = 'a' | 'b' | 'c';
 const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const pick = (k: string): V => { const v = q.get(k) ?? q.get('ux'); return v === 'b' || v === 'c' ? v : 'a'; };
-export const ux = { tabs: pick('tabs'), hero: pick('hero'), top: pick('top') };
-if (typeof document !== 'undefined') Object.assign(document.documentElement.dataset, { uxTabs: ux.tabs, uxHero: ux.hero, uxTop: ux.top });
+export const ux = { hero: pick('hero'), top: pick('top') }; // tab labels removed (owner Dec 5: looked terrible)
+if (typeof document !== 'undefined') Object.assign(document.documentElement.dataset, { uxHero: ux.hero, uxTop: ux.top });
