@@ -19,8 +19,8 @@ const rest = args.filter((a) => a !== '--staff' && a !== '--club');
 const file = (l) => set + l;
 if (cmd !== 'add' || !key || key.startsWith('--')) fail('usage: node tools/i18n.mjs add <key> --ru "..." --kk "..." --en "..." [--after <key>]');
 if (!/^[\w-]+(\.[\w-]+)+$/.test(key)) fail(`"${key}" is not a key like area.name`);
-// the map's places live in spots.ts for kk and en (see its header): add those by hand
-if (key.startsWith('route.spot.')) fail('route.spot.* keys go in ru.ts and spots.ts: add them by hand');
+// the map's places live in spots.ts for all three (see its header): add those by hand
+if (key.startsWith('route.spot.')) fail('route.spot.* keys go in spots.ts: add them by hand');
 const opt = {};
 for (let i = 0; i < rest.length; i += 2) {
   const name = rest[i]?.replace(/^--/, '');
