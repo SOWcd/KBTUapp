@@ -26,10 +26,11 @@ def channel_post(title: str, org: str, starts: int, ends: int | None, place: str
              "🎟 " + (f"{price:,}".replace(",", "\u00a0") + "\u00a0₸" if price else "Free"),
              # Use a separate line so the sign-up link is easy to spot.
              # Telegram hides comments on posts with buttons, so link from the text.
-             *(["", f'<a href="{html.escape(link)}">KBTU App →</a>'] if link and not cancelled else [])]
+             *(["", f'<a href="{html.escape(link)}">{CHANNEL_LINK}</a>'] if link and not cancelled else [])]
     return "\n".join(lines)
 
 
+CHANNEL_LINK = "KBTU App →"
 CHANNEL_BUTTON = "📝 KBTU App"  # Use the app name so the label works in all three languages.
 # the bot's first comment under each event's post in the channel's discussion group: the rules, and the sign-up again
 CHANNEL_RULES = ("💬 Без хамства, спама и рекламы.\n"

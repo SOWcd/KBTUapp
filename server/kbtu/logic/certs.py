@@ -29,6 +29,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from .. import media, pdfpages, texts
+from ..config import BRAND_NAME
 from ..db import tx
 from . import account, ako, core
 from .core import ApiError, Viewer, one, rows
@@ -605,4 +606,4 @@ _HTML = ('<!doctype html><html lang="__LANG__"><head><meta charset="utf-8"><meta
          '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F2F2F7">'
          '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">'
          f'<meta name="robots" content="noindex"><title>__TITLE__</title><style>{_CSS}</style></head>'
-         '<body><main>__BODY__<p class="foot">__TITLE__ · KBTU App</p></main></body></html>')
+         f'<body><main>__BODY__<p class="foot">__TITLE__ · {html.escape(BRAND_NAME)}</p></main></body></html>')

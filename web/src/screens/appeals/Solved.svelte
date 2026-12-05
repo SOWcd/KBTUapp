@@ -11,6 +11,7 @@
   import { say } from '../../lib/state/ui.svelte';
   import { t, i18n } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
+  import { dateInput, nowTs } from '../../lib/time';
   import { monthName, solvedClean, solvedWhy, type SolvedWhy } from '../../lib/solved';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
@@ -34,7 +35,7 @@
   async function add() {
     if (!ready) return;
     const was = { raised, changed, topic };
-    const temp = { id: -Date.now(), raised: solvedClean(raised), changed: solvedClean(changed), topic, month: new Date().toISOString().slice(0, 7) } satisfies Solved;
+    const temp = { id: -Date.now(), raised: solvedClean(raised), changed: solvedClean(changed), topic, month: dateInput(nowTs()).slice(0, 7) } satisfies Solved;
     data.solved = [temp, ...data.solved];
     raised = ''; changed = ''; topic = null; adding = false;
     haptic.ok(); say(t('apl.solvedAdded'), 'raising_hands_3d_default');
