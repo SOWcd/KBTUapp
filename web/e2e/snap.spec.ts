@@ -440,6 +440,25 @@ test('Games, the picker', async ({ open }) => {
   await shot(p, 'games');
 });
 
+// Alias: its setup and a team's turn about to start (the words are drawn at random: no picture of one)
+test('Alias, the setup and the first team', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await page.locator('[data-game=alias]').click();
+  const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
+  await expect(sheet.locator('.home')).toBeVisible();
+  await shot(p, 'alias-home');
+  await sheet.locator('.foot .island .btn').click();
+  await expect(sheet.locator('.who')).toBeVisible();
+  await shot(p, 'alias-ready');
+  await sheet.locator('.foot .island .btn').click();
+  await sheet.locator('.foot .island .btn').click(); // one word guessed
+  await expect(sheet.locator('.word')).toBeVisible();
+  await page.clock.fastForward(61_000); // the minute runs out: the second team's turn, the first one's point kept
+  await expect(sheet.locator('.rows li').first().locator('b')).toHaveText('1');
+});
+
 test('Spy, no room yet', async ({ open }) => {
   const p = await ali(open);
   await spy(p);

@@ -5,10 +5,12 @@
   // Links, the bot's buttons and the chess capsule open their game directly, never through here.
   import HatGlasses from '@lucide/svelte/icons/hat-glasses';
   import ChessPawn from '@lucide/svelte/icons/chess-pawn';
+  import Speech from '@lucide/svelte/icons/speech';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import { t } from '../../lib/i18n/index.svelte';
   import { gw } from '../../lib/i18n/games';
   import { cw } from '../../lib/i18n/chess';
+  import { aw } from '../../lib/i18n/alias';
   import { openChessLobby } from '../../lib/games/chess';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -21,6 +23,7 @@
   const invites = $derived(session.me?.chessInvites ?? 0);
   const games = $derived([
     { id: 'spy', icon: HatGlasses, name: gw('spy.title'), line: gw('spy.f.players'), n: 0, open: () => void sheets.spy() },
+    { id: 'alias', icon: Speech, name: aw('title'), line: aw('line'), n: 0, open: () => void sheets.alias() },
     ...(chess ? [{ id: 'chess', icon: ChessPawn, name: cw('title'), line: cw('leaderboard'), n: invites, open: () => void openChessLobby() }] : []),
   ]);
 </script>

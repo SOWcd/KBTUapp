@@ -44,8 +44,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  the crash is counted, from the first error on. +50 for the Games picker (measured +33): Profile's one Games row
  *  opens it, so its lazy chunk is in the start's import map; the separate Chess row and its words left the start.
  *  +104 when the picker met main's Afisha story cards and campus map on one branch (211,875 measured: nothing of the
- *  start itself added, Rollup splits the shared modules differently). */
-const MAX_START_GZIP = 211_900;
+ *  start itself added, Rollup splits the shared modules differently).
+ *  +100 for Alias (211,936 measured): its lazy chunk and opener, in the start's import map the same way. */
+const MAX_START_GZIP = 212_000;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
