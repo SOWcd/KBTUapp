@@ -1,5 +1,5 @@
-"""Check-in by a QR on a big screen (instead of marking the volunteers' meetings by hand in a 220-row sheet).
-The organizer opens /show on a laptop and pairs it from the app (below); Start in the app: a QR rotating every 10 s
+"""Check-in sessions by a rotating QR (instead of marking the volunteers' meetings by hand in a 220-row sheet), shown on
+the organizer's phone; the roll call (roll.py) runs on these. Start: a QR rotating every 10 s
 (t.me/KBTUappBot?startapp=ci_<session>_<slot>_<sig>). A scan posts at once, signed in or not, and waits as "pending";
 it counts once that person is a KBTU student (signed in now or before), until Finish. Tier A: a student before Start,
 B: became one during it (a forwarded sign-in link could do that for someone absent: the CSV says which).
@@ -11,7 +11,6 @@ import csv
 import hashlib
 import hmac
 import io
-import ipaddress
 import json
 import re
 import secrets
@@ -29,17 +28,10 @@ SCAN_OK = 90        # a scan is taken this long after its QR was shown: 5 min le
 ROLL_SCAN_OK = 150  # ... at a roll call (roll.py) only: 90 s lost cold Telegram starts on mobile data; ticket doors and
                     # volunteer hours keep the tighter window
 GRACE = 30 * 60     # after Finish, someone who scanned in time may still finish signing in this long
-PAIR_TTL = 120      # a screen's pairing QR turns this often while nobody has bound it (a photo of it goes stale)
-PAIR_MAX = 5000     # unpaired screens at once, all together: junk requests can't fill the table
-PAIR_PER_IP = 10    # ... and from one address (its hash): one machine can't take them all and lock every screen out
 CSV_TTL = 300       # the CSV link the app hands Telegram's download works this long
-LEASE = logic.profiles.QR_LEASE  # each poll of a screen showing the QR renews this: nothing showing it, its code stops this soon after
+LEASE = logic.profiles.QR_LEASE  # each poll of a phone showing the QR renews this: nothing showing it, its code stops this soon after
 ROLL_LEASE = 60     # ... a roll call's (its organizer's phone off campus): 15 s died with every blip of mobile data; a locked
                     # phone still stops within the minute
-HAND_OK = 45        # how old the helper's QR may be: it gives a whole session's QR, so a forwarded photo dies sooner than SCAN_OK's
-HAND_GRACE = 30     # the helper's QR, once its sheet closed: time to read "help run this?" and say yes
-SCREEN_SEEN = 60    # a paired screen counts as connected this long after its last poll (a closed tab says nothing: it just stops)
-SCREEN_IDLE = 86400 # a paired screen silent this long has lost its pairing
 NO_EVENT_LIVE = 86400  # a running session without an event leaves the capsule this long after its Start
 STALE = 12 * 3600   # a session left running this long after its Start (its event over too) finishes by itself (sweep)
 MEET_SCANS = 20     # a person's scans a meetup keeps: repeats are evidence, a script replaying one fresh QR is not
@@ -58,7 +50,7 @@ def new(con, title: str, people: list[dict], org_id: int | None = None, crew: in
     """A session with its expected people, run by the club's organizers (none: the admin only); `crew`: the event whose
     team it marks (crew below)."""
     with tx(con):
-        # pin_hash: unused (pairing, not a PIN); the column is NOT NULL UNIQUE, so a random one
+        # pin_hash: unused; the column is NOT NULL UNIQUE, so a random one
         sid = con.execute("INSERT INTO qr_sessions (title, pin_hash, org_id, created_at, crew_event_id) VALUES (?, ?, ?, ?, ?)",
                           (title, secrets.token_hex(32), org_id, now(), crew)).lastrowid
         if not crew:  # a team's marks at its event never enter the volunteers ledger (no shifts, no hours)
@@ -145,77 +137,6 @@ def crew(con, key: bytes, v: Viewer, eid: int, who: object = None, title: object
     return _row(con, key, one(con, "SELECT * FROM qr_sessions WHERE id = ?", _club(con, v, e["org_id"], name, who, now(), eid)))
 
 
-# ------------------------------------------------------------ the screen, paired from an organizer's phone
-# (not a PIN: one typed in view of the hall lets anyone open the screen elsewhere, press Finish and take the
-# CSV with the volunteers' phones). The laptop shows a pairing QR (sh_<code>); only an organizer of a session may bind
-# it (anyone else's scan changes nothing, so nobody can lock the organizer out). The screen then only shows: Start,
-# Finish, the CSV and "disconnect" live in the app, for any of the session's organizers (a flat phone loses nothing).
-
-# The secret lives in that browser tab alone (Screen.svelte: sessionStorage), so closing the tab ends the pairing: nothing
-# holds the secret any more. A reload or a dead network keeps it: nothing here expires a pairing for going quiet under a day.
-# ponytail: qr_screens.created_at of a paired row is its last poll, to spare a migration; a column of its own if anything else needs it
-
-def _hash(secret: str) -> str:
-    return hashlib.sha256(f"kbtu-screen:{secret}".encode()).hexdigest()
-
-
-def _where(key: bytes, ip: str) -> str:
-    """The address the per-IP limit counts, keyed (a plain hash of an IPv4 is reversed in minutes): an IPv6 by its /48,
-    one host's allocation (by its /64, a few hundred blocks of one host would fill PAIR_MAX)"""
-    if ":" in ip:
-        try:
-            ip = str(ipaddress.ip_network(ip + "/48", strict=False))
-        except ValueError:
-            pass
-    return hmac.new(key, f"screen-ip {ip}".encode(), hashlib.sha256).hexdigest()[:16]
-
-
-def pair(con, key: bytes, ip: str = "") -> dict:
-    """A new screen: its pairing code (public, in the QR) and its secret (stays in that browser, only its hash here)."""
-    where = _where(key, ip)
-    t = now()
-    with tx(con):
-        # unpaired ones rotate every PAIR_TTL; a paired one goes a day after its session ended or its tab's last poll
-        con.execute("""DELETE FROM qr_screens WHERE session_id IS NULL AND created_at < ? OR session_id IS NOT NULL AND created_at < ? OR session_id IN
-            (SELECT id FROM qr_sessions WHERE ended_at < ?)""", (t - PAIR_TTL, t - SCREEN_IDLE, t - 86400))
-        if one(con, "SELECT COUNT(*) FROM qr_screens WHERE session_id IS NULL")[0] >= PAIR_MAX \
-                or one(con, "SELECT COUNT(*) FROM qr_screens WHERE session_id IS NULL AND ip = ?", where)[0] >= PAIR_PER_IP:
-            raise ApiError("rate_limited")
-        code, secret = secrets.token_hex(8), secrets.token_urlsafe(24)
-        con.execute("INSERT INTO qr_screens (code, secret, ip, created_at) VALUES (?, ?, ?, ?)", (code, _hash(secret), where, t))
-    return {"code": code, "secret": secret, "ttl": PAIR_TTL}
-
-
-def screen(con, key: bytes, secret: str) -> dict:
-    """What the screen shows: its pairing code until an organizer binds it, then the session (no controls)."""
-    r = one(con, "SELECT * FROM qr_screens WHERE secret = ?", _hash(str(secret or "")))
-    if not r:
-        raise ApiError("forbidden", "screen")
-    if r["session_id"] is None:
-        return {"code": r["code"], "left": max(0, r["created_at"] + PAIR_TTL - now())}
-    t = now()
-    s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", r["session_id"])
-    # ponytail: the right is read with the last-poll write, once per 10 s of 2 s polls: a removed organizer's screen lasts up to 10 s more
-    due = r["created_at"] < t - 10
-    if r["created_at"] < t - SCREEN_IDLE or due and not _paired_by_runs(con, r["paired_by"], s):  # idle first: the write below would revive it
-        con.execute("DELETE FROM qr_screens WHERE code = ?", (r["code"],))
-        raise ApiError("forbidden", "screen")
-    if due:
-        con.execute("UPDATE qr_screens SET created_at = ? WHERE code = ?", (t, r["code"]))
-    _lease(con, s["id"])
-    state = _state(con, key, s)
-    if state["param"] and s["phase"] == "in" and s["event_id"] and one(con, "SELECT 1 FROM events WHERE id = ? AND age_check = 1", s["event_id"]):
-        state["param"] = f"tk_{s['event_id']}"  # staffed ID check: open the ticket instead of self-service admission
-    return {"code": r["code"], **state}
-
-
-def _paired_by_runs(con, uid: int | None, s) -> bool:
-    """Who paired the screen may still bind it (bind: _mine), as app.viewer would see them; a deleted account (NULL) can't."""
-    u = uid and one(con, """SELECT u.id, u.role, EXISTS (SELECT 1 FROM students WHERE user_id = u.id AND manual = 0) AS student
-        FROM users u WHERE u.id = ? AND u.banned_at IS NULL""", uid)
-    return bool(u) and _doors(con, Viewer(u["id"], u["role"], bool(u["student"])), s)
-
-
 def _lease(con, sid: int) -> None:
     con.execute("UPDATE qr_sessions SET lease_until = ? + CASE roll WHEN 1 THEN ? ELSE ? END WHERE id = ? AND started_at IS NOT NULL AND ended_at IS NULL",
                 (now(), ROLL_LEASE, LEASE, sid))
@@ -241,7 +162,7 @@ def _runs(con, v: Viewer, s, cohost: bool = True) -> bool:
 
 def _doors(con, v: Viewer, s) -> bool:
     """Who works this session's door: its organizers, or whom the volunteers ledger's link handed it to (logic/vol.py
-    holds): Start, the QR (a phone or a paired screen), leaving, Finish. The CSV, the helpers and unpairing stay _runs'."""
+    holds): Start, the QR, leaving, Finish. The CSV stays _runs'."""
     return _runs(con, v, s) or logic.vol.holds(con, v, s)
 
 
@@ -253,8 +174,7 @@ def _guests(con, e, sid: int | None) -> bool:
 
 
 def _named(con, v: Viewer, e) -> bool:
-    """A door helper a President or Vice named for this event (crew.py's event_crew, its right still holding); a helper
-    let in by the QR (qr_helpers) only keeps the QR it was given showing (control's "show")."""
+    """A door helper a President or Vice named for this event (crew.py's event_crew, its right still holding)."""
     return bool(logic.crew.kind(con, v, e) and one(con, "SELECT 1 FROM event_crew WHERE event_id = ? AND user_id = ?", e["id"], v.id))
 
 
@@ -286,9 +206,9 @@ def _mine(con, v: Viewer, sid: int, cohost: bool = True, door: bool = False):
 
 def _row(con, key: bytes | None, s, counts: dict | None = None) -> dict:
     c = counts if counts is not None else _counts(con, [s["id"]])[s["id"]]
-    # screens: polling now; paired: "disconnect" still has something to cut; vol: the volunteers ledger's session (its door: GET /api/vol/meets/<id>/door)
+    # vol: the volunteers ledger's session (its door: GET /api/vol/meets/<id>/door)
     return {**_state(con, key, s, c), "org": s["org_id"], "meetup": bool(s["meetup"]), "department": s["department_name"], "roll": bool(s["roll"]),
-            **{k: c[k] for k in ("flagged", "scans", "screens", "paired", "vol", "came")}}
+            **{k: c[k] for k in ("vol", "came")}}
 
 
 # Read marked emails once across the selected sessions. IDs use the unique student ID index.
@@ -320,7 +240,7 @@ def _hand_rows(con, ids: list[int]):
 
 
 def _counts(con, ids: list[int], *, projector: bool = False) -> dict:
-    out = {sid: dict(done=0, pending=0, departed=0, expected=0, screens=0, paired=0, vol=False, came=0, scans=0, flagged=0) for sid in ids}
+    out = {sid: dict(done=0, pending=0, departed=0, expected=0, vol=False, came=0) for sid in ids}
     if not ids:
         return out
     qs = logic._qs(ids)
@@ -339,14 +259,8 @@ def _counts(con, ids: list[int], *, projector: bool = False) -> dict:
     for sid, expected, came in rows(con, f"""WITH selected(id) AS (VALUES {', '.join(['(?)'] * len(ids))})
         SELECT session_id, COUNT(*), SUM({_CAME}) FROM qr_expected x WHERE session_id IN (SELECT id FROM selected) GROUP BY session_id""", *ids):
         out[sid].update(expected=expected, came=came)
-    for sid, screens, paired in rows(con, f"""SELECT session_id, COUNT(*) FILTER (WHERE created_at > ?), COUNT(*) FILTER (WHERE created_at >= ?)
-            FROM qr_screens WHERE session_id IN ({qs}) GROUP BY session_id""", now() - SCREEN_SEEN, now() - SCREEN_IDLE, *ids):
-        out[sid].update(screens=screens, paired=paired)
     for (sid,) in rows(con, f"SELECT session_id FROM vol_meets WHERE session_id IN ({qs})", *ids):
         out[sid]["vol"] = True
-    for sid, scans, flagged in rows(con, f"""SELECT session_id, COUNT(*), COUNT(DISTINCT user_id) FILTER (WHERE flag IS NOT NULL)
-            FROM qr_meet_scans WHERE session_id IN ({qs}) GROUP BY session_id""", *ids):
-        out[sid].update(scans=scans, flagged=flagged)
     return out
 
 
@@ -367,111 +281,12 @@ def people(con, v: Viewer, sid: int) -> dict:
     return {"came": came, "other": other, "absent": missing}
 
 
-def _meet_head(con, s, uid: int) -> bool:
-    """A current Head's hand-assigned department; chat sync never grants management powers."""
-    return bool(s["department_id"] and one(con, """SELECT 1 FROM org_members m JOIN member_tags mt ON mt.user_id = m.user_id
-        JOIN org_tags g ON g.id = mt.tag_id AND g.org_id = m.org_id AND g.department = 1
-        JOIN orgs o ON o.id = m.org_id AND o.status = 'active'
-        JOIN users u ON u.id = m.user_id AND u.banned_at IS NULL
-        JOIN students st ON st.user_id = m.user_id AND st.manual = 0
-        WHERE m.org_id = ? AND m.user_id = ? AND m.role = 'head' AND mt.tag_id = ? AND mt.sync = 0""", s["org_id"], uid, s["department_id"]))
-
-
-def _meet_reader(con, v: Viewer, s) -> bool:
-    return bool(v.student and s and s["meetup"] and (_meet_head(con, s, v.id) or one(con, """SELECT 1 FROM org_members m
-        JOIN orgs o ON o.id = m.org_id AND o.status = 'active'
-        WHERE m.org_id = ? AND m.user_id = ? AND m.role IN ('president', 'vice')""", s["org_id"], v.id)))
-
-
-def meetup_session(con, key: bytes, v: Viewer, sid: int) -> dict:
-    s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
-    if not s or not (_meet_reader(con, v, s) or _runs(con, v, s, cohost=False)):
-        raise ApiError("forbidden", "screen")
-    runs = _runs(con, v, s, cohost=False)
-    return {**_row(con, key if runs else None, s), "reviewOnly": not runs}
-
-
-def _unassigned(con, s, uid: int) -> bool:
-    return bool(one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ? AND role = 'member'", s["org_id"], uid)) \
-        and not logic.teams.depts_of(con, s["org_id"], uid)
-
-
 def _meet_scan(con, s, uid: int, t: int, out: bool) -> None:
-    """Each valid scan stays, even a repeat or a departure without an arrival. Attendance remains one row."""
+    """Each valid scan of a meetup stays, even a repeat or a departure without an arrival (mark and became_student read
+    them: a leave-only scan is no arrival). Attendance remains one row."""
     if not s["meetup"] or one(con, "SELECT COUNT(*) FROM qr_meet_scans WHERE session_id = ? AND user_id = ?", s["id"], uid)[0] >= MEET_SCANS:
-        return  # a fresh QR is replayable for SCAN_OK: without a cap one account could fill the table and bury the Head's list
-    flag = None
-    if s["department_name"] is not None:
-        member = one(con, "SELECT role FROM org_members WHERE org_id = ? AND user_id = ?", s["org_id"], uid)
-        if not member:
-            flag = "outsider"
-        elif s["department_id"] not in logic.teams.depts_of(con, s["org_id"], uid):
-            flag = "unassigned" if _unassigned(con, s, uid) else "department"
-    con.execute("INSERT INTO qr_meet_scans (session_id, user_id, scanned_at, phase, flag) VALUES (?, ?, ?, ?, ?)",
-                (s["id"], uid, t, "out" if out else "in", flag))
-    if flag:
-        for (head,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role = 'head'", s["org_id"]):
-            if _meet_head(con, s, head):
-                # One outbox key per Head and meeting, including after delivery; render chooses the current ask.
-                logic.notify(con, head, "meetup_review", f"meet:{s['id']}", after=t + 30)
-
-
-def meetup_scans(con, v: Viewer, sid: int, before: int | None = None) -> dict:
-    s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
-    if not s or not s["meetup"] or not (_meet_reader(con, v, s) or _runs(con, v, s, cohost=False)):
-        raise ApiError("forbidden", "screen")
-    head = _meet_head(con, s, v.id)
-    # Read membership once for the whole list. Each person's first row carries the decision, repeats keep their times.
-    unassigned = {r[0] for r in rows(con, """SELECT m.user_id FROM org_members m WHERE m.org_id = ? AND m.role = 'member'
-        AND NOT EXISTS (SELECT 1 FROM member_tags mt JOIN org_tags g ON g.id = mt.tag_id
-          WHERE mt.user_id = m.user_id AND g.org_id = m.org_id AND g.department = 1)""", s["org_id"])}
-    may_add = head and can(con, v, s["org_id"], "people")
-    out = []
-    found = rows(con, """SELECT u.id, u.tg_first_name, s.first_name, s.last_name, sc.id AS scan_id,
-        sc.scanned_at, sc.phase, sc.flag, m.meetup_review
-        FROM users u LEFT JOIN students s ON s.user_id = u.id JOIN qr_meet_scans sc ON sc.user_id = u.id
-        JOIN qr_marks m ON m.session_id = sc.session_id AND m.user_id = sc.user_id
-        WHERE sc.session_id = ? AND (? IS NULL OR sc.id < ?) ORDER BY sc.id DESC LIMIT 101""", sid, before, before)
-    asks = {r[0] for r in rows(con, "SELECT MAX(id) FROM qr_meet_scans WHERE session_id = ? AND flag = 'unassigned' GROUP BY user_id", sid)} if may_add else set()
-    for p in found[:100]:
-        ask = bool(p["scan_id"] in asks and p["meetup_review"] is None and p["id"] in unassigned)
-        out.append({"id": p["scan_id"], "user": p["id"], "name": " ".join(n for n in (p["last_name"], p["first_name"]) if n) or logic.short_name(p),
-                    "at": p["scanned_at"], "phase": p["phase"], "flag": p["flag"], "review": p["meetup_review"], "ask": ask})
-    return {"rows": out, "next": out[-1]["id"] if len(found) > 100 else None}
-
-
-def meetup_decide(con, v: Viewer, sid: int, uid: int, add: object) -> dict:
-    if not isinstance(add, bool):
-        raise ApiError("bad_input")
-    with tx(con):
-        s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
-        if not s or not _meet_head(con, s, v.id) or not logic.teams.may_dept(con, v, s["org_id"], uid, s["department_id"]):
-            raise ApiError("forbidden", "screen")
-        m = one(con, "SELECT meetup_review FROM qr_marks WHERE session_id = ? AND user_id = ?", sid, uid)
-        if not m or not one(con, "SELECT 1 FROM qr_meet_scans WHERE session_id = ? AND user_id = ? AND flag = 'unassigned'", sid, uid):
-            raise ApiError("not_found")
-        if m[0] is not None:
-            return meetup_scans(con, v, sid)  # a retried tap cannot reverse a decision
-        if not _unassigned(con, s, uid):
-            raise ApiError("conflict", "department")
-        if add:
-            logic.teams.set_dept(con, v.id, s["org_id"], uid, s["department_id"], True)
-        con.execute("UPDATE qr_marks SET meetup_review = ? WHERE session_id = ? AND user_id = ?", ("added" if add else "declined", sid, uid))
-        log_action(con, v.id, "meetup_review", f"user:{uid}", json.dumps({"session": sid, "add": add}))
-    return meetup_scans(con, v, sid)
-
-
-def meetup_notice(con, sid: int, uid: int) -> dict | None:
-    """Recheck the Head at delivery time; one template covers all flagged scans, with the assignment ask if needed."""
-    s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
-    if not s or not _meet_head(con, s, uid):
-        return None
-    flagged = rows(con, """SELECT sc.user_id, m.meetup_review, MAX(sc.flag = 'unassigned') AS ask FROM qr_meet_scans sc JOIN qr_marks m
-        ON m.session_id = sc.session_id AND m.user_id = sc.user_id WHERE sc.session_id = ? AND sc.flag IS NOT NULL GROUP BY sc.user_id""", sid)
-    if not flagged:
-        return None
-    ask = any(r["ask"] and r["meetup_review"] is None and _unassigned(con, s, r["user_id"]) for r in flagged)
-    return {"kind": "meetup_ask" if ask else "meetup_review", "dept": s["department_name"]}
+        return  # a fresh QR is replayable for SCAN_OK: without a cap one account could fill the table
+    con.execute("INSERT INTO qr_meet_scans (session_id, user_id, scanned_at, phase) VALUES (?, ?, ?, ?)", (s["id"], uid, t, "out" if out else "in"))
 
 
 def sessions(con, key: bytes, v: Viewer) -> list[dict]:
@@ -481,21 +296,16 @@ def sessions(con, key: bytes, v: Viewer) -> list[dict]:
     # and the events we co-host (cohosts.py), and a door of the volunteers ledger handed to me (checked row by row: holds)
     mine = "" if v.role == "admin" else f"""AND (org_id IN ({logic._qs(run)}) OR event_id IN (SELECT x.event_id FROM event_cohosts x
         JOIN orgs o ON o.id = x.org_id WHERE x.status = 'accepted' AND o.status = 'active' AND x.org_id IN ({logic._qs(run)}))
-        OR id IN (SELECT session_id FROM vol_hands WHERE user_id = ? AND revoked_at IS NULL)
-        OR meetup = 1 AND org_id IN (SELECT org_id FROM org_members WHERE user_id = ? AND role IN ('president', 'vice', 'head')))"""
+        OR id IN (SELECT session_id FROM vol_hands WHERE user_id = ? AND revoked_at IS NULL))"""
     found = [s for s in rows(con, f"SELECT * FROM qr_sessions WHERE (ended_at IS NULL OR ended_at > ?) {mine} ORDER BY ended_at IS NOT NULL, crew_event_id IS NOT NULL, id DESC",
-                                              now() - 86400, *([] if v.role == "admin" else [*run * 2, v.id, v.id]))
-             if v.role == "admin" or s["org_id"] in run or _doors(con, v, s) or _meet_reader(con, v, s)]
+                                              now() - 86400, *([] if v.role == "admin" else [*run * 2, v.id]))
+             if v.role == "admin" or s["org_id"] in run or _doors(con, v, s)]
     counts = _counts(con, [s["id"] for s in found])  # read once for all rows, never session by session
-    out = []
-    for s in found:
-        doors = v.role == "admin" or s["org_id"] in run or _doors(con, v, s)  # else a Head reading a meetup's review: no QR, no controls
-        out.append({**_row(con, key if doors else None, s, counts[s["id"]]), "reviewOnly": not doors})
-    return out
+    return [_row(con, key, s, counts[s["id"]]) for s in found]
 
 
 def running(con, v: Viewer) -> dict | None:
-    """The check-in the capsule shows (/api/me, read once): the newest running one I run in my clubs, else one I help at.
+    """The check-in the capsule shows (/api/me, read once): the newest running one I run in my clubs.
     Not every club's for the app's admin: that's Admin. Gone when it's finished or its event is over (`until`)."""
     if not v.student:
         return None
@@ -504,52 +314,20 @@ def running(con, v: Viewer) -> dict | None:
     # my clubs only, never _runs: its admin exception would turn an admin who helps into an organizer (one interface for everyone)
     ran = f"""(s.org_id IN ({logic._qs(run)}) OR s.event_id IN (SELECT x.event_id FROM event_cohosts x JOIN orgs o ON o.id = x.org_id
         WHERE x.status = 'accepted' AND o.status = 'active' AND x.org_id IN ({logic._qs(run)})))"""
-    s = one(con, f"""SELECT s.*, {end} AS until, {ran} AS ran FROM qr_sessions s LEFT JOIN events e ON e.id = COALESCE(s.event_id, s.crew_event_id)
+    s = one(con, f"""SELECT s.*, {end} AS until FROM qr_sessions s LEFT JOIN events e ON e.id = COALESCE(s.event_id, s.crew_event_id)
         WHERE s.started_at IS NOT NULL AND s.ended_at IS NULL AND COALESCE(e.status, '') != 'cancelled' AND {end} > ?
-        AND ({ran} OR {logic.crew.QR_HELPING}) ORDER BY ran DESC, s.crew_event_id IS NOT NULL, s.id DESC LIMIT 1""", *run, *run, now(), *run, *run, v.id, v.id)
-    if not s:
-        return None
-    if s["ran"]:
-        return {**_row(con, None, s), "helper": False, "until": s["until"]}
-    e = s["event_id"] and one(con, "SELECT * FROM events WHERE id = ?", s["event_id"])
-    title, event = _title_for(con, s, v.id, True)
-    return {"session": s["id"], "event": event, "title": title, "helper": True,
-            "scanner": bool(e) and logic.crew.kind(con, v, e) is not None, "until": s["until"]}
-
-
-def bind(con, key: bytes, v: Viewer, code: str, sid: int | None) -> dict:
-    """An organizer's scan of the screen's QR. Unpaired: bound to the session picked (or my only one). Already
-    paired: its session's controls, never moved to another session (another club's organizer can't take it)."""
-    r = one(con, "SELECT * FROM qr_screens WHERE code = ?", str(code or ""))
-    if not r or r["session_id"] is None and r["created_at"] < now() - PAIR_TTL:
-        raise ApiError("not_found", "pair")  # rotated away: scan the screen again
-    if r["session_id"] is not None:
-        return _row(con, key, _mine(con, v, r["session_id"], door=True))
-    if sid is None:
-        mine = sessions(con, key, v)
-        live = [x for x in mine if x["ended"] is None]
-        live = [x for x in live if not x["crew"]] or live  # an event's team session beside its guests' (crew_open): the guests' is the screen's
-        if not mine:
-            raise ApiError("forbidden", "screen")
-        if len(live) != 1:
-            raise ApiError("conflict", "pick")  # none open or several: the app asks which
-        sid = live[0]["session"]
-    s = _mine(con, v, sid, door=True)
-    if not con.execute("UPDATE qr_screens SET session_id = ?, paired_by = ?, created_at = ? WHERE code = ? AND session_id IS NULL", (sid, v.id, now(), r["code"])).rowcount:
-        return bind(con, key, v, code, sid)  # another scan bound it first: the session it really got, if mine (or gone: rotated)
-    logic.vol.paired(con, s, v)  # the ledger's club: who paired its screen runs this door
-    return _row(con, key, s)
+        AND {ran} ORDER BY s.crew_event_id IS NOT NULL, s.id DESC LIMIT 1""", now(), *run, *run)
+    return s and {**_row(con, None, s), "until": s["until"]}
 
 
 def control(con, key: bytes, v: Viewer, sid: int, act: str) -> dict:
     s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
     door = act in ("start", "show")
     work = act in ("start", "show", "out", "in", "finish")  # the door's work: the volunteers ledger's link hands these over (vol.holds)
-    if not (act == "show" and s and logic.crew.qr_helping(con, v, s)):  # a helper only keeps the QR showing (hand, below)
-        if not door or not s or _runs(con, v, s) or logic.vol.holds(con, v, s):  # a co-host starts and shows it; finishing and unpairing (for good) stay the host's
-            s = _mine(con, v, sid, cohost=door, door=work)
-        else:  # a member at the event's door; who showed this code can't check themselves in with it (mark)
-            _door(con, v, s["event_id"] and one(con, "SELECT * FROM events WHERE id = ?", s["event_id"]), sid, act == "start")
+    if not door or not s or _runs(con, v, s) or logic.vol.holds(con, v, s):  # a co-host starts and shows it; finishing stays the host's
+        s = _mine(con, v, sid, cohost=door, door=work)
+    else:  # a member at the event's door; who showed this code can't check themselves in with it (mark)
+        _door(con, v, s["event_id"] and one(con, "SELECT * FROM events WHERE id = ?", s["event_id"]), sid, act == "start")
     if door and s["event_id"] and not _runs(con, v, s):
         con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"qrshow:{sid}:{v.id}",))
     if act == "start":  # once: a finished session stays finished (reopened, its CSV and tiers would mix two meetings)
@@ -561,12 +339,10 @@ def control(con, key: bytes, v: Viewer, sid: int, act: str) -> dict:
                 logic.vol.started(con, s, v)  # the ledger's club: who started it runs this door
             if s["event_id"]:  # the guests' QR started by its organizer: the team's session with it (one QR at the door)
                 crew_open(con, v, one(con, "SELECT * FROM events WHERE id = ?", s["event_id"]))
-    elif act == "show":  # an organizer's phone showing the QR itself (EventQr.svelte polls this): the same lease as a /show screen's
+    elif act == "show":  # an organizer's phone showing the QR itself (EventQr.svelte polls this): each poll renews the lease
         _lease(con, sid)
     elif act == "finish":
         _finish(con, s, v.id)
-    elif act == "unpair":  # every screen of it goes back to its pairing QR
-        con.execute("DELETE FROM qr_screens WHERE session_id = ?", (sid,))
     elif act in ("out", "in"):  # the same QR marks leaving now (a running session), or arriving again
         con.execute("UPDATE qr_sessions SET phase = ? WHERE id = ? AND started_at IS NOT NULL AND ended_at IS NULL", (act, sid))
     else:
@@ -600,8 +376,6 @@ def _finish(con, s, by: int | None) -> None:
             logic.vol.finished(con, s, by, t)  # who ran the door: there to the end; every other open shift waits for an answer
             if s["event_id"]:  # one QR at the door: finishing it finishes the event's team check-in too (its marks stay)
                 con.execute("UPDATE qr_sessions SET ended_at = ? WHERE crew_event_id = ? AND started_at IS NOT NULL AND ended_at IS NULL", (t, s["event_id"]))
-        con.execute("DELETE FROM qr_helpers WHERE session_id = ? OR session_id IN (SELECT id FROM qr_sessions WHERE crew_event_id = ?)",
-                    (s["id"], s["event_id"]))
 
 
 def cancelled(con, eid: int) -> None:
@@ -740,78 +514,6 @@ def export(con, key: bytes, sid: int, e: int, k: str) -> str:
             club = json.loads(x["extra"] or "{}").get("club")  # a club's own roster: the team never sees its mails
             w.writerow(map(_cell, ["absent", x["full_name"], "", "", "", "", "" if club else x["email"], x["student_id"], x["school"], x["course"], x["phone"], x["tg"], "", "", "", "", ""]))
     return "\ufeff" + out.getvalue()
-
-
-# ------------------------------------------------------------ helpers, let in by a QR
-# Whoever fully runs a session shows a rotating QR (hq_<session>_<slot>_<by>_<sig>, signed
-# apart from ci_) to someone beside them. That student then shows the session's QR and works the event's scanner as a
-# scanner-only door helper (logic/crew.py), until Finish or "remove all"; nothing else of the session is theirs.
-
-def _hands_over(con, v: Viewer, sid: int):
-    """Who may let a helper in: the club's President or Vice, as the privacy policy says of door helpers, or the app's admin."""
-    s = _mine(con, v, sid, cohost=False)
-    if v.role != "admin" and not (s["org_id"] and one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ? AND role IN ('president', 'vice')", s["org_id"], v.id)):
-        raise ApiError("forbidden", "screen")
-    return s
-
-
-def hand(con, key: bytes, v: Viewer, sid: int) -> dict:
-    """The helper's QR, for the sheet showing it: each poll renews its lease."""
-    s = _hands_over(con, v, sid)
-    live = s["started_at"] is not None and s["ended_at"] is None
-    if live:
-        con.execute("UPDATE qr_sessions SET help_until = ? WHERE id = ?", (now() + LEASE, sid))
-    slot = int(time.time()) // SLOT
-    return {**_row(con, key, s), "param": f"hq_{sid}_{slot}_{v.id}_{_sig(key, f"qh.{sid}.{slot}.{v.id}.{s['help_gen']}")}" if live else None,
-            "helpers": one(con, "SELECT COUNT(*) FROM qr_helpers WHERE session_id = ?", sid)[0]}
-
-
-def hands_off(con, key: bytes, v: Viewer, sid: int) -> dict:
-    _hands_over(con, v, sid)
-    with tx(con):  # help_gen: every code shown so far stops working too, or the one just removed scans it again
-        con.execute("UPDATE qr_sessions SET help_gen = help_gen + 1 WHERE id = ?", (sid,))
-        n = con.execute("DELETE FROM qr_helpers WHERE session_id = ?", (sid,)).rowcount
-        if n:
-            log_action(con, v.id, "checkin_helpers_off", f"qr:{sid}", json.dumps({"n": n}))
-    return hand(con, key, v, sid)
-
-
-def helper(con, key: bytes, v: Viewer, p: str, join: bool) -> dict:
-    """A scan of the helper's QR: what it's for (the app asks first), or, with join, I'm in. Scanned again: in already."""
-    logic.need_student(v)
-    try:
-        kind, sid, slot, by, sig = str(p).split("_")
-        sid, slot, by = int(sid), int(slot), int(by)
-    except ValueError:
-        raise ApiError("bad_input", "qr") from None
-    s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
-    if kind != "hq" or not s or not _same(_sig(key, f"qh.{sid}.{slot}.{by}.{s['help_gen']}"), sig):
-        raise ApiError("bad_input", "qr")
-    if s["started_at"] is None or s["ended_at"] is not None:
-        raise ApiError("closed", "qr")
-    if not 0 <= time.time() - slot * SLOT <= HAND_OK + SLOT or (s["help_until"] or 0) + HAND_GRACE < now():
-        raise ApiError("bad_input", "qr_old")
-    if logic.crew.barred(con, v.id, s):
-        raise ApiError("forbidden", "banned")
-    runs = _runs(con, v, s)  # an organizer scanning it: theirs already, no row
-    if join and not runs:
-        with tx(con):
-            issuer = one(con, """SELECT u.id, u.role, EXISTS (SELECT 1 FROM students WHERE user_id = u.id AND manual = 0) AS student
-                FROM users u WHERE u.id = ? AND banned_at IS NULL""", by)
-            if not issuer:
-                raise ApiError("forbidden", "screen")
-            current = _hands_over(con, Viewer(by, issuer["role"], bool(issuer["student"])), sid)
-            if logic.crew.barred(con, v.id, current):
-                raise ApiError("forbidden", "banned")
-            # re-checked under the lock: a Finish or "remove all" that landed after the checks above wins
-            if con.execute("""INSERT OR IGNORE INTO qr_helpers (session_id, user_id, added_by, created_at) SELECT ?, ?, ?, ?
-                    WHERE EXISTS (SELECT 1 FROM qr_sessions WHERE id = ? AND ended_at IS NULL AND help_gen = ?)""",
-                           (sid, v.id, by, now(), sid, s["help_gen"])).rowcount:
-                log_action(con, by, "checkin_helper", f"user:{v.id}", json.dumps({"session": sid}))
-    e = s["event_id"] and one(con, "SELECT * FROM events WHERE id = ?", s["event_id"])
-    title, event = _title_for(con, s, v.id, True)
-    return {"session": sid, "event": event, "title": title, "joined": runs or logic.crew.qr_helping(con, v, s),
-            "scanner": bool(e) and logic.crew.kind(con, v, e) is not None}
 
 
 # ------------------------------------------------------------ the student's scan

@@ -172,11 +172,11 @@ def me(con, v: Viewer) -> dict:
         "roster": _roster_mine(con, v.id),
         # the capsule's running check-in, and the check-in page's way in: "pair" for who runs a club's events (Studio's
         # "Check-in" row; Profile's too while nothing in Studio leads there: a door handed over by the volunteers ledger,
-        # only while its session is open; never the app's admin for every club: that's Admin), "qr" for a helper's own QR
-        "checkin": (c := checkin.running(con, v)),
+        # only while its session is open; never the app's admin for every club: that's Admin)
+        "checkin": checkin.running(con, v),
         "bigScreen": "pair" if any("events" in _rights_from(m["role"], m["rights"]) for m in members) or one(con, """SELECT 1 FROM vol_hands h
             JOIN qr_sessions s ON s.id = h.session_id WHERE h.user_id = ? AND h.revoked_at IS NULL AND s.ended_at IS NULL""", v.id)
-            else "qr" if c and c["helper"] else None,
+            else None,
         "androidApp": bool(one(con, "SELECT 1 FROM android_app WHERE user_id = ?", v.id)),  # Profile's Google Play row goes
         "chessInvites": chess.invite_count(con, v),
         "game": rooms.mine(con, v.id),  # a game I'm still in: the app opens it again at launch (web App.svelte)

@@ -504,7 +504,7 @@
               {#if e.needsVolunteers}<Row icon={HandHeart} title={t('mg.helpers')} count={e.volunteersAsked ?? 0} accessory="chevron" onclick={() => sheets.volunteers(id, e.needsVolunteers!)} />{/if}
               <!-- the big screen at the door (/show): connect a laptop, finish, the CSV -->
               <!-- a partner's event has no door of ours: its team is marked here -->
-              {#if e.guestHost && teamMark}<Row icon={UserCheck} title={sw('scr.team')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, undefined, undefined, undefined, id); }} />{/if}
+              {#if e.guestHost && teamMark}<Row icon={UserCheck} title={sw('scr.team')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, undefined, id); }} />{/if}
             {/if}
             {#if reports}<Row icon={ClipboardCheck} title={t('evr.title')} accessory="chevron" onclick={() => sheets.eventReport(id, co ? org : undefined)} />{/if}
             {#if head && live && !e.guestHost && !e.guestList && !e.meeting && !e.santa?.drawn && (!started || e.lateSignup)}

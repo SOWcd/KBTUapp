@@ -223,8 +223,6 @@ EN = {
     "sid_check": ("🪪 Another student entered your student ID <b>{sid}</b>.\n\nCheck it in your profile → My data. If it has a typo, fix it: the ID frees up.", "Check"),
     "id_clash": ("🪪 Two people gave student ID <b>{sid}</b>:\n1. {aname}, {amail}, <a href=\"tg://user?id={aid}\">{atg}</a> — signing in now\n2. {bname}, {bmail}, <a href=\"tg://user?id={bid}\">{btg}</a> — had it before\nAsk both. To move the ID: unlink the second, the first types it again.", None),
     "probation_passed": ("🎉 You passed probation in <b>{org}</b>: you're a full member now!", "Open the club"),
-    "meetup_review": ("🧐 People outside {dept} checked in at its meetup. Open Studio to review.", "Open Studio"),
-    "meetup_ask": ("🧐 A member with no department checked in at the {dept} meetup. Are they yours? Other scans are in Studio too.", "Open Studio"),
     "removal_ask": ("🙋 {by} asks to remove <b>{name}</b> from {org}{ban}. Decide in the app.", "Open the team"),
     "tgc_warn": ("🎓 Only students registered in KBTU App can comment here. Your comment is saved for 1 hour: register, and it will be waiting for you in the app.", "Register"),
     "tgc_warn_plain": ("🎓 Only students registered in KBTU App can comment here.", "Register"),

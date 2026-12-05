@@ -242,9 +242,9 @@ def _mine(con, s) -> bool:
 
 
 def paired(con, s, v: Viewer) -> None:
-    """checkin.bind: this person's scan paired a screen to the session (or their Start began it, started). A President,
-    a Vice or the link's holder is noted as running this door (the same meta mark as a member showing an event's QR,
-    checkin.control): only for what they did themselves, Start or pairing the screen, never a later tap."""
+    """This person's Start began the session (started). A President, a Vice or the link's holder is noted as running
+    this door (the same meta mark as a member showing an event's QR, checkin.control): only for what they did
+    themselves, never a later tap."""
     if _mine(con, s) and (_president(con, v, s["org_id"]) or holds(con, v, s)):
         con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"qrshow:{s['id']}:{v.id}",))
 

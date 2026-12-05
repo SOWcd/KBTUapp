@@ -109,10 +109,10 @@ async function quickApply(org: Id, source = 'club') {
   }
 }
 
-/** a running check-in's controls: the organizer's sheet, a helper's own QR (so a closed one needs no second scan) */
+/** a running check-in's controls: the roll call, else the organizer's sheet */
 export function openCheckin(c: MyCheckin): void {
   haptic.tap();
-  if (c.helper) sheets.helperQr(c.session, c.event, c.scanner); else if (c.roll) sheets.roll({ session: c.session }); else sheets.screens(undefined, undefined, c);
+  if (c.roll) sheets.roll({ session: c.session }); else sheets.screens(c);
 }
 
 export const openers = {
@@ -182,25 +182,12 @@ export const openers = {
   mapFlaws: () => lazy(() => import('../../screens/admin/MapFlaws.svelte'), {}),         // the admin: the map's flaws marked with a long press
   /** an event's rotating check-in QR full screen on the organizer's own phone, no laptop */
   eventQr: (event: Id) => lazy(() => import('../../screens/club/EventQr.svelte'), { event }),
-  /** the same screen for someone an organizer let help (server checkin.py); scanner: the event's door scanner too */
-  // a helper lands on the same Mark screen as the organizer (owner, Nov 14: helpers didn't know where to go); no scanner of the event: its QR alone
-  helperQr: (sess: Id, event: Id | null, scanner: boolean) => (event && scanner ? lazy(() => import('../../screens/club/Scanner.svelte'), { id: event, qr: true, sess, only: true }, 'sheet.scanner', `session:${sess}`)
-    : lazy(() => import('../../screens/club/EventQr.svelte'), { sess, event, scanner })),
-  /** the QR an organizer shows to let someone help */
-  handQr: (sess: Id) => lazy(() => import('../../screens/club/EventQr.svelte'), { sess, hand: true }),
-  // /show: pair a laptop's screen (its sh_ QR) and run the check-in; event: its own session; seed: that session alone (the capsule); org: the page from that club's Studio; crew: an event's team, made and started
+  /** the same screen for a running session (a roll call's, a club meetup's) */
+  sessionQr: (sess: Id) => lazy(() => import('../../screens/club/EventQr.svelte'), { sess }),
   /** the roll call (Roll.svelte): one tap starts it for a club (org) or an event and shows its QR; session: one already running (the capsule) */
   roll: (o: { org?: Id; event?: Id; session?: Id }) => lazy(() => import('../../screens/club/Roll.svelte'), o),
-  screens: (code?: string, event?: Id, seed?: ScreenSession, org?: Id, crew?: Id) => lazy(chunks.screen, { code, event, seed, org, crew }),
-  /** Profile's "Big screen": my sessions first (start one, connect a laptop's /show from there: ScreenSheet); a helper's own QR */
-  bigScreen: (): void => {
-    if (session.me?.bigScreen !== 'pair') { // a helper has no screen to pair (only a session's organizers may: server checkin.bind): their QR
-      const c = runningCheckin();
-      if (c) openCheckin(c); else { say(t('scr.helpEnded'), 'waving_hand_3d_default'); void loadMe(true); }
-      return;
-    }
-    haptic.tap(); sheets.screens();
-  },
+  /** the check-in page (ScreenSheet): seed: that session alone (the capsule); org: the page from that club's Studio; crew: an event's team, made and started */
+  screens: (seed?: ScreenSession, org?: Id, crew?: Id) => lazy(chunks.screen, { seed, org, crew }),
   /** Studio → an event: the organizer's screen (money, people, tools); org: a co-host's Studio (its report alone) */
   manage: (id: Id, staff?: boolean, org?: Id) => lazy(() => import('../../screens/club/EventManage.svelte'), { id, staff, org }, 'sheet.manage', `${id}:${!!staff}:${org ?? ''}`),
   /** next week's memo to DMP for a club (Head+): from Studio and the bot's Wednesday message */
@@ -367,7 +354,6 @@ export type AppLinks = {
   president: (org: number, token: string) => void;
   msBack: (force?: boolean) => void;
   checkIn: (p: string) => void;
-  helpRun: (p: string) => void;
   takeDoor: (token: string) => void;
 };
 /** open: gets the arg's groups; student: a guest signs in first (asStudent); arg: what follows `<prefix>_` (an id by default) */
@@ -460,18 +446,9 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
       });
     }, false, /^([a-z0-9_]{1,40}?)(?:_([A-Z2-7]{10}))?$/], // award codes are lowercase: the share code can't be one
     ci: [() => void app.checkIn(p), false, /^\d+_\d+_[0-9a-f]{16}$/], // the big screen's QR (server checkin.py)
-    hq: [() => asStudent(() => void app.helpRun(p), p), false, /^\d+_\d+_\d+_[0-9a-f]{16}$/], // an organizer's "help me mark people" QR
     et: [(token) => sheets.teamInvite(token), false, /^([0-9a-f]{24})$/], // a captain's invite to their team at an event (server evteams.invite)
     // the volunteers ledger's hand-over link: that session's door, mine to run (server vol.take)
     vh: [(token) => asStudent(() => void app.takeDoor(token), p), false, /^([0-9a-f]{32})$/],
-    meet: [(id) => {
-      ui.tab = 'club';
-      asStudent(async () => {
-        try { const s = await api.meetupSession(Number(id)); sheets.screens(undefined, undefined, s, s.org ?? undefined); }
-        catch { say(t('scr.notYours'), 'warning_3d'); }
-      }, p);
-    }],
-    sh: [(code) => sheets.screens(code), true, /^([0-9a-f]{16})$/], // /show's pairing QR: only a session's organizers bind it
     // the bot's first comment under a post, or a shared post: the Forum tab, that post in view (bare fp: the tab)
     fp: [(id, by) => { shared(by, id ? `fp_${id}` : 'fp'); channel.focus = id ? Number(id) : null; if (session.channel) ui.tab = 'forum'; }, false, /^(?:(\d+)(?:_([A-Z2-7]{10}))?)?$/],
     sj: [(id) => sheets.subject(id), false, /^([0-9a-f]{10})$/], // the bot: my listing on a subject was hidden: its card

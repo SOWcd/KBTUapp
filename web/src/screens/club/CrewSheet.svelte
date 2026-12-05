@@ -5,7 +5,6 @@
   // and the list after a confirm. Three named at most. Each tap answers at once; back if the server says no.
   import { api, ApiErr, staffEvents, type CrewKind, type CrewMember, type Id, type PersonRef } from '../../lib/api';
   import { say, overlays, type Overlay } from '../../lib/state/ui.svelte';
-  import QrCode from '@lucide/svelte/icons/qr-code';
   import { data, eventById } from '../../lib/state/data.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -31,22 +30,13 @@
   let failed = $state(false); // the first read failed: Retry, never an empty list that looks true
   const read = () => { failed = false; api.event(id).then((d) => (list = d.crew ?? [])).catch(() => { if (!list) failed = true; }); };
   $effect(() => { if (!covered) read(); });
-  let opening = $state(false); // one QR per tap: a second tap would start and open it twice
-  async function showQr() {
-    if (opening) return;
-    haptic.tap();
-    opening = true;
-    try { const s = await api.eventScreen(id); if (!s.started) await api.screenAct(s.session, 'start'); sheets.handQr(s.session); }
-    catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
-    finally { opening = false; }
-  }
   $effect(() => { if (list) onchange?.(list.length); });
 
   const e = $derived(eventById(id));
   // the club I give helpers for: the host first, else the co-host (as the server's _lead); the creator from Admin: the
   // host, as its President (server app.viewer)
   const mine = $derived(staffEvents.has(id) && session.me?.founder ? e?.org ?? null : [e?.org, e?.coHost].find((o) => o && RANK[session.me?.memberships.find((m) => m.org.id === o.id)?.role ?? 'member'] >= RANK.vice) ?? null);
-  const full = $derived((list ?? []).filter((x) => x.kind !== 'qr').length >= 3);
+  const full = $derived((list ?? []).length >= 3);
 
   // friends and the teams I lead, once each, not me, not already helping
   let q = $state('');
@@ -58,7 +48,7 @@
     return (q.trim() ? out.filter((p) => hit(q, [p.name, p.realName])) : out).slice(0, 30);
   });
 
-  const KIND = { scan: 'crew.scan', door: 'crew.door', qr: 'crew.qr' } as const;
+  const KIND = { scan: 'crew.scan', door: 'crew.door' } as const;
   const why = (x: unknown) => say(t(x instanceof ApiErr && x.code === 'rate_limited' ? 'crew.full' : x instanceof ApiErr && x.message === 'banned' ? 'crew.banned' : 'common.error'), 'pleading_face_3d');
 
   async function put(p: PersonRef, kind: CrewKind) {
@@ -88,7 +78,6 @@
   <p class="t-foot sub">{t('crew.hint')}</p>
   {#if list}
     <div class="list">
-      <Button kind="secondary" size="l" full loading={opening} onclick={showQr}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('crew.showQr')}</Button>
       <Group>
         {#each list as x (x.person.id)}
           {#snippet off()}<Button kind="secondary" size="s" onclick={() => drop(x.person)}>{t('crew.remove')}</Button>{/snippet}

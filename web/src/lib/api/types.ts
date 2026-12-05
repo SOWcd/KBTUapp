@@ -138,17 +138,13 @@ export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelRe
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
 export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
-export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; flagged?: number; scans?: number; reviewOnly?: boolean; event: Id | null; crew?: Id | null /* an event's team marked (not its guests) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; created?: Ts; screens: number; paired: number; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; helpers?: number; last?: { name: string; at: Ts; team?: boolean /* marked on the event's team list (server checkin._team) */ } | null /* show: the last one counted */ }
+export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; event: Id | null; crew?: Id | null /* an event's team marked (not its guests) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; created?: Ts; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; last?: { name: string; at: Ts; team?: boolean /* marked on the event's team list (server checkin._team) */ } | null /* show: the last one counted */ }
 /** A roll call's one screen (server roll.py): the QR (param), the list's rows with who came (how), the scans on no row. */
 export interface RollRow { key: string; name: string; note: string | null; user: Id | null; at: Ts | null; how: 'scan' | 'hand' | null }
 export interface RollOther { user: Id; name: string; note: string | null; at: Ts; student: boolean }
 export interface RollBoard { session: Id; org: Id | null; event: Id | null; title: string; started: Ts | null; ended: Ts | null; param: string | null; next: number; rows: RollRow[]; other: RollOther[] }
-/** The check-in the capsule shows (/api/me): one I run (ScreenSheet's numbers, for its first frame), or one I help at (my QR). until: when its event is over */
-export interface MeetupScan { id: Id; user: Id; name: string; at: Ts; phase: 'in' | 'out'; flag: 'outsider' | 'department' | 'unassigned' | null; review: 'added' | 'declined' | null; ask: boolean }
-export interface MeetupScans { rows: MeetupScan[]; next: Id | null }
-export type MyCheckin = (ScreenSession & { helper: false; until: Ts }) | { helper: true; session: Id; event: Id | null; title: string; scanner: boolean; until: Ts };
-/** A scan of an organizer's helper QR (server checkin.py): `joined` already in; `scanner` the event's door scanner is open to me */
-export interface ScreenHelper { session: Id; event: Id | null; title: string; joined: boolean; scanner: boolean }
+/** The check-in the capsule shows (/api/me): one I run (ScreenSheet's numbers, for its first frame). until: when its event is over */
+export type MyCheckin = ScreenSession & { until: Ts };
 /** text: a photo's thumbnail path (media/...), a profile's nick and "about me", else the words */
 export interface TakenDown { target: 'comment' | 'post' | 'event' | 'photo' | 'user' | 'tgc'; id: Id; text: string; at: Ts }
 /** My own comment the bot deleted in the forum channel's Telegram group (POST /api/me/tg-comment): to me alone. */
@@ -415,7 +411,7 @@ export interface Me {
   chessInvites?: number;
   game?: { game: Room['game']; id: Id } | null; // a game I'm still in (server rooms.mine): the launch opens it again
   androidApp?: boolean; // opened the installed Android app (Google Play) in the last 90 days: no install row, no tester sheet
-  bigScreen?: 'pair' | 'qr' | null; // Profile's "Big screen" row: scan a computer's QR (who runs events), or a helper's own QR
+  bigScreen?: 'pair' | null; // Profile's check-in row: who runs events, or holds a handed-over door
   bio: string;
   showcase: string[];
   settings: Settings;
@@ -460,7 +456,7 @@ export interface CohostInvite { event: { id: Id; title: string; startsAt: Ts; pl
   host: OrgRef; at: Ts; channel: boolean }
 /** an event's temporary door helper (server logic/crew.py): `scan` the scanner only, `door` the whole door; `org` the club that gave it */
 export type CrewKind = 'scan' | 'door';
-export interface CrewMember { person: PersonRef; kind: CrewKind | 'qr' /* let in by the helper's QR: the scanner */; org: Id }
+export interface CrewMember { person: PersonRef; kind: CrewKind; org: Id }
 
 /** a club's report after its event (server logic/evreports.py, REPORTS=1), for the club's people with the "reports" right */
 export type ReportMark = 'present' | 'late' | 'absent' | 'excused';

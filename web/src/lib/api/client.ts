@@ -654,19 +654,12 @@ export const server = {
   assistantSend: (mark: string, pair: string, q: string, a: string): Promise<void> => call('POST', '/assistant/send', { mark, pair, q, a }), // on 👎, the student's own tap: this one signed question and answer, no name
   eventFill: (org: Id, text: string, have?: ChatFill, question?: string): Promise<ChatFill> => call('POST', `/orgs/${org}/events/fill`, { text, have, question }),
   qrCheckin: (p: string): Promise<{ title: string; done: boolean; left?: boolean; event?: Id | null; again?: boolean; already?: Ts; flagged?: boolean; team?: boolean /* marked on the event's team list, not as a guest */ }> => call('POST', '/checkin', { p }), // a scan of the big screen's QR (ci_…): done = counted, else waits for my sign-up
-  screens: (): Promise<import('./types').ScreenSession[]> => call('GET', '/screens'), // the check-in sessions I run (/show)
-  bindScreen: (code: string, session?: Id): Promise<import('./types').ScreenSession> => call('POST', '/screens/bind', { code, session }), // a scan of /show's pairing QR (sh_…); conflict/pick: say which session
-  screenAct: (id: Id, act: 'start' | 'finish' | 'unpair' | 'out' | 'in' | 'show'): Promise<import('./types').ScreenSession> => call('POST', `/screens/${id}/${act}`), // out/in: the QR marks leaving or arriving; show: this phone is showing it (the lease, checkin.py)
-  screenHand: (id: Id): Promise<import('./types').ScreenSession> => call('POST', `/screens/${id}/helpers`), // the QR that lets someone help run it (hq_…); param is that QR, helpers how many
-  screenHandsOff: (id: Id): Promise<import('./types').ScreenSession> => call('DELETE', `/screens/${id}/helpers`), // every helper out
-  qrHelper: (p: string, join?: boolean): Promise<import('./types').ScreenHelper> => call('POST', '/screens/helper', { p, join }), // a scan of that QR; join: yes, I'll help
+  screens: (): Promise<import('./types').ScreenSession[]> => call('GET', '/screens'), // the check-in sessions I run
+  screenAct: (id: Id, act: 'start' | 'finish' | 'out' | 'in' | 'show'): Promise<import('./types').ScreenSession> => call('POST', `/screens/${id}/${act}`), // out/in: the QR marks leaving or arriving; show: this phone is showing it (the lease, checkin.py)
   eventScreen: (event: Id): Promise<import('./types').ScreenSession> => call('POST', `/events/${event}/screen`), // an event's own session, made on first use (organizers)
   clubScreen: (org: Id, title: string, who: 'club' | 'all' | Id): Promise<import('./types').ScreenSession> => call('POST', `/orgs/${org}/screens`, { title, who }), // a club's own session, no event (who runs its sessions; capped); who: the expected list frozen now (a tag's id: its people)
   screenBadge: (id: Id, qr: string): Promise<{ person: string; done: boolean }> => call('POST', `/screens/${id}/badge`, { qr }), // marked by hand: a student's badge QR scanned by who runs it
   screenPeople: (id: Id): Promise<{ came: string[]; other: string[]; absent: string[] }> => call('GET', `/screens/${id}/people`), // the host's three lists: the members who came, who came not on the list, the members who haven't
-  meetupSession: (id: Id): Promise<import('./types').ScreenSession> => call('GET', `/screens/${id}`),
-  meetupScans: (id: Id, before?: Id): Promise<import('./types').MeetupScans> => call('GET', `/screens/${id}/scans${before ? `?before=${before}` : ''}`),
-  meetupDecide: (id: Id, user: Id, add: boolean): Promise<import('./types').MeetupScans> => call('POST', `/screens/${id}/scans/${user}`, { add }),
   existingCrewScreen: (event: Id): Promise<import('./types').ScreenSession | null> => call('GET', `/events/${event}/crew-screen`),
   crewScreen: (event: Id, title: string, who: 'club' | Id = 'club'): Promise<import('./types').ScreenSession> => call('POST', `/events/${event}/crew-screen`, { title, who }), // an event's team marked: its club's session, made once (the one there is after)
   screenCsv: (id: Id): Promise<{ url: string; name: string }> => call('POST', `/screens/${id}/csv`), // a short-lived link for Telegram's download

@@ -408,7 +408,7 @@
     }
     // <prefix>_<arg>: one table (lib/state/openers.ts); a link the app doesn't know (cut, mistyped, or from something
     // since gone): said, not silently dropped (owner, Oct 30)
-    if (!openDeepLink(p, { join: (o, tk) => acceptLink(o, tk, false), president: (o, tk) => acceptLink(o, tk, true), msBack, checkIn, helpRun, takeDoor }, afterSignIn) && p) say(t('link.unknown'), 'thinking_face_3d');
+    if (!openDeepLink(p, { join: (o, tk) => acceptLink(o, tk, false), president: (o, tk) => acceptLink(o, tk, true), msBack, checkIn, takeDoor }, afterSignIn) && p) say(t('link.unknown'), 'thinking_face_3d');
   }
 
   // the app was closed while away at Microsoft (the page returns to plain Telegram): someone new types the student ID
@@ -436,27 +436,10 @@
   }
 
   async function takeDoor(token: string): Promise<void> {
-    try { const s = await api.volTake(token); haptic.ok(); sheets.screens(undefined, undefined, s); }
+    try { const s = await api.volTake(token); haptic.ok(); sheets.screens(s); }
     catch (e) {
       haptic.error();
       say(t(!(e instanceof ApiErr) ? 'common.error' : e.message === 'member' ? 'ledg.handNotMember' : e.code === 'not_found' || e.code === 'conflict' ? 'ledg.handDead' : 'common.error'), 'pleading_face_3d');
-    }
-  }
-
-  // An organizer's helper QR: the event named first, then its QR on this phone. The way back after closing it: the capsule
-  async function helpRun(p: string): Promise<void> {
-    try {
-      let h = await api.qrHelper(p);
-      if (!h.joined) {
-        if (!(await sheets.ask({ title: t('scr.helpAsk', { title: h.title }), text: t('scr.helpText'), ok: t('scr.helpYes'), cancel: t('scr.keep') }))) return;
-        h = await api.qrHelper(p, true);
-        void loadMe(true); // the capsule: my way back to this QR
-      }
-      haptic.ok();
-      sheets.helperQr(h.session, h.event, h.scanner);
-    } catch (e) {
-      haptic.error();
-      say(!(e instanceof ApiErr) ? t('common.error') : e.code === 'closed' ? t('ci.closed') : e.message === 'qr' || e.message === 'qr_old' ? t('scr.helpOld') : t('common.error'), 'pleading_face_3d');
     }
   }
 

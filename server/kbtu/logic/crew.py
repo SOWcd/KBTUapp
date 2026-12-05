@@ -32,28 +32,7 @@ def kind(con, v: Viewer, e: sqlite3.Row) -> str | None:
         return None  # made team-only or a partner's since: the team's own door
     r = con.execute(f"""SELECT kind FROM event_crew WHERE event_id = :e AND user_id = :u AND org_id IN ({_RUNNING})
         AND NOT EXISTS (SELECT 1 FROM org_bans WHERE user_id = :u AND org_id IN ({_RUNNING}))""", {"e": e["id"], "u": v.id}).fetchone()
-    if r:
-        return r["kind"]
-    s = one(con, "SELECT * FROM qr_sessions WHERE event_id = ?", e["id"])
-    return "scan" if s and qr_helping(con, v, s) else None  # let in by the organizer's QR: the scanner alone, while the session runs
-
-
-def barred(con, uid: int, s: sqlite3.Row) -> bool:
-    """A check-in session (checkin.py) closed to this person: a club running it banned them, or no club runs its event now."""
-    clubs = _running(con, s["event_id"]) if s["event_id"] else [s["org_id"]]
-    return not clubs or bool(one(con, f"SELECT 1 FROM org_bans WHERE user_id = ? AND org_id IN ({','.join('?' * len(clubs))})", uid, *clubs))
-
-
-def qr_helping(con, v: Viewer, s: sqlite3.Row) -> bool:
-    """My QR helper's right at this session, checked at use: it ends with the session, on removal, with a ban, with the student."""
-    return v.student and s["started_at"] is not None and s["ended_at"] is None and not barred(con, v.id, s) \
-        and bool(one(con, "SELECT 1 FROM qr_helpers WHERE session_id = ? AND user_id = ?", s["id"], v.id))
-
-
-# qr_helping's person and club checks as SQL over a qr_sessions row `s` (checkin.running, a query for all of them); binds the user twice
-_CLUBS = _RUNNING.replace(":e", "s.event_id")
-QR_HELPING = f"""(s.id IN (SELECT session_id FROM qr_helpers WHERE user_id = ?) AND (s.event_id IS NULL OR EXISTS ({_CLUBS}))
-    AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.user_id = ? AND (s.event_id IS NULL AND b.org_id = s.org_id OR b.org_id IN ({_CLUBS}))))"""
+    return r and r["kind"]
 
 
 def _running(con, eid: int) -> list[int]:
@@ -73,11 +52,7 @@ def view(con, v: Viewer, e: sqlite3.Row) -> list[dict] | None:
         return None
     named = [{"person": person_ref(p), "kind": p["kind"], "org": p["org_id"]} for p in rows(con, f"""SELECT {PERSON_COLS}, c.kind, c.org_id
         FROM event_crew c JOIN users u ON u.id = c.user_id LEFT JOIN students s ON s.user_id = u.id WHERE c.event_id = ? ORDER BY c.created_at""", e["id"])]
-    # and whom the helper's QR let in (checkin.py qr_helpers): the scanner, until Finish; one list of helpers
-    seen = {x["person"]["id"] for x in named}
-    return named + [{"person": person_ref(p), "kind": "qr", "org": e["org_id"]} for p in rows(con, f"""SELECT {PERSON_COLS} FROM qr_helpers h
-        JOIN qr_sessions q ON q.id = h.session_id AND q.event_id = ? AND q.ended_at IS NULL JOIN users u ON u.id = h.user_id
-        LEFT JOIN students s ON s.user_id = u.id ORDER BY h.created_at""", e["id"]) if p["id"] not in seen]
+    return named
 
 
 def put(con, v: Viewer, eid: int, uid: object, what: object) -> list[dict]:
@@ -117,11 +92,6 @@ def drop(con, v: Viewer, eid: int, uid: int) -> list[dict]:
     with tx(con):
         e = one(con, "SELECT * FROM events WHERE id = ?", eid)
         r = e and one(con, "SELECT * FROM event_crew WHERE event_id = ? AND user_id = ?", eid, uid)
-        if not r and e and _lead(con, v, eid):  # let in by the helper's QR: out of its session's helpers
-            if not con.execute("DELETE FROM qr_helpers WHERE user_id = ? AND session_id IN (SELECT id FROM qr_sessions WHERE event_id = ?)", (uid, eid)).rowcount:
-                raise ApiError("not_found")
-            log_action(con, v.id, "crew_drop", f"user:{uid}", json.dumps({"event": eid, "kind": "qr"}))
-            return view(con, v, e) or []
         if not r:
             raise ApiError("not_found")
         if not (at_least(role_in(con, v, r["org_id"]), "vice") or at_least(role_in(con, v, e["org_id"]), "vice")):

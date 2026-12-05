@@ -1,39 +1,23 @@
-"""Check-in by a QR on a big screen (/show) and the door's team (checkin.py)."""
+"""Check-in sessions by a rotating QR, the roll call and the door's team (checkin.py, roll.py)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Body, Header, Request
+from fastapi import APIRouter, Body, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from .. import checkin as qr
 from .. import roll, texts
-from ..app import Con, Me, _visitor_ip
+from ..app import Con, Me
 from .shared import Setup
 
 
 def add(api: APIRouter, s: Setup) -> None:
     cfg = s.cfg
 
-    # ------------------------------------------------------------ check-in by a QR on a big screen (checkin.py)
-
-    # the laptop (no Telegram): a pairing code, then what to show; its secret in a header, never in a URL
-    @api.post("/api/screen/pair")
-    def screen_pair(request: Request, con: Con):
-        return {**qr.pair(con, cfg.token_key, _visitor_ip(request)), "bot": f"https://t.me/{cfg.bot_username}?startapp="}
-
-    @api.get("/api/screen")
-    def screen_show(con: Con, x_screen: str = Header("")):
-        return {**qr.screen(con, cfg.token_key, x_screen), "bot": f"https://t.me/{cfg.bot_username}?startapp="}
-
-    # the organizer's phone: pair a screen, run the session, the list
+    # ------------------------------------------------------------ check-in sessions (checkin.py): the organizer's phone
     @api.get("/api/screens")
     def screen_sessions(con: Con, v: Me):
         return qr.sessions(con, cfg.token_key, v)
-
-    @api.post("/api/screens/bind")
-    def screen_bind(con: Con, v: Me, body: dict = Body(...)):
-        sid = body.get("session")
-        return qr.bind(con, cfg.token_key, v, str(body.get("code") or ""), int(sid) if isinstance(sid, int) else None)
 
     @api.post("/api/orgs/{oid}/screens")
     def club_screen(oid: int, con: Con, v: Me, body: dict = Body(...)):
@@ -111,34 +95,9 @@ def add(api: APIRouter, s: Setup) -> None:
     def screen_people(sid: int, con: Con, v: Me):
         return qr.people(con, v, sid)
 
-    @api.get("/api/screens/{sid}")
-    def meetup_session(sid: int, con: Con, v: Me):
-        return qr.meetup_session(con, cfg.token_key, v, sid)
-
-    @api.get("/api/screens/{sid}/scans")
-    def meetup_scans(sid: int, con: Con, v: Me, before: int | None = None):
-        return qr.meetup_scans(con, v, sid, before)
-
-    @api.post("/api/screens/{sid}/scans/{uid}")
-    def meetup_decide(sid: int, uid: int, con: Con, v: Me, body: dict = Body(...)):
-        return qr.meetup_decide(con, v, sid, uid, body.get("add"))
-
     @api.post("/api/screens/{sid}/csv")
     def screen_csv_link(sid: int, con: Con, v: Me):
         return qr.csv_link(con, cfg.token_key, v, sid)
-
-    # helpers, let in by a QR (checkin.py)
-    @api.post("/api/screens/helper")
-    def screen_helper(con: Con, v: Me, body: dict = Body(...)):
-        return qr.helper(con, cfg.token_key, v, str(body.get("p") or ""), body.get("join") is True)
-
-    @api.post("/api/screens/{sid}/helpers")
-    def screen_hand(sid: int, con: Con, v: Me):
-        return qr.hand(con, cfg.token_key, v, sid)
-
-    @api.delete("/api/screens/{sid}/helpers")
-    def screen_hands_off(sid: int, con: Con, v: Me):
-        return qr.hands_off(con, cfg.token_key, v, sid)
 
     @api.post("/api/screens/{sid}/{act}")
     def screen_act(sid: int, act: str, con: Con, v: Me):
