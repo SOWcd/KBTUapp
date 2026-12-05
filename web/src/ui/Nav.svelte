@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Bottom nav (floating glass: base.css .glass-pill is this bar's recipe, kept there so every island is the same glass): each icon with its
-  // name under it (the first-day review: newcomers didn't read the icons alone; lib/ux.ts has the variants); the active one in full ink on a raised lighter pill that glides to it on the tab
+  // Bottom nav (floating glass: base.css .glass-pill is this bar's recipe, kept there so every island is the same glass): each icon alone;
+  // the active one in full ink on a raised lighter pill that glides to it on the tab
   // spring, a slight stretch on the way. Equal tabs
   // that stay put, so nothing jumps while a drag previews them. Press and drag along the bar previews tabs; the tab
   // switches on release. Always the slim size; hides under a sheet (and the Feed). The corner: its own round glass
@@ -16,7 +16,6 @@
   import { glass, refract } from './glass';
   import { motion } from './motion';
   import { TAB_ICON } from './icons';
-  import '../lib/ux';
 
   // the tabs shown (the forum only where the server opened it), each with its label and dot
   let { tabs, labels, dot = [] }: { tabs: Tab[]; labels: string[]; dot?: boolean[] } = $props();
