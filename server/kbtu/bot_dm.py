@@ -174,9 +174,9 @@ async def _suggest(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dict
 
 
 def announcement(msg: dict) -> bool:
-    """A forwarded message in a private chat that reads like an event's announcement (autoev.worth: no model)."""
+    """A forwarded message in a private chat with cues for an event announcement."""
     return (msg.get("chat") or {}).get("type") == "private" and bool(msg.get("forward_origin")) \
-        and logic.autoev.worth(logic.fwdev.text_of(msg))
+        and logic.fwdev.worth(logic.fwdev.text_of(msg))
 
 
 # the answer for each outcome of fwdev.take: its template and the button's start parameter

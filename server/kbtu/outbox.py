@@ -189,9 +189,10 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         return (*texts.bot_message(lang, kind, org=e["name"]), f"st_{e['org_id']}") if e else None
     if kind == "fwd_suggest":  # fs:<org>:<day>, to the club's President and Vices: forwarded announcements wait in Studio (logic/fwdev.py)
         o = one(con, """SELECT o.id, o.name FROM orgs o JOIN org_members m ON m.org_id = o.id AND m.user_id = ? AND m.role IN ('president', 'vice')
+            JOIN students s ON s.user_id = m.user_id AND s.manual = 0
             WHERE o.id = ? AND o.status = 'active' AND EXISTS (SELECT 1 FROM fwd_events f JOIN events e ON e.id = f.event_id AND e.status = 'draft'
               AND e.hidden_at IS NULL JOIN event_reviews r ON r.event_id = e.id AND r.asked_at IS NOT NULL WHERE f.org_id = o.id)""", m["user_id"], int(ref[1]))
-        return (*texts.bot_message(lang, kind, org=o["name"]), f"st_{o['id']}") if o else None
+        return (*texts.bot_message(lang, kind, org=o["name"]), f"st_{o['id']}") if o and "events" in logic.rights_of(con, m["user_id"], o["id"]) else None
     if kind in ("event_approved", "event_returned"):  # ea:<event>, eb:<event>:<day>, to the member who made it; quiet if it changed since
         # returned: only to a member, who fixes it in Studio (a forwarded suggestion's sender outside the club can't)
         back = "" if kind == "event_approved" else """AND EXISTS (SELECT 1 FROM event_reviews r WHERE r.event_id = e.id AND r.asked_at IS NULL AND r.reason IS NOT NULL)

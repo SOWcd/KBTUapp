@@ -211,7 +211,8 @@ def _rest_for(r: httpx.Response) -> float:
 async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens: int = 800, temperature: float = 0.2,
                check: Callable[[str], bool] | None = None, con=None, only: tuple[str, ...] | None = None,
                timeout: float = TIMEOUT, chain: str | None = None, race: bool = False, effort: str | None = None,
-               lead: str | None = None, lead_ok: Callable[[], bool] | None = None) -> tuple[str, str]:
+               lead: str | None = None, lead_ok: Callable[[], bool] | None = None,
+               log_response: bool = True) -> tuple[str, str]:
     """(the answer's text, the link that gave it). check: is this answer usable (JSON that parses, ...)? If not, the next
     link is asked; the one that answered doesn't rest for it. only: these providers and no other, whatever AI_CHAIN says
     (what the privacy policy names for a text), asked in that order; chain: a caller's own links instead of the shared
@@ -223,7 +224,7 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
     lead: links ("provider:model,...", outside only= and chain=) asked first, each
     within LEAD_WAIT and once more after a busy failure; then everything above as without it. No key: nothing asked.
     lead_ok: asked (in a thread) right before each send to a lead; False: that lead is skipped, the chain runs (the
-    student's yes withdrawn while the question was on its way)."""
+    student's yes withdrawn while the question was on its way). Disable log_response for errors that may echo private text."""
     answered = busy = False
     after = None  # the last busy answer's Retry-After, in seconds (inf: one we can't read)
     path = con.execute("PRAGMA database_list").fetchone()[2] if con is not None else None  # the file, for _count's own connection
@@ -277,8 +278,11 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
             # A bad key or missing model affects every request to this link. A request error skips one attempt.
             if r.status_code in (401, 402, 403, 404):
                 _rest_until(link.name, time.time() + REST_BROKEN)
-            said = "(withheld: it repeats the key)" if link.token in r.text else r.text[:160].replace("\n", " ")  # never headers
-            log.warning("ai %s: http %d: %s", link.name, r.status_code, said)
+            if log_response:
+                said = "(withheld: it repeats the key)" if link.token in r.text else r.text[:160].replace("\n", " ")
+                log.warning("ai %s: http %d: %s", link.name, r.status_code, said)
+            else:
+                log.warning("ai %s: http %d", link.name, r.status_code)
             await asyncio.to_thread(_count, path, link.name, False, why=f"http {r.status_code}")
             return None
         try:

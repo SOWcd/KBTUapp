@@ -719,8 +719,10 @@ FILL_COLORS = {"red": "#F2542D", "orange": "#FF8A3D", "amber": "#FFB23D", "lime"
 FILL = """You read a student club's event announcement and fill the event form. Today is {today} (Almaty).
 Reply with JSON only, no other text:
 {{"title": "...", "date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start": "HH:MM", "end": "HH:MM", "place": "...", "description": "...", "price": 0, "emoji": "...", "color": "...", "lang": null, "tr": null}}
-title: the event's name, at most 80 characters, no emoji, no date. date: the day it happens (no year given: the next
-such date from today). end_date: only when it lasts several days (21.11 – 22.11), its last day, else null. start, end: 24-hour local time; end only when the announcement gives it, else null (never a guessed length). place: as written (a room number, a hall, an address), at most
+title: the event's full name, no emoji, no date. The app shortens long titles and keeps the full name in the description.
+date: the day it happens (no year given: the next such date from today). end_date: only when it lasts several days
+(21.11 – 22.11), its last day, else null. start, end: 24-hour local time; end only when the announcement gives it,
+else null (never a guessed length). place: as written (a room number, a hall, an address), at most
 80 characters. price: tenge, a whole number, only if it says it's paid; always one person's price (a fee per team and per player: the player's).
 description: the announcement rewritten cleanly for the event's page in the app, in its own language and with its own
 facts, at most 2000 characters, without the title, date, time and place (the form shows them). Shape it to be read on a
@@ -948,13 +950,9 @@ def fill_answered(text: str, chat: bool = False, src: str = "") -> bool:
                                              x.keys() & {"title", "place", "description", "date", "end_date", "start", "end", "price"}))
 
 
-def filled(text: str, src: object = "", chat: bool = False) -> dict:
-    """The model's form, each field kept only in the shape the editor takes (anything else: left for the person). `src`:
-    the announcement itself, whose first meeting link (a known host's, found in plain code) makes the event online."""
-    x = _parse(text) or {}
-    out = _chat_fields(x, str(src or "")) if chat else {}
-    if (link := meet_link(str(src or ""))) and link != out.get("externalUrl"):
-        out["onlineUrl"] = link
+def _filled_copy(x: dict, chat: bool) -> dict:
+    """Announcement copy, including the full name when it does not fit the title field."""
+    out = {}
     full = ""
     for k, most in (("title", 80), ("place", 80), ("description", 2000)):
         if isinstance(x.get(k), str) and x[k].strip():
@@ -969,6 +967,18 @@ def filled(text: str, src: object = "", chat: bool = False) -> dict:
         out["description"] = f"{full}\n\n{out.get('description', '')}".strip()[:2000]
     if "description" in out:
         out["description"] = _paras(out["description"])
+    return out
+
+
+def filled(text: str, src: object = "", chat: bool = False, *, redact_contacts: bool = False) -> dict:
+    """The model's form, each field kept only in the shape the editor takes (anything else: left for the person). `src`:
+    the announcement itself, whose first meeting link (a known host's, found in plain code) makes the event online."""
+    x = _parse(text) or {}
+    out = _chat_fields(x, str(src or "")) if chat else {}
+    if (link := meet_link(str(src or ""))) and link != out.get("externalUrl"):
+        out["onlineUrl"] = link
+    redact_contacts = chat or redact_contacts
+    out.update(_filled_copy(x, redact_contacts))
     if _date(x.get("date")):
         out["date"] = x["date"]
     if _date(x.get("end_date")) and (chat or "date" in out) and x["end_date"] > out.get("date", ""):
@@ -982,15 +992,10 @@ def filled(text: str, src: object = "", chat: bool = False) -> dict:
         out["color"] = FILL_COLORS[x["color"]]
     # the announcement in all three languages: the other two as the club wrote them (organizing._own_tr keeps them)
     tr, rest = x.get("tr"), set(LANGS) - {str(x.get("lang"))}
-    if "title" in out and len(rest) == 2 and isinstance(tr, dict) and all(isinstance(tr.get(k), dict) and isinstance(tr[k].get("title"), str)
-                                                                          and tr[k]["title"].strip() for k in rest):
-        out["tr"] = {"lang": x["lang"], **{k: {"title": tr[k]["title"].strip()[:80],
-                                               "description": _paras(str(tr[k].get("description") or ""))[:2000]} for k in rest}}
-        if chat:
-            for k in rest:
-                out["tr"][k] = {field: _fill_contacts(value, "event")[0] for field, value in out["tr"][k].items()}
-            if any(not out["tr"][k]["title"] for k in rest):
-                del out["tr"]
+    if "title" in out and len(rest) == 2 and isinstance(tr, dict) and all(isinstance(tr.get(k), dict) for k in rest):
+        copies = {k: _filled_copy({"title": tr[k].get("title"), "description": tr[k].get("description")}, redact_contacts) for k in rest}
+        if all("title" in copy for copy in copies.values()):
+            out["tr"] = {"lang": x["lang"], **{k: {"description": "", **copy} for k, copy in copies.items()}}
     return out
 
 

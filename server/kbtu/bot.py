@@ -562,8 +562,8 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                         continue
                     try:
                         body = await _forward(cfg, http, con, msg)
-                    except Exception:  # never get stuck on this update; the person may forward it again
-                        log.exception("forward")
+                    except Exception as exc:  # an error never records the forwarded message
+                        log.warning("forward: %s", type(exc).__name__)
                         body = None
                 elif msg.get("chat_shared") or (msg.get("forward_origin") or not _file(msg)) and not _sched_file(msg) and logic.chat_links(msg):
                     try:

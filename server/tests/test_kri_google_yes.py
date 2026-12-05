@@ -112,7 +112,7 @@ def test_deleting_the_account_removes_the_yes(kri):
 
 def test_answer_times_with_old_rows(env, con):
     _, cfg = env
-    day = time.strftime("%Y-%m-%d", time.gmtime())
+    day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + logic.core.TZ))  # llm._count keys by Almaty's day
     con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"ai_use:{day}", json.dumps({"groq:g/m": [2, 1]})))
     con.execute("INSERT INTO meta (key, value) VALUES ('ai_use:2026-01-01', ?)", (json.dumps({"cf:x": [5, 0]}),))
     llm._count(cfg.db_path, "groq:g/m", True, 1500)
