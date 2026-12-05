@@ -139,6 +139,7 @@ def test_web_flows_errors_and_timings_match_the_allowlist():
     names = set(re.findall(r"'((?:signup|paid|post|edit|join|streak)\.[a-z0-9]+)'", src))
     assert names == {k for k in (*stats.FLOW_KEYS, *stats.STREAK) if k.startswith(("signup.", "paid.", "post.", "edit.", "join.", "streak."))}
     union = lambda name: re.findall(r"'([a-z_]+)'", re.search(rf"type {name} = (.*?);", src, re.S).group(1))  # noqa: E731
+    assert tuple(union("JsShape")) == stats.JS_SHAPES
     assert tuple(union("JsKind")) == stats.JS_KINDS and tuple(union("ApiKind")) == stats.API_KINDS
     codes = re.search(r"interface ApiError \{ error: (.*?);", (web / "lib/api/types.ts").read_text(encoding="utf-8")).group(1)
     assert set(re.findall(r"'([a-z_]+)'", codes)) == set(stats.API_KINDS) - {"network", "server", *stats.EXPECTED}  # the server's codes, all of them

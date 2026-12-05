@@ -90,7 +90,9 @@ describe('usage counters', () => {
   it('counts a crash, a failed call and a screen\'s time by class only', async () => {
     vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 16));
     const { count, crashed, timed, flush } = await launch(null);
-    crashed('tab.forum', new TypeError('x of undefined'));
+    vi.stubGlobal('location', { origin: 'https://app.test' });
+    crashed('tab.forum', Object.assign(new TypeError("Cannot read properties of undefined (reading 'x')"), { stack: 'at f (https://app.test/assets/A.js:1:2)' }));
+    crashed('tab.forum', new TypeError('x is not a function')); // its stack has no frame of ours: a foreign script's
     crashed('tab.forum', new Error('Failed to fetch dynamically imported module: https://x/Map.js'));
     crashed('tab.forum', new TypeError('Failed to fetch')); // Chrome: a fetch with no answer
     crashed('tab.forum', new TypeError('Load failed')); // Safari's words for it
@@ -101,7 +103,7 @@ describe('usage counters', () => {
     timed('sheet.event', performance.now() - 300);
     vi.advanceTimersByTime(40);
     flush();
-    expect(sent()).toEqual([{ 'js.tab.forum.type': 1, 'js.tab.forum.chunk': 1, 'js.tab.forum.fetch': 2, 'js.tab.forum.other': 1, 'api.sheet.pay.network': 1, 'tti.sheet.event.ios.2': 1 }]);
+    expect(sent()).toEqual([{ 'js.tab.forum.type': 2, 'jst.tab.forum.undef': 1, 'jst.tab.forum.ext': 1, 'js.tab.forum.chunk': 1, 'js.tab.forum.fetch': 2, 'js.tab.forum.other': 1, 'api.sheet.pay.network': 1, 'tti.sheet.event.ios.2': 1 }]);
   });
 
   it('a visit over midnight is split between the two days', async () => {

@@ -142,3 +142,10 @@ def test_unanswered_suggestions_go_after_30_days(listed, monkeypatch):
     assert c.get("/api/me", headers=tma(1)).json()["suggested"] is None  # not offered even before the sweep
     logic.stats_day(con)
     assert _rows(con) == 0
+
+
+def test_deleting_the_account_drops_my_username_suggestion(listed):
+    c, cfg, con, *_ = listed
+    assert con.execute("SELECT 1 FROM profile_suggestions WHERE username = 'fake_nick'").fetchone()
+    delete_now(c, cfg, NICK)
+    assert not con.execute("SELECT 1 FROM profile_suggestions WHERE username = 'fake_nick'").fetchone()
