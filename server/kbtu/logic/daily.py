@@ -381,7 +381,7 @@ def admin_ai(con, v: Viewer, chain: list[str] | None = None, *, kri: bool = True
     count = lambda sql, *a: one(con, "SELECT COUNT(*) " + sql, *a)[0]  # noqa: E731
     failed = [{"kind": "event", "id": r["id"], "title": r["title"]} for r in rows(con, f"SELECT e.id, e.title {ev} AND e.lang IS NULL AND e.ai_tries >= ?", core.now(), AI_TRIES)] \
         + [{"kind": "org", "id": r["id"], "title": r["name"]} for r in rows(con, f"SELECT id, name {og} AND lang IS NULL AND ai_tries >= ?", AI_TRIES)]
-    return {**ai_state(con), "chain": chain or [], "usage": llm.usage(con),
+    return {**ai_state(con), "chain": chain or [], "usage": llm.usage(con), "health": llm.health(con),
             "events": {"done": count(f"{ev} AND e.lang IS NOT NULL", core.now()), "waiting": count(f"{ev} AND e.lang IS NULL AND e.ai_tries < ?", core.now(), AI_TRIES)},
             "clubs": {"done": count(f"{og} AND lang IS NOT NULL"), "waiting": count(f"{og} AND lang IS NULL AND ai_tries < ?", AI_TRIES)},
             "failed": failed, "assistant": assistant.seen(con) if kri else {
