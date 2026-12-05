@@ -19,7 +19,7 @@
   import Badge from '../../ui/Badge.svelte';
 
   let { overlay, chess = false }: { overlay: Overlay; chess?: boolean } = $props();
-  if (chess) warm(lobbyView); // the lobby opens in its tap's frame
+  $effect(() => { if (chess) warm(lobbyView); }); // the lobby opens in its tap's frame
   const invites = $derived(session.me?.chessInvites ?? 0);
   const games = $derived([
     { id: 'spy', icon: HatGlasses, name: gw('spy.title'), line: gw('spy.f.players'), n: 0, open: () => void sheets.spy() },
