@@ -20,7 +20,6 @@
   import Music from '@lucide/svelte/icons/music';
   import { warmChess } from '../../lib/api/chess';
   import { chunks, warm } from '../../lib/state/openers';
-  import { lobbyView } from '../../lib/games/chess';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
@@ -78,7 +77,6 @@
   const chessStudent = $derived(!me?.deleteAt && me?.student && !me.student.manual && !me.student.studentId.startsWith('staff') && me.student.consent !== 'staff');
   $effect(() => {
     if (ui.tab !== 'profile' || !session.verified || !chessStudent || !me) return;
-    warm(lobbyView);
     warm(chunks.games);
     void warmChess(me.id).catch(() => {});
   });

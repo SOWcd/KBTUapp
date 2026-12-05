@@ -9,7 +9,8 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { gw } from '../../lib/i18n/games';
   import { cw } from '../../lib/i18n/chess';
-  import { openChessLobby } from '../../lib/games/chess';
+  import { lobbyView, openChessLobby } from '../../lib/games/chess';
+  import { warm } from '../../lib/state/openers';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import type { Overlay } from '../../lib/state/ui.svelte';
@@ -18,6 +19,7 @@
   import Badge from '../../ui/Badge.svelte';
 
   let { overlay, chess = false }: { overlay: Overlay; chess?: boolean } = $props();
+  if (chess) warm(lobbyView); // the lobby opens in its tap's frame
   const invites = $derived(session.me?.chessInvites ?? 0);
   const games = $derived([
     { id: 'spy', icon: HatGlasses, name: gw('spy.title'), line: gw('spy.f.players'), n: 0, open: () => void sheets.spy() },
