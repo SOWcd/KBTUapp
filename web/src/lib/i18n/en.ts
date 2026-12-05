@@ -1151,7 +1151,6 @@ const en: Dict = {
   'login.closed': "Student sign-in isn't open here yet",
   'me.settings': "Settings",
   'me.admin': "Admin panel",
-  'me.ai': "AI accounts",
   'fo.title': "Find people",
   'fo.skillsOf': "Skills",
   'fo.offers': "Offers",
