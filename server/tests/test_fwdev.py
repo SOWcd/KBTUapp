@@ -65,7 +65,7 @@ def test_manager_gets_the_clubs_draft(env, monkeypatch):
     assert "Today is " in calls[0][0]["content"] and '{"event": false}' in calls[0][0]["content"]
     assert c.get(f"/api/events/{e['id']}", headers=tma(20)).json()["status"] == "draft"
     # the same post again (a retry, a second forward): the same answer, no second model call, no second draft
-    assert _send(con, cfg, msg) == body and len(calls) == 1
+    assert bot.styled(_send(con, cfg, msg)) == body and len(calls) == 1  # body: as sent, painted by bot._tg
     assert con.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 1
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fwd_suggest'").fetchone()
 
