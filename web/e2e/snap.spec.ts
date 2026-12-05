@@ -418,6 +418,7 @@ async function spy(p: Phone, room?: SpyRoom) {
   });
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await page.locator('[data-game=spy]').click(); // the Games picker
   const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
   await expect(sheet.locator('.home')).toBeVisible();
   if (room) {
@@ -427,6 +428,14 @@ async function spy(p: Phone, room?: SpyRoom) {
   }
   return sheet;
 }
+
+test('Games, the picker', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await expect(page.locator('[data-game=chess]')).toBeVisible();
+  await shot(p, 'games');
+});
 
 test('Spy, no room yet', async ({ open }) => {
   const p = await ali(open);

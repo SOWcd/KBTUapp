@@ -18,11 +18,9 @@
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import MessageCircleHeart from '@lucide/svelte/icons/message-circle-heart';
   import Music from '@lucide/svelte/icons/music';
-  import ChessPawn from '@lucide/svelte/icons/chess-pawn';
   import { warmChess } from '../../lib/api/chess';
-  import { warm } from '../../lib/state/openers';
-  import { lobbyView, openChessLobby } from '../../lib/games/chess';
-  import { cw } from '../../lib/i18n/chess';
+  import { chunks, warm } from '../../lib/state/openers';
+  import { lobbyView } from '../../lib/games/chess';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
@@ -81,6 +79,7 @@
   $effect(() => {
     if (ui.tab !== 'profile' || !session.verified || !chessStudent || !me) return;
     warm(lobbyView);
+    warm(chunks.games);
     void warmChess(me.id).catch(() => {});
   });
 
@@ -322,9 +321,10 @@
       </button>
       {#if me.referrals}<Invite r={me.referrals} ach={card?.awards.achievements.find((a) => a.code === 'referral')} />{/if}
     </div>{/if}
-    {#if rest && chessStudent}<div class="chessEntry" data-away><Group>
-      <Row icon={ChessPawn} title={cw('title')} value={me.chessInvites ? String(me.chessInvites) : undefined} accessory="chevron"
-        onclick={() => { haptic.tap(); void openChessLobby(); }} />
+    <!-- every game behind one row (the picker: Spy, and chess for whom it is open); the count is chess's waiting challenges -->
+    {#if rest}<div data-away><Group>
+      <Row icon={Gamepad2} title={t('games.title')} count={chessStudent ? me.chessInvites : 0} accessory="chevron"
+        onclick={() => { haptic.tap(); void sheets.games(!!chessStudent); }} />
     </Group></div>{/if}
   {:else if session.failed}
     <!-- the app couldn't reach us (a bad network at start): not the guest card, which reads as being signed out -->
@@ -402,8 +402,8 @@
     {#if session.me?.bigScreen === 'qr' || (session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events')))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => sheets.bigScreen()} />{/if}
     <!-- KBTU's anthem: the words and the song -->
     <Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => sheets.anthem()} />
-    <!-- games played together, each on their own phone (Spy) -->
-    <Row icon={Gamepad2} title={t('games.title')} accessory="chevron" onclick={() => sheets.spy()} />
+    <!-- games: a student's row sits up by the squares; anyone else signed in (a friend's room link) has it here -->
+    {#if !me?.student}<Row icon={Gamepad2} title={t('games.title')} accessory="chevron" onclick={() => void sheets.games(false)} />{/if}
     <!-- appeals to the Student Government (APPEALS): their entry is the Forum tab's card under the composer;
          here only for a person without that tab, so nobody loses it (SG's queue is its panel, top right) -->
     {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
@@ -496,7 +496,6 @@
   .sem-l span:nth-child(2) { position: absolute; translate: -50% 0; color: var(--warning-text); }
   .sem-l span:last-child { color: var(--danger-text); }
 
-  .chessEntry :global(.li) { color: var(--success-text); }
   .tail { flex: none; height: calc(var(--bottom) + var(--s-3)); }
   .crash { padding: var(--s-4); color: var(--danger-text); word-break: break-word; }
 </style>

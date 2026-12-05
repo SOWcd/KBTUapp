@@ -65,6 +65,7 @@ export const chunks = {
   news: () => import('../../screens/afisha/News.svelte'),
   friends: () => import('../../screens/profile/Friends.svelte'),
   academic: () => import('../../screens/sheets/AcademicSheet.svelte'),
+  games: () => import('../../screens/games/Games.svelte'),
   people: () => import('../../screens/profile/People.svelte'),
   screen: () => import('../../screens/club/ScreenSheet.svelte'),
   research: () => import('../../screens/forum/Research.svelte'),
@@ -287,7 +288,9 @@ export const openers = {
   library: () => (count('do.library'), lazy(() => import('../../screens/library/Library.svelte'), {})),
   /** Admin → Library: rooms, tables, the sticker PDF, the live view and the big screen's link */
   libraryAdmin: () => lazy(() => import('../../screens/library/LibraryAdmin.svelte'), {}),
-  /** Games: Spy, a room made or joined by its code (Profile's row; startapp=g_<code> joins at once) */
+  /** Games (Profile's row): the picker of every game; chess: it is open to this person (Profile's rule) */
+  games: (chess: boolean) => lazy(chunks.games, { chess }),
+  /** Spy, a room made or joined by its code (the Games picker; startapp=g_<code> joins at once) */
   spy: (code?: string, back?: Id) => (count('do.spy'), lazy(() => import('../../screens/games/Spy.svelte'), { code, back })),
   /** KBTU's anthem to listen to and learn: Profile's row, startapp=anthem */
   anthem: () => lazy(() => import('../../screens/sheets/AnthemSheet.svelte'), {}),
