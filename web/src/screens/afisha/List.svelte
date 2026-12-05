@@ -675,7 +675,7 @@
     :global(html[data-ux-hero='b']) .heroes { --hh: clamp(300px, 43vh, 370px); }
     :global(html[data-ux-hero='c']) .heroes { --hh: clamp(220px, 29vh, 250px); }
   }
-  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); margin-bottom: var(--s-3); }
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); margin-bottom: var(--s-5); } /* clear of the deck: the cards behind the hero stand 8px above it */
   .find { flex: 1; min-width: 0; }
   .b .find { flex: 0 0 100%; }
   .tools { display: flex; align-items: center; gap: var(--s-2); }
