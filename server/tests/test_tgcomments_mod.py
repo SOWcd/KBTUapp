@@ -38,6 +38,23 @@ def test_moderator_restores_comment_its_author_deleted(env):
     assert c.post(f"/api/admin/taken-down/comment/{cid}/restore", headers=M).status_code == 404  # the author's delete stays
     assert c.get("/api/events/1/comments", headers=A).json()["items"] == []
 
+def test_report_remove_of_a_comment_its_author_deleted_leaves_nothing_to_restore(env):
+    """The author deletes a reported comment, a moderator then answers its report with "take down" (a no-op that still
+    logs report_remove): its Undo must not bring the author's own delete back."""
+    c, cfg = env
+    pres, mod, ali, bob = login(c, 90, "pres"), login(c, 91, "mone"), login(c, 93, "ali"), login(c, 94, "bob")
+    con = db.connect(cfg.db_path)
+    _club_event(con, pres["id"])
+    con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 91")
+    A, M = tma(93), tma(91)
+    cid = c.post("/api/events/1/comments", headers=A, json={"body": "my phone is 8701..."}).json()["items"][0]["id"]
+    assert c.post("/api/reports", headers=tma(94), json={"target": "comment", "id": cid, "reason": "spam"}).status_code == 204
+    assert c.delete(f"/api/comments/{cid}", headers=A).status_code == 204
+    assert c.post(f"/api/admin/reports/comment/{cid}", headers=M, json={"remove": True}).status_code == 204
+    assert c.post(f"/api/admin/taken-down/comment/{cid}/restore", headers=M).status_code == 404  # the author's delete stays
+    assert c.get("/api/events/1/comments", headers=A).json()["items"] == []
+
+
 def test_restore_after_undo_window(env):
     """The undo list stops at 30 days, restore() doesn't."""
     c, cfg = env
