@@ -175,15 +175,15 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
         pymk.switch(con, v.id, patch["suggestMe"])
     if "nick" in patch:
         sets["nick"] = clean_nick(patch["nick"])
-    if "skin" in patch:  # my pick: a club with a lanyard (`_skin_ok`), "sower" or a Collection look for the creator (the look for those given it), null = the KBTU one (`_skin`)
+    if "skin" in patch:  # my pick: a club with a lanyard (`_skin_ok`), "sower" or an archived look for the creator, null = the KBTU one (`_skin`)
         need_student(v)
         val = patch["skin"]
-        founder, coll = one(con, "SELECT is_founder, collection FROM users WHERE id = ?", v.id)
+        founder = one(con, "SELECT is_founder FROM users WHERE id = ?", v.id)[0]
         if val is None:
             sets.update(skin_pick="kbtu", skin_org=None, skin_look=None)
         elif val == "sower" and founder:
             sets.update(skin_pick="sower", skin_org=None, skin_look=None)
-        elif val in ARCHIVE and (founder or coll):  # a Collection look: anyone tries it on in the picker; the creator and those given it wear it
+        elif val in ARCHIVE and (founder or val in granted(con, v.id)):  # an archived look: anyone tries it on, the creator and its grantees wear it
             sets.update(skin_pick="sower", skin_org=None, skin_look=val)
         elif type(val) is int and _skin_ok(con, v.id, val):
             sets.update(skin_pick="org", skin_org=val, skin_look=None)
@@ -325,7 +325,7 @@ from . import badges, consents, deletion, journal, me_page, prefill, schedules, 
 from .. import chatlist, core  # noqa: E402
 from ..organizing import kz_phone  # noqa: E402
 from ..profiles import ACHIEVEMENTS  # noqa: E402
-from .badges import ARCHIVE, FRAMES, _one_off, _skin_ok  # noqa: E402
+from .badges import ARCHIVE, FRAMES, _one_off, _skin_ok, granted  # noqa: E402
 from .me_page import SETTINGS, me  # noqa: E402
 from .prefill import LAT_COLS  # noqa: E402
 from .signin import id_clash  # noqa: E402

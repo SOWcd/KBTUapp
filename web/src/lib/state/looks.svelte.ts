@@ -33,14 +33,16 @@ export function lookData() {
   const isMine = (k: Sw) => typeof k.id !== 'number' || own.some((o) => o.id === k.id);
   const orgs = swatches.filter((k) => kindOf(k) !== 'school');
   const sorted = [...orgs.filter((k) => isMine(k) && k.id !== null), ...orgs.filter((k) => k.id === null), ...orgs.filter((k) => !isMine(k))];
-  // the Collection (looks made and not in use) last: anyone opens one full size on the card; the creator and those given
-  // it wear it (the server holds it too)
-  const archive = (Object.keys(ARCHIVE_LOOKS) as Archived[]).map((id) => ({ id, kind: id, name: ARCHIVED[id], word: STRAP[id], locked: !me?.founder && !me?.collection }));
+  // the archive (looks made and not in use) last: anyone opens one full size on the card, the creator and its grantees wear it
+  const archive = (Object.keys(ARCHIVE_LOOKS) as Archived[]).map((id) => ({ id, kind: id, name: ARCHIVED[id], word: STRAP[id], locked: archiveLocked(me, id) }));
   const rows = ([['look.gClubs', sorted], ['look.gSchools', swatches.filter((k) => kindOf(k) === 'school')], ['look.gArchive', archive]] as const).filter(([, ks]) => ks.length);
   // a locked one can be tried on: the lanyard wears it, the check then says it isn't mine (Me) and turns it back
   const worn = skinNow();
   return { skins, swatches, rows, kindOf, worn, wornName: [...swatches, ...archive].find((k) => k.id === (worn ?? null))?.name ?? 'KBTU' };
 }
+
+/** an archived look is locked unless I'm the creator or it was granted me (Me.looks; the server holds it too) */
+const archiveLocked = (me: { founder: boolean; looks?: Archived[] } | null | undefined, id: Archived) => !me?.founder && !me?.looks?.includes(id);
 
 // the archive's swatches by name (proper names, the same in every language)
 const ARCHIVED: Record<Archived, string> = { dota_ancient: 'Dota \u00b7 Ancient', dota_clash: 'Dota \u00b7 Radiant', dota_rune: 'Dota \u00b7 Rune', sigil: 'Sigil' };

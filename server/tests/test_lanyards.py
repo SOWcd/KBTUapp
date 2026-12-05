@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from kbtu import admin, db, logic
+from kbtu import db, logic
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 AWARDS = Path(__file__).resolve().parents[2] / "web" / "src" / "lib" / "awards.ts"
@@ -90,20 +90,26 @@ def test_archive(env):
     assert c.get("/api/me", headers=B).json()["skin"] != "dota_clash"                     # no longer the creator: not his
 
 
-def test_collection_given(env, monkeypatch):
-    """`admin collection <who> on`: the Collection's looks worn as the creator wears them, never SOWER; off takes them back."""
+def test_look_grant(env, monkeypatch, capsys):
+    """An archived look the creator grants one person (admin look-grant): theirs to wear like the creator's, /me unlocks it
+    in the picker, others see it; revoked, the pick falls back and is refused."""
+    from kbtu import admin, config
     c, cfg = env
-    monkeypatch.setattr(admin.config, "load", lambda: cfg)
-    ann = login(c, 84, "ann")
-    login(c, 85, "bob")
-    A, B = tma(84, "Ann"), tma(85, "Bob")
-    assert c.patch("/api/me", headers=A, json={"skin": "sigil"}).status_code == 400
-    admin.main(["collection", "84", "on"])
-    assert c.get("/api/me", headers=A).json()["collection"] is True
-    assert "collection" not in c.get("/api/me", headers=B).json()
-    assert c.patch("/api/me", headers=A, json={"skin": "sigil"}).json()["skin"] == "sigil"
-    assert c.get(f"/api/users/{ann['id']}", headers=B).json()["skin"] == "sigil"       # others see it
-    assert c.patch("/api/me", headers=A, json={"skin": "sower"}).status_code == 400     # the creator's own stays his
-    admin.main(["collection", "84", "off"])
-    assert c.get("/api/me", headers=A).json()["skin"] != "sigil"                        # taken back: it turns back by itself
-    assert c.get(f"/api/users/{ann['id']}", headers=B).json()["skin"] != "sigil"
+    monkeypatch.setattr(config, "load", lambda: cfg)
+    login(c, 84, "cat")
+    dan = login(c, 85, "dan")
+    C, D = tma(84, "Cat"), tma(85, "Dan")
+    assert c.get("/api/me", headers=D).json()["looks"] == []
+    assert c.patch("/api/me", headers=D, json={"skin": "dota_rune"}).status_code == 400
+    admin.main(["look-grant", "85", "all-dota"])
+    assert "granted" in capsys.readouterr().out
+    assert c.get("/api/me", headers=D).json()["looks"] == ["dota_ancient", "dota_clash", "dota_rune"]
+    assert c.patch("/api/me", headers=D, json={"skin": "dota_rune"}).json()["skin"] == "dota_rune"
+    assert c.get(f"/api/users/{dan['id']}", headers=C).json()["skin"] == "dota_rune"      # a stranger sees it too
+    assert c.get("/api/me", headers=C).json()["looks"] == []                                # nobody else's
+    admin.main(["look-revoke", "85", "dota_rune"])
+    assert c.get("/api/me", headers=D).json()["looks"] == ["dota_ancient", "dota_clash"]
+    assert c.get("/api/me", headers=D).json()["skin"] != "dota_rune"                       # revoked: it falls back
+    assert c.get(f"/api/users/{dan['id']}", headers=C).json()["skin"] != "dota_rune"
+    assert c.patch("/api/me", headers=D, json={"skin": "dota_rune"}).status_code == 400
+    assert c.patch("/api/me", headers=D, json={"skin": "dota_clash"}).json()["skin"] == "dota_clash"

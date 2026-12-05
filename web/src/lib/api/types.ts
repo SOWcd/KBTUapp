@@ -1,7 +1,7 @@
 // The API contract, as the server (server/kbtu) answers it: screens only ever see these shapes. JSON fields are camelCase; time is unix seconds (UTC).
 
 export type Id = number;
-/** an archived lanyard (web awards.ts ARCHIVE_LOOKS, server logic.ARCHIVE): the creator's to wear, and theirs given it (`collection`) */
+/** an archived lanyard (web awards.ts ARCHIVE_LOOKS, server logic.ARCHIVE): the creator's to wear, and theirs he grants (Me.looks) */
 export type Archived = 'dota_ancient' | 'dota_clash' | 'dota_rune' | 'sigil';
 export type Ts = number;
 export type Lang = 'ru' | 'kk' | 'en';
@@ -394,7 +394,6 @@ export interface Me {
   canDm: boolean;               // the bot may write (Telegram's "allow messages", or the chat opened)
   notify: { via: 'app' | 'telegram'; app: boolean }; // one channel for my notifications (server push.py): my pick; app: a live app token of mine
   founder: boolean;
-  collection?: boolean;         // the Collection's looks given to wear (server `admin collection`), as the creator wears them
   mark?: 'idea' | null;
   no: number | null;            // the card number: the order of first KBTU sign-in, the Creator's 0; null for guests
   // students my links brought (signed in with KBTU), my shared links' opens (once per opener per link per day), my badge's code for the link
@@ -423,6 +422,8 @@ export interface Me {
   /** The badge I show: a club's (an official club I'm in), 'sower' (the creator's own), an archived look (the
    *  creator's alone), null: the KBTU one. Badges as skins; never picked, a new club's comes by itself. */
   skin: Id | 'sower' | Archived | null;
+  /** The archived looks I may wear: all for the creator, else those granted me (server badges.granted, admin look-grant). */
+  looks?: Archived[];
   /** The frame over my photo on the lanyard (public/frames/<id>.svg), apart from the lanyard; null: none. */
   frame: string | null;
   /** "Delete my account" asked: when it goes (a week later); null: not asked, or changed my mind. */

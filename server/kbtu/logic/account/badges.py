@@ -19,7 +19,7 @@ LANYARDS = ("studex", "kbtucheerleadingclub", "kbtuknights", "moments", "faceskb
             "enactuskbtu", "caseclubkbtu", "knlknolimits", "literatureclub", "tumarorchestrakbtu", "web", "zhylyzhurekkbtu",
             "kbtucinema", "nisalumnikbtuchapter", "cybersportkbtu", "diceanddestinykbtu", "thebayharborsociety", "qoloner")
 # the archive: looks made and not in use (owner, Nov 25), anyone's to try on in the picker (the web alone), the creator's
-# alone to wear; stored as skin_pick 'sower' with skin_look. The web's list is awards.ts ARCHIVE_LOOKS (test_lanyards)
+# to wear and theirs he grants one (look_grants, admin look-grant); stored as skin_pick 'sower' with skin_look. The web's list is awards.ts ARCHIVE_LOOKS (test_lanyards)
 ARCHIVE = ("dota_ancient", "dota_clash", "dota_rune", "sigil")
 _LIST = "(" + ", ".join(f"'{x}'" for x in LANYARDS) + ")"
 # a club by slug, or by its name without dots, spaces and dashes (awards.ts lookKey: "kbtu.mag" is kbtumag, made in the
@@ -69,11 +69,13 @@ def _skin(con, uid: int) -> int | str | None:
     My pick holds; a club picked holds while I'm in it. Never picked (or that club left): the creator's own for the
     creator; else the club I joined that has a badge (of several, where my role is highest, then the newest); else my
     school's; else KBTU's. A new club's badge or a school set comes by itself."""
-    u = one(con, "SELECT skin_pick, skin_org, skin_look, is_founder, collection FROM users WHERE id = ?", uid)
+    u = one(con, "SELECT skin_pick, skin_org, skin_look, is_founder FROM users WHERE id = ?", uid)
     if u["skin_pick"] == "kbtu":
         return None
-    if (u["is_founder"] and u["skin_pick"] in ("sower", None)) or given_look(u):
+    if u["is_founder"] and u["skin_pick"] in ("sower", None):
         return creator_look(u)
+    if u["skin_pick"] == "sower" and u["skin_look"] in granted(con, uid):  # an archived look granted me; revoked, it falls through
+        return u["skin_look"]
     if u["skin_pick"] == "org" and _skin_ok(con, uid, u["skin_org"]):
         return u["skin_org"]
     r = one(con, f"""SELECT o.id FROM org_members m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = ? AND {SKINNED}
@@ -88,13 +90,15 @@ def _skin(con, uid: int) -> int | str | None:
 
 
 def creator_look(u) -> str:
-    """The creator's own lanyard (or the look of one given the Collection): a Collection look picked (`skin_look`), else SOWER."""
+    """The creator's own lanyard: an archived look he picked (`skin_look`, read only for him), else SOWER."""
     return u["skin_look"] if u["skin_look"] in ARCHIVE else "sower"
 
 
-def given_look(u) -> bool:
-    """A Collection look worn by one given the Collection (`users.collection`): held only while it is given."""
-    return bool(u["collection"]) and u["skin_pick"] == "sower" and u["skin_look"] in ARCHIVE
+def granted(con, uid: int) -> list[str]:
+    """The archived looks I may wear: all of them for the creator, else those granted me (look_grants)."""
+    if one(con, "SELECT 1 FROM users WHERE id = ? AND is_founder = 1", uid):
+        return list(ARCHIVE)
+    return [r[0] for r in con.execute("SELECT look FROM look_grants WHERE user_id = ? ORDER BY look", (uid,)) if r[0] in ARCHIVE]
 
 
 def _one_off(w: str, ref: set[str]) -> bool:

@@ -146,7 +146,7 @@ def me(con, v: Viewer) -> dict:
         "role": u["role"], "canDm": bool(u["can_dm"]),
         # notifications on one channel (push.py): my pick, and app: a live app token of mine (Settings shows the pick then)
         "notify": {"via": u["notify_via"], "app": bool(one(con, f"SELECT {push.LIVE.format('?')}", v.id, *push.bounds(core.now()))[0])},
-        "founder": bool(u["is_founder"]), **({"collection": True} if u["collection"] else {}), "mark": u["mark"], "qr": f"{v.id}_{_qr_code(con, v.id)}" if s else None,
+        "founder": bool(u["is_founder"]), "mark": u["mark"], "qr": f"{v.id}_{_qr_code(con, v.id)}" if s else None,
         "no": (0 if u["is_founder"] else u["card_no"]) if s else None,
         "oversee": any(m["can_oversee"] and m["role"] != "member" for m in members),
         "bio": u["bio"], "showcase": [x for x in u["showcase"].split(",") if x],
@@ -166,6 +166,7 @@ def me(con, v: Viewer) -> dict:
         "unlocked": unlocked(con, v),
         **appchats.mine(con, v.id),  # in the app's channel / group: Profile hides their rows
         "skin": _skin(con, v.id) if s else None,
+        "looks": granted(con, v.id) if s else [],  # the archived lanyards unlocked for me (the picker's lock)
         "frame": u["frame"] if s and u["frame"] in FRAMES else None,
         "deleteAt": u["delete_at"],  # my week to change my mind, whoever may ask it (a student, relink, an Apple account)
         "city": {"name": u["city"], "hidden": bool(u["city_hidden"])} if u["city"] else None,
@@ -231,7 +232,7 @@ from ..newsfeed import unread_broadcasts  # noqa: E402
 from ..profiles import brought, first_fifty, unlocked  # noqa: E402
 from ..seats import notify  # noqa: E402
 from ..teams import _ordered  # noqa: E402
-from .badges import FRAMES, _qr_code, _skin  # noqa: E402
+from .badges import FRAMES, _qr_code, _skin, granted  # noqa: E402
 from .consents import CONSENT  # noqa: E402
 from .settings import ONCE  # noqa: E402
 from .signin import dmp_listed, ms_pending, staff_ok  # noqa: E402

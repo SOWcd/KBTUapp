@@ -30,9 +30,9 @@
   .venv/bin/python -m kbtu.admin founder <@username | telegram id> [--yes]  the Creator status (one person; card number 00000)
   .venv/bin/python -m kbtu.admin honor [--yes] <user id | @username> [reason]     give the contribution medal (reason visible on the profile)
   .venv/bin/python -m kbtu.admin honor-off [--yes] <user id | @username>          take it back; --yes confirms without stdin
+  .venv/bin/python -m kbtu.admin look-grant <@username | telegram id> <look | all-dota>   an archived lanyard
+                                (badges.ARCHIVE) theirs to wear, as the creator's; look-revoke with the same words takes it back
   .venv/bin/python -m kbtu.admin mark <@username | telegram id> <idea | none>  the idea author's blue seal (one person)
-  .venv/bin/python -m kbtu.admin collection <@username | telegram id> <on | off>  the Collection's lanyards (logic.ARCHIVE) to
-                                wear, as the creator does; off takes them back (a look worn turns back by itself)
   .venv/bin/python -m kbtu.admin unlink <@username | telegram id> [--yes]  the KBTU account off this Telegram (a changed student ID,
                                                                          someone else's sign-in): the next sign-in links afresh
   .venv/bin/python -m kbtu.admin move <@from | telegram id> <@to | telegram id> [--merge-credits] [--yes]  a student signed in from a wrong Telegram:
@@ -238,7 +238,7 @@ from .logic.account.me_page import PLATFORMS
 from .logic.account.signin import staff_row
 from .logic import credits, guests
 from .logic.core import NO_END, TZ, is_staff, staff_sql
-from .logic import RANK, STUDENT_ID, ApiError, Viewer, fix_identity, log_action, _slug_free, create_org, replay_deletions, find_user, notify, now, one, rows, set_role
+from .logic import ARCHIVE, RANK, STUDENT_ID, ApiError, Viewer, fix_identity, log_action, _slug_free, create_org, replay_deletions, find_user, notify, now, one, rows, set_role
 
 # names and notes are users' words: no control or bidi characters reach the admin's terminal (escape codes, a title,
 # text that reads backwards)
@@ -1173,12 +1173,18 @@ def main(args: list[str]) -> None:
             con.execute("UPDATE users SET is_founder = (id = ?)", (u["id"],))  # one Creator
             log_action(con, None, "founder", f"user:{u['id']}")
         print(f"@{u['tg_username'] or u['tg_id']} is the Creator")
-    elif cmd == "collection" and len(args) == 3 and args[2] in ("on", "off"):
+    elif cmd in ("look-grant", "look-revoke") and len(args) == 3 and (args[2] in ARCHIVE or args[2] == "all-dota"):
         u = _user(con, args[1])
+        looks = [x for x in ARCHIVE if x.startswith("dota_")] if args[2] == "all-dota" else [args[2]]
         with db.tx(con):
-            con.execute("UPDATE users SET collection = ? WHERE id = ?", (int(args[2] == "on"), u["id"]))
-            log_action(con, None, f"collection_{args[2]}", f"user:{u['id']}")
-        print(f"@{u['tg_username'] or u['tg_id']}: the Collection {args[2]}")
+            u = _confirmed_user(con, u)
+            for x in looks:
+                if cmd == "look-grant":
+                    con.execute("INSERT OR IGNORE INTO look_grants (user_id, look) VALUES (?, ?)", (u["id"], x))
+                else:
+                    con.execute("DELETE FROM look_grants WHERE user_id = ? AND look = ?", (u["id"], x))
+            log_action(con, None, cmd, f"user:{u['id']}", json.dumps({"looks": looks}))
+        print(f"@{u['tg_username'] or u['tg_id']}: " + ("granted " if cmd == "look-grant" else "revoked ") + ", ".join(looks))
     elif cmd == "mark" and len(args) == 3 and args[2] in ("idea", "none"):
         u = _user(con, args[1])
         with db.tx(con):
