@@ -147,7 +147,7 @@
     font: 450 var(--fs-row)/1.35 var(--font-text); letter-spacing: -0.012em; font-variant-numeric: tabular-nums; text-align: left;
     -webkit-appearance: none; appearance: none; transition: box-shadow var(--t-fast); }
   .box::-webkit-date-and-time-value { text-align: left; }
-  .box:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .box:focus { box-shadow: var(--field-focus); }
   .bad .box { box-shadow: inset 0 0 0 1.5px var(--danger); }
   .err { padding: 0 var(--s-4); color: var(--danger-text); font: 450 var(--fs-sub)/1.35 var(--font-text); }
   .quiet { padding: 0 var(--s-4); color: var(--text-3); font: 450 var(--fs-sub)/1.4 var(--font-text); }
