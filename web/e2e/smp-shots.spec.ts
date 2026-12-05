@@ -19,7 +19,7 @@ for (const v of ['a', 'b', 'c']) for (const [w, h] of [[1440, 900], [390, 844]])
   mkdirSync(OUT, { recursive: true });
   for (let i = 1; i <= 6; i++) {
     await expect(page.locator('section.on')).toHaveCount(1);
-    await page.waitForFunction(() => [...document.images].every((img) => img.complete));
+    await page.evaluate(() => Promise.all([...document.images].map((img) => img.decode().catch(() => {}))));
     // nothing may run off its slide: a slide doesn't scroll
     const off = await page.locator('section.on *').evaluateAll((all) => all.filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1); }).map((e) => `${e.tagName}.${e.className} ${e.textContent?.slice(0, 30)}`));
     expect.soft(off, `slide ${i} runs off the screen`).toEqual([]);

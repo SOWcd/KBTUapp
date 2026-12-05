@@ -122,7 +122,7 @@
         </ul>
       </div>
       <div class="phones" aria-hidden="true">
-        {#each SHOTS as f (f)}<img src="/pitch/{f}.webp" alt="" width="780" height="1688" decoding="async" />{/each}
+        {#each SHOTS as f (f)}<img src="/pitch/{f}.webp" alt="" width="780" height="1688" />{/each}
       </div>
     </div>
   </section>
@@ -305,7 +305,7 @@
   [data-v='c'] .g3 .card:nth-child(3n + 1), [data-v='c'] .tiles .card:first-child, [data-v='c'] .asks .card:first-child { border-left: 0; }
   [data-v='c'] .g3 { row-gap: calc(var(--u) * 2.4); }
   [data-v='c'] .asks { grid-template-columns: repeat(4, 1fr); }
-  [data-v='c'] .asks .card { padding: calc(var(--u) * 2) calc(var(--u) * 1.6); }
+  [data-v='c'] .asks .card { padding: calc(var(--u) * 2) var(--u); }
   [data-v='c'] .asks strong { font-size: 1.25em; }
   [data-v='c'] .asks .ix { font: var(--fw-light) calc(var(--u) * 5.4)/1 var(--font-display); letter-spacing: -0.04em; color: var(--text); }
   [data-v='c'] .trac { grid-template-columns: 1fr; width: 100%; gap: calc(var(--u) * 2.4); }
