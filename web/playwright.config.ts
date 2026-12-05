@@ -40,7 +40,7 @@ export default defineConfig({
   // every flow in every browser, phone size and theme: 8 projects
   ...browsers.flatMap((b) => phones.flatMap((p) => themes.map((theme) => ({
     name: `${b.name}-${p.name}-${theme}`,
-    testIgnore: /(snap|a11y|android|desktop|brand)\.spec\.ts$/,
+    testIgnore: /(snap|a11y|android|desktop|brand|smp-shots)\.spec\.ts$/,
     use: {
       ...b.device,
       browserName: b.device.defaultBrowserType,
@@ -92,6 +92,13 @@ export default defineConfig({
       reducedMotion: 'reduce' as const,
     },
     metadata: { theme: 'dark', platform: 'tdesktop', now: SNAP_AT },
+  },
+  // the creator's slides' three looks as pictures (e2e/smp-shots.spec.ts; .github/workflows/smp.yml), each test sets its own size
+  {
+    name: 'smp',
+    testMatch: /smp-shots\.spec\.ts$/,
+    use: { ...devices['Desktop Chrome'], deviceScaleFactor: 1, locale: 'ru-RU', colorScheme: 'dark' as const, reducedMotion: 'reduce' as const },
+    metadata: { theme: 'dark' },
   },
   // a client's build (e2e/brand.spec.ts; .github/workflows/brand.yml builds it with BRAND=unorta and the KBTU-only areas
   // off): the same checks, and its screens as pictures a person looks at, 390 px at 2x

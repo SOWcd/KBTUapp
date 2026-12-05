@@ -70,7 +70,11 @@ void loadLang(i18n.lang).catch(() => {}).then(async () => {
   // (its own chunk: the app's first chunk doesn't carry it, nor the QR encoder it draws with)
   // /show?lib=<key>: a library room's seats on its wall (screens/library/LibraryScreen.svelte), its own chunk too
   // /ako#<secret> or /ako/o/<org>: an applicant's page (no account, no Telegram, no tabs), its own chunk; in Telegram too
-  if (admissions) bootOut(), mount((await import('./screens/ako/Ako.svelte')).default, { target: document.body });
+  // /smp: the creator's slides for the university (screens/smp/Deck.svelte), their own chunk, his alone: for anyone
+  // else (the server answers 404) this address is the app, as any unknown one
+  const deck = /^\/smp\/?$/.test(location.pathname) ? await import('./screens/smp/Deck.svelte').then(async (m) => ({ Deck: m.default, stats: await m.load() }), () => null) : null;
+  if (deck?.stats) mount(deck.Deck, { target: document.body, props: { stats: deck.stats } }), bootOut();
+  else if (admissions) bootOut(), mount((await import('./screens/ako/Ako.svelte')).default, { target: document.body });
   else if (/^\/(show|screen)\/?$/.test(location.pathname)) mount((await (new URLSearchParams(location.search).has('lib') ? import('./screens/library/LibraryScreen.svelte') : import('./screens/Screen.svelte'))).default, { target: document.body });
   // the design system's lab (every ui/ component in every state): the dev server only, its own chunk, `?lab` in the URL;
   // a production build drops this branch and the chunk with it
