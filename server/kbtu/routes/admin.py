@@ -111,6 +111,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def admin_stats(con: Con, v: Me):
         return logic.admin_stats(con, v)
 
+    @api.get("/api/smp")
+    def deck_stats(con: Con, v: Me):
+        return logic.deck_stats(con, v)
+
     @api.post("/api/admin/grants/scan")
     def grant_scan(con: Con, v: Me, body: dict = Body(...)):
         return logic.grant_scan(con, v, body.get("qr"), body.get("code"), body.get("run"))
