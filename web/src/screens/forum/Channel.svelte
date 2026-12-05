@@ -505,6 +505,7 @@
   .tx.open { display: block; max-height: none; animation: unfold 420ms var(--ease); }
   @keyframes unfold { from { max-height: 5.9em; } to { max-height: var(--h); } }
   .more { display: flex; margin: 0 0 0 calc(-1 * var(--s-2)); --plain-ink: var(--text-2); }
+  .more + .pics { margin-top: var(--s-1); } /* the button's own air is the gap */
   .pics { display: grid; gap: 2px; margin-top: var(--s-3); border-radius: var(--r-s); overflow: hidden; box-shadow: 0 0 0 0.5px var(--line-2); } /* concentric: the card's 24 less its 16 */
   .pics.n2, .pics.n4 { grid-template-columns: 1fr 1fr; }
   .pics.n3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
