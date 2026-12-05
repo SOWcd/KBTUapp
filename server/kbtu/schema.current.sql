@@ -1060,6 +1060,19 @@ CREATE TABLE map_flaws (
       created_at INTEGER NOT NULL,
       done_at    INTEGER
     ) STRICT;
+CREATE TABLE member_codes (  -- a row per code asked for: the day's caps count them, the newest is the one that works
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      code_hash TEXT NOT NULL,                        -- empty: nothing was sent (not on the list, or the address's cap)
+      tries INTEGER NOT NULL DEFAULT 0,
+      sent_at INTEGER NOT NULL) STRICT;
+CREATE TABLE member_list (  -- the organiser's members not yet confirmed (logic/memberlist.py); a confirmed row moves to students
+      email TEXT PRIMARY KEY,                         -- lowercase; the one-time code goes here
+      member_id TEXT NOT NULL UNIQUE,                 -- the organiser's ID for them; the e-mail when the list has none
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      loaded_at INTEGER NOT NULL) STRICT;
 CREATE TABLE member_tags (
         tag_id INTEGER NOT NULL REFERENCES org_tags(id) ON DELETE CASCADE,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, sync INTEGER NOT NULL DEFAULT 0,
@@ -2084,6 +2097,8 @@ CREATE INDEX lib_sits_until ON lib_sits(until) WHERE ended_at IS NULL;
 CREATE INDEX lib_tables_by_room ON lib_tables(room_id);
 CREATE INDEX link_opens_opener ON link_opens(opener_id);
 CREATE INDEX map_flaws_open ON map_flaws(done_at, created_at);
+CREATE INDEX member_codes_by_email ON member_codes(email, sent_at);
+CREATE INDEX member_codes_by_user ON member_codes(user_id, sent_at);
 CREATE INDEX official_requests_by_org ON official_requests(org_id, id);
 CREATE INDEX official_requests_pending ON official_requests(id) WHERE status = 'pending';
 CREATE UNIQUE INDEX one_official_request ON official_requests(org_id) WHERE status = 'pending';

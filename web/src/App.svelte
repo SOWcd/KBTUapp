@@ -94,16 +94,19 @@
   // own over the waiting one) stayed under the first and asked a new student to sign in with Microsoft again (Nov 14)
   // The sign-in sheet and the question sheet are chunks with the Sheet they draw on: the first Afisha frame needs neither
   // (issue 339). They are fetched right after the first paint (warmNavigation), so a tap opens them in its frame.
-  let Login: Component<any> | null = null;
-  const loginSheet = () => import('./screens/sheets/LoginSheet.svelte').then((m) => (Login = m.default));
+  // Which one: the university's (LoginSheet) or, on a client's deployment, the organiser's member list by an e-mail
+  // code (MemberLoginSheet). The warm-up may fetch one before /api/me says which, so the choice is kept beside it.
+  let Login: Component<any> | null = null, loginList = false;
+  const loginSheet = () => { const list = !!session.me?.memberList; return (list ? import('./screens/sheets/MemberLoginSheet.svelte') : import('./screens/sheets/LoginSheet.svelte')).then((m) => { Login = m.default; loginList = list; }); };
   const askSheet = () => import('./ui/Ask.svelte').then((m) => m.default);
   const offline = () => say(t('common.offline'), 'pleading_face_3d');
   sheets.login = (after, lock) => {
     if (session.me?.student?.ms) { after?.(); return; }
-    if (!areaOn('portal')) { say(t('login.closed'), 'locked_3d'); return; } // no university sign-in here: nothing to open
+    const list = !!session.me?.memberList;
+    if (!areaOn('portal') && !list) { say(t('login.closed'), 'locked_3d'); return; } // no sign-in of any kind here: nothing to open
     // (asked twice while the chunk comes: the second finds the first open)
     const go = () => { if (Login && !overlays.some((o) => o.component === Login && !o.closing)) open(Login, { after, why: after ? 'go' : 'other', lock }); };
-    if (Login) go(); else void loginSheet().then(go, offline);
+    if (Login && loginList === list) go(); else void loginSheet().then(go, offline);
   };
   sheets.ask = (q) => new Promise((done) => { void askSheet().then((Ask) => open(Ask, { ...q, done }), () => { offline(); done(false); }); });
   sheets.askText = ({ placeholder, max, tel, value, line, count, ...q }) => new Promise((done) => {

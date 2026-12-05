@@ -18,7 +18,7 @@ from .memo import (_dates, _day_of, _hm, _lines, MEMO2_BLANK, MEMO2_DATES, MEMO2
                    MEMO2_TITLE, MEMO2_TO, memo_asks, memo_day, memo_pos, MEMO_SIDES, memo_sign, memo_subject, memo_text,
                    MEMO_TO, _num, ONLINE, phone_line, place_or_tba, print_items, print_letter, PRINT_TO, WEEKDAYS_RU,
                    where)
-from .pages import (AKO_ICS, AKO_MAIL, CERT_CONSENT, CERT_PAGE, COMMANDS, FORM_PAGE, MS_PAGE, WALLET)
+from .pages import (AKO_ICS, AKO_MAIL, CERT_CONSENT, CERT_PAGE, COMMANDS, FORM_PAGE, MEMBER_MAIL, MS_PAGE, WALLET)
 from .share import (ACH_NAMES, BADGE_TITLES, BAN, CAL_PAGE, HELP_CARD, LEGEND, MONTHS, plain, ROMAN, SANTA_TERMS,
                     santa_terms, SCHED_LANG, SHARE_AWARD, share_award, SHARE_BADGE, SHARE_BADGE_MANY, SHARE_EVENT,
                     share_event, SHARE_GRANT, share_invite, SHARE_JOIN, SHARE_JOIN_MANY, SHARE_POST, share_post,

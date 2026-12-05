@@ -2,13 +2,16 @@
 (logic/web_auth.py, logic/apple.py, msauth.py)."""
 from __future__ import annotations
 
+import hashlib
+import hmac
+import logging
 import secrets
 
-from fastapi import APIRouter, Body, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from .. import auth, db, logic, msauth, webpush
+from .. import akosend, auth, db, logic, msauth, webpush
 from .. import checkin as qr
 from ..app import NAME, STUDENT_ID, Con, Me, _mini_app_only, _signed_in, _upsert, _viewer_user, _visitor_ip, _web_csrf
 from ..logic import ApiError, Viewer, web_auth
@@ -246,6 +249,60 @@ def add(api: APIRouter, s: Setup) -> None:
         if held:  # after the commit: the admins' message stays
             raise ApiError("conflict", "sid_taken")  # someone with a real account holds it: the admin sorts it out
         return logic.me(con, Viewer(v.id, v.role, True))
+
+    # ------------------------------------------------------------ a client deployment's member list (logic/memberlist.py)
+
+    members = logic.memberlist
+    members_key = hmac.new(cfg.token_key, b"kbtu-member-code", hashlib.sha256).digest()
+
+    def members_only(request: Request) -> None:
+        if not members.on(cfg):
+            raise ApiError("not_found")  # the KBTU deployment (its own sign-in on), or no mail to send a code with
+        _mini_app_only(request)  # as the KBTU sign-in: the confirmed row belongs to a Telegram account
+
+    def send_code(msg) -> None:
+        try:
+            akosend._smtp(cfg, msg)
+        except Exception as exc:  # the person asks again in a minute; the address and the code stay out of the log
+            logging.getLogger("kbtu.app").warning("member code: mail failed (%s)", type(exc).__name__)
+
+    @api.post("/api/members/code", status_code=204)
+    def member_code(request: Request, con: Con, v: Me, later: BackgroundTasks, body: dict = Body(...)):
+        """A one-time code to this e-mail if the organiser's list has it. The answer is the same when it doesn't, and the
+        mail leaves after the answer, so neither the words nor the wait tell who is listed"""
+        members_only(request)
+        got = members.ask(con, v, body.get("email"), members_key)
+        if got:
+            lang = logic.one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0] or ""
+            later.add_task(send_code, members.mail(cfg, lang, *got))
+
+    @api.post("/api/members/confirm", status_code=204)
+    def member_confirm(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        """The code back: confirmed as that listed member, the policy accepted at this button"""
+        members_only(request)
+        if str(body.get("consentVersion") or "") != policy:
+            raise ApiError("bad_input", "consent")  # an app opened before the policy changed: it says to reopen
+        members.confirm(con, v, body.get("code"), policy, members_key)
+
+    @api.get("/api/admin/members")
+    def member_counts(con: Con, v: Me):
+        if not members.on(cfg):
+            raise ApiError("not_found")
+        return members.counts(con, v)
+
+    @api.post("/api/admin/members")
+    def member_load(con: Con, v: Me, body: dict = Body(...)):
+        """Admin's member list upload: rows of [name, ID, e-mail], read from the organiser's file in the browser"""
+        if not members.on(cfg):
+            raise ApiError("not_found")
+        return members.load(con, v, body.get("rows"))
+
+    @api.delete("/api/admin/members")
+    def member_clear(con: Con, v: Me):
+        """Admin's "Clear the waiting list": the rows nobody confirmed; confirmed members stay"""
+        if not members.on(cfg):
+            raise ApiError("not_found")
+        return members.clear(con, v)
 
     @api.post("/api/ms/start")
     def ms_start(request: Request, v: Me):

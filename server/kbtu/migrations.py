@@ -398,4 +398,19 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE qr_sessions ADD COLUMN roll_event_id INTEGER REFERENCES events(id) ON DELETE SET NULL;  -- its title and first list came from this event; never its door
     ALTER TABLE qr_marks ADD COLUMN list_key TEXT;  -- the list's row (qr_expected.door_key) this scan is: matched at the scan or by the organizer's tap
     CREATE INDEX qr_sessions_roll ON qr_sessions(org_id) WHERE roll = 1 AND ended_at IS NULL;"""),
+    (294, """CREATE TABLE member_list (  -- the organiser's members not yet confirmed (logic/memberlist.py); a confirmed row moves to students
+      email TEXT PRIMARY KEY,                         -- lowercase; the one-time code goes here
+      member_id TEXT NOT NULL UNIQUE,                 -- the organiser's ID for them; the e-mail when the list has none
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      loaded_at INTEGER NOT NULL) STRICT;
+    CREATE TABLE member_codes (  -- a row per code asked for: the day's caps count them, the newest is the one that works
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      code_hash TEXT NOT NULL,                        -- empty: nothing was sent (not on the list, or the address's cap)
+      tries INTEGER NOT NULL DEFAULT 0,
+      sent_at INTEGER NOT NULL) STRICT;
+    CREATE INDEX member_codes_by_user ON member_codes(user_id, sent_at);
+    CREATE INDEX member_codes_by_email ON member_codes(email, sent_at);"""),
 ]

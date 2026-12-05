@@ -444,6 +444,11 @@ def main() -> None:
         owner(a.db)
     if a.covers:
         covers(a.db, a.covers)
+    if os.environ.get("MEMBERS_MAIL_FROM"):  # a client's deployment (the brand workflow): Bota hasn't confirmed herself yet
+        con = db.connect(a.db)
+        with db.tx(con):
+            con.execute("DELETE FROM students WHERE user_id = 3")
+        con.close()
     for _, tg, first, _ in PEOPLE:
         print(f"{first}: {link(a.port, tg, first)}", flush=True)
     if a.ako:  # the admissions' pages open in any browser, no Telegram: a manager's prefilled link, a sent package, the website's start

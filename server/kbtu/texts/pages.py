@@ -99,6 +99,13 @@ AKO_MAIL = {
            "body": "Hello,\n\nYour online interview in Microsoft Teams: {program}\n{when} (Almaty time)\n{teams}\n{ics}\n{org}", "ics": "The calendar invite is attached.\n"},
 }
 
+# the member list's one-time code (logic/memberlist.py, only with MEMBERS_MAIL_FROM): the code and where it was asked, no name
+MEMBER_MAIL = {
+    "ru": {"subject": "Код подтверждения для {site}", "body": "Здравствуйте!\n\nВаш код для {site}: {code}\nОн действует 10 минут. Никому его не сообщайте.\n\nЕсли вы не запрашивали код, просто не отвечайте на это письмо."},
+    "kk": {"subject": "{site} үшін растау коды", "body": "Сәлеметсіз бе!\n\n{site} үшін кодыңыз: {code}\nОл 10 минут жарамды. Оны ешкімге айтпаңыз.\n\nКодты сұрамаған болсаңыз, бұл хатқа жауап бермеңіз."},
+    "en": {"subject": "Your confirmation code for {site}", "body": "Hello,\n\nYour code for {site}: {code}\nIt works for 10 minutes. Do not share it with anyone.\n\nIf you did not ask for a code, just ignore this message."},
+}
+
 # The issuer confirms this for every holder in the batch; the version, issuer and time stay on cert_runs.
 CERT_CONSENT = {
     "ru": "Подтверждаю, что АКО получила согласие каждого владельца в этом списке на обработку данных сертификата и публикацию его статуса, имени владельца, программы, даты, номера и организации, выдавшей сертификат, по ссылке или QR-коду согласно разделу 17 политики конфиденциальности.",

@@ -13,6 +13,9 @@ on:
       - web/vite.config.ts
       - web/e2e/brand.spec.ts
       - server/kbtu/routes/me.py
+      - server/kbtu/routes/signin.py
+      - server/kbtu/logic/memberlist.py
+      - server/tools/qa.py
       - .github/workflows/brand.yml
 permissions:
   contents: read
@@ -52,6 +55,11 @@ jobs:
           ENABLE_KRI: "0"
           ENABLE_FORUM: "0"
           ENABLE_KBTU_SIGNIN: "0"
+          # the member list in place of the KBTU sign-in; nothing listens on that port, so no mail leaves the runner
+          MEMBERS_MAIL_FROM: no-reply@example.org
+          SMTP_HOST: 127.0.0.1
+          SMTP_PORT: "9"
+          QA_ADMIN_TG_IDS: "1001"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
