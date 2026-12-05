@@ -31,7 +31,8 @@ def post_shapes(con, v: Viewer, found: list[sqlite3.Row]) -> list[dict]:
     files = _by_id(con, "files", [*(p["photo_file_id"] for p in found), *(o["logo_file_id"] for o in orgs.values())])
     oq = _qs(orgs)
     sources = dict(rows(con, f"""SELECT post_id, 'youtube' FROM yt_videos WHERE org_id IN ({oq}) AND post_id IN ({q})
-        UNION ALL SELECT post_id, 'instagram' FROM ig_media WHERE org_id IN ({oq}) AND post_id IN ({q})""", *orgs, *ids, *orgs, *ids))
+        UNION ALL SELECT post_id, 'instagram' FROM ig_media WHERE org_id IN ({oq}) AND post_id IN ({q})
+        UNION ALL SELECT post_id, 'tiktok' FROM tt_videos WHERE org_id IN ({oq}) AND post_id IN ({q})""", *orgs, *ids, *orgs, *ids, *orgs, *ids))
     return [{
         "id": p["id"], "org": org_ref(con, orgs[p["org_id"]], files), "audience": p["audience"], "title": p["title"], "body": p["body"],
         "tag": p["tag"], "photo": media_shape(files[p["photo_file_id"]]) if p["photo_file_id"] in files else None,

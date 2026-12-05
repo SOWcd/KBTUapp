@@ -189,6 +189,9 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   Assistant questions and event fills share 30 attempts per student in 24 hours and 1,000 across all students per
   UTC day, reserved before AI calls. The global count lives in `meta` across restarts; failures still count, and
   an exhausted or unreadable allowance blocks calls even when a provider key is billed.
+- `BRAND_NAME`, `BRAND_SHORT`: the server's own words for a client's deploy (default `KBTU App` and `KBTU`): bot texts,
+  share cards, page titles, the calendar and the wallet pass say `BRAND_NAME`; texts naming the place ("the KBTU
+  forum") say `BRAND_SHORT`. The web build's brand is `BRAND` at build time (`web/brands/`).
 - `NEWS_CHANNEL`: the news channel (default `@KBTUevents`; the old name `EVENTS_CHANNEL` still read).
 - `FORUM_CHANNEL=<chat id>`: the forum channel: students post from the app, the bot publishes (`logic/fchannel.py`).
   `FORUM_GROUP`: its discussion group.

@@ -62,8 +62,8 @@ const standaloneBar = inTelegram && tgDesktop && !admissions && !/^\/(show|scree
   && !(import.meta.env.DEV && new URLSearchParams(location.search).has('lab'))
   ? import('./ui/StandaloneBar.svelte').then((m) => m.default, () => undefined)
   : Promise.resolve(undefined);
-// the app's language before the first render (Russian is in the bundle: at once); without the network, Russian words
-void loadLang(i18n.lang).catch(() => {}).then(async () => {
+// the app's language before the first render (index.html preloads its chunk with the entry); if it fails, Russian's
+void loadLang(i18n.lang).catch(() => loadLang('ru')).catch(() => {}).then(async () => {
   const app = document.getElementById('app')!;
   // /show (owner, Oct 29; /screen, the first name, still works): the organizer's big screen on a laptop (server
   // checkin.py), the app otherwise (the screen into the body: #app is a phone-wide column on a computer)

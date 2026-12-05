@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { attach, liftRush, openAt, routes, showsOpen, type Graph } from './route';
+import { describe, expect, it, vi } from 'vitest';
+import { attach, hoursOn, liftRush, openAt, routes, showsOpen, type Graph } from './route';
+import { at } from './time';
 import plan from '../../../server/kbtu/map_graph.json';
 
 // two floors: a corridor on each, the main stairs (g 1) at the left end, a backup-free side stairs (g 2) at the right, a lift (g 3)
@@ -26,16 +27,16 @@ describe('routes', () => {
   });
   it('hours', () => {
     const n = { id: 1, f: 1, u: 0, v: 0, h: ['07:00-18:00', '07:00-10:00', ''] }, night = { ...n, h: ['22:00-07:00', '22:00-07:00', '22:00-07:00'] };
-    expect(openAt(n, new Date(2026, 9, 15, 17, 59))).toBe(true); // a Thursday
-    expect(openAt(n, new Date(2026, 9, 15, 18, 0))).toBe(false);
-    expect(openAt(n, new Date(2026, 9, 17, 11, 0))).toBe(false); // Saturday
-    expect(openAt(n, new Date(2026, 9, 18, 12, 0))).toBe(false); // Sunday
-    expect(openAt(night, new Date(2026, 9, 15, 23, 30))).toBe(true);
-    expect(openAt(night, new Date(2026, 9, 16, 6, 0))).toBe(true);
-    const kaz = (plan as unknown as Graph).n.find((x) => x.id === 414)!, sun = new Date(2026, 9, 25, 13, 25); // owner, Oct 26
+    expect(openAt(n, at(2026, 9, 15, 17, 59))).toBe(true); // a Thursday
+    expect(openAt(n, at(2026, 9, 15, 18, 0))).toBe(false);
+    expect(openAt(n, at(2026, 9, 17, 11, 0))).toBe(false); // Saturday
+    expect(openAt(n, at(2026, 9, 18, 12, 0))).toBe(false); // Sunday
+    expect(openAt(night, at(2026, 9, 15, 23, 30))).toBe(true);
+    expect(openAt(night, at(2026, 9, 16, 6, 0))).toBe(true);
+    const kaz = (plan as unknown as Graph).n.find((x) => x.id === 414)!, sun = at(2026, 9, 25, 13, 25); // owner, Oct 26
     expect(openAt(kaz, sun)).toBe(true); // a way out on an exam Sunday
     expect(showsOpen(kaz, sun)).toBe(false); // but shown closed
-    expect(showsOpen(kaz, new Date(2026, 9, 26, 13, 25))).toBe(true);
+    expect(showsOpen(kaz, at(2026, 9, 26, 13, 25))).toBe(true);
   });
   it('the nearest exit from 424 is down the central stairs and across the yard (owner, Oct 17)', () => {
     const real = plan as unknown as Graph, ar = 2965 / 3307, p = { f: 4, u: 0.503, v: 0.4385 };
@@ -60,11 +61,25 @@ describe('routes', () => {
     expect(lift?.legs.some((l) => l.up?.k === 'l')).toBe(true);
   });
   it('lift rush only in weekday breaks between classes (owner, Oct 24)', () => {
-    expect(liftRush(new Date(2026, 9, 21, 10, 50))).toBe(true); // Wednesday
-    expect(liftRush(new Date(2026, 9, 21, 11, 2))).toBe(true);
-    expect(liftRush(new Date(2026, 9, 21, 11, 20))).toBe(false);
-    expect(liftRush(new Date(2026, 9, 21, 22, 50))).toBe(false); // night
-    expect(liftRush(new Date(2026, 9, 24, 18, 50))).toBe(false); // Saturday evening (his screenshot)
-    expect(liftRush(new Date(2026, 9, 25, 10, 50))).toBe(false); // Sunday
+    expect(liftRush(at(2026, 9, 21, 10, 50))).toBe(true); // Wednesday
+    expect(liftRush(at(2026, 9, 21, 11, 2))).toBe(true);
+    expect(liftRush(at(2026, 9, 21, 11, 20))).toBe(false);
+    expect(liftRush(at(2026, 9, 21, 22, 50))).toBe(false); // night
+    expect(liftRush(at(2026, 9, 24, 18, 50))).toBe(false); // Saturday evening (his screenshot)
+    expect(liftRush(at(2026, 9, 25, 10, 50))).toBe(false); // Sunday
+  });
+  it("reads Almaty time whatever the phone's zone (an old tz database puts Almaty at UTC+6)", () => {
+    const n = { id: 1, f: 1, u: 0, v: 0, h: ['07:00-18:00', '07:00-10:00', ''] };
+    for (const tz of ['Asia/Omsk', 'America/New_York', 'UTC']) {
+      vi.stubEnv('TZ', tz);
+      try {
+        expect(openAt(n, at(2026, 9, 15, 17, 30))).toBe(true); // Thursday 17:30 in Almaty: 18:30 in Omsk, 07:30 in New York
+        expect(openAt(n, at(2026, 9, 15, 18, 0))).toBe(false);
+        expect(openAt(n, at(2026, 9, 17, 9, 30))).toBe(true); // Saturday 09:30: still Friday 23:30 in New York
+        expect(hoursOn(n, at(2026, 9, 18, 1, 0))).toBe(''); // Sunday 01:00: still Saturday in UTC
+        expect(liftRush(at(2026, 9, 21, 10, 50))).toBe(true); // Wednesday's break: 11:50 in Omsk, no break there
+        expect(liftRush(at(2026, 9, 21, 6, 50))).toBe(false); // before the first classes: 07:50 in Omsk
+      } finally { vi.unstubAllEnvs(); }
+    }
   });
 });

@@ -113,12 +113,13 @@ def _count(path: str | None, link: str, ok: bool, ms: int = 0) -> None:
     if not path:
         return
     from . import db  # here: llm is imported by db's users
+    from .logic.core import TZ
     c = None
     try:
         c = db.connect(path)
         c.execute("PRAGMA busy_timeout = 200")  # telemetry must not hold up an answer behind another writer
         with db.tx(c):
-            key = f"ai_use:{time.strftime('%Y-%m-%d', time.gmtime())}"
+            key = f"ai_use:{time.strftime('%Y-%m-%d', time.gmtime(time.time() + TZ))}"  # Almaty's day, as the app's today
             row = c.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
             use = json.loads(row[0]) if row else {}
             n = use.setdefault(link, [0, 0])

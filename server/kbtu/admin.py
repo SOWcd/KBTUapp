@@ -30,6 +30,8 @@
   .venv/bin/python -m kbtu.admin founder <@username | telegram id> [--yes]  the Creator status (one person; card number 00000)
   .venv/bin/python -m kbtu.admin honor [--yes] <user id | @username> [reason]     give the contribution medal (reason visible on the profile)
   .venv/bin/python -m kbtu.admin honor-off [--yes] <user id | @username>          take it back; --yes confirms without stdin
+  .venv/bin/python -m kbtu.admin look-grant <@username | telegram id> <look | all-dota>   an archived lanyard
+                                (badges.ARCHIVE) theirs to wear, as the creator's; look-revoke with the same words takes it back
   .venv/bin/python -m kbtu.admin mark <@username | telegram id> <idea | none>  the idea author's blue seal (one person)
   .venv/bin/python -m kbtu.admin unlink <@username | telegram id> [--yes]  the KBTU account off this Telegram (a changed student ID,
                                                                          someone else's sign-in): the next sign-in links afresh
@@ -236,7 +238,7 @@ from .logic.account.me_page import PLATFORMS
 from .logic.account.signin import staff_row
 from .logic import credits, guests
 from .logic.core import NO_END, TZ, is_staff, staff_sql
-from .logic import RANK, STUDENT_ID, ApiError, Viewer, fix_identity, log_action, _slug_free, create_org, replay_deletions, find_user, notify, now, one, rows, set_role
+from .logic import ARCHIVE, RANK, STUDENT_ID, ApiError, Viewer, fix_identity, log_action, _slug_free, create_org, replay_deletions, find_user, notify, now, one, rows, set_role
 
 # names and notes are users' words: no control or bidi characters reach the admin's terminal (escape codes, a title,
 # text that reads backwards)
@@ -1114,7 +1116,7 @@ def main(args: list[str]) -> None:
             sys.exit(f"{args[1]}: no such club")
         print(f"{args[1]}: {len(links)} link(s)")
     elif cmd == "feeds" and len(args) == 1:
-        from . import instagram, mirror, youtube
+        from . import instagram, mirror, tiktokfeed, youtube
         for name, f in (("youtube", youtube.feed), ("instagram", instagram.feed)):
             t = f.tally(con)
             state = "" if name == "youtube" else " (off: IG_USER_ID, IG_TOKEN unset)" if not (cfg.ig_user_id and cfg.ig_token) \
@@ -1123,9 +1125,8 @@ def main(args: list[str]) -> None:
         t = mirror.socials(con)
         print(f"telegram: {t['public']} public channel(s), {t['mirrored']} mirrored, {t['not_mirrored']} not mirrored"
               f"; {t['invites']} invite link(s)")
-        tiktok = {(o["id"], u.strip().lower()) for o in rows(con, "SELECT id, links FROM orgs") for u in json.loads(o["links"] or "[]")
-                  if isinstance(u, str) and re.match(r"https://(?:[a-z]+\.)?tiktok\.com/", u.strip(), re.I)}
-        print(f"tiktok: {len(tiktok)} link(s), not read")
+        t = tiktokfeed.feed.tally(con)
+        print(f"tiktok{'' if cfg.tiktok else ' (off: TIKTOK unset)'}: {t['links']} link(s), {t['read']} read, {t['found']} found, {t['posts']} post(s)")
     elif cmd in ("honor", "honor-off"):
         from .logic.profiles import grant, take_back
         confirmed = args[1:2] == ["--yes"]
@@ -1169,6 +1170,18 @@ def main(args: list[str]) -> None:
             con.execute("UPDATE users SET is_founder = (id = ?)", (u["id"],))  # one Creator
             log_action(con, None, "founder", f"user:{u['id']}")
         print(f"@{u['tg_username'] or u['tg_id']} is the Creator")
+    elif cmd in ("look-grant", "look-revoke") and len(args) == 3 and (args[2] in ARCHIVE or args[2] == "all-dota"):
+        u = _user(con, args[1])
+        looks = [x for x in ARCHIVE if x.startswith("dota_")] if args[2] == "all-dota" else [args[2]]
+        with db.tx(con):
+            u = _confirmed_user(con, u)
+            for x in looks:
+                if cmd == "look-grant":
+                    con.execute("INSERT OR IGNORE INTO look_grants (user_id, look) VALUES (?, ?)", (u["id"], x))
+                else:
+                    con.execute("DELETE FROM look_grants WHERE user_id = ? AND look = ?", (u["id"], x))
+            log_action(con, None, cmd, f"user:{u['id']}", json.dumps({"looks": looks}))
+        print(f"@{u['tg_username'] or u['tg_id']}: " + ("granted " if cmd == "look-grant" else "revoked ") + ", ".join(looks))
     elif cmd == "mark" and len(args) == 3 and args[2] in ("idea", "none"):
         u = _user(con, args[1])
         with db.tx(con):

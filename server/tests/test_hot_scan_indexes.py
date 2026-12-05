@@ -77,6 +77,14 @@ class HotScanIndexes(unittest.TestCase):
             ("/checkin", "became_student", "FROM qr_marks m", "qr_marks_pending_user"),
             ("/checkin", "_club", "COUNT(*) FILTER", "qr_sessions_club_day"),
             ("/checkin", "pair", "DELETE FROM qr_screens", "qr_screens_by_created"),
+            # list imports: one lookup per row, so a walk per row was quadratic
+            ("memberlist", "load", "WHERE lower(email)", "students_by_email"),
+            ("/logic/account/prefill", "prefill_import", "WHERE lower(email)", "students_by_email"),
+            ("/logic/account/prefill", "prefill_import", "FROM prefill WHERE student_id", "prefill_by_sid"),
+            ("/logic/account/prefill", "prefill_rest_import", "SELECT * FROM students WHERE lower(email)", "students_by_email"),
+            ("/logic/account/prefill", "prefill_rest_import", "SELECT 1 FROM students WHERE lower(email)", "students_by_email"),
+            ("/logic/account/prefill", "prefill_rest_import", "FROM prefill WHERE student_id", "prefill_by_sid"),
+            ("guests", "_name", "FROM event_guests WHERE event_id = ? AND name = ?", "event_guests_by_name"),
         ]
         with tempfile.TemporaryDirectory() as directory, closing(sqlite3.connect(f"{directory}/plans.db")) as con:
             con.executescript((KBTU / "schema.current.sql").read_text())
