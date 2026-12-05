@@ -49,8 +49,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +150 for Mafia (measured +146), likewise.
  *  +800 for the first-day fixes (212,895 measured with main's /smp entry beside them): the Afisha's top row (the search and the map at rest), the tab
  *  bar's labels and the launch's budget, all the first screen; three variants of each ship until the owner picks
- *  (lib/ux.ts), so lower it by what the two losing ones give back. */
-const MAX_START_GZIP = 212_950;
+ *  (lib/ux.ts), so lower it by what the two losing ones give back.
+ *  +200 for App.svelte's split into lib/state modules (213,064 measured, +169): the same code, nothing added; the
+ *  modules' boundaries (a factory's returned object, exported names) minify a little longer than one component's locals. */
+const MAX_START_GZIP = 213_150;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
