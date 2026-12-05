@@ -15,7 +15,7 @@ import anyio
 from . import apns, webpush
 from .config import Config
 from .logic import web_auth
-from .logic.core import rows
+from .logic.core import now, one, rows
 
 PROVIDERS = {"apns": apns, "webpush": webpush}
 STALE = 60 * 86400  # the iPhone refreshes its token on each launch
@@ -44,8 +44,8 @@ def live(con, uid: int, at: int) -> list[tuple[str, str]]:
                                        uid, *bounds(at))]
 
 
-def _gone(con, token: str) -> None:
-    con.execute("DELETE FROM push_devices WHERE token = ?", (token,))
+def _gone(con, token: str, session: bytes, created_at: int) -> None:
+    con.execute("DELETE FROM push_devices WHERE token = ? AND session = ? AND created_at = ?", (token, session, created_at))
 
 
 async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lock: asyncio.Lock) -> bool:
@@ -57,9 +57,15 @@ async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lo
         p = PROVIDERS.get(provider)
         if p is None or not p.on(cfg):
             continue
+        # Another device's send may have given this session time to opt out or sign out.
+        async with lock:
+            device = await anyio.to_thread.run_sync(one, con, f"""SELECT p.session, p.created_at FROM {_FROM}
+                WHERE p.token = ? AND p.user_id = ? AND {_VALID}""", token, uid, *bounds(now()))
+        if device is None:
+            continue
         got = await p.send(cfg, token, text, start)
         if got == "gone":
             async with lock:
-                await anyio.to_thread.run_sync(_gone, con, token)
+                await anyio.to_thread.run_sync(_gone, con, token, device["session"], device["created_at"])
         sent = sent or got == "ok"
     return sent
