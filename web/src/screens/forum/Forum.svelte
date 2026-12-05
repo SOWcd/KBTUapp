@@ -48,15 +48,18 @@
     document.addEventListener('visibilitychange', pull);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', pull); };
   });
-  let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     const s = q.trim();
-    clearTimeout(timer);
     if (!s) { found = null; return; }
-    timer = setTimeout(() => api.findPeople(s).then((l) => (found = l)).catch(() => (found = [])), 350);
+    const timer = setTimeout(() => api.findPeople(s).then((l) => (found = l)).catch(() => (found = [])), 350);
+    return () => clearTimeout(timer);
   });
   // the request a ping opened: in sight once it's there
-  $effect(() => { if (focus && list.length) setTimeout(() => document.getElementById(`ask-${focus}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300); });
+  $effect(() => {
+    if (!focus || !list.length) return;
+    const id = setTimeout(() => document.getElementById(`ask-${focus}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+    return () => clearTimeout(id);
+  });
 
   const fail = (e: unknown) => { haptic.error(); say(t(e instanceof ApiErr && e.code === 'rate_limited' ? 'fo.slow' : 'common.error'), 'pleading_face_3d'); };
   async function setOpen(open: boolean) {

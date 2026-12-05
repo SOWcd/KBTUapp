@@ -60,12 +60,11 @@
 
   let q = $state('');
   let hits = $state<RegistryHit[] | null>(null);
-  let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     const s = q.trim();
-    clearTimeout(timer);
     if (s.length < 2) { hits = null; return; }
-    timer = setTimeout(() => { api.registrySearch(s).then((l) => { if (q.trim() === s) hits = l; }).catch(() => {}); }, 250);
+    const timer = setTimeout(() => { api.registrySearch(s).then((l) => { if (q.trim() === s) hits = l; }).catch(() => {}); }, 250);
+    return () => clearTimeout(timer);
   });
 
   let sending = $state(false);

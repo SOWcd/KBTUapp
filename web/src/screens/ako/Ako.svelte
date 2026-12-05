@@ -36,7 +36,11 @@
   const slug = pub ? decodeURIComponent(pub[1]) : /^\/ako\/?$/.test(path) && !location.hash ? 'ako' : '';
   let token = $state(pub ? '' : (/^#([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1] ?? ''));
   // another link pasted into this tab changes only the fragment: the page starts over with it
-  addEventListener('hashchange', () => location.reload());
+  $effect(() => {
+    const reload = () => location.reload();
+    addEventListener('hashchange', reload);
+    return () => removeEventListener('hashchange', reload);
+  });
 
   let phase = $state<'loading' | 'gone' | 'offline' | 'ready'>('loading');
   let start = $state<AkoStart | null>(null);
