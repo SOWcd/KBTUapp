@@ -913,7 +913,7 @@ const en: Dict = {
   'look.nickPh': "What to call you",
   'look.locked': "The {name} badge is for club members only",
   'look.lockedSchool': "The {name} badge is for this school's students only",
-  'look.archived': "{name} is from the archive: anyone can look, only the creator wears it",
+  'look.archived': "{name} is from the Collection: anyone can try it on; the creator and those given it wear it",
   'look.noSchoolYet': "A school's badge is for its students. Set your school: Settings → About me → School",
   'look.frame': "Frame",
   'look.gSchools': "Schools",

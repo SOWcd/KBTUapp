@@ -69,10 +69,10 @@ def _skin(con, uid: int) -> int | str | None:
     My pick holds; a club picked holds while I'm in it. Never picked (or that club left): the creator's own for the
     creator; else the club I joined that has a badge (of several, where my role is highest, then the newest); else my
     school's; else KBTU's. A new club's badge or a school set comes by itself."""
-    u = one(con, "SELECT skin_pick, skin_org, skin_look, is_founder FROM users WHERE id = ?", uid)
+    u = one(con, "SELECT skin_pick, skin_org, skin_look, is_founder, collection FROM users WHERE id = ?", uid)
     if u["skin_pick"] == "kbtu":
         return None
-    if u["is_founder"] and u["skin_pick"] in ("sower", None):
+    if (u["is_founder"] and u["skin_pick"] in ("sower", None)) or given_look(u):
         return creator_look(u)
     if u["skin_pick"] == "org" and _skin_ok(con, uid, u["skin_org"]):
         return u["skin_org"]
@@ -88,8 +88,13 @@ def _skin(con, uid: int) -> int | str | None:
 
 
 def creator_look(u) -> str:
-    """The creator's own lanyard: an archived look he picked (`skin_look`, read only for him), else SOWER."""
+    """The creator's own lanyard (or the look of one given the Collection): a Collection look picked (`skin_look`), else SOWER."""
     return u["skin_look"] if u["skin_look"] in ARCHIVE else "sower"
+
+
+def given_look(u) -> bool:
+    """A Collection look worn by one given the Collection (`users.collection`): held only while it is given."""
+    return bool(u["collection"]) and u["skin_pick"] == "sower" and u["skin_look"] in ARCHIVE
 
 
 def _one_off(w: str, ref: set[str]) -> bool:

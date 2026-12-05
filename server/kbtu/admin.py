@@ -31,6 +31,8 @@
   .venv/bin/python -m kbtu.admin honor [--yes] <user id | @username> [reason]     give the contribution medal (reason visible on the profile)
   .venv/bin/python -m kbtu.admin honor-off [--yes] <user id | @username>          take it back; --yes confirms without stdin
   .venv/bin/python -m kbtu.admin mark <@username | telegram id> <idea | none>  the idea author's blue seal (one person)
+  .venv/bin/python -m kbtu.admin collection <@username | telegram id> <on | off>  the Collection's lanyards (logic.ARCHIVE) to
+                                wear, as the creator does; off takes them back (a look worn turns back by itself)
   .venv/bin/python -m kbtu.admin unlink <@username | telegram id> [--yes]  the KBTU account off this Telegram (a changed student ID,
                                                                          someone else's sign-in): the next sign-in links afresh
   .venv/bin/python -m kbtu.admin move <@from | telegram id> <@to | telegram id> [--merge-credits] [--yes]  a student signed in from a wrong Telegram:
@@ -1171,6 +1173,12 @@ def main(args: list[str]) -> None:
             con.execute("UPDATE users SET is_founder = (id = ?)", (u["id"],))  # one Creator
             log_action(con, None, "founder", f"user:{u['id']}")
         print(f"@{u['tg_username'] or u['tg_id']} is the Creator")
+    elif cmd == "collection" and len(args) == 3 and args[2] in ("on", "off"):
+        u = _user(con, args[1])
+        with db.tx(con):
+            con.execute("UPDATE users SET collection = ? WHERE id = ?", (int(args[2] == "on"), u["id"]))
+            log_action(con, None, f"collection_{args[2]}", f"user:{u['id']}")
+        print(f"@{u['tg_username'] or u['tg_id']}: the Collection {args[2]}")
     elif cmd == "mark" and len(args) == 3 and args[2] in ("idea", "none"):
         u = _user(con, args[1])
         with db.tx(con):

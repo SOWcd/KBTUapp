@@ -433,4 +433,5 @@ MIGRATIONS: list[tuple[int, str]] = [
       post_id      INTEGER REFERENCES posts(id) ON DELETE SET NULL,
       published_at INTEGER NOT NULL) STRICT;
     CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);"""),
+    (298, """ALTER TABLE users ADD COLUMN collection INTEGER NOT NULL DEFAULT 0;  -- 1: wears the Collection's looks (logic.ARCHIVE) as the creator does; `admin collection`"""),
 ]

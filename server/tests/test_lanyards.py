@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from kbtu import db, logic
+from kbtu import admin, db, logic
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 AWARDS = Path(__file__).resolve().parents[2] / "web" / "src" / "lib" / "awards.ts"
@@ -88,3 +88,22 @@ def test_archive(env):
     con.execute("UPDATE users SET skin_pick = 'sower', skin_look = 'dota_clash', is_founder = 0 WHERE id = ?", (bob["id"],))
     con.commit()
     assert c.get("/api/me", headers=B).json()["skin"] != "dota_clash"                     # no longer the creator: not his
+
+
+def test_collection_given(env, monkeypatch):
+    """`admin collection <who> on`: the Collection's looks worn as the creator wears them, never SOWER; off takes them back."""
+    c, cfg = env
+    monkeypatch.setattr(admin.config, "load", lambda: cfg)
+    ann = login(c, 84, "ann")
+    login(c, 85, "bob")
+    A, B = tma(84, "Ann"), tma(85, "Bob")
+    assert c.patch("/api/me", headers=A, json={"skin": "sigil"}).status_code == 400
+    admin.main(["collection", "84", "on"])
+    assert c.get("/api/me", headers=A).json()["collection"] is True
+    assert "collection" not in c.get("/api/me", headers=B).json()
+    assert c.patch("/api/me", headers=A, json={"skin": "sigil"}).json()["skin"] == "sigil"
+    assert c.get(f"/api/users/{ann['id']}", headers=B).json()["skin"] == "sigil"       # others see it
+    assert c.patch("/api/me", headers=A, json={"skin": "sower"}).status_code == 400     # the creator's own stays his
+    admin.main(["collection", "84", "off"])
+    assert c.get("/api/me", headers=A).json()["skin"] != "sigil"                        # taken back: it turns back by itself
+    assert c.get(f"/api/users/{ann['id']}", headers=B).json()["skin"] != "sigil"

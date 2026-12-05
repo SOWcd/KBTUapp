@@ -146,7 +146,7 @@ def me(con, v: Viewer) -> dict:
         "role": u["role"], "canDm": bool(u["can_dm"]),
         # notifications on one channel (push.py): my pick, and app: a live app token of mine (Settings shows the pick then)
         "notify": {"via": u["notify_via"], "app": bool(one(con, f"SELECT {push.LIVE.format('?')}", v.id, *push.bounds(core.now()))[0])},
-        "founder": bool(u["is_founder"]), "mark": u["mark"], "qr": f"{v.id}_{_qr_code(con, v.id)}" if s else None,
+        "founder": bool(u["is_founder"]), **({"collection": True} if u["collection"] else {}), "mark": u["mark"], "qr": f"{v.id}_{_qr_code(con, v.id)}" if s else None,
         "no": (0 if u["is_founder"] else u["card_no"]) if s else None,
         "oversee": any(m["can_oversee"] and m["role"] != "member" for m in members),
         "bio": u["bio"], "showcase": [x for x in u["showcase"].split(",") if x],
