@@ -1,4 +1,5 @@
 // The chats directory: opening a chat goes through Telegram; a student's first open ticks it on the server.
+import { botUrl } from './links';
 import { api, type Chat } from './api';
 import { session } from './state/session.svelte';
 import { sheets } from './state/sheets';
@@ -19,7 +20,7 @@ export function suggestChat(): void {
 }
 /** Telegram's own picker of my chats, in the bot (Mini Apps can't open it themselves). The bot's chat opens behind the
  *  app, so the app closes, as BotFather's buttons do. */
-export const pickInTelegram = (): void => { haptic.tap(); openLink('https://t.me/KBTUappBot?start=chat'); setTimeout(() => tgTry((w) => w.close()), 300); };
+export const pickInTelegram = (): void => { haptic.tap(); openLink(`${botUrl}?start=chat`); setTimeout(() => tgTry((w) => w.close()), 300); };
 
 /** 8400 → "8.4K", in the app's language (Russian and Kazakh write it their way). */
 export const compact = (n: number): string => new Intl.NumberFormat(i18n.lang === 'kk' ? 'kk-KZ' : i18n.lang === 'en' ? 'en-US' : 'ru-RU', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
@@ -31,4 +32,4 @@ export const APP_FOLDER = 'https://t.me/addlist/VtFWmJ1lMboxZjli';
  *  takes a bot only as an admin (the least: inviting, so Telegram tells the bot the chat's own link); a group asks for the
  *  rights every add-to-group link asks for (app.py's). */
 export const addBotLink = (c: { id: number; kind: Chat['kind'] }): string =>
-  c.kind === 'channel' ? 'https://t.me/KBTUappBot?startchannel&admin=invite_users' : `https://t.me/KBTUappBot?startgroup=oc_${c.id}&admin=invite_users+delete_messages+restrict_members+pin_messages`;
+  c.kind === 'channel' ? `${botUrl}?startchannel&admin=invite_users` : `${botUrl}?startgroup=oc_${c.id}&admin=invite_users+delete_messages+restrict_members+pin_messages`;

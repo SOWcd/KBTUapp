@@ -66,6 +66,9 @@ def test_unknown_handle_waits_a_day(env, monkeypatch):
     assert _sweep(cfg, con) == 0 and len(asked) == 1
     assert con.execute("SELECT tt_id FROM tt_accounts WHERE org_id = ?", (oid,)).fetchone()[0] is None
     assert _sweep(cfg, con) == 0 and len(asked) == 1  # tried again a day later, not each hour
+    con.execute("UPDATE tt_accounts SET checked_at = checked_at - ?", (DAY + 1,))
+    assert _sweep(cfg, con) == 0 and len(asked) == 2  # the day passed: asked again, still unknown
+    assert _sweep(cfg, con) == 0 and len(asked) == 2  # and that failed retry waits another day too
     _web(monkeypatch, {LIST: None}, asked)
     con.execute("DELETE FROM tt_accounts")
     assert _sweep(cfg, con) == 0 and not con.execute("SELECT 1 FROM tt_accounts").fetchone()  # no answer: nothing recorded

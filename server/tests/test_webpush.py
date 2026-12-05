@@ -14,9 +14,9 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from fastapi.testclient import TestClient
 
-from kbtu import app as server, db, outbox, push, webpush
+from kbtu import app as server, config, db, logic, outbox, push, webpush
 from kbtu.logic import web_auth
-from test_core import delete_now, env, login, tma  # noqa: F401
+from test_core import BOT, delete_now, env, login, tma  # noqa: F401
 from test_web_auth import ORIGIN, WEB, WRITE, widget
 
 VAPID = ec.generate_private_key(ec.SECP256R1())
@@ -74,6 +74,15 @@ def android(env):
 def _rows(cfg) -> list:
     with db.connect(cfg.db_path) as con:
         return [tuple(r) for r in con.execute("SELECT token, provider, consent FROM push_devices")]
+
+
+def test_vapid_key_from_env(monkeypatch):
+    monkeypatch.setattr(config, "_dotenv", lambda: {})
+    monkeypatch.setenv("BOT_TOKEN", BOT)
+    monkeypatch.setenv("TOKEN_KEY", base64.b64encode(b"0" * 32).decode())
+    monkeypatch.setenv("DB_MUST_EXIST", "0")
+    monkeypatch.setenv("VAPID_KEY", PEM.replace("\n", "\\n"))
+    assert webpush.public_key(config.load().vapid_key) == b64(point(VAPID))
 
 
 def test_off_without_a_key(env):
@@ -175,7 +184,18 @@ def _postman(cfg, telegram: list):
 
 def _queue(cfg, uid: int, ref: str) -> None:
     with db.connect(cfg.db_path) as con:
-        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'backup_ok', ?, 0)", (uid, ref))
+        logic.notify(con, uid, "backup_ok", ref, after=1)
+
+
+def _assert_vapid(request, key, domain):
+    vapid = dict(p.strip().split("=", 1) for p in request.headers["authorization"].removeprefix("vapid ").split(","))
+    assert vapid["k"] == b64(point(key))
+    head, claims, sig = vapid["t"].split(".")
+    data = json.loads(unb64(claims))
+    assert data["aud"] == "https://fcm.googleapis.com" and data["sub"] == f"https://{domain}"
+    raw = unb64(sig)
+    key.public_key().verify(encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big")),
+                            f"{head}.{claims}".encode(), ec.ECDSA(hashes.SHA256()))
 
 
 def test_the_postman_pushes_instead_of_the_bot(android, monkeypatch):
@@ -194,14 +214,7 @@ def test_the_postman_pushes_instead_of_the_bot(android, monkeypatch):
     r = seen[0]
     assert str(r.url) == ENDPOINT and r.headers["content-encoding"] == "aes128gcm" and int(r.headers["ttl"]) > 0
     assert json.loads(decrypt(r.content))["body"]  # the bot's template, readable by the phone alone
-    # the VAPID token: ES256 by our key, for the push service's origin, signed by us
-    vapid = dict(p.strip().split("=", 1) for p in r.headers["authorization"].removeprefix("vapid ").split(","))
-    assert vapid["k"] == b64(point(VAPID))
-    head, claims, sig = vapid["t"].split(".")
-    assert json.loads(unb64(claims))["aud"] == "https://fcm.googleapis.com"
-    raw = unb64(sig)
-    VAPID.public_key().verify(encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big")),
-                              f"{head}.{claims}".encode(), ec.ECDSA(hashes.SHA256()))
+    _assert_vapid(r, VAPID, cfg.domain)
     # the service down: the bot this time, the subscription kept; gone: dropped, the bot from then on
     status[0] = 500
     _queue(cfg, uid, "wp:2")
@@ -217,6 +230,83 @@ def test_the_postman_pushes_instead_of_the_bot(android, monkeypatch):
     _queue(cfg, uid, "wp:4")
     _postman(cfg, telegram)
     assert len(telegram) == 3 and _rows(cfg) == []
+
+
+def test_vapid_signature_tracks_key_and_domain(android, monkeypatch):
+    _, cfg, _ = android
+    new_key = ec.generate_private_key(ec.SECP256R1())
+    new_pem = new_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                    serialization.NoEncryption()).decode()
+    seen = []
+
+    def service(request):
+        seen.append(request)
+        return httpx.Response(201)
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(service)) as http:
+            monkeypatch.setattr(webpush, "_http", http)
+            token = webpush.sub_token(sub())
+            assert await webpush.send(cfg, token, "hi", "") == "ok"
+            rotated = replace(cfg, vapid_key=new_pem)
+            assert await webpush.send(rotated, token, "hi", "") == "ok"
+            assert await webpush.send(replace(rotated, domain="app.example"), token, "hi", "") == "ok"
+
+    asyncio.run(go())
+    _assert_vapid(seen[0], VAPID, cfg.domain)
+    _assert_vapid(seen[1], new_key, cfg.domain)
+    _assert_vapid(seen[2], new_key, "app.example")
+
+
+def test_bad_vapid_config_preserves_telegram_and_opt_out(android, monkeypatch):
+    c, cfg, uid = android
+    assert c.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 204
+    disabled = replace(cfg, vapid_key="nonsense")
+    off = TestClient(server.create(disabled), base_url=ORIGIN, cookies=dict(c.cookies))
+    assert off.get("/api/me/webpush", headers=WEB).json() == {"key": "", "on": False}
+    assert off.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 404
+
+    async def unexpected_send(*args):
+        pytest.fail("Web Push attempted delivery while unavailable or opted out")
+
+    monkeypatch.setattr(webpush, "send", unexpected_send)
+    telegram = []
+    _queue(cfg, uid, "wp:bad-config")
+    _postman(disabled, telegram)
+    assert len(telegram) == 1 and len(_rows(cfg)) == 1
+
+    assert off.delete("/api/me/devices", headers=WRITE).status_code == 204
+    assert _rows(cfg) == []
+    _queue(cfg, uid, "wp:after-opt-out")
+    _postman(cfg, telegram)
+    assert len(telegram) == 2
+
+
+def test_device_opt_out_while_another_push_is_in_flight(android, monkeypatch):
+    first, cfg, uid = android
+    second = TestClient(first.app, base_url=ORIGIN)
+    assert second.post("/api/web/login", headers=WRITE, json=widget(716, first_name="Test Again")).status_code == 204
+    devices = {ENDPOINT: first, ENDPOINT + "2": second}
+    for endpoint, client in devices.items():
+        assert client.post("/api/me/webpush", headers=WRITE, json=sub(endpoint)).status_code == 204
+
+    sent = []
+
+    async def send(cfg, token, text, start):
+        endpoint = token.split(" ")[0]
+        sent.append(endpoint)
+        if len(sent) == 1:
+            other = next(client for address, client in devices.items() if address != endpoint)
+            result = await asyncio.to_thread(other.delete, "/api/me/devices", headers=WRITE)
+            assert result.status_code == 204
+        return "ok"
+
+    monkeypatch.setattr(webpush, "send", send)
+    telegram = []
+    _queue(cfg, uid, "wp:opt-out")
+    _postman(cfg, telegram)
+    assert len(sent) == 1 and not telegram
+    assert [r[0].split(" ")[0] for r in _rows(cfg)] == sent
 
 
 def test_a_bad_key_is_down_never_a_crash(android):

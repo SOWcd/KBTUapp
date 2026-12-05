@@ -104,8 +104,7 @@ async def sweep(cfg, http: httpx.AsyncClient, con) -> int:
             if raw is None:
                 continue  # no answer this hour (nothing marked read: a first read stays a first read)
             if (videos := parse_list(raw)) is None:
-                if w["checked"] is None or w["account"] is not None:
-                    await asyncio.to_thread(feed.read, con, w["org"], w["handle"], None)
+                await asyncio.to_thread(feed.read, con, w["org"], w["handle"], None)  # a failed retry waits another day
                 continue
             if w["account"] is None:
                 w["account"] = w["handle"]

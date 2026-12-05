@@ -18,8 +18,8 @@ class Config:
     token_key: bytes = field(repr=False)  # the app's secret (32 bytes): signs the "To calendar" links
     db_path: str
     web_dist: str               # the built frontend
-    domain: str = "kbtu.sow.kz"
-    bot_username: str = "KBTUappBot"
+    domain: str = "kbtu.sow.kz"  # DOMAIN: public HTTPS host; web build's publicBaseUrl must name the same origin
+    bot_username: str = "KBTUappBot"  # BOT_USERNAME: without @; match the web build's botUsername
     events_channel: str = ""    # where public events are posted (@KBTUevents on prod); empty: nowhere
     admins: frozenset[int] = frozenset()  # Telegram IDs that get the platform admin role
     old_dir: str | None = None  # Serve /old/ for the pitch when its files are configured.
@@ -212,8 +212,8 @@ def load() -> Config:
         token_key=key,
         db_path=db_path,
         web_dist=env.get("WEB_DIST", str(ROOT / "web" / "dist")),
-        domain=env.get("DOMAIN", "kbtu.sow.kz"),
-        bot_username=env.get("BOT_USERNAME", "KBTUappBot"),
+        domain=env.get("DOMAIN", Config.domain),
+        bot_username=env.get("BOT_USERNAME", Config.bot_username),
         events_channel=env.get("NEWS_CHANNEL") or env.get("EVENTS_CHANNEL") or "@KBTUevents",  # Accept EVENTS_CHANNEL so existing deployments can keep their configuration.
         admins=frozenset(int(x) for x in env.get("ADMIN_TG_IDS", "").replace(",", " ").split()),
         old_dir=env.get("OLD_DIR") or None,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { telegramAppLink } from '../../lib/links';
   // An event's rotating check-in QR on the organizer's own phone, for a hall with no big screen (admin/BadgeQr.svelte's
   // look). Opening starts the event's session if it isn't running; closing leaves it running and keeps every mark.
   // The code is the server's, and each poll renews its lease (a minute): nothing showing it, it stops (server checkin.py).
@@ -105,7 +106,7 @@
 {#snippet plate()}
   <div class="plate" class:off={!q?.param}>
     {#if q?.param}
-      <Qr text={`https://t.me/KBTUappBot?startapp=${q.param}`} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr><!-- a new code redraws in place: no blank frame -->
+      <Qr text={telegramAppLink(q.param)} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr><!-- a new code redraws in place: no blank frame -->
     {:else if q?.ended || note}
       <p class="note">{note || sw('scr.closed')}</p>
     {/if}
