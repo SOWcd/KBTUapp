@@ -6,81 +6,64 @@
   // `preview`: the editor's unsaved form, shown exactly as students will see it (no team tools, buttons inert).
   // `tall`: its header shows in the tap's frame and the rest comes after (the page a frame later, the details from the
   // server), so the sheet has its full height from the start and the island its place: neither moves as they arrive.
+  // Its parts live in ./event/: the header, the album, the rating, the team's tools, the classes that day, volunteers,
+  // a meeting's answers and the footer's action.
   import Linked from '../../ui/Linked.svelte';
-  import Bookmark from '@lucide/svelte/icons/bookmark';
   import Share from '@lucide/svelte/icons/share';
   import Lock from '@lucide/svelte/icons/lock';
-  import HandHeart from '@lucide/svelte/icons/hand-heart';
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import VideoCall from '@lucide/svelte/icons/video';
-  import ExternalLink from '@lucide/svelte/icons/external-link';
   import Ticket from '@lucide/svelte/icons/ticket';
-  import UserCheck from '@lucide/svelte/icons/user-check';
-  import Check from '@lucide/svelte/icons/check';
-  import ScanLine from '@lucide/svelte/icons/scan-line';
-  import QrCode from '@lucide/svelte/icons/qr-code';
-  import UsersRound from '@lucide/svelte/icons/users-round';
   import TournamentRows from './TournamentRows.svelte';
   import Hourglass from '@lucide/svelte/icons/hourglass';
   import Gift from '@lucide/svelte/icons/gift';
-  import Pencil from '@lucide/svelte/icons/pencil';
-  import BookOpen from '@lucide/svelte/icons/book-open';
   import Eye from '@lucide/svelte/icons/eye';
-  import ImagePlus from '@lucide/svelte/icons/image-plus';
-  import Camera from '@lucide/svelte/icons/camera';
-  import Images from '@lucide/svelte/icons/images';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Link from '@lucide/svelte/icons/link';
   import FileText from '@lucide/svelte/icons/file-text';
-  import { FACES } from '../../lib/faces';
-  import { burst } from '../../ui/burst';
-  import { fly } from '../../ui/fly';
+  import Megaphone from '@lucide/svelte/icons/megaphone';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import CalendarHeart from '@lucide/svelte/icons/calendar-heart';
   import { onMount } from 'svelte';
   import AiBadge from '../../ui/AiBadge.svelte';
   import IconButton from '../../ui/IconButton.svelte';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
-  import Plus from '@lucide/svelte/icons/plus';
   import Sheet from '../../ui/Sheet.svelte';
-  import CalendarHeart from '@lucide/svelte/icons/calendar-heart';
   import Button from '../../ui/Button.svelte';
-  import Poster from '../../ui/Poster.svelte';
-  import HeroArt from '../afisha/HeroArt.svelte';
-  import MapPin from '@lucide/svelte/icons/map-pin';
-  import MapIcon from '@lucide/svelte/icons/map';
-  import { eventPlace } from '../../lib/map';
   import Santa from './Santa.svelte';
   import Tag from '../../ui/Tag.svelte';
   import Avatar from '../../ui/Avatar.svelte';
-  import Emoji from '../../ui/Emoji.svelte';
-  import OrgTag from '../../ui/OrgTag.svelte';
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import EventPlaceRow from '../../ui/EventPlaceRow.svelte';
-  import { meetHost } from '../../lib/meet';
-  import { eventLinks } from '../../lib/eventLinks';
-  import { endOf } from '../../lib/eventTime';
-  import { api, ApiErr, translated, type AlbumPhoto, type EventCard, type DoorAudience, type EventFull, type EventUpdate, type Id, type Media, type MeetingAnswer } from '../../lib/api';
-  import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
-  import { data, eventById, eventDetails, eventTeamChunk, galleryGone, goingBusy, loadGallery, toggleGoing, toggleSaved, studioChanged, phrase, declineInvite, saveEventRating } from '../../lib/state/data.svelte';
-  import { session, kriOn, onMap } from '../../lib/state/session.svelte';
-  import { may, withNick, inner, onTeam, RANK } from '../../lib/perms';
-  import { t, tn, money, friendsLine, fmtNum, type Key, placeOf, subjectOf } from '../../lib/i18n/index.svelte';
-  import { relDay, time, nowTs, dayMonthShort, parts, at, duration, ago, multiDay, daySpan, endTime } from '../../lib/time';
-  import Megaphone from '@lucide/svelte/icons/megaphone';
-  import { openLink, haptic, shareCard } from '../../lib/tg';
-  import { count } from '../../lib/stats';
-  import { sheets, registration } from '../../lib/state/sheets';
-  import { coverFor, focusPos, shrink } from '../../lib/photo';
-  import { nameOf, schoolName, shortOf } from '../../lib/short';
-  import { service } from '../../lib/clubs';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Section from '../../ui/Section.svelte';
   import Notice from '../../ui/Notice.svelte';
-  import Field from '../../ui/Field.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
+  import EventHero from './event/EventHero.svelte';
+  import EventAlbum from './event/EventAlbum.svelte';
+  import EventRating from './event/EventRating.svelte';
+  import EventTools from './event/EventTools.svelte';
+  import EventDay from './event/EventDay.svelte';
+  import EventVolunteers from './event/EventVolunteers.svelte';
+  import MeetingAnswers from './event/MeetingAnswers.svelte';
+  import EventAction from './event/EventAction.svelte';
+  import { eventPlace } from '../../lib/map';
+  import { meetHost } from '../../lib/meet';
+  import { eventLinks } from '../../lib/eventLinks';
+  import { endOf } from '../../lib/eventTime';
+  import { api, ApiErr, translated, type EventCard, type EventFull, type EventUpdate, type Id, type Media } from '../../lib/api';
+  import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
+  import { eventById, eventDetails, eventTeamChunk, studioChanged, phrase } from '../../lib/state/data.svelte';
+  import { session, kriOn, onMap } from '../../lib/state/session.svelte';
+  import { may, inner, onTeam } from '../../lib/perms';
+  import { t, tn, money, friendsLine, placeOf } from '../../lib/i18n/index.svelte';
+  import { time, nowTs, dayMonthShort, ago } from '../../lib/time';
+  import { openLink, haptic, shareCard } from '../../lib/tg';
+  import { count } from '../../lib/stats';
+  import { sheets } from '../../lib/state/sheets';
+  import { nameOf, schoolName } from '../../lib/short';
 
   // from: the poster that was tapped, which grows into the header as the sheet opens
   // album: the bot's ph_ link, the guests' album opens over the sheet once its details are in
@@ -93,6 +76,7 @@
   let onlyFor = $state(''), unset = $state(false), missing = $state(false);
   const oops = () => { haptic.error(); say(t('common.error'), 'warning_3d'); };
   const reload = () => api.event(id).then((d) => (detail = d)).catch(() => {});
+  const setDetail = (d: EventFull) => (detail = d);
   const put = (p: Partial<EventFull>) => { if (detail) detail = { ...detail, ...p }; };
   // a change on the shared card and the details at once
   const patch = (p: Partial<EventCard>) => { const card = eventById(id); if (card) Object.assign(card, p); put(p); };
@@ -108,16 +92,11 @@
   // plain host, never Telegram's own (it would open inside Telegram as a deep link): the server's rule, checked again
   const meetUrl = $derived(preview ? preview.onlineUrl : detail?.id === id ? detail.onlineUrl : null);
   const meetAt = $derived(meetHost(meetUrl));
-  let pic = $state(0); // which of the header's photos is on screen
-  let hero = $state<HTMLDivElement>();
-  let land = () => {};
-  onMount(() => { if (from && hero) land = fly(from, hero, coverFor(e?.cover, 'card')?.focus); return () => land(); });
   let soon = $state(false), later = $state(false);
   // each a task after a frame was drawn (a frame's own requestAnimationFrame runs before that same frame is drawn when
   // the tap was a touch): the header first, the first screen next, then what is below it
   const after = (fn: () => void) => { let k = 0; const f = requestAnimationFrame(() => (k = setTimeout(fn) as unknown as number)); return () => { cancelAnimationFrame(f); clearTimeout(k); }; };
   onMount(() => { let stop = after(() => { soon = true; stop = after(() => (later = true)); }); return () => stop(); });
-  $effect(() => { if (overlay.closing) land(); });
   const about = $derived(preview ? preview.description : detail?.description);
   let raw = $state(false); // the description as typed, not the AI's translation
   const aiAbout = $derived(!preview && !!detail && translated(detail, 'description'));
@@ -135,199 +114,54 @@
   const going = $derived(st === 'going');
   const full = $derived(!!e && e.seats != null && e.taken >= e.seats && st !== 'going' && st !== 'hold');
   const cancelled = $derived(e?.status === 'cancelled');
-  // the horizontal clip plays only where it costs nothing extra: not on the light look, not with Data Saver
-  const wv = $derived(e && 'wideVideo' in e ? (e as EventFull).wideVideo : null);
-  const wide = $derived(wv?.url && !cancelled && !document.documentElement.classList.contains('lowfx')
-    && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData ? wv.url : null);
   // what it costs, said once under the title (a club's own meeting or a partner's event names no price)
   const cost = $derived(!e ? '' : e.price ? money(e.price) : e.guestHost || inner(e) || e.meeting ? '' : t('event.free'));
   const seatsLeft = $derived(!e?.seats ? '' : e.taken >= e.seats ? t('event.full') : tn('event.seatsLeft', e.seats - e.taken));
-  // the header's still picture (HeroArt, its own scrim under the words); photos swiped sideways and a clip get the header's shade
-  const art = $derived(e ? coverFor(e.cover, 'card') ?? e.video?.poster ?? null : null);
-  const strip = $derived(!!e && !e.video?.url && !!e.cover && !!e.slides?.length);
-  const slides = $derived(strip ? [coverFor(e!.cover, 'card')!, ...e!.slides] : []);
   // pictures that are no one's album photos (the header's, a document's pages) in the photo viewer
   const viewPics = (list: Media[], i: number) => sheets.photos(list.map((x, k) => ({ ...x, id: x.id ?? -k - 1, by: null, mine: true, canDelete: false })), i);
-  const still = $derived(!wide && !strip && !e?.video?.url);
   // a place that leads somewhere has a row (our map for a room or a campus spot, 2GIS, the meeting's link); the picture says it in words
   const found = $derived(e && !e.online ? onMap(eventPlace(e.place, e.placeUrl)) : null);
   const leads = $derived(!e ? false : e.online ? !!(meetUrl && meetAt) : !!found);
   const ours = $derived(found?.kind === 'room'); // on our map: its icon, not the pin
   const started = $derived(!!e && e.startsAt <= nowTs());
-  // the registration deadline closes "Going" for those not in yet; a 1st-year takes a paid event's free seat
+  // the registration deadline closes "Going" for those not in yet
   const inLine = $derived(st === 'going' || st === 'hold' || st === 'waitlist');
   const regShut = $derived(!!e?.regUntil && e.regUntil <= nowTs() && !inLine);
-  // still open and I'm not in: said right over the button (closed: the button itself says so)
-  const regNote = $derived(!!e?.regUntil && e.regUntil > nowTs() && !cancelled && !started && !e.externalUrl && !inLine && !e.santa); // a Santa game: its own row names the deadline
-  const freeMe = $derived(!!e?.price && !!e.freeLeft && !!session.me?.student?.freeFirst);
   const canInvite = $derived(!preview && !!session.me?.student && !!e && e.status === 'published' && !started && (e.visibility ?? 'public') === 'public');
   const over = $derived(!!e && endOf(e) <= nowTs());
-  const register = (runs: boolean) => e && registration(e, runs, session.me?.vol?.org);
   const shut = $derived(started && !e?.lateSignup); // late sign-up: "Going" stays until the end (over comes first)
-  // the student's classes around the event that day: the last one before, any that overlap, the first one
-  // after — so they see at once whether they make it
-  const day = $derived.by(() => {
-    if (!e || !data.schedule.length || multiDay(e.startsAt, e.endsAt)) return null; // days of it: no one day's classes to weigh
-    const p = parts(e.startsAt);
-    const on = (hm: string) => { const [h, m] = hm.split(':').map(Number); return at(p.y, p.m, p.d, h, m); };
-    const cls = data.schedule.filter((c) => c.weekday === (p.wd || 7)).map((c) => ({ c, b: on(c.begins), en: on(c.ends) }));
-    const end = e.endsAt ?? e.startsAt + 1;
-    const clash = cls.filter((x) => x.b < end && x.en > e.startsAt).sort((a, b) => a.b - b.b);
-    const before = cls.filter((x) => x.en <= e.startsAt).sort((a, b) => b.en - a.en)[0];
-    const after = cls.filter((x) => x.b >= end).sort((a, b) => a.b - b.b)[0];
-    return before || clash.length || after ? { before, clash, after } : null;
-  });
 
   const mem = $derived(session.me?.memberships.find((m) => m.org.id === e?.org.id) ?? null);
   const crew = $derived(!preview && !!e && e.status === 'published' && may(mem, 'door'));
   const head = $derived(may(mem, 'events'));
-  // whom the door records (server checkin.set_audience), right under the Mark row where the organizer lands
-  const AUD = { both: 'mk.aBoth', guests: 'mk.aGuests', team: 'mk.aTeam' } as const;
-  async function setAud(a: DoorAudience) {
-    if (!detail) return;
-    const was = detail.audience;
-    detail.audience = a; haptic.tap();
-    try { await api.setAudience(id, a); } catch { detail.audience = was; oops(); }
-  }
-  // a co-hosted event's other club (server cohosts.py): its event team works the door and reads the list; its Vice+
-  // may leave. Editing, price and seats stay the host's
+  // a co-hosted event's other club (server cohosts.py): its people get their tools (EventTools), not the report button
   const coMem = $derived(e?.coHost ? session.me?.memberships.find((m) => m.org.id === e.coHost!.id) ?? null : null);
-  const coCrew = $derived(!preview && !!e && e.status === 'published' && !crew && may(coMem, 'events'));
-  const coLead = $derived(!preview && !!coMem && RANK[coMem.role] >= RANK.vice);
   // the host club's own people come as guests by its President's or a Vice's yes (server seats.team_ask); a yes turns
   // this back into the usual Going
   const teamOnly = $derived(!preview && !!e && !going && st !== 'hold' && !e.guestHost && onTeam(e, session.me?.memberships));
-  // ponytail: asking to come as a guest is off (owner, Nov 14, people lost at the Talent Show door): the club's own people
-  // read a plain no; the ask flow (server seats.team_ask) stays for when it comes back, its button here in git history
-  const noGuest = $derived(teamOnly && !cancelled && !over && !e?.externalUrl);
   // a leaders meeting's invitee, or a club meeting's member: the footer asks yes or no
   const asked = $derived(!!e && ((e.visibility === 'leaders' && !crew) || (e.meeting && crew)) && !going && !started);
-  // the footer's button signs me up (or puts me in line when full): its own branches below, in short
+  // the footer's button signs me up (or puts me in line when full): its own branches in EventAction, in short
   const canGo = $derived(!!e && !preview && !cancelled && !inLine && (asked || !(over || e.externalUrl || teamOnly || e.guestList || shut || regShut)));
   // the sign-up funnel's "could": once a sheet, as the footer first shows (a tap changes my status before the answer)
   let judged = false;
   $effect(() => { if (judged || !e || !soon) return; judged = true; if (canGo) count('signup.can'); });
-  async function leaveCohost() {
-    if (!e?.coHost || !(await sheets.ask({ title: t('co.leaveAsk', { club: nameOf(e.org) }), text: t('co.leaveText'), ok: t('co.leave'), cancel: t('common.cancel'), danger: true }))) return;
-    const was = e.coHost;
-    patch({ coHost: null }); // at once; back if the server says no
-    try { await api.cohostEnd(id); haptic.soft(); studioChanged(); }
-    catch { patch({ coHost: was }); oops(); }
-  }
-  // volunteering: a short "why", then the organizers answer
-  let volWriting = $state(false), volNote = $state('');
-  async function volApply() {
-    if (!session.me?.student) { sheets.login(); return; }
-    try { detail = await api.volunteer(id, volNote); volWriting = false; haptic.ok(); say(t('vol.sentSay'), 'raising_hands_3d_default'); }
-    catch (x) { haptic.error(); say(t(x instanceof ApiErr && x.message === 'first_year' ? 'vol.noFirst' : x instanceof ApiErr && x.message === 'full' ? 'vol.full' : 'common.error'), 'pleading_face_3d'); }
-  }
-  async function volLeave() {
-    try { detail = await api.volunteerLeave(id); haptic.soft(); say(phrase('say.volLeft'), 'waving_hand_3d_default'); } catch { haptic.error(); }
-  }
-
-  // ---- "+N seats": when it's full, the club's Head+ add seats right here; the waitlist moves in ----
-  let adding2 = $state(false);
-  async function addSeats(n: number) {
-    adding2 = true;
-    try { detail = await api.addSeats(id, n); studioChanged(); haptic.ok(); say(t('seats.added', { n }), 'raising_hands_3d_default'); }
-    catch { oops(); }
-    finally { adding2 = false; }
-  }
 
   // ---- a leaders meeting: DMP sees every club's answers ----
   let answers = $state<import('../../lib/api').LeadersAnswer[] | null>(null);
   $effect(() => { if (e?.visibility === 'leaders' && head && crew) api.leadersAnswers(id).then((l) => (answers = l)).catch(() => {}); });
 
-  // ---- a club meeting: "can't" says why; the club's Head+ see everyone expected, and after it who came ----
-  let meet = $state<MeetingAnswer[] | null>(null);
-  const loadMeet = () => api.meetingAnswers(id).then((l) => (meet = l)).catch(() => {});
-  $effect(() => { if (e?.meeting && head && crew) void loadMeet(); });
-  const meetGroups = $derived.by(() => {
-    if (!meet) return [];
-    const excused = (a: MeetingAnswer) => a.answer === 'no' && !!a.note;
-    return (over
-      ? [['meet.came', meet.filter((a) => a.came)], ['meet.excused', meet.filter((a) => !a.came && excused(a))], ['meet.missed', meet.filter((a) => !a.came && !excused(a))]]
-      : [['meet.yes', meet.filter((a) => a.answer === 'yes')], ['meet.no', meet.filter((a) => a.answer === 'no')], ['meet.none', meet.filter((a) => a.answer === 'none')]]
-    ).filter(([, l]) => (l as MeetingAnswer[]).length) as [Key, MeetingAnswer[]][];
-  });
-  async function cantCome() {
-    const why = await sheets.askText({ title: t('meet.whyTitle'), text: t('meet.whyText'), ok: t('meet.send'), cancel: t('common.cancel'),
-      placeholder: t('meet.whyPh'), max: 140 });
-    if (why) declineInvite(id, why);
-  }
-
-  // ---- the organizer's updates: the newest under the title, the rest one tap away; Head+ write here ----
+  // ---- the organizer's updates: the newest under the title, the rest one tap away; Head+ write them in EventTools ----
   const ups = $derived(detail?.updates ?? []);
   let allUps = $state(false);
-  let writing = $state(false), draft = $state(''), sending = $state(false);
-  async function sendUpdate() {
-    sending = true;
-    try {
-      put({ updates: await api.postUpdate(id, draft.trim()) });
-      draft = ''; writing = false;
-      haptic.ok(); say(t('upd.sent'), 'party_popper_3d');
-    } catch (err) { haptic.error(); say(err instanceof ApiErr && err.code === 'rate_limited' ? t('upd.tooMany') : t('common.error'), 'warning_3d'); }
-    finally { sending = false; }
-  }
-  // ---- one tap after the event (checked-in people): a face sends the rating at once; a comment can follow ----
-  let rated = $state<number | null>(null);
-  $effect(() => { if (detail) rated = detail.myRating; });
-  let note = $state(''), noted = $state(false);
-  let rating = $state(false); // rated before: one quiet line until tapped to change (the full faces again)
-  let ratingSaving = false;
-  async function rateIt(score: number, comment?: string) {
-    if (ratingSaving) return;
-    ratingSaving = true;
-    const was = rated;
-    rated = score; rating = true; haptic.select();
-    try {
-      const fresh = await saveEventRating(id, score, comment);
-      if (!fresh) { rated = was; return; }
-      detail = fresh;
-      if (comment) { noted = true; haptic.ok(); say(t('rate.saved'), 'sparkles_3d'); }
-      else say(phrase('say.rated'), FACES[score - 1]);
-    } catch { rated = was; oops(); }
-    finally { ratingSaving = false; }
-  }
-  // ---- the guests' album: who came adds photos (several at once, one upload after another); a mosaic of the first ----
-  const photos = $derived(detail?.photos ?? []);
-  const shown = $derived(photos.length >= 6 ? 6 : photos.length >= 3 ? 3 : photos.length); // whole blocks of the mosaic
-  let picker = $state<HTMLInputElement>();
-  let adding = $state(0);
-  async function addPhotos(ev: Event) {
-    const el = ev.currentTarget as HTMLInputElement, files = [...(el.files ?? [])].slice(0, 10);
-    el.value = '';
-    let added = 0;
-    adding = files.length;
-    for (const file of files) {
-      try { detail = await api.addAlbumPhoto(id, await shrink(file)); added++; count('do.photo'); }
-      catch (err) {
-        haptic.error();
-        if (err instanceof ApiErr && err.code === 'forbidden') { say(t('album.full'), 'pleading_face_3d'); break; }
-        say(t('ed.photoBad'), 'pleading_face_3d');
-      } finally { adding = Math.max(0, adding - 1); }
-    }
-    adding = 0;
-    if (added) { haptic.ok(); burst(); say(tn('album.added', added), 'camera_with_flash_3d'); void loadGallery(); }
-  }
-  async function removePhoto(p: AlbumPhoto): Promise<AlbumPhoto[] | null> {
-    try { detail = await api.removeAlbumPhoto(id, p.id); galleryGone(p); return detail.photos; }
-    catch { oops(); return null; }
-  }
-
-  const hidePhoto = (p: AlbumPhoto) => { galleryGone(p); if (detail) put({ photos: detail.photos.filter((x) => x.id !== p.id) }); }; // reported: gone for me
-  // a tile opens its photo, grown out of the tile; the header, "+N" and the bar open all of them, a grid
-  let mosaic = $state<HTMLDivElement>();
-  const viewAlbum = (i = 0) => sheets.photos(photos, i, removePhoto, hidePhoto, (p) => mosaic?.querySelector(`[data-id="${p.id}"]`));
-  const allPhotos = () => sheets.album(() => photos, removePhoto, hidePhoto, detail?.canAddPhotos ? () => picker?.click() : undefined, () => adding);
-  let albumDone = false;
-  $effect(() => { if (album && detail && !albumDone) { albumDone = true; if (detail.photos.length) allPhotos(); } });
-
   async function removeUpdate(u: EventUpdate) {
     if (!(await sheets.ask({ title: t('upd.deleteAsk'), ok: t('upd.delete'), cancel: t('common.cancel'), danger: true }))) return;
     try { await api.deleteUpdate(id, u.id); if (detail) put({ updates: detail.updates.filter((x) => x.id !== u.id) }); haptic.soft(); say(t('say.updDeleted'), 'waving_hand_3d_default'); }
     catch { say(t('common.error'), 'warning_3d'); }
   }
+  // ---- the guests' album (EventAlbum): the footer's "Add photos" and "See" reach it, its uploads show on both ----
+  let albumBox = $state<ReturnType<typeof EventAlbum>>();
+  let adding = $state(0);
 
   async function cancelEvent() {
     if (!(await sheets.ask({ title: t('studio.cancelAsk'), text: t('studio.cancelText'), ok: t('studio.cancelGo'), cancel: t('tk.keep'), danger: true }))) return;
@@ -348,58 +182,12 @@
   // with the side pills (ui.pills): Share is the top pill (Overlay.action), the save stays on the picture; on a phone
   // inside Telegram both stay there
   $effect(() => { overlay.action = !ui.pills ? undefined : e && !preview ? { icon: Share, label: t('event.share'), run: () => share() } : null; });
-  const myLink = $derived(!!mem && !!e && e.status === 'published' && !started && !e.guestHost && !e.externalUrl && !inner(e) && !preview);
-  // the team's tools group has a row to show (a guest host's event leaves a Member nothing)
-  // a door helper (server crew.py): someone a running club's President or Vice asked to help at this event's door
-  const helper = $derived(!preview && !crew && !coCrew && e?.status === 'published' ? detail?.myCrew ?? null : null);
-  const crewLead = $derived(!preview && detail?.crew != null && e?.status === 'published' && !over && !e.guestHost && !inner(e));
-  const tooled = $derived(!!e && ((crew && (!e.guestHost || head)) || myLink || coCrew || coLead || !!helper));
 </script>
 
 <Sheet {overlay} icon={CalendarHeart} title={preview ? t('ed.preview') : t('cap.event')} tall>
   {#if e}
     {#if preview}<p class="pv"><Tag tone="accent"><Eye size={15} />{t('event.preview')}</Tag></p>{/if}
-    <div class="hero theme-dark" class:cancelled class:deep={!still} class:nopic={still && !art} class:pics={strip} class:clip={!wide && !!e.video?.url && !cancelled} bind:this={hero}>
-      <!-- the header: the horizontal clip behind it, else the vertical one, else the photos swiped sideways, else the cover
-           (none: the club's colour as a mesh with the event's 3D mark, the Afisha hero's own picture) -->
-      {#if wide}
-        <Poster item={e} big radius={0} />
-        <video class="wide" src={wide} poster={wv?.poster?.url} autoplay muted loop playsinline preload="none"></video>
-      {:else if strip}
-        <div class="strip" onscroll={(s) => (pic = Math.round(s.currentTarget.scrollLeft / s.currentTarget.clientWidth))}>
-          {#each slides as p, i (p.id)}
-            <button class="pic" aria-label={t('fc.photo')} onclick={() => viewPics(slides, i)}>
-              <img draggable="false" src={p.url} alt="" decoding="async" loading={i ? 'lazy' : 'eager'} style:object-position={i ? null : focusPos(p)} /></button>
-          {/each}
-        </div>
-        <span class="dots" aria-hidden="true">{#each [e.cover, ...e.slides] as _, k (k)}<i class:on={k === pic}></i>{/each}</span>
-      {:else if e.video?.url}
-        <Poster item={e} big play radius={0} dim={cancelled} />
-      {:else}
-        <HeroArt pic={art} emoji={e.emoji} color={e.color ?? e.tint} first />
-      {/if}
-      <div class="shade media-rim"></div>
-      <!-- over the picture, the floating layer: whose it is, and the two quiet actions (save, share) in glass; the bar
-           below keeps the one main action alone -->
-      <div class="top">{#if e.coHost}<span class="org"><OrgTag org={e.org} co={e.coHost} onpick={(o) => sheets.club(o)} /></span>
-      {:else}<button class="org" onclick={() => sheets.club(e.org.id)}><OrgTag org={e.org} /></button>{/if}
-      <span class="acts" class:on={e.saved} inert={!!preview}>
-        <IconButton icon={Bookmark} kind="glass" size="s" on={e.saved} label={e.saved ? t('event.saved') : t('event.save')} onclick={() => toggleSaved(id)} />
-        {#if !ui.pills}<IconButton icon={Share} kind="glass" size="s" label={t('event.share')} onclick={() => share()} />{/if}</span></div>
-      <!-- what, when, where: the words on the picture, read in one look; taps fall through to the photos -->
-      <div class="slab">
-        <div class="tags">
-        {#if e.meeting}<Tag tone="onphoto">{t('event.meeting')}</Tag>{:else if e.visibility === 'members'}<Tag tone="onphoto">{t('event.teamOnly')}</Tag>{:else if e.visibility === 'leaders'}<Tag tone="onphoto">{t('event.leaders')}</Tag>{:else if e.firstYear}<Tag tone="warning">{t('event.firstYear')}</Tag>{/if}
-        {#if e.school}<Tag tone="onphoto">{t('event.schoolOnly', { school: shortOf(e.org) })}</Tag>{/if}
-        {#if service(e.org)}<Tag tone="onphoto">{t('clubs.office')}</Tag>{/if}</div>
-        <h2 class="ttl" class:strike={cancelled}>{e.title.replace(/(\p{L})-(\p{L})/gu, '$1\u2011$2')}</h2><!-- "stand-up" stays on one line -->
-        {#if cancelled}<p class="cancel">{t('event.cancelledLong')}</p>{/if}
-        <p class="when">{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : relDay(e.startsAt)}, {time(e.startsAt)}{endTime(e.startsAt, e.endsAt) ? ' – ' + endTime(e.startsAt, e.endsAt) : ''}</p>
-        <!-- words only (the slab takes no taps): the row below is the way there -->
-        {#if e.place.trim() || e.online || (!e.santa && !e.placeUrl)}<p class="where">{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if ours}<MapIcon size={14} strokeWidth={1.75} />{:else}<MapPin size={14} strokeWidth={1.75} />{/if}<span>{placeOf(e.place, e.online)}</span></p>{/if}
-        {#if e.guestHost}<p class="where">{t('event.with', { host: e.guestHost })} · {t('event.notKbtu')}</p>{/if}
-      </div>
-    </div>
+    <EventHero {overlay} {id} {e} {from} preview={!!preview} {ours} view={viewPics} share={() => share()} />
 
     <!-- the rest of the first screen and the bar a frame later: in the tap's frame the sheet is still below the screen
          (its rise starts there), only the header shows, flying in from the poster -->
@@ -417,62 +205,10 @@
       </Group>
     {/if}
 
-    {#if detail && !e.meeting && (photos.length || detail.canAddPhotos)}
+    {#if detail}
       <!-- the guests' album first, right under the header (after the event it's what the sheet is about) -->
-      <section class="album">
-        <!-- engine: Section could take a trailing action (here "Add"); its header in Group's caption size -->
-        <div class="al-h">{#if photos.length}<button class="al-all" onclick={allPhotos}><h3 class="fs-t3">{t('album.title')}<span class="n num">{photos.length}</span></h3><ChevronRight size={18} /></button>
-          {:else}<h3 class="fs-t3">{t('album.title')}</h3>{/if}
-          <!-- after the event the bar's own "Add photos" does it -->
-          {#if detail.canAddPhotos && !over}<Button kind="tinted" size="s" disabled={adding > 0} onclick={() => picker?.click()}>{#snippet icon()}<ImagePlus size={16} />{/snippet}{t('album.add')}</Button>{/if}</div>
-        {#if shown || adding}
-          <div class="mosaic n{Math.min(shown, 3)}" bind:this={mosaic}>
-            {#each photos.slice(0, shown) as p, i (p.id)}
-              {@const more = i === shown - 1 && photos.length > shown}
-              <button class="ph" data-id={p.id} style="background-color:{p.color ?? 'var(--surface-2)'}" aria-label={more ? undefined : t('fc.photo')} onclick={() => (more ? allPhotos() : viewAlbum(i))}>
-                <img draggable="false" src={p.thumb} alt="" loading="lazy" decoding="async" />
-                {#if more}<span class="more num">+{photos.length - shown}</span>{/if}
-              </button>
-            {/each}
-            {#each { length: adding } as _, i (i)}<span class="ph wait"></span>{/each}
-          </div>
-        {:else}
-          <EmptyState inline text={t('album.empty')} />
-        {/if}
-        <input type="file" accept="image/*" multiple hidden bind:this={picker} onchange={addPhotos} />
-      </section>
-    {/if}
-
-    {#if detail && rated && !rating}
-      <!-- rated before: one quiet line; a tap brings the faces back to change it -->
-      <button class="mine" disabled={!detail.canRate} onclick={() => { rating = true; haptic.tap(); }}>
-        <span>{t('rate.mine')}</span><Emoji name={FACES[rated - 1]} size={22} /></button>
-    {:else if detail && (detail.canRate || detail.myRating != null)}
-      <section class="rate">
-        <b class="rq">{rated ? t('rate.thanks') : t('rate.ask')}</b>
-        <div class="faces">
-          {#each FACES as f, i (i)}<button class:on={rated === i + 1} class:dim={!!rated && rated !== i + 1} disabled={!detail.canRate} onclick={() => rateIt(i + 1, note.trim() || undefined)} aria-label={String(i + 1)}><Emoji name={f} size={34} /></button>{/each}
-        </div>
-        {#if rated && detail.canRate && !noted}
-          <!-- Enter sends too: the form's submit (the button is disabled, so is Enter, while the field is empty) -->
-          <form class="rin" onsubmit={(ev) => { ev.preventDefault(); if (note.trim()) void rateIt(rated!, note.trim()); }}>
-            <Field label={t('rate.comment')} bind:value={note} maxlength={300} enterkeyhint="send" />
-            <Button kind="secondary" size="s" type="submit" disabled={!note.trim()}>{t('rate.add')}</Button>
-          </form>
-        {/if}
-        <p class="fs-sub faint">{t('rate.anon')}</p>
-      </section>
-    {/if}
-
-    {#if detail?.ratings}
-      {@const r = detail.ratings}
-      <section class="rsum">
-        <div class="rs-top">{#if r.avg != null}<span class="avg num">{fmtNum(r.avg)}</span>{/if}<span><b>{t('rate.title')}</b><i class="fs-sub dim">{tn('rate.count', r.count)}{r.avg == null ? ' · ' + t('rate.few') : ''}</i></span></div>
-        {#each [...r.dist].reverse() as n, i (i)}
-          <div class="rs-row"><span class="rf"><Emoji name={FACES[4 - i]} size={18} /></span><span class="rbar"><span style="width:{r.count ? (n / r.count) * 100 : 0}%"></span></span><span class="rn num">{n}</span></div>
-        {/each}
-        {#each r.comments.slice(0, 20) as c, i (i)}<p class="rc"><Emoji name={FACES[c.score - 1]} size={18} />{c.body}</p>{/each}
-      </section>
+      <EventAlbum bind:this={albumBox} bind:adding {id} {detail} meeting={!!e.meeting} {over} open={!!album} onchange={setDetail} {oops} />
+      <EventRating {id} {detail} onchange={setDetail} {oops} />
     {/if}
 
     {#if e.visibility === 'leaders' && head && crew && answers}
@@ -537,54 +273,10 @@
     {/if}
     {#if e.teamMax && !preview}<TournamentRows {id} manage={head} standalone />{/if}
 
-    <!-- the event's own people: everything they do with it in one group of plain rows, under its own heading -->
-    {#if tooled || (head && crew)}
-      <Group caption={t('event.tools')}>
-        <!-- the roll call: always, whatever the event's day or status (server roll.py); the door's scanner under it -->
-        {#if head}<Row icon={QrCode} title={t('mk.title')} accessory="chevron" onclick={() => sheets.roll({ event: id })} />{/if}
-        {#if crew}
-          {#if e.guestHost}{:else if inner(e)}<Row icon={UserCheck} title={t('studio.marks')} accessory="chevron" onclick={() => sheets.scanner(id, true)} />
-          <!-- the registration mode: the scanner and the event's QR on this phone, one switch apart -->
-          {:else}<Row icon={ScanLine} title={t(head ? 'studio.scanner' : 'mk.title')} accessory="chevron" onclick={() => register(head)} />
-            {#if head && detail && !over && !e.guestHost}<Row icon={UserCheck} title={t('mk.audience')} value={t(AUD[detail.audience ?? 'both'])}
-              menu={(['both', 'guests', 'team'] as const).map((a) => ({ label: t(AUD[a]), checked: a === (detail?.audience ?? 'both'), onselect: () => void setAud(a) }))} />{/if}
-          {/if}
-          {#if head}
-            {#if !e.guestHost}<Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(id)} />{/if}
-            {#if e.teamMax}<Row icon={UsersRound} title={t('tm.board')} value={detail?.teams?.count ? String(detail.teams.count) : undefined} accessory="chevron" onclick={() => sheets.teams(id)} />{/if}
-            <!-- full before it starts: more seats right here, the waitlist moves in -->
-            {#if e.seats && !cancelled && !started && e.taken >= e.seats}<Row icon={Plus} title={t('seats.addRow')} disabled={adding2}
-              menu={[5, 10, 20].map((n) => ({ label: `+${n}`, onselect: () => void addSeats(n) }))} />{/if}
-            <Row icon={Megaphone} title={t('upd.write')} accessory="disclosure" open={writing} onclick={() => (writing = !writing)} />
-            <Row icon={Pencil} title={t('studio.edit')} accessory="chevron" onclick={() => sheets.editor(e.org.id, id)} />
-          {/if}
-        {/if}
-        {#if coCrew}
-          <Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => register(true)} />
-          <Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(id)} />
-        {/if}
-        <!-- a door helper: the same Mark screen as the club's own (QR, scanner; a «door» helper the lists too) -->
-        {#if helper}<Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => (helper === 'scan' ? sheets.scannerOnly(id) : sheets.scanner(id, false, true))} />{/if}
-        {#if coLead && crewLead}<Row icon={UsersRound} title={t('crew.title')} count={detail?.crew?.length ?? 0} accessory="chevron" onclick={() => sheets.crew(id, () => void reload())} />{/if}
-        {#if myLink}<Row icon={Link} title={t('event.myLink')} onclick={() => share(true)} />{/if}
-        {#if coLead}<Row tone="destructive" title={t('co.leave')} onclick={leaveCohost} />{/if}
-      </Group>
-      {#if head && crew && writing}
-        <div class="ups">
-          <Field label={t('upd.write')} bind:value={draft} multiline rows={2} maxlength={300} placeholder={t('upd.placeholder')} />
-          <div class="up-acts"><span class="fs-sub faint">{t('upd.note')}</span>
-            <Button kind="primary" size="s" loading={sending} disabled={draft.trim().length < 2} onclick={sendUpdate}>{t('upd.send')}</Button></div>
-        </div>
-      {/if}
-    {/if}
+    <EventTools {id} {e} {detail} preview={!!preview} {mem} {coMem} {crew} {head} {over} {started} {cancelled} {share} {reload}
+      onchange={setDetail} {put} {patch} {oops} />
 
-    {#if day && !cancelled && !over}
-      <Notice tone={day.clash.length ? 'warning' : 'neutral'} icon={BookOpen} title={t('day.title')}>
-        {#if day.before}<p class="fs-body">{t('day.before', { subject: subjectOf(day.before.c), end: day.before.c.ends, gap: duration(e.startsAt - day.before.en) })}</p>{/if}
-        {#each day.clash as x (x.c.begins + x.c.subject)}<p class="fs-body warn">{t('day.clash', { subject: subjectOf(x.c), from: x.c.begins, to: x.c.ends })}</p>{/each}
-        {#if day.after}<p class="fs-body">{e.endsAt ? t('day.after', { subject: subjectOf(day.after.c), from: day.after.c.begins, gap: duration(day.after.b - e.endsAt) }) : t('day.afterOpen', { subject: subjectOf(day.after.c), from: day.after.c.begins })}</p>{/if}
-      </Notice>
-    {/if}
+    {#if !cancelled && !over}<EventDay {e} />{/if}
 
     {#if about}
       <Section title={t('event.about')}>
@@ -602,41 +294,9 @@
       </Group></div>
     {/if}
 
-    <!-- volunteers: a student applies with a short "why", the organizers answer; the team sees the count -->
-    {#if detail?.volunteers && !preview && !cancelled && !started}
-      {@const vo = detail.volunteers}
-      {@const canAsk = !crew && vo.mine !== 'asked' && vo.mine !== 'yes' && vo.mine !== 'no' && vo.taken < vo.need}
-      <Group>
-        <Row icon={HandHeart} title={t('vol.title')} subtitle="{t('vol.left', { n: Math.max(0, vo.need - vo.taken), of: vo.need })}{vo.senior ? ' · ' + t('vol.senior') : ''}" />
-        {#if head && crew}
-          <Row title={t('vol.open')} value={vo.asked ? String(vo.asked) : undefined} accessory="chevron" onclick={() => sheets.volunteers(id, vo.need)} />
-        {:else if !crew}
-          {#if vo.mine === 'asked' || vo.mine === 'yes'}
-            <Row dense title={t(vo.mine === 'yes' ? 'vol.youAre' : 'vol.sent')}>{#snippet trailing()}<Button kind="gray" size="s" onclick={volLeave}>{t(vo.mine === 'yes' ? 'vol.stepDown' : 'vol.leave')}</Button>{/snippet}</Row>
-          {:else if vo.mine === 'no'}
-            <Row dense title={t('vol.notThisTime')} />
-          {:else if canAsk && !volWriting}
-            <Row tone="action" title={t('vol.want')} onclick={() => { haptic.tap(); volWriting = true; }} />
-          {/if}
-        {/if}
-      </Group>
-      {#if canAsk && volWriting}
-        <Field label={t('vol.whyPh')} bind:value={volNote} multiline rows={2} maxlength={300} />
-        <Button kind="primary" size="m" full onclick={volApply}>{t('vol.send')}</Button>
-      {/if}
-    {/if}
+    {#if detail?.volunteers && !preview && !cancelled && !started}<EventVolunteers {id} vo={detail.volunteers} {crew} {head} onchange={setDetail} />{/if}
 
-    {#if e.meeting && head && crew && meet}
-      <Section title="{over ? t('meet.after') : t('meet.answers')} · {meet.filter((a) => (over ? a.came : a.answer === 'yes')).length} / {meet.length}">
-        {#each meetGroups as [title, list] (title)}
-          <Group caption="{t(title)} · {list.length}">
-            {#each list as a (a.person.id)}
-              <Row dense title={withNick(a.fullName, a.person)} subtitle={a.answer === 'no' ? (a.note ?? t('meet.noWhy')) : a.note ? t('meet.saidNo', { why: a.note }) : undefined} />
-            {/each}
-          </Group>
-        {/each}
-      </Section>
-    {/if}
+    {#if e.meeting && head && crew}<MeetingAnswers {id} {over} />{/if}
 
     <!-- questions and talk, each a row that says where it goes: KRI (the server reads only a public, published event's
          facts: no row where it would know nothing), the event's chat, the talk under the channel post (Telegram's
@@ -672,58 +332,8 @@
 
   {#snippet footer()}
     {#if e && soon}
-      <!-- an island over the content (the tab bar's glass): what to know before the tap, then the one action -->
-      <div class="island glass glass-pill" inert={!!preview}>
-      {#if noGuest}<p class="tnote">{t('ta.cant')}</p>
-      {:else if regNote}<p class="tnote">{t('event.regUntil', { when: relDay(e.regUntil!) + ', ' + time(e.regUntil!) })}</p>{/if}<!-- the deadline where the decision is made -->
-      <div class="actions btns">
-        {#if cancelled}
-          <Button kind="neutral" size="l" full disabled>{t('event.cancelledLong')}</Button>
-        {:else if asked}
-          <!-- yes or no, changeable -->
-          {@const leaders = e.visibility === 'leaders' && !crew}
-          {#if st === 'cancelled'}
-            <Button kind="neutral" size="l" full onclick={() => toggleGoing(id)}>{t(leaders ? 'lead.changed' : 'meet.changed')}</Button>
-          {:else}
-            <div class="ans btns"><Button kind="secondary" size="l" full onclick={() => (leaders ? declineInvite(id) : cantCome())}>{t('lead.no')}</Button>
-              <Button kind="primary" size="l" full onclick={() => toggleGoing(id)}>{t('lead.yes')}</Button></div>
-          {/if}
-        {:else if over && detail?.canAddPhotos && !e.meeting}
-          <Button kind="primary" size="l" full loading={adding > 0} onclick={() => picker?.click()}>{#snippet icon()}<Camera size={18} />{/snippet}{t('album.addMine')}</Button>
-        {:else if over && photos.length && !e.meeting}
-          <Button kind="secondary" size="l" full onclick={allPhotos}>{#snippet icon()}<Images size={18} />{/snippet}{t('album.see')}</Button>
-        {:else if over}
-          <Button kind="neutral" size="l" full disabled>{t('event.over')}</Button>
-        {:else if e.externalUrl}
-          <Button kind="primary" size="l" full onclick={() => openLink(e.externalUrl!)}>{#snippet icon()}<ExternalLink size={18} />{/snippet}{t(e.externalUrl.startsWith('https://t.me/') ? 'event.externalTg' : 'event.external')}</Button>
-        {:else if teamOnly}
-          <Button kind="neutral" size="l" full disabled>{#snippet icon()}<UsersRound size={18} />{/snippet}{t('event.team')}</Button>
-        {:else if going && inner(e)}
-          <!-- a club's own event: no ticket, just the answer, changeable until it starts -->
-          <div class="ans btns">
-            {#if !started}<Button kind="secondary" size="l" full onclick={() => (e.meeting ? cantCome() : e.visibility === 'leaders' ? declineInvite(id) : toggleGoing(id))}>{t(e.santa ? 'santa.out' : 'lead.no')}</Button>{/if}
-            <span class="yes"><Check size={18} strokeWidth={2.6} />{t(e.santa ? 'santa.in' : 'event.youGo')}</span>
-          </div>
-        {:else if going}
-          <Button kind="primary" size="l" full onclick={() => sheets.ticket(id)}>{#snippet icon()}<Ticket size={18} />{/snippet}{t('event.ticket')}</Button>
-        {:else if e.guestList}
-          <!-- tickets come from the organizers' imported list (server guests.py): no sign-up here, the ticket shows once matched -->
-          <p class="tnote gl">{t('event.guestList')}</p>
-        {:else if shut}
-          <Button kind="neutral" size="l" full disabled>{t('event.started')}</Button>
-        {:else if st === 'hold'}
-          <Button kind="primary" size="l" full onclick={() => sheets.pay(id)}>{t('event.pay', { price: money(e.price ?? 0) })}</Button>
-        {:else if st === 'waitlist'}
-          <Button kind="neutral" size="l" full loading={goingBusy.has(id)} onclick={() => toggleGoing(id)}>{t('event.notifyOn')}</Button>
-        {:else if regShut}
-          <Button kind="neutral" size="l" full disabled>{t('event.regClosed')}</Button>
-        {:else if full}
-          <Button kind="secondary" size="l" full loading={goingBusy.has(id)} onclick={() => toggleGoing(id)}>{t('event.notify')}</Button>
-        {:else}
-          <Button kind="primary" size="l" full loading={goingBusy.has(id)} onclick={() => toggleGoing(id, () => sheets.pay(id))}>{e.price ? freeMe ? t('event.goFree') : t('event.goPrice', { price: money(e.price) }) : t(e.santa ? 'santa.join' : 'event.go')}</Button>
-        {/if}
-      </div>
-      </div>
+      <EventAction {id} {e} {detail} preview={!!preview} {crew} {going} {inLine} {full} {cancelled} {started} {over} {shut} {regShut} {teamOnly} asked={!!asked}
+        {adding} pick={() => albumBox?.pick()} all={() => albumBox?.all()} />
     {/if}
   {/snippet}
 </Sheet>
@@ -736,120 +346,13 @@
   .note { padding: 0 var(--s-4); }
   .lnk { align-self: flex-start; }
   .trn { margin: -6px 0 0 -8px; --plain-ink: var(--text-3); }
-  .warn { color: var(--warning-text); font-weight: 600; }
   .desc { color: var(--text); white-space: pre-line; padding: 0 var(--s-1); }
   .rep { display: flex; justify-content: center; --plain-ink: var(--text-3); }
 
-  /* the header is media, dark in both themes (.theme-dark: white words, dark glass): the picture whole, the words on it.
-     It grows with a long title, never cuts it */
-  .hero { --hh: clamp(300px, 44vh, 380px); position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end;
-    min-height: var(--hh); margin: 4px 0 var(--s-4); padding-top: 60px; /* the words stay clear of the top row */ border-radius: var(--r-xl); overflow: hidden; background: var(--media); color: var(--text); }
-  .hero > :global(.poster.poster) { position: absolute; inset: 0; } /* ui/Poster is a box in the flow */
-  .hero.cancelled > :global(.poster.poster:not(.dim)) { filter: grayscale(1); opacity: 0.6; } /* HeroArt's cover and mesh, as ui/Poster's own dim */
-  /* the 3D mark sits under the top row's buttons at the hero's size: smaller and lower here */
-  .hero :global(.mark) { top: 52px; transform-origin: 100% 0; transform: rotate(8deg) scale(0.82); }
-  .wide { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .strip { position: absolute; inset: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
-  .strip::-webkit-scrollbar { display: none; }
-  .pic { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
-  .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .dots { position: absolute; left: 0; right: 0; bottom: 10px; z-index: 3; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
-  .dots i { width: 6px; height: 6px; border-radius: var(--r-full); background: rgba(255, 255, 255, 0.5); box-shadow: 0 0 4px rgba(0, 0, 0, 0.4); transition: transform var(--t-fast); }
-  .dots i.on { background: var(--on-accent); transform: scale(1.25); }
-  /* the hair rim; a cover has HeroArt's own scrim under the words, the mesh a lighter one, photos and a clip a deep one */
-  .nopic .shade { background: var(--media-shade); }
-  .deep .shade { background: linear-gradient(rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.82)); }
-  .top { position: absolute; z-index: 3; left: 12px; right: 12px; top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; } /* a long name yields to the buttons, never under them */
-  .top > * { pointer-events: auto; }
-  .org { flex: 0 1 auto; min-width: 0; display: flex; }
-  .org :global(.tag) { max-width: 100%; min-width: 0; }
-  .acts { flex: none; display: flex; gap: 8px; }
-  .acts.on :global(.ib:first-child svg) { fill: currentColor; color: var(--warning); }
-
-  /* the words (the Afisha hero's slab): the title in the display face, the time in white, the place a step quieter */
-  .slab { position: relative; z-index: 2; isolation: isolate; display: flex; flex-direction: column; gap: 3px; padding: var(--s-6) 18px var(--s-4); pointer-events: none;
-    text-shadow: var(--media-text-shadow); }
-  .pics .slab { padding-bottom: var(--s-6); } /* the photos' dots under the words */
-  .clip .slab { padding-right: 60px; } /* the clip's sound button */
-  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--s-2); text-shadow: none; }
-  .tags:not(:has(*)) { display: none; }
-  .ttl { margin-bottom: var(--s-1); font: 700 var(--fs-t1)/1.08 var(--font-display); letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: break-word; }
-  .strike { text-decoration: line-through; color: var(--text-2); }
-  .cancel { font: 600 var(--fs-body)/1.35 var(--font-text); color: var(--danger-text); }
-  .when { font: 600 var(--fs-row)/1.25 var(--font-text); letter-spacing: -0.012em; }
-  .when::first-letter { text-transform: uppercase; }
-  .where { min-width: 0; display: flex; align-items: center; gap: 5px; font: 500 var(--fs-body)/1.3 var(--font-text); color: var(--text-2); }
-  .where :global(svg) { flex: none; }
-
-  /* the guests' album: the first photo big, two beside it, three under (whole blocks only) */
-  .album { display: flex; flex-direction: column; gap: 10px; }
-  .al-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 0 var(--s-1); }
-  .al-h .n { margin-left: var(--s-2); font-weight: 450; color: var(--text-3); }
-  .al-all { display: flex; align-items: center; gap: 2px; color: var(--text-3); }
-  .al-all h3 { color: var(--text); }
-  .al-all:active { opacity: 0.6; }
-  .mosaic { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; border-radius: var(--r-l); overflow: hidden; }
-  .mosaic.n1 { grid-template-columns: 1fr; }
-  .mosaic.n2 { grid-template-columns: 1fr 1fr; }
-  .ph { position: relative; aspect-ratio: 1; overflow: hidden; display: block; background-size: cover; }
-  .mosaic.n1 .ph { aspect-ratio: 16 / 10; }
-  .mosaic.n3 .ph:first-child { grid-column: span 2; grid-row: span 2; }
-  .ph img { width: 100%; height: 100%; object-fit: cover; display: block; animation: ph-in 420ms ease-out backwards; }
-  @keyframes ph-in { from { opacity: 0; } }
-  .ph:active img { transform: scale(0.97); transition: transform var(--t-fast); }
-  .more { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--on-accent); background: rgba(8, 10, 20, 0.5);
-    font: 700 var(--fs-sec)/1 var(--font-display); }
-  .ph.wait { background: var(--surface-2); animation: ph-wait 1.1s ease-in-out infinite; }
-  @keyframes ph-wait { 50% { opacity: 0.5; } }
-
   .ups { display: flex; flex-direction: column; gap: var(--s-2); }
   .up-b { white-space: pre-line; overflow-wrap: anywhere; }
-  .up-acts { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-left: var(--s-4); }
 
   .stack { display: flex; }
   .stack :global(.av + .av) { margin-left: -8px; }
   .stack :global(.av) { box-shadow: 0 0 0 2px var(--surface-solid); }
-
-  /* the footer: the one primary action, alone, in a glass island over the content. The main button is calm: white with
-     ink words on the dark, ink with white words on the light (the accent's blue shouted over every poster) */
-  .island { --cta: var(--ink); } /* its box is base.css's .island.glass */
-  :global(:root[data-theme='light']) .island { --cta: var(--on-accent); }
-  .island :global(.btn.k-primary:not(.red):not(.done):not(:disabled)) { --body: var(--text); color: var(--cta); --rim-lo: rgba(11, 20, 51, 0.2); }
-  .actions { display: flex; gap: 8px; align-items: center; }
-  .tnote { margin: 6px var(--s-3) 8px; text-align: center; color: var(--text-2); font: 450 var(--fs-sub)/1.3 var(--font-text); }
-  .gl { flex: 1; margin: 0; padding: var(--s-2) var(--s-4); text-wrap: pretty; }
-  .ans { flex: 1; display: flex; gap: 8px; min-width: 0; }
-  .ans > :global(*) { flex: 1 1 auto; min-width: 0; } /* side by side, each around its own words */
-  @media (max-width: 350px) { .yes :global(svg) { display: none; } } /* the words stay on one line */
-  .yes { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: var(--ctl-m); padding: 0 var(--s-5); white-space: nowrap; border-radius: var(--r-full);
-    background: var(--success-soft); color: var(--success-text); font: 600 var(--fs-body)/1 var(--font-text); }
-
-  /* one tap after the event: bespoke (the faces), on a group's surface */
-  .rate { display: flex; flex-direction: column; gap: 10px; padding: var(--s-4); border-radius: var(--r-group); background: var(--surface); text-align: center; }
-  .rq { font: 700 var(--fs-row)/1.2 var(--font-display); letter-spacing: -0.015em; }
-  .mine { align-self: flex-start; display: flex; align-items: center; gap: 8px; padding: 0 var(--s-1); color: var(--text-2); font: 500 var(--fs-body)/1.2 var(--font-text); }
-  .mine:disabled { opacity: 1; }
-  .faces { display: flex; justify-content: space-between; gap: 6px; }
-  .faces button { flex: 1; aspect-ratio: 1; max-width: 62px; border-radius: var(--r-m); display: flex; align-items: center; justify-content: center; background: var(--fill);
-    line-height: 1; transition: transform 260ms cubic-bezier(.2, 1.6, .4, 1), opacity var(--t-base), background-color var(--t-base); }
-  .faces button:active { transform: scale(0.9); }
-  .faces button.on { transform: scale(1.12); background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
-  .faces button.on :global(.emoji) { animation: hop 520ms cubic-bezier(.2, 1.6, .4, 1); }
-  @keyframes hop { 30% { transform: translateY(-9px) scale(1.25) rotate(-8deg); } 60% { transform: translateY(0) scale(0.95); } }
-  .faces button.dim { opacity: 0.4; }
-  .rin { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-2); text-align: left; }
-  .rin > :global(*:first-child) { align-self: stretch; }
-  .rsum { display: flex; flex-direction: column; gap: 6px; padding: var(--s-4); border-radius: var(--r-group); background: var(--surface); }
-  .rs-top { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
-  .avg { font: 800 var(--fs-title)/1 var(--font-display); letter-spacing: -0.03em; }
-  .rs-top span:last-child { display: flex; flex-direction: column; gap: 2px; }
-  .rs-top b { font: 600 var(--fs-body)/1.2 var(--font-text); }
-  .rs-top i { font-style: normal; }
-  .rs-row { display: flex; align-items: center; gap: 8px; }
-  .rf { width: 22px; display: flex; justify-content: center; }
-  .rbar { flex: 1; height: 6px; border-radius: var(--r-full); background: var(--fill); overflow: hidden; }
-  .rbar > span { display: block; height: 100%; border-radius: var(--r-full); background: var(--grad-accent); }
-  .rn { width: 24px; text-align: right; font: 600 var(--fs-cap)/1 var(--font-text); color: var(--text-2); }
-  .rc { display: flex; gap: 8px; padding-top: 8px; margin-top: 2px; border-top: 0.5px solid var(--separator); font: 450 var(--fs-body)/1.4 var(--font-text); }
-  .rc :global(.emoji) { flex: none; }
 </style>
