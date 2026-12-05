@@ -189,7 +189,7 @@
   .unknown, .hint { color: var(--text-3); }
   form { padding: 10px 12px; }
   input { flex: none; width: 4em; min-height: 36px; border: 0; border-radius: var(--r-s); background: var(--fill); color: var(--text); font-size: var(--fs-row); text-align: center; }
-  input:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  input:focus { box-shadow: var(--field-focus); }
   .actions, .retry { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; }
   .retry { justify-content: space-between; }
   .hint { margin: 0 14px 8px; font-size: var(--fs-sub); }

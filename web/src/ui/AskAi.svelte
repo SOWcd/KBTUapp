@@ -11,9 +11,9 @@
   import { t } from '../lib/i18n/index.svelte';
   import { haptic } from '../lib/tg';
 
-  let { ctx, hint }: { ctx: AskCtx; hint: string } = $props();
+  let { ctx }: { ctx: AskCtx } = $props();
 </script>
 
 {#if kriOn()}
-  <Group><Row icon={Sparkles} title={t('as.askAi')} subtitle={hint} accessory="chevron" onclick={() => { haptic.tap(); sheets.assistant(ctx); }} /></Group>
+  <Group><Row icon={Sparkles} title={t('as.askAi')} accessory="chevron" onclick={() => { haptic.tap(); sheets.assistant(ctx); }} /></Group>
 {/if}
