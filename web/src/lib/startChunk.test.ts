@@ -42,8 +42,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +210 for the roll call (measured +208): its screen is lazy, but the capsule opens it, so its chunk and that chunk's
  *  imports are in the start's import map. +100 for a TypeError's shape (PR 777: +79 measured): stats.ts reads it where
  *  the crash is counted, from the first error on. +50 for the Games picker (measured +33): Profile's one Games row
- *  opens it, so its lazy chunk is in the start's import map; the separate Chess row and its words left the start. */
-const MAX_START_GZIP = 211_796;
+ *  opens it, so its lazy chunk is in the start's import map; the separate Chess row and its words left the start.
+ *  +100 for Alias (measured +89): its lazy chunk and opener, in the start's import map the same way. */
+const MAX_START_GZIP = 211_896;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
