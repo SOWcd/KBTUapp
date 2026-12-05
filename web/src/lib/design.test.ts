@@ -1,3 +1,6 @@
+import { globSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import ceilings from './design-ratchet.json';
 
@@ -8,13 +11,21 @@ import ceilings from './design-ratchet.json';
 // Two more since Nov 3: `weight`, font weights off the scale 450 / 500 (--fw-row's) / 600 /
 // 700 / 800; `legacy`, uses of base.css's old classes (.set-row / .set-group / .set-cap / .set-foot, .field, .switch,
 // .seg) that ui/Row, Group, Field and Segmented replace: both may only go down as the screens move.
-// Outside ui/, backdrop-filter declarations and raw rgba()/hsla() colours may only go down too.
+// Outside src/ui/, backdrop-filter declarations and raw rgba()/hsla() colours may only go down in web source too.
 // ponytail: regex counts, not a CSS parser; a false hit only makes a ceiling one higher than it needs to be
 
 type Count = { font: number; radius: number; hex: number; mix: number; weight: number; legacy: number; backdrop: number; rawColor: number };
 const KEYS = ['font', 'radius', 'hex', 'mix', 'weight', 'legacy', 'backdrop', 'rawColor'] as const;
 const SCALE = new Set(['450', '500', '600', '700', '800']);
-const SOURCES = import.meta.glob('/src/**/*.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const WEB = fileURLToPath(new URL('../../', import.meta.url));
+const SOURCE_PATTERNS = ['{src,public,brands}/**/*.{svelte,css,html,js,mjs,cjs,ts,jsx,tsx,svg}', 'index.html', 'vite.config.ts'];
+
+function countGlass(src: string, file: string): Pick<Count, 'backdrop' | 'rawColor'> {
+  if (file.startsWith('ui/')) return { backdrop: 0, rawColor: 0 };
+  const backdrop = (src.match(/(?<![\w-])(?:(?:-webkit-)?backdrop-filter|(?:webkit)?backdropFilter)['"]?\s*[:=]|\bstyle:(?:-webkit-)?backdrop-filter(?:\|important)?\s*=|\bsetProperty\(\s*['"](?:-webkit-)?backdrop-filter['"]/gi) ?? []).length;
+  const rawColor = (src.match(/(?<![\w-])(?:(?:rgba|hsla)\(|(?:rgb|hsl)\([^)]*\/)/gi) ?? []).length;
+  return { backdrop, rawColor };
+}
 
 export function count(src: string, file = ''): Count {
   const font = (src.match(/font(?:-size)?:[^;"'}\n]*?\d(?:\.\d+)?px/g) ?? []).length;
@@ -25,9 +36,7 @@ export function count(src: string, file = ''): Count {
   const weight = [...src.matchAll(/font(?:-weight)?:\s*(\d{3})\b/g)].filter((m) => !SCALE.has(m[1])).length;
   const legacy = (src.match(/(?<![\w-])set-(?:row|group|cap|foot)(?![\w-])/g) ?? []).length
     + [...src.matchAll(/class="([^"]*)"/g)].filter((m) => /(?<![\w-])(?:field|switch|seg)(?![\w-])/.test(m[1])).length;
-  const backdrop = file.startsWith('ui/') ? 0 : (src.match(/(?<![\w-])(?:-webkit-)?backdrop-filter\s*:|\bstyle:(?:-webkit-)?backdrop-filter(?:\|important)?\s*=/gi) ?? []).length;
-  const rawColor = file.startsWith('ui/') ? 0 : (src.match(/(?<![\w-])(?:(?:rgba|hsla)\(|(?:rgb|hsl)\([^)]*\/)/gi) ?? []).length;
-  return { font, radius, hex, mix, weight, legacy, backdrop, rawColor };
+  return { font, radius, hex, mix, weight, legacy, ...countGlass(src, file) };
 }
 
 describe('design ratchet', () => {
@@ -54,20 +63,34 @@ describe('design ratchet', () => {
     expect(count('background: rgb(0 0 0 / .5); color: hsl(0 0% 0% / 50%); border-color: rgb(0, 0, 0);', 'screens/Example.svelte').rawColor).toBe(2);
   });
 
-  it('no file has more design violations than its ceiling', async () => {
-    const now: Record<string, Count> = {};
-    for (const [file, src] of Object.entries(SOURCES)) {
-      const f = file.slice('/src/'.length), c = count(src, f);
-      if (KEYS.some((k) => c[k])) now[f] = c;
+  it('counts backdrop filters and raw colours in script styles', () => {
+    const src = `const style = { 'backdrop-filter': 'blur(8px)', background: 'rgba(0, 0, 0, .5)' };
+      element.style.backdropFilter = 'blur(8px)';
+      element.style.setProperty('-webkit-backdrop-filter', 'blur(8px)');`;
+    expect(countGlass(src, 'screens/example.ts')).toEqual({ backdrop: 3, rawColor: 1 });
+    expect(countGlass(src, 'ui/example.ts')).toEqual({ backdrop: 0, rawColor: 0 });
+  });
+
+  it('no file has more design violations than its ceiling', () => {
+    const now: Record<string, Partial<Count>> = {};
+    const files = globSync(SOURCE_PATTERNS, { cwd: WEB, exclude: ['**/*.{test,spec}.*'] });
+    const sourceDir = join(WEB, 'src');
+    for (const file of files) {
+      const path = join(WEB, file);
+      const f = relative(sourceDir, path).split(sep).join('/');
+      const src = readFileSync(path, 'utf8');
+      const c = f.endsWith('.svelte') ? count(src, f) : countGlass(src, f);
+      if (Object.values(c).some(Boolean)) now[f] = c;
     }
-    if ((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.UPDATE_RATCHET) {
-      const fs = await import('node:fs' as string);
-      fs.writeFileSync(new URL('./design-ratchet.json', import.meta.url), JSON.stringify(Object.fromEntries(Object.entries(now).sort()), null, 1) + '\n');
+    if (process.env.UPDATE_RATCHET) {
+      writeFileSync(new URL('./design-ratchet.json', import.meta.url), JSON.stringify(Object.fromEntries(Object.entries(now).sort()), null, 1) + '\n');
       return;
     }
     const ceil = ceilings as Record<string, Partial<Count>>;
-    const over = Object.entries(now).flatMap(([f, c]) => KEYS.filter((k) => c[k] > (ceil[f]?.[k] ?? 0))
-      .map((k) => `${f}: ${k} ${c[k]} > ${ceil[f]?.[k] ?? 0} (use the tokens in ui/tokens.css and the ui/ components)`));
+    const over = Object.entries(now).flatMap(([f, c]) => KEYS.flatMap((k) => {
+      const current = c[k] ?? 0, limit = ceil[f]?.[k] ?? 0;
+      return current > limit ? [`${f}: ${k} ${current} > ${limit} (use the tokens in ui/tokens.css and the ui/ components)`] : [];
+    }));
     expect(over).toEqual([]);
   });
 });
