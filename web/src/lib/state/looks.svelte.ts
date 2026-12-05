@@ -45,7 +45,7 @@ export function lookData() {
 const archiveLocked = (me: { founder: boolean; looks?: Archived[] } | null | undefined, id: Archived) => !me?.founder && !me?.looks?.includes(id);
 
 // the archive's swatches by name (proper names, the same in every language)
-const ARCHIVED: Record<Archived, string> = { dota_ancient: 'Dota \u00b7 Ancient', dota_clash: 'Dota \u00b7 Radiant', dota_rune: 'Dota \u00b7 Rune', sigil: 'Sigil' };
+const ARCHIVED: Record<Archived, string> = { dota_ancient: 'Dota \u00b7 Ancient', dota_clash: 'Dota \u00b7 Radiant', dota_rune: 'Dota \u00b7 Rune', sigil: 'Luci4' };
 
 // the hero shows at once from what the app already knows; numbers and awards fill in when the card arrives
 export function myShown(): PersonCard | null {
