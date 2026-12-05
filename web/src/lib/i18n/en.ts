@@ -918,7 +918,7 @@ const en: Dict = {
   'look.frame': "Frame",
   'look.gSchools': "Schools",
   'look.gClubs': "Organizations",
-  'look.gArchive': "Archive",
+  'look.gArchive': "Collection",
   'look.frameNone': "No frame",
   'look.frame.flowers': "Flowers",
   'look.frame.space': "Space",

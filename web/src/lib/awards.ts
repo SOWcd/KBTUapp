@@ -13,7 +13,7 @@ import { EMBLEMS } from '../ui/emblems';
 const MARKS = import.meta.glob([
   '../assets/lanyards/{mk-crown,crystal,spe-roundel,aiche-flask,arthouse,qairym-people-color,shade-brush-red,choice-logo,jcc-flower,ote-mark,anime-lily,kbtumag-mark,enactus-bird,case-mark,knl-crown,literature-turtle,tumar-dombra,web3-st,zhurek-heart,cinema-camera,nis-tree,cyber-panther,dd-dragon,bh-drop,qoloner-mark,panther-mark,faces-mark}.webp',
   '../assets/lanyards/school-*.webp',
-  '../assets/lanyards/{dt-ancient-medal,dt-clash-medal,dt-rune-medal,moments-aperture}.svg',
+  '../assets/lanyards/{dt-ancient-medal,dt-clash-medal,dt-rune-medal,sg-medal,moments-aperture}.svg',
 ], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const mark = (file: string) => MARKS[`../assets/lanyards/${file}`];
 
@@ -336,6 +336,10 @@ export const ARCHIVE_LOOKS = {
   // the river at night, a rune over the water
   dota_rune: { strap: 'RUNE', strip: 'GG · WP', bg: ['#121C4A', '#0B1236', '#04061A'], straps: ['#10164A', '#1A2266', '#CFF8FF'],
     holo: ['#141C4A', '#05071A', '#9FE8FF'], ring: 'linear-gradient(135deg, #E8FDFF, #5FD8FF 40%, #4A5CFF 70%, #2A1A8A)', role: '#9FE8FF', qr: ['#1A2266', '#05061A'], plate: ['#10164A', '#04061A'], mark: mark('dt-rune-medal.svg') },
+  // SIGIL (Dec 5; sigilkore, jewelxxet): black velvet and cold silver, the Sigil of Lucifer whole as a chrome pendant set
+  // with rhinestones on a curb chain; the strap black webbing with a silver thread, the strip polished chrome
+  sigil: { strap: 'SIGIL', strip: 'SIGILKORE', bg: ['#141418', '#0A0A0C', '#040405'], straps: ['#050506', '#1A1B1F', '#E9ECF1'],
+    holo: ['#F4F6F8', '#8D939C', '#0A0A0C'], ring: 'linear-gradient(135deg, #FFFFFF, #8D939C 30%, #F4F6F8 50%, #2A2D33 72%, #D9DDE3)', role: '#C9CED6', qr: ['#1A1B1F', '#050506'], plate: ['#141418', '#040405'], mark: mark('sg-medal.svg') },
 } satisfies Record<Archived, ClubLook>;
 export type ClubSlug = keyof typeof CLUB_LOOKS | keyof typeof SCHOOL_LOOKS | Archived;
 const CLUBS: Record<string, ClubLook> = { ...CLUB_LOOKS, ...SCHOOL_LOOKS, ...ARCHIVE_LOOKS };

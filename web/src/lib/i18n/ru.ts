@@ -939,7 +939,7 @@ const ru = {
   'look.frame': "Рамка",
   'look.gSchools': "Школы",
   'look.gClubs': "Организации",
-  'look.gArchive': "Архив",
+  'look.gArchive': "Коллекция",
   'look.frameNone': "Без рамки",
   'look.frame.flowers': "Цветы",
   'look.frame.space': "Космос",

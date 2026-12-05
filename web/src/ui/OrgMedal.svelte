@@ -68,6 +68,7 @@
   /* the archive's Dota rims: old gold, jade into ember, ice into indigo */
   .dota_ancient { --rim: linear-gradient(145deg, rgb(255, 240, 200), rgb(199, 138, 44) 42%, rgb(246, 213, 140) 62%, rgb(110, 26, 14)); }
   .dota_clash { --rim: linear-gradient(145deg, rgb(223, 255, 240), rgb(47, 174, 134) 40%, rgb(255, 246, 230) 50%, rgb(224, 69, 28) 60%, rgb(90, 14, 10)); }
+  .sigil { --rim: linear-gradient(145deg, rgb(255, 255, 255), rgb(141, 147, 156) 30%, rgb(244, 246, 248) 50%, rgb(42, 45, 51) 72%, rgb(217, 221, 227)); } /* SIGIL's chrome */
   .dota_rune { --rim: linear-gradient(145deg, rgb(244, 254, 255), rgb(122, 223, 255) 40%, rgb(232, 253, 255) 55%, rgb(90, 108, 255) 75%, rgb(30, 22, 102)); }
   /* SOWER (.claude/reports/sower-badge, card C): a plain white tile, the colonnade in black, no metal rim */
   .sower { padding: 0; border-radius: var(--r-s); background: rgb(245, 245, 247); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5); }

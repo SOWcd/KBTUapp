@@ -54,6 +54,7 @@
  "scenes/ote-mic-card.svg": "1573cb379fe4",
  "scenes/qa-hill-card.svg": "70e676402d00",
  "scenes/qa-sun-card.svg": "52f9ca03ebf6",
+ "scenes/sg-card.svg": "496c9b2f43ff",
  "scenes/sh-strokes-card.svg": "b65e6245b0e5",
  "scenes/spe-ground-card.svg": "e69db126473e",
  "scenes/spe-map-card.svg": "7fec2d21724d",
@@ -98,5 +99,5 @@
  "schools/sss-theatre-card.svg": "1e00eff634d5",
  "kbtu-rosette.svg": "a74a62eb34a8",
  "kbtu-facade.svg": "77feae174867",
- "minis": "2e355c6f326f"
+ "minis": "aca7e836d6fc"
 }

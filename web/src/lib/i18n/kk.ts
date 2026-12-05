@@ -918,7 +918,7 @@ const kk: Dict = {
   'look.frame': "Жиектеме",
   'look.gSchools': "Мектептер",
   'look.gClubs': "Ұйымдар",
-  'look.gArchive': "Мұрағат",
+  'look.gArchive': "Коллекция",
   'look.frameNone': "Жиектемесіз",
   'look.frame.flowers': "Гүлдер",
   'look.frame.space': "Ғарыш",

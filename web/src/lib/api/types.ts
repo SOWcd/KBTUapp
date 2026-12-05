@@ -2,7 +2,7 @@
 
 export type Id = number;
 /** an archived lanyard (web awards.ts ARCHIVE_LOOKS, server logic.ARCHIVE): the creator's alone to wear */
-export type Archived = 'dota_ancient' | 'dota_clash' | 'dota_rune';
+export type Archived = 'dota_ancient' | 'dota_clash' | 'dota_rune' | 'sigil';
 export type Ts = number;
 export type Lang = 'ru' | 'kk' | 'en';
 export type OrgRole = 'member' | 'head' | 'vice' | 'president';

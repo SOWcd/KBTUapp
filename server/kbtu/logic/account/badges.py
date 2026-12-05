@@ -20,7 +20,7 @@ LANYARDS = ("studex", "kbtucheerleadingclub", "kbtuknights", "moments", "faceskb
             "kbtucinema", "nisalumnikbtuchapter", "cybersportkbtu", "diceanddestinykbtu", "thebayharborsociety", "qoloner")
 # the archive: looks made and not in use (owner, Nov 25), anyone's to try on in the picker (the web alone), the creator's
 # alone to wear; stored as skin_pick 'sower' with skin_look. The web's list is awards.ts ARCHIVE_LOOKS (test_lanyards)
-ARCHIVE = ("dota_ancient", "dota_clash", "dota_rune")
+ARCHIVE = ("dota_ancient", "dota_clash", "dota_rune", "sigil")
 _LIST = "(" + ", ".join(f"'{x}'" for x in LANYARDS) + ")"
 # a club by slug, or by its name without dots, spaces and dashes (awards.ts lookKey: "kbtu.mag" is kbtumag, made in the
 # app under another slug), or by another name it goes by (awards.ts ALIASES: kbtu.mag is just "Mag")
