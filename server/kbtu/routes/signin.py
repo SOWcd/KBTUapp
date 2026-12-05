@@ -163,11 +163,12 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.get("/api/me/webpush")
     def webpush_state(request: Request, con: Con, v: Me):
         """The Android app's push (webpush.py): the key to subscribe with, and whether this session has a subscription"""
-        if not webpush.on(cfg):  # off: an answer, not a 404 (the app reads it on every return: ~130 not_found a day, Dec 3)
+        key = webpush.public_key(cfg.vapid_key)
+        if not key:
             return {"key": "", "on": False}
         on = logic.one(con, "SELECT 1 FROM push_devices WHERE session = ? AND provider = 'webpush' AND dead_at IS NULL",
                        web_auth._digest(web_only(request)))
-        return {"key": webpush.public_key(cfg), "on": bool(on)}
+        return {"key": key, "on": bool(on)}
 
     @api.post("/api/me/webpush", status_code=204)
     def add_webpush(request: Request, con: Con, v: Me, body: dict = Body(...)):

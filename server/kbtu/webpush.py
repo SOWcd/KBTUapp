@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import time
+from functools import lru_cache
 from urllib.parse import urlsplit
 
 import httpx
@@ -35,22 +36,29 @@ MAX_ENDPOINT = 1024
 KEY = re.compile(r"[A-Za-z0-9_-]{16,128}=*")  # a subscription key in base64url, as the browser gives it
 TTL = 86400          # a phone offline longer than a day misses it (the bot doesn't send it again: one channel)
 MAX_BODY = 3000      # bytes of the JSON a notification carries: the services take 4096 with the encryption's own bytes
-_jwts: dict[str, tuple[str, float]] = {}  # each push service's origin: its VAPID token, made again within the hour
+VAPID_WINDOW = 3000  # refresh the signed token within the hour
 _http: httpx.AsyncClient | None = None
 
 
 def on(cfg: Config) -> bool:
-    return bool(cfg.vapid_key)
+    return bool(public_key(cfg.vapid_key))
 
 
 def _unb64(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
-def public_key(cfg: Config) -> str:
-    """The VAPID public key a page passes to pushManager.subscribe (applicationServerKey), base64url."""
-    return b64(p256(cfg.vapid_key).public_key().public_bytes(
-        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint))
+@lru_cache(maxsize=4)
+def public_key(pem: str) -> str:
+    """The base64url key for pushManager.subscribe, or an empty string when Web Push is unavailable."""
+    if not pem:
+        return ""
+    try:
+        return b64(p256(pem).public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint))
+    except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
+        log.warning("webpush: invalid VAPID_KEY (%s)", type(exc).__name__)
+        return ""
 
 
 def sub_token(body: dict) -> str:
@@ -87,13 +95,9 @@ def encrypt(plaintext: bytes, dh: bytes, auth: bytes, salt: bytes | None = None,
     return salt + (4096).to_bytes(4, "big") + bytes([len(pub)]) + pub + AESGCM(cek).encrypt(nonce, plaintext + b"\x02", None)
 
 
-def _vapid(cfg: Config, origin: str) -> str:
-    jwt, at = _jwts.get(origin, ("", 0.0))
-    if time.time() - at > 3000:
-        jwt = es256(cfg.vapid_key, {"typ": "JWT"}, {"aud": origin, "exp": int(time.time()) + 12 * 3600,
-                                                     "sub": f"https://{cfg.domain}"})
-        _jwts[origin] = (jwt, time.time())
-    return jwt
+@lru_cache(maxsize=8)
+def _vapid(pem: str, origin: str, subject: str, window: int) -> str:
+    return es256(pem, {"typ": "JWT"}, {"aud": origin, "exp": window * VAPID_WINDOW + 12 * 3600, "sub": subject})
 
 
 def payload(text: str, start: str) -> bytes:
@@ -107,13 +111,16 @@ def payload(text: str, start: str) -> bytes:
 async def send(cfg: Config, token: str, text: str, start: str) -> str:
     """'ok'; 'gone' (the push service says the subscription ended); 'down' (any other failure: keep it)."""
     global _http
+    if not (key := public_key(cfg.vapid_key)):
+        return "down"
     try:
         endpoint, dh, auth = token.split(" ")
         url = urlsplit(endpoint)
         body = encrypt(payload(text, start), _unb64(dh), _unb64(auth))
-        headers = {"authorization": f"vapid t={_vapid(cfg, f'https://{url.netloc}')}, k={public_key(cfg)}",
+        jwt = _vapid(cfg.vapid_key, f"https://{url.netloc}", f"https://{cfg.domain}", int(time.time()) // VAPID_WINDOW)
+        headers = {"authorization": f"vapid t={jwt}, k={key}",
                    "content-encoding": "aes128gcm", "content-type": "application/octet-stream", "ttl": str(TTL)}
-    except (ValueError, TypeError, UnsupportedAlgorithm) as exc:  # our key doesn't load (TypeError: a passphrase), a bad row
+    except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
         log.warning("webpush: %s", type(exc).__name__)
         return "down"
     if _http is None:
