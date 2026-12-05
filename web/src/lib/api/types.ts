@@ -422,6 +422,8 @@ export interface Me {
   /** The badge I show: a club's (an official club I'm in), 'sower' (the creator's own), an archived look (the
    *  creator's alone), null: the KBTU one. Badges as skins; never picked, a new club's comes by itself. */
   skin: Id | 'sower' | Archived | null;
+  /** The archived looks I may wear: all for the creator, else those granted me (server badges.granted, admin look-grant). */
+  looks?: Archived[];
   /** The frame over my photo on the lanyard (public/frames/<id>.svg), apart from the lanyard; null: none. */
   frame: string | null;
   /** "Delete my account" asked: when it goes (a week later); null: not asked, or changed my mind. */

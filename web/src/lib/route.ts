@@ -1,6 +1,7 @@
 // Indoor routes: the graph the owner edits on the main map (corridor points, stairs and lifts that repeat
 // on their floors under one id, exits with their hours) and the ways over it. Points are fractions of the plan's width
 // and height, as uniq-rooms.json has them; all floors share one frame, so a staircase sits at the same (u, v) on each.
+import { parts } from './time';
 
 /** k: stairs, lift, exit (else a corridor point); g: the staircase's or lift's id on all its floors; r: rooms whose door
  *  opens here; b: backup, only when there is no other way; e: an evacuation door, opened only then (*  Abylai Khan's), never a way out otherwise; h: an exit's hours Mon-Fri, Sat, Sun; s: seconds up to this stair node from
@@ -21,23 +22,26 @@ const WALK = 1.2, STAIR = 20, LIFT_WAIT = 75, LIFT_FLOOR = 8, BACKUP = 600; // m
 /** a point's distance in metres on one floor; ar: the plan's height to its width */
 const metres = (a: { u: number; v: number }, b: { u: number; v: number }, ar: number) => Math.hypot(a.u - b.u, (a.v - b.v) * ar) * PLAN_M;
 
-/** Is an exit open at `d` (local time)? Hours per Mon-Fri, Sat, Sun, "07:00-18:00"; "22:00-07:00" runs past midnight; "" closed */
-export function openAt(n: MapNode, d: Date): boolean {
-  const h = n.h?.[d.getDay() === 0 ? 2 : d.getDay() === 6 ? 1 : 0];
+/** An exit's hours on the Almaty day of `ts` (Mon-Fri, Sat, Sun), "" when closed all day. Almaty's clock, not the
+ *  phone's: a phone abroad, or one whose old tz database still puts Almaty at UTC+6, would open the doors an hour off */
+export const hoursOn = (n: MapNode, ts: number): string => { const wd = parts(ts).wd; return n.h?.[wd === 0 ? 2 : wd === 6 ? 1 : 0] ?? ''; };
+/** Is an exit open at `ts` (Almaty time)? Hours per Mon-Fri, Sat, Sun, "07:00-18:00"; "22:00-07:00" runs past midnight; "" closed */
+export function openAt(n: MapNode, ts: number): boolean {
+  const h = hoursOn(n, ts);
   if (!h) return false;
-  const [a, b] = h.split('-').map((x) => +x.slice(0, 2) * 60 + +x.slice(3)), m = d.getHours() * 60 + d.getMinutes();
+  const p = parts(ts), [a, b] = h.split('-').map((x) => +x.slice(0, 2) * 60 + +x.slice(3)), m = p.h * 60 + p.min;
   return a <= b ? m >= a && m < b : m >= a || m < b;
 }
 /** Exam days only (q) on a Sunday: the app can't tell which Sundays, so the door shows closed; a way out still takes it,
  *  since anyone inside on a Sunday came for an exam and that day the uni opens Kazybek bi, not the guard post */
-export const examOnly = (n: MapNode, d: Date) => !!n.q && d.getDay() === 0;
-export const showsOpen = (n: MapNode, d: Date) => openAt(n, d) && !examOnly(n, d);
+export const examOnly = (n: MapNode, ts: number) => !!n.q && parts(ts).wd === 0;
+export const showsOpen = (n: MapNode, ts: number) => openAt(n, ts) && !examOnly(n, ts);
 
 /** The lifts' rush: classes end at :50 and start at :00, so from :45 to :05 the lifts are packed; a guessed
- *  extra wait then. Only Monday to Friday between the 8:00 and 19:00 classes: no rush at the weekend or at night (else a Saturday evening says "rush"). The phone's own clock, which in Almaty is campus time. */
+ *  extra wait then. Only Monday to Friday between the 8:00 and 19:00 classes: no rush at the weekend or at night (else a Saturday evening says "rush"). Almaty's clock, as the bells ring. */
 export const RUSH_WAIT = 180;
-export const liftRush = (d: Date): boolean => {
-  const day = d.getDay(), h = d.getHours(), m = d.getMinutes();
+export const liftRush = (ts: number): boolean => {
+  const { wd: day, h, min: m } = parts(ts);
   return day >= 1 && day <= 5 && ((m >= 45 && h >= 7 && h <= 18) || (m < 5 && h >= 8 && h <= 19));
 };
 

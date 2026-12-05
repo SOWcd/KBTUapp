@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.serialization import pkcs7
 from PIL import Image
 
 from . import texts
+from .config import BRAND_NAME
 from .logic.core import one
 
 
@@ -94,7 +95,7 @@ def build(cfg, s: Signer, con, uid: int, sig: str) -> bytes | None:
     pass_json = {
         "formatVersion": 1, "passTypeIdentifier": s.type_id, "teamIdentifier": s.team_id,
         "serialNumber": f"badge-{uid}",  # one per person: adding it again replaces it
-        "organizationName": "KBTU App", "description": w["description"], "logoText": "KBTU App",
+        "organizationName": BRAND_NAME, "description": w["description"], "logoText": BRAND_NAME,
         "foregroundColor": "rgb(255, 255, 255)", "labelColor": "rgb(169, 192, 255)", "backgroundColor": "rgb(18, 26, 61)",
         "sharingProhibited": True,  # it is its holder's way in: Wallet offers no Share
         "generic": {
