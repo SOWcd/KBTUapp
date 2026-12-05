@@ -7,7 +7,6 @@ const lines = [
   ["aboutCroc", "Покажи слово жестами, без слов и звуков. Команда угадывает.", "Сөзді үнсіз, тек қимылмен көрсет. Командаң табады.", "Act the word out with no words or sounds. Your team guesses."],
   ["f.players", "От 4 игроков", "4 ойыншыдан", "4+ players"],
   ["f.phone", "Один телефон на всех", "Бәріне бір телефон", "One phone for all"],
-  ["line", "Один телефон", "Бір телефон", "One phone"],
   ["mode","Режим", "Режим", "Mode"],
   ["modeAlias", "Словами", "Сөзбен", "Explain"],
   ["modeCroc", "Крокодил", "Крокодил", "Charades"],
