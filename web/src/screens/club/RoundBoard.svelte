@@ -280,7 +280,7 @@
     {#if !a.sent}
     <h3 class="cap">{cw('cast.myVote')}</h3>
     <!-- engine: a star rating (five taps, the chosen ones filled) -->
-    <div class="stars">{#each [1, 2, 3, 4, 5] as n (n)}<button class:on={(stars ?? 0) >= n} onclick={() => (stars = stars === n ? null : n)} aria-label={String(n)}><Star size={24} /></button>{/each}</div>
+    <div class="stars" role="group" aria-label={cw('cast.myVote')}>{#each [1, 2, 3, 4, 5] as n (n)}<button class:on={(stars ?? 0) >= n} aria-pressed={stars === n} onclick={() => (stars = stars === n ? null : n)} aria-label={String(n)}><Star size={24} /></button>{/each}</div>
     <Field label={cw('memo.note')} multiline rows={2} maxlength={500} bind:value={note} placeholder={cw('cast.notePh')} />
     <div class="btns">
       <Button kind="gray" destructive full disabled={busy} onclick={() => vote('no')}>{cw('cast.v.no')}</Button>

@@ -78,7 +78,7 @@
   <span class="lens" bind:this={lens} style:translate="{shown * 100}% 0" aria-hidden="true"></span>
   {#each tabs as tab, i (tab)}
     {@const Icon = TAB_ICON[tab]}
-    <button class="tab" class:on={shown === i} aria-current={ui.tab === tab ? 'page' : undefined} aria-label={labels[i]} onclick={() => pick(i)}>
+    <button class="tab" class:on={shown === i} aria-current={ui.tab === tab ? 'page' : undefined} aria-label={dot[i] ? `${labels[i]}, ${t('nav.unread')}` : labels[i]} onclick={() => pick(i)}>
       <span class="ic">
         <Icon size={24} strokeWidth={2} />
         {#if dot[i]}<i class="dot"></i>{/if}
