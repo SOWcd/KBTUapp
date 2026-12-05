@@ -766,6 +766,7 @@ def map_rooms(path: str) -> dict:
 # when a function runs
 from . import core, oversight  # noqa: E402
 from .clubs import _official, org_shape  # noqa: E402
+from .forum import asks  # noqa: E402
 from .oversight import QUIET_FOR  # noqa: E402
 from .queues import AI_TRIES  # noqa: E402
 from . import santa  # noqa: E402

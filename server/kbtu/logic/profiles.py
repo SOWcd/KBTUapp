@@ -281,8 +281,13 @@ from .friends import (FRIEND_ASKS_A_DAY, REASK_AFTER, _befriend, _can_friend, _f
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, friend_cv  # noqa: E402
+from . import core, friend_cv, pymk  # noqa: E402
 from .account.badges import FRAMES, _skin, _skin_ok, creator_look  # noqa: E402
+from .account.me_page import me  # noqa: E402
+from .clubs import people  # noqa: E402
+from .evextras import _ask_rating  # noqa: E402
 from .oversight import _owner  # noqa: E402
-from .seats import _hidden_orgs, _visible  # noqa: E402
+from .seats import _hidden_orgs, _visible, notify  # noqa: E402
+from .teams import team  # noqa: E402
 
+from . import donations  # noqa: E402
