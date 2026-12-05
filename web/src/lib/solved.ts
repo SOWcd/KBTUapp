@@ -2,6 +2,7 @@
 // mirrored on the forum channel's checks (forumRules). The server still decides; this says why at the spot.
 // The cases both sides agree on: server/tests/solved_rules.json.
 import { BRACKET_DOT, HIDDEN, brokenAll } from './forumRules';
+import { nowTs, parts } from './time';
 
 export type SolvedWhy = 'length' | 'link' | 'contact' | 'number' | 'name' | 'quote'; // quote: the server alone (it reads the appeals)
 const CONTACT = /@|\((?:at|dog)\)|\[(?:at|dog)\]|\p{Nd}(?:[\s().+-]*\p{Nd}){5,}/iu; // mentions, e-mails, phones
@@ -29,8 +30,8 @@ export function solvedWhy(raw: string): SolvedWhy | null {
   return INITIALS.test(seen) ? 'name' : null;
 }
 
-/** "2026-11" as "November" (this year) or "November 2025" */
-export function monthName(m: string, lang: string, now = new Date()): string {
+/** "2026-11" as "November" (this year in Almaty) or "November 2025" */
+export function monthName(m: string, lang: string, now = nowTs()): string {
   const d = new Date(`${m}-15T12:00:00Z`);
-  return d.toLocaleDateString(lang, d.getUTCFullYear() === now.getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' });
+  return d.toLocaleDateString(lang, d.getUTCFullYear() === parts(now).y ? { month: 'long' } : { month: 'long', year: 'numeric' });
 }
