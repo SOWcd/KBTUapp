@@ -113,7 +113,7 @@ describe('shellOf', () => {
   const chunks: Chunk[] = [
     { fileName: 'assets/index-ENTRY.js', name: 'index', imports: ['assets/ui-UI.js'], css: ['assets/index-CSS.css'] },
     { fileName: 'assets/ui-UI.js', name: 'ui', imports: [] },
-    { fileName: 'assets/kk-K.js', name: 'kk' }, { fileName: 'assets/en-E.js', name: 'en' },
+    { fileName: 'assets/ru-R.js', name: 'ru' }, { fileName: 'assets/kk-K.js', name: 'kk' }, { fileName: 'assets/en-E.js', name: 'en' },
     { fileName: 'assets/WebEntrance-W.js', name: 'WebEntrance', imports: ['assets/ui-UI.js', 'assets/qr-Q.js'] },
     { fileName: 'assets/TicketView-T.js', name: 'TicketView', imports: ['assets/qr-Q.js'], css: ['assets/TicketView-T.css'] },
     { fileName: 'assets/OfflineTickets-O.js', name: 'OfflineTickets', imports: ['assets/qr-Q.js'] },
@@ -132,7 +132,7 @@ describe('shellOf', () => {
     expect(s.files).toEqual([
       'assets/Menu-N.js', 'assets/OfflineTickets-O.js', 'assets/TicketView-T.css', 'assets/TicketView-T.js', 'assets/WebEntrance-W.js', 'assets/en-E.js',
       'assets/index-CSS.css', 'assets/index-ENTRY.js', 'assets/inter-cyrillic-ext-opsz-normal-X.woff2',
-      'assets/inter-cyrillic-opsz-normal-C.woff2', 'assets/inter-latin-opsz-normal-AAA.woff2', 'assets/kk-K.js', 'assets/qr-Q.js', 'assets/ui-UI.js',
+      'assets/inter-cyrillic-opsz-normal-C.woff2', 'assets/inter-latin-opsz-normal-AAA.woff2', 'assets/kk-K.js', 'assets/qr-Q.js', 'assets/ru-R.js', 'assets/ui-UI.js',
       ...PUBLIC,
     ]);
   });
@@ -161,7 +161,7 @@ describe('shellOf', () => {
   });
 
   it('knows the chunks and fonts it must carry', () => {
-    expect(LAZY).toEqual(expect.arrayContaining(['WebEntrance', 'TicketView', 'OfflineTickets', 'Menu', 'kk', 'en']));
+    expect(LAZY).toEqual(expect.arrayContaining(['WebEntrance', 'TicketView', 'OfflineTickets', 'Menu', 'ru', 'kk', 'en']));
     expect(FONTS.test('assets/inter-cyrillic-ext-opsz-normal-BwkfbSeq.woff2')).toBe(true);
     expect(FONTS.test('assets/inter-vietnamese-opsz-normal-BwkfbSeq.woff2')).toBe(false);
   });

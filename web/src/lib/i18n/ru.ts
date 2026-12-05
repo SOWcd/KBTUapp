@@ -1,6 +1,7 @@
 // Russian is the source dictionary: its keys define the Dict type that kk.ts and en.ts must match
 // exactly, so a missing translation is a compile error, not a blank button.
 // Plurals: { one, few, many, other } (Intl.PluralRules categories); {n} and {name}-style holes.
+import { RU_SPOTS } from './spots';
 
 const ru = {
   'tab.afisha': 'Афиша',
@@ -839,26 +840,7 @@ const ru = {
   'route.liftDown': "Дойди до лифта{near} и спустись на {floor}",
   'route.toPlace': "Тебе сюда: {name}",
   'route.erase': "Стереть",
-  'route.spot.canteen': "Столовая",
-  'route.spot.cowork': "Halyk Co-working",
-  'route.spot.kunaev': "Аудитория Кунаева",
-  'route.spot.farabi': "Аль-Фараби холл",
-  'route.spot.indep': "Зал Независимости",
-  'route.spot.library': "Библиотека",
-  'route.spot.career': "Карьерный центр",
-  'route.spot.students': "Работа со студентами",
-  'route.spot.site': "Школа ИТ и инженерии",
-  'route.spot.energy': "Школа энергетики",
-  'route.spot.marine': "Морская академия",
-  'route.spot.gamedev': "Лаборатория Gamedev",
-  'route.spot.honeywell': "Лаборатория Honeywell",
-  'route.spot.security': "Служба безопасности",
-  'route.spot.dispatch': "Диспетчерская",
-  'route.spot.rector': "Ректор",
-  'route.spot.vrScience': "Проректор по науке",
-  'route.spot.vrSocial': "Проректор по соцвопросам",
-  'route.spot.legal': "Юридический департамент",
-  'route.spot.accounting': "Бухгалтерия",
+  ...RU_SPOTS,
   'route.admin': "зона администрации",
   'route.toRoom': "Иди к аудитории {room}",
   'route.toNear': "Иди к аудитории {near}: {room} нет на плане, она где-то рядом",
@@ -974,7 +956,7 @@ const ru = {
   'pd.phoneAdd': "Добавить",
   'set.app': "Приложение",
   'set.name': "Имя",
-  'look.lanyard': "Ланьярд",
+  'look.lanyard': "Бейджики",
   'look.discard': "Сбросить изменения?",
   'look.discardGo': "Сбросить",
   'look.photo': "Фото",
@@ -2199,7 +2181,7 @@ const ru = {
   'op.collab': "Проведи событие вместе с официальным клубом",
   'op.top': "Проведи 2 события: на каждое пусть придут хотя бы 5 гостей не из клуба, всего 10 разных",
   'op.opens.collab': "Оно попадёт в общую афишу · Откроются новости клуба",
-  'op.opens.top': "Их отмечают на входе по QR · Награда: свой ланьярд и все инструменты",
+  'op.opens.top': "Их отмечают на входе по QR · Награда: свой бейджик и все инструменты",
   'op.members': "{n} из 5 участников",
   'op.events': "{n} из 2 событий",
   'op.guests': "{n} из 10 гостей",

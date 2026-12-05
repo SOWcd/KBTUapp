@@ -211,7 +211,7 @@ def test_feeds_counts_the_clubs_socials(cli, capsys):
         "youtube: 1 link(s), 1 read, 1 found, 0 post(s)",
         "instagram (off: IG_USER_ID, IG_TOKEN unset): 1 link(s), 0 read, 0 found, 0 post(s)",
         "telegram: 2 public channel(s), 2 mirrored, 0 not mirrored; 1 invite link(s)",
-        "tiktok: 2 link(s), not read"]
+        "tiktok (off: TIKTOK unset): 1 link(s), 0 read, 0 found, 0 post(s)"]  # a single video is not a profile
     assert con.execute("SELECT count(*) FROM yt_channels").fetchone()[0] == 1
 
 
@@ -267,3 +267,15 @@ def test_malformed_xlsx_is_bad():
     with pytest.raises(xlsx.Bad, match="DTD"):
         xlsx.read(_zip({"xl/workbook.xml": utf16, "xl/_rels/workbook.xml.rels": RELS}))
     assert xlsx.read(_xlsx({"A": [["x", "y"], [], ["", "z"]]})) == ({"A": [["x", "y"], [], ["", "z"]]}, 0)
+
+
+def test_ai_health_names_links_never_keys(cli, capsys):
+    from kbtu import llm
+    _, con = cli
+    path = con.execute("PRAGMA database_list").fetchone()[2]
+    for _ in range(llm.SICK):
+        llm._count(path, "cf:@cf/x", False, why="http 401")
+    llm._count(path, "groq:y", True, 1200)
+    admin.main(["ai-health"])
+    out = capsys.readouterr().out
+    assert out.splitlines()[0].startswith("dead  cf:@cf/x") and "http 401 5" in out and "2 links, 1 dead" in out

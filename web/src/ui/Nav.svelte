@@ -83,7 +83,6 @@
         <Icon size={24} strokeWidth={2} />
         {#if dot[i]}<i class="dot"></i>{/if}
       </span>
-      <span class="label" aria-hidden="true">{labels[i]}</span>
     </button>
   {/each}
 </nav>
@@ -157,18 +156,10 @@
   .tab.on { color: var(--text); }
   .ic { position: relative; display: inline-flex; flex: none; transition: transform var(--t-slow) var(--ease-spring), scale var(--t-spring) var(--ease-bounce); }
   .dot { position: absolute; top: -1px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
-  /* the tab's name under its icon, the icon a size down to make room: a, under every icon; b, under the active one
-     only; c, a roomier bar with a bigger word (lib/ux.ts) */
-  .label { display: block; max-width: 100%; font: 600 var(--fs-tab)/1.2 var(--font-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ic > :global(svg) { width: 22px; height: 22px; }
-  :global(html[data-ux-tabs='b']) .tab:not(.on) .label { display: none; }
-  :global(html[data-ux-tabs='c']) .nav { width: min(292px, calc(100% - 66px)); height: 58px; }
-  :global(html[data-ux-tabs='c']) .label { font: var(--type-micro); }
   @media (min-width: 800px) {
     :global(html:not([data-ntabs])) .dock { top: var(--dock-top); bottom: auto; }
     :global(html[data-sheet]:not([data-ntabs])) .dock { transform: translateY(calc(-100% - var(--dock-top))); }
     :global(html[data-search]:not([data-ntabs])) .dock { visibility: hidden; }
     .nav { width: min(428px, calc(100% - 100px)); }
-    .label, :global(html[data-ux-tabs='c']) .label { font: var(--type-cap); }
   }
 </style>

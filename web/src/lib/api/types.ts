@@ -7,7 +7,7 @@ export type Ts = number;
 export type Lang = 'ru' | 'kk' | 'en';
 export type OrgRole = 'member' | 'head' | 'vice' | 'president';
 export type PlatformRole = 'user' | 'moderator' | 'admin';
-export type OrgKind = 'club' | 'school' | 'council' | 'office' | 'app';
+type OrgKind = 'club' | 'school' | 'council' | 'office' | 'app';
 
 export interface ApiError { error: 'unauthorized' | 'need_student' | 'forbidden' | 'not_found' | 'full' | 'closed' | 'conflict' | 'guest_list' | 'rate_limited' | 'bad_input' | 'unavailable'; message?: string }
 
@@ -32,7 +32,7 @@ export type ChatSection = 'study' | 'reviews' | 'admission' | 'schools' | 'clubs
 export const CHAT_SECTIONS: ChatSection[] = ['study', 'reviews', 'admission', 'schools', 'clubs', 'fun'];
 /** A club's or school's own chat on its page: `main` its one channel with the Subscribe button; a closed one
  *  (an invite link) shows without a way in, `url` null. */
-export interface OrgChat { id: Id; title: string; kind: Chat['kind']; members: number | null; about: string | null; photo: string | null; closed: boolean; main: boolean; url: string | null }
+interface OrgChat { id: Id; title: string; kind: Chat['kind']; members: number | null; about: string | null; photo: string | null; closed: boolean; main: boolean; url: string | null }
 /** The same in Studio: the invite link too, and whether our bot keeps the card. */
 export interface WaitingChat { id: Id; title: string; kind: 'group' | 'channel' }  // a chat I made our bot an admin in, no club's yet (ten minutes)
 export interface StudioChat extends OrgChat { url: string; bot: boolean; mirror: boolean /* its posts in the club's news (the main channel) */; news: number | null /* a group: the club's news source instead (0: topic not picked yet; else the topic) */; topics: { id: number; title: string }[] /* that group's topics, as the server's userbot listed them */; swear: boolean /* a group's swear filter */; swearMiss: ('delete' | 'ban')[] /* the bot's rights it lacks there: the filter paused */ }
@@ -50,7 +50,7 @@ export interface SwearRow { person: PersonRef | null; warns: number; mutes: numb
 export interface Chats { forYou: Chat[]; all: Chat[]; pending?: (Chat & { at: Ts })[] /* admins and moderators: suggested, waiting */ }
 
 /** DMP's view of a club member: contacts only of Presidents and Vices. */
-export interface DmpPerson { person: PersonRef; fullName: string; studentId: string; course: number | null; school: string | null; username: string | null; email: string | null; phone: string | null }
+interface DmpPerson { person: PersonRef; fullName: string; studentId: string; course: number | null; school: string | null; username: string | null; email: string | null; phone: string | null }
 /** A club in DMP's registry with its live numbers for this month. */
 export interface RegistryOrg { org: OrgRef; members: number; president: DmpPerson | null; month: { events: number; registrations: number; came: number } }
 export interface RosterMember extends DmpPerson { role: OrgRole; joinedAt: Ts; lastCame: Ts | null; quiet: boolean /* no check-in at the club's events for 60 days */ }
@@ -84,11 +84,11 @@ export interface ChannelPost { id: Id; body: string; anon: boolean; nick: Nick; 
 export interface ForumWhy { quote: string | null; reason: string; fix: string | null }
 export interface ChannelHeart { hearts: number; hearted: boolean }
 /** The app's reactions on a channel post (server fchannel.REACTIONS): per emoji, the set's order; pick: mine. Never who. */
-export interface ChannelReactions extends ChannelHeart { picks: { emoji: string; n: number }[]; pick: string | null }
+interface ChannelReactions extends ChannelHeart { picks: { emoji: string; n: number }[]; pick: string | null }
 /** A poll post (server fchannel._polls): counts once I voted and 5 have, or once it closed; my own choice isn't kept
  *  on the server (the device keeps it). closes: null until it went out. */
-export interface ChannelPoll { options: string[]; days: 1 | 3 | 7; closes: Ts | null; closed: boolean; voted: boolean; total: number; counts: number[] | null }
-export interface ChannelHelp { until: Ts; coming: number; me: boolean; who?: PersonRef[] }
+interface ChannelPoll { options: string[]; days: 1 | 3 | 7; closes: Ts | null; closed: boolean; voted: boolean; total: number; counts: number[] | null }
+interface ChannelHelp { until: Ts; coming: number; me: boolean; who?: PersonRef[] }
 /** how long an ask for help stays up, in hours (the server's HELP_HOURS); 3 first */
 export const HELP_HOURS = [1, 3, 6, 12, 24] as const;
 export type ChannelOrder = 'for_you' | 'new';
@@ -199,7 +199,7 @@ export interface FriendInvite { person: PersonRef; state: 'none' | 'invited' | '
 
 /** A photo in an event's album: the one who added it or the club's Head+ may take it out. */
 export interface AlbumPhoto extends Media { id: Id; canDelete: boolean; by: string | null; mine: boolean; event?: GalleryEvent; place?: 'main' | 'b2' | 'dorm' | 'away'; at?: Ts; uid?: Id; pending?: boolean; failed?: boolean; key?: Id } // place: where it was taken, as the poster's phone named it (lib/place.ts; the server's gallery.PLACES); by: who added it (nick or "First L."); event: in the Gallery; uid: a Gallery post's author (their profile); at: when it was posted or uploaded (the feed's days; the Gallery on for me); pending: mine, still uploading; failed: mine, the upload didn't get through (Retry, Remove); key: the tile my upload had while it went up, kept so the server's takes over the same element
-export interface GalleryEvent { id: Id; title: string; i18n?: Partial<Record<'ru' | 'kk' | 'en', { title?: string }>> }
+interface GalleryEvent { id: Id; title: string; i18n?: Partial<Record<'ru' | 'kk' | 'en', { title?: string }>> }
 /** An event's album on the Gallery's shelf: its cover (the event's own, else its newest photo), its day and how many photos I see in it. */
 export interface GalleryAlbum { id: Id; title: string; n: number; at: Ts /* the event's start */; cover: Media; i18n?: GalleryEvent['i18n'] }
 export interface GalleryPage { photos: AlbumPhoto[]; more: boolean; albums?: GalleryAlbum[] /* the first page of everything: newest first */; post?: { placeConsent?: boolean | null } } // post: I may post (GALLERY); null consent: ask on first upload
@@ -233,7 +233,7 @@ export interface OrgRef { id: Id; slug: string; name: string; short: string; emo
 export interface AdminMember { id: Id; role: OrgRole; username: string | null; name: string; student: boolean }
 export interface AdminOrg extends OrgRef { team: AdminMember[]; members: number; hidden: boolean; shortLinks: string[]; awards: OrgAward[] }
 /** a KBTU Awards nomination a club won (the ceremony's English name), newest year first */
-export interface OrgAward { year: number; title: string }
+interface OrgAward { year: number; title: string }
 /** a club's own kbtu.sow.kz/<slug>: only ever into the app (the club, one of its events, its round) */
 export interface ShortLink { slug: string; kind: 'club' | 'event' | 'round'; eventId: Id | null; eventTitle: string | null; createdAt: Ts }
 // a club's event in Admin's delete list, with what deleting it takes along
@@ -303,7 +303,7 @@ export interface Credits {
   version: string;                 // the consent text's version a yes sends back (server credits.CONSENT)
 }
 /** at the door (Member+): the real short name beside a nick */
-export type DoorRef = PersonRef & { realName: string };
+type DoorRef = PersonRef & { realName: string };
 
 export interface Settings {
   lang: Lang;
@@ -325,7 +325,7 @@ export interface Settings {
 }
 
 export type Fixable = 'studentId' | 'lastName' | 'firstName' | 'middleName' | 'lastLat' | 'firstLat' | 'middleLat' | 'course' | 'school';
-export interface StudentProfile {
+interface StudentProfile {
   studentId: string;
   firstName: string;
   lastName: string;
@@ -422,6 +422,8 @@ export interface Me {
   /** The badge I show: a club's (an official club I'm in), 'sower' (the creator's own), an archived look (the
    *  creator's alone), null: the KBTU one. Badges as skins; never picked, a new club's comes by itself. */
   skin: Id | 'sower' | Archived | null;
+  /** The archived looks I may wear: all for the creator, else those granted me (server badges.granted, admin look-grant). */
+  looks?: Archived[];
   /** The frame over my photo on the lanyard (public/frames/<id>.svg), apart from the lanyard; null: none. */
   frame: string | null;
   /** "Delete my account" asked: when it goes (a week later); null: not asked, or changed my mind. */
@@ -433,7 +435,7 @@ export interface Me {
   unlocked: { code: string; level: number }[]; // new achievement levels the app hasn't celebrated yet (the unlock moment)
 }
 
-export type RegStatus = 'hold' | 'going' | 'waitlist' | 'cancelled';
+type RegStatus = 'hold' | 'going' | 'waitlist' | 'cancelled';
 
 export interface MyRegistration {
   status: RegStatus;
@@ -564,7 +566,7 @@ export interface BracketMatch {
   next_win: Id | null; next_lose: Id | null; winner: Id | null;
   status: 'pending' | 'ready' | 'bye' | 'empty' | 'played';
 }
-export interface BracketRound { round: number; matches: BracketMatch[] }
+interface BracketRound { round: number; matches: BracketMatch[] }
 export interface EventBracket {
   upper: BracketRound[]; lower: BracketRound[]; final: BracketRound[];
   teams: { id: Id; name: string }[]; winner: Id | null;
@@ -574,7 +576,7 @@ export interface EventBracket {
 export interface TeamAsk { person: PersonRef; createdAt: Ts }
 
 /** An event's one document (server organizing.put_doc): the PDF's pages rendered to pictures; title null: "Rules". */
-export interface EventDoc { title: string | null; pages: Media[] }
+interface EventDoc { title: string | null; pages: Media[] }
 
 export interface EventFull extends EventCard {
   description: string;
@@ -615,7 +617,7 @@ export interface EventFull extends EventCard {
 }
 
 /** How attendees rated an event (Head+ only, anonymous): average, counts for 1..5, comments without names. */
-export interface RatingSummary { avg: number | null; count: number; dist: number[]; comments: { score: number; body: string; at: Ts }[] }
+interface RatingSummary { avg: number | null; count: number; dist: number[]; comments: { score: number; body: string; at: Ts }[] }
 
 /** An organizer's update on an event (Head+ post it; the bot only says there is one). */
 export interface EventUpdate { id: Id; body: string; at: Ts; canDelete: boolean }
@@ -624,7 +626,7 @@ export interface EventUpdate { id: Id; body: string; at: Ts; canDelete: boolean 
 /** Casting: a club's recruitment round. Departments are the club's tags; up to six questions of its own. */
 export type RoundKind = 'short' | 'long' | 'one' | 'many' | 'link';
 export interface RoundQuestion { id?: Id; kind: RoundKind; text: string; options?: string[] | null; required: boolean; tagId?: Id | null }
-export interface RoundDepartment { tagId: Id; name?: string; color?: string; about: string; places?: number | null }
+interface RoundDepartment { tagId: Id; name?: string; color?: string; about: string; places?: number | null }
 export interface RoundInput { title: string; picks: number; closesAt: Ts; resultsBy?: Ts | null; declineText?: string;
   /** the club's own "what's next" (≤ 300): auditions in person, dates, place; shown under the student's steps */
   nextText?: string; /** the group's invite (https://t.me/... only), shown in the app to the accepted */ groupLink?: string | null;
@@ -655,7 +657,7 @@ export interface RoundSlot { id: Id; startsAt: Ts; minutes: number; capacity: nu
 /** What a club asks DMP for in its weekly memo (the server writes DMP's template from it).
  *  Every request is optional; dates are the form's 'YYYY-MM-DD', times 'HH:MM'. */
 export type MemoSide = 'tole' | 'kazybek' | 'abylai' | 'turgut' | 'karimov';  // KBTU's entrances; the last two the dorm's gates
-export interface MemoSlot { date?: string; from?: string; to?: string }
+interface MemoSlot { date?: string; from?: string; to?: string }
 export interface MemoAsks {
   /** a KBTU room (the event's place) or the dorm; more date/time slots besides the event's own */
   room?: { any?: boolean; projector?: boolean; board?: boolean; capacity?: number | null; dorm?: boolean; dormPlace?: string; slots?: MemoSlot[] };
@@ -667,7 +669,7 @@ export interface MemoAsks {
   print?: { items?: { name?: string; count?: number; format?: string; bw?: boolean; note?: string; density?: 0 | 1 | 2 }[] };
   film?: { date?: string; from?: string; to?: string; note?: string };   // the KBTU studio
 }
-export interface MemoEvent { id: Id; title: string; startsAt: Ts; draft: boolean; sentAt?: Ts; sentBy?: string | null }
+interface MemoEvent { id: Id; title: string; startsAt: Ts; draft: boolean; sentAt?: Ts; sentBy?: string | null }
 /** The week's memo, signed by me (the "memo" right): the text for Outlook (to `to`), the events in it, later ones (in it
  *  with `later`), those already sent, next week's asking for nothing; who opened it last; my signature's parts. */
 export interface MemoDraft { to: string; subject: string; text: string; from: Ts; until: Ts; print: { to: string; subject: string; text: string } | null /* the Publishing Center's own letter */;
@@ -771,7 +773,7 @@ export type ClubLevel = 'member' | 'head' | 'vice';
 export interface ClubRole { id: Id; name: string; nameKk?: string | null; nameEn?: string | null; src?: 'ru' | 'kk' | 'en'; hand?: string[]; translating?: boolean; color: string; level: ClubLevel; rights: Right[]; count: number; fixed?: boolean /* Vice, Head: official */ }  // level: its highest right's
 export interface ClubTag { id: Id; name: string; color: string; count: number; department?: boolean } // department: one per person
 export interface RemovalRequest { id: Id; person: PersonRef; fullName: string; by: PersonRef | null; ban: boolean; note: string; at: Ts; canDecide: boolean }
-export interface ClubBan { person: PersonRef; fullName: string; at: Ts }
+interface ClubBan { person: PersonRef; fullName: string; at: Ts }
 export interface TeamSetup { roles: ClubRole[]; tags: ClubTag[]; myDepts?: Id[]; inDept?: boolean; removals?: RemovalRequest[]; bans?: ClubBan[]; teamLink?: { expiresAt: Ts } | null }
 /** One person in Team, only what is sent: a level or a club role (Vice+), tags (Head+), probation (on: Head+, off: Vice+). */
 export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; addDept?: Id; dropDept?: Id; probation?: boolean;
@@ -784,7 +786,7 @@ export interface JoinRequest { id: Id; person: PersonRef; fullName: string; cour
 /** Whom an event's door records: guests, its team, or both (the team routed by membership). */
 export type DoorAudience = 'guests' | 'team' | 'both';
 /** The team's list at the door (server checkin.team): `key` u<user>, r<roster row>, x<expected row>; `at` came; `manual` by hand; `app` has an account */
-export interface TeamRow { key: string; name: string; group: string | null; at: Ts | null; manual: boolean; app: boolean }
+interface TeamRow { key: string; name: string; group: string | null; at: Ts | null; manual: boolean; app: boolean }
 export interface TeamList { session: Id | null; audience: DoorAudience; rows: TeamRow[]; other: { name: string; at: Ts }[]; open: boolean }
 
 /** Door scanner answer: a ticket or a badge QR. `walkIn` = registered at the door by their badge,
@@ -839,7 +841,7 @@ export type PostTag = 'important' | 'recruiting' | 'results' | 'news';
 export interface PostPatch { title?: string; body?: string; tag?: PostTag | string | null; photoId?: Id | null; pinned?: boolean; casting?: Omit<Casting, 'cancelled'> }
 export interface PostInput { title: string; body: string; tag: PostTag | null; photoId?: Id | null; audience?: 'public' | 'clubs'; pinned?: boolean; casting?: Omit<Casting, 'cancelled'> }
 
-export interface AwardLevel { need: number; reached: boolean; rarity: number; events?: number }
+interface AwardLevel { need: number; reached: boolean; rarity: number; events?: number }
 export interface Achievement {
   code: string;
   emoji: string;
@@ -858,7 +860,7 @@ export interface Achievement {
   variant?: string | null;
   variants?: BadgeVariant[];     // all of them, the highest first
 }
-export interface BadgeVariant { code: string; emoji: string; have: boolean; rarity: number }
+interface BadgeVariant { code: string; emoji: string; have: boolean; rarity: number }
 /** Admin → Badges: a student found, with the badge variants they hold */
 export interface BadgeHolder { person: PersonRef; username: string | null; has: GrantItem['code'][] }
 /** an award link (Admin → Awards): `max` people (null: no cap) until `until`; who used it, each undoable */
@@ -920,7 +922,7 @@ export interface PersonCard extends PersonRef {
  *  row (0: none; never on a request), `best`: their record. */
 export interface FriendRow { person: PersonRef; fullName: string; course: number | null; school: string | null; at: Ts; streak?: number; best?: number;
   cvShared?: true }
-export type SharedCvSection = 'education' | 'experience' | 'skills' | 'languages';
+type SharedCvSection = 'education' | 'experience' | 'skills' | 'languages';
 export interface SharedCv {
   name: string;
   headline: string;
@@ -971,7 +973,7 @@ export interface Skill { id: Id; name: string; people?: number; public?: boolean
 export interface ForumMe { skills: Skill[]; open: boolean; pings: boolean }
 /** A person before any contact: short name, year, skills; never their Telegram */
 export interface ForumCard { person: PersonRef; name: string; course: number | null; skills: Skill[] }
-export interface ForumOffer extends ForumCard { id: Id; status: 'pending' | 'accepted' }
+interface ForumOffer extends ForumCard { id: Id; status: 'pending' | 'accepted' }
 export interface Ask {
   id: Id; kind: 'project' | 'help'; title: string; body: string; skills: Skill[]; createdAt: Ts; expiresAt: Ts; mine: boolean;
   author: ForumCard; matches: number;
@@ -990,14 +992,14 @@ export interface AskInput { kind: Ask['kind']; title: string; body: string; skil
 /** The volunteers ledger of one club (server logic/vol.py). minutes: the starting balance + closed shifts (one never
  *  checked out counts 0); open: such shifts; misses: teambuildings that really ran without me, + / - the President's;
  *  unmarked: shifts I left without checking out of (someone answered for them after Finish). edit: the President or a Vice. */
-export interface VolMe { org: Id; ledger: boolean; edit: boolean; mine: { id: Id; minutes: number; open: number; misses: number; unmarked: number } | null }
-export interface VolRow { id: Id; name: string; tg: string | null; person: PersonRef | null; minutes: number; open: number; misses: number; unmarked: number }
+interface VolMe { org: Id; ledger: boolean; edit: boolean; mine: { id: Id; minutes: number; open: number; misses: number; unmarked: number } | null }
+interface VolRow { id: Id; name: string; tg: string | null; person: PersonRef | null; minutes: number; open: number; misses: number; unmarked: number }
 export interface VolShift { id: Id; session: Id | null; title: string | null; inAt: Ts; outAt: Ts | null; byHand: boolean; gone: boolean; unmarked: boolean; team: boolean /* a teambuilding's: no hours */; goneReason?: string /* taken out: why, shown to its volunteer too */ }
 /** One session's door, for who runs it (the President, a Vice, the hand-over link's holder). unmarked: after Finish, every
  *  shift nobody checked out of (outAt null: still to answer for; answered: the President or a Vice may change it), for a week. hand (lead only): the live link, and who opened it. */
 export interface VolDoor { session: Id; lead: boolean; ended: Ts | null; hand: { holder: PersonRef | null } | null; by: PersonRef | null /* the holder's view: who handed the door to them */;
   unmarked: { id: Id; name: string; person: PersonRef | null; inAt: Ts; outAt: Ts | null; end: Ts /* the latest it may end: Finish, 12 h at most */ }[] }
-export interface VolEdit { what: string; ref: Id | null; old: unknown; new: unknown; reason: string; at: Ts; by: Id | null }
+interface VolEdit { what: string; ref: Id | null; old: unknown; new: unknown; reason: string; at: Ts; by: Id | null }
 export interface VolPerson extends VolRow {
   balance: number;
   shifts: VolShift[];
@@ -1006,7 +1008,7 @@ export interface VolPerson extends VolRow {
   raw?: Record<string, Record<string, string>>;              // readers only: every imported column, by sheet, as given
   edits?: VolEdit[];
 }
-export interface VolMeet { session: Id; title: string; at: Ts; ended: Ts | null; team: boolean; expected: number; marked: number; held: boolean; unresolved: number }
+interface VolMeet { session: Id; title: string; at: Ts; ended: Ts | null; team: boolean; expected: number; marked: number; held: boolean; unresolved: number }
 /** an appeal to the Student Government (server logic/appeals.py): new Received, work In progress, closed Closed (with an answer);
  *  overdue: no answer by `due` (5 working days), whatever the status since */
 export type AppealTopic = 'study' | 'dorm' | 'food' | 'campus' | 'events' | 'money' | 'other';
@@ -1032,7 +1034,7 @@ export interface SubjectCard extends Subject { people: SubjectPerson[]; mine: { 
 
 /** Secret Santa's chat (server santa.chat): a message says only whether it is mine, never who wrote it */
 export interface SantaMsg { id: Id; mine: boolean; text: string; at: Ts }
-export interface SantaThread { closed: boolean; msgs: SantaMsg[] } // closed: one of the two reported it (its words are then the staff's to read)
+interface SantaThread { closed: boolean; msgs: SantaMsg[] } // closed: one of the two reported it (its words are then the staff's to read)
 /** a reported thread, for the app's staff alone (Admin): whole, with both its people; byGiver: the Santa reported it */
 export interface SantaReport { id: Id; at: Ts; title: string; giver: PersonRef | null; to: PersonRef | null; byGiver: boolean; msgs: { id: Id; fromGiver: boolean; text: string; at: Ts }[] }
 /** to: where I write as my person's Santa; from: with my own Santa (null: no such pair) */
@@ -1060,7 +1062,7 @@ export interface ResearchQuestion {
   id: string; type: 'text' | 'long' | 'choice' | 'multi' | 'scale'; label: string;
   hint?: string; required?: boolean; options?: string[]; other?: boolean; low?: string; high?: string;
 }
-export interface ResearchSpec {
+interface ResearchSpec {
   title: string; intro: string; thanks: string; lang: 'ru' | 'kk' | 'en';
   sections: { title: string; questions: ResearchQuestion[] }[];
 }
@@ -1089,9 +1091,9 @@ export interface DonationReview {
 /** free, taken by someone, reported ("nobody here" waits for its answer), mine, or the one I reported */
 export type LibSeat = 'free' | 'taken' | 'reported' | 'mine' | 'asked';
 export interface LibTable { id: Id; label: string; room: string; seats: LibSeat[] }
-export interface LibMine { table: string; room: string; seat: number; since: Ts; until: Ts; asked: Ts | null }
+interface LibMine { table: string; room: string; seat: number; since: Ts; until: Ts; asked: Ts | null }
 /** my latest report: waiting for the holder (until), the holder answered (still not here? until), or the seat freed */
-export interface LibReport { id: Id; table: string; tableId: Id; seat: number; state: 'wait' | 'here' | 'freed'; until?: Ts }
+interface LibReport { id: Id; table: string; tableId: Id; seat: number; state: 'wait' | 'here' | 'freed'; until?: Ts }
 export interface LibState {
   consent: boolean; legacy?: boolean; hold: number; confirm: number;
   rooms: { id: Id; name: string; free: number; total: number }[];
@@ -1109,15 +1111,15 @@ export interface LibWall { name: string; free: number; total: number; tables: { 
 // ---- admissions (server logic/ako.py): an org's programs, an applicant's package by its link, the team's desk
 /** a document's key; its name, hint and how-to are UI strings (lib/i18n/ako.*.ts: ako.doc.<key>) */
 export type AkoDoc = 'cv' | 'diploma' | 'application' | 'id' | 'photo' | 'med' | 'fluoro' | 'work' | 'extra';
-export interface AkoProgramInfo { title: string; sub: string; price: string; length: string; format: string }
+interface AkoProgramInfo { title: string; sub: string; price: string; length: string; format: string }
 /** first: asked before sending; later: needed for enrolment, may come after; optional: welcome */
-export interface AkoProgram {
+interface AkoProgram {
   id: Id; key: string; kind: 'degree' | 'short'; info: Record<'ru' | 'kk' | 'en', AkoProgramInfo>; url: string;
   interview: boolean; first: AkoDoc[]; later: AkoDoc[]; optional: AkoDoc[];
 }
 export interface AkoFile { id: Id; doc: AkoDoc; mime: 'image/jpeg' | 'application/pdf'; bytes: number; at: Ts }
 export type AkoStatus = 'draft' | 'sent' | 'review' | 'accepted' | 'declined';
-export interface AkoOrg { slug: string; name: Partial<Record<'ru' | 'kk' | 'en', string>> & { ru: string } }
+interface AkoOrg { slug: string; name: Partial<Record<'ru' | 'kk' | 'en', string>> & { ru: string } }
 /** the public start link (/ako/o/<slug>): nothing made until a program is picked */
 export interface AkoStart { org: AkoOrg; programs: AkoProgram[] }
 /** the applicant's page (/ako#<secret>): files by name only, never their contents; slots: the times free to book */

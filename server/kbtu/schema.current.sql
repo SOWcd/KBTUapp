@@ -1050,6 +1050,10 @@ CREATE TABLE link_opens (
       link TEXT NOT NULL,
       PRIMARY KEY (sharer_id, opener_id, day, link)
     ) STRICT;
+CREATE TABLE look_grants (  -- an archived lanyard (badges.ARCHIVE) the creator lets one person wear: admin look-grant
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      look TEXT NOT NULL,
+      PRIMARY KEY (user_id, look)) STRICT;
 CREATE TABLE map_flaws (
       id         INTEGER PRIMARY KEY,
       user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -1760,6 +1764,19 @@ CREATE TABLE tgc_undel (
       at      INTEGER NOT NULL,
       PRIMARY KEY (chat_id, msg_id)
     ) STRICT;
+CREATE TABLE tt_accounts (  -- a club's TikTok profile among its links (tiktokfeed.py)
+      org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle     TEXT NOT NULL,                       -- lowercase, no @
+      tt_id      TEXT,                                -- the handle once its posts were read; NULL: no such profile (yet)
+      seen_until INTEGER,
+      checked_at INTEGER NOT NULL,
+      PRIMARY KEY (org_id, handle)) STRICT;
+CREATE TABLE tt_videos (
+      video_id     TEXT PRIMARY KEY,
+      org_id       INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle       TEXT NOT NULL,
+      post_id      INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+      published_at INTEGER NOT NULL) STRICT;
 CREATE TABLE usage_days (
       day INTEGER NOT NULL,
       key TEXT NOT NULL,
@@ -2006,11 +2023,16 @@ CREATE INDEX chess_players_active ON chess_players(active_game);
 CREATE INDEX chess_players_search ON chess_players(search_until) WHERE search_until IS NOT NULL;
 CREATE INDEX chess_ratings_standings ON chess_ratings(mode, rating DESC, played DESC, user_id) WHERE played > 0;
 CREATE INDEX chess_search_attempts_by_viewer ON chess_search_attempts(viewer_id, at);
+CREATE INDEX club_applications_by_user ON club_applications(user_id, created_at);
 CREATE INDEX club_applications_queue ON club_applications((status = 'pending') DESC, COALESCE(decided_at, created_at) DESC);
 CREATE UNIQUE INDEX one_pending_application ON club_applications(user_id) WHERE status = 'pending';
 CREATE INDEX club_report_marks_by_user ON club_report_marks(user_id);
 CREATE INDEX comments_by_event ON comments(event_id, created_at);
 CREATE INDEX comments_by_post ON comments(post_id, created_at);
+CREATE INDEX comments_by_reply ON comments(reply_to) WHERE reply_to IS NOT NULL;
+CREATE INDEX comments_by_user ON comments(user_id, created_at);
+CREATE INDEX contacts_by_ask ON contacts(ask_id) WHERE ask_id IS NOT NULL;
+CREATE INDEX contacts_by_recipient ON contacts(to_id);
 CREATE INDEX contacts_by_sender ON contacts(from_id, created_at);
 CREATE UNIQUE INDEX one_contact ON contacts(from_id, to_id, COALESCE(ask_id, 0)) WHERE withdrawn_at IS NULL;
 CREATE INDEX withdrawn_offer_messages ON contacts(id) WHERE withdrawn_at IS NOT NULL AND offer_message IS NOT NULL;
@@ -2034,6 +2056,7 @@ CREATE INDEX ev_matches_next_win ON ev_matches(next_win);
 CREATE INDEX cohosts_by_org ON event_cohosts(org_id, status);
 CREATE UNIQUE INDEX one_cohost ON event_cohosts(event_id) WHERE status != 'declined';
 CREATE INDEX crew_by_user ON event_crew(user_id);
+CREATE INDEX event_guests_by_name ON event_guests(event_id, name);
 CREATE INDEX event_guests_by_student ON event_guests (student_id);
 CREATE INDEX event_guests_by_username ON event_guests(username) WHERE username IS NOT NULL;
 CREATE UNIQUE INDEX event_guests_door_key ON event_guests(door_key);
@@ -2041,6 +2064,8 @@ CREATE INDEX event_photos_by_file ON event_photos (file_id);
 CREATE INDEX event_team_members_by_team ON event_team_members(team_id);
 CREATE INDEX event_team_members_by_user ON event_team_members(user_id);
 CREATE INDEX event_updates_by_event ON event_updates(event_id, created_at);
+CREATE INDEX events_by_channel_msg ON events(channel_msg) WHERE channel_msg IS NOT NULL;
+CREATE INDEX events_by_chat ON events(chat_id) WHERE chat_id IS NOT NULL;
 CREATE INDEX events_by_org ON events(org_id, starts_at);
 CREATE INDEX events_by_start ON events(starts_at);
 CREATE UNIQUE INDEX events_chat_token ON events(chat_token) WHERE chat_token IS NOT NULL;
@@ -2059,6 +2084,7 @@ CREATE INDEX fchan_photos_by_post ON fchan_photos(post_id, n);
 CREATE INDEX fchan_photos_by_user ON fchan_photos(user_id);
 CREATE INDEX fchan_posts_by_message ON fchan_posts(status, tg_msg, id);
 CREATE INDEX fchan_posts_by_status ON fchan_posts(status, id);
+CREATE INDEX fchan_posts_by_tg ON fchan_posts(tg_msg);
 CREATE INDEX fchan_posts_by_user ON fchan_posts(user_id, created_at);
 CREATE INDEX fchan_posts_edit_sync ON fchan_posts(edit_sync) WHERE edit_sync IS NOT NULL;
 CREATE INDEX fchan_posts_help ON fchan_posts(help_until) WHERE help_until IS NOT NULL;
@@ -2069,12 +2095,14 @@ CREATE INDEX fchan_replies_todo ON fchan_replies(status, send_at) WHERE tg_msg I
 CREATE INDEX fchan_reply_reports_by_user ON fchan_reply_reports(user_id);
 CREATE INDEX fchan_voted_by_user ON fchan_voted(user_id);
 CREATE INDEX files_by_hash ON files(sha256);
+CREATE INDEX files_by_path ON files(path);
 CREATE INDEX form_answers_by_form ON form_answers(form_id, created_at);
 CREATE INDEX friend_request_cvs_expiry ON friend_request_cvs(expires_at);
 CREATE INDEX friend_requests_to ON friend_requests(to_id, status);
 CREATE INDEX friendships_b ON friendships(b);
 CREATE INDEX fwd_events_event ON fwd_events(event_id);
 CREATE INDEX fwd_events_user ON fwd_events(user_id, at);
+CREATE INDEX gallery_by_event ON gallery_photos(event_id) WHERE event_id IS NOT NULL;
 CREATE INDEX gallery_by_user ON gallery_photos(user_id, created_at);
 CREATE INDEX gallery_standalone ON gallery_photos(file_id) WHERE event_id IS NULL;
 CREATE INDEX game_players_by_user ON game_players(user_id);
@@ -2110,9 +2138,11 @@ CREATE UNIQUE INDEX one_president ON org_members(org_id) WHERE role = 'president
 CREATE UNIQUE INDEX org_roles_name ON org_roles(org_id, lower(name));
 CREATE UNIQUE INDEX org_tags_name ON org_tags(org_id, lower(name));
 CREATE INDEX posts_by_org ON posts(org_id, created_at);
+CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;
 CREATE INDEX posts_casting ON posts(casting_to) WHERE casting_to IS NOT NULL;
 CREATE INDEX posts_feed ON posts(audience, pinned, created_at);
 CREATE INDEX posts_recent ON posts(audience, created_at);
+CREATE INDEX prefill_by_sid ON prefill(student_id);
 CREATE INDEX prefill_rest_email ON prefill_rest(email);
 CREATE INDEX prefill_rest_sid ON prefill_rest(student_id);
 CREATE INDEX profile_suggestions_by_event ON profile_suggestions(event_id);
@@ -2151,6 +2181,7 @@ CREATE INDEX regs_by_user ON registrations(user_id, status);
 CREATE INDEX regs_holds ON registrations(hold_until) WHERE status = 'hold';
 CREATE UNIQUE INDEX one_removal_ask ON removal_requests(org_id, user_id) WHERE status = 'pending';
 CREATE UNIQUE INDEX one_report ON reports(reporter_id, target, target_id) WHERE status = 'open';
+CREATE INDEX reports_by_reporter ON reports(reporter_id, created_at);
 CREATE INDEX reports_by_target ON reports (target, target_id);
 CREATE INDEX reports_open_by_target ON reports(target, target_id) WHERE status = 'open';
 CREATE INDEX research_answers_by_form ON research_answers(form_id);
@@ -2165,6 +2196,7 @@ CREATE INDEX roster_claimed ON roster_pending(id) WHERE claimed_by IS NOT NULL;
 CREATE UNIQUE INDEX roster_pending_door_key ON roster_pending(door_key);
 CREATE INDEX roster_rejections_by_user ON roster_rejections(user_id);
 CREATE INDEX roster_toasts_by_user ON roster_toasts(user_id);
+CREATE INDEX round_apps_by_slot ON round_apps(slot_id) WHERE slot_id IS NOT NULL;
 CREATE INDEX round_apps_by_user ON round_apps (user_id);
 CREATE INDEX questions_by_round ON round_questions(round_id);
 CREATE INDEX slots_by_round ON round_slots(round_id, starts_at);
@@ -2181,6 +2213,7 @@ CREATE INDEX saved_by_event ON saved_events(event_id);
 CREATE INDEX schedule_by_user ON schedule_classes(user_id, weekday);
 CREATE INDEX short_links_by_org ON short_links(org_id);
 CREATE INDEX sponsor_consents_by_user ON sponsor_consents(user_id, id);
+CREATE INDEX students_by_email ON students(lower(email));
 CREATE INDEX students_by_verified ON students(verified_at);
 CREATE UNIQUE INDEX students_ms_oid ON students(ms_oid) WHERE ms_oid IS NOT NULL;
 CREATE INDEX students_staff ON students(user_id) WHERE student_id GLOB 'staff*' OR consent_version = 'staff';
@@ -2196,6 +2229,7 @@ CREATE INDEX tgc_comments_by_author ON tgc_comments(author_id) WHERE shown = 0 A
 CREATE INDEX tgc_comments_pending ON tgc_comments(id) WHERE status IN ('open', 'queued') OR review = 1;
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);
+CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);
 CREATE INDEX user_platforms_by_kind ON user_platforms(kind, user_id);
 CREATE INDEX user_skills_by_skill ON user_skills(skill_id);
 CREATE INDEX users_by_created ON users(created_at);

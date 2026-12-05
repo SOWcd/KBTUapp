@@ -3,8 +3,8 @@
 import type { EventCard } from '../api';
 
 /** An event's type, read from what every card carries (there is no type field): its price, online, 1st year, teams. */
-export const TYPES = ['free', 'paid', 'online', 'firstYear', 'team'] as const;
-export type EventType = (typeof TYPES)[number];
+const TYPES = ['free', 'paid', 'online', 'firstYear', 'team'] as const;
+type EventType = (typeof TYPES)[number];
 export type Filter = { school: string | null; type: EventType | null };
 
 type Ev = Pick<EventCard, 'price' | 'online' | 'firstYear' | 'teamMin' | 'org' | 'coHost' | 'school'>;

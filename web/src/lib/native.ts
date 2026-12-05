@@ -72,7 +72,7 @@ export async function telegramProof(url: string, state: string): Promise<unknown
 }
 
 // ---- the native tab bar ('tabs'): the shell's UITabBar in place of ui/Nav.svelte's tabs (main.ts sets data-ntabs) ----
-export interface NativeTab<T extends string> { id: T; title: string; dot: boolean }
+interface NativeTab<T extends string> { id: T; title: string; dot: boolean }
 let tabsNow: { items: NativeTab<string>[]; active: string; hidden: boolean } | null = null;
 let tabsSent = '';
 // the bar hides exactly when the web's own would: under a sheet (ui.svelte.ts hideChrome's data-sheet)

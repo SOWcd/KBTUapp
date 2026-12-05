@@ -7,10 +7,10 @@ export const PREFIX = 'kb-shell-';
 export const SDK = 'https://telegram.org/js/telegram-web-app.js';
 // the page from the network first; past this the kept copy opens the app (campus wifi that holds a request)
 export const DEADLINE = 3000;
-// lazy chunks the shell carries: the other languages (main.ts waits for one before the first render), the entrance
+// lazy chunks the shell carries: the languages (main.ts waits for one before the first render), the entrance
 // outside Telegram (the home-screen app, the TWA), the ticket itself, the kept tickets' block (ui/OfflineTickets) and the
 // ⋯ menu (ui/menu: out of the start, Afisha's sort and stories open it)
-export const LAZY = ['kk', 'en', 'WebEntrance', 'TicketView', 'OfflineTickets', 'Menu'];
+export const LAZY = ['ru', 'kk', 'en', 'WebEntrance', 'TicketView', 'OfflineTickets', 'Menu'];
 // Inter's files for Russian, Kazakh (cyrillic-ext) and English; the other subsets load if a page ever needs them
 export const FONTS = /^assets\/inter-(?:latin|cyrillic|cyrillic-ext)-opsz-normal-[\w-]+\.woff2$/;
 // public files the page and the home screen ask for by name (not hashed: refreshed in the background)

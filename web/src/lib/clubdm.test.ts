@@ -1,6 +1,9 @@
-import { expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 import { clubDm } from './clubdm';
+import { loadLang } from './i18n/index.svelte';
 import type { Membership } from './api/types';
+
+beforeAll(() => loadLang('ru')); // the draft's words: Russian is a chunk the app loads before its first render
 
 const m = (id: number, name: string, role: Membership['role']) => ({ org: { id, name }, role }) as unknown as Membership;
 

@@ -10,7 +10,7 @@ export const tagName = (tag: string | null): string | null =>
   tag && (POST_TAGS as string[]).includes(tag) ? t(`tag.${tag}` as 'tag.news') : tag;
 
 /** A casting's state, on the phone's clock (the copy it holds ages; server newsfeed.casting_state is the same rule). */
-export type CastingState = 'scheduled' | 'open' | 'ended' | 'cancelled';
+type CastingState = 'scheduled' | 'open' | 'ended' | 'cancelled';
 export const castingState = (c: Casting, now = nowTs()): CastingState =>
   c.cancelled ? 'cancelled' : now >= c.to ? 'ended' : now >= c.from ? 'open' : 'scheduled';
 export const castingOn = (c: Casting, now = nowTs()): boolean => !c.cancelled && now < c.to;
@@ -30,9 +30,9 @@ export const castingWhen = (c: Casting, now = nowTs()): string => dayNo(c.from) 
  *  unread, then by their newest. A circle holds the club's posts and its new events, oldest first, opening at the first unseen, as
  *  Telegram's stories do. Posts of the last 30 days; events published in the last 14 and not over yet. Older posts stay
  *  on the club's page. An event is "seen" on this device (`seen`), a post read on the server. */
-export type Story = { post: Post; ev?: never } | { ev: EventCard; post?: never };
+type Story = { post: Post; ev?: never } | { ev: EventCard; post?: never };
 export interface StoryGroup { org: Post['org']; items: Story[]; unread: boolean; cast: boolean }
-export const STORY_DAYS = 30, EVENT_DAYS = 14;
+const STORY_DAYS = 30, EVENT_DAYS = 14;
 const at = (s: Story) => (s.post ? s.post.createdAt : s.ev!.publishedAt ?? s.ev!.startsAt);
 export const unseen = (s: Story, seen: ReadonlySet<number>) => (s.post ? !s.post.read : !seen.has(s.ev!.id));
 export function storyGroups(casts: Post[], posts: Post[], now: number, events: EventCard[] = [], seen: ReadonlySet<number> = new Set()): StoryGroup[] {
