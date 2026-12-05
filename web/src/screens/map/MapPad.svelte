@@ -5,7 +5,8 @@
   import { t as tr } from '../../lib/i18n/index.svelte';
   import { SPOTS, floorOf, normRoom, adminZone } from '../../lib/map';
   import uniqRooms from '../../assets/map/uniq-rooms.json';
-  import { showsOpen, examOnly, type Graph, type MapNode } from '../../lib/route';
+  import { showsOpen, examOnly, hoursOn, type Graph, type MapNode } from '../../lib/route';
+  import { nowTs } from '../../lib/time';
   const fl = (n: number) => (n ? tr('route.floor', { n }) : tr('route.basement'));
   /** " · administration area" after a room on floor 4's south side, else nothing */
   export const adminNote = (r: string | null | undefined) => (adminZone(r) ? ' \u00b7 ' + tr('route.admin') : '');
@@ -17,8 +18,8 @@
   export const placeGroups = () => [{ title: tr('pad.places'), tiles: placeTiles() }, { title: tr('pad.admin'), tiles: placeTiles(true) }];
   /** the entrances as tiles (not the night post), each open till when or closed now; on A and B alike ("from one entrance to another, through the building") */
   export function exitTiles(g: Graph | null): PadTile[] {
-    const now = new Date(), seen = new Set<string>();
-    const till = (x: MapNode) => x.h?.[now.getDay() === 0 ? 2 : now.getDay() === 6 ? 1 : 0]?.split('-')[1] ?? '';
+    const now = nowTs(), seen = new Set<string>();
+    const till = (x: MapNode) => hoursOn(x, now).split('-')[1] ?? '';
     return (g?.n ?? []).filter((n) => n.k === 'x' && !n.b && n.name && !seen.has(n.name) && seen.add(n.name))
       .map((n) => n.e ? { v: n.name!, label: n.name!, door: true, evac: true, off: true, sub: tr('pad.evac') }
         : { v: n.name!, label: n.name!, door: true, off: !showsOpen(n, now), sub: showsOpen(n, now) ? tr('pad.till', { time: till(n) }) : examOnly(n, now) ? tr('pad.exam') : tr('pad.closed') });
@@ -26,7 +27,7 @@
   /** an entrance's line under the number: its floor and, when it won't open, why; picking it is still fine, A or B
    *  */
   export const doorHint = (n: MapNode, floor: string) =>
-    tr('pad.entrance', { floor }) + (n.e ? ' \u00b7 ' + tr('pad.evac') : showsOpen(n, new Date()) ? '' : ' \u00b7 ' + tr(examOnly(n, new Date()) ? 'pad.exam' : 'pad.closed').toLowerCase());
+    tr('pad.entrance', { floor }) + (n.e ? ' \u00b7 ' + tr('pad.evac') : showsOpen(n, nowTs()) ? '' : ' \u00b7 ' + tr(examOnly(n, nowTs()) ? 'pad.exam' : 'pad.closed').toLowerCase());
   // every number the main map prints, for "rooms that start so"
   const ALL = [...new Set((uniqRooms as unknown as Record<string, unknown>[]).flatMap((f) => Object.keys(f)))]
     .sort((a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b));

@@ -1,6 +1,7 @@
 // Russian is the source dictionary: its keys define the Dict type that kk.ts and en.ts must match
 // exactly, so a missing translation is a compile error, not a blank button.
 // Plurals: { one, few, many, other } (Intl.PluralRules categories); {n} and {name}-style holes.
+import { RU_SPOTS } from './spots';
 
 const ru = {
   'tab.afisha': 'Афиша',
@@ -841,26 +842,7 @@ const ru = {
   'route.liftDown': "Дойди до лифта{near} и спустись на {floor}",
   'route.toPlace': "Тебе сюда: {name}",
   'route.erase': "Стереть",
-  'route.spot.canteen': "Столовая",
-  'route.spot.cowork': "Halyk Co-working",
-  'route.spot.kunaev': "Аудитория Кунаева",
-  'route.spot.farabi': "Аль-Фараби холл",
-  'route.spot.indep': "Зал Независимости",
-  'route.spot.library': "Библиотека",
-  'route.spot.career': "Карьерный центр",
-  'route.spot.students': "Работа со студентами",
-  'route.spot.site': "Школа ИТ и инженерии",
-  'route.spot.energy': "Школа энергетики",
-  'route.spot.marine': "Морская академия",
-  'route.spot.gamedev': "Лаборатория Gamedev",
-  'route.spot.honeywell': "Лаборатория Honeywell",
-  'route.spot.security': "Служба безопасности",
-  'route.spot.dispatch': "Диспетчерская",
-  'route.spot.rector': "Ректор",
-  'route.spot.vrScience': "Проректор по науке",
-  'route.spot.vrSocial': "Проректор по соцвопросам",
-  'route.spot.legal': "Юридический департамент",
-  'route.spot.accounting': "Бухгалтерия",
+  ...RU_SPOTS,
   'route.admin': "зона администрации",
   'route.toRoom': "Иди к аудитории {room}",
   'route.toNear': "Иди к аудитории {near}: {room} нет на плане, она где-то рядом",

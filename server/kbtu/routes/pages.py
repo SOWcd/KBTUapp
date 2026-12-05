@@ -6,6 +6,7 @@ import hmac
 import json
 import mimetypes
 import re
+from html import escape
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Depends, Request
@@ -14,9 +15,11 @@ from fastapi.staticfiles import StaticFiles
 
 from .. import db, logic, media, msauth, texts
 from ..app import ANDROID_PACKAGE, Con, _signed_in, _visitor_ip, _web_cookie, _web_csrf, json_body
+from ..config import BRAND_NAME
 from ..logic import ApiError, web_auth
 from .shared import Setup
 
+BRAND_HTML = escape(BRAND_NAME)  # the pages' titles
 
 def add(api: APIRouter, s: Setup) -> None:
     cfg, pool, dist, photos = s.cfg, s.pool, s.dist, s.photos
@@ -80,7 +83,7 @@ def add(api: APIRouter, s: Setup) -> None:
         """Where Microsoft sends a student back (msauth.py): the code is traded in this browser (a single-page app's must
         be), the token goes to /api/ms/finish, then back to Telegram"""
         return Response(MS_HTML.replace("__T__", json.dumps(texts.MS_PAGE, ensure_ascii=False)).replace("__CLIENT__", msauth.CLIENT)
-                        .replace("__TENANT__", msauth.KBTU).replace("__BOT__", cfg.bot_username), media_type="text/html",
+                        .replace("__TENANT__", msauth.KBTU).replace("__BOT__", cfg.bot_username).replace("__BRAND__", BRAND_HTML), media_type="text/html",
                         headers={"cache-control": "no-store", "referrer-policy": "no-referrer"})
 
     legal = Path(__file__).parent.with_name("i18n") / "legal"
@@ -110,7 +113,7 @@ def add(api: APIRouter, s: Setup) -> None:
         langs = " ".join(f'<a href="?lang={x}"{" class=on" if x == lang else ""}>{x.upper()}</a>' for x in ("ru", "kk", "en"))
         other = "terms" if doc == "privacy" else "privacy"  # /delete links the policy too
         html = f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KBTU App: {LEGAL_NAMES[doc][lang]}</title><style>
+<title>{BRAND_HTML}: {LEGAL_NAMES[doc][lang]}</title><style>
 :root {{ color-scheme: light dark; --bg: #fff; --text: #14161f; --dim: #5b6170; --accent: #3B6BFF; --line: #e4e7ee; }}
 @media (prefers-color-scheme: dark) {{ :root {{ --bg: #0b0d14; --text: #eef0f6; --dim: #9aa1b2; --accent: #7d9bff; --line: #23273a; }} }}
 body {{ margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }}
@@ -209,7 +212,7 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
 
 
 MS_HTML = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101633"><title>KBTU App</title><style>
+<meta name="theme-color" content="#101633"><title>__BRAND__</title><style>
 *{box-sizing:border-box;margin:0}
 html{background:#0b1029;color-scheme:dark}  /* Safari paints its bars with this, not body's (owner, Oct 20: white strips) */
 body{background-attachment:fixed;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 16px;color:#fff;

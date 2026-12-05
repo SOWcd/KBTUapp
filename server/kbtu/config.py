@@ -148,6 +148,14 @@ def _dotenv() -> dict[str, str]:
     return {k.strip(): v.strip() for k, v in pairs}
 
 
+# The deploy's brand: BRAND_NAME, the app's name in what the server writes (bot texts, share cards, page titles, the
+# calendar, the wallet pass), and BRAND_SHORT, the bare word where a text names the place ("the KBTU forum", "Sign in
+# with KBTU"). Read once at import, as the text tables are built then (texts/__init__.py rebrands them)
+_brand_env = {**_dotenv(), **os.environ}
+BRAND_NAME = _brand_env.get("BRAND_NAME", "").strip() or "KBTU App"
+BRAND_SHORT = _brand_env.get("BRAND_SHORT", "").strip() or "KBTU"
+
+
 def _month_day(s: str) -> str:
     """MS_AGE_CUTOFF: empty, or a real MM-DD (a typo would silently refuse or let in everyone's free seat)"""
     with contextlib.suppress(ValueError):
