@@ -477,7 +477,7 @@ for (const v of ['a', 'b', 'c'] as const) test(`Games, the picker's variants: ${
   }
   const p = await settled(await open('Ali', { path: `/?games=${v}` }));
   p.allow(/chess\/challenges/);
-  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await nav(page).getByRole('button', { name: tr('tab.profile') }).click();
   await page.getByRole('button', { name: new RegExp(`^${tr('games.title')}`) }).click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
   await page.clock.fastForward(5000);
