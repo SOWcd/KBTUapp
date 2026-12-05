@@ -71,7 +71,7 @@ def test_broadcast_dry_preview_and_delivery(audience, capsys, monkeypatch):
     for message, lang, button in zip(messages[1:], ("en", "kk", "ru"), ("\U0001f3ac Watch", "\U0001f3ac \u041a\u04e9\u0440\u0443", "\U0001f3ac \u0421\u043c\u043e\u0442\u0440\u0435\u0442\u044c")):
         assert message["text"] == texts.bot_message(lang, NAME)[0]
         votes = [{"text": texts.bot_message(lang, f"vote_{v}")[0], "callback_data": f"bv:{v}:{NAME}"} for v in (1, 0)]
-        assert message["reply_markup"] == {"inline_keyboard": [[{"text": button, "url": URL}], votes]}
+        assert message["reply_markup"] == {"inline_keyboard": [[{"text": button, "url": URL, "style": "primary"}], votes]}  # votes keep their look
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE sent_at IS NOT NULL").fetchone()[0] == 3
 
 
@@ -175,4 +175,4 @@ def test_broadcast_votes(audience, capsys):
     assert con.execute("SELECT n_broadcasts FROM users WHERE tg_id = 11").fetchone()[0] == 0
     admin.main(["broadcast", NAME, URL, "--dry"])
     assert capsys.readouterr().out.strip() == "would queue 2"        # the admin and 12; 11 turned them off
-    assert ("editMessageReplyMarkup", {"chat_id": 11, "message_id": 5, "reply_markup": {"inline_keyboard": kb[:1]}}) in calls
+    assert ("editMessageReplyMarkup", {"chat_id": 11, "message_id": 5, "reply_markup": {"inline_keyboard": [[{**kb[0][0], "style": "primary"}]]}}) in calls
