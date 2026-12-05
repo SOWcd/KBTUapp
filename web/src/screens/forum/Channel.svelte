@@ -205,7 +205,7 @@
     : p.review?.kind === 'tg' ? { reason: t('fc.tgWhy'), fix: null }
     : { reason: (channel.why[p.id] ?? p.review?.explain)?.reason ?? t('fc.humanWhy'), fix: (channel.why[p.id] ?? p.review?.explain)?.fix ?? null };
 
-  // a long post starts at four lines with a fade and a quiet "More" that opens it in place (its height glides to the
+  // a long post starts at four lines and a quiet "More" right under them that opens it in place (its height glides to the
   // full one); a short one shows whole. long/full: measured while clamped, per post
   const long = $state<Record<number, boolean>>({}), open = $state<Record<number, boolean>>({}), full = $state<Record<number, number>>({});
   function measure(el: HTMLElement, id: number) {
@@ -363,11 +363,12 @@
           </div>
           <!-- an ask for help: a tinted line over the words (what it is, how long it stays); the one primary "I'm coming" under them -->
           {#if p.help}<p class="flag"><LifeBuoy size={14} strokeWidth={2.4} aria-hidden="true" />{t('fc.help')} · {left(p.help.until)}</p>{/if}
-          <p class="tx" class:fade={long[p.id] && !open[p.id]} class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={p.body} {quote} /></p>
+          <p class="tx" class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={p.body} {quote} /></p>
+          <!-- right under the words it opens, above the photos -->
+          {#if long[p.id] && !open[p.id]}<span class="more"><Button kind="plain" size="s" onclick={() => { open[p.id] = true; }}>{t('common.more')}</Button></span>{/if}
           <!-- the photos (up to 4, the channel's album): a tap shows them whole -->
           {#if p.photos?.length}<div class="pics n{p.photos.length}" style:--ar={p.photos.length === 1 ? Math.min(2, Math.max(0.75, p.photos[0].w / p.photos[0].h)) : null}>{#each p.photos as ph, i (i)}<button class="ph" aria-label={t('fc.photo')}
             onclick={() => sheets.photos(p.photos.map((x, j) => ({ ...x, id: j + 1, by: null, mine: p.mine, canDelete: false })), i)}><img draggable="false" src={ph.thumb} alt="" loading="lazy" decoding="async" /></button>{/each}</div>{/if}
-          {#if long[p.id] && !open[p.id]}<span class="more"><Button kind="plain" size="s" onclick={() => { open[p.id] = true; }}>{t('common.more')}</Button></span>{/if}
           <!-- my post waiting for a moderator: why, one quiet line (to me alone), the AI's tip under it -->
           {#if why}
             <div class="held">
@@ -497,11 +498,12 @@
   .flag { display: flex; align-items: center; gap: 5px; margin-top: var(--s-3); color: var(--warning-text); font: 600 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0.01em; }
   .flag + .tx { margin-top: var(--s-1); }
 
-  /* the words: four lines and a fade while long and closed; open, the height glides to the whole */
+  /* the words: four whole lines ending in an ellipsis while closed (no fade: it read as a rendering fault); open, the
+     height glides to the whole and then lets go (max-height: none: right whatever was measured) */
   .tx { margin-top: var(--s-3); font: 450 var(--fs-body)/1.47 var(--font-text); letter-spacing: -0.006em; color: var(--text); white-space: pre-line; overflow-wrap: break-word;
-    max-height: 5.9em; overflow: hidden; transition: max-height 420ms var(--ease); }
-  .tx.fade { -webkit-mask-image: linear-gradient(to bottom, black 50%, transparent); mask-image: linear-gradient(to bottom, black 50%, transparent); }
-  .tx.open { max-height: var(--h); }
+    max-height: 5.9em; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .tx.open { display: block; max-height: none; animation: unfold 420ms var(--ease); }
+  @keyframes unfold { from { max-height: 5.9em; } to { max-height: var(--h); } }
   .more { display: flex; margin: 0 0 0 calc(-1 * var(--s-2)); --plain-ink: var(--text-2); }
   .pics { display: grid; gap: 2px; margin-top: var(--s-3); border-radius: var(--r-s); overflow: hidden; box-shadow: 0 0 0 0.5px var(--line-2); } /* concentric: the card's 24 less its 16 */
   .pics.n2, .pics.n4 { grid-template-columns: 1fr 1fr; }
