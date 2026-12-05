@@ -457,7 +457,8 @@ test('Games, the picker', async ({ open }) => {
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
-  await shot(p, 'games');
+  // the sheet alone: the profile behind it settles at a scroll a few px apart from run to run
+  await shot(p, 'games', page.getByRole('dialog').filter({ has: page.locator('[data-game=chess]') }));
 });
 
 // The picker's three layouts (?games=a|b|c, Games.svelte), for the owner to pick from: each at 390x844, saved beside the
@@ -476,7 +477,7 @@ for (const v of ['a', 'b', 'c'] as const) test(`Games, the picker's variants: ${
   }
   const p = await settled(await open('Ali', { path: `/?games=${v}` }));
   p.allow(/chess\/challenges/);
-  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await nav(page).getByRole('button', { name: tr('tab.profile') }).click();
   await page.getByRole('button', { name: new RegExp(`^${tr('games.title')}`) }).click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
   await page.clock.fastForward(5000);
