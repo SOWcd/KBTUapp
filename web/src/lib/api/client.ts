@@ -1,11 +1,11 @@
 import type { ChatFill } from '../eventFill';
 // The real server. Calls use signed initData or the browser session; errors come back as
 // { error, message } and become ApiErr.
-import type { ResearchAnswers, ResearchSurvey, ResearchInput, ResearchRequest, Support, Sponsor, DonationReview, ApiError, Credits, ClubApplication, Id, OfficialPath, PersonCard, Video, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, Media, GalleryPage, AlbumPhoto, Attendee, DoorPerson, EventUpdate, PostInput, CheckinResult, ClassItem, JoinRequest, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Me, Org, Post, Settings, Ts, FriendInvite, CommentThread, ReportReason, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, OrgRef, TakenDown, Staff, StaffRow, LentStudio, AuditRow, PlatformRole, Right, MemoDraft, MemoSign, GrantItem, AdminStats, AdminDay, AdminAi, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamPick, TeamInvite, TeamsBoard, ShortLink, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, AssistReply, Fixable, TgComment, TgcRule, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, Subjects, SubjectCard, RejectWhy } from './types';
+import type { ResearchAnswers, ResearchSurvey, ResearchInput, ResearchRequest, Support, Sponsor, DonationReview, ApiError, Credits, ClubApplication, Id, OfficialPath, PersonCard, Video, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, Media, GalleryPage, AlbumPhoto, Attendee, DoorPerson, EventUpdate, PostInput, CheckinResult, ClassItem, JoinRequest, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Me, Org, Post, Settings, Ts, FriendInvite, CommentThread, ReportReason, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, OrgRef, TakenDown, Staff, StaffRow, LentStudio, AuditRow, PlatformRole, Right, MemoDraft, MemoSign, GrantItem, AdminStats, DeckStats, AdminDay, AdminAi, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamPick, TeamInvite, TeamsBoard, ShortLink, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, AssistReply, Fixable, TgComment, TgcRule, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, Subjects, SubjectCard, RejectWhy } from './types';
 import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, MatchScore } from './types';
 import type { Archived, ReportLogEntry, ReportMarkPatch, ReviewReason, SantaChats, SantaMsg, SantaReport } from './types';
 import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
-import type { AiLimits, MedalRank, StreakBoard } from './types';
+import type { MedalRank, StreakBoard } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
 import { ApiErr } from './errors';
@@ -646,7 +646,6 @@ export const server = {
   helpAnon: (body: string): Promise<void> => call('POST', '/helpus/anon', { body }),
   helpOffer: (kinds: string[], note: string, consent: string): Promise<void> => call('POST', '/helpus/offer', { kinds, note, consent }),
   helpList: (): Promise<{ anon: { body: string; day: number; new: boolean }[]; offers: { id: Id; person: PersonRef; username: string | null; kinds: ('code' | 'design' | 'ideas' | 'partner' | 'lang' | 'test')[]; note: string | null; at: Ts; new: boolean }[] }> => call('GET', '/helpus'),
-  aiLimits: (): Promise<AiLimits> => call('GET', '/admin/ai-limits'), // the creator's alone
   helpSeen: (day: number, offer: Id): Promise<void> => call('POST', '/helpus/seen', { day, offer }), // read up to what the list showed
   assistant: (q: string, history: { role: 'user' | 'assistant'; text: string }[], context?: { kind: 'event' | 'club'; id: Id }): Promise<AssistReply> => call('POST', '/assistant', { q, history, context }), // the students' assistant; context: the card it was asked from (the server reads its facts)
   kriGoogle: (on: boolean): Promise<{ yes: boolean }> => (on ? call('POST', '/assistant/google', { consent: 'kri-g1' }) : call('DELETE', '/assistant/google')), // the assistant's own yes to Google (server assistant.GOOGLE_YES: the card's version), given or taken back
@@ -718,6 +717,7 @@ export const server = {
   ban: (userId: Id, on: boolean, reason?: string): Promise<Staff> => call('POST', '/admin/ban', { userId, on, reason: reason ?? null }), // a reason to ban (he sees it)
   audit: (): Promise<AuditRow[]> => call('GET', '/admin/audit'), // the owner: the last 200 actions done with power
   adminStats: (): Promise<AdminStats> => call('GET', '/admin/stats'),
+  deckStats: (): Promise<DeckStats> => call('GET', '/smp'),
   adminDay: (day: number): Promise<AdminDay> => call('GET', `/admin/stats/${day}`),
   adminAi: (): Promise<AdminAi> => call('GET', '/admin/ai'),
   aiRetry: (): Promise<void> => call('POST', '/admin/ai/retry'),

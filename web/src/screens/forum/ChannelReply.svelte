@@ -173,9 +173,9 @@
   .how { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 0 var(--s-4) var(--s-2); color: var(--accent-text);
     font: 500 var(--fs-sub)/1.2 var(--font-text); }
   .how:active { opacity: 0.6; }
-  /* one card: the link (with Paste), a hairline, the words under the mask; focus lifts it in the accent */
+  /* one card: the link (with Paste), a hairline, the words under the mask; focus draws its edge, as a field's */
   .card { border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow-card), inset 0 0 0 0.5px var(--line); transition: box-shadow var(--t-base) var(--ease); }
-  .card:focus-within { box-shadow: var(--shadow-card), inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
+  .card:focus-within { box-shadow: var(--shadow-card), var(--field-focus); }
   .link { position: relative; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); color: var(--text-3); }
   .link::after { content: ''; position: absolute; bottom: 0; left: var(--s-4); right: 0; height: 0.5px; background: var(--separator); }
   .li { flex: none; width: 36px; display: grid; place-items: center; }

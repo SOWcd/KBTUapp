@@ -39,6 +39,9 @@
      (a data row without a tile) */
   --ctl-l: 50px; --ctl-m: 44px; --ctl-s: 36px;
   --row-h: 50px; --row-h2: 60px; --row-dense: 44px;
+  /* a text field in focus: a quiet ink edge, one recipe (ui/Field and every field a screen draws itself); the keyboard's
+     ring on everything else is base.css :focus-visible */
+  --field-focus: inset 0 0 0 1px var(--text-3);
   --fw-row: 450; /* a row's title, every row system (Row, .set-row) */
   --fw-light: 300; /* display type's second voice: a headline's light line beside its 600 one (Afisha's date, KRI's greeting, an empty state's title) */
 
@@ -56,11 +59,9 @@
   --media-shade: linear-gradient(rgba(0, 0, 0, 0) 36%, rgba(0, 0, 0, 0.5));
   --media-text-shadow: 0 1px 8px rgba(0, 0, 0, 0.28);
   --media-chip: rgba(255, 255, 255, 0.18);
-  /* the hero's glass island: a tag standing on the bare poster, the island's tint (alone where there is no cover), and
-     how its copy of the cover is frosted: blurred once when it is drawn, vivid, and dark enough for white words on a
-     white poster. No live backdrop filter there */
+  /* the Afisha's story card: a tag standing on the bare poster, and how the cover's copy under the words is frosted:
+     blurred once when it is drawn, vivid, and dark enough for white words on a white poster. No live backdrop filter */
   --media-pill: rgba(14, 14, 18, 0.6);
-  --media-glass: rgb(22 22 26 / calc(0.5 + 0.46 * var(--solid)));
   --media-frost: blur(24px) saturate(190%) brightness(0.45);
   --media-line: rgba(255, 255, 255, 0.18);
   --media-lift: 0 1px 2px rgba(0, 0, 0, 0.1), 0 22px 36px -22px rgba(0, 0, 0, 0.42);
@@ -168,7 +169,7 @@
   /* gray controls: buttons, chips, inputs, the segmented track (iOS's secondary fill); -2 pressed */
   --fill: rgba(235, 235, 245, 0.12);
   --fill-2: rgba(235, 235, 245, 0.2);
-  /* the tab bar's lens: the active tab on a raised, lighter glass pill with its icon in the accent (Nov 1: the darker
+  /* the tab bar's lens: the active tab on a raised, lighter glass pill with its icon in full ink (Nov 1: the darker
      pill merged into the bar, you couldn't tell which tab was on) */
   --lens: rgba(235, 235, 245, 0.16);
   --lens-top: rgba(255, 255, 255, 0.08);

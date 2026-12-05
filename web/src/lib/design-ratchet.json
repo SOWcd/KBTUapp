@@ -336,14 +336,6 @@
   "weight": 0,
   "legacy": 3
  },
- "ui/AskAi.svelte": {
-  "font": 0,
-  "radius": 0,
-  "hex": 0,
-  "mix": 0,
-  "weight": 1,
-  "legacy": 0
- },
  "ui/Avatar.svelte": {
   "font": 0,
   "radius": 0,
@@ -389,7 +381,7 @@
   "radius": 0,
   "hex": 1,
   "mix": 0,
-  "weight": 2,
+  "weight": 0,
   "legacy": 0
  },
  "ui/ClubScene.svelte": {
@@ -457,11 +449,11 @@
   "legacy": 0
  },
  "ui/OrgTag.svelte": {
-  "font": 2,
+  "font": 1,
   "radius": 0,
   "hex": 4,
   "mix": 0,
-  "weight": 2,
+  "weight": 1,
   "legacy": 0
  },
  "ui/Poster.svelte": {

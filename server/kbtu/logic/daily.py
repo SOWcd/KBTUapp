@@ -319,6 +319,24 @@ def admin_stats(con, v: Viewer) -> dict:
                      for r in rows(con, "SELECT * FROM stats_days WHERE day >= ? ORDER BY day", day_of(t) - 30)]}
 
 
+def deck_stats(con, v: Viewer) -> dict:
+    """The creator's slides at /smp (web screens/smp): the app's totals, counts only, never a person. Anyone else: not
+    found, as any other unknown address."""
+    if not one(con, "SELECT is_founder FROM users WHERE id = ?", v.id)["is_founder"]:
+        raise ApiError("not_found")
+    t = core.now()
+    n = lambda sql, *a: one(con, "SELECT COUNT(*) FROM " + sql, *a)[0]  # noqa: E731
+    return {"students": n(f"students s WHERE NOT {core.staff_sql()}"), "users": n("users WHERE tg_id > 0"),
+            "week": n("users WHERE seen_at >= ?", t - 7 * 86400), "month": n("users WHERE seen_at >= ?", t - 30 * 86400),
+            "events": n("events WHERE status = 'published'"), "tickets": n("registrations WHERE status = 'going'"),
+            # at an event's door, and at a check-in session without tickets
+            "checkins": n("registrations WHERE checked_in_at IS NOT NULL") + n("qr_marks"),
+            "clubs": n("orgs WHERE kind = 'club' AND status = 'active'"), "members": n("org_members"),
+            "friendships": n("friendships"),
+            # students signed in by each night's end, oldest first: the growth line
+            "growth": [r[0] for r in rows(con, "SELECT students FROM stats_days ORDER BY day")]}
+
+
 def _referrers(con, top: int = 20) -> dict:
     """The top sharers: by students brought (medals.brought: signed in with KBTU) and by their links' opens
     (signin.refer). Only the sharers and their counts, never whom they brought."""

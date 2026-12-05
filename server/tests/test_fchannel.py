@@ -564,7 +564,7 @@ def test_post_first_comment(env, monkeypatch):
     r = rules()
     assert len(r) == 1 and r[0]["reply_parameters"] == {"message_id": 55} and r[0]["parse_mode"] == "HTML"
     assert r[0]["text"] == html.escape(texts.FORUM_RULES).replace("\U0001f91d", '<tg-emoji emoji-id="111">\U0001f91d</tg-emoji>') != texts.FORUM_RULES
-    assert r[0]["reply_markup"]["inline_keyboard"][0][0] == {"text": texts.FORUM_BUTTON, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{p['id']}"}
+    assert r[0]["reply_markup"]["inline_keyboard"][0][0] == {"text": texts.FORUM_BUTTON, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{p['id']}", "style": "primary"}
     copy(55, 901)                                                                               # Telegram again, a restart
     tick(cfg, tg, con)
     assert len(rules()) == 1
@@ -863,7 +863,7 @@ def test_comments_notify_only_the_author_per_post(env, monkeypatch):
     text, button = texts.bot_message("en", "fch_comments")
     sent = [body for body in tg.of("sendMessage") if body["text"] == text]
     assert [(b["chat_id"], b["reply_markup"]["inline_keyboard"][:1]) for b in sent] == [
-        (411, [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{pid}"}]]) for pid in posts]
+        (411, [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{pid}", "style": "primary"}]]) for pid in posts]
     assert all(len(b["reply_markup"]["inline_keyboard"]) == 1 for b in sent)  # no mute row on replies (Nov 23)
     assert all("Private commenter words" not in str(b) for b in sent)
     t += 10799

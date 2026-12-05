@@ -346,8 +346,13 @@
     .ln.by .w:global(.on) { color: var(--text); } .ln.by .w:global(.on) .lit { display: none; } /* a word lights whole */
   }
 
-  /* the controls float over the background: the sheet's footer without its line */
-  :global(.foot:has(> .player)) { border-top-color: transparent; }
+  /* the controls float over the background: the sheet's footer without its layer, so the light (z-index -1, in the
+     footer) lies under the words; in the footer's own layer its opaque ground covered them all */
+  :global(.foot:has(> .player)) { z-index: auto; border-top-color: transparent; }
+  /* so the words dissolve above the controls by the page's own mask (the footer's soft edge went under with its layer),
+     and under the top as on any scrolled sheet */
+  :global(.sheet:has(.aura) > .body) { --edge: linear-gradient(transparent, black 18px, black calc(100% - var(--foot-h, 0px) - 36px), transparent calc(100% - var(--foot-h, 0px)));
+    -webkit-mask-image: var(--edge); mask-image: var(--edge); }
   .player { display: flex; flex-direction: column; gap: 10px; }
   .ctl { display: flex; align-items: center; justify-content: center; gap: 28px; padding-bottom: 2px; }
   .play { position: relative; flex: none; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; color: var(--text); }
