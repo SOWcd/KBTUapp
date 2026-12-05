@@ -64,7 +64,7 @@ class Telegram:
             self.busy[chat] = 0
 
 
-def _round(cfg, tg: Telegram) -> None:
+def _round(cfg, tg) -> None:
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(tg)) as http:
             await outbox.send_due(cfg, http)
@@ -94,29 +94,41 @@ def test_side_by_side_under_the_cap(queue):
 
 def test_429_stops_everyone_and_nothing_goes_twice(queue, monkeypatch):
     con, cfg = queue
-    told = []
+    now = 1_700_000_000
+    monkeypatch.setattr(outbox, "now", lambda: now)
+    monkeypatch.setattr(outbox, "time", SimpleNamespace(monotonic=lambda: 0))
+    monkeypatch.setattr(outbox, "GAP", 0)  # pacing is covered by test_side_by_side_under_the_cap
+    nap, waits = asyncio.sleep, []
 
-    def answer(n, body):
-        if n == 5:
-            told.append(time.monotonic())
+    async def sleep(delay):
+        if delay > 0:
+            waits.append(delay)
+        await nap(0)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    pending = {(m["tg_id"], texts.bot_message("en", m["ref"])[0]): m["id"] for m in outbox._due(con)}
+    attempts = []
+
+    def telegram(request):
+        assert request.url.path.endswith("/sendMessage")
+        body = json.loads(request.content)
+        attempts.append((body["chat_id"], body["text"]))
+        if len(attempts) == 5:
             return httpx.Response(429, json={"ok": False, "error_code": 429, "parameters": {"retry_after": 1}})
-        return httpx.Response(200, json={"ok": True, "result": {"message_id": n}})
-    tg = Telegram(answer)
-    began = time.monotonic()
-    _round(cfg, tg)
-    assert time.monotonic() - began >= 1 and len(tg.starts) < 42  # waited as told, and the round ended there
-    st = _state(con)
-    assert st["sent"] == len(tg.starts) - 1 and st["taken"] == 1 and "error" not in st  # the refused one waits its LEASE
-    assert st["queued"] == 42 - len(tg.starts)  # the rest untouched
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": len(attempts)}})
 
-    refused = con.execute("SELECT id FROM bot_outbox WHERE sent_at IS NULL AND send_after > 0").fetchone()[0]
-    con.execute("UPDATE bot_outbox SET send_after = 0 WHERE id = ?", (refused,))  # its LEASE is over
-    monkeypatch.setattr(outbox, "GAP", 0.004)  # the next round's pace isn't what this test checks
-    again = Telegram()
-    _round(cfg, again)
+    _round(cfg, telegram)
+    assert waits == [1] and len(attempts) == 5
+    st = _state(con)
+    assert st["sent"] == 4 and st["queued"] > 0 and "error" not in st
+    refused = pending[attempts[-1]]
+    lease = con.execute("SELECT send_after FROM bot_outbox WHERE id = ? AND sent_at IS NULL", (refused,)).fetchone()
+    assert lease is not None and lease[0] == now + outbox.LEASE
+
+    now += outbox.LEASE  # the refused row and any other rows claimed before the halt are due again
+    _round(cfg, telegram)
     assert _state(con) == {"sent": 42}
-    delivered = [c for _, c, _ in tg.starts[:4] + tg.starts[5:]] + [c for _, c, _ in again.starts]
-    assert sorted(delivered) == sorted([1, 1, 1, *range(2, 41)])  # every row sent exactly once in all
+    assert sorted(attempts[:4] + attempts[5:]) == sorted(pending)  # every row sent exactly once in all
 
 
 def test_network_down_leaves_the_rest_queued(queue, monkeypatch):
