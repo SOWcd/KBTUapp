@@ -103,6 +103,19 @@ def test_failing_chore_does_not_hold_the_queue(env, monkeypatch, caplog):
     assert con.execute("SELECT sent_at IS NOT NULL FROM bot_outbox").fetchone()[0] == 1
 
 
+def test_busy_database_at_a_periodic_turn_does_not_hold_the_queue(env, monkeypatch, caplog):
+    """logic._once (the hourly/daily turns) raising "database is locked" used to end the round before the queue."""
+    c, cfg = env
+    con = _queue(c, cfg, 10)
+
+    def locked(*_):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(logic, "_once", locked)
+    sent: list = []
+    _round(cfg, sent)
+    assert sent == [10] and "postman chore yt_hour" in caplog.text
+
+
 def test_channel_post_with_a_lost_answer_is_not_posted_again(env, con):
     """Telegram took the post but its answer timed out: the next rounds don't post it again (they did, every 2 s);
     a connection that never opened tries again."""

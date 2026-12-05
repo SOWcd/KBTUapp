@@ -666,6 +666,15 @@ async def _chore(name: str, aw: Awaitable | Callable[[], None]) -> None:
         log.exception("postman chore %s", name)
 
 
+async def _turn(con, key: str, slot: int) -> bool:
+    """A periodic chore's turn (logic._once): a busy database skips the turn, never the queue."""
+    try:
+        return await anyio.to_thread.run_sync(logic._once, con, key, str(slot))
+    except Exception:  # noqa: BLE001
+        log.exception("postman chore %s", key)
+        return False
+
+
 async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
     con = db.connect(cfg.db_path)  # one connection, used by one thread at a time (check_same_thread=False)
     try:
@@ -680,13 +689,13 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
             await _chore("tgc photos", lambda: tgc.drop_post_photos(cfg, con))  # orphaned files on the normal retention schedule
         await _chore("ako", akosend.tick(cfg, http, con))  # applicants' interview reminders (AKO_REMIND), once a minute
         await _chore("userpics", _userpics(cfg, http, con))  # Telegram photos copied to /media: t.me takes ~1 s on every open
-        if await anyio.to_thread.run_sync(logic._once, con, "yt_hour", str(now() // 3600)):
+        if await _turn(con, "yt_hour", now() // 3600):
             await _chore("youtube", youtube.sweep(cfg, http, con))  # hourly: the clubs' YouTube channels' new videos as their posts
-        if cfg.tiktok and await anyio.to_thread.run_sync(logic._once, con, "tt_hour", str(now() // 3600)):
+        if cfg.tiktok and await _turn(con, "tt_hour", now() // 3600):
             await _chore("tiktok", tiktokfeed.sweep(cfg, http, con))  # hourly: the clubs' TikTok profiles' new videos as their posts
-        if cfg.ig_user_id and cfg.ig_token and await anyio.to_thread.run_sync(logic._once, con, "ig_half", str(now() // 1800)):
+        if cfg.ig_user_id and cfg.ig_token and await _turn(con, "ig_half", now() // 1800):
             await _chore("instagram", instagram.sweep(cfg, http, con))  # every half hour: the clubs' Instagram posts as their posts
-        if await anyio.to_thread.run_sync(logic._once, con, "chats_day", str(now() // 86400)):
+        if await _turn(con, "chats_day", now() // 86400):
             await _chore("chats", refresh_chats(cfg, http, con))  # daily: the chats' avatars and members from their t.me pages
         while True:  # batch after batch while the queue stays full (a broadcast); the chores above wait for it
             due = await anyio.to_thread.run_sync(_due, con)
