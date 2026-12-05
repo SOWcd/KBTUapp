@@ -166,7 +166,7 @@
   /* gray controls: buttons, chips, inputs, the segmented track (iOS's secondary fill); -2 pressed */
   --fill: rgba(235, 235, 245, 0.12);
   --fill-2: rgba(235, 235, 245, 0.2);
-  /* the tab bar's lens: the active tab on a raised, lighter glass pill with its icon in the accent (Nov 1: the darker
+  /* the tab bar's lens: the active tab on a raised, lighter glass pill with its icon in full ink (Nov 1: the darker
      pill merged into the bar, you couldn't tell which tab was on) */
   --lens: rgba(235, 235, 245, 0.16);
   --lens-top: rgba(255, 255, 255, 0.08);

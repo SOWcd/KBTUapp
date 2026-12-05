@@ -1,6 +1,6 @@
 <script lang="ts">
   // Bottom nav (floating glass: base.css .glass-pill is this bar's recipe, kept there so every island is the same glass): icons only, the capsule above says the tab's name (a label under
-  // each icon only repeated it); the active one in the accent on a raised lighter pill that glides to it on the tab
+  // each icon only repeated it); the active one in full ink on a raised lighter pill that glides to it on the tab
   // spring, a slight stretch on the way. Equal tabs
   // that stay put, so nothing jumps while a drag previews them. Press and drag along the bar previews tabs; the tab
   // switches on release. Always the slim size; hides under a sheet (and the Feed). The corner: its own round glass
@@ -153,7 +153,7 @@
     transition: color var(--t-base) var(--ease), transform var(--t-spring) var(--ease-bounce);
   }
   .tab:active { transform: scale(0.94); transition-duration: var(--t-base), var(--t-press); }
-  .tab.on { color: var(--accent-text); }
+  .tab.on { color: var(--text); }
   .ic { position: relative; display: inline-flex; flex: none; transition: transform var(--t-slow) var(--ease-spring), scale var(--t-spring) var(--ease-bounce); }
   .dot { position: absolute; top: -1px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
   .label { display: none; }
