@@ -401,7 +401,7 @@ CREATE TABLE chess_games (
     , white_theme TEXT NOT NULL DEFAULT 'sage'
         CHECK (white_theme IN ('sage', 'slate', 'larpers')), black_theme TEXT NOT NULL DEFAULT 'sage'
         CHECK (black_theme IN ('sage', 'slate', 'larpers')), time_control TEXT NOT NULL DEFAULT '5+3', rating_mode TEXT NOT NULL DEFAULT 'blitz'
-      CHECK (rating_mode IN ('bullet', 'blitz', 'rapid'))) STRICT;
+      CHECK (rating_mode IN ('bullet', 'blitz', 'rapid')), w_draw_ply INTEGER, b_draw_ply INTEGER) STRICT;
 CREATE TABLE chess_invite_limits (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL
