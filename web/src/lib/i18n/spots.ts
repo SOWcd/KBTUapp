@@ -1,8 +1,32 @@
-// The campus map's named places in Kazakh and English, kept out of kk.ts and en.ts: the map (lib/map.ts) knows a place
-// by its name in any language from the start, while those dictionaries load after the first screen.
+// The campus map's named places in Russian, Kazakh and English, kept out of ru.ts, kk.ts and en.ts: the map (lib/map.ts)
+// knows a place by its name in any language from the start, while each dictionary is a chunk of its own.
 import type { Dict } from './ru';
 
 type Spots = { [K in keyof Dict as K extends `route.spot.${string}` ? K : never]: string };
+
+// typed by inference: ru.ts's Dict is made from it
+export const RU_SPOTS = {
+  'route.spot.canteen': "Столовая",
+  'route.spot.cowork': "Halyk Co-working",
+  'route.spot.kunaev': "Аудитория Кунаева",
+  'route.spot.farabi': "Аль-Фараби холл",
+  'route.spot.indep': "Зал Независимости",
+  'route.spot.library': "Библиотека",
+  'route.spot.career': "Карьерный центр",
+  'route.spot.students': "Работа со студентами",
+  'route.spot.site': "Школа ИТ и инженерии",
+  'route.spot.energy': "Школа энергетики",
+  'route.spot.marine': "Морская академия",
+  'route.spot.gamedev': "Лаборатория Gamedev",
+  'route.spot.honeywell': "Лаборатория Honeywell",
+  'route.spot.security': "Служба безопасности",
+  'route.spot.dispatch': "Диспетчерская",
+  'route.spot.rector': "Ректор",
+  'route.spot.vrScience': "Проректор по науке",
+  'route.spot.vrSocial': "Проректор по соцвопросам",
+  'route.spot.legal': "Юридический департамент",
+  'route.spot.accounting': "Бухгалтерия",
+};
 
 export const KK_SPOTS: Spots = {
   'route.spot.canteen': "Асхана",

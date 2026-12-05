@@ -211,7 +211,7 @@ def test_feeds_counts_the_clubs_socials(cli, capsys):
         "youtube: 1 link(s), 1 read, 1 found, 0 post(s)",
         "instagram (off: IG_USER_ID, IG_TOKEN unset): 1 link(s), 0 read, 0 found, 0 post(s)",
         "telegram: 2 public channel(s), 2 mirrored, 0 not mirrored; 1 invite link(s)",
-        "tiktok: 2 link(s), not read"]
+        "tiktok (off: TIKTOK unset): 1 link(s), 0 read, 0 found, 0 post(s)"]  # a single video is not a profile
     assert con.execute("SELECT count(*) FROM yt_channels").fetchone()[0] == 1
 
 

@@ -23,10 +23,10 @@ def add(api: APIRouter, s: Setup) -> None:
     async def upload_photo(request: Request, con: Con, v: Me, logo: bool = False):
         """The file itself is the body (no multipart). Decoding and re-encoding run off the event loop. logo: a club's
         logo, its baked-in dark frame cut off (media.trim_frame)."""
-        data = await read_upload(request)
-        if not logic.organizes(con, v):  # before the work, not only after it
+        if not await run_in_threadpool(logic.organizes, con, v):  # before the body is read: a stranger's is never taken in
             raise ApiError("forbidden")
         await run_in_threadpool(logic.core.upload_attempt, con, v, "cover")
+        data = await read_upload(request)
         with TemporaryDirectory(dir=photos.parent) as staged:
             saved = await _picture(lambda d: media.save(d, Path(staged), logo=logo), data)
 
@@ -77,21 +77,27 @@ def add(api: APIRouter, s: Setup) -> None:
     # my own photo instead of Telegram's: the body as in /api/photos; the one it replaces leaves the disk
     @api.post("/api/me/photo")
     async def upload_my_photo(request: Request, con: Con, v: Me):
-        data = await read_upload(request)
-        logic.need_student(v)
+        logic.need_student(v)  # before the body is read
         await run_in_threadpool(logic.core.upload_attempt, con, v, "avatar")
+        data = await read_upload(request)
         saved = await _picture(media.save, data, photos)
 
         def done() -> dict:
-            media.drop(photos, logic.set_photo(con, v, saved))
+            try:
+                gone = logic.set_photo(con, v, saved)
+            except BaseException:  # no copy of my face left on /media without a row that shows it
+                if logic.photo_free(con, saved["path"]):
+                    media.drop(photos, [saved["path"]])
+                raise
+            media.drop(photos, gone)
             return logic.me(con, v)
         return await run_in_threadpool(done)
 
     # paid events: the receipt is the body, like /api/photos; its image only through the API, to whom may see it
     @api.post("/api/events/{eid}/receipt")
     async def upload_receipt(eid: int, request: Request, con: Con, v: Me):
+        await run_in_threadpool(logic.receipt_open, con, v, eid)  # before the body is read, not only after it
         data = await read_upload(request)
-        await run_in_threadpool(logic.receipt_open, con, v, eid)  # before the work, not only after it
         try:  # Kaspi's PDF or a screenshot; read by OCR (~0.5 s) right here, no queue
             saved, read = await _picture(receipt.take, data, receipts)
         except receipt.NotReceipt:

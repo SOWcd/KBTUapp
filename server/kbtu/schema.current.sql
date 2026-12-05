@@ -1050,6 +1050,10 @@ CREATE TABLE link_opens (
       link TEXT NOT NULL,
       PRIMARY KEY (sharer_id, opener_id, day, link)
     ) STRICT;
+CREATE TABLE look_grants (  -- an archived lanyard (badges.ARCHIVE) the creator lets one person wear: admin look-grant
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      look TEXT NOT NULL,
+      PRIMARY KEY (user_id, look)) STRICT;
 CREATE TABLE map_flaws (
       id         INTEGER PRIMARY KEY,
       user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -1760,6 +1764,19 @@ CREATE TABLE tgc_undel (
       at      INTEGER NOT NULL,
       PRIMARY KEY (chat_id, msg_id)
     ) STRICT;
+CREATE TABLE tt_accounts (  -- a club's TikTok profile among its links (tiktokfeed.py)
+      org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle     TEXT NOT NULL,                       -- lowercase, no @
+      tt_id      TEXT,                                -- the handle once its posts were read; NULL: no such profile (yet)
+      seen_until INTEGER,
+      checked_at INTEGER NOT NULL,
+      PRIMARY KEY (org_id, handle)) STRICT;
+CREATE TABLE tt_videos (
+      video_id     TEXT PRIMARY KEY,
+      org_id       INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle       TEXT NOT NULL,
+      post_id      INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+      published_at INTEGER NOT NULL) STRICT;
 CREATE TABLE usage_days (
       day INTEGER NOT NULL,
       key TEXT NOT NULL,
@@ -2039,6 +2056,7 @@ CREATE INDEX ev_matches_next_win ON ev_matches(next_win);
 CREATE INDEX cohosts_by_org ON event_cohosts(org_id, status);
 CREATE UNIQUE INDEX one_cohost ON event_cohosts(event_id) WHERE status != 'declined';
 CREATE INDEX crew_by_user ON event_crew(user_id);
+CREATE INDEX event_guests_by_name ON event_guests(event_id, name);
 CREATE INDEX event_guests_by_student ON event_guests (student_id);
 CREATE INDEX event_guests_by_username ON event_guests(username) WHERE username IS NOT NULL;
 CREATE UNIQUE INDEX event_guests_door_key ON event_guests(door_key);
@@ -2124,6 +2142,7 @@ CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NU
 CREATE INDEX posts_casting ON posts(casting_to) WHERE casting_to IS NOT NULL;
 CREATE INDEX posts_feed ON posts(audience, pinned, created_at);
 CREATE INDEX posts_recent ON posts(audience, created_at);
+CREATE INDEX prefill_by_sid ON prefill(student_id);
 CREATE INDEX prefill_rest_email ON prefill_rest(email);
 CREATE INDEX prefill_rest_sid ON prefill_rest(student_id);
 CREATE INDEX profile_suggestions_by_event ON profile_suggestions(event_id);
@@ -2210,6 +2229,7 @@ CREATE INDEX tgc_comments_by_author ON tgc_comments(author_id) WHERE shown = 0 A
 CREATE INDEX tgc_comments_pending ON tgc_comments(id) WHERE status IN ('open', 'queued') OR review = 1;
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);
+CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);
 CREATE INDEX user_platforms_by_kind ON user_platforms(kind, user_id);
 CREATE INDEX user_skills_by_skill ON user_skills(skill_id);
 CREATE INDEX users_by_created ON users(created_at);

@@ -415,11 +415,33 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX member_codes_by_email ON member_codes(email, sent_at);"""),
     (295, """ALTER TABLE chess_games ADD COLUMN w_draw_ply INTEGER;  -- the ply of white's last draw offer: one per DRAW_GAP plies
     ALTER TABLE chess_games ADD COLUMN b_draw_ply INTEGER;"""),
+    # a list import looks each row up: without these, every row walked the whole table (4000 rows: 2-4 s under the write lock)
+    (296, """CREATE INDEX students_by_email ON students(lower(email));  -- the member list, the freshmen lists, the roster
+    CREATE INDEX prefill_by_sid ON prefill(student_id);  -- the freshmen lists: an ID another mail already holds
+    CREATE INDEX event_guests_by_name ON event_guests(event_id, name);  -- a guest list by name: Studio's sheet, guest-names"""),
+    (297, """CREATE TABLE tt_accounts (  -- a club's TikTok profile among its links (tiktokfeed.py)
+      org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle     TEXT NOT NULL,                       -- lowercase, no @
+      tt_id      TEXT,                                -- the handle once its posts were read; NULL: no such profile (yet)
+      seen_until INTEGER,
+      checked_at INTEGER NOT NULL,
+      PRIMARY KEY (org_id, handle)) STRICT;
+    CREATE TABLE tt_videos (
+      video_id     TEXT PRIMARY KEY,
+      org_id       INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle       TEXT NOT NULL,
+      post_id      INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+      published_at INTEGER NOT NULL) STRICT;
+    CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);"""),
+    (298, """CREATE TABLE look_grants (  -- an archived lanyard (badges.ARCHIVE) the creator lets one person wear: admin look-grant
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      look TEXT NOT NULL,
+      PRIMARY KEY (user_id, look)) STRICT;"""),
     # Lookups that walked the whole table on a request or a bot update (tests/test_hot_scan_indexes.py plans each):
-    # the per-minute and per-day caps, a Telegram reaction or discussion message, a file's path, a list import's
-    # e-mails. comments, contacts, round_apps and gallery_photos also seek the child rows a parent's delete touches.
+    # the per-minute and per-day caps, a Telegram reaction or discussion message, a file's path.
+    # comments, contacts, round_apps and gallery_photos also seek the child rows a parent's delete touches.
     # files.owner_id stays unindexed: on an unanalyzed file it would beat files_by_hash in every upload's duplicate check.
-    (296, """CREATE INDEX comments_by_user ON comments(user_id, created_at);
+    (299, """CREATE INDEX comments_by_user ON comments(user_id, created_at);
     CREATE INDEX comments_by_reply ON comments(reply_to) WHERE reply_to IS NOT NULL;
     CREATE INDEX reports_by_reporter ON reports(reporter_id, created_at);
     CREATE INDEX contacts_by_recipient ON contacts(to_id);
@@ -429,7 +451,6 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX events_by_chat ON events(chat_id) WHERE chat_id IS NOT NULL;
     CREATE INDEX events_by_channel_msg ON events(channel_msg) WHERE channel_msg IS NOT NULL;
     CREATE INDEX files_by_path ON files(path);
-    CREATE INDEX students_by_email ON students(lower(email));
     CREATE INDEX round_apps_by_slot ON round_apps(slot_id) WHERE slot_id IS NOT NULL;
     CREATE INDEX gallery_by_event ON gallery_photos(event_id) WHERE event_id IS NOT NULL;
     CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;"""),
