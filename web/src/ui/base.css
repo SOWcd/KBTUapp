@@ -139,10 +139,6 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
     inset 0 8px 14px -10px var(--glass-glow);
 }
 .glass-pill::after { opacity: 1; }
-/* glass lying on a picture of ours (the Afisha hero's island, with .glass.glass-pill): the same rim and light, but what
-   shows through is the picture's own small copy, blurred once (--media-frost on an image inside), so nothing is
-   filtered again while the page scrolls */
-.glass-media { background-color: var(--media-glass); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .glass .glass { background-color: var(--fill); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .glass .glass::before, .glass .glass::after { content: none; }
 /* the hair of edge on media (a cover the size of a card): it keeps a dark picture's shape on the black ground. On an
