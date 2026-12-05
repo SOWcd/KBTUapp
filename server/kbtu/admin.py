@@ -1131,7 +1131,7 @@ def main(args: list[str]) -> None:
         from . import instagram, mirror, tiktokfeed, youtube
         for name, f in (("youtube", youtube.feed), ("instagram", instagram.feed)):
             t = f.tally(con)
-            state = "" if name == "youtube" else " (off: IG_USER_ID, IG_TOKEN unset)" if not (cfg.ig_user_id and cfg.ig_token) \
+            state = "" if name == "youtube" else " (off: no Graph credentials or Instagram cookies)" if not instagram.enabled(cfg) \
                 else " (paused)" if instagram.paused(con, now()) else ""
             print(f"{name}{state}: {t['links']} link(s), {t['read']} read, {t['found']} found, {t['posts']} post(s)")
         t = mirror.socials(con)

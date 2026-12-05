@@ -12,13 +12,15 @@ import io
 import json
 import re
 import time
+from collections import OrderedDict
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 from PIL import Image
 
-from kbtu import db, download, instagram, logic
+from kbtu import clipfind, db, download, instagram, logic, tiktok
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 REC = json.loads((Path(__file__).parent / "instagram_batch.json").read_text())
@@ -128,6 +130,75 @@ def test_new_posts_become_the_club_posts(env, monkeypatch):
     top = _posts(c, oid)[0]
     name = con.execute("SELECT name FROM orgs WHERE id = ?", (oid,)).fetchone()[0]  # create_org drops "Club"
     assert top["title"] == name and top["body"] == "https://www.instagram.com/p/C0aaaaaaaa5/" and not top["photo"]
+
+
+def test_cookie_feed_reads_linked_public_profiles(env, monkeypatch, tmp_path):
+    c, cfg, con, oid = _club(env, "Chess Club", ["https://instagram.com/club.chess", "https://instagram.com/club.private"])
+    login(c, 1, "ann")
+    _pics(monkeypatch)
+    monkeypatch.setattr(clipfind, "_session_uses", OrderedDict())
+    requests = []
+    post = {"pk": "2000", "code": "C0abcdefgh", "taken_at": int(time.time()) - 10, "user": {"pk": 1000},
+            "caption": {"text": "Chess night\nBring a friend."}, "image_versions2": {"candidates": [
+                {"url": "https://scontent.cdninstagram.com/cover.jpg"}]}}
+
+    class Session:
+        def urlopen(self, request):
+            url = request.url
+            assert url.startswith("https://www.instagram.com/")
+            requests.append(url)
+            if url.endswith(("/club.chess/", "/club.private/")):
+                handle = url.strip("/").rsplit("/", 1)[-1]
+                user = {"username": handle, "pk": "1000", "is_private": handle == "club.private"}
+                raw = f'<script type="application/json">{{"xig_user_by_username": {json.dumps(user)}}}</script>'
+            else:
+                assert url == f"https://www.instagram.com/api/v1/feed/user/1000/?count={instagram.ASK}"
+                raw = json.dumps({"status": "ok", "items": [post, {**post, "pk": "2001", "user": {"pk": 1001}},
+                                                             {**post, "pk": "2002", "is_close_friends": True}]})
+            return io.BytesIO(raw.encode())
+
+    @contextmanager
+    def signed_in(cookies):
+        assert [(c.name, c.domain, c.secure) for c in cookies] == [("sessionid", ".instagram.com", True)]
+        yield Session()
+
+    monkeypatch.setattr(tiktok, "_signed_in", signed_in)
+    monkeypatch.setenv("INSTAGRAM_COOKIES", str(tmp_path / "absent.txt"))
+    no_graph = dataclasses.replace(cfg, ig_user_id="", ig_token="")
+    assert not instagram.enabled(no_graph) and _sweep(no_graph, None, con) == 0 and not requests
+    path = tmp_path / "cookies.txt"
+    jar = ".instagram.com\tTRUE\t/\tTRUE\t0\tsessionid\ttest-session\n"
+    path.write_text(jar)
+    monkeypatch.setenv("INSTAGRAM_COOKIES", str(path))
+    assert instagram.enabled(no_graph)
+    assert _sweep(no_graph, None, con) == 1
+    assert requests == ["https://www.instagram.com/club.chess/",
+                        f"https://www.instagram.com/api/v1/feed/user/1000/?count={instagram.ASK}",
+                        "https://www.instagram.com/club.private/"]
+    imported, = _posts(c, oid)
+    assert (imported["title"], imported["sourceKind"]) == ("Chess night", "instagram")
+    assert imported["body"] == "Bring a friend.\n\nhttps://www.instagram.com/p/C0abcdefgh/" and imported["photo"]
+    assert path.read_text() == jar
+    assert not con.execute("SELECT 1 FROM bot_outbox").fetchone()
+    requests.clear()
+    assert _sweep(no_graph, None, con) == 0 and len(requests) == 2  # same media once, private waits a day
+    con.execute("UPDATE orgs SET links = '[]' WHERE id = ?", (oid,))
+    assert _sweep(no_graph, None, con) == 0 and _posts(c, oid) == []
+
+
+def test_link_removed_during_cover_download_cannot_publish(env, monkeypatch):
+    _, cfg, con, oid = _club(env, "Chess Club", ["https://instagram.com/club.chess"])
+    monkeypatch.delenv("INSTAGRAM_COOKIES", raising=False)
+
+    async def fetch(*args, **kwargs):
+        con.execute("UPDATE orgs SET links = '[]' WHERE id = ?", (oid,))
+        return None
+
+    monkeypatch.setattr(download, "fetch", fetch)
+    meta = _Meta(lambda h: (200, _dated([1, 2, 3, 4])))
+    assert _sweep(cfg, meta, con) == 0
+    assert not con.execute("SELECT 1 FROM posts WHERE org_id = ?", (oid,)).fetchone()
+    assert con.execute("SELECT seen_until FROM ig_accounts WHERE org_id = ?", (oid,)).fetchone()[0] is None
 
 
 def test_no_business_account_waits_a_day_and_fails_nothing_else(env, monkeypatch):
