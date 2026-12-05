@@ -5,7 +5,8 @@
   // layout is seen here and not after people fail to confirm. Uploading adds and updates; it removes nobody.
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
   import { staffOnly } from '../../lib/state/staffGate.svelte';
-  import { api, type MemberCounts } from '../../lib/api';
+  import type { MemberCounts } from '../../lib/api';
+  import { call } from '../../lib/api/client';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
@@ -19,8 +20,10 @@
 
   let { overlay }: { overlay: Overlay } = $props();
   staffOnly(() => overlay);
+  // the list's counts, an upload (the counts with added, updated, known, bad), the waiting rows cleared
+  const members = (how: 'GET' | 'POST' | 'DELETE', rows?: string[][]) => call<MemberCounts>(how, '/admin/members', rows && { rows });
   let counts = $state<MemberCounts | null>(null), done = $state<MemberCounts | null>(null);
-  $effect(() => { api.members('GET').then((c) => (counts = c)).catch(() => say(t('common.error'), 'warning_3d')); });
+  $effect(() => { members('GET').then((c) => (counts = c)).catch(() => say(t('common.error'), 'warning_3d')); });
 
   const MAIL = /^\S+@\S+\.\S+$/;
   let input = $state<HTMLInputElement>(), file = $state(''), rows = $state<string[][]>([]), busy = $state(false);
@@ -53,7 +56,7 @@
   async function load() {
     if (busy) return;
     busy = true;
-    try { done = await api.members('POST', rows); counts = done; rows = []; file = ''; haptic.ok(); }
+    try { done = await members('POST', rows); counts = done; rows = []; file = ''; haptic.ok(); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
@@ -61,7 +64,7 @@
   async function clear() {
     haptic.tap();
     if (!(await sheets.ask({ title: sw('adm.memberList.clearAsk'), text: sw('adm.memberList.clearText', { n: counts?.waiting ?? 0 }), ok: sw('adm.memberList.clear'), cancel: t('common.cancel'), danger: true }))) return;
-    try { counts = await api.members('DELETE'); done = null; haptic.ok(); }
+    try { counts = await members('DELETE'); done = null; haptic.ok(); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
 </script>

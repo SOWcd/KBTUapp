@@ -8,7 +8,8 @@
   import Button from '../../ui/Button.svelte';
   import Field from '../../ui/Field.svelte';
   import Notice from '../../ui/Notice.svelte';
-  import { api, ApiErr } from '../../lib/api';
+  import { ApiErr } from '../../lib/api';
+  import { call } from '../../lib/api/client'; // this sheet's two calls stay with it, out of the start bundle
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { session, loadMe } from '../../lib/state/session.svelte';
   import { loadAfisha, phrase } from '../../lib/state/data.svelte';
@@ -37,7 +38,7 @@
     if (!/^\S+@\S+\.\S+$/.test(address)) { error = sw('member.badEmail'); return; }
     busy = true; error = '';
     try {
-      await api.memberCode(address);
+      await call('POST', '/members/code', { email: address });
       haptic.ok(); sentTo = address; code = ''; left = WAIT;
     } catch (e) {
       haptic.error();
@@ -51,7 +52,7 @@
     if (busy || digits.length !== 6) return;
     busy = true; error = '';
     try {
-      await api.memberConfirm(digits, session.policy);
+      await call('POST', '/members/confirm', { code: digits, consentVersion: session.policy });
       await loadMe();
       haptic.ok();
       try { localStorage.setItem('kb-arrive', String(session.me?.id)); } catch { /* blocked: no drop, nothing lost */ } // Profile's first open: the badge drops in (Hero)
