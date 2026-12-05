@@ -107,6 +107,16 @@
   let picked = $state<Filter>('all');
   const filter = $derived(chips.some((c) => c.key === picked) ? picked : 'all'); // a chip that went (the last followed club) falls back
   const pick = (f: Filter) => { haptic.tap(); picked = f; };
+  // the chips run under the card's edges: a fade on each side that has more, none on a side at its end
+  let fade = $state({ l: false, r: false });
+  const edges = (el: HTMLElement) => { fade = { l: el.scrollLeft > 2, r: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 }; };
+  function chipsRow(el: HTMLElement, _count: number) { // the count: chips that come or go attach it again, so each is observed
+    edges(el);
+    const ro = new ResizeObserver(() => edges(el)); // the card's width, and each chip's once the font is in
+    ro.observe(el);
+    for (const c of el.children) ro.observe(c);
+    return () => ro.disconnect();
+  }
   const rows = $derived(filter === 'all' ? [...live].sort((a, b) => b.rank - a.rank) : filter === 'recruit' ? recruiting : filter === 'follow' ? followed
     : filter === 'schools' ? schools : live.filter((o) => o.category === filter).sort((a, b) => b.rank - a.rank));
   const quiet = $derived(filter === 'all' ? clubs.filter((o) => o.quiet).sort(byWeight) : []);
@@ -199,7 +209,7 @@
     <section class="card list dir" bind:this={dir}>
       <div class="hd"><h2>{t('clubs.allClubs')}</h2><span class="n">{clubs.length}</span></div>
       {#if pulse}<p class="pulse">{pulse}</p>{/if}
-      <div class="chips hscroll">
+      <div class="chips hscroll" class:fl={fade.l} class:fr={fade.r} {@attach (el) => chipsRow(el, chips.length)} onscroll={(e) => edges(e.currentTarget)}>
         {#each chips as c (c.key)}
           <Chip selected={filter === c.key} icon={c.icon} onclick={() => pick(c.key)}>{c.label}{#if c.n}<i>{c.n}</i>{/if}</Chip>
         {/each}
@@ -298,9 +308,13 @@
   .list { overflow: hidden; }
   .dir { scroll-margin-top: var(--page-top); }
   .pulse { padding: 3px var(--s-4) 0; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); }
-  /* the row runs on under the card's edge: it fades out there instead of being cut mid-word */
-  .chips { gap: var(--s-2); padding-block: var(--s-3) var(--s-2); padding-right: var(--s-8);
-    -webkit-mask-image: linear-gradient(90deg, black calc(100% - var(--s-8)), transparent); mask-image: linear-gradient(90deg, black calc(100% - var(--s-8)), transparent); }
+  /* the row runs on under the card's edges: it fades out on a side with more instead of being cut mid-word, on both
+     sides alike; a side at its end stays sharp (the first chip at rest, the last one scrolled to) */
+  .chips { --fl: black; --fr: black; gap: var(--s-2); padding-block: var(--s-3) var(--s-2);
+    -webkit-mask-image: linear-gradient(90deg, var(--fl), black var(--s-8), black calc(100% - var(--s-8)), var(--fr));
+    mask-image: linear-gradient(90deg, var(--fl), black var(--s-8), black calc(100% - var(--s-8)), var(--fr)); }
+  .chips.fl { --fl: transparent; }
+  .chips.fr { --fr: transparent; }
   /* the app's own filter chip (ui/Chip): one ink, the picked one tinted; the count steps back */
   .chips i { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.6; }
 
