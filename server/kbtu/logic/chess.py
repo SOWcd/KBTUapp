@@ -31,6 +31,8 @@ SEARCH = 90
 INVITE_LIFE = 86400
 DECLINE_LIFE = 7 * 86400
 GAME_LIFE = 30 * 86400
+PAIR_RATED_DAILY = 3  # rated games a pair may play a day; later ones are unrated, so friends can't trade rating
+DRAW_GAP = 10  # plies between one side's draw offers
 MOVE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?")
 BOARD_THEMES = ("sage", "slate")
 CLUB_BOARD = "larpers"
@@ -198,8 +200,8 @@ def set_theme(con, v: Viewer, theme: str) -> dict:
     return lobby(con, v)
 
 
-def gone(con, uid: int) -> None:
-    """Count an active ranked game before erasing the player's games."""
+def _leave(con, uid: int) -> None:
+    """Count an active ranked game and drop the player's challenges."""
     p = _player(con, uid)
     if p and p["active_game"]:
         r = _game(con, uid, p["active_game"])
@@ -211,13 +213,20 @@ def gone(con, uid: int) -> None:
                 winner = "b" if r["white_id"] == uid else "w"
                 _finish(con, _freeze(con, r, t), winner, "resign", t)
     con.execute("DELETE FROM chess_invites WHERE from_id = ?1 OR to_id = ?1", (uid,))
+
+
+def gone(con, uid: int) -> None:
+    """Account deletion: erase the player, ratings and games with them."""
+    _leave(con, uid)
     con.execute("DELETE FROM chess_players WHERE user_id = ?", (uid,))
 
 
 def withdraw(con, v: Viewer) -> None:
+    """Leave chess but keep ratings and games: re-enrolling resumes them, opponents keep their history."""
     with tx(con):
         _student(con, v)
-        gone(con, v.id)
+        _leave(con, v.id)
+        con.execute("UPDATE chess_players SET consent = '', search_until = NULL WHERE user_id = ?", (v.id,))
 
 
 def _ready(con, uid: int):
@@ -252,6 +261,10 @@ def _start(con, a, b, ranked: bool, control: str) -> int:
     w, b = (a, b) if secrets.randbits(1) else (b, a)
     t = now_ms()
     start, _ = _clock(control)
+    if ranked and one(con, """SELECT COUNT(*) FROM chess_games WHERE ranked = 1 AND started_at > ?
+            AND ((white_id = ?2 AND black_id = ?3) OR (white_id = ?3 AND black_id = ?2))""",
+            t - 86_400_000, w["user_id"], b["user_id"])[0] >= PAIR_RATED_DAILY:
+        ranked = False
     mode = _rating_mode(control) if ranked else "blitz"
     white_rating, black_rating = (_rating(con, p["user_id"], mode) if ranked else None for p in (w, b))
     gid = con.execute("""INSERT INTO chess_games
@@ -424,12 +437,7 @@ def _game(con, uid: int, gid: int):
 def _elo_delta(r, result: str) -> int:
     score = {"w": 1, "b": 0, "draw": 0.5}[result]
     gap = max(-800, min(800, r["black_rating"] - r["white_rating"]))
-    delta = round(32 * (score - 1 / (1 + 10 ** (gap / 400))))
-    if result == "w":
-        return max(1, delta)
-    if result == "b":
-        return min(-1, delta)
-    return delta
+    return round(32 * (score - 1 / (1 + 10 ** (gap / 400))))
 
 
 def _finish(con, r, result: str, reason: str, t: int):
@@ -570,7 +578,10 @@ def play(con, v: Viewer, gid: int, action: str, version: int, ply: int, uci: str
         _student(con, v)
         t = now_ms()
         r = _tick(con, _game(con, v.id, gid), t)
-        fresh = r["ply"] == ply if action == "move" else r["version"] == version
+        # A move names its ply; resign stands whatever the board; a draw answer must see the current offer.
+        fresh = r["ply"] == ply if action == "move" else action == "resign" or r["version"] == version
+        if not r["result"] and not fresh and action in ("draw", "decline"):
+            raise ApiError("conflict", "chess_stale")
         if not r["result"] and fresh:
             side = "w" if v.id == r["white_id"] else "b"
             other = "b" if side == "w" else "w"
@@ -589,7 +600,11 @@ def play(con, v: Viewer, gid: int, action: str, version: int, ply: int, uci: str
                 if r["draw_by"] == other:
                     r = _finish(con, _freeze(con, r, t), "draw", "agreement", t)
                 elif r["ply"] >= 2 and r["draw_by"] is None:
-                    con.execute("UPDATE chess_games SET draw_by = ?, version = version + 1 WHERE id = ?", (side, gid))
+                    last = r[f"{side}_draw_ply"]
+                    if last is not None and r["ply"] - last < DRAW_GAP:
+                        raise ApiError("conflict", "chess_draw_soon")
+                    con.execute(f"UPDATE chess_games SET draw_by = ?, {side}_draw_ply = ply, version = version + 1 WHERE id = ?",
+                                (side, gid))
                     r = _game(con, v.id, gid)
             elif r["draw_by"] == other:
                 con.execute("UPDATE chess_games SET draw_by = NULL, version = version + 1 WHERE id = ?", (gid,))
