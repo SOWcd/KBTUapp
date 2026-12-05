@@ -959,8 +959,10 @@ def filled(text: str, src: object = "", chat: bool = False) -> dict:
     for k, most in (("title", 80), ("place", 80), ("description", 2000)):
         if isinstance(x.get(k), str) and x[k].strip():
             value = _fill_contacts(x[k].strip(), "event")[0] if chat else x[k].strip()
+            if k == "title":
+                value = " ".join(value.split())  # one line: the editor's title field
             if k == "title" and len(value) > most:  # shortened at a word; the whole title opens the description
-                full, value = " ".join(value.split()), value[:most - 1].rsplit(" ", 1)[0].rstrip(" ,.:;-–—") + "…"
+                full, value = value, value[:most - 1].rsplit(" ", 1)[0].rstrip(" ,.:;-–—") + "…"
             if value := value[:most]:
                 out[k] = value
     if full and full.lower() not in out.get("description", "").lower():
