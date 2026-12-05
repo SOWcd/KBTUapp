@@ -437,7 +437,7 @@
 
 <!-- no headline (owner, Nov 27): the clubs' circles, then the one big card. The screen's name stays for a reader and for
      the capsule, which shows it once this has scrolled away -->
-{#snippet head()}
+{#snippet intro()}
   <h1 class="ttl" use:largeTitle={'afisha'}>{t('common.today')}</h1>
   {#if kept.length}{#await import('../../ui/OfflineTickets.svelte') then m}<div class="offline"><m.default tickets={kept} /></div>{/await}{/if}
 {/snippet}
@@ -451,7 +451,7 @@
   {#if fresh}
     {@const v = fresh}
     {#await import('./First.svelte') then m}
-      <m.default {v} bind:q {searching} {cards} {now} {today} {days} {look} {backOf} {canGo} {tap} {status} {head} {circles} seen={(i) => (at = i)}
+      <m.default {v} bind:q {searching} {cards} {now} {today} {days} {look} {backOf} {canGo} {tap} {status} head={intro} {circles} seen={(i) => (at = i)}
         map={mapHere} find={toSearch} more={stories?.solo() ? (e) => stories?.openMore(e) : null} />
     {/await}
   {:else if !ui.pills}
@@ -465,7 +465,7 @@
       {/if}
     </div>
   {/if}
-  {#if !fresh}{@render head()}{/if}
+  {#if !fresh}{@render intro()}{/if}
   {#if searching}
     <Everything {q} events={searchable} />
   {:else}
