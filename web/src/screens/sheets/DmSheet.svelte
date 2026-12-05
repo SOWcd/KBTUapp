@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { botUrl } from '../../lib/links';
   // The bot can't write to this person (App dmHint, every launch until it can): a plain question was closed by reflex,
   // so this one shows what they miss. A lock screen's notifications from the app land one by one (the ticket, "in
   // 2 hours", a reply), newest on top, then the pile clears and it starts over. Drawn in CSS: transform and opacity
@@ -18,7 +19,7 @@
   function on() {
     close(overlay.id);
     if (inTelegram) void askDm(undefined, true);
-    else openLink('https://t.me/KBTUappBot?start=dm');
+    else openLink(`${botUrl}?start=dm`);
   }
 </script>
 

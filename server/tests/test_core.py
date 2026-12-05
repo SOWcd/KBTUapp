@@ -7,6 +7,7 @@ import json
 import os
 import re
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -300,18 +301,72 @@ def test_head_for_monitors(env):
     assert c.head("/").status_code == 200 and c.get("/").status_code == 200
 
 
-def test_exit_link(env):
+@pytest.mark.parametrize("bot_username", [None, "ExampleClientBot"])
+def test_exit_link(env, bot_username):
     """"Help me get out": kbtu.sow.kz/exit goes to the app's exit screen; /exit in the bot answers with
     a message and its button, to forward anywhere."""
     c, cfg = env
+    if bot_username:
+        cfg = replace(cfg, bot_username=bot_username)
+        c = TestClient(server.create(cfg))
+    deep_link = f"https://t.me/{bot_username or 'KBTUappBot'}?startapp"
     r = c.get("/exit", follow_redirects=False)
-    assert r.status_code == 307 and r.headers["location"].endswith("?startapp=exit")
-    con = db.connect(cfg.db_path)
-    msg = {"chat": {"id": 5, "type": "private"}, "date": int(time.time()), "text": "/exit", "from": {"language_code": "ru"}}
-    out = bot_dm._welcome(con, cfg, msg)
-    assert out["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("?startapp=exit")
-    msg["text"] = "/start"
-    assert bot_dm._welcome(con, cfg, msg)["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("?startapp")
+    assert r.status_code == 307 and r.headers["location"] == deep_link + "=exit"
+    with db.connect(cfg.db_path) as con:
+        msg = {"chat": {"id": 5, "type": "private"}, "date": int(time.time()), "text": "/exit", "from": {"language_code": "ru"}}
+        out = bot_dm._welcome(con, cfg, msg)
+        assert out["reply_markup"]["inline_keyboard"][0][0]["url"] == deep_link + "=exit"
+        msg["text"] = "/start"
+        assert bot_dm._welcome(con, cfg, msg)["reply_markup"]["inline_keyboard"][0][0]["url"] == deep_link
+
+
+def test_config_public_links(monkeypatch):
+    monkeypatch.setattr(config, "_dotenv", lambda: {})
+    monkeypatch.setenv("BOT_TOKEN", BOT)
+    monkeypatch.setenv("TOKEN_KEY", "A" * 43 + "=")
+    monkeypatch.setenv("DB_MUST_EXIST", "0")
+    monkeypatch.delenv("DOMAIN", raising=False)
+    monkeypatch.delenv("BOT_USERNAME", raising=False)
+    cfg = config.load()
+    assert (cfg.domain, cfg.bot_username) == ("kbtu.sow.kz", "KBTUappBot")
+    monkeypatch.setenv("DOMAIN", "client.example")
+    monkeypatch.setenv("BOT_USERNAME", "ExampleClientBot")
+    cfg = config.load()
+    assert (cfg.domain, cfg.bot_username) == ("client.example", "ExampleClientBot")
+
+
+@pytest.mark.parametrize("client", [False, True], ids=["kbtu-defaults", "client-config"])
+def test_public_link_routes(env, client):
+    c, cfg = env
+    if client:
+        cfg = replace(cfg, domain="client.example", bot_username="ExampleClientBot")
+        c = TestClient(server.create(cfg))
+    origin = "https://client.example" if client else "https://kbtu.sow.kz"
+    bot_url = "https://t.me/ExampleClientBot" if client else "https://t.me/KBTUappBot"
+
+    # Browser sign-in and the big screen hand off to this deployment's bot.
+    r = c.post("/api/web/bot/start", headers={"Origin": origin, "X-KBTU": "1"})
+    assert r.status_code == 200
+    assert r.json()["url"] == bot_url + "?start=login_" + r.json()["nonce"]
+    r = c.post("/api/screen/pair")
+    assert r.status_code == 200 and r.json()["bot"] == bot_url + "?startapp="
+    with db.connect(cfg.db_path) as con:
+        body = bot.inline_answer(cfg, con, {"id": "q", "from": {"id": 100, "language_code": "en"}, "query": ""})
+        assert body["button"]["web_app"]["url"] == origin + "/"
+
+    me = login(c, 10, "ali")
+    r = c.post("/api/me/calendar", headers=tma(10))
+    assert r.status_code == 200
+    page, feed = r.json()["page"], r.json()["feed"]
+    assert page.startswith(origin + "/cal/")
+    assert feed == "webcal://" + page.removeprefix("https://") + ".ics"
+
+    r = c.post("/api/share", headers=tma(10), json={"kind": "rf", "id": "0", "link": True})
+    assert r.status_code == 200 and r.json()["link"] == bot_url + "?startapp=r_" + me["referrals"]["code"]
+    with db.connect(cfg.db_path) as con:
+        body = bot.inline_answer(cfg, con, {"id": "q", "from": {"id": 10}, "query": ""})
+        card = next(x for x in body["results"] if x["id"] == "rf")
+        assert card["reply_markup"]["inline_keyboard"][0][0]["url"] == r.json()["link"]
 
 
 def test_db_must_exist(tmp_path, monkeypatch):

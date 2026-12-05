@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { telegramAppLink } from '../../lib/links';
   import { calm } from '../../ui/fold';
   import { tick, untrack } from 'svelte';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -56,7 +57,7 @@
   // the app's moderator's or admin's shield by the name (here only, not in rows); the Creator wears his own seal alone
   const staff = $derived(p.founder ? null : p.staff ?? null);
   const medalLogo = $derived(orgOfLook(p, face)?.logo ?? null); // the medallion: the org's own avatar (OrgMedal decides)
-  const link = $derived(`https://t.me/KBTUappBot?startapp=u_${qr}`);
+  const link = $derived(telegramAppLink(`u_${qr}`));
   // someone's photo full screen, our biggest copy (media's 1600 px .webp beside the 480 px .t.webp).
   // It flies from the avatar alone: the viewer hides what it flies from, and the button holds the rim and the frame too
   function bigPhoto(e: MouseEvent) {
