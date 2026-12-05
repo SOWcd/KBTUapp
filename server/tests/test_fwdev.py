@@ -3,12 +3,15 @@ outsider's suggestion to the club's President, which club when several, no event
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 
-from kbtu import bot_dm, logic, outbox, texts
+import httpx
+
+from kbtu import ai, bot, bot_dm, llm, logic, outbox, texts
 from kbtu.logic import fwdev
-from test_autoev import TEXT, _form, _model, _setup
-from test_core import env  # noqa: F401  (the fixture)
+from test_autoev import TEXT, _day, _form, _look, _model, _post, _setup
+from test_core import env, tma  # noqa: F401  (env: the fixture)
 
 
 def _msg(tg: int, n: int = 1, text: str = TEXT, chat: int = -100500, name: str = "mic_news") -> dict:
@@ -32,17 +35,37 @@ def _start(body: dict) -> str:
 
 def test_manager_gets_the_clubs_draft(env, monkeypatch):
     c, cfg, con, ids = _setup(env)
-    calls = _model(monkeypatch, [_form()])
-    msg = _msg(20)
+    con.execute("INSERT INTO org_flags (org_id, auto_publish) VALUES (1, 1)")
+    calls = _model(monkeypatch, [_form(end="20:30")])
+    # Short forwarding captions that give date, time and room go through the DM announcement handler.
+    msg = _msg(20, text="Open mic tomorrow, 19:00-20:30, hall 305")
+    msg["caption"] = msg.pop("text")
+    msg["photo"] = [{"file_id": "test-poster"}]
     assert bot_dm.announcement(msg)
-    body = _send(con, cfg, msg)
+    sent = []
+
+    def telegram(request):
+        if request.url.path.endswith("/getUpdates"):
+            return httpx.Response(200, json={"ok": True, "result": [{"update_id": 7, "message": msg}]})
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True, "result": {}})
+
+    async def hear():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            await bot.hear(cfg, http, 0)
+
+    asyncio.run(hear())
+    [body] = sent
     e = con.execute("SELECT * FROM events").fetchone()
     assert (e["org_id"], e["status"], e["created_by"], e["title"], e["place"]) == (1, "draft", ids["pres"], "Open mic night", "305")
+    assert (e["starts_at"], e["ends_at"]) == (logic.core.at(_day(1), "19:00"), logic.core.at(_day(1), "20:30"))
+    assert (e["description"], e["emoji"], e["color"]) == ("Songs.", "microphone_3d", "#7C4DFF")
     assert body["text"] == _said(con, 20, "fwd_draft", "Open Mic") and _start(body) == f"ed_1_{e['id']}"
-    assert "guitar" not in body["text"]  # never the sender's words
+    assert "hall 305" not in body["text"]  # never the sender's words
     assert "Today is " in calls[0][0]["content"] and '{"event": false}' in calls[0][0]["content"]
+    assert c.get(f"/api/events/{e['id']}", headers=tma(20)).json()["status"] == "draft"
     # the same post again (a retry, a second forward): the same answer, no second model call, no second draft
-    assert _send(con, cfg, _msg(20)) == body and len(calls) == 1
+    assert _send(con, cfg, msg) == body and len(calls) == 1
     assert con.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 1
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fwd_suggest'").fetchone()
 
@@ -70,15 +93,13 @@ def test_outsider_suggests_and_hears_the_yes(env, monkeypatch):
     m = con.execute("SELECT * FROM bot_outbox WHERE kind = 'fwd_suggest'").fetchall()
     assert [(r["user_id"], r["ref"]) for r in m] == [(ids["pres"], f"fs:1:{logic.now() // 86400}")]
     assert outbox._render(con, {**dict(m[0]), "lang": "en"}) == (*texts.bot_message("en", "fwd_suggest", org="Open Mic"), "st_1")
-    out = logic.Viewer(ids["out"], "user", True)
-    try:
-        logic.organizing._draft_event(con, out, e["id"])
-        raise AssertionError("an outsider edited the club's draft")
-    except logic.ApiError:
-        pass
+    route = f"/api/events/{e['id']}"
+    assert c.get(route, headers=tma(40)).status_code == 404
+    assert c.post(route + "/publish", headers=tma(40)).status_code == 403
+    assert c.post(route + "/review", headers=tma(40), json={"ok": True}).status_code == 403
+    assert c.get("/api/orgs/1/events", headers=tma(20)).json()[0]["review"]["askedAt"]
     # the President's yes publishes it, and the sender hears
-    logic.review_event(con, logic.Viewer(ids["pres"], "user", True), e["id"], True)
-    assert con.execute("SELECT status FROM events WHERE id = ?", (e["id"],)).fetchone()[0] == "published"
+    assert c.post(route + "/review", headers=tma(20), json={"ok": True}).json()["status"] == "published"
     a = con.execute("SELECT * FROM bot_outbox WHERE kind = 'event_approved'").fetchone()
     assert a["user_id"] == ids["out"]
 
@@ -129,8 +150,63 @@ def test_a_days_cap_before_the_model(env, monkeypatch):
 def test_a_long_title_is_shortened_and_kept_whole_in_the_description(env, monkeypatch):
     c, cfg, con, ids = _setup(env)
     long = "Open mic night with the guitar club, the jazz band, poets from three faculties and a surprise guest from Almaty"
-    _model(monkeypatch, [_form(title=long)])
+    _model(monkeypatch, [_form(title=long.replace(", ", ",\n  ", 1), lang="en",
+                               tr={"ru": {"title": long, "description": "Music."}, "kk": {"title": "Open mic", "description": "Songs."}})])
     _send(con, cfg, _msg(20))
-    e = con.execute("SELECT title, description FROM events").fetchone()
+    e = con.execute("SELECT title, description, i18n FROM events").fetchone()
     assert len(e["title"]) <= 80 and e["title"].endswith("…") and long.startswith(e["title"][:-1])
     assert e["description"] == f"{long}\n\nSongs."
+    assert json.loads(e["i18n"])["ru"] == {"title": e["title"], "description": f"{long}\n\nMusic."}
+
+
+def test_forward_identity_and_deduplication_are_scoped_to_the_club(env, monkeypatch):
+    _, cfg, con, ids = _setup(env)
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (2, 'chess', 'club', 'Chess', 'CH', 'laptop_3d', 1, 0)")
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (2, ?, 'president', 0)", (ids["out"],))
+    con.execute("UPDATE chats SET main = 0 WHERE org_id = 1")
+    con.execute("""INSERT INTO chats (title, kind, url, created_at, status, org_id, main)
+        VALUES ('Chess', 'channel', 'https://t.me/old_name', 0, 'org', 2, 1)""")
+    calls = _model(monkeypatch, [_form(), _form()])
+    first = _send(con, cfg, _msg(20, name="old_name"))
+    assert _start(first).startswith("ed_1_")  # the exact chat id beats the stale username
+    con.execute("UPDATE chats SET tg_chat_id = -100500 WHERE org_id = 2")
+    con.execute("DELETE FROM chats WHERE org_id = 1")
+    second = _send(con, cfg, _msg(40, name="old_name"))
+    assert _start(second).startswith("ed_2_")
+    assert len(calls) == 2
+
+
+def test_a_legacy_forward_and_a_mirrored_post_reuse_the_existing_draft(env, monkeypatch):
+    _, cfg, con, ids = _setup(env)
+    calls = _model(monkeypatch, [_form()])
+    pid = _post(con, 1, TEXT)
+    eid = _look(con, cfg, pid, TEXT)
+    assert _start(_send(con, cfg, _msg(20, name="renamed"))) == f"ed_1_{eid}"
+    con.execute("INSERT INTO fwd_events (key, org_id, user_id, event_id, at) VALUES ('c-100500:2', 1, ?, ?, ?)",
+                (ids["pres"], eid, logic.now()))
+    assert _start(_send(con, cfg, _msg(20, 2))) == f"ed_1_{eid}"
+    assert len(calls) == 1
+
+
+def test_private_forward_redacts_contacts_and_rechecks_club_rights(env, monkeypatch):
+    _, cfg, con, ids = _setup(env)
+    cfg = dataclasses.replace(cfg, forum=True)
+    con.execute("UPDATE users SET policy_version = ? WHERE id = ?", (logic.account.CONSENT, ids["pres"]))
+    msg = _msg(20, text=TEXT + "\nKaspi +7 700 000 00 00 Test Payee", chat=-100777, name="")
+    calls = []
+    monkeypatch.setattr(llm, "available", lambda cfg: True)
+
+    async def chat(cfg, http, messages, **kw):
+        assert kw["only"] == ai.EU_ONLY and kw["log_response"] is False
+        assert messages[1]["content"] == TEXT
+        if not calls:
+            con.execute("DELETE FROM org_members WHERE org_id = 1 AND user_id = ?", (ids["pres"],))
+        calls.append(messages)
+        return _form(description="Songs.\nPayee: Test Payee"), "fake"
+
+    monkeypatch.setattr(llm, "chat", chat)
+    assert _send(con, cfg, msg)["text"] == _said(con, 20, "fwd_noclub")
+    assert not con.execute("SELECT 1 FROM events").fetchone()
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (ids["pres"],))
+    assert _start(_send(con, cfg, msg)).startswith("ed_1_")
+    assert con.execute("SELECT description FROM events").fetchone()[0] == "Songs."

@@ -45,9 +45,9 @@ _DATEISH = re.compile(
     rf"|\b(?:{_WORDS})", re.I)
 
 
-def worth(text: str) -> bool:
+def worth(text: str, *, min_text: int = MIN_TEXT) -> bool:
     """A channel post worth the model's look: long enough, with a date or a time expression in it (ru, kk, en)."""
-    return len(text.strip()) >= MIN_TEXT and bool(_DATEISH.search(text))
+    return len(text.strip()) >= min_text and bool(_DATEISH.search(text))
 
 
 # each month (ru stem, kk, en) and weekday (Monday first) on its own, for `clear`: the day the post says must be the
@@ -137,10 +137,10 @@ def made(con, pid: int, answer: str, text: str = "", posted: int | None = None) 
     return eid
 
 
-def form(answer: str, text: str = "") -> dict | None:
+def form(answer: str, text: str = "", *, redact_contacts: bool = False) -> dict | None:
     """The model's filled form with a future day and time (the post's meeting link: an online event); None: no event."""
     x = assistant._parse(answer) or {}
-    f = assistant.filled(answer, text)
+    f = assistant.filled(answer, text, redact_contacts=redact_contacts)
     if x.get("event") is False or not {"title", "date", "start"} <= f.keys() or at(f["date"], f["start"]) <= now():
         return None
     return f
