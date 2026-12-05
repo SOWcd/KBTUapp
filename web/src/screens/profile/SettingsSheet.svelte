@@ -264,6 +264,7 @@
   $effect(() => { overlay.mark = kind === 'donate'; });
   let copied = $state(false);
   let copiedT: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(copiedT));
   async function copyDonate() {
     // the plain digits ("+77001234567"): Kaspi's search takes it as is
     if (!(await copyText(session.donate, t('pay.copied')))) return; // the number is selectable too

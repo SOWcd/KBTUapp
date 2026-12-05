@@ -150,11 +150,11 @@ export function refract(node: HTMLElement) {
   if (!/^(android|tdesktop)$/.test(tg.platform) || LOW || typeof ResizeObserver === 'undefined') return;
   // Android: only where the screen is measured drawing at 60 (the displacement redraws with what moves under it;
   // a mid-range phone dropped frames), a moment after the start so the start's own work doesn't count
-  let gone = false, off = () => {};
+  let gone = false, off = () => {}, wait: ReturnType<typeof setTimeout> | undefined;
   const go = () => { if (!gone) off = lens(node); };
-  if (tg.platform === 'android') setTimeout(() => void measure().then((r) => { if (capped(r) === false) go(); }), 2000);
+  if (tg.platform === 'android') wait = setTimeout(() => void measure().then((r) => { if (capped(r) === false) go(); }), 2000);
   else go();
-  return { destroy() { gone = true; off(); } };
+  return { destroy() { gone = true; clearTimeout(wait); off(); } };
 }
 
 function lens(node: HTMLElement): () => void {

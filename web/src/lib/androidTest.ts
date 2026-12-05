@@ -1,6 +1,7 @@
 // The Google Play closed test's offer (AndroidTestSheet): on entry at most twice in all, the second time 3 days after
 // the first and only if its button wasn't tapped; Profile's row (AppCard) stays until the installed app reports itself
 // (tg.inPlayApp -> /api/me's androidApp). Kept on this phone; storage blocked: never shown, never a nag.
+import { publicBaseUrl } from './links';
 import { openLink } from './tg';
 import { count } from './stats';
 import { i18n } from './i18n/index.svelte';
@@ -23,5 +24,5 @@ export function offerDue(now = Date.now()): 'first' | 'again' | null {
 export function openPlayPage(from: 'andr.go' | 'andr.rowgo'): void {
   count(from);
   try { localStorage.setItem('andr.went', '1'); } catch { /* the sheet may come once more: fine */ }
-  openLink('https://kbtu.sow.kz/android.html?lang=' + i18n.lang, true);
+  openLink(publicBaseUrl + '/android.html?lang=' + i18n.lang, true);
 }

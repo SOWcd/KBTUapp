@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { telegramAppLink } from '../../lib/links';
   // A team event on its sheet (server evteams.py): the sizes for everyone; once signed up, my team (its people, the
   // captain first) or that I wait to be placed. The captain invites by link (Telegram's share sheet or a copy), asks the
   // app for teammates, renames, makes a new link, removes someone; anyone leaves. Each tap answers at once and goes back
@@ -38,7 +39,7 @@
   const me = $derived(session.me?.id);
   const agreed = $derived(!!session.me?.teams?.consent);
   const captain = $derived(!!team && team.captain === me);
-  const link = $derived(team?.token ? `https://t.me/KBTUappBot?startapp=et_${team.token}` : '');
+  const link = $derived(team?.token ? telegramAppLink(`et_${team.token}`) : '');
 
   const set = (x: Partial<EventTeams>) => onchange({ ...detail, teams: { ...tm, ...x } });
   const setTeam = (x: EventTeam | null) => set({ team: x });

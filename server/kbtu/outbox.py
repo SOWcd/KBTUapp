@@ -695,6 +695,8 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
             await _chore("tiktok", tiktokfeed.sweep(cfg, http, con))  # hourly: the clubs' TikTok profiles' new videos as their posts
         if cfg.ig_user_id and cfg.ig_token and await _turn(con, "ig_half", now() // 1800):
             await _chore("instagram", instagram.sweep(cfg, http, con))  # every half hour: the clubs' Instagram posts as their posts
+        elif not (cfg.ig_user_id and cfg.ig_token) and instagram.enabled(cfg) and await _turn(con, "ig_half", now() // 1800):
+            await _chore("instagram", instagram.sweep(cfg, http, con))
         if await _turn(con, "chats_day", now() // 86400):
             await _chore("chats", refresh_chats(cfg, http, con))  # daily: the chats' avatars and members from their t.me pages
         while True:  # batch after batch while the queue stays full (a broadcast); the chores above wait for it

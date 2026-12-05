@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 
-from . import download, mirror
+from . import download, mirror, tiktok
 from .feeds import Feed
 from .logic import now, one
 
@@ -145,10 +145,17 @@ def calm(con) -> None:
     con.execute("DELETE FROM meta WHERE key = 'ig_pause'")
 
 
+def enabled(cfg) -> bool:
+    return bool((cfg.ig_user_id and cfg.ig_token) or tiktok._configured())
+
+
 async def sweep(cfg, http: httpx.AsyncClient, con) -> int:
-    """One round (outbox.send_due, every half hour): handles taken off forgotten, then the due accounts asked in batches,
-    their new posts brought in. Off without IG_USER_ID and IG_TOKEN. The posts made."""
+    """One round (outbox.send_due, every half hour). Read linked profiles through Graph when credentials are set,
+    or through INSTAGRAM_COOKIES when a session file is configured. The posts made."""
     if not (cfg.ig_user_id and cfg.ig_token):
+        if tiktok._configured():
+            from . import instagram_session
+            return await instagram_session.sweep(cfg, http, con)
         return 0
     root = Path(cfg.db_path).resolve().parent / "media"
     await asyncio.to_thread(feed.forget, con, root)

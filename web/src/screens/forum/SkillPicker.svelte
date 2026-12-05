@@ -12,12 +12,11 @@
 
   let { chosen = $bindable([]), max }: { chosen?: Skill[]; max: number } = $props();
   let q = $state(''), found = $state<Skill[]>([]), near = $state<Skill[] | null>(null), busy = $state(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     const s = q.trim();
     near = null;
-    clearTimeout(timer);
-    timer = setTimeout(() => api.skills(s).then((l) => (found = l)).catch(() => {}), s ? 220 : 0);
+    const timer = setTimeout(() => api.skills(s).then((l) => (found = l)).catch(() => {}), s ? 220 : 0);
+    return () => clearTimeout(timer);
   });
   const free = $derived(found.filter((s) => !chosen.some((c) => c.id === s.id)));
   const exact = $derived(found.some((s) => s.name === q.trim().toLowerCase()));

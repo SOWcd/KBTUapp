@@ -268,9 +268,6 @@
   "backdrop": 4,
   "rawColor": 6
  },
- "screens/sheets/EventSheet.svelte": {
-  "rawColor": 6
- },
  "screens/sheets/InstallSheet.svelte": {
   "rawColor": 1
  },
@@ -343,6 +340,15 @@
   "legacy": 0,
   "backdrop": 4,
   "rawColor": 8
+ },
+ "screens/sheets/event/EventAction.svelte": {
+  "rawColor": 1
+ },
+ "screens/sheets/event/EventAlbum.svelte": {
+  "rawColor": 1
+ },
+ "screens/sheets/event/EventHero.svelte": {
+  "rawColor": 4
  },
  "ui/AiBadge.svelte": {
   "font": 1,
