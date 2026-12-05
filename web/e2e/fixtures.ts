@@ -122,6 +122,8 @@ async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: F
   if (!opts.chessWelcome) await page.addInitScript(() => {
     try { localStorage.setItem('kb-chess-welcome', '1'); } catch { /* storage blocked */ }
   });
+  // a phone that has opened the app before: on its first launch no moment shows at all (lib/moments.ts: the budget)
+  await page.addInitScript(() => { try { localStorage.setItem('kb-open', '1'); } catch { /* storage blocked */ } });
   await page.addInitScript(() => {
     const w = window as unknown as { __tg: { events: [string, unknown][]; back: boolean }; TelegramWebviewProxy: unknown };
     w.__tg = { events: [], back: false };
