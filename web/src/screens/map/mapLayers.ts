@@ -1,7 +1,7 @@
 // What MapLibre draws for the campus map (CampusMap.svelte): the floor's tiles, the labels, the pins' places. Plain
 // builders of MapLibre's sources, layers and paint, from the map's version, frame and look; CampusMap gives them to
 // the map and gives them again when one of those changes.
-import { Map as GLMap, type GeoJSONSource, type ImageSource, type LayerSpecification, type LngLat, type SourceSpecification, type StyleSpecification } from 'maplibre-gl';
+import { Map as GLMap, type GeoJSONSource, type MapMouseEvent, type ImageSource, type LayerSpecification, type LngLat, type SourceSpecification, type StyleSpecification } from 'maplibre-gl';
 import { FRAMES, Z0, LEVELS, SCAN_AT, lngLat, scan, zoomFor, widthAt, tilesOf, tileSize, type Frame, type Ver } from '../../lib/mapgl';
 
 type RasterPaint = 'raster-brightness-min' | 'raster-brightness-max' | 'raster-hue-rotate';
@@ -127,4 +127,22 @@ export function makeMap(o: {
     map.addImage('pin', { width: 24, height: 24, data: new Uint8Array(24 * 24 * 4) }); // a pin's place, drawn by the overlay
   });
   return map;
+}
+
+/** what the map does on MapLibre's events: the plan and the overview follow its final camera once a render frame (it can
+ *  emit several camera events before a paint), the overview is a layer of its own while it moves, a finger's let-go
+ *  settles the camera, taps, ready once loaded, and the QA scripts' "tap to plan" time (the first frame with the
+ *  floor's tiles in it; the overview is there from frame one) */
+export function wireMap(map: GLMap, o: { first: HTMLElement; follow: () => void; rest: () => void; tap: (e: MapMouseEvent) => void; ready: () => void }) {
+  let followQueued = false;
+  const queueFollow = () => { followQueued = true; };
+  map.on('move', queueFollow); map.on('resize', queueFollow);
+  map.on('render', () => { if (followQueued) { followQueued = false; o.follow(); } });
+  map.on('movestart', () => { o.first.style.willChange = 'transform'; });
+  map.on('moveend', () => { o.first.style.removeProperty('will-change'); });
+  map.on('moveend', (e) => { if ((e as { originalEvent?: Event }).originalEvent) o.rest(); });
+  map.on('click', o.tap);
+  map.once('load', o.ready);
+  const drawn = () => { if (map.areTilesLoaded()) { map.off('render', drawn); performance.mark('map-drawn'); } };
+  map.on('render', drawn);
 }

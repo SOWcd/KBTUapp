@@ -104,3 +104,13 @@ export function liftFloor(first: HTMLElement, ghost: HTMLImageElement, canvas: H
   if (fresh) { fresh.style.transformOrigin = o; fresh.animate(come, ease); }
   canvas.animate(come, ease);
 }
+
+/** the floors next to this one decoded ahead (each one's overview: its coarsest tile), so the new one is there the
+ *  moment the floor changes. Overlapping neighbours are reused instead of created and decoded again; only this floor
+ *  and its neighbours are kept (at most three 512px sheets) */
+export function decodeAhead(kept: Map<string, HTMLImageElement>, urls: string[]): void {
+  for (const url of kept.keys()) if (!urls.includes(url)) kept.delete(url);
+  for (const url of urls) if (!kept.has(url)) {
+    const im = new Image(); im.src = url; void im.decode().catch(() => {}); kept.set(url, im);
+  }
+}
