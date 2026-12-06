@@ -65,5 +65,5 @@ from .forum import (add_skill, ask_people, asks, block, close_ask, contact, cont
     skills, telegram_of)  # noqa: F401
 from .cohosts import co_runs  # noqa: F401
 from . import career_people, friend_cv  # noqa: F401
-from . import ako, apple, appchats, appeals, assistant, autoev, certs, chatmod, chatroles, chatsync, chattree, cohosts, crew, credits, evend, evreports, evteams, fchannel, forms, fwdev, gallery, groupev, helpus, inbox, library, mapflaws, memberlist, nameshare, phonesuggest, pymk, research, rooms, santa, search, spy, stars, subjects, tgcomments, tournament, vol  # noqa: F401  (logic.fchannel.*: its names overlap the find-people forum's)
+from . import ako, apple, appchats, appeals, assistant, autoev, certs, chatmod, chatroles, chatsync, chattree, cohosts, crew, credits, evend, evreports, evteams, fchannel, forms, fwdev, gallery, groupev, helpus, inbox, library, mapflaws, memberlist, nameshare, penpal, phonesuggest, pymk, research, rooms, santa, search, spy, stars, subjects, tgcomments, tournament, vol  # noqa: F401  (logic.fchannel.*: its names overlap the find-people forum's)
 from ..db import tx  # noqa: F401  (callers take these from kbtu.logic)

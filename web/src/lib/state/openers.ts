@@ -180,6 +180,8 @@ export const openers = {
   /** Secret Santa's chat: one thread of my pair ('to': I am the Santa of `name`; 'from': with my own Santa) */
   santaChat: (event: Id, side: 'to' | 'from', name?: string) => lazy(() => import('../../screens/sheets/SantaChat.svelte'), { event, side, name }, undefined, `santa-${event}-${side}`),
   santaReports: () => lazy(() => import('../../screens/admin/SantaReports.svelte'), {}), // the staff: reported Secret Santa chats
+  penpal: () => lazy(() => import('../../screens/sheets/Penpal.svelte'), {}, undefined, 'penpal'), // the New Year pen pal: rules, waiting or the chat
+  penpalReports: () => lazy(() => import('../../screens/admin/PenpalReports.svelte'), {}), // the staff: reported pen pal chats
   mapFlaws: () => lazy(() => import('../../screens/admin/MapFlaws.svelte'), {}),         // the admin: the map's flaws marked with a long press
   /** an event's rotating check-in QR full screen on the organizer's own phone, no laptop */
   eventQr: (event: Id) => lazy(() => import('../../screens/club/EventQr.svelte'), { event }),

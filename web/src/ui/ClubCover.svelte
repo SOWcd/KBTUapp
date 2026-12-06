@@ -23,7 +23,7 @@
 
 <div class={['cover', { club }]} style={look && club ? lookVars(look) : undefined} style:background={look ? undefined : coverOf(org)}>
   {#if look}<LanyardBand {look} wide qr />{:else}<i class="lit"></i>{/if}
-  <svelte:element this={onedit ? 'button' : 'span'} class="medal" onclick={onedit} aria-label={onedit ? edit : undefined}>
+  <svelte:element this={onedit ? 'button' : 'span'} class="medal" role={onedit ? 'button' : undefined} onclick={onedit} aria-label={onedit ? edit : undefined}>
     {#if look}<OrgMedal {look} logo={org.logo ?? null} />{:else}<span class="rim"><OrgLogo {org} size={46} /></span>{/if}
     {#if onedit}<i class="cam"><Camera size={13} strokeWidth={2.2} /></i>{/if}
   </svelte:element>

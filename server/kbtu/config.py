@@ -130,6 +130,8 @@ class Config:
     enable_kri: bool = True
     enable_forum: bool = True
     enable_kbtu_signin: bool = True
+    # ENABLE_PENPAL=1: the anonymous New Year pen pal (logic/penpal.py), its routes and its row; off by default
+    enable_penpal: bool = False
     # MEMBERS_MAIL_FROM + SMTP_HOST, only with ENABLE_KBTU_SIGNIN=0: people confirm themselves against the organiser's
     # member list by a one-time code sent to their listed e-mail (logic/memberlist.py); either empty: off
     members_mail_from: str = ""
@@ -224,7 +226,7 @@ def load() -> Config:
         **{f: s(f.upper()) for f in ("cf_account_id", "cf_ai_token", "cf_zone_id", "cf_purge_token", "tg_api_id", "tg_api_hash",
                                       "tg_session", "ai_chain", "ig_token", "apns_key_id", "apns_team_id", "apple_team_id",
                                       "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user")},
-        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end")},
+        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_penpal")},
         **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "appeals", "ask", "gallery", "library")},
         **{f: s(f.upper()).replace("\\n", "\n") for f in ("apns_key", "vapid_key")},  # a PEM's newlines written as \n
         **{f"{p}_key": s(f"{p.upper()}_API_KEY") for p in ("openrouter", "groq", "apinex", "gemini")},

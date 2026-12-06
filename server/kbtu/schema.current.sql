@@ -1188,6 +1188,43 @@ CREATE TABLE orgs (
   created_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at       INTEGER NOT NULL
 , links TEXT NOT NULL DEFAULT '[]', recruiting INTEGER NOT NULL DEFAULT 1, memo_opened_at INTEGER, memo_opened_by INTEGER REFERENCES users(id) ON DELETE SET NULL, i18n TEXT, lang TEXT, ai_tries INTEGER NOT NULL DEFAULT 0, members_hidden INTEGER NOT NULL DEFAULT 0, abbr TEXT, join_questions TEXT, top_at INTEGER, category TEXT) STRICT;
+CREATE TABLE penpal_bans (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL) STRICT;
+CREATE TABLE penpal_msgs (
+      id INTEGER PRIMARY KEY,
+      pair_id INTEGER NOT NULL REFERENCES penpal_pairs(id) ON DELETE CASCADE,
+      from_a INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      created_at INTEGER NOT NULL) STRICT;
+CREATE TABLE penpal_never (
+      a INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      b INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (a, b),
+      CHECK (a < b)) STRICT;
+CREATE TABLE penpal_pairs (
+      id INTEGER PRIMARY KEY,
+      a INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      b INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      a_mask INTEGER NOT NULL,
+      b_mask INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      ended_at INTEGER,
+      a_out INTEGER,
+      b_out INTEGER,
+      reported_by TEXT CHECK (reported_by IN ('a', 'b')),
+      reported_at INTEGER,
+      done_at INTEGER) STRICT;
+CREATE TABLE penpal_people (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      consent_at INTEGER NOT NULL,
+      waiting_since INTEGER,
+      joins INTEGER NOT NULL DEFAULT 0,
+      reports INTEGER NOT NULL DEFAULT 0) STRICT;
+CREATE TABLE penpal_sends (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL) STRICT;
 CREATE TABLE post_reactions (
   post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2151,6 +2188,13 @@ CREATE INDEX members_by_user ON org_members(user_id);
 CREATE UNIQUE INDEX one_president ON org_members(org_id) WHERE role = 'president';
 CREATE UNIQUE INDEX org_roles_name ON org_roles(org_id, lower(name));
 CREATE UNIQUE INDEX org_tags_name ON org_tags(org_id, lower(name));
+CREATE INDEX penpal_msgs_pair ON penpal_msgs(pair_id, id);
+CREATE INDEX penpal_never_b ON penpal_never(b);
+CREATE INDEX penpal_pairs_a ON penpal_pairs(a);
+CREATE INDEX penpal_pairs_b ON penpal_pairs(b);
+CREATE INDEX penpal_pairs_reported ON penpal_pairs(done_at) WHERE reported_at IS NOT NULL;
+CREATE INDEX penpal_people_waiting ON penpal_people(waiting_since) WHERE waiting_since IS NOT NULL;
+CREATE INDEX penpal_sends_by_user ON penpal_sends(user_id, at);
 CREATE INDEX reactions_by_kind ON post_reactions(post_id, kind);
 CREATE INDEX posts_by_org ON posts(org_id, created_at);
 CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;
