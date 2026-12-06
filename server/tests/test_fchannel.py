@@ -761,6 +761,7 @@ def test_reveal_cli(env, monkeypatch, capsys):
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'reveal_anon'").fetchone()[0] == 1
     con.close()
 
+
 def test_post_hot(env, monkeypatch):
     """"Being discussed": HOT comments or more still up in the last hour; older ones, fewer, or deleted ones: not."""
     c, cfg, _, _ = setup(env, monkeypatch)
