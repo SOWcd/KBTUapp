@@ -81,6 +81,9 @@ EN = {
     "android_test": ("🤖 <b>KBTU App is coming to Google Play!</b>\nWe need testers on Android: get the app before everyone and help us launch 👇", "📲 Become a tester"),
     "android_welcome": ("🎉 <b>Thanks for installing KBTU App from Google Play!</b>\n🤖 You're helping the app launch on Play for everyone 💙", "🚀 Open"),
     "vote_1": ("👍 Interesting", None), "vote_0": ("🔕 Don't send", None),
+    # a notice to a list of students (admin notice): place and contact are the creator's own --param words
+    "senate_note": ("💌 <b>You've got an anonymous note from the SITE Senate!</b>\nPick it up here: {place}.\nYou can come and take it quietly, or message the person in charge: {contact}.", None),
+    "senate_note_solo": ("💌 <b>You've got an anonymous note from the SITE Senate!</b>\nPick it up here: {place}.\nYou can just come and take it quietly.", None),
     "santa_drawn": ("🎅 The draw is done: <b>{title}</b>\n🎁 See who you're giving to", "🎁 See"),
     "santa_open": ("🎅 <b>{org}</b> is playing Secret Santa\n🎁 Write your wishlist and you're in{terms}", "🎄 Play"),
     "santa_soon": ("⏳ <b>{org}</b>'s Secret Santa: wishlists until {until}\n🎁 Write yours and you're in{terms}", "🎄 Play"),
