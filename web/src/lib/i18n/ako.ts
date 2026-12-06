@@ -3,20 +3,19 @@
 // Every other key falls through to t()/tn().
 import { i18n, show, t, tn, type Key } from './index.svelte';
 import ru, { type AkoKey } from './ako.ru';
-import main from './ru';
 import kk from './ako.kk';
 import en from './ako.en';
 
 export type { AkoKey };
 const AKO = { ru, kk, en };
 const ours = (key: Key | AkoKey): key is AkoKey => key in ru;
-// a key neither dictionary has comes back as itself: a document's optional how-to or link (ako.docHow.<doc>) is asked for by name
-const known = (key: Key | AkoKey): key is Key => key in main;
+// t()/tn() already return an unknown key unchanged (optional ako.docHow.<doc> links). Checking against ru.ts here
+// would fetch the whole Russian dictionary even when the applicant reads Kazakh or English.
 
 export function aw(key: Key | AkoKey, vars?: Record<string, string | number>): string {
-  return ours(key) ? show(AKO[i18n.lang][key] ?? ru[key], undefined, vars) : known(key) ? t(key, vars) : key;
+  return ours(key) ? show(AKO[i18n.lang][key] ?? ru[key], undefined, vars) : t(key, vars);
 }
 
 export function awn(key: Key | AkoKey, n: number, vars?: Record<string, string | number>): string {
-  return ours(key) ? show(AKO[i18n.lang][key] ?? ru[key], n, vars) : known(key) ? tn(key, n, vars) : key;
+  return ours(key) ? show(AKO[i18n.lang][key] ?? ru[key], n, vars) : tn(key, n, vars);
 }
