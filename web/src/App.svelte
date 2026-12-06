@@ -402,12 +402,21 @@
   .banned p { max-width: 320px; color: var(--text-2); overflow-wrap: anywhere; }
   .bapp { margin-top: 8px; height: 44px; padding: 0 20px; border-radius: var(--r-full); background: var(--surface-2); font: 650 15px/1 var(--font-text); }
   /* and under the bottom bar, softer: the glass still has something to bend (mockup v23) */
-  /* Telegram fullscreen only: Telegram draws its own dark scrim behind its buttons; our page-coloured fade over the page makes
-     it read as ours. It ends with Telegram's row (--top: 0 outside fullscreen); the home-screen app has no such scrim (its
-     --top is the bar's room, and this ran 60 px past the bar there) */
-  .tgfade { position: absolute; top: 0; left: 0; right: 0; height: var(--top); z-index: calc(var(--z-capsule) - 1); pointer-events: none;
-    background: linear-gradient(var(--bg), transparent); }
+  /* Telegram fullscreen only: Telegram draws its own dark scrim behind the clock. Ours is solid under it, then eases out
+     over 56 px across Telegram's row, so its edge melts into the page; light enough by the capsules' middle (~20%) that
+     their glass takes the content's colour, as the tab bar's does. 0 high outside fullscreen (--tg-head: 0); the eased
+     stops avoid the kink a linear fade leaves (read as a hard line) */
+  .tgfade { position: absolute; top: 0; left: 0; right: 0; height: min(calc(var(--tg-head) * 99), calc(var(--safe-top) + 56px));
+    z-index: calc(var(--z-capsule) - 1); pointer-events: none; background: var(--bg); --k: 1;
+    -webkit-mask-image: var(--tgfade-mask); mask-image: var(--tgfade-mask);
+    --tgfade-mask: linear-gradient(#000 var(--safe-top), rgb(0 0 0 / calc(var(--k) * 0.8)) calc(var(--safe-top) + 4px),
+      rgb(0 0 0 / calc(var(--k) * 0.6)) calc(var(--safe-top) + 8px), rgb(0 0 0 / calc(var(--k) * 0.42)) calc(var(--safe-top) + 13px),
+      rgb(0 0 0 / calc(var(--k) * 0.28)) calc(var(--safe-top) + 19px), rgb(0 0 0 / calc(var(--k) * 0.17)) calc(var(--safe-top) + 26px),
+      rgb(0 0 0 / calc(var(--k) * 0.09)) calc(var(--safe-top) + 34px), rgb(0 0 0 / calc(var(--k) * 0.04)) calc(var(--safe-top) + 43px),
+      rgb(0 0 0 / calc(var(--k) * 0.01)) calc(var(--safe-top) + 52px), transparent); }
+  :global(html[data-theme='light']) .tgfade { --k: 0.6; } /* a light page needs less: no dark scrim to melt into */
   :global(html[data-web]) .tgfade { display: none; }
+  :global(html[data-web]) .tab { -webkit-mask-position: 0 0; mask-position: 0 0; } /* the home-screen app's --tg-head is its bar's room */
   .botfade { position: absolute; inset: 0; z-index: calc(var(--z-nav) - 1); pointer-events: none; background: var(--bg);
     -webkit-mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent calc(var(--bottom) + 40px));
     mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent calc(var(--bottom) + 40px)); }
@@ -429,7 +438,12 @@
      flipping it restyled every node of the tab on each switch (the Forum: 1100 nodes, ~100 ms at 4x CPU) */
   .tab { position: absolute; inset: 0; visibility: hidden; z-index: -1;
     /* the scroll edge: scrolled content fades out under the clock and Telegram's buttons (tokens.css --edge-mask) */
-    -webkit-mask-image: var(--edge-mask); mask-image: var(--edge-mask); }
+    -webkit-mask-image: var(--edge-mask); mask-image: var(--edge-mask);
+    /* Telegram fullscreen: the edge lifted above the capsules (.tgfade does the fade there), so their glass bends the
+       content and not a 12% ghost of it; the lift is 0 elsewhere (--tg-head: 0), the taller mask keeps the bottom covered */
+    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: 100% calc(100% + 80px); mask-size: 100% calc(100% + 80px);
+    -webkit-mask-position: 0 calc(-1 * min(calc(var(--tg-head) * 99), calc(var(--tg-head) / 2 + 29px)));
+    mask-position: 0 calc(-1 * min(calc(var(--tg-head) * 99), calc(var(--tg-head) / 2 + 29px))); }
   /* where the engine has it, a tab away is skipped whole (no style, layout or paint while it waits; its scroll and
      layout kept): flipping `visibility` restyled every node of the tab on each switch (5k on a full Afisha: 65 ms) */
   @supports (content-visibility: hidden) { .tab { visibility: visible; content-visibility: hidden; } .tab.drawing { content-visibility: visible; opacity: 0; } }

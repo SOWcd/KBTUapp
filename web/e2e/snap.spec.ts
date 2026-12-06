@@ -246,6 +246,25 @@ test('Forum', async ({ open }) => {
   await shot(p, 'forum-long', undefined, false, () => long.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 120)));
 });
 
+// Telegram fullscreen on an iPhone (its insets as Telegram sets them): the top fades from under the clock into the page,
+// and the capsules' glass takes the photo's colour behind it
+test('Forum, Telegram fullscreen', async ({ open, page }) => {
+  const p = await ali(open);
+  const insets = () => p.page.evaluate(() => {
+    document.documentElement.style.setProperty('--tg-safe-area-inset-top', '59px');
+    document.documentElement.style.setProperty('--tg-content-safe-area-inset-top', '46px');
+  });
+  await insets();
+  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
+  const post = p.page.locator('article', { hasText: 'Who wants to team up' });
+  await expect(post).toBeVisible();
+  // its photos (~190 px into the card) right under the clock and the capsules
+  const under = () => post.evaluate((el: HTMLElement) => { const s = el.closest('.scroll')!; s.scrollTo(0, s.scrollTop + el.getBoundingClientRect().top + 120); });
+  await shot(p, 'forum-fullscreen', undefined, false, under);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'forum-fullscreen-320', undefined, false, under);
+});
+
 // the Forum at 320 px (a post's row under the words wraps there), then its writing window out of the desk's row
 test('Forum, narrow, and writing', async ({ open, page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
