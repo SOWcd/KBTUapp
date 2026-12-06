@@ -5,7 +5,7 @@
 import { api } from './api';
 import { session } from './state/session.svelte';
 import { sheets } from './state/sheets';
-import { t } from './i18n/index.svelte';
+import { i18n, t } from './i18n/index.svelte';
 import { openLink, requestContact } from './tg';
 
 const CONSENT = 'ns1'; // the server's nameshare.CONSENT: the words of ns.ask and ns.row
@@ -22,7 +22,8 @@ export async function setNameShare(on: boolean): Promise<void> {
 /** Settings → About's "write to the creator": the question first, once */
 export async function writeCreator(): Promise<void> {
   if (session.me?.nameShare === null) {
-    const yes = await sheets.choose({ title: t('ns.ask'), ok: t('ns.yes'), cancel: t('ns.no') });
+    const yes = await sheets.choose({ title: t('ns.ask'), ok: t('ns.yes'), cancel: t('ns.no'),
+      link: { label: t('ns.link'), url: `${location.origin}/privacy?lang=${i18n.lang}` } });
     if (yes === null) return;
     try { await setNameShare(yes); } catch { /* the chat opens anyway; the switch answers later */ }
   }

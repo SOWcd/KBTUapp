@@ -2417,6 +2417,7 @@ const en: Dict = {
   'ns.no': "No",
   'ns.row': "The app's creator can see my name, surname and phone number",
   'ns.rowNote': "So he can save you in his contacts. The number only if you confirm it in Telegram.",
+  'ns.link': "Policy: section 2",
   'pymk.on': "Turn on",
   'pymk.later': "Not now",
   'pymk.turnedOn': "Done. New faces will show up here",

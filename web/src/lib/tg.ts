@@ -337,7 +337,8 @@ export function requestWriteAccess(): Promise<boolean> {
 export function requestContact(): Promise<string | null> {
   return new Promise((done) => {
     if (!can('6.9') || !W?.requestContact) return done(null);
-    try { W.requestContact((ok, r) => done((ok && r?.response) || null)); } catch { done(null); }
+    const t = setTimeout(() => done(null), 60e3); // a client that never answers: the chat still opens
+    try { W.requestContact((ok, r) => { clearTimeout(t); done((ok && r?.response) || null); }); } catch { clearTimeout(t); done(null); }
   });
 }
 

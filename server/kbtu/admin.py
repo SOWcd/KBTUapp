@@ -1239,6 +1239,9 @@ def main(args: list[str]) -> None:
             from .logic import web_auth
             for uid in (a["id"], b["id"]):
                 web_auth.revoke_all(con, uid)
+            from .logic import nameshare
+            for uid in (a["id"], b["id"]):  # a phone Telegram confirmed for the other Telegram id: never under this one
+                nameshare.forget(con, uid)
             log_action(con, None, "account_move", f"user:{a['id']}", json.dumps({"other": b["id"]}))
         print(f"moved: the account is on @{b['tg_username'] or b['tg_id']} now (run move again the other way to undo)")
     elif cmd == "unlink" and len(args) == 2:  # the card number stays (users.card_no): signing in again gets it back
@@ -1248,6 +1251,8 @@ def main(args: list[str]) -> None:
             u = _confirmed_user(con, u)
             n = con.execute("DELETE FROM students WHERE user_id = ?", (u["id"],)).rowcount
             con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (u["id"],))
+            from .logic import nameshare
+            nameshare.forget(con, u["id"])  # the name for the creator's contacts came from this sign-in
             # a fresh start: staff again only by staff-ok (or DMP's list, added again)
             if con.execute("DELETE FROM staff_ok WHERE user_id = ?", (u["id"],)).rowcount + con.execute(
                     "DELETE FROM dmp_list WHERE tg_id = ?", (u["tg_id"],)).rowcount:

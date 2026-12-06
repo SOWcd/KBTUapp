@@ -23,11 +23,13 @@ def summary(con, uid: int) -> dict | None:
 
 
 def answer(con, v: Viewer, bot_token: str, body: dict) -> None:
-    """Yes (with the version shown and, if Telegram's dialog said yes, its signed contact), no, or off later."""
-    need_student(v)
+    """Yes (with the version shown and, if Telegram's dialog said yes, its signed contact), no, or off later. Off is open
+    to anyone: a former student withdraws too."""
     if not isinstance(body, dict) or type(body.get("on")) is not bool:
         raise ApiError("bad_input")
     on, phone = body["on"], None
+    if on:
+        need_student(v)
     if on and body.get("consent") != CONSENT:
         raise ApiError("bad_input")
     if on and body.get("contact") is not None:
@@ -44,6 +46,11 @@ def answer(con, v: Viewer, bot_token: str, body: dict) -> None:
         now = {"on": on, "phone": phone is not None}
         if now != was:  # never the phone itself
             core.log_action(con, v.id, "name_share", f"user:{v.id}", json.dumps({**now, "v": CONSENT}))
+
+
+def forget(con, uid: int) -> None:
+    """`admin unlink` and `admin move`: the KBTU sign-in or the Telegram the answer was given with is gone; asked afresh."""
+    con.execute("DELETE FROM name_share WHERE user_id = ?", (uid,))
 
 
 def listing(con) -> list[tuple[int, str, str, str]]:
