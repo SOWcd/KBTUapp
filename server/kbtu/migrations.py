@@ -463,4 +463,12 @@ MIGRATIONS: list[tuple[int, str]] = [
     # Clubs' contact check seeks only President/Vice rows; News groups reactions without a temporary sort.
     (301, """CREATE INDEX members_by_org_role ON org_members(org_id, role, user_id);
     CREATE INDEX reactions_by_kind ON post_reactions(post_id, kind);"""),
+    (302, """CREATE TABLE server_errors (
+      id INTEGER PRIMARY KEY,
+      at INTEGER NOT NULL,
+      route TEXT NOT NULL,
+      exception TEXT NOT NULL,
+      frames TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX server_errors_by_at ON server_errors(at);"""),
 ]

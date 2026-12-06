@@ -1589,6 +1589,13 @@ CREATE TABLE schedule_classes (
   room    TEXT,
   teacher TEXT
 , names TEXT) STRICT;
+CREATE TABLE server_errors (
+      id INTEGER PRIMARY KEY,
+      at INTEGER NOT NULL,
+      route TEXT NOT NULL,
+      exception TEXT NOT NULL,
+      frames TEXT NOT NULL
+    ) STRICT;
 CREATE TABLE short_links (
         slug       TEXT PRIMARY KEY,                   -- logic.SHORT; never an orgs.slug or one a club had before
         org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
@@ -2219,6 +2226,7 @@ CREATE INDEX santa_people_user ON santa_people (user_id);
 CREATE INDEX santa_sends_by_user ON santa_sends (user_id, at);
 CREATE INDEX saved_by_event ON saved_events(event_id);
 CREATE INDEX schedule_by_user ON schedule_classes(user_id, weekday);
+CREATE INDEX server_errors_by_at ON server_errors(at);
 CREATE INDEX short_links_by_org ON short_links(org_id);
 CREATE INDEX sponsor_consents_by_user ON sponsor_consents(user_id, id);
 CREATE INDEX students_by_email ON students(lower(email));
