@@ -48,7 +48,6 @@
   // whole queue (more); nothing waiting shows nothing there
   let { limit = 0, more: rest }: { limit?: number; more?: () => void } = $props();
   const admin = $derived(session.me?.role === 'admin');
-  const owner = $derived(admin && !!session.me?.founder);
   $effect(() => { if (!limit) void loadInbox(true); }); // fresh on every opening; what the app loaded shows meanwhile
 
   // the list as shown: the server's, with the cards decided here kept in their place as slim lines (till Admin closes)
@@ -145,11 +144,6 @@
   let refusing = $state<string | null>(null), why = $state('');  // the card's key (club and ✓ requests alike)
   let opened = $state<number | null>(null);
 
-  // ---- the forum channel: the owner alone reveals an anonymous author, each look audited ----
-  async function reveal(id: number) {
-    if (!(await sheets.ask({ title: t('fc.revealAsk'), text: t('fc.revealText'), ok: t('fc.reveal'), cancel: t('common.cancel') }))) return;
-    try { const who = await api.revealChannelPost(id); say(t('fc.wrote', { name: who.name }), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
-  }
   async function sendAgain(it: InboxItem, id: number, post = false) {
     // a lost send may be in the channel or its comments already (the bot can't tell): sent again only after a look there
     if (!(await sheets.ask({ title: t(post ? 'fc.againAsk' : 'fcr.againAsk'), text: t(post ? 'fc.againText' : 'fcr.againText'),
@@ -180,8 +174,6 @@
     }
     if (it.kind === 'autoev') { const u = it.data.url; return [{ label: sw('adm.autoevPost'), onselect: () => openLink(u) }]; }
     if (it.kind === 'capp' && it.data.applicant?.username) { const u = it.data.applicant.username; return [{ label: sw('adm.cappWrite'), onselect: () => openLink('https://t.me/' + u) }]; }
-    if (it.kind === 'fpost' && owner && it.data.anon) { const id = it.data.id; return [{ label: t('fc.reveal'), onselect: () => reveal(id) }]; }
-    if (it.kind === 'freply' && owner && it.data.anon) { const id = it.data.post; return [{ label: t('fc.reveal'), onselect: () => reveal(id) }]; }
     return [];
   }
 </script>

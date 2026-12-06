@@ -215,6 +215,9 @@
                                 a right of its own, never a club role; at once, in the audit log
   .venv/bin/python -m kbtu.admin appeals list                    who has it
   .venv/bin/python -m kbtu.admin appeals reveal <appeal id>      the author (an anonymous one's too): the creator alone, audited
+  .venv/bin/python -m kbtu.admin reveal <forum post id> --reason "<why>"   an anonymous forum post's author (Telegram name and
+                                @username): the creator alone, the reason required, audited (the app's "revealed" count); no button in the app.
+                                The reason is kept for good: the kind of violation, never a person's name
   .venv/bin/python -m kbtu.admin appeals funnel [days]           the composer's anonymous counters and the months' topics
   .venv/bin/python -m kbtu.admin help grant|revoke|list [<@username | telegram id>]   the help desk (KRI's questions handed to a person; ASK)
   .venv/bin/python -m kbtu.admin chatsync link <club slug> <chat id> main | dept "<department tag>"   a club's Telegram chat
@@ -1723,6 +1726,13 @@ def main(args: list[str]) -> None:
                 print(m["month"], m["total"], " ".join(f"{k} {n}" for k, n in sorted(m["topics"].items())))
         else:
             sys.exit(__doc__)
+    elif cmd == "reveal" and len(args) == 4 and args[1].isdigit() and args[2] == "--reason":
+        from .logic import fchannel
+        reason = args[3].strip() or sys.exit("--reason: why, in words")
+        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0") \
+            or sys.exit("no owner (an active founder admin)")
+        p = fchannel.reveal(con, owner[0], int(args[1]), reason) or sys.exit(f"post {args[1]}: no anonymous post (gone, signed, or its author deleted the account)")
+        print(f"post {args[1]}: {p['tg_first_name']} {p['tg_last_name'] or ''}  @{p['tg_username'] or '-'}")
     elif cmd == "chatsync":
         _chatsync(con, cfg, args[1:])
     elif cmd == "redelete":

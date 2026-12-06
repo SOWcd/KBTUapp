@@ -18,7 +18,7 @@
 <script lang="ts">
   // Whose a held forum post is, for the moderator deciding on it: a named one its author's avatar and short name with
   // "Signed"; an anonymous one the mask, its random nick and "Anonymous", nothing that identifies (the server sends no
-  // author for it). The owner's reveal stays behind the card's menu.
+  // author for it).
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import type { Nick, PersonRef } from '../../lib/api';
   import { nickName } from '../../lib/i18n/nicks';

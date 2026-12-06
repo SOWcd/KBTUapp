@@ -137,10 +137,6 @@ def add(api: APIRouter, s: Setup) -> None:
     def fchan_mod_republish(pid: int, con: Con, v: FChan):
         F.mod_republish(con, v, pid)
 
-    @api.post("/api/forum-posts/{pid}/reveal")
-    def fchan_reveal(pid: int, con: Con, v: FChan):
-        return F.reveal(con, v, pid)
-
     # the anonymous author's replies in the comments (fchannel.reply_*): the author's own view and actions; moderators'
     # in the Admin sheet (mod_queue's "replies")
     @api.get("/api/forum-posts/{pid}/replies")
