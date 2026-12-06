@@ -14,14 +14,16 @@ BOT_TOKEN = re.compile(r"[1-9][0-9]*:[A-Za-z0-9_-]{32,}")
 
 MAX_AGE = 24 * 3600
 WIDGET_MAX_AGE = 600
+CONTACT_MAX_AGE = 600  # a contact shared a moment ago, never a replayed old one
 WIDGET_FIELDS = {"auth_date", "id", "first_name", "last_name", "username", "photo_url", "hash"}
 
 
-def check_init_data(init_data: str, bot_token: str, now: float | None = None) -> dict | None:
-    """The Telegram user from signed initData, or None when the signature or its age is wrong."""
+def _signed(data: str, bot_token: str, key: str, max_age: int, now: float | None) -> dict | None:
+    """The JSON object under `key` in a Mini App payload Telegram signed (initData, requestContact's answer), or None
+    when the signature or its age is wrong."""
     if not BOT_TOKEN.fullmatch(bot_token):
         return None
-    pairs = dict(urllib.parse.parse_qsl(init_data, keep_blank_values=True))
+    pairs = dict(urllib.parse.parse_qsl(data, keep_blank_values=True))
     got = pairs.pop("hash", "")
     check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
     secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
@@ -29,17 +31,29 @@ def check_init_data(init_data: str, bot_token: str, now: float | None = None) ->
     if not got or not hmac.compare_digest(want.encode(), got.encode()):  # bytes: a non-ASCII str raises (a 500)
         return None
     try:
-        if (now or time.time()) - int(pairs.get("auth_date", "0")) > MAX_AGE:
+        if (now or time.time()) - int(pairs.get("auth_date", "0")) > max_age:
             return None
-        user = json.loads(pairs.get("user") or "null")
+        out = json.loads(pairs.get(key) or "null")
     except ValueError:
         return None
-    return user if isinstance(user, dict) and isinstance(user.get("id"), int) else None
+    return out if isinstance(out, dict) else None
 
 
-def sign_init_data(user: dict, bot_token: str, auth_date: int | None = None) -> str:
-    """The inverse of check_init_data, for tests and local runs without Telegram."""
-    pairs = {"auth_date": str(auth_date or int(time.time())), "user": json.dumps(user, separators=(",", ":"))}
+def check_init_data(init_data: str, bot_token: str, now: float | None = None) -> dict | None:
+    """The Telegram user from signed initData, or None when the signature or its age is wrong."""
+    user = _signed(init_data, bot_token, "user", MAX_AGE, now)
+    return user if user and isinstance(user.get("id"), int) else None
+
+
+def check_contact(response: str, bot_token: str, now: float | None = None) -> dict | None:
+    """The contact a person just shared through WebApp.requestContact (its signed `response`): {user_id, phone_number, ...}."""
+    c = _signed(response, bot_token, "contact", CONTACT_MAX_AGE, now)
+    return c if c and type(c.get("user_id")) is int and isinstance(c.get("phone_number"), str) else None
+
+
+def sign_init_data(user: dict, bot_token: str, auth_date: int | None = None, key: str = "user") -> str:
+    """The inverse of check_init_data (key "contact": of check_contact), for tests and local runs without Telegram."""
+    pairs = {"auth_date": str(auth_date or int(time.time())), key: json.dumps(user, separators=(",", ":"))}
     check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
     secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
     pairs["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()

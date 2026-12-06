@@ -215,13 +215,16 @@
                                 that department (logic/chatsync.py). chatsync list | chatsync unlink <chat id>
   .venv/bin/python -m kbtu.admin chatsync run <chat id> [--apply]   a sweep by the server's bot (resumes after a restart; a
                                 paused link runs again): without --apply a dry run; waits and prints counts only, never names
+  .venv/bin/python -m kbtu.admin name-share list               telegram_id<TAB>first last<TAB>phone of the students who agreed
+                                to show the creator their name (phone empty unless Telegram shared it), by their KBTU
+                                sign-in; nobody else, nothing logged (logic/nameshare.py)
   .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: replay erasures and certificate
                                 status changes. Before starting the app, put the newest surviving deletions.log and its
                                 matching deletions.salt beside the database, even for a snapshot from before the first
                                 deletion. The copy's own journal only covers changes present when that copy was taken.
 
 A role counts once the person has signed in with KBTU or is staff (only students act). Role changes go to
-the audit log. Prints Telegram names only, never the KBTU profile."""
+the audit log. Prints Telegram names only, never the KBTU profile (name-share list: only of those who agreed)."""
 from __future__ import annotations
 
 import hmac
@@ -912,6 +915,10 @@ def main(args: list[str]) -> None:
                 sys.exit(__doc__)
         except ValueError as exc:
             sys.exit(str(exc))
+    elif args == ["name-share", "list"]:  # those who agreed to show the creator their name (logic/nameshare.py); stdout only
+        from .logic import nameshare
+        for tg, first, last, phone in nameshare.listing(con):
+            print(f"{tg}\t{first} {last}\t{phone}")
     elif cmd == "team" and len(args) == 3 and args[1] in ("add", "del"):  # People of the app's Team (logic/credits.py)
         u = _user(con, args[2])
         changed = credits.team(con, u["id"], args[1] == "add")
