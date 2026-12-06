@@ -402,7 +402,7 @@ def test_team_only_event(env, con):
     assert e["visibility"] == "members"
     c.post(f"/api/events/{e['id']}/publish", headers=P)
     assert [x["id"] for x in c.get("/api/events", headers=M).json()] == [e["id"]]
-    assert c.get("/api/events", headers=A).json() == [] and c.get(f"/api/events/{e['id']}", headers=A).status_code == 404
+    assert c.get("/api/events", headers=A).json() == [] and c.get(f"/api/events/{e['id']}", headers=A).json()["message"] == "members_only"
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'new_event'").fetchone()[0] == 0     # subscribers aren't told
 
 

@@ -159,7 +159,7 @@ def test_one_button_starts_the_game(env):
     told = [r[0] for r in con.execute("SELECT u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'santa_open'")]
     assert told == [10]
     assert _go(c, e["id"], 10, "tea").json()["my"]["status"] == "going"  # the team joins; a stranger doesn't see it
-    assert _page(c, e["id"], 11).get("error") == "not_found"
+    assert set(_page(c, e["id"], 11)) == {"error", "message", "club"}  # its club only, so they can join
     logic.daily.tba_day(con)  # no room to confirm: its maker isn't nagged
     assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'place_tba'").fetchone() is None
 

@@ -674,6 +674,7 @@ const ru = {
   'event.firstYear': '1 курс',
   'event.schoolOnly': 'Только {school}',
   'event.schoolOnlyGone': 'Это событие только для {school}',
+  'event.membersOnly': "Только для участников клуба «{name}»",
   'event.gone': "Этого события больше нет",
   'event.schoolUnset': "Укажи свою школу в настройках — и событие откроется",
   'event.schoolUnsetGo': "Открыть настройки",

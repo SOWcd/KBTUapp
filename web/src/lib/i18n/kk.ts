@@ -673,6 +673,7 @@ const kk: Dict = {
   'event.firstYear': '1 курс',
   'event.schoolOnly': 'Тек {school}',
   'event.schoolOnlyGone': 'Бұл іс-шара тек {school} үшін',
+  'event.membersOnly': "Тек «{name}» клубының мүшелері үшін",
   'event.gone': "Бұл іс-шара енді жоқ",
   'event.schoolUnset': "Баптауларда мектебіңді көрсет — сонда іс-шара ашылады",
   'event.schoolUnsetGo': "Баптауларды ашу",

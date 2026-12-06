@@ -55,7 +55,7 @@
   import { endOf } from '../../lib/eventTime';
   import { api, ApiErr, translated, type EventCard, type EventFull, type EventUpdate, type Id, type Media } from '../../lib/api';
   import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
-  import { eventById, eventDetails, eventTeamChunk, studioChanged, phrase } from '../../lib/state/data.svelte';
+  import { data, eventById, eventDetails, eventTeamChunk, studioChanged, phrase, toggleJoin } from '../../lib/state/data.svelte';
   import { session, kriOn, onMap } from '../../lib/state/session.svelte';
   import { may, inner, onTeam } from '../../lib/perms';
   import { t, tn, money, friendsLine, placeOf } from '../../lib/i18n/index.svelte';
@@ -73,7 +73,15 @@
   // a school's own event opened by another school's student (its link): whose it is, nothing else (server seats._event)
   // unset: a verified student with no school known, sent to Settings; the school picked there asks again (the read below)
   // missing: deleted, or a draft (an old bot link, a forwarded one): said so, never a blank sheet
-  let onlyFor = $state(''), unset = $state(false), missing = $state(false);
+  // club: a team-only event opened by its link from outside the club (server seats._event): the club and its way in
+  let onlyFor = $state(''), unset = $state(false), missing = $state(false), club = $state<{ id: Id; name: string } | null>(null);
+  // the club's own way in: its open round, else a request while it takes them, else its page (its footer says what is possible)
+  const joinClub = (id: Id) => {
+    const o = [...data.orgs, ...data.small].find((x) => x.id === id);
+    if (o?.round && !o.round.applied) sheets.roundApply(id, 'link');
+    else if (o?.recruiting && !o.myRequest) toggleJoin(id);
+    else sheets.club(id);
+  };
   const oops = () => { haptic.error(); say(t('common.error'), 'warning_3d'); };
   const reload = () => api.event(id).then((d) => (detail = d)).catch(() => {});
   const setDetail = (d: EventFull) => (detail = d);
@@ -81,8 +89,12 @@
   // a change on the shared card and the details at once
   const patch = (p: Partial<EventCard>) => { const card = eventById(id); if (card) Object.assign(card, p); put(p); };
   $effect(() => {
-    void session.me?.student?.school;
-    if (!preview) eventDetails(id).then((d) => (detail = d)).catch((x) => { detail = null; missing = x instanceof ApiErr && x.code === 'not_found'; if (x instanceof ApiErr && x.message === 'school') { onlyFor = String(x.data.school ?? ''); unset = !!x.data.unset; } });
+    void session.me?.student?.school; void session.me?.memberships?.length; // joined the club meanwhile: the event opens
+    if (!preview) eventDetails(id).then((d) => { detail = d; club = null; }).catch((x) => {
+      detail = null; missing = x instanceof ApiErr && x.code === 'not_found';
+      if (x instanceof ApiErr && x.message === 'school') { onlyFor = String(x.data.school ?? ''); unset = !!x.data.unset; }
+      club = x instanceof ApiErr && x.message === 'members_only' ? x.data.club as { id: Id; name: string } : null;
+    });
   });
 
   // the shared card is the live source (it changes when you tap Going); details add the text
@@ -326,6 +338,9 @@
     {@const gone = t('event.schoolOnlyGone', { school: schoolName(onlyFor) })}
     {#if unset}<EmptyState icon={Lock} title={gone} text={t('event.schoolUnset')} action={{ label: t('event.schoolUnsetGo'), onclick: () => sheets.settings('school') }} />
     {:else}<EmptyState icon={Lock} text={gone} />{/if}
+  {:else if club}
+    {@const c = club}
+    <EmptyState icon={Lock} text={t('event.membersOnly', { name: c.name })} action={{ label: t('join.apply'), onclick: () => joinClub(c.id) }} />
   {:else if missing}
     <EmptyState icon={CalendarHeart} text={t('event.gone')} />
   {/if}
