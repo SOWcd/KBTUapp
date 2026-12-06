@@ -384,6 +384,7 @@ export interface Me {
   off?: Area[];        // GET /api/me only: the areas this deployment switched off (the server's ENABLE_*=0); absent: none
   subjects?: boolean;  // GET /api/me only: the subjects' cards are on (SUBJECTS_FILE): the Forum tab's row, the timetable's way in
   teams?: { consent: boolean };   // GET /api/me only: my own consent to team events (server evteams.CONSENT)
+  nameShare?: { on: boolean; phone: boolean } | null; // students: my name (and phone) for the creator's contacts; null: not answered yet (server logic/nameshare.py)
   kriGoogle?: boolean; // GET /api/me only: Google may answer my assistant first (key, switch, my policy); my own yes to it (server assistant.GOOGLE_YES); absent: never
   reports?: { consent: boolean; legacy?: boolean }; // GET /api/me only: my report consent, including an older consent I can still withdraw
   support?: (PersonRef & { username: string })[]; // GET /api/me: "Support & ideas": the creator, then the main admin

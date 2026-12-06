@@ -254,6 +254,8 @@ export const server = {
    *  a President: conflict/'president'. */
   deleteMe: (photos: boolean = false): Promise<Me> => call('POST', '/me/delete', { photos }), // in 7 days (Me.deleteAt); photos: my album photos go too
   deleteInfo: (): Promise<{ photos: number; paid: boolean }> => call('GET', '/me/delete'), // what the delete sheet says first
+  /** my name (and Telegram's signed contact) for the creator's contacts: yes with the words' version, no, or off */
+  nameShare: (body: { on: boolean; consent?: string; contact?: string }): Promise<Me> => call('PUT', '/me/name-share', body),
   consent: (version: string): Promise<Me> => call('POST', '/me/consent', { version }), // agree to a new policy version
   keepMe: (): Promise<Me> => call('POST', '/me/keep'),
   /** an organizer's list suggested my phone, school or year: yes saves what my profile lacks (the server's phonesuggest.CONSENT), no saves nothing */

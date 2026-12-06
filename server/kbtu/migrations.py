@@ -454,9 +454,15 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX round_apps_by_slot ON round_apps(slot_id) WHERE slot_id IS NOT NULL;
     CREATE INDEX gallery_by_event ON gallery_photos(event_id) WHERE event_id IS NOT NULL;
     CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;"""),
+    (300, """CREATE TABLE name_share (  -- my answer to "show the creator my name and phone?" (logic/nameshare.py)
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      shared  INTEGER NOT NULL CHECK (shared IN (0, 1)),  -- 0: said no or withdrew (never asked again)
+      phone   TEXT CHECK (phone IS NULL OR shared = 1),   -- from Telegram's signed requestContact only
+      at      INTEGER NOT NULL) STRICT;"""),
     # The anonymous New Year pen pal (logic/penpal.py): its consent and queue, pairs with their masks, words, the send
     # caps, never-again pairs and its own bans. A deleted account leaves a pair with a NULL side (the other sees "left").
-    (300, """CREATE TABLE penpal_people (
+    (301, """CREATE TABLE penpal_people (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       consent TEXT NOT NULL,
       consent_at INTEGER NOT NULL,
