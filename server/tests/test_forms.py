@@ -152,8 +152,7 @@ def test_cli_csv(form, capsys):
 
 def test_closed_answers_expire_from_exports_and_nightly_storage(form, monkeypatch):
     c, con = form
-    now = logic.now()
-    deadline = (now // 86400 + 366) * 86400 - 5 * 3600 + 600  # nightly retention window
+    deadline = logic.core.day_start(logic.now()) + 366 * 86400 + 600  # nightly retention window
     clock = [deadline - forms.KEEP]
     set_clock(monkeypatch, lambda: clock[0])
     assert c.post("/api/f/abroad", json={"age": "21", "story": "Example private answer"}).status_code == 200
@@ -176,7 +175,7 @@ def test_closed_answers_expire_from_exports_and_nightly_storage(form, monkeypatc
 @pytest.mark.parametrize("action", ["night", "answer", "close"])
 def test_open_form_expires_one_year_after_last_answer(form, monkeypatch, action):
     _, con = form
-    deadline = (logic.now() // 86400 + 366) * 86400 - 5 * 3600 + 600
+    deadline = logic.core.day_start(logic.now()) + 366 * 86400 + 600
     clock = [deadline - forms.KEEP - 86400]
     set_clock(monkeypatch, lambda: clock[0])
     forms.submit(con, "abroad", {"age": "21"})

@@ -66,7 +66,7 @@ def test_failing_child_cancels_siblings_under_lock(env, monkeypatch):
 
 def test_failed_backup_leaves_no_daily_marker(env, con, monkeypatch):
     _, cfg = env
-    monkeypatch.setattr(chores.time, "time", lambda: 20000 * 86400 - 5 * 3600 + 5 * 3600)  # 05:00 Almaty
+    monkeypatch.setattr(chores.time, "time", lambda: 20000 * 86400)  # 05:00 Almaty
     monkeypatch.setattr(chores, "_backup_retry", 0.0)
     root = Path(cfg.db_path).parent / "backups"
     root.mkdir()

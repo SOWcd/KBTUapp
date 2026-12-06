@@ -18,6 +18,12 @@ CHAT, OTHER = -1001777, -1001888  # the club's linked group; a group no org hold
 PLAN = "Teambuilding tomorrow at 18:00 in room 305, I'll order pizza for everyone"
 
 
+@pytest.fixture(autouse=True)
+def _clock(monkeypatch):
+    now = logic.core.at("2026-12-06", "00:21")
+    monkeypatch.setattr(time, "time", lambda: now)  # model dates, daily caps and assertions share one day
+
+
 def _setup(env):
     """Club 1 with its own group linked (its chat card); President 20, member 30, outsider 40."""
     _, cfg = env
@@ -31,7 +37,7 @@ def _setup(env):
 
 
 def _day(days: int) -> str:
-    return time.strftime("%Y-%m-%d", time.gmtime(time.time() + autoev.TZ + days * 86400))
+    return time.strftime("%Y-%m-%d", time.gmtime((logic.core.day_of(logic.now()) + days) * 86400))
 
 
 def _form(title="Teambuilding", day=1, start="18:00", **kw) -> str:
@@ -76,7 +82,7 @@ def test_plan_to_a_meeting_draft(env, monkeypatch):
     assert '{"event": false}' in calls[0][0]["content"] and calls[0][1]["content"] == PLAN  # the text alone, no author
     e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
     assert (e["status"], e["org_id"], e["title"], e["meeting"], e["visibility"], e["created_by"]) == ("draft", 1, "Teambuilding", 1, "members", None)
-    assert time.strftime("%Y-%m-%d %H:%M", time.gmtime(e["starts_at"] + autoev.TZ)) == f"{_day(1)} 18:00"
+    assert e["starts_at"] == logic.core.at(_day(1), "18:00")
     # the President hears it once, a button into Studio; Studio's leaders see it on top with the message's link
     m = con.execute("SELECT * FROM bot_outbox WHERE kind = 'group_event'").fetchall()
     assert [(r["user_id"], r["ref"]) for r in m] == [(ids["pres"], f"ge:{eid}")]
