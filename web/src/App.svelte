@@ -407,14 +407,13 @@
      their glass takes the content's colour, as the tab bar's does. 0 high outside fullscreen (--tg-head: 0); the eased
      stops avoid the kink a linear fade leaves (read as a hard line) */
   .tgfade { position: absolute; top: 0; left: 0; right: 0; height: min(calc(var(--tg-head) * 99), calc(var(--safe-top) + 56px));
-    z-index: calc(var(--z-capsule) - 1); pointer-events: none; background: var(--bg); --k: 1;
+    z-index: calc(var(--z-capsule) - 1); pointer-events: none; background: var(--bg);
     -webkit-mask-image: var(--tgfade-mask); mask-image: var(--tgfade-mask);
-    --tgfade-mask: linear-gradient(#000 var(--safe-top), rgb(0 0 0 / calc(var(--k) * 0.8)) calc(var(--safe-top) + 4px),
-      rgb(0 0 0 / calc(var(--k) * 0.6)) calc(var(--safe-top) + 8px), rgb(0 0 0 / calc(var(--k) * 0.42)) calc(var(--safe-top) + 13px),
-      rgb(0 0 0 / calc(var(--k) * 0.28)) calc(var(--safe-top) + 19px), rgb(0 0 0 / calc(var(--k) * 0.17)) calc(var(--safe-top) + 26px),
-      rgb(0 0 0 / calc(var(--k) * 0.09)) calc(var(--safe-top) + 34px), rgb(0 0 0 / calc(var(--k) * 0.04)) calc(var(--safe-top) + 43px),
-      rgb(0 0 0 / calc(var(--k) * 0.01)) calc(var(--safe-top) + 52px), transparent); }
-  :global(html[data-theme='light']) .tgfade { --k: 0.6; } /* a light page needs less: no dark scrim to melt into */
+    --tgfade-mask: linear-gradient(#000 var(--safe-top), rgb(0 0 0 / 0.8) calc(var(--safe-top) + 4px),
+      rgb(0 0 0 / 0.6) calc(var(--safe-top) + 8px), rgb(0 0 0 / 0.42) calc(var(--safe-top) + 13px),
+      rgb(0 0 0 / 0.28) calc(var(--safe-top) + 19px), rgb(0 0 0 / 0.17) calc(var(--safe-top) + 26px),
+      rgb(0 0 0 / 0.09) calc(var(--safe-top) + 34px), rgb(0 0 0 / 0.04) calc(var(--safe-top) + 43px),
+      rgb(0 0 0 / 0.01) calc(var(--safe-top) + 52px), transparent); }
   :global(html[data-web]) .tgfade { display: none; }
   :global(html[data-web]) .tab { -webkit-mask-position: 0 0; mask-position: 0 0; } /* the home-screen app's --tg-head is its bar's room */
   .botfade { position: absolute; inset: 0; z-index: calc(var(--z-nav) - 1); pointer-events: none; background: var(--bg);
