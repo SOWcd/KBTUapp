@@ -232,6 +232,8 @@ def stats_day(con) -> None:
     con.execute("DELETE FROM roster_pending WHERE created_at <= ?", (core.now() - 90 * 86400,))
     from . import phonesuggest
     con.execute("DELETE FROM profile_suggestions WHERE created_at <= ?", (core.now() - phonesuggest.KEEP,))  # 30 days, as the policy says
+    from . import nameshare
+    con.execute("DELETE FROM name_share WHERE version != ?", (nameshare.CONSENT,))  # reworded: old answers (and phones) go, asked again
     from .account import PREFILL_KEEP
     for table in ("prefill", "prefill_rest"):
         con.execute(f"DELETE FROM {table} WHERE loaded_at <= ?", (core.now() - PREFILL_KEEP,))

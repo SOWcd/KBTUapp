@@ -47,6 +47,7 @@ interface WebApp {
   openInvoice?(url: string, cb?: (status: InvoiceStatus) => void): void;
   downloadFile?(p: { url: string; file_name: string }, cb?: (ok: boolean) => void): void;
   requestWriteAccess?(cb?: (ok: boolean) => void): void;
+  requestContact?(cb?: (ok: boolean, r?: { response?: string }) => void): void;
   readTextFromClipboard?(cb: (text: string | null) => void): void;
   addToHomeScreen?(): void;
   checkHomeScreenStatus?(cb: (s: string) => void): void;
@@ -329,6 +330,15 @@ export function requestWriteAccess(): Promise<boolean> {
   return new Promise((done) => {
     if (!can('6.9') || !W?.requestWriteAccess) return done(false);
     tgTry((w) => w.requestWriteAccess!((ok) => done(!!ok)));
+  });
+}
+
+/** My phone through Telegram's own dialog (6.9+): its signed answer for the server to check, or null (declined, unsupported) */
+export function requestContact(): Promise<string | null> {
+  return new Promise((done) => {
+    if (!can('6.9') || !W?.requestContact) return done(null);
+    const t = setTimeout(() => done(null), 60e3); // a client that never answers: the chat still opens
+    try { W.requestContact((ok, r) => { clearTimeout(t); done((ok && r?.response) || null); }); } catch { clearTimeout(t); done(null); }
   });
 }
 
