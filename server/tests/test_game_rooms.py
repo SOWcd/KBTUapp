@@ -216,7 +216,7 @@ def test_spy_guesses_during_the_talk(env):
 def test_one_more_round_in_the_same_room(env, monkeypatch):
     """After the reveal the host plays again: the same room and code, those still there, a new place; not a new room."""
     c, cfg = env
-    t0 = int(time.time())
+    t0 = 20_000 * 86400 + 12 * 3600  # noon UTC keeps both rounds in the same daily cap window
     set_clock(monkeypatch, lambda: t0)
     monkeypatch.setattr(logic.rooms, "A_DAY", 1)
     monkeypatch.setattr(logic.spy, "LOCATIONS", ("submarine", "space_station"))
