@@ -58,7 +58,6 @@
   import { ux } from '../../lib/ux';
   import HeroArt from './HeroArt.svelte';
   import { coverFor, focusPos } from '../../lib/photo';
-  import Everything from './Everything.svelte';
   import GalleryCard from './GalleryCard.svelte';
   import Chip from '../../ui/Chip.svelte';
   import { afishaFilter, filterEvents, choices, active, pick, clearFilter } from '../../lib/state/afisha.svelte';
@@ -294,6 +293,17 @@
   // the pull-down search: the app's global one (events, clubs, people, news, the forum, places, subjects)
   let q = $state('');
   const searching = $derived(!!q.trim());
+  // Global search is not drawn on the first screen. Warm it after that paint and on focus, so a ready search renders
+  // in the keystroke's frame; typing before the warm-up finishes still opens the same component once it arrives.
+  let Everything = $state<typeof import('./Everything.svelte').default>();
+  let searchLoad: Promise<void> | undefined;
+  const loadSearch = () => searchLoad ??= import('./Everything.svelte').then((m) => { Everything = m.default; }).catch(() => { searchLoad = undefined; });
+  onMount(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const frame = requestAnimationFrame(() => { timer = setTimeout(loadSearch); });
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+  });
+  $effect(() => { if (q.trim()) void loadSearch(); });
   // The top row (the first-day review: the search hid above the page and the map inside "More", so newcomers found
   // neither): both at rest, the field with the map and "More" round at its end.
   // Where the side pills are (ui.pills) the bar has its own search and nothing changes.
@@ -446,7 +456,7 @@
   {#if showClasses && offToday}<p class="off t-foot">{t('list.dayOff')}</p>{/if}
 {/snippet}
 
-<div class="page scroll stagger">
+<div class="page scroll stagger" onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
   {#if ui.pills || fresh === 'b'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
   {#if fresh}
     {@const v = fresh}
@@ -467,7 +477,7 @@
   {/if}
   {#if !fresh}{@render intro()}{/if}
   {#if searching}
-    <Everything {q} events={searchable} />
+    {#if Everything}<Everything {q} events={searchable} />{/if}
   {:else}
   <div class="home-layout">
   <div class="overview stagger">

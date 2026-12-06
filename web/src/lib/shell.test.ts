@@ -118,6 +118,7 @@ describe('shellOf', () => {
     { fileName: 'assets/TicketView-T.js', name: 'TicketView', imports: ['assets/qr-Q.js'], css: ['assets/TicketView-T.css'] },
     { fileName: 'assets/OfflineTickets-O.js', name: 'OfflineTickets', imports: ['assets/qr-Q.js'] },
     { fileName: 'assets/Menu-N.js', name: 'Menu', imports: ['assets/ui-UI.js'] },
+    { fileName: 'assets/Everything-S.js', name: 'Everything', imports: ['assets/ui-UI.js'], css: ['assets/Everything-S.css'] },
     { fileName: 'assets/qr-Q.js', name: 'qr' },
     { fileName: 'assets/EventSheet-S.js', name: 'EventSheet', imports: ['assets/maplibre-M.js'] },
     { fileName: 'assets/maplibre-M.js', name: 'maplibre' },
@@ -130,6 +131,7 @@ describe('shellOf', () => {
     expect(s.entry).toBe('assets/index-ENTRY.js');
     expect(s.sdk).toBe('https://telegram.org/js/telegram-web-app.js?59');
     expect(s.files).toEqual([
+      'assets/Everything-S.css', 'assets/Everything-S.js',
       'assets/Menu-N.js', 'assets/OfflineTickets-O.js', 'assets/TicketView-T.css', 'assets/TicketView-T.js', 'assets/WebEntrance-W.js', 'assets/en-E.js',
       'assets/index-CSS.css', 'assets/index-ENTRY.js', 'assets/inter-cyrillic-ext-opsz-normal-X.woff2',
       'assets/inter-cyrillic-opsz-normal-C.woff2', 'assets/inter-latin-opsz-normal-AAA.woff2', 'assets/kk-K.js', 'assets/qr-Q.js', 'assets/ru-R.js', 'assets/ui-UI.js',
@@ -161,7 +163,7 @@ describe('shellOf', () => {
   });
 
   it('knows the chunks and fonts it must carry', () => {
-    expect(LAZY).toEqual(expect.arrayContaining(['WebEntrance', 'TicketView', 'OfflineTickets', 'Menu', 'ru', 'kk', 'en']));
+    expect(LAZY).toEqual(expect.arrayContaining(['WebEntrance', 'TicketView', 'OfflineTickets', 'Menu', 'Everything', 'ru', 'kk', 'en']));
     expect(FONTS.test('assets/inter-cyrillic-ext-opsz-normal-BwkfbSeq.woff2')).toBe(true);
     expect(FONTS.test('assets/inter-vietnamese-opsz-normal-BwkfbSeq.woff2')).toBe(false);
   });
