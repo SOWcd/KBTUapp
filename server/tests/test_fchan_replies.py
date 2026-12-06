@@ -396,9 +396,9 @@ def test_reply_reports_reach_moderators(env, monkeypatch):
     assert rem[0]["id"] == rid and rem[0]["undo"] is True and rem[0]["anon"] is True
     assert w.c.post(f"/api/forum-replies/{rid}/restore", headers=tma(3)).status_code == 204
     assert w.con.execute("SELECT COUNT(*) FROM fchan_reply_reports").fetchone()[0] == 0
-    # the reply's post is anonymous: the owner's reveal goes through it, audited as for the post
+    # no reveal from the app, the owner's neither (the server's admin CLI alone)
     w.con.execute("UPDATE users SET role = 'admin', is_founder = 1 WHERE tg_id = 3")
-    assert w.c.post(f"/api/forum-posts/{w.pid}/reveal", headers=tma(3)).json()["id"] == w.ann["id"]
+    assert w.c.post(f"/api/forum-posts/{w.pid}/reveal", headers=tma(3)).status_code in (404, 405)
 
 
 def test_reply_lost_needs_explicit_again(env, monkeypatch):

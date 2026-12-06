@@ -183,14 +183,10 @@ def test_post_moderation_reveal_and_delete(env, monkeypatch):
     assert [x["id"] for x in q["held"]] == [p["id"]] and q["held"][0]["author"] is None and q["held"][0]["why"] == "ai"
     assert c.get("/api/forum-posts/mod", headers=A).status_code == 403
     assert c.get("/api/forum-posts/revealed", headers=A).json() == {"revealed": 0, "next": None}
-    # only the owner reveals, and it's in the audit log
-    assert c.post(f"/api/forum-posts/{p['id']}/reveal", headers=M).status_code == 403
-    login(c, 5, "adm")  # an admin who isn't the owner: no
-    con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 5")
-    assert c.post(f"/api/forum-posts/{p['id']}/reveal", headers=tma(5)).status_code == 403
-    assert c.post(f"/api/forum-posts/{p['id']}/reveal", headers=X).json()["id"] == ann["id"]
-    assert [r[0] for r in con.execute("SELECT target FROM audit_log WHERE action = 'reveal_anon'")] == [f"fchan:{p['id']}"]
-    assert c.get("/api/forum-posts/revealed", headers=A).json() == {"revealed": 1, "next": None}
+    # no client reveals, the owner neither: the route is gone (the server's admin CLI alone, test_reveal_cli)
+    for h in (M, X):
+        assert c.post(f"/api/forum-posts/{p['id']}/reveal", headers=h).status_code in (404, 405)
+    assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'reveal_anon'").fetchone()
     # the moderator lets it out: the bot sends it, signed with no name
     assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=M, json={"ok": True}).status_code == 204
     tick(cfg, tg, con)
@@ -720,7 +716,6 @@ def test_post_faces_and_reactions(env, monkeypatch):
 
 def test_deleted_account_anon_post_not_revealed(env, monkeypatch):
     """The owner's reveal of an anonymous post: none for a deleted account's (the policy: no one learns it any more)."""
-    import pytest
     c, cfg, _, _ = setup(env, monkeypatch)
     login(c, 1, "ann")
     boss = login(c, 2, "bob")
@@ -729,13 +724,42 @@ def test_deleted_account_anon_post_not_revealed(env, monkeypatch):
     con.execute("""INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at)
         SELECT id, 'an anonymous one', 1, 'live', 777, 0 FROM users WHERE tg_id = 1""")
     pid = con.execute("SELECT id FROM fchan_posts").fetchone()[0]
-    v = logic.Viewer(boss["id"], "admin", True)
-    assert logic.fchannel.reveal(con, v, pid)["id"]                                              # a live account's: the owner may
+    assert logic.fchannel.reveal(con, boss["id"], pid, "threat")                                 # a live account's: the owner may
     con.execute("UPDATE users SET tg_id = -5 WHERE tg_id = 1")                                  # as a deletion leaves it: a placeholder
-    with pytest.raises(logic.ApiError):
-        logic.fchannel.reveal(con, v, pid)
+    assert logic.fchannel.reveal(con, boss["id"], pid, "threat") is None
     con.close()
 
+
+def test_reveal_cli(env, monkeypatch, capsys):
+    """The one way to an anonymous author: the server's `admin reveal <post> --reason`, the creator's, audited as the
+    app's "revealed" count reads it; the Telegram name and @username only."""
+    import pytest
+    from kbtu import admin
+    c, cfg, _, _ = setup(env, monkeypatch)
+    ann = login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET tg_username = 'ann_tg' WHERE id = ?", (ann["id"],))
+    con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at) VALUES (?, 'a threat', 1, 'live', 777, 0)", (ann["id"],))
+    pid = con.execute("SELECT id FROM fchan_posts").fetchone()[0]
+    monkeypatch.setattr(admin.config, "load", lambda: cfg)
+    with pytest.raises(SystemExit, match="no owner"):  # the creator's alone: none yet, nobody's
+        admin.main(["reveal", str(pid), "--reason", "threat"])
+    boss = login(c, 2, "bob")
+    con.execute("UPDATE users SET is_founder = 1, role = 'admin' WHERE id = ?", (boss["id"],))
+    for bad in (["reveal", str(pid)], ["reveal", str(pid), "--reason", "  "], ["reveal", str(pid), "threat"]):  # no reason: nothing
+        with pytest.raises(SystemExit):
+            admin.main(bad)
+    assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'reveal_anon'").fetchone()
+    admin.main(["reveal", str(pid), "--reason", "a threat to a teacher"])
+    assert capsys.readouterr().out == f"post {pid}: Ann   @ann_tg\n"  # no student name, ID or Telegram id
+    assert [tuple(r) for r in con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'reveal_anon'")] == [
+        (boss["id"], f"fchan:{pid}", '{"reason": "a threat to a teacher"}')]
+    assert c.get("/api/forum-posts/revealed", headers=tma(1)).json()["revealed"] == 1
+    con.execute("UPDATE fchan_posts SET anon = 0")  # a signed one: nothing to reveal, nothing logged
+    with pytest.raises(SystemExit, match="no anonymous post"):
+        admin.main(["reveal", str(pid), "--reason", "again"])
+    assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'reveal_anon'").fetchone()[0] == 1
+    con.close()
 
 def test_post_hot(env, monkeypatch):
     """"Being discussed": HOT comments or more still up in the last hour; older ones, fewer, or deleted ones: not."""
