@@ -32,11 +32,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.middleware.gzip import GZipMiddleware
 
-<<<<<<< HEAD
-from . import ai, auth, bot, config, db, docs, logic, media, server_errors, wallet
-=======
-from . import ai, auth, bot, config, db, docs, logic, media, timings, wallet
->>>>>>> origin/main
+from . import ai, auth, bot, config, db, docs, logic, media, server_errors, timings, wallet
 from .logic import ApiError, Viewer
 from .logic import web_auth
 
