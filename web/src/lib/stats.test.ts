@@ -91,19 +91,20 @@ describe('usage counters', () => {
     vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 16));
     const { count, crashed, timed, flush } = await launch(null);
     vi.stubGlobal('location', { origin: 'https://app.test' });
-    crashed('tab.forum', Object.assign(new TypeError("Cannot read properties of undefined (reading 'x')"), { stack: 'at f (https://app.test/assets/A.js:1:2)' }));
+    crashed('tab.forum', Object.assign(new TypeError("Cannot read properties of undefined (reading 'x')"), { stack: 'at f (https://app.test/assets/A-x1_y-2.js:1:2)\n    at g (https://app.test/assets/B.js:3:4)' }));
     crashed('tab.forum', new TypeError('x is not a function')); // its stack has no frame of ours: a foreign script's
     crashed('tab.forum', new Error('Failed to fetch dynamically imported module: https://x/Map.js'));
     crashed('tab.forum', new TypeError('Failed to fetch')); // Chrome: a fetch with no answer
     crashed('tab.forum', new TypeError('Load failed')); // Safari's words for it
     crashed('tab.forum', 'weird');
+    crashed('tab.forum', new DOMException('The operation was aborted.', 'AbortError'));
     crashed('tab.forum', Object.assign(new Error('full'), { code: 'full', data: {} })); // an ApiErr: counted as the call
     crashed('tab.forum', 'ResizeObserver loop completed with undelivered notifications.'); // the browser's notice, not a crash
     count('api.sheet.pay.network');
     timed('sheet.event', performance.now() - 300);
     vi.advanceTimersByTime(40);
     flush();
-    expect(sent()).toEqual([{ 'js.tab.forum.type': 2, 'jst.tab.forum.undef': 1, 'jst.tab.forum.ext': 1, 'js.tab.forum.chunk': 1, 'js.tab.forum.fetch': 2, 'js.tab.forum.other': 1, 'api.sheet.pay.network': 1, 'tti.sheet.event.ios.2': 1 }]);
+    expect(sent()).toEqual([{ 'js.tab.forum.type': 2, 'jst.tab.forum.undef': 1, 'jst.tab.forum.ext': 1, 'jsat.A-x1_y-2.1.2': 1, 'js.tab.forum.chunk': 1, 'js.tab.forum.fetch': 2, 'js.tab.forum.other': 2, 'jso.tab.forum.value': 1, 'jso.tab.forum.abort': 1, 'api.sheet.pay.network': 1, 'tti.sheet.event.ios.2': 1 }]);
   });
 
   it('a visit over midnight is split between the two days', async () => {
