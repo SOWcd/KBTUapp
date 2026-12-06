@@ -574,3 +574,34 @@ test('Spy, the reveal', async ({ open }) => {
   await shot(p, 'spy-reveal', undefined, true);
 });
 
+
+// The New Year pen pal's sheet in its four states (server off by default: /api/me is told it's on, /api/penpal is
+// answered here), at 375 in both themes, saved beside the baselines (e2e/snapshots/penpal: looked at by the owner
+// before ENABLE_PENPAL goes on, never compared, never committed). The masks only: no person anywhere on it.
+const PENPAL = {
+  rules: { consent: false, joinsLeft: 2, open: true },
+  waiting: { consent: true, joinsLeft: 1, open: true, waiting: 1795618800 },
+  chat: { consent: true, joinsLeft: 1, open: true, pair: { me: 0, other: 7, at: 1795600000, ended: null, msgs: [
+    { id: 1, mine: false, text: 'Hi! How is the exam session going?', at: 1795600100 },
+    { id: 2, mine: true, text: 'Hi 🙂 Almost done, only calculus left. Which year are you in?', at: 1795600200 },
+    { id: 3, mine: false, text: 'A secret 😄 I had calculus too, ask if you need tips', at: 1795600300 },
+    { id: 4, mine: true, text: 'Send me your ••• , easier there', at: 1795600400 }] } },
+  left: { consent: true, joinsLeft: 2, open: true, pair: { me: 0, other: 7, at: 1795600000, ended: 'left', msgs: [] } },
+};
+for (const [name, state] of Object.entries(PENPAL)) test(`the pen pal: ${name}`, async ({ open, page }, info) => {
+  await page.route((u) => u.pathname === '/api/me', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const r = await route.fetch(), me = await r.json();
+    await route.fulfill({ response: r, json: { ...me, off: (me.off ?? []).filter((a: string) => a !== 'penpal') } });
+  });
+  await page.route((u) => u.pathname === '/api/penpal', (route) => route.fulfill({ json: state }));
+  const p = await ali(open);
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('pp.row'), exact: true }).click();
+  const sheet = page.getByRole('dialog').last();
+  await expect(sheet.getByText(name === 'rules' ? tr('pp.rules1') : name === 'waiting' ? tr('pp.waitT') : name === 'chat' ? 'calculus too' : tr('pp.left'), { exact: false }).first()).toBeVisible();
+  await page.clock.fastForward(5000);
+  await p.look(`penpal-${name}`);
+  expect.soft(await sticksOut(page), `penpal-${name}: past the screen's sides`).toEqual([]);
+  if (process.env.PW_WS) await page.screenshot({ path: `e2e/snapshots/penpal/penpal-${name}-${info.project.name}.png`, animations: 'disabled' });
+});

@@ -359,7 +359,7 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
 /** an area a deployment can switch off: `portal` is the university's own sign-in */
-export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal';
+export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal';
 export interface Me {
   birthDate?: string | null; // full ISO date, only in my own account
   birthdayToday?: boolean;
@@ -886,7 +886,7 @@ export interface AutoEvent { id: Id; org: OrgRef; title: string; startsAt: Ts; p
   cover: EventCard['cover']; emoji: string; color: string; tint?: string } // cover: the post's picture (server autoev.cover)
 /** A decision of the last 30 days: who (by), on what (kind: the audit target's, text), whether Undo still takes it back. */
 export interface DoneRow { id: Id; action: string; target: string /* the audit's, 'comment:5' */; kind: string; text: string; by: string | null; mine: boolean; at: Ts; undone: boolean; undo: boolean }
-export interface Inbox { items: InboxItem[]; done: DoneRow[]; flaws?: number; santa?: number; voices?: number } // santa: open Secret Santa chat reports (their own row); voices: unread lines and offers to the creator
+export interface Inbox { items: InboxItem[]; done: DoneRow[]; flaws?: number; santa?: number; penpal?: number; voices?: number } // santa: open Secret Santa chat reports (their own row); voices: unread lines and offers to the creator
 
 export interface PersonCard extends PersonRef {
   forum?: Pick<ForumMe, 'skills' | 'open'>;              // their skills and "open to projects", for those who see the forum
@@ -1039,6 +1039,15 @@ interface SantaThread { closed: boolean; msgs: SantaMsg[] } // closed: one of th
 export interface SantaReport { id: Id; at: Ts; title: string; giver: PersonRef | null; to: PersonRef | null; byGiver: boolean; msgs: { id: Id; fromGiver: boolean; text: string; at: Ts }[] }
 /** to: where I write as my person's Santa; from: with my own Santa (null: no such pair) */
 export interface SantaChats { to: SantaThread | null; from: SantaThread | null }
+
+/** The New Year pen pal as I see it (server logic/penpal.py view). why: I may not take part (need_student, staff,
+ *  banned, young); waiting: when the day's batch runs; pair: two masks (indexes the app names, pp.mask0..15), never
+ *  a person; ended: 'left' (the other side left, was banned or reported it) or 'reported' (I did), its words gone */
+export interface Penpal { consent: boolean; joinsLeft: number; open: boolean; why?: 'need_student' | 'staff' | 'banned' | 'young'; waiting?: Ts;
+  pair?: { me: number; other: number; at: Ts; ended: null | 'left' | 'reported'; msgs: SantaMsg[] } }
+type PenpalSide = { person: PersonRef | null; mask: number; banned: boolean }
+/** a reported pen pal thread, for the app's staff alone: both people and masks, by: the side that reported it */
+export interface PenpalReport { id: Id; at: Ts; by: 'a' | 'b'; a: PenpalSide; b: PenpalSide; msgs: { id: Id; fromA: boolean; text: string; at: Ts }[] }
 
 /** A game room as this player sees it (server logic/rooms.py; the game's own fields: logic/spy.py). v: its version (a
  *  poll sends it back and gets 204 until it moves); now: the server's clock (deadline - now = the time left, whatever

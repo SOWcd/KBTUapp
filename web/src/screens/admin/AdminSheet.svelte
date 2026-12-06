@@ -15,6 +15,7 @@
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import HandHeart from '@lucide/svelte/icons/hand-heart';
   import Gift from '@lucide/svelte/icons/gift';
+  import Mail from '@lucide/svelte/icons/mail';
   import MapPinned from '@lucide/svelte/icons/map-pinned';
   import Armchair from '@lucide/svelte/icons/armchair';
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
@@ -113,6 +114,7 @@
     { icon: ChartNoAxesColumn, title: t('research.requests'), to: () => sheets.adminResearch(), count: data.researchRequests?.filter((r) => !r.approved).length ?? 0 },
     { icon: HandHeart, title: t('sp.queue'), to: () => sheets.adminDonations(), count: data.donations?.filter((d) => d.status === 'pending').length ?? 0, on: owner },
     { icon: Gift, title: t('santa.repTitle'), to: () => sheets.santaReports(), count: data.inbox?.santa ?? 0, on: !!data.inbox?.santa },
+    { icon: Mail, title: sw('ppa.repTitle'), to: () => sheets.penpalReports(), count: data.inbox?.penpal ?? 0, on: !!data.inbox?.penpal },
     // what people told the creator from the app: anonymous lines and offers to help, the unread on the row
     { icon: MessageSquareHeart, title: t('vo.title'), to: () => sheets.adminVoices(), count: data.inbox?.voices ?? 0, on: admin },
     { icon: ScrollText, title: t('audit.title'), to: () => sheets.adminAudit(), on: owner },
