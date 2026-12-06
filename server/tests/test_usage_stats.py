@@ -139,7 +139,7 @@ def test_web_flows_errors_and_timings_match_the_allowlist():
     names = set(re.findall(r"'((?:signup|paid|post|edit|join|streak)\.[a-z0-9]+)'", src))
     assert names == {k for k in (*stats.FLOW_KEYS, *stats.STREAK) if k.startswith(("signup.", "paid.", "post.", "edit.", "join.", "streak."))}
     union = lambda name: re.findall(r"'([a-z_]+)'", re.search(rf"type {name} = (.*?);", src, re.S).group(1))  # noqa: E731
-    assert tuple(union("JsShape")) == stats.JS_SHAPES
+    assert tuple(union("JsShape")) == stats.JS_SHAPES and tuple(union("JsOther")) == stats.JS_OTHER
     assert tuple(union("JsKind")) == stats.JS_KINDS and tuple(union("ApiKind")) == stats.API_KINDS
     codes = re.search(r"interface ApiError \{ error: (.*?);", (web / "lib/api/types.ts").read_text(encoding="utf-8")).group(1)
     assert set(re.findall(r"'([a-z_]+)'", codes)) == set(stats.API_KINDS) - {"network", "server", *stats.EXPECTED}  # the server's codes, all of them
@@ -159,6 +159,19 @@ def test_errors_timings_and_flows_counted_by_class_only(env):
                 "js.tab.forum.Cannot read properties": 1, "api.sheet.admin.network": 1, "tti.sheet.event.ios.9": 1, "andr.play": 1})
     assert totals(con) == {"tti.sheet.event.ios.2": 1, "tti.tab.forum.android.5": 3, "js.tab.forum.type": 1, "api.sheet.pay.network": 2,
                            "signup.tap": 1, "post.drop": 1, "streak.t2": 1, "do.share": 1}  # a message, the admin sheet, a page step: dropped
+
+
+def test_crash_locations_bounded(env, monkeypatch):
+    c, _ = env
+    stats._spent.clear()
+    con = db.connect(DB[0])
+    post(c, 9, {"jsat.index-AbC_12-x.1.23456": 2, "jso.tab.forum.abort": 1, "jsat.a b.1.2": 1, "jsat.x.1.2.3": 1, "jsat.x.123456.1": 1})
+    assert totals(con) == {"jsat.index-AbC_12-x.1.23456": 2, "jso.tab.forum.abort": 1}  # a space, an extra part, a long line: dropped
+    post(c, 9, {f"jsat.c{i}.1.1": 1 for i in range(5)})
+    assert sum(k.startswith("jsat.c") for k in totals(con)) == stats.JSAT_IN_BATCH
+    monkeypatch.setattr(stats, "JSAT_DAY", len(stats._jsat))  # the day's ceiling reached: a known location still counts
+    post(c, 9, {"jsat.new.1.1": 1, "jsat.index-AbC_12-x.1.23456": 1})
+    assert "jsat.new.1.1" not in totals(con) and totals(con)["jsat.index-AbC_12-x.1.23456"] == 3
 
 
 def test_failed_calls_counted_by_route_only(env):
