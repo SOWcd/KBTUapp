@@ -461,7 +461,8 @@ MIGRATIONS: list[tuple[int, str]] = [
       consent TEXT NOT NULL,
       consent_at INTEGER NOT NULL,
       waiting_since INTEGER,
-      joins INTEGER NOT NULL DEFAULT 0) STRICT;
+      joins INTEGER NOT NULL DEFAULT 0,
+      reports INTEGER NOT NULL DEFAULT 0) STRICT;
     CREATE INDEX penpal_people_waiting ON penpal_people(waiting_since) WHERE waiting_since IS NOT NULL;
     CREATE TABLE penpal_pairs (
       id INTEGER PRIMARY KEY,

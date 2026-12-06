@@ -138,6 +138,7 @@ def test_messages_scrub_caps_and_masks(env, monkeypatch):
     assert r.json()["text"] == "hi ••• ••• ••• ••• ••• in 2025"
     assert c.post("/api/penpal/msgs", headers=tma(10), json={"text": "@only"}).status_code == 400  # nothing left but cuts
     assert c.post("/api/penpal/msgs", headers=tma(10), json={"text": "x" * 501}).status_code == 400
+    assert c.post("/api/penpal/msgs", headers=tma(10), json={"text": "a" * 999_000 + "@"}).status_code == 400  # refused before the regex
     other = _state(c, m)["pair"]
     assert [x["mine"] for x in other["msgs"]] == [False] and "nick" not in str(other)
     assert all(set(x) == {"id", "mine", "text", "at"} for x in other["msgs"])  # never who wrote it
@@ -170,7 +171,8 @@ def test_leave_and_rejoin(env, monkeypatch):
     assert outbox._render(con, push) is None  # the pair ended: the push goes quiet
     assert _join(c, m).json()["waiting"]
     assert _join(c, 10).json()["waiting"]
-    c.post("/api/penpal/leave", headers=tma(10))  # out of the queue: no pairs left after that
+    assert c.post("/api/penpal/leave", headers=tma(10)).json()["joinsLeft"] == 1  # out of the queue unpaired: the join comes back
+    con.execute("UPDATE penpal_people SET joins = 2 WHERE user_id = ?", (uid_of(con, 10),))
     assert _join(c, 10).json()["message"] == "penpal_joins"
 
 
@@ -208,6 +210,25 @@ def test_report_ban_and_staff_view(env, monkeypatch):
         "penpal_report_read", "penpal_ban", "penpal_unban", "penpal_report_done"}
     assert "rude" not in str(con.execute("SELECT data FROM audit_log").fetchall())
     assert _join(c, 10).status_code == 200 and _join(c, m).status_code == 200  # both got a pair back
+    assert c.post(f"/api/admin/penpal-reports/{r['id']}/ban", headers=tma(40), json={"side": side, "on": True}).status_code == 404  # no new ban from a handled one
+    assert c.post(f"/api/admin/penpal-reports/{r['id']}/ban", headers=tma(40), json={"side": side, "on": False}).status_code == 204  # its undo still works
+
+
+def test_reports_dont_reroll_partners(env, monkeypatch):
+    c, cfg = env
+    c, con = _on(c, cfg, monkeypatch)
+    _crowd(c, con)
+    me = uid_of(con, 10)
+    assert c.post("/api/penpal/report", headers=tma(10)).status_code == 200
+    assert c.post("/api/penpal/report", headers=tma(10)).status_code == 409  # an ended pair: nothing to report
+    assert _state(c, 10)["joinsLeft"] == 2  # the first report gave the pair back
+    _join(c, 10)
+    login(c, 50, "new")
+    other = uid_of(con, 50)
+    con.execute("UPDATE penpal_people SET waiting_since = NULL WHERE user_id = ?", (me,))
+    con.execute("INSERT INTO penpal_pairs (a, b, a_mask, b_mask, created_at) VALUES (?, ?, 0, 1, ?)", (me, other, T))
+    c.post("/api/penpal/report", headers=tma(10))
+    assert _state(c, 10)["joinsLeft"] == 1  # the second one did not
 
 
 def test_ban_ends_a_live_pair(env, monkeypatch):
@@ -269,6 +290,7 @@ def test_season_sweep(env, monkeypatch):
     penpal.forget(con)
     assert con.execute("SELECT COUNT(*) FROM penpal_pairs").fetchone()[0] == 1  # the open report
     assert con.execute("SELECT COUNT(*) FROM penpal_msgs").fetchone()[0] == 2
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind IN ('penpal_paired', 'penpal_msg')").fetchone()[0] == 0  # who talked to whom
     for t in ("penpal_people", "penpal_never", "penpal_sends"):
         assert con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0, t
     clock(monkeypatch, penpal.SEASON_END + penpal.REPORT_MAX + 86400)
@@ -278,6 +300,7 @@ def test_season_sweep(env, monkeypatch):
 
 def test_scrub():
     for raw, out in (("see www.site.com now", "see ••• now"), ("tg: t . me/abc", "tg: •••"), ("8 701 123 4567", "•••"),
-                     ("year 2026, room 305", "year 2026, room 305"), ("call 1234567", "call •••"), ("ok", "ok")):
+                     ("year 2026, room 305", "year 2026, room 305"), ("call 1234567", "call •••"), ("ok", "ok"),
+                     ("8 - 707 - 123 - 45 - 67", "•••"), ("8/707/123/45/67", "•••"), ("8_707_123_45_67", "•••"), ("@ durov", "•••"), ("t me/durov", "•••")):
         assert penpal.scrub(raw) == out, raw
     assert logic.penpal is penpal

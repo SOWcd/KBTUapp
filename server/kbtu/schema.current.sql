@@ -1214,7 +1214,8 @@ CREATE TABLE penpal_people (
       consent TEXT NOT NULL,
       consent_at INTEGER NOT NULL,
       waiting_since INTEGER,
-      joins INTEGER NOT NULL DEFAULT 0) STRICT;
+      joins INTEGER NOT NULL DEFAULT 0,
+      reports INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE penpal_sends (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL) STRICT;

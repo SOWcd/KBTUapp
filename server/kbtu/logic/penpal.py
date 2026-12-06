@@ -30,9 +30,9 @@ SEASON_END = calendar.timegm((2027, 1, 7, 0, 0, 0)) - TZ  # the policy's date: e
 REPORT_MAX = 90 * DAY  # a reported thread the staff haven't handled stays this long after the report, past SEASON_END too
 
 # links, Telegram, e-mails and @handles, phone-like runs of 7+ digits (spaces, dashes, dots or brackets between)
-_SCRUB = re.compile(r"(?i)(?:https?://|www\.|tg://)\S*|\b(?:t|telegram)\s*\.\s*me\b\S*|[\w.+-]*@\w\S*"
+_SCRUB = re.compile(r"(?i)(?:https?://|www\.|tg://)\S*|\b(?:t|telegram)\s*\.?\s*me\s*/\S*|\b(?:t|telegram)\s*\.\s*me\b\S*|[\w.+-]{0,64}@\s*\w\S*"
                     r"|\b[\w-]+(?:\.[\w-]+)*\.(?:com|ru|kz|org|net|me|io|app|link|ly|gg|xyz|info|site|online)\b\S*"
-                    r"|\+?\d(?:[\s().-]{0,2}\d){6,}")
+                    r"|\+?\d(?:[\W_]{0,3}\d){6,}")
 CUT = "•••"
 
 
@@ -147,7 +147,8 @@ def _end(con, p, uid: int) -> None:
 def leave(con, v: Viewer) -> dict:
     """Out of the queue, out of my pair, or done with an ended pair: whichever I am in."""
     with tx(con):
-        con.execute("UPDATE penpal_people SET waiting_since = NULL WHERE user_id = ?", (v.id,))
+        # out of the queue before a batch took me: that join was never used
+        con.execute("UPDATE penpal_people SET waiting_since = NULL, joins = MAX(joins - 1, 0) WHERE user_id = ? AND waiting_since IS NOT NULL", (v.id,))
         if p := _pair(con, v.id):
             _end(con, p, v.id)
     return view(con, v)
@@ -156,7 +157,10 @@ def leave(con, v: Viewer) -> dict:
 def write(con, v: Viewer, body: dict) -> dict:
     """A message into my live pair: one line, 1..MSG_MAX after the scrub; MSG_MIN a minute and MSG_DAY a day. The
     other side hears it from the bot: a template with no words, once an hour per pair at most."""
-    text = scrub(body["text"]) if isinstance(body.get("text"), str) else ""
+    raw = body.get("text")
+    if not isinstance(raw, str) or len(raw) > 2 * MSG_MAX:  # before the regex: a megabyte of text would hold the process
+        raise ApiError("bad_input", "text")
+    text = scrub(raw)
     if not 1 <= len(text) <= MSG_MAX or not text.replace(CUT, "").strip():
         raise ApiError("bad_input", "text")
     with tx(con):  # the counts and the insert as one: parallel taps can't pass the caps
@@ -181,17 +185,21 @@ def write(con, v: Viewer, body: dict) -> dict:
 
 def report(con, v: Viewer) -> dict:
     """Report my live pair: it shuts for both (the other side sees "left", as any end) and goes, whole, to the app's
-    staff; both sides get a pair back. The staff hear it from the bot, a template."""
+    staff; the other side gets a pair back, the reporter only for their first report. The staff hear it from the bot."""
     with tx(con):
         p = _pair(con, v.id)
         if not p:
             raise ApiError("not_found")
-        if not p["ended_at"]:
-            con.execute("UPDATE penpal_pairs SET ended_at = ?, reported_by = ?, reported_at = ? WHERE id = ?",
-                        (now(), _side(p, v.id), now(), p["id"]))
-            _give_back(con, p["a"])
-            _give_back(con, p["b"])
-            notify_staff(con, _mods(con), "penpal_reported", f"ppr:{p['id']}")
+        if p["ended_at"]:
+            raise ApiError("closed")  # already over (left, or reported): nothing of it is kept to send
+        s = _side(p, v.id)
+        con.execute("UPDATE penpal_pairs SET ended_at = ?, reported_by = ?, reported_at = ? WHERE id = ?", (now(), s, now(), p["id"]))
+        _give_back(con, p["b" if s == "a" else "a"])
+        # the reporter gets a pair back once a season: report-and-rejoin must not reroll partners without end
+        if con.execute("UPDATE penpal_people SET reports = reports + 1 WHERE user_id = ?", (v.id,)).rowcount and \
+                one(con, "SELECT reports FROM penpal_people WHERE user_id = ?", v.id)[0] == 1:
+            _give_back(con, v.id)
+        notify_staff(con, _mods(con), "penpal_reported", f"ppr:{p['id']}")
     return view(con, v)
 
 
@@ -241,7 +249,10 @@ def ban(con, v: Viewer, pid: int, body: dict) -> None:
     if side not in ("a", "b") or not isinstance(on, bool):
         raise ApiError("bad_input")
     with tx(con):
-        uid = _open_report(con, pid)[side]
+        r = one(con, "SELECT * FROM penpal_pairs WHERE id = ? AND reported_at IS NOT NULL", pid)
+        if not r or on and r["done_at"]:  # a ban from an open report; its undo from a handled one too
+            raise ApiError("not_found")
+        uid = r[side]
         if not uid:
             raise ApiError("not_found")  # the account is gone
         if on:
@@ -309,6 +320,9 @@ def forget(con) -> None:
         con.execute("DELETE FROM penpal_pairs WHERE reported_at IS NULL OR done_at IS NOT NULL OR reported_at <= ?", (now() - REPORT_MAX,))
         for t in ("penpal_people", "penpal_never", "penpal_bans"):
             con.execute(f"DELETE FROM {t}")
+        # the bot's rows name a pair (pp:/pm:<pair>): who talked to whom goes with the pairs
+        con.execute("DELETE FROM bot_outbox WHERE kind IN ('penpal_paired', 'penpal_msg')")
+        con.execute("DELETE FROM bot_outbox WHERE kind = 'penpal_reported' AND CAST(substr(ref, 5) AS INTEGER) NOT IN (SELECT id FROM penpal_pairs)")
 
 
 def gone(con, uid: int) -> None:
