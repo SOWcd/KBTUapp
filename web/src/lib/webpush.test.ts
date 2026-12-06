@@ -4,6 +4,8 @@ import { api } from './api';
 vi.mock('./api', async () => ({ ...(await import('./api/errors')), api: { webPush: vi.fn(), subscribeWebPush: vi.fn(), dropPushDevice: vi.fn() } }));
 const platform = vi.hoisted(() => ({ inPlayApp: true, inTelegram: false, onAndroid: true }));
 vi.mock('./tg', () => platform);
+const shell = vi.hoisted(() => ({ inApp: false }));
+vi.mock('./native', () => shell);
 
 const key = 'BPr_', bytes = new Uint8Array([4, 250, 255]);
 const json = { endpoint: 'https://fcm.googleapis.com/fake', keys: { p256dh: 'public', auth: 'secret' } };
@@ -24,6 +26,7 @@ beforeEach(async () => {
   vi.resetModules();
   vi.resetAllMocks();
   Object.assign(platform, { inPlayApp: true, inTelegram: false, onAndroid: true });
+  shell.inApp = false;
   vi.stubGlobal('navigator', { serviceWorker: worker });
   vi.stubGlobal('isSecureContext', true);
   vi.stubGlobal('PushManager', function () {});
@@ -219,12 +222,13 @@ it('waits for a pending subscription to be removed before sign-out reloads the a
   expect(api.subscribeWebPush).not.toHaveBeenCalled();
 });
 
-it.each(['ios', 'telegram', 'browser', 'insecure', 'unsupported'])('does nothing on %s', async (kind) => {
-  if (kind === 'ios') platform.onAndroid = false;
-  if (kind === 'telegram') platform.inTelegram = true;
+it.each(['iphone app', 'telegram', 'standalone telegram', 'browser', 'insecure', 'unsupported', 'standalone without PushManager'])('does nothing on %s', async (kind) => {
+  if (kind === 'iphone app') shell.inApp = true; // APNs there
+  if (kind.includes('telegram')) platform.inTelegram = true;
+  if (kind.startsWith('standalone')) { platform.inPlayApp = false; vi.stubGlobal('matchMedia', () => ({ matches: true })); }
   if (kind === 'browser') platform.inPlayApp = false;
   if (kind === 'insecure') vi.stubGlobal('isSecureContext', false);
-  if (kind === 'unsupported') vi.stubGlobal('PushManager', undefined);
+  if (kind.includes('unsupported') || kind.includes('PushManager')) vi.stubGlobal('PushManager', undefined);
   await push.loadWebPush();
   await expect(push.setWebPush(true)).resolves.toBe(false);
   expect(api.webPush).not.toHaveBeenCalled();
@@ -236,4 +240,14 @@ it('supports an Android home-screen install without the Play referrer', async ()
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
   await push.loadWebPush();
   await expect(push.setWebPush(true)).resolves.toBe(true);
+});
+
+it.each(['navigator.standalone', 'display-mode'])('supports an iPhone home-screen app (%s)', async (how) => {
+  Object.assign(platform, { inPlayApp: false, onAndroid: false });
+  if (how === 'display-mode') vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  else vi.stubGlobal('navigator', { serviceWorker: worker, standalone: true });
+  await push.loadWebPush();
+  expect(push.webPush.key).toBe(key);
+  await expect(push.setWebPush(true)).resolves.toBe(true);
+  expect(api.subscribeWebPush).toHaveBeenCalledWith(json);
 });

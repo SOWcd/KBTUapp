@@ -1,4 +1,4 @@
-"""The Android app's push provider (push.py picks the channel): the standard Web Push the TWA's browser gives a page
+"""The Android app's and the iPhone home-screen web app's push provider (push.py picks the channel): the standard Web Push the TWA's browser gives a page
 (VAPID, RFC 8292; the message encrypted for the browser alone, aes128gcm, RFC 8291), so the push service (Google's FCM
 for Chrome) carries words it can't read. Its words are the same server template the bot sends (texts/), never a user's.
 
@@ -30,8 +30,8 @@ from .logic.core import ApiError
 log = logging.getLogger("kbtu.webpush")
 
 CONSENT = "push1"  # the policy's app notifications: asked at the notifications switch, before the browser's own prompt
-# Chrome and the browsers built on it (FCM), Firefox (Mozilla's autopush): the Android browsers a TWA opens in
-HOSTS = {"fcm.googleapis.com", "updates.push.services.mozilla.com"}
+# Chrome and the browsers built on it (FCM), Firefox (Mozilla's autopush), Safari's home-screen app on iOS 16.4+ (Apple)
+HOSTS = {"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"}
 MAX_ENDPOINT = 1024
 KEY = re.compile(r"[A-Za-z0-9_-]{16,128}=*")  # a subscription key in base64url, as the browser gives it
 TTL = 86400          # a phone offline longer than a day misses it (the bot doesn't send it again: one channel)

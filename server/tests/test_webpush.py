@@ -133,6 +133,14 @@ def test_keys_checked(android, keys):
     assert c.post("/api/me/webpush", headers=WRITE, json={"consent": webpush.CONSENT}).status_code == 400
 
 
+def test_an_iphone_home_screen_subscription(android):
+    c, cfg, _ = android  # Safari's home-screen app (iOS 16.4+) subscribes at Apple's push service
+    apple = "https://web.push.apple.com/QGa1b2c3-d4e5_F6"
+    assert c.post("/api/me/webpush", headers=WRITE, json=sub(apple)).status_code == 204
+    assert [r[0].split(" ")[0] for r in _rows(cfg)] == [apple]
+    assert c.post("/api/me/webpush", headers=WRITE, json=sub("https://web.push.apple.com.evil.example/x")).status_code == 400
+
+
 def test_sign_out_takes_the_subscription(android):
     c, cfg, _ = android
     assert c.post("/api/me/webpush", headers=WRITE, json=sub()).status_code == 204

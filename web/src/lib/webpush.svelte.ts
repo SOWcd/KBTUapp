@@ -1,15 +1,17 @@
-// Android's notifications switch. Reading status never asks permission or creates a subscription.
+// The notifications switch of the home-screen app (Android, iOS 16.4+ Safari). Reading status never asks permission or creates a subscription.
 import { api } from './api';
-import { inPlayApp, inTelegram, onAndroid } from './tg';
+import { inApp } from './native';
+import { inPlayApp, inTelegram } from './tg';
 
 export const webPush = $state({ key: '', on: false, busy: false });
 let revision = 0, ended = false;
 let subscribing: Promise<PushSubscription> | undefined;
 
 function canWebPush(): boolean {
-  return !inTelegram && onAndroid && globalThis.isSecureContext && 'serviceWorker' in navigator
+  // The iPhone app (inApp) has APNs; iOS gives a page PushManager only once it runs from the home screen.
+  return !inTelegram && !inApp && globalThis.isSecureContext && 'serviceWorker' in navigator
     && typeof PushManager !== 'undefined' && typeof Notification !== 'undefined'
-    && (inPlayApp || matchMedia('(display-mode: standalone)').matches);
+    && (inPlayApp || (navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches);
 }
 
 function applicationKey(): Uint8Array<ArrayBuffer> {

@@ -11,7 +11,7 @@ import type { Graph } from '../route';
 import { ApiErr } from './errors';
 import type { ApiKind } from '../stats';
 import { sheets } from '../state/sheets';
-import { onAndroid, tg } from '../tg';
+import { tg } from '../tg';
 import { accountClosed, accountRequest } from '../state/recovery';
 import { i18n } from '../i18n/index.svelte';
 
@@ -25,7 +25,7 @@ type ApplePass = { token: string; nonce: string; consent: string; lang?: string 
 async function changeWebSession(path: '/web/login' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
-    if (onAndroid) await import('../webpush.svelte').then((m) => m.endWebPush()).catch(() => {});
+    await import('../webpush.svelte').then((m) => m.endWebPush()).catch(() => {});
     dispatchEvent(new Event('kb:signedOut'));
   }
   webSessionChanged();
