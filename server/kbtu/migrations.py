@@ -454,4 +454,49 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX round_apps_by_slot ON round_apps(slot_id) WHERE slot_id IS NOT NULL;
     CREATE INDEX gallery_by_event ON gallery_photos(event_id) WHERE event_id IS NOT NULL;
     CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;"""),
+    # The anonymous New Year pen pal (logic/penpal.py): its consent and queue, pairs with their masks, words, the send
+    # caps, never-again pairs and its own bans. A deleted account leaves a pair with a NULL side (the other sees "left").
+    (300, """CREATE TABLE penpal_people (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      consent_at INTEGER NOT NULL,
+      waiting_since INTEGER,
+      joins INTEGER NOT NULL DEFAULT 0) STRICT;
+    CREATE INDEX penpal_people_waiting ON penpal_people(waiting_since) WHERE waiting_since IS NOT NULL;
+    CREATE TABLE penpal_pairs (
+      id INTEGER PRIMARY KEY,
+      a INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      b INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      a_mask INTEGER NOT NULL,
+      b_mask INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      ended_at INTEGER,
+      a_out INTEGER,
+      b_out INTEGER,
+      reported_by TEXT CHECK (reported_by IN ('a', 'b')),
+      reported_at INTEGER,
+      done_at INTEGER) STRICT;
+    CREATE INDEX penpal_pairs_a ON penpal_pairs(a);
+    CREATE INDEX penpal_pairs_b ON penpal_pairs(b);
+    CREATE INDEX penpal_pairs_reported ON penpal_pairs(done_at) WHERE reported_at IS NOT NULL;
+    CREATE TABLE penpal_msgs (
+      id INTEGER PRIMARY KEY,
+      pair_id INTEGER NOT NULL REFERENCES penpal_pairs(id) ON DELETE CASCADE,
+      from_a INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      created_at INTEGER NOT NULL) STRICT;
+    CREATE INDEX penpal_msgs_pair ON penpal_msgs(pair_id, id);
+    CREATE TABLE penpal_sends (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL) STRICT;
+    CREATE INDEX penpal_sends_by_user ON penpal_sends(user_id, at);
+    CREATE TABLE penpal_never (
+      a INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      b INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (a, b),
+      CHECK (a < b)) STRICT;
+    CREATE INDEX penpal_never_b ON penpal_never(b);
+    CREATE TABLE penpal_bans (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL) STRICT;"""),
 ]

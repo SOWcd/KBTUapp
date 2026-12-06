@@ -1,0 +1,325 @@
+"""The anonymous New Year pen pal (ENABLE_PENPAL; the Secret Santa chat's pattern, logic/santa.py). A verified student of
+18 or more (never staff, a manual account or someone banned from it) agrees to its rules (CONSENT, the feature's own,
+the privacy policy's pen pal sentence) and waits; one random batch a day at PAIR_AT, only with PAIR_MIN or more waiting,
+pairs them two by two, never friends, a block either way or a past pair (penpal_never). Each side of a pair sees only a
+mask the pair drew (an index the app names), never a name, photo or id; no typing, read or online marks.
+Plain words only: links, @handles, t.me and phone-like digit runs are cut out before a message is kept.
+Leaving, a staff ban and a report all end the pair the same way: the other side sees "left" and gets a free rejoin.
+Leaving takes the pair's words with it; a report shuts the thread for both and shows it, with both people, to the app's
+staff alone (Admin), who may ban either side. On SEASON_END everything goes but reported threads still open, those
+REPORT_MAX after the report at most. The Dec 31 reveal is a later change: nothing here shows anyone who the other is."""
+from __future__ import annotations
+
+import calendar
+import re
+import secrets
+import time
+
+from ..db import tx
+
+from .core import PERSON, TZ, ApiError, Viewer, _once, log_action, now, one, person_ref, rows, staff_sql
+
+CONSENT = "pp1"  # the rules sheet's one box (and "I am 18"): the privacy policy's pen pal sentence
+DAY = 86400
+MASKS = 16  # web penpal.ts names them (pp.mask0..15)
+JOINS = 2  # pairs I may start: the first and one rejoin; a pair ended by the other side, a ban or a report gives one back
+PAIR_AT, PAIR_MIN = 20 * 3600, 10  # the day's batch: 20:00 Almaty, only with this many waiting
+MSG_MAX, MSG_MIN, MSG_DAY = 500, 10, 150  # a message's length; mine a minute, a day
+PAIR_UNTIL = calendar.timegm((2026, 12, 31, 0, 0, 0)) - TZ  # no joining or pairing from Dec 31 (the reveal's day)
+SEASON_END = calendar.timegm((2027, 1, 7, 0, 0, 0)) - TZ  # the policy's date: every pair, message and mask goes
+REPORT_MAX = 90 * DAY  # a reported thread the staff haven't handled stays this long after the report, past SEASON_END too
+
+# links, Telegram, e-mails and @handles, phone-like runs of 7+ digits (spaces, dashes, dots or brackets between)
+_SCRUB = re.compile(r"(?i)(?:https?://|www\.|tg://)\S*|\b(?:t|telegram)\s*\.\s*me\b\S*|[\w.+-]*@\w\S*"
+                    r"|\b[\w-]+(?:\.[\w-]+)*\.(?:com|ru|kz|org|net|me|io|app|link|ly|gg|xyz|info|site|online)\b\S*"
+                    r"|\+?\d(?:[\s().-]{0,2}\d){6,}")
+CUT = "•••"
+
+
+def scrub(text: str) -> str:
+    """One line of plain words: whatever could reach someone outside the app replaced with CUT."""
+    return " ".join(_SCRUB.sub(CUT, " ".join(text.split())).split())
+
+
+def _why(con, uid: int) -> str | None:
+    """Why this account may not take part (None: it may): no KBTU sign-in, a manual or staff account, an app moderator
+    or admin, banned (from the app or from the pen pal), under 18 by the birthday they gave."""
+    u = one(con, f"""SELECT u.role, u.banned_at, u.delete_at, u.birth_date, s.manual, {staff_sql()} AS staff
+        FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = ?""", uid)
+    if not u:
+        return "need_student"
+    if u["manual"] or u["staff"] or u["role"] in ("admin", "moderator"):
+        return "staff"
+    if u["banned_at"] or u["delete_at"] or one(con, "SELECT 1 FROM penpal_bans WHERE user_id = ?", uid):
+        return "banned"
+    if u["birth_date"] and u["birth_date"] > _adult_born():
+        return "young"
+    return None
+
+
+def _adult_born() -> str:
+    """The latest birthday of someone 18 today (Almaty); a Feb 29 birthday counts from Mar 1."""
+    y, m, d = time.gmtime(now() + TZ)[:3]
+    return f"{y - 18:04d}-{m:02d}-{d:02d}"
+
+
+def _pair(con, uid: int):
+    """My pair: the newest one I haven't moved on from (live, or ended and not yet dismissed)."""
+    return one(con, "SELECT * FROM penpal_pairs WHERE a = ? AND a_out IS NULL OR b = ? AND b_out IS NULL ORDER BY id DESC LIMIT 1", uid, uid)
+
+
+def _side(p, uid: int) -> str:
+    return "a" if p["a"] == uid else "b"
+
+
+def _give_back(con, uid: int | None) -> None:
+    """A pair that ended not by my choice: one more pair for me."""
+    if uid:
+        con.execute("UPDATE penpal_people SET joins = MAX(joins - 1, 0) WHERE user_id = ?", (uid,))
+
+
+def _next_batch() -> int:
+    local = now() + TZ
+    at = local - local % DAY + PAIR_AT
+    return (at if at > local else at + DAY) - TZ
+
+
+def view(con, v: Viewer) -> dict:
+    """The pen pal as I see it: my consent, why I may not take part, pairs left; waiting (and when the batch runs) or
+    my pair: the two masks, and its words while it is live, each only "mine or not"; ended: 'left' (the other side
+    left, was banned, deleted the account, or reported it) or 'reported' (I did)."""
+    with tx(con, write=False):
+        me = one(con, "SELECT consent, waiting_since, joins FROM penpal_people WHERE user_id = ?", v.id)
+        out: dict = {"consent": bool(me and me["consent"] == CONSENT), "joinsLeft": JOINS - (me["joins"] if me else 0),
+                     "open": now() < PAIR_UNTIL}
+        if why := _why(con, v.id):
+            out["why"] = why
+        p = _pair(con, v.id)
+        if p:
+            s = _side(p, v.id)
+            o = "b" if s == "a" else "a"
+            ended = None if not p["ended_at"] else "reported" if p["reported_by"] == s else "left"
+            out["pair"] = {"me": p[f"{s}_mask"], "other": p[f"{o}_mask"], "at": p["created_at"], "ended": ended,
+                           "msgs": [] if ended else [{"id": m["id"], "mine": bool(m["from_a"]) == (s == "a"), "text": m["text"], "at": m["created_at"]}
+                                                     for m in rows(con, "SELECT id, from_a, text, created_at FROM penpal_msgs WHERE pair_id = ? ORDER BY id", p["id"])]}
+        elif me and me["waiting_since"]:
+            out["waiting"] = _next_batch()
+        return out
+
+
+def join(con, v: Viewer, body: dict) -> dict:
+    """Into the queue, with the rules' box and "I am 18" ticked (the feature's own consent, kept with its version).
+    A live pair refuses; an ended one I am still shown is dismissed. JOINS pairs at most, less those given back."""
+    if body.get("consent") != CONSENT or body.get("adult") is not True:
+        raise ApiError("bad_input", "consent")
+    with tx(con):
+        if why := _why(con, v.id):
+            raise ApiError("forbidden", why)
+        if now() >= PAIR_UNTIL:
+            raise ApiError("closed")
+        p = _pair(con, v.id)
+        if p and not p["ended_at"]:
+            raise ApiError("conflict", "paired")
+        me = one(con, "SELECT waiting_since, joins FROM penpal_people WHERE user_id = ?", v.id)
+        if not (me and me["waiting_since"]):
+            if me and me["joins"] >= JOINS:
+                raise ApiError("rate_limited", "penpal_joins")
+            if p:
+                con.execute(f"UPDATE penpal_pairs SET {_side(p, v.id)}_out = ? WHERE id = ?", (now(), p["id"]))
+            con.execute("""INSERT INTO penpal_people (user_id, consent, consent_at, waiting_since, joins) VALUES (?, ?, ?, ?, 1)
+                ON CONFLICT (user_id) DO UPDATE SET consent = excluded.consent, consent_at = excluded.consent_at,
+                waiting_since = excluded.waiting_since, joins = joins + 1""", (v.id, CONSENT, now(), now()))
+    return view(con, v)
+
+
+def _end(con, p, uid: int) -> None:
+    """uid leaves pair p, inside the caller's transaction: it ends for both, the other side sees "left" and gets a pair
+    back; the leaver moves on at once. A live pair's words go with it (a reported one ended already, its words kept)."""
+    s = _side(p, uid)
+    if not p["ended_at"]:
+        con.execute(f"UPDATE penpal_pairs SET ended_at = ?, {s}_out = ? WHERE id = ?", (now(), now(), p["id"]))
+        con.execute("DELETE FROM penpal_msgs WHERE pair_id = ?", (p["id"],))
+        _give_back(con, p["b" if s == "a" else "a"])
+    else:
+        con.execute(f"UPDATE penpal_pairs SET {s}_out = ? WHERE id = ?", (now(), p["id"]))
+
+
+def leave(con, v: Viewer) -> dict:
+    """Out of the queue, out of my pair, or done with an ended pair: whichever I am in."""
+    with tx(con):
+        con.execute("UPDATE penpal_people SET waiting_since = NULL WHERE user_id = ?", (v.id,))
+        if p := _pair(con, v.id):
+            _end(con, p, v.id)
+    return view(con, v)
+
+
+def write(con, v: Viewer, body: dict) -> dict:
+    """A message into my live pair: one line, 1..MSG_MAX after the scrub; MSG_MIN a minute and MSG_DAY a day. The
+    other side hears it from the bot: a template with no words, once an hour per pair at most."""
+    text = scrub(body["text"]) if isinstance(body.get("text"), str) else ""
+    if not 1 <= len(text) <= MSG_MAX or not text.replace(CUT, "").strip():
+        raise ApiError("bad_input", "text")
+    with tx(con):  # the counts and the insert as one: parallel taps can't pass the caps
+        p = _pair(con, v.id)
+        if not p:
+            raise ApiError("not_found")
+        if p["ended_at"] or _why(con, v.id):
+            raise ApiError("closed")
+        if one(con, "SELECT COUNT(*) FROM penpal_sends WHERE user_id = ? AND at > ?", v.id, now() - DAY)[0] >= MSG_DAY \
+                or one(con, "SELECT COUNT(*) FROM penpal_sends WHERE user_id = ? AND at > ?", v.id, now() - 60)[0] >= MSG_MIN:
+            raise ApiError("rate_limited", "penpal_msgs")
+        con.execute("INSERT INTO penpal_sends (user_id, at) VALUES (?, ?)", (v.id, now()))
+        s = _side(p, v.id)
+        mid = con.execute("INSERT INTO penpal_msgs (pair_id, from_a, text, created_at) VALUES (?, ?, ?, ?)",
+                          (p["id"], int(s == "a"), text, now())).lastrowid
+        other = p["b" if s == "a" else "a"]
+        if other and not one(con, """SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'penpal_msg' AND ref LIKE ?
+                AND (send_after > ? OR sent_at IS NULL AND error IS NULL)""", other, f"pm:{p['id']}:%", now() - 3600):
+            notify(con, other, "penpal_msg", f"pm:{p['id']}:{now()}")
+    return {"id": mid, "mine": True, "text": text, "at": now()}
+
+
+def report(con, v: Viewer) -> dict:
+    """Report my live pair: it shuts for both (the other side sees "left", as any end) and goes, whole, to the app's
+    staff; both sides get a pair back. The staff hear it from the bot, a template."""
+    with tx(con):
+        p = _pair(con, v.id)
+        if not p:
+            raise ApiError("not_found")
+        if not p["ended_at"]:
+            con.execute("UPDATE penpal_pairs SET ended_at = ?, reported_by = ?, reported_at = ? WHERE id = ?",
+                        (now(), _side(p, v.id), now(), p["id"]))
+            _give_back(con, p["a"])
+            _give_back(con, p["b"])
+            notify_staff(con, _mods(con), "penpal_reported", f"ppr:{p['id']}")
+    return view(con, v)
+
+
+_OPEN = "FROM penpal_pairs WHERE reported_at IS NOT NULL AND done_at IS NULL"
+
+
+def reports(con, v: Viewer) -> list[dict]:
+    """Admin → pen pal reports, the app's staff alone: each open report, its two people and masks, who reported, the
+    whole thread and whether each side is banned. Each staff member's first look at a report is an audit row (who and
+    which report, never a word): only this maps a mask to a person."""
+    _mod(v)
+    out = []
+    with tx(con):
+        for r in rows(con, f"SELECT * {_OPEN} ORDER BY reported_at"):
+            who = {p["id"]: person_ref(p) for p in rows(con, PERSON + " WHERE u.id IN (?, ?)", r["a"] or 0, r["b"] or 0)}
+            out.append({"id": r["id"], "at": r["reported_at"], "by": r["reported_by"],
+                        **{s: {"person": who.get(r[s]), "mask": r[f"{s}_mask"],
+                               "banned": bool(r[s] and one(con, "SELECT 1 FROM penpal_bans WHERE user_id = ?", r[s]))} for s in ("a", "b")},
+                        "msgs": [{"id": m["id"], "fromA": bool(m["from_a"]), "text": m["text"], "at": m["created_at"]}
+                                 for m in rows(con, "SELECT id, from_a, text, created_at FROM penpal_msgs WHERE pair_id = ? ORDER BY id", r["id"])]})
+            if not one(con, "SELECT 1 FROM audit_log WHERE actor_id = ? AND action = 'penpal_report_read' AND target = ?", v.id, f"penpal_report:{r['id']}"):
+                log_action(con, v.id, "penpal_report_read", f"penpal_report:{r['id']}")
+    return out
+
+
+def _open_report(con, pid: int):
+    r = one(con, f"SELECT * {_OPEN} AND id = ?", pid)
+    if not r:
+        raise ApiError("not_found")
+    return r
+
+
+def report_done(con, v: Viewer, pid: int) -> None:
+    """The staff handled a report: it leaves the list (its thread goes with the season's sweep)."""
+    _mod(v)
+    with tx(con):
+        _open_report(con, pid)
+        con.execute("UPDATE penpal_pairs SET done_at = ? WHERE id = ?", (now(), pid))
+        log_action(con, v.id, "penpal_report_done", f"penpal_report:{pid}")
+
+
+def ban(con, v: Viewer, pid: int, body: dict) -> None:
+    """From a report, the staff ban one side from the pen pal (on: True) or lift it (False, the undo): banned, out of
+    the queue, their live pair ended as a leave ends one. Lifting gives nothing back. Audit row: who, which report, side."""
+    _mod(v)
+    side, on = body.get("side"), body.get("on")
+    if side not in ("a", "b") or not isinstance(on, bool):
+        raise ApiError("bad_input")
+    with tx(con):
+        uid = _open_report(con, pid)[side]
+        if not uid:
+            raise ApiError("not_found")  # the account is gone
+        if on:
+            con.execute("INSERT OR IGNORE INTO penpal_bans (user_id, at) VALUES (?, ?)", (uid, now()))
+            con.execute("UPDATE penpal_people SET waiting_since = NULL WHERE user_id = ?", (uid,))
+            if (p := _pair(con, uid)) and not p["ended_at"]:
+                _end(con, p, uid)
+        else:
+            con.execute("DELETE FROM penpal_bans WHERE user_id = ?", (uid,))
+        log_action(con, v.id, "penpal_ban" if on else "penpal_unban", f"penpal_report:{pid}", f'{{"side": "{side}"}}')
+
+
+def _never(con, x: int, y: int) -> bool:
+    a, b = min(x, y), max(x, y)
+    return bool(one(con, """SELECT 1 FROM penpal_never WHERE a = ? AND b = ? UNION ALL SELECT 1 FROM friendships WHERE a = ? AND b = ?
+        UNION ALL SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ? OR user_id = ? AND blocked_id = ?""", a, b, a, b, x, y, y, x))
+
+
+def pair_day(con) -> int:
+    """The day's batch (chores, from PAIR_AT Almaty, once a day, until PAIR_UNTIL): with PAIR_MIN or more waiting who
+    still may take part, a random order, each paired with the first after them they may meet. The rest wait for
+    tomorrow. Each pair draws two masks and is told by the bot (a template). Returns the pairs made."""
+    local = now() + TZ
+    if local % DAY < PAIR_AT or now() >= PAIR_UNTIL or not _once(con, "penpal_day", str(local // DAY)):
+        return 0
+    made = 0
+    with tx(con):
+        waiting = [r[0] for r in rows(con, "SELECT user_id FROM penpal_people WHERE waiting_since IS NOT NULL") if not _why(con, r[0])]
+        if len(waiting) < PAIR_MIN:
+            return 0
+        secrets.SystemRandom().shuffle(waiting)
+        free = set(waiting)
+        for x in waiting:
+            if x not in free:
+                continue
+            y = next((y for y in waiting if y != x and y in free and not _never(con, x, y)), None)
+            if y is None:
+                continue
+            free -= {x, y}
+            ma, mb = secrets.SystemRandom().sample(range(MASKS), 2)
+            pid = con.execute("INSERT INTO penpal_pairs (a, b, a_mask, b_mask, created_at) VALUES (?, ?, ?, ?, ?)", (x, y, ma, mb, now())).lastrowid
+            con.execute("INSERT OR IGNORE INTO penpal_never (a, b) VALUES (?, ?)", (min(x, y), max(x, y)))
+            con.execute("UPDATE penpal_people SET waiting_since = NULL WHERE user_id IN (?, ?)", (x, y))
+            for u in (x, y):
+                notify(con, u, "penpal_paired", f"pp:{pid}")
+            made += 1
+    return made
+
+
+def pushable(con, uid: int, kind: str, pid: int) -> bool:
+    """The bot's look as a pen pal message goes: still my live pair (paired: and nothing written yet is no matter)."""
+    p = _pair(con, uid)
+    return bool(p) and p["id"] == pid and not p["ended_at"] and not _why(con, uid)
+
+
+def reported_open(con, pid: int) -> bool:
+    return bool(one(con, f"SELECT 1 {_OPEN} AND id = ?", pid))
+
+
+def forget(con) -> None:
+    """Nightly (daily.stats_day): the day's send counts; from SEASON_END every pair (their words cascade), the queue,
+    consents, the never-again pairs and bans, except reported threads still open, kept REPORT_MAX after the report."""
+    con.execute("DELETE FROM penpal_sends WHERE at <= ?", (now() - DAY,))
+    if now() >= SEASON_END:
+        con.execute("DELETE FROM penpal_pairs WHERE reported_at IS NULL OR done_at IS NOT NULL OR reported_at <= ?", (now() - REPORT_MAX,))
+        for t in ("penpal_people", "penpal_never", "penpal_bans"):
+            con.execute(f"DELETE FROM {t}")
+
+
+def gone(con, uid: int) -> None:
+    """An account being deleted (account.delete_me, before its rows go): out of its pair as a leave (the other side sees
+    "left"), and its words in a reported thread too. Its other rows go by deletion's lists; a pair keeps a NULL side."""
+    if (p := _pair(con, uid)) and not p["ended_at"]:
+        _end(con, p, uid)
+    con.execute("""DELETE FROM penpal_msgs WHERE id IN (SELECT m.id FROM penpal_msgs m JOIN penpal_pairs p ON p.id = m.pair_id
+        WHERE p.a = ? AND m.from_a = 1 OR p.b = ? AND m.from_a = 0)""", (uid, uid))
+
+
+from .tgcomments import _mods  # noqa: E402  (they import core, core imports this)
+from .oversight import _mod  # noqa: E402
+from .seats import notify, notify_staff  # noqa: E402

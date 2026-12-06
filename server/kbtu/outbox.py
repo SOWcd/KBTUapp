@@ -252,6 +252,10 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     if kind == "event_reported":  # er:<event>:<its oldest open report>, to moderators: 3 people reported it; quiet once decided or taken down
         r = one(con, "SELECT 1 FROM reports r JOIN events e ON e.id = r.target_id AND e.hidden_at IS NULL WHERE r.id = ? AND r.status = 'open'", int(ref[2]))
         return (*texts.bot_message(lang, kind), "capps") if r else None
+    if kind == "penpal_reported":  # ppr:<pair>, to moderators: a pen pal chat was reported; quiet once handled
+        return (*texts.bot_message(lang, kind), "capps") if logic.penpal.reported_open(con, int(ref[1])) else None
+    if kind in ("penpal_paired", "penpal_msg"):  # pp:<pair> / pm:<pair>:<at>, to one side: while the pair is still live for them, no words
+        return (*texts.bot_message(lang, kind), "pp") if logic.penpal.pushable(con, m["user_id"], kind, int(ref[1])) else None
     if kind == "santa_reported":  # srp:<report>, to moderators: a Santa chat was reported; quiet once handled
         r = one(con, "SELECT 1 FROM santa_msgs WHERE id = ? AND text IS NULL AND done_at IS NULL", int(ref[1]))
         return (*texts.bot_message(lang, kind), "capps") if r else None
