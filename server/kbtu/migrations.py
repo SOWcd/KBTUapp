@@ -460,4 +460,7 @@ MIGRATIONS: list[tuple[int, str]] = [
       shared  INTEGER NOT NULL CHECK (shared IN (0, 1)),  -- 0: said no or withdrew (never asked again)
       phone   TEXT CHECK (phone IS NULL OR shared = 1),   -- from Telegram's signed requestContact only
       at      INTEGER NOT NULL) STRICT;"""),
+    # Clubs' contact check seeks only President/Vice rows; News groups reactions without a temporary sort.
+    (301, """CREATE INDEX members_by_org_role ON org_members(org_id, role, user_id);
+    CREATE INDEX reactions_by_kind ON post_reactions(post_id, kind);"""),
 ]

@@ -2138,11 +2138,13 @@ CREATE INDEX official_requests_pending ON official_requests(id) WHERE status = '
 CREATE UNIQUE INDEX one_official_request ON official_requests(org_id) WHERE status = 'pending';
 CREATE INDEX history_by_user ON org_history(user_id, org_id);
 CREATE INDEX org_invites_live_team ON org_invites(org_id) WHERE multi = 1 AND revoked_at IS NULL;
+CREATE INDEX members_by_org_role ON org_members(org_id, role, user_id);
 CREATE INDEX members_by_role ON org_members (role_id);
 CREATE INDEX members_by_user ON org_members(user_id);
 CREATE UNIQUE INDEX one_president ON org_members(org_id) WHERE role = 'president';
 CREATE UNIQUE INDEX org_roles_name ON org_roles(org_id, lower(name));
 CREATE UNIQUE INDEX org_tags_name ON org_tags(org_id, lower(name));
+CREATE INDEX reactions_by_kind ON post_reactions(post_id, kind);
 CREATE INDEX posts_by_org ON posts(org_id, created_at);
 CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;
 CREATE INDEX posts_casting ON posts(casting_to) WHERE casting_to IS NOT NULL;
