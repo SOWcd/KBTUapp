@@ -1,7 +1,7 @@
 """The Afisha's lists, upcoming and past, and one event's page (seats.py is the map)."""
 from __future__ import annotations
 
-from .core import NO_END, Viewer, cards, full, one, rows
+from .core import NO_END, ApiError, Viewer, cards, full, one, rows
 
 
 def events(con, v: Viewer, frm: int | None = None, to: int | None = None, org: int | None = None, *,
@@ -57,10 +57,16 @@ def past_events(con, v: Viewer, org: int | None = None, mine: bool = False, atte
 def event(con, v: Viewer, eid: int, *, sweep: bool = True) -> dict:
     if sweep:
         sweep_holds(con)
-    return full(con, v, _event(con, v, eid))
+    try:
+        e = _event(con, v, eid)
+    except ApiError as x:
+        if x.code == "not_found":
+            members_only(con, v, eid)  # the page only: other routes keep not found
+        raise
+    return full(con, v, e)
 
 
 # the other domains' and organizing's, imported last (as seats.py does): each needs their names only
 # when a function runs
 from . import core  # noqa: E402
-from .seats import visible_events, sweep_holds, on_afisha, on_afisha_args, _event  # noqa: E402
+from .seats import visible_events, sweep_holds, on_afisha, on_afisha_args, _event, members_only  # noqa: E402

@@ -191,6 +191,19 @@ def _event(con, v: Viewer, eid: int) -> sqlite3.Row:
     return e
 
 
+def members_only(con, v: Viewer, eid: int) -> None:
+    """A team-only event's page opened by its link by someone outside the club: whose it is, so they can join, and nothing
+    of the event. Not for a draft, a cancelled or deleted one, a hidden or archived club: those stay not found."""
+    e = one(con, "SELECT * FROM events WHERE id = ?", eid)
+    if not e or e["visibility"] == "public" or e["status"] != "published" or e["hidden_at"] \
+            or at_least(role_in(con, v, e["org_id"]), "member") or not _visible(con, v, {**dict(e), "visibility": "public"}):
+        return
+    o = one(con, "SELECT * FROM orgs WHERE id = ? AND status = 'active'", e["org_id"])
+    if o:
+        ref = core.org_ref(con, o)
+        raise ApiError("forbidden", "members_only", {"club": {"id": ref["id"], "name": ref["name"], "logo": ref["logo"]}})
+
+
 def _ticket_code(con, eid: int) -> str:
     """4 characters to read out and type at the door, no 0/O or 1/I/L, unique within the event (6 are
     long to type). ~20 bits is enough: only the event's door staff can check a code, and the scanner shows the holder's

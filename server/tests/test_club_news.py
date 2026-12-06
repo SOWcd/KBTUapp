@@ -107,7 +107,7 @@ def test_meetings(env, con):
     c.post(f"/api/events/{ev['id']}/publish", headers=H)
     invited = {r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'meeting_invite'")}
     assert invited == {pres["id"], mem["id"], mem2["id"]}                        # everyone but the one who published
-    assert c.get(f"/api/events/{ev['id']}", headers=tma(84)).status_code == 404  # not their club
+    assert c.get(f"/api/events/{ev['id']}", headers=tma(84)).json()["message"] == "members_only"  # not their club: whose it is
     M, M2 = tma(82, "Mem"), tma(83, "Mem2")
     assert c.post(f"/api/events/{ev['id']}/decline", headers=M, json={}).json()["message"] == "note"   # why, please
     assert c.post(f"/api/events/{ev['id']}/decline", headers=M, json={"note": "Exam  at 6"}).json()["my"]["note"] == "Exam at 6"
