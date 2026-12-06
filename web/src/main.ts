@@ -18,7 +18,7 @@ document.documentElement.lang = i18n.lang;
 const admissions = /^\/ako(\/|$)/.test(location.pathname);
 const web = !inTelegram && !admissions && !/^\/(show|screen)\/?$/.test(location.pathname);
 if (web) document.documentElement.dataset.web = '';
-if (web && onAndroid && 'serviceWorker' in navigator) {
+if (web && 'serviceWorker' in navigator) {
   // A cold notification tap can arrive before sign-in. App.svelte takes over this opener when it mounts.
   sheets.deepLink = (start) => { tg.startParam = start; };
   navigator.serviceWorker.addEventListener('message', ({ origin, data }) => {
