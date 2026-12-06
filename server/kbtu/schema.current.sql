@@ -1626,6 +1626,13 @@ CREATE TABLE schedule_classes (
   room    TEXT,
   teacher TEXT
 , names TEXT) STRICT;
+CREATE TABLE server_errors (
+      id INTEGER PRIMARY KEY,
+      at INTEGER NOT NULL,
+      route TEXT NOT NULL,
+      exception TEXT NOT NULL,
+      frames TEXT NOT NULL
+    ) STRICT;
 CREATE TABLE short_links (
         slug       TEXT PRIMARY KEY,                   -- logic.SHORT; never an orgs.slug or one a club had before
         org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
@@ -2175,6 +2182,7 @@ CREATE INDEX official_requests_pending ON official_requests(id) WHERE status = '
 CREATE UNIQUE INDEX one_official_request ON official_requests(org_id) WHERE status = 'pending';
 CREATE INDEX history_by_user ON org_history(user_id, org_id);
 CREATE INDEX org_invites_live_team ON org_invites(org_id) WHERE multi = 1 AND revoked_at IS NULL;
+CREATE INDEX members_by_org_role ON org_members(org_id, role, user_id);
 CREATE INDEX members_by_role ON org_members (role_id);
 CREATE INDEX members_by_user ON org_members(user_id);
 CREATE UNIQUE INDEX one_president ON org_members(org_id) WHERE role = 'president';
@@ -2187,6 +2195,7 @@ CREATE INDEX penpal_pairs_b ON penpal_pairs(b);
 CREATE INDEX penpal_pairs_reported ON penpal_pairs(done_at) WHERE reported_at IS NOT NULL;
 CREATE INDEX penpal_people_waiting ON penpal_people(waiting_since) WHERE waiting_since IS NOT NULL;
 CREATE INDEX penpal_sends_by_user ON penpal_sends(user_id, at);
+CREATE INDEX reactions_by_kind ON post_reactions(post_id, kind);
 CREATE INDEX posts_by_org ON posts(org_id, created_at);
 CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;
 CREATE INDEX posts_casting ON posts(casting_to) WHERE casting_to IS NOT NULL;
@@ -2261,6 +2270,7 @@ CREATE INDEX santa_people_user ON santa_people (user_id);
 CREATE INDEX santa_sends_by_user ON santa_sends (user_id, at);
 CREATE INDEX saved_by_event ON saved_events(event_id);
 CREATE INDEX schedule_by_user ON schedule_classes(user_id, weekday);
+CREATE INDEX server_errors_by_at ON server_errors(at);
 CREATE INDEX short_links_by_org ON short_links(org_id);
 CREATE INDEX sponsor_consents_by_user ON sponsor_consents(user_id, id);
 CREATE INDEX students_by_email ON students(lower(email));

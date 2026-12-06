@@ -17,6 +17,7 @@ import json
 import logging
 import re
 import sqlite3
+import time
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Annotated, Any
@@ -28,10 +29,10 @@ from fastapi.datastructures import Default, DefaultPlaceholder
 from fastapi.dependencies.utils import get_typed_return_annotation
 from fastapi.routing import APIRoute
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import ai, auth, bot, config, db, docs, logic, media, wallet
+from . import ai, auth, bot, config, db, docs, logic, media, server_errors, timings, wallet
 from .logic import ApiError, Viewer
 from .logic import web_auth
 
@@ -141,11 +142,15 @@ class _Route(APIRoute):
         handle = super().get_route_handler()
 
         async def route(request: Request) -> Response:
-            if self.body_field is not None:  # FastAPI reads a Body(...) whole before Me runs: capped first
-                request._body = await read_upload(request, BODY_BYTES)
-            response = await handle(request)
-            _web_response(request, response)
-            return response
+            started = time.perf_counter()
+            try:
+                if self.body_field is not None:  # FastAPI reads a Body(...) whole before Me runs: capped first
+                    request._body = await read_upload(request, BODY_BYTES)
+                response = await handle(request)
+                _web_response(request, response)
+                return response
+            finally:
+                request.app.state.timings.record(request.method, self.path, time.perf_counter() - started)
 
         return route
 
@@ -624,13 +629,26 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     db.init(cfg.db_path, after=after)
 
     @contextlib.asynccontextmanager
-    async def lifespan(_: FastAPI):
+    async def lifespan(app: FastAPI):
         # the sync routes' thread pool: anyio's default 40 threads fight over the one GIL (SQLite lets it go on every
         # call): under load a request costs 24 ms of CPU, 10 with 16 threads, twice the requests a second
         # ponytail: one number for every route; a route that blocks long belongs on its own limiter (_imgs) instead
         anyio.to_thread.current_default_thread_limiter().total_tokens = THREADS
+
+        async def report_timings():
+            while True:
+                await asyncio.sleep(timings.EVERY)
+                app.state.timings.flush()
+
+        reporter = asyncio.create_task(report_timings())
         task = asyncio.create_task(bot.run(cfg)) if cfg.background else None
-        yield
+        try:
+            yield
+        finally:
+            reporter.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await reporter
+            app.state.timings.flush()
         if task:  # the update and the message under way finish (bot.DRAIN), all done before the lock file is let go
             bot.stop()
             try:
@@ -643,6 +661,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             await http.aclose()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.timings = timings.Timings()
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)  # JSON lists; pictures and video are excluded
     disabled = tuple(path for enabled, paths in (
         (cfg.enable_timetable, ("/api/me/schedule",)),
@@ -698,6 +717,16 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     async def too_big(_: Request, __: OverflowError) -> JSONResponse:
         # an id past SQLite's 64-bit integers (only a hand-made request sends one): a bad request, not a crash
         return JSONResponse({"error": "bad_input", "message": ""}, status_code=400)
+
+    @app.exception_handler(Exception)
+    async def unhandled_error(request: Request, exc: Exception) -> PlainTextResponse:
+        route = request.scope.get("route")
+        template = route.path if isinstance(route, APIRoute) else "(unmatched)"
+        try:
+            await anyio.to_thread.run_sync(server_errors.record, pool, template, exc)
+        except Exception:
+            log.warning("Could not save a server error record")
+        return PlainTextResponse("Internal Server Error", status_code=500)
 
     pool = db.Pool(cfg.db_path)
     app.state.pool, app.state.cfg = pool, cfg  # conn() and viewer() find them there

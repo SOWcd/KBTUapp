@@ -460,9 +460,20 @@ MIGRATIONS: list[tuple[int, str]] = [
       shared  INTEGER NOT NULL CHECK (shared IN (0, 1)),  -- 0: said no or withdrew (never asked again)
       phone   TEXT CHECK (phone IS NULL OR shared = 1),   -- from Telegram's signed requestContact only
       at      INTEGER NOT NULL) STRICT;"""),
+    # Clubs' contact check seeks only President/Vice rows; News groups reactions without a temporary sort.
+    (301, """CREATE INDEX members_by_org_role ON org_members(org_id, role, user_id);
+    CREATE INDEX reactions_by_kind ON post_reactions(post_id, kind);"""),
+    (302, """CREATE TABLE server_errors (
+      id INTEGER PRIMARY KEY,
+      at INTEGER NOT NULL,
+      route TEXT NOT NULL,
+      exception TEXT NOT NULL,
+      frames TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX server_errors_by_at ON server_errors(at);"""),
     # The anonymous New Year pen pal (logic/penpal.py): its consent and queue, pairs with their masks, words, the send
     # caps, never-again pairs and its own bans. A deleted account leaves a pair with a NULL side (the other sees "left").
-    (301, """CREATE TABLE penpal_people (
+    (303, """CREATE TABLE penpal_people (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       consent TEXT NOT NULL,
       consent_at INTEGER NOT NULL,

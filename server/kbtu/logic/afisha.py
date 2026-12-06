@@ -1,7 +1,7 @@
 """The Afisha's lists, upcoming and past, and one event's page (seats.py is the map)."""
 from __future__ import annotations
 
-from .core import NO_END, Viewer, _roles, cards, full, one, rows
+from .core import NO_END, Viewer, cards, full, one, rows
 
 
 def events(con, v: Viewer, frm: int | None = None, to: int | None = None, org: int | None = None, *,
@@ -25,8 +25,7 @@ def events(con, v: Viewer, frm: int | None = None, to: int | None = None, org: i
         sql += " AND starts_at < ?"; args.append(to)
     if hide_first:
         sql += " AND first_year = 0"
-    roles, hidden = _roles(con, v), _hidden_orgs(con)
-    return cards(con, v, [e for e in rows(con, sql + " ORDER BY starts_at", *args) if _visible(con, v, e, roles, hidden)], share=True)
+    return cards(con, v, visible_events(con, v, rows(con, sql + " ORDER BY starts_at", *args)), share=True)
 
 
 # a club's page: its own events and the ones it co-hosts (accepted, cohosts.py); args: the club twice
@@ -52,8 +51,7 @@ def past_events(con, v: Viewer, org: int | None = None, mine: bool = False, atte
                           [v.id if v.student else 0], 50)
     found = rows(con, f"""SELECT * FROM events e WHERE status = 'published' AND hidden_at IS NULL AND COALESCE(ends_at, starts_at + ?) <= ?
         AND {where} ORDER BY starts_at DESC LIMIT {n}""", NO_END, core.now(), *args)
-    roles, hidden = _roles(con, v), _hidden_orgs(con)
-    return cards(con, v, [e for e in found if _visible(con, v, e, roles, hidden)], share=True)
+    return cards(con, v, visible_events(con, v, found), share=True)
 
 
 def event(con, v: Viewer, eid: int, *, sweep: bool = True) -> dict:
@@ -65,4 +63,4 @@ def event(con, v: Viewer, eid: int, *, sweep: bool = True) -> dict:
 # the other domains' and organizing's, imported last (as seats.py does): each needs their names only
 # when a function runs
 from . import core  # noqa: E402
-from .seats import _visible, _hidden_orgs, sweep_holds, on_afisha, on_afisha_args, _event  # noqa: E402
+from .seats import visible_events, sweep_holds, on_afisha, on_afisha_args, _event  # noqa: E402
