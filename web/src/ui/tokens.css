@@ -120,6 +120,12 @@
   --edge-mask: linear-gradient(rgba(0, 0, 0, 0.12) var(--edge-from), rgba(0, 0, 0, 0.19) calc(var(--edge-from) + 1.4px),
     rgba(0, 0, 0, 0.34) calc(var(--edge-from) + 3.5px), rgba(0, 0, 0, 0.56) calc(var(--edge-from) + 5.9px), rgba(0, 0, 0, 0.76) calc(var(--edge-from) + 8.4px),
     rgba(0, 0, 0, 0.91) calc(var(--edge-from) + 10.9px), rgba(0, 0, 0, 0.98) calc(var(--edge-from) + 12.9px), #000 var(--edge-to));
+  /* Telegram fullscreen's top (App .tgfade): solid under the clock, then eased out over 56 px across Telegram's row */
+  --top-fade-mask: linear-gradient(#000 var(--safe-top), rgb(0 0 0 / 0.8) calc(var(--safe-top) + 4px),
+    rgb(0 0 0 / 0.6) calc(var(--safe-top) + 8px), rgb(0 0 0 / 0.42) calc(var(--safe-top) + 13px),
+    rgb(0 0 0 / 0.28) calc(var(--safe-top) + 19px), rgb(0 0 0 / 0.17) calc(var(--safe-top) + 26px),
+    rgb(0 0 0 / 0.09) calc(var(--safe-top) + 34px), rgb(0 0 0 / 0.04) calc(var(--safe-top) + 43px),
+    rgb(0 0 0 / 0.01) calc(var(--safe-top) + 52px), transparent);
   --nav-h: 64px;
   --bottom: calc(var(--safe-bottom) + var(--nav-h) + 12px);
 }
