@@ -28,10 +28,10 @@ from fastapi.datastructures import Default, DefaultPlaceholder
 from fastapi.dependencies.utils import get_typed_return_annotation
 from fastapi.routing import APIRoute
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import ai, auth, bot, config, db, docs, logic, media, wallet
+from . import ai, auth, bot, config, db, docs, logic, media, server_errors, wallet
 from .logic import ApiError, Viewer
 from .logic import web_auth
 
@@ -697,6 +697,16 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     async def too_big(_: Request, __: OverflowError) -> JSONResponse:
         # an id past SQLite's 64-bit integers (only a hand-made request sends one): a bad request, not a crash
         return JSONResponse({"error": "bad_input", "message": ""}, status_code=400)
+
+    @app.exception_handler(Exception)
+    async def unhandled_error(request: Request, exc: Exception) -> PlainTextResponse:
+        route = request.scope.get("route")
+        template = route.path if isinstance(route, APIRoute) else "(unmatched)"
+        try:
+            await anyio.to_thread.run_sync(server_errors.record, pool, template, exc)
+        except Exception:
+            log.warning("Could not save a server error record")
+        return PlainTextResponse("Internal Server Error", status_code=500)
 
     pool = db.Pool(cfg.db_path)
     app.state.pool, app.state.cfg = pool, cfg  # conn() and viewer() find them there

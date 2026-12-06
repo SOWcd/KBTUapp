@@ -5,7 +5,7 @@ import json
 import logging
 import re
 
-from .. import receipt, texts
+from .. import receipt, server_errors, texts
 from ..db import tx
 
 from . import notifications
@@ -265,7 +265,7 @@ def stats_day(con) -> None:
     from .. import checkin  # imports logic: here, not at the top
     # each on its own: _once has marked the day, so one sweep raising would skip every later one (the policy's
     # retention among them) until tomorrow, and every night while it keeps failing (Inkar's review, #349)
-    for sweep in (notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep,
+    for sweep in (notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
                   stats.forget,      # the anonymous usage counters: 180 days
                   forget_opens,      # who opened whose shared link: today only (the counts stay)
                   appeals.forget,    # appeals to SG: 90 days after closing, 180 at most

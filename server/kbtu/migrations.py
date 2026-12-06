@@ -454,4 +454,12 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX round_apps_by_slot ON round_apps(slot_id) WHERE slot_id IS NOT NULL;
     CREATE INDEX gallery_by_event ON gallery_photos(event_id) WHERE event_id IS NOT NULL;
     CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;"""),
+    (300, """CREATE TABLE server_errors (
+      id INTEGER PRIMARY KEY,
+      at INTEGER NOT NULL,
+      route TEXT NOT NULL,
+      exception TEXT NOT NULL,
+      frames TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX server_errors_by_at ON server_errors(at);"""),
 ]

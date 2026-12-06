@@ -64,6 +64,7 @@
   .venv/bin/python -m kbtu.admin docs-qa                                the assistant's documents (DOCS_DB) get the students' Q&A
                                 set from the repo (kbtu/kbtu-qa), replacing its earlier rows; the other documents stay
   .venv/bin/python -m kbtu.admin stats                                  usage in numbers (counts only), e.g. for a pitch
+  .venv/bin/python -m kbtu.admin errors [--days N]                      server error counts by route and innermost app frame (default 7 days)
   .venv/bin/python -m kbtu.admin stats-usage [days]                     anonymous usage (default 7 days, today included): screens,
                                 sources, errors, open time; the numbers of the Monday message to the creator
   .venv/bin/python -m kbtu.admin stats-week                             the last 7 whole days against the 7 before: what moved
@@ -1562,6 +1563,20 @@ def main(args: list[str]) -> None:
                 for uid in to:
                     notify(con, uid, "photo_call", f"ph2:{e['id']}")
         print(f"{e['title']!r}: came and not called yet {len(to)}" + (" (queued)" if args[2:] else " (dry run; --send queues)"))
+    elif cmd == "errors":
+        from . import server_errors
+        days = 7
+        if args[1:]:
+            if len(args) != 3 or args[1] != "--days" or not re.fullmatch(r"[0-9]{1,2}", args[2]):
+                sys.exit(f"usage: admin errors [--days 1..{server_errors.DAYS}]")
+            days = int(args[2])
+            if not 1 <= days <= server_errors.DAYS:
+                sys.exit(f"--days must be between 1 and {server_errors.DAYS}")
+        grouped = server_errors.groups(con, days)
+        for route, frame, count in grouped:
+            print(count, route, frame, sep="\t")
+        if not grouped:
+            print("No server errors in that time range.")
     elif cmd in ("stats-week", "stats-layout", "stats-usage") and len(args) <= 1 + (cmd != "stats-week") and all(a.isdigit() for a in args[1:]):
         from .logic import stats
         days = int(args[1]) if args[1:] else 7
