@@ -54,6 +54,9 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         url = json.loads(m["payload"]).get("url")
         votes = [{"text": texts.bot_message(lang, f"vote_{v}")[0], "callback_data": f"bv:{v}:{m['ref']}"} for v in (1, 0)]
         return (msg[0], None, [[{"text": msg[1], "url": url}], votes]) if msg and url else None
+    if kind == "notice":  # the creator's CLI notice to a list (admin notice): a fixed template, the creator's own fields
+        p = json.loads(m["payload"])
+        return (texts.bot_message(lang, p["t"], **p["p"])[0], None, "") if p.get("t") in texts.NOTICES else None
     ev = lambda e: {"title": logic.title_in(e, lang), "when": texts.when(e["starts_at"], lang), "place": texts.place_or_tba(e["place"], lang, "online" in e.keys() and e["online"] is not None)}  # noqa: E731
     reminders = lambda: one(con, "SELECT n_remind FROM users WHERE id = ?", m["user_id"])[0]  # noqa: E731  (the switch for cards about events)
 
