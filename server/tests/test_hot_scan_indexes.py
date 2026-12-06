@@ -50,7 +50,7 @@ def source_parts(path, names, namespace=None):
     """Load selected SQL helpers without importing the HTTP application."""
     tree = ast.parse(path.read_text())
     nodes = [n for n in tree.body if
-             isinstance(n, ast.FunctionDef) and n.name in names
+             isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name in names
              or isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names for t in n.targets)]
     future = ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0)
     namespace = {} if namespace is None else namespace
@@ -59,6 +59,25 @@ def source_parts(path, names, namespace=None):
 
 
 class HotScanIndexes(unittest.TestCase):
+    def test_club_contacts_seek_only_leaders(self):
+        with closing(sqlite3.connect(":memory:")) as con:
+            con.executescript((KBTU / "schema.current.sql").read_text())
+            sql = query("clubs", "_org_parts", "SELECT DISTINCT m.org_id", {"q": "?,?"})
+            plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, (1, 2)))
+            self.assertIn("COVERING INDEX members_by_org_role (org_id=? AND role=?)", plan)
+            self.assertEqual([r[2] for r in con.execute("PRAGMA index_info(members_by_org_role)")],
+                             ["org_id", "role", "user_id"])
+
+    def test_news_reactions_group_without_a_sort(self):
+        with closing(sqlite3.connect(":memory:")) as con:
+            con.executescript((KBTU / "schema.current.sql").read_text())
+            sql = query("newsfeed", "post_shapes", "SELECT post_id, kind, COUNT", {"q": "?,?"})
+            plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, (1, 2)))
+            self.assertIn("COVERING INDEX reactions_by_kind (post_id=?)", plan)
+            self.assertNotIn("TEMP B-TREE", plan)
+            self.assertEqual([r[2] for r in con.execute("PRAGMA index_info(reactions_by_kind)")],
+                             ["post_id", "kind"])
+
     def test_filtered_queries_use_indexes(self):
         cases = [
             ("chatlist", "chats", "FROM chats", "chats_by_status"),

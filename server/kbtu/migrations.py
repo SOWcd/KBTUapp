@@ -454,4 +454,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX round_apps_by_slot ON round_apps(slot_id) WHERE slot_id IS NOT NULL;
     CREATE INDEX gallery_by_event ON gallery_photos(event_id) WHERE event_id IS NOT NULL;
     CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;"""),
+    # Clubs' contact check seeks only President/Vice rows; News groups reactions without a temporary sort.
+    (300, """CREATE INDEX members_by_org_role ON org_members(org_id, role, user_id);
+    CREATE INDEX reactions_by_kind ON post_reactions(post_id, kind);"""),
 ]
