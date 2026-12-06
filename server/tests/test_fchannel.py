@@ -751,7 +751,7 @@ def test_reveal_cli(env, monkeypatch, capsys):
             admin.main(bad)
     assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'reveal_anon'").fetchone()
     admin.main(["reveal", str(pid), "--reason", "a threat to a teacher"])
-    assert capsys.readouterr().out == f"post {pid}: Ann   @ann_tg\n"  # no student name, ID or Telegram id
+    assert capsys.readouterr().out == f"post {pid}: Test   @ann_tg\n"  # the Telegram name (login signs in as Test last); no student name, ID or Telegram id
     assert [tuple(r) for r in con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'reveal_anon'")] == [
         (boss["id"], f"fchan:{pid}", '{"reason": "a threat to a teacher"}')]
     assert c.get("/api/forum-posts/revealed", headers=tma(1)).json()["revealed"] == 1
