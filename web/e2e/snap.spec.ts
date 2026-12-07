@@ -23,8 +23,9 @@ function sticksOut(page: Page): Promise<string[]> {
 
     for (const el of document.body.querySelectorAll<HTMLElement>('*')) {
       const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-      // (.pane-under: the page a pushed one covers, drifted left on purpose, base.css)
-      if (!r.width || !r.height || cs.visibility === 'hidden' || el.closest('[aria-hidden="true"], [inert], .pane-under')) continue;
+      // (.pane-under: the page a pushed one covers, drifted left on purpose, base.css; [role=img]: a picture that pans,
+      // the campus map's plan, zoomed past the screen's sides on purpose)
+      if (!r.width || !r.height || cs.visibility === 'hidden' || el.closest('[aria-hidden="true"], [inert], .pane-under, [role="img"]')) continue;
       if (r.left >= -1 && r.right <= vw + 1) continue;
       let clipped = false;
       for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
@@ -428,6 +429,28 @@ test('the campus map', async ({ open }) => {
   await p.page.locator('[data-map] button').click(); // the map opens from the Afisha's top row
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await shot(p, 'map');
+});
+
+// Telegram fullscreen on an iPhone: the floors in Telegram's own row, then a place found (its card, one name on the plan)
+test('the campus map, Telegram fullscreen', async ({ open, page }) => {
+  const p = await ali(open);
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  await p.page.evaluate(() => {
+    document.documentElement.style.setProperty('--tg-safe-area-inset-top', '59px');
+    document.documentElement.style.setProperty('--tg-content-safe-area-inset-top', '46px');
+  });
+  await p.page.locator('[data-map] button').click();
+  await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
+  await shot(p, 'map-fullscreen');
+  await p.page.getByRole('button', { name: tr('map.find') }).click();
+  await p.page.getByRole('radio', { name: tr('pad.entranceOrPlace') }).click();
+  await p.page.locator('.tiles .tile').first().click();
+  await p.page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await expect(p.page.getByRole('button', { name: tr('map.other') })).toBeVisible();
+  await shot(p, 'map-found');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'map-found-320');
 });
 
 test('a club\'s Studio', async ({ open }) => {

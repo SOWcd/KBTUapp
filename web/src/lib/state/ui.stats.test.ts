@@ -24,3 +24,12 @@ it('counts the error toast per screen', () => {
   say('common.error');
   expect(count).toHaveBeenLastCalledWith('err.tab.forum');
 });
+
+it('leaving a club closes its whole stack and lands on the Clubs list', async () => {
+  const { overlays, toClubs } = await import('./ui.svelte');
+  ui.tab = 'club'; ui.club = 7;
+  open({} as never, {}); open({} as never, {}); // Studio, Team over it
+  toClubs();
+  expect(overlays.every((o) => o.closing)).toBe(true);
+  expect([ui.tab, ui.club]).toEqual(['club', null]);
+});
