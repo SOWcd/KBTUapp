@@ -121,11 +121,11 @@
   let gone = false;
 
   // the camera (mapCamera.ts): MapLibre's, the plan's scale 1 when it is as wide as the stage
-  let map: GLMap, ready = $state(false);
+  let map: GLMap /* none until start() */, ready = $state(false);
   const fr = $derived(FRAMES[ver]);
   const AR = $derived(fr.ar); // the plan's height to its width
   let side: HTMLElement | null = null; // the top row (MapTopRow's .side): the plan rests below where it starts
-  const { W, H, scale, cam, uvAt, within, follow, head, homeK, middle, out, halt, reset, easeFit, grab, rest, free, fitOf } = camera({
+  const { W, H, scale, cam, uvAt, within, follow, followHome, head, homeK, middle, out, halt, reset, easeFit, grab, rest, free, fitOf } = camera({
     map: () => map, fr: () => fr, ver: () => ver, panel: () => panel, stage: () => stage, side: () => (side ??= panel.querySelector<HTMLElement>('.side')!), plan: () => plan, first: () => first, fingers: () => fingers(),
   });
 
@@ -314,15 +314,24 @@
   // the panel's coming and going: the iris out of the button it opened from, or a fade (mapIris.ts)
   const door = untrack(() => mapDoor({ panel: () => panel, stage: () => stage, overlay, gone: () => gone }));
 
-  onMount(() => {
+  // MapLibre starts once the map has come in: its start (a WebGL context, shaders, glyphs, tiles) inside the iris left
+  // it 2-4 frames on a slow phone. Till then the floor's overview stands in the same place. A finger or a key starts it
+  // sooner, before any handler here asks for `map`; opened on a place or the way out, which move the camera, at once
+  function start() {
+    if (map) return;
     const dark = look === 'dark';
     layers.seed({ ver, cur, dark, wk: wordsNow() });
     map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData() });
     map.getCanvasContainer().append(plan); // over the canvas, inside what MapLibre listens on
     wireMap(map, { first, follow, rest, tap, ready: () => (ready = true) });
     follow();
+  }
+
+  onMount(() => {
+    if (place || exit || localStorage.getItem('kb-old-map')) start(); else followHome(); // TEMP: the switch, for before/after on one machine
+    for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown']) panel.addEventListener(k, start, { capture: true, passive: true });
     if (at) glideTo(...fromMain(ver, at.u, at.v), 3.2, true);
-    door.appear();
+    door.appear(() => { if (!gone) start(); });
     const ro = new ResizeObserver(() => { clearTimeout(reframeT); reframeT = window.setTimeout(reframe, 200); });
     ro.observe(stage);
     const d = document.documentElement.dataset; d.map = ''; // the toast drops under the floor row there (Toast.svelte)
@@ -330,7 +339,7 @@
     const clockT = setInterval(() => (clock = nowTs()), 60_000); // "free now" moves on with the hour
     return () => {
       gone = true; cancelHold(); clearTimeout(reframeT); flaws.stop(); door.stop(); // closed without leave(): the page under unscaled
-      clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); previews.clear(); layers.stop(); map.remove(); if (own) paintFor(theme.current); };
+      clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); previews.clear(); layers.stop(); map?.remove(); if (own) paintFor(theme.current); };
   });
 
   function leave() {

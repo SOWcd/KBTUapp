@@ -175,9 +175,7 @@ export default defineConfig(({ mode }) => {
     server: { host: true, port: 5180 },
     // not prebundled in dev, so the dev server's icons go through ui/LucideIcon.svelte too (plugins don't run in a prebundle)
     optimizeDeps: { exclude: ['@lucide/svelte'] },
-    resolve: { alias: [{ find: /^maplibre-gl$/, replacement: 'maplibre-gl/dist/maplibre-gl-dev.mjs' }] }, // TEMP: readable profile
     build: {
-      minify: false, // TEMP: readable profile
       outDir: 'dist',
       emptyOutDir: true,
       // iOS 15 still runs Telegram; syntax is lowered for it, the app stays modern otherwise

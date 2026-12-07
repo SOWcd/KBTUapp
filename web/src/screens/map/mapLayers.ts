@@ -118,6 +118,7 @@ export function makeMap(o: {
     // (~1.4 MB with its mipmaps), and at 3x a phone screen takes 15, so five levels held ~75 (~100 MB) off screen.
     // One scrolled back to comes from the browser's cache under its coarser parent, as on the first visit
     maxTileCacheZoomLevels: 2,
+    validateStyle: false, // the style is ours: checking it took ~80 ms of the start at 4x CPU
     style: { version: 8, sources: { plan: planSource(o.fr, o.ver, o.dark, o.cur), words: { type: 'geojson', data: o.words }, pins: { type: 'geojson', data: o.pins } }, layers: [planLayer(inkOf(o.ver, o.dark)), ...wordLayers(o.fr, o.ver), pinLayer] } as StyleSpecification,
   });
   map.touchZoomRotate.disableRotation();
