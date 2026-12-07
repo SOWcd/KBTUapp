@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { telegramAppLink } from '../../lib/links';
   import { calm } from '../../ui/fold';
   import { tick, untrack } from 'svelte';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -56,7 +57,7 @@
   // the app's moderator's or admin's shield by the name (here only, not in rows); the Creator wears his own seal alone
   const staff = $derived(p.founder ? null : p.staff ?? null);
   const medalLogo = $derived(orgOfLook(p, face)?.logo ?? null); // the medallion: the org's own avatar (OrgMedal decides)
-  const link = $derived(`https://t.me/KBTUappBot?startapp=u_${qr}`);
+  const link = $derived(telegramAppLink(`u_${qr}`));
   // someone's photo full screen, our biggest copy (media's 1600 px .webp beside the 480 px .t.webp).
   // It flies from the avatar alone: the viewer hides what it flies from, and the button holds the rim and the frame too
   function bigPhoto(e: MouseEvent) {
@@ -494,6 +495,8 @@
   .dota_rune .strap { background: linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 35% 65%, rgba(0, 0, 0, 0.35)), linear-gradient(180deg, rgb(26, 34, 102), rgb(16, 22, 74));
     box-shadow: inset 2.5px 0 0 rgba(143, 244, 255, 0.55), inset -2.5px 0 0 rgba(143, 244, 255, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3); }
   .dota_rune .strap span { text-shadow: 0 0 4px rgba(143, 244, 255, 0.6); }
+  /* SIGIL's strap: the template's black webbing (lookVars) with a red thread down each edge, the sigil's glow */
+  .sigil .strap { box-shadow: inset 2px 0 0 rgb(0, 0, 0), inset -2px 0 0 rgb(0, 0, 0), inset 2.8px 0 0 rgb(200, 16, 36), inset -2.8px 0 0 rgb(200, 16, 36); }
   .club .photo { background: var(--ring); }
   .club .badge { color: var(--ink); } /* dark on a light card (Shade's paper) */
   .ink .id { text-shadow: 0 0 2px rgba(var(--sh), 0.95), 0 0 7px rgba(var(--sh), 0.9), 0 0 14px rgba(var(--sh), 0.7); }

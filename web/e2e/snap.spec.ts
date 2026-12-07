@@ -23,8 +23,9 @@ function sticksOut(page: Page): Promise<string[]> {
 
     for (const el of document.body.querySelectorAll<HTMLElement>('*')) {
       const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-      // (.pane-under: the page a pushed one covers, drifted left on purpose, base.css)
-      if (!r.width || !r.height || cs.visibility === 'hidden' || el.closest('[aria-hidden="true"], [inert], .pane-under')) continue;
+      // (.pane-under: the page a pushed one covers, drifted left on purpose, base.css; [role=img]: a picture that pans,
+      // the campus map's plan, zoomed past the screen's sides on purpose)
+      if (!r.width || !r.height || cs.visibility === 'hidden' || el.closest('[aria-hidden="true"], [inert], .pane-under, [role="img"]')) continue;
       if (r.left >= -1 && r.right <= vw + 1) continue;
       let clipped = false;
       for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
@@ -86,6 +87,25 @@ const ali = async (open: (who: 'Ali') => Promise<Phone>) => settled(await open('
 
 test('Afisha, the top', async ({ open }) => {
   await shot(await ali(open), 'afisha');
+});
+
+// The Afisha's first screen in its three new looks (lib/ux.ts), for the owner to pick from: at 390x844, over qa.py's
+// coverless events and over a drawn poster, saved beside the baselines (e2e/snapshots/ux: looked at, never compared,
+// never committed). Goes with the looks once he picks.
+test.describe('the first screen, its three looks', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  for (const v of ['a', 'b', 'c'] as const) test(`look ${v}`, async ({ open }, info) => {
+    let p = await settled(await open('Ali', { path: `/?ux=${v}` }));
+    for (const name of ['plain', 'cover'] as const) {
+      if (name === 'cover') p = await covered(p, 'cover');
+      await expect(p.page.locator('.heroes')).toBeVisible(); // the looks are a lazy chunk
+      await p.page.clock.fastForward(5000);
+      await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
+      await p.look(`ux-${v}-${name}`);
+      expect.soft(await sticksOut(p.page), `ux-${v}-${name}: past the screen's sides`).toEqual([]);
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/afisha-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
+    }
+  });
 });
 
 // qa.py's events have no cover: one drawn here is put on them, so the hero's glass is seen over a picture. Two posters:
@@ -219,7 +239,7 @@ test('Clubs, with my own', async ({ open }) => {
 
 test('Forum', async ({ open }) => {
   const p = await ali(open);
-  await nav(p.page).getByRole('button', { name: tr('tab.forum'), exact: true }).click();
+  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
   await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
   await shot(p, 'forum');
   // a long post over its photo: four lines, an ellipsis, More right under the words
@@ -227,11 +247,30 @@ test('Forum', async ({ open }) => {
   await shot(p, 'forum-long', undefined, false, () => long.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 120)));
 });
 
+// Telegram fullscreen on an iPhone (its insets as Telegram sets them): the top fades from under the clock into the page,
+// and the capsules' glass takes the photo's colour behind it
+test('Forum, Telegram fullscreen', async ({ open, page }) => {
+  const p = await ali(open);
+  const insets = () => p.page.evaluate(() => {
+    document.documentElement.style.setProperty('--tg-safe-area-inset-top', '59px');
+    document.documentElement.style.setProperty('--tg-content-safe-area-inset-top', '46px');
+  });
+  await insets();
+  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
+  const post = p.page.locator('article', { hasText: 'Who wants to team up' });
+  await expect(post).toBeVisible();
+  // its photos (~190 px into the card) right under the clock and the capsules
+  const under = () => post.evaluate((el: HTMLElement) => { const s = el.closest('.scroll')!; s.scrollTo(0, s.scrollTop + el.getBoundingClientRect().top + 120); });
+  await shot(p, 'forum-fullscreen', undefined, false, under);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'forum-fullscreen-320', undefined, false, under);
+});
+
 // the Forum at 320 px (a post's row under the words wraps there), then its writing window out of the desk's row
 test('Forum, narrow, and writing', async ({ open, page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const p = await ali(open);
-  await nav(p.page).getByRole('button', { name: tr('tab.forum'), exact: true }).click();
+  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
   await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
   await shot(p, 'forum-320');
   await page.setViewportSize({ width: 375, height: 812 });
@@ -370,6 +409,8 @@ test('the anthem', async ({ open }) => {
   await p.page.getByRole('button', { name: tr('anthem.title') }).click();
   const sheet = p.page.getByRole('dialog', { name: tr('anthem.title') });
   await expect(sheet).toBeVisible();
+  // the words are on top where they stand, not under the light (it covered them whole once)
+  expect(await sheet.getByRole('heading', { name: tr('anthem.title') }).evaluate((h) => { const r = h.getBoundingClientRect(); return h.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
   await shot(p, 'anthem', sheet); // the sheet alone: the Profile dimmed above it settles at its own pace (a friend's face)
 });
 
@@ -385,10 +426,31 @@ test('the campus map', async ({ open }) => {
   // the map's "free now" rooms are off on this server: it answers 404 by design (client.ts mapRooms)
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
-  await p.page.locator('[data-more]').click(); // the map opens from the Afisha's "More"
-  await p.page.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
+  await p.page.locator('[data-map] button').click(); // the map opens from the Afisha's top row
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await shot(p, 'map');
+});
+
+// Telegram fullscreen on an iPhone: the floors in Telegram's own row, then a place found (its card, one name on the plan)
+test('the campus map, Telegram fullscreen', async ({ open, page }) => {
+  const p = await ali(open);
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  await p.page.evaluate(() => {
+    document.documentElement.style.setProperty('--tg-safe-area-inset-top', '59px');
+    document.documentElement.style.setProperty('--tg-content-safe-area-inset-top', '46px');
+  });
+  await p.page.locator('[data-map] button').click();
+  await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
+  await shot(p, 'map-fullscreen');
+  await p.page.getByRole('button', { name: tr('map.find') }).click();
+  await p.page.getByRole('radio', { name: tr('pad.entranceOrPlace') }).click();
+  await p.page.locator('.tiles .tile').first().click();
+  await p.page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await expect(p.page.getByRole('button', { name: tr('map.other') })).toBeVisible();
+  await shot(p, 'map-found');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'map-found-320');
 });
 
 test('a club\'s Studio', async ({ open }) => {
@@ -437,7 +499,76 @@ test('Games, the picker', async ({ open }) => {
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
-  await shot(p, 'games');
+  // the sheet alone: the profile behind it settles at a scroll a few px apart from run to run
+  await shot(p, 'games', page.getByRole('dialog').filter({ has: page.locator('[data-game=chess]') }));
+});
+
+// The picker's three layouts (?games=a|b|c, Games.svelte), for the owner to pick from: each at 390x844, saved beside the
+// baselines (e2e/snapshots/games: looked at, never compared, never committed). Dark shows the chess card with two
+// challenges waiting (a made-up count; their notice's own request never answers), light the card's "new" word.
+// Goes with the variants once he picks.
+for (const v of ['a', 'b', 'c'] as const) test(`Games, the picker's variants: ${v}`, async ({ open, page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  if (info.project.name.endsWith('dark')) {
+    await page.route((u) => u.pathname === '/api/me', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const r = await route.fetch();
+      await route.fulfill({ response: r, json: { ...(await r.json()), chessInvites: 2 } });
+    });
+    await page.route((u) => u.pathname === '/api/chess/challenges', () => { /* held */ });
+  }
+  const p = await settled(await open('Ali', { path: `/?games=${v}` }));
+  p.allow(/chess\/challenges/);
+  await nav(page).getByRole('button', { name: tr('tab.profile') }).click();
+  await page.getByRole('button', { name: new RegExp(`^${tr('games.title')}`) }).click();
+  await expect(page.locator('[data-game=chess]')).toBeVisible();
+  await page.clock.fastForward(5000);
+  await p.look(`games-${v}`);
+  expect.soft(await sticksOut(page), `games-${v}: past the screen's sides`).toEqual([]);
+  if (process.env.PW_WS) await page.screenshot({ path: `e2e/snapshots/games/games-${v}-${info.project.name}.png`, animations: 'disabled' });
+});
+
+// Alias: its setup and a team's turn about to start (the words are drawn at random: no picture of one)
+test('Alias, the setup and the first team', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await page.locator('[data-game=alias]').click();
+  const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
+  await expect(sheet.locator('.home')).toBeVisible();
+  await shot(p, 'alias-home');
+  await sheet.locator('.foot .island .btn').click();
+  await expect(sheet.locator('.who')).toBeVisible();
+  await shot(p, 'alias-ready');
+  await sheet.locator('.foot .island .btn').click();
+  await sheet.locator('.foot .island .btn').click(); // one word guessed
+  await expect(sheet.locator('.word')).toBeVisible();
+  await page.clock.fastForward(61_000); // the minute runs out: the second team's turn, the first one's point kept
+  await expect(sheet.locator('.rows li').first().locator('b')).toHaveText('1');
+});
+
+// Mafia: its setup and a player's sealed plate; then the phone goes round and the host marks a player out (the
+// roles are dealt at random: no picture of the host's table)
+test('Mafia, the setup, the plate and the host', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await page.locator('[data-game=mafia]').click();
+  const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
+  const main = sheet.locator('.foot .island .btn');
+  await expect(sheet.locator('.home')).toBeVisible();
+  await shot(p, 'mafia-home');
+  await main.click();
+  await expect(main).toBeDisabled(); // nobody passes the phone on unseen
+  await shot(p, 'mafia-plate');
+  for (let i = 0; i < 6; i++) {
+    await sheet.locator('.plate').press('Enter');
+    await main.click();
+  }
+  await main.click(); // the gate: the host opens the roles
+  await expect(sheet.locator('.rows li')).toHaveCount(6);
+  await sheet.locator('.rows button').first().click();
+  await expect(sheet.locator('.rows button').first()).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('Spy, no room yet', async ({ open }) => {
@@ -485,3 +616,34 @@ test('Spy, the reveal', async ({ open }) => {
   await shot(p, 'spy-reveal', undefined, true);
 });
 
+
+// The New Year pen pal's sheet in its four states (server off by default: /api/me is told it's on, /api/penpal is
+// answered here), at 375 in both themes, saved beside the baselines (e2e/snapshots/penpal: looked at by the owner
+// before ENABLE_PENPAL goes on, never compared, never committed). The masks only: no person anywhere on it.
+const PENPAL = {
+  rules: { consent: false, joinsLeft: 2, open: true },
+  waiting: { consent: true, joinsLeft: 1, open: true, waiting: 1795618800 },
+  chat: { consent: true, joinsLeft: 1, open: true, pair: { me: 0, other: 7, at: 1795600000, ended: null, msgs: [
+    { id: 1, mine: false, text: 'Hi! How is the exam session going?', at: 1795600100 },
+    { id: 2, mine: true, text: 'Hi 🙂 Almost done, only calculus left. Which year are you in?', at: 1795600200 },
+    { id: 3, mine: false, text: 'A secret 😄 I had calculus too, ask if you need tips', at: 1795600300 },
+    { id: 4, mine: true, text: 'Send me your ••• , easier there', at: 1795600400 }] } },
+  left: { consent: true, joinsLeft: 2, open: true, pair: { me: 0, other: 7, at: 1795600000, ended: 'left', msgs: [] } },
+};
+for (const [name, state] of Object.entries(PENPAL)) test(`the pen pal: ${name}`, async ({ open, page }, info) => {
+  await page.route((u) => u.pathname === '/api/me', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const r = await route.fetch(), me = await r.json();
+    await route.fulfill({ response: r, json: { ...me, off: (me.off ?? []).filter((a: string) => a !== 'penpal') } });
+  });
+  await page.route((u) => u.pathname === '/api/penpal', (route) => route.fulfill({ json: state }));
+  const p = await ali(open);
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('pp.row'), exact: true }).click();
+  const sheet = page.getByRole('dialog').last();
+  await expect(sheet.getByText(name === 'rules' ? tr('pp.rules1') : name === 'waiting' ? tr('pp.waitT') : name === 'chat' ? 'calculus too' : tr('pp.left'), { exact: false }).first()).toBeVisible();
+  await page.clock.fastForward(5000);
+  await p.look(`penpal-${name}`);
+  expect.soft(await sticksOut(page), `penpal-${name}: past the screen's sides`).toEqual([]);
+  if (process.env.PW_WS) await page.screenshot({ path: `e2e/snapshots/penpal/penpal-${name}-${info.project.name}.png`, animations: 'disabled' });
+});

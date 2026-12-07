@@ -116,7 +116,7 @@ def test_usage_telemetry_cannot_break_answers_or_fallback(chain, budget_db, monk
         elif fault == "locked":
             con.execute("BEGIN IMMEDIATE")
         else:
-            key = "ai_use:" + time.strftime("%Y-%m-%d", time.gmtime())
+            key = "ai_use:" + time.strftime("%Y-%m-%d", time.gmtime(time.time() + 5 * 3600))
             con.execute("INSERT INTO meta VALUES (?, 'invalid json')", (key,))
 
         def respond(req):
@@ -138,6 +138,14 @@ def test_usage_still_counts_answers_failures_and_latency(budget_db):
     llm._count(budget_db, "groq:model", False)
     with closing(db.connect(budget_db)) as con:
         assert next(iter(llm.usage(con).values())) == {"groq:model": [1, 1, 42, 1]}
+
+
+def test_usage_day_is_almaty_day(budget_db, monkeypatch):
+    # 20:00 UTC on 4 December is 01:00 on the 5th in Almaty: the app's "today" (dateInput) is the 5th
+    monkeypatch.setattr(llm.time, "time", lambda: 1796414400.0)
+    llm._count(budget_db, "groq:model", True, 7)
+    with closing(db.connect(budget_db)) as con:
+        assert list(llm.usage(con)) == ["2026-12-05"]
 
 
 @pytest.mark.parametrize("contact", ["https://invented.example/help", "www.invented.example", "invented.example",
@@ -298,3 +306,61 @@ def test_global_quota_stops_model_calls_including_after_failure(env, monkeypatch
         con.execute("UPDATE meta SET value = 'broken' WHERE key = 'assist_calls'")
     assert c.post("/api/assistant", headers=tma(3), json={"q": "one more?"}).status_code == 503
     assert len(called) == 2
+
+
+def test_link_health_tells_a_dead_link_from_bad_texts(budget_db, monkeypatch):
+    for _ in range(llm.SICK):
+        llm._count(budget_db, "cf:dead", False, why="http 401")
+        llm._count(budget_db, "groq:picky", False, why="bad check")  # the texts' fault, never the link's
+    for _ in range(3):
+        llm._count(budget_db, "munito:slow", True, llm.SLOW_MS + 1000)
+    llm._count(budget_db, "groq:picky", True, 900)
+    with closing(db.connect(budget_db)) as con:
+        h = llm.health(con)
+    assert {k: v["state"] for k, v in h.items()} == {"cf:dead": "dead", "groq:picky": "ok", "munito:slow": "slow"}
+    assert h["cf:dead"]["why"] == {"http 401": llm.SICK} and h["groq:picky"]["bad"] == llm.SICK
+
+
+def test_a_dead_link_is_skipped_by_every_worker(chain, budget_db, monkeypatch):
+    """Prod, Nov 28-Dec 5: links that never answered (a refused key, a model gone) were still asked by each of 8
+    workers, after each deploy: health comes from the shared counts, so a dead link is skipped at once."""
+    for _ in range(llm.SICK):
+        llm._count(budget_db, chain[0].name, False, why="http 404")
+    monkeypatch.setattr(llm, "_health", {"at": 0.0, "path": None, "links": {}})
+    llm._rest.clear()
+    asked = []
+
+    def respond(req):
+        asked.append(req.url.host)
+        return completion("OK")
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+            with closing(db.connect(budget_db)) as con:
+                return await llm.chat(None, http, [], con=con)
+    assert asyncio.run(go()) == ("OK", chain[1].name) and asked == ["groq.example"]
+
+
+def test_no_retry_storm_on_one_model_or_one_text(monkeypatch):
+    """One bad text walked all 15 links (each key of each model): the same model on another key isn't asked again, a
+    timed-out host's other keys neither, and BAD_MOST unusable answers end the call."""
+    links = [llm.Link(p, m, k, f"https://{k}.example/chat", "t") for p, m, k in (
+        ("munitoeu", "a", "eu1"), ("munitoeu", "a", "eu2"), ("munito", "a", "gl1"),  # one model: two keys, its other host
+        ("munitoeu", "b", "eu1b"), ("munitoeu", "b", "eu2b"), ("groq", "c", "gq"), ("cf", "d", "cf"), ("cf", "e", "cf2"))]
+    monkeypatch.setattr(llm, "links", lambda cfg, chain=None: links)
+    llm._rest.clear()
+    monkeypatch.setattr(llm, "_turn", __import__("itertools").repeat(0))  # the chain's own key order
+    asked = []
+
+    def respond(req):
+        asked.append(req.url.host.split(".")[0])
+        if req.url.host.startswith("eu1b"):
+            raise httpx.ReadTimeout("slow")
+        return completion("nonsense")
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+            return await llm.chat(None, http, [], check=lambda w: w == "OK")
+    with pytest.raises(llm.BadAnswers):
+        asyncio.run(go())
+    assert asked == ["eu1", "eu1b", "gq", "cf"]  # a: once; b: its host hung; then BAD_MOST models said nonsense

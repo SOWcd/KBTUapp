@@ -415,4 +415,106 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX member_codes_by_email ON member_codes(email, sent_at);"""),
     (295, """ALTER TABLE chess_games ADD COLUMN w_draw_ply INTEGER;  -- the ply of white's last draw offer: one per DRAW_GAP plies
     ALTER TABLE chess_games ADD COLUMN b_draw_ply INTEGER;"""),
+    # a list import looks each row up: without these, every row walked the whole table (4000 rows: 2-4 s under the write lock)
+    (296, """CREATE INDEX students_by_email ON students(lower(email));  -- the member list, the freshmen lists, the roster
+    CREATE INDEX prefill_by_sid ON prefill(student_id);  -- the freshmen lists: an ID another mail already holds
+    CREATE INDEX event_guests_by_name ON event_guests(event_id, name);  -- a guest list by name: Studio's sheet, guest-names"""),
+    (297, """CREATE TABLE tt_accounts (  -- a club's TikTok profile among its links (tiktokfeed.py)
+      org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle     TEXT NOT NULL,                       -- lowercase, no @
+      tt_id      TEXT,                                -- the handle once its posts were read; NULL: no such profile (yet)
+      seen_until INTEGER,
+      checked_at INTEGER NOT NULL,
+      PRIMARY KEY (org_id, handle)) STRICT;
+    CREATE TABLE tt_videos (
+      video_id     TEXT PRIMARY KEY,
+      org_id       INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      handle       TEXT NOT NULL,
+      post_id      INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+      published_at INTEGER NOT NULL) STRICT;
+    CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);"""),
+    (298, """CREATE TABLE look_grants (  -- an archived lanyard (badges.ARCHIVE) the creator lets one person wear: admin look-grant
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      look TEXT NOT NULL,
+      PRIMARY KEY (user_id, look)) STRICT;"""),
+    # Lookups that walked the whole table on a request or a bot update (tests/test_hot_scan_indexes.py plans each):
+    # the per-minute and per-day caps, a Telegram reaction or discussion message, a file's path.
+    # comments, contacts, round_apps and gallery_photos also seek the child rows a parent's delete touches.
+    # files.owner_id stays unindexed: on an unanalyzed file it would beat files_by_hash in every upload's duplicate check.
+    (299, """CREATE INDEX comments_by_user ON comments(user_id, created_at);
+    CREATE INDEX comments_by_reply ON comments(reply_to) WHERE reply_to IS NOT NULL;
+    CREATE INDEX reports_by_reporter ON reports(reporter_id, created_at);
+    CREATE INDEX contacts_by_recipient ON contacts(to_id);
+    CREATE INDEX contacts_by_ask ON contacts(ask_id) WHERE ask_id IS NOT NULL;
+    CREATE INDEX club_applications_by_user ON club_applications(user_id, created_at);
+    CREATE INDEX fchan_posts_by_tg ON fchan_posts(tg_msg);
+    CREATE INDEX events_by_chat ON events(chat_id) WHERE chat_id IS NOT NULL;
+    CREATE INDEX events_by_channel_msg ON events(channel_msg) WHERE channel_msg IS NOT NULL;
+    CREATE INDEX files_by_path ON files(path);
+    CREATE INDEX round_apps_by_slot ON round_apps(slot_id) WHERE slot_id IS NOT NULL;
+    CREATE INDEX gallery_by_event ON gallery_photos(event_id) WHERE event_id IS NOT NULL;
+    CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;"""),
+    (300, """CREATE TABLE name_share (  -- my answer to "show the creator my name and phone?" (logic/nameshare.py)
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      shared  INTEGER NOT NULL CHECK (shared IN (0, 1)),  -- 0: said no or withdrew (never asked again)
+      phone   TEXT CHECK (phone IS NULL OR shared = 1),   -- from Telegram's signed requestContact only
+      at      INTEGER NOT NULL) STRICT;"""),
+    # Clubs' contact check seeks only President/Vice rows; News groups reactions without a temporary sort.
+    (301, """CREATE INDEX members_by_org_role ON org_members(org_id, role, user_id);
+    CREATE INDEX reactions_by_kind ON post_reactions(post_id, kind);"""),
+    (302, """CREATE TABLE server_errors (
+      id INTEGER PRIMARY KEY,
+      at INTEGER NOT NULL,
+      route TEXT NOT NULL,
+      exception TEXT NOT NULL,
+      frames TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX server_errors_by_at ON server_errors(at);"""),
+    # The anonymous New Year pen pal (logic/penpal.py): its consent and queue, pairs with their masks, words, the send
+    # caps, never-again pairs and its own bans. A deleted account leaves a pair with a NULL side (the other sees "left").
+    (303, """CREATE TABLE penpal_people (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      consent_at INTEGER NOT NULL,
+      waiting_since INTEGER,
+      joins INTEGER NOT NULL DEFAULT 0,
+      reports INTEGER NOT NULL DEFAULT 0) STRICT;
+    CREATE INDEX penpal_people_waiting ON penpal_people(waiting_since) WHERE waiting_since IS NOT NULL;
+    CREATE TABLE penpal_pairs (
+      id INTEGER PRIMARY KEY,
+      a INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      b INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      a_mask INTEGER NOT NULL,
+      b_mask INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      ended_at INTEGER,
+      a_out INTEGER,
+      b_out INTEGER,
+      reported_by TEXT CHECK (reported_by IN ('a', 'b')),
+      reported_at INTEGER,
+      done_at INTEGER) STRICT;
+    CREATE INDEX penpal_pairs_a ON penpal_pairs(a);
+    CREATE INDEX penpal_pairs_b ON penpal_pairs(b);
+    CREATE INDEX penpal_pairs_reported ON penpal_pairs(done_at) WHERE reported_at IS NOT NULL;
+    CREATE TABLE penpal_msgs (
+      id INTEGER PRIMARY KEY,
+      pair_id INTEGER NOT NULL REFERENCES penpal_pairs(id) ON DELETE CASCADE,
+      from_a INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      created_at INTEGER NOT NULL) STRICT;
+    CREATE INDEX penpal_msgs_pair ON penpal_msgs(pair_id, id);
+    CREATE TABLE penpal_sends (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL) STRICT;
+    CREATE INDEX penpal_sends_by_user ON penpal_sends(user_id, at);
+    CREATE TABLE penpal_never (
+      a INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      b INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (a, b),
+      CHECK (a < b)) STRICT;
+    CREATE INDEX penpal_never_b ON penpal_never(b);
+    CREATE TABLE penpal_bans (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL) STRICT;"""),
 ]

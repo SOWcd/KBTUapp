@@ -9,6 +9,10 @@ COPY web/package.json web/package-lock.json ./
 # the npm cache lives on the builder, not in a layer: a lockfile change re-downloads only what changed
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --prefer-offline
 COPY web/ ./
+# Public build settings only; the server reads BOT_USERNAME and DOMAIN separately at runtime.
+ARG BRAND
+ARG VITE_BOT_USERNAME
+ARG VITE_PUBLIC_BASE_URL
 # npm run build: vite, then the check that no bundle uses regex lookbehind (Safari < 16.4 fails at start on it)
 RUN npm run build
 

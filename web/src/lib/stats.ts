@@ -32,6 +32,9 @@ type JsKind = 'type' | 'ref' | 'range' | 'syntax' | 'chunk' | 'fetch' | 'other';
 // a TypeError's shape, read from its message here and never sent (server stats.JS_SHAPES): thrown outside our bundle,
 // a call of a non-function, a spread of a non-list, a read off undefined/null; Afisha's steady one had no clue (Dec 5)
 type JsShape = 'ext' | 'notfn' | 'iter' | 'undef' | 'other';
+// an 'other' error's class (server stats.JS_OTHER): a DOMException (abort, not allowed, another), another Error, or a
+// thrown value that is no Error (no stack to place it)
+type JsOther = 'abort' | 'notallowed' | 'dom' | 'error' | 'value';
 // a failed API call: no answer, a 5xx, or the server's error code (server stats.API_KINDS; api/types.ts ApiError); two
 // of forbidden's reasons are no failure, so they count apart: the policy's consent asked, Telegram's sign-in data expired
 export type ApiKind = 'network' | 'server' | 'unauthorized' | 'need_student' | 'forbidden' | 'not_found' | 'full' | 'closed' | 'conflict'
@@ -43,7 +46,7 @@ type Long = Bucket | 6;
 export type LayMetric = 'safe_b' | 'safe_t' | 'content_b' | 'content_t' | 'env_b' | 'stable' | 'gap' | 'scr' | 'vv' | 'app_b' | 'scr_r' | 'vv_r' | 'app_b_r';
 type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.${'full' | 'bt'}.${0 | 1}`;
 type Key = Screen | Action | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
-  | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `jst.${Screen}.${JsShape}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
+  | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `jst.${Screen}.${JsShape}` | `jso.${Screen}.${JsOther}` | `jsat.${string}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
   | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)
 
 // the routes a failed call is counted by, every student's own (server stats.CALLS, the same list): a staff route's
@@ -56,10 +59,10 @@ export const CALLS = new Set(['GET /me', 'GET /events', 'GET /events/past', 'GET
 
 const EVERY = 60_000, GAP = 30_000; // GAP: hidden this long, the next showing is a new session
 const OPEN_EDGES = [1000, 2000, 3000, 5000, 8000];
-export const TTI_EDGES = [100, 250, 500, 1000, 2000]; // a tab's or a sheet's tap to its first frame (server stats.TTI)
+const TTI_EDGES = [100, 250, 500, 1000, 2000]; // a tab's or a sheet's tap to its first frame (server stats.TTI)
 const min = 60_000;
-export const SESS_EDGES = [min / 2, min, 3 * min, 5 * min, 10 * min, 20 * min];
-export const DAY_EDGES = [min, 5 * min, 10 * min, 20 * min, 40 * min, 60 * min];
+const SESS_EDGES = [min / 2, min, 3 * min, 5 * min, 10 * min, 20 * min];
+const DAY_EDGES = [min, 5 * min, 10 * min, 20 * min, 40 * min, 60 * min];
 const bag = new Map<Key, number>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -177,7 +180,15 @@ export function crashed(screen: Screen, e: unknown): void {
     : JS[(e as Error)?.name] ?? 'other';
   count(`js.${screen}.${kind}`);
   if (kind === 'type') count(`jst.${screen}.${shapeOf(e as Error, text)}`);
+  if (kind === 'other') count(`jso.${screen}.${otherOf(e)}`);
+  const at = kind !== 'chunk' && kind !== 'fetch' && (e as Error)?.stack?.match(AT);
+  if (at) count(`jsat.${at[1]}.${at[2]}.${at[3]}`);
 }
+// where it was thrown, the top frame in our bundle: the chunk's hashed file name, line and column (server stats.JSAT),
+// a code location and no person; the sweep reads that column in the live build's file (or a rebuild of its commit)
+const AT = /\/assets\/([\w-]{1,60})\.js:(\d{1,5}):(\d{1,7})\b/;
+const otherOf = (e: unknown): JsOther => e instanceof DOMException ? (e.name === 'AbortError' ? 'abort' : e.name === 'NotAllowedError' ? 'notallowed' : 'dom')
+  : e instanceof Error ? 'error' : 'value';
 const shapeOf = (e: Error, text: string): JsShape => !e.stack?.includes(location.origin) ? 'ext' : /is not a function/.test(text) ? 'notfn'
   : /iterable|spread/i.test(text) ? 'iter' : /undefined|null/.test(text) ? 'undef' : 'other';
 const JS: Record<string, JsKind> = { TypeError: 'type', ReferenceError: 'ref', RangeError: 'range', SyntaxError: 'syntax' };

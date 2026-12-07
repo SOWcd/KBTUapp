@@ -643,7 +643,7 @@ def _event_cover(con, e: sqlite3.Row, files: dict | None = None, by: list | None
     return cover
 
 
-UPLOAD_LIMIT = {"receipt": 8, "avatar": 8, "cover": 24}
+UPLOAD_LIMIT = {"receipt": 8, "avatar": 8, "cover": 24, "album": 40}  # album: the team's whole set (evextras.ALBUM_TEAM)
 UPLOAD_WINDOW = 600
 
 
@@ -837,7 +837,7 @@ def _doc_view(con, eid: int) -> dict | None:
 # is the switch (both backup messages are one). Moderators get the last four only (the callers pick who).
 STAFF_KINDS = {"club_application": "club_application", "club_path": "club_path", "backup_failed": "backup", "backup_ok": "backup",
                "chat_suggested": "chat_suggested", "tgc_queue": "tgc_queue", "fch_appeal": "fch_appeal", "fch_reply_queue": "fch_reply_queue",
-               "event_reported": "event_reported", "santa_reported": "event_reported", "tgc_delete_failed": "tgc_queue"}
+               "event_reported": "event_reported", "santa_reported": "event_reported", "penpal_reported": "event_reported", "tgc_delete_failed": "tgc_queue"}
 
 
 # the other domains', imported last: they import this one too, and each needs the other's names only

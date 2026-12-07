@@ -88,6 +88,10 @@ def bot_message(lang: str, kind: str, **fields: object) -> tuple[str, str | None
     return text.format(**{k: html.escape(str(v)) for k, v in fields.items()}), button
 
 
+# the templates `admin notice` may send to a list of people: fixed words, only the creator's --param fields fill them
+NOTICES = ("senate_note", "senate_note_solo")
+
+
 def broadcast_message(lang: str, name: str) -> tuple[str, str] | None:
     try:
         text, button = bot_message(lang, name)

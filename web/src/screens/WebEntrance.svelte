@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { botUsername } from '../lib/links';
   import { onMount } from 'svelte';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import SquareArrowUp from '@lucide/svelte/icons/square-arrow-up';
@@ -95,6 +96,8 @@
   async function enter(limit = 0) {
     const me = api.me(true);
     await loadMe(false, true, await (limit ? Promise.race([me, new Promise<never>((_, no) => setTimeout(() => no(new ApiErr('unavailable', 'network')), limit))]) : me));
+    // signed in at /smp: the creator's slides open (main.ts decides before the sign-in); never after the first check, which main.ts has just refused
+    if (!limit && session.me?.founder && /^\/smp\/?$/.test(location.pathname)) return location.reload();
     entered = true;
     void telegramBack();
     void syncPush();
@@ -239,7 +242,7 @@
     const script = document.createElement('script');
     script.src = 'https://telegram.org/js/telegram-widget.js?22';
     script.async = true;
-    script.dataset.telegramLogin = 'KBTUappBot';
+    script.dataset.telegramLogin = botUsername;
     script.dataset.size = 'large';
     script.dataset.onauth = 'kbTelegramLogin(user)';
     script.dataset.requestAccess = 'write';

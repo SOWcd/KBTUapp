@@ -19,8 +19,8 @@
   import { lead as leadHero, load as loadHero, rank as rankHero, save as saveHero, shown as heroShown, stale as heroStale, tapped as heroTapped, type Pick as HeroPick } from '../../lib/hero';
   import { data, skipped, classKey, skipClass, prefetchEvent, canAskRating, dismissEventRating, loadMyPast, ratingBusy, rateFromPrompt, toggleGoing, goingBusy } from '../../lib/state/data.svelte';
   import { touchAhead } from '../../lib/touch';
-  import { areaOn, session } from '../../lib/state/session.svelte';
-  import { sheets } from '../../lib/state/sheets';
+  import { areaOn, kriCorner, session } from '../../lib/state/session.svelte';
+  import { sheets, openMapFrom } from '../../lib/state/sheets';
   import { ui, toTickets, goTab } from '../../lib/state/ui.svelte';
   import { t, money, subjectOf, friendsLine } from '../../lib/i18n/index.svelte';
   import EventPlace from '../../ui/EventPlace.svelte';
@@ -53,9 +53,11 @@
   import ActionCard from '../../ui/ActionCard.svelte';
   import StoryRow from './StoryRow.svelte';
   import PullSearch from '../../ui/PullSearch.svelte';
+  import SearchField from '../../ui/SearchField.svelte';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import { ux } from '../../lib/ux';
   import HeroArt from './HeroArt.svelte';
   import { coverFor, focusPos } from '../../lib/photo';
-  import Everything from './Everything.svelte';
   import GalleryCard from './GalleryCard.svelte';
   import Chip from '../../ui/Chip.svelte';
   import { afishaFilter, filterEvents, choices, active, pick, clearFilter } from '../../lib/state/afisha.svelte';
@@ -291,6 +293,30 @@
   // the pull-down search: the app's global one (events, clubs, people, news, the forum, places, subjects)
   let q = $state('');
   const searching = $derived(!!q.trim());
+  // Global search is not drawn on the first screen. Warm it after that paint and on focus, so a ready search renders
+  // in the keystroke's frame; typing before the warm-up finishes still opens the same component once it arrives.
+  let Everything = $state<typeof import('./Everything.svelte').default>();
+  let searchLoad: Promise<void> | undefined;
+  const loadSearch = () => searchLoad ??= import('./Everything.svelte').then((m) => { Everything = m.default; }).catch(() => { searchLoad = undefined; });
+  onMount(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const frame = requestAnimationFrame(() => { timer = setTimeout(loadSearch); });
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+  });
+  $effect(() => { if (q.trim()) void loadSearch(); });
+  // The top row (the first-day review: the search hid above the page and the map inside "More", so newcomers found
+  // neither): both at rest, the field with the map and "More" round at its end.
+  // Where the side pills are (ui.pills) the bar has its own search and nothing changes.
+  // `fresh`: the first screen's three new looks (lib/ux.ts), drawn by First.svelte in place of the top row and the hero
+  const fresh = $derived(ui.pills ? null : ux);
+  let stories = $state<ReturnType<typeof StoryRow>>();
+  const mapHere = $derived(kriCorner() && areaOn('map')); // a guest's corner of the tab bar is the map already
+  function toSearch(e: MouseEvent) {
+    const page = (e.currentTarget as HTMLElement).closest('.scroll');
+    if (!page) return;
+    page.scrollTop = 0;
+    setTimeout(() => page.querySelector<HTMLInputElement>('input[type=search]')?.focus({ preventScroll: true }), 60); // once the pull's field is live (PullSearch: inert while shut)
+  }
   // KRI's "My tickets": the search goes, my next event's ticket (the hero) comes into view
   onMount(() => {
     toTickets.fn = () => { q = ''; void tick().then(() => (document.querySelector('.tab.on .tix') ?? document.querySelector('.tab.on .heroes'))?.scrollIntoView({ block: 'center', behavior: 'smooth' })); };
@@ -419,21 +445,45 @@
   {/if}
 {/snippet}
 
-<div class="page scroll stagger">
-  <PullSearch bind:value={q} placeholder={t('list.search')} />
-  <!-- no headline (owner, Nov 27): the clubs' circles, then the one big card. The screen's name stays for a reader and for
-       the capsule, which shows it once this has scrolled away -->
+<!-- no headline (owner, Nov 27): the clubs' circles, then the one big card. The screen's name stays for a reader and for
+     the capsule, which shows it once this has scrolled away -->
+{#snippet intro()}
   <h1 class="ttl" use:largeTitle={'afisha'}>{t('common.today')}</h1>
   {#if kept.length}{#await import('../../ui/OfflineTickets.svelte') then m}<div class="offline"><m.default tickets={kept} /></div>{/await}{/if}
+{/snippet}
+{#snippet circles()}
+  <StoryRow bind:this={stories} feed={shown.length > 0} bar={!ui.pills} />
+  {#if showClasses && offToday}<p class="off t-foot">{t('list.dayOff')}</p>{/if}
+{/snippet}
+
+<div class="page scroll stagger" onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
+  {#if ui.pills || fresh === 'b'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
+  {#if fresh}
+    {@const v = fresh}
+    {#await import('./First.svelte') then m}
+      <m.default {v} bind:q {searching} {cards} {now} {today} {days} {look} {backOf} {canGo} {tap} {status} head={intro} {circles} seen={(i) => (at = i)}
+        map={mapHere} find={toSearch} more={stories?.solo() ? (e) => stories?.openMore(e) : null} />
+    {/await}
+  {:else if !ui.pills}
+    <div class="top">
+      <span class="find"><SearchField bind:value={q} placeholder={t('list.search')} /></span>
+      {#if !searching}
+        <span class="tools">
+          {#if mapHere}<span data-map><Button kind="gray" round label={t('map.open')} onclick={openMapFrom}>{#snippet icon()}<MapIcon size={18} />{/snippet}</Button></span>{/if}
+          {#if stories?.solo()}<span data-more><Button kind="gray" round label={t('common.more')} onclick={(e) => stories?.openMore(e)}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button></span>{/if}
+        </span>
+      {/if}
+    </div>
+  {/if}
+  {#if !fresh}{@render intro()}{/if}
   {#if searching}
-    <Everything {q} events={searchable} />
+    {#if Everything}<Everything {q} events={searchable} />{/if}
   {:else}
   <div class="home-layout">
   <div class="overview stagger">
-  <StoryRow feed={shown.length > 0} />
-  {#if showClasses && offToday}<p class="off t-foot">{t('list.dayOff')}</p>{/if}
+  {#if !fresh}{@render circles()}{/if}
 
-  {#if cards.length}
+  {#if cards.length && !fresh}
     <!-- the hero, personal: the first card, a swipe brings #2 and #3 (snapped); one markup for every kind -->
     <div class="heroes" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
     {#each cards as c, i (i ? c.key : '')}
@@ -632,9 +682,15 @@
   /* the hero's cards side by side, one in view, snapped; edge to edge so the next one waits just past the gutter. A
      scroller clips, so it leaves room under the cards for their shadow (it reaches 48px under a card) and takes it
      back with its margins */
-  .heroes { --hh: clamp(380px, 58vh, 480px); display: flex; gap: var(--s-3); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
+  /* (the first-day review: at 480 the card was the whole first screen and the list began under the fold: 300 on a
+     tall phone, the list's head and first row in view) */
+  .heroes { --hh: clamp(260px, 36vh, 320px); display: flex; gap: var(--s-3); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
     margin: calc(-1 * var(--s-4)) calc(-1 * var(--gutter)) -48px; padding: var(--s-4) 0 48px var(--gutter); }
   .heroes::-webkit-scrollbar { display: none; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); margin-bottom: var(--s-5); } /* clear of the deck: the cards behind the hero stand 8px above it */
+  .find { flex: 1; min-width: 0; }
+  .tools { display: flex; align-items: center; gap: var(--s-2); }
+  .tools > span { display: flex; }
   .heroes::after { content: ''; flex: 0 0 calc(var(--gutter) - var(--s-3)); } /* the end's gutter (a scroller's end padding is lost in older WebKit) */
   /* 100% here is the scroller's box minus its left padding: the page's width plus one gutter, so a card takes one gutter
      less and snaps to its start inside the gutter (centre snapping pushed it past both edges) */

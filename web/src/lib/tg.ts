@@ -2,10 +2,13 @@
 // WebApp methods exist but THROW (WebAppMethodUnsupported), and one uncaught throw at start
 // leaves a blank screen. Nothing in the app calls window.Telegram directly.
 
+import { publicBaseUrl } from './links';
 import { inApp, native, scan as nativeScan, scanClose } from './native';
 
+export { telegramAppLink } from './links';
+
 type Inset = { top: number; bottom: number; left: number; right: number };
-export type InvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending';
+type InvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending';
 type TgUser = { id: number; first_name: string; last_name?: string; username?: string; language_code?: string; photo_url?: string };
 
 interface WebApp {
@@ -44,6 +47,7 @@ interface WebApp {
   openInvoice?(url: string, cb?: (status: InvoiceStatus) => void): void;
   downloadFile?(p: { url: string; file_name: string }, cb?: (ok: boolean) => void): void;
   requestWriteAccess?(cb?: (ok: boolean) => void): void;
+  requestContact?(cb?: (ok: boolean, r?: { response?: string }) => void): void;
   readTextFromClipboard?(cb: (text: string | null) => void): void;
   addToHomeScreen?(): void;
   checkHomeScreenStatus?(cb: (s: string) => void): void;
@@ -205,8 +209,6 @@ export const backButton = {
   click: () => webBack?.(),
 };
 
-export const telegramAppLink = (p = ''): string => `https://t.me/KBTUappBot?startapp${p ? '=' + encodeURIComponent(p) : ''}`;
-
 export function openTelegramLink(url: string): void {
   if (inTelegram) tgTry((w) => w.openTelegramLink(url));
   else location.assign(url);
@@ -220,7 +222,7 @@ export function openLink(url: string, web = false): void {
 }
 
 export function openInstallGuide(): void {
-  openLink(location.origin + '/install', true);
+  openLink(publicBaseUrl + '/install', true);
 }
 
 /** QR scanner (phones only): the iPhone app's own, else Telegram's popup. `onText` returns true to close it.
@@ -242,7 +244,7 @@ export function openInvoice(url: string, cb: (status: InvoiceStatus) => void): v
 }
 
 /** true: sent; false: the picker closed; null: this client can't share a card (Telegram Desktop said UNSUPPORTED). */
-export function shareMessage(preparedId: string): Promise<boolean | null> {
+function shareMessage(preparedId: string): Promise<boolean | null> {
   return new Promise((done) => {
     if (!can('8.0') || !W?.shareMessage) return done(null);
     const off = on('shareMessageFailed', () => { off(); done(null); });
@@ -328,6 +330,15 @@ export function requestWriteAccess(): Promise<boolean> {
   return new Promise((done) => {
     if (!can('6.9') || !W?.requestWriteAccess) return done(false);
     tgTry((w) => w.requestWriteAccess!((ok) => done(!!ok)));
+  });
+}
+
+/** My phone through Telegram's own dialog (6.9+): its signed answer for the server to check, or null (declined, unsupported) */
+export function requestContact(): Promise<string | null> {
+  return new Promise((done) => {
+    if (!can('6.9') || !W?.requestContact) return done(null);
+    const t = setTimeout(() => done(null), 60e3); // a client that never answers: the chat still opens
+    try { W.requestContact((ok, r) => { clearTimeout(t); done((ok && r?.response) || null); }); } catch { clearTimeout(t); done(null); }
   });
 }
 

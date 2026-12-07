@@ -1,24 +1,25 @@
 <script lang="ts" module>
   /** a named place on the "Place" side: a hall, the canteen, an entrance */
-  export type PadTile = { v: string; label: string; sub?: string; door?: boolean; off?: boolean; evac?: boolean };
+  type PadTile = { v: string; label: string; sub?: string; door?: boolean; off?: boolean; evac?: boolean };
   export type PadCheck = { ok: boolean; hint: string; tone?: 'ok' | 'no' };
   import { t as tr } from '../../lib/i18n/index.svelte';
   import { SPOTS, floorOf, normRoom, adminZone } from '../../lib/map';
   import uniqRooms from '../../assets/map/uniq-rooms.json';
-  import { showsOpen, examOnly, type Graph, type MapNode } from '../../lib/route';
+  import { showsOpen, examOnly, hoursOn, type Graph, type MapNode } from '../../lib/route';
+  import { nowTs } from '../../lib/time';
   const fl = (n: number) => (n ? tr('route.floor', { n }) : tr('route.basement'));
   /** " · administration area" after a room on floor 4's south side, else nothing */
   export const adminNote = (r: string | null | undefined) => (adminZone(r) ? ' \u00b7 ' + tr('route.admin') : '');
   /** the places people know by name, with where they are */
-  export function placeTiles(adm = false): PadTile[] {
+  function placeTiles(adm = false): PadTile[] {
     return SPOTS.filter((s) => !!s.adm === adm).map((s) => { const name = tr(`route.spot.${s.k}` as 'route.spot.canteen'); return { v: name, label: name, sub: s.room ? `${s.room} \u00b7 ${fl(floorOf(s.room) ?? 0)}${adminNote(s.room)}` : fl(s.f ?? 0) }; });
   }
   /** the places, then the offices under their own title */
   export const placeGroups = () => [{ title: tr('pad.places'), tiles: placeTiles() }, { title: tr('pad.admin'), tiles: placeTiles(true) }];
   /** the entrances as tiles (not the night post), each open till when or closed now; on A and B alike ("from one entrance to another, through the building") */
   export function exitTiles(g: Graph | null): PadTile[] {
-    const now = new Date(), seen = new Set<string>();
-    const till = (x: MapNode) => x.h?.[now.getDay() === 0 ? 2 : now.getDay() === 6 ? 1 : 0]?.split('-')[1] ?? '';
+    const now = nowTs(), seen = new Set<string>();
+    const till = (x: MapNode) => hoursOn(x, now).split('-')[1] ?? '';
     return (g?.n ?? []).filter((n) => n.k === 'x' && !n.b && n.name && !seen.has(n.name) && seen.add(n.name))
       .map((n) => n.e ? { v: n.name!, label: n.name!, door: true, evac: true, off: true, sub: tr('pad.evac') }
         : { v: n.name!, label: n.name!, door: true, off: !showsOpen(n, now), sub: showsOpen(n, now) ? tr('pad.till', { time: till(n) }) : examOnly(n, now) ? tr('pad.exam') : tr('pad.closed') });
@@ -26,7 +27,7 @@
   /** an entrance's line under the number: its floor and, when it won't open, why; picking it is still fine, A or B
    *  */
   export const doorHint = (n: MapNode, floor: string) =>
-    tr('pad.entrance', { floor }) + (n.e ? ' \u00b7 ' + tr('pad.evac') : showsOpen(n, new Date()) ? '' : ' \u00b7 ' + tr(examOnly(n, new Date()) ? 'pad.exam' : 'pad.closed').toLowerCase());
+    tr('pad.entrance', { floor }) + (n.e ? ' \u00b7 ' + tr('pad.evac') : showsOpen(n, nowTs()) ? '' : ' \u00b7 ' + tr(examOnly(n, nowTs()) ? 'pad.exam' : 'pad.closed').toLowerCase());
   // every number the main map prints, for "rooms that start so"
   const ALL = [...new Set((uniqRooms as unknown as Record<string, unknown>[]).flatMap((f) => Object.keys(f)))]
     .sort((a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b));
@@ -107,7 +108,7 @@
       </div>
     {/key}
     <p class="hint ellipsis" class:ok={res.tone === 'ok'} class:no={res.tone === 'no'}>{res.hint}</p>
-    <div class="sug">{#each sug as r, i (r)}<button class:on={asTyped(r) === typed} style:animation-delay="{i * 25}ms" onclick={() => take(asTyped(r))}>{asTyped(r)}</button>{/each}</div>
+    <div class="sug">{#each sug as r, i (r)}<button class:on={asTyped(r) === typed} aria-pressed={asTyped(r) === typed} style:animation-delay="{i * 25}ms" onclick={() => take(asTyped(r))}>{asTyped(r)}</button>{/each}</div>
   {/if}
   <div class="body" class:tall={side === 'place'}>
     <div class="pad" class:hide={side !== 'num'} inert={side !== 'num'}>
@@ -120,7 +121,7 @@
       {#each groups as g, gi (gi)}
         {#if g.title}<p class="cap">{g.title}</p>{/if}
         {#each g.tiles as tl (tl.v)}
-          <button class="tile" class:off={tl.off} class:evac={tl.evac} class:on={tl.v === typed} onclick={() => take(tl.v)}>
+          <button class="tile" class:off={tl.off} class:evac={tl.evac} class:on={tl.v === typed} aria-pressed={tl.v === typed} onclick={() => take(tl.v)}>
             {#if tl.door}<DoorOpen size={18} />{:else}<MapPin size={18} />{/if}
             <span><b>{tl.label}</b>{#if tl.sub}<small>{tl.sub}</small>{/if}</span>
           </button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { telegramAppLink, telegramAppParam } from '../../lib/links';
   import { withNick } from '../../lib/perms';
   // The door scanner (Member+, full screen): our own camera on top (so the screen around it
   // is ours: the result, the count, haptics, without a popup closing after each scan), Telegram's QR popup when the
@@ -107,11 +108,10 @@
 
   // one of our own QRs (the door's own check-in QR, a club's link...) read by this scanner: opened as if tapped, so a
   // team member scanning the door's QR here is marked himself (people scanned it with this scanner)
-  const ours = (raw: string) => raw.trim().match(/^(?:https?:\/\/)?t\.me\/KBTUappBot(?:\/\w+)?\?startapp=([\w-]{1,64})$/i)?.[1];
   let last = ''; // the code just read: a flagged receipt is let in by it after a look (admit)
   async function check(raw: string, admit = false) {
     if (busy || agePending || !raw.trim()) return;
-    const p = ours(raw);
+    const p = telegramAppParam(raw);
     // our own QRs open as if tapped (the door's check-in QR marks a team member), but a badge (u_) is a walk-in: checked in
     if (p && !p.startsWith('u_')) { haptic.tap(); leave(); sheets.deepLink(p); return; }
     busy = true; last = raw;
@@ -141,6 +141,7 @@
   let who = $state('');
   let undoFor = $state<number | null>(null); // just checked in by hand: "Undo" on the result for a few seconds
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(undoTimer));
   const found = $derived((people ?? []).filter((d) => !who.trim() || hit(who, [withNick(d.person.realName, d.person)]))
     .sort((a, b) => Number(a.checkedInAt != null) - Number(b.checkedInAt != null) || (b.checkedInAt ?? 0) - (a.checkedInAt ?? 0)
       || (a.person.name < b.person.name ? -1 : a.person.name > b.person.name ? 1 : 0)).slice(0, 40));
@@ -237,7 +238,7 @@
       <div class="sw"><Segmented items={[...(aged18 ? [] : [{ value: 'qr' as const, label: 'QR' }]), { value: 'scan' as const, label: t('studio.scanner') }, ...(aud !== 'team' ? [{ value: 'entry' as const, label: t('mk.entry') }] : [])]} bind:value={mode} onchange={toMode} /></div>
       {#if mode === 'entry'}
         <!-- the entrance's QR (owner, Nov 21): a guest's own camera opens the app on their ticket (tk_: no ticket -> the event, its sign-in) -->
-        <div class="entry"><div class="plate"><Qr text={`https://t.me/KBTUappBot?startapp=tk_${id}`} tone={eskin ? QR_LOOK[eskin] : QR_TONE}>{#if eskin}<LookMark look={eskin} />{:else if e?.org}<OrgLogo org={e.org} />{/if}</Qr></div><p class="t-foot">{t('mk.entryHint')}</p></div>
+        <div class="entry"><div class="plate"><Qr text={telegramAppLink(`tk_${id}`)} tone={eskin ? QR_LOOK[eskin] : QR_TONE}>{#if eskin}<LookMark look={eskin} />{:else if e?.org}<OrgLogo org={e.org} />{/if}</Qr></div><p class="t-foot">{t('mk.entryHint')}</p></div>
       {/if}
       {#if mode === 'qr'}<button class="qr" aria-label={t('studio.scanner')} onclick={() => { mode = 'scan'; toMode('scan'); }}><EventQr {overlay} event={id} {sess} embed onlast={recount} /></button>{/if}
     {:else if e}

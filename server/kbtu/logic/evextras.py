@@ -198,7 +198,8 @@ def remove_album_photo(con, v: Viewer, eid: int, fid: int) -> tuple[dict, list[s
     p = one(con, "SELECT added_by FROM event_photos WHERE event_id = ? AND file_id = ?", eid, fid)
     if not p:
         raise ApiError("not_found")
-    if p["added_by"] != v.id and v.role != "admin" and not can(con, v, e["org_id"], "events"):
+    # the app's staff take a photo down through its reports (resolve_report: kept 30 days, with an Undo), not here
+    if p["added_by"] != v.id and not can(con, v, e["org_id"], "events"):
         raise ApiError("forbidden")
     con.execute("DELETE FROM event_photos WHERE event_id = ? AND file_id = ?", (eid, fid))
     # a student's Gallery post of this event stays theirs, a plain KBTU photo now; of a closed event: gone with it

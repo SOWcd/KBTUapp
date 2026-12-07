@@ -43,6 +43,27 @@ cd ../server && python3 -m venv .venv && .venv/bin/pip install -r requirements.t
 
 Checks: `cd server && .venv/bin/python -m pytest -q -n auto tests`, `cd web && npm run check && npm test`.
 
+## Client bot and public links
+
+The server reads `BOT_USERNAME` (without `@`, default `KBTUappBot`) and `DOMAIN` (HTTPS host, default
+`kbtu.sow.kz`). These settings cover bot buttons, shares, calendar and certificate links, Wallet QR codes,
+screen pairing and redirects, including the Android tester broadcast's button.
+
+The web build accepts optional `botUsername` and `publicBaseUrl` in `web/brands/<id>/brand.json`:
+`"botUsername": "ExampleClientBot", "publicBaseUrl": "https://client.example"`.
+`VITE_BOT_USERNAME` and `VITE_PUBLIC_BASE_URL` override those fields at build time, including through Vite's
+`.env` files. The base URL is an HTTPS origin, with no path, credentials, query or fragment; a trailing slash
+is removed. Missing settings retain KBTU's exact URLs, also for a brand that only changes its appearance.
+Public HTML pages use the same settings; the install guide's static QR is regenerated for a different URL.
+
+For example, build with `BRAND=unorta VITE_BOT_USERNAME=ExampleClientBot VITE_PUBLIC_BASE_URL=https://client.example npm run build`
+from `web/`, and run the server with `BOT_USERNAME=ExampleClientBot DOMAIN=client.example`.
+Docker accepts `BRAND`, `VITE_BOT_USERNAME` and `VITE_PUBLIC_BASE_URL` as build arguments. Match the server
+and web settings; changing server environment variables alone cannot change an already built web app.
+
+The native iOS/Android host configuration and store links, KBTU-specific integrations and channel handles,
+support contacts, legal copy, documentation examples and historical assets are separate from these settings.
+
 ## The assistant's documents
 
 The university's documents never go in the repo. Rebuild: `scp -r docs/ sowcloud:<the kbtu volume>/docs-src`; in the
@@ -168,6 +189,9 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   Assistant questions and event fills share 30 attempts per student in 24 hours and 1,000 across all students per
   UTC day, reserved before AI calls. The global count lives in `meta` across restarts; failures still count, and
   an exhausted or unreadable allowance blocks calls even when a provider key is billed.
+- `BRAND_NAME`, `BRAND_SHORT`: the server's own words for a client's deploy (default `KBTU App` and `KBTU`): bot texts,
+  share cards, page titles, the calendar and the wallet pass say `BRAND_NAME`; texts naming the place ("the KBTU
+  forum") say `BRAND_SHORT`. The web build's brand is `BRAND` at build time (`web/brands/`).
 - `NEWS_CHANNEL`: the news channel (default `@KBTUevents`; the old name `EVENTS_CHANNEL` still read).
 - `FORUM_CHANNEL=<chat id>`: the forum channel: students post from the app, the bot publishes (`logic/fchannel.py`).
   `FORUM_GROUP`: its discussion group.

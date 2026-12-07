@@ -16,12 +16,12 @@
 
 <div class="pick">
   <div class="emojis">
-    {#each list.slice(0, all ? SHOWN + 1 : SHOWN) as e (e)}<button type="button" class:on={value === e} onclick={() => (value = e)} aria-label={e}><Emoji name={e} {size} /></button>{/each}
+    {#each list.slice(0, all ? SHOWN + 1 : SHOWN) as e (e)}<button type="button" class:on={value === e} aria-pressed={value === e} onclick={() => (value = e)} aria-label={e}><Emoji name={e} {size} /></button>{/each}
     {#if !all}<button type="button" class="more num" onclick={() => { haptic.tap(); all = true; }}>+{list.length - SHOWN}</button>{/if}
   </div>
   {#if all}
     <div class="emojis" transition:fold>
-      {#each list.slice(SHOWN + 1) as e (e)}<button type="button" class:on={value === e} onclick={() => (value = e)} aria-label={e}><Emoji name={e} {size} /></button>{/each}
+      {#each list.slice(SHOWN + 1) as e (e)}<button type="button" class:on={value === e} aria-pressed={value === e} onclick={() => (value = e)} aria-label={e}><Emoji name={e} {size} /></button>{/each}
     </div>
   {/if}
 </div>

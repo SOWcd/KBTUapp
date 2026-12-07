@@ -22,7 +22,7 @@ def add(api: APIRouter, s: Setup) -> None:
     ai_http, kri_google = s.ai_http, s.kri_google
     # the areas this deployment switched off (ENABLE_*=0), as the app names them: it hides their tabs and rows
     off = [name for name, on in (("timetable", cfg.enable_timetable), ("map", cfg.enable_campus_map), ("assistant", cfg.enable_kri),
-                                 ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin)) if not on]
+                                 ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal)) if not on]
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
@@ -50,6 +50,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"subjects": True} if v.student and logic.subjects.on(cfg.subjects_file) else {}),  # the subjects' cards
                                    **reports,
                                    "teams": logic.evteams.summary(con, v),  # team events' own consent (evteams.CONSENT)
+                                   # my name (and phone) for the creator's contacts: null, not answered yet (logic/nameshare.py)
+                                   **({"nameShare": ns} if (ns := logic.nameshare.summary(con, v.id)) or v.student else {}),
                                    # Google may answer my assistant first: absent, it can't; else my own yes (assistant.GOOGLE_YES)
                                    **({"kriGoogle": logic.assistant.google_yes(con, v.id)} if kri_google(con, v) else {}),
                                    # the voluntary support page's number: shown, never recorded (no env: no key, no row)
@@ -102,6 +104,12 @@ def add(api: APIRouter, s: Setup) -> None:
         """An organizer's list suggested my phone, school or year: yes (with the consent's version) saves what my
         profile lacks, no saves nothing."""
         logic.phonesuggest.answer(con, v, body.get("id"), body.get("yes") is True, body.get("consent"))
+        return me_payload(request, con, v)
+
+    @api.put("/api/me/name-share")
+    def name_share(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        """My name (and Telegram's signed contact) for the creator's contacts: yes, no, or off (logic/nameshare.py)."""
+        logic.nameshare.answer(con, v, cfg.bot_token, body)
         return me_payload(request, con, v)
 
     @api.post("/api/me/dm")

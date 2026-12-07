@@ -32,7 +32,7 @@ def _welcome(con, cfg: Config, msg: dict) -> dict | None:
     """The answer to a private message: what the app is and a button into it, in the person's language (the app's if
     they have used it, else Telegram's). /start's parameter (t.me/KBTUappBot?start=ev_5) is handed on to the app."""
     chat = msg.get("chat") or {}
-    if chat.get("type") != "private" or now() - int(msg.get("date") or 0) > FRESH:
+    if chat.get("type") != "private" or now() - int(msg.get("date") or 0) > FRESH or msg.get("contact"):  # requestContact's copy (nameshare)
         return None
     u = one(con, "SELECT lang FROM users WHERE tg_id = ?", chat["id"])
     words = str(msg.get("text") or "").split()
@@ -174,9 +174,9 @@ async def _suggest(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dict
 
 
 def announcement(msg: dict) -> bool:
-    """A forwarded message in a private chat that reads like an event's announcement (autoev.worth: no model)."""
+    """A forwarded message in a private chat with cues for an event announcement."""
     return (msg.get("chat") or {}).get("type") == "private" and bool(msg.get("forward_origin")) \
-        and logic.autoev.worth(logic.fwdev.text_of(msg))
+        and logic.fwdev.worth(logic.fwdev.text_of(msg))
 
 
 # the answer for each outcome of fwdev.take: its template and the button's start parameter

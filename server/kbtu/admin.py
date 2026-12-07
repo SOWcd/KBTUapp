@@ -30,6 +30,8 @@
   .venv/bin/python -m kbtu.admin founder <@username | telegram id> [--yes]  the Creator status (one person; card number 00000)
   .venv/bin/python -m kbtu.admin honor [--yes] <user id | @username> [reason]     give the contribution medal (reason visible on the profile)
   .venv/bin/python -m kbtu.admin honor-off [--yes] <user id | @username>          take it back; --yes confirms without stdin
+  .venv/bin/python -m kbtu.admin look-grant <@username | telegram id> <look | all-dota>   an archived lanyard
+                                (badges.ARCHIVE) theirs to wear, as the creator's; look-revoke with the same words takes it back
   .venv/bin/python -m kbtu.admin mark <@username | telegram id> <idea | none>  the idea author's blue seal (one person)
   .venv/bin/python -m kbtu.admin unlink <@username | telegram id> [--yes]  the KBTU account off this Telegram (a changed student ID,
                                                                          someone else's sign-in): the next sign-in links afresh
@@ -62,6 +64,7 @@
   .venv/bin/python -m kbtu.admin docs-qa                                the assistant's documents (DOCS_DB) get the students' Q&A
                                 set from the repo (kbtu/kbtu-qa), replacing its earlier rows; the other documents stay
   .venv/bin/python -m kbtu.admin stats                                  usage in numbers (counts only), e.g. for a pitch
+  .venv/bin/python -m kbtu.admin errors [--days N]                      server error counts by route and innermost app frame (default 7 days)
   .venv/bin/python -m kbtu.admin stats-usage [days]                     anonymous usage (default 7 days, today included): screens,
                                 sources, errors, open time; the numbers of the Monday message to the creator
   .venv/bin/python -m kbtu.admin stats-week                             the last 7 whole days against the 7 before: what moved
@@ -78,8 +81,14 @@
                                 creator only: queue a bot template once per reachable user. --dry counts new recipients;
                                 @username or Telegram ID queues it for one person first; --platform: only people who
                                 opened the app on that kind of device in the last 90 days (a preview goes regardless)
+  .venv/bin/python -m kbtu.admin notice <template> --to <file> [--param key=value ...] [--dry | --preview <@who>]   creator only,
+                                audited: a template of texts.NOTICES (e.g. senate_note with place and contact) once per
+                                listed person the bot can write to (once a day: ref <template>:<date>). The file: @usernames,
+                                t.me/ links or Telegram IDs, one per line or comma-separated (or --gz at the end in its place).
+                                --dry prints counts only; --preview queues it for one person first; a send prints those
+                                not reachable or not found, for a person to write to by hand
   .venv/bin/python -m kbtu.admin broadcast-android <name> [--dry | <@who>]   the template <name> (e.g. android_test) with
-                                a button to kbtu.sow.kz/android.html, only to people seen on Android in the last 90 days
+                                a button to the deployment's /android.html, only to people seen on Android in the last 90 days
                                 who never opened the installed Google Play app; the same rules as broadcast
   .venv/bin/python -m kbtu.admin android-welcome <@who> | on [--dry] | off   the bot's one thanks on the installed Android
                                 app's first launch: <@who> a preview; on (after the creator's yes) also thanks whoever
@@ -151,6 +160,8 @@
   .venv/bin/python -m kbtu.admin mapflaws          the map's open flaws marked in the app (floor, plan units, words)
   .venv/bin/python -m kbtu.admin places            the assistant's campus facts, STALE where never checked or 180+ days
                                 ago (edited by hand in campus_places)
+  .venv/bin/python -m kbtu.admin ai-health [days]  the AI chain's links over the last 2 (up to 7) days: dead / sick / slow / ok,
+                                answers, failures (unusable answers apart), average time, the top failure reasons; names only
   .venv/bin/python -m kbtu.admin checkin expect <sid> <base64 gzip json> [--only [--yes]]  add people to a session's expected list (--only: replace it)
   .venv/bin/python -m kbtu.admin checkin new "<title>" <people.json> [club-slug]   a QR check-in session (checkin.py) with
                                 its expected people from tools/checkin_convert.py, run by the club's organizers (who run
@@ -204,6 +215,9 @@
                                 a right of its own, never a club role; at once, in the audit log
   .venv/bin/python -m kbtu.admin appeals list                    who has it
   .venv/bin/python -m kbtu.admin appeals reveal <appeal id>      the author (an anonymous one's too): the creator alone, audited
+  .venv/bin/python -m kbtu.admin reveal <forum post id> --reason "<why>"   an anonymous forum post's author (Telegram name and
+                                @username): the creator alone, the reason required, audited (the app's "revealed" count); no button in the app.
+                                The reason is kept for good: the kind of violation, never a person's name
   .venv/bin/python -m kbtu.admin appeals funnel [days]           the composer's anonymous counters and the months' topics
   .venv/bin/python -m kbtu.admin help grant|revoke|list [<@username | telegram id>]   the help desk (KRI's questions handed to a person; ASK)
   .venv/bin/python -m kbtu.admin chatsync link <club slug> <chat id> main | dept "<department tag>"   a club's Telegram chat
@@ -211,13 +225,16 @@
                                 that department (logic/chatsync.py). chatsync list | chatsync unlink <chat id>
   .venv/bin/python -m kbtu.admin chatsync run <chat id> [--apply]   a sweep by the server's bot (resumes after a restart; a
                                 paused link runs again): without --apply a dry run; waits and prints counts only, never names
+  .venv/bin/python -m kbtu.admin name-share list               telegram_id<TAB>first last<TAB>phone of the students who agreed
+                                to show the creator their name (phone empty unless Telegram shared it), by their KBTU
+                                sign-in; nobody else, nothing logged (logic/nameshare.py)
   .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: replay erasures and certificate
                                 status changes. Before starting the app, put the newest surviving deletions.log and its
                                 matching deletions.salt beside the database, even for a snapshot from before the first
                                 deletion. The copy's own journal only covers changes present when that copy was taken.
 
 A role counts once the person has signed in with KBTU or is staff (only students act). Role changes go to
-the audit log. Prints Telegram names only, never the KBTU profile."""
+the audit log. Prints Telegram names only, never the KBTU profile (name-share list: only of those who agreed)."""
 from __future__ import annotations
 
 import hmac
@@ -236,7 +253,7 @@ from .logic.account.me_page import PLATFORMS
 from .logic.account.signin import staff_row
 from .logic import credits, guests
 from .logic.core import NO_END, TZ, is_staff, staff_sql
-from .logic import RANK, STUDENT_ID, ApiError, Viewer, fix_identity, log_action, _slug_free, create_org, replay_deletions, find_user, notify, now, one, rows, set_role
+from .logic import ARCHIVE, RANK, STUDENT_ID, ApiError, Viewer, fix_identity, log_action, _slug_free, create_org, replay_deletions, find_user, notify, now, one, rows, set_role
 
 # names and notes are users' words: no control or bidi characters reach the admin's terminal (escape codes, a title,
 # text that reads backwards)
@@ -286,12 +303,9 @@ def _staff_undo(con, uid: int) -> int:
     return con.execute("DELETE FROM students WHERE user_id = ? AND student_id = ? AND consent_version != 'staff'", (uid, f"staff{uid}")).rowcount
 
 
-ANDROID_PAGE = "https://kbtu.sow.kz/android.html"  # the Google Play tester's steps, opened in the phone's browser
-
-
 def _broadcast(con, name: str, url: str, target: str | None = None, platform: str | None = None, android: bool = False) -> None:
     """android (broadcast-android): to people seen on Android who haven't opened the installed app (android_app),
-    the button to ANDROID_PAGE in each one's language."""
+    the button to the configured android.html page in each one's language."""
     if platform is not None and platform not in PLATFORMS:
         sys.exit(f"broadcast: --platform is one of {', '.join(PLATFORMS)}")
     if not android and not re.fullmatch(r"https://t\.me/[^\s\x00-\x1f\x7f-\x9f\\]*", url):
@@ -331,6 +345,86 @@ def _broadcast(con, name: str, url: str, target: str | None = None, platform: st
                 SELECT u.id, 'app_broadcast', ?, json_object('url', ? || CASE WHEN ? THEN '?lang=' || u.lang ELSE '' END{p}), ?
                 {recipients} ORDER BY u.id""", (name, url, android, now(), *args)).rowcount
     print(f"{'would queue' if dry else 'queued'} {count}")
+
+
+def _notice_key(entry: str) -> str | None:
+    """A list entry as a lowercase username or a Telegram ID: @Name, name, t.me/name, https://t.me/name; None: neither."""
+    e = re.sub(r"^(?:https?://)?(?:www\.)?(?:t|telegram)\.me/", "", entry.strip(), flags=re.I).lstrip("@").split("?")[0].rstrip("/")
+    return e.lower() if re.fullmatch(r"[0-9]{1,19}|[A-Za-z][A-Za-z0-9_]{3,31}", e) else None
+
+
+def _notice(con, args: list[str], gz: bytes | None) -> None:
+    name, rest, params, to, dry, who = args[1], args[2:], {}, None, False, None
+    while rest:
+        flag = rest.pop(0)
+        if flag == "--to" and rest and to is None:
+            to = rest.pop(0)
+        elif flag == "--param" and rest and re.fullmatch(r"[a-z]+=.+", rest[0], re.S):
+            k, v = rest.pop(0).split("=", 1)
+            params[k] = v
+        elif flag == "--dry" and not dry and who is None:
+            dry = True
+        elif flag == "--preview" and rest and not dry and who is None:
+            who = rest.pop(0)
+        else:
+            sys.exit(__doc__)
+    if name not in texts.NOTICES:
+        sys.exit(f"notice: the template is one of {', '.join(texts.NOTICES)}")
+    try:
+        for lang in texts.BOT:
+            texts.bot_message(lang, name, **params)
+    except KeyError as exc:
+        sys.exit(f"notice: needs --param {exc.args[0]}=...")
+    payload = json.dumps({"t": name, "p": params}, ensure_ascii=False)
+    with db.tx(con, write=not dry):
+        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0") \
+            or sys.exit("notice: needs the active creator admin")
+        if who is not None:  # a preview goes again each time (the owner checks a changed text), reachable or not
+            key = _notice_key(who) or sys.exit("notice: expected @username or Telegram ID")
+            matches = rows(con, "SELECT id FROM users WHERE tg_id = ?" if key.isdigit() else "SELECT id FROM users WHERE lower(tg_username) = ? LIMIT 2", key)
+            if len(matches) != 1:
+                sys.exit("notice: no unique preview recipient; use their Telegram ID")
+            ref = f"p{time.time_ns()}"
+            con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)", (matches[0]["id"], ref, payload, now()))
+            log_action(con, owner[0], "notice", f"notice:{ref}", json.dumps({"template": name, "params": params, "preview": 1}, ensure_ascii=False))
+            print("queued preview 1")
+            return
+        if gz is not None:
+            raw = gz
+        elif to is not None:
+            try:
+                raw = Path(to).read_bytes()
+            except OSError:
+                sys.exit(f"notice: can't read {to}")
+        else:
+            sys.exit("notice: --to <file> (or --gz) names the list")
+        try:
+            entries = [e for e in re.split(r"[\s,;]+", raw.decode("utf-8-sig")) if e]
+        except UnicodeError:
+            sys.exit("notice: the list must be UTF-8 text")
+        ref = f"{name}:{time.strftime('%Y-%m-%d', time.gmtime(now() + TZ))}"  # one a day per person: a rerun queues nobody twice
+        reach, unreachable, missing, seen = [], [], [], set()
+        for entry in entries:
+            key = _notice_key(entry)
+            if key is not None and key in seen:
+                continue
+            seen.add(key)
+            u = key and one(con, f"""SELECT id, can_dm = 1 AND banned_at IS NULL AND tg_id > 0 AS ok FROM users
+                WHERE {'tg_id = ?' if key.isdigit() else 'lower(tg_username) = ?'} ORDER BY ok DESC, seen_at DESC LIMIT 1""", key)
+            (missing if not u else reach if u["ok"] else unreachable).append(u["id"] if u and u["ok"] else entry)
+        reach = list(dict.fromkeys(reach))
+        if dry:
+            print(f"reachable {len(reach)}, not reachable {len(unreachable)}, not found {len(missing)}")
+            return
+        queued = sum(con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)",
+                                 (uid, ref, payload, now())).rowcount for uid in reach)
+        log_action(con, owner[0], "notice", f"notice:{ref}", json.dumps({"template": name, "params": params, "queued": queued,
+                   "unreachable": len(unreachable), "missing": len(missing)}, ensure_ascii=False))
+    print(f"queued {queued} (already queued {len(reach) - queued}), not reachable {len(unreachable)}, not found {len(missing)}")
+    for e in unreachable:
+        print("not reachable", e)
+    for e in missing:
+        print("not found", e)
 
 
 def _unpack_gz(encoded: str, label: str) -> bytes:
@@ -842,8 +936,10 @@ def main(args: list[str]) -> None:
             platform = rest.pop(at + 1)
             rest.pop(at)
         _broadcast(con, *rest, platform=platform)
+    elif cmd == "notice" and len(args) >= 2:
+        _notice(con, args, gz)
     elif cmd == "broadcast-android" and len(args) in (2, 3) and gz is None:
-        _broadcast(con, args[1], ANDROID_PAGE, *args[2:], platform="android", android=True)
+        _broadcast(con, args[1], f"https://{cfg.domain}/android.html", *args[2:], platform="android", android=True)
     elif cmd == "android-welcome" and (len(args) == 2 or args[1:] == ["on", "--dry"]):
         from .logic.account import WELCOME
         if args[1] == "off":
@@ -911,6 +1007,10 @@ def main(args: list[str]) -> None:
                 sys.exit(__doc__)
         except ValueError as exc:
             sys.exit(str(exc))
+    elif args == ["name-share", "list"]:  # those who agreed to show the creator their name (logic/nameshare.py); stdout only
+        from .logic import nameshare
+        for tg, first, last, phone in nameshare.listing(con):
+            print(f"{tg}\t{first} {last}\t{phone}")
     elif cmd == "team" and len(args) == 3 and args[1] in ("add", "del"):  # People of the app's Team (logic/credits.py)
         u = _user(con, args[2])
         changed = credits.team(con, u["id"], args[1] == "add")
@@ -1001,6 +1101,13 @@ def main(args: list[str]) -> None:
         for r in rows(con, "SELECT * FROM map_flaws WHERE done_at IS NULL ORDER BY floor, created_at"):
             at = f"plan {r['px']:.1f},{r['py']:.1f}" if r["px"] is not None else f"sheet {r['u']:.4f},{r['v']:.4f}"
             print(f"#{r['id']}  {r['ver']} floor {r['floor']}  {at}  {r['body']}")
+    elif cmd == "ai-health" and (len(args) == 1 or len(args) == 2 and re.fullmatch(r"[1-7]", args[1])):  # the AI chain's links: names, counts and reasons, never a key
+        from . import llm
+        got = llm.health(con, int(args[1]) if args[1:] else 2)
+        for link, h in sorted(got.items(), key=lambda x: (x[1]["state"] != "dead", x[0])):
+            whys = ", ".join(f"{k} {n}" for k, n in sorted(h["why"].items(), key=lambda x: -x[1])[:3])
+            print(f"{h['state']:<5} {link:<52} ok {h['ok']:>4}  fail {h['fail']:>4} (bad answers {h['bad']})  {h['ms'] / 1000:.1f} s  {whys}")
+        print(f"{len(got)} links, {sum(h['state'] == 'dead' for h in got.values())} dead")
     elif cmd == "places":  # the assistant's campus facts: what to check on campus
         from .logic import assistant
         got = assistant.places(con, Viewer(0, "admin", False))
@@ -1117,18 +1224,17 @@ def main(args: list[str]) -> None:
             sys.exit(f"{args[1]}: no such club")
         print(f"{args[1]}: {len(links)} link(s)")
     elif cmd == "feeds" and len(args) == 1:
-        from . import instagram, mirror, youtube
+        from . import instagram, mirror, tiktokfeed, youtube
         for name, f in (("youtube", youtube.feed), ("instagram", instagram.feed)):
             t = f.tally(con)
-            state = "" if name == "youtube" else " (off: IG_USER_ID, IG_TOKEN unset)" if not (cfg.ig_user_id and cfg.ig_token) \
+            state = "" if name == "youtube" else " (off: no Graph credentials or Instagram cookies)" if not instagram.enabled(cfg) \
                 else " (paused)" if instagram.paused(con, now()) else ""
             print(f"{name}{state}: {t['links']} link(s), {t['read']} read, {t['found']} found, {t['posts']} post(s)")
         t = mirror.socials(con)
         print(f"telegram: {t['public']} public channel(s), {t['mirrored']} mirrored, {t['not_mirrored']} not mirrored"
               f"; {t['invites']} invite link(s)")
-        tiktok = {(o["id"], u.strip().lower()) for o in rows(con, "SELECT id, links FROM orgs") for u in json.loads(o["links"] or "[]")
-                  if isinstance(u, str) and re.match(r"https://(?:[a-z]+\.)?tiktok\.com/", u.strip(), re.I)}
-        print(f"tiktok: {len(tiktok)} link(s), not read")
+        t = tiktokfeed.feed.tally(con)
+        print(f"tiktok{'' if cfg.tiktok else ' (off: TIKTOK unset)'}: {t['links']} link(s), {t['read']} read, {t['found']} found, {t['posts']} post(s)")
     elif cmd in ("honor", "honor-off"):
         from .logic.profiles import grant, take_back
         confirmed = args[1:2] == ["--yes"]
@@ -1172,6 +1278,18 @@ def main(args: list[str]) -> None:
             con.execute("UPDATE users SET is_founder = (id = ?)", (u["id"],))  # one Creator
             log_action(con, None, "founder", f"user:{u['id']}")
         print(f"@{u['tg_username'] or u['tg_id']} is the Creator")
+    elif cmd in ("look-grant", "look-revoke") and len(args) == 3 and (args[2] in ARCHIVE or args[2] == "all-dota"):
+        u = _user(con, args[1])
+        looks = [x for x in ARCHIVE if x.startswith("dota_")] if args[2] == "all-dota" else [args[2]]
+        with db.tx(con):
+            u = _confirmed_user(con, u)
+            for x in looks:
+                if cmd == "look-grant":
+                    con.execute("INSERT OR IGNORE INTO look_grants (user_id, look) VALUES (?, ?)", (u["id"], x))
+                else:
+                    con.execute("DELETE FROM look_grants WHERE user_id = ? AND look = ?", (u["id"], x))
+            log_action(con, None, cmd, f"user:{u['id']}", json.dumps({"looks": looks}))
+        print(f"@{u['tg_username'] or u['tg_id']}: " + ("granted " if cmd == "look-grant" else "revoked ") + ", ".join(looks))
     elif cmd == "mark" and len(args) == 3 and args[2] in ("idea", "none"):
         u = _user(con, args[1])
         with db.tx(con):
@@ -1213,6 +1331,9 @@ def main(args: list[str]) -> None:
             from .logic import web_auth
             for uid in (a["id"], b["id"]):
                 web_auth.revoke_all(con, uid)
+            from .logic import nameshare
+            for uid in (a["id"], b["id"]):  # a phone Telegram confirmed for the other Telegram id: never under this one
+                nameshare.forget(con, uid)
             log_action(con, None, "account_move", f"user:{a['id']}", json.dumps({"other": b["id"]}))
         print(f"moved: the account is on @{b['tg_username'] or b['tg_id']} now (run move again the other way to undo)")
     elif cmd == "unlink" and len(args) == 2:  # the card number stays (users.card_no): signing in again gets it back
@@ -1222,6 +1343,8 @@ def main(args: list[str]) -> None:
             u = _confirmed_user(con, u)
             n = con.execute("DELETE FROM students WHERE user_id = ?", (u["id"],)).rowcount
             con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (u["id"],))
+            from .logic import nameshare
+            nameshare.forget(con, u["id"])  # the name for the creator's contacts came from this sign-in
             # a fresh start: staff again only by staff-ok (or DMP's list, added again)
             if con.execute("DELETE FROM staff_ok WHERE user_id = ?", (u["id"],)).rowcount + con.execute(
                     "DELETE FROM dmp_list WHERE tg_id = ?", (u["tg_id"],)).rowcount:
@@ -1543,6 +1666,20 @@ def main(args: list[str]) -> None:
                 for uid in to:
                     notify(con, uid, "photo_call", f"ph2:{e['id']}")
         print(f"{e['title']!r}: came and not called yet {len(to)}" + (" (queued)" if args[2:] else " (dry run; --send queues)"))
+    elif cmd == "errors":
+        from . import server_errors
+        days = 7
+        if args[1:]:
+            if len(args) != 3 or args[1] != "--days" or not re.fullmatch(r"[0-9]{1,2}", args[2]):
+                sys.exit(f"usage: admin errors [--days 1..{server_errors.DAYS}]")
+            days = int(args[2])
+            if not 1 <= days <= server_errors.DAYS:
+                sys.exit(f"--days must be between 1 and {server_errors.DAYS}")
+        grouped = server_errors.groups(con, days)
+        for route, frame, count in grouped:
+            print(count, route, frame, sep="\t")
+        if not grouped:
+            print("No server errors in that time range.")
     elif cmd in ("stats-week", "stats-layout", "stats-usage") and len(args) <= 1 + (cmd != "stats-week") and all(a.isdigit() for a in args[1:]):
         from .logic import stats
         days = int(args[1]) if args[1:] else 7
@@ -1589,6 +1726,13 @@ def main(args: list[str]) -> None:
                 print(m["month"], m["total"], " ".join(f"{k} {n}" for k, n in sorted(m["topics"].items())))
         else:
             sys.exit(__doc__)
+    elif cmd == "reveal" and len(args) == 4 and args[1].isdigit() and args[2] == "--reason":
+        from .logic import fchannel
+        reason = args[3].strip() or sys.exit("--reason: why, in words")
+        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0") \
+            or sys.exit("no owner (an active founder admin)")
+        p = fchannel.reveal(con, owner[0], int(args[1]), reason) or sys.exit(f"post {args[1]}: no anonymous post (gone, signed, or its author deleted the account)")
+        print(f"post {args[1]}: {p['tg_first_name']} {p['tg_last_name'] or ''}  @{p['tg_username'] or '-'}")
     elif cmd == "chatsync":
         _chatsync(con, cfg, args[1:])
     elif cmd == "redelete":

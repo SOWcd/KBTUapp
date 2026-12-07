@@ -9,7 +9,7 @@ const W = 1240, H = 1754, COLS = 2, ROWS = 3, MARGIN = 50;
 const FONT = '"Inter Variable", system-ui, sans-serif';
 const INK = '#111318', SOFT = '#6B7280', CUT = '#C9CDD4', ACCENT = '#3B6BFF';
 
-export type StickerTable = { label: string; seats: number; code: string };
+type StickerTable = { label: string; seats: number; code: string };
 
 export async function stickerPages(room: string, tables: StickerTable[]): Promise<string[]> {
   await Promise.all(['400', '700', '800'].map((w) => document.fonts?.load(`${w} 40px ${FONT}`).catch(() => [])));

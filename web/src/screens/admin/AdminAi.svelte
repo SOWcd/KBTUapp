@@ -9,7 +9,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
-  import { dayMonthShort } from '../../lib/time';
+  import { dateInput, dayMonthShort, nowTs } from '../../lib/time';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
 
@@ -38,7 +38,7 @@
     <h3 class="sec">{t('ai.chain')}</h3>
     <div class="rows surface">
       {#each ai.chain as l (l)}
-        {@const u = ai.usage[new Date().toISOString().slice(0, 10)]?.[l]}
+        {@const u = ai.usage[dateInput(nowTs())]?.[l]}
         <div class="r link"><span class="ellipsis model">{l}</span><i class="num">{u ? `${u[0]} ✓ · ${u[1]} ✕` : '—'}{#if u?.[3]} · {t('ai.avg', { s: (u[2] / u[3] / 1000).toFixed(1) })}{/if}</i></div>
       {:else}<p class="t-foot none">{t('ai.noChain')}</p>{/each}
     </div>

@@ -4,7 +4,8 @@
   // (the keyboard needs it). Back, Escape, a tap outside (and a pull, on the sheet) count as "no".
   // Destructive actions are always confirmed here, never by a system dialog. With `input`, a few words to write first (at least 2 characters), handed to `done`; with `input.tel`, a phone number (+7XXXXXXXXXX);
   // `input.value` fills it in (an edit), `input.line` makes it one line (a nick: Enter saves), `input.count` shows the
-  // characters used of `max` under it (a bio). `link`: a consent's policy. `facts`: the few values the question is about
+  // characters used of `max` under it (a bio). `even`: two equal answers, neither bolder nor focused first, and a close
+  // without answering is told apart (`gone`). `link`: a consent's policy. `facts`: the few values the question is about
   // (a phone, a school), one per line on a quiet tile, so they read first.
   import { calm } from './fold';
   import { onMount, untrack } from 'svelte';
@@ -15,9 +16,9 @@
   import { openLink } from '../lib/tg';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 
-  type Props = { overlay: Overlay; title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string };
-    input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; count?: boolean }; done: (yes: boolean, written: string) => void };
-  let { overlay, title, facts, text = '', ok, cancel, danger = false, wait = 0, link, input, done }: Props = $props();
+  type Props = { overlay: Overlay; title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean;
+    input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; count?: boolean }; done: (yes: boolean, written: string, gone?: boolean) => void };
+  let { overlay, title, facts, text = '', ok, cancel, danger = false, wait = 0, link, even = false, input, done }: Props = $props();
 
   // wait: "ok" stays dim this long (a second confirm: a double tap must not pass both)
   let ready = $state(untrack(() => !wait));
@@ -30,7 +31,7 @@
     if (!answered) { answered = true; done(yes, said); }
     close(overlay.id);
   }
-  $effect(() => { if (overlay.closing && !answered) { answered = true; done(false, ''); } });
+  $effect(() => { if (overlay.closing && !answered) { answered = true; done(false, '', true); } });
 
   // ---- the alert (no input) ----
   // long labels side by side would wrap: stacked then, the confirm on top (iOS)
@@ -41,7 +42,7 @@
   onMount(() => {
     if (input || !card) return;
     const opener = document.activeElement as HTMLElement | null;
-    card.querySelector<HTMLElement>('.no')?.focus({ preventScroll: true });
+    (even ? card : card.querySelector<HTMLElement>('.no'))?.focus({ preventScroll: true });
     return () => { if (opener?.isConnected && !opener.matches('input, textarea, [contenteditable]')) opener.focus({ preventScroll: true }); };
   });
   $effect(() => {
@@ -70,7 +71,7 @@
       {#if text}<p class="t-foot txt" id="{uid}d">{text}</p>{/if}
       {#if link}<button class="t-foot lnk-a" onclick={() => openLink(link.url)}>{link.label}<ArrowUpRight size={14} /></button>{/if}
     </div>
-    <div class="acts" class:stack>
+    <div class="acts" class:stack class:even>
       {#if stack}<button class="act yes" class:red={danger} disabled={!ready} onclick={() => answer(true)}>{ok}</button>{/if}
       <button class="act no" onclick={() => answer(false)}>{cancel}</button>
       {#if !stack}<button class="act yes" class:red={danger} disabled={!ready} onclick={() => answer(true)}>{ok}</button>{/if}
@@ -83,11 +84,11 @@
   <h2 class="t-h3 q">{title}</h2>
   {#if text}<p class="t-body dim">{text}</p>{/if}
   {#if link}<div class="lnk"><Button kind="plain" size="m" onclick={() => openLink(link.url)}>{link.label}<ArrowUpRight size={16} /></Button></div>{/if}
-  {#if input?.tel}<label class="field say"><input type="tel" inputmode="tel" autocomplete="tel" placeholder={input.placeholder} bind:value={written} oninput={() => (written = fmtPhone(written))} /></label>
-  {:else if input?.line}<label class="field say"><input bind:value={written} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off"
+  {#if input?.tel}<label class="field say"><input type="tel" inputmode="tel" aria-label={title} autocomplete="tel" placeholder={input.placeholder} bind:value={written} oninput={() => (written = fmtPhone(written))} /></label>
+  {:else if input?.line}<label class="field say"><input bind:value={written} aria-label={title} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off"
     onkeydown={(e) => { if (e.key === 'Enter' && said.length >= 2) answer(true); }} /></label>
     {#if input.count}<p class="t-foot left">{written.length}/{input.max}</p>{/if}
-  {:else if input}<label class="field say"><textarea bind:value={written} rows="3" maxlength={input.max} placeholder={input.placeholder}></textarea></label>{/if}
+  {:else if input}<label class="field say"><textarea bind:value={written} aria-label={title} rows="3" maxlength={input.max} placeholder={input.placeholder}></textarea></label>{/if}
   {#snippet footer()}
     <div class="row btns">
       <Button kind="neutral" size="l" full onclick={() => answer(false)}>{cancel}</Button>
@@ -134,6 +135,7 @@
   .stack { flex-direction: column; }
   .stack .act + .act { border-left: 0; border-top: 0.5px solid var(--separator); }
   .yes { font-weight: 600; }
+  .even .yes { font-weight: 450; } /* as the no: neither answer leads */
   .red { color: var(--danger-text); }
   .act:disabled { opacity: 0.4; }
   .act:active:not(:disabled), .act:focus-visible { background: var(--fill); outline: none; }

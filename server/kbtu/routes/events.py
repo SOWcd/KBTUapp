@@ -182,12 +182,20 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/events/{eid}/photos")
     async def add_album_photo(eid: int, request: Request, con: Con, v: Me):
-        """A photo for the guests' album: the file is the body, like /api/photos."""
-        data = await read_upload(request)
-        if not logic.can_add_album_photo(con, v, eid):  # before the work, not only after it
-            raise ApiError("forbidden")
-        saved = await _picture(lambda d: media.save(d, photos, trim=True), data)
-        return await run_in_threadpool(logic.add_album_photo, con, v, eid, saved)
+        """A photo for the guests' album: the file is the body, like /api/photos. One at a time and counted before the
+        body is read: the room check below is only a first look, so parallel uploads would all pass it and be decoded."""
+        with one_upload(v.id):
+            if not await run_in_threadpool(logic.can_add_album_photo, con, v, eid):  # a plain no costs no upload
+                raise ApiError("forbidden")
+            await run_in_threadpool(logic.core.upload_attempt, con, v, "album")
+            data = await read_upload(request)
+            saved = await _picture(lambda d: media.save(d, photos, trim=True), data)
+            try:
+                return await run_in_threadpool(logic.add_album_photo, con, v, eid, saved)
+            except BaseException:  # the album filled meanwhile, or anything else: no public file left without a row
+                if logic.photo_free(con, saved["path"]):
+                    media.drop(photos, [saved["path"]])
+                raise
 
     @api.delete("/api/events/{eid}/photos/{fid}")
     def remove_album_photo(eid: int, fid: int, con: Con, v: Me):

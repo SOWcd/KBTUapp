@@ -18,8 +18,8 @@ class Config:
     token_key: bytes = field(repr=False)  # the app's secret (32 bytes): signs the "To calendar" links
     db_path: str
     web_dist: str               # the built frontend
-    domain: str = "kbtu.sow.kz"
-    bot_username: str = "KBTUappBot"
+    domain: str = "kbtu.sow.kz"  # DOMAIN: public HTTPS host; web build's publicBaseUrl must name the same origin
+    bot_username: str = "KBTUappBot"  # BOT_USERNAME: without @; match the web build's botUsername
     events_channel: str = ""    # where public events are posted (@KBTUevents on prod); empty: nowhere
     admins: frozenset[int] = frozenset()  # Telegram IDs that get the platform admin role
     old_dir: str | None = None  # Serve /old/ for the pitch when its files are configured.
@@ -130,6 +130,8 @@ class Config:
     enable_kri: bool = True
     enable_forum: bool = True
     enable_kbtu_signin: bool = True
+    # ENABLE_PENPAL=1: the anonymous New Year pen pal (logic/penpal.py), its routes and its row; off by default
+    enable_penpal: bool = False
     # MEMBERS_MAIL_FROM + SMTP_HOST, only with ENABLE_KBTU_SIGNIN=0: people confirm themselves against the organiser's
     # member list by a one-time code sent to their listed e-mail (logic/memberlist.py); either empty: off
     members_mail_from: str = ""
@@ -146,6 +148,14 @@ def _dotenv() -> dict[str, str]:
     lines = path.read_text().splitlines() if path.exists() else []
     pairs = (line.strip().split("=", 1) for line in lines if "=" in line and not line.lstrip().startswith("#"))
     return {k.strip(): v.strip() for k, v in pairs}
+
+
+# The deploy's brand: BRAND_NAME, the app's name in what the server writes (bot texts, share cards, page titles, the
+# calendar, the wallet pass), and BRAND_SHORT, the bare word where a text names the place ("the KBTU forum", "Sign in
+# with KBTU"). Read once at import, as the text tables are built then (texts/__init__.py rebrands them)
+_brand_env = {**_dotenv(), **os.environ}
+BRAND_NAME = _brand_env.get("BRAND_NAME", "").strip() or "KBTU App"
+BRAND_SHORT = _brand_env.get("BRAND_SHORT", "").strip() or "KBTU"
 
 
 def _month_day(s: str) -> str:
@@ -204,8 +214,8 @@ def load() -> Config:
         token_key=key,
         db_path=db_path,
         web_dist=env.get("WEB_DIST", str(ROOT / "web" / "dist")),
-        domain=env.get("DOMAIN", "kbtu.sow.kz"),
-        bot_username=env.get("BOT_USERNAME", "KBTUappBot"),
+        domain=env.get("DOMAIN", Config.domain),
+        bot_username=env.get("BOT_USERNAME", Config.bot_username),
         events_channel=env.get("NEWS_CHANNEL") or env.get("EVENTS_CHANNEL") or "@KBTUevents",  # Accept EVENTS_CHANNEL so existing deployments can keep their configuration.
         admins=frozenset(int(x) for x in env.get("ADMIN_TG_IDS", "").replace(",", " ").split()),
         old_dir=env.get("OLD_DIR") or None,
@@ -216,7 +226,7 @@ def load() -> Config:
         **{f: s(f.upper()) for f in ("cf_account_id", "cf_ai_token", "cf_zone_id", "cf_purge_token", "tg_api_id", "tg_api_hash",
                                       "tg_session", "ai_chain", "ig_token", "apns_key_id", "apns_team_id", "apple_team_id",
                                       "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user")},
-        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end")},
+        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_penpal")},
         **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "appeals", "ask", "gallery", "library")},
         **{f: s(f.upper()).replace("\\n", "\n") for f in ("apns_key", "vapid_key")},  # a PEM's newlines written as \n
         **{f"{p}_key": s(f"{p.upper()}_API_KEY") for p in ("openrouter", "groq", "apinex", "gemini")},

@@ -1,9 +1,9 @@
 import type { ChatFill } from '../eventFill';
 // The real server. Calls use signed initData or the browser session; errors come back as
 // { error, message } and become ApiErr.
-import type { ResearchAnswers, ResearchSurvey, ResearchInput, ResearchRequest, Support, Sponsor, DonationReview, ApiError, Credits, ClubApplication, Id, OfficialPath, PersonCard, Video, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, Media, GalleryPage, AlbumPhoto, Attendee, DoorPerson, EventUpdate, PostInput, CheckinResult, ClassItem, JoinRequest, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Me, Org, Post, Settings, Ts, FriendInvite, CommentThread, ReportReason, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, OrgRef, TakenDown, Staff, StaffRow, LentStudio, AuditRow, PlatformRole, Right, MemoDraft, MemoSign, GrantItem, AdminStats, AdminDay, AdminAi, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamPick, TeamInvite, TeamsBoard, ShortLink, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, AssistReply, Fixable, TgComment, TgcRule, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, Subjects, SubjectCard, RejectWhy } from './types';
+import type { ResearchAnswers, ResearchSurvey, ResearchInput, ResearchRequest, Support, Sponsor, DonationReview, ApiError, Credits, ClubApplication, Id, OfficialPath, PersonCard, Video, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, Media, GalleryPage, AlbumPhoto, Attendee, DoorPerson, EventUpdate, PostInput, CheckinResult, ClassItem, JoinRequest, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Me, Org, Post, Settings, Ts, FriendInvite, CommentThread, ReportReason, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, OrgRef, TakenDown, Staff, StaffRow, LentStudio, AuditRow, PlatformRole, Right, MemoDraft, MemoSign, GrantItem, AdminStats, DeckStats, AdminDay, AdminAi, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamPick, TeamInvite, TeamsBoard, ShortLink, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, AssistReply, Fixable, TgComment, TgcRule, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, Subjects, SubjectCard, RejectWhy } from './types';
 import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, MatchScore } from './types';
-import type { Archived, ReportLogEntry, ReportMarkPatch, ReviewReason, SantaChats, SantaMsg, SantaReport } from './types';
+import type { Archived, Penpal, PenpalReport, ReportLogEntry, ReportMarkPatch, ReviewReason, SantaChats, SantaMsg, SantaReport } from './types';
 import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { MedalRank, StreakBoard } from './types';
 import type { Room, RoomMove } from './types';
@@ -11,7 +11,7 @@ import type { Graph } from '../route';
 import { ApiErr } from './errors';
 import type { ApiKind } from '../stats';
 import { sheets } from '../state/sheets';
-import { onAndroid, tg } from '../tg';
+import { tg } from '../tg';
 import { accountClosed, accountRequest } from '../state/recovery';
 import { i18n } from '../i18n/index.svelte';
 
@@ -25,7 +25,7 @@ type ApplePass = { token: string; nonce: string; consent: string; lang?: string 
 async function changeWebSession(path: '/web/login' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
-    if (onAndroid) await import('../webpush.svelte').then((m) => m.endWebPush()).catch(() => {});
+    await import('../webpush.svelte').then((m) => m.endWebPush()).catch(() => {});
     dispatchEvent(new Event('kb:signedOut'));
   }
   webSessionChanged();
@@ -254,6 +254,8 @@ export const server = {
    *  a President: conflict/'president'. */
   deleteMe: (photos: boolean = false): Promise<Me> => call('POST', '/me/delete', { photos }), // in 7 days (Me.deleteAt); photos: my album photos go too
   deleteInfo: (): Promise<{ photos: number; paid: boolean }> => call('GET', '/me/delete'), // what the delete sheet says first
+  /** my name (and Telegram's signed contact) for the creator's contacts: yes with the words' version, no, or off */
+  nameShare: (body: { on: boolean; consent?: string; contact?: string }): Promise<Me> => call('PUT', '/me/name-share', body),
   consent: (version: string): Promise<Me> => call('POST', '/me/consent', { version }), // agree to a new policy version
   keepMe: (): Promise<Me> => call('POST', '/me/keep'),
   /** an organizer's list suggested my phone, school or year: yes saves what my profile lacks (the server's phonesuggest.CONSENT), no saves nothing */
@@ -297,6 +299,14 @@ export const server = {
   santaReport: (id: Id, side: 'to' | 'from'): Promise<void> => call('POST', `/events/${id}/santa/chat/report`, { side }), // the thread is closed for both and goes to the app's staff
   santaReports: (): Promise<SantaReport[]> => call('GET', '/admin/santa-reports'), // the staff: reported threads, whole
   santaReportDone: (id: Id): Promise<void> => call('POST', `/admin/santa-reports/${id}/done`),
+  penpal: (): Promise<Penpal> => call('GET', '/penpal'), // the New Year pen pal (404 while ENABLE_PENPAL is off)
+  penpalJoin: (consent: string): Promise<Penpal> => call('POST', '/penpal/join', { consent, adult: true }), // errors forbidden <why>, conflict paired, rate_limited penpal_joins, closed
+  penpalLeave: (): Promise<Penpal> => call('POST', '/penpal/leave'), // out of the queue or the pair, or done with an ended one
+  penpalWrite: (text: string): Promise<SantaMsg> => call('POST', '/penpal/msgs', { text }), // the server cuts links, handles and phone numbers; errors rate_limited, closed
+  penpalReport: (): Promise<Penpal> => call('POST', '/penpal/report'),
+  penpalReports: (): Promise<PenpalReport[]> => call('GET', '/admin/penpal-reports'), // the staff: reported threads, whole
+  penpalReportDone: (id: Id): Promise<void> => call('POST', `/admin/penpal-reports/${id}/done`),
+  penpalBan: (id: Id, side: 'a' | 'b', on: boolean): Promise<void> => call('POST', `/admin/penpal-reports/${id}/ban`, { side, on }),
   santaRemind: (id: Id): Promise<{ n: number; nudgeAt: Ts | null }> => call('POST', `/events/${id}/santa/remind`), // "Remind those not in yet", once a day (error conflict soon)
   santaDraw: (id: Id): Promise<EventFull> => call('POST', `/events/${id}/santa/draw`), // Secret Santa: the one draw (errors conflict few / drawn)
   openDoor: (id: Id): Promise<EventFull> => call('POST', `/events/${id}/door-open`), // the President or a Vice opens check-in early (from 4 h before the start)
@@ -605,7 +615,6 @@ export const server = {
   channelModDecide: (id: Id, ok: boolean, again: boolean = false): Promise<void> => call('POST', `/forum-posts/${id}/mod`, { ok, again }), // held: out or removed; live: only removed; again: a lost send, re-sent
   channelModRestore: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/restore`), // a moderator's take-down undone: published anew
   channelModRepublish: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/republish`), // a live post sent anew (its message lost in Telegram)
-  revealChannelPost: (id: Id): Promise<PersonRef> => call('POST', `/forum-posts/${id}/reveal`), // the owner alone; audited
   channelReplies: (post: Id): Promise<import('./types').ChannelReply[]> => call('GET', `/forum-posts/${post}/replies`), // my replies under my anonymous post
   newChannelReply: (post: Id, body: string, link: string): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/replies`, { body, link }), // the AI first; the bot sends it seconds later
   channelThread: (post: Id): Promise<import('./types').ChannelComment[]> => call('GET', `/forum-posts/${post}/thread`), // the comments written in the app
@@ -710,6 +719,7 @@ export const server = {
   ban: (userId: Id, on: boolean, reason?: string): Promise<Staff> => call('POST', '/admin/ban', { userId, on, reason: reason ?? null }), // a reason to ban (he sees it)
   audit: (): Promise<AuditRow[]> => call('GET', '/admin/audit'), // the owner: the last 200 actions done with power
   adminStats: (): Promise<AdminStats> => call('GET', '/admin/stats'),
+  deckStats: (): Promise<DeckStats> => call('GET', '/smp'),
   adminDay: (day: number): Promise<AdminDay> => call('GET', `/admin/stats/${day}`),
   adminAi: (): Promise<AdminAi> => call('GET', '/admin/ai'),
   aiRetry: (): Promise<void> => call('POST', '/admin/ai/retry'),

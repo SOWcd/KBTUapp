@@ -84,7 +84,11 @@ class Feed:
         """Insert the club's posts and advance the source's cursor together."""
         made = []
         with tx(con):
-            name = "" if self.channel_posts else one(con, "SELECT name FROM orgs WHERE id = ?", w["org"])["name"]
+            org = one(con, "SELECT * FROM orgs WHERE id = ? AND status = 'active'", w["org"])
+            if not org or not stories_open(con, org) or w[self.link] not in {
+                    self.parse_link(url) for url in social_links(org["links"])}:
+                return []  # a link removed or a club hidden while the network was read cannot publish
+            name = "" if self.channel_posts else org["name"]
             for p in items:
                 if one(con, f"SELECT 1 FROM {self.items} WHERE {self.item} = ?", p["id"]):
                     continue
@@ -95,9 +99,9 @@ class Feed:
                 if self.channel_posts:
                     con.execute("INSERT INTO yt_videos (video_id, org_id, channel_id, post_id, title, published_at) VALUES (?, ?, ?, ?, ?, ?)",
                                 (p["id"], w["org"], w["account"], pid, title, p["at"]))
-                else:
-                    con.execute("INSERT INTO ig_media (media_id, org_id, handle, post_id, published_at) VALUES (?, ?, ?, ?, ?)",
-                                (p["id"], w["org"], w["handle"], pid, p["at"]))
+                else:  # ig_media, tt_videos: the item, its club, the handle it came from
+                    con.execute(f"INSERT INTO {self.items} ({self.item}, org_id, {self.link}, post_id, published_at) VALUES (?, ?, ?, ?, ?)",
+                                (p["id"], w["org"], w[self.link], pid, p["at"]))
                 made.append(pid)
             base = w["seen"] if w["seen"] is not None else now() - FIRST_DAYS * 86400
             con.execute(f"UPDATE {self.accounts} SET seen_until = ? WHERE org_id = ? AND {self.link} = ?",

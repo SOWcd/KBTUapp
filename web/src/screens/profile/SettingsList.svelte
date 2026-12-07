@@ -183,7 +183,10 @@
   // an account Apple made (App Store 5.1.1(v)) deletes itself here too; a student's goes through Privacy as before
   const deleteApple = () => sheets.deleteAccount({ awards: 0, tickets: data.events.filter((e) => e.my && e.my.status !== 'cancelled').length, clubs: 0 });
 
-  onMount(() => on('homeScreenAdded', () => { home.v = 'added'; clearTimeout(homeWait); say(t('set.homeDone'), 'rocket_3d'); }));
+  onMount(() => {
+    const off = on('homeScreenAdded', () => { home.v = 'added'; clearTimeout(homeWait); say(t('set.homeDone'), 'rocket_3d'); });
+    return () => { off(); clearTimeout(homeWait); }; // closed before the 4 s: no help over another screen
+  });
   // Android: a launcher that forbids Telegram's shortcuts (Xiaomi, Huawei...) swallows the dialog without a word;
   // no "added" within a few seconds -> say where to allow it, never a button that seems to do nothing
   let homeWait: ReturnType<typeof setTimeout> | undefined;

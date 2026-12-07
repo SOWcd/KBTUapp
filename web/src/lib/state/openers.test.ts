@@ -53,7 +53,7 @@ import { openDeepLink, openers, resumeGame } from './openers';
 const H10 = 'ABCDEFGHIJ', H16 = '0123456789abcdef', H24 = '0123456789abcdef01234567', H32 = H16 + H16;
 const app = {
   join: h.rec('app.join'), president: h.rec('app.president'), msBack: h.rec('app.msBack'),
-  checkIn: h.rec('app.checkIn'), helpRun: h.rec('app.helpRun'), takeDoor: h.rec('app.takeDoor'),
+  checkIn: h.rec('app.checkIn'), takeDoor: h.rec('app.takeDoor'),
 };
 const tick = () => new Promise((r) => setTimeout(r));
 async function run(p: string, afterSignIn = false) {
@@ -93,7 +93,6 @@ const cases: [string, unknown[][], string?][] = [
   [`aw_init26f_${H10}`, [['api.refer', H10, 'aw_init26f'], ['asStudent'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
   [`aw_first_in_${H10}`, [['api.refer', H10, 'aw_first_in'], ['asStudent'], ['sheets.awards'], ['api.person', 7]], 'profile'], // a code with _ in it
   [`ci_1_2_${H16}`, [['app.checkIn', `ci_1_2_${H16}`]]],
-  [`hq_1_2_3_${H16}`, [['asStudent', `hq_1_2_3_${H16}`], ['app.helpRun', `hq_1_2_3_${H16}`]]],
   [`et_${H24}`, [['sheets.teamInvite', H24]]],
   [`vh_${H32}`, [['asStudent', `vh_${H32}`], ['app.takeDoor', H32]]],
   ['meet_5', [['asStudent', 'meet_5'], ['api.meetupSession', 5], ['sheets.screens', undefined, undefined, { org: 3 }, 3]], 'club'],
@@ -213,7 +212,7 @@ it.each([
 const MAIN = [
   /^join_(\d+)_([0-9a-f]{24})$/, /^pres_(\d+)_([0-9a-f]{24})$/, /^gl_([0-9a-f]{24})$/, /^bq_[0-9a-f]{24}_\d{1,12}_[0-9a-f]{16}$/,
   /^gq_([A-Za-z0-9_-]+\.[0-9a-f]{24})$/, /^ms_([\w-]{24})$/, /^apl_(\d+)$/, /^ask_(\d+)$/, /^ph_(\d+)$/, /^cp_(\d+)$/, /^cm_(\d+)$/,
-  /^aw_([a-z0-9_]{1,40})(?:_[A-Z2-7]{10})?$/, /^ci_\d+_\d+_[0-9a-f]{16}$/, /^hq_\d+_\d+_\d+_[0-9a-f]{16}$/, /^et_([0-9a-f]{24})$/, /^vh_([0-9a-f]{32})$/,
+  /^aw_([a-z0-9_]{1,40})(?:_[A-Z2-7]{10})?$/, /^ci_\d+_\d+_[0-9a-f]{16}$/, /^et_([0-9a-f]{24})$/, /^vh_([0-9a-f]{32})$/,
   /^meet_(\d+)$/, /^sh_([0-9a-f]{16})$/, /^fp(?:_(\d+)(?:_[A-Z2-7]{10})?)?$/, /^sj_([0-9a-f]{10})$/, /^fa_(\d+)$/, /^r_([A-Z2-7]{10})$/, /^ce_(\d+)$/,
   /^rc_(\d+)$/, /^iv_(\d+)$/, /^tc_(\d+)$/, /^memo_(\d+)$/, /^(ev|tk|cl|jr|u|tm|st|sn|mg)_(\d+)(?:_[A-Z2-7]{10})?$/,
 ];

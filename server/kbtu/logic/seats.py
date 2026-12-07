@@ -97,7 +97,7 @@ def sees_school(con, uid: int, e: sqlite3.Row) -> bool:
 
 
 def _visible(con, v: Viewer, e: sqlite3.Row, roles: dict[int, str] | None = None, hidden: set[int] | None = None,
-             school: bool = True) -> bool:
+             school: bool = True, school_events: set[int] | None = None) -> bool:
     """Drafts and hidden events only for the organizing team (and the admin); team-only events for members; a school's
     own event for its students (school_ok). `roles` (_roles()) and `hidden` (_hidden_orgs()): read once when checking
     a list."""
@@ -105,8 +105,9 @@ def _visible(con, v: Viewer, e: sqlite3.Row, roles: dict[int, str] | None = None
         return False  # a club the admin hid: its events are gone for everyone
     roles = _roles(con, v) if roles is None else roles
     team = at_least(roles.get(e["org_id"]), "member")
-    if school and e["school"] and not (team or school_ok(con, v, e)):
-        return False
+    if school and e["school"] and not team:
+        if not (school_ok(con, v, e) if school_events is None else e["id"] in school_events):
+            return False
     if e["status"] == "draft" or e["hidden_at"]:
         # the admin's delete hides it (hidden_at) from its team and the admin too; read only for hidden rows, so rare
         return (team or v.role == "admin") and not (e["hidden_at"] and deleting(con, e["id"]))
@@ -115,6 +116,27 @@ def _visible(con, v: Viewer, e: sqlite3.Row, roles: dict[int, str] | None = None
     if e["visibility"] == "leaders":
         return team or at_least(max(roles.values(), key=RANK.__getitem__, default=None), e["leaders_from"] or "president")
     return True
+
+
+def visible_events(con, v: Viewer, found: list[sqlite3.Row]) -> list[sqlite3.Row]:
+    """Read school, sign-ups, crew and co-host membership once for this viewer's list."""
+    roles, hidden = _roles(con, v), _hidden_orgs(con)
+    gated = [e for e in found if e["school"] and e["org_id"] not in roles and e["org_id"] not in hidden]
+    school_events = {e["id"] for e in gated if e["org_id"] == v.staff_org}
+    remaining = [e for e in gated if e["id"] not in school_events]
+    if remaining and v.student:
+        from .account import school_slug
+        s = one(con, "SELECT school FROM students WHERE user_id = ?", v.id)
+        slug = school_slug(s["school"] if s else None)
+        school_events.update(e["id"] for e in remaining if e["school"] == slug)
+        if any(e["school"] != slug for e in remaining):
+            school_events.update(r[0] for r in rows(con, """SELECT event_id FROM registrations
+                WHERE user_id = ? AND status != 'cancelled'
+                UNION ALL SELECT event_id FROM event_crew WHERE user_id = ?
+                UNION ALL SELECT x.event_id FROM event_cohosts x JOIN orgs o ON o.id = x.org_id
+                    JOIN org_members m ON m.org_id = x.org_id
+                    WHERE m.user_id = ? AND x.status = 'accepted' AND o.status = 'active'""", v.id, v.id, v.id))
+    return [e for e in found if _visible(con, v, e, roles, hidden, school_events=school_events)]
 
 
 def _hidden_orgs(con) -> set[int]:
@@ -167,6 +189,19 @@ def _event(con, v: Viewer, eid: int) -> sqlite3.Row:
             raise ApiError("forbidden", "school", {"school": e["school"], **({"unset": True} if _school_unset(con, v) else {})})  # by its link: whose it is, nothing else
         raise ApiError("not_found")
     return e
+
+
+def members_only(con, v: Viewer, eid: int) -> None:
+    """A team-only event's page opened by its link by someone outside the club: whose it is, so they can join, and nothing
+    of the event. Not for a draft, a cancelled or deleted one, a hidden or archived club: those stay not found."""
+    e = one(con, "SELECT * FROM events WHERE id = ?", eid)
+    if not e or e["visibility"] == "public" or e["status"] != "published" or e["hidden_at"] \
+            or at_least(role_in(con, v, e["org_id"]), "member") or not _visible(con, v, {**dict(e), "visibility": "public"}):
+        return
+    o = one(con, "SELECT * FROM orgs WHERE id = ? AND status = 'active'", e["org_id"])
+    if o:
+        ref = core.org_ref(con, o)
+        raise ApiError("forbidden", "members_only", {"club": {"id": ref["id"], "name": ref["name"], "logo": ref["logo"]}})
 
 
 def _ticket_code(con, eid: int) -> str:

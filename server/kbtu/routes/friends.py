@@ -88,3 +88,25 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/invite/{code}")  # its "Add as a friend": friends at once
     def add_by_link(code: str, con: Con, v: Me):
         return logic.add_by_link(con, v, code)
+
+    # ---- the anonymous New Year pen pal (logic/penpal.py) (ENABLE_PENPAL off: app._DisabledAreas answers 404) ----
+
+    @api.get("/api/penpal")  # my consent, the queue or my pair (masks and words), why I may not take part
+    def penpal(con: Con, v: Me, _: NoStore):
+        return logic.penpal.view(con, v)
+
+    @api.post("/api/penpal/join")  # the rules' box and "I am 18" ticked: into the day's batch
+    def penpal_join(con: Con, v: Me, body: dict = Body(...)):
+        return logic.penpal.join(con, v, body)
+
+    @api.post("/api/penpal/leave")  # out of the queue or the pair (the other side sees "left"), or done with an ended one
+    def penpal_leave(con: Con, v: Me):
+        return logic.penpal.leave(con, v)
+
+    @api.post("/api/penpal/msgs")
+    def penpal_write(con: Con, v: Me, body: dict = Body(...)):
+        return logic.penpal.write(con, v, body)
+
+    @api.post("/api/penpal/report")  # the pair shuts for both and goes, whole, to the app's staff
+    def penpal_report(con: Con, v: Me):
+        return logic.penpal.report(con, v)

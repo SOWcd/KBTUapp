@@ -21,6 +21,7 @@
   import { chunks, warm } from '../../lib/state/openers';
   import { lobbyView } from '../../lib/games/chess';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+  import Mail from '@lucide/svelte/icons/mail';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import Armchair from '@lucide/svelte/icons/armchair';
@@ -323,6 +324,8 @@
     {#if rest}<div data-away><Group>
       <Row icon={Gamepad2} title={t('games.title')} count={chessStudent ? me.chessInvites : 0} accessory="chevron"
         onclick={() => sheets.games(!!chessStudent)} />
+      <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else) -->
+      {#if chessStudent && areaOn('penpal') && !staff}<Row icon={Mail} title={t('pp.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.penpal(); }} />{/if}
     </Group></div>{/if}
   {:else if session.failed}
     <!-- the app couldn't reach us (a bad network at start): not the guest card, which reads as being signed out -->
@@ -401,7 +404,7 @@
     <!-- KBTU's anthem: the words and the song -->
     <Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => sheets.anthem()} />
     <!-- games: a student's row sits up by the squares; anyone else signed in (a friend's room link) has it here -->
-    {#if !me?.student}<Row icon={Gamepad2} title={t('games.title')} accessory="chevron" onclick={() => sheets.games(false)} />{/if}
+    {#if me && !me.student}<Row icon={Gamepad2} title={t('games.title')} accessory="chevron" onclick={() => sheets.games(false)} />{/if}
     <!-- appeals to the Student Government (APPEALS): their entry is the Forum tab's card under the composer;
          here only for a person without that tab, so nobody loses it (SG's queue is its panel, top right) -->
     {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}

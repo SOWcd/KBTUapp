@@ -103,3 +103,12 @@ def test_chat_keeps_kaspi_contacts_inside_the_app(env, con, monkeypatch):
     }
     assert seen[0][1]["content"] == "Quiz, entry 500 tenge\n\nBring a pencil."
     con.close()
+
+
+def test_a_long_title_with_line_breaks_is_cut_as_one_line():
+    from kbtu.logic import assistant
+    words = "Hackathon  day\none " + "word " * 20
+    out = assistant.filled(json.dumps({"title": words}))
+    assert "\n" not in out["title"] and "  " not in out["title"] and len(out["title"]) <= 80 and out["title"].endswith("…")
+    assert out["description"].startswith(" ".join(words.split()))
+    assert assistant.filled(json.dumps({"title": "Short\n  title"}))["title"] == "Short title"

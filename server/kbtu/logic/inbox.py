@@ -49,6 +49,7 @@ def inbox(con, v: Viewer, *, forum: bool = True, campus_map: bool = True) -> dic
     # the map's open flaws: a count for a quiet row at Admin's bottom, not a card to decide
     flaws = one(con, "SELECT COUNT(*) FROM map_flaws WHERE done_at IS NULL")[0] if admin and campus_map else 0
     return {"items": items, "done": done(con, v, forum=forum), "flaws": flaws, "santa": one(con, "SELECT COUNT(*) " + santa._OPEN_FOR, v.id, v.id)[0],
+            "penpal": one(con, "SELECT COUNT(*) " + penpal._OPEN)[0],
             "voices": helpus.unread(con, v) if admin else 0}  # its own row in Admin, as the flaws
 
 
@@ -205,7 +206,7 @@ def undo(con, v: Viewer, aid: int, *, forum: bool = True) -> list[str]:
 
 
 # the other domains', imported last: they import this one too
-from . import autoev, fchannel, helpus, santa, subjects, tgcomments  # noqa: E402
+from . import autoev, fchannel, helpus, penpal, santa, subjects, tgcomments  # noqa: E402
 from .account.me_page import roster_requests  # noqa: E402
 from .chatlist import pending_chats, undo_chat  # noqa: E402
 from .clubs import club_applications, official_requests, undo_club_refusal, undo_official  # noqa: E402

@@ -41,7 +41,14 @@ CHAIN = ("apinex:free/deepseek-v4.1-flash,munito:deepseek-ai/deepseek-v4.1-flash
          "cf:@cf/meta/llama-3.3-70b-instruct-fp8-fast,cf:@cf/mistralai/mistral-small-3.1-24b-instruct,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free")
 RETRY_WAIT = 1.0     # before the one retry of a lone link
 REST = 60             # a limited or busy link without a Retry-After rests this long
-REST_BROKEN = 6 * 3600  # a refused key or an unknown model: hours, then a fresh try
+REST_BROKEN = 86400  # 401/402/403/404 (a dead key, no credit, a model gone): parked a day, then a fresh try
+# Link health, from the last two days' counts every worker shares (meta ai_use/ai_why), not this process's memory: the
+# server runs several workers and restarts on each deploy, and each used to spend its own tries on a dead link.
+# A fault is the link's own (an HTTP error, a timeout); an unusable answer is the text's, never the link's.
+SICK = 5            # faults with no answer at all: "dead", skipped (re-asked once its faults age out of the two days)
+SLOW_MS = 8000      # average answer slower than this: "slow"; a waiting student's race asks it after the others
+HEALTH_TTL = 60     # seconds a worker keeps the health it read
+BAD_MOST = 3        # unusable answers in one call: the text is the problem, the rest of the chain would answer it no better
 TIMEOUT = 60
 HEDGE = 1.5     # race: how long the first link has alone before another company's is asked too
 EFFORT_OK = ("munito", "munitoeu")  # the providers known to take reasoning_effort (chat's effort)
@@ -82,6 +89,7 @@ class Link:
 
 
 _rest: dict[str, float] = {}     # link name -> resting until (this process)
+_health: dict = {"at": 0.0, "path": None, "links": {}}  # this worker's copy of health(), refreshed every HEALTH_TTL
 _turn = itertools.count()        # which key of a provider goes first this time: the keys share the load
 
 
@@ -106,19 +114,22 @@ def available(cfg) -> bool:
     return bool(links(cfg))
 
 
-def _count(path: str | None, link: str, ok: bool, ms: int = 0) -> None:
+def _count(path: str | None, link: str, ok: bool, ms: int = 0, why: str | None = None) -> None:
     """Today's answers and failures per link, for the admin's AI page (meta ai_use:<day>): [ok, fail, ms, timed], ms the
     sum of the timed answers' milliseconds (average = ms / timed; older rows are [ok, fail]). Its own short
-    connection: a request cut at the 30 s cap abandons this thread, which must never touch the request's pooled one."""
+    connection: a request cut at the 30 s cap abandons this thread, which must never touch the request's pooled one.
+    why: a failure's reason ("http 401", "ReadTimeout", "bad check": "bad " for an unusable answer), counted per link in
+    meta ai_why:<day> ({link: {reason: n}}): which links are broken and how, never the text or the key."""
     if not path:
         return
     from . import db  # here: llm is imported by db's users
+    from .logic.core import TZ
     c = None
     try:
         c = db.connect(path)
         c.execute("PRAGMA busy_timeout = 200")  # telemetry must not hold up an answer behind another writer
         with db.tx(c):
-            key = f"ai_use:{time.strftime('%Y-%m-%d', time.gmtime())}"
+            key = f"ai_use:{time.strftime('%Y-%m-%d', time.gmtime(time.time() + TZ))}"  # Almaty's day, as the app's today
             row = c.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
             use = json.loads(row[0]) if row else {}
             n = use.setdefault(link, [0, 0])
@@ -128,11 +139,61 @@ def _count(path: str | None, link: str, ok: bool, ms: int = 0) -> None:
                 n[2] += ms
                 n[3] += 1
             c.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, json.dumps(use)))
+            if why:
+                key = "ai_why:" + key.split(":", 1)[1]
+                row = c.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+                whys = json.loads(row[0]) if row else {}
+                whys.setdefault(link, {})[why] = whys.get(link, {}).get(why, 0) + 1
+                c.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, json.dumps(whys)))
     except (sqlite3.Error, ValueError, TypeError, AttributeError) as exc:
         log.warning("ai usage not saved (%s)", type(exc).__name__)
     finally:
         if c is not None:
             c.close()
+
+
+def health(con, days: int = 2) -> dict[str, dict]:
+    """Each link over the last `days` days that counted anything: {link: {ok, fail, bad, ms (average), why, state}}.
+    fail counts every failure, bad the unusable answers among them (only days with reasons tell them apart); state:
+    "dead" (SICK faults or more, no answer), "sick" (more faults than answers), "slow" (SLOW_MS on average) or "ok"."""
+    out: dict[str, dict] = {}
+    for key, value in con.execute("SELECT key, value FROM meta WHERE key LIKE 'ai_use:%' ORDER BY key DESC LIMIT ?", (days,)).fetchall():
+        row = con.execute("SELECT value FROM meta WHERE key = ?", ("ai_why:" + key.split(":", 1)[1],)).fetchone()
+        whys = json.loads(row[0]) if row else {}
+        for link, n in json.loads(value).items():
+            n = n + [0] * (4 - len(n))
+            h = out.setdefault(link, {"ok": 0, "fail": 0, "bad": 0, "ms": 0, "timed": 0, "why": {}, "fault": 0})
+            for i, f in enumerate(("ok", "fail", "ms", "timed")):
+                h[f] += n[i]
+            for why, k in whys.get(link, {}).items():
+                h["why"][why] = h["why"].get(why, 0) + k
+                h["bad" if why.startswith("bad ") else "fault"] += k
+    for h in out.values():
+        h["ms"] = h["ms"] // h.pop("timed") if h["timed"] else 0
+        fault = h.pop("fault")
+        h["state"] = ("dead" if fault >= SICK and not h["ok"] else "sick" if fault >= SICK and fault > h["ok"]
+                      else "slow" if h["ms"] > SLOW_MS and h["ok"] >= 3 else "ok")
+    return out
+
+
+def _states(path: str | None) -> dict[str, str]:
+    """{link: state} from health(), read at most once per HEALTH_TTL by this worker; nothing known: {}."""
+    if not path:
+        return {}
+    if _health["path"] == path and _health["at"] > time.time() - HEALTH_TTL:
+        return _health["links"]
+    from . import db
+    got, c = {}, None
+    try:
+        c = db.connect(path)
+        got = {k: h["state"] for k, h in health(c).items()}
+    except (sqlite3.Error, ValueError, TypeError, AttributeError) as exc:
+        log.warning("ai health not read (%s)", type(exc).__name__)
+    finally:
+        if c is not None:
+            c.close()
+    _health.update(at=time.time(), path=path, links=got)
+    return got
 
 
 def _rest_until(name: str, until: float) -> None:
@@ -150,7 +211,8 @@ def _rest_for(r: httpx.Response) -> float:
 async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens: int = 800, temperature: float = 0.2,
                check: Callable[[str], bool] | None = None, con=None, only: tuple[str, ...] | None = None,
                timeout: float = TIMEOUT, chain: str | None = None, race: bool = False, effort: str | None = None,
-               lead: str | None = None, lead_ok: Callable[[], bool] | None = None) -> tuple[str, str]:
+               lead: str | None = None, lead_ok: Callable[[], bool] | None = None,
+               log_response: bool = True) -> tuple[str, str]:
     """(the answer's text, the link that gave it). check: is this answer usable (JSON that parses, ...)? If not, the next
     link is asked; the one that answered doesn't rest for it. only: these providers and no other, whatever AI_CHAIN says
     (what the privacy policy names for a text), asked in that order; chain: a caller's own links instead of the shared
@@ -162,7 +224,7 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
     lead: links ("provider:model,...", outside only= and chain=) asked first, each
     within LEAD_WAIT and once more after a busy failure; then everything above as without it. No key: nothing asked.
     lead_ok: asked (in a thread) right before each send to a lead; False: that lead is skipped, the chain runs (the
-    student's yes withdrawn while the question was on its way)."""
+    student's yes withdrawn while the question was on its way). Disable log_response for errors that may echo private text."""
     answered = busy = False
     after = None  # the last busy answer's Retry-After, in seconds (inf: one we can't read)
     path = con.execute("PRAGMA database_list").fetchone()[2] if con is not None else None  # the file, for _count's own connection
@@ -172,7 +234,17 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
     turn = next(_turn)  # one model on several keys: each call starts from the next key, the others stay its spares
     pool = [x for _, g in itertools.groupby(pool, key=lambda x: (x.provider, x.model)) for g in [list(g)]
             for x in g[turn % len(g):] + g[:turn % len(g)]]
+    states = await asyncio.to_thread(_states, path)
+    pool = [x for x in pool if states.get(x.name) != "dead"] or pool  # all dead: asked anyway, a guess beats "busy"
+    if race:  # a student waits: the healthy and quick first (publication gates keep the strongest first, see ai.py)
+        pool.sort(key=lambda x: states.get(x.name) in ("sick", "slow"))
     awake = [x for x in pool if _rest.get(x.name, 0) <= time.time()]
+    hung: set = set()  # (provider, model) that timed out: its other keys share the host, they'd hang as long
+    bad: list = []     # (company, model) that answered unusably: the same model on another key answers the same
+    company = lambda x: (x.provider.removesuffix("eu"), x.model)  # noqa: E731
+
+    def skip(x) -> bool:
+        return len(bad) >= BAD_MOST or (x.provider, x.model) in hung or company(x) in bad
 
     async def ask(link, wait: float = timeout) -> str | None:
         nonlocal answered, busy, after
@@ -187,7 +259,9 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
             busy = True
             log.warning("ai %s: %s", link.name, type(exc).__name__)
             _rest_until(link.name, time.time() + REST)
-            await asyncio.to_thread(_count, path, link.name, False)
+            if isinstance(exc, httpx.TimeoutException):
+                hung.add((link.provider, link.model))
+            await asyncio.to_thread(_count, path, link.name, False, why=type(exc).__name__)
             return None
         if r.status_code == 429 or r.status_code >= 500:
             busy = True
@@ -198,15 +272,18 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
                     after = float("inf")
             _rest_until(link.name, time.time() + _rest_for(r))
             log.warning("ai %s: http %d, resting", link.name, r.status_code)
-            await asyncio.to_thread(_count, path, link.name, False)
+            await asyncio.to_thread(_count, path, link.name, False, why=f"http {r.status_code}")
             return None
         if r.status_code != 200:
             # A bad key or missing model affects every request to this link. A request error skips one attempt.
             if r.status_code in (401, 402, 403, 404):
                 _rest_until(link.name, time.time() + REST_BROKEN)
-            said = "(withheld: it repeats the key)" if link.token in r.text else r.text[:160].replace("\n", " ")  # never headers
-            log.warning("ai %s: http %d: %s", link.name, r.status_code, said)
-            await asyncio.to_thread(_count, path, link.name, False)
+            if log_response:
+                said = "(withheld: it repeats the key)" if link.token in r.text else r.text[:160].replace("\n", " ")
+                log.warning("ai %s: http %d: %s", link.name, r.status_code, said)
+            else:
+                log.warning("ai %s: http %d", link.name, r.status_code)
+            await asyncio.to_thread(_count, path, link.name, False, why=f"http {r.status_code}")
             return None
         try:
             body = r.json()
@@ -217,8 +294,10 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
             text, cut = None, False
         answered = True
         if not isinstance(text, str) or not text.strip() or cut or (check and not check(text)):
-            log.warning("ai %s: unusable answer (%s)", link.name, "cut at max_tokens" if cut else "empty" if not isinstance(text, str) or not text.strip() else "failed the check")
-            await asyncio.to_thread(_count, path, link.name, False)
+            why = "cut" if cut else "empty" if not isinstance(text, str) or not text.strip() else "check"
+            log.warning("ai %s: unusable answer (%s)", link.name, why)
+            bad.append(company(link))
+            await asyncio.to_thread(_count, path, link.name, False, why=f"bad {why}")
             return None
         log.warning("ai %s answered in %.1f s", link.name, time.time() - t0)  # a warning: the server's log keeps warnings, the timing shows there
         await asyncio.to_thread(_count, path, link.name, True, round((time.time() - t0) * 1000))  # a write: never on the event loop
@@ -235,13 +314,16 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
             await asyncio.sleep(LEAD_BACKOFF)
 
     for link in links(cfg, lead) if lead else ():
-        if _rest.get(link.name, 0) > time.time():  # failed both tries lately: the chain at once
+        # failed both tries lately, or mostly fails (each try costs a student up to LEAD_WAIT): the chain at once
+        if _rest.get(link.name, 0) > time.time() or states.get(link.name) in ("dead", "sick"):
             continue
         try:  # the wall clock for both tries and their counting: the chain starts within LEAD_WAIT whatever happens
             text = await asyncio.wait_for(lead_try(link), LEAD_WAIT)
         except Exception as exc:  # noqa: BLE001 - out of time, or anything its answer raised: a failed lead, the chain runs
             log.warning("ai %s: lead given up (%s)", link.name, type(exc).__name__)
             _rest_until(link.name, time.time() + REST)
+            if isinstance(exc, TimeoutError):  # cut mid-request: ask() never counted that try
+                await asyncio.to_thread(_count, path, link.name, False, why="lead timeout")
             continue
         if text is not None:
             _rest.pop(link.name, None)  # the retry answered: not resting for the first try's 503
@@ -260,6 +342,9 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
         order, tasks = [], {}
         try:
             while waiting or tasks:
+                waiting = [x for x in waiting if not skip(x)]
+                if not waiting and not tasks:
+                    break
                 if waiting and len(tasks) < RACE_MOST:
                     link = waiting.pop(0)
                     tasks[asyncio.ensure_future(ask(link))] = link
@@ -273,6 +358,8 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
             for t in tasks:
                 t.cancel()
     for link in order:
+        if skip(link):
+            continue
         text = await ask(link)
         if text is not None:
             return text, link.name

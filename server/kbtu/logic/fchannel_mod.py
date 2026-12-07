@@ -1,6 +1,8 @@
 """The forum channel's moderators (the Admin sheet): posts and replies; the owner's reveal (fchannel.py is the map)."""
 from __future__ import annotations
 
+import json
+
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, log_action, one, person_ref, rows
 from .fchannel import CHECK_OVER, MOD_RECENT, UNDO_WINDOW, _mod_at, _nick, _poll_texts, _shape
@@ -114,16 +116,15 @@ def moved(con, msg_id: int) -> bool:
     return one(con, "SELECT 1 FROM meta WHERE key = ?", f"fchmoved:{msg_id}") is not None
 
 
-def reveal(con, v: Viewer, pid: int) -> dict:
-    """The app's owner alone (the founder admin, not every admin) learns who wrote an anonymous post; the audit log,
-    which only the owner reads, keeps every look."""
-    if not _owner(con, v):
-        raise ApiError("forbidden")
-    p = one(con, "SELECT f.user_id, f.anon, u.tg_id FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.status != 'gone'", pid)
-    if not p or not p["anon"] or p["tg_id"] < 0:  # a deleted account's: its author is gone, for the owner too (policy, section 7)
-        raise ApiError("not_found")
-    log_action(con, v.id, "reveal_anon", f"fchan:{pid}")
-    return person_ref(one(con, PERSON + " WHERE u.id = ?", p["user_id"]))
+def reveal(con, actor: int, pid: int, reason: str):
+    """Who wrote an anonymous post: the app's owner alone, from the server (admin `reveal`; no route, no button), each
+    look and its reason in the audit log, which only the owner reads. None: no such anonymous post, or its author is gone."""
+    with tx(con):
+        p = one(con, """SELECT u.tg_first_name, u.tg_last_name, u.tg_username FROM fchan_posts f JOIN users u ON u.id = f.user_id
+            WHERE f.id = ? AND f.status != 'gone' AND f.anon = 1 AND u.tg_id > 0""", pid)  # a deleted account's: gone for the owner too (policy, section 7)
+        if p:
+            log_action(con, actor, "reveal_anon", f"fchan:{pid}", json.dumps({"reason": reason}, ensure_ascii=False))
+    return p
 
 
 # moderators (the Admin sheet): held replies, this week's live ones (reported first), this week's take-downs

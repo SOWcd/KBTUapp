@@ -180,6 +180,8 @@ export const openers = {
   /** Secret Santa's chat: one thread of my pair ('to': I am the Santa of `name`; 'from': with my own Santa) */
   santaChat: (event: Id, side: 'to' | 'from', name?: string) => lazy(() => import('../../screens/sheets/SantaChat.svelte'), { event, side, name }, undefined, `santa-${event}-${side}`),
   santaReports: () => lazy(() => import('../../screens/admin/SantaReports.svelte'), {}), // the staff: reported Secret Santa chats
+  penpal: () => lazy(() => import('../../screens/sheets/Penpal.svelte'), {}, undefined, 'penpal'), // the New Year pen pal: rules, waiting or the chat
+  penpalReports: () => lazy(() => import('../../screens/admin/PenpalReports.svelte'), {}), // the staff: reported pen pal chats
   mapFlaws: () => lazy(() => import('../../screens/admin/MapFlaws.svelte'), {}),         // the admin: the map's flaws marked with a long press
   /** an event's rotating check-in QR full screen on the organizer's own phone, no laptop */
   eventQr: (event: Id) => lazy(() => import('../../screens/club/EventQr.svelte'), { event }),
@@ -278,6 +280,10 @@ export const openers = {
   games: (chess: boolean) => lazy(chunks.games, { chess }),
   /** Spy, a room made or joined by its code (the Games picker; startapp=g_<code> joins at once) */
   spy: (code?: string, back?: Id) => (count('do.spy'), lazy(() => import('../../screens/games/Spy.svelte'), { code, back })),
+  /** Alias and Crocodile: one phone passed around, no server (the Games picker) */
+  alias: () => lazy(() => import('../../screens/games/Alias.svelte'), {}),
+  /** Mafia: the roles dealt from one phone, the host's table (the Games picker) */
+  mafia: () => lazy(() => import('../../screens/games/Mafia.svelte'), {}),
   /** KBTU's anthem to listen to and learn: Profile's row, startapp=anthem */
   anthem: () => lazy(() => import('../../screens/sheets/AnthemSheet.svelte'), {}),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
@@ -351,7 +357,7 @@ Object.assign(sheets, openers);
 // ---- deep links `<prefix>_<arg>` (startapp=): one table, prefix -> its opener. App.deepLink asks it after the plain
 // words (donate, map, ask, ...); here, out of App, so a test runs every link through it (openers.test.ts) ----
 /** what only App has: its own steps for a few links */
-export type AppLinks = {
+type AppLinks = {
   join: (org: number, token: string) => void;
   president: (org: number, token: string) => void;
   msBack: (force?: boolean) => void;

@@ -160,12 +160,21 @@ async def post_channel(cfg: Config, http: httpx.AsyncClient, con) -> None:
                     return  # try again next round
             con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (sig, e["id"]))
             continue
-        if jpg and jpg.exists():
-            r = (await _tg(cfg, http, "sendPhoto", {"chat_id": cfg.events_channel, "caption": text, "parse_mode": "HTML"},
-                           files={"photo": jpg.read_bytes()})).json()
-        else:
-            r = (await _tg(cfg, http, "sendMessage", {"chat_id": cfg.events_channel, "text": text, "parse_mode": "HTML",
-                                                      "link_preview_options": {"is_disabled": True}})).json()
+        try:
+            if jpg and jpg.exists():
+                r = (await _tg(cfg, http, "sendPhoto", {"chat_id": cfg.events_channel, "caption": text, "parse_mode": "HTML"},
+                               files={"photo": jpg.read_bytes()})).json()
+            else:
+                r = (await _tg(cfg, http, "sendMessage", {"chat_id": cfg.events_channel, "text": text, "parse_mode": "HTML",
+                                                          "link_preview_options": {"is_disabled": True}})).json()
+        except (httpx.HTTPError, ValueError) as exc:
+            log.warning("channel post %d: %s", e["id"], type(exc).__name__)
+            # The request went out and its answer was lost: the post may be in the channel, and posting it again each
+            # round would repeat it there. Its signature is kept, so it goes again only once the event changes.
+            # A refused or timed-out connection never reached Telegram: the next round tries again.
+            if not isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
+                con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (sig, e["id"]))
+            return
         if not r.get("ok"):  # the bot isn't the channel's admin, or a flood wait: next round
             log.warning("channel post %d: %s", e["id"], str(r.get("description"))[:200])
             if _refused(r):  # this post itself can't go (too long...): skipped until the event changes, the rest go on
@@ -317,6 +326,8 @@ def _chores(cfg: Config, con) -> None:
     logic.daily.guest_age_round(con)  # guest-list data and age marks expire a day after the event
     chess.round_due(con)
     logic.rooms.purge_round(con)  # game rooms 3 hours after their last change
+    if cfg.enable_penpal:
+        logic.penpal.pair_day(con)  # 20:00: the pen pal's daily batch (with 10 or more waiting)
     logic.santa.tick(con)  # Secret Santa's clock: the draw at the deadline, the reminders (one read of the games due)
     logic.stats_day(con)  # after midnight: yesterday's row for the admin's stats
     logic.course_day(con)  # September 1: every student's year of study a year on

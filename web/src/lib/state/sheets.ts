@@ -18,7 +18,7 @@ export function returnToSheet(stack: Overlay[], component: Overlay['component'],
 }
 
 // wait: ms before "ok" can be tapped (a second confirm, so a double tap doesn't go through both)
-export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string } };
+export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean };
 export type InviteLanding = { code: string; card: LinkCard; alreadyRegistered: boolean };
 
 /** where the map was opened from (the nav's round button): it opens out of that circle and closes back into it */
@@ -78,6 +78,8 @@ const own = {
   registry: (_focus?: 'memos') => {}, // DMP's whole registry in a sheet (for the admin); App notes it opened in this launch (lib/desk.ts)
   /** In-app confirmation (never a system dialog); resolves true on "ok". */
   ask: (_q: Ask): Promise<boolean> => Promise.resolve(false),
+  /** a choice between two equal answers, neither one leading (even); null = closed without answering */
+  choose: (_q: Ask): Promise<boolean | null> => Promise.resolve(null),
   /** the same with a few words to write (a meeting's "Can't make it": why); null = cancelled. tel: a phone number instead,
    *  handed over as +7XXXXXXXXXX; value: filled in to edit; line: one line, Enter answers (a nick) */
   askText: (_q: Ask & { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; count?: boolean }): Promise<string | null> => Promise.resolve(null),

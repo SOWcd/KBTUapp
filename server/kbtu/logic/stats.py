@@ -6,6 +6,7 @@ sends batches (web/src/lib/stats.ts). The owner reads the totals with `admin sta
 from __future__ import annotations
 
 import math
+import re
 import time
 
 from ..db import maybe
@@ -62,6 +63,11 @@ STREAK = (*(f"streak.t{i}" for i in range(5)), "streak.tap")  # my flame drawn, 
 # an uncaught error's class, never its message ("fetch": a request with no answer, a TypeError that is no bug)
 JS_KINDS = ("type", "ref", "range", "syntax", "chunk", "fetch", "other")
 JS_SHAPES = ("ext", "notfn", "iter", "undef", "other")  # a TypeError's shape (web stats.ts shapeOf), never its message
+JS_OTHER = ("abort", "notallowed", "dom", "error", "value")  # an 'other' error's class (web stats.ts otherOf)
+# where a crash was thrown (web stats.ts AT): jsat.<chunk's hashed file name>.<line>.<column>, a code location, no person.
+# Not in KEYS (the build names its files), so bounded here: a few a batch, a ceiling of new ones a day
+JSAT = re.compile(r"jsat\.[\w-]{1,60}\.\d{1,5}\.\d{1,7}", re.ASCII)
+JSAT_IN_BATCH, JSAT_DAY = 3, 300
 EXPECTED = ("consent", "expired")  # forbidden's two reasons that are no failure (the consent asked, initData expired)
 API_KINDS = ("network", "server", "unauthorized", "need_student", "forbidden", "not_found", "full", "closed", "conflict",
              "guest_list", "rate_limited", "bad_input", "unavailable", *EXPECTED)  # a failed call: no answer, a 5xx, or the server's code
@@ -94,6 +100,7 @@ KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *
                   *(k for k in FLOW_KEYS if not k.startswith("andr.")),  # the page's own come by page_hit only
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
                   *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"jst.{s}.{k}" for s in SCREENS for k in JS_SHAPES),
+                  *(f"jso.{s}.{k}" for s in SCREENS for k in JS_OTHER),
                   *(f"api.{s}.{k}" for s in SCREENS for k in API_KINDS),
                   *(f"tti.{s}.{p}.{b}" for s in SCREENS if s not in STAFF_SCREENS for p in TTI_PLATFORMS for b in range(len(TTI))),
                   *(f"open.{p}.{b}" for p in PLATFORMS for b in range(len(BUCKETS))),
@@ -129,6 +136,8 @@ _page: dict[str, int] = {}
 _page_day = 0
 _ips: dict[str, int] = {}
 _ips_minute = 0
+# ponytail: per worker, in memory: the jsat.* keys taken today (JSAT_DAY), so junk locations can't grow the table
+_jsat: set[str] = set()
 
 
 def _today() -> int:
@@ -144,8 +153,11 @@ def add(con, uid: int, body: dict) -> None:
         _spent, _spent_day = {}, day
         _uniq.clear()
         _used.clear()
+        _jsat.clear()
+    at = [k for k in body if isinstance(k, str) and JSAT.fullmatch(k) and (k in _jsat or len(_jsat) < JSAT_DAY)][:JSAT_IN_BATCH]
+    _jsat.update(at)
     counts = {k: min(n, 1 if k.startswith(ONE_A_BATCH) else MAX_IN_BATCH, KEY_DAY_CAP - _used.get((uid, k), 0))
-              for k, n in body.items() if (k in KEYS or k in CALL_KEYS) and type(n) is int and n > 0 and (uid, k) not in _uniq}
+              for k, n in body.items() if (k in KEYS or k in CALL_KEYS or k in at) and type(n) is int and n > 0 and (uid, k) not in _uniq}
     counts = {k: n for k, n in counts.items() if n > 0}
     cost = sum(counts.values()) + BATCH_COST
     if not counts or _spent.get(uid, 0) + cost > DAY_BUDGET:
@@ -343,6 +355,12 @@ def week(con, upto: int | None = None) -> str:
     shapes = sorted((k for k in now if k.startswith("jst.")), key=lambda k: -now[k])[:6]
     if shapes:
         out.append("  type errors: " + " · ".join(f"{k[4:]} {now[k]}" for k in shapes))
+    others = sorted((k for k in now if k.startswith("jso.")), key=lambda k: -now[k])[:6]
+    if others:
+        out.append("  other errors: " + " · ".join(f"{k[4:]} {now[k]}" for k in others))
+    where = sorted((k for k in now if k.startswith("jsat.")), key=lambda k: -now[k])[:6]
+    if where:
+        out.append("  thrown at: " + " · ".join(f"{k[5:]} {now[k]}" for k in where))
     lost = sum(n for k, n in now.items() if k.startswith("js.") and k.endswith(".fetch"))
     if lost:
         out.append(f"  no answer outside api calls: {lost}")

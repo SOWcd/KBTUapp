@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { telegramAppLink } from '../../lib/links';
   // Admin → Awards → Show QR: the award's code full screen on the giver's phone, big and bright on a
   // white plate, for the hall's cameras: a scan opens the app straight onto the award (App.svelte, bq_…). The code is
   // the server's, a new one every 20 s (a photo of it goes stale within a minute, logic/profiles.py claim_qr); the
@@ -66,7 +67,7 @@
     <div class="head"><Medal a={manualMedal(award.code, art)} size={56} /><b>{manualName(code)}</b></div>
     <div class="plate" class:off={!q}>
       {#if q}
-        {#key q.param}<Qr text={`https://t.me/KBTUappBot?startapp=${q.param}`} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>{/key}
+        {#key q.param}<Qr text={telegramAppLink(q.param)} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>{/key}
       {:else if ended || failed}
         <p class="note">{ended ? t('aw.showEnded') : t('common.error')}</p>
       {/if}

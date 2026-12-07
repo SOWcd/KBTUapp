@@ -23,7 +23,8 @@
   import { say } from '../../lib/state/ui.svelte';
   import MapPin from '@lucide/svelte/icons/map-pin';
   import { roomOf, spotOf, adminZone, locate, tapAt } from '../../lib/map';
-  import { attach, routes, openAt, showsOpen, examOnly, liftRush, RUSH_WAIT, type Mode } from '../../lib/route';
+  import { attach, routes, openAt, showsOpen, examOnly, hoursOn, liftRush, RUSH_WAIT, type Mode } from '../../lib/route';
+  import { nowTs } from '../../lib/time';
   import { glass, jelly } from '../../ui/glass';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
@@ -54,7 +55,7 @@
   const exitNamed = (text: string) => doorNamed(rt.graph, text);
   const exits = $derived(exitTiles(rt.graph));
   /** a picked entrance that won't open now: said by its name, the way still goes */
-  const shut = (text: string) => { const n = exitNamed(text); return !n ? (adminZone(roomOf(text) ?? spotOf(text)?.room) ? t('route.admin') : '') : n.e ? t('pad.evac') : showsOpen(n, new Date()) ? '' : t(examOnly(n, new Date()) ? 'pad.exam' : 'pad.closed'); };
+  const shut = (text: string) => { const n = exitNamed(text); return !n ? (adminZone(roomOf(text) ?? spotOf(text)?.room) ? t('route.admin') : '') : n.e ? t('pad.evac') : showsOpen(n, nowTs()) ? '' : t(examOnly(n, nowTs()) ? 'pad.exam' : 'pad.closed'); };
   /** a text as a point on its floor (lib/map locate): where its number is printed, else its door, else its nearest
    *  numbered neighbour, "somewhere here" (435 isn't on the plan, lead to where it most likely is) */
   function place(text: string): P | null {
@@ -72,7 +73,7 @@
     const a = { at: attach(g, p, ar, p.room || undefined), pt: p as Pt };
     if (out) { // the nearest exit open now, one answer; the backup (the night post) whenever none other is open,
       // its own hours or not (Saturday 20-22 had no door at all and the button went dead)
-      const now = new Date(), main = g.n.filter((x) => x.k === 'x' && !x.b && !x.e && openAt(x, now));
+      const now = nowTs(), main = g.n.filter((x) => x.k === 'x' && !x.b && !x.e && openAt(x, now));
       const best = (main.length ? main : g.n.filter((x) => x.k === 'x' && x.b)).map((x) => ({ route: routes(g, ar, a, { at: [[x.id, 0]] })[0], exit: x }))
         .filter((o) => o.route).sort((p, q) => p.route.secs - q.route.secs)[0];
       return best ? [best] : [];
@@ -81,7 +82,7 @@
     return b ? routes(g, ar, a, { at: attach(g, b, ar, b.room || undefined), pt: b }).map((route) => ({ route })) : [];
   }
   const options = $derived(edit ? [] : optionsFor(endAt('a'), false));
-  const rush = $derived(!edit && liftRush(new Date())); // the break between classes: the lifts are packed; read when the ways show
+  const rush = $derived(!edit && liftRush(nowTs())); // the break between classes: the lifts are packed; read when the ways show
   const secs = (r: Route) => r.secs + (r.mode === 'lift' && rush ? RUSH_WAIT : 0);
   /** the keypad's line under the number: where that is, or the exit it leads to */
   function check(text: string): PadCheck {
@@ -109,7 +110,7 @@
   function stop() { haptic.tap(); chosen = null; rt.route = null; rt.ends = undefined; onclose(); }
   /** the step card's X: back to the ways, A kept (looked at the fast one, wants the lift); the exit has one way */
   function toWays() { if (leaving) return stop(); haptic.tap(); chosen = null; rt.route = null; rt.ends = undefined; }
-  const hours = (x: MapNode): string => { const d = new Date(), h = x.h?.[d.getDay() === 0 ? 2 : d.getDay() === 6 ? 1 : 0]; return h ? h.split('-')[1] : ''; };
+  const hours = (x: MapNode): string => hoursOn(x, nowTs()).split('-')[1] ?? '';
   /** a step in words: walk past the named points to the stairs or lift and go up or down, or arrive */
   function words(i: number): string {
     const route = rt.route!, leg = route.legs[i], last = i === route.legs.length - 1;

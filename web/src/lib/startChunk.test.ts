@@ -44,8 +44,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  the crash is counted, from the first error on. +50 for the Games picker (measured +33): Profile's one Games row
  *  opens it, so its lazy chunk is in the start's import map; the separate Chess row and its words left the start.
  *  +104 when the picker met main's Afisha story cards and campus map on one branch (211,875 measured: nothing of the
- *  start itself added, Rollup splits the shared modules differently). */
-const MAX_START_GZIP = 211_900;
+ *  start itself added, Rollup splits the shared modules differently).
+ *  +100 for Alias (211,936 measured): its lazy chunk and opener, in the start's import map the same way.
+ *  +150 for Mafia (measured +146), likewise.
+ *  +800 for the first-day fixes (212,895 measured with main's /smp entry beside them): the Afisha's top row (the search and the map at rest), the tab
+ *  bar's labels and the launch's budget, all the first screen (its variants are gone since: the Afisha's new looks, lib/ux.ts,
+ *  are a lazy chunk, so this can come down by what they gave back).
+ *  Then down to 153,900 (152,000 measured): the Russian dictionary (~61 KB) left the start for a chunk of its own, as
+ *  kk and en had; a Kazakh or English student no longer loads it beside theirs. The one language the app opens in is
+ *  preloaded by index.html's script with the entry (vite.config.ts preloads()), not counted here.
+ *  The accessibility pass (+100, toast live region, pickers' pressed states and names) fits inside it.
+ *  App.svelte's split into lib/state modules (+169: module boundaries minify a little longer) fits inside it.
+ *  A deployment's own bot and public origin (lib/links.ts, +161) fits inside it. */
+const MAX_START_GZIP = 153_900;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

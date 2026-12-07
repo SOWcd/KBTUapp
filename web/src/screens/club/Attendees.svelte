@@ -81,6 +81,7 @@
   const doorOpen = $derived(!plain && !!ev && Date.now() / 1000 >= (ev.doorAt ?? ev.startsAt - 1800) && Date.now() / 1000 <= endOf(ev));
   let undoFor = $state<number | null>(null);
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(undoTimer));
   let marking = $state<Id[]>([]); // one check-in per row at a time: a second tap waits for the first
   async function mark(a: Attendee, admit = false) {
     if (marking.includes(a.person.id)) return;

@@ -111,6 +111,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def admin_stats(con: Con, v: Me):
         return logic.admin_stats(con, v)
 
+    @api.get("/api/smp")
+    def deck_stats(con: Con, v: Me):
+        return logic.deck_stats(con, v)
+
     @api.post("/api/admin/grants/scan")
     def grant_scan(con: Con, v: Me, body: dict = Body(...)):
         return logic.grant_scan(con, v, body.get("qr"), body.get("code"), body.get("run"))
@@ -245,3 +249,16 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.delete("/api/admin/events/{eid}", status_code=204)
     def admin_delete_event(eid: int, con: Con, v: Me):
         logic.admin_delete_event(con, v, eid)  # hidden now, gone a day later (the Undo's day)
+
+    # the pen pal's reports (logic/penpal.py): the app's staff; read while the area is off too, so none is left unhandled
+    @api.get("/api/admin/penpal-reports")
+    def penpal_reports(con: Con, v: Me):
+        return logic.penpal.reports(con, v)
+
+    @api.post("/api/admin/penpal-reports/{pid}/done", status_code=204)
+    def penpal_report_done(pid: int, con: Con, v: Me):
+        logic.penpal.report_done(con, v, pid)
+
+    @api.post("/api/admin/penpal-reports/{pid}/ban", status_code=204)  # {side: a|b, on: bool}; off is the undo
+    def penpal_ban(pid: int, con: Con, v: Me, body: dict = Body(...)):
+        logic.penpal.ban(con, v, pid, body)

@@ -39,6 +39,7 @@
   import Group from '../../ui/Group.svelte';
   import SettingsList from './SettingsList.svelte';
   import SupportMedal from './SupportMedal.svelte';
+  import { setNameShare, writeCreator } from '../../lib/nameShare';
   import Row from '../../ui/Row.svelte';
   import Notice from '../../ui/Notice.svelte';
   import { photoItems, editNick, setNick, editBio, setBio } from './mine';
@@ -264,6 +265,7 @@
   $effect(() => { overlay.mark = kind === 'donate'; });
   let copied = $state(false);
   let copiedT: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(copiedT));
   async function copyDonate() {
     // the plain digits ("+77001234567"): Kaspi's search takes it as is
     if (!(await copyText(session.donate, t('pay.copied')))) return; // the number is selectable too
@@ -390,6 +392,9 @@
         {#if me.kriGoogle != null}{#key undo}<Row title={t('kri.gRow')} accessory="switch" checked={me.kriGoogle}
           onchange={async (on) => { if (!(on ? await sheets.ask({ title: t('kri.gT'), text: t('kri.gText'), ok: t('kri.gOn'), cancel: t('common.cancel') }) && await setKriGoogle(true) : await setKriGoogle(false))) undo++; }} />{/key}{/if}
       </Group></div>
+      <!-- the creator's contacts (lib/nameShare.ts), its own consent: on asks Telegram for the phone, off clears it -->
+      {#if me.nameShare !== undefined}<div class="gap"><Group footnote={t('ns.rowNote')}>{#key undo}<Row title={t('ns.row')} accessory="switch" checked={me.nameShare?.on === true}
+        onchange={async (on) => { haptic.tap(); try { await setNameShare(on); } catch { undo++; haptic.error(); say(t('common.error'), 'warning_3d'); } }} />{/key}</Group></div>{/if}
     {/if}
     <div class={{ gap: me?.student }}><Group>
       {@render link(t('set.whoSees'), () => sheets.settings('sees'))}
@@ -461,7 +466,7 @@
     <Group>
       {@render link(t('set.terms'), () => page('terms'), '', true)}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}
-      {@render link(t('set.write'), () => openLink('https://t.me/Sowers'), '@Sowers', true)}
+      {@render link(t('set.write'), () => void writeCreator(), '@Sowers', true)}
       {@render link(t('set.code'), () => openLink('https://github.com/SOWcd/KBTUapp'), 'GitHub', true)}
     </Group>
   {:else if kind === 'donate'}

@@ -3,10 +3,10 @@ the source and kk/en follow it; a user's language comes from users.lang. Only se
 Telegram: from the client we take ids, never text.
 One module per area; every name is re-exported here, so callers keep writing texts.<name>."""
 # ruff: noqa: F401
-from .bot import (ASK_WHY, BOT, bot_message, broadcast_message, chat_approved, CHAT_BAD, chat_item, CHAT_KIND,
+from .bot import (ASK_WHY, BOT, bot_message, broadcast_message, NOTICES, chat_approved, CHAT_BAD, chat_item, CHAT_KIND,
                   CHAT_LINKED, CHAT_NO_RIGHTS, chat_reply, pick, RECEIPT_WHY, receipt_why, REJECT_WHY, STARS_INVOICE,
                   STARS_REFUSED, SWEAR, swear, TEAM_NAME, TGC_RULES)
-from .channels import (CHANNEL_BUTTON, channel_post, CHANNEL_RULES, FCH_REPLY_NICK, FCH_REPLY_SIGN, FORUM_BUTTON,
+from .channels import (CHANNEL_BUTTON, CHANNEL_LINK, channel_post, CHANNEL_RULES, FCH_REPLY_NICK, FCH_REPLY_SIGN, FORUM_BUTTON,
                        FORUM_RULES, nick, NICK_ADJ, NICK_NOUN)
 from .exports import (attendees_csv, _cell, CSV_CAPTION, CSV_HEAD, CSV_STATUS, _guess, GUEST_LIST_CAPTION,
                       guest_list_csv, GUEST_LIST_FROM, GUEST_LIST_HEAD, _LAT, latin, MEMBERS_CAPTION, members_csv,
@@ -23,3 +23,39 @@ from .share import (ACH_NAMES, BADGE_TITLES, BAN, CAL_PAGE, HELP_CARD, LEGEND, M
                     santa_terms, SCHED_LANG, SHARE_AWARD, share_award, SHARE_BADGE, SHARE_BADGE_MANY, SHARE_EVENT,
                     share_event, SHARE_GRANT, share_invite, SHARE_JOIN, SHARE_JOIN_MANY, SHARE_POST, share_post,
                     SHARE_POST_WORDS, SHARE_PRES, SHARE_REFER, SHARE_ROUND, SHARE_SEND, tier_name, when, when_span)
+
+import re as _re
+import sys as _sys
+
+from ..config import BRAND_NAME, BRAND_SHORT
+
+# The tables are written for KBTU App; another deploy's brand replaces "KBTU App" and the bare "KBTU" once, here, in
+# every table of the package (the dicts in place, so a module holding one sees it). memo.py is left out: its letters
+# go to KBTU's own offices and name its buildings. ponytail: a plain swap, so Kazakh suffixes after the name
+# ("KBTU App-та") keep KBTU's vowel harmony; per-language brand forms are the upgrade if a client needs them
+_BRAND = _re.compile(r"\bKBTU(?: App)?\b")
+
+
+def rebrand(x, name: str, short: str, seen: set[int] | None = None):
+    """x with the brand swapped: strings and tuples as new values, dicts and lists changed in place (each once: the
+    same dict is reached from its module and from here)"""
+    if isinstance(x, str):
+        return _BRAND.sub(lambda m: name if m[0] != "KBTU" else short, x)
+    if isinstance(x, tuple):
+        return tuple(rebrand(v, name, short, seen) for v in x)
+    seen = set() if seen is None else seen
+    if isinstance(x, (dict, list)) and id(x) not in seen:
+        seen.add(id(x))
+        for k, v in (x.items() if isinstance(x, dict) else enumerate(x)):
+            x[k] = rebrand(v, name, short, seen)
+    return x
+
+
+if (BRAND_NAME, BRAND_SHORT) != ("KBTU App", "KBTU"):  # KBTU's deploy: nothing runs, every byte as written
+    _seen: set[int] = set()
+    _memo = vars(_sys.modules[f"{__name__}.memo"])  # re-exported here too: keep the letters' names as they are
+    for _m in [_sys.modules[__name__], *(_sys.modules[f"{__name__}.{n}"] for n in
+                                       ("bot", "bot_ru", "bot_kk", "bot_en", "channels", "exports", "pages", "share"))]:
+        for _k, _v in list(vars(_m).items()):
+            if not _k.startswith("__") and isinstance(_v, (str, tuple, dict, list)) and _v is not _memo.get(_k):
+                setattr(_m, _k, rebrand(_v, BRAND_NAME, BRAND_SHORT, _seen))

@@ -3,7 +3,7 @@ import type { AlbumPhoto, GalleryAlbum, GalleryPage, ClassItem, EventCard, Frien
 import { tg } from '../tg';
 import { DRAFT_AGE, recovery } from './recovery';
 
-export interface Snapshot { me: Me | null; events: EventCard[]; orgs: Org[]; schedule: ClassItem[]; posts: Post[]; castings?: Post[]; friends?: Friends | null; myCard?: PersonCard | null; news?: { casts: Post[]; posts: Post[] } | null;
+interface Snapshot { me: Me | null; events: EventCard[]; orgs: Org[]; schedule: ClassItem[]; posts: Post[]; castings?: Post[]; friends?: Friends | null; myCard?: PersonCard | null; news?: { casts: Post[]; posts: Post[] } | null;
   gallery?: AlbumPhoto[]; galleryAlbums?: GalleryAlbum[]; galleryPost?: NonNullable<GalleryPage['post']> | null; studio?: Record<number, EventCard[]>; team?: Record<number, TeamMember[]> }
 const KEY = 'snapshot';
 

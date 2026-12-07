@@ -156,8 +156,10 @@
 <svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} onblur={reset} />
 <svelte:document onvisibilitychange={() => document.hidden && reset()} />
 
+<!-- the live region stays in the page: screen readers miss one that appears with its words already in it -->
+<div class="live" role="status">
 {#if toast.text}
-  <div class="toast glass glass-pill" class:top role="status" style={vars} use:glass bind:this={pill} in:grow out:shrink
+  <div class="toast glass glass-pill" class:top role="group" style={vars} use:glass bind:this={pill} in:grow out:shrink
     onpointerdown={down}>
     {#key toast.id}
       <span class="em" in:come|global={{ at: fresh ? T.bounceAt : T.swapAt }} out:leave><span class:bounce={fresh}>{#if toast.emoji.startsWith('seal:')}<Founder size={28} idea={toast.emoji === 'seal:idea'} />{:else}<Emoji name={toast.emoji} size={26} />{/if}</span></span>
@@ -167,8 +169,10 @@
     {/key}
   </div>
 {/if}
+</div>
 
 <style>
+  .live { display: contents; } /* no box of its own: the toast places itself */
   /* width: max-content — with left: 50% the shrink-to-fit width stopped at half the screen and short phrases wrapped */
   .toast {
     position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 82px); z-index: var(--z-toast);
@@ -185,7 +189,7 @@
   .toast:global(.going) .em { filter: blur(var(--eb, 0px)); }
   /* a sheet's footer holds its buttons: there the toast drops from the top, under Telegram's header, like an iOS push */
   .toast.top { bottom: auto; top: calc(var(--safe-top) + max(var(--tg-head), 46px) + 8px); animation-name: drop; }
-  :global(html[data-map]) .toast.top { top: calc(max(48px, var(--top)) + 70px); } /* under the map's floor row */
+  :global(html[data-map]) .toast.top { top: calc(max(8px, var(--safe-top) + (var(--tg-head) - 38px) / 2) + 50px); } /* under the map's header row (MapTopRow .side) */
   .em { display: flex; flex: none; }
   /* the one tap a toast takes: Undo, the accent's ink, its own 44 px of height to hit */
   .undo { flex: none; align-self: stretch; margin: -9px -8px -9px 2px; padding: 0 var(--s-2); color: var(--accent); font: inherit; font-weight: 700; }

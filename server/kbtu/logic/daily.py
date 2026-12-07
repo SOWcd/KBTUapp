@@ -5,7 +5,7 @@ import json
 import logging
 import re
 
-from .. import receipt, texts
+from .. import receipt, server_errors, texts
 from ..db import tx
 
 from . import notifications
@@ -232,6 +232,8 @@ def stats_day(con) -> None:
     con.execute("DELETE FROM roster_pending WHERE created_at <= ?", (core.now() - 90 * 86400,))
     from . import phonesuggest
     con.execute("DELETE FROM profile_suggestions WHERE created_at <= ?", (core.now() - phonesuggest.KEEP,))  # 30 days, as the policy says
+    from . import nameshare
+    con.execute("DELETE FROM name_share WHERE version != ?", (nameshare.CONSENT,))  # reworded: old answers (and phones) go, asked again
     from .account import PREFILL_KEEP
     for table in ("prefill", "prefill_rest"):
         con.execute(f"DELETE FROM {table} WHERE loaded_at <= ?", (core.now() - PREFILL_KEEP,))
@@ -265,7 +267,7 @@ def stats_day(con) -> None:
     from .. import checkin  # imports logic: here, not at the top
     # each on its own: _once has marked the day, so one sweep raising would skip every later one (the policy's
     # retention among them) until tomorrow, and every night while it keeps failing (Inkar's review, #349)
-    for sweep in (notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep,
+    for sweep in (notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
                   stats.forget,      # the anonymous usage counters: 180 days
                   forget_opens,      # who opened whose shared link: today only (the counts stay)
                   appeals.forget,    # appeals to SG: 90 days after closing, 180 at most
@@ -281,6 +283,7 @@ def stats_day(con) -> None:
                   groupev.sweep,     # drafts found in clubs' groups nobody saved: once their start has passed
                   assistant.sweep,
                   santa.forget,      # its chat: 3 days after the gifts day
+                  penpal.forget,     # the pen pal: send counts daily; everything on Jan 7 but open reports
                   chess.sweep,       # chess invitations, searches and completed games
                   rooms.sweep,       # game rooms: 3 hours after their last change
                   _prune_deletion_log,
@@ -317,6 +320,24 @@ def admin_stats(con, v: Viewer) -> dict:
             "referrers": _referrers(con),
             "days": [{"day": r["day"], "active": r["active"], "new": r["new"], "students": r["students"]}
                      for r in rows(con, "SELECT * FROM stats_days WHERE day >= ? ORDER BY day", day_of(t) - 30)]}
+
+
+def deck_stats(con, v: Viewer) -> dict:
+    """The creator's slides at /smp (web screens/smp): the app's totals, counts only, never a person. Anyone else: not
+    found, as any other unknown address."""
+    if not one(con, "SELECT is_founder FROM users WHERE id = ?", v.id)["is_founder"]:
+        raise ApiError("not_found")
+    t = core.now()
+    n = lambda sql, *a: one(con, "SELECT COUNT(*) FROM " + sql, *a)[0]  # noqa: E731
+    return {"students": n(f"students s WHERE NOT {core.staff_sql()}"), "users": n("users WHERE tg_id > 0"),
+            "week": n("users WHERE seen_at >= ?", t - 7 * 86400), "month": n("users WHERE seen_at >= ?", t - 30 * 86400),
+            "events": n("events WHERE status = 'published'"), "tickets": n("registrations WHERE status = 'going'"),
+            # at an event's door, and at a check-in session without tickets
+            "checkins": n("registrations WHERE checked_in_at IS NOT NULL") + n("qr_marks"),
+            "clubs": n("orgs WHERE kind = 'club' AND status = 'active'"), "members": n("org_members"),
+            "friendships": n("friendships"),
+            # students signed in by each night's end, oldest first: the growth line
+            "growth": [r[0] for r in rows(con, "SELECT students FROM stats_days ORDER BY day")]}
 
 
 def _referrers(con, top: int = 20) -> dict:
@@ -363,7 +384,7 @@ def admin_ai(con, v: Viewer, chain: list[str] | None = None, *, kri: bool = True
     count = lambda sql, *a: one(con, "SELECT COUNT(*) " + sql, *a)[0]  # noqa: E731
     failed = [{"kind": "event", "id": r["id"], "title": r["title"]} for r in rows(con, f"SELECT e.id, e.title {ev} AND e.lang IS NULL AND e.ai_tries >= ?", core.now(), AI_TRIES)] \
         + [{"kind": "org", "id": r["id"], "title": r["name"]} for r in rows(con, f"SELECT id, name {og} AND lang IS NULL AND ai_tries >= ?", AI_TRIES)]
-    return {**ai_state(con), "chain": chain or [], "usage": llm.usage(con),
+    return {**ai_state(con), "chain": chain or [], "usage": llm.usage(con), "health": llm.health(con),
             "events": {"done": count(f"{ev} AND e.lang IS NOT NULL", core.now()), "waiting": count(f"{ev} AND e.lang IS NULL AND e.ai_tries < ?", core.now(), AI_TRIES)},
             "clubs": {"done": count(f"{og} AND lang IS NOT NULL"), "waiting": count(f"{og} AND lang IS NULL AND ai_tries < ?", AI_TRIES)},
             "failed": failed, "assistant": assistant.seen(con) if kri else {
@@ -397,7 +418,7 @@ from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
-from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, forms, groupev, helpus, library, mapflaws, research, rooms, santa, stats, web_auth  # noqa: E402
+from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, forms, groupev, helpus, library, mapflaws, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
 from .oversight import _owner  # noqa: E402
 from .queues import AI_TRIES, ai_state  # noqa: E402
 from .seats import notify  # noqa: E402

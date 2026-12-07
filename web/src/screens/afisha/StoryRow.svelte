@@ -22,8 +22,9 @@
   import { haptic } from '../../lib/tg';
   import { nameOf } from '../../lib/short'; // a school by its abbreviation, a club in full ("EC" looked like a bug)
 
-  // feed: there are events to show in a row
-  let { feed = false }: { feed?: boolean } = $props();
+  // feed: there are events to show in a row; bar: the Afisha's top row has the map and, with no circles, "More"
+  // (List.svelte asks `solo` and calls `openMore`), so neither is drawn here
+  let { feed = false, bar = false }: { feed?: boolean; bar?: boolean } = $props();
 
   // fresh each time List comes into view, quietly (the last copy shows meanwhile)
   $effect(() => { if (ui.tab === 'afisha') void untrack(() => loadNews(true)); });
@@ -45,22 +46,23 @@
   const few = $derived(groups.length < 3);
   // the map only once KRI took the bar's corner (a guest's corner is the map itself). Each opens out of this circle (the iris)
   const more = $derived([
-    ...(kriCorner() && areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: (e: MouseEvent) => openMapFrom(e) }] : []),
+    ...(!bar && kriCorner() && areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: (e: MouseEvent) => openMapFrom(e) }] : []),
     ...(feed ? [{ icon: Play, label: t('list.inRow'), go: (e: MouseEvent) => { irisFrom(e); sheets.feed(); } }] : []),
     { icon: Images, label: t('gallery.title'), go: (e: MouseEvent) => { irisFrom(e); sheets.gallery(); } },
     { icon: Newspaper, label: t('page.news'), go: (e: MouseEvent) => { irisFrom(e); sheets.news(); } },
   ]);
-  function openMore(ev: MouseEvent) {
+  export const solo = (): boolean => !groups.length;
+  export function openMore(ev: MouseEvent) {
     haptic.select();
     const from = { currentTarget: ev.currentTarget } as MouseEvent; // the menu's pick has no event of its own: the circle is where it opens from
     menu(ev.currentTarget as Element, more.map((m) => ({ label: m.label, icon: m.icon, onselect: () => m.go(from) })), 'end');
   }
 </script>
 
-{#if !groups.length}
+{#if !groups.length}{#if !bar}
   <!-- no circles: "More" is no chip alone in a row, it is one quiet round button at the right -->
   <div class="solo"><button class="dot" data-more aria-haspopup="menu" aria-label={t('common.more')} onclick={openMore}><Ellipsis size={18} /></button></div>
-{:else}
+{/if}{:else}
 <div class={['row hscroll', { few }]}>
   <!-- first, before the clubs: at the row's end it was off the screen once three clubs had stories -->
   <button class="s more" data-more aria-haspopup="menu" onclick={openMore}>

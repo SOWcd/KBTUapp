@@ -114,13 +114,13 @@ _DEL_KEEP = {("org_bans", "user_id")}  # a club's ban stays on the Telegram acco
 _DEL_GONE = {
     ("donations", "user_id"), ("sponsor_consents", "user_id"),
     ("fchan_feed_pages", "user_id"), ("broadcast_votes", "user_id"), ("user_platforms", "user_id"), ("android_app", "user_id"),
-    ("web_sessions", "user_id"), ("member_codes", "user_id"),
+    ("web_sessions", "user_id"), ("member_codes", "user_id"), ("look_grants", "user_id"),
     ("identities", "user_id"), ("push_devices", "user_id"),  # my Apple sign-in and my iPhones' push tokens (logic/apple.py)
     ("chess_invite_mutes", "user_id"), ("chess_invite_mutes", "from_id"),
     ("chess_search_attempts", "viewer_id"),
     ("chess_players", "user_id"), ("chess_invites", "from_id"), ("chess_invites", "to_id"), ("chess_invite_limits", "user_id"), ("chess_invite_limits", "to_id"),
     ("game_rooms", "host_id"), ("game_players", "user_id"),  # rooms.gone takes them first
-    ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
+    ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("penpal_people", "user_id"), ("penpal_sends", "user_id"), ("penpal_never", "a"), ("penpal_never", "b"), ("penpal_bans", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
     ("club_applications", "user_id"), ("subscriptions", "user_id"), ("registrations", "user_id"), ("saved_events", "user_id"),
     ("post_reactions", "user_id"), ("post_reads", "user_id"), ("achievement_grants", "user_id"),
     ("achievement_levels", "user_id"), ("chat_opens", "user_id"), ("chat_waits", "user_id"), ("bot_outbox", "user_id"), ("event_ratings", "user_id"), ("end_asks", "user_id"),
@@ -167,6 +167,7 @@ _DEL_GONE = {
     ("subject_holds", "user_id"),  # a moderator's take-down of my listing on a subject (logic/subjects.py)
     ("kri_consents", "user_id"),  # my yes to Google answering the assistant first (assistant.GOOGLE_YES)
     ("appeal_ai_consents", "user_id"),  # my last opt-in to send an appeal draft abroad
+    ("name_share", "user_id"),  # my answer to "show the creator my name and phone?" and the phone itself
     ("pymk_consents", "user_id"), ("pymk", "user_id"), ("pymk", "other_id"), ("pymk_dismissed", "user_id"), ("pymk_dismissed", "other_id"),  # People you may know: my switch, suggestions to me and of me, dismissals both ways
     ("career_people", "user_id"),  # my career recommendation consent and its directions (career_tracks cascades)
     ("link_opens", "sharer_id"), ("link_opens", "opener_id"),  # today's opens of shared links, mine and of mine
@@ -348,6 +349,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         from .. import vol
         vol.gone(con, v.id)  # my volunteers-ledger records, including ones unlinked since
         santa.gone(con, v.id)  # Secret Santa: my Santa gives to my person instead
+        penpal.gone(con, v.id)  # the pen pal: my pair ends as a leave, my words go (reported threads too)
         rooms.gone(con, v.id)  # game rooms I host or play in, whole
         fks = _user_fks(con)
         # my appeals to SG, their words and answers with them (their author links go in the loop below)
@@ -405,7 +407,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, journal, me_page, prefill, schedules, settings, signin  # noqa: E402,F401
-from .. import chatlist, chess, core, credits, gallery, rooms, santa  # noqa: E402
+from .. import chatlist, chess, core, credits, gallery, penpal, rooms, santa  # noqa: E402
 from ..seats import joined, notify, promote, _ticket_code  # noqa: E402
 from .journal import _deletion_log, _journal  # noqa: E402
 from .me_page import me  # noqa: E402

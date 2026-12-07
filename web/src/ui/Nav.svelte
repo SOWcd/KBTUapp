@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Bottom nav (floating glass: base.css .glass-pill is this bar's recipe, kept there so every island is the same glass): icons only, the capsule above says the tab's name (a label under
-  // each icon only repeated it); the active one in the accent on a raised lighter pill that glides to it on the tab
+  // Bottom nav (floating glass: base.css .glass-pill is this bar's recipe, kept there so every island is the same glass): each icon alone;
+  // the active one in full ink on a raised lighter pill that glides to it on the tab
   // spring, a slight stretch on the way. Equal tabs
   // that stay put, so nothing jumps while a drag previews them. Press and drag along the bar previews tabs; the tab
   // switches on release. Always the slim size; hides under a sheet (and the Feed). The corner: its own round glass
@@ -77,12 +77,11 @@
   <span class="lens" bind:this={lens} style:translate="{shown * 100}% 0" aria-hidden="true"></span>
   {#each tabs as tab, i (tab)}
     {@const Icon = TAB_ICON[tab]}
-    <button class="tab" class:on={shown === i} aria-current={ui.tab === tab ? 'page' : undefined} aria-label={labels[i]} onclick={() => pick(i)}>
+    <button class="tab" class:on={shown === i} aria-current={ui.tab === tab ? 'page' : undefined} aria-label={dot[i] ? `${labels[i]}, ${t('nav.unread')}` : labels[i]} onclick={() => pick(i)}>
       <span class="ic">
         <Icon size={24} strokeWidth={2} />
         {#if dot[i]}<i class="dot"></i>{/if}
       </span>
-      <span class="label" aria-hidden="true">{labels[i]}</span>
     </button>
   {/each}
 </nav>
@@ -118,7 +117,7 @@
     position: relative; flex: none; height: 54px; border-radius: var(--r-full); touch-action: none; overflow: hidden;
     background: none; /* the body is .tone-base (it glides to solid and back: base.css glass-wake) */
   }
-  .nav { width: min(250px, calc(100% - 100px)); padding: 4px; display: flex; }
+  .nav { width: min(250px, calc(100% - 70px)); padding: 4px; display: flex; } /* 70: the corner button, the gap and a hair; at 320 px each tab still holds its name */
   .mapb { width: 54px; display: grid; place-items: center; color: var(--text); }
   .mapb > :global(svg) { position: relative; }
   .mapb:active { transform: scale(var(--swell)); opacity: 1; }
@@ -153,15 +152,13 @@
     transition: color var(--t-base) var(--ease), transform var(--t-spring) var(--ease-bounce);
   }
   .tab:active { transform: scale(0.94); transition-duration: var(--t-base), var(--t-press); }
-  .tab.on { color: var(--accent-text); }
+  .tab.on { color: var(--text); }
   .ic { position: relative; display: inline-flex; flex: none; transition: transform var(--t-slow) var(--ease-spring), scale var(--t-spring) var(--ease-bounce); }
   .dot { position: absolute; top: -1px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
-  .label { display: none; }
   @media (min-width: 800px) {
     :global(html:not([data-ntabs])) .dock { top: var(--dock-top); bottom: auto; }
     :global(html[data-sheet]:not([data-ntabs])) .dock { transform: translateY(calc(-100% - var(--dock-top))); }
     :global(html[data-search]:not([data-ntabs])) .dock { visibility: hidden; }
     .nav { width: min(428px, calc(100% - 100px)); }
-    .label { display: block; max-width: 100%; font: var(--type-cap); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
 </style>

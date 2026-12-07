@@ -18,7 +18,7 @@ document.documentElement.lang = i18n.lang;
 const admissions = /^\/ako(\/|$)/.test(location.pathname);
 const web = !inTelegram && !admissions && !/^\/(show|screen)\/?$/.test(location.pathname);
 if (web) document.documentElement.dataset.web = '';
-if (web && onAndroid && 'serviceWorker' in navigator) {
+if (web && 'serviceWorker' in navigator) {
   // A cold notification tap can arrive before sign-in. App.svelte takes over this opener when it mounts.
   sheets.deepLink = (start) => { tg.startParam = start; };
   navigator.serviceWorker.addEventListener('message', ({ origin, data }) => {
@@ -62,13 +62,17 @@ const standaloneBar = inTelegram && tgDesktop && !admissions && !/^\/(show|scree
   && !(import.meta.env.DEV && new URLSearchParams(location.search).has('lab'))
   ? import('./ui/StandaloneBar.svelte').then((m) => m.default, () => undefined)
   : Promise.resolve(undefined);
-// the app's language before the first render (Russian is in the bundle: at once); without the network, Russian words
-void loadLang(i18n.lang).catch(() => {}).then(async () => {
+// the app's language before the first render (index.html preloads its chunk with the entry); if it fails, Russian's
+void loadLang(i18n.lang).catch(() => loadLang('ru')).catch(() => {}).then(async () => {
   const app = document.getElementById('app')!;
   // /show?lib=<key>: a library room's seats on its wall (screens/library/LibraryScreen.svelte), its own chunk, into the
   // body (#app is a phone-wide column on a computer)
   // /ako#<secret> or /ako/o/<org>: an applicant's page (no account, no Telegram, no tabs), its own chunk; in Telegram too
-  if (admissions) bootOut(), mount((await import('./screens/ako/Ako.svelte')).default, { target: document.body });
+  // /smp: the creator's slides for the university (screens/smp/Deck.svelte), their own chunk, his alone: for anyone
+  // else (the server answers 404) this address is the app, as any unknown one
+  const deck = /^\/smp\/?$/.test(location.pathname) ? await import('./screens/smp/Deck.svelte').then(async (m) => ({ Deck: m.default, stats: await m.load() }), () => null) : null;
+  if (deck?.stats) mount(deck.Deck, { target: document.body, props: { stats: deck.stats } }), bootOut();
+  else if (admissions) bootOut(), mount((await import('./screens/ako/Ako.svelte')).default, { target: document.body });
   else if (/^\/(show|screen)\/?$/.test(location.pathname) && new URLSearchParams(location.search).has('lib')) mount((await import('./screens/library/LibraryScreen.svelte')).default, { target: document.body });
   // the design system's lab (every ui/ component in every state): the dev server only, its own chunk, `?lab` in the URL;
   // a production build drops this branch and the chunk with it
