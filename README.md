@@ -242,7 +242,8 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 - `AKO_REMIND=1`: an admissions applicant's interview reminders (`logic/ako.py`, `kbtu/akosend.py`): their page offers
   the bot's link (`/start ako_…`), and the bot writes a day and an hour before. Off (the default): no link and no send
   by any channel. Only after the owner's yes on `admin ako-preview @who`, and once the policy names the chat and the
-  e-mails. `AKO_MAIL_FROM` + `SMTP_HOST` (`SMTP_PORT`, 587 by default, 465 is TLS; `SMTP_USER`, `SMTP_PASSWORD`): the
+  e-mails. `AKO_MAIL_FROM` + `SMTP_HOST` (`SMTP_PORT`, 587 by default with required STARTTLS, 465 is implicit TLS;
+  `SMTP_USER`, `SMTP_PASSWORD`; credentials require TLS on every port): the
   same reminders and the invite (`.ics`) by e-mail to the address the applicant gave; either unset: no e-mail. Never in
   the repo. WhatsApp is the next channel (the note atop `akosend.py`).
 - No switch changes the policy or the consent version.
