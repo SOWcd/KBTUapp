@@ -191,7 +191,7 @@
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); plan(); }
     finally { busy = ''; }
   }
-  const full = () => { haptic.tap(); sheets.helperQr(b!.session, null, false); };
+  const full = () => { haptic.tap(); sheets.sessionQr(b!.session); };
   const tabs = $derived([{ value: 'came' as Tab, label: `${sw('roll.came')} ${came.length}` }, { value: 'absent' as Tab, label: `${sw('roll.absent')} ${absent.length}` },
     { value: 'other' as Tab, label: `${sw('roll.other')} ${b?.other.length ?? 0}` }]);
 </script>

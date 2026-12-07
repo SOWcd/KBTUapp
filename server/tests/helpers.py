@@ -1,7 +1,7 @@
 """What the server's tests share: a signed Telegram user (tma), the app on a fresh database (env), a confirmed KBTU
 student (login), the rules' clock (set_clock), an account deleted at once (delete_now), the rows most tests start from
 (uid_of a Telegram user, it_club and new_club, ev_row an event), and a club, the forum and the check-in screen set up
-for a test (_club_runs, _board_on, _paired, _csv). test_core.py re-exports all of it, so
+for a test (_club_runs, _board_on, _csv). test_core.py re-exports all of it, so
 `from test_core import env, login, tma` keeps working."""
 from __future__ import annotations
 
@@ -161,13 +161,6 @@ def _club_runs(c, con, uid: int, name: str, slug: str = "vol") -> int:
     return oid
 
 
-def _paired(c, uid: int, sid: int | None = None) -> dict:
-    """A laptop's /show paired by the organizer uid: its header for what to show."""
-    scr = c.post("/api/screen/pair").json()
-    assert c.post("/api/screens/bind", headers=tma(uid), json={"code": scr["code"], "session": sid}).status_code == 200
-    return {"X-Screen": scr["secret"]}
-
-
 def _csv(c, uid: int, sid: int) -> str:
     return c.get(c.post(f"/api/screens/{sid}/csv", headers=tma(uid)).json()["url"]).text.lstrip("\ufeff")
 
@@ -178,15 +171,21 @@ def _club_event(con, pres_id, status="published", start=None):
     ev_row(con, status=status, start=start, by=pres_id)
 
 
-def _phone_event(c, con, slug, vis="public", frm=None):
-    """A free public event running now, of a club whose Head is tg 9: (event, session, its QR)."""
-    oid = _club_runs(c, con, 9, "dana", slug)
-    t = int(time.time())
-    eid = con.execute("""INSERT INTO events (org_id, title, description, starts_at, ends_at, status, visibility, leaders_from, created_by, created_at, updated_at)
-        VALUES (?, 'Meet', '', ?, ?, 'published', ?, ?, (SELECT user_id FROM org_members WHERE org_id = ?), 0, 0)""", (oid, t - 60, t + 3600, vis, frm, oid)).lastrowid
-    sid = c.post(f"/api/events/{eid}/screen", headers=tma(9)).json()["session"]
-    c.post(f"/api/screens/{sid}/start", headers=tma(9))
-    return eid, sid, c.post(f"/api/screens/{sid}/show", headers=tma(9)).json()["param"]
+def _ev(con, org, t0, price=None, vis="public", ends=3600):
+    return con.execute("""INSERT INTO events (org_id, status, title, place, starts_at, ends_at, emoji, color, price, pay_to_name, pay_phone, visibility,
+        created_by, created_at, updated_at) VALUES (?, 'published', 'Party', 'Hall', ?, ?, 'trophy_3d', '#3B6BFF', ?, ?, ?, ?, 1, 0, 0)""",
+        (org, t0, t0 + ends, price, price and "Dana S.", price and "+77071234567", vis)).lastrowid
+
+
+def _mem(c, con, org, tg, name):
+    u = login(c, tg, name)
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', 0)", (org, u["id"]))
+    return u
+
+
+def _reg(con, eid, uid, code):
+    return con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', ?, 0, 0)",
+                       (eid, uid, f"{eid}-{code}")).lastrowid
 
 
 def _scan(c, tg, p):

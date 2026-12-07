@@ -688,8 +688,7 @@ def test_the_door_handed_over_by_a_link(zz):
     assert sid in [x["session"] for x in c.get("/api/screens", headers=tma(3)).json()]
     p = _door(c, sid, 3)
     assert p and c.post(f"/api/screens/{sid}/out", headers=tma(3)).status_code == 200 and c.post(f"/api/screens/{sid}/in", headers=tma(3)).status_code == 200
-    for method, path in (("post", f"/api/screens/{sid}/csv"), ("post", f"/api/screens/{sid}/unpair"), ("post", f"/api/screens/{sid}/helpers"),
-                         ("delete", f"/api/screens/{sid}/helpers"), ("post", f"/api/screens/{other}/start"), ("post", f"/api/screens/{other}/finish"),
+    for method, path in (("post", f"/api/screens/{sid}/csv"), ("post", f"/api/screens/{other}/start"), ("post", f"/api/screens/{other}/finish"),
                          ("get", "/api/vol"), ("post", f"/api/vol/meets/{sid}/hand"), ("delete", f"/api/vol/meets/{sid}/hand"),
                          ("get", f"/api/vol/meets/{other}/door"), ("post", f"/api/vol/meets/{other}/hand")):
         assert getattr(c, method)(path, headers=tma(3)).status_code == 403, path
@@ -766,7 +765,7 @@ def test_no_shift_counts_more_than_twelve_hours(zz):
     assert pres
 
 
-def test_only_start_or_pairing_runs_the_door(zz):
+def test_only_start_runs_the_door(zz):
     c, _, con, org = zz
     pres = _uid(c, P)
     vice = _member(c, con, org, 5, "vice", "vice")
@@ -777,12 +776,9 @@ def test_only_start_or_pairing_runs_the_door(zz):
         assert c.post(f"/api/screens/{sid}/{act}", headers=tma(5)).status_code == 200
     assert _scan(c, 3, c.post(f"/api/screens/{sid}/show", headers=tma(5)).json()["param"]).status_code == 200
     assert _shift(con, pres, sid) is not None and _shift(con, vice, sid) is None
-    sid2 = _meet(c, con, org, team=False, title="Fair")                        # pairing the screen is running it
+    sid2 = _meet(c, con, org, team=False, title="Fair")
     c.post(f"/api/screens/{sid2}/start", headers=tma(P))
-    code = c.post("/api/screen/pair").json()["code"]
-    assert c.post("/api/screens/bind", headers=tma(5), json={"code": code, "session": sid2}).status_code == 200
     assert _scan(c, 3, c.post(f"/api/screens/{sid2}/show", headers=tma(P)).json()["param"]).status_code == 200
-    assert _shift(con, vice, sid2) is not None
     c.post(f"/api/screens/{sid2}/finish", headers=tma(5))
     log = [(r["action"], r["actor_id"], r["target"]) for r in con.execute("SELECT * FROM audit_log WHERE action LIKE 'vol_session_%' AND target = ? ORDER BY id", (f"qr:{sid2}",))]
     assert log == [("vol_session_start", pres, f"qr:{sid2}"), ("vol_session_finish", vice, f"qr:{sid2}")]

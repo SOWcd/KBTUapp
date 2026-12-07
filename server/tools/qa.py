@@ -408,6 +408,7 @@ def main() -> None:
     ap.add_argument("--clubs", action="store_true", help="a dozen real-looking clubs for the Clubs tab (clubs)")
     ap.add_argument("--now", type=int, help="the clock starts at this Unix time (stable screens for snapshots)")
     ap.add_argument("--ako", action="store_true", help="the Academy of Corporate Education takes applications (ako)")
+    ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
     ap.add_argument("--covers", metavar="DIR", help="each picture in DIR the cover of one more published event (covers)")
     a = ap.parse_args()
     if a.now:
@@ -435,7 +436,8 @@ def main() -> None:
            "ADMIN_TG_IDS": os.environ.get("QA_ADMIN_TG_IDS", "1001" if a.big else ""), "WEB_DIST": str(SERVER.parent / "web" / "dist"),
            "BOARD": os.environ.get("BOARD", "1"), "FORUM_CHANNEL": os.environ.get("FORUM_CHANNEL", "-1001"), "FORUM_GROUP": os.environ.get("FORUM_GROUP", "-1002"),
            "APPEALS": os.environ.get("APPEALS", "1"), "ASK": os.environ.get("ASK", "1"), "GALLERY": os.environ.get("GALLERY", "1"),  # the student forum on, as it will be after its policy part
-           "VOLUNTEERS": os.environ.get("VOLUNTEERS", "openmic" if a.big else "")}  # --big: the volunteers' door (big)
+           "VOLUNTEERS": os.environ.get("VOLUNTEERS", "openmic" if a.big else ""),
+           "REPORTS": "1" if a.reports else os.environ.get("REPORTS", "")}  # --big: the volunteers' door (big)
     subprocess.run([sys.executable, "-m", "uvicorn", "tools.qa:fake_ai_app" if a.fake_ai else "tools.qa:real_app", "--factory", "--host", "127.0.0.1", "--port", str(a.port),
                     "--log-level", "warning"], cwd=SERVER, env=env)
 

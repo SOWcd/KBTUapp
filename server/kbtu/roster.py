@@ -265,7 +265,7 @@ def join(con, uid: int, r: sqlite3.Row, trusted: bool = True, promote: bool = Fa
             con.execute("""UPDATE students SET course_year = CASE WHEN course IS NULL AND ? IS NOT NULL THEN ? ELSE course_year END,
                 course = COALESCE(course, ?), phone = COALESCE(phone, ?) WHERE user_id = ?""", (r["course"], academic_year(), r["course"], r["phone"], uid))
         con.execute("INSERT INTO roster_toasts (user_id, org_id, title, at) VALUES (?, ?, ?, ?)", (uid, oid, r["title"], now()))
-        # marked by hand at a door before they had the app (checkin.team_mark): the mark is theirs now, still a hand one
+        # marked by hand at a door before they had the app (the old team list): the mark is theirs now, still a hand one
         con.execute("""INSERT INTO qr_marks (session_id, user_id, scanned_at, done_at, marked_by, hand)
             SELECT h.session_id, ?, h.at, h.at, h.marked_by, 1 FROM qr_hand_marks h JOIN qr_sessions s ON s.id = h.session_id AND s.org_id = ?
             WHERE h.who = ?

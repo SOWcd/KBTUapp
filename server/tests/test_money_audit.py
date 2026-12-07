@@ -25,13 +25,11 @@ def test_incomplete_payment_blocks_both_doors_until_review(env, monkeypatch, cha
     monkeypatch.setattr(receipt, "read", lambda im: fields)
     ticket = c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).json()["my"]["ticketCode"]
     row = con.execute("SELECT * FROM receipts").fetchone()
-    uid = con.execute("SELECT user_id FROM registrations WHERE id = ?", (row["registration_id"],)).fetchone()[0]
     assert row["flags"] == "partial" and row["reviewed_at"] is None
     assert c.post(f"/api/events/{eid}/checkin", headers=tma(20), json={"code": f"KBTU{ticket}"}).json()["result"] == "flagged"
-    assert organizing.screen_came(con, eid, uid, now) == {"done": False, "flagged": True}
     assert con.execute("SELECT checked_in_at FROM registrations WHERE id = ?", (row["registration_id"],)).fetchone()[0] is None
     assert c.post(f"/api/receipts/{row['id']}/review", headers=tma(20), json={"reject": False}).status_code == 204
-    assert organizing.screen_came(con, eid, uid, now)["done"] is True
+    assert c.post(f"/api/events/{eid}/checkin", headers=tma(20), json={"code": f"KBTU{ticket}"}).json()["result"] == "ok"
     assert c.post(f"/api/events/{eid}/checkin", headers=tma(20), json={"code": f"KBTU{ticket}"}).json()["result"] == "already"
 
 
@@ -72,10 +70,9 @@ def test_erased_receipt_cannot_pay_for_a_later_hold(env, monkeypatch, audit, pro
     # Same minute as the hold: Kaspi's rounded-down timestamp must still pass.
     fields = {"bank": "kaspi", "amount": 2000, "no": "123456789012345678", "recipient": "Arman A.", "paid_at": clock[0] // 60 * 60}
     monkeypatch.setattr(receipt, "read", lambda im: fields)
-    assert c.post(f"/api/events/{first}/receipt", headers=tma(10), content=_shot()).status_code == 200
+    ticket = c.post(f"/api/events/{first}/receipt", headers=tma(10), content=_shot()).json()["my"]["ticketCode"]
     assert con.execute("SELECT reviewed_at FROM receipts").fetchone()[0] is not None
-    uid = con.execute("SELECT id FROM users WHERE tg_id = 10").fetchone()[0]
-    assert organizing.screen_came(con, first, uid, clock[0])["done"] is True
+    assert c.post(f"/api/events/{first}/checkin", headers=tma(20), json={"code": f"KBTU{ticket}"}).json()["result"] == "ok"
     if promoted:
         assert c.post(f"/api/events/{second}/registration", headers=tma(20), json={}).json()["my"]["status"] == "hold"
         assert c.post(f"/api/events/{second}/registration", headers=tma(11), json={}).json()["my"]["status"] == "waitlist"
@@ -91,13 +88,12 @@ def test_erased_receipt_cannot_pay_for_a_later_hold(env, monkeypatch, audit, pro
     else:
         assert c.post(f"/api/events/{second}/registration", headers=tma(11), json={}).json()["my"]["status"] == "hold"
     monkeypatch.setattr(receipts, "_audit", lambda: audit)
-    assert c.post(f"/api/events/{second}/receipt", headers=tma(11), content=_shot()).status_code == 200
+    ticket = c.post(f"/api/events/{second}/receipt", headers=tma(11), content=_shot()).json()["my"]["ticketCode"]
     row = con.execute("SELECT * FROM receipts").fetchone()
     assert row["flags"] == "partial" and row["reviewed_at"] is None
     assert organizing.flagged(con, row["registration_id"])
     con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (clock[0], second))
-    uid = con.execute("SELECT id FROM users WHERE tg_id = 11").fetchone()[0]
-    assert organizing.screen_came(con, second, uid, clock[0]) == {"done": False, "flagged": True}
+    assert c.post(f"/api/events/{second}/checkin", headers=tma(20), json={"code": f"KBTU{ticket}"}).json()["result"] == "flagged"
 
 
 @pytest.mark.parametrize("failed", [False, True])

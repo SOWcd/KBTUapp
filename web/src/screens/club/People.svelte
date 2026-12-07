@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The event's team and guests by department, including people without the app. Taps mark at once with Undo;
-  // rows stay until the next tab switch. Only hand marks can be undone, until midnight after the following day.
+  // The event's guests by team, including the organizers' list of people without the app. Taps mark at once with
+  // Undo; rows stay until the next tab switch. Only hand marks can be undone.
   import UsersRound from '@lucide/svelte/icons/users-round';
   import Circle from '@lucide/svelte/icons/circle';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -30,36 +30,29 @@
   import { sorted, byName, usual, type Order } from '../../lib/sort.svelte';
   import { screenful } from '../../lib/screenful.svelte';
 
-  let { overlay, id, onchange, guestsOnly = false }: { overlay: Overlay; id: Id; onchange?: () => void; guestsOnly?: boolean } = $props();
+  let { overlay, id, onchange }: { overlay: Overlay; id: Id; onchange?: () => void } = $props();
 
-  const { state: teamRead, load: loadTeam } = readState(() => api.teamList(id), true);
   const { state: guestsRead, load: loadGuests } = readState(() => api.door(id));
   // the organizers' list of buyers not in the app (and people with no student ID): ticked by name
   const { state: pendingRead, load: loadPending } = readState<ListGuest[]>(async () => (await api.doorPending(id)).list ?? []);
-  const team = $derived(teamRead.value);
   const pend = $derived(pendingRead.value ?? []);
   const load = () => {
-    if (!guestsOnly) void loadTeam();
     void loadPending();
     void loadGuests();
   };
   $effect(load);
-  const aud = $derived(team?.audience ?? 'both');
 
-  // one shape for both lists: a team row (key) or a guest going (uid)
+  // one shape for both lists: a pending row of the organizers' list (pend) or a guest going (uid)
   type Item = { key: string; uid?: Id; pend?: string; name: string; group: string; at: number | null; manual: boolean; app: boolean; adult?: boolean | null; walk?: boolean };
   const items = $derived.by<Item[]>(() => [
     ...pend.map((x) => ({ key: `p:${x.key}`, pend: x.key, name: x.name, group: x.team || t('mk.guestsGroup'), at: x.came ? x.at ?? nowTs() : null, manual: true, app: false, adult: x.adult, walk: !!x.walkIn })),
-    ...(aud !== 'guests' && !guestsOnly ? (team?.rows ?? []).map((r) => ({ ...r, group: r.group ?? t('mk.noGroup') })) : []),
-    ...(aud !== 'team' ? (guestsRead.value ?? []).map((d) => ({ key: `g${d.person.id}`, uid: d.person.id, name: d.person.realName, group: d.team || t('mk.guestsGroup'),
-      at: d.checkedInAt, manual: d.manual, app: true, adult: d.adult })) : []), // adult: an age_check event's door mark
+    ...(guestsRead.value ?? []).map((d) => ({ key: `g${d.person.id}`, uid: d.person.id, name: d.person.realName, group: d.team || t('mk.guestsGroup'),
+      at: d.checkedInAt, manual: d.manual, app: true, adult: d.adult })), // adult: an age_check event's door mark
   ]);
-  let tab = $state<'not' | 'came' | 'other'>('not');
+  let tab = $state<'not' | 'came'>('not');
   // Sort within groups; arrival order only in «Came», so a row ticked in «Not came» stays under the thumb.
   const ORDERS: Order<Item>[] = [usual(), byName((x) => x.name), { id: 'came', label: 'sort.came', by: (x) => (tab === 'came' ? x.at : null), desc: true }];
-  $effect(() => { if (tab === 'other' && !team) tab = 'not'; });
-  const reads = $derived(tab === 'other' ? (guestsOnly ? [] : [teamRead])
-    : [...(guestsOnly ? [] : [teamRead]), ...(aud === 'team' ? [] : [guestsRead]), pendingRead]);
+  const reads = [guestsRead, pendingRead];
   const failed = $derived(reads.some((read) => read.status === 'error'));
   const loading = $derived(reads.some((read) => read.status === 'loading'));
   // rows marked or unmarked in this tab stay in it until the next switch
@@ -81,7 +74,6 @@
   // a big club's door: a screenful with the sheet, the rest after it paints; each group draws its share in the list's order
   const draw = screenful(() => groups.reduce((n, [, g]) => n + g.rows.length, 0));
   const drawn = $derived.by(() => { let left = draw.n; return groups.map(([, g]) => { const k = Math.min(left, g.rows.length); left -= k; return k; }); });
-  const others = $derived((aud !== 'guests' ? team?.other ?? [] : []).filter(want));
 
   const err = (e: unknown) => { haptic.error(); say(e instanceof ApiErr && e.code === 'closed' ? t('mk.closed') : errorText(e), 'warning_3d'); };
   const guest = (x: Item) => x.pend ? pend.find((y) => y.key === x.pend) : guestsRead.value?.find((y) => y.person.id === x.uid);
@@ -93,10 +85,9 @@
     if (came) say(t('mk.marked', { name: x.name.split(' ').slice(0, 2).join(' ') }), 'sparkles_3d', () => void mark(x, false), undefined, true);
     try {
       if (x.pend) { await api.tickPending(id, x.pend, came); if (came) { const p = pend.find((y) => y.key === x.pend); if (p) p.came = true; } }
-      else if (x.uid == null) teamRead.value = await api.teamMark(id, x.key, came);
-      else if (!came) await api.undoCheckin(id, x.uid);
+      else if (!came) await api.undoCheckin(id, x.uid!); // not a pending row: a guest going, uid set
       else {
-        const r = await api.checkinPerson(id, x.uid, admit);
+        const r = await api.checkinPerson(id, x.uid!, admit);
         if (r.result === 'flagged' || r.result === 'ask_org') { // a receipt nobody checked: nothing recorded (server organizing._held)
           set(x, was.at, was.manual);
           if (r.result === 'ask_org') { haptic.error(); say(t('mk.askOrg'), 'warning_3d'); }
@@ -112,13 +103,12 @@
   }
   // the list a row came from, changed in place (the derived items follow)
   function set(x: Item, at: number | null, manual: boolean) {
-    const row = x.pend || x.uid != null ? guest(x) : team?.rows.find((y) => y.key === x.key);
-    if (row) Object.assign(row, x.pend ? { came: at != null, at } : x.uid == null ? { at, manual } : { checkedInAt: at, manual });
+    const row = guest(x);
+    if (row) Object.assign(row, x.pend ? { came: at != null, at } : { checkedInAt: at, manual });
   }
-  const shut = (x: Item) => x.uid == null && !!team && !team.open;
   // an 18+ door: the guest's age right where they are ticked (the door saw the ID card)
   const ages = $derived(!!eventById(id)?.ageCheck);
-  const ageItems = (x: Item) => (ages && (x.pend || x.uid != null) ? [
+  const ageItems = (x: Item) => (ages ? [
     { label: t('age.adult'), checked: x.adult === true, onselect: () => void setAge(x, true) },
     { label: t('age.minor'), checked: x.adult === false, onselect: () => void setAge(x, false) },
   ] : []);
@@ -131,7 +121,7 @@
   }
   function tap(x: Item, ev: MouseEvent) {
     const el = ev.currentTarget as Element;
-    if (!x.at) { if (!shut(x)) { void mark(x); if (ageItems(x).length) menu(el, ageItems(x)); } return; }
+    if (!x.at) { void mark(x); if (ageItems(x).length) menu(el, ageItems(x)); return; }
     const items = [...ageItems(x), ...(x.manual ? [{ label: t('mk.unmark'), destructive: true, onselect: () => void mark(x, false) }] : [])];
     if (items.length) { haptic.tap(); menu(el, items); }
   }
@@ -182,23 +172,19 @@
         </form>
       {/if}
     {/if}
-    <Segmented items={[{ value: 'not', label: t('mk.notCame') }, { value: 'came', label: t('mk.came') }, ...(!guestsOnly && team && aud !== 'guests' ? [{ value: 'other' as const, label: t('mk.other') }] : [])]}
+    <Segmented items={[{ value: 'not', label: t('mk.notCame') }, { value: 'came', label: t('mk.came') }]}
       bind:value={tab} onchange={() => { haptic.tap(); stay = []; }} />
     {#if failed}<EmptyState onretry={load} />{:else if loading}<Skeleton />{/if}
-    {#if tab === 'other'}
-      {#if others.length}
-        <Group>{#each others as o, i (i)}<Row dense title={o.name} value={time(o.at)} />{/each}</Group>
-      {:else if !loading && !failed}<EmptyState inline text={t('mk.none')} />{/if}
-    {:else if groups.length}
+    {#if groups.length}
       {#if items.length > 1}<SortChip list="door" orders={ORDERS} />{/if}
       {#each groups as [name, g], i (name)}{#if drawn[i]}
         <Group caption={name} note={t('mk.ofN', { n: g.came, m: g.all })}>
-          {@const rest = g.rows.filter((x) => !x.at && (x.pend || x.uid != null))}
-          {#if rest.length > 1 && g.rows.every((x) => x.pend || x.uid != null) && name !== t('mk.guestsGroup')}
+          {@const rest = g.rows.filter((x) => !x.at)}
+          {#if rest.length > 1 && name !== t('mk.guestsGroup')}
             <Row dense title={t('mk.markTeam', { n: rest.length })} accessory="chevron" onclick={() => { for (const x of rest) void mark(x); }} />
           {/if}
           {#each g.rows.slice(0, drawn[i]) as x (x.key)}
-            <Row dense title={x.name} subtitle={sub(x)} disabled={!x.at && shut(x)} onclick={x.at && !x.manual ? undefined : (ev) => tap(x, ev)}>
+            <Row dense title={x.name} subtitle={sub(x)} onclick={x.at && !x.manual ? undefined : (ev) => tap(x, ev)}>
               {#snippet detail()}{#if x.adult != null}<span class="tg"><Tag tone={x.adult ? 'neutral' : 'warning'}>{t(x.adult ? 'age.adult' : 'age.u18')}</Tag></span>{/if}<span class="ck" class:on={!!x.at}>{#if x.at}<CircleCheck size={24} />{:else}<Circle size={24} />{/if}</span>{/snippet}
             </Row>
           {/each}

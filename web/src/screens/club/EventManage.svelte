@@ -19,7 +19,7 @@
   import { onMount } from 'svelte';
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
-  import { api, ApiErr, staffEvents, type EventFull, type DoorAudience, type Attendee, type EventCard, type Id, type PersonRef, type TeamAsk } from '../../lib/api';
+  import { api, ApiErr, staffEvents, type EventFull, type Attendee, type EventCard, type Id, type PersonRef, type TeamAsk } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { data, eventById, phrase, studioChanged } from '../../lib/state/data.svelte';
   import { readState } from '../../lib/state/readState.svelte';
@@ -33,8 +33,7 @@
   import { count } from '../../lib/stats';
   import Notice from '../../ui/Notice.svelte';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
-  import { inner, may } from '../../lib/perms';
-  import UserCheck from '@lucide/svelte/icons/user-check';
+  import { may } from '../../lib/perms';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Sheet from '../../ui/Sheet.svelte';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -158,13 +157,6 @@
       studioChanged(); haptic.ok(); say(t('santa.done'), 'party_popper_3d');
     } catch (err) { haptic.error(); say(t(err instanceof ApiErr && err.message === 'few' ? 'santa.few' : err instanceof ApiErr && err.message === 'holds' ? 'santa.holds' : 'common.error'), 'warning_3d'); }
   }
-  // the team's session (server checkin.crew): who may start a club's session, in the event's own club; its state read
-  // with the page and every 10 s (it runs in the page above this one)
-  const teamMark = $derived(head && !plain && !!e && e.status !== 'cancelled');
-  // the team's count from the Mark screen's own list (server checkin.team): the same numbers there and here
-  const { state: teamRoster, load: loadTeam } = readState(() => api.teamList(id));
-  const team = $derived(teamRoster.value);
-  $effect(() => { void tick; if (teamMark && !e?.guestHost) void loadTeam(); });
   async function openChat() {
     haptic.tap();
     if (chat) { openLink(chat); return; }
@@ -273,8 +265,8 @@
     haptic.tap();
     qrBusy = true;
     try {
-      // shut yet: today's confirm first (it tells the guests), and «Cancel» cancels; a team-only door asks nothing (no guest to tell)
-      if (!doorOpen && opener && aud !== 'team' && e.startsAt - 4 * 3600 <= tick && !(await openDoor())) return;
+      // shut yet: today's confirm first (it tells the guests), and «Cancel» cancels
+      if (!doorOpen && opener && e.startsAt - 4 * 3600 <= tick && !(await openDoor())) return;
       registration(e, co || head, session.me?.vol?.org);
     } finally { qrBusy = false; }
   }
@@ -282,22 +274,8 @@
   // the rows under «More», the same conditions as below: three or fewer show plainly, no fold (a fold of two is pointless)
   const folded = $derived(!e ? 0 : [head, head && e.teamMax, head && e.teamMax, head && e.status !== 'cancelled' && !plain, head && e.status !== 'cancelled' && !plain,
     head && e.status !== 'cancelled' && !plain && chat, head && e.needsVolunteers,
-    head && e.guestHost && teamMark, head && live && !e.guestHost, reports, head && live && !e.guestHost && !e.guestList && !e.meeting && !e.santa?.drawn && (!started || e.lateSignup),
+    head && live && !e.guestHost, reports, head && live && !e.guestHost && !e.guestList && !e.meeting && !e.santa?.drawn && (!started || e.lateSignup),
     head && live && !started, head && e.status === 'cancelled'].filter(Boolean).length);
-  // whom the door records (server checkin.set_audience): an ordinary public event's, where the team is told apart from
-  // guests; the event's organizers set it, the Mark screen counts and lists only that
-  const audienced = $derived(head && !plain && !!e && live && !e.guestHost && !inner(e) && ends > tick);
-  let aud = $state<DoorAudience>('both');
-  $effect(() => { if (audienced) api.event(id).then((x) => (aud = x.audience ?? 'both')).catch(() => {}); });
-  const AUD = { both: 'mk.aBoth', guests: 'mk.aGuests', team: 'mk.aTeam' } as const;
-  const showTeam = $derived(teamMark && !e?.guestHost && (started || doorDay) && aud !== 'guests');
-  const teamOnly = $derived(showTeam && aud === 'team');
-  const teamLine = $derived(showTeam && team && (team.rows.length || teamOnly) ? t('mk.team', { n: team.rows.filter((r) => r.at).length, m: team.rows.length }) : undefined);
-  async function setAud(a: DoorAudience) {
-    const was = aud;
-    aud = a; haptic.tap();
-    try { await api.setAudience(id, a); } catch { aud = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
-  }
   // the club's own people asking to come as guests (server seats.team_ask): the President and the Vices answer here
   let asks = $state<TeamAsk[]>([]);
   $effect(() => { void data.rev; if (opener) api.teamAsks(id).then((l) => (asks = l)).catch(() => {}); });
@@ -373,22 +351,12 @@
         {/if}
       {/if}
 
-      {#if audienced}
-        <Group><Row icon={UserCheck} title={t('mk.audience')} value={t(AUD[aud])}
-          menu={(['both', 'guests', 'team'] as const).map((a) => ({ label: t(AUD[a]), checked: a === aud, onselect: () => void setAud(a) }))} /></Group>
-      {/if}
-
       {#if head}
         {#if roster.status === 'error'}<EmptyState onretry={loadRoster} />{:else if !list}<Skeleton n={1} />{/if}
-        {#if showTeam}
-          {#if teamRoster.status === 'error'}<EmptyState onretry={loadTeam} />{:else if !team}<Skeleton n={1} />{/if}
-        {/if}
-        {#if list || teamLine || (e.needsVolunteers && e.volunteersAsked)}
+        {#if list || (e.needsVolunteers && e.volunteersAsked)}
         <Group>
-          {#if teamOnly && teamLine}
-            <Row icon={UsersRound} title={teamLine} accessory="chevron" onclick={() => sheets.doorPeople(id)} />
-          {:else if !teamOnly && list}
-            {#if started || doorDay}<Row icon={UsersRound} title={t('mg.cameOf', { n: came, m: going.length })} subtitle={teamLine} accessory="chevron" onclick={() => sheets.attendees(id)} />
+          {#if list}
+            {#if started || doorDay}<Row icon={UsersRound} title={t('mg.cameOf', { n: came, m: going.length })} accessory="chevron" onclick={() => sheets.attendees(id)} />
             {:else}<Row icon={UsersRound} title={t('mg.going')} value="{going.length}{e.seats ? ' / ' + e.seats : ''}" accessory="chevron" onclick={() => sheets.attendees(id)} />{/if}
           {/if}
           {#if toCheck}<Row icon={TriangleAlert} title={t('mg.check')} count={toCheck} accessory="chevron" onclick={() => sheets.attendees(id, 'check')} />{/if}
@@ -502,9 +470,6 @@
               <!-- one «Helpers»: the door's (server crew.py, its sheet links the volunteers), else the volunteers -->
               <!-- the door's helpers live under the Mark screen's «Helper» (CrewSheet); here the volunteers who asked -->
               {#if e.needsVolunteers}<Row icon={HandHeart} title={t('mg.helpers')} count={e.volunteersAsked ?? 0} accessory="chevron" onclick={() => sheets.volunteers(id, e.needsVolunteers!)} />{/if}
-              <!-- the big screen at the door (/show): connect a laptop, finish, the CSV -->
-              <!-- a partner's event has no door of ours: its team is marked here -->
-              {#if e.guestHost && teamMark}<Row icon={UserCheck} title={sw('scr.team')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, undefined, undefined, undefined, id); }} />{/if}
             {/if}
             {#if reports}<Row icon={ClipboardCheck} title={t('evr.title')} accessory="chevron" onclick={() => sheets.eventReport(id, co ? org : undefined)} />{/if}
             {#if head && live && !e.guestHost && !e.guestList && !e.meeting && !e.santa?.drawn && (!started || e.lateSignup)}

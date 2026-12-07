@@ -233,7 +233,7 @@ from .evdoc import (DOC_BYTES, DOC_PAGES, DOC_SIDE, DOC_TITLE, DOC_SECONDS, DOC_
     put_doc, drop_doc)
 from .evpeople import (_attendee_receipt, attendees, attendees_export, REVEALS_A_DAY, REVEAL_AFTER, ASK_DELAY, _REACH, _reach,  # noqa: E402,F401
     _asked, _count, attendee_contact, attendee_ask)
-from .doorscan import (_walk_in, _walk_in_seat, _admission_shut, _audience_ok, screen_came, checkin, _door_answer, _checkin_age,  # noqa: E402,F401
+from .doorscan import (_walk_in, _walk_in_seat, _admission_shut, _audience_ok, checkin, _door_answer, _checkin_age,  # noqa: E402,F401
     _held, flagged, _door_ok, open_door, door_round)
 from .doorlist import (UNDO, _age_event, pending_count, tick_pending, _Preview, LISTS_A_DAY, guest_list, add_walk_in,  # noqa: E402,F401
     guest_list_export, mark_age, notify_minors, door, checkin_by_name, undo_checkin)

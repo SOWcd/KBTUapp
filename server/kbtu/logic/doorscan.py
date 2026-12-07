@@ -1,4 +1,4 @@
-"""The door: the scanner (a ticket or a badge QR), the big screen's counted scan, a walk-in's seat, a flagged receipt,
+"""The door: the scanner (a ticket or a badge QR), a walk-in's seat, a flagged receipt,
 the door opened early and the round that tells the guests (organizing.py is the map)."""
 from __future__ import annotations
 
@@ -73,41 +73,6 @@ def _audience_ok(con, e, uid: int) -> bool:
     # Public guest tickets may belong to someone without a university account.
     return e["visibility"] == "public" and (not e["school"] or e["guest_list"]) or _visible(con, Viewer(uid, "user", bool(one(
         con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", uid))), e)
-
-
-def screen_came(con, eid: int, uid: int, t: int, physical: bool = True) -> dict:
-    """A counted scan of an event's big-screen QR (checkin.py): that person came, as the door scanner would say. A ticket
-    they hold is checked in; a free public event registers them on the spot (walk_in); a paid one needs a ticket and a
-    team-only one counts its members only, a leaders' meeting only those already on its list, except the DMP office's: whoever is invited comes in, and someone in the hall who isn't
-    counts by the scan alone (no registration: it would hand them the event). Only within the door's window (as the scanner): a session started days off counts no one,
-    nor does a hidden or a partner's event. Duplicate and flagged tickets are reported to the door."""
-    e = one(con, "SELECT * FROM events WHERE id = ?", eid)
-    if not e or e["age_check"] or _admission_shut(con, e, t):
-        return {"done": False}
-    r = one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ?", eid, uid)
-    if not r or r["status"] != "going":
-        if e["guest_list"]:
-            return {"done": False}
-        dmp = e["visibility"] == "leaders" and one(con, "SELECT 1 FROM orgs WHERE id = ? AND slug = 'dmp'", e["org_id"])
-        if not _visible(con, Viewer(uid, "user", True), e):
-            return {"done": bool(dmp)}  # DMP may count the scan alone, without granting a seat or revealing the event
-        if r and r["status"] == "cancelled" and r["cancel_reason"] == "removed":
-            return {"done": False}  # the organizers took them off: back only by signing up again
-        if e["price"] or e["visibility"] == "leaders" and not dmp:
-            return {"done": False}
-        r = _walk_in_seat(con, e, uid, r, t)
-    elif not _audience_ok(con, e, uid):
-        return {"done": False}
-    if not r:
-        return {"done": False}
-    if r["checked_in_at"] is not None:
-        if physical and r["checkin_manual"]:
-            con.execute("UPDATE registrations SET checkin_manual = 0 WHERE id = ?", (r["id"],))
-        return {"done": False, "already": r["checked_in_at"]}
-    if not e["guest_list"] and e["price"] and flagged(con, r["id"]):
-        return {"done": False, "flagged": True}
-    _came(con, e, uid, lambda: con.execute("UPDATE registrations SET checked_in_at = ?, updated_at = ? WHERE id = ?", (t, t, r["id"])))
-    return {"done": True}
 
 
 def checkin(con, v: Viewer, eid: int, raw: str, admit: bool = False) -> dict:
@@ -228,7 +193,6 @@ def door_round(con) -> None:
     t = core.now()
     for e in rows(con, """SELECT * FROM events e WHERE status = 'published' AND hidden_at IS NULL AND COALESCE(guest_host, '') = ''
             AND starts_at > ? AND starts_at <= ?
-            AND COALESCE(door_audience, 'both') != 'team'  -- a team-only door: no guest is told
             AND EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = e.id AND r.checked_in_at IS NOT NULL)""", t, t + DOOR_EARLY):
         if door_shut(e, t):
             continue
