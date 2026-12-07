@@ -354,16 +354,20 @@ def walk_in(con, eid: int, name: object, team: object, adult: int | None, t: int
             "walkIn": True, **pending_count(con, eid)}
 
 
+def _short(name: str) -> str:
+    """A sheet's "Last First Middle" as the door's short name ("First L")."""
+    w = name.split()
+    return f"{w[1]} {w[0][:1]}" if len(w) > 1 else name
+
+
 def export(con, eid: int, full: bool = True) -> list[dict]:
     """The list's rows for the CSV after the event: name, team, came at, a walk-in. full: as door_list, the whole name
     only for who runs the events (a Member, a co-host's team or a door helper gets the door's short name)."""
-    from ..checkin import _short
     return [{"name": r["name"] if full else _short(r["name"]), "team": r["team"], "at": r["came_at"], "walkIn": bool(r["walk_in"])}
             for r in rows(con, "SELECT name, team, came_at, walk_in FROM event_guests WHERE event_id = ? AND name IS NOT NULL ORDER BY name", eid)]
 
 
 def door_list(con, eid: int, full: bool = False) -> list[dict]:
-    from ..checkin import _short
     return [{"key": r["door_key"], "name": r["name"] if full else _short(r["name"]), "adult": None if r["adult"] is None else bool(r["adult"]),
              "came": bool(r["came_at"]), "at": r["came_at"], "team": r["team"], **({"walkIn": True} if r["walk_in"] else {})}
             for r in rows(con, "SELECT door_key, name, adult, came_at, team, walk_in FROM event_guests WHERE event_id = ? AND name IS NOT NULL ORDER BY name", eid)]

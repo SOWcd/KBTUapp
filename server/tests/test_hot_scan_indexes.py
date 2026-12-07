@@ -101,9 +101,7 @@ class HotScanIndexes(unittest.TestCase):
             ("/roster", "mine", "FROM roster_toasts", "roster_toasts_by_user"),
             ("/roster", "requests", "FROM roster_pending r", "roster_claimed"),
             ("/roster", "join", "FROM qr_hand_marks h", "qr_hand_marks_by_who"),
-            ("/checkin", "became_student", "FROM qr_marks m", "qr_marks_pending_user"),
             ("/checkin", "_club", "COUNT(*) FILTER", "qr_sessions_club_day"),
-            ("/checkin", "pair", "DELETE FROM qr_screens", "qr_screens_by_created"),
             ("moderation", "add_comment", "FROM comments WHERE user_id", "comments_by_user"),
             ("moderation", "report", "FROM reports WHERE reporter_id", "reports_by_reporter"),
             ("forum", "contacts", "FROM contacts WHERE (from_id", "contacts_by_recipient"),
@@ -156,7 +154,15 @@ class HotScanIndexes(unittest.TestCase):
             self.assertIn("qr_sessions_by_ended (ended_at>?)", plan)
             self.assertNotIn("SCAN qr_sessions", plan)
 
-    def test_running_skips_unstarted_sessions_and_seeks_my_helper_rows(self):
+    def test_a_sign_up_seeks_its_own_pending_marks(self):
+        current = source_parts(KBTU / "checkin.py", {"_CURRENT"})["_CURRENT"]
+        with closing(sqlite3.connect(":memory:")) as con:
+            con.executescript((KBTU / "schema.current.sql").read_text())
+            sql = query("/checkin", "became_student", "FROM qr_marks m", {"_CURRENT": current})
+            plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args(sql)))
+            self.assertIn("qr_marks_pending_user", plan)
+
+    def test_running_skips_unstarted_sessions(self):
         # An empty answer stops the real function before response shaping; its SQL is captured unchanged.
         captured = []
 
@@ -165,10 +171,9 @@ class HotScanIndexes(unittest.TestCase):
             return None
 
         core = source_parts(KBTU / "logic/core.py", {"DOOR_LATE"})
-        crew = source_parts(KBTU / "logic/crew.py", {"_RUNNING", "_CLUBS", "QR_HELPING"})
-        logic = SimpleNamespace(DOOR_LATE=core["DOOR_LATE"], crew=SimpleNamespace(QR_HELPING=crew["QR_HELPING"]),
-                                _rights=lambda con, v: {1: {"events"}}, _qs=lambda values: ",".join("?" for _ in values))
-        namespace = source_parts(KBTU / "checkin.py", {"NO_EVENT_LIVE", "running"},
+        logic = SimpleNamespace(DOOR_LATE=core["DOOR_LATE"], _rights=lambda con, v: {1: {"events"}},
+                                _qs=lambda values: ",".join("?" for _ in values))
+        namespace = source_parts(KBTU / "checkin.py", {"NO_EVENT_LIVE", "_CURRENT", "running"},
                                  {"logic": logic, "one": capture, "now": lambda: 1})
         namespace["running"](None, SimpleNamespace(id=1, student=True))
         [(sql, params)] = captured
@@ -177,8 +182,6 @@ class HotScanIndexes(unittest.TestCase):
             plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, params))
             # ended_at alone makes this app-open lookup walk every unstarted session.
             self.assertIn("qr_sessions_by_ended (ended_at=? AND started_at>?)", plan)
-            self.assertIn("qr_helpers_by_user (user_id=?)", plan)
-            self.assertNotIn("SCAN qr_helpers", plan)
 
     def test_open_reports_still_seek_the_target(self):
         # An index on status alone wins over reports_by_target on an unanalyzed DB,

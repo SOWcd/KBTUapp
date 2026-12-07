@@ -85,9 +85,9 @@
     if (came) say(t('mk.marked', { name: x.name.split(' ').slice(0, 2).join(' ') }), 'sparkles_3d', () => void mark(x, false), undefined, true);
     try {
       if (x.pend) { await api.tickPending(id, x.pend, came); if (came) { const p = pend.find((y) => y.key === x.pend); if (p) p.came = true; } }
-      else if (!came) await api.undoCheckin(id, x.uid);
+      else if (!came) await api.undoCheckin(id, x.uid!); // not a pending row: a guest going, uid set
       else {
-        const r = await api.checkinPerson(id, x.uid, admit);
+        const r = await api.checkinPerson(id, x.uid!, admit);
         if (r.result === 'flagged' || r.result === 'ask_org') { // a receipt nobody checked: nothing recorded (server organizing._held)
           set(x, was.at, was.manual);
           if (r.result === 'ask_org') { haptic.error(); say(t('mk.askOrg'), 'warning_3d'); }

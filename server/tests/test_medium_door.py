@@ -4,8 +4,8 @@ import time
 import pytest
 
 from kbtu import logic
-from test_checkin_door import _ev, _mem, _qr, _reg
-from helpers import _club_runs, env, login, _scan, set_clock, tma  # noqa: F401
+
+from helpers import _club_runs, _ev, _mem, _reg, env, login, _scan, set_clock, tma  # noqa: F401
 
 
 def _ticket(c, eid, tg, code):
@@ -29,12 +29,9 @@ def test_walk_in_checks_the_attendees_audience(env, con, restricted):
         user = login(c, 1, "ann")
     if restricted == "school":
         con.execute("UPDATE events SET school = 'other' WHERE id = ?", (eid,))
-    _, q = _qr(c, 9, eid)
     uid = user["id"]
     badge = f"u_{uid}_" + con.execute("SELECT qr_code FROM users WHERE id = ?", (uid,)).fetchone()[0]
     assert _ticket(c, eid, 9, badge).json()["result"] == "not_found"
-    marked = _scan(c, 1, q["param"]).json()
-    assert not marked["done"] and marked["event"] is None and marked["title"] != "Party"
     assert not con.execute("SELECT 1 FROM registrations WHERE user_id = ?", (uid,)).fetchone()
 
 
@@ -90,21 +87,6 @@ def test_ticket_misses_are_shared_and_scoped(env, con, monkeypatch):
     now += 60
     assert _ticket(c, eid, 2, "MISS").json()["result"] == "not_found"
     assert _ticket(c, eid, 2, "PASS").json()["result"] == "already"
-
-
-def test_temporary_qr_helper_cannot_check_themselves_in(env, con):
-    from test_qr_helpers import _ask, _hand
-    c, cfg = env
-    oid = _club_runs(c, con, 9, "dana", "chess")
-    eid = _ev(con, oid, int(time.time()))
-    uid = login(c, 2, "helper")["id"]
-    _reg(con, eid, uid, "PASS")
-    sid, _ = _qr(c, 9, eid)
-    con.execute("UPDATE org_members SET role = 'vice' WHERE org_id = ? AND role = 'head'", (oid,))
-    assert _ask(c, 2, _hand(c, sid)["param"], True).json()["joined"]
-    qr = c.post(f"/api/screens/{sid}/show", headers=tma(2)).json()["param"]
-    assert _scan(c, 2, qr).json()["message"] == "own"
-    assert con.execute("SELECT checked_in_at FROM registrations WHERE user_id = ?", (uid,)).fetchone()[0] is None
 
 
 def test_typed_number_cannot_match_another_expected_person(env, con):

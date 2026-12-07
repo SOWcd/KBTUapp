@@ -113,12 +113,6 @@ def test_cohost_can_scan_but_not_run(env):
         assert c.get(f"/api/events/{eid}/attendees", headers=tma(who)).status_code == 200
         assert c.get(f"/api/events/{eid}/door", headers=tma(who)).status_code == 200
     assert c.post(f"/api/events/{eid}/checkin", headers=tma(CO_HEAD), json={"code": code}).json()["result"] == "ok"
-    assert c.post(f"/api/events/{eid}/screen", headers=tma(CO_HEAD)).status_code == 200  # /show
-    sid = c.post(f"/api/events/{eid}/screen", headers=tma(HOST)).json()["session"]
-    assert c.post(f"/api/screens/{sid}/csv", headers=tma(CO)).status_code == 403  # the session's names and mails: the host's
-    assert c.post(f"/api/screens/{sid}/start", headers=tma(CO)).status_code == 200  # the co-host starts it ...
-    for act in ("finish", "unpair"):  # ... ending it for good is the host's
-        assert c.post(f"/api/screens/{sid}/{act}", headers=tma(CO)).status_code == 403
     # the list for the co-host: short names, no answers; a change of time tells its leaders once
     a = c.get(f"/api/events/{eid}/attendees", headers=tma(CO)).json()[0]
     assert a["fullName"] == "Other T" and a["answers"] is None and a["receipt"] is None
@@ -139,7 +133,7 @@ def test_cohost_can_scan_but_not_run(env):
     assert c.get(f"/api/events/{eid}", headers=tma(OTHER)).json()["title"] == "Anime Quiz"
     # a plain member of the co-host: no door, no list
     for r in (c.get(f"/api/events/{eid}/attendees", headers=tma(CO_MEMBER)), c.get(f"/api/events/{eid}/door", headers=tma(CO_MEMBER)),
-              c.post(f"/api/events/{eid}/checkin", headers=tma(CO_MEMBER), json={"code": code}), c.post(f"/api/events/{eid}/screen", headers=tma(CO_MEMBER))):
+              c.post(f"/api/events/{eid}/checkin", headers=tma(CO_MEMBER), json={"code": code})):
         assert r.status_code == 403
     # the co-host's Studio lists it for its whole team as its own, without the host's counters; the host's drafts stay
     # hidden, and a pending invite's event isn't there

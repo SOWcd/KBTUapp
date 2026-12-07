@@ -242,7 +242,7 @@ def test_removed_paid_person_stays_in_attendees_for_the_refund(env):
 
 
 def test_removed_person_isnt_walked_back_in(env):
-    """A free event: a badge at the door or the big screen brings back someone who cancelled themselves, never someone
+    """A free event: a badge at the door brings back someone who cancelled themselves, never someone
     the organizers removed (they sign up again first)."""
     c, cfg = env
     con = _club(c, cfg)
@@ -254,7 +254,6 @@ def test_removed_person_isnt_walked_back_in(env):
     e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
     code = lambda tg: con.execute("SELECT qr_code FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]  # noqa: E731
     assert logic.organizing._walk_in(con, e, uid_of(con, 10), code(10), e["starts_at"]) == "cancelled"
-    assert not logic.organizing.screen_came(con, eid, uid_of(con, 10), e["starts_at"])["done"]
     assert _status(con, eid, 10) == ("cancelled", "removed")
     assert logic.organizing._walk_in(con, e, uid_of(con, 11), code(11), e["starts_at"])["status"] == "going"  # as before
 
