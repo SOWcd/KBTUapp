@@ -44,15 +44,18 @@
 
   async function byBot() {
     if (busy) return;
-    if (botLogin) { window.open(botLogin.url, '_blank', 'noopener,noreferrer'); return; }
+    if (botLogin && Date.now() < botLogin.until) { window.open(botLogin.url, '_blank', 'noopener,noreferrer'); return; }
+    const previousPoll = stopBot();
     // Reserve the tab in this tap: browsers block a popup opened after the server answers.
     const tab = window.open('about:blank', '_blank');
     if (!tab) { loginFailed = true; return; }
     tab.opener = null;
     busy = true; loginFailed = false; botExpired = false;
     try {
+      await previousPoll;
+      const until = Date.now() + 300_000; // server/kbtu/logic/web_auth.py: BOT_AGE (seconds)
       const attempt = await api.webBotStart();
-      botLogin = { ...attempt, until: Date.now() + 300_000 };
+      botLogin = { ...attempt, until };
       tab.location.replace(attempt.url);
     } catch { tab.close(); loginFailed = true; }
     finally { busy = false; }
@@ -63,9 +66,9 @@
     if (!attempt || entered) return;
     let stopped = false, timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
-      if (stopped) return;
-      if (Date.now() >= attempt.until) { botLogin = null; botExpired = true; return; }
-      if (!busy) {
+      if (stopped || botLogin !== attempt || botPoll) return;
+      clearTimeout(timer);
+      if (!busy && Date.now() < attempt.until) {
         try {
           botPoll = api.webBotStatus(attempt.nonce);
           const confirmed = await botPoll;
@@ -86,10 +89,19 @@
           }
         } finally { botPoll = undefined; }
       }
-      if (!stopped) timer = setTimeout(poll, 2000);
+      if (Date.now() >= attempt.until) { botLogin = null; botExpired = true; return; }
+      timer = setTimeout(poll, 2000);
     };
+    const resume = () => { if (document.visibilityState === 'visible') void poll(); };
     timer = setTimeout(poll, 2000);
-    return () => { stopped = true; clearTimeout(timer); };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', resume);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('focus', resume);
+    };
   });
 
   // limit: the first check gives up after it and shows Retry (a captive portal holds a request for the API's 100 s)
