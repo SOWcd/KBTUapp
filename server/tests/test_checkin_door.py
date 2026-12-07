@@ -297,22 +297,3 @@ def test_no_self_checkin_by_scanner(env, con):
     assert c.post("/api/events/1/checkin", headers=tma(71, "Mem"), json={"code": "KBTUMMM2"}).status_code == 403
     assert con.execute("SELECT checked_in_at FROM registrations WHERE user_id = ?", (mem["id"],)).fetchone()[0] is None
     assert c.post("/api/events/1/checkin", headers=tma(70, "Pres"), json={"code": "KBTUMMM2"}).json()["result"] == "ok"
-
-
-def test_no_self_checkin_by_typed_name(env, con):
-    """Review 2: a door member who typed their own name as a walk-in isn't checked in by it on a Microsoft sign-in;
-    whoever runs the event (events right) still is."""
-    c, cfg = env
-    pres, mem = login(c, 70, "pres"), login(c, 71, "mem")
-    it_club(con, pres["id"], (mem["id"], "member"))
-    start = int(time.time()) - 600
-    ev_row(con, title="Talk", start=start, ends=start + 7200, by=pres["id"])
-    for by, name in ((mem, "Mem Testov"), (pres, "Pres Testov")):  # typed at the door before the routes went (Nov 14)
-        con.execute("INSERT INTO door_guests (event_id, full_name, norm, added_by, created_at) VALUES (1, ?, ?, ?, ?)",
-                    (name, logic._norm_name(name), by["id"], start + 60))
-    ms = lambda uid: logic.ms_link(con, uid, {"oid": f"o{uid}", "email": f"u{uid}@kbtu.kz", "first": "", "last": "", "profile": {}})  # noqa: E731
-    came = lambda uid: con.execute("SELECT checked_in_at FROM registrations WHERE user_id = ? AND event_id = 1", (uid,)).fetchone()  # noqa: E731
-    ms(mem["id"])
-    assert came(mem["id"]) is None
-    ms(pres["id"])
-    assert came(pres["id"])[0] is not None

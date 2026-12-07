@@ -517,4 +517,8 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE TABLE penpal_bans (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL) STRICT;"""),
+    # Walk-ins typed by name at the door: no longer stored, and the last ones passed their 30 days.
+    (304, """DROP INDEX IF EXISTS door_guests_by_norm;
+    DROP INDEX IF EXISTS door_guests_by_event;
+    DROP TABLE IF EXISTS door_guests;"""),
 ]

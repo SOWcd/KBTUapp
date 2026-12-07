@@ -18,8 +18,6 @@ from __future__ import annotations
 import re
 import sqlite3
 
-from ..db import tx
-
 from .core import (ApiError, PERSON_COLS, RANK, Viewer, _by_id, _may, _qs, at_least, can, card, cards, deleting, evdel, need_student, one, org_ref,
     person_ref, role_in, rows)
 
@@ -215,53 +213,6 @@ def kz_phone(raw: object) -> str | None:
     d = "7" + d[1:] if len(d) == 11 and d[0] == "8" else "7" + d if len(d) == 10 and not t.lstrip().startswith("+") else d
     return "+" + d if re.fullmatch(r"7[0-9]{10}", d) else None
 
-# Match a stored walk-in to an account only after Microsoft verifies the student's name.
-
-
-def _norm_name(s: str) -> str:
-    """"Ivanov  Ivan" and "ivan ivanov" are one person; Cyrillic yo is e."""
-    return " ".join(sorted(s.lower().replace("\u0451", "\u0435").split()))
-
-
-GUEST_DAYS = 30 * 86400  # a walk-in's name waits this long for its student, then goes
-
-
-# ponytail: remove link_door_guests, GUEST_DAYS and _norm_name once all pending walk-ins pass the 30-day limit.
-def link_door_guests(con, uid: int) -> None:
-    """A student confirmed by Microsoft (their names are KBTU's): a walk-in of the last 30 days with their full name was
-    them, only if no other student has that name (two Aruzhan Serikovas and nobody can
-    tell). Only where the door rules still hold: a public free event, not banned from the club; a
-    registration they had stays theirs (cancelled or waitlisted: they said no, the name is left alone)."""
-    s = one(con, "SELECT first_name, last_name FROM students WHERE user_id = ?", uid)
-    if not s or not s["first_name"] or not s["last_name"]:
-        return
-    norm = _norm_name(f"{s['first_name']} {s['last_name']}")
-    if not one(con, "SELECT 1 FROM door_guests WHERE norm = ? AND user_id IS NULL AND created_at > ?", norm, core.now() - GUEST_DAYS):
-        return
-    twins = sum(_norm_name(f"{r[0]} {r[1]}") == norm for r in rows(con, """SELECT first_name, last_name FROM students
-        WHERE user_id != ? AND first_name IS NOT NULL AND last_name IS NOT NULL""", uid))  # ponytail: a scan per confirmation, a norm column if it grows
-    if twins:
-        return
-    with tx(con):
-        me = Viewer(uid, one(con, "SELECT role FROM users WHERE id = ?", uid)[0], True)
-        for g in rows(con, """SELECT g.*, e.org_id FROM door_guests g JOIN events e ON e.id = g.event_id WHERE g.norm = ? AND g.user_id IS NULL
-                AND g.created_at > ? AND e.status = 'published' AND e.price IS NULL AND e.visibility = 'public' AND e.guest_list = 0
-                AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.org_id = e.org_id AND b.user_id = ?)
-                AND NOT EXISTS (SELECT 1 FROM door_guests y WHERE y.event_id = g.event_id AND y.user_id = ?)""", norm, core.now() - GUEST_DAYS, uid, uid):
-            if g["added_by"] == uid and not can(con, me, g["org_id"], "events"):
-                continue  # my own name typed at the door: no self check-in (as checkin_by_name), whoever runs the event may
-            r = one(con, "SELECT id, status, checked_in_at FROM registrations WHERE event_id = ? AND user_id = ?", g["event_id"], uid)
-            if r and (r["status"] != "going" or r["checked_in_at"]):
-                continue
-            con.execute("UPDATE door_guests SET user_id = ? WHERE id = ?", (uid, g["id"]))
-            if not r:
-                con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, walk_in, created_at, updated_at)
-                    VALUES (?, ?, 'going', ?, 1, ?, ?)""", (g["event_id"], uid, _ticket_code(con, g["event_id"]), core.now(), core.now()))
-            # as a check-in at the door: the rating ask and the levels it brings (written directly, they would be lost)
-            _came(con, one(con, "SELECT * FROM events WHERE id = ?", g["event_id"]), uid, lambda g=g: con.execute(
-                """UPDATE registrations SET checked_in_at = ?, checked_in_by = ?, checkin_manual = 1, updated_at = ? WHERE event_id = ? AND user_id = ?""",
-                (g["created_at"], g["added_by"], core.now(), g["event_id"], uid)))
-
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
@@ -269,7 +220,6 @@ from . import autoev, core, groupev  # noqa: E402
 from .cohosts import co_runs  # noqa: E402
 from .crew import kind as crew_kind  # noqa: E402
 from .seats import _event, _ticket_code, for_me, unregister  # noqa: E402
-from .profiles import _came  # noqa: E402
 from .teams import probation_field  # noqa: E402
 # the parts split out of this module (the map above), re-exported: `from .organizing import X` keeps working
 from .evfields import (QUESTIONS_MAX, QUESTION_MAX, OPTION_MAX, clean_questions, _CAMPUS_SIDES, _CAMPUS_PLACE, campus_place,  # noqa: E402,F401

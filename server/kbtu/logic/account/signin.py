@@ -49,7 +49,6 @@ def ms_link(con, uid: int, who: dict) -> None:
             listed = {**_from_list(con, uid, r), **listed}  # the main list's row first
     _fill_lat(con, uid, who.get("profile") or {}, listed)
     guests.claim(con, uid)
-    link_door_guests(con, uid)
     checkin.became_student(con, uid)  # a QR scan waiting for the sign-up counts now (the form's and the relink's path)
     if before is not None:
         _celebrate(con, by[0], before)
@@ -258,7 +257,6 @@ def id_clash(con, sid: str, new: int, old: int) -> None:
 # only when a function runs
 from . import badges, consents, deletion, journal, me_page, prefill, schedules, settings  # noqa: E402,F401
 from .. import chatsync, core, guests  # noqa: E402
-from ..organizing import link_door_guests  # noqa: E402
 from ..profiles import _celebrate, _levels  # noqa: E402
 from ..seats import ev_ref, notify  # noqa: E402
 from .prefill import _fill_lat, _from_list, prefill_mine  # noqa: E402

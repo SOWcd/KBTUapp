@@ -665,45 +665,6 @@ def test_delete_cancelled_event(env, con):
     assert not con.execute("SELECT 1 FROM files WHERE id = 90").fetchone()
 
 
-def test_door_guests(env):
-    """A19: the walk-ins typed by name before the routes went (Nov 14): a student confirmed by Microsoft with that name
-    counts as came, only when exactly one unlinked entry at that event has it."""
-    c, cfg = env
-    pres, mem, ali, bota = login(c, 70, "pres"), login(c, 71, "mem"), login(c, 72, "ali"), login(c, 74, "bota")
-    con = db.connect(cfg.db_path)
-    it_club(con, pres["id"], (mem["id"], "member"))
-    start = int(time.time()) - 600
-    for eid, price in ((1, None), (2, None), (3, 1000)):
-        con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_by, created_at, updated_at, price,
-            pay_to_name, pay_phone) VALUES (?, 1, 'published', 'Talk', '305', ?, ?, 'laptop_3d', '#3B6BFF', ?, 0, 0, ?, 'Pres', '+70000000000')""",
-            (eid, start, start + 7200, pres["id"], price))
-    M = tma(71, "Mem")
-    for eid, name in ((1, "Ali Testov"), (1, "Bota Testova"), (2, "Ali Testov"), (1, "Mem Testov")):
-        con.execute("INSERT INTO door_guests (event_id, full_name, norm, added_by, created_at) VALUES (?, ?, ?, ?, ?)",
-                    (eid, name, logic._norm_name(name), mem["id"], start + 60))
-    linked = lambda name: con.execute("SELECT user_id IS NOT NULL FROM door_guests WHERE event_id = 1 AND full_name = ?", (name,)).fetchone()  # noqa: E731
-    con.execute("UPDATE events SET status = 'cancelled' WHERE id = 2")                # the door's rules still hold
-    ms = lambda uid: logic.ms_link(con, uid, {"oid": f"o{uid}", "email": "a@kbtu.kz", "first": "", "last": "", "profile": {}})  # noqa: E731
-    ms(ali["id"])
-    came = lambda uid: con.execute("SELECT event_id, checked_in_at IS NOT NULL, walk_in FROM registrations WHERE user_id = ?", (uid,)).fetchall()  # noqa: E731
-    assert [tuple(r) for r in came(ali["id"])] == [(1, 1, 1)]
-    assert con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'rate'", (ali["id"],)).fetchone()  # as a real check-in
-    assert tuple(linked("Ali Testov")) == (1,)
-    assert came(bota["id"]) == []                                                      # "Bota Testova" is not "Bota Testov"
-    other = login(c, 75, "other")
-    con.execute("UPDATE students SET first_name = 'Mem' WHERE user_id = ?", (other["id"],))  # two students named Mem Testov
-    ms(mem["id"])
-    assert came(mem["id"]) == []                                                       # nobody can tell which one came
-    # the check-in a typed name made is taken back within 10 minutes: the name goes with it, and nothing links again
-    assert c.delete(f"/api/events/1/checkin/{ali['id']}", headers=M).status_code == 204
-    assert [tuple(r) for r in came(ali["id"])] == [(1, 0, 1)]
-    assert linked("Ali Testov") is None
-    logic.organizing.link_door_guests(con, ali["id"])
-    assert [tuple(r) for r in came(ali["id"])] == [(1, 0, 1)]
-    logic.account.delete_me(con, logic.Viewer(ali["id"], "user", True))
-    assert not con.execute("SELECT 1 FROM door_guests WHERE event_id = 1 AND norm = 'ali testov'").fetchone()
-
-
 def test_event_questions(env, con, monkeypatch):
     """Oct 30: an event's own questions at sign-up. The editor sets up to five (text or a choice); signing up answers
     them (a required one, a choice from its options); the organizers see the answers in Attendees and the CSV; they

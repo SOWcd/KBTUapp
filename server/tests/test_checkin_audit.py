@@ -397,16 +397,6 @@ def test_m23_pairing_counts_and_insert_share_one_write_lock(door, monkeypatch):
     assert locks == [True, True]
 
 
-def test_m24_retention_erases_only_expired_unlinked_walk_ins(door, monkeypatch):
-    _, _, con, _, ann, eid, host = door
-    now = (int(time.time()) // 86400) * 86400 - 5 * 3600 + 60
-    set_clock(monkeypatch, lambda: now)
-    for name, at, uid in (("old", now - organizing.GUEST_DAYS, None), ("recent", now, None), ("linked", 0, ann["id"])):
-        con.execute("INSERT INTO door_guests (event_id, full_name, norm, added_by, created_at, user_id) VALUES (?, ?, ?, ?, ?, ?)", (eid, name, name, host.id, at, uid))
-    logic.daily.stats_day(con)
-    assert {r[0] for r in con.execute("SELECT full_name FROM door_guests")} == {"recent", "linked"}
-
-
 def test_m25_deletion_scrubs_the_manual_attendance_subject(door):
     c, cfg, con, _, ann, eid, _ = door
     _mark(c, eid, f"u{ann['id']}")
@@ -528,16 +518,6 @@ def test_l4_team_door_excludes_registered_people_in_linear_work(door, monkeypatc
     monkeypatch.setattr(doorlist, "rows", rows)
     monkeypatch.setattr(doorlist, "_expected", lambda *args: [ann["id"]] * 200)
     assert len(organizing.door(con, host, eid)) == 1 and len(reads) < 10
-
-
-def test_l5_empty_legacy_guests_never_scan_all_student_names(door, monkeypatch):
-    _, _, con, _, ann, _, _ = door
-    original = organizing.rows
-    def rows(conn, sql, *args):
-        assert "SELECT first_name, last_name FROM students" not in sql
-        return original(conn, sql, *args)
-    monkeypatch.setattr(organizing, "rows", rows)
-    organizing.link_door_guests(con, ann["id"])
 
 
 def test_l7_screen_uses_the_configured_bot(door):

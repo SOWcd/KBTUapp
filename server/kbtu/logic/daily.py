@@ -242,8 +242,6 @@ def stats_day(con) -> None:
     con.execute("DELETE FROM member_codes WHERE sent_at <= ?", (core.now() - 86400,))
     con.execute("DELETE FROM profile_views WHERE day < ?", (day,))  # strangers' profile counts: today's and yesterday's stay
     con.execute("DELETE FROM fchan_feed_pages WHERE expires_at <= ?", (core.now(),))
-    from .organizing import GUEST_DAYS
-    con.execute("DELETE FROM door_guests WHERE user_id IS NULL AND created_at <= ?", (core.now() - GUEST_DAYS,))
     # the bot's copy of a message older than 30 days loses its words; the row stays, its key keeps it from going twice.
     # A device-kind broadcast keeps its mark 'p' (admin _broadcast --platform) for the 90-day delete below
     con.execute(f"""UPDATE bot_outbox SET payload = CASE WHEN {_DEVICE} THEN '{{"p":1}}' ELSE '{{}}' END WHERE send_after < ?

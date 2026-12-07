@@ -18,7 +18,7 @@ GROWS = {"users", "students", "events", "registrations", "bot_outbox", "posts", 
          "org_members", "subscriptions", "friendships", "friend_requests", "event_ratings", "receipts", "achievement_levels",
          "saved_events", "schedule_classes", "visits", "files", "rounds", "event_photos", "chat_opens", "fchan_posts", "fchan_comments",
          "gallery_photos", "credits", "round_questions", "roster_toasts", "qr_helpers", "qr_sessions", "event_guests",
-         "door_guests", "blocks", "chats"}
+         "blocks", "chats"}
 # whole-table reads that are meant: (module, function) -> the tables it may walk
 MEANT = {("logic/medals.py", "_rarity"): {"students", "achievement_levels"},
          # shortcut: the gallery feed walks gallery_photos through an index (as on main before this test saw it); rewrite the feed query when the gallery grows past ~50k photos

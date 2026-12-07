@@ -560,15 +560,6 @@ CREATE TABLE donations (
       undo TEXT,
       CHECK (status != 'confirmed' OR amount IS NOT NULL)
     ) STRICT;
-CREATE TABLE door_guests (
-      id         INTEGER PRIMARY KEY,
-      event_id   INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
-      full_name  TEXT NOT NULL,
-      norm       TEXT NOT NULL,                     -- logic._norm_name: the words sorted, lowercase, yo as e
-      added_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
-      created_at INTEGER NOT NULL,
-      user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL
-    ) STRICT;
 CREATE TABLE door_misses (
         event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2095,8 +2086,6 @@ CREATE INDEX donations_by_payment ON donations(paid_at, read_amount, recipient_n
 CREATE INDEX donations_by_sha ON donations(sha256) WHERE sha256 IS NOT NULL;
 CREATE INDEX donations_by_status ON donations(source, status, created_at);
 CREATE INDEX donations_by_user ON donations(user_id, created_at);
-CREATE INDEX door_guests_by_event ON door_guests(event_id);
-CREATE INDEX door_guests_by_norm ON door_guests(norm) WHERE user_id IS NULL;
 CREATE INDEX end_asks_by_user ON end_asks(user_id, asked_at);
 CREATE INDEX ev_matches_away ON ev_matches(away);
 CREATE INDEX ev_matches_editor ON ev_matches(updated_by);
