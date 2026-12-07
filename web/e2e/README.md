@@ -13,6 +13,19 @@ npx playwright test --project=chromium-375-dark        # the flows, one browser 
 npm run e2e:snap                                       # the screen snapshots (needs Docker)
 ```
 
+## Sheet opening measurements
+
+`sheet-open.perf.ts` uses qa.py's Ali, a held paid seat and a fresh browser context for each open. Build the revision
+being measured, then run `QA_PYTHON=../server/.venv/bin/python xvfb-run -a npx playwright test -c sheet-open.config.ts`
+from `web/`. Keep this same probe/config when measuring the base revision; set `BASELINE=1` for that run so the
+new regression assertions do not reject the old behavior. Save each run's `e2e/results/sheet-open.json` separately.
+
+Five samples per sheet, Android/iPhone profile, 375/320 px and dark/light theme run sequentially in a visible tab,
+with motion enabled and 4x CPU throttle. Both profiles use Chromium: the iPhone profile is device emulation, not
+WebKit or a physical iPhone. Each report attaches the tap-to-first-frame number, first/settled height, chunk and
+API requests, image counts, main-thread layout/decode/script time, the Chrome timeline and a settled screenshot.
+Compare the five samples' median and p75 on the same machine; production's histogram buckets are separate evidence.
+
 ## Screen snapshots
 
 `snap.spec.ts` takes the key screens at 375x812 in both themes (projects `snap-dark`, `snap-light`): the Afisha, an
