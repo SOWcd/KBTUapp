@@ -11,7 +11,7 @@ import type { Graph } from '../route';
 import { ApiErr } from './errors';
 import type { ApiKind } from '../stats';
 import { sheets } from '../state/sheets';
-import { onAndroid, tg } from '../tg';
+import { tg } from '../tg';
 import { accountClosed, accountRequest } from '../state/recovery';
 import { i18n } from '../i18n/index.svelte';
 
@@ -25,7 +25,7 @@ type ApplePass = { token: string; nonce: string; consent: string; lang?: string 
 async function changeWebSession(path: '/web/login' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
-    if (onAndroid) await import('../webpush.svelte').then((m) => m.endWebPush()).catch(() => {});
+    await import('../webpush.svelte').then((m) => m.endWebPush()).catch(() => {});
     dispatchEvent(new Event('kb:signedOut'));
   }
   webSessionChanged();
@@ -615,7 +615,6 @@ export const server = {
   channelModDecide: (id: Id, ok: boolean, again: boolean = false): Promise<void> => call('POST', `/forum-posts/${id}/mod`, { ok, again }), // held: out or removed; live: only removed; again: a lost send, re-sent
   channelModRestore: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/restore`), // a moderator's take-down undone: published anew
   channelModRepublish: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/republish`), // a live post sent anew (its message lost in Telegram)
-  revealChannelPost: (id: Id): Promise<PersonRef> => call('POST', `/forum-posts/${id}/reveal`), // the owner alone; audited
   channelReplies: (post: Id): Promise<import('./types').ChannelReply[]> => call('GET', `/forum-posts/${post}/replies`), // my replies under my anonymous post
   newChannelReply: (post: Id, body: string, link: string): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/replies`, { body, link }), // the AI first; the bot sends it seconds later
   channelThread: (post: Id): Promise<import('./types').ChannelComment[]> => call('GET', `/forum-posts/${post}/thread`), // the comments written in the app

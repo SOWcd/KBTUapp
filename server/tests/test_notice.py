@@ -1,0 +1,97 @@
+"""The creator's notice to a list of people (admin notice): matching, dry counts, preview, dedupe, delivery."""
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from kbtu import admin, db, outbox, texts
+from test_core import env  # noqa: F401  (env: the fixture)
+
+PARAMS = ["--param", "place=room 204", "--param", "contact=@senate_desk"]
+
+
+@pytest.fixture
+def people(env, monkeypatch, tmp_path):
+    _, cfg = env
+    monkeypatch.setattr(admin.config, "load", lambda: cfg)
+    con = db.connect(cfg.db_path)
+    try:
+        con.execute("""INSERT INTO users (tg_id, tg_username, lang, can_dm, role, is_founder, banned_at, created_at, seen_at) VALUES
+            (10, 'Owner', 'ru', 1, 'admin', 1, NULL, 0, 0),
+            (11, 'Alpha_one', 'en', 1, 'user', 0, NULL, 0, 0),
+            (12, 'betaTwo', 'kk', 1, 'user', 0, NULL, 0, 0),
+            (13, 'quiet', 'ru', 0, 'user', 0, NULL, 0, 0),
+            (14, 'gamma', 'ru', 1, 'user', 0, NULL, 0, 0)""")
+        lst = tmp_path / "list.txt"
+        # case, @, t.me links, an ID, a repeat, a blocked bot, unknown and malformed entries
+        lst.write_text("@ALPHA_ONE\nhttps://t.me/BetaTwo, t.me/alpha_one\n14\n@quiet\n@nobody_here\n??\n", encoding="utf-8")
+        yield con, cfg, str(lst)
+    finally:
+        con.close()
+
+
+def test_key_forms():
+    assert {admin._notice_key(x) for x in ("@Ab_cd", "ab_CD", "t.me/ab_cd", "https://t.me/Ab_cd/", "http://telegram.me/ab_cd?x=1")} == {"ab_cd"}
+    assert admin._notice_key("123") == "123"
+    assert admin._notice_key("??") is None and admin._notice_key("@ab") is None
+
+
+def test_notice_dry_preview_send_dedupe(people, capsys, monkeypatch):
+    con, cfg, lst = people
+    cmd = ["notice", "senate_note", "--to", lst, *PARAMS]
+    admin.main([*cmd, "--dry"])
+    assert capsys.readouterr().out.strip() == "reachable 3, not reachable 1, not found 2"
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox").fetchone()[0] == 0
+
+    admin.main(["notice", "senate_note", *PARAMS, "--preview", "@owner"])
+    admin.main(["notice", "senate_note", *PARAMS, "--preview", "10"])  # a preview goes again
+    assert capsys.readouterr().out.split("\n")[:2] == ["queued preview 1", "queued preview 1"]
+
+    admin.main(cmd)
+    out = capsys.readouterr().out.strip().split("\n")
+    assert out[0] == "queued 3 (already queued 0), not reachable 1, not found 2"
+    assert sorted(out[1:]) == ["not found ??", "not found @nobody_here", "not reachable @quiet"]
+    admin.main(cmd)  # the same day again: nobody twice
+    assert capsys.readouterr().out.startswith("queued 0 (already queued 3)")
+    assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'notice'").fetchone()[0] == 4
+
+    messages = []
+    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    monkeypatch.setattr(outbox, "GAP", 0)
+
+    def telegram(request):
+        messages.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True})
+
+    async def send():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            await outbox.send_due(cfg, http)
+
+    asyncio.run(send())
+    assert sorted(m["chat_id"] for m in messages) == [10, 10, 11, 12, 14]
+    by = {m["chat_id"]: m for m in messages}
+    assert by[12]["text"] == texts.bot_message("kk", "senate_note", place="room 204", contact="@senate_desk")[0]
+    assert "room 204" in by[11]["text"] and "@senate_desk" in by[11]["text"] and "reply_markup" not in by[11]
+
+
+@pytest.mark.parametrize("extra, why", [
+    (["--param", "place=x"], "needs --param contact"),
+    (["--dry"], "needs --param place"),
+])
+def test_notice_needs_its_fields(people, extra, why):
+    _, _, lst = people
+    with pytest.raises(SystemExit, match=why):
+        admin.main(["notice", "senate_note", "--to", lst, *extra])
+
+
+def test_notice_only_its_templates(people):
+    _, _, lst = people
+    with pytest.raises(SystemExit, match="template is one of"):
+        admin.main(["notice", "welcome", "--to", lst, "--dry"])
+
+
+def test_notice_templates_match_in_three_languages():
+    for kind in texts.NOTICES:
+        assert len({frozenset(__import__("re").findall(r"{(\w+)}", texts.BOT[lang][kind][0])) for lang in texts.BOT}) == 1
+        assert all(texts.BOT[lang][kind][0].startswith("\U0001f48c") for lang in texts.BOT)

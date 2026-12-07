@@ -2,12 +2,11 @@
   // Admin → Forum channel (staff tools live in Admin alone; the Forum tab looks the same for everyone).
   // What waits for a moderator is in Admin → Inbox; here this week's live ones (Take down; Publish again for
   // one whose message someone deleted in Telegram by hand), and this week's
-  // take-downs with Bring back (published anew); the owner alone reveals an anonymous author, each look audited.
+  // take-downs with Bring back (published anew). No reveal of an anonymous author here: only the server's admin CLI.
   // Every removal asks first. Below, the find-people forum's own queue and skills catalog (silent when it's off).
   import { staffOnly } from '../../lib/state/staffGate.svelte';
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import { api, type ChannelMod, type ChannelModPost, type ChannelModReply } from '../../lib/api';
-  import { session } from '../../lib/state/session.svelte';
   import { loadChannel } from '../../lib/state/channel.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -24,7 +23,6 @@
 
   let { overlay }: { overlay: Overlay } = $props();
   staffOnly(() => overlay, 'staff');
-  const owner = $derived(session.me?.role === 'admin' && !!session.me?.founder);
   let mod = $state<ChannelMod | null>(null);
   const load = () => api.channelMod().then((m) => (mod = m)).catch(() => {});
   $effect(() => { void load(); });
@@ -87,11 +85,6 @@
     try { await api.channelReplyRestore(r.id); say(t(r.undo ? 'fc.undoneSay' : 'fc.restoredSay'), 'raising_hands_3d_default'); void load(); }
     catch { mod = before; fail(); }
   }
-
-  async function reveal(p: ChannelModPost) {
-    if (!(await sheets.ask({ title: t('fc.revealAsk'), text: t('fc.revealText'), ok: t('fc.reveal'), cancel: t('common.cancel') }))) return;
-    try { const who = await api.revealChannelPost(p.id); say(t('fc.wrote', { name: who.name }), 'locked_3d'); } catch { fail(); }
-  }
 </script>
 
 {#snippet row(p: ChannelModPost, kind: 'held' | 'live' | 'removed')}
@@ -107,7 +100,6 @@
       {#if kind === 'removed'}<Button kind="gray" size="s" onclick={() => restore(p)}>{t(p.undo ? 'fc.undo' : 'fc.restore')}</Button>
       {:else}<Button kind="gray" size="s" onclick={() => decide(p, false, kind === 'held')}>{t('fc.takeDown')}</Button>{/if}{/if}
       {#if kind === 'live'}<Button kind="gray" size="s" onclick={() => republish(p)}>{t('fc.republish')}</Button>{/if}
-      {#if owner && p.anon}<Button kind="plain" size="s" onclick={() => reveal(p)}>{t('fc.reveal')}</Button>{/if}
     </span>
   </div>
 {/snippet}
@@ -123,8 +115,6 @@
       {#if kind === 'live' && r.reports}<Button kind="gray" size="s" onclick={() => replyDecide(r, true, false)}>{t('fcr.keep')}</Button>{/if}
       {#if kind === 'removed'}<Button kind="gray" size="s" onclick={() => replyRestore(r)}>{t(r.undo ? 'fc.undo' : 'fc.restore')}</Button>
       {:else}<Button kind="gray" size="s" onclick={() => replyDecide(r, false, kind === 'held')}>{t('fc.takeDown')}</Button>{/if}
-      <!-- the reply's author is its post's: the owner's reveal goes through the post (audited as there) -->
-      {#if owner && r.anon}<Button kind="plain" size="s" onclick={() => reveal({ id: r.post } as ChannelModPost)}>{t('fc.reveal')}</Button>{/if}
     </span>
   </div>
 {/snippet}

@@ -81,6 +81,12 @@
                                 creator only: queue a bot template once per reachable user. --dry counts new recipients;
                                 @username or Telegram ID queues it for one person first; --platform: only people who
                                 opened the app on that kind of device in the last 90 days (a preview goes regardless)
+  .venv/bin/python -m kbtu.admin notice <template> --to <file> [--param key=value ...] [--dry | --preview <@who>]   creator only,
+                                audited: a template of texts.NOTICES (e.g. senate_note with place and contact) once per
+                                listed person the bot can write to (once a day: ref <template>:<date>). The file: @usernames,
+                                t.me/ links or Telegram IDs, one per line or comma-separated (or --gz at the end in its place).
+                                --dry prints counts only; --preview queues it for one person first; a send prints those
+                                not reachable or not found, for a person to write to by hand
   .venv/bin/python -m kbtu.admin broadcast-android <name> [--dry | <@who>]   the template <name> (e.g. android_test) with
                                 a button to the deployment's /android.html, only to people seen on Android in the last 90 days
                                 who never opened the installed Google Play app; the same rules as broadcast
@@ -209,6 +215,9 @@
                                 a right of its own, never a club role; at once, in the audit log
   .venv/bin/python -m kbtu.admin appeals list                    who has it
   .venv/bin/python -m kbtu.admin appeals reveal <appeal id>      the author (an anonymous one's too): the creator alone, audited
+  .venv/bin/python -m kbtu.admin reveal <forum post id> --reason "<why>"   an anonymous forum post's author (Telegram name and
+                                @username): the creator alone, the reason required, audited (the app's "revealed" count); no button in the app.
+                                The reason is kept for good: the kind of violation, never a person's name
   .venv/bin/python -m kbtu.admin appeals funnel [days]           the composer's anonymous counters and the months' topics
   .venv/bin/python -m kbtu.admin help grant|revoke|list [<@username | telegram id>]   the help desk (KRI's questions handed to a person; ASK)
   .venv/bin/python -m kbtu.admin chatsync link <club slug> <chat id> main | dept "<department tag>"   a club's Telegram chat
@@ -336,6 +345,86 @@ def _broadcast(con, name: str, url: str, target: str | None = None, platform: st
                 SELECT u.id, 'app_broadcast', ?, json_object('url', ? || CASE WHEN ? THEN '?lang=' || u.lang ELSE '' END{p}), ?
                 {recipients} ORDER BY u.id""", (name, url, android, now(), *args)).rowcount
     print(f"{'would queue' if dry else 'queued'} {count}")
+
+
+def _notice_key(entry: str) -> str | None:
+    """A list entry as a lowercase username or a Telegram ID: @Name, name, t.me/name, https://t.me/name; None: neither."""
+    e = re.sub(r"^(?:https?://)?(?:www\.)?(?:t|telegram)\.me/", "", entry.strip(), flags=re.I).lstrip("@").split("?")[0].rstrip("/")
+    return e.lower() if re.fullmatch(r"[0-9]{1,19}|[A-Za-z][A-Za-z0-9_]{3,31}", e) else None
+
+
+def _notice(con, args: list[str], gz: bytes | None) -> None:
+    name, rest, params, to, dry, who = args[1], args[2:], {}, None, False, None
+    while rest:
+        flag = rest.pop(0)
+        if flag == "--to" and rest and to is None:
+            to = rest.pop(0)
+        elif flag == "--param" and rest and re.fullmatch(r"[a-z]+=.+", rest[0], re.S):
+            k, v = rest.pop(0).split("=", 1)
+            params[k] = v
+        elif flag == "--dry" and not dry and who is None:
+            dry = True
+        elif flag == "--preview" and rest and not dry and who is None:
+            who = rest.pop(0)
+        else:
+            sys.exit(__doc__)
+    if name not in texts.NOTICES:
+        sys.exit(f"notice: the template is one of {', '.join(texts.NOTICES)}")
+    try:
+        for lang in texts.BOT:
+            texts.bot_message(lang, name, **params)
+    except KeyError as exc:
+        sys.exit(f"notice: needs --param {exc.args[0]}=...")
+    payload = json.dumps({"t": name, "p": params}, ensure_ascii=False)
+    with db.tx(con, write=not dry):
+        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0") \
+            or sys.exit("notice: needs the active creator admin")
+        if who is not None:  # a preview goes again each time (the owner checks a changed text), reachable or not
+            key = _notice_key(who) or sys.exit("notice: expected @username or Telegram ID")
+            matches = rows(con, "SELECT id FROM users WHERE tg_id = ?" if key.isdigit() else "SELECT id FROM users WHERE lower(tg_username) = ? LIMIT 2", key)
+            if len(matches) != 1:
+                sys.exit("notice: no unique preview recipient; use their Telegram ID")
+            ref = f"p{time.time_ns()}"
+            con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)", (matches[0]["id"], ref, payload, now()))
+            log_action(con, owner[0], "notice", f"notice:{ref}", json.dumps({"template": name, "params": params, "preview": 1}, ensure_ascii=False))
+            print("queued preview 1")
+            return
+        if gz is not None:
+            raw = gz
+        elif to is not None:
+            try:
+                raw = Path(to).read_bytes()
+            except OSError:
+                sys.exit(f"notice: can't read {to}")
+        else:
+            sys.exit("notice: --to <file> (or --gz) names the list")
+        try:
+            entries = [e for e in re.split(r"[\s,;]+", raw.decode("utf-8-sig")) if e]
+        except UnicodeError:
+            sys.exit("notice: the list must be UTF-8 text")
+        ref = f"{name}:{time.strftime('%Y-%m-%d', time.gmtime(now() + TZ))}"  # one a day per person: a rerun queues nobody twice
+        reach, unreachable, missing, seen = [], [], [], set()
+        for entry in entries:
+            key = _notice_key(entry)
+            if key is not None and key in seen:
+                continue
+            seen.add(key)
+            u = key and one(con, f"""SELECT id, can_dm = 1 AND banned_at IS NULL AND tg_id > 0 AS ok FROM users
+                WHERE {'tg_id = ?' if key.isdigit() else 'lower(tg_username) = ?'} ORDER BY ok DESC, seen_at DESC LIMIT 1""", key)
+            (missing if not u else reach if u["ok"] else unreachable).append(u["id"] if u and u["ok"] else entry)
+        reach = list(dict.fromkeys(reach))
+        if dry:
+            print(f"reachable {len(reach)}, not reachable {len(unreachable)}, not found {len(missing)}")
+            return
+        queued = sum(con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)",
+                                 (uid, ref, payload, now())).rowcount for uid in reach)
+        log_action(con, owner[0], "notice", f"notice:{ref}", json.dumps({"template": name, "params": params, "queued": queued,
+                   "unreachable": len(unreachable), "missing": len(missing)}, ensure_ascii=False))
+    print(f"queued {queued} (already queued {len(reach) - queued}), not reachable {len(unreachable)}, not found {len(missing)}")
+    for e in unreachable:
+        print("not reachable", e)
+    for e in missing:
+        print("not found", e)
 
 
 def _unpack_gz(encoded: str, label: str) -> bytes:
@@ -847,6 +936,8 @@ def main(args: list[str]) -> None:
             platform = rest.pop(at + 1)
             rest.pop(at)
         _broadcast(con, *rest, platform=platform)
+    elif cmd == "notice" and len(args) >= 2:
+        _notice(con, args, gz)
     elif cmd == "broadcast-android" and len(args) in (2, 3) and gz is None:
         _broadcast(con, args[1], f"https://{cfg.domain}/android.html", *args[2:], platform="android", android=True)
     elif cmd == "android-welcome" and (len(args) == 2 or args[1:] == ["on", "--dry"]):
@@ -1635,6 +1726,13 @@ def main(args: list[str]) -> None:
                 print(m["month"], m["total"], " ".join(f"{k} {n}" for k, n in sorted(m["topics"].items())))
         else:
             sys.exit(__doc__)
+    elif cmd == "reveal" and len(args) == 4 and args[1].isdigit() and args[2] == "--reason":
+        from .logic import fchannel
+        reason = args[3].strip() or sys.exit("--reason: why, in words")
+        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0") \
+            or sys.exit("no owner (an active founder admin)")
+        p = fchannel.reveal(con, owner[0], int(args[1]), reason) or sys.exit(f"post {args[1]}: no anonymous post (gone, signed, or its author deleted the account)")
+        print(f"post {args[1]}: {p['tg_first_name']} {p['tg_last_name'] or ''}  @{p['tg_username'] or '-'}")
     elif cmd == "chatsync":
         _chatsync(con, cfg, args[1:])
     elif cmd == "redelete":

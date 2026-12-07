@@ -82,6 +82,9 @@ RU = {
     "android_test": ("🤖 <b>KBTU App выходит в Google Play!</b>\nНужны тестировщики с Android: поставь приложение раньше всех и помоги с запуском 👇", "📲 Стать тестировщиком"),
     "android_welcome": ("🎉 <b>Спасибо за установку KBTU App из Google Play!</b>\n🤖 Ты помогаешь приложению выйти в Play для всех 💙", "🚀 Открыть"),
     "vote_1": ("👍 Интересно", None), "vote_0": ("🔕 Не присылать", None),
+    # a notice to a list of students (admin notice): place and contact are the creator's own --param words
+    "senate_note": ("💌 <b>Тебе пришла анонимная записка от Сената SITE!</b>\nЗабери её: {place}.\nМожно подойти и забрать молча или написать ответственному: {contact}.", None),
+    "senate_note_solo": ("💌 <b>Тебе пришла анонимная записка от Сената SITE!</b>\nЗабери её: {place}.\nМожно просто подойти и забрать её молча.", None),
     "santa_drawn": ("🎅 Жеребьёвка прошла: <b>{title}</b>\n🎁 Узнай, кому даришь", "🎁 Узнать"),
     "santa_open": ("🎅 <b>{org}</b> играет в Тайного Санту\n🎁 Напиши вишлист, и ты в игре{terms}", "🎄 Играть"),
     "santa_soon": ("⏳ Тайный Санта <b>{org}</b>: вишлисты до {until}\n🎁 Напиши свой, и ты в игре{terms}", "🎄 Играть"),
