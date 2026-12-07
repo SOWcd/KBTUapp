@@ -23,6 +23,8 @@ vi.mock('../../screens/sheets/EventSheet.svelte', () => ({ default: 'EventSheet'
 vi.mock('../../screens/sheets/PersonSheet.svelte', () => ({ default: 'PersonSheet' }));
 vi.mock('../../screens/sheets/AcademicSheet.svelte', () => ({ default: 'AcademicSheet' }));
 vi.mock('../../screens/club/StudioPane.svelte', () => ({ default: 'StudioPane' }));
+vi.mock('../../screens/profile/AwardsSheet.svelte', () => ({ default: 'AwardsSheet' }));
+vi.mock('../../screens/sheets/PaySheet.svelte', () => ({ default: 'PaySheet' }));
 vi.mock('./session.svelte', () => ({
   session: h.session,
   loadMe: () => Promise.resolve(),
@@ -48,7 +50,7 @@ vi.mock('../map', () => ({ warmMap: () => {} }));
 vi.mock('../stats', () => ({ count: () => {}, timed: () => {} }));
 vi.mock('../../ui/burst', () => ({ burst: () => {} }));
 
-import { openDeepLink, openers, resumeGame } from './openers';
+import { chunks, openDeepLink, openers, resumeGame, warm } from './openers';
 
 const H10 = 'ABCDEFGHIJ', H16 = '0123456789abcdef', H24 = '0123456789abcdef01234567', H32 = H16 + H16;
 const app = {
@@ -56,6 +58,16 @@ const app = {
   checkIn: h.rec('app.checkIn'), takeDoor: h.rec('app.takeDoor'),
 };
 const tick = () => new Promise((r) => setTimeout(r));
+
+it.each(['awards', 'pay'] as const)('%s opens synchronously after its startup warm-up', async (sheet) => {
+  warm(chunks[sheet]);
+  await vi.dynamicImportSettled();
+  const opened = sheet === 'pay' ? openers.pay(12) : openers.awards();
+  // No await: the first tap must reach open() in this task, with its own props and telemetry.
+  expect(h.log).toEqual([['open', sheet === 'pay' ? 'PaySheet' : 'AwardsSheet', sheet === 'pay' ? { id: 12 } : {}, `sheet.${sheet}`, undefined]]);
+  await opened;
+});
+
 async function run(p: string, afterSignIn = false) {
   const opened = openDeepLink(p, app, afterSignIn);
   await tick(); await tick();

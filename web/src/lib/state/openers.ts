@@ -53,6 +53,8 @@ export const chunks = {
   person: () => import('../../screens/sheets/PersonSheet.svelte'),
   club: () => import('../../screens/sheets/ClubSheet.svelte'),
   ticket: () => import('../../screens/sheets/TicketView.svelte'), // the ticket brings the QR encoder: its own chunk, fetched once the app is idle
+  pay: () => import('../../screens/sheets/PaySheet.svelte'),
+  awards: () => import('../../screens/profile/AwardsSheet.svelte'),
   stories: () => import('../../screens/sheets/Stories.svelte'),
   photos: () => import('../../screens/sheets/PhotoViewer.svelte'),
   album: () => import('../../screens/sheets/AlbumGrid.svelte'),
@@ -135,7 +137,7 @@ export const openers = {
   /** a saved draft as students will see it once it's published: the editor's preview of the draft as the server has it */
   draftPreview: (id: Id): void => void api.event(id).then((e) => sheets.preview({ ...e, status: 'published' }), () => say(t('common.error'), 'warning_3d')),
   ticket: (id: Id) => lazy(chunks.ticket, { id }, 'sheet.ticket'),
-  pay: (id: Id) => lazy(() => import('../../screens/sheets/PaySheet.svelte'), { id }, 'sheet.pay'), // a held seat of a paid event: the Kaspi details and the receipt
+  pay: (id: Id) => lazy(chunks.pay, { id }, 'sheet.pay'), // a held seat of a paid event: the Kaspi details and the receipt
   receipt: (receipt: AttendeeReceipt, name: string, ondone?: () => void) => lazy(() => import('../../screens/club/ReceiptSheet.svelte'), { receipt, name, ondone }), // the organizer's look at one receipt
   /** an album full screen, from photo `start`; `onremove` takes one out and answers with what is left */
   //   from: the thumbnail it grows out of and shrinks back into (one element, or one per photo: the grid's, the mosaic's)
@@ -285,7 +287,7 @@ export const openers = {
   /** KBTU's anthem to listen to and learn: Profile's row, startapp=anthem */
   anthem: () => lazy(() => import('../../screens/sheets/AnthemSheet.svelte'), {}),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
-  awards: () => lazy(() => import('../../screens/profile/AwardsSheet.svelte'), {}, 'sheet.awards'),
+  awards: () => lazy(chunks.awards, {}, 'sheet.awards'),
   /** Admin → Clubs and schools: every organization by name */
   adminClubs: () => lazy(() => import('../../screens/admin/AdminClubs.svelte'), {}),
   adminChats: () => lazy(() => import('../../screens/admin/AdminChats.svelte'), {}),

@@ -37,8 +37,9 @@ function webSessionChanged(): void {
 
 // the start's first answers, asked for by index.html with the page: each taken once, in the first seconds, and only when
 // signed with the initData this app holds (else the call goes out as usual)
-type First = { auth: string; at: number; r: Record<string, Promise<Response> | undefined> };
-function first(path: string): Promise<Response> | undefined {
+type FirstCall = { promise: Promise<Response>; hidden: boolean };
+type First = { auth: string; at: number; r: Record<string, FirstCall | undefined> };
+function first(path: string): FirstCall | undefined {
   const f = (window as { __kbFirst?: First }).__kbFirst, p = f?.r[path];
   if (!f || !p) return undefined;
   delete f.r[path];
@@ -75,48 +76,75 @@ const staffOf = (method: string, path: string, event?: Id): Record<string, strin
 export const onFail: { fn: ((kind: ApiKind, route: string) => void) | null } = { fn: null };
 export const routeOf = (method: string, path: string): string => `${method} ${path.split('?')[0].replace(/\/\d+(?=\/|$)/g, '/N')}`;
 
+async function visible(account: AbortSignal): Promise<void> {
+  while (document.hidden && !account.aborted) await new Promise<void>((resolve) => {
+    const changed = () => {
+      if (document.hidden && !account.aborted) return;
+      document.removeEventListener('visibilitychange', changed);
+      account.removeEventListener('abort', changed);
+      resolve();
+    };
+    document.addEventListener('visibilitychange', changed);
+    account.addEventListener('abort', changed, { once: true });
+  });
+}
+
 // exported for lib/api/akoTeam.ts, the admissions desk's calls: kept out of the start bundle
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
   if (accountClosed()) throw new ApiErr('forbidden', 'init_data');
   const account = accountRequest();
   let r: Response, data: unknown;
   const raw = body instanceof Blob; // a file goes as the body itself (POST /api/photos)
-  // Use a separate timeout on older webviews that cannot combine abort signals.
-  const timeout = !raw && AbortSignal.timeout?.(100_000);
-  const fallback = timeout && !AbortSignal.any ? new AbortController() : null;
-  const cancel = () => fallback?.abort();
-  if (fallback && timeout) {
-    account.addEventListener('abort', cancel, { once: true });
-    timeout.addEventListener('abort', cancel, { once: true });
-  }
-  const send = () => fetch('/api' + path, {
-    method,
-    headers: { ...authHeaders(path.startsWith('/web/')), ...staffOf(method, path, staffEvent), ...(body === undefined ? {} : { 'Content-Type': raw ? body.type || 'application/octet-stream' : 'application/json' }) },
-    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
-    // a lost answer (a deploy's restart, iOS backgrounding the app) would spin forever: Cloudflare gives up at 100 s
-    // anyway; files are spared (a slow upload takes longer). No AbortSignal.timeout before iOS 16: no limit there
-    signal: timeout ? (fallback?.signal ?? AbortSignal.any([account, timeout])) : account,
-  });
-  try {
-    let p = (method === 'GET' && body === undefined && first(path)) || send();
-    // a deploy's restart (the proxy's 502-504, or a dropped line for a few seconds) is waited out, ~8 s in all, instead
-    // of a failure: /me decides whether the app opens at all, and the launch's other reads (posts, past events, chats,
-    // clubs) failed without it: /posts 8x as often as /me (stats, Nov 29-Dec 4). Reads only, so a repeat is harmless
-    if (method === 'GET') for (const ms of RESTART) {
-      const x = await p.catch(() => null);
-      if (x && !RESTARTING.has(x.status) || account.aborted) break;
-      await new Promise((ok) => setTimeout(ok, ms));
-      p = send();
-    }
-    r = await p;
-    if (r.status !== 204) data = await r.json().catch(() => null);
-  } catch {
-    if (!account.aborted) onFail.fn?.('network', routeOf(method, path));
-    throw new ApiErr('unavailable', 'network');
-  } finally {
+  for (let resumed = false; ; resumed = true) {
+    if (resumed) await visible(account);
+    if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
+    let hidden = document.hidden;
+    const changed = () => { hidden ||= document.hidden; };
+    document.addEventListener('visibilitychange', changed);
+    // A resumed read gets a fresh timeout; the old one may have expired while the app was away.
+    // Use a separate timeout on older webviews that cannot combine abort signals.
+    const timeout = !raw && AbortSignal.timeout?.(100_000);
+    const fallback = timeout && !AbortSignal.any ? new AbortController() : null;
+    const cancel = () => fallback?.abort();
     if (fallback && timeout) {
-      account.removeEventListener('abort', cancel);
-      timeout.removeEventListener('abort', cancel);
+      account.addEventListener('abort', cancel, { once: true });
+      timeout.addEventListener('abort', cancel, { once: true });
+    }
+    const send = () => fetch('/api' + path, {
+      method,
+      headers: { ...authHeaders(path.startsWith('/web/')), ...staffOf(method, path, staffEvent), ...(body === undefined ? {} : { 'Content-Type': raw ? body.type || 'application/octet-stream' : 'application/json' }) },
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+      // a lost answer (a deploy's restart, iOS backgrounding the app) would spin forever: Cloudflare gives up at 100 s
+      // anyway; files are spared (a slow upload takes longer). No AbortSignal.timeout before iOS 16: no limit there
+      signal: timeout ? (fallback?.signal ?? AbortSignal.any([account, timeout])) : account,
+    });
+    try {
+      const early = !resumed && method === 'GET' && body === undefined && first(path);
+      hidden ||= !!early && early.hidden;
+      let p = early ? early.promise : send();
+      // a deploy's restart (the proxy's 502-504, or a dropped line for a few seconds) is waited out, ~8 s in all, instead
+      // of a failure: /me decides whether the app opens at all, and the launch's other reads (posts, past events, chats,
+      // clubs) failed without it: /posts 8x as often as /me (stats, Nov 29-Dec 4). Reads only, so a repeat is harmless
+      if (method === 'GET' && !resumed) for (const ms of RESTART) {
+        const x = await p.catch(() => null);
+        if (x && !RESTARTING.has(x.status) || !x && (hidden || document.hidden) || account.aborted) break;
+        await new Promise((ok) => setTimeout(ok, ms));
+        p = send();
+      }
+      r = await p;
+      if (r.status !== 204) data = await r.json().catch(() => null);
+      break;
+    } catch {
+      hidden ||= document.hidden;
+      if (!account.aborted) onFail.fn?.(hidden ? 'away' : 'network', routeOf(method, path));
+      // Only reads can be replayed, once, when visible. Remember a hide/show even if rejection arrived after it.
+      if (account.aborted || !hidden || method !== 'GET' || resumed) throw new ApiErr('unavailable', 'network');
+    } finally {
+      document.removeEventListener('visibilitychange', changed);
+      if (fallback && timeout) {
+        account.removeEventListener('abort', cancel);
+        timeout.removeEventListener('abort', cancel);
+      }
     }
   }
   if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
