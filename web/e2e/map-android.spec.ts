@@ -25,6 +25,7 @@ for (const n of [1, 2, 3, 4, 5, 6]) test(`map ${n}`, async ({ page, open }, info
   await expect(btn).toBeVisible();
   const runs: Run[] = [];
   for (let i = 0; i < 6; i++) {
+    if (i === 5) void page.waitForSelector('.panel > .stage').then(() => page.waitForTimeout(650)).then(() => page.screenshot({ path: `e2e/results/shots/${old ? 'before' : 'after'}-${n}-at650ms.png` })).catch(() => {});
     runs.push(await btn.evaluate(async (b: HTMLElement) => {
       performance.clearMarks('map-drawn');
       const t0 = performance.now(), at: number[] = [];

@@ -6,16 +6,18 @@
   import { overview as sheet, tilesOf as tilesAt, Z0 as SHEET_Z } from '../../lib/mapgl';
   setWorkerUrl(workerUrl);
   const warmed: HTMLImageElement[] = [];
+  /** the first floor of our map in four tiles, twice as sharp as its overview: each one's place [x, y] and picture */
+  const quarters = (dark: boolean) => [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) =>
+    ({ x, y, src: tilesAt('kbtu', dark, 1).replace('{z}', String(SHEET_Z + 1)).replace('{x}_{y}', `${2 ** SHEET_Z + x}_${2 ** SHEET_Z + y}`) }));
   /** Ahead of the first tap (lib/map.ts warmMap, in an idle moment after the app starts, so the first tap
    *  opens the map at once): MapLibre's workers started, the floor the map opens on by default decoded as its overview,
    *  its first tiles in the browser's cache. This chunk itself is loaded by whoever calls this */
   export function warm(): void {
     if (warmed.length) return;
     prewarm();
-    const at = 2 ** SHEET_Z;
     for (const dark of [false, true]) { // ours opens by default, light or dark by the look (not known here)
       const im = new Image(); im.src = sheet('kbtu', dark, 1); void im.decode().catch(() => {}); warmed.push(im);
-      for (const x of [at, at + 1]) for (const y of [at, at + 1]) fetch(tilesAt('kbtu', dark, 1).replace('{z}', String(SHEET_Z + 1)).replace('{x}_{y}', `${x}_${y}`)).catch(() => {});
+      for (const q of quarters(dark)) fetch(q.src).catch(() => {});
     }
   }
 </script>
@@ -317,6 +319,10 @@
   // MapLibre starts once the map has come in: its start (a WebGL context, shaders, glyphs, tiles) inside the iris left
   // it 2-4 frames on a slow phone. Till then the floor's overview stands in the same place. A finger or a key starts it
   // sooner, before any handler here asks for `map`; opened on a place or the way out, which move the camera, at once
+  const plain = untrack(() => !place && !exit);
+  // ...sharper than the overview alone, on the floor it opens on, until another floor or map is looked at
+  let sharp = $state(plain && !localStorage.getItem('kb-old-map')); // TEMP
+  $effect(() => { if (cur !== 1 || ver !== 'kbtu') sharp = false; });
   function start() {
     if (map) return;
     const dark = look === 'dark';
@@ -328,7 +334,7 @@
   }
 
   onMount(() => {
-    if (place || exit || localStorage.getItem('kb-old-map')) start(); else followHome(); // TEMP: the switch, for before/after on one machine
+    if (!plain || localStorage.getItem('kb-old-map')) start(); else followHome(); // TEMP: the switch, for before/after on one machine
     for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown']) panel.addEventListener(k, start, { capture: true, passive: true });
     if (at) glideTo(...fromMain(ver, at.u, at.v), 3.2, true);
     door.appear(() => { if (!gone) start(); });
@@ -352,7 +358,7 @@
 
 <div class="panel theme-{look}" class:main={ver !== 'kbtu'} class:kbtu={ver === 'kbtu'} bind:this={panel}>
   <div class="stage" bind:this={stage} role="img" aria-label={title} use:gestures>
-    <div class="first" bind:this={first}>{#if ghost}{#key ghost}<img class="ghost" bind:this={ghostEl} src={ghost} alt="" draggable="false" />{/key}{/if}{#key `${ver}${cur}`}<img src={overview(ver, look === 'dark', cur)} alt="" draggable="false" />{/key}</div>
+    <div class="first" bind:this={first}>{#if ghost}{#key ghost}<img class="ghost" bind:this={ghostEl} src={ghost} alt="" draggable="false" />{/key}{/if}{#key `${ver}${cur}`}<img src={overview(ver, look === 'dark', cur)} alt="" draggable="false" />{/key}{#if sharp && cur === 1 && ver === 'kbtu'}{#each quarters(look === 'dark') as q (q.src)}<img class="q" style:left="{q.x * 50}%" style:top="{q.y * 50}%" src={q.src} alt="" draggable="false" />{/each}{/if}</div>
     <div class="gl" bind:this={gl}></div>
     <div class="plan" bind:this={plan} style:aspect-ratio="1 / {AR}">
       <!-- what stands on the plan: the room found, the way, the tints, my flaws' marks -->
@@ -404,6 +410,7 @@
      follows the camera by a transform alone */
   .first { position: absolute; left: 0; top: 0; width: 512px; height: 512px; transform-origin: 0 0; pointer-events: none; }
   .first img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
+  .first .q { width: 50%; height: 50%; }
   /* on the picture itself: iOS stopped drawing a filter on its parent once the iris animated the panel and the stage
      over it (owner's screenshot, Oct 26: a white plan in the dark look). The tiles are inverted the same in MapLibre */
   .theme-dark.main .first img { filter: invert(0.95) hue-rotate(180deg); }
