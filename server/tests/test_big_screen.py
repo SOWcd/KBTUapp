@@ -55,6 +55,12 @@ def test_old_event_sessions_take_no_start_and_no_scan(env, con):
     r = c.post("/api/checkin", headers=tma(2), json={"p": _signed(cfg, team, t // checkin.SLOT)})
     assert r.status_code == 409 and con.execute("SELECT COUNT(*) FROM qr_marks WHERE session_id = ?", (team,)).fetchone()[0] == 0
     assert _me(c, 9)["checkin"]["session"] != team                       # the capsule never points at one
+    listed = {r["session"] for r in c.get("/api/screens", headers=tma(9)).json()}
+    assert old not in listed and team not in listed                      # nor the organizer's list, open as they are
+    con.execute("UPDATE qr_sessions SET ended_at = ? WHERE id = ?", (t, team))
+    assert team not in {r["session"] for r in c.get("/api/screens", headers=tma(9)).json()}  # ... or ended a moment ago
+    row = con.execute("SELECT * FROM qr_sessions WHERE id = ?", (team,)).fetchone()
+    assert checkin._state(con, cfg.token_key, row)["param"] is None      # and no code that can't be scanned
     for gone in ("/api/events/77/screen", "/api/events/77/crew-screen", "/api/events/77/door-team"):
         assert c.post(gone, headers=tma(9), json={}).status_code in (404, 405)
     assert c.put("/api/events/77/audience", headers=tma(9), json={"audience": "team"}).status_code in (404, 405)

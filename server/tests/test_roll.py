@@ -131,7 +131,42 @@ def test_event_gives_title_and_list_whatever_its_status(env, con):
     assert _start(c, 9, org=oid).json()["session"] != b["session"]              # the club's own, beside the event's
     assert _scan(c, 1, b["param"]).json()["done"]
     assert c.get(f"/api/roll/{b['session']}", headers=tma(9)).json()["rows"][0]["how"] == "scan"   # her seat's row
-    assert con.execute("SELECT checked_in_at FROM registrations WHERE event_id = ?", (eid,)).fetchone()[0] is None  # never the event's door
+    assert con.execute("SELECT checked_in_at FROM registrations WHERE event_id = ?", (eid,)).fetchone()[0] is None  # a draft: never its door (a published one: the next test)
+    con.close()
+
+
+def test_an_events_roll_call_checks_in_who_holds_a_seat(env, con):
+    """The owner: attendance at an event's roll call counts (stats, medals) as at its door; never a seat made."""
+    c, cfg = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    ids = {tg: (login(c, tg, n), c.get("/api/me", headers=tma(tg)).json()["id"])[1] for tg, n in ((1, "ann"), (2, "bob"), (3, "cat"), (4, "eve"))}
+    eid = con.execute("""INSERT INTO events (org_id, title, description, place, starts_at, status, created_by, created_at, updated_at)
+        VALUES (?, 'Night', '', '', ?, 'published', ?, 0, 0)""", (oid, logic.now(), ids[1])).lastrowid
+    for tg, st in ((1, "going"), (2, "cancelled"), (4, "going")):
+        con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 0)", (eid, ids[tg], st, f"t{tg}"))
+    b = _start(c, 9, event=eid).json()
+    for tg in (1, 2, 3):
+        assert _scan(c, tg, b["param"]).json()["done"]
+    reg = lambda tg: con.execute("SELECT checked_in_at, checked_in_by, checkin_manual FROM registrations WHERE event_id = ? AND user_id = ?", (eid, ids[tg])).fetchone()  # noqa: E731
+    at = reg(1)[0]
+    assert at and reg(1)[1:] == (None, 0)                                       # her seat: checked in, by her own scan
+    assert con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND ref = ?", (ids[1], f"rate:{eid}")).fetchone()  # as the door does
+    assert reg(2)[0] is None and reg(3) is None                                 # a cancelled seat stays so; no seat made
+    assert con.execute("SELECT COUNT(*) FROM registrations WHERE event_id = ?", (eid,)).fetchone()[0] == 3
+    con.execute("UPDATE registrations SET checked_in_at = 1 WHERE event_id = ? AND user_id = ?", (eid, ids[1]))
+    _scan(c, 1, b["param"])
+    assert reg(1)[0] == 1                                                       # once: a repeat never moves it
+    row = next(r["key"] for r in c.get(f"/api/roll/{b['session']}", headers=tma(9)).json()["rows"] if r["user"] is None)
+    c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": row, "on": True})
+    assert reg(4)[0] and reg(4)[1:] == (c.get("/api/me", headers=tma(9)).json()["id"], 1)  # her row by hand
+    c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": row, "on": False})
+    assert tuple(reg(4)) == (None, None, 0)                                            # ... taken back with the hand mark
+
+    con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (logic.now() + 9 * 86400, eid))
+    con.execute("UPDATE registrations SET checked_in_at = NULL WHERE event_id = ?", (eid,))
+    _scan(c, 1, b["param"])
+    c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": row, "on": True})
+    assert reg(1)[0] is None and reg(4)[0] is None                              # a roll call days before: its door isn't open
     con.close()
 
 

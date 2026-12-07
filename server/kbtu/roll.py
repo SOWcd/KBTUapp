@@ -85,6 +85,19 @@ def scanned(con, sid: int, uid: int) -> None:
             con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, uid))
 
 
+def came(con, s, uid: int, t: int, by: int | None = None) -> None:
+    """An event's roll call counts at its door: who holds a seat there is checked in once, as the door scanner does
+    (medals, the rating ask), and only while its door is open; `by`: the organizer's hand. Never a seat made, never
+    anyone without one; a paid seat with a flagged receipt waits for the door's own look (doorscan._held)."""
+    e = s["roll_event_id"] and one(con, "SELECT * FROM events WHERE id = ?", s["roll_event_id"])
+    if not e or logic.doorscan._admission_shut(con, e, t):
+        return
+    r = one(con, "SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going' AND checked_in_at IS NULL", e["id"], uid)
+    if r and not (e["price"] and not e["guest_list"] and logic.doorscan.flagged(con, r["id"])):
+        logic.medals._came(con, e, uid, lambda: con.execute("UPDATE registrations SET checked_in_at = ?, checked_in_by = ?, checkin_manual = ?, updated_at = ? WHERE id = ?",
+                                                             (t, by, int(by is not None), t, r["id"])))
+
+
 def _mine(con, v: Viewer, sid: int, door: bool = False):
     """A roll call I run (its club's events right, the app's admin); door: or whose door the volunteers ledger handed me
     (the board and Finish only: the list, its links and the CSV stay the organizers')."""
@@ -186,13 +199,22 @@ def clear_list(con, key: bytes, v: Viewer, sid: int) -> dict:
 def hand(con, key: bytes, v: Viewer, sid: int, row: object, on: bool) -> dict:
     """A row of the list marked by hand (someone with no phone), or that mark taken back; a scan is never undone here."""
     with tx(con):
-        _mine(con, v, sid)
-        if not isinstance(row, str) or not one(con, "SELECT 1 FROM qr_expected WHERE session_id = ? AND door_key = ?", sid, row):
+        s = _mine(con, v, sid)
+        x = isinstance(row, str) and one(con, "SELECT email FROM qr_expected WHERE session_id = ? AND door_key = ?", sid, row)
+        if not x:
             raise ApiError("not_found")
+        u, t = re.fullmatch(r"#u(\d+)", x["email"]), now()  # u: an event's sign-up row (_seed), that account
         if on:
-            con.execute("INSERT OR IGNORE INTO qr_hand_marks (session_id, who, marked_by, at) VALUES (?, ?, ?, ?)", (sid, "x" + row, v.id, now()))
+            if con.execute("INSERT OR IGNORE INTO qr_hand_marks (session_id, who, marked_by, at) VALUES (?, ?, ?, ?)", (sid, "x" + row, v.id, t)).rowcount and u:
+                came(con, s, int(u[1]), t, v.id)
         else:
+            h = one(con, "SELECT marked_by, at FROM qr_hand_marks WHERE session_id = ? AND who = ?", sid, "x" + row)
             con.execute("DELETE FROM qr_hand_marks WHERE session_id = ? AND who = ?", (sid, "x" + row))
+            r = h and u and s["roll_event_id"] and one(con, """SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND checkin_manual = 1
+                AND checked_in_by = ? AND checked_in_at = ?""", s["roll_event_id"], int(u[1]), h["marked_by"], h["at"])
+            if r:  # the check-in this hand mark made (came), taken back with it
+                logic.medals._uncame(con, s["roll_event_id"], int(u[1]), lambda: con.execute("""UPDATE registrations SET checked_in_at = NULL,
+                    checked_in_by = NULL, checkin_manual = 0, updated_at = ? WHERE id = ?""", (t, r["id"])))
         log_action(con, v.id, "checkin_hand" if on else "checkin_unhand", f"qr:{sid}", json.dumps({"who": "x"}))
     return board(con, key, v, sid, lease=False)
 
