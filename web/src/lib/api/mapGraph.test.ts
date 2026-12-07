@@ -12,6 +12,7 @@ it('shares a map graph read, retries a failure and reuses the loaded graph', asy
   // a 500, not a dropped line or a restart's 502-504: those a read waits out itself (client.ts RESTART)
   const fetch = vi.fn().mockResolvedValueOnce(new Response('', { status: 500 })).mockResolvedValueOnce(Response.json(graph));
   vi.stubGlobal('window', {});
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
   vi.stubGlobal('fetch', fetch);
   try {
     const failed = server.mapGraph();

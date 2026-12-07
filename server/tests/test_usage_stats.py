@@ -142,7 +142,7 @@ def test_web_flows_errors_and_timings_match_the_allowlist():
     assert tuple(union("JsShape")) == stats.JS_SHAPES and tuple(union("JsOther")) == stats.JS_OTHER
     assert tuple(union("JsKind")) == stats.JS_KINDS and tuple(union("ApiKind")) == stats.API_KINDS
     codes = re.search(r"interface ApiError \{ error: (.*?);", (web / "lib/api/types.ts").read_text(encoding="utf-8")).group(1)
-    assert set(re.findall(r"'([a-z_]+)'", codes)) == set(stats.API_KINDS) - {"network", "server", *stats.EXPECTED}  # the server's codes, all of them
+    assert set(re.findall(r"'([a-z_]+)'", codes)) == set(stats.API_KINDS) - {"network", "away", "server", *stats.EXPECTED}  # the server's codes, all of them
     client = (web / "lib/api/client.ts").read_text(encoding="utf-8")  # a 403's reason only (a 400 may say 'consent' too)
     assert "r.status === 403 ? (data as ApiError | null)?.message" in client and "why === 'consent' ? 'consent' : why === 'init_data' ? 'expired'" in client
     assert len(re.search(r"TTI_EDGES = \[(.*?)\]", src).group(1).split(",")) + 1 == len(stats.TTI)
@@ -220,6 +220,17 @@ def test_week_digest(env, con):
     assert "  api.tab.forum.network 7 (+250%)" in w and w[-1].startswith("🆕 Since Nov 20: share 4 · ")
     assert "  not errors: consent asked 34 · sign-in expired 9" in w and not any(".consent " in x or ".expired " in x for x in w)
     assert "  js.tab.afisha.type 3 (new)" in w and "  no answer outside api calls: 85" in w and not any(".fetch " in x for x in w)
+
+
+def test_backgrounded_fetches_count_separately_from_errors(con, monkeypatch):
+    set_clock(monkeypatch, lambda: at(MONDAY - 1))
+    counts = {"api.tab.afisha.away": 20, "call.GET /events.away": 20,
+              "api.tab.afisha.network": 2, "call.GET /events.network": 2}
+    stats.add(con, 9, counts)
+    assert totals(con) == counts
+    report = stats.week(con, MONDAY)
+    assert ".away" not in report and "events away" not in report
+    assert "api.tab.afisha.network 2" in report and "calls: GET /events network 2" in report
 
 
 def test_usage_numbers(env):
