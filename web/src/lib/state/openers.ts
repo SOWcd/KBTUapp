@@ -172,7 +172,7 @@ export const openers = {
   volPerson: (id: Id, mine?: boolean) => lazy(() => import('../../screens/club/VolPerson.svelte'), { id, mine, vol: true }, undefined, mine ? `mine:${id}` : id), // an event's door helpers (a running club's President or Vice)
   attendees: (id: Id, only?: 'check' | 'hold' | 'waitlist') => lazy(() => import('../../screens/club/Attendees.svelte'), { id, only }, 'sheet.attendees'), // only: EventManage's row's people first
   /** the Mark screen's «People»: the team by department and the guests, came / not came, marked by hand; onchange after a mark */
-  doorPeople: (id: Id, onchange?: () => void, guestsOnly?: boolean) => lazy(() => import('../../screens/club/People.svelte'), { id, onchange, guestsOnly }, 'sheet.doorpeople', `${id}:${!!guestsOnly}`),
+  doorPeople: (id: Id, onchange?: () => void) => lazy(() => import('../../screens/club/People.svelte'), { id, onchange }, 'sheet.doorpeople', `${id}`),
   /** Studio's «Guest list»: the organizers' file, its preview and save, the door's list as a CSV */
   guestList: (id: Id) => lazy(() => import('../../screens/club/GuestList.svelte'), { id }, undefined, String(id)),
   /** "Change the place" of an event we co-host: the editor's place page alone (the co-host's event team) */
@@ -183,14 +183,12 @@ export const openers = {
   penpal: () => lazy(() => import('../../screens/sheets/Penpal.svelte'), {}, undefined, 'penpal'), // the New Year pen pal: rules, waiting or the chat
   penpalReports: () => lazy(() => import('../../screens/admin/PenpalReports.svelte'), {}), // the staff: reported pen pal chats
   mapFlaws: () => lazy(() => import('../../screens/admin/MapFlaws.svelte'), {}),         // the admin: the map's flaws marked with a long press
-  /** an event's rotating check-in QR full screen on the organizer's own phone, no laptop */
-  eventQr: (event: Id) => lazy(() => import('../../screens/club/EventQr.svelte'), { event }),
-  /** the same screen for a running session (a roll call's, a club meetup's) */
+  /** a running check-in session's rotating QR full screen on the organizer's own phone (a roll call's, a club meetup's) */
   sessionQr: (sess: Id) => lazy(() => import('../../screens/club/EventQr.svelte'), { sess }),
   /** the roll call (Roll.svelte): one tap starts it for a club (org) or an event and shows its QR; session: one already running (the capsule) */
   roll: (o: { org?: Id; event?: Id; session?: Id }) => lazy(() => import('../../screens/club/Roll.svelte'), o),
-  /** the check-in page (ScreenSheet): seed: that session alone (the capsule); org: the page from that club's Studio; crew: an event's team, made and started */
-  screens: (seed?: ScreenSession, org?: Id, crew?: Id) => lazy(chunks.screen, { seed, org, crew }),
+  /** the check-in page (ScreenSheet): seed: that session alone (the capsule); org: the page from that club's Studio */
+  screens: (seed?: ScreenSession, org?: Id) => lazy(chunks.screen, { seed, org }),
   /** Studio → an event: the organizer's screen (money, people, tools); org: a co-host's Studio (its report alone) */
   manage: (id: Id, staff?: boolean, org?: Id) => lazy(() => import('../../screens/club/EventManage.svelte'), { id, staff, org }, 'sheet.manage', `${id}:${!!staff}:${org ?? ''}`),
   /** next week's memo to DMP for a club (Head+): from Studio and the bot's Wednesday message */

@@ -132,7 +132,7 @@ export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelRe
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
 export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
-export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; event: Id | null; crew?: Id | null /* an event's team marked (not its guests) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; created?: Ts; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; last?: { name: string; at: Ts; team?: boolean /* marked on the event's team list (server checkin._team) */ } | null /* show: the last one counted */ }
+export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; event: Id | null /* an event's old guest QR session (history only) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; created?: Ts; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; last?: { name: string; at: Ts } | null /* show: the last one counted */ }
 /** A roll call's one screen (server roll.py): the QR (param), the list's rows with who came (how), the scans on no row. */
 export interface RollRow { key: string; name: string; note: string | null; user: Id | null; at: Ts | null; how: 'scan' | 'hand' | null }
 export interface RollOther { user: Id; name: string; note: string | null; at: Ts; student: boolean }
@@ -593,7 +593,6 @@ export interface EventFull extends EventCard {
   forBoard?: boolean;           // "for whom": the club's board (Head+, from roles), instead of a tag
   crew?: CrewMember[] | null;   // the door helpers, for the running clubs' Presidents and Vices (null for the rest)
   myCrew?: CrewKind | null;     // I help at this event's door
-  audience?: DoorAudience;      // whom its door records (server checkin._team)
   payToName: string | null;
   payPhone: string | null;
   lentFull?: boolean;           // the creator from Admin on a club's event he made: its President's editor (server core.full)
@@ -779,12 +778,6 @@ export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; 
 
 export interface JoinRequest { id: Id; person: PersonRef; fullName: string; course: number | null; school: string | null; username: string | null; createdAt: Ts;
   answers?: { q: string; a: string | string[] }[] } // to the club's questions, each with the question's text as it was
-
-/** Whom an event's door records: guests, its team, or both (the team routed by membership). */
-export type DoorAudience = 'guests' | 'team' | 'both';
-/** The team's list at the door (server checkin.team): `key` u<user>, r<roster row>, x<expected row>; `at` came; `manual` by hand; `app` has an account */
-interface TeamRow { key: string; name: string; group: string | null; at: Ts | null; manual: boolean; app: boolean }
-export interface TeamList { session: Id | null; audience: DoorAudience; rows: TeamRow[]; other: { name: string; at: Ts }[]; open: boolean }
 
 /** Door scanner answer: a ticket or a badge QR. `walkIn` = registered at the door by their badge,
  *  `late` = minutes after the start. */

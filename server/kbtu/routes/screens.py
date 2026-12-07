@@ -1,4 +1,4 @@
-"""Check-in sessions by a rotating QR, the roll call and the door's team (checkin.py, roll.py)."""
+"""Check-in sessions by a rotating QR and the roll call (checkin.py, roll.py)."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Body, Request
@@ -22,32 +22,6 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/orgs/{oid}/screens")
     def club_screen(oid: int, con: Con, v: Me, body: dict = Body(...)):
         return qr.club_new(con, cfg.token_key, v, oid, body.get("title"), body.get("who", "club"))
-
-    @api.post("/api/events/{eid}/screen")
-    def event_screen(eid: int, con: Con, v: Me):
-        return qr.for_event(con, cfg.token_key, v, eid)
-
-    # an event's team marked (checkin.crew): the one there is (GET), made with who is expected (POST)
-    @api.get("/api/events/{eid}/crew-screen")
-    def crew_screen(eid: int, con: Con, v: Me):
-        return qr.crew(con, cfg.token_key, v, eid)
-
-    @api.post("/api/events/{eid}/crew-screen")
-    def crew_screen_new(eid: int, con: Con, v: Me, body: dict = Body(...)):
-        return qr.crew(con, cfg.token_key, v, eid, body.get("who", "club"), body.get("title"))
-
-    # the Mark screen: the team's list by department, marked by hand (checkin.team); whom the event's door records
-    @api.get("/api/events/{eid}/door-team")
-    def team_list(eid: int, con: Con, v: Me):
-        return qr.team(con, v, eid)
-
-    @api.post("/api/events/{eid}/door-team")
-    def team_mark(eid: int, con: Con, v: Me, body: dict = Body(...)):
-        return qr.team_mark(con, v, eid, body.get("key"), body.get("on") is not False)
-
-    @api.put("/api/events/{eid}/audience")
-    def door_audience(eid: int, con: Con, v: Me, body: dict = Body(...)):
-        return qr.set_audience(con, v, eid, body.get("audience"))
 
     # a roll call (roll.py): the one button, its board (each read keeps the QR alive), the list, marks, the CSV to my chat
     @api.post("/api/roll")

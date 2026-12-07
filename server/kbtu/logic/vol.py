@@ -186,7 +186,7 @@ def gone(con, uid: int) -> None:
 
 
 def meet(con, sid: int, org: int | None) -> None:
-    """A check-in session just made (checkin.new, checkin.for_event): the club's roster frozen as its expected list."""
+    """A check-in session just made (checkin.new): the club's roster frozen as its expected list."""
     if not org or org != org_id(con):
         return
     with tx(con):
@@ -237,7 +237,7 @@ def holds(con, v: Viewer, s) -> bool:
 
 
 def _mine(con, s) -> bool:
-    """The ledger's club's session; never its team marked at an event (checkin.crew: no shifts, no hours)"""
+    """The ledger's club's session; never an event team's old session (no shifts, no hours)"""
     return bool(s["org_id"] and s["org_id"] == org_id(con) and not s["crew_event_id"])
 
 

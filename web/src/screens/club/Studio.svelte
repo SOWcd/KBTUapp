@@ -317,9 +317,9 @@
         </button>
         <!-- one we co-host: its people from our side (its cover opens it as a student sees it) -->
         {#if staff && !ours(next)}<Group><Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(next.id)} /></Group>{/if}
-        <!-- the door screen: one QR for guests and the team alike (the server sorts, checkin._team; the scanner a switch inside
-             it). One we co-host: its door is our event team's alone (cohosts.py). Every member at the door: the same Mark screen -->
-        {#if qrDay || (!next.guestHost && (ours(next) || staff))}<Button kind={staff ? 'gray' : 'primary'} size="l" full onclick={() => (qrDay && next.guestHost ? sheets.screens(undefined, undefined, next.id) : registration(next, qrDay, session.me?.vol?.org))}>{#snippet icon()}<ScanLine size={19} />{/snippet}{sw(staff ? 'roll.tickets' : 'mk.title')}</Button>{/if}
+        <!-- the door screen: the ticket scanner and the entrance's QR. One we co-host: its door is our event team's alone
+             (cohosts.py). Every member at the door: the same screen. A partner's event has no door of ours (the roll call above) -->
+        {#if !next.guestHost && (qrDay || ours(next) || staff)}<Button kind={staff ? 'gray' : 'primary'} size="l" full onclick={() => registration(next, qrDay, session.me?.vol?.org)}>{#snippet icon()}<ScanLine size={19} />{/snippet}{sw(staff ? 'roll.tickets' : 'mk.title')}</Button>{/if}
       </section>
     {/if}
 

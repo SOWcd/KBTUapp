@@ -1,6 +1,5 @@
-// Clubs' event reports' own consent (server evreports.CONSENT): mine, one for every club. Asked once after my first team
-// check-in mark (askAfterTeamMark), before my first report (EventReport), and given or taken back in Settings → Privacy;
-// taking it back takes my marks from every report.
+// Clubs' event reports' own consent (server evreports.CONSENT): mine, one for every club. Asked before my first report
+// (EventReport), and given or taken back in Settings → Privacy; taking it back takes my marks from every report.
 import { api, ApiErr } from './api';
 import { session } from './state/session.svelte';
 import { sheets } from './state/sheets';
@@ -53,14 +52,4 @@ export async function withReportConsent<T>(action: () => Promise<T>): Promise<T 
     session.reportConsentRevision++;
     if (await setReportConsent(true)) return action();
   }
-}
-
-/** After a team check-in mark: ask once per consent version. Settings has the switch. */
-export function askAfterTeamMark(): void {
-  const me = session.me;
-  if (!me?.reports || me.reports.consent) return;
-  // ponytail: "asked" lives on this phone only (another phone asks once more); a server flag if that annoys
-  const key = `evr.asked.${REPORT_CONSENT}.${me.id}`;
-  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { return; /* blocked: never nag */ }
-  void setReportConsent(true);
 }

@@ -6,10 +6,8 @@ import type { CiKind } from '../../screens/sheets/CheckinResult.svelte';
 import { burst } from '../../ui/burst';
 import { api, ApiErr } from '../api';
 import { t } from '../i18n/index.svelte';
-import { askAfterTeamMark } from '../reports';
 import { count } from '../stats';
 import { haptic, inTelegram, tg } from '../tg';
-import { time } from '../time';
 import { data, eventById, loadCredits, loadSchedule, studioChanged, toggleGoing } from './data.svelte';
 import { teamHi } from './moments';
 import { chunks, lazy, openDeepLink } from './openers';
@@ -78,25 +76,20 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
 
 // the app was closed while away at Microsoft (the page returns to plain Telegram): someone new types the student ID
 // now, then what the guest wanted before signing in runs
-// A scan of the big screen's QR: the server keeps it at once; a guest signs in (the sheet comes back to Telegram by
-// itself) and the same scan again shows it counted (the server counted it at the sign-up already)
+// A scan of a check-in QR (a roll call's, a club meetup's): the server keeps it at once; a guest signs in (the sheet
+// comes back to Telegram by itself) and the same scan again shows it counted (the server counted it at the sign-up already)
 // The answer in the middle of the screen, not a toast (owner, Nov 10: guests at the door couldn't tell they were in)
-const ciResult = (props: { kind: CiKind; title: string; event?: number | null; onsign?: () => void; text?: string }) =>
+const ciResult = (props: { kind: CiKind; title: string; onsign?: () => void }) =>
   lazy(() => import('../../screens/sheets/CheckinResult.svelte'), props);
 async function checkIn(p: string, again = false): Promise<void> {
   try {
     const r = await api.qrCheckin(p);
     count('do.qr');
-    const kind = r.done ? (r.left ? 'left' : r.again ? 'again' : 'done') : session.me?.student || r.already || r.flagged ? 'no' : 'wait'; // no: the event didn't take it (window, members only)
+    const kind = r.done ? (r.left ? 'left' : r.again ? 'again' : 'done') : 'wait';
     if (kind === 'wait' && again) return;
-    const text = r.team && !r.left ? t('ci.team') : r.already ? t('ci.already', { time: time(r.already) }) : r.flagged ? t('ci.flagged') : undefined; // a ticket used already, a receipt to check: the scanner
-    void ciResult({ kind, title: r.title, event: r.event ?? null, text, onsign: () => asStudent(() => void checkIn(p, true), p, true) });
-    // my data starts going into the clubs' reports here: their consent asked once, after the answer has settled (CheckinResult's 2.6 s)
-    if (r.team && r.done && !r.left) setTimeout(askAfterTeamMark, 2800);
+    void ciResult({ kind, title: r.title, onsign: () => asStudent(() => void checkIn(p, true), p, true) });
   } catch (e) {
-    const own = e instanceof ApiErr && e.message === 'own';
-    const early = e instanceof ApiErr && e.message === 'not_open' && typeof e.data.at === 'number' ? t('ci.notOpen', { time: time(e.data.at as number) }) : undefined; // a guest before the door
-    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : own || early ? 'no' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : 'error', title: '', text: own ? t('ci.own') : early });
+    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : 'error', title: '' });
   }
 }
 

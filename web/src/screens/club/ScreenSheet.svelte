@@ -3,8 +3,8 @@
   // The organizer's side of a check-in session (server checkin.py): Start, the QR on this phone, the lists.
   // Nothing open: a calm hero, "Start check-in" (choose the whole club or a department; anyone may scan and is listed
   // apart). Something open: that session is the page; several: a switcher on top. Past ones at the bottom, each opening
-  // the same view. Ways in: Studio (`org`: that club), an event's team (`crew`: made and started on the first tap, then
-  // the same one), the capsule (`seed`), Profile's row for whom Studio doesn't lead here (a door handed over).
+  // the same view. Ways in: Studio (`org`: that club), the capsule (`seed`), Profile's row for whom Studio doesn't lead
+  // here (a door handed over).
   import { onMount, untrack } from 'svelte';
   import { api, ApiErr, type Id, type ScreenSession, type VolDoor } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
@@ -36,24 +36,21 @@
   import UserX from '@lucide/svelte/icons/user-x';
   import UserRound from '@lucide/svelte/icons/user-round';
 
-  let { overlay, seed, org, crew }: { overlay: Overlay; seed?: ScreenSession; org?: Id; crew?: Id } = $props();
+  let { overlay, seed, org }: { overlay: Overlay; seed?: ScreenSession; org?: Id } = $props();
   // the first frame from the store: the capsule's session (mine, running), else the hero until the list comes
-  const mine = untrack(() => { const c = session.me?.checkin; return seed ?? (c && !crew && (!org || c.org === org) ? c : null); });
+  const mine = untrack(() => { const c = session.me?.checkin; return seed ?? (c && (!org || c.org === org) ? c : null); });
   let list = $state<ScreenSession[] | null>(untrack(() => seed ? [seed] : data.meetups?.filter((s) =>
-    crew ? s.crew === crew : org ? s.org === org && !s.event && !s.crew : true) ?? (mine ? [mine] : null)));
+    org ? s.org === org && !s.event : true) ?? (mine ? [mine] : null)));
   let note = $state('');      // why there's nothing to do here
   let busy = $state(0);
-  let made = $state(untrack(() => seed?.session ?? 0)); // the one session this page is about (the capsule's, the team's)
+  let made = $state(untrack(() => seed?.session ?? 0)); // the one session this page is about (the capsule's)
   let sel = $state<Id>(0);    // the session in view: an open one picked on the switcher, or a past one opened
   // a co-hosted event's session: its co-host starts it; the rest (finish, the CSV) is the host's (server cohosts.py)
   const own = (s: ScreenSession) => { const ev = s.event ? eventById(s.event) : null; return !ev?.coHost || may(session.me?.memberships.find((m) => m.org.id === ev.org.id), 'events'); };
 
-  // Studio's meetups row (org): the club's own meetups only; an event's sessions live on its Mark screen
-  const scope = (l: ScreenSession[]) => (made ? l.filter((x) => x.session === made) : org ? l.filter((x) => x.org === org && !x.event && !x.crew) : l);
-  // an event's team session is named by the server in English ("… · team"): said in the app's language
-  const nm = (s: ScreenSession) => (s.crew ? `${s.title.replace(/ · team$/, '')} · ${t('mk.teamTag')}` : s.title);
+  // Studio's meetups row (org): the club's own meetups only
+  const scope = (l: ScreenSession[]) => (made ? l.filter((x) => x.session === made) : org ? l.filter((x) => x.org === org && !x.event) : l);
   const refresh = () => {
-    if (crew && !made) return;
     // the one session this page is about: kept as it was if it left my list (finished over a day ago)
     if (made) {
       void api.screens().then((l) => { const s = l.find((x) => x.session === made); if (s) list = [s]; }).catch(() => {});
@@ -61,24 +58,9 @@
     }
     void loadMeetups().then(() => { if (data.meetups) list = scope(data.meetups); });
   };
-  // Existing team sessions open at once; a new one first asks which department to expect.
-  async function team(eid: Id, who?: 'club' | Id): Promise<ScreenSession | null> {
-    try {
-      let s = who === undefined ? await api.existingCrewScreen(eid) : null;
-      if (!s) {
-        const ev = eventById(eid) ?? await api.event(eid), name = ev.title;
-        if (who === undefined) { prepare(ev.org.id); return null; }
-        s = await api.crewScreen(eid, `${name.length > 48 ? name.slice(0, 47).trimEnd() + '…' : name} · ${sw('scr.teamMark')}`, who);
-      }
-      if (!s.started && !s.ended) { const initial = s; s = await api.screenAct(s.session, 'start').catch(() => initial); void loadMe(true); }
-      made = s.session; list = [s]; note = '';
-      return s;
-    } catch (e) { haptic.error(); note = sw(e instanceof ApiErr && e.code === 'rate_limited' ? 'scr.tooMany' : 'common.error'); list = []; return null; }
-  }
   onMount(() => {
     for (const m of clubs) void loadMeetupSetup(m.org.id);
-    if (crew) void team(crew);
-    else void refresh();
+    void refresh();
     const id = setInterval(() => { void refresh(); for (const k of Object.keys(doors)) void loadDoor(Number(k)); }, 4000); // the count goes up while people scan; a door of mine: answers given in its sheet
     return () => clearInterval(id);
   });
@@ -120,7 +102,6 @@
   // the QR on this phone (EventQr: full screen, its signed codes and lease), started first
   async function showQr(s: ScreenSession) {
     haptic.tap();
-    if (s.event) { sheets.eventQr(s.event); return; }
     if (!s.started) await act(s, 'start');
     if (list?.find((x) => x.session === s.session)?.started) sheets.sessionQr(s.session);
   }
@@ -134,10 +115,7 @@
     if (creating) return;
     const o = forming;
     forming = 0;
-    if (crew) creating = true;
-    const s = crew ? await team(crew, who) : await create(o, who);
-    creating = false;
-    if (!s) forming = o;
+    if (!(await create(o, who))) forming = o;
   }
   async function create(o: Id, who: 'club' | Id = 'club'): Promise<ScreenSession | null> {
     if (creating) return null;
@@ -223,13 +201,13 @@
       {#if live.length > 1 && !made && !pastOpen}
         <Group>
           {#each live as x (x.session)}
-            <Row title={nm(x)} subtitle={x.department ?? undefined}
+            <Row title={x.title} subtitle={x.department ?? undefined}
               accessory="check" checked={x.session === s.session} onclick={() => { haptic.tap(); sel = x.session; }} />
           {/each}
         </Group>
       {/if}
       <header class="head">
-        <h2 class="t-h2 ttl">{nm(s)}</h2>
+        <h2 class="t-h2 ttl">{s.title}</h2>
         {#if s.department}<p class="sub">{s.department}</p>{/if}
         <Tag tone={s.started && !s.ended ? 'accent' : 'neutral'}>{s.ended ? `${sw('scr.closed')} · ${when(s)}` : s.started ? sw('scr.live') : sw('scr.waiting')}</Tag>
       </header>
@@ -271,10 +249,10 @@
       {#if s.started && !s.ended && own(s)}
         <Group><Row tone="destructive" icon={Square} title={sw('scr.finish')} onclick={() => act(s, 'finish')} /></Group>
       {/if}
-      {#if clubs.length && !made && !crew && !forming}
+      {#if clubs.length && !made && !forming}
         <div class="cta"><Button kind="secondary" size="l" full loading={creating} onclick={(ev) => forClub(ev, (o) => prepare(o))}>{#snippet icon()}<Play size={18} />{/snippet}{sw('scr.newMeetup')}</Button></div>
       {/if}
-    {:else if !forming && (list || !(made || crew))}
+    {:else if !forming && (list || !made)}
       <!-- nothing open: what this is, one obvious action -->
       <div class="hero">
         <span class="mark"><ScanQrCode size={36} strokeWidth={1.6} /></span>
@@ -288,7 +266,7 @@
     {#if past.length && !made && !note}
       {#if showPast}
         <Group caption={sw('scr.past')}>
-          {#each past as x (x.session)}<Row title={nm(x)} subtitle={[when(x), x.department].filter(Boolean).join(' · ')} value={x.expected ? `${x.came ?? 0}/${x.expected}` : String(x.done)} accessory="chevron" onclick={() => { haptic.tap(); sel = x.session; showPast = false; }} />{/each}
+          {#each past as x (x.session)}<Row title={x.title} subtitle={[when(x), x.department].filter(Boolean).join(' · ')} value={x.expected ? `${x.came ?? 0}/${x.expected}` : String(x.done)} accessory="chevron" onclick={() => { haptic.tap(); sel = x.session; showPast = false; }} />{/each}
         </Group>
       {:else}
         <button class="past" onclick={() => { haptic.tap(); showPast = true; }}>{sw('scr.past')} · {past.length}</button>
