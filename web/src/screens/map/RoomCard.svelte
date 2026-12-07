@@ -14,9 +14,9 @@
 
 <MapSheet {onclose}>
   {#snippet head()}
-    <!-- the place itself is the way to another one (an "Other" button beside the route looked wrong) -->
+    <!-- the place itself is the way to another one (an "Other" button beside the route looked wrong); no coloured "B"
+         badge before it (owner, Dec 5: no coloured tiles), the name alone -->
     <button class="find press" onclick={onfind} aria-label={t('map.other')}>
-      <span class="pt b" aria-hidden="true">{t('pad.b')}</span>
       <span class="rt"><b class="ellipsis">{title}</b><small class="ellipsis">{floor}</small></span>
       <Search size={18} />
     </button>
@@ -26,7 +26,7 @@
 </MapSheet>
 
 <style>
-  .find { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-4) var(--s-2) var(--s-3); border-radius: var(--in);
+  .find { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-4); border-radius: var(--in);
     background: var(--fill); color: var(--text-3); text-align: left; }
   .rt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .rt b { font: var(--type-heading); letter-spacing: var(--track-heading); color: var(--text); }

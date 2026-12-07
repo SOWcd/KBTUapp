@@ -32,13 +32,11 @@
   // finds a room by number or a hall by name (roomOf) and glides to it. The sun/moon turns the map only light or dark
   // for this visit; the app keeps its theme. The panel carries the theme as a class (tokens.css).
   import { onMount, tick, untrack } from 'svelte';
-  import X from '@lucide/svelte/icons/x';
-  import IconButton from '../../ui/IconButton.svelte';
   import { theme, reveal, paintFor, type Theme } from '../../lib/state/theme.svelte';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { count } from '../../lib/stats';
   import { t, i18n, placeOf } from '../../lib/i18n/index.svelte';
-  import { haptic, inTelegram } from '../../lib/tg';
+  import { haptic } from '../../lib/tg';
   import { campusPoint, roomOf, floorOf, nearRooms, spotOf, placeSpot } from '../../lib/map';
   import { campusPlace } from '../../lib/campusPlace';
   import { FRAMES, HAS, widthAt, overview, labelsOf, labelData, type Ver } from '../../lib/mapgl';
@@ -134,9 +132,12 @@
   // ---- what MapLibre draws: the floor's tiles, the 2023 plan's original over its redraw when asked, the labels ----
   // (the builders are mapLayers.ts; these read the map's version, frame and look now)
   let orig = $state(false); // the 2023 plan as it was given, over our redraw
-  // the room looked for is the first to get its place among the labels: its ring is never round nothing
-  const words = () => labelData(fr, orig && ver === 'old' ? [] : labelsOf(ver, cur, look === 'dark', (k) => t(`kmap.${k}` as 'kmap.canteen'), room ?? ''));
-  const wordsNow = () => `${ver}|${cur}|${look}|${i18n.lang}|${orig}|${room}`;
+  // the room looked for is the first to get its place among the labels: its ring is never round nothing. While its
+  // flag names it (the card is up), the plan's own smaller words under the ring step aside: one name, not two (owner, Dec 5)
+  const hush = $derived(card && spots.length ? spots[0] : null);
+  const words = () => labelData(fr, (orig && ver === 'old' ? [] : labelsOf(ver, cur, look === 'dark', (k) => t(`kmap.${k}` as 'kmap.canteen'), room ?? ''))
+    .filter((l) => !hush || Math.hypot(l.u - hush[0], (l.v - hush[1]) * AR) > 0.035));
+  const wordsNow = () => `${ver}|${cur}|${look}|${i18n.lang}|${orig}|${room}|${hush}`;
   const pinData = () => pinDataOf(fr, [...flaws.here, ...(flaws.draft && flaws.draft.f === cur && flaws.draft.ver === ver ? [flaws.draft] : [])]);
   $effect(() => { const d = pinData(); if (ready) untrack(() => (map.getSource('pins') as GeoJSONSource).setData(d)); });
   // the map is given what changed since it was last given it (mapLayers.ts styleSync)
@@ -340,7 +341,6 @@
 </script>
 
 <div class="panel theme-{look}" class:main={ver !== 'kbtu'} class:kbtu={ver === 'kbtu'} bind:this={panel}>
-  {#if !inTelegram}<span class="x"><IconButton icon={X} kind="glass" label={t('common.close')} onclick={() => close(overlay.id)} /></span>{/if}
   <div class="stage" bind:this={stage} role="img" aria-label={title} use:gestures>
     <div class="first" bind:this={first}>{#if ghost}{#key ghost}<img class="ghost" bind:this={ghostEl} src={ghost} alt="" draggable="false" />{/key}{/if}{#key `${ver}${cur}`}<img src={overview(ver, look === 'dark', cur)} alt="" draggable="false" />{/key}</div>
     <div class="gl" bind:this={gl}></div>
@@ -382,7 +382,6 @@
   .panel.main.theme-dark { background: #0d0d0d; }
   .panel.kbtu { background: #DCE0EA; }
   .panel.kbtu.theme-dark { background: #0A0B10; }
-  .x { position: absolute; z-index: 2; left: 12px; top: max(4px, calc(var(--safe-top) + (var(--tg-head) - var(--ctl-m)) / 2)); }
   /* a route's or a search's point, wherever it is named (the cards, the keypad, the ways): A green, B blue */
   .panel :global(.pt) { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent);
     font: 700 var(--fs-sub)/1 var(--font-display); }

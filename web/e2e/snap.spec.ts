@@ -430,6 +430,28 @@ test('the campus map', async ({ open }) => {
   await shot(p, 'map');
 });
 
+// Telegram fullscreen on an iPhone: the floors in Telegram's own row, then a place found (its card, one name on the plan)
+test('the campus map, Telegram fullscreen', async ({ open, page }) => {
+  const p = await ali(open);
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  await p.page.evaluate(() => {
+    document.documentElement.style.setProperty('--tg-safe-area-inset-top', '59px');
+    document.documentElement.style.setProperty('--tg-content-safe-area-inset-top', '46px');
+  });
+  await p.page.locator('[data-map] button').click();
+  await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
+  await shot(p, 'map-fullscreen');
+  await p.page.getByRole('button', { name: tr('map.find') }).click();
+  await p.page.getByRole('radio', { name: tr('pad.entranceOrPlace') }).click();
+  await p.page.locator('.tiles .tile').first().click();
+  await p.page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await expect(p.page.getByRole('button', { name: tr('map.other') })).toBeVisible();
+  await shot(p, 'map-found');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'map-found-320');
+});
+
 test('a club\'s Studio', async ({ open }) => {
   const p = await settled(await open('Dana')); // Dana runs the Open Mic Club
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
