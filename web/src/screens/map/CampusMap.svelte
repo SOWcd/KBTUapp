@@ -133,8 +133,7 @@
   // (the builders are mapLayers.ts; these read the map's version, frame and look now)
   let orig = $state(false); // the 2023 plan as it was given, over our redraw
   // the room looked for is the first to get its place among the labels: its ring is never round nothing. While its
-  // flag names it (the card is up), the plan's own smaller words under the ring step aside: one name, not two (owner, Dec 5)
-  const hush = $derived(card && spots.length ? spots[0] : null);
+  // flag names it (the card is up), the plan's own smaller words under the ring (hush) step aside: one name, not two (owner, Dec 5)
   const words = () => labelData(fr, (orig && ver === 'old' ? [] : labelsOf(ver, cur, look === 'dark', (k) => t(`kmap.${k}` as 'kmap.canteen'), room ?? ''))
     .filter((l) => !hush || Math.hypot(l.u - hush[0], (l.v - hush[1]) * AR) > 0.035));
   const wordsNow = () => `${ver}|${cur}|${look}|${i18n.lang}|${orig}|${room}|${hush}`;
@@ -299,6 +298,8 @@
   // where the room's number stands on this map (Uni-Q's: read off the plan; the drawn ones: their own labels); 251a is
   // another room than 251; ours rings Uni-Q's number where it draws none (ringsOf). A named place is a point of Uni-Q's plan
   const spots = $derived(onRoomFloor ? ringsOf(ver, cur, room!) : ver !== 'old' && at && at.f === cur ? [fromMain(ver, at.u, at.v)] : []);
+  // the found place's ring while its flag names it: the plan's words step aside there (words above)
+  const hush = $derived(card && spots.length ? spots[0] : null);
   // not numbered on the plan: its nearest numbers show roughly where it is (nearRooms)
   const near = $derived(ver === 'old' || !onRoomFloor || spots.length ? [] : nearRooms(ROOMS[cur], room!, FRAMES.main.ar).map(([, [u, v]]) => fromMain(ver, u, v)));
   /** glide to show all of `pts` above the card (mapCamera.ts fitOf) */
