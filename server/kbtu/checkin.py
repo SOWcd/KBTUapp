@@ -119,7 +119,7 @@ def _state(con, key: bytes | None, s, counts: dict | None = None) -> dict:
     c = counts if counts is not None else _counts(con, [sid], projector=True)[sid]
     return {"session": sid, "event": s["event_id"], "title": s["title"], "started": s["started_at"], "ended": s["ended_at"],
             "done": c["done"], "pending": c["pending"], "phase": s["phase"], "departed": c["departed"], "expected": c["expected"],
-            "param": f"ci_{sid}_{slot}_{_sig(key, f"ci.{sid}.{slot}.{s['phase']}")}" if running and key else None,
+            "param": f"ci_{sid}_{slot}_{_sig(key, f"ci.{sid}.{slot}.{s['phase']}")}" if running and key and not _legacy(s) else None,
             "next": SLOT - int(time.time()) % SLOT, "created": s["created_at"], "ttl": ROLL_LEASE if s["roll"] else LEASE}
 
 
@@ -236,7 +236,7 @@ def sessions(con, key: bytes, v: Viewer) -> list[dict]:
     mine = "" if v.role == "admin" else f"""AND (org_id IN ({logic._qs(run)}) OR event_id IN (SELECT x.event_id FROM event_cohosts x
         JOIN orgs o ON o.id = x.org_id WHERE x.status = 'accepted' AND o.status = 'active' AND x.org_id IN ({logic._qs(run)}))
         OR id IN (SELECT session_id FROM vol_hands WHERE user_id = ? AND revoked_at IS NULL))"""
-    found = [s for s in rows(con, f"SELECT * FROM qr_sessions WHERE (ended_at IS NULL OR ended_at > ?) {mine} ORDER BY ended_at IS NOT NULL, crew_event_id IS NOT NULL, id DESC",
+    found = [s for s in rows(con, f"SELECT * FROM qr_sessions WHERE (ended_at IS NULL AND event_id IS NULL AND crew_event_id IS NULL OR ended_at > ?) {mine} ORDER BY ended_at IS NOT NULL, crew_event_id IS NOT NULL, id DESC",
                                               now() - 86400, *([] if v.role == "admin" else [*run * 2, v.id]))
              if v.role == "admin" or s["org_id"] in run or _doors(con, v, s)]
     counts = _counts(con, [s["id"] for s in found])  # read once for all rows, never session by session
@@ -472,6 +472,8 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
     if s["roll"]:
         from . import roll  # imports this module: here, not at the top
         roll.scanned(con, sid, uid)
+        if not out:
+            roll.came(con, s, uid, t)
     if fresh and s["ended_at"] is None:
         _meet_scan(con, s, uid, t, out)
     if out:
@@ -511,6 +513,9 @@ def badge(con, v: Viewer, sid: int, raw: object) -> dict:
             raise ApiError("conflict", "already")  # counted already (rolls the row above back: none was made)
         _meet_scan(con, s, uid, t, False)
         logic.vol.on_scan(con, s, uid, t, False)
+        if s["roll"]:
+            from . import roll
+            roll.came(con, s, uid, t, v.id)
         log_action(con, v.id, "checkin_badge", f"user:{uid}", json.dumps({"session": sid}))
     return {"person": logic.short_name(one(con, logic.PERSON + " WHERE u.id = ?", uid)), "done": True}
 

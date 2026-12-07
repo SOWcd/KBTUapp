@@ -85,6 +85,16 @@ def scanned(con, sid: int, uid: int) -> None:
             con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, uid))
 
 
+def came(con, s, uid: int, t: int, by: int | None = None) -> None:
+    """An event's roll call counts at its door: who holds a seat there is checked in once, as the door scanner does
+    (medals, the rating ask); `by`: the organizer's hand. Never a seat made, never anyone without one."""
+    e = s["roll_event_id"] and one(con, "SELECT * FROM events WHERE id = ? AND status = 'published'", s["roll_event_id"])
+    r = e and one(con, "SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going' AND checked_in_at IS NULL", e["id"], uid)
+    if r:
+        logic.medals._came(con, e, uid, lambda: con.execute("UPDATE registrations SET checked_in_at = ?, checked_in_by = ?, checkin_manual = ?, updated_at = ? WHERE id = ?",
+                                                             (t, by, int(by is not None), t, r["id"])))
+
+
 def _mine(con, v: Viewer, sid: int, door: bool = False):
     """A roll call I run (its club's events right, the app's admin); door: or whose door the volunteers ledger handed me
     (the board and Finish only: the list, its links and the CSV stay the organizers')."""
@@ -186,11 +196,14 @@ def clear_list(con, key: bytes, v: Viewer, sid: int) -> dict:
 def hand(con, key: bytes, v: Viewer, sid: int, row: object, on: bool) -> dict:
     """A row of the list marked by hand (someone with no phone), or that mark taken back; a scan is never undone here."""
     with tx(con):
-        _mine(con, v, sid)
-        if not isinstance(row, str) or not one(con, "SELECT 1 FROM qr_expected WHERE session_id = ? AND door_key = ?", sid, row):
+        s = _mine(con, v, sid)
+        x = isinstance(row, str) and one(con, "SELECT email FROM qr_expected WHERE session_id = ? AND door_key = ?", sid, row)
+        if not x:
             raise ApiError("not_found")
         if on:
-            con.execute("INSERT OR IGNORE INTO qr_hand_marks (session_id, who, marked_by, at) VALUES (?, ?, ?, ?)", (sid, "x" + row, v.id, now()))
+            if con.execute("INSERT OR IGNORE INTO qr_hand_marks (session_id, who, marked_by, at) VALUES (?, ?, ?, ?)", (sid, "x" + row, v.id, now())).rowcount \
+                    and (u := re.fullmatch(r"#u(\d+)", x["email"])):  # an event's sign-up row (_seed): that account
+                came(con, s, int(u[1]), now(), v.id)
         else:
             con.execute("DELETE FROM qr_hand_marks WHERE session_id = ? AND who = ?", (sid, "x" + row))
         log_action(con, v.id, "checkin_hand" if on else "checkin_unhand", f"qr:{sid}", json.dumps({"who": "x"}))
