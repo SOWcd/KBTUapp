@@ -12,7 +12,7 @@
   import Users from '@lucide/svelte/icons/users';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { session, loadMe } from '../../lib/state/session.svelte';
-  import { say, ui, close } from '../../lib/state/ui.svelte';
+  import { say, ui, toClubs } from '../../lib/state/ui.svelte';
   import { data, loadTeam, studioChanged } from '../../lib/state/data.svelte';
   import { untrack } from 'svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -160,7 +160,7 @@
     if (!m) return;
     if (!(await sheets.ask({ title: t('team.leaveAsk', { club: m.org.name }), text: t('team.leaveText'), ok: t('team.leave'), cancel: t('common.cancel'), danger: true }))) return;
     if (!(await run(() => api.removeMember(m.org.id, me!), t('team.left'), 'waving_hand_3d_default'))) return;
-    close(overlay.id); // not my team any more: the sheet would show the next club's
+    toClubs(); // not my club any more: Team and the Studio under it would show the next club's
     void loadMe();
   }
   // the roster as a file, from the bot (Medina): Vice+, like the attendees' list

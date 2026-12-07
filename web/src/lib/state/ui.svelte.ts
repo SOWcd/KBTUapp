@@ -86,6 +86,13 @@ export function close(id?: number, byUser = id == null): void {
   if (o) { o.byUser = byUser; o.closing = true; }
 }
 
+/** Out of a club I just left: its whole stack goes (Studio under Team would fall back to my next club) and the Clubs
+ *  tab's list shows, no club picked. */
+export function toClubs(): void {
+  for (const o of overlays) close(o.id, false);
+  ui.club = null; ui.tab = 'club';
+}
+
 /** While any sheet or full-screen overlay is up the nav hides; the capsule stays above it, says the top overlay's
  *  title and takes no taps (it never disappears). Returns the undo. */
 export function hideChrome(): () => void {
