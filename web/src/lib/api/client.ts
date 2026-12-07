@@ -37,8 +37,9 @@ function webSessionChanged(): void {
 
 // the start's first answers, asked for by index.html with the page: each taken once, in the first seconds, and only when
 // signed with the initData this app holds (else the call goes out as usual)
-type First = { auth: string; at: number; r: Record<string, Promise<Response> | undefined> };
-function first(path: string): Promise<Response> | undefined {
+type FirstCall = { promise: Promise<Response>; hidden: boolean };
+type First = { auth: string; at: number; r: Record<string, FirstCall | undefined> };
+function first(path: string): FirstCall | undefined {
   const f = (window as { __kbFirst?: First }).__kbFirst, p = f?.r[path];
   if (!f || !p) return undefined;
   delete f.r[path];
@@ -75,48 +76,75 @@ const staffOf = (method: string, path: string, event?: Id): Record<string, strin
 export const onFail: { fn: ((kind: ApiKind, route: string) => void) | null } = { fn: null };
 export const routeOf = (method: string, path: string): string => `${method} ${path.split('?')[0].replace(/\/\d+(?=\/|$)/g, '/N')}`;
 
+async function visible(account: AbortSignal): Promise<void> {
+  while (document.hidden && !account.aborted) await new Promise<void>((resolve) => {
+    const changed = () => {
+      if (document.hidden && !account.aborted) return;
+      document.removeEventListener('visibilitychange', changed);
+      account.removeEventListener('abort', changed);
+      resolve();
+    };
+    document.addEventListener('visibilitychange', changed);
+    account.addEventListener('abort', changed, { once: true });
+  });
+}
+
 // exported for lib/api/akoTeam.ts, the admissions desk's calls: kept out of the start bundle
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
   if (accountClosed()) throw new ApiErr('forbidden', 'init_data');
   const account = accountRequest();
   let r: Response, data: unknown;
   const raw = body instanceof Blob; // a file goes as the body itself (POST /api/photos)
-  // Use a separate timeout on older webviews that cannot combine abort signals.
-  const timeout = !raw && AbortSignal.timeout?.(100_000);
-  const fallback = timeout && !AbortSignal.any ? new AbortController() : null;
-  const cancel = () => fallback?.abort();
-  if (fallback && timeout) {
-    account.addEventListener('abort', cancel, { once: true });
-    timeout.addEventListener('abort', cancel, { once: true });
-  }
-  const send = () => fetch('/api' + path, {
-    method,
-    headers: { ...authHeaders(path.startsWith('/web/')), ...staffOf(method, path, staffEvent), ...(body === undefined ? {} : { 'Content-Type': raw ? body.type || 'application/octet-stream' : 'application/json' }) },
-    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
-    // a lost answer (a deploy's restart, iOS backgrounding the app) would spin forever: Cloudflare gives up at 100 s
-    // anyway; files are spared (a slow upload takes longer). No AbortSignal.timeout before iOS 16: no limit there
-    signal: timeout ? (fallback?.signal ?? AbortSignal.any([account, timeout])) : account,
-  });
-  try {
-    let p = (method === 'GET' && body === undefined && first(path)) || send();
-    // a deploy's restart (the proxy's 502-504, or a dropped line for a few seconds) is waited out, ~8 s in all, instead
-    // of a failure: /me decides whether the app opens at all, and the launch's other reads (posts, past events, chats,
-    // clubs) failed without it: /posts 8x as often as /me (stats, Nov 29-Dec 4). Reads only, so a repeat is harmless
-    if (method === 'GET') for (const ms of RESTART) {
-      const x = await p.catch(() => null);
-      if (x && !RESTARTING.has(x.status) || account.aborted) break;
-      await new Promise((ok) => setTimeout(ok, ms));
-      p = send();
-    }
-    r = await p;
-    if (r.status !== 204) data = await r.json().catch(() => null);
-  } catch {
-    if (!account.aborted) onFail.fn?.('network', routeOf(method, path));
-    throw new ApiErr('unavailable', 'network');
-  } finally {
+  for (let resumed = false; ; resumed = true) {
+    if (resumed) await visible(account);
+    if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
+    let hidden = document.hidden;
+    const changed = () => { hidden ||= document.hidden; };
+    document.addEventListener('visibilitychange', changed);
+    // A resumed read gets a fresh timeout; the old one may have expired while the app was away.
+    // Use a separate timeout on older webviews that cannot combine abort signals.
+    const timeout = !raw && AbortSignal.timeout?.(100_000);
+    const fallback = timeout && !AbortSignal.any ? new AbortController() : null;
+    const cancel = () => fallback?.abort();
     if (fallback && timeout) {
-      account.removeEventListener('abort', cancel);
-      timeout.removeEventListener('abort', cancel);
+      account.addEventListener('abort', cancel, { once: true });
+      timeout.addEventListener('abort', cancel, { once: true });
+    }
+    const send = () => fetch('/api' + path, {
+      method,
+      headers: { ...authHeaders(path.startsWith('/web/')), ...staffOf(method, path, staffEvent), ...(body === undefined ? {} : { 'Content-Type': raw ? body.type || 'application/octet-stream' : 'application/json' }) },
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+      // a lost answer (a deploy's restart, iOS backgrounding the app) would spin forever: Cloudflare gives up at 100 s
+      // anyway; files are spared (a slow upload takes longer). No AbortSignal.timeout before iOS 16: no limit there
+      signal: timeout ? (fallback?.signal ?? AbortSignal.any([account, timeout])) : account,
+    });
+    try {
+      const early = !resumed && method === 'GET' && body === undefined && first(path);
+      hidden ||= !!early && early.hidden;
+      let p = early ? early.promise : send();
+      // a deploy's restart (the proxy's 502-504, or a dropped line for a few seconds) is waited out, ~8 s in all, instead
+      // of a failure: /me decides whether the app opens at all, and the launch's other reads (posts, past events, chats,
+      // clubs) failed without it: /posts 8x as often as /me (stats, Nov 29-Dec 4). Reads only, so a repeat is harmless
+      if (method === 'GET' && !resumed) for (const ms of RESTART) {
+        const x = await p.catch(() => null);
+        if (x && !RESTARTING.has(x.status) || !x && (hidden || document.hidden) || account.aborted) break;
+        await new Promise((ok) => setTimeout(ok, ms));
+        p = send();
+      }
+      r = await p;
+      if (r.status !== 204) data = await r.json().catch(() => null);
+      break;
+    } catch {
+      hidden ||= document.hidden;
+      if (!account.aborted) onFail.fn?.(hidden ? 'away' : 'network', routeOf(method, path));
+      // Only reads can be replayed, once, when visible. Remember a hide/show even if rejection arrived after it.
+      if (account.aborted || !hidden || method !== 'GET' || resumed) throw new ApiErr('unavailable', 'network');
+    } finally {
+      document.removeEventListener('visibilitychange', changed);
+      if (fallback && timeout) {
+        account.removeEventListener('abort', cancel);
+        timeout.removeEventListener('abort', cancel);
+      }
     }
   }
   if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
@@ -525,10 +553,6 @@ export const server = {
   guardJoin: (t: string): Promise<{ ok: boolean }> => call('POST', '/guard', { t }),
   pickOrgChat: (oid: Id, kind: 'group' | 'channel'): Promise<{ url: string }> => call('POST', `/orgs/${oid}/chats/pick`, { kind }),
   checkin: (id: Id, code: string, admit?: boolean): Promise<CheckinResult> => call('POST', `/events/${id}/checkin`, { code, admit }), // admit: a flagged receipt let in after a look
-  /** the Mark screen (server checkin.team): the team's list by department, a hand mark (on) or its undo; whom the door records */
-  teamList: (id: Id): Promise<import('./types').TeamList> => call('GET', `/events/${id}/door-team`),
-  teamMark: (id: Id, key: string, on: boolean): Promise<import('./types').TeamList> => call('POST', `/events/${id}/door-team`, { key, on }),
-  setAudience: (id: Id, audience: import('./types').DoorAudience): Promise<{ audience: import('./types').DoorAudience }> => call('PUT', `/events/${id}/audience`, { audience }),
   // no QR at the door (a dead phone): the door list and a check-in by name, taken back within 10 min
   door: (id: Id): Promise<DoorPerson[]> => call('GET', `/events/${id}/door`),
   // the organizer's updates (Head+, three a day): pinned on the event, the bot pings the people going
@@ -661,22 +685,12 @@ export const server = {
   assistantVote: (mark: string, vote: 'up' | 'down'): Promise<void> => call('POST', '/assistant/vote', { mark, vote }), // 👍/👎 on an answer's signed topic
   assistantSend: (mark: string, pair: string, q: string, a: string): Promise<void> => call('POST', '/assistant/send', { mark, pair, q, a }), // on 👎, the student's own tap: this one signed question and answer, no name
   eventFill: (org: Id, text: string, have?: ChatFill, question?: string): Promise<ChatFill> => call('POST', `/orgs/${org}/events/fill`, { text, have, question }),
-  qrCheckin: (p: string): Promise<{ title: string; done: boolean; left?: boolean; event?: Id | null; again?: boolean; already?: Ts; flagged?: boolean; team?: boolean /* marked on the event's team list, not as a guest */ }> => call('POST', '/checkin', { p }), // a scan of the big screen's QR (ci_…): done = counted, else waits for my sign-up
-  screens: (): Promise<import('./types').ScreenSession[]> => call('GET', '/screens'), // the check-in sessions I run (/show)
-  bindScreen: (code: string, session?: Id): Promise<import('./types').ScreenSession> => call('POST', '/screens/bind', { code, session }), // a scan of /show's pairing QR (sh_…); conflict/pick: say which session
-  screenAct: (id: Id, act: 'start' | 'finish' | 'unpair' | 'out' | 'in' | 'show'): Promise<import('./types').ScreenSession> => call('POST', `/screens/${id}/${act}`), // out/in: the QR marks leaving or arriving; show: this phone is showing it (the lease, checkin.py)
-  screenHand: (id: Id): Promise<import('./types').ScreenSession> => call('POST', `/screens/${id}/helpers`), // the QR that lets someone help run it (hq_…); param is that QR, helpers how many
-  screenHandsOff: (id: Id): Promise<import('./types').ScreenSession> => call('DELETE', `/screens/${id}/helpers`), // every helper out
-  qrHelper: (p: string, join?: boolean): Promise<import('./types').ScreenHelper> => call('POST', '/screens/helper', { p, join }), // a scan of that QR; join: yes, I'll help
-  eventScreen: (event: Id): Promise<import('./types').ScreenSession> => call('POST', `/events/${event}/screen`), // an event's own session, made on first use (organizers)
+  qrCheckin: (p: string): Promise<{ title: string; done: boolean; left: boolean; again: boolean }> => call('POST', '/checkin', { p }), // a scan of a check-in QR (ci_…): done = counted, else waits for my sign-up
+  screens: (): Promise<import('./types').ScreenSession[]> => call('GET', '/screens'), // the check-in sessions I run
+  screenAct: (id: Id, act: 'start' | 'finish' | 'out' | 'in' | 'show'): Promise<import('./types').ScreenSession> => call('POST', `/screens/${id}/${act}`), // out/in: the QR marks leaving or arriving; show: this phone is showing it (the lease, checkin.py)
   clubScreen: (org: Id, title: string, who: 'club' | 'all' | Id): Promise<import('./types').ScreenSession> => call('POST', `/orgs/${org}/screens`, { title, who }), // a club's own session, no event (who runs its sessions; capped); who: the expected list frozen now (a tag's id: its people)
   screenBadge: (id: Id, qr: string): Promise<{ person: string; done: boolean }> => call('POST', `/screens/${id}/badge`, { qr }), // marked by hand: a student's badge QR scanned by who runs it
   screenPeople: (id: Id): Promise<{ came: string[]; other: string[]; absent: string[] }> => call('GET', `/screens/${id}/people`), // the host's three lists: the members who came, who came not on the list, the members who haven't
-  meetupSession: (id: Id): Promise<import('./types').ScreenSession> => call('GET', `/screens/${id}`),
-  meetupScans: (id: Id, before?: Id): Promise<import('./types').MeetupScans> => call('GET', `/screens/${id}/scans${before ? `?before=${before}` : ''}`),
-  meetupDecide: (id: Id, user: Id, add: boolean): Promise<import('./types').MeetupScans> => call('POST', `/screens/${id}/scans/${user}`, { add }),
-  existingCrewScreen: (event: Id): Promise<import('./types').ScreenSession | null> => call('GET', `/events/${event}/crew-screen`),
-  crewScreen: (event: Id, title: string, who: 'club' | Id = 'club'): Promise<import('./types').ScreenSession> => call('POST', `/events/${event}/crew-screen`, { title, who }), // an event's team marked: its club's session, made once (the one there is after)
   screenCsv: (id: Id): Promise<{ url: string; name: string }> => call('POST', `/screens/${id}/csv`), // a short-lived link for Telegram's download
   screenGrant: (id: Id, code: string): Promise<{ granted: number; batch: string }> => call('POST', `/screens/${id}/grant`, { code }), // the owner: an award to everyone counted (Admin → Awards); undoBatch(batch)
   restore: (target: TakenDown['target'], id: Id): Promise<void> => call('POST', `/admin/taken-down/${target}/${id}/restore`), // admin: undo one

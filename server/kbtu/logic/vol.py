@@ -186,7 +186,7 @@ def gone(con, uid: int) -> None:
 
 
 def meet(con, sid: int, org: int | None) -> None:
-    """A check-in session just made (checkin.new, checkin.for_event): the club's roster frozen as its expected list."""
+    """A check-in session just made (checkin.new): the club's roster frozen as its expected list."""
     if not org or org != org_id(con):
         return
     with tx(con):
@@ -237,14 +237,14 @@ def holds(con, v: Viewer, s) -> bool:
 
 
 def _mine(con, s) -> bool:
-    """The ledger's club's session; never its team marked at an event (checkin.crew: no shifts, no hours)"""
+    """The ledger's club's session; never an event team's old session (no shifts, no hours)"""
     return bool(s["org_id"] and s["org_id"] == org_id(con) and not s["crew_event_id"])
 
 
 def paired(con, s, v: Viewer) -> None:
-    """checkin.bind: this person's scan paired a screen to the session (or their Start began it, started). A President,
-    a Vice or the link's holder is noted as running this door (the same meta mark as a member showing an event's QR,
-    checkin.control): only for what they did themselves, Start or pairing the screen, never a later tap."""
+    """This person's Start began the session (started). A President, a Vice or the link's holder is noted as running
+    this door (the same meta mark as a member showing an event's QR, checkin.control): only for what they did
+    themselves, never a later tap."""
     if _mine(con, s) and (_president(con, v, s["org_id"]) or holds(con, v, s)):
         con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"qrshow:{s['id']}:{v.id}",))
 

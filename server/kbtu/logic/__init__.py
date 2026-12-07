@@ -52,7 +52,7 @@ from .organizing import (ALBUM_FOR, _asking, _norm_name, add_album_photo, attend
     attendees_export, can_add_album_photo, cancel_event, change_place, checkin, checkin_by_name, admin_delete_event,
     create_event, decline, delete_event, events_gone, delete_update, door, event_invites, invite_friend, kz_phone,
     leaders_answers, meeting_answers, org_events, post_update, publish_event, review_event, submit_event, rate_event,
-    remove_album_photo, screen_came, staff_create_event, undo_checkin, update_event, set_reg_until, open_door,
+    remove_album_photo, staff_create_event, undo_checkin, update_event, set_reg_until, open_door,
     door_round)  # noqa: F401
 from .organizing import DOC_BYTES, doc_check, drop_doc, put_doc, render_doc  # noqa: F401
 from .daily import (_next_week, admin_ai, admin_day, admin_stats, ai_retry, day_of, deck_stats, memo, memo_again, memo_item,

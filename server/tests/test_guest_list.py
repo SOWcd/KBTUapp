@@ -197,7 +197,7 @@ def test_guest_signup_and_walk_in_blocked_but_tickets_check_in(door_event):
     c, _, con = door_event
     scanned = _student(c, con, 1, "24B030001")
     named = _student(c, con, 2, "24B030002")
-    shown = _student(c, con, 3, "24B030003")
+    _student(c, con, 3, "24B030003")
     outsider = _student(c, con, 4, "24B030004")
     guests.import_csv(con, 1, ["24B030001,1,,Jane Testov", "24B030002,0,,Jane Testov", "24B030003,,,Jane Testov"])
     base, door = "/api/events/1", tma(9)
@@ -215,11 +215,6 @@ def test_guest_signup_and_walk_in_blocked_but_tickets_check_in(door_event):
     assert result["result"] == "ok" and result["adult"] is True
     result = c.post(f"{base}/checkin", headers=door, json={"userId": named}).json()
     assert result["result"] == "ok" and result["adult"] is False
-    session = c.post(f"{base}/screen", headers=door).json()["session"]
-    param = c.post(f"/api/screens/{session}/start", headers=door).json()["param"]
-    assert c.post("/api/checkin", headers=tma(3), json={"p": param}).json()["error"] == "forbidden"  # 18+: the scanner, never the room's QR
-    assert c.post("/api/checkin", headers=tma(4), json={"p": param}).json()["error"] == "forbidden"
-    assert c.post(f"/api/screens/{session}/badge", headers=door, json={"qr": badge}).json()["error"] == "guest_list"
     assert {tuple(r) for r in con.execute("SELECT user_id, walk_in FROM registrations WHERE checked_in_at IS NOT NULL")} == {
         (scanned, 0), (named, 0)}
     assert not con.execute("SELECT 1 FROM qr_marks WHERE user_id = ?", (outsider,)).fetchone()

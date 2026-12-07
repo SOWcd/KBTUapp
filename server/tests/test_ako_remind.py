@@ -223,6 +223,9 @@ class _Smtp:
     def has_extn(self, name):
         return False
 
+    def starttls(self, **kw):
+        pass
+
     def login(self, user, password):
         pass
 

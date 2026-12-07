@@ -10,29 +10,32 @@ vi.mock('../tg', () => ({ tg }));
 vi.mock('../state/recovery', () => ({ accountClosed: () => account.closed, accountRequest: () => account.controller.signal }));
 vi.mock('../state/sheets', () => ({ sheets: {} }));
 vi.mock('../i18n/index.svelte', () => ({ i18n: { lang: 'en' } }));
-import { server } from './client';
+import { onFail, server } from './client';
 
 const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8');
 const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find((m) => m[1].includes('window.__kbFirst'))![1];
-type First = { auth: string; at: number; r: Record<string, Promise<Response>> };
+type First = { auth: string; at: number; r: Record<string, { promise: Promise<Response>; hidden: boolean }> };
 
-function launch(platform = 'ios', options: { pathname?: string; stored?: boolean; legacy?: boolean; blocked?: boolean } = {}) {
+function launch(platform = 'ios', options: { pathname?: string; stored?: boolean; legacy?: boolean; blocked?: boolean; hidden?: boolean; me?: Promise<Response> } = {}) {
   tg.kind = /^android/.test(platform) ? 'android' : platform === 'ios' ? 'ios' : /^web/.test(platform) ? 'web' : 'desktop';
   const params = { tgWebAppData: tg.initData, tgWebAppPlatform: platform };
-  const fetch = vi.fn(async (url: string) => Response.json(url.startsWith('/api/me?') ? { id: 7, reportLog: [] } : []));
+  const fetch = vi.fn(async (url: string) => url.startsWith('/api/me?') && options.me ? options.me : Response.json(url.startsWith('/api/me?') ? { id: 7, reportLog: [] } : []));
   const window: { fetch: typeof fetch; __kbFirst?: First } = { fetch };
+  const document = Object.assign(new EventTarget(), { hidden: options.hidden ?? false });
   vi.stubGlobal('window', window);
+  vi.stubGlobal('document', document);
   vi.stubGlobal('fetch', fetch);
   runInNewContext(script, {
-    window, fetch, URLSearchParams, Date,
+    window, document, fetch, URLSearchParams, Date,
     AbortSignal: options.legacy ? undefined : AbortSignal,
     location: { pathname: options.pathname ?? '/', hash: options.stored ? '' : '#' + new URLSearchParams(params) },
     sessionStorage: { getItem: () => { if (options.blocked) throw new Error('blocked'); return options.stored ? JSON.stringify(params) : null; } },
   });
-  return { fetch, first: window.__kbFirst };
+  return { fetch, first: window.__kbFirst, document };
 }
 
 afterEach(() => {
+  onFail.fn = null;
   vi.unstubAllGlobals();
   tg.initData = 'signed-launch';
   account.controller = new AbortController();
@@ -79,7 +82,7 @@ it('keeps account cancellation and ban handling for prefetched responses', async
   account.controller.abort();
   await expect(server.me(true)).rejects.toMatchObject({ code: 'forbidden', message: 'init_data' });
   account.controller = new AbortController();
-  first!.r['/me?platform=ios'] = Promise.resolve(Response.json({ error: 'forbidden', message: 'banned', reason: null, contact: null }, { status: 403 })); // the platform ban's shape (app.py ban_info)
+  first!.r['/me?platform=ios'].promise = Promise.resolve(Response.json({ error: 'forbidden', message: 'banned', reason: null, contact: null }, { status: 403 })); // the platform ban's shape (app.py ban_info)
   const dispatch = vi.fn();
   vi.stubGlobal('dispatchEvent', dispatch);
   await expect(server.me(true)).rejects.toMatchObject({ code: 'forbidden', message: 'banned' });
@@ -88,4 +91,23 @@ it('keeps account cancellation and ban handling for prefetched responses', async
 
 it.each(['/ako', '/ako/o/1', '/show', '/screen/'])('does not fetch unused app data on %s', (pathname) => {
   expect(launch('ios', { pathname }).fetch).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('remembers backgrounding before the bundle adopts a preload (starts hidden: %s)', async (hidden) => {
+  let reject!: (reason: Error) => void;
+  const me = new Promise<Response>((_ok, no) => { reject = no; });
+  const { fetch, first, document } = launch('ios', { me, hidden });
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  reject(new TypeError('Load failed'));
+  await first!.r['/me?platform=ios'].promise.catch(() => {});
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  const failed = vi.fn();
+  onFail.fn = failed;
+  fetch.mockResolvedValueOnce(Response.json({ id: 7 }));
+
+  await expect(server.me(true)).resolves.toEqual({ id: 7 });
+  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(failed.mock.calls).toEqual([['away', 'GET /me']]);
 });

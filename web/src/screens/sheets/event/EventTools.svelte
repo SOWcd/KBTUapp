@@ -13,7 +13,7 @@
   import Row from '../../../ui/Row.svelte';
   import Field from '../../../ui/Field.svelte';
   import Button from '../../../ui/Button.svelte';
-  import { api, ApiErr, type DoorAudience, type EventCard, type EventFull, type Id, type Membership } from '../../../lib/api';
+  import { api, ApiErr, type EventCard, type EventFull, type Id, type Membership } from '../../../lib/api';
   import { say } from '../../../lib/state/ui.svelte';
   import { studioChanged } from '../../../lib/state/data.svelte';
   import { session } from '../../../lib/state/session.svelte';
@@ -29,14 +29,6 @@
   let { id, e, detail, preview, mem, coMem, crew, head, over, started, cancelled, share, reload, onchange, put, patch, oops }: Props = $props();
 
   const register = (runs: boolean) => registration(e, runs, session.me?.vol?.org);
-  // whom the door records (server checkin.set_audience), right under the Mark row where the organizer lands
-  const AUD = { both: 'mk.aBoth', guests: 'mk.aGuests', team: 'mk.aTeam' } as const;
-  async function setAud(a: DoorAudience) {
-    if (!detail) return;
-    const was = detail.audience;
-    put({ audience: a }); haptic.tap();
-    try { await api.setAudience(id, a); } catch { put({ audience: was }); oops(); }
-  }
   // a co-hosted event's other club (server cohosts.py): its event team works the door and reads the list; its Vice+
   // may leave. Editing, price and seats stay the host's
   const coCrew = $derived(!preview && e.status === 'published' && !crew && may(coMem, 'events'));
@@ -82,10 +74,8 @@
     {#if head}<Row icon={QrCode} title={t('mk.title')} accessory="chevron" onclick={() => sheets.roll({ event: id })} />{/if}
     {#if crew}
       {#if e.guestHost}{:else if inner(e)}<Row icon={UserCheck} title={t('studio.marks')} accessory="chevron" onclick={() => sheets.scanner(id, true)} />
-      <!-- the registration mode: the scanner and the event's QR on this phone, one switch apart -->
+      <!-- the ticket door: the scanner and the entrance's QR on this phone, one switch apart -->
       {:else}<Row icon={ScanLine} title={t(head ? 'studio.scanner' : 'mk.title')} accessory="chevron" onclick={() => register(head)} />
-        {#if head && detail && !over && !e.guestHost}<Row icon={UserCheck} title={t('mk.audience')} value={t(AUD[detail.audience ?? 'both'])}
-          menu={(['both', 'guests', 'team'] as const).map((a) => ({ label: t(AUD[a]), checked: a === (detail?.audience ?? 'both'), onselect: () => void setAud(a) }))} />{/if}
       {/if}
       {#if head}
         {#if !e.guestHost}<Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(id)} />{/if}
@@ -101,7 +91,7 @@
       <Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => register(true)} />
       <Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(id)} />
     {/if}
-    <!-- a door helper: the same Mark screen as the club's own (QR, scanner; a «door» helper the lists too) -->
+    <!-- a door helper: the same door screen as the club's own (the scanner; a «door» helper the lists too) -->
     {#if helper}<Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => (helper === 'scan' ? sheets.scannerOnly(id) : sheets.scanner(id, false, true))} />{/if}
     {#if coLead && crewLead}<Row icon={UsersRound} title={t('crew.title')} count={detail?.crew?.length ?? 0} accessory="chevron" onclick={() => sheets.crew(id, () => void reload())} />{/if}
     {#if myLink}<Row icon={Link} title={t('event.myLink')} onclick={() => share(true)} />{/if}

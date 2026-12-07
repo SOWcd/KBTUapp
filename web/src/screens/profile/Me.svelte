@@ -398,9 +398,9 @@
   <div data-away><Group>
     <!-- KBTU's psychologist: one quiet row out to their own booking page (nothing else) -->
     <Row icon={MessageCircleHeart} title={t('psy.kbtu')} value={t('me.psychBook')} accessory="external" onclick={() => { haptic.tap(); openLink(PSYCHOLOGIST); }} />
-    <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over, the app's
-         admin, while a session is open: server account.me) and a helper's own QR -->
-    {#if session.me?.bigScreen === 'qr' || (session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events')))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => sheets.bigScreen()} />{/if}
+    <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over while a
+         session is open: server account.me) -->
+    {#if session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events'))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(); }} />{/if}
     <!-- KBTU's anthem: the words and the song -->
     <Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => sheets.anthem()} />
     <!-- games: a student's row sits up by the squares; anyone else signed in (a friend's room link) has it here -->

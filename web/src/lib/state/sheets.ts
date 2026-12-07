@@ -60,9 +60,9 @@ export function openMapFrom(e: MouseEvent) {
   sheets.map();
 }
 
-/** The door screen: the event's QR and the scanner on this phone, one switch apart (Scanner.svelte).
- *  A member's QR: an ordinary public event only, never the volunteers ledger's club `vol` (server checkin._guests:
- *  those scans count hours and misses), so there the scanner has no switch. runs: its organizers. */
+/** The door screen (Scanner.svelte): the ticket scanner, the entrance's QR and the guest lists, one switch apart.
+ *  A member's full door: an ordinary public event only, never the volunteers ledger's club `vol`; elsewhere the
+ *  scanner alone. runs: its organizers. */
 export function registration(e: EventCard, runs: boolean, vol?: Id): void {
   sheets.scanner(e.id, false, !e.guestHost && (runs || (!e.meeting && e.visibility !== 'members' && e.visibility !== 'leaders' && e.org.id !== vol)));
 }

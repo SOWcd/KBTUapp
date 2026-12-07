@@ -517,4 +517,8 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE TABLE penpal_bans (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL) STRICT;"""),
+    # the old door check-ins (an event's guest QR, its team's session) take nothing new (checkin._legacy): the ones left
+    # open, never started or never finished, end when last seen (a past end opens no volunteer-shift questions)
+    (304, """UPDATE qr_sessions SET ended_at = MIN(CAST(strftime('%s', 'now') AS INTEGER), COALESCE(lease_until, started_at, created_at))
+      WHERE ended_at IS NULL AND (event_id IS NOT NULL OR crew_event_id IS NOT NULL);"""),
 ]

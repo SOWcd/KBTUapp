@@ -69,7 +69,7 @@ JS_OTHER = ("abort", "notallowed", "dom", "error", "value")  # an 'other' error'
 JSAT = re.compile(r"jsat\.[\w-]{1,60}\.\d{1,5}\.\d{1,7}", re.ASCII)
 JSAT_IN_BATCH, JSAT_DAY = 3, 300
 EXPECTED = ("consent", "expired")  # forbidden's two reasons that are no failure (the consent asked, initData expired)
-API_KINDS = ("network", "server", "unauthorized", "need_student", "forbidden", "not_found", "full", "closed", "conflict",
+API_KINDS = ("network", "away", "server", "unauthorized", "need_student", "forbidden", "not_found", "full", "closed", "conflict",
              "guest_list", "rate_limited", "bad_input", "unavailable", *EXPECTED)  # a failed call: no answer, a 5xx, or the server's code
 # Telegram's three, then outside it: an iPhone's Safari tab, its home-screen app, anything else (web stats.ts platform)
 PLATFORMS = ("ios", "android", "desktop", "web_ios_safari", "web_ios_standalone", "web_other")
@@ -345,11 +345,11 @@ def week(con, upto: int | None = None) -> str:
     out.append("🐢 Slowest (p75, tap → first frame)")
     out += [f"  {s} {p} {p75} ({-n}{f', was {o}' if o and o != p75 else ''})" for _, n, s, p, p75, o in sorted(slow)[:6]] or ["  —"]
 
-    fine = (*(f".{k}" for k in EXPECTED), ".fetch")  # a lost network isn't a crash: one total below, never a crash's line
+    fine = (*(f".{k}" for k in EXPECTED), ".fetch", ".away")  # backgrounded fetches are counted separately, never as outages
     errs = sorted((k for k in now if k.startswith(("js.", "api.", "err.")) and not k.endswith(fine)), key=lambda k: -now[k])
     out.append("💥 Errors (js: a crash, api: a failed call, err: the error toast)")
     out += [f"  {k} {now[k]} ({_vs(now[k], was.get(k, 0))})" for k in errs[:6]] or ["  —"]
-    calls = sorted((k for k in now if k.startswith("call.")), key=lambda k: -now[k])[:6]
+    calls = sorted((k for k in now if k.startswith("call.") and not k.endswith(fine)), key=lambda k: -now[k])[:6]
     if calls:
         out.append("  calls: " + " · ".join(f"{k[5:].rpartition('.')[0]} {k.rpartition('.')[2]} {now[k]}" for k in calls))
     shapes = sorted((k for k in now if k.startswith("jst.")), key=lambda k: -now[k])[:6]

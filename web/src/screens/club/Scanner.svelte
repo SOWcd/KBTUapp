@@ -42,16 +42,13 @@
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import Segmented from '../../ui/Segmented.svelte';
-  import EventQr from './EventQr.svelte';
   import { checkinMessages } from './checkinMessages';
 
   // only: a scanner-only door helper (server crew.py): tickets and badges of people going, no list by name
-  // qr: the Mark screen: the rotating QR first («QR | Scanner»: the camera for tickets and
-  // badges, a ticket's code typed there too), one line of counts (only whom this door records), then «People» (the
-  // lists by department, marked by hand: People.svelte) and «Helper» (President/Vice). sess: a helper's session (the
-  // QR they were let show, server checkin.qr_helping)
-  let { overlay, id, names = false, only = false, qr = false, sess, ondone }: { overlay: Overlay; id: Id; names?: boolean; only?: boolean; qr?: boolean; sess?: Id; ondone?: () => void } = $props();
-  let mode = $state<'scan' | 'qr' | 'entry'>(untrack(() => (qr ? 'qr' : 'scan')));
+  // qr: the ticket door («Scanner | Entrance»: the camera for tickets and badges, a ticket's code typed there too, the
+  // entrance's QR), the guests' count, the guest lists (People.svelte) and «Helper» (President/Vice)
+  let { overlay, id, names = false, only = false, qr = false, ondone }: { overlay: Overlay; id: Id; names?: boolean; only?: boolean; qr?: boolean; ondone?: () => void } = $props();
+  let mode = $state<'scan' | 'entry'>('scan');
 
   let detail = $state<EventFull | null>(null);
   // the Mark screen's counts once the event says who I am at its door (a scanner-only helper reads no lists: no 403s)
@@ -72,21 +69,14 @@
   let gone = false;
   let cam = $state(untrack(() => !names));  // off when leaving: the light goes out with the fade, not after it
 
-  // the door's count from its list (who's going, who came) and the team's list (server checkin.team), read as the screen
-  // opens, as the QR counts someone and after a hand mark; a scan's answer brings the guests' count itself. Either list
-  // refused (a scanner-only helper): no count of it, and no «People»
-  const { state: teamRoster, load: loadTeam } = readState(() => api.teamList(id), true);
-  const team = $derived(teamRoster.value);
-  const aud = $derived(team?.audience ?? detail?.audience ?? 'both');
-  const teamCame = $derived(team ? team.rows.filter((r) => r.at).length : 0);
-  // let in by the helper's QR, or named for the scanner only: the QR and the camera, said so plainly (no lists)
+  // the door's count from its list (who's going, who came), read as the screen opens and after a hand mark; a scan's
+  // answer brings the count itself. The list refused (a scanner-only helper): no count, and no «People»
+  // named for the scanner only: the camera, said so plainly (no lists)
   const scanOnly = $derived(qr && detail?.myCrew === 'scan');
-  // 18+ at the door (age_check): no self check-in by the rotating QR, it would skip the ID; the entrance QR opens
-  // the ticket, the scanner reads it and asks 18+ (owner, Nov 21)
+  // 18+ at the door (age_check): the entrance QR opens the ticket, the scanner reads it and asks 18+ (owner, Nov 21)
   const aged18 = $derived(!!e?.ageCheck);
   const agePending = $derived(aged18 && (res?.result === 'ok' || res?.result === 'already'));
   const eskin = $derived(e?.org ? skinOf(e.org) : undefined); // the entrance QR wears the club's look, as its tickets do
-  $effect(() => { if (aged18 && mode === 'qr') untrack(() => { mode = 'entry'; closeScanner(); }); });
   // list buyers not in the app yet (guest list): ticked by name in the guest list (People, guestsOnly)
   let pend = $state<{ pending: number; pendingCame: number } | null>(null);
   function recount() {
@@ -95,24 +85,23 @@
       if (doorRoster.status === 'ready' && people) count = { came: people.filter((d) => d.checkedInAt).length, going: people.length };
       else if (!people) count = null;
     });
-    void loadTeam();
   }
-  function toMode(m: 'scan' | 'qr' | 'entry') { haptic.tap(); if (m !== 'scan') closeScanner(); else if (live === 'failed' && camera) scan(); }
+  function toMode(m: 'scan' | 'entry') { haptic.tap(); if (m !== 'scan') closeScanner(); else if (live === 'failed' && camera) scan(); }
   function openPeople() { haptic.tap(); sheets.doorPeople(id, recount); }
   // who may let a helper in: the club's President or Vice, or the app's admin (server checkin._hands_over)
   const board = $derived(session.me?.role === 'admin' || !!session.me?.memberships.some((m) => m.org.id === e?.org.id && (m.role === 'president' || m.role === 'vice')));
-  // one place for helpers (CrewSheet): the helper's QR and the people named, with what each may do
+  // one place for helpers (CrewSheet): the people named, with what each may do
   function addHelper() { haptic.tap(); sheets.crew(id); }
   // the capsule's title, live as the door fills up: "Scanner · 12 of 44"
   $effect(() => { overlay.title = qr ? t('mk.title') : names ? (count ? t('cap.marks', count) : t('door.title')) : count ? t('cap.scanner', count) : t('studio.scanner'); overlay.icon = ScanLine; });
 
-  // one of our own QRs (the door's own check-in QR, a club's link...) read by this scanner: opened as if tapped, so a
-  // team member scanning the door's QR here is marked himself (people scanned it with this scanner)
+  // one of our own QRs (a roll call's, a club's link...) read by this scanner: opened as if tapped (people scanned them
+  // with this scanner)
   let last = ''; // the code just read: a flagged receipt is let in by it after a look (admit)
   async function check(raw: string, admit = false) {
     if (busy || agePending || !raw.trim()) return;
     const p = telegramAppParam(raw);
-    // our own QRs open as if tapped (the door's check-in QR marks a team member), but a badge (u_) is a walk-in: checked in
+    // our own QRs open as if tapped, but a badge (u_) is a walk-in: checked in
     if (p && !p.startsWith('u_')) { haptic.tap(); leave(); sheets.deepLink(p); return; }
     busy = true; last = raw;
     try {
@@ -137,7 +126,7 @@
   const { state: doorRoster, load: loadPeople } = readState(() => api.door(id));
   const people = $derived(doorRoster.value);
   const minors = $derived((people ?? []).filter((d) => d.adult === false && d.checkedInAt).length);
-  const lists = $derived(!!team || (aud !== 'team' && !!people));
+  const lists = $derived(!!people);
   let who = $state('');
   let undoFor = $state<number | null>(null); // just checked in by hand: "Undo" on the result for a few seconds
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
@@ -235,12 +224,11 @@
 
   <div class="body scroll">
     {#if qr}
-      <div class="sw"><Segmented items={[...(aged18 ? [] : [{ value: 'qr' as const, label: 'QR' }]), { value: 'scan' as const, label: t('studio.scanner') }, ...(aud !== 'team' ? [{ value: 'entry' as const, label: t('mk.entry') }] : [])]} bind:value={mode} onchange={toMode} /></div>
+      <div class="sw"><Segmented items={[{ value: 'scan' as const, label: t('studio.scanner') }, { value: 'entry' as const, label: t('mk.entry') }]} bind:value={mode} onchange={toMode} /></div>
       {#if mode === 'entry'}
         <!-- the entrance's QR (owner, Nov 21): a guest's own camera opens the app on their ticket (tk_: no ticket -> the event, its sign-in) -->
         <div class="entry"><div class="plate"><Qr text={telegramAppLink(`tk_${id}`)} tone={eskin ? QR_LOOK[eskin] : QR_TONE}>{#if eskin}<LookMark look={eskin} />{:else if e?.org}<OrgLogo org={e.org} />{/if}</Qr></div><p class="t-foot">{t('mk.entryHint')}</p></div>
       {/if}
-      {#if mode === 'qr'}<button class="qr" aria-label={t('studio.scanner')} onclick={() => { mode = 'scan'; toMode('scan'); }}><EventQr {overlay} event={id} {sess} embed onlast={recount} /></button>{/if}
     {:else if e}
       <h2 class="t-h3 clamp-2">{e.title}</h2>
       <p class="t-foot">{relDay(e.startsAt)}, {time(e.startsAt)} · {placeOf(e.place, e.online)}</p>
@@ -299,33 +287,30 @@
     {/if}
 
     {#if qr}
-      <!-- one line: only whom this door records (the event's audience); a tap opens the lists -->
+      <!-- one line: the guests' count; a tap opens the lists -->
       {#if detail && !scanOnly}
-        {#if (aud !== 'guests' && teamRoster.status === 'error') || (aud !== 'team' && doorRoster.status === 'error')}
+        {#if doorRoster.status === 'error'}
           <EmptyState onretry={recount} />
-        {:else if (aud !== 'guests' && teamRoster.status === 'loading' && !team) || (aud !== 'team' && doorRoster.status === 'loading' && !count)}
+        {:else if doorRoster.status === 'loading' && !count}
           <Skeleton n={1} />
         {/if}
       {/if}
-      {#if (aud !== 'guests' && team) || (aud !== 'team' && count)}
-        <button class="tally" disabled={!lists} onclick={openPeople}>{[aud !== 'guests' && team && t('mk.team', { n: teamCame, m: team.rows.length }), aud !== 'team' && count && t('mk.guests', { n: count.came })].filter(Boolean).join(' · ')}</button>
+      {#if count}
+        <button class="tally" disabled={!lists} onclick={openPeople}>{t('mk.guests', { n: count.came })}</button>
       {/if}
-      {#if aud !== 'team'}
-        <Button kind="primary" size="l" full onclick={() => { haptic.tap(); sheets.doorPeople(id, () => { recount(); if (e?.guestList) api.doorPending(id).then((x) => (pend = x)).catch(() => {}); }, true); }}>{#snippet icon()}<UsersRound size={19} />{/snippet}{t('mk.guestList')}</Button>
-        {#if pend && pend.pending}<p class="t-foot">{t('mk.pending', { n: pend.pendingCame, m: pend.pending })}</p>{/if}
-      {/if}
+      <Button kind="primary" size="l" full onclick={() => { haptic.tap(); sheets.doorPeople(id, () => { recount(); if (e?.guestList) api.doorPending(id).then((x) => (pend = x)).catch(() => {}); }); }}>{#snippet icon()}<UsersRound size={19} />{/snippet}{t('mk.guestList')}</Button>
+      {#if pend && pend.pending}<p class="t-foot">{t('mk.pending', { n: pend.pendingCame, m: pend.pending })}</p>{/if}
       {#if scanOnly}<p class="t-foot only">{t('mk.scanOnly')}</p>{/if}
       <div class="quiet">
-        {#if lists}<Button kind="secondary" size="m" onclick={openPeople}>{#snippet icon()}<UsersRound size={18} />{/snippet}{t('mk.people')}</Button>{/if}
-        {#if board && !sess}<Button kind="secondary" size="m" onclick={addHelper}>{#snippet icon()}<UserPlus size={18} />{/snippet}{t('mk.helper')}</Button>{/if}
+        {#if board}<Button kind="secondary" size="m" onclick={addHelper}>{#snippet icon()}<UserPlus size={18} />{/snippet}{t('mk.helper')}</Button>{/if}
       </div>
     {/if}
 
-    {#if minors > 0 && board && e?.ageCheck && aud !== 'team' && !only && !scanOnly && !sess}<!-- the President's or a Vice's, once someone came marked under 18 (owner, Nov 21) -->
+    {#if minors > 0 && board && e?.ageCheck && !only && !scanOnly}<!-- the President's or a Vice's, once someone came marked under 18 (owner, Nov 21) -->
       <Button kind="secondary" size="m" full loading={notifying} onclick={notifyMinors}>{#snippet icon()}<MessageCircle size={18} />{/snippet}{t('age.notify')}</Button>
     {/if}
 
-    {#if names || (qr && (mode !== 'scan' || aud === 'team'))}{:else}<!-- a team-only door has no tickets -->
+    {#if names || (qr && mode !== 'scan')}{:else}
       <!-- engine: Field should pass autocapitalize and spellcheck (a ticket code: capitals, no spelling); set here on its input until then -->
       <form class="manual" onsubmit={(ev) => { ev.preventDefault(); void check(code); }}
         {@attach (f) => { const i = f.querySelector('input'); i?.setAttribute('autocapitalize', 'characters'); i?.setAttribute('spellcheck', 'false'); }}>
@@ -372,9 +357,7 @@
   .body { position: absolute; inset: max(48px, var(--top)) 0 0; display: flex; flex-direction: column; gap: 12px; padding: 6px var(--gutter) calc(var(--safe-bottom) + 20px); }
   .body > p.t-foot { margin-top: -8px; }
   .count { font: 760 28px/1.1 var(--font-display); letter-spacing: -0.02em; margin: 6px 0 2px; }
-  .sw, .qr { flex: none; }
-  .qr { display: flex; justify-content: center; }
-  .qr { padding: 0; border: 0; background: none; }
+  .sw { flex: none; }
   .tally { align-self: center; padding: var(--s-1) var(--s-3); border: 0; background: none; color: var(--text); font: 700 var(--fs-t3)/1.25 var(--font-display);
     letter-spacing: -0.01em; text-align: center; font-variant-numeric: tabular-nums; }
   .quiet { display: flex; gap: var(--s-2); }

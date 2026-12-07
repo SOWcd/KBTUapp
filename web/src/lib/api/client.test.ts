@@ -14,6 +14,7 @@ beforeEach(() => {
   const events = new EventTarget();
   events.addEventListener('kb:banned', onBan);
   vi.stubGlobal('window', {});
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
   vi.stubGlobal('addEventListener', events.addEventListener.bind(events));
   vi.stubGlobal('dispatchEvent', events.dispatchEvent.bind(events));
   vi.stubGlobal('fetch', fetcher);
@@ -25,7 +26,7 @@ beforeEach(() => {
     removeItem: (key: string) => { values.delete(key); },
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 async function signedIn() {
   const { loadMe, session } = await import('../state/session.svelte');
@@ -101,4 +102,151 @@ it('a read waits out a deploy restart; a write is never sent twice', async () =>
   fetcher.mockResolvedValueOnce(new Response('', { status: 502 }));
   await expect(server.applyRound(1, application)).rejects.toMatchObject({ code: 'unavailable' });
   expect(fetcher).toHaveBeenCalledOnce();
+});
+
+function hide(hidden: boolean) {
+  Object.assign(document, { hidden });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
+function pendingFetch() {
+  let resolve!: (response: Response) => void, reject!: (error: Error) => void;
+  fetcher.mockReturnValueOnce(new Promise<Response>((ok, no) => { resolve = ok; reject = no; }));
+  return { resolve, reject };
+}
+
+async function networkClient() {
+  const client = await signedIn();
+  const { onFail } = await import('./client');
+  const failed = vi.fn();
+  onFail.fn = failed;
+  vi.useFakeTimers();
+  return { ...client, failed };
+}
+
+it.each(['starts hidden', 'hides during fetch', 'returns before rejection'])('a backgrounded read retries once: %s', async (when) => {
+  const { server, failed } = await networkClient();
+  const pending = pendingFetch();
+  fetcher.mockResolvedValueOnce(new Response('[]'));
+  if (when === 'starts hidden') hide(true);
+  const settled = vi.fn();
+  const result = server.castings().then((data) => { settled(); return data; });
+  hide(true);
+  if (when === 'returns before rejection') hide(false);
+  pending.reject(new TypeError('Load failed'));
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(failed.mock.calls).toEqual([['away', 'GET /castings']]);
+  if (document.hidden) {
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(settled).not.toHaveBeenCalled();
+    hide(false);
+  }
+  await expect(result).resolves.toEqual([]);
+  hide(true); hide(false);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it.each([false, true])('a write is never replayed after a fetch failure (hidden: %s)', async (hidden) => {
+  const { server, failed } = await networkClient();
+  const pending = pendingFetch();
+  const result = expect(server.applyRound(1, application)).rejects.toMatchObject({ code: 'unavailable', message: 'network' });
+  hide(hidden);
+  pending.reject(new TypeError('Load failed'));
+  await result;
+  hide(false);
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(failed.mock.calls).toEqual([[hidden ? 'away' : 'network', 'POST /rounds/N/apply']]);
+});
+
+it('a visible outage keeps the restart retries and counts one network failure', async () => {
+  const { server, failed } = await networkClient();
+  fetcher.mockRejectedValue(new TypeError('Load failed'));
+  const result = expect(server.castings()).rejects.toMatchObject({ code: 'unavailable', message: 'network' });
+  await vi.advanceTimersByTimeAsync(8000);
+  await result;
+  expect(fetcher).toHaveBeenCalledTimes(5);
+  expect(failed.mock.calls).toEqual([['network', 'GET /castings']]);
+});
+
+it.each([false, true])('a failed resumed read is final and uses its own visibility (hidden: %s)', async (hidden) => {
+  const { server, failed } = await networkClient();
+  const first = pendingFetch(), second = pendingFetch();
+  const result = expect(server.castings()).rejects.toMatchObject({ code: 'unavailable' });
+  hide(true);
+  first.reject(new TypeError('Load failed'));
+  await vi.advanceTimersByTimeAsync(0);
+  hide(false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  hide(hidden);
+  second.reject(new TypeError('Load failed'));
+  await result;
+  hide(false);
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(failed.mock.calls).toEqual([['away', 'GET /castings'], [hidden ? 'away' : 'network', 'GET /castings']]);
+});
+
+it.each([false, true])('a resumed read gets a fresh timeout (older webview: %s)', async (older) => {
+  const { server, failed } = await networkClient();
+  if (older) vi.stubGlobal('AbortSignal', { timeout: AbortSignal.timeout.bind(AbortSignal) });
+  const old = new AbortController(), fresh = new AbortController();
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(old.signal).mockReturnValueOnce(fresh.signal);
+  fetcher.mockImplementationOnce((_url, init: RequestInit) => new Promise((_ok, no) => {
+    init.signal!.addEventListener('abort', () => no(new DOMException('Timed out', 'TimeoutError')), { once: true });
+  })).mockImplementationOnce((_url, init: RequestInit) => {
+    expect(init.signal!.aborted).toBe(false);
+    return Promise.resolve(new Response('[]'));
+  });
+  const result = server.castings();
+  hide(true);
+  old.abort();
+  await vi.advanceTimersByTimeAsync(100_000);
+  expect(fetcher).toHaveBeenCalledOnce();
+  hide(false);
+  await expect(result).resolves.toEqual([]);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(failed.mock.calls).toEqual([['away', 'GET /castings']]);
+});
+
+it('account cancellation ends a hidden wait without replaying the read', async () => {
+  const { server, failed } = await networkClient();
+  const { cancelAccountRequests } = await import('../state/recovery');
+  const pending = pendingFetch();
+  const result = expect(server.castings()).rejects.toMatchObject({ code: 'forbidden', message: 'init_data' });
+  hide(true);
+  pending.reject(new TypeError('Load failed'));
+  await vi.advanceTimersByTimeAsync(0);
+  cancelAccountRequests();
+  await result;
+  hide(false);
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(failed.mock.calls).toEqual([['away', 'GET /castings']]);
+});
+
+it('a cancelled account request never counts a fetch failure, even while hidden', async () => {
+  const { server, failed } = await networkClient();
+  const { cancelAccountRequests } = await import('../state/recovery');
+  const pending = pendingFetch();
+  const result = expect(server.castings()).rejects.toMatchObject({ code: 'unavailable' });
+  hide(true);
+  cancelAccountRequests();
+  pending.reject(new DOMException('Aborted', 'AbortError'));
+  await result;
+  hide(false);
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(failed).not.toHaveBeenCalled();
+});
+
+it('HTTP failures still count as server errors while hidden', async () => {
+  const { server, failed } = await networkClient();
+  fetcher.mockImplementation(() => Promise.resolve(new Response('', { status: 503 })));
+  hide(true);
+  const result = expect(server.castings()).rejects.toMatchObject({ code: 'unavailable' });
+  await vi.advanceTimersByTimeAsync(8000);
+  await result;
+  expect(fetcher).toHaveBeenCalledTimes(5);
+  expect(failed.mock.calls).toEqual([['server', 'GET /castings']]);
 });
