@@ -1,6 +1,6 @@
 """The door (owner, Nov 7): shut until the club's President or a Vice opens it early (from 4 h before the start) or it
-opens by itself at T-30; then every guest going hears it once from the bot. The scanner, the list by name, the big
-screen and walk-ins by name all follow it. The app's admin (X-Staff-Event) never opens it."""
+opens by itself at T-30; then every guest going hears it once from the bot. The scanner, the list by name and walk-ins by
+name all follow it. The app's admin (X-Staff-Event) never opens it."""
 from __future__ import annotations
 
 import time
@@ -69,17 +69,15 @@ def test_opens_by_itself_at_t30(env):
     c, cfg = env
     con = _team(c, cfg)
     eid = _event(c)
-    assert _go(c, eid, 10)["my"]["status"] == "going"
+    assert _go(c, eid, 10)["my"]["status"] == "going" and _go(c, eid, 11)["my"]["status"] == "going"
     _start(con, eid, 31 * 60)
-    assert _scan(c, eid, con, 10) == "not_open"
-    logic.screen_came(con, eid, uid_of(con, 11), int(time.time()))  # the big screen: not yet
-    assert not con.execute("SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, 11))).fetchone()
+    assert _scan(c, eid, con, 10) == "not_open" and _scan(c, eid, con, 11) == "not_open"
     logic.door_round(con)
     assert _sent(con, eid) == []
     _start(con, eid, 29 * 60)
     logic.door_round(con)
     assert _sent(con, eid) == []                           # open by itself, nobody in yet: quiet
-    logic.screen_came(con, eid, uid_of(con, 11), int(time.time()))  # the big screen's first check-in counts as the first scan
+    assert _scan(c, eid, con, 11) == "ok"                  # the first scan
     assert con.execute("SELECT checked_in_at FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, 11))).fetchone()[0]
     logic.door_round(con)
     logic.door_round(con)

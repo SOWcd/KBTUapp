@@ -15,7 +15,7 @@ from kbtu import bot, bot_dm, config, db, logic, app as server, texts
 
 
 # the shared helpers live in helpers.py; re-exported here, where every test file has always imported them from
-from helpers import _board_on, BOT, _club_runs, _csv, DB, delete_now, env, ev_row, INTAKE, it_club, login, _paired, set_clock, tma  # noqa: F401
+from helpers import _board_on, BOT, _club_runs, _csv, DB, delete_now, env, ev_row, INTAKE, it_club, login, set_clock, tma  # noqa: F401
 from pathlib import Path
 from fastapi.testclient import TestClient
 
@@ -277,12 +277,11 @@ def test_bad_numbers_are_bad_input(env):
 
 def test_every_api_route_needs_telegram(env):
     """No /api route answers with data to a request without Telegram's initData — a new route that forgot its viewer
-    fails here. The calendar file carries its own signature; /show's pairing code is the laptop's, no Telegram
-    there (it opens nothing until an organizer binds it: test_screen_pairing); android.html's step counts answer nothing
-    and hold no person (test_android_page_counts_signed_out)."""
+    fails here. The calendar file carries its own signature; android.html's step counts answer nothing and hold no
+    person (test_android_page_counts_signed_out)."""
     import re as _re
     c, cfg = env
-    open_ok = {("GET", "/api/events/{eid}/ics"), ("POST", "/api/screen/pair"), ("POST", "/api/stats/andr")}
+    open_ok = {("GET", "/api/events/{eid}/ics"), ("POST", "/api/stats/andr")}
     for r in c.app.routes:
         path, methods = getattr(r, "path", ""), getattr(r, "methods", set()) or set()
         if not path.startswith("/api/"):
@@ -344,12 +343,10 @@ def test_public_link_routes(env, client):
     origin = "https://client.example" if client else "https://kbtu.sow.kz"
     bot_url = "https://t.me/ExampleClientBot" if client else "https://t.me/KBTUappBot"
 
-    # Browser sign-in and the big screen hand off to this deployment's bot.
+    # Browser sign-in hands off to this deployment's bot.
     r = c.post("/api/web/bot/start", headers={"Origin": origin, "X-KBTU": "1"})
     assert r.status_code == 200
     assert r.json()["url"] == bot_url + "?start=login_" + r.json()["nonce"]
-    r = c.post("/api/screen/pair")
-    assert r.status_code == 200 and r.json()["bot"] == bot_url + "?startapp="
     with db.connect(cfg.db_path) as con:
         body = bot.inline_answer(cfg, con, {"id": "q", "from": {"id": 100, "language_code": "en"}, "query": ""})
         assert body["button"]["web_app"]["url"] == origin + "/"

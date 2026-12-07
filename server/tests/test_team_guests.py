@@ -92,8 +92,9 @@ def test_member_at_the_door_still_counts(env):
     con = _club(c, cfg)
     start = int(time.time()) + 600
     eid = _event(c, start=start)
-    logic.screen_came(con, eid, uid_of(con, 20), start)  # the big screen's QR, scanned by the president himself
+    badge = f"u_{uid_of(con, 20)}_" + con.execute("SELECT qr_code FROM users WHERE tg_id = 20").fetchone()[0]
+    assert c.post(f"/api/events/{eid}/checkin", headers=tma(20), json={"code": badge}).json()["result"] == "ok"  # the president's own badge
     r = con.execute("SELECT status, walk_in, checked_in_at FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, 20))).fetchone()
-    assert r["status"] == "going" and r["walk_in"] == 1 and r["checked_in_at"] == start
+    assert r["status"] == "going" and r["walk_in"] == 1 and r["checked_in_at"]
     team = c.get("/api/orgs/1/team", headers=tma(20))
     assert team.status_code == 200
