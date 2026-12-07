@@ -60,7 +60,7 @@ def _mail(cfg: Config, m: dict) -> EmailMessage:
 
 
 def _smtp(cfg: Config, msg: EmailMessage) -> None:
-    """One message through the configured server: 465 is TLS from the start, any other port upgrades when offered."""
+    """465 uses implicit TLS; 587 and authenticated sends require STARTTLS, other relays upgrade when offered."""
     if cfg.smtp_port == 465:
         s = smtplib.SMTP_SSL(cfg.smtp_host, cfg.smtp_port, timeout=SMTP_WAIT, context=ssl.create_default_context())
     else:
@@ -68,7 +68,7 @@ def _smtp(cfg: Config, msg: EmailMessage) -> None:
     with s:
         if cfg.smtp_port != 465:
             s.ehlo()
-            if s.has_extn("starttls"):
+            if cfg.smtp_port == 587 or cfg.smtp_user or s.has_extn("starttls"):
                 s.starttls(context=ssl.create_default_context())
         if cfg.smtp_user:
             s.login(cfg.smtp_user, cfg.smtp_password)
