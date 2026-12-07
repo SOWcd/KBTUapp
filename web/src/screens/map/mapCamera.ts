@@ -44,11 +44,11 @@ export function camera(h: CameraHost) {
     plan.style.width = `${pw}px`; plan.style.transform = `translate3d(${p.x}px,${p.y}px,0)`;
     h.first().style.transform = `translate3d(${p.x}px,${p.y}px,0) scale(${pw / fr.fx / 512})`;
   }
-  // the stage runs under Telegram's header (full-bleed); the plan rests below it, where .side starts
-  const head = () => h.side().offsetTop - 10;
-  /** the view a floor opens in: on the main map the building (u .12-.85 of Uni-Q's sheet, white margins round it) fills
-   *  the width, not far away; the drawn plans have no margins, the whole of them */
-  const homeK = () => (h.ver() === 'main' ? 1.3 : 1);
+  // the stage runs under Telegram's header (full-bleed); the floors sit in that header's row (.side), the plan rests below it
+  const head = () => { const s = h.side(); return s.offsetTop + s.offsetHeight + 8; };
+  /** the view a floor opens in: the building fills the width, not far away with bands round it (owner, Dec 5). On the
+   *  main map it spans u .12-.85 of Uni-Q's sheet; ours .08-.92 of its square; the 2023 redraw has no margins */
+  const homeK = () => (h.ver() === 'main' ? 1.3 : h.ver() === 'kbtu' ? 1.15 : 1);
   /** the building in the middle of what's under the header, at scale k: where the plan rests zoomed out */
   const middle = (k = homeK()) => cam(k, h.ver() === 'main' ? 0.485 : 0.5, 0.5, W() / 2, head() + (H() - head()) / 2);
   const out = () => scale() < homeK() * NEAR;
@@ -79,7 +79,7 @@ export function camera(h: CameraHost) {
     // offsets, not rects: a card still rising (a transform) would measure short
     const panel = h.panel(), H = panel.clientHeight; let bottom = 0;
     panel.querySelectorAll<HTMLElement>('[data-cover]').forEach((el) => { bottom = Math.max(bottom, H - el.offsetTop); });
-    return { top: head() + 64, bottom: bottom ? bottom + 12 : 0 }; // under the floors row
+    return { top: head() + 16, bottom: bottom ? bottom + 12 : 0 }; // under the header's row
   }
   /** where to glide to show all of `pts`, between the buttons at the top and the card at the bottom: the whole
    *  step, never closer than it fits (the way didn't fit and he had to find himself) */
