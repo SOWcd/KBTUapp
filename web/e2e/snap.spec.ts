@@ -23,8 +23,9 @@ function sticksOut(page: Page): Promise<string[]> {
 
     for (const el of document.body.querySelectorAll<HTMLElement>('*')) {
       const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-      // (.pane-under: the page a pushed one covers, drifted left on purpose, base.css)
-      if (!r.width || !r.height || cs.visibility === 'hidden' || el.closest('[aria-hidden="true"], [inert], .pane-under')) continue;
+      // (.pane-under: the page a pushed one covers, drifted left on purpose, base.css; [role=img]: a picture that pans,
+      // the campus map's plan, zoomed past the screen's sides on purpose)
+      if (!r.width || !r.height || cs.visibility === 'hidden' || el.closest('[aria-hidden="true"], [inert], .pane-under, [role="img"]')) continue;
       if (r.left >= -1 && r.right <= vw + 1) continue;
       let clipped = false;
       for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
