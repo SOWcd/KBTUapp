@@ -10,6 +10,7 @@ httpx==0.29.0
 h2==4.4.1           # HTTP/2 for httpx: Apple's push service speaks nothing else (apns.py)
 cryptography==51.0.1  # Apple's identity tokens (RS256, logic/apple.py), the push provider token (ES256, apns.py), the Wallet pass signature (wallet.py)
 pillow==13.0.0
+pillow-heif==1.9.0  # original phone receipts, decoded in the bounded HEIF child (receipt_heif.py)
 pypdfium2==5.15.2
 segno==1.6.6        # the verify link's QR on a certificate (logic/certs.py): pure Python, no dependencies
 numpy==2.5.5        # the documents' scanned tables (kbtu/docs.py): remove ruling before OCR

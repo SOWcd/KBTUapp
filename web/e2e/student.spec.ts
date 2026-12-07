@@ -265,6 +265,40 @@ test('Release stays disabled while a receipt uploads, including after reopening 
   await expect.poll(async () => (await ali.api<{ my: { status: string } }>('/api/events/1')).my.status).toBe('cancelled');
 });
 
+test('the receipt button opens the phone picker and a proxy size rejection shows a receipt toast', async ({ browserName, open }) => {
+  const android = browserName === 'chromium';
+  const ali = await open('Ali', { platform: android ? 'android' : 'ios' });
+  const { page } = ali;
+  await card(page, PAID).click();
+  const ev = sheet(page, 'cap.event'), pay = sheet(page, 'pay.title');
+  await ev.getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`) }).click();
+  const upload = pay.getByRole('button', { name: s('pay.upload') });
+  await expect(upload).toBeVisible();
+  const input = pay.locator('input[type=file]');
+  if (android) expect(await input.getAttribute('accept')).toBeNull();
+  else await expect(input).toHaveAttribute('accept', /image\/\*.*\.pdf.*\.heic/);
+
+  ali.allow(/\/api\/events\/1\/receipt 413$/);
+  ali.allow(/status of 413/);
+  const pdf = Buffer.from('%PDF-1.4\n%%EOF'); // only the proxy sees it in this test
+  await page.route('**/api/events/1/receipt', async (route) => {
+    expect(route.request().postDataBuffer()).toEqual(pdf);
+    await route.fulfill({ status: 413, contentType: 'text/plain', body: 'Payload too large' });
+  });
+  const chooser = page.waitForEvent('filechooser');
+  await upload.click();
+  await (await chooser).setFiles({ name: 'Kaspi receipt.pdf', mimeType: 'application/octet-stream', buffer: pdf });
+  await expect(page.getByText(s('pay.fileBig'), { exact: true })).toBeVisible();
+  await expect(upload).toBeEnabled();
+  await ali.look('receipt size error');
+
+  const stats = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/stats' && r.postDataJSON()?.['paid.file'] === 1);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  const counts = (await stats).postDataJSON();
+  expect(counts['paid.fail']).toBe(1);
+  expect(counts['paid.sent']).toBeUndefined();
+});
+
 // the footer's island arrives a frame after the sheet (EventSheet's `soon`): it shows every time, not only on the first
 // opens (an iPhone lost the button after a few: nobody could sign up)
 test('the event sheet keeps its footer action on screen, open after open', async ({ open }) => {
