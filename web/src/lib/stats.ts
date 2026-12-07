@@ -37,7 +37,8 @@ type JsShape = 'ext' | 'notfn' | 'iter' | 'undef' | 'other';
 type JsOther = 'abort' | 'notallowed' | 'dom' | 'error' | 'value';
 // a failed API call: no answer, a 5xx, or the server's error code (server stats.API_KINDS; api/types.ts ApiError); two
 // of forbidden's reasons are no failure, so they count apart: the policy's consent asked, Telegram's sign-in data expired
-export type ApiKind = 'network' | 'server' | 'unauthorized' | 'need_student' | 'forbidden' | 'not_found' | 'full' | 'closed' | 'conflict'
+// A fetch interrupted by backgrounding counts as away, separately from a visible network failure.
+export type ApiKind = 'network' | 'away' | 'server' | 'unauthorized' | 'need_student' | 'forbidden' | 'not_found' | 'full' | 'closed' | 'conflict'
   | 'guest_list' | 'rate_limited' | 'bad_input' | 'unavailable' | 'consent' | 'expired';
 type Platform = 'ios' | 'android' | 'desktop' | 'web_ios_safari' | 'web_ios_standalone' | 'web_other';
 type Bucket = 0 | 1 | 2 | 3 | 4 | 5;
