@@ -70,7 +70,7 @@ beforeEach(() => {
   h.ui.tab = 'afisha'; h.ui.club = null;
   h.channel.focus = undefined;
   Object.assign(h.answers, {
-    event: { title: 'T' }, meetupSession: { org: 3 },
+    event: { title: 'T' },
     person: { awards: { achievements: [{ code: 'init', level: 1, variants: [{ code: 'init26f' }] }] } },
     linkCard: { friendship: 'none', person: { id: 9 }, registered: true },
   });
@@ -95,8 +95,6 @@ const cases: [string, unknown[][], string?][] = [
   [`ci_1_2_${H16}`, [['app.checkIn', `ci_1_2_${H16}`]]],
   [`et_${H24}`, [['sheets.teamInvite', H24]]],
   [`vh_${H32}`, [['asStudent', `vh_${H32}`], ['app.takeDoor', H32]]],
-  ['meet_5', [['asStudent', 'meet_5'], ['api.meetupSession', 5], ['sheets.screens', undefined, undefined, { org: 3 }, 3]], 'club'],
-  [`sh_${H16}`, [['asStudent'], ['sheets.screens', H16]]],
   ['fp', [], 'forum'],
   ['fp_5', [], 'forum'],
   [`fp_5_${H10}`, [['api.refer', H10, 'fp_5']], 'forum'],
@@ -213,7 +211,7 @@ const MAIN = [
   /^join_(\d+)_([0-9a-f]{24})$/, /^pres_(\d+)_([0-9a-f]{24})$/, /^gl_([0-9a-f]{24})$/, /^bq_[0-9a-f]{24}_\d{1,12}_[0-9a-f]{16}$/,
   /^gq_([A-Za-z0-9_-]+\.[0-9a-f]{24})$/, /^ms_([\w-]{24})$/, /^apl_(\d+)$/, /^ask_(\d+)$/, /^ph_(\d+)$/, /^cp_(\d+)$/, /^cm_(\d+)$/,
   /^aw_([a-z0-9_]{1,40})(?:_[A-Z2-7]{10})?$/, /^ci_\d+_\d+_[0-9a-f]{16}$/, /^et_([0-9a-f]{24})$/, /^vh_([0-9a-f]{32})$/,
-  /^meet_(\d+)$/, /^sh_([0-9a-f]{16})$/, /^fp(?:_(\d+)(?:_[A-Z2-7]{10})?)?$/, /^sj_([0-9a-f]{10})$/, /^fa_(\d+)$/, /^r_([A-Z2-7]{10})$/, /^ce_(\d+)$/,
+  /^fp(?:_(\d+)(?:_[A-Z2-7]{10})?)?$/, /^sj_([0-9a-f]{10})$/, /^fa_(\d+)$/, /^r_([A-Z2-7]{10})$/, /^ce_(\d+)$/,
   /^rc_(\d+)$/, /^iv_(\d+)$/, /^tc_(\d+)$/, /^memo_(\d+)$/, /^(ev|tk|cl|jr|u|tm|st|sn|mg)_(\d+)(?:_[A-Z2-7]{10})?$/,
 ];
 const PREFIXES = ['join', 'pres', 'gl', 'bq', 'gq', 'ms', 'apl', 'ask', 'ph', 'cp', 'cm', 'aw', 'ci', 'hq', 'et', 'vh', 'meet', 'sh', 'fp', 'sj', 'fa', 'r',
