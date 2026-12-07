@@ -236,7 +236,7 @@ def sessions(con, key: bytes, v: Viewer) -> list[dict]:
     mine = "" if v.role == "admin" else f"""AND (org_id IN ({logic._qs(run)}) OR event_id IN (SELECT x.event_id FROM event_cohosts x
         JOIN orgs o ON o.id = x.org_id WHERE x.status = 'accepted' AND o.status = 'active' AND x.org_id IN ({logic._qs(run)}))
         OR id IN (SELECT session_id FROM vol_hands WHERE user_id = ? AND revoked_at IS NULL))"""
-    found = [s for s in rows(con, f"SELECT * FROM qr_sessions WHERE (ended_at IS NULL AND event_id IS NULL AND crew_event_id IS NULL OR ended_at > ?) {mine} ORDER BY ended_at IS NOT NULL, crew_event_id IS NOT NULL, id DESC",
+    found = [s for s in rows(con, f"SELECT * FROM qr_sessions WHERE event_id IS NULL AND crew_event_id IS NULL AND (ended_at IS NULL OR ended_at > ?) {mine} ORDER BY ended_at IS NOT NULL, id DESC",
                                               now() - 86400, *([] if v.role == "admin" else [*run * 2, v.id]))
              if v.role == "admin" or s["org_id"] in run or _doors(con, v, s)]
     counts = _counts(con, [s["id"] for s in found])  # read once for all rows, never session by session
@@ -472,7 +472,7 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
     if s["roll"]:
         from . import roll  # imports this module: here, not at the top
         roll.scanned(con, sid, uid)
-        if not out:
+        if fresh and not out:  # an old link from the chat's history never checks in
             roll.came(con, s, uid, t)
     if fresh and s["ended_at"] is None:
         _meet_scan(con, s, uid, t, out)

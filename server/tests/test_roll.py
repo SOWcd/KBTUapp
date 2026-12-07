@@ -159,6 +159,14 @@ def test_an_events_roll_call_checks_in_who_holds_a_seat(env, con):
     row = next(r["key"] for r in c.get(f"/api/roll/{b['session']}", headers=tma(9)).json()["rows"] if r["user"] is None)
     c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": row, "on": True})
     assert reg(4)[0] and reg(4)[1:] == (c.get("/api/me", headers=tma(9)).json()["id"], 1)  # her row by hand
+    c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": row, "on": False})
+    assert tuple(reg(4)) == (None, None, 0)                                            # ... taken back with the hand mark
+
+    con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (logic.now() + 9 * 86400, eid))
+    con.execute("UPDATE registrations SET checked_in_at = NULL WHERE event_id = ?", (eid,))
+    _scan(c, 1, b["param"])
+    c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": row, "on": True})
+    assert reg(1)[0] is None and reg(4)[0] is None                              # a roll call days before: its door isn't open
     con.close()
 
 
