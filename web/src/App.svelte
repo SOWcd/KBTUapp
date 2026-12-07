@@ -441,12 +441,12 @@
   /* where the engine has it, a tab away is skipped whole (no style, layout or paint while it waits; its scroll and
      layout kept): flipping `visibility` restyled every node of the tab on each switch (5k on a full Afisha: 65 ms) */
   @supports (content-visibility: hidden) { .tab { visibility: visible; content-visibility: hidden; } .tab.drawing { content-visibility: visible; opacity: 0; } }
-  /* a crossfade on the nav lens's spring (tokens: --t-slow, --ease-spring), one motion with it: the new tab fades in on top, taking
-     taps from its first frame; the one left (.out, App's `leaving`) stays drawn under it and fades out, then is
-     skipped again. Opacity only, no forwards fill: a lingering transform fill would pin the pages (prototype bug),
-     and .out rests at 0 by itself until its class goes */
-  .tab.on { visibility: visible; content-visibility: visible; z-index: auto; animation: tabIn var(--t-slow) var(--ease-spring) backwards; }
-  .tab.out { visibility: visible; content-visibility: visible; opacity: 0; animation: tabOut var(--t-slow) var(--ease-spring); }
+  /* one page on the screen at a time (owner: two pages showed at once mid-switch): the one left (.out, App's `leaving`)
+     fades out fast (--t-fast, --ease-in), then the new tab fades in on the nav lens's spring in the rest of --t-slow, so
+     the switch ends with the lens. The new tab takes taps from the first frame. Opacity only, no forwards fill: a
+     lingering transform fill would pin the pages (prototype bug), and .out rests at 0 by itself until its class goes */
+  .tab.on { visibility: visible; content-visibility: visible; z-index: auto; animation: tabIn calc(var(--t-slow) - var(--t-fast)) var(--ease-spring) var(--t-fast) backwards; }
+  .tab.out { visibility: visible; content-visibility: visible; opacity: 0; animation: tabOut var(--t-fast) var(--ease-in); }
   @keyframes tabIn { from { opacity: 0; } }
   @keyframes tabOut { from { opacity: 1; } }
 </style>

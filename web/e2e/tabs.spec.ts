@@ -14,7 +14,7 @@ const at = (page: Page, ms: number) => page.evaluate((ms) => [...document.queryS
 }), ms);
 
 for (const [from, to] of [['tab.profile', 'tab.forum'], ['tab.afisha', 'page.clubs']] as [Key, Key][]) {
-  test(`one page at a time: ${from} to ${to}`, async ({ open }, info) => {
+  test(`one page at a time: ${from} to ${to}`, async ({ open }) => {
     const { page } = await open('Ali');
     await expect(page.getByText('Open Mic: stand-up and music').first()).toBeVisible();
     for (const k of [to, from]) { // both pages drawn once, at rest
@@ -36,10 +36,6 @@ for (const [from, to] of [['tab.profile', 'tab.forum'], ['tab.afisha', 'page.clu
     for (let ms = 0; ms <= 400; ms += 10) {
       const shown = await at(page, ms);
       if (shown.filter((o) => o > 0.01).length > 1) both.push(`${ms} ms: ${shown.map((o) => o.toFixed(2)).join(' ')}`);
-    }
-    for (const ms of [0, 40, 80, 120, 200, 380]) { // TEMP: frames for the PR
-      await at(page, ms);
-      await page.screenshot({ path: info.outputPath(`${to}-${String(ms).padStart(3, '0')}.png`), scale: 'css' });
     }
     expect(both, 'two pages shown at once').toEqual([]);
     expect((await at(page, 400)).filter((o) => o === 1)).toHaveLength(1);
