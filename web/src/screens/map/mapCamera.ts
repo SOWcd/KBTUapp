@@ -40,9 +40,18 @@ export function camera(h: CameraHost) {
   /** what stands on the plan follows the camera: the overlay as wide as the plan is on screen (its pins keep their
    *  size), the overview under the canvas by a transform alone */
   function follow() {
-    const fr = h.fr(), map = h.map(), p = map.project(lngLat(fr, 0, 0)), pw = widthAt(fr, map.getZoom()), plan = h.plan();
-    plan.style.width = `${pw}px`; plan.style.transform = `translate3d(${p.x}px,${p.y}px,0)`;
-    h.first().style.transform = `translate3d(${p.x}px,${p.y}px,0) scale(${pw / fr.fx / 512})`;
+    const fr = h.fr(), map = h.map(), p = map.project(lngLat(fr, 0, 0));
+    lay(p.x, p.y, widthAt(fr, map.getZoom()));
+  }
+  function lay(x: number, y: number, pw: number) {
+    const plan = h.plan();
+    plan.style.width = `${pw}px`; plan.style.transform = `translate3d(${x}px,${y}px,0)`;
+    h.first().style.transform = `translate3d(${x}px,${y}px,0) scale(${pw / h.fr().fx / 512})`;
+  }
+  /** the same for the opening view, before MapLibre is there to ask */
+  function followHome() {
+    const fr = h.fr(), { center: [lng, lat], zoom } = middle(), [u, v] = uvOf(fr, lng, lat), pw = widthAt(fr, zoom);
+    lay(W() / 2 - u * pw, H() / 2 - v * pw * fr.ar, pw);
   }
   // the stage runs under Telegram's header (full-bleed); the floors sit in that header's row (.side), the plan rests below it
   const head = () => { const s = h.side(); return s.offsetTop + s.offsetHeight + 8; };
@@ -88,5 +97,5 @@ export function camera(h: CameraHost) {
     const bw = Math.max(...us) - Math.min(...us) + 0.08, bh = (Math.max(...vs) - Math.min(...vs)) * h.fr().ar + 0.08;
     return { u: (Math.min(...us) + Math.max(...us)) / 2, v: (Math.min(...vs) + Math.max(...vs)) / 2, zoom: Math.min(3.2, Math.max(1, Math.min(1 / bw, H / (bh * W)))) };
   }
-  return { W, H, scale, cam, uvAt, within, follow, head, homeK, middle, out, halt, reset, easeFit, grab, rest, free, fitOf };
+  return { W, H, scale, cam, uvAt, within, follow, followHome, head, homeK, middle, out, halt, reset, easeFit, grab, rest, free, fitOf };
 }

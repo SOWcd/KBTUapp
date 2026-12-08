@@ -174,6 +174,37 @@ test('Back closes the full-screen campus map back to the home screen', async ({ 
   await atHome(dana);
 });
 
+test('the campus map takes a finger, or Back, in the middle of its opening', async ({ open }) => {
+  const dana = await open('Dana');
+  const { page } = dana;
+  dana.allow(/\/api\/map\/rooms 404$/);
+  dana.allow(/status of 404 \(Not Found\)$/);
+  await atHome(dana);
+  const floors = page.getByRole('group', { name: tr('map.floors') });
+
+  // MapLibre starts after the opening (CampusMap start()): a floor tapped before that starts it, and nothing throws.
+  // In one frame's task, so the tap is sure to come before the opening ends
+  await page.locator('[data-map] button').evaluate(async (b: HTMLElement, label) => {
+    b.click();
+    let g: Element | null;
+    while (!(g = document.querySelector(`[role="group"][aria-label="${label}"]`))) await new Promise(requestAnimationFrame);
+    if (document.querySelector('.maplibregl-canvas')) throw new Error('MapLibre started inside the opening');
+    [...g.querySelectorAll('button')].find((x) => x.textContent?.trim() === '2')!.click();
+    if (!document.querySelector('.maplibregl-canvas')) throw new Error('the tap did not start MapLibre');
+  }, tr('map.floors'));
+  await expect(page.getByRole('img', { name: tr('map.title').replace('{n}', '2'), exact: true })).toBeVisible();
+  await dana.look('map, floor 2 tapped while it opened');
+  await dana.back.press();
+  await expect(floors).toBeHidden();
+  await atHome(dana);
+
+  await page.locator('[data-map] button').evaluate((b: HTMLElement) => b.click());
+  await expect(floors).toBeVisible();
+  await dana.back.press();
+  await expect(floors).toBeHidden();
+  await atHome(dana);
+});
+
 test('on the Profile tab Back undoes the tab\'s own state and its pages, never the tab itself', async ({ open }) => {
   const dana = await open('Dana');
   const { page } = dana;

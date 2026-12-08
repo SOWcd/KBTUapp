@@ -169,14 +169,16 @@ export function mapDoor(o: { panel: () => HTMLElement; stage: () => HTMLElement;
   return {
     /** when it showed (performance.now()), 0: not yet */
     shownAt: () => shownAt,
-    appear() {
+    /** done: it has come in, its opening over */
+    appear(done: () => void) {
       if (appeared || gone()) return;
       const panel = o.panel();
       appeared = true; shownAt = performance.now(); undoChrome = hideChrome();
       if (!iris) fadeIn(panel, overlay);
       else ({ under, underEl } = irisIn(iris, panel, o.stage(), overlay, gone));
       const run = panel.getAnimations?.();
-      if (run) Promise.all(run.map((a) => a.finished)).then(cover, () => {});
+      if (run) Promise.all(run.map((a) => a.finished)).then(cover, () => {}).then(done);
+      else done();
     },
     leave() {
       uncover();
