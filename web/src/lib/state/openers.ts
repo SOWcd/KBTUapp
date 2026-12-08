@@ -303,7 +303,8 @@ export const openers = {
   /** my whole week of classes */
   week: () => lazy(() => import('../../screens/sheets/WeekSheet.svelte'), {}, 'sheet.week'),
   /** the subjects' cards: the list with its search; one subject's card (who's looking for study partners) */
-  subjects: () => asStudent(() => { count('do.subjects'); void loadSubjects(true); return lazy(() => import('../../screens/subjects/Subjects.svelte'), {}); }),
+  // reviews: the same list as the reviews' home (the Forum's Reviews, the shared rv link)
+  subjects: (reviews = false) => asStudent(() => { count(reviews ? 'do.reviews' : 'do.subjects'); void loadSubjects(true); return lazy(() => import('../../screens/subjects/Subjects.svelte'), { reviews }); }),
   subject: (id: string) => asStudent(() => { void loadSubjects(); return lazy(() => import('../../screens/subjects/Subject.svelte'), { id }); }),
   /** the forum (F1 find people), a request opened in it */
   forum: (ask?: Id) => lazy(() => import('../../screens/forum/Forum.svelte'), { ask }),
@@ -470,6 +471,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
       });
     }, p), false, /^([a-z0-9][a-z0-9-]{1,39})$/],
     sj: [(id) => sheets.subject(id), false, /^([0-9a-f]{10})$/], // the bot: my listing on a subject was hidden: its card
+    rv: [() => { if (session.channel) ui.tab = 'forum'; sheets.subjects(true); }, false, /^$/], // a shared link: the subjects' reviews
     fa: [(id) => sheets.forum(Number(id)), true], // the bot's ping or "your request is hidden": the forum, that request in sight
     // someone's invite link (Nov 2: the one link): noted for them as a referral, and their card with "Add as a friend"
     // (opening adds nobody); my own: nothing

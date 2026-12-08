@@ -13,7 +13,7 @@ export type Screen = 'tab.afisha' | 'tab.forum' | 'tab.club' | 'tab.profile'
 type Action = 'do.signup' | 'do.follow' | 'do.forum' | 'do.casting' | 'do.qr' | 'do.donate'
   | 'do.coming' | 'do.heart' | 'do.comment' | 'do.research' | 'do.pymk' | 'do.pymkon' | 'do.share' | 'do.filter' | 'do.past'
   | 'do.calendar' | 'do.photo' | 'do.helpus' | 'do.anon' | 'do.chatlink' | 'do.kri'
-  | 'do.spy' | 'do.library' | 'do.subjects' | 'do.santa' | 'do.stories' | 'do.tournament' | 'do.crew' | 'do.cv' | 'do.rooms' | 'do.friend';
+  | 'do.spy' | 'do.library' | 'do.subjects' | 'do.reviews' | 'do.santa' | 'do.stories' | 'do.tournament' | 'do.crew' | 'do.cv' | 'do.rooms' | 'do.friend';
 // the appeals composer's funnel (server stats.APPEALS): counts only, never a word
 type Appeal = 'apl.open' | 'apl.typed' | 'apl.ai' | 'apl.sent' | 'apl.drop' | 'apl.del';
 // the Android tester sheet: shown, shown the second time, tapped; Profile's Google Play row: drawn, tapped (server stats.ANDROID_APP)

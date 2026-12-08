@@ -612,6 +612,7 @@ export const server = {
   // the subjects' cards: 404 without the server's file
   subjects: (): Promise<Subjects> => call('GET', '/subjects'),
   subject: (id: string): Promise<SubjectCard> => call('GET', `/subjects/${encodeURIComponent(id)}`),
+  subjectReviews: (q: string): Promise<import('./types').ChannelFeedPost[]> => call('GET', '/subjects/reviews' + query({ q })),  // reviews whose words have q
   joinSubject: (id: string, note: string): Promise<SubjectCard> => call('PUT', `/subjects/${encodeURIComponent(id)}/me`, { note }),
   leaveSubject: (id: string): Promise<void> => call('DELETE', `/subjects/${encodeURIComponent(id)}/me`),
   subjectOffer: (ask: Id): Promise<{ id: Id; status: 'pending' | 'accepted' | 'declined' }> => call('POST', '/subjects/offer', { ask }),

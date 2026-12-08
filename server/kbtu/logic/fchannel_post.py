@@ -17,20 +17,22 @@ def _next_id(con, table: str) -> int:
         RETURNING CAST(value AS INTEGER)""", f"last:{table}")[0]
 
 
-TOPICS = (None, "advice")  # the Forum's Advice (its own order, by reactions); None: an ordinary post
+TOPICS = (None, "advice")  # the Forum's Advice (its own order, by reactions); None: an ordinary post; 'sj:<id>': a review (head)
 
 
-def reserve(con, v: Viewer, body: dict) -> tuple[int, str]:
+def reserve(con, v: Viewer, body: dict, head: str | None = None) -> tuple[int, str]:
     """A new post, held ('check') before the AI is asked, the pace counted in the same transaction (posts
     sent at the same moment can't all pass it, nor all cost the AI a look). settle() puts the verdict on it."""
     need_student(v)
     anon, hours, topic = body.get("anon", False), body.get("help"), body.get("topic")
-    if topic not in TOPICS or not isinstance(anon, bool) or hours is not None and (type(hours) is not int or hours not in HELP_HOURS):
+    if (topic not in TOPICS and not head) or not isinstance(anon, bool) or hours is not None and (type(hours) is not int or hours not in HELP_HOURS):
         raise ApiError("bad_input")
     if hours and anon:  # an ask for help is signed: who's coming shows to its author, never to a mask
         raise ApiError("bad_input", "help_anon")
     pics = _pics(body)
     text = _clean(body.get("body"))
+    if head and (hours or body.get("poll") is not None):  # a review is words (and photos) alone
+        raise ApiError("bad_input", "topic")
     poll = _poll_in(body["poll"]) if body.get("poll") is not None else None
     if poll and (pics or hours or len(text) > QUESTION_MAX):  # a poll is the question and its options alone
         raise ApiError("bad_input", "poll")
@@ -38,6 +40,8 @@ def reserve(con, v: Viewer, body: dict) -> tuple[int, str]:
         raise ApiError("bad_input", "long")
     if not _meaningful(text):
         raise ApiError("bad_input", "short")
+    if head:  # a review opens with its subject's line (the channel's readers see which one; an edit keeps it as words)
+        text = f"{head}\n\n{text}"
     with tx(con):
         core.need_current_student(con, v)
         if poll and one(con, """SELECT COUNT(*) FROM fchan_polls q JOIN fchan_posts p ON p.id = q.post_id

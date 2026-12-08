@@ -61,7 +61,8 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts")
     async def fchan_new(con: Con, v: FChanWrite, body: dict = Body(...)):
-        pid, text = await run_in_threadpool(F.reserve, con, v, body)  # held, inside the day's one, before the AI is asked
+        head = logic.subjects.review_topic(cfg.subjects_file, body.get("topic"))  # a review: a real subject's card
+        pid, text = await run_in_threadpool(F.reserve, con, v, body, head)  # held, inside the day's one, before the AI is asked
         verdict = await ai.screen_post(cfg, ai_http(), text, **_ai_eu())
         p = await run_in_threadpool(F.settle, con, v, pid, verdict)  # live: the bot's round publishes it within seconds
         if p["status"] == "gone":  # the AI saw no message in it, or an ad: said, never silently (the app gives the words back)

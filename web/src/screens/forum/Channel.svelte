@@ -30,6 +30,7 @@
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import BookOpen from '@lucide/svelte/icons/book-open';
+  import MessageSquareQuote from '@lucide/svelte/icons/message-square-quote';
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import Check from '@lucide/svelte/icons/check';
   import Footprints from '@lucide/svelte/icons/footprints';
@@ -231,7 +232,7 @@
   // the other way to speak up (APPEALS: to the SG alone)
   const doors = $derived([
     { icon: ChartNoAxesColumn, label: t('research.title'), go: () => sheets.research() },
-    ...(me?.subjects ? [{ icon: BookOpen, label: t('sj.row'), go: () => sheets.subjects() }] : []),
+    ...(me?.subjects ? [{ icon: MessageSquareQuote, label: t('rv.door'), go: () => sheets.subjects(true) }, { icon: BookOpen, label: t('sj.row'), go: () => sheets.subjects() }] : []),
     ...(me?.appeals ? [{ icon: Megaphone, label: t('apl.chip'), go: () => sheets.appeals() }] : []),
   ]);
 

@@ -1017,11 +1017,11 @@ export interface VolLedger { edit: boolean; people: VolRow[]; meets: VolMeet[]; 
 
 // the subjects' cards (server logic/subjects.py): one per subject name (its codes), "looking for people to study it with"
 export interface Subject { id: string; names: Record<'ru' | 'kk' | 'en', string>; alt: string[] /* other spellings, searched */; codes: string[]; credits: number | null; school: string | null }
-export interface Subjects { subjects: Subject[]; counts: Record<string, number> /* others looking, by card */; mine: string[] }
+export interface Subjects { subjects: Subject[]; counts: Record<string, number> /* others looking, by card */; mine: string[]; reviews?: Record<string, number> /* live reviews, by card */ }
 export interface SubjectPerson { ask: Id; person: PersonRef; name: string; course: number | null; school: string | null; note: string | null;
   offered: 'pending' | 'accepted' | 'declined' | null /* my offer to them */; offerId: Id | null; telegram?: string /* accepted: where to write */ }
 export interface SubjectCard extends Subject { people: SubjectPerson[]; mine: { note: string; status: 'live' | 'held' | 'hidden' | 'closed'; why: string | null; until: Ts } | null;
-  restricted: Ts | null /* a moderator's take-down stands until then: listing again is refused */ }
+  restricted: Ts | null /* a moderator's take-down stands until then: listing again is refused */; reviews?: ChannelFeedPost[] /* forum posts on it (topic sj:<id>), the most useful first */ }
 
 /** Secret Santa's chat (server santa.chat): a message says only whether it is mine, never who wrote it */
 export interface SantaMsg { id: Id; mine: boolean; text: string; at: Ts }

@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ..db import tx
-from .core import PERSON_COLS, ApiError, Viewer, log_action, need_student, one, person_ref, short_name
+from .core import PERSON_COLS, ApiError, Viewer, log_action, need_student, one, person_ref, rows, short_name
 
 NOTE_MAX = 140
 LISTED_MAX = 12          # subjects one person is listed on at once (a term has 6-8)
@@ -76,7 +76,48 @@ def subjects(con, v: Viewer, path: str) -> dict:
     counts = {r[0]: r[1] for r in con.execute(f"SELECT a.subject, COUNT(*) FROM asks a WHERE {_SEEN} GROUP BY a.subject",
                                               {"now": core.now(), "me": v.id}) if r[0] in cat}
     mine = [r[0] for r in con.execute("SELECT subject FROM asks WHERE user_id = ? AND subject IS NOT NULL AND expires_at > ?", (v.id, core.now()))]
-    return {"subjects": list(cat.values()), "counts": counts, "mine": [s for s in mine if s in cat]}
+    reviews = {r[0][3:]: r[1] for r in con.execute(f"SELECT topic, COUNT(*) FROM fchan_posts WHERE {_REVIEW} GROUP BY topic") if r[0][3:] in cat}
+    return {"subjects": list(cat.values()), "counts": counts, "mine": [s for s in mine if s in cat], "reviews": reviews}
+
+
+# ---------------------------------------------------------------- reviews: forum posts on a subject (topic 'sj:<id>')
+_REVIEW = "topic LIKE 'sj:%' AND status = 'live' AND tg_msg > 0"
+REVIEWS_SHOWN = 50
+SEARCH_MIN = 3
+
+
+def review_topic(path: str, topic: object) -> str | None:
+    """A review's header line, "📚 <the subject's name>": the channel reads which subject it's on. None: not a review."""
+    if not isinstance(topic, str) or not topic.startswith("sj:"):
+        return None
+    s = catalogue(path).get(topic[3:])
+    if not s:
+        raise ApiError("bad_input", "topic")
+    return "\U0001f4da " + (s["names"].get("ru") or next(iter(s["names"].values())))
+
+
+def _review_cards(con, v: Viewer, where: str, *args) -> list[dict]:
+    """Live reviews (and my own not out yet) as the feed's cards, the most useful first (reactions), the newer on a tie."""
+    from .fchannel_feed import _feed_cards, _feed_rows
+    ids = [r[0] for r in rows(con, f"""SELECT p.id FROM fchan_posts p WHERE {where} AND (p.status = 'live' AND p.tg_msg > 0
+        OR p.user_id = ? AND p.status != 'gone') ORDER BY p.user_id = ? AND COALESCE(p.tg_msg, 0) <= 0 DESC,
+        (SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id) DESC, p.id DESC LIMIT ?""", *args, v.id, v.id, REVIEWS_SHOWN)]
+    return _feed_cards(con, v, _feed_rows(con, v, ids))
+
+
+def review_search(con, v: Viewer, path: str, q: str) -> list[dict]:
+    """Reviews whose words have this (a teacher's name, a subject's nickname): the reviews' search beside the names'."""
+    need_student(v)
+    catalogue(path)
+    q = " ".join(str(q or "").split())[:60]
+    if len(q) < SEARCH_MIN:
+        return []
+    # ponytail: casefold in Python (SQLite's LIKE folds ASCII only, a teacher's name is Cyrillic) over every live review;
+    # past some thousands of reviews, an FTS index
+    needle = q.casefold()
+    from .fchannel_feed import _feed_cards, _feed_rows
+    ids = [r[0] for r in rows(con, f"SELECT id, body FROM fchan_posts WHERE {_REVIEW} ORDER BY id DESC") if needle in r[1].casefold()]
+    return _feed_cards(con, v, _feed_rows(con, v, ids[:REVIEWS_SHOWN]))
 
 
 def card(con, v: Viewer, path: str, sid: str) -> dict:
@@ -96,7 +137,7 @@ def card(con, v: Viewer, path: str, sid: str) -> dict:
     a = one(con, "SELECT * FROM asks WHERE subject = ? AND user_id = ? AND expires_at > ?", sid, v.id, core.now())
     held = _held(con, v.id, sid)
     mine = {"note": a["body"], "status": "hidden" if held else a["status"], "why": a["why"], "until": a["expires_at"]} if a else None
-    return {**s, "people": people, "mine": mine, "restricted": held}
+    return {**s, "people": people, "mine": mine, "restricted": held, "reviews": _review_cards(con, v, "p.topic = ?", "sj:" + sid)}
 
 
 def note_of(body: object) -> str:

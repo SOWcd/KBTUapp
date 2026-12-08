@@ -3,15 +3,22 @@
   // who else chose to be listed: face, name, year, school, their note; "Study together" sends the find-people offer they
   // accept in the bot (then each gets the other's Telegram: "Write"). Nobody here is shown for merely taking the
   // subject. Every tap answers at once and comes back on a refusal; the name shows before the people come.
+  // On top its reviews: forum posts on the subject (anonymous by default), the most useful first, a heart each; writing
+  // one opens the Forum's composer with the subject as its topic.
   import BookOpen from '@lucide/svelte/icons/book-open';
+  import Heart from '@lucide/svelte/icons/heart';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Flag from '@lucide/svelte/icons/flag';
-  import { ApiErr, api, type Id, type SubjectCard, type SubjectPerson } from '../../lib/api';
+  import { ApiErr, api, type ChannelFeedPost, type Id, type SubjectCard, type SubjectPerson } from '../../lib/api';
+  import { compose } from '../forum/ChannelCompose.svelte';
+  import { session, asStudent } from '../../lib/state/session.svelte';
+  import { nickName } from '../../lib/i18n/nicks';
+  import { ago } from '../../lib/time';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { subj, subjectCard, keepCard } from '../../lib/state/subjects.svelte';
+  import { subj, subjectCard, keepCard, forgetCard } from '../../lib/state/subjects.svelte';
   import { i18n, t, tn } from '../../lib/i18n/index.svelte';
-  import { nameOf } from '../../lib/subjects';
+  import { nameOf, reviewText } from '../../lib/subjects';
   import { schoolShort } from '../../lib/short';
   import { dayMonth } from '../../lib/time';
   import { haptic, openLink } from '../../lib/tg';
@@ -38,6 +45,20 @@
     if (e instanceof ApiErr && e.code === 'forbidden') return; // the policy's gate asks in place (api client)
     haptic.error();
     say(t(e instanceof ApiErr && e.message === 'link' ? 'sj.linkErr' : e instanceof ApiErr && e.message === 'subjects' ? 'sj.many' : e instanceof ApiErr && e.message === 'restricted' ? 'sj.restricted' : 'common.error'), 'pleading_face_3d');
+  }
+  // a review: the composer (a confirmed student, as the Forum's); this card's list is read fresh next time
+  function review() {
+    haptic.tap();
+    const go = () => { forgetCard(id); compose({ body: '', anon: true, topic: `sj:${id}` }); };
+    if (!session.me?.student) asStudent(go);
+    else if (session.me.student.manual) sheets.login();
+    else go();
+  }
+  async function heart(r: ChannelFeedPost) {
+    haptic.tap();
+    const was = { hearts: r.hearts, hearted: r.hearted };
+    r.hearted = !was.hearted; r.hearts += r.hearted ? 1 : -1;  // at once; the server's count after
+    try { Object.assign(r, await api.setChannelHeart(r.id, r.hearted)); } catch (e) { Object.assign(r, was); fail(e); }
   }
   // my mark in the list's "mine" too
   function listed(on: boolean) { if (subj.all) subj.all.mine = on ? [...new Set([...subj.all.mine, id])] : subj.all.mine.filter((x) => x !== id); }
@@ -112,6 +133,25 @@
     <!-- the codes, credits and school: one quiet line -->
     {#if base}<p class="codes num">{[base.codes.join(' · '), base.credits ? tn('sj.credits', base.credits) : '', schoolShort(base.school)].filter(Boolean).join(' · ')}</p>{/if}
 
+    <Group caption={t('rv.door')}>
+      {#each card?.reviews ?? [] as r (r.id)}
+        <div class="rv">
+          <p class="rt">{reviewText(r.body)}</p>
+          <span class="rm">
+            <span class="meta ellipsis">{r.person?.name ?? nickName(r.nick) ?? r.sign} · {ago(r.at)}{r.status === 'held' ? ` · ${t('fc.human')}` : ''}</span>
+            {#if r.status === 'live' && r.msg}
+              <button class="heart" aria-pressed={r.hearted} aria-label="{t('fc.appHearts')}: {r.hearts}" onclick={() => heart(r)}>
+                <Heart size={16} fill={r.hearted ? 'currentColor' : 'none'} aria-hidden="true" />{#if r.hearts}<span aria-hidden="true">{r.hearts}</span>{/if}
+              </button>
+            {/if}
+          </span>
+        </div>
+      {:else}
+        {#if card}<EmptyState inline text={t('rv.none')} />{/if}
+      {/each}
+      <Row tone="add" title={t('rv.write')} onclick={review} />
+    </Group>
+
     <Group footnote={status ?? (mine?.until ? t('sj.listNote', { when: dayMonth(mine.until) }) : t('sj.listOff'))}>
       <Row title={t('sj.listMe')} accessory="switch" checked={!!mine} disabled={!card || (!mine && !!card.restricted)} onchange={toggle} />
     </Group>
@@ -162,4 +202,12 @@
   .nt { grid-column: 2 / -1; margin: var(--s-1) var(--s-2) 0 0; font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-2); overflow-wrap: anywhere; }
   .act { grid-column: 2 / -1; display: flex; margin-top: var(--s-2); }
   .sent { font: 500 var(--fs-sub)/1 var(--font-text); color: var(--text-3); }
+  .rv { position: relative; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); }
+  .rv + .rv::before { content: ''; position: absolute; top: 0; left: var(--s-4); right: 0; height: 0.5px; background: var(--separator); }
+  .rt { font: 450 var(--fs-body)/1.4 var(--font-text); color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
+  .rm { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 28px; }
+  .heart { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0 var(--s-3); min-height: 32px; border-radius: var(--r-full);
+    background: var(--fill); color: var(--text-2); font: 600 var(--fs-cap)/1.2 var(--font-text); font-variant-numeric: tabular-nums; }
+  .heart[aria-pressed='true'] { color: var(--danger-text); }
+  .heart::before { content: ''; position: absolute; inset: -6px -2px; } /* a 44 px tap target round the small chip */
 </style>
