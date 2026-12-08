@@ -74,7 +74,7 @@ const INK = ['#1c1c1e', '#e5e5ea'], PAPER = ['#ffffff', '#0d0d0d'];
 // ---- a room number of our maps: one size for every room, a quiet ink, drawn only once it stands inside its room ----
 /** its size on screen (px) by the plan's width (px): NUM[0] on the smallest phone's opening view (a plan NUM_W[0] wide),
  *  growing to NUM[1] at NUM_W[1] and held from there on; [light, dark] inks, AA on a room's fill and quieter than names */
-export const NUM = [8, 12], NUM_W = [368, 872], NUM_INK = ['#565d72', '#b4bacb'];
+export const NUM = [7.4, 11], NUM_W = [368, 935], NUM_INK = ['#666e86', '#9aa2ba'];
 /** the plan's widths at which more numbers come in: 0 always, then the opening views of 360 to 430 px phones each
  *  (a plan 1.15 screens wide), then wider steps up to the closest zoom */
 export const STEPS = [0, 412, 430, 448, 472, 494, 540, 600, 680, 780, 900, 1050, 1250, 1500, 1950, 3000];

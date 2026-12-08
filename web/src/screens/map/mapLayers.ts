@@ -72,7 +72,7 @@ function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
   // way; one size for all, by two stops as the words'. Under the names, the ones seen from further out first
   const nums = STEPS.map((w, i) => ({
     id: `nums${i}`, type: 'symbol', source: 'words', filter: ['==', ['get', 'tier'], NUM_TIER + i], minzoom: i ? zoomFor(f, w) : 0,
-    layout: { ...layout('Medium'), 'text-size': ['interpolate', ['exponential', 2], ['zoom'], zoomFor(f, NUM_W[0]), NUM[0], zoomFor(f, NUM_W[1]), NUM[1]], 'text-padding': 2 },
+    layout: { ...layout('Regular'), 'text-size': ['interpolate', ['exponential', 2], ['zoom'], zoomFor(f, NUM_W[0]), NUM[0], zoomFor(f, NUM_W[1]), NUM[1]], 'text-padding': 2 },
     paint,
   })).reverse();
   // a staff zone's block, sunk under its name
