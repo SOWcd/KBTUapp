@@ -248,7 +248,7 @@ import time
 from . import config, db, texts
 from pathlib import Path
 
-from .logic.account.deletion import _DEL_GONE
+from .logic.account import move
 from .logic.account.me_page import PLATFORMS
 from .logic.account.signin import staff_row
 from .logic import credits, guests
@@ -1300,40 +1300,12 @@ def main(args: list[str]) -> None:
     elif cmd == "move" and (len(args) == 3 or args[3:] == ["--merge-credits"]):  # the owner checked both Telegrams with the student: no in-app proof to phish
         a, b = _user(con, args[1]), _user(con, args[2])
         _confirm(f"Move the account from Telegram {a['tg_id']} to {b['tg_id']}", confirmed)
-        with db.tx(con):  # swap the Telegram side of the two rows; tg_id is UNIQUE, so one steps aside first
+        with db.tx(con):
             a, b = _confirmed_user(con, a), _confirmed_user(con, b)
-            why = ("the same person" if a["id"] == b["id"] else "staff roles move by hand" if a["role"] != "user" or a["is_founder"] or b["role"] != "user" or b["is_founder"]
-                   else "the source is banned" if a["banned_at"] is not None
-                   else "the target is banned" if b["banned_at"] is not None
-                   else "both Telegrams are on DMP's list (dmp del one first)" if one(con, "SELECT COUNT(*) FROM dmp_list WHERE tg_id IN (?, ?)", a["tg_id"], b["tg_id"])[0] == 2
-                   else next((f"the target has its own {t}" for t, c in sorted(_DEL_GONE)
-                   if t not in ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions",
-                                 "app_chats", "fchan_feed_pages", "user_platforms")  # caches a first open writes
-                   if one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", b["id"])), None))
-            if why:
-                sys.exit(f"refused: {why}")
-            cols = ("tg_id", "tg_username", "tg_first_name", "tg_last_name", "tg_photo_url", "tg_photo_path", "tg_photo_src", "tg_photo_at", "can_dm")
-            ra, rb = (tuple(a[c] for c in cols), tuple(b[c] for c in cols))
-            sets = ", ".join(f"{c} = ?" for c in cols)
-            con.execute("UPDATE users SET tg_id = (SELECT min(tg_id) FROM users) - 1 WHERE id = ?", (a["id"],))
-            con.execute(f"UPDATE users SET {sets} WHERE id = ?", (*ra, b["id"]))
-            con.execute(f"UPDATE users SET {sets} WHERE id = ?", (*rb, a["id"]))
-            con.execute("UPDATE tgc_comments SET author_tg = ?, dm_id = NULL WHERE author_tg = ?", (rb[0], ra[0]))  # comments move; DMs stay in the old chat
-            # a DMP grant follows the account to its Telegram (both listed: refused above, so tg_id's UNIQUE holds)
-            con.execute("UPDATE dmp_list SET tg_id = CASE tg_id WHEN ? THEN ? ELSE ? END WHERE tg_id IN (?, ?)", (ra[0], rb[0], ra[0], ra[0], rb[0]))
-            try:  # his lines in People of the app go too, his yes there ends; the target's own lines: refused unless --merge-credits
-                credits.moved(con, a["id"], ra[0], rb[0], merge=len(args) == 4)
+            try:  # the transaction rolls back on a refusal: nothing moved
+                move.move(con, a, b, merge=len(args) == 4)
             except ValueError as exc:
-                sys.exit(f"refused: {exc}")  # the transaction rolls back: nothing moved
-            con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"ms:{a['id']}", f"ms:{b['id']}"))
-            # signed in on the web or the iPhone under the other Telegram: out, both rows (the old Telegram's holder,
-            # maybe not the student any more, keeps no way into the account; their push tokens go with the sessions)
-            from .logic import web_auth
-            for uid in (a["id"], b["id"]):
-                web_auth.revoke_all(con, uid)
-            from .logic import nameshare
-            for uid in (a["id"], b["id"]):  # a phone Telegram confirmed for the other Telegram id: never under this one
-                nameshare.forget(con, uid)
+                sys.exit(f"refused: {exc}")
             log_action(con, None, "account_move", f"user:{a['id']}", json.dumps({"other": b["id"]}))
         print(f"moved: the account is on @{b['tg_username'] or b['tg_id']} now (run move again the other way to undo)")
     elif cmd == "unlink" and len(args) == 2:  # the card number stays (users.card_no): signing in again gets it back

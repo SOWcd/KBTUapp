@@ -427,10 +427,10 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     // the same link (ms.html's button after its own redirect) finds the claim taken: no error then
     ...(inTelegram && { ms: [(code) => void api.msClaim(code).then(() => true, () => false).then(async (ok) => {
       await loadMe();
-      if (!ok && !session.me?.msPending && !session.me?.student?.ms) { haptic.error(); say(t('common.error'), 'pleading_face_3d'); return; }
+      if (!ok && !session.me?.msPending && !session.me?.msMove && !session.me?.student?.ms) { haptic.error(); say(t('common.error'), 'pleading_face_3d'); return; }
       haptic.ok();
       if (ok && session.me?.student?.ms) say(t('login.msDone'), 'sparkles_3d');
-      if (ok || session.me?.msPending) app.msBack(true);
+      if (ok || session.me?.msPending || session.me?.msMove) app.msBack(true);
     }), false, /^([\w-]{24})$/] satisfies Link }),
     // the bot: SG answered this appeal: its own view, the answer on top
     apl: [(id) => { ui.tab = session.channel ? 'forum' : 'profile'; if (session.me?.appeals) sheets.myAppeal(Number(id)); }],
