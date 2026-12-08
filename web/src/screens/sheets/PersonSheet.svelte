@@ -38,6 +38,7 @@
   import { dayMonth, monthYear } from '../../lib/time';
   import { ROLE_NAME } from '../../lib/perms';
   import { haptic, openLink } from '../../lib/tg';
+  import { count } from '../../lib/stats';
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import { nameOf } from '../../lib/short';
   import { cw } from '../../lib/i18n/cv';
@@ -161,7 +162,7 @@
     return true;
   }
   const welcome = () => { haptic.ok(); burst(); say(t('fr.accepted', { name: shown!.name }), 'partying_face_3d'); };
-  const asked = (r: { friendship: Friendship }) => { if (r.friendship === 'friends') welcome(); else { haptic.ok(); say(t('person.requestSent'), 'raising_hands_3d_default'); } };
+  const asked = (r: { friendship: Friendship }) => { count('do.friend'); if (r.friendship === 'friends') welcome(); else { haptic.ok(); say(t('person.requestSent'), 'raising_hands_3d_default'); } };
   const ask = () => act(() => api.askFriend(id), asked, 'requested');
   const canAttach = $derived(cvDrafts.current?.owner === session.me?.id && !!cvDrafts.current?.draft.basics.name && !session.me?.student?.manual);
   const askWithCv = singleAction(async () => {
