@@ -421,6 +421,33 @@ test('the assistant\'s welcome', async ({ open }) => {
   await shot(p, 'assistant');
 });
 
+// The assistant's three looks (screens/assistant ?kri=a|b|c), for the owner to pick from: at 375 and 430 px, its
+// opening, a question being typed and an answer with its buttons (the answer is made up here: qa.py has no model),
+// saved beside the baselines (e2e/snapshots/kri: looked at, never compared, never committed). Goes with the looks once he picks.
+for (const [w, h] of [[375, 812], [430, 932]]) test.describe(`the assistant's three looks at ${w}`, () => {
+  test.use({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
+  for (const v of ['a', 'b', 'c'] as const) test(`look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?kri=${v}` })), page = p.page;
+    await page.route('**/api/assistant', (r) => r.fulfill({ json: { text: '\u041a\u0430\u0431\u0438\u043d\u0435\u0442 252 \u043d\u0430 \u0432\u0442\u043e\u0440\u043e\u043c \u044d\u0442\u0430\u0436\u0435 \u0433\u043b\u0430\u0432\u043d\u043e\u0433\u043e \u043a\u043e\u0440\u043f\u0443\u0441\u0430, \u0432 \u043a\u0440\u044b\u043b\u0435 \u0441\u043e \u0441\u0442\u043e\u0440\u043e\u043d\u044b \u0422\u043e\u043b\u0435 \u0431\u0438.\n\ud83d\udeaa \u0412\u0445\u043e\u0434 \u0441 \u041f\u0430\u043d\u0444\u0438\u043b\u043e\u0432\u0430, \u043f\u043e \u043b\u0435\u0441\u0442\u043d\u0438\u0446\u0435 \u043d\u0430\u043f\u0440\u0430\u0432\u043e\n\ud83d\udd5a \u0421\u043b\u0435\u0434\u0443\u044e\u0449\u0430\u044f \u043f\u0430\u0440\u0430 \u0442\u0430\u043c \u0432 11:00, \u00ab\u0410\u043b\u0433\u043e\u0440\u0438\u0442\u043c\u044b\u00bb\n(\u041a\u0430\u0440\u0442\u0430 \u043a\u0430\u043c\u043f\u0443\u0441\u0430, \u0440\u0430\u0441\u043f\u0438\u0441\u0430\u043d\u0438\u0435)',
+      actions: [{ type: 'map', room: '252' }, { type: 'timetable' }, { type: 'ask' }], mark: 'm', pair: 'p' } }));
+    await page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: tr('as.title') });
+    await expect(sheet.locator(`.list.${v}`)).toBeVisible();
+    const pic = async (name: string) => {
+      await page.clock.fastForward(5000);
+      await p.look(`kri-${v}-${name}`);
+      expect.soft(await sticksOut(page), `kri-${v}-${name}: past the screen's sides`).toEqual([]);
+      if (process.env.PW_WS) await page.screenshot({ path: `e2e/snapshots/kri/${v}/${name}-${w}-${info.project.metadata.theme}.png`, animations: 'disabled' });
+    };
+    await pic('empty');
+    await sheet.getByPlaceholder(tr('as.ph')).fill('\u0413\u0434\u0435 252 \u043a\u0430\u0431\u0438\u043d\u0435\u0442?');
+    await pic('typing');
+    await sheet.getByPlaceholder(tr('as.ph')).press('Enter');
+    await expect(sheet.getByRole('button', { name: tr('list.classes') })).toBeVisible();
+    await pic('answer');
+  });
+});
+
 test('the campus map', async ({ open }) => {
   const p = await ali(open);
   // the map's "free now" rooms are off on this server: it answers 404 by design (client.ts mapRooms)
