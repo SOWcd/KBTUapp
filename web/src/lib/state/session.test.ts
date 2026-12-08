@@ -12,12 +12,18 @@ it('loads the personal log for the verified account and clears it on revocation'
   const entry = { event: 1, org: 2, club: 'Club', title: 'Event', date: 0, status: 'present', comment: 'Set up' };
   me.mockResolvedValueOnce({ ...account, reportLog: [entry] }).mockResolvedValueOnce(account);
 
-  await loadMe(false, true);
-  await loadMe(true);
+  expect(await loadMe(false, true)).toBe(true);
+  expect(await loadMe(true)).toBe(true);
   expect(me.mock.calls).toEqual([[true], [false]]);
   expect(session.verified).toBe(true);
   expect(session.reportLog?.entries).toEqual([entry]);
   expect(session.me).not.toHaveProperty('reportLog');
+
+  me.mockRejectedValueOnce(new Error('offline'));
+  expect(await loadMe(true)).toBe(false);
+  expect(session.failed).toBe(false);
+  expect(session.me?.id).toBe(7);
+  me.mockClear();
 
   updateMe.mockResolvedValueOnce({ ...profile, settings: { nDoor: false } });
   await saveSwitch('nDoor', false);
@@ -29,13 +35,14 @@ it('loads the personal log for the verified account and clears it on revocation'
 
   me.mockResolvedValueOnce(account).mockResolvedValueOnce({ ...account, reportLog: [] });
   await loadMe(true);
-  expect(me.mock.calls).toEqual([[true], [false], [false], [false], [true]]);
+  expect(me.mock.calls).toEqual([[false], [false], [true]]);
   expect(session.reportLog?.entries).toEqual([]);
 
   me.mockResolvedValueOnce({ ...account, tg: { id: 18 }, reportLog: [entry] });
-  await loadMe(true, true);
+  expect(await loadMe(true, true)).toBe(false);
   expect(session.revoked).toBe(true);
   expect(session.reportLog).toBeNull();
+  expect(await loadMe(true)).toBe(false);
 });
 
 it('uses the browser session response to verify the account and keep the log out of the profile', async () => {

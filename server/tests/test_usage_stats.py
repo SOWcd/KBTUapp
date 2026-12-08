@@ -174,6 +174,31 @@ def test_crash_locations_bounded(env, monkeypatch):
     assert "jsat.new.1.1" not in totals(con) and totals(con)["jsat.index-AbC_12-x.1.23456"] == 3
 
 
+def test_afisha_preloads_require_the_current_club_membership(env, con):
+    c, _ = env
+    login(c, 9, "Former")
+    uid = con.execute("SELECT id FROM users WHERE tg_id = 9").fetchone()[0]
+    oid = logic.create_org(con, None, "Club", "CL", "crown_3d", True)
+    logic.set_role(con, None, uid, oid, "president", "test")
+    reads = [f"/orgs/{oid}/{part}" for part in ("events", "members", "team")]
+    assert any(m["org"]["id"] == oid for m in c.get("/api/me", headers=tma(9)).json()["memberships"])
+    for path in reads:
+        assert c.get("/api" + path, headers=tma(9)).status_code == 200
+
+    con.execute("DELETE FROM org_members WHERE org_id = ? AND user_id = ?", (oid, uid))
+    assert c.get("/api/me", headers=tma(9)).json()["memberships"] == []
+    for path in reads:
+        assert c.get("/api" + path, headers=tma(9)).status_code == 403
+        route = "GET " + re.sub(r"/\d+(?=/|$)", "/N", path)
+        assert route in stats.CALLS
+    # Afisha's public preloads stay readable for both the former member and a guest.
+    for who in (9, 10):
+        for path in ("/events", "/events/past", "/events/past?attended=true", "/orgs", "/me/schedule",
+                     "/posts", "/posts?scope=clubs", "/posts?scope=subs", "/castings", "/chats", "/credits"):
+            response = c.get("/api" + path, headers=tma(who))
+            assert response.status_code == 200, (who, path, response.text)
+
+
 def test_failed_calls_counted_by_route_only(env):
     c, _ = env
     stats._spent.clear()
@@ -182,10 +207,11 @@ def test_failed_calls_counted_by_route_only(env):
               for m in getattr(r, "methods", ())}
     assert set(stats.CALLS) <= routes                                      # each one a real route
     assert not any(r.split(" ")[1].startswith(("/admin", "/sg", "/help", "/registry", "/vol", "/receipts")) for r in stats.CALLS)
+    club_reads = {f"call.GET /{r}.forbidden": 1 for r in ("orgs/N/events", "orgs/N/members", "orgs/N/team")}
     post(c, 9, {"call.GET /events/N.forbidden": 2, "call.POST /events/N/registration.network": 1,
                 "call.GET /events/12.forbidden": 1, "call.GET /nope.network": 1, "call.GET /admin/inbox.forbidden": 1,
-                "call.GET /forum-posts/mod.network": 1, "call.GET /me.consent": 1, "call.GET /me.weird": 1})
-    assert totals(con) == {"call.GET /events/N.forbidden": 2, "call.POST /events/N/registration.network": 1}
+                "call.GET /forum-posts/mod.network": 1, "call.GET /me.consent": 1, "call.GET /me.weird": 1, **club_reads})
+    assert totals(con) == {"call.GET /events/N.forbidden": 2, "call.POST /events/N/registration.network": 1, **club_reads}
     web = Path(__file__).parents[2] / "web/src"
     src = (web / "lib/stats.ts").read_text(encoding="utf-8")
     assert re.findall(r"'((?:GET|POST) /[^']*)'", re.search(r"CALLS = new Set\(\[(.*?)\]\)", src, re.S).group(1)) == list(stats.CALLS)

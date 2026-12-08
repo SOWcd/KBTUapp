@@ -81,22 +81,22 @@ if (typeof window !== 'undefined') {
   });
 }
 
-/** quiet: a background refresh; a failure leaves the screens as they are (no error page while coming back on a poor network). */
-export async function loadMe(quiet = false, withReportLog = false, initial?: Awaited<ReturnType<typeof api.me>>): Promise<void> {
-  if (session.revoked) return;
+/** True once a fresh profile landed. A quiet failure keeps the current screen. */
+export async function loadMe(quiet = false, withReportLog = false, initial?: Awaited<ReturnType<typeof api.me>>): Promise<boolean> {
+  if (session.revoked) return false;
   const request = accountRequest(), previous = recovery.scope();
   const settingsAtStart = session.me?.settings;
   const reportRevision = session.reportConsentRevision;
   try {
     // The personal log lives in memory only. App saves session.me in its startup cache.
     const { reportLog, ...me } = initial ?? await api.me(withReportLog);
-    if (request.aborted) return;
-    if (session.revoked || recovery.lost()) { revoke(); return; }
-    if (tg.user?.id !== undefined && tg.user.id !== me.tg.id) { revoke(); return; }
+    if (request.aborted) return false;
+    if (session.revoked || recovery.lost()) { revoke(); return false; }
+    if (tg.user?.id !== undefined && tg.user.id !== me.tg.id) { revoke(); return false; }
     if (me.deleteAt) forgetRecovery(me.tg.id);
     else if (!recovery.superseded()) {
-      if (!recovery.verify(me.tg.id, me.id, !!me.student, me.no, authAt)) { revoke(); return; }
-      if (previous && previous !== recovery.scope()) { revoke(); return; }
+      if (!recovery.verify(me.tg.id, me.id, !!me.student, me.no, authAt)) { revoke(); return false; }
+      if (previous && previous !== recovery.scope()) { revoke(); return false; }
       session.verified = true;
     }
     if (session.me && session.me.id === me.id) {
@@ -112,9 +112,11 @@ export async function loadMe(quiet = false, withReportLog = false, initial?: Awa
     session.me = me; session.failed = false; session.banned = null; session.policy = me.consentNow ?? session.policy; session.board = !!me.board; session.off = me.off ?? []; session.channel = !!me.forumChannel; session.boardKnown = true; session.tgComment = !!me.tgComment; session.donate = me.donate ?? ''; session.support = me.support ?? [];
     if (consentGranted && !withReportLog) void loadMe(true, true);
     if (me.avatar) new Image().src = me.avatar; // the profile tab opens with its photo in place
+    return true;
   } catch {
-    if (recovery.lost()) { revoke(); return; }
+    if (recovery.lost()) { revoke(); return false; }
     if (!quiet && !request.aborted) session.failed = true;
+    return false;
   } finally { session.ready = true; }
 }
 

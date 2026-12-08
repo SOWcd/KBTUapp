@@ -111,6 +111,7 @@ ONE_A_BATCH = ("open.", "uniq.", "sess.", "time.", "lay.")  # samples, not taps
 # a staff or moderator route's failure would say who, and a path with a token never leaves the phone
 # (web/src/lib/stats.ts CALLS, the same list; a test checks)
 CALLS = ("GET /me", "GET /events", "GET /events/past", "GET /events/N", "POST /events/N/registration", "GET /orgs", "GET /orgs/N",
+         "GET /orgs/N/events", "GET /orgs/N/members", "GET /orgs/N/team",
          "POST /orgs/N/join-requests", "GET /me/schedule", "GET /posts", "GET /castings", "GET /users/N", "GET /friends",
          "GET /gallery", "GET /credits", "GET /chats", "GET /donate", "GET /sponsors", "GET /library", "GET /appeals", "GET /ask",
          "GET /chess", "GET /chess/challenges", "GET /chess/games/N", "GET /rooms/N", "GET /awards/ranking", "GET /streaks/board",
