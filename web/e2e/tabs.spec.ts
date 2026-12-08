@@ -13,10 +13,9 @@ const at = (page: Page, ms: number) => page.evaluate((ms) => [...document.queryS
   return s.visibility === 'hidden' || s.contentVisibility === 'hidden' ? 0 : Number(s.opacity);
 }), ms);
 
-for (const [from, to] of [['tab.profile', 'tab.forum'], ['tab.afisha', 'page.clubs']] as [Key, Key][]) for (const old of [false, true]) { // TEMP old: the crossfade before #855, its own two rules
-  test(`${old ? 'before: ' : ''}one page at a time: ${from} to ${to}`, async ({ open }, info) => {
+for (const [from, to] of [['tab.profile', 'tab.forum'], ['tab.afisha', 'page.clubs']] as [Key, Key][]) {
+  test(`one page at a time: ${from} to ${to}`, async ({ open }) => {
     const { page } = await open('Ali');
-    if (old) await page.addStyleTag({ content: `main > section.tab.on, main > section.tab.out { animation-duration: var(--t-slow) !important; animation-delay: 0s !important; animation-timing-function: var(--ease-spring) !important; }` });
     await expect(page.getByText('Open Mic: stand-up and music').first()).toBeVisible();
     for (const k of [to, from]) { // both pages drawn once, at rest
       await button(page, k).click();
@@ -37,12 +36,9 @@ for (const [from, to] of [['tab.profile', 'tab.forum'], ['tab.afisha', 'page.clu
     for (let ms = 0; ms <= 400; ms += 10) {
       const shown = await at(page, ms);
       if (shown.filter((o) => o > 0.01).length > 1) both.push(`${ms} ms: ${shown.map((o) => o.toFixed(2)).join(' ')}`);
-      if ([0, 40, 80, 120, 160, 200, 380].includes(ms)) // TEMP: frames for the PR
-        await page.screenshot({ path: info.outputPath(`${old ? 'before' : 'after'}-${to}-${String(ms).padStart(3, '0')}.png`), scale: 'css' });
     }
     expect(both, 'two pages shown at once').toEqual([]);
     expect((await at(page, 400)).filter((o) => o === 1)).toHaveLength(1);
-    if (!old) throw new Error('TEMP: fail so CI uploads the frames'); // the next commit removes it
   });
 }
 
