@@ -146,11 +146,7 @@
 }
 @media (min-width: 600px) and (max-width: 799.98px) { :root[data-pills]:not([data-wide]) { --col: 480px; } }
 @media (min-width: 800px) {
-  :root:not([data-ntabs]) {
-    --dock-top: max(8px, calc(var(--safe-top) + (var(--tg-head) - 54px) / 2));
-    --head-bottom: calc(var(--dock-top) + 54px);
-    --nav-h: 0px;
-  }
+  :root:not([data-ntabs]) { --nav-h: 0px; } /* the tabs are a side rail there (ui/Nav): nothing at the bottom */
 }
 /* the iPhone app's own tab bar (UITabBar, 49 pt above the home indicator) in place of Nav's: pages end above it */
 :root[data-ntabs] { --nav-h: 49px; }

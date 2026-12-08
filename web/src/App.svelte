@@ -333,6 +333,11 @@
 
     return () => { offBack(); clearInterval(clockTimer); };
   });
+  // a computer: the wheel over the empty sides beside the page's column scrolls the page, as on any web page
+  function voidWheel(e: WheelEvent) {
+    if (overlays.length || !(e.target as Element).matches?.('html, body, #app, .app, .tab')) return;
+    document.querySelector('.tab.on .scroll')?.scrollBy({ top: e.deltaY * (e.deltaMode === 1 ? 16 : 1) });
+  }
   // a keyboard's Esc does what Telegram's Back does (Telegram Desktop, a plain browser)
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !gated && overlays.some((o) => !o.closing)) close(); };
 </script>
@@ -347,7 +352,7 @@
   </div>
 {/snippet}
 
-<svelte:window onkeydown={esc} onoffline={() => (data.offline = true)} ononline={online} />
+<svelte:window onkeydown={esc} onwheel={voidWheel} onoffline={() => (data.offline = true)} ononline={online} />
 <svelte:document onvisibilitychange={visibility} />
 
 <main class="app">
@@ -417,14 +422,12 @@
   .botfade { position: absolute; inset: 0; z-index: calc(var(--z-nav) - 1); pointer-events: none; background: var(--bg);
     -webkit-mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent calc(var(--bottom) + 40px));
     mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent calc(var(--bottom) + 40px)); }
+  /* a computer: the page a readable column in the middle, clear of the side rail (ui/Nav) on both sides so it stays
+     centred; the Afisha's home wider for its row of cards. The wheel over the empty sides scrolls it (voidWheel) */
   @media (min-width: 800px) {
     :global(html:not([data-ntabs])) .botfade { display: none; }
-    .tab:not(.home) { width: min(100%, 560px); margin-inline: auto; }
-    :global(html:not([data-sheet], [data-ntabs])) .cap-theme :global(.cap:not(:has(.spin, .live:not(.off)))) { visibility: hidden; }
-    :global(html:not([data-sheet], [data-ntabs])) .cap-theme :global(.cap:has(.spin, .live:not(.off))) { top: calc(var(--head-bottom) + var(--s-2)); }
-    :global(html:not([data-sheet], [data-ntabs])) .app:has(:global(.cap .spin, .cap .live:not(.off))) .tab {
-      --page-top: calc(var(--head-bottom) + 60px);
-    }
+    :global(html:not([data-ntabs])) .tab { width: min(100% - 224px, 600px); margin-inline: auto; }
+    :global(html:not([data-ntabs])) .tab.home { width: min(100% - 224px, 960px); }
   }
   /* clip, not just hidden: a hidden box can still be scrolled by code, and a sheet's scrollIntoView (the club's chats)
      scrolled the whole app 80 px up, the tab bar back into view over the sheet; hidden stays for older webviews */

@@ -56,7 +56,7 @@ test('a photo open: its actions are named under ⋯, never one blind tap', async
   await expect(p.page.getByRole('menuitem', { name: tr('cm.report'), exact: true })).toBeVisible();
 });
 
-test('wide Events page puts navigation and featured cards above the agenda', async ({ page, open }) => {
+test('wide Events page: the tabs a side rail left of the page, featured cards above the agenda', async ({ page, open }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const p = await settled(await open('Ali'));
   const nav = p.page.locator('nav.nav');
@@ -66,6 +66,7 @@ test('wide Events page puts navigation and featured cards above the agenda', asy
   await expect(cards).toBeVisible();
   await expect(agenda).toBeVisible();
   const [dock, rail, list] = await Promise.all([nav.boundingBox(), cards.boundingBox(), agenda.boundingBox()]);
-  expect(dock!.y + dock!.height).toBeLessThan(rail!.y);
+  expect(dock!.x + dock!.width).toBeLessThan(list!.x);
+  expect(dock!.height).toBeGreaterThan(dock!.width);
   expect(rail!.y + rail!.height).toBeLessThan(list!.y);
 });
