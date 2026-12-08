@@ -134,11 +134,15 @@
   // ---- what MapLibre draws: the floor's tiles, the 2023 plan's original over its redraw when asked, the labels ----
   // (the builders are mapLayers.ts; these read the map's version, frame and look now)
   let orig = $state(false); // the 2023 plan as it was given, over our redraw
+  const ROOM_PX = 10;
   // the room looked for is the first to get its place among the labels: its ring is never round nothing. While its
   // flag names it (the card is up), the plan's own smaller words under the ring (hush) step aside: one name, not two (owner, Dec 5)
-  const words = () => labelData(fr, (orig && ver === 'old' ? [] : labelsOf(ver, cur, look === 'dark', (k) => t(`kmap.${k}` as 'kmap.canteen'), room ?? ''))
+  const words = () => labelData(fr, (orig && ver === 'old' ? [] : labelsOf(ver, cur, look === 'dark', (k) => t(`kmap.${k}` as 'kmap.canteen'), room ?? '', least()))
     .filter((l) => !hush || Math.hypot(l.u - hush[0], (l.v - hush[1]) * AR) > 0.035));
-  const wordsNow = () => `${ver}|${cur}|${look}|${i18n.lang}|${orig}|${room}|${hush}`;
+  // a room number reads on the opening view: ROOM_PX on screen at least (owner, Dec 5: "almost no room numbers"; at
+  // 375 px the fitted ones were 7 px, a third faded out); Uni-Q's keep their own hand-over to the printed digits
+  const least = () => (ver === 'main' || !W() ? 0 : (ROOM_PX * 1000) / (W() * homeK()));
+  const wordsNow = () => `${ver}|${cur}|${look}|${i18n.lang}|${orig}|${room}|${hush}|${W()}`;
   const pinData = () => pinDataOf(fr, [...flaws.here, ...(flaws.draft && flaws.draft.f === cur && flaws.draft.ver === ver ? [flaws.draft] : [])]);
   $effect(() => { const d = pinData(); if (ready) untrack(() => (map.getSource('pins') as GeoJSONSource).setData(d)); });
   // the map is given what changed since it was last given it (mapLayers.ts styleSync)
