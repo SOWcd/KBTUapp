@@ -38,3 +38,14 @@ jobs:
           name: snapshots
           path: web/e2e/snapshots
           retention-days: 14
+      # a computer's window at four sizes (e2e/wide.spec.ts): pictures only, never committed
+      - if: always()
+        run: e2e/linux.sh e2e/wide.spec.ts --project=wide
+        env:
+          QA_PYTHON: python
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wide
+          path: web/e2e/results/wide
+          retention-days: 14
