@@ -19,7 +19,7 @@ SCREENS = ("tab.afisha", "tab.forum", "tab.club", "tab.profile",
            "sheet.event", "sheet.club", "sheet.ticket", "sheet.person", "sheet.friends", "sheet.compose", "sheet.comments",
            "sheet.map", "sheet.week", "sheet.awards", "sheet.studio", "sheet.news", "sheet.feed", "sheet.assistant",
            "sheet.scanner", "sheet.doorpeople", "sheet.attendees", "sheet.manage", "sheet.editor", "sheet.team", "sheet.member", "sheet.joininbox",
-           "sheet.pay", "sheet.people", "sheet.sponsors", "sheet.teams")
+           "sheet.pay", "sheet.people", "sheet.sponsors", "sheet.teams", "sheet.games")
 # screens only a club's organizers open (the door, the guests, the editor, the team, join requests): a day's open time
 # by platform could be one club head's, so they have no tti.* keys (their open counts, by class only, stay)
 STAFF_SCREENS = ("sheet.scanner", "sheet.doorpeople", "sheet.attendees", "sheet.manage", "sheet.editor", "sheet.team",
@@ -27,8 +27,9 @@ STAFF_SCREENS = ("sheet.scanner", "sheet.doorpeople", "sheet.attendees", "sheet.
 # what shipped since Nov 20, each counted where it's used (the second row on): `stats-week` shows them as "new"
 NEW_ACTIONS = ("do.coming", "do.heart", "do.comment", "do.research", "do.pymk", "do.pymkon", "do.share", "do.filter", "do.past",
                "do.calendar", "do.photo", "do.helpus", "do.anon", "do.chatlink", "do.kri")
-# features that had no key until Dec 2, each counted where it's opened or used (Santa: a sign-up with a wish; rooms: "free now" on)
-FEATURES = ("do.spy", "do.library", "do.subjects", "do.santa", "do.stories", "do.tournament", "do.crew", "do.cv", "do.rooms")
+# features that had no key until Dec 2, each counted where it's opened or used (Santa: a sign-up with a wish; rooms: "free now" on;
+# friend: a request sent from a person's card or an invite link, Dec 8; Suggested's own is do.pymk)
+FEATURES = ("do.spy", "do.library", "do.subjects", "do.santa", "do.stories", "do.tournament", "do.crew", "do.cv", "do.rooms", "do.friend")
 ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES)
 SOURCES = ("from.none", "from.share", "from.event", "from.club", "from.friend", "from.qr", "from.other")  # the startapp's class, never its value (from.share: a student's shared card)
 # the appeals' funnel (logic/appeals.py): opened the composer, started typing, asked the AI, sent, closed without
