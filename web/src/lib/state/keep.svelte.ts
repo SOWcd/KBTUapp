@@ -10,6 +10,7 @@ import { ui } from './ui.svelte';
 
 /** My own pages' data (Profile's, the club tab's, staff's), ahead of a tap. */
 export function loadMine() {
+  if (!session.boardKnown || !session.me?.student || session.banned || session.revoked) return;
   if (session.me?.bigScreen || session.me?.memberships.some((m) => ['president', 'vice', 'head'].includes(m.role))) void loadMeetups();
   for (const m of session.me?.memberships ?? []) if (may(m, 'events') || m.role === 'head') void loadMeetupSetup(m.org.id);
   void loadFriends(); void loadMyCard(true); void loadNews(true); // StoryRow's refresh at the same launch joins it
@@ -67,10 +68,16 @@ export function keepLaunchCopy(booted: () => boolean) {
   let leftAt = 0;
   const left = () => { leftAt ||= Date.now(); };
   const back = () => {
+    if (session.banned || session.revoked) { leftAt = 0; return; }
     if (leftAt && Date.now() - leftAt >= 30_000) {
-      void loadMe(true); void loadAfisha(); loadMine(); void loadInbox(); void loadCredits();
-      if (session.channel || data.research) void loadResearch();
-      void loadResearchRequests();
+      // A club's membership or a staff role may have changed while the app was away.
+      void loadMe(true).then((fresh) => {
+        if (!fresh || session.banned || session.revoked) return;
+        loadMine(); void loadInbox(); void loadCredits();
+        if (session.channel || data.research) void loadResearch();
+        void loadResearchRequests();
+      });
+      void loadAfisha();
     }
     leftAt = 0;
   };
@@ -79,6 +86,6 @@ export function keepLaunchCopy(booted: () => boolean) {
     // to the background: the copy written afresh, and the time away starts
     visibility: () => { if (!document.hidden) return back(); clearTimeout(keepTimer); keep(true); left(); },
     // the network back: the lists and the account again (gone: the kept tickets at once; the offline note goes with the answer)
-    online: () => { retryRegistrationReads(); if (data.offline) { void loadMe(true); void loadAfisha(); } },
+    online: () => { if (session.banned || session.revoked) return; retryRegistrationReads(); if (data.offline) { void loadMe(true); void loadAfisha(); } },
   };
 }

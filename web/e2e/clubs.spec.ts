@@ -38,6 +38,67 @@ async function calm(ph: Phone) {
 const ROUND = { title: 'Spring casting', departments: [], questions: [{ kind: 'short', text: 'Why us?', required: true }] };
 const roundBody = () => ({ ...ROUND, closesAt: Math.floor(Date.now() / 1000) + 7 * 86400 });
 
+for (const who of ['Dana', 'Bota'] as const) test(`Afisha cached launch waits for current permissions (${who})`, async ({ page, qa, open }) => {
+  await open(who);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith('snapshot')))).toBe(true);
+  qa.sql(who === 'Dana' ? 'DELETE FROM org_members WHERE org_id = 1 AND user_id = 1' : "UPDATE users SET role = 'user' WHERE id = 3");
+
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route((u) => u.pathname === '/api/me', async (route) => { await held; await route.continue(); });
+  const attempted: string[] = [];
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (/^\/api\/orgs\/1\/(events|members|team)$/.test(path) || path.startsWith('/api/admin/')) attempted.push(path);
+  });
+  const publicReads = ['/events', '/events/past', '/orgs', '/me/schedule', '/posts', '/castings', '/chats'];
+  const loaded = publicReads.map((path) => page.waitForResponse((r) => new URL(r.url()).pathname === '/api' + path && r.ok()).then((r) => r.finished()));
+  await page.clock.install();
+  await reload(page);
+  try {
+    await Promise.all(loaded);
+    await expect(page.getByRole('button', { name: 'Board games night', exact: true }).first()).toBeVisible();
+    // Let the launch's deferred callbacks run while /me is still held, including browsers without idle callbacks.
+    await page.clock.runFor(4500);
+    expect(attempted).toEqual([]);
+  } finally {
+    const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/credits' && r.ok());
+    release();
+    await refreshed;
+  }
+  expect(attempted).toEqual([]);
+});
+
+test('Afisha refresh uses the current club membership', async ({ page, qa, open }) => {
+  const clubReads = ['/api/orgs/1/events', '/api/orgs/1/members', '/api/orgs/1/team'];
+  const loaded = [...clubReads, '/api/credits'].map((path) => page.waitForResponse((r) => new URL(r.url()).pathname === path && r.ok()));
+  await open('Dana');
+  await Promise.all(loaded);
+
+  qa.sql('DELETE FROM org_members WHERE org_id = 1 AND user_id = 1');
+  const attempted: string[] = [];
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (clubReads.includes(path)) attempted.push(path);
+  });
+  const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/credits' && r.ok());
+  await page.evaluate(() => {
+    const now = Date.now;
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    try {
+      Date.now = () => now() + 31_000;
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+      document.dispatchEvent(new Event('visibilitychange'));
+    } finally {
+      Date.now = now;
+      Reflect.deleteProperty(document, 'hidden');
+    }
+  });
+  await refreshed;
+  expect(attempted).toEqual([]);
+});
+
 test('a student applies to a club round and its team sees it in Studio', async ({ open, qa, request }) => {
   // the club opened its round earlier (from Dana's phone, before anyone here opens the app)
   await device(qa, request, 'Dana')('/api/orgs/1/round', roundBody());

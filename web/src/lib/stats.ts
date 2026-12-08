@@ -53,6 +53,7 @@ type Key = Screen | Action | Appeal | Android | Source | Funnel | `hero.${'show'
 // the routes a failed call is counted by, every student's own (server stats.CALLS, the same list): a staff route's
 // failure would say who, and a path with a token never leaves the phone
 export const CALLS = new Set(['GET /me', 'GET /events', 'GET /events/past', 'GET /events/N', 'POST /events/N/registration', 'GET /orgs', 'GET /orgs/N',
+  'GET /orgs/N/events', 'GET /orgs/N/members', 'GET /orgs/N/team',
   'POST /orgs/N/join-requests', 'GET /me/schedule', 'GET /posts', 'GET /castings', 'GET /users/N', 'GET /friends',
   'GET /gallery', 'GET /credits', 'GET /chats', 'GET /donate', 'GET /sponsors', 'GET /library', 'GET /appeals', 'GET /ask',
   // polled or read at launch on every tab (games, medals, streaks, research): api.tab.*.not_found had no route (Dec 3-4)

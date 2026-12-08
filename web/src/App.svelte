@@ -85,7 +85,7 @@
   const tabs = $derived(TABS.filter((k) => k !== 'forum' || session.channel && areaOn('forum')));
   $effect(() => { if (session.boardKnown && !session.channel && ui.tab === 'forum') ui.tab = 'afisha'; }); // the server's word, not the launch copy's
   $effect(() => {
-    const uid = session.me?.id, blocked = session.banned || session.revoked;
+    const uid = session.boardKnown ? session.me?.id : null, blocked = session.banned || session.revoked;
     untrack(() => {
       resetResearch();
       if (uid && !blocked) { if (session.channel) void loadResearch(); void loadResearchRequests(); }
@@ -217,19 +217,21 @@
   const afishaIn = new Promise<void>((r) => (afishaDone = r));
   $effect(() => {
     const st = !!session.me?.student;
-    if (st !== wasStudent) untrack(() => {
-      // known to be a student (the stored copy, the server, a sign-in): Profile's and the club tab's pages fill ahead of a
-      // tap. The stories now (StoryRow); the other 10-15 requests wait for the Afisha's answer and an idle moment, so
-      // they never compete with the first screen's request
-      void loadNews(true);
-      void afishaIn.then(() => idle(() => {
-        loadMine();
-        void loadGallery();
-        void loadInbox(true); // staff only (it checks)
-      }));
-    });
+    if (st !== wasStudent) untrack(() => void loadNews(true));
     if (st && !wasStudent && booted) { moment(tgComment, true); moment(celebrate); } // signed in just now: his comment first
     wasStudent = st;
+  });
+  // The launch copy draws immediately. Private preloads need the memberships and role from /me.
+  const student = $derived(session.boardKnown && session.me?.student && !session.banned && !session.revoked ? session.me.id : null);
+  $effect(() => {
+    const uid = student;
+    if (uid === null) return;
+    void afishaIn.then(() => idle(() => {
+      if (student !== uid) return;
+      loadMine();
+      void loadGallery();
+      void loadInbox(true);
+    }));
   });
 
   function warmNavigation() {
@@ -278,7 +280,7 @@
       // the "show your name?" sheet once on this phone (owner, Nov 20: few open that screen, so ask at the door)
       // (after the Afisha's answer, in an idle moment: never beside the first screen's request)
       const settled = afishaIn.then(() => new Promise<void>((r) => idle(r)));
-      const credits = settled.then(() => loadCredits());
+      const credits = settled.then(() => { if (!session.banned && !session.revoked) return loadCredits(); });
       if (session.banned || session.revoked) return;
       void settled.then(() => { if (!session.banned && !session.revoked) void loadSupport(); });
       requestAnimationFrame(() => setTimeout(warmNavigation));
