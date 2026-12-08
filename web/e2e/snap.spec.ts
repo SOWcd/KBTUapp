@@ -454,6 +454,25 @@ test('the campus map at 430 px', async ({ open, page }) => {
   await shot(p, 'map-430-f2-zoom');
 });
 
+// shots for the label review only (not kept)
+for (const w of [375, 430]) test(`the campus map, labels at ${w}`, async ({ open, page }) => {
+  if (w === 430) await page.setViewportSize({ width: 430, height: 932 });
+  const p = await ali(open);
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  await p.page.locator('[data-map] button').click();
+  const floors = p.page.getByRole('group', { name: tr('map.floors') });
+  await expect(floors).toBeVisible();
+  await shot(p, `x-${w}-f1`);
+  await closer(p);
+  await shot(p, `x-${w}-f1-zoom`);
+  await closer(p); // back to the whole floor
+  await floors.locator('button').nth(2).click();
+  await shot(p, `x-${w}-f2`);
+  await closer(p);
+  await shot(p, `x-${w}-f2-zoom`);
+});
+
 // Telegram fullscreen on an iPhone: the floors in Telegram's own row, then a place found (its card, one name on the plan)
 test('the campus map, Telegram fullscreen', async ({ open, page }) => {
   const p = await ali(open);
