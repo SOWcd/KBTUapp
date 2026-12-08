@@ -158,6 +158,7 @@
   .venv/bin/python -m kbtu.admin round-nudge <round id> [--dry]   a recruitment round's "pick an interview time" nudge (due
                                 48 hours after the invite) goes now to the invited without a time; --dry: the count only
   .venv/bin/python -m kbtu.admin mapflaws          the map's open flaws marked in the app (floor, plan units, words)
+  .venv/bin/python -m kbtu.admin mapflaws-done <id> [<id> ...]   those flaws are fixed on the plan: their pins go
   .venv/bin/python -m kbtu.admin places            the assistant's campus facts, STALE where never checked or 180+ days
                                 ago (edited by hand in campus_places)
   .venv/bin/python -m kbtu.admin ai-health [days]  the AI chain's links over the last 2 (up to 7) days: dead / sick / slow / ok,
@@ -1101,6 +1102,12 @@ def main(args: list[str]) -> None:
         for r in rows(con, "SELECT * FROM map_flaws WHERE done_at IS NULL ORDER BY floor, created_at"):
             at = f"plan {r['px']:.1f},{r['py']:.1f}" if r["px"] is not None else f"sheet {r['u']:.4f},{r['v']:.4f}"
             print(f"#{r['id']}  {r['ver']} floor {r['floor']}  {at}  {r['body']}")
+    elif cmd == "mapflaws-done" and len(args) > 1 and all(CLI_ID.fullmatch(a) for a in args[1:]):
+        with db.tx(con):
+            for fid in args[1:]:
+                if not con.execute("UPDATE map_flaws SET done_at = ? WHERE id = ? AND done_at IS NULL", (now(), int(fid))).rowcount:
+                    sys.exit(f"no open flaw #{fid}")
+        print("done", " ".join(args[1:]))
     elif cmd == "ai-health" and (len(args) == 1 or len(args) == 2 and re.fullmatch(r"[1-7]", args[1])):  # the AI chain's links: names, counts and reasons, never a key
         from . import llm
         got = llm.health(con, int(args[1]) if args[1:] else 2)
