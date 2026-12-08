@@ -1,6 +1,6 @@
 <script lang="ts">
   // A filter chip in a horizontal row (the forum's topics, Afisha's filters): 36 high, a quiet-fill capsule like Button s secondary; the selected
-  // one tinted (accent-soft, accent text and icon), so it never outshines the one filled button.
+  // one in ink (white in the dark theme): the one selected state of every chip, switch, check and segmented control.
   //   selected (aria-pressed), onclick
   //   icon     a lucide icon, monochrome (a topic's colour on a chip fails contrast: Board.svelte had to undo it)
   //   quiet    the secondary ink (a side door beside the main thing, the Forum tab's)
@@ -28,7 +28,7 @@
   .fc:active { transform: scale(0.965); transition-duration: var(--t-press); }
   .full { width: 100%; justify-content: center; }
   .quiet { color: var(--text-2); font-weight: 500; }
-  .fc.on { --body: var(--accent-soft); color: var(--accent-text); }
+  .fc.on { --body: var(--text); color: var(--bg); }
   .ic { display: inline-flex; margin-left: -2px; }
   @media (hover: hover) { .fc:not(.on):hover { --body: var(--fill-2); } }
 </style>

@@ -232,7 +232,7 @@
   .ttl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .ttl b { font: 600 var(--fs-row)/1.25 var(--font-text); letter-spacing: -0.012em; }
   .dot { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r-full); box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--on-accent); }
-  .dot.ok { background: var(--success); box-shadow: none; animation: pop var(--t-slow) var(--ease-bounce); }
+  .dot.ok { background: var(--text); color: var(--bg); box-shadow: none; animation: pop var(--t-slow) var(--ease-bounce); }
   @keyframes pop { from { transform: scale(0.5); opacity: 0; } }
   .chev { flex: none; display: inline-flex; color: var(--text-3); transition: transform var(--t-base) var(--ease); }
   .chev.up { transform: rotate(180deg); }

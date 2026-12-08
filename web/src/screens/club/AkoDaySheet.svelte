@@ -156,7 +156,7 @@
   .chip { height: var(--ctl-s); padding: 0 var(--s-4); border-radius: var(--r-full); background: var(--fill); color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); font-variant-numeric: tabular-nums;
     transition: opacity var(--t-fast), background-color var(--t-fast), color var(--t-fast); }
-  .chip.on { background: var(--accent-soft); color: var(--accent-text); }
+  .chip.on { background: var(--text); color: var(--bg); }
   .chip.off { opacity: 0.4; text-decoration: line-through; }
   .chip:active:not(:disabled) { transform: none; opacity: 0.7; }
   .chip:disabled { cursor: default; }

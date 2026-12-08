@@ -123,7 +123,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
   .chip { height: var(--ctl-s); padding: 0 var(--s-4); border-radius: var(--r-full); background: var(--fill); color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); transition: background-color var(--t-fast), color var(--t-fast); }
-  .chip.on { background: var(--accent-soft); color: var(--accent-text); }
+  .chip.on { background: var(--text); color: var(--bg); }
   .chip:active { transform: none; opacity: 0.7; }
   .foot { display: flex; flex-direction: column; gap: var(--s-2); }
 </style>

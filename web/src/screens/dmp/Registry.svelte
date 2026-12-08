@@ -292,7 +292,7 @@
   .tb tr:last-child td { border-bottom: 0; }
   .tb tbody tr { cursor: pointer; }
   .tb tbody tr:hover td { background: var(--fill); }
-  .tb tbody tr.on td { background: var(--accent-soft); }
+  .tb tbody tr.on td { background: var(--fill-2); }
   .tb .pres { color: var(--text-2); }
   .tb td.seal { color: var(--accent-text); }
   .tb td.seal :global(svg) { display: inline-block; vertical-align: middle; }

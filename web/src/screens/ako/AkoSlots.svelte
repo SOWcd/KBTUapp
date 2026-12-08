@@ -131,7 +131,7 @@
     font: 600 var(--fs-t3)/1 var(--font-display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums;
     -webkit-tap-highlight-color: transparent; transition: transform var(--t-base) var(--ease-bounce); }
   .t:active { transform: scale(0.95); }
-  .t.on { display: flex; justify-content: center; background: var(--accent); color: var(--on-accent); box-shadow: none; animation: pop var(--t-base) var(--ease-bounce); }
+  .t.on { display: flex; justify-content: center; background: var(--text); color: var(--bg); box-shadow: none; animation: pop var(--t-base) var(--ease-bounce); }
   .t.wait { animation: pop var(--t-base) var(--ease-bounce), wait 0.9s ease-in-out var(--t-base) infinite alternate; }
   @keyframes pop { from { transform: scale(0.92); } }
   @keyframes wait { to { opacity: 0.6; } }

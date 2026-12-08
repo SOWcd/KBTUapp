@@ -62,10 +62,10 @@
   li { position: relative; display: flex; gap: var(--s-3); padding: 10px 0; }
   /* the rail between nodes: lit up to the level reached */
   li:not(:last-child)::after { content: ''; position: absolute; left: 15px; top: 42px; bottom: -10px; width: 2px; border-radius: var(--r-full); background: var(--surface-3); }
-  li.done:not(:last-child)::after { background: var(--accent); }
+  li.done:not(:last-child)::after { background: var(--text); }
   .node { flex: none; position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
     background: var(--surface-3); color: var(--text-3); }
-  .done .node { background: var(--accent); color: var(--on-accent); }
+  .done .node { background: var(--text); color: var(--bg); }
   .now .node { background: var(--accent-soft); color: var(--accent-text); box-shadow: 0 0 0 2px var(--accent); }
   .node b { font-weight: 800; font-size: var(--fs-body); }
   .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 5px; }

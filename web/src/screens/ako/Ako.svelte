@@ -270,7 +270,7 @@
   .pi :global(svg) { flex: none; }
   .radio { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r-full);
     box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--on-accent); transition: background var(--t-fast); }
-  .on .radio { background: var(--accent); box-shadow: none; animation: pop var(--t-base) var(--ease-bounce); }
+  .on .radio { background: var(--text); box-shadow: none; animation: pop var(--t-base) var(--ease-bounce); }
   @keyframes pop { from { transform: scale(0.6); } }
   .pf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s-4); min-height: 52px; margin: 0 var(--s-5);
     box-shadow: inset 0 0.5px 0 var(--separator); }

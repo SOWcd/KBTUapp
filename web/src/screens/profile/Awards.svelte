@@ -253,7 +253,7 @@
   .slot { aspect-ratio: 1; border-radius: 50%; border: 1.5px dashed var(--line-2); display: flex; align-items: center; justify-content: center; }
   .slot.full { border: none; animation: pop 380ms cubic-bezier(.2, 1.4, .4, 1) backwards; }
   @keyframes pop { from { transform: scale(0.5); opacity: 0; } }
-  .editing .ach.on, .editing .pinc.on { box-shadow: inset 0 0 0 2px var(--accent); }
+  .editing .ach.on, .editing .pinc.on { box-shadow: inset 0 0 0 2px var(--text); }
   .editing .ach.off { opacity: 0.55; }
   .ord { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff;
     font: 750 12px/22px var(--font-text); text-align: center; animation: pop 300ms cubic-bezier(.2, 1.4, .4, 1) backwards; }

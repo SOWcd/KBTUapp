@@ -32,7 +32,7 @@
   .emojis + .emojis { padding-top: 6px; } /* inside the fold, so the gap opens with it */
   button { aspect-ratio: 1; border-radius: 14px; background: var(--surface-2); display: flex; align-items: center; justify-content: center;
     transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast); }
-  button.on { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+  button.on { box-shadow: inset 0 0 0 2px var(--text); background: var(--fill-2); }
   button:active { transform: scale(0.92); }
   .more { font: 700 15px/1 var(--font-text); color: var(--text-2); }
 </style>

@@ -71,12 +71,12 @@
   .fb { position: relative; display: grid; place-items: center; width: 76px; height: 76px; border-radius: var(--r-l); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
   .fp { width: 40px; height: 40px; border-radius: var(--r-s); background: var(--grad-accent); opacity: 0.55; }
   .fb img { position: absolute; left: 8px; top: 8px; width: 60px; height: 60px; }
-  .fr.on .fb { box-shadow: inset 0 0 0 2px var(--accent); }
+  .fr.on .fb { box-shadow: inset 0 0 0 2px var(--text); }
   .fr.on b { color: var(--text); }
   .ly { flex: none; width: 92px; display: flex; flex-direction: column; align-items: center; padding: 8px 6px 8px; border-radius: 16px; background: var(--surface);
     box-shadow: inset 0 0 0 2px transparent; transition: box-shadow var(--t-fast), transform var(--t-fast) var(--ease); }
   .ly:active { transform: scale(0.95); }
-  .ly.on { box-shadow: inset 0 0 0 2px var(--accent); }
+  .ly.on { box-shadow: inset 0 0 0 2px var(--text); }
   /* someone else's club: seen, not worn; a small lock on the card's corner */
   .ly { position: relative; }
   .ly.locked .st, .ly.locked .cl, .ly.locked .cd { opacity: 0.45; filter: saturate(0.4); }

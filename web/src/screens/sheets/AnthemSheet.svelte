@@ -376,7 +376,7 @@
   /* repeat and "in the background", round, either side of the play; the second only while it plays */
   .rnd { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: var(--text-2);
     transition: transform 450ms var(--ease-bounce), background-color var(--t-base), color var(--t-base); }
-  .rnd.on { background: var(--accent-soft); color: var(--accent-text); }
+  .rnd.on { background: var(--text); color: var(--bg); }
   .rnd:disabled { opacity: 0.38; }
 
   /* the tail: the words fade and can't be tapped (a tap on a line unseen would seek, and lose the award); the coin

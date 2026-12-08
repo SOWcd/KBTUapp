@@ -185,8 +185,8 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 .switch input::after, .sw-on input[role="switch"]::after { content: ''; position: absolute; left: 2px; top: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff;
   box-shadow: var(--elev-2); transition: transform var(--t-base) var(--ease); }
 /* (.sw-on: a Settings list row with a switch, without the .switch row's layout)
-   on: the owner's pick from real screenshots (Oct 10): light, a solid blue track and a white knob; dark, a soft blue
-   track and a blue knob (tokens.css --switch-on, --switch-knob) */
+   on: the one selected state, ink/white: light, an ink track and a white knob; dark, a white track and a black
+   knob (tokens.css --switch-on, --switch-knob) */
 .switch input:checked, .sw-on input[role="switch"]:checked { background: var(--switch-on); }
 .switch input:checked::after, .sw-on input[role="switch"]:checked::after { transform: translateX(20px); background: var(--switch-knob); }
 
