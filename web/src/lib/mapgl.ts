@@ -156,7 +156,7 @@ export function labelsOf(ver: Ver, floor: number, dark: boolean, word: (key: str
   return [...names, ...(DRAWN[ver][floor] ?? []).flatMap((r, i): Label[] => {
     if (r[7] === 3) return []; // an area's name printed on the plan: the zones name their blocks now
     const room = isRoom(r), street = r[4] >= 30 || r[12] > 0.2, small = !room && !street && (r[4] < 9 || /^(level0|staff)$/.test(r[3]));
-    const [s, t] = sized(r[3] ? word(r[3]) : r[2], bx[i], r[4], r[6] === 1, r[12]);
+    const [s, t] = sized(r[3] ? word(r[3]) : r[2].replace(/ street$/i, ''), bx[i], r[4], r[6] === 1, r[12]); // a street is its name alone, as the kmap.st* words are
     const mine = room && roomName(r) === sought;
     if (room && !mine && shut.some((z) => inBox(z.box, r[0], r[1]))) return [];
     return [{ u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? NUM_TIER + (mine ? 0 : stepOf(s)) : small ? Math.max(1, r[7]) : r[7],

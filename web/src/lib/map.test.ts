@@ -209,7 +209,7 @@ describe('the map frame', () => {
     expect(labelsOf('kbtu', 1, false, word, '183').find((l) => l.t === '183')?.tier).toBe(10);
     expect(shutOf('kbtu', 1, true)).toHaveLength(1);
     expect(shutOf('old', 1, true)).toEqual([]);
-    expect(labelsOf('old', 1, false, word).some((l) => l.t === 'Tole bi street')).toBe(true);
+    expect(labelsOf('old', 1, false, word).some((l) => l.t === 'Tole bi')).toBe(true);
   });
   it('a label is printed inside its own room: never wider than the free run round it, two lines when that is bigger', async () => {
     const { fit, ems } = await import('./mapgl');
