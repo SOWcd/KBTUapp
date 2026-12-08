@@ -1,7 +1,8 @@
 import { cw, cvLanguageName, cvLevelName } from '../../lib/i18n/cv';
-import { cvProgramName } from '../../lib/i18n/cvPrograms';
+import { cvProgramGroups, cvProgramName } from '../../lib/i18n/cvPrograms';
 import { i18n } from '../../lib/i18n/index.svelte';
 import type { SharedCv } from '../../lib/api';
+import { schoolOf } from '../../lib/short';
 
 export const FIELDS = {
   basics: ['name', 'headline', 'email', 'phone'],
@@ -59,4 +60,22 @@ export function cvDocument(draft: CvDraft): SharedCv {
       key, items: draft.items[key].map((entry) => entryLines(key, entry, cw('kbtu'))),
     })),
   };
+}
+
+/** The career picker's schools with tracks (ISE together with its University of London programmes). `home` marks the
+ *  school the profile already has, so the picker opens on its programmes instead of asking for the school again. */
+export function careerSchools(tracks: readonly string[], selected: readonly string[], mySchool: string | null | undefined) {
+  const home = schoolOf(mySchool)?.slug;
+  return cvProgramGroups.filter((group) => group.id !== 'ise-uol').map((group) => {
+    const source = group.id === 'ise' ? cvProgramGroups.filter((item) => item.id === 'ise' || item.id === 'ise-uol') : [group];
+    const programmes = source.flatMap((item) => item.programs.map(([id]) => id)).filter((id) => tracks.includes(id));
+    return { id: group.id, name: group.school, programmes, picked: programmes.filter((id) => selected.includes(id)), home: group.id === home };
+  }).filter((group) => group.programmes.length);
+}
+
+/** The September a student in year `course` started (YYYY-MM): the CV's KBTU period, prefilled from the profile. */
+export function studySince(course: number | null | undefined, today = new Date()): string | undefined {
+  if (!course || course < 1) return undefined;
+  const year = today.getFullYear() - (today.getMonth() < 8 ? 1 : 0) - (course - 1); // the academic year starts in September
+  return `${year}-09`;
 }
