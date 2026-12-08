@@ -9,9 +9,9 @@
   type P = { birthdayToday?: boolean; id?: number; name: string; avatar?: string | null; founder?: boolean; mark?: 'idea' | null };
   let { person, size = 40, tappable = true, ring = false }: { person: P; size?: number; tappable?: boolean; ring?: boolean } = $props();
 
-  const TONES = ['#3B6BFF', '#7C4DFF', '#F2542D', '#2FBF71', '#FFB23D', '#18A9DB', '#FF4FA3'];
   const initials = $derived(person.name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase());
-  const tone = $derived(TONES[(person.id ?? person.name.length) % TONES.length]);
+  // one tonal ramp (tokens.css --av-1..5): people stay apart by a step of slate, never by a loud hue
+  const tone = $derived(`var(--av-${(person.id ?? person.name.length) % 5 + 1})`);
   let broken = $state(false);
   const can = $derived(tappable && person.id != null);
 
@@ -45,7 +45,7 @@
 <style>
   .av { position: relative; display: inline-flex; flex: none; border-radius: 50%; }
   .av img, .ini { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
-  .ini { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; letter-spacing: -0.02em; }
+  .ini { display: flex; align-items: center; justify-content: center; color: var(--av-ink); font-weight: 600; letter-spacing: -0.02em; }
   .ini::before { content: attr(data-ini); }
   .ring { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent); }
   .seal { position: absolute; right: -3px; bottom: -3px; }
