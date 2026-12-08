@@ -60,7 +60,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={ChartNoAxesColumn} title={survey.title} heading={survey.title} full>
+<Sheet {overlay} icon={ChartNoAxesColumn} title={t('research.title')} heading={survey.title} full>
   {#if current.answered || sent}
     <div class="done" role="status">
       <CircleCheck size={48} strokeWidth={1.5} />

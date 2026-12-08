@@ -25,7 +25,7 @@
   }
 </script>
 
-<Sheet {overlay} heading={cw('allLanguages')} icon={Languages} tall>
+<Sheet {overlay} title={cw('title')} heading={cw('allLanguages')} icon={Languages} tall>
   {#if mine}
     <div class="choices">
       <SearchField bind:value={query} placeholder={cw('searchLanguage')} />

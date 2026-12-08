@@ -526,12 +526,12 @@ test('Games, the picker', async ({ open }) => {
   await shot(p, 'games', page.getByRole('dialog').filter({ has: page.locator('[data-game=chess]') }));
 });
 
-// The picker's three layouts (?games=a|b|c, Games.svelte), for the owner to pick from: each at 390x844, saved beside the
-// baselines (e2e/snapshots/games: looked at, never compared, never committed). Dark shows the chess card with two
-// challenges waiting (a made-up count; their notice's own request never answers), light the card's "new" word.
+// The picker's three layouts (?games=a|b|c, Games.svelte), for the owner to pick from: each at 375 and 430 px, saved beside
+// the baselines (e2e/snapshots/games: looked at, never compared, never committed). Dark shows the chess cover with two
+// challenges waiting (a made-up count; their notice's own request never answers), light the cover's "new" word.
 // Goes with the variants once he picks.
-for (const v of ['a', 'b', 'c'] as const) test(`Games, the picker's variants: ${v}`, async ({ open, page }, info) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+for (const v of ['a', 'b', 'c'] as const) for (const w of [375, 430]) test(`Games, the picker's variants: ${v} at ${w}`, async ({ open, page }, info) => {
+  await page.setViewportSize({ width: w, height: w === 375 ? 812 : 932 });
   if (info.project.name.endsWith('dark')) {
     await page.route((u) => u.pathname === '/api/me', async (route) => {
       if (route.request().method() !== 'GET') return route.continue();
@@ -546,9 +546,9 @@ for (const v of ['a', 'b', 'c'] as const) test(`Games, the picker's variants: ${
   await page.getByRole('button', { name: new RegExp(`^${tr('games.title')}`) }).click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
   await page.clock.fastForward(5000);
-  await p.look(`games-${v}`);
-  expect.soft(await sticksOut(page), `games-${v}: past the screen's sides`).toEqual([]);
-  if (process.env.PW_WS) await page.screenshot({ path: `e2e/snapshots/games/games-${v}-${info.project.name}.png`, animations: 'disabled' });
+  await p.look(`games-${v}-${w}`);
+  expect.soft(await sticksOut(page), `games-${v}-${w}: past the screen's sides`).toEqual([]);
+  if (process.env.PW_WS) await page.screenshot({ path: `e2e/snapshots/games/games-${v}-${w}-${info.project.name}.png`, animations: 'disabled' });
 });
 
 // Alias: its setup and a team's turn about to start (the words are drawn at random: no picture of one)

@@ -107,7 +107,7 @@
   const status = $derived(mine?.status === 'held' ? t('sj.held') : mine?.status === 'hidden' ? t('sj.hidden') : card?.restricted ? t('sj.restricted') : null);
 </script>
 
-<Sheet {overlay} tall heading={base ? nameOf(base, i18n.lang) : t('sj.title')} icon={BookOpen}>
+<Sheet {overlay} title={t('sj.title')} tall heading={base ? nameOf(base, i18n.lang) : t('sj.title')} icon={BookOpen}>
   <div class="col">
     <!-- the codes, credits and school: one quiet line -->
     {#if base}<p class="codes num">{[base.codes.join(' · '), base.credits ? tn('sj.credits', base.credits) : '', schoolShort(base.school)].filter(Boolean).join(' · ')}</p>{/if}

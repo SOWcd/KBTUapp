@@ -80,7 +80,7 @@
   }
 </script>
 
-<Sheet {overlay} heading={aw('akd.addDay')}>
+<Sheet {overlay} title={aw('akd.title')} heading={aw('akd.addDay')}>
   <div class="col">
     <label class="fld" class:bad={!!errDay}>
       <span class="lb">{aw('akd.day')}</span>

@@ -51,7 +51,7 @@
   }
 </script>
 
-<Sheet {overlay} heading={birth ? t('birthday.date') : cw(ending ? 'endDate' : 'startDate')} icon={CalendarDays}>
+<Sheet {overlay} title={cw('title')} heading={birth ? t('birthday.date') : cw(ending ? 'endDate' : 'startDate')} icon={CalendarDays}>
   {#if mine}
     <div class="picker">
       {#if ending}

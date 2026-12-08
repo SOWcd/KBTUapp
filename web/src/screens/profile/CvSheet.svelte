@@ -84,7 +84,7 @@
   }
 </script>
 
-<Sheet {overlay} heading={cw(draft ? 'title' : 'consentTitle')} icon={FileText} tall={!!draft}>
+<Sheet {overlay} title={cw('title')} heading={cw(draft ? 'title' : 'consentTitle')} icon={FileText} tall={!!draft}>
   {#if student && draft}
     <div class="sections">
       <Group>
