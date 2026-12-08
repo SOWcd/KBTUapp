@@ -7,6 +7,8 @@ import ru, { type Key } from '../src/lib/i18n/ru';
 
 const tr = (k: Key) => ru[k] as string;
 const pill = (p: Phone, k: Key) => p.page.locator('header').getByRole('button', { name: tr(k), exact: true });
+/** the quick launch: a round button at the tab bar's left end (ui/Launcher), under the thumb */
+const launch = (p: Phone) => p.page.getByRole('button', { name: tr('web.menu'), exact: true });
 
 /** the screen checked, then (in the Linux browser) compared with its picture, as e2e/snap.spec.ts does */
 async function shot(p: Phone, name: string) {
@@ -20,16 +22,16 @@ test('the home screen', async ({ open }) => {
   const p = await settled(await open('Ali'));
   await expect(p.page.locator('html')).toHaveAttribute('data-pills', '');
   await expect(pill(p, 'web.search')).toBeVisible();
-  await expect(pill(p, 'web.menu')).toBeVisible();
+  await expect(launch(p)).toBeVisible();
   await shot(p, 'desktop-home');
   // the left pill is the tab's search: it stretches into the bar's field and filters the Afisha
   await pill(p, 'web.search').click();
   await p.page.locator('header').getByRole('searchbox').fill('Board games');
   await expect(p.page.getByText('Open Mic: stand-up and music')).toHaveCount(0);
   await expect(p.page.getByText('Board games night').first()).toBeVisible();
-  // quick launch opens from the right pill
+  // the quick launch opens from its button by the tab bar
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
-  await pill(p, 'web.menu').click();
+  await launch(p).click();
   await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
   await shot(p, 'desktop-menu');
 });
@@ -39,8 +41,11 @@ for (const [w, h] of [[375, 812], [430, 932]]) test(`the quick launch on a ${w} 
   await page.setViewportSize({ width: w, height: h });
   const p = await settled(await open('Ali'));
   await shot(p, `phone-home-${w}`);
-  await p.page.getByRole('button', { name: tr('web.menu'), exact: true }).click();
+  await launch(p).click();
   await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
+  const [b, n] = await Promise.all([launch(p).boundingBox(), p.page.locator('nav.nav').boundingBox()]);
+  expect(b!.y, 'within the thumb\'s reach: beside the tab bar').toBeGreaterThan(h * 0.8);
+  expect(b!.x + b!.width, 'left of the tabs').toBeLessThan(n!.x);
   await shot(p, `phone-menu-${w}`);
 });
 
@@ -54,12 +59,12 @@ test('an event open', async ({ open }) => {
   await expect(pill(p, 'event.share')).toBeVisible();
   await shot(p, 'desktop-event');
   await p.page.getByRole('button', { name: tr('web.back'), exact: true }).click();
-  await expect(pill(p, 'web.menu')).toBeVisible();
+  await expect(launch(p)).toBeVisible();
 });
 
 test('a photo open: its actions are named under ⋯, never one blind tap', async ({ open }) => {
   const p = await settled(await open('Ali'));
-  await pill(p, 'web.menu').click();
+  await launch(p).click();
   await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
   await p.page.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first().click();
   await pill(p, 'common.more').click();
