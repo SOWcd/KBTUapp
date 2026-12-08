@@ -51,7 +51,7 @@
 
 <style>
   /* --b: the button, the tab bar's own height and its corner twin's (Nav .mapb) */
-  .launch { --b: 54px; position: relative; z-index: 1; flex: none; width: var(--b); height: var(--b); }
+  .launch { --b: 54px; position: relative; z-index: 1; pointer-events: auto; /* the dock itself lets taps through */ flex: none; width: var(--b); height: var(--b); }
   .btn { position: relative; width: var(--b); height: var(--b); border-radius: var(--r-full); display: grid; place-items: center; color: var(--text);
     background: none; overflow: hidden; touch-action: manipulation; transition: transform 200ms var(--ease); }
   .btn > .tone-base, .shelf > .tone-base { background: var(--glass-bar); }
