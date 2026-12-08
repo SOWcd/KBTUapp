@@ -285,6 +285,8 @@ const en: Dict = {
   "research.approve": "Approve",
   "research.approved": "Approved",
   "research.pending": "Pending review",
+  'research.share': "Share the survey",
+  'research.shareText': "📊 Take the survey “{title}” in KBTU App, it takes a couple of minutes",
 
   'help.title': "Help the app",
   'help.text': "KBTU App is built by KBTU students in their free time. If you like it, help make it better.",

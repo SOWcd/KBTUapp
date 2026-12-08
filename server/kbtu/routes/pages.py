@@ -128,7 +128,7 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
     # public forms (logic/forms.py): no account, nothing about the sender kept
     @api.get("/f/{slug}")
     def form_page(con: Con, slug: str):
-        status, body = logic.forms.page(con, slug, f"https://t.me/{cfg.bot_username}?startapp=research")
+        status, body = logic.forms.page(con, slug, f"https://t.me/{cfg.bot_username}?startapp=rs_{slug}")  # a research form: that survey in the app
         return Response(body, status_code=status, media_type="text/html", headers={
             "Cache-Control": "no-cache", "Referrer-Policy": "no-referrer", "Content-Security-Policy": logic.forms.CSP})
 

@@ -285,6 +285,8 @@ const kk: Dict = {
   "research.approve": "Мақұлдау",
   "research.approved": "Мақұлданды",
   "research.pending": "Қаралуда",
+  'research.share': "Сауалнаманы бөлісу",
+  'research.shareText': "📊 KBTU App-та «{title}» сауалнамасынан өт, бірнеше минут қана",
 
   'help.title': "Қосымшаға көмектесу",
   'help.text': "KBTU App-ты ҚБТУ студенттері бос уақытында жасайды. Ұнаса — оны жақсартуға көмектес.",

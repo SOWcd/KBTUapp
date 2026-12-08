@@ -67,7 +67,7 @@ def test_public_research_page_and_submission_are_locked(env):
         forms.create(con, slug, SPEC | {"lang": lang, "research": True, "about": "Study"})
         r = c.get("/f/" + slug)
         assert r.status_code == 200 and texts.FORM_PAGE[lang]["openApp"] in r.text
-        assert "?startapp=research" in r.text and "<form" not in r.text and "<script>" not in r.text
+        assert f"?startapp=rs_{slug}" in r.text and "<form" not in r.text and "<script>" not in r.text
         for body in ({"age": "21"}, {"age": "21", "website": "spam"}):
             for headers in ({}, tma(A), tma(OWNER)):
                 r = c.post("/api/f/" + slug, json=body, headers=headers)
