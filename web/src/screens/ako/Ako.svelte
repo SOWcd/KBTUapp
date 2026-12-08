@@ -335,8 +335,9 @@
      end); with no island a 24 px fade, so no card is cut by a line over Safari's bar. At the page's end nothing is under
      it. The island is as wide as its words need (never a bar across) */
   .a-bar { position: sticky; bottom: 0; z-index: var(--z-sticky); display: flex; justify-content: center; min-height: var(--s-6); margin: 0 calc(-1 * var(--s-4));
-    padding: 0 var(--s-4); pointer-events: none; background: linear-gradient(transparent, var(--bg)); }
-  .a-island { display: flex; flex-direction: column; min-width: 208px; max-width: 100%; margin: var(--s-3) 0 calc(var(--safe-bottom) + var(--s-4)); padding: 5px; border-radius: var(--r-xl); pointer-events: auto;
+    padding: 0 var(--s-4); pointer-events: none; background: linear-gradient(transparent, var(--bg) var(--s-6)); }
+  /* (the fade is done by the island's top: at rest nothing shows through beside or under it) */
+  .a-island { display: flex; flex-direction: column; min-width: 208px; max-width: 100%; margin: var(--s-6) 0 calc(var(--safe-bottom) + var(--s-4)); padding: 5px; border-radius: var(--r-xl); pointer-events: auto;
     animation: grow 400ms var(--ease-bounce) both; }
   @keyframes grow { from { opacity: 0; transform: translateY(12px) scale(0.86); } }
   .tnote { display: flex; align-items: center; justify-content: center; gap: var(--s-2); margin: var(--s-2) var(--s-4); text-align: center;

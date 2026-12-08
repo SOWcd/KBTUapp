@@ -315,13 +315,15 @@
      tall as before, and the body runs on under it by its height (the margin and the padding cancel: nothing moves
      when the height is first measured); what scrolls there dissolves into the sheet's own colour, a soft edge with
      no blur. Taps between the islands reach the content. */
-  .foot { position: relative; z-index: 1; flex: none; padding: var(--s-3) calc(var(--gutter) - var(--gap)) calc(var(--s-3) + var(--safe-bottom)); pointer-events: none; }
+  /* (--edge: the scroll edge ends at the islands' top, so at rest nothing shows through beside or under an island) */
+  .foot { --edge: calc(var(--s-5) + var(--s-3)); position: relative; z-index: 1; flex: none; padding: var(--s-3) calc(var(--gutter) - var(--gap)) calc(var(--s-3) + var(--safe-bottom)); pointer-events: none; }
   .foot > :global(*) { pointer-events: auto; }
-  /* a footer's one action is a compact centred pill around its label, not a bar (two side by side keep their row) */
-  .foot > :global(.btn.full:only-child) { display: flex; width: fit-content; min-width: min(160px, 100%); max-width: 100%; margin-inline: auto; }
+  /* a footer's one action is a compact centred pill around its label, not a bar, a note over it or not (two side by
+     side keep their row) */
+  .foot > :global(.btn.full) { display: flex; width: fit-content; min-width: min(160px, 100%); max-width: 100%; margin-inline: auto; }
   .foot::before { content: ''; position: absolute; inset: calc(var(--s-5) * -1) 0 0; z-index: -1; pointer-events: none;
-    background: linear-gradient(transparent, var(--sheet) 55%); }
-  .full .foot::before { background: linear-gradient(transparent, var(--bg) 55%); }
+    background: linear-gradient(transparent, var(--sheet) var(--edge)); }
+  .full .foot::before { background: linear-gradient(transparent, var(--bg) var(--edge)); }
   /* a footer with nothing in it (its {#if} false: a club I'm in) is nothing at all: never an empty band over the bottom */
   .foot.bare { display: none; }
   .hasfoot .body { --pb: calc(var(--s-4) + var(--foot-h, 0px)); margin-bottom: calc(var(--foot-h, 0px) * -1); }
