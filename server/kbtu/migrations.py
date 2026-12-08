@@ -525,4 +525,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     (305, """DROP INDEX IF EXISTS door_guests_by_norm;
     DROP INDEX IF EXISTS door_guests_by_event;
     DROP TABLE IF EXISTS door_guests;"""),
+    # the Forum's For you counts each post's commenters from the index alone (no sort); every lookup by post still seeks it
+    (306, """DROP INDEX fchan_comments_by_post;
+    CREATE INDEX fchan_comments_by_post ON fchan_comments(post_id, gone, user_id, at);"""),
 ]
