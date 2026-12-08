@@ -163,7 +163,9 @@ def test_ms_sign_in(env, monkeypatch):
     graph["id"] = "oid-9"
     assert finish(21, token()).json()["message"] == "other_ms"                # no silent swap to another account
     graph["id"] = "oid-1"
-    assert finish(22, token()).json()["message"] == "linked"                  # the same account, another Telegram
+    assert finish(22, token()).json() == {"ok": True}                         # the same account, another Telegram: offered
+    me = c.get("/api/me", headers=tma(22)).json()
+    assert me["msMove"] and me["student"] is None and me["msPending"] is None         # to move (ms_move), nothing of it shown
     graph = {"id": "oid-2", "givenName": "Dana", "surname": "New", "userPrincipalName": "d_new@kbtu.kz"}
     assert finish(22, token()).json() == {"ok": True}                         # new: remembered for the form
     assert c.get("/api/me", headers=tma(22)).json()["msPending"] == {"first": "Dana", "last": "New", "email": "d_new@kbtu.kz", "prefill": None}
@@ -171,3 +173,55 @@ def test_ms_sign_in(env, monkeypatch):
     me = c.get("/api/me", headers=tma(22)).json()
     assert me["student"]["ms"] and me["msPending"] is None and me["no"]
     assert me["student"]["course"] == logic.course_of("24B099002") != 1                 # the ID's year, not the typed 1 (M3)
+
+
+def test_ms_move(env, con, monkeypatch):
+    """A lost Telegram: on a new one, a fresh Microsoft sign-in for the KBTU account offers to move the account here.
+    Taken: the account (its id, its data) is on the new Telegram, the old one signed out and told by the bot, the
+    audit log has it; once a month; never with no fresh sign-in, never onto a Telegram that is a student itself."""
+    c, cfg = env
+    monkeypatch.setattr(config, "load", lambda: cfg)
+    old = login(c, 30, "lost")                                                             # a student, confirmed
+    oid = con.execute("SELECT ms_oid FROM students WHERE user_id = ?", (old["id"],)).fetchone()[0]
+    if oid is None:
+        oid = "oid-lost"
+        con.execute("UPDATE students SET ms_oid = ?, manual = 0 WHERE user_id = ?", (oid, old["id"]))
+    who = {"oid": oid, "email": "lost@kbtu.kz", "first": "Lost", "last": "One", "profile": {}}
+    new = c.get("/api/me", headers=tma(31)).json()["id"]
+    con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (?, ?, 0, 0)", (b"a" * 32, old["id"]))
+    move = lambda tg: c.post("/api/ms/move", headers=tma(tg))  # noqa: E731
+    assert move(31).json()["message"] == "ms"                                               # no Microsoft sign-in here: nothing
+    # a phished link: the victim's "Link to <name>?" on the page releases the hold, never enough for a move
+    held = logic.account.ms_hold(con, new, who)
+    logic.account.ms_release(con, held)
+    assert c.post("/api/ms/claim", headers=tma(31), json={"claim": ""}).json()["message"] == "linked"
+    assert not c.get("/api/me", headers=tma(31)).json()["msMove"]
+    con.execute("UPDATE users SET delete_at = 1 WHERE id = ?", (old["id"],))               # a deletion pending: not moved
+    logic.account.ms_apply(con, new, who, move_ok=True)
+    assert move(31).json()["message"] == "move_refused"
+    con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (old["id"],))
+    stale = logic.account.ms_hold(con, new, who)                                            # a sign-in still waiting for this row
+    assert logic.account.ms_apply(con, new, who, move_ok=True) is False                     # the offer
+    assert c.get("/api/me", headers=tma(31)).json()["msMove"]
+    assert move(31).status_code == 204
+    assert not con.execute("SELECT 1 FROM meta WHERE key = ?", (f"ms_claim:{stale}",)).fetchone()  # gone with the move
+    me = c.get("/api/me", headers=tma(31)).json()
+    assert me["id"] == old["id"] and me["student"]["ms"] and not me["msMove"]               # the same account, here now
+    assert c.get("/api/me", headers=tma(30)).json()["student"] is None                      # the old Telegram: nobody
+    assert not con.execute("SELECT 1 FROM web_sessions").fetchone()                         # its browser sessions out
+    sent = con.execute("SELECT b.* , u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'account_moved'").fetchall()
+    assert len(sent) == 1 and con.execute("SELECT tg_id FROM users WHERE id = ?", (sent[0]["user_id"],)).fetchone()[0] == 30
+    assert outbox._render(con, {**dict(sent[0]), "lang": "ru"})[0].startswith("\U0001f510")
+    assert [tuple(r) for r in con.execute("SELECT actor_id, target FROM audit_log WHERE action = 'account_self_move'")] == [(old["id"], f"user:{old['id']}")]
+    assert move(31).json()["message"] == "ms"                                               # once per sign-in
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (new,)).fetchone()[0] == 30  # the empty row keeps the old Telegram
+    assert logic.account.ms_apply(con, new, who, move_ok=True) is False                     # back to the old one: not this month
+    r = move(30)
+    assert r.status_code == 429 and r.json()["message"] == "move_wait"
+    assert c.get("/api/me", headers=tma(31)).json()["id"] == old["id"]
+    other = login(c, 32, "other")                                                           # a student here already: no offer
+    try:
+        logic.account.ms_apply(con, other["id"], who, move_ok=True)
+        raise AssertionError("a student's Telegram took another account")
+    except logic.ApiError as e:
+        assert e.message in ("linked", "other_ms")
