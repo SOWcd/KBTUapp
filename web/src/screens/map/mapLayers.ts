@@ -2,7 +2,7 @@
 // builders of MapLibre's sources, layers and paint, from the map's version, frame and look; CampusMap gives them to
 // the map and gives them again when one of those changes.
 import { Map as GLMap, type GeoJSONSource, type MapMouseEvent, type ImageSource, type LayerSpecification, type LngLat, type SourceSpecification, type StyleSpecification } from 'maplibre-gl';
-import { FRAMES, Z0, LEVELS, SCAN_AT, lngLat, scan, zoomFor, widthAt, tilesOf, tileSize, type Frame, type Ver } from '../../lib/mapgl';
+import { FRAMES, Z0, LEVELS, SCAN_AT, NUM, NUM_W, NUM_TIER, STEPS, lngLat, scan, zoomFor, widthAt, tilesOf, tileSize, type Frame, type Ver } from '../../lib/mapgl';
 
 type RasterPaint = 'raster-brightness-min' | 'raster-brightness-max' | 'raster-hue-rotate';
 const INVERT: Record<RasterPaint, number> = { 'raster-brightness-min': 0.95, 'raster-brightness-max': 0.05, 'raster-hue-rotate': 180 }; // as the CSS did: invert(0.95) hue-rotate(180deg), the colours keep their hue
@@ -26,9 +26,8 @@ const planLayer = (ink: Record<RasterPaint, number>): LayerSpecification => ({ i
 const ZS = [-1, 0, 1, 2, 3, 4].map((n) => Z0 + n);
 // a number never leaves its room's walls and never swells into a giant: the plan's own size (fitted to
 // the room, lib/mapgl.ts) up to a reading size and no further; one too small to read yet waits for the pinch
-// (an area's name, tier 3, is the one that grows with the plan unbounded: it spans its wing)
-// (a room number on our maps never under its `m` px either, so it reads on the opening view)
-const at = (p: number) => ['min', ['case', ['==', ['get', 'tier'], 3], 999, ['<=', ['get', 'rank'], 1], 17, 14], ['max', ['get', 'm'], ['*', ['get', 's'], p / 1000]]];
+// (a zone's name, tier 3, is the one that grows with the plan unbounded: it spans its block)
+const at = (p: number) => ['min', ['case', ['==', ['get', 'tier'], 3], 999, ['<=', ['get', 'rank'], 1], 17, 14], ['*', ['get', 's'], p / 1000]];
 const px = (fr: Frame, z: number) => at(widthAt(fr, z));
 // the size by two stops round every zoom the map goes to: MapLibre sizes a label between the stops round its tile's
 // zoom and holds it past them, so stops a zoom apart froze labels of a tile kept from another zoom at a wrong size.
@@ -48,26 +47,37 @@ function wordFade(fr: Frame, ver: Ver): { 'text-opacity': unknown; 'icon-opacity
   const by = (top: number) => ['interpolate', ['linear'], ['zoom'], ...zs.flatMap((z) => [z, z >= b ? 0 : ['*', top, seen(z)]])];
   return { 'text-opacity': by(1), 'icon-opacity': by(0.92) };
 }
-/** an area's name: seen whole while the plan is about the screen's size, gone once one zooms in to its rooms */
-const areaFade = (fr: Frame) => ({ 'text-opacity': ['interpolate', ['linear'], ['zoom'], ...ZS.flatMap((z) => [z, widthAt(fr, z) <= 1100 ? ['get', 'alpha'] : 0])], 'icon-opacity': 0 });
-const fadeOf = (fr: Frame, ver: Ver, tier: number) => (tier === 3 ? areaFade(fr) : wordFade(fr, ver));
-const TIERS = [3, 0, 1, 2]; // an area's name under the rest, in no one's way
+/** a zone's name: on its block at every zoom (no numbers under it to give way to) */
+const fadeOf = (fr: Frame, ver: Ver, tier: number) => (tier === 3 ? { 'text-opacity': ['get', 'alpha'], 'icon-opacity': 0 } : wordFade(fr, ver));
+const TIERS = [3, 0, 1, 2]; // a zone's name under the rest, in no one's way
+// what every label layer shares; the font's first name is the weight, the second the family: the glyphs are drawn from the page's own fonts
+const layout = (weight: string) => ({
+  'text-field': ['get', 't'], 'text-font': [`Inter Variable ${weight}`, 'Inter Variable'], 'text-rotate': ['get', 'turn'], 'text-anchor': ['case', ['get', 'left'], 'left', 'center'],
+  'text-line-height': 1.1, 'text-letter-spacing': ['get', 'space'], 'text-max-width': 60, 'symbol-sort-key': ['get', 'rank'],
+});
+const paint = { 'text-color': ['get', 'color'], 'text-halo-color': ['case', ['==', ['get', 'halo'], ''], 'rgba(0,0,0,0)', ['to-color', ['get', 'halo']]], 'text-halo-width': 1.3 };
 function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
   const f = FRAMES.old;
-  return TIERS.map((tier) => ({
+  const words = (tier: number) => ({
     id: `words${tier}`, type: 'symbol', source: 'words', filter: ['==', ['get', 'tier'], tier], minzoom: tier === 1 ? zoomFor(f, 700) : tier === 2 ? zoomFor(f, 1100) : 0,
     layout: {
       ...(tier === 3 ? { 'text-allow-overlap': true, 'text-ignore-placement': true } : {}),
-      'text-field': ['get', 't'], 'text-font': ['Inter Variable Semibold', 'Inter Variable'], 'text-size': wordSize(fr), // the first names the weight, the second the family: the glyphs are drawn from the page's own fonts
-      'text-rotate': ['get', 'turn'], 'text-anchor': ['case', ['get', 'left'], 'left', 'center'], 'text-line-height': 1.1,
-      'text-letter-spacing': ['get', 'space'], 'text-max-width': 60, 'text-padding': 1, 'symbol-sort-key': ['get', 'rank'],
+      ...layout('Semibold'), 'text-size': wordSize(fr), 'text-padding': 1,
       'icon-image': ['case', ['get', 'plate'], 'plate', ''], 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 3, 1, 3],
     },
-    paint: {
-      'text-color': ['get', 'color'], 'text-halo-color': ['case', ['==', ['get', 'halo'], ''], 'rgba(0,0,0,0)', ['to-color', ['get', 'halo']]], 'text-halo-width': 1.3,
-      'icon-color': ['get', 'halo'], ...fadeOf(fr, ver, tier),
-    },
-  }) as unknown as LayerSpecification);
+    paint: { ...paint, 'icon-color': ['get', 'halo'], ...fadeOf(fr, ver, tier) },
+  });
+  // our maps' room numbers (the drawn maps share a frame): a layer a step, each there from the plan's width its
+  // numbers fit their rooms at (lib/mapgl.ts stepOf), so none crosses a wall and none waits unseen in a neighbour's
+  // way; one size for all, by two stops as the words'. Under the names, the ones seen from further out first
+  const nums = STEPS.map((w, i) => ({
+    id: `nums${i}`, type: 'symbol', source: 'words', filter: ['==', ['get', 'tier'], NUM_TIER + i], minzoom: i ? zoomFor(f, w) : 0,
+    layout: { ...layout('Medium'), 'text-size': ['interpolate', ['exponential', 2], ['zoom'], zoomFor(f, NUM_W[0]), NUM[0], zoomFor(f, NUM_W[1]), NUM[1]], 'text-padding': 2 },
+    paint,
+  })).reverse();
+  // a staff zone's block, sunk under its name
+  const shut = { id: 'shut', type: 'fill', source: 'words', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['to-color', ['get', 'fill']], 'fill-antialias': false } };
+  return [shut, words(3), ...nums, ...TIERS.slice(1).map(words)] as unknown as LayerSpecification[];
 }
 
 /** my flaws' pins win over the labels: each holds its place among them as an empty mark, so a label
@@ -90,7 +100,7 @@ export function styleSync(map: () => GLMap, gone: () => boolean) {
     const m = map(), { ver, cur, dark, fr, wk, sc } = w, [pk, ik] = keys(w), ink = inkOf(ver, dark);
     const inked = (layer: string) => { for (const [k, v] of Object.entries(ink)) m.setPaintProperty(layer, k as RasterPaint, v); };
     const corner = (u: number, v: number) => lngLat(fr, u, v);
-    if (pk !== planKey) { planKey = pk; inkKey = ik; m.removeLayer('plan'); m.removeSource('plan'); m.addSource('plan', planSource(fr, ver, dark, cur)); m.addLayer(planLayer(ink), m.getLayer('scan') ? 'scan' : 'words3'); }
+    if (pk !== planKey) { planKey = pk; inkKey = ik; m.removeLayer('plan'); m.removeSource('plan'); m.addSource('plan', planSource(fr, ver, dark, cur)); m.addLayer(planLayer(ink), m.getLayer('scan') ? 'scan' : 'shut'); }
     else if (ik !== inkKey) { inkKey = ik; inked('plan'); }
     if (ver !== fadeVer) { fadeVer = ver; for (const tier of TIERS) { for (const [k, v] of Object.entries(fadeOf(fr, ver, tier))) m.setPaintProperty(`words${tier}`, k as 'text-opacity', v as number); m.setLayoutProperty(`words${tier}`, 'text-size', wordSize(fr) as unknown as number); } }
     if (wk !== wordsKey) { wordsKey = wk; (m.getSource('words') as GeoJSONSource).setData(w.words()); }
@@ -103,7 +113,7 @@ export function styleSync(map: () => GLMap, gone: () => boolean) {
       else if (src) { src.updateImage(at); m.setPaintProperty('scan', 'raster-opacity', 1); }
       else {
         m.addSource('scan', { type: 'image', ...at });
-        m.addLayer({ id: 'scan', type: 'raster', source: 'scan', paint: { ...ink, 'raster-opacity': 0, 'raster-opacity-transition': { duration: 300, delay: 0 }, 'raster-fade-duration': 0 } }, 'words3');
+        m.addLayer({ id: 'scan', type: 'raster', source: 'scan', paint: { ...ink, 'raster-opacity': 0, 'raster-opacity-transition': { duration: 300, delay: 0 }, 'raster-fade-duration': 0 } }, 'shut');
         requestAnimationFrame(() => { if (!gone() && m.getLayer('scan') && scanOn) m.setPaintProperty('scan', 'raster-opacity', 1); });
       }
       scanOn = sc;

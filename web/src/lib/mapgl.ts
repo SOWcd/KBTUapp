@@ -7,6 +7,7 @@ import labels from '../assets/map/labels.json';
 import uniq from '../assets/map/uniq-tiles.json';
 import uniqRooms from '../assets/map/uniq-rooms.json';
 import boxes from '../assets/map/boxes.json';
+import zones from '../assets/map/zones.json';
 import { SPOTS, normRoom } from './map';
 
 export const Z0 = 6, LEVELS = 4, SHEET = 8192;
@@ -67,8 +68,33 @@ export function roomAt(ver: Ver, floor: number, room: string): number[][] {
   return (DRAWN[ver][floor] ?? []).filter((r) => isRoom(r) && roomName(r) === room).map((r) => [r[0], r[1]]);
 }
 
-type Label = { u: number; v: number; t: string; s: number; m: number; turn: number; left: boolean; tier: number; color: string; halo: string; space: number; alpha: number; rank: number; plate: boolean };
+type Label = { u: number; v: number; t: string; s: number; turn: number; left: boolean; tier: number; color: string; halo: string; space: number; alpha: number; rank: number; plate: boolean };
 const INK = ['#1c1c1e', '#e5e5ea'], PAPER = ['#ffffff', '#0d0d0d'];
+
+// ---- a room number of our maps: one size for every room, a quiet ink, drawn only once it stands inside its room ----
+/** its size on screen (px) by the plan's width (px): NUM[0] on the smallest phone's opening view (a plan NUM_W[0] wide),
+ *  growing to NUM[1] at NUM_W[1] and held from there on; [light, dark] inks, AA on a room's fill and quieter than names */
+export const NUM = [8, 12], NUM_W = [368, 872], NUM_INK = ['#565d72', '#b4bacb'];
+/** the plan's widths at which more numbers come in: 0 always, then the opening views of 360 to 430 px phones each
+ *  (a plan 1.15 screens wide), then wider steps up to the closest zoom */
+export const STEPS = [0, 412, 430, 448, 472, 494, 540, 600, 680, 780, 900, 1050, 1250, 1500, 1950, 3000];
+export const NUM_TIER = 10; // a number's tier: NUM_TIER + its step (a layer a step: CampusMap's mapLayers.ts)
+/** the step from which a number of fit size s (units of a 1000-wide plan) is no bigger than its room takes */
+export function stepOf(s: number): number {
+  const a = (1.05 * s) / 1000, k = (NUM[1] - NUM[0]) / (NUM_W[1] - NUM_W[0]); // 1.05: half of fit()'s margin
+  const rise = a > k ? (NUM[0] - k * NUM_W[0]) / (a - k) : Infinity, w = rise <= NUM_W[1] ? rise : NUM[1] / a;
+  const i = w <= NUM_W[0] ? 0 : STEPS.findIndex((e) => e >= w);
+  return i < 0 ? STEPS.length - 1 : i; // shortcut: a room too small even at STEPS' end shows there, add a step if one is drawn
+}
+
+// ---- staff-only zones: blocks shut to students (zones.json: a floor of our map, the block's box [u0, v0, u1, v1],
+// its name's kmap.* key). A zone is one muted block under its big name; the numbers of the rooms in it aren't drawn
+// (a search still finds them: roomAt, and the one looked for is drawn) ----
+type Zone = { key: string; floor: number; box: number[] };
+const zonesOn = (ver: Ver, floor: number): Zone[] => (ver === 'kbtu' ? (zones as Zone[]).filter((z) => z.floor === floor) : []);
+const inBox = (b: number[], u: number, v: number) => u >= b[0] && u <= b[2] && v >= b[1] && v <= b[3];
+/** the zones' blocks on a floor for the map's fill: each sinks towards the ground round the building */
+export const shutOf = (ver: Ver, floor: number, dark: boolean) => zonesOn(ver, floor).map((z) => ({ box: z.box, fill: dark ? 'rgba(10,11,16,0.55)' : 'rgba(220,224,234,0.6)' }));
 
 // ---- a label printed inside its own room (labels "pasted on top" ran over walls) ----
 type Box = number[]; // tools/map/boxes.mjs: [l, r] free along the words for each band of half-height BANDS[i]
@@ -112,27 +138,36 @@ function sized(t: string, box: Box | undefined, print: number, left: boolean, sp
  *  growing and shrinking with the plan as one zooms, gone while too small to read (CampusMap's layers). The collision
  *  of labels still decides between two that meet, halls and bigger rooms first. Room numbers and names always; the
  *  small print of our map (a legend, a two-line name) from mid zoom. word: a kmap.* key in the UI's language;
- *  sought: the room looked for, placed first; least: a room number's smallest size on screen (px) on our maps, so it
- *  reads on the opening view (it may then cross its room's walls: on a halo, and the collision keeps neighbours apart) */
-export function labelsOf(ver: Ver, floor: number, dark: boolean, word: (key: string) => string, sought = '', least = 0): Label[] {
+ *  sought: the room looked for, placed first and always drawn. On our maps a room number is one size for all rooms
+ *  and comes in at the step it fits its room from (stepOf); a staff zone has its name and no numbers */
+export function labelsOf(ver: Ver, floor: number, dark: boolean, word: (key: string) => string, sought = ''): Label[] {
   const d = dark ? 1 : 0, rank = (room: string) => (room === sought ? -1 : rankOf(room));
   if (ver === 'main') return Object.entries(ROOMS[floor] ?? {}).flatMap(([room, at]) => at.map(([u, v], i) => {
     const [s, t] = sized(room, BOXES.main[floor]?.[room]?.[i], 16, false, 0, true);
-    return { u, v, t, s, m: 0, turn: 0, left: false, tier: 0, color: INK[d], halo: PAPER[d], space: 0, alpha: 1, rank: rank(room), plate: true };
+    return { u, v, t, s, turn: 0, left: false, tier: 0, color: INK[d], halo: PAPER[d], space: 0, alpha: 1, rank: rank(room), plate: true };
   }));
-  const bx = BOXES[ver][floor] ?? [];
-  return (DRAWN[ver][floor] ?? []).map((r, i) => {
-    // an area's name (a closed wing): its print size over the rooms, no room to fit it in
-    if (r[7] === 3) return { u: r[0], v: r[1], t: r[3] ? word(r[3]) : r[2], s: r[4], m: 0, turn: r[5], left: r[6] === 1, tier: 3,
-      color: (r[8 + d] as string) || INK[d], halo: '', space: r[12], alpha: r[13], rank: 50, plate: false };
+  const bx = BOXES[ver][floor] ?? [], shut = zonesOn(ver, floor);
+  const names: Label[] = shut.map(({ key, box: [u0, v0, u1, v1] }) => {
+    // a zone's name spans its block, along the longer side
+    const t = word(key), w = (u1 - u0) * 1000, h = (v1 - v0) * 1000, tall = h > w, space = 0.3;
+    return { u: (u0 + u1) / 2, v: (v0 + v1) / 2, t, s: Math.min((0.8 * Math.max(w, h)) / ems(t, space), 0.6 * Math.min(w, h)), turn: tall ? -90 : 0, left: false, tier: 3,
+      color: NUM_INK[d], halo: '', space, alpha: 0.6, rank: 50, plate: false };
+  });
+  return [...names, ...(DRAWN[ver][floor] ?? []).flatMap((r, i): Label[] => {
+    if (r[7] === 3) return []; // an area's name printed on the plan: the zones name their blocks now
     const room = isRoom(r), street = r[4] >= 30 || r[12] > 0.2, small = !room && !street && (r[4] < 9 || /^(level0|staff)$/.test(r[3]));
     const [s, t] = sized(r[3] ? word(r[3]) : r[2], bx[i], r[4], r[6] === 1, r[12]);
-    return { u: r[0], v: r[1], t, s, m: room ? least : 0, turn: r[5], left: r[6] === 1, tier: room ? 0 : small ? Math.max(1, r[7]) : r[7],
-      color: room && least ? INK[d] : (r[8 + d] as string) || INK[d], halo: (r[10 + d] as string) || (ver === 'old' || (room && least) ? PAPER[d] : ''),
-      space: r[12], alpha: r[13], rank: room ? rank(roomName(r)) : street ? 40 : small ? 30 : 1, plate: false };
-  });
+    const mine = room && roomName(r) === sought;
+    if (room && !mine && shut.some((z) => inBox(z.box, r[0], r[1]))) return [];
+    return [{ u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? NUM_TIER + (mine ? 0 : stepOf(s)) : small ? Math.max(1, r[7]) : r[7],
+      color: room ? NUM_INK[d] : (r[8 + d] as string) || INK[d], halo: (r[10 + d] as string) || (ver === 'old' ? PAPER[d] : ''),
+      space: r[12], alpha: r[13], rank: room ? rank(roomName(r)) : street ? 40 : small ? 30 : 1, plate: false }];
+  })];
 }
-/** the labels as GeoJSON for the map's symbol layer */
-export function labelData(f: Frame, list: Label[]) {
-  return { type: 'FeatureCollection' as const, features: list.map(({ u, v, ...p }) => ({ type: 'Feature' as const, properties: p, geometry: { type: 'Point' as const, coordinates: lngLat(f, u, v) } })) };
+/** the labels as GeoJSON for the map's symbol layers, and the staff zones' blocks (shutOf) for its fill */
+export function labelData(f: Frame, list: Label[], shut: { box: number[]; fill: string }[] = []) {
+  return { type: 'FeatureCollection' as const, features: [
+    ...shut.map(({ box: [u0, v0, u1, v1], fill }) => ({ type: 'Feature' as const, properties: { fill }, geometry: { type: 'Polygon' as const, coordinates: [[[u0, v0], [u1, v0], [u1, v1], [u0, v1], [u0, v0]].map(([u, v]) => lngLat(f, u, v))] } })),
+    ...list.map(({ u, v, ...p }) => ({ type: 'Feature' as const, properties: p, geometry: { type: 'Point' as const, coordinates: lngLat(f, u, v) } })),
+  ] };
 }
