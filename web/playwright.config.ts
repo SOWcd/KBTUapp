@@ -25,7 +25,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 4 : undefined,
-  reporter: process.env.CI ? [['github'], ['html', { open: 'never', outputFolder: 'e2e/report' }]] : [['list'], ['html', { open: 'never', outputFolder: 'e2e/report' }]],
+  reporter: process.env.CI ? [['github'], ['list'], ['html', { open: 'never', outputFolder: 'e2e/report' }]] : [['list'], ['html', { open: 'never', outputFolder: 'e2e/report' }]],
   snapshotPathTemplate: '{testDir}/snapshots/{arg}-{projectName}{ext}', // one Linux browser makes them: no platform suffix
   // 300 px is 0.1% of a screen: a crest's antialiasing wobbles by ~250, a real slip moves thousands
   expect: { timeout: 10_000, toHaveScreenshot: { maxDiffPixels: 300, threshold: 0.2, animations: 'disabled', caret: 'hide' } },

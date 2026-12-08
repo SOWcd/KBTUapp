@@ -10,7 +10,7 @@ import re
 from ..db import tx
 from .core import ApiError, Viewer, _admin, need_student, now, one, rows
 
-A_DAY, A_DAY_STUDENT = 10, 3
+A_DAY, A_DAY_STUDENT = 200, 3  # owner Dec 8: he marks many flaws in one walk; students stay capped
 KEEP = 30 * 86400
 OPEN_KEEP = 180 * 86400
 _CTRL = re.compile("[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")

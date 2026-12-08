@@ -71,8 +71,6 @@
 </script>
 
 <div class="dock">
-<!-- the web app's quick launch at the bar's other end (ui.pills: its chunk loads only there) -->
-{#if ui.pills}{#await import('./Launcher.svelte') then m}<m.default />{/await}{/if}
 <nav class="nav glass glass-pill" class:lift bind:this={bar} aria-label={t('nav.label')} use:glass={{ bloom: true }} use:refract
      onpointerdown={down} onpointermove={moveP} onpointerup={up} onpointercancel={up} style:--n={N}>
   <span class="tone-base" aria-hidden="true"></span>
@@ -120,9 +118,6 @@
     background: none; /* the body is .tone-base (it glides to solid and back: base.css glass-wake) */
   }
   .nav { width: min(250px, calc(100% - 70px)); padding: 4px; display: flex; } /* 70: the corner button, the gap and a hair; at 320 px each tab still holds its name */
-  /* and the quick launch at the left (ui/Launcher) */
-  @media (max-width: 799px) { :global(html[data-pills]) .nav { width: min(250px, calc(100% - 132px)); } }
-  @media (max-width: 359px) { :global(html[data-pills]) .nav { width: calc(100% - 120px); } }
   .mapb { width: 54px; display: grid; place-items: center; color: var(--text); }
   .mapb > :global(svg) { position: relative; }
   .mapb:active { transform: scale(var(--swell)); opacity: 1; }

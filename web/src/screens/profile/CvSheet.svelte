@@ -19,7 +19,7 @@
   import KbtuMark from '../../ui/KbtuMark.svelte';
   import Row from '../../ui/Row.svelte';
   import Sheet from '../../ui/Sheet.svelte';
-  import { ADD, SECTIONS, entryLines, type CvDraft, type CvEntry, type CvSection } from './cv';
+  import { ADD, SECTIONS, entryLines, studySince, type CvDraft, type CvEntry, type CvSection } from './cv';
   import CvEdit from './CvEdit.svelte';
   import CvPreview from './CvPreview.svelte';
 
@@ -38,9 +38,11 @@
   }
 
   function education(): CvEntry {
+    const since = studySince(student?.course);
     return {
       kbtu: true,
       qualification: student?.program || schoolOf(student?.school)?.name || student?.school || '',
+      ...(since ? { periodStart: since, periodEnd: 'present' } : {}),
     };
   }
 

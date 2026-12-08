@@ -1,4 +1,4 @@
-// The shell's tabs: which are built and drawn, their pages' chunks, the one left while they crossfade. App calls
+// The shell's tabs: which are built and drawn, their pages' chunks, the one left as it fades. App calls
 // tabShell once as it starts and reads the result in its markup.
 import { untrack, type Component } from 'svelte';
 import { warmMap } from '../map';
@@ -42,15 +42,19 @@ export function tabShell(tabs: () => Tab[]) {
   // at 4x CPU). So each one, once built, is drawn once in a later idle moment, unseen (.drawing), then skipped again with
   // its layout kept; the tap only shows it.
   let drawing = $state<string | null>(null);
-  // the tab just left stays drawn under the new one while they crossfade (.tab.out), then is skipped again. Set before
-  // the DOM changes (pre), so it never goes hidden in between; one at a time (a third tab cuts the first off).
-  // Reduced motion: no fade, it goes at once
+  // the tab just left stays drawn while it fades out (.tab.out), then is skipped again; the new one fades in once it is
+  // gone (`after`, kept until the next switch). Set before the DOM changes (pre), so it never goes hidden in between.
+  // Nothing fades out and the new one comes at once under reduced motion, and on a tap while another tab is still
+  // leaving: the one left now hasn't shown yet, a fade out would flash it
   let leaving = $state<Tab | null>(null);
+  let after = $state(false);
   let lastTab = ui.tab;
   $effect.pre(() => {
     const k = ui.tab;
     if (k === lastTab) return;
-    leaving = matchMedia('(prefers-reduced-motion: reduce)').matches ? null : lastTab;
+    const out = untrack(() => leaving) || matchMedia('(prefers-reduced-motion: reduce)').matches ? null : lastTab;
+    leaving = out;
+    after = !!out;
     lastTab = k;
   });
   function prebuild() {
@@ -79,6 +83,7 @@ export function tabShell(tabs: () => Tab[]) {
   return {
     pages, built, pageReady, loadPage, prebuild,
     get drawing() { return drawing; },
+    get after() { return after; },
     get leaving() { return leaving; },
     set leaving(v: Tab | null) { leaving = v; },
   };

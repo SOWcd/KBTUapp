@@ -277,7 +277,7 @@ export const openers = {
   /** Admin → Library: rooms, tables, the sticker PDF, the live view and the big screen's link */
   libraryAdmin: () => lazy(() => import('../../screens/library/LibraryAdmin.svelte'), {}),
   /** Games (Profile's row): the picker of every game; chess: it is open to this person (Profile's rule) */
-  games: (chess: boolean) => lazy(chunks.games, { chess }),
+  games: (chess: boolean) => lazy(chunks.games, { chess }, 'sheet.games'),
   /** Spy, a room made or joined by its code (the Games picker; startapp=g_<code> joins at once) */
   spy: (code?: string, back?: Id) => (count('do.spy'), lazy(() => import('../../screens/games/Spy.svelte'), { code, back })),
   /** Alias and Crocodile: one phone passed around, no server (the Games picker) */

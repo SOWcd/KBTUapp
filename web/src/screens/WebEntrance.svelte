@@ -23,8 +23,9 @@
   import { onComputer, onIos } from '../lib/tg';
   import { bootOut, bootOver, bootUnder } from '../lib/boot';
   import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, telegramProof, tgAuthResult } from '../lib/native';
-  import { loadWebPush } from '../lib/webpush.svelte';
-  import { say } from '../lib/state/ui.svelte';
+  import { loadWebPush, setWebPush, webPush } from '../lib/webpush.svelte';
+  import { open, say } from '../lib/state/ui.svelte';
+  import { askSheet } from '../lib/state/shellSheets';
   import { dropTickets, keptTickets, type OfflineTicket } from '../lib/offlineTickets';
 
   const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone;
@@ -113,7 +114,24 @@
     entered = true;
     void telegramBack();
     void syncPush();
-    void loadWebPush();
+    void loadWebPush().then(offerPush);
+  }
+
+  // The home-screen app offers its notifications once per device, on entry: the Settings switch alone went unfound
+  // (owner, Dec 8: everything still came through the bot). Yes is the same tap as the switch: consent, then the prompt.
+  const OFFERED = 'kb-push-offered';
+  async function offerPush() {
+    if (!webPush.key || webPush.on || Notification.permission === 'denied' || localStorage.getItem(OFFERED)) return;
+    localStorage.setItem(OFFERED, '1');
+    const Ask = await askSheet().catch(() => null);
+    // done runs inside the tap: iOS asks for permission only from a user gesture, so no await before setWebPush
+    if (Ask) open(Ask, { title: t('set.pushOffer'), text: t('set.pushConsent'), ok: t('set.pushOn'), cancel: t('set.pushLater'),
+      done: (yes: boolean) => {
+        if (yes) setWebPush(true).then((on) => {
+          if (on) void loadMe(true);
+          else if (Notification.permission === 'denied') say(t('set.pushDenied'), 'warning_3d');
+        }, () => say(t('common.error'), 'warning_3d'));
+      } });
   }
 
   // the iPhone app: Apple's own prompt once, then this phone's token each launch and return (it can change), for this
