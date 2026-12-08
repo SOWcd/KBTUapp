@@ -134,7 +134,7 @@
   // ---- what MapLibre draws: the floor's tiles, the 2023 plan's original over its redraw when asked, the labels ----
   // (the builders are mapLayers.ts; these read the map's version, frame and look now)
   let orig = $state(false); // the 2023 plan as it was given, over our redraw
-  const ROOM_PX = 10;
+  const ROOM_PX = 11;
   // the room looked for is the first to get its place among the labels: its ring is never round nothing. While its
   // flag names it (the card is up), the plan's own smaller words under the ring (hush) step aside: one name, not two (owner, Dec 5)
   const words = () => labelData(fr, (orig && ver === 'old' ? [] : labelsOf(ver, cur, look === 'dark', (k) => t(`kmap.${k}` as 'kmap.canteen'), room ?? '', ver === 'main' ? 0 : ROOM_PX))

@@ -128,7 +128,7 @@ export function labelsOf(ver: Ver, floor: number, dark: boolean, word: (key: str
     const room = isRoom(r), street = r[4] >= 30 || r[12] > 0.2, small = !room && !street && (r[4] < 9 || /^(level0|staff)$/.test(r[3]));
     const [s, t] = sized(r[3] ? word(r[3]) : r[2], bx[i], r[4], r[6] === 1, r[12]);
     return { u: r[0], v: r[1], t, s, m: room ? least : 0, turn: r[5], left: r[6] === 1, tier: room ? 0 : small ? Math.max(1, r[7]) : r[7],
-      color: (r[8 + d] as string) || INK[d], halo: (r[10 + d] as string) || (ver === 'old' || (room && least) ? PAPER[d] : ''),
+      color: room && least ? INK[d] : (r[8 + d] as string) || INK[d], halo: (r[10 + d] as string) || (ver === 'old' || (room && least) ? PAPER[d] : ''),
       space: r[12], alpha: r[13], rank: room ? rank(roomName(r)) : street ? 40 : small ? 30 : 1, plate: false };
   });
 }
