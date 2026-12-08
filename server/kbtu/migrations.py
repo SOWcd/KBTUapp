@@ -521,4 +521,8 @@ MIGRATIONS: list[tuple[int, str]] = [
     # open, never started or never finished, end when last seen (a past end opens no volunteer-shift questions)
     (304, """UPDATE qr_sessions SET ended_at = MIN(CAST(strftime('%s', 'now') AS INTEGER), COALESCE(lease_until, started_at, created_at))
       WHERE ended_at IS NULL AND (event_id IS NOT NULL OR crew_event_id IS NOT NULL);"""),
+    # Walk-ins typed by name at the door: no longer stored, and the last ones passed their 30 days.
+    (305, """DROP INDEX IF EXISTS door_guests_by_norm;
+    DROP INDEX IF EXISTS door_guests_by_event;
+    DROP TABLE IF EXISTS door_guests;"""),
 ]

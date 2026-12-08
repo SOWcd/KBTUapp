@@ -180,9 +180,8 @@ def checkin_by_name(con, v: Viewer, eid: int, uid: int, admit: bool = False) -> 
 
 
 def undo_checkin(con, v: Viewer, eid: int, uid: int) -> None:
-    """Take back a check-in by name made in the last 10 minutes (a scanned ticket stays: it proves the person came). One
-    that came from a walk-in's typed name (link_door_guests) takes that name with it: it wasn't them, and a name left
-    linked would keep saying they came. The levels it brought fall back (_uncame)."""
+    """Take back a check-in by name made in the last 10 minutes (a scanned ticket stays: it proves the person came). The levels
+    it brought fall back (_uncame)."""
     _door_ok(con, v, _staff_event(con, v, eid, "door", cohost=True, helper=("door",)))
     with tx(con):
         r = one(con, "SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND checkin_manual = 1 AND checked_in_at > ?",
@@ -191,7 +190,6 @@ def undo_checkin(con, v: Viewer, eid: int, uid: int) -> None:
             raise ApiError("conflict")
         _uncame(con, eid, uid, lambda: con.execute("""UPDATE registrations SET checked_in_at = NULL, checked_in_by = NULL, checkin_manual = 0,
             updated_at = ? WHERE id = ?""", (core.now(), r["id"])))
-        con.execute("DELETE FROM door_guests WHERE event_id = ? AND user_id = ?", (eid, uid))
 
 
 # the other domains' and organizing's, imported last (as organizing.py does): each needs their names only

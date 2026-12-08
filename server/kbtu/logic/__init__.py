@@ -48,7 +48,7 @@ from .profiles import (ACHIEVEMENTS, GRANTABLE, ONE_BY_ONE, PRIVATE, _grant, ach
     grant, grant_link, grant_scan, open_qr, qr_code, BADGE_OF, award_counts, award_people, awards_of,
     badge_sessions, my_links, revoke_link, undo_batch, person, seen_unlock, sync_levels, take_back,
     take_back_request, unfriend, ungrant, unlocked, use_grant_link)  # noqa: F401
-from .organizing import (ALBUM_FOR, _asking, _norm_name, add_album_photo, attendee_ask, attendee_contact, attendees,
+from .organizing import (ALBUM_FOR, _asking, add_album_photo, attendee_ask, attendee_contact, attendees,
     attendees_export, can_add_album_photo, cancel_event, change_place, checkin, checkin_by_name, admin_delete_event,
     create_event, decline, delete_event, events_gone, delete_update, door, event_invites, invite_friend, kz_phone,
     leaders_answers, meeting_answers, org_events, post_update, publish_event, review_event, submit_event, rate_event,

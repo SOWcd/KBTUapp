@@ -114,7 +114,6 @@ def confirm(con, v: Viewer, raw: object, consent: str, key: bytes) -> None:
     request fails)."""
     from .. import checkin  # imports logic: here, not at the top
     from . import chatsync, guests
-    from .organizing import link_door_guests
     code = str(raw or "").strip()
     t = core.now()
     with tx(con):
@@ -139,7 +138,6 @@ def confirm(con, v: Viewer, raw: object, consent: str, key: bytes) -> None:
             core.log_action(con, v.id, "member_sign_in", f"user:{v.id}")
             chatsync.check_later(con, v.id)
             guests.claim(con, v.id)
-            link_door_guests(con, v.id)
             checkin.became_student(con, v.id)
     if not m:
         raise ApiError("bad_input", "code")  # wrong, late, spent, or the member was confirmed by someone else meanwhile
