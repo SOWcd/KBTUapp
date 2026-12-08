@@ -65,21 +65,22 @@ def _feed_order(con, v: Viewer, order: str):
     ranked, archive = live[:FEED_RANK_MAX], live[FEED_RANK_MAX:]
     ids = [p["id"] for p in ranked]
     hearts = dict.fromkeys(ids) | _feed_hearts(con, ids, v.id)
-    comments = dict.fromkeys(ids) | _feed_comments(con, ids)
+    # the rank reads commenters alone; the cards read the rest of a discussion for their own page (_feed_comments)
+    people = dict(rows(con, """SELECT post_id, COUNT(DISTINCT user_id) FROM fchan_comments
+        WHERE gone = 0 AND post_id IN (SELECT value FROM json_each(?)) GROUP BY post_id""", json.dumps(ids))) if ids else {}
     friends = {r[0] for r in rows(con, "SELECT b FROM friendships WHERE a = ? UNION ALL SELECT a FROM friendships WHERE b = ?", v.id, v.id)}
     now = core.now()
 
     def score(p):
-        heart, discussion = hearts[p["id"]], comments[p["id"]]
+        heart = hearts[p["id"]]
         likes = heart["n"] if heart else 0
-        people = discussion["people"] if discussion else 0
         hours = max(0, now - p["published"]) / 3600
         # engagement under a square root: a club hearting its own post together can't hold the top for days
-        return ((3 + 2 * (likes + 2 * people) ** 0.5 + 3 * (p["signed_author"] in friends)) / (hours + 6) ** 1.35,
+        return ((3 + 2 * (likes + 2 * people.get(p["id"], 0)) ** 0.5 + 3 * (p["signed_author"] in friends)) / (hours + 6) ** 1.35,
                 p["tg_msg"], p["id"])
 
     ordered = [p["id"] for p in private] + [p["id"] for p in sorted(ranked, key=score, reverse=True)] + [p["id"] for p in archive]
-    return ordered, hearts, comments
+    return ordered, hearts, None
 
 
 def _feed_rows(con, v: Viewer, ids, limit: int = FEED_MAX) -> list:

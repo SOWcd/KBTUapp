@@ -2110,7 +2110,7 @@ CREATE INDEX events_by_start ON events(starts_at);
 CREATE UNIQUE INDEX events_chat_token ON events(chat_token) WHERE chat_token IS NOT NULL;
 CREATE INDEX events_upcoming ON events(status, starts_at);
 CREATE INDEX fchan_coming_by_user ON fchan_coming(user_id);
-CREATE INDEX fchan_comments_by_post ON fchan_comments(post_id, at);
+CREATE INDEX fchan_comments_by_post ON fchan_comments(post_id, gone, user_id, at);
 CREATE INDEX fchan_comments_by_user ON fchan_comments(user_id);
 CREATE INDEX fchan_edits_by_post ON fchan_edits(post_id, created_at);
 CREATE INDEX fchan_edits_waiting ON fchan_edits(status) WHERE status IN ('check', 'held');

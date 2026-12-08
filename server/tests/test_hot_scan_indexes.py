@@ -130,6 +130,14 @@ class HotScanIndexes(unittest.TestCase):
                     plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args(sql)))
                     self.assertIn(index, plan)
 
+    def test_forum_rank_counts_commenters_without_a_sort(self):
+        with closing(sqlite3.connect(":memory:")) as con:
+            con.executescript((KBTU / "schema.current.sql").read_text())
+            sql = query("fchannel_feed", "_feed_order", "COUNT(DISTINCT user_id)")
+            plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, ("[1,2]",)))
+            self.assertIn("COVERING INDEX fchan_comments_by_post (post_id=? AND gone=?)", plan)
+            self.assertNotIn("TEMP B-TREE", plan)
+
     def test_recruitment_questions_seek_each_round(self):
         with closing(sqlite3.connect(":memory:")) as con:
             con.executescript((KBTU / "schema.current.sql").read_text())
