@@ -14,7 +14,7 @@ const at = (page: Page, ms: number) => page.evaluate((ms) => [...document.queryS
 }), ms);
 
 for (const [from, to] of [['tab.profile', 'tab.forum'], ['tab.afisha', 'page.clubs']] as [Key, Key][]) {
-  test(`one page at a time: ${from} to ${to}`, async ({ open }) => {
+  test(`one page at a time: ${from} to ${to}`, async ({ open }, info) => {
     const { page } = await open('Ali');
     await expect(page.getByText('Open Mic: stand-up and music').first()).toBeVisible();
     for (const k of [to, from]) { // both pages drawn once, at rest
@@ -38,6 +38,43 @@ for (const [from, to] of [['tab.profile', 'tab.forum'], ['tab.afisha', 'page.clu
       if (shown.filter((o) => o > 0.01).length > 1) both.push(`${ms} ms: ${shown.map((o) => o.toFixed(2)).join(' ')}`);
     }
     expect(both, 'two pages shown at once').toEqual([]);
+    for (const ms of [0, 40, 80, 120, 200, 380]) { // TEMP: frames for the PR
+      await at(page, ms);
+      await page.screenshot({ path: info.outputPath(`${to}-${String(ms).padStart(3, '0')}.png`), scale: 'css' });
+    }
     expect((await at(page, 400)).filter((o) => o === 1)).toHaveLength(1);
+    throw new Error('TEMP: fail so CI uploads the frames'); // the next commit removes it
   });
 }
+
+test('a page waits only for one leaving', async ({ open }) => {
+  const { page } = await open('Ali');
+  await expect(page.getByText('Open Mic: stand-up and music').first()).toBeVisible();
+  const on = page.locator('main > section.tab.on'), out = page.locator('main > section.tab.out');
+  await expect(on, 'the launch').toHaveCSS('animation-delay', '0s');
+  await button(page, 'tab.profile').click();
+  await expect(on, 'a switch').not.toHaveCSS('animation-delay', '0s');
+  await page.waitForTimeout(600);
+  await expect(out).toHaveCount(0);
+
+  // two taps, the second before the first one's page has shown: that page never flashes
+  const forum = await button(page, 'tab.forum').elementHandle();
+  const seen = await button(page, 'page.clubs').evaluate(async (clubs, forum) => {
+    const counts: number[] = [];
+    for (const b of [forum as HTMLElement, clubs as HTMLElement]) {
+      b.click();
+      await new Promise((r) => setTimeout(r)); // Svelte has drawn it
+      counts.push(document.querySelectorAll('main > section.tab.out').length);
+    }
+    return counts;
+  }, forum);
+  expect(seen).toEqual([1, 0]);
+  await expect(on).toHaveCSS('animation-delay', '0s');
+
+  await page.waitForTimeout(600);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await button(page, 'tab.profile').click();
+  await expect(button(page, 'tab.profile')).toHaveAttribute('aria-current', 'page');
+  await expect(out).toHaveCount(0);
+  await expect(on, 'reduced motion').toHaveCSS('animation-delay', '0s');
+});
