@@ -79,14 +79,14 @@ export const chunks = {
   admin: () => import('../../screens/admin/AdminSheet.svelte'),
 };
 
-const asResearchStudent = (action: () => void) => asStudent(() => {
+const asResearchStudent = (action: () => void, p = 'research') => asStudent(() => {
   const student = session.me?.student;
   if (!student || student.manual || student.studentId.startsWith('staff') || student.consent === 'staff') {
     say(t('research.studentOnly'), 'warning_3d');
     return;
   }
   action();
-}, 'research');
+}, p);
 
 // a round with nothing to answer or pick (round.quick): one tap sends it, no confirm (owner, Nov 3); the button turns
 // "Sent" at once, the toast says what the club sees, with an Undo (it withdraws). Anything else, or a sent one, opens the sheet
@@ -459,6 +459,14 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     vh: [(token) => asStudent(() => void app.takeDoor(token), p), false, /^([0-9a-f]{32})$/],
     // the bot's first comment under a post, or a shared post: the Forum tab, that post in view (bare fp: the tab)
     fp: [(id, by) => { shared(by, id ? `fp_${id}` : 'fp'); channel.focus = id ? Number(id) : null; if (session.channel) ui.tab = 'forum'; }, false, /^(?:(\d+)(?:_([A-Z2-7]{10}))?)?$/],
+    // a shared survey (its Share button, the /f/ page): the Research list, that survey over it; gone: said
+    rs: [(slug) => asResearchStudent(() => {
+      if (session.channel) ui.tab = 'forum';
+      void Promise.all([loadResearch(), lazy(chunks.research, {})]).then(() => {
+        const s = data.research?.find((x) => x.slug === slug);
+        if (s) sheets.researchForm(s); else say(t('research.closed'), 'thinking_face_3d');
+      });
+    }, p), false, /^([a-z0-9][a-z0-9-]{1,39})$/],
     sj: [(id) => sheets.subject(id), false, /^([0-9a-f]{10})$/], // the bot: my listing on a subject was hidden: its card
     fa: [(id) => sheets.forum(Number(id)), true], // the bot's ping or "your request is hidden": the forum, that request in sight
     // someone's invite link (Nov 2: the one link): noted for them as a referral, and their card with "Add as a friend"

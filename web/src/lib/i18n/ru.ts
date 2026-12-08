@@ -286,6 +286,8 @@ const ru = {
   "research.approve": "Одобрить",
   "research.approved": "Одобрено",
   "research.pending": "На рассмотрении",
+  'research.share': "Поделиться опросом",
+  'research.shareText': "📊 Пройди опрос «{title}» в KBTU App, это пара минут",
 
   'help.title': "Помочь приложению",
   'help.text': "KBTU App делают студенты КБТУ в свободное время. Если он тебе нравится — помоги сделать его лучше.",
