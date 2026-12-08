@@ -52,12 +52,17 @@ def _feed_comments(con, ids) -> dict:
 
 
 def _feed_order(con, v: Viewer, order: str):
-    live = rows(con, """SELECT id, tg_msg, COALESCE(posted_at, created_at) AS published,
+    topic = " AND topic = 'advice'" if order == "advice" else ""
+    live = rows(con, f"""SELECT id, tg_msg, COALESCE(posted_at, created_at) AS published,
         CASE WHEN anon = 0 THEN user_id END AS signed_author FROM fchan_posts
-        WHERE status = 'live' AND tg_msg > 0 ORDER BY tg_msg DESC, id DESC""")
-    private = rows(con, """SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
-        AND (status != 'live' OR COALESCE(tg_msg, 0) <= 0)
+        WHERE status = 'live' AND tg_msg > 0{topic} ORDER BY tg_msg DESC, id DESC""")
+    private = rows(con, f"""SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
+        AND (status != 'live' OR COALESCE(tg_msg, 0) <= 0){topic}
         ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC""", v.id)
+    if order == "advice":  # the most useful first: the most reactions, the newer on a tie; mine not out yet on top
+        ids = json.dumps([p["id"] for p in live])
+        n = dict(rows(con, "SELECT post_id, COUNT(*) FROM fchan_hearts WHERE post_id IN (SELECT value FROM json_each(?)) GROUP BY post_id", ids))
+        return [p["id"] for p in private] + [p["id"] for p in sorted(live, key=lambda p: (n.get(p["id"], 0), p["tg_msg"]), reverse=True)]
     if order == "new":
         def channel_order(p):
             return (p["tg_msg"] or (1 << 62), p["id"])
@@ -180,7 +185,7 @@ def _feed_cards(con, v: Viewer, ps) -> list[dict]:
         a = None if p["anon"] else who.get(p["user_id"])  # an anonymous row never reads its author's person
         # at: when it went out (posted_at), never when it was written: a held anonymous post's writing time is the
         # author's moment in the app; mine not out yet: when I wrote it
-        out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p),
+        out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p), "topic": p["topic"],
              "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None,
              "mine": p["user_id"] == v.id, "photos": pics.get(p["id"], []),
              # changed by its author since it went out (a mark only: never when, a moment of an anonymous author's);

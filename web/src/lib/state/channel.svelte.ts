@@ -4,9 +4,9 @@
 // more: an older page may be there ("Show earlier", loadOlder).
 import { api, type ChannelFeedPost, type ChannelOrder, type ChannelVisit, type ForumWhy } from '../api';
 
-export const orders: ChannelOrder[] = ['for_you', 'new'];
+export const orders: ChannelOrder[] = ['for_you', 'new', 'advice'];
 const empty = () => ({ posts: null as ChannelFeedPost[] | null, cursor: null as string | null, paging: false, request: 0 });
-export const pages = $state({ for_you: empty(), new: empty() });
+export const pages = $state({ for_you: empty(), new: empty(), advice: empty() });
 export const channel = $state({
   writing: 0, visit: null as ChannelVisit | null, order: 'for_you' as ChannelOrder,
   focus: null as number | null, why: {} as Record<number, ForumWhy>,
