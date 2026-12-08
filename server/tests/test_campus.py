@@ -19,7 +19,7 @@ def test_map_graph(env):
 
 
 def test_map_flaws(env, con):
-    """A long press on the map reports a flaw (the app's team ten a day; students three, with the forum's switch); the
+    """A long press on the map reports a flaw (the app's team 200 a day; students three, with the forum's switch); the
     admin lists and fixes them."""
     c, cfg = env
     ann, boss = login(c, 1, "ann"), login(c, 4, "boss")
@@ -45,7 +45,8 @@ def test_map_flaws(env, con):
     assert c.get("/api/map/flaws/mine", headers=tma(1)).json() == []                               # fixed: off the map
     c.post("/api/map/flaws", headers=tma(1), json={**flaw, "body": "\x1b]0;title\x07the\n\u202estair"})   # the admin's terminal
     assert c.get("/api/map/flaws", headers=tma(4)).json()[0]["body"] == "]0;title the stair"
-    for _ in range(8):
+    from kbtu.logic.mapflaws import A_DAY
+    for _ in range(A_DAY - 2):  # two posted above
         assert c.post("/api/map/flaws", headers=tma(1), json=flaw).status_code == 204
     assert c.post("/api/map/flaws", headers=tma(1), json=flaw).status_code == 429
     _board_on(c, cfg)
