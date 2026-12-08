@@ -94,7 +94,7 @@ type Zone = { key: string; floor: number; box: number[] };
 const zonesOn = (ver: Ver, floor: number): Zone[] => (ver === 'kbtu' ? (zones as Zone[]).filter((z) => z.floor === floor) : []);
 const inBox = (b: number[], u: number, v: number) => u >= b[0] && u <= b[2] && v >= b[1] && v <= b[3];
 /** the zones' blocks on a floor for the map's fill: each sinks towards the ground round the building */
-export const shutOf = (ver: Ver, floor: number, dark: boolean) => zonesOn(ver, floor).map((z) => ({ box: z.box, fill: dark ? 'rgba(10,11,16,0.55)' : 'rgba(220,224,234,0.6)' }));
+export const shutOf = (ver: Ver, floor: number, dark: boolean) => zonesOn(ver, floor).map((z) => ({ box: z.box, fill: dark ? '#0a0b10' : '#dce0ea' }));
 
 // ---- a label printed inside its own room (labels "pasted on top" ran over walls) ----
 type Box = number[]; // tools/map/boxes.mjs: [l, r] free along the words for each band of half-height BANDS[i]

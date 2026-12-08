@@ -76,7 +76,7 @@ function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
     paint,
   })).reverse();
   // a staff zone's block, sunk under its name
-  const shut = { id: 'shut', type: 'fill', source: 'words', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['to-color', ['get', 'fill']], 'fill-antialias': false } };
+  const shut = { id: 'shut', type: 'fill', source: 'words', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['to-color', ['get', 'fill']], 'fill-opacity': 0.58, 'fill-antialias': false } };
   return [shut, words(3), ...nums, ...TIERS.slice(1).map(words)] as unknown as LayerSpecification[];
 }
 
