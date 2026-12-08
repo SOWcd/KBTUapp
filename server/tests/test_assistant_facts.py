@@ -44,10 +44,13 @@ def test_next_class_uses_only_my_two_days_and_no_identity(env, con, monkeypatch)
     clock[0] += 1
     assert "Next class (not yet started): tomorrow, 09:00-09:50 Networks (lecture), room unknown" in assistant.brief(con, viewer)[0]
     con.execute("DELETE FROM schedule_classes WHERE user_id = ? AND weekday = 2", (ann["id"],))
-    assert "Next class (not yet started): none today or tomorrow" in assistant.brief(con, viewer)[0]
+    text, rooms, *_ = assistant.brief(con, viewer)  # nothing tomorrow: the next one later in the week, its room opens
+    assert "Next class (not yet started): on Wednesday, 12:00-12:50 Outside two days (lecture), room 399" in text and "399" in rooms
+    assert "Their classes tomorrow: none" in text
     con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (ann["id"],))
-    text, rooms, *_ = assistant.brief(con, viewer)
-    assert "Their classes today: none (or the timetable isn't loaded)" in text and "251a" not in rooms
+    text, rooms, *_ = assistant.brief(con, viewer)  # no week at all: how to add it, not a free day
+    assert "their timetable isn't in the app yet" in text and "the timetable button shows how" in text
+    assert "Their classes" not in text and "251a" not in rooms
     con.close()
 
 
@@ -60,6 +63,52 @@ def test_next_class_across_sunday_midnight(env, con, monkeypatch):
     assert "Next class (not yet started): tomorrow, 09:00-09:50 Calculus (lecture), room 305" in assistant.brief(con, viewer)[0]
     clock[0] += 60
     assert "Next class (not yet started): today, 09:00-09:50 Calculus (lecture), room 305" in assistant.brief(con, viewer)[0]
+    con.close()
+
+
+def test_next_class_after_the_weeks_last_one(env, con, monkeypatch):
+    c, cfg = env
+    ann = login(c, 1, "ann")  # the fixture's Monday Calculus class
+    viewer = Viewer(ann["id"], "user", True)
+    t = [calendar.timegm((2026, 11, 28, 13, 0, 0))]  # Saturday, 18:00 in Almaty
+    monkeypatch.setattr(assistant, "now", lambda: t[0])
+    assert "Next class (not yet started): on Monday, 09:00-09:50 Calculus (lecture), room 305" in assistant.brief(con, viewer)[0]
+    t[0] = calendar.timegm((2026, 11, 23, 5, 0, 0))  # Monday 10:00, its only class over: next Monday's
+    assert "Next class (not yet started): on Monday next week, 09:00-09:50 Calculus" in assistant.brief(con, viewer)[0]
+    con.close()
+
+
+@pytest.mark.parametrize("school", ["\u0428\u0418\u0422\u0438\u0418", "\u0428\u043a\u043e\u043b\u0430 \u0438\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u043e\u043d\u043d\u044b\u0445 "
+                                    "\u0442\u0435\u0445\u043d\u043e\u043b\u043e\u0433\u0438\u0439 \u0438 \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u0438", "site", "IT"])
+def test_my_dean_office_from_any_spelling_of_my_school(env, con, school):
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    con.execute("UPDATE students SET school = ? WHERE user_id = ?", (school, ann["id"]))
+    assert f"school {school} (School of IT and Engineering)" in assistant.brief(con, Viewer(ann["id"], "user", True))[0]
+    con.close()
+
+
+def test_a_named_club_brings_its_recent_events_and_posts(env, con, monkeypatch):
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    t = calendar.timegm((2026, 12, 8, 6, 0, 0))
+    monkeypatch.setattr(assistant, "now", lambda: t)
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, description, official, created_at) VALUES (1, 'kn', 'club', 'Knights', 'K', 'x', '', 1, 0)")
+    con.executemany("""INSERT INTO events (id, org_id, status, title, description, visibility, starts_at, created_at, updated_at)
+        VALUES (?, 1, ?, ?, '', ?, ?, 0, 0)""", [(1, "published", "Blitz night", "public", t - 10 * 86400),
+                                                  (2, "published", "Team only", "members", t - 5 * 86400),
+                                                  (3, "draft", "Draft cup", "public", t - 3 * 86400),
+                                                  (4, "published", "Ancient cup", "public", t - 200 * 86400)])
+    con.executemany("""INSERT INTO posts (org_id, audience, title, body, created_at, hidden_at) VALUES (1, ?, ?, ?, ?, ?)""",
+                    [("public", "Weekly practice", "Every Thursday, room 305.", t - 86400, None),
+                     ("clubs", "Inner news", "x", t - 86400, None), ("public", "Removed", "x", t - 86400, 1)])
+    viewer = Viewer(ann["id"], "user", True)
+    msgs, ok = assistant.prompt(con, viewer, {"q": "what do knights do?"}, "en")
+    facts = msgs[1]["content"]
+    assert "Event [1] Blitz night" in facts and 1 in ok["event"]
+    assert "Weekly practice. Every Thursday, room 305." in facts
+    assert all(x not in facts for x in ("Team only", "Draft cup", "Ancient cup", "Inner news", "Removed"))
+    assert "Blitz night" not in assistant.brief(con, viewer, q="what is on?")[0]  # only for the club asked about
     con.close()
 
 
