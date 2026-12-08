@@ -138,6 +138,14 @@ class HotScanIndexes(unittest.TestCase):
             self.assertIn("COVERING INDEX fchan_comments_by_post (post_id=? AND gone=?)", plan)
             self.assertNotIn("TEMP B-TREE", plan)
 
+    def test_forum_rank_counts_reactions_from_the_key(self):
+        with closing(sqlite3.connect(":memory:")) as con:
+            con.executescript((KBTU / "schema.current.sql").read_text())
+            sql = query("fchannel_feed", "_feed_order", "FROM fchan_hearts")
+            plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, ("[1,2]",)))
+            self.assertIn("COVERING INDEX sqlite_autoindex_fchan_hearts_1 (post_id=?)", plan)
+            self.assertNotIn("TEMP B-TREE", plan)
+
     def test_recruitment_questions_seek_each_round(self):
         with closing(sqlite3.connect(":memory:")) as con:
             con.executescript((KBTU / "schema.current.sql").read_text())
