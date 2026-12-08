@@ -134,9 +134,12 @@
   // ---- what MapLibre draws: the floor's tiles, the 2023 plan's original over its redraw when asked, the labels ----
   // (the builders are mapLayers.ts; these read the map's version, frame and look now)
   let orig = $state(false); // the 2023 plan as it was given, over our redraw
+  // a room number reads on the opening view: ROOM_PX on screen at least (owner, Dec 5: "almost no room numbers");
+  // Uni-Q's keep their own hand-over to the printed digits
+  const ROOM_PX = 11;
   // the room looked for is the first to get its place among the labels: its ring is never round nothing. While its
   // flag names it (the card is up), the plan's own smaller words under the ring (hush) step aside: one name, not two (owner, Dec 5)
-  const words = () => labelData(fr, (orig && ver === 'old' ? [] : labelsOf(ver, cur, look === 'dark', (k) => t(`kmap.${k}` as 'kmap.canteen'), room ?? ''))
+  const words = () => labelData(fr, (orig && ver === 'old' ? [] : labelsOf(ver, cur, look === 'dark', (k) => t(`kmap.${k}` as 'kmap.canteen'), room ?? '', ver === 'main' ? 0 : ROOM_PX))
     .filter((l) => !hush || Math.hypot(l.u - hush[0], (l.v - hush[1]) * AR) > 0.035));
   const wordsNow = () => `${ver}|${cur}|${look}|${i18n.lang}|${orig}|${room}|${hush}`;
   const pinData = () => pinDataOf(fr, [...flaws.here, ...(flaws.draft && flaws.draft.f === cur && flaws.draft.ver === ver ? [flaws.draft] : [])]);

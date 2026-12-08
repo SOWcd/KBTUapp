@@ -431,6 +431,20 @@ test('the campus map', async ({ open }) => {
   await shot(p, 'map');
 });
 
+// a big phone (430 px): room numbers read on the opening view, floor 2 too (the hall, owner's shot of Dec 5)
+test('the campus map at 430 px', async ({ open, page }) => {
+  await page.setViewportSize({ width: 430, height: 932 });
+  const p = await ali(open);
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  await p.page.locator('[data-map] button').click();
+  const floors = p.page.getByRole('group', { name: tr('map.floors') });
+  await expect(floors).toBeVisible();
+  await shot(p, 'map-430');
+  await floors.locator('button').nth(2).click(); // basement, 1, 2
+  await shot(p, 'map-430-f2');
+});
+
 // Telegram fullscreen on an iPhone: the floors in Telegram's own row, then a place found (its card, one name on the plan)
 test('the campus map, Telegram fullscreen', async ({ open, page }) => {
   const p = await ali(open);
