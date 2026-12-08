@@ -34,6 +34,16 @@ test('the home screen', async ({ open }) => {
   await shot(p, 'desktop-menu');
 });
 
+// the same bar on a phone (the home-screen web app): the quick launch within the thumb's reach, at 375 and 430 px
+for (const [w, h] of [[375, 812], [430, 932]]) test(`the quick launch on a ${w} px phone`, async ({ page, open }) => {
+  await page.setViewportSize({ width: w, height: h });
+  const p = await settled(await open('Ali'));
+  await shot(p, `phone-home-${w}`);
+  await p.page.getByRole('button', { name: tr('web.menu'), exact: true }).click();
+  await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
+  await shot(p, `phone-menu-${w}`);
+});
+
 test('an event open', async ({ open }) => {
   const p = await settled(await open('Ali', { path: '/?startapp=ev_1' })); // the Open Mic by its link
   await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' })).toBeVisible();
