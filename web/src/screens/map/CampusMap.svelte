@@ -320,9 +320,7 @@
   // it 2-4 frames on a slow phone. Till then the floor's overview stands in the same place. A finger or a key starts it
   // sooner, before any handler here asks for `map`; opened on a place or the way out, which move the camera, at once
   const plain = untrack(() => !place && !exit);
-  // ...sharper than the overview alone, on the floor it opens on, until another floor or map is looked at
-  let sharp = $state(plain && !localStorage.getItem('kb-old-map')); // TEMP
-  $effect(() => { if (cur !== 1 || ver !== 'kbtu') sharp = false; });
+  let sharp = $state(plain); // ...and over it the same floor sharper (quarters), until MapLibre has drawn its own
   function start() {
     if (map) return;
     const dark = look === 'dark';
@@ -330,11 +328,12 @@
     map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData() });
     map.getCanvasContainer().append(plan); // over the canvas, inside what MapLibre listens on
     wireMap(map, { first, follow, rest, tap, ready: () => (ready = true) });
+    map.once('idle', () => (sharp = false));
     follow();
   }
 
   onMount(() => {
-    if (!plain || localStorage.getItem('kb-old-map')) start(); else followHome(); // TEMP: the switch, for before/after on one machine
+    if (plain) followHome(); else start();
     for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown']) panel.addEventListener(k, start, { capture: true, passive: true });
     if (at) glideTo(...fromMain(ver, at.u, at.v), 3.2, true);
     door.appear(() => { if (!gone) start(); });

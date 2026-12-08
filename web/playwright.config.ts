@@ -24,7 +24,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? (process.argv.includes('--project=android') ? 1 : 4) : undefined, // TEMP: 1
+  workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never', outputFolder: 'e2e/report' }]] : [['list'], ['html', { open: 'never', outputFolder: 'e2e/report' }]],
   snapshotPathTemplate: '{testDir}/snapshots/{arg}-{projectName}{ext}', // one Linux browser makes them: no platform suffix
   // 300 px is 0.1% of a screen: a crest's antialiasing wobbles by ~250, a real slip moves thousands
