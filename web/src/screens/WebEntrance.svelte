@@ -39,7 +39,7 @@
   async function stopBot() {
     botLogin = null;
     // Let a response already setting a cookie finish before another sign-in can set its own.
-    await botPoll?.catch(() => false);
+    return await botPoll?.catch(() => false);
   }
 
   async function byBot() {
@@ -52,7 +52,7 @@
     tab.opener = null;
     busy = true; loginFailed = false; botExpired = false;
     try {
-      await previousPoll;
+      if (await previousPoll) { tab.close(); await enter(); return; }
       const until = Date.now() + 300_000; // server/kbtu/logic/web_auth.py: BOT_AGE (seconds)
       const attempt = await api.webBotStart();
       botLogin = { ...attempt, until };
