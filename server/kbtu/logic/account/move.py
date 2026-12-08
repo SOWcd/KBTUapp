@@ -34,6 +34,8 @@ def move(con, a, b, merge: bool = False) -> None:
     credits.moved(con, a["id"], ra[0], rb[0], merge=merge)
     for uid in (a["id"], b["id"]):
         con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"ms:{uid}", f"ms_move:{uid}"))
+        # a browser sign-in waiting for either row would land on the swapped Telegram: gone
+        con.execute("DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;' AND json_extract(value, '$.uid') = ?", (uid,))
         # signed in on the web or the iPhone under the other Telegram: out (the old Telegram's holder, maybe not the
         # student any more, keeps no way into the account; their push tokens go with the sessions)
         web_auth.revoke_all(con, uid)

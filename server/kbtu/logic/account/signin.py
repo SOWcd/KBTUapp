@@ -151,6 +151,7 @@ def ms_claim(con, v: Viewer, secret: str) -> bool:
     No secret: my newest sign-in the browser released (ms_release), when the start link didn't bring it. The secret from
     another Telegram proves the link was forwarded: the hold is gone for good (were it kept, the page's
     "Doesn't open?" would lead the one who signed in to release it to the link's sender)."""
+    released = not secret  # a move needs the start link's secret: a release is one tap on a page a phisher can forward
     if not secret:  # read first: no write lock for the usual "nothing waits"
         mine = one(con, """SELECT key FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;' AND json_extract(value, '$.uid') = ?
             AND json_extract(value, '$.open') = 1 ORDER BY json_extract(value, '$.at') DESC LIMIT 1""", v.id)
@@ -159,7 +160,7 @@ def ms_claim(con, v: Viewer, secret: str) -> bool:
         row = one(con, "DELETE FROM meta WHERE key = ? RETURNING value", f"ms_claim:{secret}") if re.fullmatch(r"[\w-]{24}", secret) else None
         held = json.loads(row[0]) if row else None
         if held and held["uid"] == v.id and held["at"] >= core.now() - MS_CLAIM_TTL:
-            return ms_apply(con, v.id, held["who"])
+            return ms_apply(con, v.id, held["who"], move_ok=not released)
     raise ApiError("forbidden", "ms")
 
 
@@ -217,13 +218,13 @@ def dmp_ids(row) -> list[str]:
     return ([f"dmp:{row['tg_id']}"] if row["tg_id"] else []) + ([f"dmp:@{row['tg_username'].lower()}"] if row["tg_username"] else [])
 
 
-def ms_apply(con, uid: int, who: dict) -> bool:
+def ms_apply(con, uid: int, who: dict, move_ok: bool = False) -> bool:
     """The Microsoft account on this Telegram: a student already confirmed (True), or remembered for the form, or, on
     another Telegram already, offered to move here (ms_move)."""
     try:
         mine = ms_check(con, uid, who)
     except ApiError as e:
-        if not _movable(con, uid, e):
+        if not move_ok or not _movable(con, uid, e):
             raise
         con.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
                     (f"ms_move:{uid}", json.dumps({**who, "at": core.now()})))
@@ -274,6 +275,8 @@ def ms_move(con, v: Viewer) -> None:
         b = one(con, "SELECT * FROM users WHERE id = ?", v.id)
         if not a or one(con, "SELECT 1 FROM students WHERE user_id = ?", v.id):
             raise ApiError("forbidden", "ms")  # stale, or the account moved, or this Telegram got its own meanwhile
+        if a["delete_at"] is not None or dmp_listed(con, v.id):
+            raise ApiError("conflict", "move_refused")  # a deletion pending; a DMP grant would go to the lost Telegram
         if one(con, "SELECT 1 FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ?", f"user:{a['id']}", core.now() - MOVE_GAP):
             raise ApiError("rate_limited", "move_wait")
         try:
