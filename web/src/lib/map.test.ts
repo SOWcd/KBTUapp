@@ -183,7 +183,7 @@ describe('the map frame', () => {
     expect(JSON.stringify(made) === JSON.stringify(allLabels((f: string) => svgs[`/src/assets/map/${f}`])), 'run node tools/map/labels.mjs').toBe(true);
   });
   it('room numbers are labels on every map: found by the room, sized to it, halls first', async () => {
-    const { roomAt, labelsOf } = await import('./mapgl');
+    const { roomAt, labelsOf, stepOf, shutOf, STEPS, NUM, NUM_W } = await import('./mapgl');
     for (const ver of ['main', 'old', 'kbtu'] as const) expect(roomAt(ver, 3, '303'), ver).toHaveLength(1);
     expect(roomAt('kbtu', 3, '349b')).toHaveLength(1); // the label says it in the UI's language, the room is the same
     expect(roomAt('old', 3, '999')).toEqual([]);
@@ -194,9 +194,22 @@ describe('the map frame', () => {
     const ours = labelsOf('kbtu', 1, false, word);
     expect(ours.find((l) => l.t === '<canteen>')).toBeTruthy(); // its words come from the i18n files
     const nums = ours.filter((l) => /^\d{3}$/.test(l.t));
-    expect(nums.every((l) => l.s > 0 && l.tier === 0)).toBe(true);
+    expect(nums.every((l) => l.s > 0 && l.tier >= 10 && l.tier < 10 + STEPS.length)).toBe(true);
     expect(nums.filter((l) => l.s >= 12).length).toBeGreaterThan(nums.length * 0.7); // most read zoomed out, the rest come closer
-    expect(labelsOf('old', 1, false, word).some((l) => l.t === 'Tole bi street')).toBe(true);
+    // a number comes in at the step it fits its room from: never bigger than the room takes (half of fit()'s margin spent)
+    for (const l of nums) for (const w of STEPS.slice(l.tier - 10).filter(Boolean))
+      expect((1.05 * l.s * w) / 1000, `${l.t} at ${w}`).toBeGreaterThanOrEqual(Math.min(NUM[1], NUM[0] + ((w - NUM_W[0]) * (NUM[1] - NUM[0])) / (NUM_W[1] - NUM_W[0])) - 0.01);
+    expect(stepOf(30)).toBe(0);
+    expect(stepOf(6)).toBeGreaterThan(stepOf(16));
+    // the staff zone (zones.json): its name over the block, none of its rooms' numbers, but the one looked for
+    expect(ours.find((l) => l.tier === 3)?.t).toBe('<dit>');
+    expect(ours.some((l) => l.t === '183' || l.t === '168')).toBe(false);
+    expect(ours.some((l) => l.t === '166')).toBe(true);
+    expect(roomAt('kbtu', 1, '183')).toHaveLength(1);
+    expect(labelsOf('kbtu', 1, false, word, '183').find((l) => l.t === '183')?.tier).toBe(10);
+    expect(shutOf('kbtu', 1, true)).toHaveLength(1);
+    expect(shutOf('old', 1, true)).toEqual([]);
+    expect(labelsOf('old', 1, false, word).some((l) => l.t === 'Tole bi')).toBe(true);
   });
   it('a label is printed inside its own room: never wider than the free run round it, two lines when that is bigger', async () => {
     const { fit, ems } = await import('./mapgl');

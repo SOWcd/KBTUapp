@@ -431,7 +431,14 @@ test('the campus map', async ({ open }) => {
   await shot(p, 'map');
 });
 
-// a big phone (430 px): room numbers read on the opening view, floor 2 too (the hall, owner's shot of Dec 5)
+/** a double tap on the plan's north-east wing: 2.5 times closer, the numbers that had no room yet come in */
+async function closer(p: Phone) {
+  const { width, height } = p.page.viewportSize()!;
+  for (let i = 0; i < 2; i++) await p.page.mouse.click(width * 0.86, height * 0.37);
+}
+
+// a big phone (430 px): room numbers one quiet size, each inside its room, the staff zone under its name; floor 2
+// (the hall), then closer
 test('the campus map at 430 px', async ({ open, page }) => {
   await page.setViewportSize({ width: 430, height: 932 });
   const p = await ali(open);
@@ -443,6 +450,8 @@ test('the campus map at 430 px', async ({ open, page }) => {
   await shot(p, 'map-430');
   await floors.locator('button').nth(2).click(); // basement, 1, 2
   await shot(p, 'map-430-f2');
+  await closer(p);
+  await shot(p, 'map-430-f2-zoom');
 });
 
 // Telegram fullscreen on an iPhone: the floors in Telegram's own row, then a place found (its card, one name on the plan)
