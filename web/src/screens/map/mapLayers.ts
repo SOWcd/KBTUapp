@@ -27,10 +27,19 @@ const ZS = [-1, 0, 1, 2, 3, 4].map((n) => Z0 + n);
 // a number never leaves its room's walls and never swells into a giant: the plan's own size (fitted to
 // the room, lib/mapgl.ts) up to a reading size and no further; one too small to read yet waits for the pinch
 // (an area's name, tier 3, is the one that grows with the plan unbounded: it spans its wing)
-const px = (fr: Frame, z: number) => ['min', ['case', ['==', ['get', 'tier'], 3], 999, ['<=', ['get', 'rank'], 1], 17, 14], ['*', ['get', 's'], widthAt(fr, z) / 1000]];
+// (a room number on our maps never under its `m` px either, so it reads on the opening view)
+const at = (p: number) => ['min', ['case', ['==', ['get', 'tier'], 3], 999, ['<=', ['get', 'rank'], 1], 17, 14], ['max', ['get', 'm'], ['*', ['get', 's'], p / 1000]]];
+const px = (fr: Frame, z: number) => at(widthAt(fr, z));
 // the size by two stops round every zoom the map goes to: MapLibre sizes a label between the stops round its tile's
-// zoom and holds it past them, so stops a zoom apart froze labels of a tile kept from another zoom at a wrong size
-function wordSize(fr: Frame) { return ['interpolate', ['exponential', 2], ['zoom'], ZS[0], px(fr, ZS[0]), ZS[5], px(fr, ZS[5])]; }
+// zoom and holds it past them, so stops a zoom apart froze labels of a tile kept from another zoom at a wrong size.
+// Between two stops `exponential 2` is a straight line in the plan's width on screen: it is drawn through the size
+// wanted on the opening view (a plan HOME px wide) and at 4x (FAR px), and held from there on. (Stops far out and far
+// in, as before, drew that line through the cap's corner: every number stayed ~6 px at every zoom.)
+const LO = 300, HOME = 440, FAR = 2000;
+function wordSize(fr: Frame) {
+  const h = at(HOME), f = at(FAR);
+  return ['interpolate', ['exponential', 2], ['zoom'], zoomFor(fr, LO), ['max', 0.5, ['-', h, ['*', (HOME - LO) / (FAR - HOME), ['-', f, h]]]], zoomFor(fr, FAR), f];
+}
 function wordFade(fr: Frame, ver: Ver): { 'text-opacity': unknown; 'icon-opacity': unknown } {
   // gone under 6 px, whole from 8 px (blended between the stops); Uni-Q's also hand over to the printed digits
   const seen = (z: number) => ['*', ['get', 'alpha'], ['max', 0, ['min', 1, ['/', ['-', px(fr, z), 6], 2]]]];

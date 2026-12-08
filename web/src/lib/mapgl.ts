@@ -67,7 +67,7 @@ export function roomAt(ver: Ver, floor: number, room: string): number[][] {
   return (DRAWN[ver][floor] ?? []).filter((r) => isRoom(r) && roomName(r) === room).map((r) => [r[0], r[1]]);
 }
 
-type Label = { u: number; v: number; t: string; s: number; turn: number; left: boolean; tier: number; color: string; halo: string; space: number; alpha: number; rank: number; plate: boolean };
+type Label = { u: number; v: number; t: string; s: number; m: number; turn: number; left: boolean; tier: number; color: string; halo: string; space: number; alpha: number; rank: number; plate: boolean };
 const INK = ['#1c1c1e', '#e5e5ea'], PAPER = ['#ffffff', '#0d0d0d'];
 
 // ---- a label printed inside its own room (labels "pasted on top" ran over walls) ----
@@ -112,22 +112,22 @@ function sized(t: string, box: Box | undefined, print: number, left: boolean, sp
  *  growing and shrinking with the plan as one zooms, gone while too small to read (CampusMap's layers). The collision
  *  of labels still decides between two that meet, halls and bigger rooms first. Room numbers and names always; the
  *  small print of our map (a legend, a two-line name) from mid zoom. word: a kmap.* key in the UI's language;
- *  sought: the room looked for, placed first; least: a room number's smallest size on our maps, so it reads on the
- *  opening view (it may then cross its room's walls: on a halo, and the collision keeps neighbours apart) */
+ *  sought: the room looked for, placed first; least: a room number's smallest size on screen (px) on our maps, so it
+ *  reads on the opening view (it may then cross its room's walls: on a halo, and the collision keeps neighbours apart) */
 export function labelsOf(ver: Ver, floor: number, dark: boolean, word: (key: string) => string, sought = '', least = 0): Label[] {
   const d = dark ? 1 : 0, rank = (room: string) => (room === sought ? -1 : rankOf(room));
   if (ver === 'main') return Object.entries(ROOMS[floor] ?? {}).flatMap(([room, at]) => at.map(([u, v], i) => {
     const [s, t] = sized(room, BOXES.main[floor]?.[room]?.[i], 16, false, 0, true);
-    return { u, v, t, s, turn: 0, left: false, tier: 0, color: INK[d], halo: PAPER[d], space: 0, alpha: 1, rank: rank(room), plate: true };
+    return { u, v, t, s, m: 0, turn: 0, left: false, tier: 0, color: INK[d], halo: PAPER[d], space: 0, alpha: 1, rank: rank(room), plate: true };
   }));
   const bx = BOXES[ver][floor] ?? [];
   return (DRAWN[ver][floor] ?? []).map((r, i) => {
     // an area's name (a closed wing): its print size over the rooms, no room to fit it in
-    if (r[7] === 3) return { u: r[0], v: r[1], t: r[3] ? word(r[3]) : r[2], s: r[4], turn: r[5], left: r[6] === 1, tier: 3,
+    if (r[7] === 3) return { u: r[0], v: r[1], t: r[3] ? word(r[3]) : r[2], s: r[4], m: 0, turn: r[5], left: r[6] === 1, tier: 3,
       color: (r[8 + d] as string) || INK[d], halo: '', space: r[12], alpha: r[13], rank: 50, plate: false };
     const room = isRoom(r), street = r[4] >= 30 || r[12] > 0.2, small = !room && !street && (r[4] < 9 || /^(level0|staff)$/.test(r[3]));
-    const [fitS, t] = sized(r[3] ? word(r[3]) : r[2], bx[i], r[4], r[6] === 1, r[12]), s = room ? Math.max(fitS, least) : fitS;
-    return { u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? 0 : small ? Math.max(1, r[7]) : r[7],
+    const [s, t] = sized(r[3] ? word(r[3]) : r[2], bx[i], r[4], r[6] === 1, r[12]);
+    return { u: r[0], v: r[1], t, s, m: room ? least : 0, turn: r[5], left: r[6] === 1, tier: room ? 0 : small ? Math.max(1, r[7]) : r[7],
       color: (r[8 + d] as string) || INK[d], halo: (r[10 + d] as string) || (ver === 'old' || (room && least) ? PAPER[d] : ''),
       space: r[12], alpha: r[13], rank: room ? rank(roomName(r)) : street ? 40 : small ? 30 : 1, plate: false };
   });
