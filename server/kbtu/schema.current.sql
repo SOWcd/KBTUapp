@@ -1450,7 +1450,7 @@ CREATE TABLE research_answers (
 CREATE TABLE research_forms (
       form_id INTEGER PRIMARY KEY REFERENCES forms(id) ON DELETE CASCADE,
       about TEXT NOT NULL CHECK (length(about) BETWEEN 1 AND 200)
-    ) STRICT;
+    , owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL) STRICT;
 CREATE TABLE research_participants (
       form_id INTEGER NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1466,7 +1466,7 @@ CREATE TABLE research_requests (
       consent TEXT NOT NULL,
       created_at INTEGER NOT NULL,
       approved_at INTEGER
-    ) STRICT;
+    , spec TEXT) STRICT;
 CREATE TABLE retired_tickets (
         ticket_code TEXT PRIMARY KEY,
         event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE
@@ -2235,6 +2235,7 @@ CREATE INDEX reports_by_target ON reports (target, target_id);
 CREATE INDEX reports_open_by_target ON reports(target, target_id) WHERE status = 'open';
 CREATE INDEX research_answers_by_form ON research_answers(form_id);
 CREATE INDEX research_answers_by_user ON research_answers(user_id);
+CREATE INDEX research_forms_by_owner ON research_forms(owner_id);
 CREATE INDEX research_participants_by_user ON research_participants(user_id);
 CREATE INDEX research_requests_by_user ON research_requests(user_id, created_at);
 CREATE INDEX retired_tickets_event ON retired_tickets(event_id);

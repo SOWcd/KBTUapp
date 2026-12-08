@@ -1067,11 +1067,16 @@ interface ResearchSpec {
   sections: { title: string; questions: ResearchQuestion[] }[];
 }
 export type ResearchAnswers = Record<string, string | string[]>;
-export interface ResearchSurvey { slug: string; title: string; about: string; answers: number; answered: boolean; spec: ResearchSpec }
-export interface ResearchInput { title: string; goal: string; questions: string; organizer: string; consent: string }
-export interface ResearchRequest extends Omit<ResearchInput, 'consent'> {
-  id: Id; person: PersonRef; username: string | null; at: Ts; approved: boolean;
+/** mine/closed: only on my own surveys (I proposed them); my closed ones stay listed for their results */
+export interface ResearchSurvey { slug: string; title: string; about: string; answers: number; answered: boolean; spec: ResearchSpec; mine?: boolean; closed?: boolean }
+export type ResearchQuestionInput = Omit<ResearchQuestion, 'id' | 'hint'>;
+export interface ResearchInput { title: string; goal: string; questions: ResearchQuestionInput[]; organizer: string; consent: string; lang: string }
+/** questions: the server's summary lines (label, then a choice's options) */
+export interface ResearchRequest {
+  id: Id; title: string; goal: string; questions: string; organizer: string; person: PersonRef; username: string | null; at: Ts; approved: boolean;
 }
+/** the author's view: each answer sheet as given, nothing about who gave it */
+export interface ResearchResults { answers: ResearchAnswers[]; closed: boolean }
 
 /** Private support data; never embedded in another person's card. */
 export interface Support {

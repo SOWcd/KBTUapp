@@ -20,6 +20,7 @@ CSV_STATUS = {
     "kk": {"going": "барады", "hold": "төлемді күтуде", "waitlist": "күту тізімі", "yes": "иә"},
     "en": {"going": "going", "hold": "awaiting payment", "waitlist": "waitlist", "yes": "yes"},
 }
+RESEARCH_CAPTION = {"ru": "📊 Ответы на опрос: {title}", "kk": "📊 Сауалнама жауаптары: {title}", "en": "📊 Survey answers: {title}"}
 CSV_CAPTION = {"ru": "Участники: {title}", "kk": "Қатысушылар: {title}", "en": "Attendees: {title}"}
 
 

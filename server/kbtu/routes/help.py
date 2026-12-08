@@ -16,6 +16,7 @@ from .shared import Setup
 
 def add(api: APIRouter, s: Setup) -> None:
     app, cfg, assist_only, ai_http, kri_google, screen = s.app, s.cfg, s.assist_only, s.ai_http, s.kri_google, s.screen
+    send_file = s.send_file
 
     @api.post("/api/reports/consent")
     def report_agree(con: Con, v: Reports, _: NoStore, body: dict = Body(...)):
@@ -232,6 +233,21 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/research/{slug}/answers", status_code=204)
     def research_answer(slug: str, con: Con, v: Me, body: object = Depends(json_body(logic.forms.MOST))):
         logic.research.answer(con, v, slug, body)
+
+    # the author's own survey: answers without names, the CSV into their chat with the bot, closing it
+    @api.get("/api/research/{slug}/results")
+    def research_results(slug: str, con: Con, v: Me, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return logic.research.results(con, v, slug)
+
+    @api.post("/api/research/{slug}/export", status_code=204)
+    async def research_export(slug: str, con: Con, v: Me):
+        u = logic.one(con, "SELECT tg_id, lang FROM users WHERE id = ?", v.id)
+        await send_file(u["tg_id"], *await run_in_threadpool(logic.research.export, con, v, slug, u["lang"]))
+
+    @api.post("/api/research/{slug}/close", status_code=204)
+    def research_close(slug: str, con: Con, v: Me):
+        logic.research.close(con, v, slug)
 
     @api.get("/api/admin/research")
     def research_requests(con: Con, v: Me, response: Response):
