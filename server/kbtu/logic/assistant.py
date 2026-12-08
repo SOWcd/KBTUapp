@@ -3,8 +3,9 @@ knowing their school, course, timetable, the campus and what's on). One question
 the server hands the model a short brief of facts and takes back JSON: the words and up to three buttons (a room on
 the map, an event, a club, my classes, a Settings page, the Gallery, the news, a tab and the app's other screens, my
 club's Studio), each checked against the brief so nothing made up opens; a button only opens a screen. Sent to the
-model: the school, the course, this and the next day's classes (subject, time, room), the coming public events, active
-clubs' public descriptions and campus places (which clubs I run never: Studio's button gets my club here, after the model); never
+model: the school, the course, this and the next day's classes and the next class within a week (subject, time, room),
+the coming public events, active clubs' public descriptions (a club the question names: its public events of the last and
+next 90 days and its latest public posts too) and campus places (which clubs I run never: Studio's button gets my club here, after the model); never
 the name, student ID, mail or phone. Only the EU host the privacy policy names. Kept: a count per day (30), not the
 questions. The campus facts are a table the admin and moderators keep current (below the assistant)."""
 from __future__ import annotations
@@ -25,7 +26,7 @@ from pathlib import Path
 
 from ..db import tx
 from .core import PERSON, RANK, TZ, ApiError, Viewer, _qs, academic_year, at_least, can, club_rights, meet_link, need_student, now, one, person_ref, role_in, rows
-from .clubs import shown_links
+from .clubs import SCHOOLS, shown_links
 from .oversight import _mod
 
 A_DAY = 30
@@ -83,7 +84,8 @@ pays, posts or changes anything there themselves.
 "How do I ...?" about the app: 2-3 short steps, with the button to the first screen. Where things are: Afisha tab
 (events, my tickets and my next event at the top, the news, the Gallery); Forum tab (students' anonymous or signed
 posts, the + to write one, the subjects' cards to find people to study with); Clubs tab (every club, my clubs; a club's page: join, message it; my club's Studio: events,
-posts, team, the door); Profile tab (my badge, friends, awards, my week of classes, Settings: language, notifications,
+posts, team, the door; the "Create a club" tile at its bottom starts a new club: its name, look, description and networks go to
+the app's team, and a yes opens the club with the student as its President); Profile tab (my badge, friends, awards, my week of classes, Settings: language, notifications,
 school, year); the corner button opens you, KRI, with the Map on top; the map: rooms by floor, search.
 known: false only when the student asked for a fact these facts don't hold. topic: what was asked, 2-6 words in
 lowercase English (acronyms as they are), no names of people and nothing about the student.
@@ -112,6 +114,17 @@ CLUB_SCREENS = ("studio", "new_event")  # my club's Studio, its new event: the c
 def _name(r, lang: str) -> str:
     """A campus fact's name in the student's language, else in English."""
     return (r[f"name_{lang}"] if lang in LANGS else None) or r["name_en"]
+
+
+@cache
+def school_keys() -> dict[str, frozenset[str]]:
+    """Every way the app writes a school (slug, short, each language's name and abbreviation; the portal wrote the
+    Russian ones), folded, to all of them: a dean's office keyed SITE finds the student whose school is written in Russian."""
+    out: dict[str, frozenset[str]] = {}
+    for s in SCHOOLS:
+        keys = frozenset(x.casefold() for x in (s["slug"], s["short"], *(s[k][f] for k in LANGS for f in ("name", "abbr"))))
+        out |= dict.fromkeys(keys, keys)
+    return out
 
 
 def _one_line(x: str) -> str:
@@ -171,7 +184,8 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     local = time.gmtime(t + TZ)
     facts = rows(con, "SELECT * FROM campus_places ORDER BY kind, id") if campus_map else []
     school = s["school"] if s else None
-    dean = next((r for r in facts if r["kind"] == "dean" and school and r["school"] == school.upper()), None)
+    mine = school_keys().get(school.casefold(), {school.casefold()}) if school else set()
+    dean = next((r for r in facts if r["kind"] == "dean" and r["school"] and r["school"].casefold() in mine), None)
     lines = [f"Now: {WEEKDAYS[local.tm_wday]}, {time.strftime('%d %B %Y, %H:%M', local)} (Almaty).",
              f"The student: school {school or 'unknown'}{f' ({_name(dean, lang)})' if dean else ''}, year {s['course'] if s and s['course'] else 'unknown'}"
              f"{f' (so most likely intake {intake(s)})' if intake(s) else ''}, programme unknown."]
@@ -179,15 +193,25 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     from .account import class_ends  # a class is 50 minutes of its hour
     lesson = lambda c: (f"{c['begins']}-{class_ends(c['ends'])} {c['subject']}{' (' + c['kind'] + ')' if c['kind'] else ''}, "
                         f"room {c['room'] or 'unknown'}")  # noqa: E731
-    next_class = None
     if timetable:
-        for label, wd in (("today", local.tm_wday + 1), ("tomorrow", (local.tm_wday + 1) % 7 + 1)):
-            cls = rows(con, "SELECT begins, ends, subject, kind, room FROM schedule_classes WHERE user_id = ? AND weekday = ? ORDER BY begins", v.id, wd)
-            lines.append(f"Their classes {label}: " + ("; ".join(lesson(c) for c in cls) or "none (or the timetable isn't loaded)"))
-            if next_class is None and (upcoming := next((c for c in cls if label == "tomorrow" or c["begins"] + ':00' >= time.strftime('%H:%M:%S', local)), None)):
-                next_class = f"{label}, {lesson(upcoming)}"
-            rooms |= {c["room"].lower() for c in cls if c["room"]}  # "260A" as the portal writes it; the answer's is lowered
-        lines.insert(2, "Next class (not yet started): " + (next_class or "none today or tomorrow (or the timetable isn't loaded)"))
+        week = rows(con, "SELECT weekday, begins, ends, subject, kind, room FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins", v.id)
+        today, hm = local.tm_wday + 1, time.strftime('%H:%M:%S', local)
+        if not week:  # most askers never added it: the answer is how, not "I don't know"
+            lines.insert(2, "Next class: unknown, their timetable isn't in the app yet. They add it once: the portal's Schedule page "
+                            "saved (iPhone Safari: Share, Options, Web Archive; Android Chrome: the menu, Download page) and sent "
+                            "to the app's bot in Telegram; the timetable button shows how.")
+        shown = []
+        for label, wd in (("today", today), ("tomorrow", today % 7 + 1)) if week else ():
+            cls = [c for c in week if c["weekday"] == wd]
+            lines.append(f"Their classes {label}: " + ("; ".join(lesson(c) for c in cls) or "none"))
+            shown += cls
+        # the next one up to a week ahead: on a Saturday evening it is Monday's
+        d, nxt = next(((d, c) for d in range(8) for c in week if c["weekday"] == (today - 1 + d) % 7 + 1 and (d or c["begins"] + ':00' >= hm)), (0, None))
+        if nxt:
+            when = "today" if d == 0 else "tomorrow" if d == 1 else f"on {WEEKDAYS[nxt['weekday'] - 1]}" + (" next week" if d == 7 else "")
+            lines.insert(2, f"Next class (not yet started): {when}, {lesson(nxt)}")
+            shown.append(nxt)
+        rooms |= {c["room"].lower() for c in shown if c["room"]}  # "260A" as the portal writes it; the answer's is lowered
     else:
         lines.append("The timetable is unavailable.")
     # what students call a place helps match the question; a room opens on the map only in the pattern a button takes
@@ -210,6 +234,17 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
                 + (f" (club {e['oid']})" if e["ost"] == "active" else "")
                 + f". About (excerpt): {_event_about(e['description']) or 'not specified'}", e["id"], e["oid"] if e["ost"] == "active" else None) for e in evs]
     public += [(2 if o["id"] in named else 0, f"[club {o['id']}] {o['name']}. About: {_fact_excerpt(_one_line(o['description']), 180) or 'not specified'}", None, o["id"]) for o in orgs]
+    # a club the question names: what it did and does (many write no About), its public events past the week and its posts
+    for oid in named:
+        for e in rows(con, f"""SELECT id, title, starts_at FROM events WHERE org_id = ? AND status = 'published' AND visibility = 'public'
+                AND hidden_at IS NULL AND school IS NULL AND starts_at BETWEEN ? AND ? AND id NOT IN ({_qs(evs)})
+                ORDER BY starts_at DESC LIMIT 3""", oid, t - 90 * 86400, t + 90 * 86400, *(e["id"] for e in evs)):
+            public.append((1, f"Event [{e['id']}] {e['title']}, {_when(e['starts_at'])} (club {oid})", e["id"], oid))
+        posts = rows(con, """SELECT title, body, created_at FROM posts WHERE org_id = ? AND audience = 'public' AND hidden_at IS NULL
+            AND created_at > ? ORDER BY created_at DESC LIMIT 3""", oid, t - 90 * 86400)
+        if posts:
+            public.append((2, f"[club {oid}]'s latest public posts: " + "; ".join(
+                f"{_when(p['created_at'])[:15]}: {_fact_excerpt(_one_line(p['title'] + '. ' + p['body']), 160)}" for p in posts), None, oid))
     # Named records first, whole records only: a long directory must not cut off the club the question asks about,
     # nor allow a button for an event/club the model never received. No extra model call or topic classifier.
     text, events, clubs = _fact_excerpt("\n".join(lines), FACTS_MAX), set(), set()
