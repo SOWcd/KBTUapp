@@ -205,12 +205,6 @@ def _claim(con, column: str, key: int) -> int:
     return claimed
 
 
-def need_ticket(con, eid: int, uid: int) -> None:
-    if one(con, """SELECT 1 FROM events e WHERE e.id = ? AND e.guest_list = 1 AND NOT EXISTS (
-        SELECT 1 FROM registrations r WHERE r.event_id = e.id AND r.user_id = ? AND r.status = 'going')""", eid, uid):
-        raise ApiError("guest_list")
-
-
 def pending_count(con, eid: int) -> dict:
     """The list's buyers not in the app yet: how many, how many let in by hand."""
     n, came = one(con, "SELECT COUNT(*), COUNT(came_at) FROM event_guests WHERE event_id = ?", eid)
