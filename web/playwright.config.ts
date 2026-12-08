@@ -58,7 +58,7 @@ export default defineConfig({
     testMatch: /(snap|a11y)\.spec\.ts$/, // and the a11y check, on the same screens and clock
     use: {
       ...devices['Pixel 7'],
-      viewport: phones[0].viewport,
+      viewport: { width: 430, height: 932 },
       deviceScaleFactor: 1, // light pictures in the repo; the bugs they catch are bigger than a pixel
       colorScheme: theme,
       hasTouch: true,
