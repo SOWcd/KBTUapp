@@ -190,7 +190,8 @@ PANFILOV STREET
 <path d="M459 482H550V344H692V482H782.5V551H710.5V562.5H531V551H459ZM555 482H687V349H555Z" fill="$warm"/>
 <path d="M555 482H687V349H555Z" fill="$warm"/>
 <path d="M585 413H605V418.5H600.5V480H641V413H659V418.5H646V480H659V486H585V480H594.5V418.5H585Z" fill="$floor"/>
-<path d="M531 599H710.5V650.0A119.5 119.5 0 1 1 531 649.6Z" fill="$warm" stroke="$warmWall" stroke-width="6" stroke-linejoin="miter"/>
+<path d="M531 599H710.5V650.0A119.5 119.5 0 1 1 531 649.6Z" fill="$warm"/>
+<path d="M509.0 686.5A119.5 119.5 0 0 1 531 649.6V599H710.5V650.0A119.5 119.5 0 1 1 505.8 696.0" fill="none" stroke="$warmWall" stroke-width="6" stroke-linejoin="miter"/>
 <path d="M550.8 825.8A119.5 119.5 0 0 0 690.5 825.6V863.5H550.8Z" fill="$warm"/>
 <path d="M585 486H656.5L681.5 513.5H688V562.5H553V513.5H560Z" fill="$work" fill-opacity="$oCowork"/>
 <clipPath id="rot">
@@ -268,6 +269,8 @@ PANFILOV STREET
 <rect x="211.5" y="486.0" width="203.5" height="61.0" fill="$library" fill-opacity="$oWashNamed"/>
 <rect x="211.5" y="810.0" width="106.0" height="95.0" fill="$room"/>
 <rect x="211.5" y="810.0" width="106.0" height="95.0" fill="$library" fill-opacity="$oWashNamed"/>
+<rect x="259.5" y="777.0" width="58.0" height="33.0" fill="$room"/>
+<rect x="259.5" y="777.0" width="58.0" height="33.0" fill="$library" fill-opacity="$oWashNamed"/>
 <rect x="211.5" y="909.0" width="126.0" height="61.5" fill="$room"/>
 <rect x="823.5" y="486.0" width="39.0" height="60.5" fill="$room"/>
 <rect x="864.5" y="486.0" width="30.5" height="38.5" fill="$room"/>
@@ -334,7 +337,7 @@ PANFILOV STREET
 <path d="M211 163.9H327.2V478.2H211ZM281.3 301.7V328.4H326.5V301.7Z" fill="none" stroke="$num" stroke-opacity="0.6" stroke-width="1.2" stroke-dasharray="4 3"/>
 </g>
 <g walls>
-<path fill="none" d="M531 599H710.5V650.0A119.5 119.5 0 1 1 531 649.6Z" stroke="$warmWall" stroke-width="6" stroke-linejoin="miter" lit="1.2"/>
+<path fill="none" d="M509.0 686.5A119.5 119.5 0 0 1 531 649.6V599H710.5V650.0A119.5 119.5 0 1 1 505.8 696.0" stroke="$warmWall" stroke-width="6" stroke-linejoin="miter" lit="1.2"/>
 <circle fill="none" cx="620.6" cy="728.7" r="26" stroke="$warmWall" stroke-width="3" lit="0.8"/>
 <path fill="none" d="M594.3 725.2L564.1 721.3M550.8 718.9L544.8 718.1M537.9 717.1L505.7 712.6M557.2 697.8L550.9 694.7M544.5 690.8L539.2 688.1M534.7 685.9L517.2 677.2M600.1 711.2L577.3 691.7M568.2 681.5L552.2 667.1M587.0 666.7L582.4 658.4M575.1 643.1L565.9 625.8M608.5 704.0L604.4 695.4M601.5 689.6L595.6 677.5M610.1 672.2L599.6 615.6M632.7 753.4L650.6 790.3M657.8 801.8L662.8 811.6M601.5 774.9L598.2 782.7M609.2 752.1L579.8 812.3M577.7 812.9L567.3 833.4M570.7 778.6L555.5 793.8M552.4 796.9L538.9 810.4M598.3 742.1L571.3 758.3M515.1 746.4L507.2 747.7M551.0 739.7L526.3 743.6M577.5 696.2A54.0 54.0 0 0 1 600.8 678.5M645.3 777.3A54.5 54.5 0 0 1 613.0 782.7M583.4 767.9A54.0 54.0 0 0 1 570.4 748.5M566.1 728.7A54.5 54.5 0 0 1 570.1 708.3M567.0 738.6A54.5 54.5 0 0 1 566.1 729.2M605.0 781.4A55.0 55.0 0 0 1 591.5 775.3M552.9 704.1A72.0 72.0 0 0 1 592.5 662.4M549.6 728.7A71.0 71.0 0 0 1 551.6 712.1M551.2 746.0A71.5 71.5 0 0 1 549.1 729.3M579.8 788.0A72.0 72.0 0 0 1 553.8 755.7M553.0 667.8A91.0 91.0 0 0 1 574.4 650.3M531.0 744.5A91.0 91.0 0 0 1 529.6 729.5M528.6 728.7A92.0 92.0 0 0 1 529.6 715.1M526.8 655.4A119 119 0 0 1 563.8 624.1M565 601L565 621" stroke="$warmWall" stroke-width="3" stroke-linecap="square" lit="0.8"/>
 <path fill="none" d="M638.9 634.5A96 96 0 0 1 686.1 658.5M680.5 622.8A121.7 121.7 0 0 1 703.3 639.4M643.4 610.9L639.3 634.9M614 835.5L664.3 814.6M664.3 814.6L674 831.8" stroke="$warmWall" stroke-width="1.2" stroke-linecap="round"/>
@@ -884,6 +887,8 @@ PANFILOV STREET
 <g transform="translate(0 -$H)" class="fine" fill="none" stroke="$label" stroke-linecap="butt">
 <path d="M302.0 199.75L302.0 202.25M307.5 199.75L307.5 202.25" stroke-width="0.5"/>
 <path d="M302.0 201.0L307.5 201.0" stroke="$door" stroke-width="1.6"/>
+<path d="M504.6 695.6L507.0 696.3M507.8 686.0L510.1 686.9" stroke-width="0.5"/>
+<path d="M505.8 696.0L509.0 686.5" stroke="$door" stroke-width="1.6"/>
 <path d="M947.5 264.0L947.5 268.0M954.5 264.0L954.5 268.0" stroke-width="0.5"/>
 <path d="M947.5 266.0L954.5 266.0" stroke="$door" stroke-width="1.6"/>
 <path d="M228.5 334.0L228.5 336.0M240.0 334.0L240.0 336.0" stroke-width="0.5"/>

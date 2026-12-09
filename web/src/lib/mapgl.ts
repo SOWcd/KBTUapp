@@ -34,7 +34,7 @@ export const widthAt = (f: Frame, zoom: number): number => 512 * f.fx * 2 ** (zo
 
 /** the tiles: public/map, next to index.html; a cut's folder (dark: our map is drawn twice) */
 const MAPS = `${import.meta.env.BASE_URL}map/`;
-const cutOf = (ver: Ver, dark: boolean): string => (ver === 'main' ? 'u2' : ver === 'old' ? 'o2' : dark ? 'k4d' : 'k4');
+const cutOf = (ver: Ver, dark: boolean): string => (ver === 'main' ? 'u2' : ver === 'old' ? 'o2' : dark ? 'k5d' : 'k5');
 export const tilesOf = (ver: Ver, dark: boolean, floor: number): string => `${MAPS}${cutOf(ver, dark)}/f${floor}/{z}/{x}_{y}.webp`;
 /** a floor's whole sheet in one small picture (its coarsest tile): what shows the moment the map opens */
 export const overview = (ver: Ver, dark: boolean, floor: number): string =>

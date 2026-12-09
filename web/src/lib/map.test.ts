@@ -171,7 +171,7 @@ describe('the map frame', () => {
   });
   it('a floor is a pyramid of tiles named as web-mercator ones; a screen with more pixels takes smaller tiles', async () => {
     const { tilesOf, overview, tileSize } = await import('./mapgl');
-    expect(tilesOf('kbtu', true, 2)).toMatch(/map\/k4d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
+    expect(tilesOf('kbtu', true, 2)).toMatch(/map\/k5d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
     expect(overview('main', true, 0)).toMatch(/map\/u2\/f0\/6\/32_32\.webp$/); // inverted in the dark look, not another cut
     expect(tileSize(3)).toBeLessThan(tileSize(2));
     expect(512 / tileSize(3)).toBeGreaterThan(3 / 1.5); // at least 2/3 of a picture's pixel a screen pixel
@@ -198,12 +198,12 @@ describe('the map frame', () => {
     expect(nums.filter((l) => l.s >= 12).length).toBeGreaterThan(nums.length * 0.7); // most read zoomed out, the rest come closer
     // the staff zone (zones.json): its name over the block, none of its rooms' numbers, but the one looked for
     expect(ours.find((l) => l.tier === 3)?.t).toBe('<dit>');
-    for (const room of ['168', '170', '171', '172', '173', '174', '175', '176', '177', '179', '180', '181', '182', '183', '184']) {
+    for (const room of ['166', '168', '169', '170', '171', '172', '173', '174', '175', '176', '177', '179', '180', '181', '182', '183', '184']) {
       expect(ours.some((l) => l.t === room), room).toBe(false);
       expect(roomAt('kbtu', 1, room), room).toHaveLength(1);
       expect(labelsOf('kbtu', 1, false, word, room).find((l) => l.t === room)?.tier, room).toBe(NUM_TIER);
     }
-    expect(ours.some((l) => l.t === '166')).toBe(true);
+    expect(ours.some((l) => l.t === '164')).toBe(true);
     expect(shutOf('kbtu', 1, true)).toHaveLength(1);
     expect(shutOf('old', 1, true)).toEqual([]);
     expect(labelsOf('old', 1, false, word).some((l) => l.t === 'Tole bi')).toBe(true);
