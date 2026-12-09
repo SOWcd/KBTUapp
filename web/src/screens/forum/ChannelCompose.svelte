@@ -15,7 +15,7 @@
   export type Pic = Media & { id?: Id; file?: Blob; failed?: boolean };
   /** why: a refusal by the rules, said above the words until I change them; tip: the AI's reason and advice from a
    *  refusal (Edit), kept the same way */
-  export type Draft = { body: string; anon: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; help?: number | null; edit?: Editing };
+  export type Draft = { body: string; anon: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; help?: number | null; edit?: Editing; topic?: string | null };
   /** my live post being edited: its id, its signature as the card shows it, its words and photos as they are now (an
    *  edit replaces photos one for one: as many as it has) */
   export type Editing = { id: Id; sign: string; was: string; ids: Id[] };
@@ -23,7 +23,7 @@
   // only, as the feed (the posts' words stay out of storage): a relaunch starts empty; localStorage if students ask.
   // next: when the pace lets me post again (the server's word, from the last refusal or the window's open)
   // asking/hours: an ask for help and how long it stays up (the last pick kept; 3 h first)
-  const kept: { body: string; anon: boolean; photos: Pic[]; next: number | null; asking: boolean; hours: number } =
+  export const kept: { body: string; anon: boolean; photos: Pic[]; next: number | null; asking: boolean; hours: number } =
     { body: '', anon: false, photos: [], next: null, asking: false, hours: 3 };
   // uploads outlive the window: closed mid-upload and opened again, the new window waits on the same one (it used to
   // wait on nothing: "a photo is still uploading" for good)
@@ -102,7 +102,7 @@
   import ChannelRefused from './ChannelRefused.svelte';
 
   let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
-  const edit = untrack(() => draft?.edit);  // editing my live post: no mode switch, the same photos' count, the new-post draft untouched
+  const edit = untrack(() => draft?.edit), topic = untrack(() => draft?.topic ?? null);  // topic: 'advice' from the Advice order  // editing my live post: no mode switch, the same photos' count, the new-post draft untouched
   let body = $state(untrack(() => draft?.body ?? kept.body)), anon = $state(untrack(() => draft?.anon ?? kept.anon));
   // the photos (up to 4): each uploads as it's picked, its preview at once (the phone's own) till the server's comes
   let pics = $state<Pic[]>(untrack(() => draft?.photos ?? kept.photos));
@@ -280,7 +280,7 @@
     const text = body.trim(), was = anon, photos = $state.snapshot(pics) as Pic[], help = asking ? hours : null;
     const temp = stand(text, was, false, photos, help); haptic.select(); kept.body = ''; kept.photos = []; kept.asking = false; close(overlay.id);
     try {
-      const p = await api.newChannelPost(text, was, photos.map((x) => x.id!), help);
+      const p = await api.newChannelPost(text, was, photos.map((x) => x.id!), help, topic);
       count('do.forum'); count('post.sent');
       const photo = p.status === 'held' && was && photos.length > 0;
       land(temp, p, p.status === 'held' && (!!p.ai || photo), photo ? { kind: 'photo', explain: null } : undefined);
@@ -300,7 +300,7 @@
       if (e instanceof ApiErr && e.code === 'rate_limited' && typeof d.retry === 'number') kept.next = d.retry;
       if (e instanceof ApiErr && (e.message === 'noise' || e.message === 'ad') && typeof d.post === 'number')
         open(ChannelRefused, { body: text, anon: was, photos, refused: { post: d.post, kind: e.message === 'ad' ? 'ad' : 'noise', appeal: d.appeal === true } });
-      else compose({ body: text, anon: was, photos, help, why: e instanceof ApiErr && e.code === 'rate_limited' && kept.next ? undefined : reason(e) });
+      else compose({ body: text, anon: was, photos, help, topic, why: e instanceof ApiErr && e.code === 'rate_limited' && kept.next ? undefined : reason(e) });
     }
   }
   // my live post's new words (and photos): on the card at once; the AI's yes keeps them (the bot edits the channel's
@@ -345,7 +345,7 @@
   <div class="top">
     {#key anon || !session.me}<span class="face">{#if anon || !session.me}<span class="av" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>
     {:else}<Avatar person={session.me} size={36} tappable={false} />{/if}</span>{/key}
-    <span class="who" aria-live="polite"><b class="ellipsis">{edit ? edit.sign : anon ? t('fc.nickNew') : sign}</b><span class="sub" class:sos={asking}>{asking ? t('fc.help') : t('fc.toChannel')}</span></span>
+    <span class="who" aria-live="polite"><b class="ellipsis">{edit ? edit.sign : anon ? t('fc.nickNew') : sign}</b><span class="sub" class:sos={asking}>{asking ? t('fc.help') : topic === 'advice' ? t('fc.adviceTo') : t('fc.toChannel')}</span></span>
     <span class="ghost ellipsis" aria-hidden="true">{t('fc.share')}</span>
     <!-- one round button: folded, the row's pen (the same secondary IconButton); open, Send, primary once it can
          send. Never disabled: held, a tap says why (the hints are a live region) -->

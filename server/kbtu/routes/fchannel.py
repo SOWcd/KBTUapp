@@ -28,7 +28,7 @@ def add(api: APIRouter, s: Setup) -> None:
         return {"revealed": F.revealed(con), "next": F.next_post(con, v.id)}  # next: when I may post again (the pace), null: now
 
     @api.get("/api/forum-posts/feed/page")
-    def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new"] = "for_you", cursor: str | None = None):
+    def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new", "advice"] = "for_you", cursor: str | None = None):
         return F.feed_page(con, v, order, cursor)
 
     @api.get("/api/forum-posts/feed/post/{pid}")

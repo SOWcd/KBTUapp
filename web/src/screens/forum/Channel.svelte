@@ -58,7 +58,7 @@
   import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
   const TOP = $derived(ui.pills ? 0 : PULL); // the pull-down search field above the feed: not where the bar has the search (PullSearch)
   import { hit } from '../../lib/search';
-  import { compose, keyOf, type Pic } from './ChannelCompose.svelte';
+  import { compose, kept, keyOf, type Pic } from './ChannelCompose.svelte';
 
   // A card (or the "N new" line, the pill) comes and goes in place by opacity and a touch of scale, the compositor's
   // work; the others glide to their new places (flip). A height slide relaid the whole feed every frame and, with
@@ -220,9 +220,11 @@
   // the channel takes posts from KBTU-confirmed students only (a typed-in ID could be anyone's): the rest sign in first
   function write() {
     haptic.tap();
-    if (!me?.student) asStudent(() => compose());
+    // from the Advice order a tip, anonymous unless they switch it
+    const draft = channel.order === 'advice' ? { body: kept.body, photos: kept.photos, anon: true, topic: 'advice' } : undefined;  // the unsent words and photos stay
+    if (!me?.student) asStudent(() => compose(draft));
     else if (me.student.manual) sheets.login();
-    else compose();
+    else compose(draft);
   }
 
   // the tab's places (the desk's lower row): research (the students' voice), the subjects' cards (SUBJECTS_FILE) and
@@ -322,7 +324,7 @@
   </div>
 
   <div class="order">
-    <Segmented items={[{ value: 'for_you', label: t('fc.forYou') }, { value: 'new', label: t('fc.newOrder') }]}
+    <Segmented items={[{ value: 'for_you', label: t('fc.forYou') }, { value: 'new', label: t('fc.newOrder') }, { value: 'advice', label: t('fc.adviceOrder') }]}
       value={channel.order} label={t('fc.order')} onchange={(order) => { haptic.select(); focusRequest++; focusedPost = null; selectChannelOrder(order); }} />
   </div>
 
@@ -356,7 +358,8 @@
               {:else}<b class="ellipsis">{nickName(p.nick) ?? p.sign}</b>{/if}
               <span class="meta"><span>{ago(p.at)}{#if p.edited} · {t('fc.edited')}{/if}</span>
                 {#if m}<span class="mk {m.tone}">{t(m.key)}</span>
-                {:else if p.hot && live}<span class="mk hot">{t('fc.hot')}</span>{/if}</span>
+                {:else if p.hot && live}<span class="mk hot">{t('fc.hot')}</span>
+                {:else if p.topic === 'advice' && channel.order !== 'advice'}<span class="mk quiet">{t('fc.adviceTag')}</span>{/if}</span>
             </span>
             {#if live}<span class="end"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('common.more')} onclick={(e) => more(e, p)} /></span>
             {:else if p.mine && p.id > 0}<span class="end"><IconButton kind="plain" size="s" icon={Trash2} label={t('fc.delete')} onclick={() => drop(p)} /></span>{/if}
@@ -429,6 +432,8 @@
     {/key}
   {:else if searching && channel.feed}
     <EmptyState inline text={t(channel.more ? 'fc.searchLoaded' : 'clubs.nothing')} />
+  {:else if channel.feed && channel.order === 'advice'}
+    <EmptyState icon={Lightbulb} title={t('fc.adviceEmpty')} text={t('fc.adviceEmptyText')} />
   {:else if channel.feed}
     <EmptyState icon={TAB_ICON.forum} title={t('fc.emptyTitle')} text={t('fc.emptyText')} />
   {/if}
