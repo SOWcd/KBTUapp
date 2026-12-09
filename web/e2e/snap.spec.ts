@@ -108,6 +108,29 @@ test.describe('the first screen, its three looks', () => {
   });
 });
 
+// The Today preview on the design system (?ux=26, screens/afisha/Today26.svelte), looked at like the three above: on a
+// tall iPhone and on a budget Android's short screen (the next section must still show above the island), without
+// covers, over a dark poster, and over a near-white one under a title of several lines (the words must hold on it).
+for (const [size, viewport] of [['tall', { width: 390, height: 844 }], ['short', { width: 360, height: 640 }]] as const) test.describe(`the Today preview, ${size}`, () => {
+  test.use({ viewport, deviceScaleFactor: 2 });
+  test('look 26', async ({ open }, info) => {
+    let p = await settled(await open('Ali', { path: '/?ux=26' }));
+    for (const name of ['plain', 'cover', 'cover-bright'] as const) {
+      if (name !== 'plain') p = await covered(p, name, 
+        (e) => (name === 'cover-bright' && e.title !== 'Board games night' ? { title: `${e.title}: a long evening of games, quizzes and a title that never ends` } : {}));
+      await expect(p.page.locator('.heroes')).toBeVisible(); // the look is a lazy chunk
+      await p.page.clock.fastForward(5000);
+      await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
+      await p.look(`ux-26-${size}-${name}`);
+      expect.soft(await sticksOut(p.page), `ux-26-${size}-${name}: past the screen's sides`).toEqual([]);
+      // the section under the lead starts above the tab bar
+      const bar = await nav(p.page).boundingBox(), next = await p.page.locator('.t26 h2').first().boundingBox();
+      if (bar && next) expect.soft(next.y, `ux-26-${size}-${name}: the next section shows above the bar`).toBeLessThan(bar.y);
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/today26-${size}-${name}-${info.project.name}.png`, animations: 'disabled' });
+    }
+  });
+});
+
 // qa.py's events have no cover: one drawn here is put on them, so the hero's glass is seen over a picture. Two posters:
 // a dark colourful one, and a near-white one (white words on the slab must hold on it)
 const POSTER = {
@@ -120,7 +143,7 @@ const POSTER = {
     <text x="60" y="900" font-family="sans-serif" font-weight="800" font-size="210" fill="#111">GAMES</text><text x="64" y="1060" font-family="sans-serif" font-weight="800" font-size="150" fill="#111">NIGHT</text>
     <text x="68" y="1130" font-family="sans-serif" font-weight="600" font-size="40" letter-spacing="8" fill="#555">BOARD GAMES · ROOM 305</text></svg>`,
 };
-type Ev = { startsAt: number };
+type Ev = { startsAt: number; title: string };
 /** every event as `change` makes it (what qa.py's seed has none of) */
 async function changed(p: Phone, change: (e: Ev) => object) {
   await p.page.route((u) => u.pathname === '/api/events', async (route) => {
@@ -131,10 +154,10 @@ async function changed(p: Phone, change: (e: Ev) => object) {
   return settled(p);
 }
 /** every event wears the drawn poster `name` */
-async function covered(p: Phone, name: keyof typeof POSTER, more: object = {}) {
+async function covered(p: Phone, name: keyof typeof POSTER, more: object | ((e: Ev) => object) = {}) {
   const cover = { url: `fx/${name}.svg`, thumb: `fx/${name}.svg`, w: 900, h: 1200, blur: '', color: name === 'cover' ? '#c2185b' : '#f4f1e6' };
   await p.page.route((u) => u.pathname.endsWith(`/fx/${name}.svg`), (route) => route.fulfill({ contentType: 'image/svg+xml', body: POSTER[name] }));
-  return changed(p, () => ({ cover, ...more }));
+  return changed(p, (e) => ({ cover, ...(typeof more === 'function' ? more(e) : more) }));
 }
 for (const name of ['cover', 'cover-bright'] as const) test(`Afisha, the hero over a poster (${name})`, async ({ open }) => {
   await shot(await covered(await open('Ali'), name), `afisha-${name}`); // the whole first screen: the card among the circles and the list

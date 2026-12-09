@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 const DS = dirname(fileURLToPath(import.meta.url));
 /** the 16 components: the only files that may draw native controls, fixed layers and roles (rule 20, 33) */
-const COMPONENTS = ['Button', 'IconButton', 'Chip', 'SegmentedControl', 'TabIsland', 'TopBar', 'SearchBar', 'MediaCard', 'ListRow',
+const COMPONENTS = ['Button', 'IconButton', 'Chip', 'SegmentedControl', 'TabIsland', 'TopBar', 'SearchBar', 'MediaCard', 'HeroCard', 'ListRow',
   'PostCard', 'GlassPill', 'Sheet', 'Menu', 'Avatar', 'TextField', 'Badge', 'Toast', 'Skeleton', 'EmptyState'].map((c) => `${c}.svelte`);
 const GLASS_USERS = ['TabIsland', 'SearchBar', 'TopBar', 'GlassPill', 'IconButton', 'Sheet', 'Menu'].map((c) => `${c}.svelte`);
 const SHADOWS = /var\(--(?:shadow-float|shadow-thumb|focus-ring|glass-highlight)\)/g;

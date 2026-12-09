@@ -29,6 +29,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
   if (p === 'verify') { sheets.login(); return; }
   if (p === 'afisha') { ui.tab = 'afisha'; return; }
+  if (/^ux\w+$/.test(p)) return; // the first screen's look (lib/ux.ts reads it)
   if ((p === 'map' || p === 'exit') && !areaOn('map') || p === 'sched' && !areaOn('timetable')) return; // a link into an area switched off
   if (p === 'map') { sheets.map(); return; }
   if (p === 'awards') { ui.tab = 'profile'; asStudent(() => sheets.awards()); return; }
