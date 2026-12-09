@@ -6,7 +6,8 @@
   import { answerResearch, data } from '../../lib/state/data.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { haptic } from '../../lib/tg';
+  import { haptic, tgShare } from '../../lib/tg';
+  import { telegramAppLink } from '../../lib/links';
   import { count } from '../../lib/stats';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
@@ -39,6 +40,7 @@
     } else if (selected(q, option)) answers.delete(q.id);
     else answers.set(q.id, option);
   }
+  const share = () => { haptic.tap(); tgShare(telegramAppLink(`rs_${survey.slug}`), t('research.shareText', { title: survey.title })); };
   function textValue(key: string): string { const value = answers.get(key); return typeof value === 'string' ? value : ''; }
   async function send() {
     if (busy || current.answered) return;
@@ -64,6 +66,7 @@
       <CircleCheck size={48} strokeWidth={1.5} />
       <h2 class="t-h2">{t(busy ? 'research.sending' : 'research.answered')}</h2>
       {#if !busy && survey.spec.thanks}<p class="t-body">{survey.spec.thanks}</p>{/if}
+      {#if !busy}<Button kind="gray" onclick={share}>{t('research.share')}</Button>{/if}
     </div>
   {:else}
     <div class="survey">
@@ -134,6 +137,6 @@
   .ends { display: flex; justify-content: space-between; gap: var(--s-3); }
   .ends span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .ends span + span { text-align: end; }
-  .done { padding: var(--s-6) 0; text-align: center; color: var(--accent-text); }
+  .done { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--s-6) 0; text-align: center; color: var(--accent-text); }
   .done p { color: var(--text-2); }
 </style>

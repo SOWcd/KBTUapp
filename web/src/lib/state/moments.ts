@@ -2,7 +2,8 @@
 // greeting or the team's hello, a deleted Telegram comment, a new achievement level, the home-screen app, the bot's
 // "allow messages", the guest list's suggested fields.
 import { api } from '../api';
-import { classesLeft } from '../classes';
+import { classesOn } from '../classes';
+import { termsOf } from '../academic';
 import { hiNow, nextUp, once, seen } from '../greet';
 import { subjectOf } from '../i18n/index.svelte';
 import { classEmoji } from '../i18n/subjects';
@@ -32,9 +33,9 @@ export function greet() {
   const team = teamHi();
   if (team) return team;
   const now = nowTs(), first = session.me?.student?.firstName;
-  const slots = classesLeft(data.schedule, now).filter((x) => !skipped.has(classKey(dayNo(now), x.c)));
-  const next = nextUp(now, slots, data.events, (c) => subjectOf(c) + (c.room ? ' · ' + c.room : ''), classEmoji);
-  const hi = hiNow(now, first ? ', ' + first : '', next, time);
+  const today = classesOn(data.schedule, dayNo(now)).filter((x) => !skipped.has(classKey(dayNo(now), x.c)));
+  const next = nextUp(now, today.filter((x) => x.e > now), data.events, (c) => subjectOf(c) + (c.room ? ' · ' + c.room : ''), classEmoji);
+  const hi = hiNow(now, first ? ', ' + first : '', next, time, today, __BRAND__ ? [] : termsOf(session.me?.student?.studentId)); // KBTU's calendar is KBTU's only
   if (hi) say(phrase(hi.key, hi.vars), hi.emoji);
 }
 

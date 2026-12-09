@@ -125,7 +125,11 @@ def ms_hold(con, uid: int, who: dict) -> str:
     """A Microsoft sign-in done in a browser waits for the Mini App of the Telegram that started it: the browser gets a
     one-time secret for the app's start link, so a sign-in link sent to someone else can't tie their account to the
     sender's Telegram (only their own app opens, and it is not his)."""
-    ms_check(con, uid, who)  # the browser hears "linked" / "other_ms" at once
+    try:
+        ms_check(con, uid, who)  # the browser hears "linked" / "other_ms" at once
+    except ApiError as e:
+        if not _movable(con, uid, e):
+            raise
     secret = secrets.token_urlsafe(18)
     con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"ms_claim:{secret}", json.dumps({"uid": uid, "who": who, "at": core.now()})))
     return secret
@@ -147,6 +151,7 @@ def ms_claim(con, v: Viewer, secret: str) -> bool:
     No secret: my newest sign-in the browser released (ms_release), when the start link didn't bring it. The secret from
     another Telegram proves the link was forwarded: the hold is gone for good (were it kept, the page's
     "Doesn't open?" would lead the one who signed in to release it to the link's sender)."""
+    released = not secret  # a move needs the start link's secret: a release is one tap on a page a phisher can forward
     if not secret:  # read first: no write lock for the usual "nothing waits"
         mine = one(con, """SELECT key FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;' AND json_extract(value, '$.uid') = ?
             AND json_extract(value, '$.open') = 1 ORDER BY json_extract(value, '$.at') DESC LIMIT 1""", v.id)
@@ -155,7 +160,7 @@ def ms_claim(con, v: Viewer, secret: str) -> bool:
         row = one(con, "DELETE FROM meta WHERE key = ? RETURNING value", f"ms_claim:{secret}") if re.fullmatch(r"[\w-]{24}", secret) else None
         held = json.loads(row[0]) if row else None
         if held and held["uid"] == v.id and held["at"] >= core.now() - MS_CLAIM_TTL:
-            return ms_apply(con, v.id, held["who"])
+            return ms_apply(con, v.id, held["who"], move_ok=not released)
     raise ApiError("forbidden", "ms")
 
 
@@ -213,9 +218,18 @@ def dmp_ids(row) -> list[str]:
     return ([f"dmp:{row['tg_id']}"] if row["tg_id"] else []) + ([f"dmp:@{row['tg_username'].lower()}"] if row["tg_username"] else [])
 
 
-def ms_apply(con, uid: int, who: dict) -> bool:
-    """The Microsoft account on this Telegram: a student already confirmed (True), or remembered for the form."""
-    if ms_check(con, uid, who):
+def ms_apply(con, uid: int, who: dict, move_ok: bool = False) -> bool:
+    """The Microsoft account on this Telegram: a student already confirmed (True), or remembered for the form, or, on
+    another Telegram already, offered to move here (ms_move)."""
+    try:
+        mine = ms_check(con, uid, who)
+    except ApiError as e:
+        if not move_ok or not _movable(con, uid, e):
+            raise
+        con.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                    (f"ms_move:{uid}", json.dumps({**who, "at": core.now()})))
+        return False
+    if mine:
         ms_link(con, uid, who)
         return True
     ms_remember(con, uid, who)
@@ -231,9 +245,46 @@ def ms_sweep(con) -> None:
     con.execute("DELETE FROM meta WHERE key >= 'ms:' AND key < 'ms;' AND (NOT json_valid(value) OR json_extract(value, '$.at') < ?)", (core.now() - MS_KEEP,))
     con.execute("DELETE FROM meta WHERE key >= 'ms_used:' AND key < 'ms_used;' AND CAST(value AS INTEGER) < ?", (core.now() - 86400,))
     con.execute("DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;' AND json_extract(value, '$.at') < ?", (core.now() - MS_CLAIM_TTL,))
+    con.execute("DELETE FROM meta WHERE key >= 'ms_move:' AND key < 'ms_move;' AND json_extract(value, '$.at') < ?", (core.now() - MS_CLAIM_TTL,))
     con.execute("DELETE FROM meta WHERE key >= 'chpick:' AND key < 'chpick;' AND CAST(substr(value, instr(value, ':') + 1) AS INTEGER) < ?", (core.now(),))
     con.execute("DELETE FROM chat_waits WHERE until < ?", (core.now(),))
     con.execute("DELETE FROM meta WHERE key >= 'share:' AND key < 'share;' AND json_extract(value, '$.at') < ?", (core.now() - core.SHARE_TTL,))
+
+
+def _movable(con, uid: int, e: ApiError) -> bool:
+    """A student who lost their old Telegram signs in with Microsoft on a new one: no student row here, the KBTU
+    account on another Telegram ("linked"); ms_move offers to bring the account over."""
+    return e.message == "linked" and not one(con, "SELECT 1 FROM students WHERE user_id = ?", uid)
+
+
+MOVE_GAP = 30 * 86400  # one move of one's own a month: a stolen Microsoft password can't bounce an account around
+
+
+def ms_move_pending(con, uid: int) -> dict | None:
+    who = json.loads(r[0]) if (r := one(con, "SELECT value FROM meta WHERE key = ?", f"ms_move:{uid}")) else None
+    return who if who and who["at"] >= core.now() - MS_CLAIM_TTL else None
+
+
+def ms_move(con, v: Viewer) -> None:
+    """The offer taken (the Mini App's button, after a Microsoft sign-in on this Telegram, ms_apply): the KBTU account
+    that Microsoft account confirms moves onto this Telegram (move.py), the old Telegram hears it from the bot, the
+    audit log keeps it. Nothing of the account is shown before: the offer says only that it exists."""
+    with tx(con):
+        who = ms_move_pending(con, v.id)
+        a = who and one(con, "SELECT u.* FROM users u JOIN students s ON s.user_id = u.id WHERE s.ms_oid = ?", who["oid"])
+        b = one(con, "SELECT * FROM users WHERE id = ?", v.id)
+        if not a or one(con, "SELECT 1 FROM students WHERE user_id = ?", v.id):
+            raise ApiError("forbidden", "ms")  # stale, or the account moved, or this Telegram got its own meanwhile
+        if a["delete_at"] is not None or dmp_listed(con, v.id):
+            raise ApiError("conflict", "move_refused")  # a deletion pending; a DMP grant would go to the lost Telegram
+        if one(con, "SELECT 1 FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ?", f"user:{a['id']}", core.now() - MOVE_GAP):
+            raise ApiError("rate_limited", "move_wait")
+        try:
+            move.move(con, a, b)
+        except ValueError:
+            raise ApiError("conflict", "move_refused") from None  # staff, a ban, this Telegram's own data: the support's
+        notify(con, b["id"], "account_moved", f"am:{core.now()}")  # b holds the old Telegram now
+        core.log_action(con, a["id"], "account_self_move", f"user:{a['id']}", json.dumps({"other": b["id"]}))
 
 
 SID_WAIT = 30 * 86400  # how long the one turned away waits to hear the ID is free (then the parked message lapses)
@@ -255,7 +306,7 @@ def id_clash(con, sid: str, new: int, old: int) -> None:
 # Last: the package's other areas first, so all its names exist before any other domain loads (as when it
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
-from . import badges, consents, deletion, journal, me_page, prefill, schedules, settings  # noqa: E402,F401
+from . import badges, consents, deletion, journal, me_page, move, prefill, schedules, settings  # noqa: E402,F401
 from .. import chatsync, core, guests  # noqa: E402
 from ..profiles import _celebrate, _levels  # noqa: E402
 from ..seats import ev_ref, notify  # noqa: E402

@@ -285,7 +285,7 @@
       void settled.then(() => { if (!session.banned && !session.revoked) void loadSupport(); });
       requestAnimationFrame(() => setTimeout(warmNavigation));
       // A Microsoft return without a start parameter can still carry a verified pending claim.
-      const microsoftReturn = !!session.me?.msPending;
+      const microsoftReturn = !!(session.me?.msPending || session.me?.msMove);
       // a game I'm still in: straight back into it (a sheet like a tap's: the launch's moments wait behind it)
       // (not on the last launch's copy: an /api/me that failed or was overtaken; not over a Microsoft return)
       const game = !microsoftReturn && resumeGame(session.me?.game, tg.startParam, session.failed || session.me === cached);
@@ -303,7 +303,7 @@
         void afisha.then(() => { if (!session.banned && !session.revoked) moment(greet, true); }); // a toast, or the team's own hello: no offer
       }
       if (tg.startParam) deepLink();
-      else if (session.me?.msPending) msBack();
+      else if (microsoftReturn) msBack();
       void credits.then(() => {
         const v = data.credits?.version, k = `cr.asked.${v}`;
         if (data.credits?.mine?.consent !== null || data.credits?.mine == null || ui.gate) return;
