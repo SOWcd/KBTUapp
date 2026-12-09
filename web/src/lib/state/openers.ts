@@ -73,6 +73,7 @@ export const chunks = {
   research: () => import('../../screens/forum/Research.svelte'),
   researchForm: () => import('../../screens/forum/ResearchForm.svelte'),
   researchPropose: () => import('../../screens/forum/ResearchPropose.svelte'),
+  researchResults: () => import('../../screens/forum/ResearchResults.svelte'),
   help: () => import('../../screens/profile/HelpSheet.svelte'),
   feedback: () => import('../../screens/profile/FeedbackSheet.svelte'),
   voices: () => import('../../screens/admin/AdminVoices.svelte'),
@@ -216,7 +217,8 @@ export const openers = {
   adminVoices: () => lazy(chunks.voices, {}),
   /** the creator's AI accounts and their limits (Profile's top left, the bot's warning) */
   research: () => { void loadResearch(); void lazy(chunks.research, {}); },
-  researchForm: (survey: ResearchSurvey) => asResearchStudent(() => void lazy(chunks.researchForm, { survey })),
+  // my own survey opens on its answers (and its Share), anyone else's on its questions
+  researchForm: (survey: ResearchSurvey) => asResearchStudent(() => void lazy(survey.mine ? chunks.researchResults : chunks.researchForm, { survey })),
   researchPropose: () => asResearchStudent(() => void lazy(chunks.researchPropose, {})),
   adminResearch: () => { void loadResearchRequests(); void lazy(() => import('../../screens/admin/AdminResearch.svelte'), {}); },
   /** Secret Santa's welcome over Studio (the bot's sn_, Studio's row): how it works and the one start */

@@ -270,6 +270,12 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     if kind == "chat_approved":  # ca:<chat>, to each who suggested it, while it is still in the catalog: the Chats screen
         c = one(con, "SELECT title, kind, forum FROM chats WHERE id = ? AND status = 'live'", int(ref[1]))
         return (*texts.chat_approved(lang, "forum" if c["forum"] else c["kind"], c["title"]), "chats") if c else None
+    if kind == "research_request":  # rr:<id>, to the creator while it waits
+        r = one(con, "SELECT 1 FROM research_requests WHERE id = ? AND approved_at IS NULL", int(ref[1]))
+        return (*texts.bot_message(lang, kind), "capps") if r else None
+    if kind == "research_live":  # rl:<id>, to its author while their survey is open: that survey
+        f = one(con, "SELECT 1 FROM forms WHERE slug = ? AND closed_at IS NULL", f"r{ref[1]}")
+        return (*texts.bot_message(lang, kind), f"rs_r{ref[1]}") if f else None
     if kind in ("anon_feedback", "helper_offer"):  # afb:<day> | ho:<id>, to the creator: the template only, the words are read in Admin
         boss = one(con, "SELECT 1 FROM users WHERE id = ? AND is_founder = 1 AND role = 'admin'", m["user_id"])  # still the creator
         return (*texts.bot_message(lang, kind), "voices") if boss else None
