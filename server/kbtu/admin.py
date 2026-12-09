@@ -200,6 +200,11 @@
                                 says: the creator's own decision), "needsPhone", "coverPath" a picture file on this machine,
                                 emoji, color and seats (no limit) have defaults; "status": "draft" keeps it a draft.
                                 Prints `published <id>` (or `draft <id>`) and the event's t.me link
+  .venv/bin/python -m kbtu.admin event edit <event id> --json <file | -> | --gz <base64 gzip json>   a draft's or a published
+                                event's given fields changed by the editor's rules (event new's fields: startsAt/endsAt ISO with
+                                an offset, "form" the sign-up questions, price/payToName/payPhone, "cover" or "coverPath"), the rest
+                                kept; a published one tells those signed up of a new time or place as Studio does. In the audit
+                                log (field names only); prints `edited <id>`
   .venv/bin/python -m kbtu.admin event list <club slug>   its events, newest first: id, status, start (Almaty), title
   .venv/bin/python -m kbtu.admin casting from-event <event id> "<YYYY-MM-DD HH:MM>"   its text, cover and place as the club's offline casting, from now to that time (Almaty); tells nobody
   .venv/bin/python -m kbtu.admin fill-categories               clubs with no category get one from the AI (name and description only)
@@ -566,18 +571,18 @@ def _almaty_time(value: str) -> int:
         sys.exit("date must be YYYY-MM-DD HH:MM (Almaty)")
 
 
-def _staged_event(con, cfg: config.Config, v: Viewer, org_id: int, body: dict, src: dict, field: str, then=None, **kw) -> int:
-    """A club's event made by the server, its picture (base64 in src[field]) staged beside the public media directory:
-    `then(eid)` runs in the same transaction, and only a kept event moves its picture into the public one."""
+def _staged_event(con, cfg: config.Config, v: Viewer, org_id: int, body: dict, src: dict, field: str, then=None, edit: int | None = None, **kw) -> int:
+    """A club's event made (or, `edit`, that event changed) by the server, its picture (base64 in src[field]) staged beside
+    the public media directory: `then(eid)` runs in the same transaction, and only a kept event moves its picture into the public one."""
     from tempfile import TemporaryDirectory
-    from .logic import add_photo, staff_create_event
+    from .logic import add_photo, staff_create_event, update_event
     photos = Path(cfg.db_path).resolve().parent / "media"
     with TemporaryDirectory(dir=photos.parent) as staged:
         saved = _event_picture(src, field, Path(staged))
         with db.tx(con):
             if saved:
                 body["coverId"] = add_photo(con, v, saved)["id"]
-            eid = staff_create_event(con, v, org_id, body, "server", **kw)["id"]
+            eid = update_event(con, v, edit, body)["id"] if edit else staff_create_event(con, v, org_id, body, "server", **kw)["id"]
             if then:
                 then(eid)
             if saved:
@@ -675,6 +680,43 @@ def _event_new_quiet(con, cfg: config.Config, slug: str, raw: bytes) -> None:
         sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
     print(f"{status} {eid}")
     print(f"https://t.me/{cfg.bot_username}?startapp=ev_{eid}")
+
+
+# the fields the editor's save always rewrites (evfields.clean_event): an edit starts from the event's own
+EDIT_BASE = {"title": "title", "description": "description", "startsAt": "starts_at", "endsAt": "ends_at", "place": "place",
+             "placeUrl": "place_url", "emoji": "emoji", "color": "color", "seats": "seats", "regUntil": "reg_until",
+             "meetingTag": "meeting_tag", "volunteers": "volunteers", "visibility": "visibility", "leadersFrom": "leaders_from"}
+EDIT_FLAGS = {"lateSignup": "late_signup", "firstYear": "first_year", "needsPhone": "needs_phone", "meeting": "meeting",
+              "forBoard": "for_board", "volunteersSenior": "volunteers_senior"}
+
+
+def _event_edit(con, cfg: config.Config, ref: str, raw: bytes) -> None:
+    """`event edit`: the given fields of a draft or a published event changed by the editor's own rules (update_event),
+    as the creator from Admin (a President's rights there: the price too); the rest kept. In the audit log by field name."""
+    import base64
+    e = one(con, "SELECT * FROM events WHERE id = ?", int(ref)) if CLI_ID.fullmatch(ref) else None
+    boss = one(con, "SELECT id FROM users WHERE is_founder = 1") or sys.exit("needs the creator (`founder`)")
+    if not e:
+        sys.exit("no such event")
+    given = _event_input(raw)
+    for k in ("startsAt", "endsAt", "regUntil"):
+        if isinstance(given.get(k), str):
+            given[k] = _event_time(given[k], k)
+    if (cover := given.pop("coverPath", None)) is not None:
+        try:
+            given["cover"] = base64.b64encode(Path(cover).read_bytes()).decode()
+        except (OSError, TypeError):
+            sys.exit("coverPath: no such file")
+    body = {k: e[c] for k, c in EDIT_BASE.items()} | {k: bool(e[c]) for k, c in EDIT_FLAGS.items()} | given
+    v = Viewer(boss[0], "admin", True, staff_org=e["org_id"], lent_full=True)
+
+    def log(eid: int) -> None:
+        log_action(con, v.id, "staff_event", f"event:{eid}", json.dumps({"do": "edit", "via": "server", "fields": sorted(given)}))
+    try:
+        eid = _staged_event(con, cfg, v, e["org_id"], body, body, "cover", log, edit=e["id"])
+    except ApiError as exc:  # the code alone: its message may be a field's name, never the event's words
+        sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
+    print(f"edited {eid}")
 
 
 def _vol_import(con, rest: list[str]) -> None:
@@ -1557,6 +1599,12 @@ def main(args: list[str]) -> None:
         except OSError:
             sys.exit(f"{args[4]}: can't read it")
         _event_new_quiet(con, cfg, args[2], raw)
+    elif cmd == "event" and args[1:2] == ["edit"] and (len(args) == 3 and gz is not None or len(args) == 5 and args[3] == "--json"):
+        try:
+            raw = gz if gz is not None else getattr(sys.stdin, "buffer", sys.stdin).read(EVENT_STDIN + 1) if args[4] == "-" else Path(args[4]).read_bytes()
+        except OSError:
+            sys.exit(f"{args[4]}: can't read it")
+        _event_edit(con, cfg, args[2], raw)
     elif cmd == "event" and len(args) == 3 and args[1] == "list":
         org = one(con, "SELECT id FROM orgs WHERE slug = ?", args[2]) or sys.exit(f"no club {args[2]!r} (see `orgs`)")
         for e in rows(con, "SELECT id, status, starts_at, title FROM events WHERE org_id = ? ORDER BY starts_at DESC", org[0]):
