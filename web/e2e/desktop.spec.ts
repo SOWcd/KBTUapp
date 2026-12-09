@@ -8,6 +8,13 @@ import ru, { type Key } from '../src/lib/i18n/ru';
 const tr = (k: Key) => ru[k] as string;
 const pill = (p: Phone, k: Key) => p.page.locator('header').getByRole('button', { name: tr(k), exact: true });
 
+async function gallery(p: Phone, menu: 'web.menu' | 'common.more' = 'web.menu') {
+  if (menu === 'web.menu') await pill(p, menu).click();
+  else await p.page.locator('[data-more]:visible').first().click();
+  await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
+  return p.page.getByRole('region', { name: tr('gallery.title'), exact: true });
+}
+
 /** the screen checked, then (in the Linux browser) compared with its picture, as e2e/snap.spec.ts does */
 async function shot(p: Phone, name: string) {
   await p.look(name);
@@ -49,14 +56,69 @@ test('an event open', async ({ open }) => {
 
 test('a photo open: its actions are named under ⋯, never one blind tap', async ({ open }) => {
   const p = await settled(await open('Ali'));
-  await pill(p, 'web.menu').click();
-  await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
+  await gallery(p);
   // Gallery's "+" is the top-right pill, not a button floating over the photos (owner, Dec 8)
   await expect(pill(p, 'album.addMine')).toBeVisible();
   await expect(p.page.getByRole('button', { name: tr('album.addMine'), exact: true })).toHaveCount(1);
+  const opened = p.page.waitForEvent('filechooser');
+  await pill(p, 'album.addMine').click();
+  const picker = await opened;
+  expect(picker.isMultiple()).toBe(true);
+  expect(await picker.element().getAttribute('accept')).toBe('image/*');
   await p.page.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first().click();
   await pill(p, 'common.more').click();
   await expect(p.page.getByRole('menuitem', { name: tr('cm.report'), exact: true })).toBeVisible();
+});
+
+test('Gallery waits for current posting permission even with the older permission in its launch copy', async ({ open, page }) => {
+  const p = await settled(await open('Ali'));
+  await gallery(p);
+  await expect(pill(p, 'album.addMine')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith(':snapshot'));
+    return key ? JSON.parse(localStorage.getItem(key)!).value.gallery.length : 0;
+  })).toBeGreaterThan(0);
+  await page.addInitScript(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith(':snapshot'));
+    if (!key) return;
+    const snap = JSON.parse(localStorage.getItem(key)!);
+    snap.value.galleryPost = { placeConsent: false };
+    localStorage.setItem(key, JSON.stringify(snap));
+  });
+  const pending = Promise.withResolvers<void>();
+  await page.route('**/api/gallery', async (route) => {
+    await pending.promise;
+    const response = await route.fetch();
+    const body = await response.json();
+    delete body.post;
+    await route.fulfill({ response, json: body });
+  });
+  try {
+    await page.reload();
+    const view = await gallery(p);
+    await expect(view.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first()).toBeVisible();
+    await expect(p.page.getByRole('button', { name: tr('album.addMine'), exact: true })).toHaveCount(0);
+    const readOnly = page.waitForResponse((response) => response.url().endsWith('/api/gallery'));
+    pending.resolve();
+    await readOnly;
+    await expect(view.getByText(tr('gallery.note'))).toBeVisible();
+    await expect(p.page.getByRole('button', { name: tr('album.addMine'), exact: true })).toHaveCount(0);
+  } finally {
+    pending.resolve();
+  }
+});
+
+test('Gallery keeps the floating picker when the desktop bar fails to load', async ({ open, page, faults }) => {
+  await page.addInitScript(() => { try { sessionStorage.setItem('kb-reloaded', String(Date.now())); } catch { /* storage blocked */ } });
+  await page.route('**/assets/StandaloneBar-*.js', (route) => route.abort());
+  faults.allow.push(/StandaloneBar-.*\.js/, /net::ERR_FAILED/);
+  const p = await settled(await open('Ali'));
+  const view = await gallery(p, 'common.more');
+  const add = view.getByRole('button', { name: tr('album.addMine'), exact: true });
+  await expect(add).toBeVisible();
+  const opened = page.waitForEvent('filechooser');
+  await add.click();
+  expect((await opened).isMultiple()).toBe(true);
 });
 
 test('wide Events page: the tabs a side rail left of the page, featured cards above the agenda', async ({ page, open }) => {

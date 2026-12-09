@@ -229,9 +229,17 @@
     void afishaIn.then(() => idle(() => {
       if (student !== uid) return;
       loadMine();
-      void loadGallery();
       void loadInbox(true);
     }));
+  });
+  // A role change can revoke posting while the same student still has the Gallery open.
+  const galleryViewer = $derived(student !== null && !session.me?.student?.manual ? `${student}:${session.me?.role}` : null);
+  let previousGalleryViewer: string | null = null;
+  $effect(() => {
+    const viewer = galleryViewer;
+    if (previousGalleryViewer !== null) data.galleryPost = viewer === null ? null : undefined;
+    previousGalleryViewer = viewer;
+    if (viewer !== null) void afishaIn.then(() => idle(() => { if (galleryViewer === viewer) void loadGallery(); }));
   });
 
   function warmNavigation() {
@@ -265,8 +273,8 @@
       }
       data.events = snap.events; data.orgs = snap.orgs; data.schedule = snap.schedule; data.posts = snap.posts; data.castings = snap.castings ?? []; data.friends = snap.friends ?? null; data.myCard = snap.myCard ?? null; data.news = snap.news ?? null; data.studio = snap.studio ?? {}; data.team = snap.team ?? {}; data.eventsReady = true;
       data.scheduleReady = !!snap.schedule.length; data.postsReady = !!snap.posts.length;
-      // (galleryPost: the Gallery's Add from the start, its grid takes it as it opens)
-      data.gallery = snap.gallery ?? []; data.galleryAlbums = snap.galleryAlbums ?? []; data.galleryPost = snap.galleryPost ?? null;
+      // The photos can draw immediately. Add needs the current posting permission from loadGallery.
+      data.gallery = snap.gallery ?? []; data.galleryAlbums = snap.galleryAlbums ?? [];
       setTimeout(() => moment(installHint)); // the last launch's word is enough to decide: at once, not after the server
     }
     const cached = inTelegram && snap ? session.me : undefined; // still this after the load: the server's answer never came

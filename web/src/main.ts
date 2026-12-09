@@ -28,7 +28,8 @@ if (web && 'serviceWorker' in navigator) {
 // The side pills beside the capsule (ui/StandaloneBar): the web app's, and Telegram's on a computer, where Telegram's own
 // buttons are in the window's header (owner, Nov 28: those corners stood empty). Not in its full screen: there Telegram
 // draws its buttons over the page's corners, as on a phone.
-const pills = () => { ui.pills = web || (tgDesktop && !admissions && !tg.isFullscreen()); document.documentElement.toggleAttribute('data-pills', ui.pills); };
+let hasDesktopBar = false;
+const pills = () => { ui.pills = web || (hasDesktopBar && !tg.isFullscreen()); document.documentElement.toggleAttribute('data-pills', ui.pills); };
 pills();
 if (tgDesktop) on('fullscreenChanged', pills);
 // the iPhone app draws the tab bar itself (UITabBar): Nav keeps only its corner button (lib/native.ts 'tabs')
@@ -81,6 +82,8 @@ void loadLang(i18n.lang).catch(() => loadLang('ru')).catch(() => {}).then(async 
   // a phone never loads it; without it (the network) the app opens as before
   else if (inTelegram) {
     const bar = await standaloneBar;
+    hasDesktopBar = !!bar;
+    pills();
     bootOut(), mount(App, { target: app, props: { standaloneBar: bar } });
   }
   else mount((await import('./screens/WebEntrance.svelte')).default, { target: app });
