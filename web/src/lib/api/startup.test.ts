@@ -16,7 +16,7 @@ const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8
 const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find((m) => m[1].includes('window.__kbFirst'))![1];
 type First = { auth: string; at: number; r: Record<string, { promise: Promise<Response>; hidden: boolean }> };
 
-function launch(platform = 'ios', options: { pathname?: string; stored?: boolean; legacy?: boolean; blocked?: boolean; hidden?: boolean; me?: Promise<Response> } = {}) {
+function launch(platform = 'ios', options: { pathname?: string; stored?: boolean; legacy?: boolean; blocked?: boolean; hidden?: boolean; me?: Promise<Response>; web?: { opened: boolean; ua: string } } = {}) {
   tg.kind = /^android/.test(platform) ? 'android' : platform === 'ios' ? 'ios' : /^web/.test(platform) ? 'web' : 'desktop';
   const params = { tgWebAppData: tg.initData, tgWebAppPlatform: platform };
   const fetch = vi.fn(async (url: string) => url.startsWith('/api/me?') && options.me ? options.me : Response.json(url.startsWith('/api/me?') ? { id: 7, reportLog: [] } : []));
@@ -28,7 +28,9 @@ function launch(platform = 'ios', options: { pathname?: string; stored?: boolean
   runInNewContext(script, {
     window, document, fetch, URLSearchParams, Date,
     AbortSignal: options.legacy ? undefined : AbortSignal,
-    location: { pathname: options.pathname ?? '/', hash: options.stored ? '' : '#' + new URLSearchParams(params) },
+    location: { pathname: options.pathname ?? '/', hash: options.stored || options.web ? '' : '#' + new URLSearchParams(params) },
+    localStorage: { getItem: (k: string) => (k === 'kb-open' && options.web?.opened ? '1' : null) },
+    navigator: { userAgent: options.web?.ua ?? '' },
     sessionStorage: { getItem: () => { if (options.blocked) throw new Error('blocked'); return options.stored ? JSON.stringify(params) : null; } },
   });
   return { fetch, first: window.__kbFirst, document };
@@ -60,6 +62,21 @@ it('reuses a stored Telegram launch and bounds early requests with the client ti
   expect(fetch).toHaveBeenCalledWith('/api/me?platform=android', expect.objectContaining({
     headers: { Authorization: 'tma signed-launch' }, signal: expect.any(AbortSignal),
   }));
+});
+
+it.each([['iPhone OS 18', 'ios'], ['Linux; Android 14', 'android'], ['Macintosh', 'web']])('asks with the session cookie in a browser that opened the app before (%s)', async (ua, kind) => {
+  tg.initData = '';
+  const { fetch, first } = launch('web', { web: { opened: true, ua } });
+  expect(first?.auth).toBe('');
+  expect(fetch).toHaveBeenCalledTimes(6);
+  expect(fetch).toHaveBeenCalledWith(`/api/me?platform=${kind}`, expect.objectContaining({ headers: { 'X-KBTU': '1' } }));
+});
+
+it('asks for nothing on a first visit outside Telegram', () => {
+  tg.initData = '';
+  const { fetch, first } = launch('web', { web: { opened: false, ua: 'iPhone' } });
+  expect(first).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('still starts on old webviews and with blocked session storage', async () => {
