@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter/opsz.css';
 import './ui/tokens.css';
+import './ds/tokens.css'; // the new design system's tokens (DESIGN.md), live only under a .ds root
 import './ui/base.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
