@@ -32,9 +32,9 @@ _MISSED = """NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id A
 
 
 def hot_round(con) -> None:
-    """The bot's round (chores), every 5 minutes: queue both notices."""
+    """The bot's round (chores), every 5 minutes: queue both notices; none at night (a held one is stale by morning)."""
     with tx(con):  # the round's mark and its rows commit together
-        if core._once(con, "fch_hot", str(core.now() // 300)):
+        if not core.night(core.now()) and core._once(con, "fch_hot", str(core.now() // 300)):
             _queue(con, core.now())
 
 
