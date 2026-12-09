@@ -1,0 +1,254 @@
+{
+"title": "Study questionnaire for students participating in Sue Clarkes research project (2)",
+"description": "Thank you for filling in this questionnaire for a study of marketing careers.",
+"questions": [
+{
+"id": "raf769f4a7718418482bb4b6752318fc0",
+"type": "Question.TextField",
+"title": "Other important factors for job selection (if any)",
+"order": 10500500.0,
+"required": false,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "rb2d254831e834e55ac11be236634eb66",
+"type": "Question.Choice",
+"title": "\nWhich would you prefer working in?\n",
+"order": 22000500.0,
+"required": true,
+"questionInfo": "{\"Choices\":[{\"Description\":\"A city\",\"FormsProDisplayRTText\":\"A city\"},{\"Description\":\"A town\",\"FormsProDisplayRTText\":\"A town\"},{\"Description\":\"Countryside\",\"FormsProDisplayRTText\":\"Countryside\"}],\"ChoiceType\":1,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r3cbb2c5d42e34304bc1a70d86b11f827",
+"type": "Question.TextField",
+"title": "Where would you like to be in your career in the next 10 years?",
+"order": 26000500.0,
+"required": true,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "red30f259ed724820963382f7f772f956",
+"type": "Question.TextField",
+"title": "Why did you select that choice?",
+"order": 20000500.0,
+"required": false,
+"questionInfo": "{\"Multiline\":false,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r4827a5971dce478db4fcf386c69d3f2b",
+"type": "Question.TextField",
+"title": "Other important location factors (if any)",
+"order": 24500500.0,
+"required": false,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "ra7d3891795da481eab4cd55ca20e0c17",
+"type": "Question.Choice",
+"title": "At the end of the course, what will be the highest level of education you have achieved? ",
+"order": 8000500.0,
+"required": true,
+"questionInfo": "{\"Choices\":[{\"Description\":\"Level 3 - A levels, Level 3 awards, NVQ, diplomas and certificates\",\"FormsProDisplayRTText\":\"<b>Level 3</b> -&nbsp;A levels, Level 3 awards, NVQ, diplomas and certificates\"},{\"Description\":\"Level 4 \\t- Higher national certificate (HNC) Level 4 awards, NVQ, diplomas and certificates, Certificate of higher education (CertHE)\",\"FormsProDisplayRTText\":\"<b>Level 4</b> \\t-&nbsp;Higher national certificate (HNC) Level 4 awards, NVQ, diplomas and certificates, Certificate of higher education (CertHE)\"},{\"Description\":\"Level 5 - Foundation degree, Level 5 awards, NVQ, diplomas and certificates, Diploma of higher education (DipHE)\",\"FormsProDisplayRTText\":\"<b>Level 5</b> -&nbsp;Foundation degree, Level 5 awards, NVQ, diplomas and certificates, Diploma of higher education (DipHE)\"},{\"Description\":\"Level 6 - Bachelor’s degree (with or without honours), Graduate diploma, Graduate certificate, Level 6 awards, NVQ, diplomas and certificates, Degree apprenticeship\",\"FormsProDisplayRTText\":\"<b>Level 6</b> -&nbsp;Bachelor’s degree (with or without honours), Graduate diploma, Graduate certificate, Level 6 awards, NVQ, diplomas and certificates, Degree apprenticeship\"},{\"Description\":\"Level 7 - Master’s degree, Graduate diploma, Graduate certificate, Level 6 awards, NVQ, diplomas and certificates, Degree apprenticeship\",\"FormsProDisplayRTText\":\"<b>Level 7</b> -&nbsp;Master’s degree, Graduate diploma, Graduate certificate, Level 6 awards, NVQ, diplomas and certificates, Degree apprenticeship\"},{\"Description\":\"Level 8 - Doctorate or PhD, Level 8 awards, diplomas, and certificates\",\"FormsProDisplayRTText\":\"<b>Level 8</b> -&nbsp;Doctorate or PhD, Level 8 awards, diplomas, and certificates\"},{\"Description\":\"Other (please specify next)\",\"FormsProDisplayRTText\":\"Other (please specify next)\"}],\"ChoiceType\":2,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "rbfcdc047f2eb451b8889dc7e31bbd4f6",
+"type": "Question.TextField",
+"title": "When are you due to finish/graduate?",
+"order": 7000500.0,
+"required": true,
+"questionInfo": "{\"Multiline\":false,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r30e8e226492046b3823937d484f1bd40",
+"type": "Question.TextField",
+"title": "What is the anticipated job title of your first marketing role? ",
+"order": 16500500.0,
+"required": true,
+"questionInfo": "{\"Multiline\":false,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r243afff3d9b34a348b4cbe772ee5518d",
+"type": "Question.TextField",
+"title": "How is work/life balance important to you, and what would be your ideal?",
+"order": 21000500.0,
+"required": true,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r616e2f5227ab47748f1b383071c76534",
+"type": "Question.TextField",
+"title": "What is your anticipated starting salary for your first marketing role?",
+"order": 17000500.0,
+"required": true,
+"questionInfo": "{\"Multiline\":false,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "red1d84580e1244ba8164a77a8bafe188",
+"type": "Question.TextField",
+"title": "Do you have anything else you'd like to share about any aspirations for your future career?",
+"order": 27000500.0,
+"required": false,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r6cbefb055a654cd7bd04942601310508",
+"type": "Question.Choice",
+"title": "What is your age?",
+"order": 9000500.0,
+"required": true,
+"questionInfo": "{\"Choices\":[{\"Description\":\"16-18\",\"FormsProDisplayRTText\":\"16-18\"},{\"Description\":\"19-22\",\"FormsProDisplayRTText\":\"19-22\"},{\"Description\":\"23-26\",\"FormsProDisplayRTText\":\"23-26\"},{\"Description\":\"26-29\",\"FormsProDisplayRTText\":\"26-29\"},{\"Description\":\"30+\",\"FormsProDisplayRTText\":\"30+\"}],\"ChoiceType\":1,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r672addcf6008447fa3e697dabaf78e85",
+"type": "Question.Choice",
+"title": "Is where your job is based important to you?",
+"order": 19000500.0,
+"required": true,
+"questionInfo": "{\"Choices\":[{\"Description\":\"Yes\",\"FormsProDisplayRTText\":\"Yes\"},{\"Description\":\"No\",\"FormsProDisplayRTText\":\"No\"},{\"Description\":\"Unsure\",\"FormsProDisplayRTText\":\"Unsure\"}],\"ChoiceType\":1,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r7a6f9577eb4d46668dc5c0341956c5cb",
+"type": "Question.Choice",
+"title": "What is important to you when choosing where to live? (Select all that apply)",
+"order": 24000500.0,
+"required": false,
+"questionInfo": "{\"Choices\":[{\"Description\":\"Career opportunities\",\"FormsProDisplayRTText\":\"Career opportunities\"},{\"Description\":\"Village lifestyle\",\"FormsProDisplayRTText\":\"Village lifestyle\"},{\"Description\":\"Public transport connections and availability\",\"FormsProDisplayRTText\":\"Public transport connections and availability\"},{\"Description\":\"Arts and culture\",\"FormsProDisplayRTText\":\"Arts and culture\"},{\"Description\":\"Nightlife\",\"FormsProDisplayRTText\":\"Nightlife\"},{\"Description\":\"Access to outdoors/nature\",\"FormsProDisplayRTText\":\"Access to outdoors/nature\"},{\"Description\":\"Housing market/cost of Living\",\"FormsProDisplayRTText\":\"Housing market/cost of Living\"},{\"Description\":\"Dining and bars\",\"FormsProDisplayRTText\":\"Dining and bars\"},{\"Description\":\"Proximity to friends/family\",\"FormsProDisplayRTText\":\"Proximity to friends/family\"},{\"Description\":\"Schools\",\"FormsProDisplayRTText\":\"Schools\"},{\"Description\":\"City Lifestyle\",\"FormsProDisplayRTText\":\"City Lifestyle\"},{\"Description\":\"Town lifestyle\",\"FormsProDisplayRTText\":\"Town lifestyle\"},{\"Description\":\"Shopping facilities\",\"FormsProDisplayRTText\":\"Shopping facilities\"},{\"Description\":\"Access to healthcare\",\"FormsProDisplayRTText\":\"Access to healthcare\"},{\"Description\":\"Other (please specify next)\",\"FormsProDisplayRTText\":\"Other (please specify next)\"}],\"ChoiceType\":2,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "rf9c99d14be5b4a839ad1bb73e0268a57",
+"type": "Question.Choice",
+"title": "Would you consider a role/career in destination marketing e.g.: promoting the Lake District, Peak District, Manchester, London, Scotland, The Cotswold’s etc.?",
+"order": 13000500.0,
+"required": true,
+"questionInfo": "{\"Choices\":[{\"Description\":\"Yes\",\"IsGenerated\":false,\"IsMathOption\":false},{\"Description\":\"No\",\"IsGenerated\":false,\"IsMathOption\":false},{\"Description\":\"Unsure \",\"IsMathOption\":false,\"FormsProDisplayRTText\":\"Unsure&nbsp;\"}],\"ChoiceType\":1,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r3d9135f3b1b94f768c0b2992dfda81b6",
+"type": "Question.TextField",
+"title": "What course are you currently studying?",
+"order": 5000500.0,
+"required": true,
+"questionInfo": "{\"Multiline\":false,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r5355d4811be44dbf9402ff22b8637e4f",
+"type": "Question.TextField",
+"title": "Why did you select that choice?",
+"order": 14000500.0,
+"required": true,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r61b6d1cf0a4f479797769965fb3f8cfa",
+"type": "Question.TextField",
+"title": "Other qualifications not specified above",
+"order": 8500500.0,
+"required": false,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "rb803eae49e22402bb8f100579284bb73",
+"type": "Question.TextField",
+"title": "Why did you select that choice?",
+"order": 23000500.0,
+"required": false,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r87b42e4d11ad4bbf88c700e9944af54e",
+"type": "Question.Choice",
+"title": "What is important to you when you are considering applying for a job?  (Select all that apply)",
+"order": 10000500.0,
+"required": true,
+"questionInfo": "{\"Choices\":[{\"Description\":\"Job title\",\"FormsProDisplayRTText\":\"Job title\"},{\"Description\":\"Progression opportunities\",\"FormsProDisplayRTText\":\"Progression opportunities\"},{\"Description\":\"Location\",\"FormsProDisplayRTText\":\"Location\"},{\"Description\":\"Salary \",\"FormsProDisplayRTText\":\"Salary \"},{\"Description\":\"Benefits\",\"FormsProDisplayRTText\":\"Benefits\"},{\"Description\":\"Company culture\",\"FormsProDisplayRTText\":\"Company culture\"},{\"Description\":\"Professional development opportunities\",\"FormsProDisplayRTText\":\"Professional development opportunities\"},{\"Description\":\"Work/life balance\",\"FormsProDisplayRTText\":\"Work/life balance\"},{\"Description\":\"Other (please specify next)\",\"FormsProDisplayRTText\":\"Other (please specify next)\"}],\"ChoiceType\":2,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r182b99c36b214334914271bdd9fa6234",
+"type": "Question.TextField",
+"title": "Other marketing environments you would consider (if any and why?)",
+"order": 12500500.0,
+"required": false,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r0ea79bc890714793959ef734aa019cca",
+"type": "Question.TextField",
+"title": "Why did you select that choice?",
+"order": 16000500.0,
+"required": false,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r0f454bf5b353407d8c83757a41e1a3f0",
+"type": "Question.Choice",
+"title": "If you are considering a career in marketing, which of the following would you consider working in? (Select all that apply)",
+"order": 12000500.0,
+"required": true,
+"questionInfo": "{\"Choices\":[{\"Description\":\"Agency\",\"FormsProDisplayRTText\":\"Agency\"},{\"Description\":\"In-house marketing department\",\"FormsProDisplayRTText\":\"In-house marketing department\"},{\"Description\":\"Not considering a career in marketing\",\"FormsProDisplayRTText\":\"Not considering a career in marketing\"},{\"Description\":\"Other (please specify next)\",\"FormsProDisplayRTText\":\"Other (please specify next)\"}],\"ChoiceType\":2,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r75fe5180c3ed43bebd9810b4d5ffe63e",
+"type": "Question.TextField",
+"title": "Unique identifier - this should be something you will remember but can't be identified by e.g.: bumblebee",
+"order": 2125500.0,
+"required": true,
+"questionInfo": "{\"Multiline\":false,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r91bf5d31979241bbbc66483200618f23",
+"type": "Question.Choice",
+"title": "When considering an employer, what is important to you? (Select all that apply)",
+"order": 11000500.0,
+"required": true,
+"questionInfo": "{\"Choices\":[{\"Description\":\"Brand\",\"FormsProDisplayRTText\":\"Brand\"},{\"Description\":\"Sustainability credentials\",\"FormsProDisplayRTText\":\"Sustainability credentials\"},{\"Description\":\"CSR policy\",\"FormsProDisplayRTText\":\"CSR policy\"},{\"Description\":\"Location\",\"FormsProDisplayRTText\":\"Location\"},{\"Description\":\"Employer reputation\",\"FormsProDisplayRTText\":\"Employer reputation\"},{\"Description\":\"Pension\",\"FormsProDisplayRTText\":\"Pension\"},{\"Description\":\"Car parking\",\"FormsProDisplayRTText\":\"Car parking\"},{\"Description\":\"Cycle to work schemes\",\"FormsProDisplayRTText\":\"Cycle to work schemes\"},{\"Description\":\"Salary off-set car schemes\",\"FormsProDisplayRTText\":\"Salary off-set car schemes\"},{\"Description\":\"Gym membership\",\"FormsProDisplayRTText\":\"Gym membership\"},{\"Description\":\"Enhanced holiday entitlement (25 days or more + bank holidays)\",\"FormsProDisplayRTText\":\"Enhanced holiday entitlement (25 days or more + bank holidays)\"},{\"Description\":\"Hybrid working\",\"FormsProDisplayRTText\":\"Hybrid working\"},{\"Description\":\"Flexible hours\",\"FormsProDisplayRTText\":\"Flexible hours\"},{\"Description\":\"Training\",\"FormsProDisplayRTText\":\"Training\"},{\"Description\":\"Sick pay\",\"FormsProDisplayRTText\":\"Sick pay\"},{\"Description\":\"Employee benefits scheme\",\"FormsProDisplayRTText\":\"Employee benefits scheme\"},{\"Description\":\"Private medical insurance\",\"FormsProDisplayRTText\":\"Private medical insurance\"},{\"Description\":\"Discount vouchers\",\"FormsProDisplayRTText\":\"Discount vouchers\"},{\"Description\":\"Day off for birthdays\",\"FormsProDisplayRTText\":\"Day off for birthdays\"},{\"Description\":\"Child vouchers\",\"FormsProDisplayRTText\":\"Child vouchers\"},{\"Description\":\"Length of service awards\",\"FormsProDisplayRTText\":\"Length of service awards\"},{\"Description\":\"Bonus/incentives\",\"FormsProDisplayRTText\":\"Bonus/incentives\"},{\"Description\":\"Social opportunities\",\"FormsProDisplayRTText\":\"Social opportunities\"},{\"Description\":\"Location\",\"FormsProDisplayRTText\":\"Location\"},{\"Description\":\"Other (please specify next)\",\"FormsProDisplayRTText\":\"Other (please specify next)\"}],\"ChoiceType\":2,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "rcc99872de18544bab0d09ac14f581e12",
+"type": "Question.Choice",
+"title": "In your first marketing role, what type of job will you be looking for?:",
+"order": 15000500.0,
+"required": true,
+"questionInfo": "{\"Choices\":[{\"Description\":\"Full time\",\"FormsProDisplayRTText\":\"Full time\"},{\"Description\":\"Part time\",\"FormsProDisplayRTText\":\"Part time\"},{\"Description\":\"Contract\",\"FormsProDisplayRTText\":\"Contract\"},{\"Description\":\"Flexible hours\",\"FormsProDisplayRTText\":\"Flexible hours\"}],\"ChoiceType\":1,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "rc73bda4c36354257b72b307cfd55b6ce",
+"type": "Question.TextField",
+"title": "What is your main College/University?",
+"order": 6000500.0,
+"required": true,
+"questionInfo": "{\"Multiline\":false,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r68d511a80e6a468680f7c83fca11c6c1",
+"type": "Question.Choice",
+"title": "What sites or sources would you use to look for jobs? (Select all that apply)",
+"order": 25000500.0,
+"required": true,
+"questionInfo": "{\"Choices\":[{\"Description\":\"Facebook\",\"FormsProDisplayRTText\":\"Facebook\"},{\"Description\":\"LinkedIn\",\"FormsProDisplayRTText\":\"LinkedIn\"},{\"Description\":\"Instagram\",\"FormsProDisplayRTText\":\"Instagram\"},{\"Description\":\"Indeed\",\"FormsProDisplayRTText\":\"Indeed\"},{\"Description\":\"Reed.co.uk\",\"FormsProDisplayRTText\":\"Reed.co.uk\"},{\"Description\":\"Word of mouth or friends/family\",\"FormsProDisplayRTText\":\"Word of mouth or friends/family\"},{\"Description\":\"Job Centres\",\"FormsProDisplayRTText\":\"Job Centres\"},{\"Description\":\"Newspapers and/or brochures\",\"FormsProDisplayRTText\":\"Newspapers and/or brochures\"},{\"Description\":\"Community boards or other posters/flyers\",\"FormsProDisplayRTText\":\"Community boards or other posters/flyers\"},{\"Description\":\"Other (please specify next)\",\"FormsProDisplayRTText\":\"Other (please specify next)\"}],\"ChoiceType\":2,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r25c1b715d7974110a942d9dfdc728b9c",
+"type": "Question.TextField",
+"title": "Other important employer factors (if any)",
+"order": 11500500.0,
+"required": false,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r3befec597f6d4f76877ce6af23274e31",
+"type": "Question.TextField",
+"title": "Other sources of job information (if any)",
+"order": 25500500.0,
+"required": false,
+"questionInfo": "{\"Multiline\":true,\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+},
+{
+"id": "r682ff019446b4a18830f19d1d86971e3",
+"type": "Question.Choice",
+"title": "Ideally, where would you like work?",
+"order": 18000500.0,
+"required": true,
+"questionInfo": "{\"Choices\":[{\"Description\":\"In an office\",\"FormsProDisplayRTText\":\"In an office\"},{\"Description\":\"At home\",\"FormsProDisplayRTText\":\"At home\"},{\"Description\":\"Hybrid (a mix of office and homeworking)\",\"FormsProDisplayRTText\":\"Hybrid (a mix of office and homeworking)\"}],\"ChoiceType\":1,\"AllowOtherAnswer\":false,\"OptionDisplayStyle\":\"ListAll\",\"ShuffleOptions\":false,\"ShowRatingLabel\":false}"
+}
+]
+}
