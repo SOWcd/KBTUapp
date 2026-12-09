@@ -23,7 +23,7 @@ from .bot_dm import MUTE_ROW, _feedback_buttons
 from .chores import _chores, _userpics, offsite_round, post_channel, refresh_chats
 from .config import Config
 from .logic import birthdays, chess, notifications, now, one, rows
-from .logic.core import evdel
+from .logic.core import evdel, night
 
 log = logging.getLogger("kbtu.bot")
 
@@ -31,6 +31,13 @@ GAP = 0.04                  # the postman's sends start this far apart: ≤ 25 a
 SENDERS = 25                # chats the postman writes to at once (one message per chat at a time): its answers take a while
 BATCH = 200                 # queued messages read at once; a full batch is followed by the next in the same round
 LEASE = 60                  # a taken message is free again after this, if its postman died or the network was down
+# automatic, non-urgent notices: held through the night (logic.core.night) and for an hour after an owner's broadcast
+# reached the person (owner, Dec 9: 443 fch_hot at 23:35 right after a broadcast). Every other kind goes on time:
+# reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
+QUIET = frozenset({"fch_hot", "fch_reactions", "fch_comments", "forum_week", "friend_new", "friend_request", "friend_invite",
+                   "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
+                   "chat_suggested", "memo_ready"})
+AFTER_BROADCAST = 3600
 MARK_AGAIN = (1, 3)         # a delivered message's mark waits out a busy database this many more times (each up to BUSY_MS): unmarked, it goes again after LEASE
 
 
@@ -605,14 +612,17 @@ def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = T
             or m["kind"] in ("fch_comments", "forum_week", "fch_hot", "fch_reactions") and not forum_channel:
         return _mark(con, m, False, "gone")
     try:
+        after = _hold(con, m, t)
         if m["kind"] == "rate":  # a reminder queued with the old fallback may be due before ratings open
             e = one(con, "SELECT starts_at, ends_at FROM events WHERE id = ? AND ends_at IS NULL AND starts_at IS NOT NULL",
                     int(m["ref"].split(":")[1]))
-            if e and (after := logic.end_of(e) + 3600) > t:
-                con.execute("""UPDATE bot_outbox SET send_after = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
-                            AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
-                            (after, m["id"], m["user_id"], m["kind"], m["ref"], t + lease))
-                return None
+            if e and logic.end_of(e) + 3600 > t:
+                after = logic.end_of(e) + 3600
+        if after:
+            con.execute("""UPDATE bot_outbox SET send_after = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
+                        AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
+                        (after, m["id"], m["user_id"], m["kind"], m["ref"], t + lease))
+            return None
         msg = _render(con, m)
     except sqlite3.OperationalError as exc:  # busy or locked: passing, so it stays taken and goes again after its lease
         log.warning("postman: row %s kind %s render: %s", m["id"], m["kind"], type(exc).__name__)
@@ -624,6 +634,18 @@ def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = T
     if msg is None:
         _mark(con, m, False, "gone")
     return msg
+
+
+def _hold(con, m, t: int) -> int:
+    """When a QUIET message may go instead of now (0: now): the night's end, or an hour after this person's broadcast
+    went (one still queued for them counts as going now)."""
+    if m["kind"] not in QUIET:
+        return 0
+    if end := night(t):
+        return end
+    b = one(con, """SELECT MAX(COALESCE(sent_at, ?)) FROM bot_outbox WHERE user_id = ? AND kind = 'app_broadcast'
+        AND error IS NULL AND (sent_at IS NULL OR sent_at > ?)""", t, m["user_id"], t - AFTER_BROADCAST)[0]
+    return b + AFTER_BROADCAST if b else 0
 
 
 def _pushed(con, m, at: int | None = None) -> None:

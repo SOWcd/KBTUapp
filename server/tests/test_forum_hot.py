@@ -8,7 +8,7 @@ from kbtu import db, logic, outbox, texts
 from test_core import env, login, set_clock  # noqa: F401  (env: the fixture)
 
 F = logic.fchannel
-T = 2_000_000_000
+T = 2_000_000_000 + 3 * 3600  # 11:33 in Almaty: outside the quiet hours
 
 
 def world(env, monkeypatch, n=7):
@@ -140,6 +140,20 @@ def test_hot_notice_rechecked_at_delivery(env, monkeypatch):
     assert outbox._render(con, {**rows[f], "lang": "ru", "tg_id": 6}) is not None
     t[0] += 3600
     assert outbox._render(con, {**rows[f], "lang": "ru", "tg_id": 6}) is None   # the hour's talk is over
+
+
+def test_nothing_queued_at_night(env, monkeypatch):
+    con, ids, t = world(env, monkeypatch)
+    t[0] = logic.core.day_start(T) + 23 * 3600
+    for who in ids[1:4]:
+        comment(con, 1, who, t[0])
+    tick(con, t)
+    assert queued(con, "fch_hot") == []            # 23:05: quiet hours
+    t[0] = logic.core.day_start(T) + 86400 + 9 * 3600
+    for who in ids[1:4]:
+        comment(con, 1, who, t[0])
+    tick(con, t)
+    assert queued(con, "fch_hot") == ids[4:]       # 09:05: the morning's hot post goes out
 
 
 def test_texts_open_with_an_emoji():

@@ -146,6 +146,12 @@ def day_start(ts: int) -> int:
     return (ts + TZ) // 86400 * 86400 - TZ
 
 
+def night(ts: int) -> int:
+    """Quiet hours, 23:00-09:00 Almaty: the moment they end when `ts` falls inside them, else 0."""
+    s = (ts + TZ) % 86400
+    return ts + (9 * 3600 - s) % 86400 if s >= 23 * 3600 or s < 9 * 3600 else 0
+
+
 def at(date: str, hm: str) -> int:
     """A form's 'YYYY-MM-DD' and 'HH:MM' in Almaty as a timestamp."""
     y, m, d = (int(x) for x in date.split("-"))
