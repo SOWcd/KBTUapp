@@ -522,15 +522,16 @@ test('Games, the picker', async ({ open }) => {
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('[data-game] img')].every((i) => i.complete && i.naturalWidth > 0))).toBe(true); // the covers' pictures
   // the sheet alone: the profile behind it settles at a scroll a few px apart from run to run
   await shot(p, 'games', page.getByRole('dialog').filter({ has: page.locator('[data-game=chess]') }));
 });
 
-// The picker's three layouts (?games=a|b|c, Games.svelte), for the owner to pick from: each at 375 and 430 px, saved beside
-// the baselines (e2e/snapshots/games: looked at, never compared, never committed). Dark shows the chess cover with two
+// The picker's two art directions (?art=noir|pearl, Games.svelte), for the owner to pick from: each at 375 and 430 px, saved
+// beside the baselines (e2e/snapshots/games: looked at, never compared, never committed). Dark shows the chess cover with two
 // challenges waiting (a made-up count; their notice's own request never answers), light the cover's "new" word.
-// Goes with the variants once he picks.
-for (const v of ['a', 'b', 'c'] as const) for (const w of [375, 430]) test(`Games, the picker's variants: ${v} at ${w}`, async ({ open, page }, info) => {
+// Goes with the losing direction once he picks.
+for (const v of ['noir', 'pearl'] as const) for (const w of [375, 430]) test(`Games, the picker's art: ${v} at ${w}`, async ({ open, page }, info) => {
   await page.setViewportSize({ width: w, height: w === 375 ? 812 : 932 });
   if (info.project.name.endsWith('dark')) {
     await page.route((u) => u.pathname === '/api/me', async (route) => {
@@ -540,11 +541,12 @@ for (const v of ['a', 'b', 'c'] as const) for (const w of [375, 430]) test(`Game
     });
     await page.route((u) => u.pathname === '/api/chess/challenges', () => { /* held */ });
   }
-  const p = await settled(await open('Ali', { path: `/?games=${v}` }));
+  const p = await settled(await open('Ali', { path: `/?art=${v}` }));
   p.allow(/chess\/challenges/);
   await nav(page).getByRole('button', { name: tr('tab.profile') }).click();
   await page.getByRole('button', { name: new RegExp(`^${tr('games.title')}`) }).click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('[data-game] img')].every((i) => i.complete && i.naturalWidth > 0))).toBe(true); // the covers' pictures
   await page.clock.fastForward(5000);
   await p.look(`games-${v}-${w}`);
   expect.soft(await sticksOut(page), `games-${v}-${w}: past the screen's sides`).toEqual([]);
