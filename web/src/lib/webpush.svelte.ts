@@ -3,6 +3,7 @@ import { api } from './api';
 import { inApp } from './native';
 import { inPlayApp, inTelegram } from './tg';
 
+
 export const webPush = $state({ key: '', on: false, busy: false });
 let revision = 0, ended = false;
 let subscribing: Promise<PushSubscription> | undefined;
@@ -98,4 +99,26 @@ export async function setWebPush(on: boolean): Promise<boolean> {
     subscribing = undefined;
     webPush.busy = false;
   }
+}
+
+/** Can a one-tap offer turn push on here: the home-screen app with the server's key, push off, the browser not refused. */
+export const pushOfferable = (): boolean => !!webPush.key && !webPush.on && typeof Notification !== 'undefined' && Notification.permission !== 'denied';
+
+/** The question sheet with the push consent; yes is the Settings switch's tap. Resolves true once push is on. */
+export async function offerWebPush(title: string): Promise<boolean> {
+  if (!pushOfferable()) return false;
+  // lazy: the sheet and the app's state come with the first offer, not with this module (Settings, the entrance)
+  const got = await Promise.all([import('../ui/Ask.svelte'), import('./state/ui.svelte'), import('./state/session.svelte'), import('./i18n/index.svelte')]).catch(() => null);
+  if (!got) return false;
+  const [{ default: Ask }, { open, say }, { loadMe }, { t }] = got;
+  return new Promise((done) => open(Ask, { title, text: t('set.pushConsent'), ok: t('set.pushOn'), cancel: t('set.pushLater'),
+    // done runs inside the tap: iOS asks for permission only from a user gesture, so no await before setWebPush
+    done: (yes: boolean) => {
+      if (!yes) return done(false);
+      setWebPush(true).then((on) => {
+        if (on) void loadMe(true);
+        else if (Notification.permission === 'denied') say(t('set.pushDenied'), 'warning_3d');
+        done(on);
+      }, () => { say(t('common.error'), 'warning_3d'); done(false); });
+    } }));
 }
