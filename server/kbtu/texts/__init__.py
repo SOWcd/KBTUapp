@@ -8,7 +8,7 @@ from .bot import (ASK_WHY, BOT, bot_message, broadcast_message, NOTICES, chat_ap
                   STARS_REFUSED, SWEAR, swear, TEAM_NAME, TGC_RULES)
 from .channels import (CHANNEL_BUTTON, CHANNEL_LINK, channel_post, CHANNEL_RULES, FCH_REPLY_NICK, FCH_REPLY_SIGN, FORUM_BUTTON,
                        FORUM_RULES, nick, NICK_ADJ, NICK_NOUN)
-from .exports import (attendees_csv, _cell, CSV_CAPTION, CSV_HEAD, CSV_STATUS, _guess, GUEST_LIST_CAPTION,
+from .exports import (attendees_csv, _cell, CSV_CAPTION, RESEARCH_CAPTION, CSV_HEAD, CSV_STATUS, _guess, GUEST_LIST_CAPTION,
                       guest_list_csv, GUEST_LIST_FROM, GUEST_LIST_HEAD, _LAT, latin, MEMBERS_CAPTION, members_csv,
                       MEMBERS_GUESS, MEMBERS_HEAD, REGISTRY_CAPTION, ROLL_HEADER, roll_csv, registry_csv, REGISTRY_HEAD, TEAM_LOG_CAPTION,
                       team_log_csv, TEAM_LOG_HEAD, TEAM_LOG_MARKS)

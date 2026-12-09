@@ -17,7 +17,7 @@
   import Row from '../../ui/Row.svelte';
 
   let { overlay, survey }: { overlay: Overlay; survey: ResearchSurvey } = $props();
-  const CONSENT = '2026-11-24'; // server research.ANSWER_CONSENT
+  const CONSENT = '2026-12-08'; // server research.ANSWER_CONSENT
   const OTHER = '__other__';
   const current = $derived(data.research?.find((r) => r.slug === survey.slug) ?? survey);
   const answers = new SvelteMap<string, string | string[]>();
@@ -114,11 +114,12 @@
           {/each}
         </section>
       {/each}
+      <!-- in the scroll, above the button: words in the floating footer ran over the fields -->
+      <p class="consent t-foot">{t(anonymous ? 'research.anonymousConsent' : 'research.signedConsent')}</p>
     </div>
   {/if}
   {#snippet footer()}
     {#if !current.answered && !sent}
-      <p class="consent t-foot">{t(anonymous ? 'research.anonymousConsent' : 'research.signedConsent')}</p>
       <Button kind="primary" size="l" full loading={busy} onclick={send}>{t('research.submit')}</Button>
     {/if}
   {/snippet}
@@ -130,7 +131,7 @@
   .section h2, .intro, .hint, .error { margin: 0; }
   .intro, .done p { white-space: pre-wrap; overflow-wrap: anywhere; }
   .hint, .ends { color: var(--text-2); }
-  .consent { margin: 0 0 var(--s-2); color: var(--text-2); }
+  .consent { margin: 0; color: var(--text-2); }
   .error { color: var(--danger-text); }
   .label { margin: 0; color: var(--text-2); }
   .scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-2); padding-block: var(--s-1); }

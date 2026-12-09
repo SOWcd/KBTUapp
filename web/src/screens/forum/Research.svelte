@@ -16,7 +16,7 @@
   <div class="surveys">
     {#each data.research ?? [] as survey (survey.slug)}
       <button class="survey surface" onclick={() => { haptic.tap(); sheets.researchForm(survey); }}>
-        <span class="copy"><b>{survey.title}</b><span class="about">{survey.about}</span><small>{t('research.answers', { n: fmtNum(survey.answers) })}{survey.answered ? ` · ${t('research.answered')}` : ''}</small></span>
+        <span class="copy"><b>{survey.title}</b><span class="about">{survey.about}</span><small>{survey.mine ? `${t('research.mine')}${survey.closed ? ` · ${t('research.closedMark')}` : ''} · ` : ''}{t('research.answers', { n: fmtNum(survey.answers) })}{survey.answered ? ` · ${t('research.answered')}` : ''}</small></span>
         <ChevronRight size={18} />
       </button>
     {/each}
