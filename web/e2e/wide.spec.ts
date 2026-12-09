@@ -1,7 +1,7 @@
 // A computer's window: the app as Telegram Desktop opens it (tgWebAppPlatform=tdesktop: the web app's own bar and side
 // pills, as at kbtu.sow.kz) at its Mini App size and at three monitor sizes. Each screen is saved as a picture for a
 // person to look at (e2e/results/wide, the snapshots workflow's artifact `wide`): nothing is compared. A few layout facts
-// are checked: the tabs stand on the top (no phone tab bar at the bottom), a sheet is a centred dialog, Escape closes it.
+// are checked: the tabs are a side rail on the left (no phone tab bar at the bottom), a sheet is a centred dialog, Escape closes it.
 import { mkdirSync } from 'node:fs';
 import { test, expect, settled, type Phone } from './fixtures';
 import ru, { type Key } from '../src/lib/i18n/ru';
@@ -25,9 +25,10 @@ for (const [w, h] of SIZES) {
     const nav = page.locator('nav.nav');
     await shot(p, '1-afisha');
     if (w >= 800) {
-      // the tabs are a navigation on the top, never the phone's bar at the bottom
+      // the tabs are a tall side rail on the left, never the phone's bar at the bottom
       const box = (await nav.boundingBox())!;
-      expect.soft(box.y, 'the tabs on the top').toBeLessThan(h / 3);
+      expect.soft(box.x, 'the tabs on the left').toBeLessThan(w / 4);
+      expect.soft(box.height, 'the tabs a tall rail').toBeGreaterThan(box.width);
     }
     for (const [k, name] of [['tab.forum', '2-forum'], ['page.clubs', '3-clubs'], ['tab.profile', '4-profile']] as [Key, string][]) {
       await nav.getByRole('button', { name: new RegExp(`^${tr(k)}`) }).click();
@@ -58,7 +59,9 @@ for (const [w, h] of SIZES) {
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await shot(p, '7-focus');
-    // the campus map, from the quick launch
+    // the campus map, from the quick launch; its "free now" rooms are off on this server: 404 by design (client.ts mapRooms)
+    p.allow(/\/api\/map\/rooms 404$/);
+    p.allow(/status of 404 \(Not Found\)$/);
     const menu = page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true });
     if (await menu.isVisible()) {
       await menu.click();
