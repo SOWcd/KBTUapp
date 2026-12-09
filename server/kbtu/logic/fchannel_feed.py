@@ -59,19 +59,18 @@ def _feed_order(con, v: Viewer, order: str):
     private = rows(con, f"""SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
         AND (status != 'live' OR COALESCE(tg_msg, 0) <= 0){topic}
         ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC""", v.id)
-    if order == "advice":  # the most useful first: the most reactions, the newer on a tie; mine not out yet on top
-        ids = json.dumps([p["id"] for p in live])
-        n = dict(rows(con, "SELECT post_id, COUNT(*) FROM fchan_hearts WHERE post_id IN (SELECT value FROM json_each(?)) GROUP BY post_id", ids))
-        return [p["id"] for p in private] + [p["id"] for p in sorted(live, key=lambda p: (n.get(p["id"], 0), p["tg_msg"]), reverse=True)]
     if order == "new":
         def channel_order(p):
             return (p["tg_msg"] or (1 << 62), p["id"])
         return [p["id"] for p in merge(live, private, key=channel_order, reverse=True)]
-    ranked, archive = live[:FEED_RANK_MAX], live[FEED_RANK_MAX:]
+    advice = order == "advice"  # Advice ranks all its tips, For you only the newest FEED_RANK_MAX
+    ranked, archive = (live, []) if advice else (live[:FEED_RANK_MAX], live[FEED_RANK_MAX:])
     ids = [p["id"] for p in ranked]
     # the rank reads reaction and commenter counts alone; the cards read the rest for their own page
     likes = dict(rows(con, """SELECT post_id, COUNT(*) FROM fchan_hearts
         WHERE post_id IN (SELECT value FROM json_each(?)) GROUP BY post_id""", json.dumps(ids))) if ids else {}
+    if advice:  # the most useful first: the most reactions, the newer on a tie; mine not out yet on top
+        return [p["id"] for p in private] + [p["id"] for p in sorted(live, key=lambda p: (likes.get(p["id"], 0), p["tg_msg"]), reverse=True)]
     people = dict(rows(con, """SELECT post_id, COUNT(DISTINCT user_id) FROM fchan_comments
         WHERE gone = 0 AND post_id IN (SELECT value FROM json_each(?)) GROUP BY post_id""", json.dumps(ids))) if ids else {}
     friends = {r[0] for r in rows(con, "SELECT b FROM friendships WHERE a = ? UNION ALL SELECT a FROM friendships WHERE b = ?", v.id, v.id)}
