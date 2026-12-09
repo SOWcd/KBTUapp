@@ -159,6 +159,8 @@
   color-scheme: dark;
   --switch-on: rgba(59, 107, 255, 0.32);
   --switch-knob: #3B6BFF;
+  /* the avatar ramp: one slate family, low chroma, a person's step picked by id (ui/Avatar, ui/ChatAvatar) */
+  --av-1: #3A404C; --av-2: #454A5C; --av-3: #4A4658; --av-4: #3C4A52; --av-5: #52565F; --av-ink: rgba(255, 255, 255, 0.92);
   --bg: #000;
   --bg-raised: #131314;
   --surface: rgba(255, 255, 255, 0.075); /* translucent, so it also lifts off a sheet's glass; #131314 on the black ground */
@@ -254,6 +256,7 @@
   color-scheme: light;
   --switch-on: #3B6BFF;
   --switch-knob: #FFFFFF;
+  --av-1: #D3D9E4; --av-2: #D6D7EA; --av-3: #DCD5E7; --av-4: #CFDCE0; --av-5: #D8D9DE; --av-ink: #3A4050;
   --bg: #F2F2F7;
   --bg-raised: #FFFFFF;
   --surface: #FFFFFF;
