@@ -2,20 +2,20 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AlbumPhoto, ClassItem } from '../api';
 import { dayNo, nowTs } from '../time';
 
-const { postGalleryPhoto, deleteSchedule, ask, session } = vi.hoisted(() => ({
-  postGalleryPhoto: vi.fn(), deleteSchedule: vi.fn(), ask: vi.fn(),
+const { postGalleryPhoto, galleryJpeg, deleteSchedule, ask, choose, session } = vi.hoisted(() => ({
+  postGalleryPhoto: vi.fn(), galleryJpeg: vi.fn(), deleteSchedule: vi.fn(), ask: vi.fn(), choose: vi.fn(),
   session: { me: { id: 1, tg: { id: 101 }, student: {}, memberships: [] }, verified: true, revoked: false, banned: null },
 }));
 vi.mock('../api', async () => ({ api: { postGalleryPhoto, deleteSchedule }, ApiErr: (await import('../api/errors')).ApiErr }));
 vi.mock('./session.svelte', () => ({ session, asStudent: vi.fn(), loadMe: vi.fn(), areaOn: () => true }));
 vi.mock('./ui.svelte', () => ({ close: vi.fn(), overlays: [], say: vi.fn() }));
-vi.mock('./sheets', () => ({ sheets: { ask } }));
+vi.mock('./sheets', () => ({ sheets: { ask, choose } }));
 vi.mock('./staffAccess.svelte', () => ({ onStaffLoss: vi.fn(), staffStill: vi.fn() }));
 vi.mock('../i18n/index.svelte', () => ({ t: (k: string) => k, tn: (k: string) => k, subjectOf: vi.fn(), i18n: { lang: 'en' } }));
 vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: { tap: vi.fn(), select: vi.fn(), error: vi.fn(), ok: vi.fn() }, requestWriteAccess: vi.fn() }));
 vi.mock('../stats', () => ({ count: vi.fn(), timed: vi.fn() }));
 vi.mock('../../ui/burst', () => ({ burst: vi.fn() }));
-vi.mock('../photo', () => ({ galleryJpeg: vi.fn(async () => new Blob()) }));
+vi.mock('../photo', () => ({ galleryJpeg }));
 
 beforeEach(() => {
   const values = new Map<string, string>();
@@ -30,6 +30,7 @@ beforeEach(() => {
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:failed-upload');
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
   ask.mockResolvedValue(true);
+  galleryJpeg.mockResolvedValue(new Blob());
   session.verified = true;
   session.me.id = 1;
   session.me.tg.id = 101;
@@ -74,6 +75,55 @@ it('discards failed and pending tiles in older saved galleries on reopening', as
   cache.writeCache(snapshot([photo(-1, { failed: true }), photo(-2, { pending: true }), photo(3)]));
   const reopened = await reopen(1, false);
   expect(reopened.cache.readCache(101)?.gallery).toEqual([photo(3)]);
+});
+
+it('does not start the upload or ask about photo locations without Gallery posting permission', async () => {
+  const { state } = await reopen();
+  await state.postGallery([new File(['photo'], 'photo.jpg', { type: 'image/jpeg' })]);
+  expect(choose).not.toHaveBeenCalled();
+  expect(postGalleryPhoto).not.toHaveBeenCalled();
+  expect(state.data.gallery).toEqual([]);
+});
+
+it('dismisses the location question without posting, and asks again on the next selection', async () => {
+  const { state } = await reopen();
+  state.data.galleryPost = { placeConsent: null };
+  const photo = new File(['photo'], 'photo.jpg', { type: 'image/jpeg' });
+  choose.mockResolvedValueOnce(null).mockResolvedValueOnce(false);
+  postGalleryPhoto.mockRejectedValue(new Error('offline'));
+
+  await state.postGallery([photo]);
+  expect(postGalleryPhoto).not.toHaveBeenCalled();
+  expect(state.data.gallery).toEqual([]);
+
+  await state.postGallery([photo]);
+  expect(choose).toHaveBeenCalledTimes(2);
+  expect(postGalleryPhoto).toHaveBeenCalledWith(expect.any(Blob), undefined, 'place1-no');
+});
+
+it.each(['denied', 'checking'] as const)('does not send a batch if posting permission becomes %s during encoding', async (permission) => {
+  const { state } = await reopen();
+  const photo = new File(['photo'], 'photo.jpg', { type: 'image/jpeg' });
+  let done!: (body: Blob) => void;
+  galleryJpeg.mockImplementationOnce(() => new Promise<Blob>((resolve) => { done = resolve; }));
+  state.data.galleryPost = { placeConsent: false };
+
+  const posting = state.postGallery([photo, photo]);
+  await vi.waitFor(() => expect(galleryJpeg).toHaveBeenCalledTimes(1));
+  state.data.galleryPost = permission === 'denied' ? null : undefined;
+  done(new Blob());
+  await posting;
+  expect(postGalleryPhoto).not.toHaveBeenCalled();
+  if (permission === 'denied') {
+    expect(state.data.gallery).toEqual([]);
+  } else {
+    expect(state.data.gallery).toHaveLength(2);
+    expect(state.data.gallery.every((p) => p.failed && !p.pending)).toBe(true);
+    state.data.galleryPost = { placeConsent: false };
+    postGalleryPhoto.mockRejectedValue(new Error('offline'));
+    await state.retryGallery(state.data.gallery[0]);
+    expect(postGalleryPhoto).toHaveBeenCalledTimes(1);
+  }
 });
 
 it('drops unowned skips, restores only the verified account, and never skips a class for the next account', async () => {

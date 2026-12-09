@@ -75,16 +75,18 @@ const INK = ['#1c1c1e', '#e5e5ea'], PAPER = ['#ffffff', '#0d0d0d'];
 /** its size on screen (px) by the plan's width (px): NUM[0] on the smallest phone's opening view (a plan NUM_W[0] wide),
  *  growing to NUM[1] at NUM_W[1] and held from there on; [light, dark] inks, AA on a room's fill and quieter than names */
 export const NUM = [8, 12], NUM_W = [368, 872], NUM_INK = ['#565d72', '#b4bacb'];
-/** the plan's widths at which more numbers come in: 0 always, then the opening views of 360 to 430 px phones each
- *  (a plan 1.15 screens wide), then wider steps up to the closest zoom */
-export const STEPS = [0, 412, 430, 448, 472, 494, 540, 600, 680, 780, 900, 1050, 1250, 1500, 1950, 3000];
+/** the plan's widths at which more numbers come in, from the smallest phone's plans to the closest zooms */
+export const STEPS = [320, 368, 412, 430, 448, 472, 494, 540, 600, 680, 780, 900, 1050, 1250, 1500, 1950, 3000, 3800, 5000];
 export const NUM_TIER = 10; // a number's tier: NUM_TIER + its step (a layer a step: CampusMap's mapLayers.ts)
 /** the step from which a number of fit size s (units of a 1000-wide plan) is no bigger than its room takes */
 export function stepOf(s: number): number {
+  if (s <= 0) return -1;
   const a = (1.05 * s) / 1000, k = (NUM[1] - NUM[0]) / (NUM_W[1] - NUM_W[0]); // 1.05: half of fit()'s margin
-  const rise = a > k ? (NUM[0] - k * NUM_W[0]) / (a - k) : Infinity, w = rise <= NUM_W[1] ? rise : NUM[1] / a;
-  const i = w <= NUM_W[0] ? 0 : STEPS.findIndex((e) => e >= w);
-  return i < 0 ? STEPS.length - 1 : i; // shortcut: a room too small even at STEPS' end shows there, add a step if one is drawn
+  const low = NUM[0] / a;
+  if (low <= NUM_W[0]) return STEPS.findIndex((w) => w >= low);
+  const rise = a > k ? (NUM[0] - k * NUM_W[0]) / (a - k) : Infinity;
+  const w = rise <= NUM_W[1] ? rise : NUM[1] / a;
+  return STEPS.findIndex((e) => e >= w);
 }
 
 // ---- staff-only zones: blocks shut to students (zones.json: a floor of our map, the block's box [u0, v0, u1, v1],
@@ -159,7 +161,9 @@ export function labelsOf(ver: Ver, floor: number, dark: boolean, word: (key: str
     const [s, t] = sized(r[3] ? word(r[3]) : r[2].replace(/ street$/i, ''), bx[i], r[4], r[6] === 1, r[12]); // a street is its name alone, as the kmap.st* words are
     const mine = room && roomName(r) === sought;
     if (room && !mine && shut.some((z) => inBox(z.box, r[0], r[1]))) return [];
-    return [{ u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? NUM_TIER + (mine ? 0 : stepOf(s)) : small ? Math.max(1, r[7]) : r[7],
+    const step = room && !mine ? stepOf(s) : 0;
+    if (step < 0) return [];
+    return [{ u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? NUM_TIER + step : small ? Math.max(1, r[7]) : r[7],
       color: room ? NUM_INK[d] : (r[8 + d] as string) || INK[d], halo: (r[10 + d] as string) || (ver === 'old' ? PAPER[d] : ''),
       space: r[12], alpha: r[13], rank: room ? rank(roomName(r)) : street ? 40 : small ? 30 : 1, plate: false }];
   })];

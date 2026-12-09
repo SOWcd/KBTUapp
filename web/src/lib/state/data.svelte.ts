@@ -45,7 +45,7 @@ export const data = $state({
   chats: null as Chats | null, // KBTU's chats for Clubs: loaded with the Afisha, so the row is there before the page opens (B5)
   gallery: [] as AlbumPhoto[], // the Afisha's Gallery, newest first: the student's first page, with the app (loadGallery)
   galleryAlbums: [] as GalleryAlbum[], // the events' albums on its strip, the newest first (with the first page)
-  galleryPost: null as NonNullable<GalleryPage['post']> | null, // I may post (GALLERY), and my answer to the place-label ask
+  galleryPost: undefined as NonNullable<GalleryPage['post']> | null | undefined, // undefined: checking; null: cannot post
   galleryState: 'new' as 'new' | 'ready' | 'failed', // the Gallery's first page: not here yet, here, or the load failed with nothing to show
   galleryPosted: 0, // my posts started (postGallery): the Gallery scrolls to where they land
   orgs: [] as Org[],
@@ -141,14 +141,18 @@ export async function loadFriends(): Promise<void> {
  *  viewer swipes across all of it). galleryState says where the first page stands, so the screen can tell "empty" from
  *  "not yet" and "failed". ponytail: up to 600 rows at once, thumbnails lazy; page on scroll if it ever outgrows that. */
 let galleryRead = 0, galleryEdits = 0, galleryPaging = false;
+const galleryStudent = () => session.me?.student && !session.me.student.manual && !session.banned && !session.revoked ? session.me : null;
 export async function loadGallery(all = false): Promise<void> {
-  const read = ++galleryRead, uid = session.me?.id;
+  const read = ++galleryRead, viewer = galleryStudent(), uid = viewer?.id, role = viewer?.role;
   all ||= galleryPaging; // a first-page refresh during pagination still needs to finish the gallery
-  galleryPaging = all && !!session.me?.student;
-  if (!session.me?.student) { data.gallery = []; data.galleryAlbums = []; data.galleryPost = null; return; }
+  galleryPaging = all && !!viewer;
+  if (!viewer) { data.gallery = []; data.galleryAlbums = []; data.galleryPost = null; return; }
   if (data.galleryState === 'failed') data.galleryState = 'new';
   let before: Id | undefined, loaded = 0;
-  const current = () => read === galleryRead && !!session.me?.student && session.me.id === uid;
+  const current = () => {
+    const me = galleryStudent();
+    return read === galleryRead && me?.id === uid && me?.role === role;
+  };
   try {
     for (;;) {
       const edits = galleryEdits, cursor = before;
@@ -184,26 +188,34 @@ export const galleryGone = (p: AlbumPhoto): void => { galleryEdits++; data.galle
  *  with a toast; one the network dropped stays with Retry and Remove. */
 let pendingId = -1;
 const GALLERY_CONSENT = 'place1'; // gallery.CONSENT: the policy's place-label clause
-let galleryChoice: { uid: Id; answer: Promise<boolean> } | undefined;
-const waiting = new Map<Id, { file: File; place?: Place; consent?: string }>(); // my uploads not landed yet, by their tile
+let galleryChoice: { uid: Id; answer: Promise<boolean | null> } | undefined;
+const waiting = new Map<Id, { uid: Id; file: File; place?: Place; consent?: string }>(); // my uploads not landed yet, by their tile
+const keepGalleryDraft = (uid: Id) => galleryStudent()?.id === uid && data.galleryPost !== null;
 const fetched = (url: string): Promise<void> => new Promise((done) => { const img = new Image(); img.onload = img.onerror = () => done(); img.src = url; });
 export async function postGallery(files: File[]): Promise<void> {
-  const uid = session.me?.id, stored = data.galleryPost?.placeConsent;
-  if (uid === undefined) return;
+  const uid = galleryStudent()?.id, post = data.galleryPost;
+  if (uid === undefined || !post) return;
+  const stored = post.placeConsent;
   if (stored == null && galleryChoice?.uid !== uid) {
-    galleryChoice = { uid, answer: sheets.ask({ title: t('gallery.consentTitle'), text: t('gallery.consentText'),
+    galleryChoice = { uid, answer: sheets.choose({ title: t('gallery.consentTitle'), text: t('gallery.consentText'),
       ok: t('gallery.consentYes'), cancel: t('gallery.consentNo') }) };
   }
-  const choice = stored == null ? await galleryChoice?.answer : undefined;
-  if (session.me?.id !== uid) return;
+  const pending = galleryChoice;
+  const choice = stored == null ? await pending?.answer : undefined;
+  if (choice === null) {
+    if (galleryChoice === pending) galleryChoice = undefined;
+    return;
+  }
+  if (!keepGalleryDraft(uid)) return;
   const consent = choice === undefined ? undefined : choice ? GALLERY_CONSENT : `${GALLERY_CONSENT}-no`;
-  const mine = await Promise.all(files.slice(0, 10).map(async (file) => {
-    const place = (stored ?? choice) ? await sited(file) : undefined;
+  const batch = await Promise.all(files.slice(0, 10).map(async (file) => ({ file, place: (stored ?? choice) ? await sited(file) : undefined })));
+  if (!keepGalleryDraft(uid)) return;
+  const mine = batch.map(({ file, place }) => {
     const url = URL.createObjectURL(file), id = pendingId--;
-    waiting.set(id, { file, place, consent });
+    waiting.set(id, { uid, file, place, consent });
     return { id, key: id, url, thumb: url, w: 0, h: 0, blur: '', canDelete: false, by: session.me?.name ?? null, mine: true, pending: true,
       ...(place ? { place } : {}) } satisfies AlbumPhoto;
-  }));
+  });
   data.gallery = [...[...mine].reverse(), ...data.gallery]; // the last one uploads last: the newest, on top
   data.galleryPosted++;
   let added = 0;
@@ -224,8 +236,14 @@ const upload = (p: AlbumPhoto) => (line = line.then(() => send(p))) as Promise<'
 async function send(p: AlbumPhoto): Promise<'ok' | 'failed' | 'stop' | 'gone'> {
   const w = waiting.get(p.id);
   if (!w) return 'gone';
+  const failed = () => {
+    data.gallery = data.gallery.map((x) => (x.id === p.id ? { ...x, pending: false, failed: true } : x));
+    return 'failed' as const;
+  };
   try {
     const body = await galleryJpeg(w.file, p.url).catch(() => { throw new ApiErr('bad_input', 'image'); });
+    if (!keepGalleryDraft(w.uid)) { drop([p]); return 'stop'; }
+    if (!data.galleryPost) return failed(); // keep the draft while this role's permission is checked
     const got = await api.postGalleryPhoto(body, w.place, w.consent);
     await fetched(got.thumb); // fetched before it takes the tile over: the phone's copy never gives way to a blank
     galleryEdits++;
@@ -237,10 +255,7 @@ async function send(p: AlbumPhoto): Promise<'ok' | 'failed' | 'stop' | 'gone'> {
   } catch (err) {
     haptic.error();
     const code = err instanceof ApiErr ? err.code : '';
-    if (!code || code === 'unavailable') { // never reached the server: the photo waits for another try
-      data.gallery = data.gallery.map((x) => (x.id === p.id ? { ...x, pending: false, failed: true } : x));
-      return 'failed';
-    }
+    if (!code || code === 'unavailable') return failed(); // never reached the server: the photo waits for another try
     drop([p]);
     say(t(code === 'rate_limited' ? 'gallery.tooMany' : code === 'bad_input' ? 'ed.photoBad' : 'common.error'), 'pleading_face_3d');
     return code === 'rate_limited' || code === 'forbidden' || code === 'not_found' ? 'stop' : 'gone';
@@ -248,6 +263,7 @@ async function send(p: AlbumPhoto): Promise<'ok' | 'failed' | 'stop' | 'gone'> {
 }
 /** A failed upload again, or out of the grid. */
 export async function retryGallery(p: AlbumPhoto): Promise<void> {
+  if (!data.galleryPost) return;
   data.gallery = data.gallery.map((x) => (x.id === p.id ? { ...x, pending: true, failed: false } : x));
   if ((await upload(p)) === 'ok') say(tn('album.added', 1), 'camera_with_flash_3d');
 }
