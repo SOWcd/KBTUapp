@@ -135,7 +135,7 @@
   .lnk-a::after { content: ''; position: absolute; inset: -13px -8px; } /* 44 to the finger */
   .acts { flex: none; display: flex; gap: 8px; padding: 12px 14px 14px; }
   .act { flex: 1 1 0; min-width: 0; min-height: var(--ctl-l); padding: 10px 12px; border-radius: var(--r-full); background: var(--fill);
-    font: 600 var(--fs-row)/1.2 var(--font-text); letter-spacing: -0.012em; color: var(--text); overflow-wrap: break-word;
+    font: 600 var(--fs-row)/1.2 var(--font-text); letter-spacing: -0.012em; color: var(--text); text-align: center; overflow-wrap: break-word;
     transition: transform var(--t-fast), opacity var(--t-fast); }
   .stack { flex-direction: column; }
   .stack .act { flex: none; }
@@ -144,7 +144,7 @@
   .red { color: var(--danger-text); }
   .act:disabled { opacity: 0.4; }
   .act:active:not(:disabled) { transform: scale(0.97); opacity: 0.85; }
-  .act:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+  .act:focus-visible { outline: 2px solid var(--text-2); outline-offset: -2px; }
   @media (hover: hover) { .act:hover:not(:disabled) { opacity: 0.85; } }
   @keyframes fade { from { opacity: 0; } }
   @keyframes pop { from { opacity: 0; transform: scale(1.06); } }
