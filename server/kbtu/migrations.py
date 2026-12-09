@@ -528,4 +528,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     # the Forum's For you counts each post's commenters from the index alone (no sort); every lookup by post still seeks it
     (306, """DROP INDEX fchan_comments_by_post;
     CREATE INDEX fchan_comments_by_post ON fchan_comments(post_id, gone, user_id, at);"""),
+    # a forum post's topic: 'advice' (the Forum's Advice), NULL: an ordinary post
+    (307, """ALTER TABLE fchan_posts ADD COLUMN topic TEXT;
+    CREATE INDEX fchan_posts_topic ON fchan_posts(topic) WHERE topic IS NOT NULL;"""),
 ]

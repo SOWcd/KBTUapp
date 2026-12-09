@@ -17,12 +17,15 @@ def _next_id(con, table: str) -> int:
         RETURNING CAST(value AS INTEGER)""", f"last:{table}")[0]
 
 
+TOPICS = (None, "advice")  # the Forum's Advice (its own order, by reactions); None: an ordinary post
+
+
 def reserve(con, v: Viewer, body: dict) -> tuple[int, str]:
     """A new post, held ('check') before the AI is asked, the pace counted in the same transaction (posts
     sent at the same moment can't all pass it, nor all cost the AI a look). settle() puts the verdict on it."""
     need_student(v)
-    anon, hours = body.get("anon", False), body.get("help")
-    if not isinstance(anon, bool) or hours is not None and (type(hours) is not int or hours not in HELP_HOURS):
+    anon, hours, topic = body.get("anon", False), body.get("help"), body.get("topic")
+    if topic not in TOPICS or not isinstance(anon, bool) or hours is not None and (type(hours) is not int or hours not in HELP_HOURS):
         raise ApiError("bad_input")
     if hours and anon:  # an ask for help is signed: who's coming shows to its author, never to a mask
         raise ApiError("bad_input", "help_anon")
@@ -50,8 +53,8 @@ def reserve(con, v: Viewer, body: dict) -> tuple[int, str]:
         sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
         pid = _next_id(con, "fchan_posts")
-        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, why, created_at, sign, nick_a, nick_n, help_until) VALUES (?, ?, ?, ?, 'held', 'check', ?, ?, ?, ?, ?)",
-                    (pid, v.id, text, int(anon), core.now(), sign, a, n, core.now() + hours * 3600 if hours else None))
+        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, why, created_at, sign, nick_a, nick_n, help_until, topic) VALUES (?, ?, ?, ?, 'held', 'check', ?, ?, ?, ?, ?, ?)",
+                    (pid, v.id, text, int(anon), core.now(), sign, a, n, core.now() + hours * 3600 if hours else None, topic))
         _attach(con, v.id, pid, pics)
         if poll:
             con.execute("INSERT INTO fchan_polls (post_id, options, days) VALUES (?, ?, ?)", (pid, json.dumps(poll[0], ensure_ascii=False), poll[1]))
