@@ -137,7 +137,8 @@ def test_fetch_refuses_other_hosts_and_hops(dns):
             return httpx.Response(302, headers={"location": "https://evil.example/forms/d/e/x/viewform"})
         return httpx.Response(302, headers={"location": "https://accounts.google.com/login"})
     for url in ("http://docs.google.com/forms/d/e/" + G_ID + "/viewform", "https://docs.google.com/document/d/" + G_ID,
-                "https://evil.example/forms", "https://docs.google.com.evil.example/forms/d/x", "https://127.0.0.1/",
+                "https://evil.example/forms", "https://docs.google.com.evil.example/forms/d/x", "https://evil.forms.gle/x",
+                "https://x.forms.office.com/r/abc", "https://127.0.0.1/",
                 "https://docs.google.com:8443/forms/d/e/" + G_ID, "https://user@forms.office.com/r/x", "file:///etc/passwd",
                 "", None, 42, "https://forms.gle/" + "x" * 3000):
         assert _code(lambda: _run(handler, url)) == "bad_input", url
@@ -155,6 +156,18 @@ def test_fetch_refuses_private_addresses(monkeypatch):
     assert _code(lambda: _run(lambda r: calls.append(r) or httpx.Response(200, text=GOOGLE_PAGE),
                               f"https://docs.google.com/forms/d/e/{G_ID}/viewform")) == "not_found"
     assert calls == []
+
+
+def test_fetch_survives_hostile_shapes(dns):
+    bodies = [f"<script>var FB_PUBLIC_LOAD_DATA_ = {x};</script>" for x in ('[0, {"a": 1}]', '[0, ["d", 5]]',
+              '[0, ["d", [[1, "x", "", [1]]]]]', "[" * 100000 + "]" * 100000)]
+    for body in bodies:
+        page = lambda r, b=body: httpx.Response(200, headers={"content-type": "text/html"}, text=b)  # noqa: E731
+        assert _code(lambda: _run(page, f"https://docs.google.com/forms/d/e/{G_ID}/viewform")) == "not_found", body[:40]
+    for js in ('{"questions": [{"order": "a"}, {"order": 1}]}', '{"questions": [{"questionInfo": 5}]}',
+               '{"questions": [{"type": "Question.Choice", "questionInfo": "{\\"Choices\\": 5}"}]}', "[" * 100000):
+        api = lambda r, b=js: httpx.Response(200, headers={"content-type": "application/json"}, text=b)  # noqa: E731
+        assert _code(lambda: _run(api, f"https://forms.office.com/Pages/ResponsePage.aspx?id={MS_ID}")) == "not_found", js[:40]
 
 
 def test_fetch_caps_size_and_type(dns):

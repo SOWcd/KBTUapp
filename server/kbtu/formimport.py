@@ -134,7 +134,8 @@ async def fetch(http: httpx.AsyncClient, link: object) -> dict:
         url = httpx.URL(link.strip()) if isinstance(link, str) and len(link) <= 2000 else None
     except (ValueError, httpx.InvalidURL):
         url = None
-    if url is None or not (download.allowed(url, GOOGLE) or download.allowed(url, MICROSOFT)):
+    # the pasted host exactly (download.allowed also takes subdomains)
+    if url is None or url.host not in GOOGLE + MICROSOFT or not download.allowed(url, GOOGLE + MICROSOFT):
         raise ApiError("bad_input", "url")
     end = asyncio.get_running_loop().time() + DEADLINE
     left = lambda: max(0.1, end - asyncio.get_running_loop().time())  # noqa: E731
@@ -147,7 +148,7 @@ async def fetch(http: httpx.AsyncClient, link: object) -> dict:
         page = await download.fetch(http, str(url), GOOGLE, BYTES, types=("text/html",), seconds=left())
         if page is None:
             raise ApiError("not_found", "form")
-        return google(page.decode("utf-8", "replace"))
+        return _parsed(google, page.decode("utf-8", "replace"))
     form_id = url.params.get("id")
     if not form_id:  # a short /r/ or /e/ link: its redirect names the form; the page itself is not read
         try:
@@ -159,7 +160,12 @@ async def fetch(http: httpx.AsyncClient, link: object) -> dict:
     raw = api and await download.fetch(http, api, MICROSOFT, BYTES, types=("application/json",), seconds=left())
     if not raw:
         raise ApiError("not_found", "form")
+    return _parsed(lambda raw: microsoft(json.loads(raw)), raw)
+
+
+def _parsed(parse, raw):
+    """Any shape the parsers didn't expect (a wrong type, a missing key, nesting past the recursion limit) is no form."""
     try:
-        return microsoft(json.loads(raw))
-    except ValueError:
+        return parse(raw)
+    except (ValueError, TypeError, LookupError, RecursionError, AttributeError):
         raise ApiError("not_found", "form") from None
