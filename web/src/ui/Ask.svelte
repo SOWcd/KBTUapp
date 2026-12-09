@@ -64,7 +64,7 @@
 {#if !input}
 <div class="layer" class:still={calm()}>
   <div class="dim-bg" onclick={() => close(overlay.id, true)} role="presentation"></div>
-  <div class="alert glass" bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
+  <div class="alert glass" class:firm={danger || !!link} bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
     <div class="say-it">
       <h2 class="t-h3" id="{uid}t">{title}</h2>
       {#if facts?.length}<ul class="facts">{#each facts as f (f)}<li>{f}</li>{/each}</ul>{/if}
@@ -121,6 +121,7 @@
     animation: pop 180ms var(--ease-spring) both; }
   /* no backdrop filter (an old WebView): nothing blurs what is under, so the body is solid */
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .alert { background-color: var(--glass-solid); } }
+  .firm { background-color: var(--glass-thick); } /* a destructive answer or a consent is read over a near opaque body */
   .alert:focus { outline: none; }
   .still, .still .alert { animation: none; }
   .say-it { padding: 24px 24px 10px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
