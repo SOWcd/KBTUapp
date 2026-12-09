@@ -337,7 +337,10 @@ export function build(log = []) {
   }
   const lost = out.n.filter((n) => !reach.has(n.id));
   if (lost.some((n) => n.r?.length || n.k)) log.push(`unreached: ${lost.filter((n) => n.r?.length || n.k).map((n) => `${n.f}:${n.k ?? ''}${n.g ?? ''}${n.r?.join('/') ?? ''}`).join(' ')}`);
-  out.n = out.n.filter((n) => reach.has(n.id)); out.e = out.e.filter(([a]) => reach.has(a));
+  out.n = out.n.filter((n) => reach.has(n.id));
+  // the exits in Uni-Q's order (the app lists them so: the main entrance first)
+  const rank = new Map(OLD.n.filter((n) => n.k === 'x').map((n, i) => [n.name, i]));
+  out.n.sort((a, b) => (a.k === 'x' ? rank.get(a.name) ?? 99 : 99) - (b.k === 'x' ? rank.get(b.name) ?? 99 : 99)); out.e = out.e.filter(([a]) => reach.has(a));
   return { graph: out, floors };
 }
 
