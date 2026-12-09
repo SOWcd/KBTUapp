@@ -2128,6 +2128,8 @@ const en: Dict = {
   'set.forumCommentsHint': "At most once every 3 hours for each post",
   'set.forumDigest': "The week in the Forum",
   'set.forumDigestHint': "On Fridays, one message: what's new in the Forum",
+  'set.forumHot': "Forum activity",
+  'set.forumHotHint': "Hot discussions and reactions to my posts, at most once a day",
   'set.broadcasts': "Announcements",
   'set.broadcastsHint': "Club news and Secret Santa announcements",
   'set.digests': "Digests",

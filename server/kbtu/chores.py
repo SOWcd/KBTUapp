@@ -345,3 +345,4 @@ def _chores(cfg: Config, con) -> None:
     logic.fchannel.sweep(con)
     if cfg.forum_channel:
         logic.fchannel.digest_week(con)  # Friday evening: the Forum's week, counts only (off until the owner's yes)
+        logic.fchannel.hot_round(con)  # every 5 minutes: a hot post to who missed it, reactions to its author

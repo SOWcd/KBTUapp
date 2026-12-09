@@ -537,4 +537,6 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE research_forms ADD COLUMN owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
     CREATE INDEX research_forms_by_owner ON research_forms(owner_id);
     ALTER TABLE research_answers ADD COLUMN released INTEGER NOT NULL DEFAULT 0;"""),
+    # the Forum's activity notices (fchannel_hot.py): their own switch, on by default
+    (309, "ALTER TABLE users ADD COLUMN n_forum_hot INTEGER NOT NULL DEFAULT 1;"),
 ]

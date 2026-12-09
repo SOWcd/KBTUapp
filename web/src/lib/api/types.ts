@@ -309,6 +309,7 @@ export interface Settings {
   nNewEvents: boolean;
   nForumComments: boolean;
   nForumDigest: boolean;        // the Forum's Friday message (counts only)
+  nForumHot: boolean;           // a hot post, reactions to mine (at most one a day)
   nBroadcasts: boolean;
   nDigests: boolean;
   nFriends: boolean;
