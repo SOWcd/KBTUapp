@@ -77,6 +77,7 @@ EN = {
     "donation_rejected": ('🧾 Your support receipt was rejected. Check it and attach another if needed.', 'Open support'),
     "credit_ask": ("💡 Your idea, find or code is now in KBTU App.\nShow your name in “Made together”? It's your call.", "Answer"),
     "santa_news": ("🎅 Secret Santa is now in KBTU App\n🎁 Start it for <b>{org}</b> with one button", "🎄 Start"),
+    "santa_all": ("🎅 Secret Santa, right in KBTU App\n🎁 A club starts it with one button: secret pairs, wishlists, reminders\n✨ Suggest it to your club!", "🎄 Open"),
     "app_home": ("📱 <b>KBTU App is now almost a real app!</b>", "🎬 Watch"),
     "acoustic": ("🎸 <b>Acoustic Evening</b>: live music at Tantsy bar\n📅 Nov 26, 19:30 · 18+\n🔥 <b>Today only, 20:00-22:00: tickets 1000 ₸ off</b>\nThe deal ends at 22:00, grab yours 👇", "🎟 Grab a discounted ticket"),
     "android_test": ("🤖 <b>KBTU App is coming to Google Play!</b>\nWe need testers on Android: get the app before everyone and help us launch 👇", "📲 Become a tester"),
