@@ -118,9 +118,6 @@
  "screens/afisha/News.svelte": {
   "rawColor": 3
  },
- "screens/assistant/Assistant.svelte": {
-  "rawColor": 4
- },
  "screens/club/EventEditor.svelte": {
   "font": 0,
   "radius": 0,
