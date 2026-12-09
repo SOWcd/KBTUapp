@@ -30,13 +30,14 @@
     importing = true;
     try {
       const d: ResearchImport = await api.importResearch(link.trim());
-      title = d.title || title;
+      title = title.trim() ? title : d.title;  // what the student typed stays, like the goal
       goal = goal.trim() ? goal : d.goal;
-      const got = d.questions.map((q) => ({ ...blank(), type: q.type, label: q.label, required: !!q.required, options: (q.options ?? []).join('\n'), other: !!q.other }));
       const kept = questions.filter((q) => q.label.trim() || q.options.trim());
-      questions = [...kept, ...got].slice(0, MOST);
+      const room = Math.max(0, MOST - kept.length);  // the overflow is named with the skipped, never dropped silently
+      const got = d.questions.slice(0, room).map((q) => ({ ...blank(), type: q.type, label: q.label, required: !!q.required, options: (q.options ?? []).join('\n'), other: !!q.other }));
+      questions = [...kept, ...got];
       if (!questions.length) questions = [blank()];
-      skipped = d.skipped.map((s) => s.label);
+      skipped = [...d.skipped.map((s) => s.label), ...d.questions.slice(room).map((q) => q.label)];
       haptic.ok(); say(t('research.imported', { n: got.length }), 'raising_hands_3d_default');
     } catch (e) {
       haptic.error();

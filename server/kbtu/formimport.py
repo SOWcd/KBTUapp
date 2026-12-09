@@ -13,6 +13,7 @@ import httpx
 
 from . import download
 from .logic.core import ApiError
+from .logic.forms import OTHER
 
 GOOGLE = ("docs.google.com", "forms.gle")  # forms.gle redirects only to docs.google.com: any other hop is refused
 MICROSOFT = ("forms.office.com", "forms.microsoft.com", "forms.cloud.microsoft")
@@ -38,12 +39,16 @@ def _text(s: object, cap: int) -> str:
 
 
 def _question(kind: str, label: str, required: bool, options: list[str] = (), other: bool = False, points: int = 5) -> dict | str:
-    """The builder's question, or why not: 'type' (no builder kind), 'scale' (not 1 to 5)."""
+    """The builder's question, or why not: 'type' (no builder kind), 'scale' (not 1 to 5), 'options' (not 2 to 30
+    different ones: forms.check_spec's rule)."""
     if kind == "scale" and points != 5:
         return "scale"
     q = {"type": kind, "label": label, "required": required}
     if kind in ("choice", "multi"):
-        q |= {"options": list(dict.fromkeys(o for o in (_clean(o, OPTION) for o in options) if o))[:OPTIONS], "other": other}
+        opts = list(dict.fromkeys(o for o in (_clean(o, OPTION) for o in options) if o and o != OTHER))
+        if not 2 <= len(opts) <= OPTIONS:
+            return "options"
+        q |= {"options": opts, "other": other}
     return q
 
 
@@ -83,8 +88,14 @@ def google(page: str) -> dict:
         other = any(len(o) > 4 and o[4] for o in opts)
         found.append((label, _question(kind, label, bool(len(entry) > 2 and entry[2]),
                                        [o[0] for o in opts if not (len(o) > 4 and o[4])], other,
-                                       points=len(opts) if it[3] == 5 else 5 if it[3] == 18 else 0)))
+                                       points=_g_points(opts) if it[3] in (5, 18) else 0)))
     return _draft((len(info) > 8 and info[8]) or (len(data) > 3 and data[3]), info[0], found)
+
+
+def _g_points(opts: list) -> int:
+    """A Google linear scale's or rating's levels when they are 1 to N (a 0 to 4 scale is not the builder's 1 to 5); else 0."""
+    values = [str(o[0]) for o in opts]
+    return len(values) if values == [str(n) for n in range(1, len(values) + 1)] else 0
 
 
 def microsoft(data: object) -> dict:

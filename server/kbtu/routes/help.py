@@ -236,11 +236,11 @@ def add(api: APIRouter, s: Setup) -> None:
 
     # a public Google or Microsoft form's questions as a draft for the builder (formimport.py); nothing is stored
     @api.post("/api/research/import")
-    async def research_import(v: Me, body: dict = Body(...)):
+    async def research_import(v: Me, body: object = Depends(json_body(4096))):  # a link: read capped, after Me
         logic.core.need_student(v)
         # ponytail: per worker process; a table count if several workers ever let one person past the cap
         logic.core.per_minute(form_imports, v.id, IMPORTS_A_MINUTE, time.monotonic())
-        return await formimport.fetch(ai_http(), body.get("url"))
+        return await formimport.fetch(ai_http(), body.get("url") if isinstance(body, dict) else None)
 
     @api.post("/api/research/{slug}/answers", status_code=204)
     def research_answer(slug: str, con: Con, v: Me, body: object = Depends(json_body(logic.forms.MOST))):
