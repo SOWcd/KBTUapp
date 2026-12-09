@@ -256,6 +256,9 @@ RU = {
     # an anonymous post's author replying in its comments (fchannel.reply_*, tgc._replies): to the author; the group's template
     "fch_reply_answer": ("💬 Тебе ответили на твой анонимный ответ в комментариях.", "Открыть пост"),
     "fch_comments": ("💬 Под твоим постом появились новые комментарии.", "Открыть форум"),
+    # forum activity (fchannel_hot.py): a template and a count, never anyone's words or names
+    "fch_hot": ("🔥 На форуме сейчас горячо обсуждают один пост — загляни.", "Открыть пост"),
+    "fch_reactions": ("❤️ Твой пост на форуме собрал реакций: {n}.", "Открыть пост"),
     # the Forum's week (fchannel.digest_week): counts only, never anyone's words
     "forum_week": ("🗞 Неделя на форуме: новых постов — {posts}.", "Открыть форум"),
     "forum_week_polls": ("🗞 Неделя на форуме: новых постов — {posts}.\n📊 Открытых опросов — {polls}.", "Открыть форум"),

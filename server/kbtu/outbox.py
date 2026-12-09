@@ -83,6 +83,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
             int(ref[1]), m["user_id"], m["tg_id"])
         template = "fch_reply_answer" if json.loads(m["payload"]).get("answer") else kind
         return (*texts.bot_message(lang, template), f"fp_{post['id']}") if post else None
+    if kind in ("fch_hot", "fch_reactions"):  # fh:<post> to a reader who missed it, fr:<post> to its author: a template and a count
+        return logic.fchannel.hot_render(con, m)
     if kind == "forum_week":  # fw:<Friday> (or fw:p<time>, a preview): the Forum's week in counts, into the Forum
         return logic.fchannel.digest_render(lang, m["ref"], m["payload"])
     if kind == "fch_reply_gone":  # fg:<reply>, to the post's author (through the post): its card
@@ -600,7 +602,7 @@ def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = T
     if m["banned_at"]:  # banned: the bot stops writing
         return _mark(con, m, False, "banned")
     if (category := notifications.CATEGORY_OF.get(m["kind"])) and not notifications.allowed(con, category, m["user_id"], m["tg_id"]) \
-            or m["kind"] in ("fch_comments", "forum_week") and not forum_channel:
+            or m["kind"] in ("fch_comments", "forum_week", "fch_hot", "fch_reactions") and not forum_channel:
         return _mark(con, m, False, "gone")
     try:
         if m["kind"] == "rate":  # a reminder queued with the old fallback may be due before ratings open

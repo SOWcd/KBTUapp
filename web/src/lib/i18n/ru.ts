@@ -2133,6 +2133,8 @@ const ru = {
   'set.forumCommentsHint': "Не чаще раза в 3 часа для каждого поста",
   'set.forumDigest': "Неделя на форуме",
   'set.forumDigestHint': "По пятницам одно сообщение: что нового на форуме",
+  'set.forumHot': "Активность на форуме",
+  'set.forumHotHint': "Горячие обсуждения и реакции на мои посты, не чаще раза в день",
   'set.broadcasts': "Объявления",
   'set.broadcastsHint': "Новости клубов и объявления Тайного Санты",
   'set.digests': "Сводки",

@@ -250,6 +250,8 @@ EN = {
     "fch_moved": ("🔁 This post was published in the channel again.", None),
     "fch_reply_answer": ("💬 Someone answered your anonymous reply in the comments.", "Open the post"),
     "fch_comments": ("💬 There are new comments on your post.", "Open the forum"),
+    "fch_hot": ("🔥 People are discussing a forum post right now. Take a look.", "Open the post"),
+    "fch_reactions": ("❤️ Your forum post got {n} reactions.", "Open the post"),
     "forum_week": ("🗞 The week in the Forum: {posts} new posts.", "Open the forum"),
     "forum_week_polls": ("🗞 The week in the Forum: {posts} new posts.\n📊 Open polls: {polls}.", "Open the forum"),
     "forum_week_only_polls": ("📊 Open polls in the Forum: {polls}.", "Open the forum"),
