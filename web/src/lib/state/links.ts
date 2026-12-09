@@ -113,7 +113,7 @@ export function msBack(force = false) {
     sheets.event(id);
     if (st !== 'going' && st !== 'hold' && st !== 'waitlist') toggleGoing(id, () => sheets.pay(id));
   };
-  if (session.me?.msPending) sheets.login(again);
+  if (session.me?.msPending || session.me?.msMove) sheets.login(again);
   else if (session.me?.student && (force || !tg.startParam)) again();
 }
 

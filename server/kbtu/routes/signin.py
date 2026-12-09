@@ -367,3 +367,10 @@ def add(api: APIRouter, s: Setup) -> None:
         _mini_app_only(request)
         logic.ms_claim(con, v, str(body.get("claim") or ""))
         return {"ok": True}
+
+    @api.post("/api/ms/move", status_code=204)
+    def ms_move(request: Request, con: Con, v: Me):
+        """The Mini App's "Move my account here": after a Microsoft sign-in on this Telegram whose KBTU account sits on
+        another one (logic/account/signin.py ms_move)"""
+        _mini_app_only(request)
+        logic.account.ms_move(con, v)

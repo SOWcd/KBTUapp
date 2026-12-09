@@ -37,7 +37,8 @@ function preloads(): Plugin {
 })();`;
         return [
           ...fonts.map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: './' + f, crossorigin: '' }, injectTo: 'head' as const })),
-          { tag: 'script', children: pick, injectTo: 'head' as const },
+          // first in the head: an inline script below a stylesheet waits for it (the chunk started only after index.css)
+          { tag: 'script', children: pick, injectTo: 'head-prepend' as const },
         ];
       },
     },

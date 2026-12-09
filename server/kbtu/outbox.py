@@ -107,6 +107,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         mine = one(con, "SELECT 1 FROM appeal_authors WHERE appeal_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
         ok = mine and (kind == "appeal_answer" or logic.appeals.ask_open(con, m["user_id"]))
         return (*texts.bot_message(lang, kind), f"{'apl' if kind == 'appeal_answer' else 'ask'}_{int(ref[1])}") if ok else None
+    if kind == "account_moved":  # am:<at>, to the old Telegram: its account moved to another one (signin.ms_move)
+        return (*texts.bot_message(lang, kind), "")
     if kind == "sid_check":  # sc:<student id>, to its holder: someone else typed it; quiet once they changed theirs
         held = one(con, "SELECT 1 FROM students WHERE user_id = ? AND student_id = ?", m["user_id"], ref[1])
         return (*texts.bot_message(lang, kind, sid=ref[1]), "me") if held else None
@@ -774,7 +776,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         kind = m["kind"]
         disabled = (
             not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("forum_week", "ask_match", "ask_hidden", "contact_ask", "contact_ok"))
-            or not cfg.enable_kbtu_signin and kind in ("sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
+            or not cfg.enable_kbtu_signin and kind in ("account_moved", "sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
             or not (cfg.enable_timetable and cfg.enable_kbtu_signin) and kind == "sid_page_clash"
         )
         msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled)

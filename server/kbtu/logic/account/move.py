@@ -1,0 +1,42 @@
+"""Moving an account to another Telegram: the creator's `admin move`, and a student's own after a fresh KBTU Microsoft
+sign-in on the new Telegram (signin.ms_move). The two user rows swap their Telegram side, so the account keeps its id
+and everything under it; the other row, empty, keeps the old Telegram."""
+from __future__ import annotations
+
+from ..core import one
+
+# what a first open writes on its own: no reason to refuse a target
+_CACHES = ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions", "app_chats", "fchan_feed_pages", "user_platforms")
+_TG = ("tg_id", "tg_username", "tg_first_name", "tg_last_name", "tg_photo_url", "tg_photo_path", "tg_photo_src", "tg_photo_at", "can_dm")
+
+
+def move(con, a, b, merge: bool = False) -> None:
+    """Account `a` (a users row) onto `b`'s Telegram, inside the caller's transaction; ValueError(why) refuses it."""
+    from . import deletion
+    from .. import credits, nameshare, web_auth
+    why = ("the same person" if a["id"] == b["id"] else "staff roles move by hand" if a["role"] != "user" or a["is_founder"] or b["role"] != "user" or b["is_founder"]
+           else "the source is banned" if a["banned_at"] is not None
+           else "the target is banned" if b["banned_at"] is not None
+           else "both Telegrams are on DMP's list (dmp del one first)" if one(con, "SELECT COUNT(*) FROM dmp_list WHERE tg_id IN (?, ?)", a["tg_id"], b["tg_id"])[0] == 2
+           else next((f"the target has its own {t}" for t, c in sorted(deletion._DEL_GONE)
+                      if t not in _CACHES and one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", b["id"])), None))
+    if why:
+        raise ValueError(why)
+    ra, rb = (tuple(a[c] for c in _TG), tuple(b[c] for c in _TG))
+    sets = ", ".join(f"{c} = ?" for c in _TG)
+    con.execute("UPDATE users SET tg_id = (SELECT min(tg_id) FROM users) - 1 WHERE id = ?", (a["id"],))  # tg_id is UNIQUE: one steps aside first
+    con.execute(f"UPDATE users SET {sets} WHERE id = ?", (*ra, b["id"]))
+    con.execute(f"UPDATE users SET {sets} WHERE id = ?", (*rb, a["id"]))
+    con.execute("UPDATE tgc_comments SET author_tg = ?, dm_id = NULL WHERE author_tg = ?", (rb[0], ra[0]))  # comments move; DMs stay in the old chat
+    # a DMP grant follows the account to its Telegram (both listed: refused above, so tg_id's UNIQUE holds)
+    con.execute("UPDATE dmp_list SET tg_id = CASE tg_id WHEN ? THEN ? ELSE ? END WHERE tg_id IN (?, ?)", (ra[0], rb[0], ra[0], ra[0], rb[0]))
+    # his lines in People of the app go too, his yes there ends; the target's own lines: refused unless merge (ValueError)
+    credits.moved(con, a["id"], ra[0], rb[0], merge=merge)
+    for uid in (a["id"], b["id"]):
+        con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"ms:{uid}", f"ms_move:{uid}"))
+        # a browser sign-in waiting for either row would land on the swapped Telegram: gone
+        con.execute("DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;' AND json_extract(value, '$.uid') = ?", (uid,))
+        # signed in on the web or the iPhone under the other Telegram: out (the old Telegram's holder, maybe not the
+        # student any more, keeps no way into the account; their push tokens go with the sessions)
+        web_auth.revoke_all(con, uid)
+        nameshare.forget(con, uid)  # a phone Telegram confirmed for the other Telegram id: never under this one

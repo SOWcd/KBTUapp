@@ -28,7 +28,7 @@
 
   // Microsoft: away in the browser; back in sight, ask who I am now (confirmed, or the account's names to fill in)
   let away = $state(false);
-  const pending = $derived(session.me?.msPending ?? null), done = $derived(!!session.me?.student?.ms);
+  const pending = $derived(session.me?.msPending ?? null), moveOffer = $derived(!!session.me?.msMove), done = $derived(!!session.me?.student?.ms);
   // the creator's staff (server account.staff_ok): no student ID to type, only the names Microsoft lacks and the policy
   const only = $derived(!!session.me?.msOnly);
   async function microsoft() {
@@ -49,6 +49,7 @@
     return () => { document.removeEventListener("visibilitychange", back); off(); };
   });
   // back from Microsoft as someone new: the account's names (they win on the server too), only the ID and year to type
+  $effect(() => { if (moveOffer) away = false; });
   $effect(() => { if (pending) { away = false; m.firstName = pending.first || m.firstName; m.lastName = pending.last || m.lastName; m.studentId ||= pending.prefill?.studentId ?? ''; } });
   // confirmed by Microsoft while this sheet waits (back from the browser, or the return launch's own sheet): it closes and
   // what I wanted runs; never left open asking a confirmed student for Microsoft again. over: once (submit's own way too)
@@ -59,6 +60,18 @@
     if (away) { away = false; haptic.ok(); say(t('login.msDone'), 'sparkles_3d'); void loadAfisha(); }
     close(overlay.id); setTimeout(() => after?.(), 380);
   });
+
+  // a lost Telegram: the KBTU account Microsoft just confirmed sits on another one; moved here, loadMe confirms (done above)
+  async function moveHere() {
+    haptic.tap(); busy = true; error = '';
+    try { await api.msMove(); away = true; await loadMe(); }
+    catch (e) {
+      haptic.error();
+      const why = e instanceof ApiErr ? e.message : '';
+      error = why === 'move_wait' ? t('login.moveWait') : why === 'move_refused' ? t('login.moveNo') : t('common.error');
+      void loadMe(); // the offer is used up or stale: the sheet shows the Microsoft button again
+    } finally { busy = false; }
+  }
 
   // engine: ui/Field could take autocapitalize and spellcheck (names in Words, the student ID in capitals)
   const caps = (how: string) => (n: HTMLElement) => { const i = n.querySelector('input'); if (i) { i.autocapitalize = how; if (how === 'characters') i.spellcheck = false; } };
@@ -116,6 +129,9 @@
       <!-- confirmed through the old portal: only the Microsoft button, nothing to type -->
       {@render msButton(t('login.msConfirm'))}
       {@render consent()}
+    {:else if moveOffer}
+      <Notice text={t('login.moveText')} />
+      <Button kind="primary" size="l" full onclick={moveHere} loading={busy}>{t('login.moveBtn')}</Button>
     {:else if pending}
       <!-- engine: ui/Notice could have a success tone (Microsoft said yes) -->
       <div class="ok"><CircleCheck size={18} /><span><b>{t('login.msOk')}</b><i>{pending.email} · {t(only ? 'login.msOkStaff' : 'login.msOkText')}</i></span></div>
@@ -141,6 +157,7 @@
       </div>
       <div class="in" style="--d:300ms">{@render msButton(t('login.ms'))}</div>
       <div class="in" style="--d:420ms">{@render consent()}</div>
+      <p class="t-foot dim center">{t('login.moveHint')}</p>
     {/if}
     {#if error && !pending}<Notice tone="danger" text={error} />{/if}
   </form>

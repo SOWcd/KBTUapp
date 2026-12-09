@@ -70,3 +70,50 @@ test('a once-greeting is said one time per phone', async () => {
   expect([once('kb-hi-o21'), once('kb-hi-o21'), once('kb-hi-o5')]).toEqual([true, false, true]);
   vi.unstubAllGlobals();
 });
+
+test('more moments: holidays, KBTU dates from the calendar, the season', () => {
+  const k12 = (y: number, m: number, d: number) => key(at(y, m, d, 12));
+  expect([k12(2027, 4, 1), k12(2027, 4, 7), k12(2027, 4, 9), k12(2027, 6, 6), k12(2026, 7, 30), k12(2026, 9, 25), k12(2026, 10, 17), k12(2026, 9, 5)])
+    .toEqual(['say.hi.unity', 'say.hi.defender', 'say.hi.victory', 'say.hi.capital', 'say.hi.constitution', 'say.hi.republic', 'say.hi.students', 'say.hi.birthday']);
+  expect(k12(2026, 9, 4)).toBe('say.hi.teachers'); // the first Sunday of October
+  expect(k12(2026, 9, 11)).toBe('say.hi.weekend');
+  expect(k12(2027, 0, 18)).toBe('say.hi.termStart'); // spring's first day, beats Monday
+  expect(k12(2026, 8, 1)).toBe('say.hi.sep1');
+  expect(k12(2026, 11, 6)).toBe('say.hi.weekend'); // a week and a day before the exams
+  expect(k12(2026, 11, 8)).toBe('say.hi.exams');
+  expect(k12(2026, 11, 26)).toBe('say.hi.newYearWeek');
+  expect(k12(2026, 11, 31)).toBe('say.hi.newYear');
+  expect(k12(2027, 0, 3)).toBe('say.hi.sessionDone'); // after New Year's own days
+  expect(k12(2027, 4, 29)).toBe('say.hi.sessionDone');
+  expect(k12(2027, 5, 7)).toBe('say.hi.day'); // summer term's start isn't everyone's
+  expect(pickHi(at(2026, 11, 8, 12), '', null, null, null, hhmm, [], [])?.key).toBe('say.hi.day'); // no calendar (a client's app)
+});
+
+test('the timetable: a free window, the day done; a holiday beats them, they beat the exam season', () => {
+  const day = (y: number, m: number, d: number, h: number) => at(y, m, d, h);
+  const slot = (b: number, e: number) => ({ c: { subject: 'Calculus' } as ClassItem, b, e });
+  const tue = (h: number) => day(2026, 10, 10, h);
+  const tt = [slot(tue(9), tue(11)), slot(tue(15), tue(16))];
+  const hi = (now: number, today: ReturnType<typeof slot>[]) => pickHi(now, ', Aru', null, null, null, hhmm, today);
+  expect(hi(tue(13), tt)).toMatchObject({ key: 'say.hi.gap', vars: { name: ', Aru', time: '18:00' } });
+  expect(hi(tue(10), tt)?.key).toBe('say.hi.morning'); // in class
+  expect(hi(tue(17), tt)?.key).toBe('say.hi.done');
+  expect(hi(tue(20), tt)?.key).toBe('say.hi.evening'); // long done
+  expect(hi(tue(7), tt)?.key).toBe('say.hi.early');
+  const dec = (h: number) => day(2026, 11, 8, h);
+  expect(hi(dec(13), [slot(dec(9), dec(12))])?.key).toBe('say.hi.done');
+  const n17 = (h: number) => day(2026, 10, 17, h);
+  expect(hi(n17(13), [slot(n17(9), n17(12))])?.key).toBe('say.hi.students');
+});
+
+test("a friend's event today, after my own", () => {
+  const now = at(2026, 10, 10, 13);
+  const ev = (startsAt: number, my: unknown, friends: string[]) =>
+    ({ title: 'Open mic', startsAt, status: 'published', my, friends: friends.map((name) => ({ name })), emoji: null, org: { emoji: null } }) as unknown as EventCard;
+  const up = (events: EventCard[]) => nextUp(now, [], events, () => '', () => '');
+  const f = up([ev(now + 3600, null, []), ev(now + 7200, null, ['Dana Sadykova', 'Timur'])]);
+  expect(f).toMatchObject({ kind: 'friend', who: 'Dana', at: now + 7200 });
+  expect(up([ev(now + 7200, { status: 'going' }, []), ev(now + 3600, null, ['Dana'])])).toMatchObject({ kind: 'event' });
+  expect(up([ev(now + 86400, null, ['Dana']), ev(now - 60, null, ['Dana'])])).toBeNull(); // tomorrow, started
+  expect(pickHi(now, '', f, null, null, hhmm)).toMatchObject({ key: 'say.hi.friend', vars: { who: 'Dana', what: 'Open mic', time: '18:00' } });
+});
