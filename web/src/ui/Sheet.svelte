@@ -33,6 +33,8 @@
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void };
   let { overlay, title = '', heading, actions, icon, tall = false, full = false, see = false, shut = false, children, footer, opener, hold, onhold }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
+  // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
+  const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
   $effect(() => { overlay.title = heading ?? title; overlay.icon = icon; overlay.mark = heading != null; });
 
   let panel: HTMLDivElement;
@@ -76,6 +78,10 @@
     const box = panel.getBoundingClientRect(), h = box.height, dh = h - height;
     if (!lift && iris) {
       height = h; lift = irisOpen(panel, iris);
+      return;
+    }
+    if (!lift && dialog) {
+      height = h; lift = panel.animate([{ opacity: 0, transform: 'translate3d(0,16px,0) scale(0.97)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], motion());
       return;
     }
     if (!lift) {
@@ -165,7 +171,7 @@
       return;
     }
     const h = panel.getBoundingClientRect().height;
-    const a = panel.animate([{ transform: start }, { transform: `translateY(${h + 40}px)` }],
+    const a = panel.animate(dialog && !fromY ? [{ transform: start }, { opacity: 0, transform: 'translate3d(0,12px,0) scale(0.98)' }] : [{ transform: start }, { transform: `translateY(${h + 40}px)` }],
       { duration: tokens().base, easing: tokens().easeIn, fill: 'forwards' });
     scrim.animate([{ opacity: dim }, { opacity: 0 }], { duration: tokens().base, easing: 'ease-in', fill: 'forwards' });
     a.onfinish = () => removeOverlay(overlay.id);
@@ -282,6 +288,18 @@
   .tall { --gap: 0px; height: calc(100% - max(var(--top), 48px) - 10px); border-radius: var(--r-xl) var(--r-xl) 0 0;
     box-shadow: inset 0 1px 0 var(--line-2), 0 80px 0 var(--sheet), var(--elev-4); }
   .sheet:focus { outline: none; }
+  /* a computer (or a tablet): a sheet short of the whole screen is a dialog in the middle, every corner round, as far
+     below the bar as it is above the bottom; its grip stays as room, unseen (a mouse doesn't pull). A `see` sheet stays
+     low: the page above it is what it changes */
+  @media (min-width: 800px) {
+    :global(html:not([data-ntabs])) .sheet:not(.full, .see) { top: 0; bottom: 0; margin: auto; height: fit-content;
+      max-height: calc(100% - 2 * (var(--head-bottom) + 12px)); border-radius: calc(var(--r-xl) + 6px);
+      box-shadow: inset 0 1px 0 var(--line-2), var(--elev-4); }
+    :global(html:not([data-ntabs])) .sheet.tall:not(.full, .see) { height: min(calc(100% - 2 * (var(--head-bottom) + 12px)), 880px); }
+    :global(html:not([data-ntabs])) .sheet:not(.full, .see) .grip { opacity: 0; }
+    /* a whole-screen one keeps its words in the page's column (DMP's registry opened wide takes the window: data-wide) */
+    :global(html:not([data-ntabs], [data-wide])) .full .body { padding-inline: max(var(--gutter), calc((100% - 600px) / 2)); }
+  }
   .full { --gap: 0px; top: 0; max-height: none; max-width: none; border-radius: 0; background: var(--glow), var(--bg); box-shadow: none; }
   .full .body { padding-top: var(--page-top); }
   .scrim.clear { background: transparent; }

@@ -40,7 +40,7 @@ export default defineConfig({
   // every flow in every browser, phone size and theme: 8 projects
   ...browsers.flatMap((b) => phones.flatMap((p) => themes.map((theme) => ({
     name: `${b.name}-${p.name}-${theme}`,
-    testIgnore: /(snap|a11y|android|desktop|brand|smp-shots)\.spec\.ts$/,
+    testIgnore: /(snap|a11y|android|desktop|wide|brand|smp-shots)\.spec\.ts$/,
     use: {
       ...b.device,
       browserName: b.device.defaultBrowserType,
@@ -91,6 +91,14 @@ export default defineConfig({
       colorScheme: 'dark' as const,
       reducedMotion: 'reduce' as const,
     },
+    metadata: { theme: 'dark', platform: 'tdesktop', now: SNAP_AT },
+  },
+  // a computer's window (e2e/wide.spec.ts; the snapshots workflow's artifact `wide`): Telegram Desktop's launch, each test
+  // sets its own size; pictures for a person to look at, nothing compared
+  {
+    name: 'wide',
+    testMatch: /wide\.spec\.ts$/,
+    use: { ...devices['Desktop Chrome'], deviceScaleFactor: 1, colorScheme: 'dark' as const, reducedMotion: 'reduce' as const },
     metadata: { theme: 'dark', platform: 'tdesktop', now: SNAP_AT },
   },
   // the creator's slides' three looks as pictures (e2e/smp-shots.spec.ts; .github/workflows/smp.yml), each test sets its own size

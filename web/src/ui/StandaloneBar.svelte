@@ -124,9 +124,6 @@
   /* Centre the 34 px pills on the 38 px capsule, with 10 px clearance on each side. */
   .bar { position: absolute; inset: max(8px, calc(var(--safe-top) + (var(--tg-head) - 38px) / 2)) 0 auto; height: 38px;
     z-index: calc(var(--z-sheet) + 7); padding-inline: 12px; display: flex; align-items: center; pointer-events: none; }
-  @media (min-width: 800px) {
-    :global(html:not([data-sheet], [data-ntabs])) .bar { top: calc(var(--dock-top) + 8px); }
-  }
   .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
