@@ -47,3 +47,41 @@ def test_reviews_on_a_subject_card_counted_and_searched(env, tmp_path, monkeypat
     found = lambda q: [r["id"] for r in c.get("/api/subjects/reviews", params={"q": q}, headers=tma(2)).json()]  # noqa: E731
     assert found(TEACHER.lower()) == [pid] and found("Ab") == [] and found("nobody here") == []  # Cyrillic, any case; too short
     con.close()
+
+
+def test_review_limits_count_the_subject_line_and_an_edit_keeps_it(env, tmp_path, monkeypatch):  # noqa: F811
+    from kbtu.logic.fchannel import BODY_MAX
+    from kbtu.logic.fchannel_photos import CAPTION_MAX
+    from kbtu.logic.fchannel_post import with_head
+    head = f"\U0001f4da {CALC}"
+    words = "x" * (CAPTION_MAX - 2)  # fits a caption alone, not under the subject line (Telegram's 1024)
+    assert with_head(None, words, [1]) == words
+    try:
+        with_head(head, words, [1])
+        raise AssertionError("the line was not counted")
+    except logic.ApiError as e:
+        assert e.message == "long"
+    _, cfg = env
+    path = tmp_path / "subjects.json"
+    cards = tool.cards(scrape())
+    path.write_text(json.dumps({"updated": "x", "subjects": cards}, ensure_ascii=False))
+    c = TestClient(server.create(dataclasses.replace(cfg, subjects_file=str(path), forum_channel=CH, tgc_chat=G)))
+    monkeypatch.setattr(ai, "screen_post", lambda *a, **k: asyncio.sleep(0, result="ok"))
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE students SET consent_version = ?", (logic.CONSENT,))
+    sid = cards[1]["id"]
+    long = " ".join(["word"] * (BODY_MAX // 5))[:BODY_MAX - 1]  # under the limit alone, over it with the line
+    r = c.post("/api/forum-posts", headers=tma(1), json={"body": long, "anon": True, "topic": f"sj:{sid}"})
+    assert r.status_code == 400 and r.json()["message"] == "long", r.json()
+    pid = c.post("/api/forum-posts", headers=tma(1), json={"body": f"{TEACHER} explains well", "anon": True, "topic": f"sj:{sid}"}).json()["id"]
+    con.execute("UPDATE fchan_posts SET tg_msg = 70, created_at = created_at - 3600 WHERE id = ?", (pid,))
+    edit = lambda body: c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": body})  # noqa: E731
+    assert edit(f"{TEACHER} explains well, fair exams").status_code == 200, "the words alone, as the composer sends them"
+    got = con.execute("SELECT body FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0]
+    assert got == f"{head}\n\n{TEACHER} explains well, fair exams"  # the line put back, never run through the checks
+    con.execute("UPDATE fchan_edits SET created_at = created_at - 3600")
+    assert edit(f"{head}\n\n{TEACHER} explains well, fair exams, kind").status_code == 200  # an older app sends it back: no doubling
+    got = con.execute("SELECT body FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0]
+    assert got == f"{head}\n\n{TEACHER} explains well, fair exams, kind"
+    con.close()

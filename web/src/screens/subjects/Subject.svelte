@@ -11,7 +11,7 @@
   import Flag from '@lucide/svelte/icons/flag';
   import { ApiErr, api, type ChannelFeedPost, type Id, type SubjectCard, type SubjectPerson } from '../../lib/api';
   import { compose } from '../forum/ChannelCompose.svelte';
-  import { session, asStudent } from '../../lib/state/session.svelte';
+  import { session, asStudent, areaOn } from '../../lib/state/session.svelte';
   import { nickName } from '../../lib/i18n/nicks';
   import { ago } from '../../lib/time';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
@@ -149,7 +149,7 @@
       {:else}
         {#if card}<EmptyState inline text={t('rv.none')} />{/if}
       {/each}
-      <Row tone="add" title={t('rv.write')} onclick={review} />
+      {#if session.channel && areaOn('forum')}<Row tone="add" title={t('rv.write')} onclick={review} />{/if}
     </Group>
 
     <Group footnote={status ?? (mine?.until ? t('sj.listNote', { when: dayMonth(mine.until) }) : t('sj.listOff'))}>

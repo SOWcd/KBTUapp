@@ -7,7 +7,7 @@ import secrets
 from .. import texts
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, need_student, one, rows, short_name
-from .fchannel import CHANNEL_AN_HOUR, POSTS_A_GAP, POST_GAP, _clean, _linky, _meaningful, _repeat, _shape
+from .fchannel import BODY_MAX, CHANNEL_AN_HOUR, POSTS_A_GAP, POST_GAP, _clean, _linky, _meaningful, _repeat, _shape
 
 
 def _next_id(con, table: str) -> int:
@@ -18,6 +18,15 @@ def _next_id(con, table: str) -> int:
 
 
 TOPICS = (None, "advice")  # the Forum's Advice (its own order, by reactions); None: an ordinary post; 'sj:<id>': a review (head)
+
+
+def with_head(head: str | None, text: str, pics: list) -> str:
+    """The words under a review's subject line (the server's, never the author's), the limits counted on the whole:
+    a caption is Telegram's 1024 with the signature under it."""
+    full = f"{head}\n\n{text}" if head else text
+    if len(full) > (CAPTION_MAX if pics else BODY_MAX):
+        raise ApiError("bad_input", "long")
+    return full
 
 
 def reserve(con, v: Viewer, body: dict, head: str | None = None) -> tuple[int, str]:
@@ -36,12 +45,9 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None) -> tuple[int, s
     poll = _poll_in(body["poll"]) if body.get("poll") is not None else None
     if poll and (pics or hours or len(text) > QUESTION_MAX):  # a poll is the question and its options alone
         raise ApiError("bad_input", "poll")
-    if pics and len(text) > CAPTION_MAX:  # a caption: Telegram's 1024 with the signature under it
-        raise ApiError("bad_input", "long")
     if not _meaningful(text):
         raise ApiError("bad_input", "short")
-    if head:  # a review opens with its subject's line (the channel's readers see which one; an edit keeps it as words)
-        text = f"{head}\n\n{text}"
+    text = with_head(head, text, pics)
     with tx(con):
         core.need_current_student(con, v)
         if poll and one(con, """SELECT COUNT(*) FROM fchan_polls q JOIN fchan_posts p ON p.id = q.post_id

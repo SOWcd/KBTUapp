@@ -81,7 +81,7 @@ def subjects(con, v: Viewer, path: str) -> dict:
 
 
 # ---------------------------------------------------------------- reviews: forum posts on a subject (topic 'sj:<id>')
-_REVIEW = "topic LIKE 'sj:%' AND status = 'live' AND tg_msg > 0"
+_REVIEW = "topic >= 'sj:' AND topic < 'sj;' AND status = 'live' AND tg_msg > 0"  # a range: the topic index serves it (';' follows ':')
 REVIEWS_SHOWN = 50
 SEARCH_MIN = 3
 

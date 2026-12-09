@@ -76,8 +76,8 @@
       {:else if looking.length}{@render rows(looking, t('sj.looking'))}{/if}
       {#if !mine.length && !looking.length && !reviews}<EmptyState icon={BookOpen} text={t('sj.hint')} />{/if}
     {/if}
-    {#if reviews}
-      <Group><Row title={t('rv.tg')} accessory="chevron" onclick={() => { haptic.tap(); openLink(q.trim() ? `${REVIEWS_TG}?q=${encodeURIComponent(q.trim())}` : REVIEWS_TG); }} /></Group>
+    {#if reviews && !__BRAND__}<!-- KBTU's students' channel: a client's app has none -->
+      <Group><Row title={t('rv.tg')} accessory="chevron" onclick={() => { haptic.tap(); openLink(REVIEWS_TG); }} /></Group>
     {/if}
   </div>
 </Sheet>
