@@ -58,6 +58,20 @@ def test_google_types_scales_and_the_cap():
     assert len(many["questions"]) == 20 and [s["why"] for s in many["skipped"]] == ["limit"] * 5
 
 
+def test_google_scale_values_and_choice_counts():
+    opt = lambda *vs: [[v, None, None, None, 0] for v in vs]  # noqa: E731
+    items = [[1, "Zero to four", None, 5, [[11, [[str(n)] for n in range(5)], 0]]],
+             [2, "Stars", None, 18, [[12, [[str(n)] for n in range(1, 6)], 0]]],
+             [3, "Ten stars", None, 18, [[13, [[str(n)] for n in range(1, 11)], 0]]],
+             [4, "Many", None, 2, [[14, opt(*[f"o{n}" for n in range(31)]), 0]]],
+             [5, "One", None, 2, [[15, opt("Only", "Only", ""), 0]]],
+             [6, "Thirty", None, 2, [[16, opt(*[f"o{n}" for n in range(30)]), 0]]]]
+    d = formimport.google(_page(items))
+    assert [q["label"] for q in d["questions"]] == ["Stars", "Thirty"] and len(d["questions"][1]["options"]) == 30
+    assert d["skipped"] == [{"label": "Zero to four", "why": "scale"}, {"label": "Ten stars", "why": "scale"},
+                            {"label": "Many", "why": "options"}, {"label": "One", "why": "options"}]
+
+
 def test_not_a_google_form():
     for page in ("<html>Sign in</html>", "<script>var FB_PUBLIC_LOAD_DATA_ = [1];</script>", _page([])):
         with pytest.raises(ApiError) as e:
@@ -214,3 +228,8 @@ def test_route_students_only_and_rate_limited(env, monkeypatch):
     post = lambda uid: c.post("/api/research/import", headers=tma(uid), json={"url": "https://forms.gle/x"})  # noqa: E731
     assert [post(41).status_code for _ in range(4)] == [200, 200, 200, 429]
     assert post(41).json()["error"] == "rate_limited" and len(asks) == 3
+    help_routes.form_imports.clear()
+    big = c.post("/api/research/import", headers=tma(41), json={"url": "https://forms.gle/" + "x" * 5000})
+    assert big.status_code in (400, 413) and len(asks) == 3  # read capped, never parsed whole
+    c.post("/api/research/import", headers=tma(41), json=["not", "a", "dict"])
+    assert asks[-1] is None  # no link: fetch() says bad_input url
