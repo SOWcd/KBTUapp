@@ -76,6 +76,9 @@ void loadLang(i18n.lang).catch(() => loadLang('ru')).catch(() => {}).then(async 
   if (deck?.stats) mount(deck.Deck, { target: document.body, props: { stats: deck.stats } }), bootOut();
   else if (admissions) bootOut(), mount((await import('./screens/ako/Ako.svelte')).default, { target: document.body });
   else if (/^\/(show|screen)\/?$/.test(location.pathname) && new URLSearchParams(location.search).has('lib')) mount((await import('./screens/library/LibraryScreen.svelte')).default, { target: document.body });
+  // /kit: the new design system (ds/, DESIGN.md), every component in every state; its own chunk, linked from nowhere,
+  // in production too so the e2e (e2e/kit.spec.ts) shoots the built app
+  else if (/^\/kit\/?$/.test(location.pathname)) bootOut(), mount((await import('./ds/kit/Kit.svelte')).default, { target: app });
   // the design system's lab (every ui/ component in every state): the dev server only, its own chunk, `?lab` in the URL;
   // a production build drops this branch and the chunk with it
   else if (import.meta.env.DEV && new URLSearchParams(location.search).has('lab')) bootOut(), mount((await import('./screens/lab/Lab.svelte')).default, { target: app });

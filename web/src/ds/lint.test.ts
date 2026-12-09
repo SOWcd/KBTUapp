@@ -12,8 +12,8 @@ import { describe, expect, it } from 'vitest';
 const DS = dirname(fileURLToPath(import.meta.url));
 /** the 16 components: the only files that may draw native controls, fixed layers and roles (rule 20, 33) */
 const COMPONENTS = ['Button', 'IconButton', 'Chip', 'SegmentedControl', 'TabIsland', 'TopBar', 'SearchBar', 'MediaCard', 'ListRow',
-  'PostCard', 'Sheet', 'Menu', 'Avatar', 'TextField', 'Badge', 'Toast', 'Skeleton', 'EmptyState'].map((c) => `${c}.svelte`);
-const GLASS_USERS = ['TabIsland', 'SearchBar', 'TopBar', 'IconButton', 'Sheet', 'Menu'].map((c) => `${c}.svelte`);
+  'PostCard', 'GlassPill', 'Sheet', 'Menu', 'Avatar', 'TextField', 'Badge', 'Toast', 'Skeleton', 'EmptyState'].map((c) => `${c}.svelte`);
+const GLASS_USERS = ['TabIsland', 'SearchBar', 'TopBar', 'GlassPill', 'IconButton', 'Sheet', 'Menu'].map((c) => `${c}.svelte`);
 const SHADOWS = /var\(--(?:shadow-float|shadow-thumb|focus-ring|glass-highlight)\)/g;
 const base = (f: string) => f.split('/').pop()!;
 
@@ -38,7 +38,7 @@ export function lint(src: string, file: string): string[] {
   bad('4 uppercase', /text-transform\s*:\s*uppercase/.test(css));
   bad('5 raw shadow or drop-shadow', [...css.matchAll(/(?:box-shadow|text-shadow)\s*:\s*([^;}]+)/g)].some((m) => m[1].replace(SHADOWS, '').replace(/none|[\s,]/g, '')) || /drop-shadow\(/.test(css));
   bad('6 gradient outside the scrim/shimmer tokens', /(?:linear|radial|conic)-gradient\(/.test(css));
-  bad('7 raw z-index (use var(--z-*))', /z-index\s*:(?!\s*var\(--z-)/.test(css));
+  bad('7 raw z-index (use var(--z-*))', /z-index\s*:(?!\s*(?:calc\()?var\(--z-)/.test(css));
   bad('8 raw duration or easing (use var(--dur-*|--ease-*))', /(?<![\w-])\d*\.?\d+m?s\b|cubic-bezier\(|steps\(|(?<![\w-])ease(?:-in|-out|-in-out)?\b/.test(bare));
   bad('8 transition: all', /transition(?:-property)?\s*:\s*all\b/.test(css));
   bad('9 !important', /!important/.test(css));
@@ -55,7 +55,7 @@ export function lint(src: string, file: string): string[] {
   bad('28 inline style (only style:--custom-prop)', /\sstyle="|\sstyle:(?!--)/.test(mark));
   bad('30/31 viewport units, env() or --tg-* outside tokens.css', /env\(safe-area|--tg-|\b100[ds]?vh\b/.test(src));
   bad('33 position: fixed outside the components', !isComp && /position\s*:\s*fixed/.test(css));
-  bad('35 outline removed without the focus ring', /outline\s*:\s*(?:none|0)\b/.test(css) && !/--focus-ring/.test(css));
+  bad('35 outline removed without the focus ring (a text field: its caret)', /outline\s*:\s*(?:none|0)\b/.test(css) && !/--focus-ring|caret-color/.test(css));
   bad('39 JS animation that ignores reduced motion (use calm())', /requestAnimationFrame|\bspring\(|\btweened\(|new Spring\(|new Tween\(/.test(src) && !/\bcalm\(/.test(src));
   bad('42 lint disabled', /stylelint-disable|eslint-disable/.test(src));
   return out;
@@ -106,6 +106,13 @@ describe('ds lint', () => {
   it('every file under ds/ follows the rules', () => {
     const files = globSync('**/*.{svelte,ts,css}', { cwd: DS, exclude: ['**/*.test.ts', 'tokens.css'] });
     expect(files.flatMap((f) => lint(readFileSync(`${DS}/${f}`, 'utf8'), f))).toEqual([]);
+  });
+
+  it('ds class names never meet the old global ones (ui/base.css styles .glass, .field, .switch... app-wide)', () => {
+    const names = (css: string) => [...css.matchAll(/\.(-?[a-z_][\w-]*)/gi)].map((m) => m[1]);
+    const old = new Set(names(cssOf(readFileSync(`${DS}/../ui/base.css`, 'utf8'), 'base.css')));
+    const files = globSync('**/*.svelte', { cwd: DS });
+    expect(files.flatMap((f) => names(cssOf(readFileSync(`${DS}/${f}`, 'utf8'), f)).filter((c) => old.has(c)).map((c) => `${f}: .${c}`))).toEqual([]);
   });
 
   it('tokens.css has no blue (rule 11)', () => {
