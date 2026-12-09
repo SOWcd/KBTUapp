@@ -48,8 +48,8 @@
   const where = (e: EventCard) => (e.place.trim() || e.online ? placeOf(e.place, e.online) : '');
   const by = (e: EventCard) => shortOf(e.org) + (e.coHost ? ' × ' + shortOf(e.coHost) : '');
   const thumbOf = (e: EventCard) => coverFor(e.cover, 'list') ?? e.video?.poster ?? null;
-  // no poster: the event's emoji, else the club's initial, never an empty grey square
-  const rowThumb = (e: EventCard) => ({ src: thumbOf(e)?.thumb, alt: '', monogram: e.emoji || by(e).charAt(0) });
+  // no poster: the club's initial (as the cards), never an empty grey square
+  const rowThumb = (e: EventCard) => ({ src: thumbOf(e)?.thumb, alt: '', monogram: by(e).charAt(0) });
 
   // the lead: the first pick, any kind, as the card reads it
   const lead = $derived.by(() => {
