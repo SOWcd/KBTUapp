@@ -133,17 +133,29 @@ def test_429_stops_everyone_and_nothing_goes_twice(queue, monkeypatch):
 
 def test_network_down_leaves_the_rest_queued(queue, monkeypatch):
     con, cfg = queue
-    monkeypatch.setattr(outbox, "GAP", 0.004)  # the pace isn't what this test checks
+    monkeypatch.setattr(outbox, "GAP", 0)  # pacing is covered by test_side_by_side_under_the_cap
+    full, failed = asyncio.Event(), asyncio.Event()
+    starts = []
 
-    def answer(n, body):
+    async def telegram(request):
+        assert request.url.path.endswith("/sendMessage")
+        starts.append(json.loads(request.content))
+        n = len(starts)
+        if n == outbox.SENDERS:
+            full.set()
         if n == 3:
+            # Every sender has reached Telegram before the failure; none is still claiming a row or waiting
+            # at the send gate. Real sleeps raced that window and left extra unsent rows under their leases.
+            await full.wait()
+            failed.set()
             raise httpx.ConnectError("down")
+        await failed.wait()  # the third request sets halt before any successful sender can take another row
         return httpx.Response(200, json={"ok": True, "result": {"message_id": n}})
-    tg = Telegram(answer)
-    _round(cfg, tg)
+
+    _round(cfg, telegram)
     st = _state(con)
-    assert st["sent"] == len(tg.starts) - 1 and st["taken"] == 1 and st["queued"] == 42 - len(tg.starts)
-    assert len(tg.starts) < 42
+    assert st["sent"] == len(starts) - 1 and st["taken"] == 1 and st["queued"] == 42 - len(starts)
+    assert len(starts) == outbox.SENDERS < 42
 
 
 @pytest.fixture
