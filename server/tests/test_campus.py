@@ -10,11 +10,13 @@ from test_core import _board_on, env, login, tma  # noqa: F401  (env: the fixtur
 
 
 def test_map_graph(env):
-    """Indoor routes' graph: anyone reads Claude's draft; nobody saves it (the editor is off)."""
+    """Indoor routes' graphs, Uni-Q's and ours: anyone reads them; nobody saves one (the editor is off)."""
     c, _ = env
     login(c, 20, "ali")
     g = c.get("/api/map/graph", headers=tma(20)).json()
     assert g["n"] and g["e"] and g["ver"] == 0
+    ours = c.get("/api/map/graph?map=kbtu", headers=tma(20)).json()
+    assert ours["n"] and ours["e"] and ours["n"] != g["n"]
     assert c.put("/api/map/graph", headers=tma(20), json=g).status_code == 405
 
 

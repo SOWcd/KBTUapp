@@ -1,0 +1,352 @@
+// The routes' graph for our map (kbtu-N), drawn from the floors' own geometry (floor-N.svg) so every way runs inside
+// corridors: the walls, glass and columns as the map shows them (each raised H, so swept from its floor up), the doors
+// as openings. Rooms are the spaces a room number sits in, with the doors shut; the rest indoors is corridor and hall,
+// its points along the middle; a point at each door with the rooms it opens; stairs and lifts at their drawings, under
+// Uni-Q's graph's ids (server/kbtu/map_graph.json: what links the floors, the exits and their hours); its basement as is,
+// since ours doesn't draw one. Writes server/kbtu/map_graph_kbtu.json in Uni-Q's fractions, as
+// lib/route.ts routes (the app brings them over to ours exactly: planUnits.ts's FIT). By hand, after the floors change:
+//   node tools/map/graph.mjs        (map.test.ts checks that no way crosses a wall)
+import fs from 'node:fs';
+import path from 'node:path';
+import { STYLE } from './style.mjs';
+
+const here = path.dirname(new URL(import.meta.url).pathname), web = path.join(here, '../..');
+const OLD = JSON.parse(fs.readFileSync(path.join(web, '../server/kbtu/map_graph.json'), 'utf8'));
+const LABELS = JSON.parse(fs.readFileSync(path.join(web, 'src/assets/map/labels.json'), 'utf8')).kbtu;
+const UNIQ = JSON.parse(fs.readFileSync(path.join(web, 'src/assets/map/uniq-tiles.json'), 'utf8'));
+const FIT = JSON.parse(/const FIT = (\[.*\]);/.exec(fs.readFileSync(path.join(web, 'src/screens/map/planUnits.ts'), 'utf8'))[1]);
+const H = STYLE.H, R = 2, N = 1000 * R; // px per unit; the frame is (120, 130) + 1000 units square
+export const CLEAR = 1.5, SEAM = 2; // SEAM: a gap narrower than 2 SEAM, where two walls' ends miss, splits spaces // units a way keeps off a wall (a door's own way: DOOR_CLEAR)
+// shortcut: halls no way crosses though doors open into them from all sides (a point in each); add one when a route cuts through a hall
+const HALLS = { 4: [[620, 700]] };
+// shortcut: lobbies rooms open onto through arches (their numbers inside), walked through; add one when a lobby's exit goes missing
+const LOBBIES = { 1: [[619, 995]] };
+// the street doors the floor file doesn't mark (a porch against a whole wall): Abylai Khan, Panfilov, Tole bi
+export const ENTRANCES = { 1: [[[207.5, 726], [207.5, 735]], [[1034, 726], [1034, 735]], [[611, 1011.5], [627, 1011.5]]] };
+const DOOR_CLEAR = 0.75, STEP = 5, ROOM = /^\d{3}[\p{L}]?$/u;
+
+/** Uni-Q's point (fractions of its sheet) in our frame's units, and back */
+export const fromMain = (u, v) => { const px = u * UNIQ.w, py = v * UNIQ.h; return [px * FIT[0][0] + py * FIT[1][0] + FIT[2][0], px * FIT[0][1] + py * FIT[1][1] + FIT[2][1]]; };
+export const toMain = (X, Y) => { const [[a, c], [b, d], [e, f]] = FIT, X0 = X - e, Y0 = Y - f, det = a * d - b * c; return [(d * X0 - b * Y0) / det / UNIQ.w, (a * Y0 - c * X0) / det / UNIQ.h]; };
+
+// ---- the floor file: its shapes, as the map draws them ------------------------------------------------------------
+const attr = (s, k) => { const m = new RegExp(`(?:^|\\s)${k}="([^"]*)"`).exec(s); return m ? m[1] : null; };
+/** a path's polylines (absolute and relative M L H V A Z; an arc as short chords) */
+function polylines(d) {
+  const out = []; let cur = null, x = 0, y = 0, sx = 0, sy = 0;
+  const toks = d.match(/[MLHVAZmlhvaz]|-?[\d.]+(?:e-?\d+)?/g) ?? [];
+  let i = 0, cmd = '';
+  const num = () => +toks[i++];
+  while (i < toks.length) {
+    if (/[A-Za-z]/.test(toks[i])) cmd = toks[i++];
+    const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase();
+    if (C === 'Z') { if (cur) cur.push([sx, sy]); x = sx; y = sy; cur = null; continue; }
+    if (C === 'M') { x = num() + (rel ? x : 0); y = num() + (rel ? y : 0); sx = x; sy = y; cur = [[x, y]]; out.push(cur); cmd = rel ? 'l' : 'L'; continue; }
+    if (C === 'L') { x = num() + (rel ? x : 0); y = num() + (rel ? y : 0); }
+    else if (C === 'H') x = num() + (rel ? x : 0);
+    else if (C === 'V') y = num() + (rel ? y : 0);
+    else if (C === 'A') {
+      const r = num(); num(); num(); const large = num(), sweep = num(), ex = num() + (rel ? x : 0), ey = num() + (rel ? y : 0);
+      // the circle through both ends (the map's arcs are circular)
+      const mx = (x + ex) / 2, my = (y + ey) / 2, dx = ex - x, dy = ey - y, q = Math.hypot(dx, dy) / 2;
+      const h = Math.sqrt(Math.max(0, r * r - q * q)) * (large === sweep ? -1 : 1), cx = mx - (h * dy) / (2 * q), cy = my + (h * dx) / (2 * q);
+      let a0 = Math.atan2(y - cy, x - cx), a1 = Math.atan2(ey - cy, ex - cx);
+      if (sweep && a1 < a0) a1 += 2 * Math.PI; if (!sweep && a1 > a0) a1 -= 2 * Math.PI;
+      const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) * r / 2));
+      for (let k = 1; k < n; k++) cur.push([cx + r * Math.cos(a0 + ((a1 - a0) * k) / n), cy + r * Math.sin(a0 + ((a1 - a0) * k) / n)]);
+      x = ex; y = ey;
+    } else { i++; continue; }
+    if (!cur) { cur = [[sx, sy]]; out.push(cur); }
+    cur.push([x, y]);
+  }
+  return out;
+}
+const WALL = new Set(['$wall', '$warmWall', '$glass', '$outer']);
+// what floor 1 draws its rooms and halls with (floors 2-5: $floor alone)
+const INDOOR = new Set(['$floor', '$room', '$oak', '$ground', '$warm', '$library', '$food', '$work', '$lab', '$service', '$wcD', '$wcF', '$wcM', '$booth', '$counter', '$noEntry', '$stairs', '$step', '$cabin']);
+/** A floor's shapes: walls [polyline, width] (filled ones as polygons), doors, stairs, lifts, lawns. Every wall is swept
+ *  from its floor up by H, as the map draws it; icons (a translate other than the walls' rise) are no obstacles. */
+export function shapes(src) {
+  const walls = [], fills = [], doors = [], steps = [], lifts = [], lawns = [], floor = [];
+  const stack = [{}];
+  let defs = 0;
+  for (const line of src.split('\n')) {
+    if (/^<(defs|pattern|filter)\b/.test(line)) { defs++; continue; }
+    if (/^<\/(defs|pattern|filter)>/.test(line)) { defs--; continue; }
+    if (defs) continue;
+    const top = stack[stack.length - 1];
+    if (line.startsWith('<g')) {
+      const tr = attr(line, 'transform'), icon = top.icon || (!!tr && !/^translate\(0 -\$H\)$/.test(tr));
+      stack.push({ stroke: attr(line, 'stroke') ?? top.stroke, fill: attr(line, 'fill') ?? top.fill, sw: attr(line, 'stroke-width') ?? top.sw, icon, rise: top.rise || tr === 'translate(0 -$H)' });
+      continue;
+    }
+    if (line.startsWith('</g')) { stack.pop(); continue; }
+    if (top.icon || !/^<(path|rect|circle)\b/.test(line)) continue;
+    const stroke = attr(line, 'stroke') ?? top.stroke, fill = attr(line, 'fill') ?? top.fill ?? '#000', sw = +(attr(line, 'stroke-width') ?? top.sw ?? 1);
+    let polys, closed = false;
+    if (line.startsWith('<path')) polys = polylines(attr(line, 'd') ?? '');
+    else if (line.startsWith('<rect')) {
+      const x = +attr(line, 'x'), y = +attr(line, 'y'), w = +attr(line, 'width'), h = +attr(line, 'height');
+      polys = [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]]; closed = true;
+    } else {
+      const cx = +attr(line, 'cx'), cy = +attr(line, 'cy'), r = +attr(line, 'r');
+      polys = [Array.from({ length: 17 }, (_, k) => [cx + r * Math.cos((k * Math.PI) / 8), cy + r * Math.sin((k * Math.PI) / 8)])]; closed = true;
+    }
+    const lift = (p) => (top.rise ? p.map(([x, y]) => [x, y - H]) : p); // where the map shows it
+    if (stroke === '$door') { for (const p of polys) doors.push(lift(p)); continue; }
+    if (fill === '$step') steps.push(...polys);
+    if (fill === '$cabin' || (fill === '$void' && stroke === '$wall')) lifts.push(...polys.map(lift));
+    if (fill === '$lawn' || fill === '$tree') lawns.push(...polys);
+    if (INDOOR.has(fill) && (closed || /Z/i.test(attr(line, 'd') ?? ''))) floor.push(polys); // a shape's rings together: its holes stay holes
+    if (WALL.has(fill) && closed !== false) fills.push(...polys);
+    else if (WALL.has(fill) && line.startsWith('<path') && /Z/i.test(attr(line, 'd') ?? '')) fills.push(...polys);
+    if (WALL.has(stroke) && sw >= 0.9) for (const p of polys) walls.push([p, sw]);
+  }
+  return { walls, fills, doors, steps, lifts, lawns, floor };
+}
+
+// ---- a floor as pixels -----------------------------------------------------------------------------------------------
+const px = (x, y) => [(x - 120) * R, (y - 130) * R];
+function capsule(grid, a, b, r) { // every pixel within r units of the segment a-b (units)
+  const [x1, y1] = px(...a), [x2, y2] = px(...b), rr = r * R;
+  const lo = (v) => Math.max(0, Math.floor(v)), hi = (v) => Math.min(N - 1, Math.ceil(v));
+  const dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy;
+  for (let Y = lo(Math.min(y1, y2) - rr); Y <= hi(Math.max(y1, y2) + rr); Y++) for (let X = lo(Math.min(x1, x2) - rr); X <= hi(Math.max(x1, x2) + rr); X++) {
+    const t = L ? Math.max(0, Math.min(1, ((X + 0.5 - x1) * dx + (Y + 0.5 - y1) * dy) / L)) : 0;
+    if (Math.hypot(X + 0.5 - x1 - dx * t, Y + 0.5 - y1 - dy * t) <= rr) grid[Y * N + X] = 1;
+  }
+}
+function polygon(grid, rings) { // even-odd fill over all rings (a shape's holes included)
+  const Ps = rings.map((p) => p.map(([x, y]) => px(x, y))), ys = Ps.flat().map((q) => q[1]);
+  for (let Y = Math.max(0, Math.floor(Math.min(...ys))); Y <= Math.min(N - 1, Math.ceil(Math.max(...ys))); Y++) {
+    const cy = Y + 0.5, cuts = [];
+    for (const P of Ps) for (let k = 0; k + 1 < P.length; k++) { const [ax, ay] = P[k], [bx, by] = P[k + 1]; if ((ay <= cy) !== (by <= cy)) cuts.push(ax + ((cy - ay) / (by - ay)) * (bx - ax)); }
+    cuts.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < cuts.length; k += 2) for (let X = Math.max(0, Math.round(cuts[k])); X < Math.min(N, Math.round(cuts[k + 1])); X++) grid[Y * N + X] = 1;
+  }
+}
+/** indoors: the floor's own shapes, holes and all */
+const onFloor = (s) => { const m = new Uint8Array(N * N); for (const rings of s.floor) polygon(m, rings); return m; };
+/** swept from the floor up, as the map raises it */
+const sweep = (draw) => { for (let t = 0; t <= H; t += 0.5) draw(t); };
+function obstacles(s, shut) {
+  const g = new Uint8Array(N * N);
+  for (const [p, w] of s.walls) sweep((t) => { for (let k = 0; k + 1 < p.length; k++) capsule(g, [p[k][0], p[k][1] - t], [p[k + 1][0], p[k + 1][1] - t], w / 2); });
+  for (const p of s.fills) sweep((t) => polygon(g, [p.map(([x, y]) => [x, y - t])]));
+  // off the floor (the street, the courtyards' voids) is no way either
+  const on = onFloor(s); for (let i = 0; i < N * N; i++) if (!on[i]) g[i] = 1;
+  // a shut door: its mark down through the wall's height (the mark is drawn on the wall's top)
+  if (shut) for (const p of s.doors) sweep((t) => { for (let k = 0; k + 1 < p.length; k++) capsule(g, [p[k][0], p[k][1] + t], [p[k + 1][0], p[k + 1][1] + t], 1); });
+  return g;
+}
+/** each free pixel's distance to the nearest obstacle, in units (chamfer 3-4) */
+function distance(g) {
+  const d = new Float32Array(N * N);
+  for (let i = 0; i < N * N; i++) d[i] = g[i] ? 0 : 1e9;
+  const pass = (ys, xs, nb) => { for (const Y of ys) for (const X of xs) { const i = Y * N + X; if (!d[i]) continue; for (const [dx, dy, w] of nb) { const x = X + dx, y = Y + dy; const v = x < 0 || y < 0 || x >= N || y >= N ? w : d[y * N + x] + w; if (v < d[i]) d[i] = v; } } };
+  const up = [...Array(N).keys()], down = [...up].reverse();
+  pass(up, up, [[-1, 0, 3], [0, -1, 3], [-1, -1, 4], [1, -1, 4]]);
+  pass(down, down, [[1, 0, 3], [0, 1, 3], [1, 1, 4], [-1, 1, 4]]);
+  for (let i = 0; i < N * N; i++) d[i] /= 3 * R;
+  return d;
+}
+function components(d) { // 4-connected free pixels; 0 is an obstacle
+  const c = new Int32Array(N * N); let n = 0;
+  for (let i = 0; i < N * N; i++) {
+    if (c[i] || !d[i]) continue;
+    const q = [i]; c[i] = ++n;
+    while (q.length) { const j = q.pop(), x = j % N; for (const k of [j - 1, j + 1, j - N, j + N]) if (k >= 0 && k < N * N && Math.abs((k % N) - x) <= 1 && !c[k] && d[k]) { c[k] = n; q.push(k); } }
+  }
+  return c;
+}
+const at = (a, x, y) => { const [X, Y] = px(x, y).map(Math.floor); return X < 0 || Y < 0 || X >= N || Y >= N ? 0 : a[Y * N + X]; };
+/** segments a-b and c-d cross (not just touch at a's or b's end) */
+export function crosses(a, b, c, d) {
+  const r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]], den = r[0] * s[1] - r[1] * s[0];
+  if (!den) return false;
+  const t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den, u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
+  return t > 0 && t < 1 && u >= 0 && u <= 1;
+}
+/** a straight way from a to b keeps `clear` units off every wall of `d` */
+const sees = (d, a, b, clear) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * R * 2); for (let k = 0; k <= n; k++) if (at(d, a.x + ((b.x - a.x) * k) / Math.max(n, 1), a.y + ((b.y - a.y) * k) / Math.max(n, 1)) < clear) return false; return true; };
+
+// ---- a floor's graph -------------------------------------------------------------------------------------------------
+export function floorGraph(f, src, log) {
+  const s = shapes(src); s.doors.push(...(ENTRANCES[f] ?? []));
+  const open = distance(obstacles(s, false)), shut = distance(obstacles(s, true)), comp = components(shut.map((v) => (v < SEAM ? 0 : v)));
+  const outside = new Set([comp[0], comp[N - 1], comp[N * N - 1], comp[N * (N - 1)]]);
+  for (const p of s.lawns) outside.add(at(comp, p[0][0], p[0][1]));
+  const rooms = new Map(); // component -> its numbers
+  for (const l of LABELS[f]) {
+    if (!ROOM.test(l[2])) continue;
+    const x = 120 + l[0] * 1000, y = 130 + l[1] * 1000; let c = at(comp, x, y);
+    for (let r = 0.5; !c && r < 6; r += 0.5) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) c ||= at(comp, x + dx, y + dy);
+    if (c && !outside.has(c)) rooms.set(c, [...(rooms.get(c) ?? []), l[2]]);
+  }
+  // a corridor may hold a number (an open alcove's), so a space doors open into from 4 others is a corridor
+  // whatever is printed in it
+  const touch = new Map();
+  for (const p of s.doors) {
+    const [a, b] = [p[0], p[p.length - 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len, cs = [];
+    if (len < 3) continue;
+    for (const sgn of [1, -1]) { let t = 0.5; while (t < 14 && !at(comp, (a[0] + b[0]) / 2 + sgn * nx * t, (a[1] + b[1]) / 2 + sgn * ny * t)) t += 0.5; cs.push(at(comp, (a[0] + b[0]) / 2 + sgn * nx * t, (a[1] + b[1]) / 2 + sgn * ny * t)); }
+    if (cs[0] && cs[1] && cs[0] !== cs[1]) for (const [u, v] of [cs, [cs[1], cs[0]]]) touch.set(u, new Set([...(touch.get(u) ?? []), v]));
+  }
+  for (const [c, n] of touch) if (n.size >= 4) rooms.delete(c);
+  for (const [x, y] of LOBBIES[f] ?? []) rooms.delete(at(comp, x, y));
+  const halls = new Set((HALLS[f] ?? []).map(([x, y]) => at(comp, x, y)));
+  const floorMask = onFloor(s);
+  const pub = (c) => c && !outside.has(c) && !rooms.has(c) && !halls.has(c);
+  const nodes = [], edges = new Set(), key = (a, b) => (a < b ? `${a},${b}` : `${b},${a}`);
+  const add = (x, y, o = {}) => { nodes.push({ id: nodes.length, x, y, f, ...o }); return nodes[nodes.length - 1]; };
+  // exactly, too: the raster's half-unit grain can slip a way through a thin wall's end
+  const lines = [...s.walls.map(([p]) => p), ...s.fills].flatMap((p) => p.slice(1).map((q, k) => [p[k], q]));
+  const clean = (a, b) => !lines.some(([c, d]) => crosses([a.x, a.y], [b.x, b.y], c, d));
+  const link = (a, b, door = false) => { if (a !== b && (door || clean(a, b))) edges.add(key(a.id, b.id)); };
+  // corridor points: a lattice, each pulled to the middle of a corridor it is in, across the corridor
+  const run = (x, y, dx, dy) => { let a = 0, b = 0; while (at(shut, x - dx * (a + 0.5), y - dy * (a + 0.5)) >= CLEAR && a < 200) a += 0.5; while (at(shut, x + dx * (b + 0.5), y + dy * (b + 0.5)) >= CLEAR && b < 200) b += 0.5; return [a, b]; };
+  const seen = new Map();
+  for (let y = 130 + STEP / 2; y < 1130; y += STEP) for (let x = 120 + STEP / 2; x < 1120; x += STEP) {
+    if (at(shut, x, y) < CLEAR || !pub(at(comp, x, y))) continue;
+    const [l, r] = run(x, y, 1, 0), [u, d] = run(x, y, 0, 1), w = l + r, h = u + d, wide = w > 30 && h > 30;
+    if (wide && (Math.round((x - 120) / STEP - 0.5) % 3 || Math.round((y - 130) / STEP - 0.5) % 3)) continue; // a hall: a sparser lattice
+    const X = w <= 0.6 * h && w < 40 ? x + (r - l) / 2 : x, Y = h <= 0.6 * w && h < 40 ? y + (d - u) / 2 : y;
+    const k = `${Math.round(X / 2)},${Math.round(Y / 2)}`;
+    if (!seen.has(k)) seen.set(k, add(X, Y, { c: at(comp, X, Y), wide }));
+  }
+  const lattice = [...nodes];
+  const near = (p, within, ok = () => true) => lattice.filter((q) => q.c && q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= within && ok(q)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+  for (const a of lattice) for (const b of near(a, STEP * (a.wide ? 4.5 : 1.6))) if (a.c === b.c && sees(shut, a, b, CLEAR)) link(a, b);
+  /** join a fixed point to the corridor points it sees (the nearest few) */
+  const join = (p, d = shut, clear = CLEAR, within = 25) => { let n = 0; for (const q of near(p, within)) if (n < 3 && sees(d, p, q, clear)) { link(p, q); n++; } return n; };
+  // doors: a point at each, the rooms it opens, its way out to the middle of the corridor
+  for (const p of s.doors) {
+    const [a, b] = [p[0], p[p.length - 1]], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 3) continue;
+    const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len, door = add(x, y, { door: true, r: [], sides: [] });
+    for (const sgn of [1, -1]) {
+      let t = 0.5; while (t < 14 && !at(comp, x + sgn * nx * t, y + sgn * ny * t)) t += 0.5;
+      const c = at(comp, x + sgn * nx * t, y + sgn * ny * t);
+      if (!c) { if (!at(floorMask, x + sgn * nx * t, y + sgn * ny * t)) door.out = true; continue; } // opens off the floor: outdoors
+      door.sides.push(c);
+      if (rooms.has(c)) { door.r.push(...rooms.get(c)); continue; }
+      if (!pub(c)) { door.out = true; continue; }
+      // the middle of the corridor straight out of the door
+      let best = t, bd = 0; for (let k = t; k < t + 30; k += 0.5) { const v = at(open, x + sgn * nx * k, y + sgn * ny * k); if (v < DOOR_CLEAR) break; if (v > bd) { bd = v; best = k; } }
+      const stub = add(x + sgn * nx * best, y + sgn * ny * best, { c, fixed: true });
+      link(door, stub, true); join(stub); // straight out through the door: the walls are drawn whole, the door a mark on them
+    }
+  }
+  // stairs: a point in the middle of each drawing (flights that touch are one staircase)
+  const blocks = [];
+  for (const p of s.steps) {
+    const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]), b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    const hit = blocks.find((o) => b[0] <= o[2] + 2 && o[0] <= b[2] + 2 && b[1] <= o[3] + 2 && o[1] <= b[3] + 2);
+    if (hit) { hit[0] = Math.min(hit[0], b[0]); hit[1] = Math.min(hit[1], b[1]); hit[2] = Math.max(hit[2], b[2]); hit[3] = Math.max(hit[3], b[3]); } else blocks.push(b);
+  }
+  const stairs = blocks.filter((b) => (b[2] - b[0]) * (b[3] - b[1]) >= 60).map((b) => add((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, { k: 's', fixed: true }));
+  for (const st of stairs) if (!join(st, shut, 0.5)) join(st, open, 0.5, 35);
+  // lifts: in front of the cabin, on the corridor's side
+  const lifts = [];
+  for (const p of s.lifts) {
+    const cx = p.reduce((a, q) => a + q[0], 0) / p.length, cy = p.reduce((a, q) => a + q[1], 0) / p.length;
+    if (lifts.some((l) => Math.hypot(l.ix - cx, l.iy - cy) < 6)) continue;
+    let best = null;
+    for (let r = 1; r < 16 && !best; r += 0.5) for (let a = 0; a < 16 && !best; a++) { const x = cx + r * Math.cos((a * Math.PI) / 8), y = cy + r * Math.sin((a * Math.PI) / 8); if (at(shut, x, y) >= CLEAR && pub(at(comp, x, y))) best = [x, y]; }
+    if (!best) { log.push(`floor ${f}: a lift at (${cx.toFixed(0)}, ${cy.toFixed(0)}) with no corridor by it`); continue; }
+    const l = add(...best, { k: 'l', fixed: true, ix: cx, iy: cy }); lifts.push(l); join(l);
+  }
+  // corridors drawn straight: a point between two others it doesn't turn goes, while they see each other
+  const adj = () => { const m = new Map(nodes.map((n) => [n.id, new Set()])); for (const e of edges) { const [a, b] = e.split(',').map(Number); m.get(a).add(b); m.get(b).add(a); } return m; };
+  for (let changed = true; changed;) {
+    changed = false; const m = adj();
+    for (const n of nodes) {
+      if (n.gone || n.fixed || n.door || n.k || m.get(n.id).size !== 2) continue;
+      const [a, b] = [...m.get(n.id)].map((i) => nodes[i]);
+      if (a.door || b.door || !sees(shut, a, b, CLEAR) || !clean(a, b)) continue;
+      edges.delete(key(a.id, n.id)); edges.delete(key(b.id, n.id)); link(a, b); n.gone = true; m.get(a.id).delete(n.id); m.get(b.id).delete(n.id); m.get(a.id).add(b.id); m.get(b.id).add(a.id); changed = true;
+    }
+  }
+  for (const n of nodes) if (!n.gone && !n.door && !n.k && !n.fixed && adj().get(n.id).size === 0) n.gone = true;
+  return { nodes: nodes.filter((n) => !n.gone), edges: [...edges].map((e) => e.split(',').map(Number)), stairs, lifts, open, shut, comp, rooms, outside };
+}
+
+// ---- all floors, joined by Uni-Q's stairs, lifts and exits -----------------------------------------------------------
+export function build(log = []) {
+  const floors = {};
+  for (let f = 1; f <= 5; f++) floors[f] = floorGraph(f, fs.readFileSync(path.join(here, `floor-${f}.svg`), 'utf8'), log);
+  const byId = new Map(); let id = 0;
+  const out = { n: [], e: [] };
+  const put = (n, extra) => { const [u, v] = toMain(n.x, n.y), o = { id: ++id, f: n.f, u: +u.toFixed(4), v: +v.toFixed(4), ...extra }; byId.set(n, o); out.n.push(o); return o; };
+  // Uni-Q's floor-linking points, each moved to our drawing of it: same kind, nearest on its floor
+  const taken = new Set();
+  for (const o of OLD.n.filter((n) => n.f >= 1 && (n.k || n.name || n.r?.some((r) => !/^\d/.test(r))))) {
+    const [x, y] = fromMain(o.u, o.v), F = floors[o.f];
+    const pool = o.k === 's' ? F.stairs : o.k === 'l' ? F.lifts : o.k === 'x' || o.s === 0 ? F.nodes.filter((n) => n.door && n.out) : F.nodes;
+    const by = (p) => p.filter((n) => !taken.has(n)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+    let near = by(pool);
+    if (pool !== F.nodes && !(near && Math.hypot(near.x - x, near.y - y) <= 40)) near = by(F.nodes.filter((n) => n.door)); // an exit onto a porch: the nearest door
+    const dist = near ? Math.hypot(near.x - x, near.y - y) : Infinity;
+    if (!near || dist > 40) { log.push(`floor ${o.f}: Uni-Q's ${o.k ?? 'point'} ${o.name ?? o.g ?? o.id} has nothing of ours within 40 units`); continue; }
+    if (o.k) taken.add(near);
+    const { id: _i, f: _f, u: _u, v: _v, ...keep } = o;
+    near.old = { ...(near.old ?? {}), ...keep, r: [...(near.old?.r ?? []), ...(o.r ?? [])] };
+    if (dist > 15) log.push(`floor ${o.f}: Uni-Q's ${o.k ?? 'point'} ${o.name ?? o.g ?? o.id} moved ${dist.toFixed(0)} units to ours`);
+  }
+  // Uni-Q's rooms our map doesn't number: the doors of our room its point is in, else our door nearest it
+  for (const o of OLD.n.filter((n) => n.f >= 1 && n.r)) {
+    const [x, y] = fromMain(o.u, o.v), ours = new Set(LABELS[o.f].map((l) => l[2]));
+    const F = floors[o.f], c = at(F.comp, x, y), doors = F.nodes.filter((n) => n.door);
+    const d = F.rooms.has(c) ? doors.filter((n) => n.sides.includes(c)) // inside a room of ours: its doors
+      : doors.filter((n) => Math.hypot(n.x - x, n.y - y) <= 25).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 1);
+    for (const r of o.r) if (ROOM.test(r) && !ours.has(r)) for (const n of d) n.r = [...n.r, r];
+  }
+  // our stairs and lifts Uni-Q's graph lacks: a new id each, shared by the ones above each other
+  let next = 100;
+  for (const k of ['s', 'l']) for (let f = 1; f <= 5; f++) for (const n of floors[f][k === 's' ? 'stairs' : 'lifts']) {
+    if (n.old?.g != null) continue;
+    const same = [];
+    for (let g = 1; g <= 5; g++) for (const m of floors[g][k === 's' ? 'stairs' : 'lifts']) if (Math.hypot(m.x - n.x, m.y - n.y) < 10) same.push(m);
+    const g = same.find((m) => m.old?.g != null)?.old.g ?? next++;
+    for (const m of same) if (m.old?.g == null) m.old = { ...(m.old ?? {}), k, g };
+  }
+  for (let f = 1; f <= 5; f++) {
+    const F = floors[f];
+    for (const n of F.nodes) {
+      const r = [...new Set([...(n.r ?? []), ...(n.old?.r ?? [])])], { r: _r, ...old } = n.old ?? {};
+      if ((n.k === 's' || n.k === 'l') && n.old?.g == null) continue; // a flight with no floor to lead to
+      put(n, { ...(n.k ? { k: n.k } : {}), ...old, ...(r.length ? { r } : {}) });
+    }
+    for (const [a, b] of F.edges) { const A = byId.get(F.nodes.find((n) => n.id === a)), B = byId.get(F.nodes.find((n) => n.id === b)); if (A && B) out.e.push([A.id, B.id]); }
+  }
+  // the basement as Uni-Q's graph has it (ours doesn't draw it)
+  const base = new Map();
+  for (const o of OLD.n.filter((n) => n.f === 0)) { const c = { ...o, id: ++id }; base.set(o.id, c); out.n.push(c); }
+  for (const [a, b] of OLD.e) if (base.has(a) && base.has(b)) out.e.push([base.get(a).id, base.get(b).id]);
+  // what no way reaches goes (a closed room's door, a wing walled off)
+  const adj = new Map(out.n.map((n) => [n.id, []]));
+  for (const [a, b] of out.e) { adj.get(a).push(b); adj.get(b).push(a); }
+  const groups = new Map(); for (const n of out.n) if (n.g != null && n.k) groups.set(n.k + n.g, [...(groups.get(n.k + n.g) ?? []), n.id]);
+  for (const ids of groups.values()) for (const a of ids) adj.get(a).push(...ids.filter((b) => b !== a));
+  let reach = new Set(); // the largest piece
+  for (const n of out.n) {
+    if (reach.has(n.id) || reach.size > out.n.length / 2) continue;
+    const got = new Set([n.id]), q = [n.id];
+    while (q.length) for (const b of adj.get(q.pop())) if (!got.has(b)) { got.add(b); q.push(b); }
+    if (got.size > reach.size) reach = got;
+  }
+  const lost = out.n.filter((n) => !reach.has(n.id));
+  if (lost.some((n) => n.r?.length || n.k)) log.push(`unreached: ${lost.filter((n) => n.r?.length || n.k).map((n) => `${n.f}:${n.k ?? ''}${n.g ?? ''}${n.r?.join('/') ?? ''}`).join(' ')}`);
+  out.n = out.n.filter((n) => reach.has(n.id));
+  // the exits in Uni-Q's order (the app lists them so: the main entrance first)
+  const rank = new Map(OLD.n.filter((n) => n.k === 'x').map((n, i) => [n.name, i]));
+  out.n.sort((a, b) => (a.k === 'x' ? rank.get(a.name) ?? 99 : 99) - (b.k === 'x' ? rank.get(b.name) ?? 99 : 99)); out.e = out.e.filter(([a]) => reach.has(a));
+  return { graph: out, floors };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const log = [], { graph } = build(log);
+  fs.writeFileSync(path.join(web, '../server/kbtu/map_graph_kbtu.json'), `${JSON.stringify(graph).replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}\n`);
+  for (const l of log) console.log(l);
+  console.log(`${graph.n.length} points, ${graph.e.length} ways`);
+}

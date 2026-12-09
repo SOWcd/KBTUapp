@@ -100,12 +100,20 @@
     if (openingRoute || routing) return;
     haptic.tap();
     if (ver === 'old') setVer('kbtu');
-    if (!rt.graph) { openingRoute = true; await loadGraph(); openingRoute = false; }
+    if (graphOf !== graphFor()) { openingRoute = true; await loadGraph(); openingRoute = false; }
     if (overlay.closing) return;
     if (!rt.graph) { say(t('route.noGraph'), 'pleading_face_3d'); return; }
     routing = true;
   }
-  async function loadGraph() { if (!rt.graph) rt.graph = await api.mapGraph().catch(() => null); }
+  // the graph of the map on screen: Uni-Q's on Uni-Q's, ours on ours and the 2023 plan's; kept while a route is shown
+  let graphOf: 'main' | 'kbtu' | null = null;
+  const graphFor = () => (ver === 'main' ? 'main' : 'kbtu');
+  async function loadGraph() {
+    const m = graphFor();
+    if (graphOf === m || rt.route) return;
+    rt.graph = await api.mapGraph(m).catch(() => null);
+    graphOf = rt.graph ? m : null;
+  }
   /** show a step: its floor, framed */
   async function go(f: number, pts: { u: number; v: number }[]) {
     if (!HAS[ver].includes(f)) setVer('main'); // a step in the basement

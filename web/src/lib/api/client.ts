@@ -237,7 +237,7 @@ async function receiptImage(path: string): Promise<string> {
   return URL.createObjectURL(blob);
 }
 
-let graphRead: Promise<Graph> | undefined;
+const graphRead: Partial<Record<'main' | 'kbtu', Promise<Graph>>> = {};
 
 export const server = {
   support: (): Promise<Support> => call('GET', '/donate'),
@@ -419,8 +419,9 @@ export const server = {
   memoSent: (org: Id, ids: Id[]): Promise<void> => call('POST', `/orgs/${org}/memo/sent`, { ids }),
   memoAgain: (org: Id, event: Id): Promise<void> => call('POST', `/orgs/${org}/memo/again/${event}`),
   // The route graph is static. The map, keypad and route panel share it, and a failed read can be retried.
-  mapGraph: (): Promise<Graph> => (graphRead ??= call<Graph>('GET', '/map/graph').catch((error) => {
-    graphRead = undefined;
+  // Each map has its own: Uni-Q's (main) and ours (kbtu), drawn from its floors.
+  mapGraph: (map: 'main' | 'kbtu'): Promise<Graph> => (graphRead[map] ??= call<Graph>('GET', `/map/graph?map=${map}`).catch((error) => {
+    delete graphRead[map];
     throw error;
   })),
   mapRooms: (): Promise<{ updated: string; rooms: Record<string, Record<string, number[]>> }> => call('GET', '/map/rooms'), // "free now" on the map; 404 when off (ROOMS_FILE)
