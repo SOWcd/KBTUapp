@@ -128,6 +128,7 @@ Shared states: pressed (§7), disabled = opacity .4 and no pointer events, focus
    - Cover + scrim with 16 padding. Top-left Badges. Bottom: title (title-2, 2 lines) and meta (callout, on-media-2, "18:30 · Hall 2"). Optional trailing IconButton S (save).
    - Variants: `hero` 4:5, `wide` 3:2, `compact` 1:1 at 160w with a headline title.
    - Pressed scale .98. No shadow.
+   - **HeroCard** (the Today lead): picture at `--ratio-today` (16:9, 3:2, 5:4 as the screen gets taller, so the next section shows above the island) with the eyebrow and the title over `--scrim-today`; under it a solid `surface-1` foot with the meta and the one primary Button S. No picture: the same words on the surface, never a drawn one.
 9. **ListRow**
    - Min-h 56 (72 with subtitle), pad-x 16, gap 12.
    - Leading: icon 24 (text-2), Avatar 40 or thumb 48 (radius xs).

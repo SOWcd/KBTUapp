@@ -118,6 +118,8 @@
   --color-on-media-2: rgba(255, 255, 255, 0.78);
   --color-media-badge: rgba(0, 0, 0, 0.50);
   --scrim-cover: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.60) 50%, rgba(0, 0, 0, 0) 80%);
+  /* the Today hero: its words may reach 60% of the picture and still hold 4.5:1 on a white poster (black >= 55% there) */
+  --scrim-today: linear-gradient(to top, rgba(0, 0, 0, 0.90) 0%, rgba(0, 0, 0, 0.66) 55%, rgba(0, 0, 0, 0) 92%);
   --scrim-cover-top: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0) 30%);
 
   /* ---- Glass filter ---- */
@@ -138,6 +140,7 @@
   --type-caption-strong: 600 0.8125rem/1.125rem var(--font-sans);
   --type-micro: 600 0.6875rem/0.875rem var(--font-sans);         /* 11/14 */
 
+  --type-hero: var(--type-title-2);                               /* the Today hero's title: title-1 on a tall screen (below) */
   --tracking-display: -0.02em;
   --tracking-title: -0.01em;
   --tracking-body: 0;
@@ -207,6 +210,7 @@
   --ratio-wide: 3 / 2;
   --ratio-compact: 1 / 1;
   --ratio-header: 16 / 9;
+  --ratio-today: 16 / 9;                                         /* the Today hero's picture: taller with the screen (below) */
   --card-compact-w: 160px;
 
   /* ---- Safe areas (Telegram first, env() fallback) ---- */
@@ -259,6 +263,10 @@
   --z-menu: 50;
   --z-toast: 60;
 }
+
+/* ---- The Today hero grows with the screen's height, so the next section always shows above the island ---- */
+@media (min-height: 700px) { .ds { --ratio-today: 3 / 2; --type-hero: var(--type-title-1); } }
+@media (min-height: 800px) { .ds { --ratio-today: 5 / 4; } }
 
 /* ---- Reduced motion: collapse durations, kill scale/shimmer/pulse ---- */
 @media (prefers-reduced-motion: reduce) {

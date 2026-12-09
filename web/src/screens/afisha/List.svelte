@@ -321,7 +321,14 @@
   // neither): both at rest, the field with the map and "More" round at its end.
   // Where the side pills are (ui.pills) the bar has its own search and nothing changes.
   // `fresh`: the first screen's three new looks (lib/ux.ts), drawn by First.svelte in place of the top row and the hero
-  const fresh = $derived(ui.pills ? null : ux);
+  // (the Today preview, '26', also where the side pills are: the bar's search stays the search there)
+  const fresh = $derived(ui.pills && ux !== '26' ? null : ux);
+  // '26' shows what I have next as rows over its lead: my next class within a week, my tickets but the lead's
+  const upNext = $derived.by(() => {
+    if (fresh !== '26' || !showClasses) return null;
+    for (let d = today; d < today + 7; d++) { const x = classesOn(data.schedule, d).find((y) => y.e > now && !skipped.has(classKey(d, y.c))); if (x) return x; }
+    return null;
+  });
   let stories = $state<ReturnType<typeof StoryRow>>();
   const mapHere = $derived(kriCorner() && areaOn('map')); // a guest's corner of the tab bar is the map already
   function toSearch(e: MouseEvent) {
@@ -471,7 +478,12 @@
 
 <div class="page scroll stagger" onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
   {#if ui.pills || fresh === 'b'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
-  {#if fresh}
+  {#if fresh === '26'}
+    {#await import('./Today26.svelte') then m}
+      <m.default bind:q {searching} {cards} {now} {today} events={coming} tickets={rest} next={upNext} askSched={showClasses && askSched} {look} {backOf} {canGo} {tap}
+        head={intro} {circles} find={!ui.pills} map={mapHere} more={stories?.solo() ? (e) => stories?.openMore(e) : null} />
+    {/await}
+  {:else if fresh}
     {@const v = fresh}
     {#await import('./First.svelte') then m}
       <m.default {v} bind:q {searching} {cards} {now} {today} {days} {look} {backOf} {canGo} {tap} {status} head={intro} {circles} seen={(i) => (at = i)}
@@ -543,7 +555,7 @@
       <button type="button" class="rate-x" aria-label={t('rate.dismiss')} onclick={() => void dismissEventRating(e.id)}><X size={16} /></button>
     </div>
   {/if}
-  {#if rest.length}
+  {#if rest.length && fresh !== '26'}
     <!-- the rest of my week (all of it when another card leads): one grouped card, a ticket pill at each row's end -->
     <h2 class="sec">{t('list.yours')}</h2>
     <div class="list" class:tix={leadEv == null}>
@@ -558,7 +570,7 @@
       {/each}
     </div>
   {/if}
-  {#if showClasses && askSched}
+  {#if showClasses && askSched && fresh !== '26'}
     <!-- no timetable yet: one card at the top, under my events (an empty "Your events" over this card in
          today's list read as two empty states); no plans at all: no section, the events below are the way on -->
     <div class="ask"><ActionCard icon={CalendarPlus} title={t('sched.cardTitle')} action={t('sched.cardAdd')} onclick={() => sheets.schedHowTo()} /></div>

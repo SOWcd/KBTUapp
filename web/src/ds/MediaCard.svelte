@@ -2,15 +2,15 @@
   import type { Snippet } from 'svelte';
   import Cover from './Cover.svelte';
 
-  let { variant = 'wide', src, alt, title, meta, monogram, href, onclick, badges, action }: {
-    variant?: 'hero' | 'wide' | 'compact'; src?: string; alt: string; title: string; meta?: string; monogram?: string;
+  let { variant = 'wide', src, alt, title, meta, monogram, position, lazy = false, href, onclick, badges, action }: {
+    variant?: 'hero' | 'wide' | 'compact'; src?: string; alt: string; title: string; meta?: string; monogram?: string; position?: string; lazy?: boolean;
     href?: string; onclick?: () => void; badges?: Snippet; action?: Snippet;
   } = $props();
 </script>
 
 <div class="card {variant}">
   {#if href}<a class="hit" {href} aria-label={title}></a>{:else}<button type="button" class="hit" aria-label={title} {onclick}></button>{/if}
-  <Cover {src} {alt} ratio={variant} scrim="bottom" {monogram} />
+  <Cover {src} {alt} ratio={variant} scrim="bottom" {monogram} {position} {lazy} />
   {#if badges}<div class="badges">{@render badges()}</div>{/if}
   {#if action}<div class="action">{@render action()}</div>{/if}
   <div class="text">
