@@ -14,6 +14,11 @@ from .core import (ApiError, PERSON_COLS, RANK, Viewer, _admin, _by_id, _may, _o
     _once, need_student, one, org_ref, overseer, person_ref, role_in, rows, short_name)
 
 
+_CONTACT = """FROM orgs o JOIN org_members m ON m.org_id = o.id JOIN users u ON u.id = m.user_id
+    WHERE o.members_hidden = 0 AND m.role IN ('president', 'vice') AND u.tg_username IS NOT NULL
+    AND u.tg_username != '' AND u.banned_at IS NULL"""
+
+
 # ---------------------------------------------------------------- orgs
 
 def org_shape(con, v: Viewer, o: sqlite3.Row) -> dict:
@@ -94,9 +99,7 @@ def _org_parts(con, found: list[sqlite3.Row]) -> dict[int, dict]:
     won = awards(con, ids)
     # has someone "Message the club" writes to (_contact's rule, its yes or no): the list carries it, so the club's sheet
     # lays its footer out once, before its page is read
-    writable = {r[0] for r in rows(con, f"""SELECT DISTINCT m.org_id FROM org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id
-        WHERE m.org_id IN ({q}) AND o.members_hidden = 0 AND m.role IN ('president', 'vice') AND u.tg_username IS NOT NULL
-        AND u.tg_username != '' AND u.banned_at IS NULL""", *ids)}
+    writable = {r[0] for r in rows(con, f"SELECT DISTINCT m.org_id {_CONTACT} AND m.org_id IN ({q})", *ids)}
     return {o["id"]: {
         **org_ref(con, o, files), "description": o["description"], "links": shown_links(o["links"]),
         **({"i18n": json.loads(o["i18n"])} if o["i18n"] else {}),
@@ -197,9 +200,7 @@ def org(con, v: Viewer, oid: int, *, demo: bool = False) -> dict:
 def _contact(con, oid: int) -> str | None:
     """Whom "Message the club" writes to: the President's @username, else a Vice's (public roles; never a
     Head's). None for a club that hides its members. Only to signed-in students (the people list never shows usernames)."""
-    r = one(con, """SELECT u.tg_username FROM orgs o JOIN org_members m ON m.org_id = o.id JOIN users u ON u.id = m.user_id
-        WHERE o.id = ? AND o.members_hidden = 0 AND m.role IN ('president', 'vice') AND u.tg_username IS NOT NULL
-        AND u.tg_username != '' AND u.banned_at IS NULL
+    r = one(con, f"""SELECT u.tg_username {_CONTACT} AND o.id = ?
         ORDER BY m.role = 'vice', m.joined_at, m.user_id LIMIT 1""", oid)
     return r[0] if r else None
 
@@ -319,15 +320,14 @@ def update_org(con, v: Viewer, oid: int, body: dict) -> dict:
         _may(con, v, oid, "profile")
     bad, sets = object(), {}
     text = lambda k: str(body.get(k) or "").strip()  # noqa: E731
-    if "recruiting" in body:
-        sets["recruiting"] = body["recruiting"] if isinstance(body["recruiting"], bool) else bad
+    for key, column in (("recruiting", "recruiting"), ("membersHidden", "members_hidden")):
+        if key in body:
+            sets[column] = body[key] if isinstance(body[key], bool) else bad
     if "joinQuestions" in body:  # the always-open applications' own questions, as a round's (casting.py)
         from ..casting import clean_questions
         sets["join_questions"] = json.dumps(clean_questions(body["joinQuestions"], []), ensure_ascii=False) if isinstance(body["joinQuestions"], list) else bad
     if "category" in body:
         sets["category"] = body["category"] if body["category"] is None or body["category"] in CATEGORIES else bad
-    if "membersHidden" in body:
-        sets["members_hidden"] = body["membersHidden"] if isinstance(body["membersHidden"], bool) else bad
     if "name" in body:  # no "KBTU" in it; an acronym it carried becomes the abbr, unless one is sent too; "Club" stays
         named, acro = org_name(text("name"), club=False)  # the club's own choice (else a President's "Cheerleading Club" comes back cut)
         sets["name"] = named if 2 <= len(text("name")) <= 60 else bad
@@ -385,7 +385,7 @@ def update_org(con, v: Viewer, oid: int, body: dict) -> dict:
             con.execute("UPDATE orgs SET lang = NULL, ai_tries = 0 WHERE id = ?", (oid,))  # translated again (ai.py)
         if before["i18n"] and (gone := {k for k in ("name", "description") if k in sets and sets[k] != before[k]}):
             # a field edited by hand (in Russian, or whatever was typed) is shown as typed in every language
-            tr = {lang: g for lang, f in json.loads(before["i18n"]).items() if (g := {k: x for k, x in f.items() if k not in gone})}
+            tr = {lang: g for lang, f in shown.items() if (g := {k: x for k, x in f.items() if k not in gone})}
             con.execute("UPDATE orgs SET i18n = ? WHERE id = ?", (json.dumps(tr, ensure_ascii=False), oid))
     if sets.keys() - {"recruiting"}:
         log_action(con, v.id, "org_edit", f"org:{oid}", json.dumps(sorted(sets.keys() - {"recruiting"})))
@@ -457,10 +457,8 @@ def _club_app(con, a: sqlite3.Row, staff: bool) -> dict:
 
 def _may_ask(last: sqlite3.Row | None) -> None:
     """One pending ask at a time; after a no, again in REAPPLY (a club application, a request for the ✓)."""
-    if last and last["status"] == "pending":
-        raise ApiError("conflict", "pending")
-    if last and last["status"] == "rejected" and last["decided_at"] + REAPPLY > core.now():
-        raise ApiError("rate_limited")
+    if state := _request_state(last):
+        raise ApiError("conflict", "pending") if state == "pending" else ApiError("rate_limited")
 
 
 def my_club_application(con, v: Viewer) -> dict | None:
@@ -505,9 +503,9 @@ def decide_club_application(con, v: Viewer, aid: int, approve: bool, reason: obj
     if not approve and not 3 <= len(why) <= 300:
         raise ApiError("bad_input")
     with tx(con):  # all or nothing: never a club without its President, never two clubs from one application
-        a = one(con, "SELECT * FROM club_applications WHERE id = ? AND status = 'pending'", aid)
-        if not a:
-            raise core.decided(con, f"capp:{aid}") if one(con, "SELECT 1 FROM club_applications WHERE id = ?", aid) else ApiError("not_found")
+        a = one(con, "SELECT * FROM club_applications WHERE id = ?", aid)
+        if not a or a["status"] != "pending":
+            raise core.decided(con, f"capp:{aid}") if a else ApiError("not_found")
         oid = None
         if approve:
             _new_club_ok(con, a["name"], a["short"])  # the same check as when applying: a club named since may have taken it
@@ -554,18 +552,17 @@ PATH_REACH = 10    # different outside guests across those two
 
 
 def _path_facts(con, oid: int) -> sqlite3.Row:
-    return con.execute("""SELECT
+    return one(con, """SELECT
         (SELECT COUNT(*) FROM org_members m JOIN students s ON s.user_id = m.user_id JOIN users u ON u.id = m.user_id
-          WHERE m.org_id = :o AND u.banned_at IS NULL) AS members,
-        (SELECT logo_file_id IS NOT NULL AND length(trim(description)) >= 10 FROM orgs WHERE id = :o) AS look,
-        EXISTS (SELECT 1 FROM rounds r JOIN round_apps a ON a.round_id = r.id WHERE r.org_id = :o AND r.status = 'done' AND a.stage = 'yes') AS round,
-        EXISTS (SELECT 1 FROM chats WHERE org_id = :o AND kind = 'channel') AS channel,
+          WHERE m.org_id = ?1 AND u.banned_at IS NULL) AS members,
+        (SELECT logo_file_id IS NOT NULL AND length(trim(description)) >= 10 FROM orgs WHERE id = ?1) AS look,
+        EXISTS (SELECT 1 FROM rounds r JOIN round_apps a ON a.round_id = r.id WHERE r.org_id = ?1 AND r.status = 'done' AND a.stage = 'yes') AS round,
+        EXISTS (SELECT 1 FROM chats WHERE org_id = ?1 AND kind = 'channel') AS channel,
         -- an accepted co-host row with an official club, whichever of the two hosted
         EXISTS (SELECT 1 FROM event_cohosts c JOIN events e ON e.id = c.event_id
-          JOIN orgs x ON x.id = CASE WHEN e.org_id = :o THEN c.org_id ELSE e.org_id END
-          WHERE c.status = 'accepted' AND :o IN (e.org_id, c.org_id) AND x.official = 1 AND e.status = 'published' AND e.hidden_at IS NULL) AS collab,
-        (SELECT top_at FROM orgs WHERE id = :o) AS top_at""",
-        {"o": oid}).fetchone()
+          JOIN orgs x ON x.id = CASE WHEN e.org_id = ?1 THEN c.org_id ELSE e.org_id END
+          WHERE c.status = 'accepted' AND ?1 IN (e.org_id, c.org_id) AND x.official = 1 AND e.status = 'published' AND e.hidden_at IS NULL) AS collab,
+        (SELECT top_at FROM orgs WHERE id = ?1) AS top_at""", oid)
 
 
 def _path_guests(con, oid: int) -> tuple[int, int]:
@@ -576,17 +573,16 @@ def _path_guests(con, oid: int) -> tuple[int, int]:
     Helpers (event_crew, qr_helpers) and co-hosts are read as they are now: one removed after the event counts as a guest;
     keep their history if that gets abused."""
     by: dict[int, set[int]] = {}
-    for eid, uid in con.execute("""SELECT e.id, g.user_id FROM events e JOIN registrations g ON g.event_id = e.id
-            WHERE e.org_id = :o AND e.status = 'published' AND e.hidden_at IS NULL AND e.guest_host IS NULL
-            AND COALESCE(e.ends_at, e.starts_at + :fallback) <= :t AND g.checked_in_at IS NOT NULL AND g.checkin_manual = 0
+    for eid, uid in rows(con, """SELECT e.id, g.user_id FROM events e JOIN registrations g ON g.event_id = e.id
+            WHERE e.org_id = ? AND e.status = 'published' AND e.hidden_at IS NULL AND e.guest_host IS NULL
+            AND COALESCE(e.ends_at, e.starts_at + ?) <= ? AND g.checked_in_at IS NOT NULL AND g.checkin_manual = 0
             AND g.user_id IS NOT e.created_by
             AND NOT EXISTS (SELECT 1 FROM event_crew w WHERE w.event_id = e.id AND w.user_id = g.user_id)
             AND NOT EXISTS (SELECT 1 FROM qr_helpers q JOIN qr_sessions x ON x.id = q.session_id WHERE x.event_id = e.id AND q.user_id = g.user_id)
             AND NOT EXISTS (SELECT 1 FROM (SELECT org_id, joined_at AS at FROM org_members WHERE user_id = g.user_id
                 UNION ALL SELECT org_id, since FROM org_history WHERE user_id = g.user_id) h
               WHERE h.at < e.starts_at AND (h.org_id IN (e.org_id, e.co_org_id)
-                OR h.org_id IN (SELECT org_id FROM event_cohosts WHERE event_id = e.id AND status = 'accepted')))""",
-            {"o": oid, "t": core.now(), "fallback": core.NO_END}).fetchall():
+                OR h.org_id IN (SELECT org_id FROM event_cohosts WHERE event_id = e.id AND status = 'accepted')))""", oid, core.NO_END, core.now()):
         by.setdefault(eid, set()).add(uid)
     ok = [s for s in by.values() if len(s) >= PATH_GUESTS]
     reach = max((len(a | b) for i, a in enumerate(ok) for b in ok[i + 1:]), default=max(map(len, ok), default=0))  # ponytail: pairs, O(n^2) on a club's few events
@@ -667,7 +663,7 @@ def official_requests(con, v: Viewer) -> list[dict]:
     _admin(v)
     found = rows(con, """SELECT r.*, (SELECT COUNT(*) FROM org_members m WHERE m.org_id = r.org_id) AS members FROM official_requests r
         JOIN orgs o ON o.id = r.org_id WHERE r.status = 'pending' AND o.official = 0 ORDER BY r.id""")
-    orgs = {o["id"]: o for o in rows(con, f"SELECT * FROM orgs WHERE id IN ({_qs(found)})", *(r["org_id"] for r in found))} if found else {}
+    orgs = _by_id(con, "orgs", (r["org_id"] for r in found))
     logos = _by_id(con, "files", (o["logo_file_id"] for o in orgs.values()))
     return [{**_official_request(r), "org": org_ref(con, orgs[r["org_id"]], logos), "members": r["members"]} for r in found]
 
