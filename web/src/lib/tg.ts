@@ -196,9 +196,30 @@ export const homeScreen = {
 };
 
 let webBack: (() => void) | undefined;
+// Outside Telegram the phone's own Back (Android's button and edge swipe, the Play app's TWA, a browser) walks history:
+// while our Back shows, one history entry stands on top and popping it presses our Back. Closed by our own Back pill,
+// the entry is taken off again; with more left to close it is stepped forward to, never pushed without a tap (Chrome
+// skips entries a page added with no user activation). Back on the root screen leaves the app as before.
+const webHistory = !inTelegram && typeof history !== 'undefined';
+let want = false, guard = webHistory && !!history.state?.kbBack, skip = false; // guard: a reload kept ours on top
+if (webHistory) addEventListener('popstate', () => {
+  if (skip) { skip = false; return; } // our own step
+  if (!guard) return;
+  guard = false;
+  webBack?.();
+  setTimeout(() => { if (want && !guard) { guard = skip = true; history.forward(); } }); // after the app's update
+});
 export const backButton = {
-  show: () => can('6.1') && tgTry((w) => w.BackButton.show()),
-  hide: () => can('6.1') && tgTry((w) => w.BackButton.hide()),
+  show() {
+    want = true;
+    if (can('6.1')) tgTry((w) => w.BackButton.show());
+    else if (webHistory && !guard) { guard = true; history.pushState({ kbBack: 1 }, ''); }
+  },
+  hide() {
+    want = false;
+    if (can('6.1')) tgTry((w) => w.BackButton.hide());
+    else if (guard) { guard = false; skip = true; history.back(); }
+  },
   onClick(cb: () => void) {
     webBack = cb; // also inside Telegram: on a computer the bar's own Back pill (ui/StandaloneBar) presses it too
     const off = () => { if (webBack === cb) webBack = undefined; };

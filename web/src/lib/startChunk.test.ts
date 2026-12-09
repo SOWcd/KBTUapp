@@ -55,8 +55,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  preloaded by index.html's script with the entry (vite.config.ts preloads()), not counted here.
  *  The accessibility pass (+100, toast live region, pickers' pressed states and names) fits inside it.
  *  App.svelte's split into lib/state modules (+169: module boundaries minify a little longer) fits inside it.
- *  A deployment's own bot and public origin (lib/links.ts, +161) fits inside it. */
-const MAX_START_GZIP = 153_900;
+ *  A deployment's own bot and public origin (lib/links.ts, +161) fits inside it. +200 for the phone's Back outside Telegram
+ *  (153,994: lib/tg.ts backButton keeps a history entry while our Back shows; it must work from the first sheet). */
+const MAX_START_GZIP = 154_100;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
