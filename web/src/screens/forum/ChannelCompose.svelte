@@ -15,7 +15,7 @@
   export type Pic = Media & { id?: Id; file?: Blob; failed?: boolean };
   /** why: a refusal by the rules, said above the words until I change them; tip: the AI's reason and advice from a
    *  refusal (Edit), kept the same way */
-  export type Draft = { body: string; anon: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; help?: number | null; edit?: Editing; topic?: string | null };
+  export type Draft = { body?: string; anon: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; help?: number | null; edit?: Editing; topic?: string | null };
   /** my live post being edited: its id, its signature as the card shows it, its words and photos as they are now (an
    *  edit replaces photos one for one: as many as it has) */
   export type Editing = { id: Id; sign: string; was: string; ids: Id[]; head?: string };  // head: a review's subject line, the server's
@@ -25,6 +25,8 @@
   // asking/hours: an ask for help and how long it stays up (the last pick kept; 3 h first)
   export const kept: { body: string; anon: boolean; photos: Pic[]; next: number | null; asking: boolean; hours: number } =
     { body: '', anon: false, photos: [], next: null, asking: false, hours: 3 };
+  // a review's own unsent words and photos, one per subject (topic 'sj:<id>'): never the forum's, nor another subject's
+  const reviews: Record<string, Omit<typeof kept, 'next'>> = {};
   // uploads outlive the window: closed mid-upload and opened again, the new window waits on the same one (it used to
   // wait on nothing: "a photo is still uploading" for good)
   const going = new Map<string, Promise<Media & { id: Id }>>();
@@ -103,11 +105,12 @@
 
   let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
   const edit = untrack(() => draft?.edit), topic = untrack(() => draft?.topic ?? null);  // topic: 'advice' from the Advice order  // editing my live post: no mode switch, the same photos' count, the new-post draft untouched
-  let body = $state(untrack(() => draft?.body ?? kept.body)), anon = $state(untrack(() => draft?.anon ?? kept.anon));
+  const store = topic?.startsWith('sj:') ? (reviews[topic] ??= { body: '', anon: true, photos: [], asking: false, hours: 3 }) : kept;
+  let body = $state(untrack(() => draft?.body ?? store.body)), anon = $state(untrack(() => draft?.anon ?? store.anon));
   // the photos (up to 4): each uploads as it's picked, its preview at once (the phone's own) till the server's comes
-  let pics = $state<Pic[]>(untrack(() => draft?.photos ?? kept.photos));
+  let pics = $state<Pic[]>(untrack(() => draft?.photos ?? store.photos));
   // an ask for help (the third mode): signed, with "I'm coming", gone from the feed after `hours`
-  let asking = $state(untrack(() => (draft ? !!draft.help : kept.asking))), hours = $state(untrack(() => draft?.help ?? kept.hours));
+  let asking = $state(untrack(() => (draft ? !!draft.help : store.asking))), hours = $state(untrack(() => draft?.help ?? store.hours));
   const PICS = edit ? edit.ids.length : 4;
   let revealed = $state<number | null>(null), next = $state<number | null>(kept.next), clock = $state(nowTs());
   onMount(() => {
@@ -116,7 +119,7 @@
     const tick = setInterval(() => { clock = nowTs(); }, 10_000);
     return () => clearInterval(tick);
   });
-  $effect(() => { if (!edit) { kept.body = body; kept.anon = anon; kept.photos = pics; kept.asking = asking; kept.hours = hours; } });
+  $effect(() => { if (!edit) { store.body = body; store.anon = anon; store.photos = pics; store.asking = asking; store.hours = hours; } });
   $effect(() => { overlay.title = t(edit ? 'fc.editTitle' : 'fc.new'); overlay.icon = SquarePen; });
   const why = $derived(draft?.why && body === draft.body ? draft.why : null);  // gone once I change the words
   const tip = $derived(draft?.tip && body === draft.body ? draft.tip : null);
@@ -141,7 +144,7 @@
     const job = going.get(url) ?? shrink(file).then((f) => api.uploadChannelPhoto(f));
     going.set(url, job);
     // kept too: this window may be closed by the time it lands
-    const swap = (to: (p: Pic) => Pic) => { const f = (ps: Pic[]) => ps.map((p) => (p.url === url ? to(p) : p)); pics = f(pics); kept.photos = f(kept.photos); };
+    const swap = (to: (p: Pic) => Pic) => { const f = (ps: Pic[]) => ps.map((p) => (p.url === url ? to(p) : p)); pics = f(pics); store.photos = f(store.photos); };
     try {
       const got = await job;
       swap(() => got);
@@ -278,7 +281,7 @@
     if (sent) return;  // once: a second tap while it closes sends nothing
     sent = true;
     const text = body.trim(), was = anon, photos = $state.snapshot(pics) as Pic[], help = asking ? hours : null;
-    const temp = stand(text, was, false, photos, help); haptic.select(); kept.body = ''; kept.photos = []; kept.asking = false; close(overlay.id);
+    const temp = stand(text, was, false, photos, help); haptic.select(); store.body = ''; store.photos = []; store.asking = false; close(overlay.id);
     try {
       const p = await api.newChannelPost(text, was, photos.map((x) => x.id!), help, topic);
       count('do.forum'); count('post.sent');
@@ -295,11 +298,11 @@
         if (p.ai) api.channelPostWhy(p.id, text).then((x) => { if (x.explain) channel.why[p.id] = x.explain; }).catch(() => {});
       }
     } catch (e) {
-      unstand(temp); haptic.error(); count('post.fail'); kept.body = text; kept.anon = was; kept.photos = photos; kept.asking = !!help;  // not gone: the words wait in the window
+      unstand(temp); haptic.error(); count('post.fail'); store.body = text; store.anon = was; store.photos = photos; store.asking = !!help;  // not gone: the words wait in the window
       const d = e instanceof ApiErr ? e.data : {};
       if (e instanceof ApiErr && e.code === 'rate_limited' && typeof d.retry === 'number') kept.next = d.retry;
       if (e instanceof ApiErr && (e.message === 'noise' || e.message === 'ad') && typeof d.post === 'number')
-        open(ChannelRefused, { body: text, anon: was, photos, refused: { post: d.post, kind: e.message === 'ad' ? 'ad' : 'noise', appeal: d.appeal === true } });
+        open(ChannelRefused, { body: text, anon: was, photos, topic, refused: { post: d.post, kind: e.message === 'ad' ? 'ad' : 'noise', appeal: d.appeal === true } });
       else compose({ body: text, anon: was, photos, help, topic, why: e instanceof ApiErr && e.code === 'rate_limited' && kept.next ? undefined : reason(e) });
     }
   }
