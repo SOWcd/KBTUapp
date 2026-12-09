@@ -18,7 +18,7 @@
   export type Draft = { body: string; anon: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; help?: number | null; edit?: Editing; topic?: string | null };
   /** my live post being edited: its id, its signature as the card shows it, its words and photos as they are now (an
    *  edit replaces photos one for one: as many as it has) */
-  export type Editing = { id: Id; sign: string; was: string; ids: Id[] };
+  export type Editing = { id: Id; sign: string; was: string; ids: Id[]; head?: string };  // head: a review's subject line, the server's
   // the words (and photos) not posted yet: closing the window keeps them, posting clears them. ponytail: in memory
   // only, as the feed (the posts' words stay out of storage): a relaunch starts empty; localStorage if students ask.
   // next: when the pace lets me post again (the server's word, from the last refusal or the window's open)
@@ -312,7 +312,7 @@
     const text = body.trim(), photos = $state.snapshot(pics) as Pic[];
     const was = channel.feed?.find((x) => x.id === e.id);
     const back = (extra: Partial<ChannelFeedPost> = {}) => updatePosts((posts) => posts.map((x) => (x.id === e.id && was ? { ...was, ...extra } : x)));
-    updatePosts((posts) => posts.map((x) => (x.id === e.id ? { ...x, body: text, photos, edited: true, edit: undefined } : x)));
+    updatePosts((posts) => posts.map((x) => (x.id === e.id ? { ...x, body: (e.head ?? '') + text, photos, edited: true, edit: undefined } : x)));
     haptic.select(); close(overlay.id);
     try {
       const r = await api.editChannelPost(e.id, text, photos.map((x) => x.id!));
@@ -345,7 +345,7 @@
   <div class="top">
     {#key anon || !session.me}<span class="face">{#if anon || !session.me}<span class="av" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>
     {:else}<Avatar person={session.me} size={36} tappable={false} />{/if}</span>{/key}
-    <span class="who" aria-live="polite"><b class="ellipsis">{edit ? edit.sign : anon ? t('fc.nickNew') : sign}</b><span class="sub" class:sos={asking}>{asking ? t('fc.help') : topic === 'advice' ? t('fc.adviceTo') : t('fc.toChannel')}</span></span>
+    <span class="who" aria-live="polite"><b class="ellipsis">{edit ? edit.sign : anon ? t('fc.nickNew') : sign}</b><span class="sub" class:sos={asking}>{asking ? t('fc.help') : topic === 'advice' ? t('fc.adviceTo') : topic ? t('rv.to') : t('fc.toChannel')}</span></span>
     <span class="ghost ellipsis" aria-hidden="true">{t('fc.share')}</span>
     <!-- one round button: folded, the row's pen (the same secondary IconButton); open, Send, primary once it can
          send. Never disabled: held, a tap says why (the hints are a live region) -->

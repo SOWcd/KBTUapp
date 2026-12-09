@@ -99,6 +99,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def subjects_list(con: Con, v: SubjRead):
         return logic.subjects.subjects(con, v, cfg.subjects_file)
 
+    @api.get("/api/subjects/reviews")
+    def subject_reviews_search(con: Con, v: SubjRead, q: str = ""):
+        return logic.subjects.review_search(con, v, cfg.subjects_file, q)
+
     @api.get("/api/subjects/{sid}")
     def subject_card(sid: str, con: Con, v: SubjRead):
         return logic.subjects.card(con, v, cfg.subjects_file, sid)

@@ -30,6 +30,7 @@
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import BookOpen from '@lucide/svelte/icons/book-open';
+  import MessageSquareQuote from '@lucide/svelte/icons/message-square-quote';
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import Check from '@lucide/svelte/icons/check';
   import Footprints from '@lucide/svelte/icons/footprints';
@@ -58,6 +59,7 @@
   import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
   const TOP = $derived(ui.pills ? 0 : PULL); // the pull-down search field above the feed: not where the bar has the search (PullSearch)
   import { hit } from '../../lib/search';
+  import { reviewText } from '../../lib/subjects';
   import { compose, kept, keyOf, type Pic } from './ChannelCompose.svelte';
 
   // A card (or the "N new" line, the pill) comes and goes in place by opacity and a touch of scale, the compositor's
@@ -231,7 +233,7 @@
   // the other way to speak up (APPEALS: to the SG alone)
   const doors = $derived([
     { icon: ChartNoAxesColumn, label: t('research.title'), go: () => sheets.research() },
-    ...(me?.subjects ? [{ icon: BookOpen, label: t('sj.row'), go: () => sheets.subjects() }] : []),
+    ...(me?.subjects ? [{ icon: MessageSquareQuote, label: t('rv.door'), go: () => sheets.subjects(true) }, { icon: BookOpen, label: t('sj.row'), go: () => sheets.subjects() }] : []),
     ...(me?.appeals ? [{ icon: Megaphone, label: t('apl.chip'), go: () => sheets.appeals() }] : []),
   ]);
 
@@ -270,8 +272,9 @@
   // my live post's words (and photos) again, in the writing window: the same checks as a new post
   function edit(p: ChannelFeedPost) {
     haptic.tap();
-    compose({ body: p.body, anon: p.anon, photos: p.photos.map((x): Pic => ({ ...x })),
-      edit: { id: p.id, sign: p.anon ? nickName(p.nick) ?? p.sign : p.sign, was: p.body, ids: p.photos.map((x) => x.id ?? 0) } });
+    const words = p.topic?.startsWith('sj:') ? reviewText(p.body) : p.body;  // a review: its words, never the subject line
+    compose({ body: words, anon: p.anon, photos: p.photos.map((x): Pic => ({ ...x })),
+      edit: { id: p.id, sign: p.anon ? nickName(p.nick) ?? p.sign : p.sign, was: words, ids: p.photos.map((x) => x.id ?? 0), head: p.body.slice(0, p.body.length - words.length) } });
   }
 
   // every post in the channel: ⋯, the same on every card. Someone else's: Report (into the admin's queue, whose it is

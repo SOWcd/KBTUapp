@@ -22,3 +22,6 @@ export function subjectOf(c: ClassItem, index: Map<string, Subject>): Subject | 
   }
   return undefined;
 }
+
+/** A review's words without its first line, the subject's name the server put on it for the channel (📚 <name>). */
+export const reviewText = (body: string): string => body.replace(/^\u{1F4DA}[^\n]*\n+/u, '');
