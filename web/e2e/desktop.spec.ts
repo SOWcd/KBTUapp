@@ -6,7 +6,8 @@ import { test, expect, settled, type Phone } from './fixtures';
 import ru, { type Key } from '../src/lib/i18n/ru';
 
 const tr = (k: Key) => ru[k] as string;
-const pill = (p: Phone, k: Key) => p.page.locator('header').getByRole('button', { name: tr(k), exact: true });
+// the bar's header (its glass pills), not a screen's own header (Today's)
+const pill = (p: Phone, k: Key) => p.page.locator('header').filter({ has: p.page.locator('.glass-pill') }).getByRole('button', { name: tr(k), exact: true });
 
 async function gallery(p: Phone, menu: 'web.menu' | 'common.more' = 'web.menu') {
   if (menu === 'web.menu') await pill(p, menu).click();

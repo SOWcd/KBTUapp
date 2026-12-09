@@ -48,6 +48,8 @@
   const where = (e: EventCard) => (e.place.trim() || e.online ? placeOf(e.place, e.online) : '');
   const by = (e: EventCard) => shortOf(e.org) + (e.coHost ? ' × ' + shortOf(e.coHost) : '');
   const thumbOf = (e: EventCard) => coverFor(e.cover, 'list') ?? e.video?.poster ?? null;
+  // no poster: the club's initial (as the cards), never an empty grey square
+  const rowThumb = (e: EventCard) => ({ src: thumbOf(e)?.thumb, alt: '', monogram: by(e).charAt(0) });
 
   // the lead: the first pick, any kind, as the card reads it
   const lead = $derived.by(() => {
@@ -121,7 +123,7 @@
             <ListRow icon="calendar" title={t('sched.cardTitle')} chevron onclick={() => sheets.schedHowTo()} />
           {/if}
           {#if tickets[0]}{@const e = tickets[0]}
-            <ListRow thumb={{ src: thumbOf(e)?.thumb, alt: '' }} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
+            <ListRow thumb={rowThumb(e)} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
           {/if}
         </ListGroup>
       </div>
@@ -140,7 +142,7 @@
       <h2>{t('event.live')}</h2>
       <ListGroup>
         {#each live as e (e.id)}
-          <ListRow thumb={{ src: thumbOf(e)?.thumb, alt: '' }} title={e.title} subtitle={[by(e), where(e)].filter(Boolean).join(' · ')} chevron onclick={() => sheets.event(e.id)} />
+          <ListRow thumb={rowThumb(e)} title={e.title} subtitle={[by(e), where(e)].filter(Boolean).join(' · ')} chevron onclick={() => sheets.event(e.id)} />
         {/each}
       </ListGroup>
     {/if}
@@ -157,7 +159,7 @@
         <!-- one or two: rows, a rail of one card read as a hole -->
         <ListGroup>
           {#each ahead as e (e.id)}
-            <ListRow thumb={{ src: thumbOf(e)?.thumb, alt: '' }} title={e.title} subtitle={[cap(when(e)), where(e)].filter(Boolean).join(' · ')} chevron onclick={() => sheets.event(e.id)} />
+            <ListRow thumb={rowThumb(e)} title={e.title} subtitle={[cap(when(e)), where(e)].filter(Boolean).join(' · ')} chevron onclick={() => sheets.event(e.id)} />
           {/each}
         </ListGroup>
       {/if}
@@ -167,7 +169,7 @@
       <h2>{t('list.yours')}</h2>
       <ListGroup>
         {#each tickets.slice(1) as e (e.id)}
-          <ListRow thumb={{ src: thumbOf(e)?.thumb, alt: '' }} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
+          <ListRow thumb={rowThumb(e)} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
         {/each}
       </ListGroup>
     {/if}

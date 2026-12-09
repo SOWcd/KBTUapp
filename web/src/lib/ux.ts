@@ -13,9 +13,10 @@ function read(): string | null {
   const asked = q.get('ux') ?? /^ux(\w+)$/.exec(tg.startParam)?.[1] ?? null;
   try {
     if (asked === null) return localStorage.getItem(KEY);
-    if ((LOOKS as readonly string[]).includes(asked)) localStorage.setItem(KEY, asked); else localStorage.removeItem(KEY);
+    localStorage.setItem(KEY, asked); // ux0 too: the old home stays on this device
   } catch { /* blocked: the link alone */ }
   return asked;
 }
 const v = read();
-export const ux = LOOKS.find((k) => k === v) ?? null;
+// Dec 10 owner: the iOS 26 Today is everyone's home; ?ux=0 (startapp=ux0) brings the old one back on a device
+export const ux = LOOKS.find((k) => k === v) ?? (v === null ? '26' : null);
