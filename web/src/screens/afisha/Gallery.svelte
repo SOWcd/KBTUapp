@@ -13,7 +13,7 @@
   import { onMount, tick } from 'svelte';
   import type { AlbumPhoto, GalleryAlbum } from '../../lib/api';
   import { data, deleteGallery, dropGallery, galleryGone, loadGallery, postGallery, retryGallery } from '../../lib/state/data.svelte';
-  import type { Overlay } from '../../lib/state/ui.svelte';
+  import { ui, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { bySite } from '../../lib/place';
@@ -32,6 +32,8 @@
   onMount(() => void loadGallery(true));
   // no large title here: the capsule says the name from the start (Pane hushes it as it mounts, after this runs once)
   $effect(() => { if (overlay.quiet) overlay.quiet = false; });
+  // the "+" is the top-right pill where the corner is ours (Overlay.action); on a phone in Telegram it floats over the grid
+  $effect(() => { overlay.action = !ui.pills ? undefined : data.galleryPost ? { icon: Plus, label: t('album.addMine'), run: () => picker?.click() } : null; });
 
   // the photo's own tile: brought into view first, so the viewer closes into a place you can see
   let feed = $state<HTMLDivElement>();
@@ -111,7 +113,7 @@
       {/each}
     </div>
     {#if data.galleryPost}
-      <div class="plus"><IconButton icon={Plus} label={t('album.addMine')} kind="glass" size="l" onclick={() => picker?.click()} /></div>
+      {#if !ui.pills}<div class="plus"><IconButton icon={Plus} label={t('album.addMine')} kind="glass" size="l" onclick={() => picker?.click()} /></div>{/if}
     {:else if shown.length}
       <p class="note fs-sub faint">{t('gallery.note')}</p>
     {/if}
