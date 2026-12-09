@@ -85,3 +85,48 @@ def test_review_limits_count_the_subject_line_and_an_edit_keeps_it(env, tmp_path
     got = con.execute("SELECT body FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0]
     assert got == f"{head}\n\n{TEACHER} explains well, fair exams, kind"
     con.close()
+
+
+def test_a_refused_review_is_appealed_and_explained_with_the_words_alone(env, tmp_path, monkeypatch):  # noqa: F811
+    _, cfg = env
+    path = tmp_path / "subjects.json"
+    cards = tool.cards(scrape())
+    path.write_text(json.dumps({"updated": "x", "subjects": cards}, ensure_ascii=False))
+    c = TestClient(server.create(dataclasses.replace(cfg, subjects_file=str(path), forum_channel=CH, tgc_chat=G)))
+    monkeypatch.setattr(ai, "screen_post", lambda *a, **k: asyncio.sleep(0, result="ad"))
+    seen = []
+    monkeypatch.setattr(ai, "explain", lambda cfg, http, text, *a, **k: asyncio.sleep(0, result=seen.append(text)))
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE students SET consent_version = ?", (logic.CONSENT,))
+    sid, words = cards[1]["id"], f"{TEACHER} explains well, the exams are fair"
+    r = c.post("/api/forum-posts", headers=tma(1), json={"body": words, "anon": True, "topic": f"sj:{sid}"})
+    pid = r.json()["post"]
+    assert c.post(f"/api/forum-posts/{pid}/why", headers=tma(1), json={"body": words}).status_code == 200  # as the composer sends it
+    assert seen == [f"\U0001f4da {CALC}\n\n{words}"]  # the AI explains what it read
+    assert c.post(f"/api/forum-posts/{pid}/appeal", headers=tma(1), json={"body": "other words entirely here"}).status_code == 400
+    assert c.post(f"/api/forum-posts/{pid}/appeal", headers=tma(1), json={"body": words}).status_code == 200
+    assert tuple(con.execute("SELECT body, status FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == (f"\U0001f4da {CALC}\n\n{words}", "held")
+    con.close()
+
+
+def test_reviews_hide_with_the_forum_channel_off(env, tmp_path, monkeypatch):  # noqa: F811
+    _, cfg = env
+    path = tmp_path / "subjects.json"
+    cards = tool.cards(scrape())
+    path.write_text(json.dumps({"updated": "x", "subjects": cards}, ensure_ascii=False))
+    on = TestClient(server.create(dataclasses.replace(cfg, subjects_file=str(path), forum_channel=CH, tgc_chat=G)))
+    monkeypatch.setattr(ai, "screen_post", lambda *a, **k: asyncio.sleep(0, result="ok"))
+    login(on, 1, "ann")
+    login(on, 2, "bob")
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE students SET consent_version = ?", (logic.CONSENT,))
+    sid = cards[1]["id"]
+    pid = on.post("/api/forum-posts", headers=tma(1), json={"body": f"{TEACHER} explains well", "anon": True, "topic": f"sj:{sid}"}).json()["id"]
+    con.execute("UPDATE fchan_posts SET tg_msg = 70 WHERE id = ?", (pid,))
+    off = TestClient(server.create(dataclasses.replace(cfg, subjects_file=str(path), forum_channel=0)))
+    assert on.get("/api/subjects", headers=tma(2)).json()["reviews"] == {sid: 1}
+    assert off.get("/api/subjects", headers=tma(2)).json()["reviews"] == {}
+    assert off.get(f"/api/subjects/{sid}", headers=tma(2)).json()["reviews"] == []
+    assert off.get("/api/subjects/reviews", params={"q": TEACHER}, headers=tma(2)).json() == []
+    con.close()
