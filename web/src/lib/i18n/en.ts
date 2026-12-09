@@ -1821,6 +1821,7 @@ const en: Dict = {
   'clubs.cat.volunteer': "Volunteering",
   'clubs.schoolsOffices': "Schools and offices",
   'list.search': "Search everything",
+  'list.freeRooms': "Free rooms now",
   'gs.top': "Top hit",
   'gs.people': "People",
   'gs.places': "Places",

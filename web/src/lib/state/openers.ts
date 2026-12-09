@@ -243,7 +243,7 @@ export const openers = {
   admin: () => lazy(chunks.admin, {}),
   /** the campus map, on a floor (step 1: the 2023 plans) */
   // exit: "Help me get out" (the startapp=exit link); a place with a room ("Aud. 305", a class's "251"): its floor, the room circled
-  map: (place?: string, exit?: boolean) => { warmMap(); return onePlace(lazy(() => import('../../screens/map/CampusMap.svelte'), { place, exit }, 'sheet.map')); },
+  map: (place?: string, exit?: boolean, freeNow?: boolean) => { warmMap(); return onePlace(lazy(() => import('../../screens/map/CampusMap.svelte'), { place, exit, freeNow }, 'sheet.map')); },
   /** delete account: what goes, then the KBTU password again */
   deleteAccount: (lost: { awards: number; tickets: number; clubs: number }) => lazy(() => import('../../screens/profile/DeleteSheet.svelte'), { lost }),
   /** news as stories (Afisha's List, a club's page): the clubs' posts full screen, from club `start` */

@@ -117,6 +117,18 @@ export function semester(today = dateInput(nowTs()), terms: Terms = TERMS) {
   return null;
 }
 
+/** The exam season, from the week before the exams to the last FX day: the Afisha's top is the student's day then, not
+ *  events (Dec 8: no events and a 35% drop as the exams began). Its everyone's exams row, for the line, or null. */
+export function examSeason(today = dateInput(nowTs()), terms: Terms = TERMS): Row | null {
+  for (const x of terms) {
+    const ex = x.rows.find((r) => r.key === 'exams' && !r.who), fx = x.rows.find((r) => r.key === 'fx' && !r.who);
+    if (!ex) continue;
+    const from = new Date(Date.parse(span(ex)[0]) - 7 * 864e5).toISOString().slice(0, 10), to = span(fx ?? ex)[1];
+    if (from <= today && today <= to) return ex;
+  }
+  return null;
+}
+
 // KBTU's psychological service: its Microsoft Bookings page, no sign-in (Me, and quietly under "Delete account")
 export const PSYCHOLOGIST = 'https://outlook.office365.com/book/Bookings7@kbtu.kz/';
 
