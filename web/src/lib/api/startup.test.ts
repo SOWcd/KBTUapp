@@ -72,6 +72,14 @@ it.each([['iPhone OS 18', 'ios'], ['Linux; Android 14', 'android'], ['Macintosh'
   expect(fetch).toHaveBeenCalledWith(`/api/me?platform=${kind}`, expect.objectContaining({ headers: { 'X-KBTU': '1' } }));
 });
 
+it('drops the other early answers once one says the session is gone', async () => {
+  tg.initData = '';
+  const { fetch } = launch('web', { web: { opened: true, ua: 'Macintosh' }, me: Promise.resolve(Response.json({ error: 'unauthorized', message: 'signed_out' }, { status: 401 })) });
+  await expect(server.me(true)).rejects.toMatchObject({ code: 'unauthorized' });
+  await server.events(); // signed in meanwhile: asked again, never the early 401's sibling
+  expect(fetch).toHaveBeenCalledTimes(7);
+});
+
 it('asks for nothing on a first visit outside Telegram', () => {
   tg.initData = '';
   const { fetch, first } = launch('web', { web: { opened: false, ua: 'iPhone' } });
