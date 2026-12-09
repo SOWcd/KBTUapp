@@ -58,7 +58,7 @@
   import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
   const TOP = $derived(ui.pills ? 0 : PULL); // the pull-down search field above the feed: not where the bar has the search (PullSearch)
   import { hit } from '../../lib/search';
-  import { compose, keyOf, type Pic } from './ChannelCompose.svelte';
+  import { compose, kept, keyOf, type Pic } from './ChannelCompose.svelte';
 
   // A card (or the "N new" line, the pill) comes and goes in place by opacity and a touch of scale, the compositor's
   // work; the others glide to their new places (flip). A height slide relaid the whole feed every frame and, with
@@ -221,7 +221,7 @@
   function write() {
     haptic.tap();
     // from the Advice order a tip, anonymous unless they switch it
-    const draft = channel.order === 'advice' ? { body: '', anon: true, topic: 'advice' } : undefined;
+    const draft = channel.order === 'advice' ? { body: kept.body, photos: kept.photos, anon: true, topic: 'advice' } : undefined;  // the unsent words and photos stay
     if (!me?.student) asStudent(() => compose(draft));
     else if (me.student.manual) sheets.login();
     else compose(draft);

@@ -23,7 +23,7 @@
   // only, as the feed (the posts' words stay out of storage): a relaunch starts empty; localStorage if students ask.
   // next: when the pace lets me post again (the server's word, from the last refusal or the window's open)
   // asking/hours: an ask for help and how long it stays up (the last pick kept; 3 h first)
-  const kept: { body: string; anon: boolean; photos: Pic[]; next: number | null; asking: boolean; hours: number } =
+  export const kept: { body: string; anon: boolean; photos: Pic[]; next: number | null; asking: boolean; hours: number } =
     { body: '', anon: false, photos: [], next: null, asking: false, hours: 3 };
   // uploads outlive the window: closed mid-upload and opened again, the new window waits on the same one (it used to
   // wait on nothing: "a photo is still uploading" for good)
