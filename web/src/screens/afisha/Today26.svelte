@@ -42,7 +42,8 @@
   let { q = $bindable(), searching, cards, now, today, events, tickets, next, askSched, look, backOf, canGo, tap, head, circles, find, map, more }: Props = $props();
 
   const noon = $derived(today * 86400 - OFFSET + 43200);
-  const date = $derived(`${weekday(noon)}, ${dayMonth(noon)}`);
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1); // a line's first letter ("tomorrow · 18:30" leads its card)
+  const date = $derived(cap(`${weekday(noon)}, ${dayMonth(noon)}`));
   const when = (e: EventCard) => `${soon(e.startsAt, now)} · ${multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)}`;
   const where = (e: EventCard) => (e.place.trim() || e.online ? placeOf(e.place, e.online) : '');
   const by = (e: EventCard) => shortOf(e.org) + (e.coHost ? ' × ' + shortOf(e.coHost) : '');
@@ -55,10 +56,10 @@
     const pic = backOf(c).pic;
     if ('e' in c) {
       const e = c.e;
-      return { c, e, pic, eye: when(e), title: e.title, meta: [by(e), where(e)].filter(Boolean).join(' · '), mono: by(e).charAt(0), room: null, open: (ev: MouseEvent) => sheets.event(e.id, (ev.currentTarget as HTMLElement).parentElement) };
+      return { c, e, pic, eye: cap(when(e)), title: e.title, meta: [by(e), where(e)].filter(Boolean).join(' · '), mono: by(e).charAt(0), room: null, open: (ev: MouseEvent) => sheets.event(e.id, (ev.currentTarget as HTMLElement).parentElement) };
     }
     const x = look(c);
-    return { c, e: null, pic, eye: [x.lead, x.line].filter(Boolean).join(' · '), title: x.title, meta: x.by, mono: x.by.charAt(0), room: x.room, open: () => x.open() };
+    return { c, e: null, pic, eye: cap([x.lead, x.line].filter(Boolean).join(' · ')), title: x.title, meta: x.by, mono: x.by.charAt(0), room: x.room, open: () => x.open() };
   });
   const leadId = $derived(lead?.e?.id ?? null);
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
@@ -120,7 +121,7 @@
             <ListRow icon="calendar" title={t('sched.cardTitle')} chevron onclick={() => sheets.schedHowTo()} />
           {/if}
           {#if tickets[0]}{@const e = tickets[0]}
-            <ListRow thumb={{ src: thumbOf(e)?.thumb, alt: '' }} title={e.title} subtitle={when(e)} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
+            <ListRow thumb={{ src: thumbOf(e)?.thumb, alt: '' }} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
           {/if}
         </ListGroup>
       </div>
@@ -146,18 +147,27 @@
 
     {#if ahead.length}
       <h2>{t('studio.upcoming')}</h2>
-      <div class="rail">
-        {#each ahead as e (e.id)}{@const pic = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}
-          <MediaCard variant="compact" src={pic?.url} position={focusPos(pic)} lazy alt="" title={e.title} meta={when(e)} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
-        {/each}
-      </div>
+      {#if ahead.length > 2}
+        <div class="rail">
+          {#each ahead as e (e.id)}{@const pic = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}
+            <MediaCard variant="compact" src={pic?.url} position={focusPos(pic)} lazy alt="" title={e.title} meta={cap(when(e))} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
+          {/each}
+        </div>
+      {:else}
+        <!-- one or two: rows, a rail of one card read as a hole -->
+        <ListGroup>
+          {#each ahead as e (e.id)}
+            <ListRow thumb={{ src: thumbOf(e)?.thumb, alt: '' }} title={e.title} subtitle={[cap(when(e)), where(e)].filter(Boolean).join(' · ')} chevron onclick={() => sheets.event(e.id)} />
+          {/each}
+        </ListGroup>
+      {/if}
     {/if}
 
     {#if tickets.length > 1}
       <h2>{t('list.yours')}</h2>
       <ListGroup>
         {#each tickets.slice(1) as e (e.id)}
-          <ListRow thumb={{ src: thumbOf(e)?.thumb, alt: '' }} title={e.title} subtitle={when(e)} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
+          <ListRow thumb={{ src: thumbOf(e)?.thumb, alt: '' }} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
         {/each}
       </ListGroup>
     {/if}
@@ -171,7 +181,6 @@
   .bar { display: flex; align-items: flex-end; gap: var(--space-3); }
   .words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .date { font: var(--type-callout-strong); color: var(--color-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .date::first-letter { text-transform: uppercase; }
   .name { font: var(--type-display); letter-spacing: var(--tracking-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tools { display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-1); }
   .tools > span { display: inline-flex; }

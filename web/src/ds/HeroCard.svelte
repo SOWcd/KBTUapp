@@ -39,7 +39,6 @@
   .pic { position: relative; }
   .words { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4); pointer-events: none; color: var(--color-on-media); }
   .eye { font: var(--type-caption-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-  .eye::first-letter { text-transform: uppercase; }
   .title { font: var(--type-hero); letter-spacing: var(--tracking-display); text-wrap: balance; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .bare .words { position: static; padding-top: var(--space-5); color: var(--color-text-1); }
