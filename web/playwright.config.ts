@@ -40,7 +40,7 @@ export default defineConfig({
   // every flow in every browser, phone size and theme: 8 projects
   ...browsers.flatMap((b) => phones.flatMap((p) => themes.map((theme) => ({
     name: `${b.name}-${p.name}-${theme}`,
-    testIgnore: /(snap|a11y|android|desktop|wide|brand|smp-shots)\.spec\.ts$/,
+    testIgnore: /(snap|a11y|android|desktop|wide|brand|smp-shots|kit)\.spec\.ts$/,
     use: {
       ...b.device,
       browserName: b.device.defaultBrowserType,
@@ -66,6 +66,12 @@ export default defineConfig({
     },
     metadata: { theme, now: SNAP_AT },
   })),
+  // the design system's /kit as pictures (e2e/kit.spec.ts): Chromium, each test sets its width (375, 430) and theme
+  {
+    name: 'kit',
+    testMatch: /kit\.spec\.ts$/,
+    use: { ...devices['Pixel 7'], deviceScaleFactor: 1, hasTouch: true, reducedMotion: 'reduce' as const },
+  },
   // Telegram on Android (e2e/android.spec.ts, issue #71): its launch and user agent (performance class AVERAGE), the
   // most common Android width, the CPU 4x slower (a mid phone); the numbers go to the job summary
   {

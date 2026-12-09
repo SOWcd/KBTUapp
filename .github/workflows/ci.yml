@@ -88,7 +88,7 @@ jobs:
   e2e:
     # the built app on qa.py's seeded servers, in Chromium at 375x812 from Playwright's Linux image (web/e2e/linux.sh,
     # the same pixels as on a Mac): the flows in thirds, the screen snapshots (both themes) in quarters and Telegram on Android
-    # (e2e/android.spec.ts: its numbers in the job summary) and Telegram Desktop (e2e/desktop.spec.ts) beside them
+    # (e2e/android.spec.ts: its numbers in the job summary) and Telegram Desktop (e2e/desktop.spec.ts) and the design system's /kit (e2e/kit.spec.ts) beside them
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
@@ -99,7 +99,7 @@ jobs:
         part: ["--project=chromium-375-dark --shard=1/3", "--project=chromium-375-dark --shard=2/3", "--project=chromium-375-dark --shard=3/3",
                "--project=snap-dark --project=snap-light --shard=1/4", "--project=snap-dark --project=snap-light --shard=2/4",
                "--project=snap-dark --project=snap-light --shard=3/4", "--project=snap-dark --project=snap-light --shard=4/4",
-               "--project=android --project=desktop"]
+               "--project=android --project=desktop --project=kit"]
     defaults:
       run:
         working-directory: web
