@@ -108,21 +108,6 @@ test.describe('the first screen, its three looks', () => {
   });
 });
 
-// TEMP hero-dec9: the hero's two looks at 430x932 for the owner to pick from; goes before the merge
-test.describe('the hero, its two looks', () => {
-  test.use({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2 });
-  for (const v of ['a', 'b'] as const) test(`hero ${v}`, async ({ open }, info) => {
-    let p = await settled(await open('Ali', { path: `/?hero=${v}` }));
-    for (const name of ['plain', 'cover', 'cover-bright'] as const) {
-      if (name !== 'plain') p = await covered(p, name);
-      await expect(p.page.locator('.heroes')).toBeVisible();
-      await p.page.clock.fastForward(5000);
-      await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
-      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/hero-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
-    }
-  });
-});
-
 // qa.py's events have no cover: one drawn here is put on them, so the hero's glass is seen over a picture. Two posters:
 // a dark colourful one, and a near-white one (white words on the slab must hold on it)
 const POSTER = {

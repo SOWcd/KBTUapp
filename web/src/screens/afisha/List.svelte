@@ -224,8 +224,6 @@
     const keep = held.d === today ? held.keys.map((k) => cands.find((x) => x.key === k)).filter((x): x is Card => !!x && !taken(x)) : [];
     return [...lead, ...keep, ...rankHero(cands.filter((x) => !taken(x) && !keep.some((y) => y.key === x.key)), was, today)].slice(0, 3);
   });
-  // shortcut: two looks of the hero for the owner to pick from (?hero=b); the one he does not pick goes before the merge
-  const heroLook = typeof location !== 'undefined' && new URLSearchParams(location.search).get('hero') === 'b' ? 'b' : 'a';
   let at = $state(0); // the card in view
   const atCard = $derived(Math.min(at, cards.length - 1));
   $effect(() => {
@@ -414,7 +412,6 @@
       <button class="hit" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={(ev) => sheets.event(e.id, ev.currentTarget.parentElement)} aria-label={e.title}></button>
       <span class="art"><HeroArt pic={art} emoji={e.emoji} color={e.color ?? e.tint} first={i === 0} clean /></span>
       <div class="shade media-rim"></div>
-      {#if heroLook === 'b'}<span class="stamp num" aria-hidden="true"><b>{parts(e.startsAt).d}</b>{dayMonthShort(e.startsAt).replace(/[\d\s.]/g, '')}</span>{/if}
       <div class="words">
         <span class="hsub">{@render status(e)}</span>
         <span class="eye ellipsis num">{soon(e.startsAt, now)} · {multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)}</span>
@@ -510,7 +507,7 @@
 
   {#if cards.length && !fresh}
     <!-- the hero, personal: the first card, a swipe brings #2 and #3 (snapped); one markup for every kind -->
-    <div class="heroes look-{heroLook}" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
+    <div class="heroes" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
     {#each cards as c, i (i ? c.key : '')}
       {#if i}{@render heroCard(c, i)}
       {:else}
@@ -767,23 +764,11 @@
   .acts { position: relative; z-index: 2; flex: none; display: flex; max-width: 56%; margin-left: auto; pointer-events: auto; }
   .acts :global(.btn) { min-width: 0; }
 
-  /* look a, "Today": the title large at the top under a scrim that fades out down the card, the picture clean in the
+  /* App Store's "Today": the title large at the top under a scrim that fades out down the card, the picture clean in the
      middle, the bar at the foot; the next cards wait in the deck behind */
-  .look-a .hero { justify-content: space-between; }
-  .look-a .words { padding: 22px 20px 64px; border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--media-scrim-top); }
-  .look-a .nopic :global(.mark) { top: auto; bottom: 22%; } /* the 3D mark under the words, not behind them */
-
-  /* look b, "Poster": the date stamped big in the top corner, the words at the foot over the bar, the next card
-     peeking in at the edge (no deck) */
-  .look-b { --hh: clamp(420px, 66svh, 640px); }
-  .look-b > .hero, .look-b .lead { flex-basis: calc(100% - var(--gutter) - var(--s-7)); }
-  .look-b .back { display: none; }
-  .look-b .words { padding: 72px 20px var(--s-1); background: var(--media-scrim-up); }
-  .look-b .hero-tt { font-size: var(--fs-t1); }
-  .stamp { position: absolute; z-index: 2; top: 0; left: 0; display: flex; flex-direction: column; padding: 14px 40px 40px 20px;
-    border-top-left-radius: var(--r-xl); background: var(--media-scrim-corner); font: var(--type-cap); letter-spacing: 0.08em; text-transform: uppercase;
-    color: var(--text-2); text-shadow: var(--media-text-shadow); pointer-events: none; }
-  .stamp b { font: 800 var(--fs-stamp)/0.95 var(--font-display); letter-spacing: -0.045em; color: var(--text); }
+  .heroes .hero { justify-content: space-between; }
+  .heroes .words { padding: 22px 20px 64px; border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--media-scrim-top); }
+  .heroes .nopic :global(.mark) { top: auto; bottom: 22%; } /* the 3D mark under the words, not behind them */
 
   /* the featured post: its own card, the body folded to two lines */
   .pin { margin: var(--s-3) 0 0; }
