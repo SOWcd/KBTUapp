@@ -100,13 +100,13 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts/{pid}/appeal")
     def fchan_appeal(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
-        return F.appeal(con, v, pid, body)  # to a moderator, the words given back (the refusal wiped them)
+        return F.appeal(con, v, pid, body, cfg.subjects_file)  # to a moderator, the words given back (the refusal wiped them)
 
     # why the AI refused or held my post or reply, in its own words (ai.explain, phase 2): asked by the app once the
     # outcome is on screen, so nobody waits on it; once each; null: the app keeps its template words
     @api.post("/api/forum-posts/{pid}/why")
     async def fchan_why(pid: int, con: Con, v: FChanWrite, body: dict = Body(default={})):
-        text, verdict = await run_in_threadpool(F.why_post, con, v, pid, body)
+        text, verdict = await run_in_threadpool(F.why_post, con, v, pid, body, cfg.subjects_file)
         got = await ai.explain(cfg, ai_http(), text, verdict, **_ai_eu())
         await run_in_threadpool(F.said, con, "fchan_posts", pid, got)  # the moderator's queue reads it too
         return {"explain": got}
