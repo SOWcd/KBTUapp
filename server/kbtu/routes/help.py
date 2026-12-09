@@ -3,15 +3,19 @@ helpus (logic/appeals.py, logic/assistant.py, logic/moderation.py)."""
 from __future__ import annotations
 
 import asyncio
+import time
 
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
-from .. import ai, db, llm, logic
+from .. import ai, db, formimport, llm, logic
 from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body
 from ..logic import ApiError
 from .shared import Setup
+
+IMPORTS_A_MINUTE = 3  # each one fetches from Google or Microsoft
+form_imports: dict[int, list[float]] = {}
 
 
 def add(api: APIRouter, s: Setup) -> None:
@@ -229,6 +233,14 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/research/requests", status_code=204)
     def research_propose(con: Con, v: Me, body: object = research_body):
         logic.research.propose(con, v, body)
+
+    # a public Google or Microsoft form's questions as a draft for the builder (formimport.py); nothing is stored
+    @api.post("/api/research/import")
+    async def research_import(v: Me, body: dict = Body(...)):
+        logic.core.need_student(v)
+        # ponytail: per worker process; a table count if several workers ever let one person past the cap
+        logic.core.per_minute(form_imports, v.id, IMPORTS_A_MINUTE, time.monotonic())
+        return await formimport.fetch(ai_http(), body.get("url"))
 
     @api.post("/api/research/{slug}/answers", status_code=204)
     def research_answer(slug: str, con: Con, v: Me, body: object = Depends(json_body(logic.forms.MOST))):

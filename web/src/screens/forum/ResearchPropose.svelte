@@ -1,7 +1,7 @@
 <script lang="ts">
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import Plus from '@lucide/svelte/icons/plus';
-  import { api, ApiErr, type ResearchQuestionInput } from '../../lib/api';
+  import { api, ApiErr, type ResearchImport, type ResearchQuestionInput } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { loadResearchRequests } from '../../lib/state/data.svelte';
   import { i18n, t } from '../../lib/i18n/index.svelte';
@@ -23,6 +23,27 @@
   const blank = (): Draft => ({ key: next++, type: 'choice', label: '', options: '', other: false, required: true });
   let title = $state(''), goal = $state(''), organizer = $state(''), busy = $state(false), attempted = $state(false);
   let questions = $state<Draft[]>([blank()]);
+  // a Google or Microsoft form the student already made: the server reads it; its questions replace only the blank drafts
+  let link = $state(''), importing = $state(false), skipped = $state<string[]>([]);
+  async function pull() {
+    if (importing || !link.trim()) return;
+    importing = true;
+    try {
+      const d: ResearchImport = await api.importResearch(link.trim());
+      title = d.title || title;
+      goal = goal.trim() ? goal : d.goal;
+      const got = d.questions.map((q) => ({ ...blank(), type: q.type, label: q.label, required: !!q.required, options: (q.options ?? []).join('\n'), other: !!q.other }));
+      const kept = questions.filter((q) => q.label.trim() || q.options.trim());
+      questions = [...kept, ...got].slice(0, MOST);
+      if (!questions.length) questions = [blank()];
+      skipped = d.skipped.map((s) => s.label);
+      haptic.ok(); say(t('research.imported', { n: got.length }), 'raising_hands_3d_default');
+    } catch (e) {
+      haptic.error();
+      const code = e instanceof ApiErr ? e.code : null;
+      say(t(code === 'bad_input' ? 'research.importBadLink' : code === 'not_found' ? 'research.importFailed' : code === 'rate_limited' ? 'research.importWait' : 'common.error'), 'warning_3d');
+    } finally { importing = false; }
+  }
   const choices = (q: Draft) => q.options.split('\n').map((o) => o.trim()).filter(Boolean);
   const optionsBad = (q: Draft) => (q.type === 'choice' || q.type === 'multi') && (choices(q).length < 2 || choices(q).length > 30 || new Set(choices(q)).size !== choices(q).length);
   const valid = $derived(!!title.trim() && !!goal.trim() && !!organizer.trim() && questions.every((q) => q.label.trim() && !optionsBad(q)));
@@ -51,6 +72,12 @@
 <Sheet {overlay} icon={ChartNoAxesColumn} title={t('research.title')} full>
   <div class="proposal">
     <p class="t-body dim">{t('research.intro')}</p>
+    <section class="question surface">
+      <p class="t-foot dim">{t('research.importHint')}</p>
+      <Field label={t('research.importLink')} bind:value={link} type="url" inputmode="url" autocomplete="off" enterkeyhint="go" maxlength={2000} />
+      <Button kind="gray" size="s" loading={importing} onclick={pull}>{t('research.import')}</Button>
+      {#if skipped.length}<p class="t-foot dim">{t('research.importSkipped', { list: skipped.join('; ') })}</p>{/if}
+    </section>
     <Field label={t('research.name')} bind:value={title} maxlength={120} error={attempted && !title.trim() ? t('research.required') : undefined} />
     <Field label={t('research.goal')} bind:value={goal} multiline rows={2} maxlength={1200} error={attempted && !goal.trim() ? t('research.required') : undefined} />
     <Field label={t('research.organizer')} bind:value={organizer} maxlength={200} error={attempted && !organizer.trim() ? t('research.required') : undefined} />
