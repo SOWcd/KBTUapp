@@ -121,7 +121,7 @@ test('a free event: sign up, the ticket, cancel, sign up again', async ({ open }
 test('a plain venue name opens 2GIS from the hero, timeline, event and ticket', async ({ open }) => {
   const dana = await open('Dana');
   await dana.api('/api/events/2/place', { place: 'PlatformA' });
-  const ali = await open('Ali');
+  const ali = await open('Ali', { path: '/?ux=0' }); // the old list's hero and timeline
   const { page } = ali;
   const links = () => page.evaluate(() => (window as unknown as { __tg: { events: [string, { url?: string }][] } }).__tg.events
     .filter(([type, data]) => type === 'web_app_open_link' && data.url === 'https://2gis.kz/almaty/search/PlatformA').length);

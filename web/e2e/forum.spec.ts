@@ -68,7 +68,7 @@ test('a new post is held for a moderator and says so, with no error', async ({ p
   await expect(p.getByText(s('common.error'))).toHaveCount(0);
   const mine = p.locator('article', { hasText: POST });
   await expect(mine).toBeVisible();
-  await expect(p.locator('article').first(), 'my post is at the top').toContainText(POST);
+  await expect(p.locator('article.post').first(), 'my post is at the top').toContainText(POST);
   // held: no heart, no comments, no Telegram link on it yet
   await expect(mine.getByRole('button', { name: new RegExp(`^${s('fc.appHearts')}`) })).toHaveCount(0);
   await expect(mine.getByRole('button', { name: new RegExp(`${s('fc.comments')}$`) })).toHaveCount(0);
