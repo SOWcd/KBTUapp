@@ -31,7 +31,7 @@
   --gutter: 16px; --gap-group: 22px;
 
   /* radii; --r-group: list groups and cards share 24. Nested corners are concentric: the parent's radius less its padding (ui/Menu, base.css .island) */
-  --r-xs: 8px; --r-s: 12px; --r-m: 16px; --r-l: 24px; --r-xl: 28px; --r-full: 999px;
+  --r-xs: 8px; --r-s: 12px; --r-m: 16px; --r-l: 24px; --r-xl: 28px; --r-2xl: 34px; --r-full: 999px;
   --r-group: 24px; --card-pad: var(--s-5);
 
   /* the design system's control heights: L (a sheet's pinned primary, fields), M (buttons, search, icon buttons),
