@@ -184,25 +184,32 @@ html[data-boot=light]{background:#F2F2F7}
 <script>
 // The first data is asked for with the page, not after the bundle has downloaded and run (Fast 3G: the calls began at
 // 3.5 s, then shared the line with the sheets' chunks). The calls the app makes first (loadMe, loadAfisha, loadChats),
-// signed with the launch's initData read as telegram-web-app.js reads it; api/client.ts takes each answer once, early,
+// signed with the launch's initData read as telegram-web-app.js reads it (outside Telegram, the session cookie); api/client.ts takes each answer once, early,
 // and only for that same initData. Nothing else is read or sent.
 (function () {
   if (/^\/(show|screen)\/?$/.test(location.pathname) || /^\/ako(\/|$)/.test(location.pathname) || !window.fetch) return;
   var params = new URLSearchParams(location.hash.slice(1)), saved = {};
   try { saved = JSON.parse(sessionStorage.getItem('__telegram__initParams') || '{}') || {}; } catch (e) {}
-  var d = params.get('tgWebAppData') || saved.tgWebAppData || '';
-  if (!d) return;
-  // Match api.me(true), including tg.kind: an unqualified /me was never consumed and fetched the whole account twice.
-  var platform = params.get('tgWebAppPlatform') || saved.tgWebAppPlatform || 'unknown';
-  var kind = /^android/.test(platform) ? 'android' : platform === 'ios' ? 'ios' : /^web/.test(platform) ? 'web' : 'desktop';
-  var r = {};
+  var d = params.get('tgWebAppData') || saved.tgWebAppData || '', kind;
+  if (d) {
+    // Match api.me(true), including tg.kind: an unqualified /me was never consumed and fetched the whole account twice.
+    var platform = params.get('tgWebAppPlatform') || saved.tgWebAppPlatform || 'unknown';
+    kind = /^android/.test(platform) ? 'android' : platform === 'ios' ? 'ios' : /^web/.test(platform) ? 'web' : 'desktop';
+  } else {
+    // a browser or the home-screen app, with its session cookie (X-KBTU as api/client.ts sends it): only where the app
+    // has opened before (App's kb-open), so a first visit to the sign-in page asks for nothing; tg.kind from the browser
+    try { if (!localStorage.getItem('kb-open')) return; } catch (e) { return; }
+    var ua = navigator.userAgent;
+    kind = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) ? 'ios' : 'web';
+  }
+  var head = d ? { Authorization: 'tma ' + d } : { 'X-KBTU': '1' }, r = {};
   ['/me?platform=' + kind, '/events', '/orgs', '/me/schedule', '/posts?scope=all', '/chats'].forEach(function (p) {
     // Remember backgrounding before the bundle can adopt this request (api/client.ts).
     var request = { hidden: document.hidden };
     var changed = function () { request.hidden = request.hidden || document.hidden; };
     var done = function () { changed(); document.removeEventListener('visibilitychange', changed); };
     document.addEventListener('visibilitychange', changed);
-    request.promise = fetch('/api' + p, { headers: { Authorization: 'tma ' + d },
+    request.promise = fetch('/api' + p, { headers: head,
       signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(100000) : undefined });
     request.promise.then(done, done); // a failure is the app's to see, when it takes the answer
     r[p] = request;

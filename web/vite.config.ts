@@ -23,7 +23,8 @@ function preloads(): Plugin {
         const find = (re: RegExp) => files.find((f) => re.test(f));
         const fonts = [/inter-latin-opsz-normal.*\.woff2$/, /inter-cyrillic-opsz-normal.*\.woff2$/].map(find);
         const langs = { ru: find(/^assets\/ru-[\w-]+\.js$/), kk: find(/^assets\/kk-[\w-]+\.js$/), en: find(/^assets\/en-[\w-]+\.js$/) };
-        if (fonts.includes(undefined) || !langs.ru || !langs.kk || !langs.en) throw new Error('kb-preloads: a font or a language chunk was not found');
+        const entrance = find(/^assets\/WebEntrance-[\w-]+\.js$/);
+        if (fonts.includes(undefined) || !langs.ru || !langs.kk || !langs.en || !entrance) throw new Error('kb-preloads: a font, a language chunk or the entrance was not found');
         // the language as i18n's detect() picks it: the kept choice, else Telegram's (from the launch URL: the SDK
         // isn't loaded yet), else the phone's, else Russian
         const pick = `(function () {
@@ -34,6 +35,11 @@ function preloads(): Plugin {
   l = (l || '').slice(0, 2);
   if (!urls[l]) l = 'ru';
   var k = document.createElement('link'); k.rel = 'modulepreload'; k.crossOrigin = ''; k.href = './' + urls[l]; document.head.appendChild(k);
+  // outside Telegram (main.ts: the app's own pages) the entrance's chunk too: it asks for the session only once it runs
+  var tgLaunch = /tgWebAppData=./.test(location.hash);
+  try { tgLaunch = tgLaunch || /"tgWebAppData":"./.test(sessionStorage.getItem('__telegram__initParams') || ''); } catch (e) {}
+  if (tgLaunch || ['/', '/smp', '/smp/'].indexOf(location.pathname) < 0) return;
+  k = document.createElement('link'); k.rel = 'modulepreload'; k.crossOrigin = ''; k.href = './${entrance}'; document.head.appendChild(k);
 })();`;
         return [
           ...fonts.map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: './' + f, crossorigin: '' }, injectTo: 'head' as const })),

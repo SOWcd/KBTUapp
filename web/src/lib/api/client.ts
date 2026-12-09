@@ -24,6 +24,7 @@ type ApplePass = { token: string; nonce: string; consent: string; lang?: string 
 
 async function changeWebSession(path: '/web/login' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
+  delete (window as { __kbFirst?: First }).__kbFirst; // asked as the session before this one (index.html): never this one's answers
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
     await import('../webpush.svelte').then((m) => m.endWebPush()).catch(() => {});
     dispatchEvent(new Event('kb:signedOut'));
@@ -132,6 +133,8 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
         p = send();
       }
       r = await p;
+      // asked with a session that no longer works (expired, then a sign-in of any kind): none of its answers is this one's
+      if (early && !r.ok) delete (window as { __kbFirst?: First }).__kbFirst;
       if (r.status !== 204) data = await r.json().catch(() => null);
       break;
     } catch {
