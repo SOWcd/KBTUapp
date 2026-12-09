@@ -1821,6 +1821,7 @@ const kk: Dict = {
   'clubs.cat.volunteer': "Волонтерлік",
   'clubs.schoolsOffices': "Мектептер мен кеңселер",
   'list.search': "Барлығынан іздеу",
+  'list.freeRooms': "Қазір бос аудиториялар",
   'gs.top': "Ең жақсы сәйкестік",
   'gs.people': "Адамдар",
   'gs.places': "Орындар",

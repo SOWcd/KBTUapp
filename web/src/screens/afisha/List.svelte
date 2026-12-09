@@ -27,7 +27,11 @@
   import { lessonKind } from '../../lib/i18n/subjects';
   import { dayNo, nowTs, parts, weekday, dayMonth, dayMonthShort, OFFSET, soon, time, dateInput, multiDay, daySpan } from '../../lib/time';
   import { byStart, classesOn, classesLeft } from '../../lib/classes';
-  import { noClasses } from '../../lib/academic';
+  import { examSeason, noClasses, whenOf } from '../../lib/academic';
+  import GraduationCap from '@lucide/svelte/icons/graduation-cap';
+  import DoorOpen from '@lucide/svelte/icons/door-open';
+  import LibraryBig from '@lucide/svelte/icons/library-big';
+  import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
   import { floorOf, atDorm, DORM_2GIS, atBldg2, bldg2Room, BLDG2_2GIS, awayOf } from '../../lib/map';
   import { openLink, haptic, inTelegram, tg } from '../../lib/tg';
   import type { OfflineTicket } from '../../lib/offlineTickets';
@@ -167,6 +171,15 @@
   const left = $derived(classesLeft(data.schedule, now).filter((x) => !skipped.has(classKey(today, x.c))));
   const live = $derived(left[0] && left[0].b <= now ? { key: classKey(today, left[0].c), ...left[0] } : null);
   const next = $derived.by(() => { const x = left.find((y) => y.b > now); return x && x.b - now <= 3600 ? { key: classKey(today, x.c), ...x } : null; });
+
+  // the exam season (lib/academic.ts): the student's day leads the tab, events are few. My next class within a week
+  // (the portal has no exam timetable: past the last class, the session's dates), free rooms, the library, the assistant
+  const exam = $derived(examSeason(dateInput(now)));
+  const nextClass = $derived.by(() => {
+    if (!exam) return null;
+    for (let d = today; d < today + 7; d++) { const x = classesOn(data.schedule, d).find((y) => y.e > now); if (x) return x; }
+    return null;
+  });
 
   // Opal's one hero: my next event, else the nearest coming one (a real cover first: the hero carries the screen's colour)
   const coming = $derived(shown.filter((e) => endOf(e) > now).sort((a, b) => a.startsAt - b.startsAt));
@@ -483,6 +496,20 @@
   <div class="overview stagger">
   {#if !fresh}{@render circles()}{/if}
 
+  {#if exam && !fresh}
+    <div class="exam"><Group caption={t('acad.exams')} note={whenOf(exam)}>
+      {#if nextClass}{@const c = nextClass}{@const room = areaOn('map') && floorOf(c.c.room) != null ? c.c.room : null}
+        <Row title={subjectOf(c.c)} subtitle={[dayNo(c.b) === today ? (c.b <= now ? t('list.nowLeft', { n: Math.max(1, Math.ceil((c.e - now) / 60)) }) : soon(c.b, now)) : weekday(c.b) + ', ' + c.c.begins, c.c.room].filter(Boolean).join(' · ')}
+          icon={GraduationCap} onclick={() => sheets.week()}>
+          {#snippet trailing()}{#if room}<Button kind="gray" size="s" onclick={(ev: MouseEvent) => { ev.stopPropagation(); sheets.map(room); }}>{#snippet icon()}<MapIcon size={15} />{/snippet}{room}</Button>{/if}{/snippet}
+        </Row>
+      {/if}
+      {#if areaOn('map')}<Row icon={DoorOpen} title={t('list.freeRooms')} accessory="disclosure" onclick={() => { count('do.rooms'); sheets.map(undefined, false, true); }} />{/if}
+      <Row icon={LibraryBig} title={t('lib.title')} accessory="disclosure" onclick={() => sheets.library()} />
+      <Row icon={MessageCircleQuestion} title={t('as.title')} accessory="disclosure" onclick={() => sheets.assistant()} />
+    </Group></div>
+  {/if}
+
   {#if cards.length && !fresh}
     <!-- the hero, personal: the first card, a swipe brings #2 and #3 (snapped); one markup for every kind -->
     <div class="heroes" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
@@ -628,6 +655,7 @@
 </div>
 
 <style>
+  .exam { margin: 0 0 var(--s-4, 16px); }
   /* Opal (design-spec-opal.md): black first, one hero, big left title, near-black cards with a hair rim, grey caps */
   .page { position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; background: var(--bg); color: var(--text); }
   .ttl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

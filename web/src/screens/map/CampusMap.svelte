@@ -65,7 +65,7 @@
   import { freeTints, roomLine as roomLineOf } from './freeRooms';
   import { nowTs } from '../../lib/time';
 
-  let { overlay, place, exit = false }: { overlay: Overlay; place?: string; exit?: boolean } = $props();
+  let { overlay, place, exit = false, freeNow = false }: { overlay: Overlay; place?: string; exit?: boolean; freeNow?: boolean } = $props(); // freeNow: opened on "free rooms now"
   const ROOMS = uniqRooms as unknown as Record<string, number[][]>[]; // by floor: room → where its number is printed
   const campus = untrack(() => campusPlace(place));
   const opening = campus && campusPoint(campus, ROOMS);
@@ -161,7 +161,7 @@
     lift: (at) => { if (!out() && at.y > H() * 0.4) map.panBy([0, at.y - H() * 0.3], { duration: 420 }); } });
   // "free now" by the timetable (lib/rooms): fetched as the map opens, nothing of it shows until it comes or if the
   // server has no timetable (404); the rooms the main map numbers, tinted where their number is printed
-  let week = $state<Record<string, RoomWeek> | null>(null), freeOn = $state(false), clock = $state(nowTs());
+  let week = $state<Record<string, RoomWeek> | null>(null), freeOn = $state(untrack(() => freeNow)), clock = $state(nowTs());
   api.mapRooms().then((r) => (week = r.rooms), () => {});
   const freeHere = $derived(!week || !freeOn || ver !== 'main' ? [] : freeTints(ROOMS[cur], week, clock));
   const roomLine = $derived(roomLineOf(room, week, clock));

@@ -1825,6 +1825,7 @@ const ru = {
   'clubs.cat.volunteer': "Волонтёрство",
   'clubs.schoolsOffices': "Школы и офисы",
   'list.search': "Поиск по всему",
+  'list.freeRooms': "Свободные аудитории сейчас",
   'gs.top': "Лучшее совпадение",
   'gs.people': "Люди",
   'gs.places': "Места",
