@@ -48,8 +48,8 @@ def add(api: APIRouter, s: Setup) -> None:
         logic.drop_my_schedule(con, v)
 
     @api.get("/api/map/graph")
-    def map_graph(v: Me):
-        return logic.map_graph()
+    def map_graph(v: Me, map: str = "main"):
+        return logic.map_graph(map == "kbtu")
 
     @api.get("/api/map/rooms")
     def map_rooms(request: Request, v: Me):
