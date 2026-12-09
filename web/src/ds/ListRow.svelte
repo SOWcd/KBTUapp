@@ -6,7 +6,7 @@
 
   // One row (DESIGN.md §10.9). Pressable when it has href/onclick; with `toggle` the whole row is the Switch.
   let { title, subtitle, icon, avatar, thumb, value, chevron = false, toggle = $bindable(), danger = false, disabled = false, href, onclick, trailing }: {
-    title: string; subtitle?: string; icon?: IconName; avatar?: { name: string; src?: string }; thumb?: { src?: string; alt: string };
+    title: string; subtitle?: string; icon?: IconName; avatar?: { name: string; src?: string }; thumb?: { src?: string; alt: string; monogram?: string };
     value?: string; chevron?: boolean; toggle?: boolean; danger?: boolean; disabled?: boolean; href?: string; onclick?: () => void; trailing?: Snippet;
   } = $props();
   const lead = $derived(icon ? 'icon' : avatar ? 'avatar' : thumb ? 'thumb' : 'none');
@@ -15,7 +15,7 @@
 {#snippet body()}
   {#if icon}<span class="lead"><Icon name={icon} /></span>
   {:else if avatar}<Avatar name={avatar.name} src={avatar.src} size="m" />
-  {:else if thumb}<span class="thumb"><Cover src={thumb.src} alt={thumb.alt} ratio="compact" round="xs" /></span>{/if}
+  {:else if thumb}<span class="thumb"><Cover src={thumb.src} alt={thumb.alt} monogram={thumb.monogram} ratio="compact" round="xs" /></span>{/if}
   <span class="mid">
     <span class="title">{title}</span>
     {#if subtitle}<span class="sub">{subtitle}</span>{/if}

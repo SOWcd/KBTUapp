@@ -13,7 +13,7 @@ function read(): string | null {
   const asked = q.get('ux') ?? /^ux(\w+)$/.exec(tg.startParam)?.[1] ?? null;
   try {
     if (asked === null) return localStorage.getItem(KEY);
-    if ((LOOKS as readonly string[]).includes(asked)) localStorage.setItem(KEY, asked); else localStorage.removeItem(KEY);
+    localStorage.setItem(KEY, asked); // ux0 too: the old home stays on this device
   } catch { /* blocked: the link alone */ }
   return asked;
 }
