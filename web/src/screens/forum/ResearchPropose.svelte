@@ -47,7 +47,8 @@
   }
 </script>
 
-<Sheet {overlay} icon={ChartNoAxesColumn} title={t('research.propose')} heading={t('research.propose')} full>
+<!-- the capsule names the place (owner: an icon alone said nothing); no heading row: the form starts at the top -->
+<Sheet {overlay} icon={ChartNoAxesColumn} title={t('research.title')} full>
   <div class="proposal">
     <p class="t-body dim">{t('research.intro')}</p>
     <Field label={t('research.name')} bind:value={title} maxlength={120} error={attempted && !title.trim() ? t('research.required') : undefined} />
@@ -81,9 +82,10 @@
     {:else}
       <p class="t-foot dim">{t('research.tooMany')}</p>
     {/if}
+    <!-- in the scroll, above the button: the footer floats over the body, so words there ran over the fields -->
+    <p class="t-foot dim">{t('research.consent')}</p>
   </div>
   {#snippet footer()}
-    <p class="t-foot consent">{t('research.consent')}</p>
     <Button kind="primary" size="l" full loading={busy} onclick={send}>{t('research.send')}</Button>
   {/snippet}
 </Sheet>
@@ -94,5 +96,4 @@
   .question { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-l); }
   .types { display: flex; flex-wrap: wrap; gap: var(--s-2); }
   .dim { margin: 0; color: var(--text-2); }
-  .consent { margin: 0 0 var(--s-2); color: var(--text-2); }
 </style>

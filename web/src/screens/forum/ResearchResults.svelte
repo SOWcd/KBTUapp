@@ -80,13 +80,14 @@
         </section>
       {/each}
     {/if}
-  </div>
-  {#snippet footer()}
+    <!-- the rarer actions in the scroll; the footer floats over the body, so it keeps one button -->
     <div class="actions">
-      {#if !closed}<Button kind="primary" size="l" full onclick={share}>{#snippet icon()}<Send size={18} />{/snippet}{t('research.share')}</Button>{/if}
-      <Button kind="gray" size="l" full loading={sending} disabled={!res?.answers.length} onclick={csv}>{t('research.csv')}</Button>
+      <Button kind="gray" full loading={sending} disabled={!res?.answers.length} onclick={csv}>{t('research.csv')}</Button>
       {#if !closed}<Button kind="gray" destructive full loading={closing} onclick={shut}>{t(arming ? 'research.closeSure' : 'research.close')}</Button>{/if}
     </div>
+  </div>
+  {#snippet footer()}
+    {#if !closed}<Button kind="primary" size="l" full onclick={share}>{#snippet icon()}<Send size={18} />{/snippet}{t('research.share')}</Button>{/if}
   {/snippet}
 </Sheet>
 
@@ -100,5 +101,5 @@
   .label { position: relative; flex: 1; min-width: 0; font: 450 var(--fs-body)/1.3 var(--font-text); }
   .bar b { position: relative; font: 600 var(--fs-body)/1.3 var(--font-text); font-variant-numeric: tabular-nums; }
   .text { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-s); background: var(--fill); white-space: pre-wrap; }
-  .actions { display: flex; flex-direction: column; gap: var(--s-2); }
+  .actions { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-3); }
 </style>
