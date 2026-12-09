@@ -305,7 +305,6 @@
       onphoto={(el) => { if (phase === 'idle') enter(); else if (phase === 'on' && !edit) list?.photoMenu(el); }} /></div>{/if}
     <!-- my weeks in a row, my friends' beside it (both already loaded with the app) -->
     {#if rest && streak}<Streak a={streak} mine {friends} />{/if}
-    {#if rest}<div data-away>{#key me.id}<CvCard {me} />{/key}</div>{/if}
     <!-- two squares: my friends as a cluster of faces, and my invite -->
     {#if rest}<div class="duo" data-away>
       <!-- its name reads as it shows ("Friends 3"), then the requests (the badge drawn in the corner, last in the DOM) -->
@@ -401,6 +400,8 @@
     <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over while a
          session is open: server account.me) -->
     {#if session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events'))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(); }} />{/if}
+    <!-- career: the CV and suggested people, one quiet row with a menu -->
+    {#if me?.student}{#key me.id}<CvCard {me} />{/key}{/if}
     <!-- KBTU's anthem: the words and the song -->
     <Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => sheets.anthem()} />
     <!-- games: a student's row sits up by the squares; anyone else signed in (a friend's room link) has it here -->

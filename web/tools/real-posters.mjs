@@ -22,7 +22,7 @@ const WEB = resolve(import.meta.dirname, '..');
 const SERVER = resolve(WEB, '../server');
 const PYTHON = process.env.QA_PYTHON || (existsSync(join(SERVER, '.venv/bin/python')) ? join(SERVER, '.venv/bin/python') : 'python3');
 const OUT = resolve(arg.out ?? join(WEB, 'e2e/results/real-posters'));
-const WIDTH = 375, HEIGHT = 812;
+const WIDTH = 430, HEIGHT = 932; // TEMP hero-dec9: the two hero looks at 430 dark
 
 const freePort = () => new Promise((ok, fail) => {
   const s = createServer();
@@ -111,22 +111,22 @@ try {
   for (let n = 1; n <= qa.posters; n++) {
     const ev = events.find((e) => e.title === `Poster ${n}`);
     if (!ev?.cover) throw new Error(`Poster ${n} has no cover in /api/events`);
-    for (const theme of ['dark', 'light']) {
+    for (const theme of ['dark']) for (const look of ['a', 'b']) {
       // the Afisha: the hero is picked by the moment (lib/hero.ts), so every event wears this poster, as the server stored it
       const wear = (page) => page.route((u) => u.pathname === '/api/events', async (route) => {
         const r = await route.fetch();
         await route.fulfill({ response: r, json: (await r.json()).map((e) => ({ ...e, cover: ev.cover })) });
       });
-      let { ctx, page } = await openApp(browser, qa, theme, '/', wear);
+      let { ctx, page } = await openApp(browser, qa, theme, `/?hero=${look}`, wear);
       await settle(page);
-      await page.screenshot({ path: join(OUT, `poster-${n}-afisha-${theme}.png`) });
+      await page.screenshot({ path: join(OUT, `poster-${n}-afisha-${look}-${theme}.png`) });
       await ctx.close();
       // its own sheet, by its link (the event as the server has it)
       ({ ctx, page } = await openApp(browser, qa, theme, `/?startapp=ev_${ev.id}`));
       const sheet = page.getByRole('dialog').filter({ hasText: 'Atrium' });
       await sheet.waitFor();
       await settle(page);
-      await page.screenshot({ path: join(OUT, `poster-${n}-event-${theme}.png`) });
+      await page.screenshot({ path: join(OUT, `poster-${n}-event-${look}-${theme}.png`) });
       await ctx.close();
     }
     console.log(`poster ${n}: 4 shots`);

@@ -2,6 +2,7 @@
 import { i18n } from './index.svelte';
 
 const words = {
+  career: ["Карьера", "Мансап", "Career"],
   build: ["Создать резюме", "Түйіндеме жасау", "Build my CV"],
   continue: ["Редактировать резюме", "Түйіндемені өңдеу", "Edit my CV"],
   profileSub: ["Для стажировок и работы", "Тағылымдама мен жұмысқа", "For internships and work"],

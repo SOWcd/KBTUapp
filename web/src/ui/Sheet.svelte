@@ -322,6 +322,8 @@
   .foot::before { content: ''; position: absolute; inset: calc(var(--s-5) * -1) 0 0; z-index: -1; pointer-events: none;
     background: linear-gradient(transparent, var(--sheet) 55%); }
   .full .foot::before { background: linear-gradient(transparent, var(--bg) 55%); }
+  /* a glass island (the event's action) holds its own words: no dark band behind it over the content (owner, Dec 9) */
+  .foot:has(> :global(.island))::before { display: none; }
   /* a footer with nothing in it (its {#if} false: a club I'm in) is nothing at all: never an empty band over the bottom */
   .foot.bare { display: none; }
   .hasfoot .body { --pb: calc(var(--s-4) + var(--foot-h, 0px)); margin-bottom: calc(var(--foot-h, 0px) * -1); }

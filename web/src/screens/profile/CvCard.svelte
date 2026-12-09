@@ -1,4 +1,6 @@
 <script lang="ts">
+  // One quiet "Career" row in KBTU's group: the CV and the suggested people behind it, in the app's pull-down menu
+  import Briefcase from '@lucide/svelte/icons/briefcase-business';
   import FileText from '@lucide/svelte/icons/file-text';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import { onDestroy, untrack } from 'svelte';
@@ -6,7 +8,6 @@
   import { open } from '../../lib/state/ui.svelte';
   import { count } from '../../lib/stats';
   import type { Me } from '../../lib/api';
-  import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import CvPeople from './CvPeople.svelte';
   import CvSheet from './CvSheet.svelte';
@@ -18,9 +19,9 @@
   onDestroy(() => { if (cvDrafts.current?.owner === owner) cvDrafts.current = null; });
 </script>
 
-<Group>
-  <Row icon={FileText} title={cw(draft ? 'continue' : 'build')} subtitle={cw('profileSub')} accessory="chevron"
-    onclick={() => { count('do.cv'); open(CvSheet, { owner, initial: draft, onupdate: (next) => (cvDrafts.current = { owner, draft: next }) }, undefined, 'cv'); }} />
-  <Row icon={UsersRound} title={cw('suggestedPeople')} subtitle={cw('careerTrack')} accessory="chevron"
-    onclick={() => open(CvPeople, { owner }, undefined, 'cv-people')} />
-</Group>
+<Row icon={Briefcase} title={cw('career')} subtitle={`${cw('resume')} · ${cw('suggestedPeople')}`}
+  menu={[
+    { label: cw(draft ? 'continue' : 'build'), icon: FileText,
+      onselect: () => { count('do.cv'); open(CvSheet, { owner, initial: draft, onupdate: (next) => (cvDrafts.current = { owner, draft: next }) }, undefined, 'cv'); } },
+    { label: cw('suggestedPeople'), icon: UsersRound, onselect: () => open(CvPeople, { owner }, undefined, 'cv-people') },
+  ]} />

@@ -13,7 +13,7 @@
   /* the design system's steps the scale lacked (a value never changes under an existing name): a person's or a
      club's name in their sheet, big numbers in stat tiles, menu-like rows (Settings, the admin hub, pickers: data rows
      stay at --fs-body), the tab bar's labels. Weights: 450, 600, 700 (titles), 800 (big numbers). The classes: base.css .fs-* */
-  --fs-t1: 28px; --fs-t3: 20px; --fs-row: 17px; --fs-tab: 10.5px;
+  --fs-t1: 28px; --fs-t3: 20px; --fs-row: 17px; --fs-tab: 10.5px; --fs-stamp: 56px; /* the Afisha hero's date numeral */
   /* composite type: one token is the whole voice (weight, size, line height, face), `font: var(--type-body)`; its
      tracking is the --track-* beside it. Three weights: 450 text, 600 labels, 700 titles. base.css .fs-* are these. */
   --type-title: 700 var(--fs-t1)/1.1 var(--font-display); --track-title: -0.022em;      /* a person's or a club's name in their sheet */
@@ -57,6 +57,10 @@
      the size of a card throws */
   --media-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.94), rgba(0, 0, 0, 0.86) 30%, rgba(0, 0, 0, 0.5) 50%, rgba(0, 0, 0, 0) 70%);
   --media-shade: linear-gradient(rgba(0, 0, 0, 0) 36%, rgba(0, 0, 0, 0.5));
+  /* the Afisha hero's scrims, each only behind its words: down from the top edge, up from the foot, out of the top-left corner */
+  --media-scrim-top: linear-gradient(rgba(0, 0, 0, 0.66), rgba(0, 0, 0, 0.4) 55%, rgba(0, 0, 0, 0));
+  --media-scrim-up: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.45) 40%, rgba(0, 0, 0, 0.7));
+  --media-scrim-corner: radial-gradient(farthest-side at 0 0, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.32) 60%, rgba(0, 0, 0, 0));
   --media-text-shadow: 0 1px 8px rgba(0, 0, 0, 0.28);
   --media-chip: rgba(255, 255, 255, 0.18);
   /* the Afisha's story card: a tag standing on the bare poster, and how the cover's copy under the words is frosted:

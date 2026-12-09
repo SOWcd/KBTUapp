@@ -224,7 +224,8 @@
     const keep = held.d === today ? held.keys.map((k) => cands.find((x) => x.key === k)).filter((x): x is Card => !!x && !taken(x)) : [];
     return [...lead, ...keep, ...rankHero(cands.filter((x) => !taken(x) && !keep.some((y) => y.key === x.key)), was, today)].slice(0, 3);
   });
-  // with no picture the lead is a field of one colour: the row is lower then (a tall empty card read as a blank screen)
+  // shortcut: two looks of the hero for the owner to pick from (?hero=b); the one he does not pick goes before the merge
+  const heroLook = typeof location !== 'undefined' && new URLSearchParams(location.search).get('hero') === 'b' ? 'b' : 'a';
   let at = $state(0); // the card in view
   const atCard = $derived(Math.min(at, cards.length - 1));
   $effect(() => {
@@ -399,15 +400,11 @@
 {#snippet frost(pic: { thumb: string; focus?: [number, number] | null } | null)}
   {#if pic}<img class="frost" src={pic.thumb} alt="" style:object-position={focusPos(pic)} />{/if}
 {/snippet}
-{#snippet melt(pic: { thumb: string; focus?: [number, number] | null } | null)}
-  {#if pic}<span class="melt">{@render frost(pic)}</span>{/if}
-{/snippet}
-
 <!-- one hero card, any kind: the lead's slot (i 0) and the swiped-to ones -->
 {#snippet heroCard(c: Card, i: number)}
-  <!-- a story card: the picture whole, and at its foot the picture's own colours melted into a calm field that carries
-       three levels of words, no box around them (a small caps line: when; the title; a lockup under a hairline: whose
-       it is and where, the one action at its end). The same card for every kind -->
+  <!-- an App Store "Today" card: the cover full bleed, the words on it with a dark scrim only behind them, and whose it is
+       with the one action in a glass bar at the foot (a blurred copy of the cover drawn once, no live backdrop filter).
+       The same card for every kind -->
   {#if 'e' in c}
     {@const e = c.e}
     {@const mine = e.my?.status === 'going'}
@@ -417,43 +414,44 @@
       <button class="hit" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={(ev) => sheets.event(e.id, ev.currentTarget.parentElement)} aria-label={e.title}></button>
       <span class="art"><HeroArt pic={art} emoji={e.emoji} color={e.color ?? e.tint} first={i === 0} clean /></span>
       <div class="shade media-rim"></div>
-      <span class="hsub">{@render status(e)}</span>
+      {#if heroLook === 'b'}<span class="stamp num" aria-hidden="true"><b>{parts(e.startsAt).d}</b>{dayMonthShort(e.startsAt).replace(/[\d\s.]/g, '')}</span>{/if}
       <div class="words">
-        {@render melt(art)}
+        <span class="hsub">{@render status(e)}</span>
         <span class="eye ellipsis num">{soon(e.startsAt, now)} · {multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)}</span>
         <b class="hero-tt clamp-2">{e.title}</b>
-        <span class="lock">
-          <OrgLogo org={e.org} size={36} />
-          <span class="who"><b class="ellipsis">{shortOf(e.org)}{#if e.coHost} × {shortOf(e.coHost)}{/if}</b><span class="hero-place"><EventPlace {e} pin /></span></span>
-          <!-- under the thumb: my ticket, or the one tap to sign up -->
-          {#if mine}
-            <span class="acts"><Button onmedia size="s" onclick={() => sheets.ticket(e.id)}>{#snippet icon()}<QrCode size={15} />{/snippet}{t('event.ticket')}</Button></span>
-          {:else if e.my?.status === 'hold'}
-            <span class="acts"><Button onmedia size="s" onclick={() => sheets.pay(e.id)}>{t('event.pay', { price: money(e.price ?? 0) })}</Button></span>
-          {:else if canGo(e)}
-            <span class="acts"><Button onmedia size="s" loading={goingBusy.has(e.id)} onclick={() => toggleGoing(e.id, () => sheets.pay(e.id))}>{e.price ? e.freeLeft && session.me?.student?.freeFirst ? t('event.goFree') : t('event.goPrice', { price: money(e.price) }) : t('event.go')}</Button></span>
-          {/if}
-        </span>
+      </div>
+      <div class="bar">
+        {@render frost(art)}
+        <OrgLogo org={e.org} size={36} />
+        <span class="who"><b class="ellipsis">{shortOf(e.org)}{#if e.coHost} × {shortOf(e.coHost)}{/if}</b><span class="hero-place"><EventPlace {e} pin /></span></span>
+        <!-- under the thumb: my ticket, or the one tap to sign up -->
+        {#if mine}
+          <span class="acts"><Button onmedia size="s" onclick={() => sheets.ticket(e.id)}>{#snippet icon()}<QrCode size={15} />{/snippet}{t('event.ticket')}</Button></span>
+        {:else if e.my?.status === 'hold'}
+          <span class="acts"><Button onmedia size="s" onclick={() => sheets.pay(e.id)}>{t('event.pay', { price: money(e.price ?? 0) })}</Button></span>
+        {:else if canGo(e)}
+          <span class="acts"><Button onmedia size="s" loading={goingBusy.has(e.id)} onclick={() => toggleGoing(e.id, () => sheets.pay(e.id))}>{e.price ? e.freeLeft && session.me?.student?.freeFirst ? t('event.goFree') : t('event.goPrice', { price: money(e.price) }) : t('event.go')}</Button></span>
+        {/if}
       </div>
     </section>
   {:else}
     {@const v = look(c)}
-    <!-- news, a forum post, my next class: the same card, its picture or a 3D mark, the same three levels -->
+    <!-- news, a forum post, my next class: the same card, its picture or a 3D mark -->
     <section class="hero theme-dark" class:nopic={!v.item.cover} onclickcapture={() => tap(c)}>
       <button class="hit" onclick={v.open} aria-label={v.title}></button>
       <span class="art"><HeroArt pic={v.item.cover} emoji={v.item.emoji} color={v.color} first={i === 0} clean /></span>
       <div class="shade media-rim"></div>
       <div class="words">
-        {@render melt(v.item.cover)}
         <span class="eye ellipsis num">{#if v.lead}{v.lead} · {/if}{v.line}</span>
         <b class="hero-tt clamp-2">{v.title}</b>
-        {#if v.by || v.room}{@const room = v.room}
-          <span class="lock">
-            <span class="who"><b class="ellipsis">{v.by}</b></span>
-            {#if room}<span class="acts"><Button onmedia size="s" onclick={() => sheets.map(room)}>{#snippet icon()}<MapIcon size={15} />{/snippet}{room}</Button></span>{/if}
-          </span>
-        {/if}
       </div>
+      {#if v.by || v.room}{@const room = v.room}
+        <div class="bar">
+          {@render frost(v.item.cover)}
+          <span class="who"><b class="ellipsis">{v.by}</b></span>
+          {#if room}<span class="acts"><Button onmedia size="s" onclick={() => sheets.map(room)}>{#snippet icon()}<MapIcon size={15} />{/snippet}{room}</Button></span>{/if}
+        </div>
+      {/if}
     </section>
   {/if}
 {/snippet}
@@ -512,7 +510,7 @@
 
   {#if cards.length && !fresh}
     <!-- the hero, personal: the first card, a swipe brings #2 and #3 (snapped); one markup for every kind -->
-    <div class="heroes" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
+    <div class="heroes look-{heroLook}" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
     {#each cards as c, i (i ? c.key : '')}
       {#if i}{@render heroCard(c, i)}
       {:else}
@@ -710,9 +708,8 @@
   /* the hero's cards side by side, one in view, snapped; edge to edge so the next one waits just past the gutter. A
      scroller clips, so it leaves room under the cards for their shadow (it reaches 48px under a card) and takes it
      back with its margins */
-  /* (the first-day review: at 480 the card was the whole first screen and the list began under the fold: 300 on a
-     tall phone, the list's head and first row in view) */
-  .heroes { --hh: clamp(260px, 36vh, 320px); display: flex; gap: var(--s-3); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
+  /* big, as App Store's "Today" cards (owner, Dec 9): most of a phone's screen */
+  .heroes { --hh: clamp(440px, 72svh, 700px); display: flex; gap: var(--s-3); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
     margin: calc(-1 * var(--s-4)) calc(-1 * var(--gutter)) -48px; padding: var(--s-4) 0 48px var(--gutter); }
   .heroes::-webkit-scrollbar { display: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); margin-bottom: var(--s-5); } /* clear of the deck: the cards behind the hero stand 8px above it */
@@ -741,42 +738,52 @@
   .dots i { width: 6px; height: 6px; border-radius: var(--r-full); background: var(--text-3); opacity: 0.45; transition: opacity var(--t-fast) var(--ease); }
   .dots i.on { opacity: 1; }
   .art { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
-  /* the hair of edge is base.css .media-rim; with no cover, the field deeper toward the words */
-  .nopic .shade { background: var(--media-shade); } /* a cover melts into its own colours instead (.melt) */
-  /* the cover is whole and clean. The words stand on it with no box: under them the cover's own small copy, blurred
-     once and dimmed, comes in from clear over the first 72px (a mask, nothing animated), so the picture melts into a
-     field of its own colours that holds white words on a bright, a dark and a busy poster alike. .words is what the
-     event's sheet takes with it as the card opens (ui/fly.ts) */
-  .words { position: relative; z-index: 2; /* over the card's own tap */ display: flex; flex-direction: column; padding: 84px 18px var(--s-4);
-    border-radius: 0 0 var(--r-xl) var(--r-xl); color: var(--text); text-shadow: var(--media-text-shadow); pointer-events: none; }
-  .nopic .words { padding-top: var(--s-4); }
-  .melt { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit;
-    -webkit-mask-image: linear-gradient(transparent, black 72px); mask-image: linear-gradient(transparent, black 72px); }
-  .melt::after { content: ''; position: absolute; inset: 0; background: var(--media-shade); }
-  /* the copy lies about where the cover does, and runs well past the card on three sides: a blur fades out toward the
-     picture's own edge, and that pale edge must stay outside */
-  .frost { position: absolute; left: -56px; bottom: -56px; width: calc(100% + 112px); height: calc(var(--hh) + 56px); max-width: none;
-    object-fit: cover; filter: var(--media-frost); }
-  /* contain: the words take the card's width and never ask for more. Without it a one-line label's full width (nowrap)
-     is the card's min-content, and a flex card grows to it: the root of the card past the right edge (PRs 324, 328) */
-  .words { min-width: 0; contain: inline-size; }
+  /* the hair of edge is base.css .media-rim; with no cover, the field deeper toward the foot */
+  .nopic .shade { background: var(--media-shade); }
+  /* the words stand on the cover with no box; a dark scrim only behind them (never a blurred copy: bright posters went
+     to mud). .words is what the event's sheet takes with it as the card opens (ui/fly.ts). contain: the words take the
+     card's width and never ask for more (a one-line label's nowrap width grew the card past the edge, PRs 324, 328) */
+  .words { position: relative; z-index: 2; /* over the card's own tap */ display: flex; flex-direction: column; min-width: 0; contain: inline-size;
+    color: var(--text); text-shadow: var(--media-text-shadow); pointer-events: none; }
   .words > * { min-width: 0; }
-  /* over media the tags are white on a clear chip (the accent's blue on a blue cover was 2:1) */
-  .hsub { position: absolute; z-index: 2; top: 14px; left: 14px; right: 14px; display: flex; align-items: center; gap: 6px; min-width: 0; pointer-events: none; }
+  .hsub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: var(--s-3); min-width: 0; }
   .hsub:not(:has(*)) { display: none; } /* nothing to say: no line (:empty misses it, the snippet leaves white space) */
-  .hsub :global(.chip) { flex: none; background: var(--media-pill); color: var(--on-accent); }
-  .hsub .fr { padding: var(--s-1) 10px var(--s-1) var(--s-1); border-radius: var(--r-full); background: var(--media-pill); color: var(--on-accent); }
+  .hsub :global(.chip) { flex: none; background: var(--media-pill); color: var(--on-accent); text-shadow: none; }
+  .hsub .fr { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: var(--s-1) 10px var(--s-1) var(--s-1); border-radius: var(--r-full); background: var(--media-pill); color: var(--on-accent); }
   .eye { margin-bottom: 6px; font: var(--type-cap); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
-  .hero-tt { font: 700 var(--fs-t1)/1.08 var(--font-display); letter-spacing: -0.035em; }
-  /* the lockup: whose it is, where, and the one action; a hairline over it instead of a band of blur */
-  .lock { display: flex; align-items: center; gap: 10px; min-height: var(--ctl-s); margin-top: var(--s-3); padding-top: var(--s-3); box-shadow: inset 0 0.5px 0 var(--media-line); }
+  .hero-tt { font: 700 var(--fs-title)/1.06 var(--font-display); letter-spacing: -0.035em; -webkit-line-clamp: 3; text-wrap: balance; }
+  /* the foot: whose it is, where, and the one action, in a glass bar inset concentric to the card. Its glass is the
+     cover's small copy blurred once (filter on a still image, no live backdrop filter over a scrolling page) */
+  .bar { position: relative; z-index: 2; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 10px; min-height: 56px;
+    margin: var(--s-2); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); border-radius: calc(var(--r-xl) - var(--s-2));
+    background: var(--media-pill); box-shadow: inset 0 0 0 0.5px var(--media-line), inset 0 1px 0 var(--glass-edge-hi); color: var(--text); pointer-events: none; }
+  .frost { position: absolute; z-index: -1; left: -56px; bottom: -64px; width: calc(100% + 112px); height: calc(var(--hh) + 56px); max-width: none;
+    object-fit: cover; filter: var(--media-frost); }
   .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font: 500 var(--fs-sub)/1.25 var(--font-text); color: var(--text-2); }
   .who > b { font: 600 var(--fs-body)/1.25 var(--font-text); color: var(--text); }
   .hero-place { display: flex; min-width: 0; }
   .hero-place :global(.place) { text-decoration: none; }
   .hero-place :global(button) { pointer-events: auto; } /* the whole card opens the event; the pin says it is a place */
-  .acts { position: relative; z-index: 2; flex: none; display: flex; max-width: 56%; margin-left: auto; pointer-events: auto; text-shadow: none; }
+  .acts { position: relative; z-index: 2; flex: none; display: flex; max-width: 56%; margin-left: auto; pointer-events: auto; }
   .acts :global(.btn) { min-width: 0; }
+
+  /* look a, "Today": the title large at the top under a scrim that fades out down the card, the picture clean in the
+     middle, the bar at the foot; the next cards wait in the deck behind */
+  .look-a .hero { justify-content: space-between; }
+  .look-a .words { padding: 22px 20px 64px; border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--media-scrim-top); }
+  .look-a .nopic :global(.mark) { top: auto; bottom: 22%; } /* the 3D mark under the words, not behind them */
+
+  /* look b, "Poster": the date stamped big in the top corner, the words at the foot over the bar, the next card
+     peeking in at the edge (no deck) */
+  .look-b { --hh: clamp(420px, 66svh, 640px); }
+  .look-b > .hero, .look-b .lead { flex-basis: calc(100% - var(--gutter) - var(--s-7)); }
+  .look-b .back { display: none; }
+  .look-b .words { padding: 72px 20px var(--s-1); background: var(--media-scrim-up); }
+  .look-b .hero-tt { font-size: var(--fs-t1); }
+  .stamp { position: absolute; z-index: 2; top: 0; left: 0; display: flex; flex-direction: column; padding: 14px 40px 40px 20px;
+    border-top-left-radius: var(--r-xl); background: var(--media-scrim-corner); font: var(--type-cap); letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-2); text-shadow: var(--media-text-shadow); pointer-events: none; }
+  .stamp b { font: 800 var(--fs-stamp)/0.95 var(--font-display); letter-spacing: -0.045em; color: var(--text); }
 
   /* the featured post: its own card, the body folded to two lines */
   .pin { margin: var(--s-3) 0 0; }
@@ -856,7 +863,7 @@
     .home-layout { display: block; width: min(100%, 1120px); margin-inline: auto; }
     .overview, .agenda { display: block; min-width: 0; }
     .heroes {
-      --hh: clamp(290px, 40vh, 350px); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(280px, 1fr);
+      --hh: clamp(380px, 52vh, 480px); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(280px, 1fr);
       margin: 0; padding: 0 0 var(--s-2); scroll-padding-inline: 0; scrollbar-width: thin;
     }
     .heroes::-webkit-scrollbar { display: revert; }
