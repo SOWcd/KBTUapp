@@ -14,7 +14,7 @@
   import Sheet from '../../ui/Sheet.svelte';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import { session, loadMe, saveSwitch } from '../../lib/state/session.svelte';
-  import { data, loadFriends, prefetchPerson, forgetPeople, friendsChanged, phrase } from '../../lib/state/data.svelte';
+  import { data, loadFriends, prefetchPerson, forgetPeople, friendsChanged, phrase, askDm } from '../../lib/state/data.svelte';
   import { touchAhead } from '../../lib/touch';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { onMount, type Snippet } from 'svelte';
@@ -80,7 +80,7 @@
     try {
       const r = await api.askFriend(s.person.id);
       if (r.friendship === 'friends') { haptic.ok(); burst(); say(t('fr.accepted', { name: s.person.name }), 'partying_face_3d'); friendsChanged(); }
-      else { haptic.ok(); say(t('person.requestSent'), 'raising_hands_3d_default'); forgetPeople(); }
+      else { haptic.ok(); say(t('person.requestSent'), 'raising_hands_3d_default'); forgetPeople(); setTimeout(() => void askDm(undefined, false, 'friend'), 1300); }
     } catch (e) {
       const c = data.friends; if (c) data.friends = restored(c, s, at);
       haptic.error(); say(e instanceof ApiErr && e.code === 'rate_limited' ? t('fr.tooMany') : e instanceof ApiErr && e.code === 'closed' ? t('fr.closed') : t('common.error'), 'warning_3d');

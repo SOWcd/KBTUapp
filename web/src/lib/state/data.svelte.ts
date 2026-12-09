@@ -14,7 +14,8 @@ import { areaOn, asStudent, loadMe, session } from './session.svelte';
 import { staffStill, onStaffLoss } from './staffAccess.svelte';
 import { sheets } from './sheets';
 import { onTeam } from '../perms';
-import { haptic, requestWriteAccess } from '../tg';
+import { haptic, inTelegram, requestWriteAccess } from '../tg';
+import { offerWebPush, pushOfferable } from '../webpush.svelte';
 import { count } from '../stats';
 import { burst } from '../../ui/burst';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -821,14 +822,25 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
   }, cancel ? undefined : 'go_' + id);
 }
 
-/** The bot can't write to someone who never opened it: Telegram's own "allow messages", asked when it pays off (just
- *  signed up), and the server knows at once and sends this event's confirmation. Asked once by itself;
- *  the ticket's "Turn on reminders" asks again. */
-export async function askDm(eid?: Id, again = false): Promise<void> {
+/** The bot can't write to someone who never opened it, and 38% of students got no notification at all (no bot chat, no
+ *  push; report Dec 8). Asked when it pays off, once per moment on this device: Telegram's own "allow messages" (the
+ *  server knows at once and sends this event's confirmation), outside it the home-screen app's push. `again`: a tap that
+ *  asks for it (the ticket's "Turn on reminders"), never remembered. reach.<tg|web>.<ask|ok>.<moment> count it. */
+export type Moment = 'signup' | 'friend' | 'join';
+const WHY = { signup: 'dm.why', friend: 'dm.whyFriend', join: 'dm.whyJoin' } as const;
+const PUSH = { signup: 'dm.push', friend: 'dm.pushFriend', join: 'dm.pushJoin' } as const;
+export async function askDm(eid?: Id, again = false, moment: Moment = 'signup'): Promise<void> {
   if (!session.me || session.me.canDm) return;
-  try { if (!again && localStorage.getItem('kb-dm-asked')) return; localStorage.setItem('kb-dm-asked', '1'); } catch { /* blocked */ }
-  say(t('dm.why'), 'speech_balloon_3d');
+  const web = !inTelegram;
+  if (web && !pushOfferable()) return;
+  const flag = moment === 'signup' ? 'kb-dm-asked' : `kb-dm-asked-${moment}`; // signup's own name from before Dec 9
+  try { if (!again && localStorage.getItem(flag)) return; localStorage.setItem(flag, '1'); } catch { /* blocked */ }
+  const ch = web ? 'web' : 'tg';
+  if (!again) count(`reach.${ch}.ask.${moment}`);
+  if (web) { if (await offerWebPush(t(PUSH[moment])) && !again) count(`reach.web.ok.${moment}`); return; }
+  say(t(WHY[moment]), 'speech_balloon_3d');
   if (!(await requestWriteAccess())) return;
+  if (!again) count(`reach.tg.ok.${moment}`);
   try { session.me = await api.dmOn(eid); haptic.ok(); say(t('dm.on'), 'speech_balloon_3d'); } catch { /* the next launch tells the server */ }
 }
 
@@ -869,7 +881,7 @@ export function toggleJoin(id: Id): void {
     haptic.tap();
     try {
       Object.assign(o, await (on ? api.apply(id) : api.withdraw(id))); data.kept++;
-      if (on) count('join.sent');
+      if (on) { count('join.sent'); setTimeout(() => void askDm(undefined, false, 'join'), 1300); }
       say(phrase(on ? 'say.applied' : 'say.withdrawn'), on ? 'raising_hands_3d_default' : 'waving_hand_3d_default');
     } catch (e) {
       const closed = e instanceof ApiErr && e.code === 'closed';

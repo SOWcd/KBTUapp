@@ -29,7 +29,7 @@
   import { api, ApiErr, type Friendship, type Id, type PersonCard } from '../../lib/api';
   import { askFriendWithCv } from '../../lib/api/friendCv';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { phrase, personCard, keepPerson } from '../../lib/state/data.svelte';
+  import { phrase, personCard, keepPerson, askDm } from '../../lib/state/data.svelte';
   import { data, friendsChanged } from '../../lib/state/data.svelte';
   import { burst } from '../../ui/burst';
   import { sheets, type InviteLanding } from '../../lib/state/sheets';
@@ -162,7 +162,7 @@
     return true;
   }
   const welcome = () => { haptic.ok(); burst(); say(t('fr.accepted', { name: shown!.name }), 'partying_face_3d'); };
-  const asked = (r: { friendship: Friendship }) => { count('do.friend'); if (r.friendship === 'friends') welcome(); else { haptic.ok(); say(t('person.requestSent'), 'raising_hands_3d_default'); } };
+  const asked = (r: { friendship: Friendship }) => { count('do.friend'); if (r.friendship === 'friends') welcome(); else { haptic.ok(); say(t('person.requestSent'), 'raising_hands_3d_default'); setTimeout(() => void askDm(undefined, false, 'friend'), 1300); } };
   const ask = () => act(() => api.askFriend(id), asked, 'requested');
   const canAttach = $derived(cvDrafts.current?.owner === session.me?.id && !!cvDrafts.current?.draft.basics.name && !session.me?.student?.manual);
   const askWithCv = singleAction(async () => {
