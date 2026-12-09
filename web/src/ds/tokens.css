@@ -1,0 +1,296 @@
+/* ==========================================================================
+   KBTU App — tokens.css v1.0 (DESIGN.md)
+   Dark is default. Light: <html data-theme="light">. Subtrees may set
+   data-theme="dark|light" (e.g. map). The ONLY file where raw values live.
+   Transition: every token applies only inside a `.ds` root, so the old screens
+   (ui/tokens.css, whose names overlap: --type-body, --safe-top, --gutter...)
+   keep their look; a screen moves over by rendering under `.ds`.
+   ========================================================================== */
+
+.ds,
+.ds[data-theme="dark"],
+.ds [data-theme="dark"] {
+  color-scheme: dark;
+
+  /* ---- Colour: base & surfaces ---- */
+  --color-bg: #000000;
+  --color-surface-1: #111111;
+  --color-surface-2: #1c1c1c;
+  --color-surface-3: #262626;
+
+  /* ---- Colour: neutral fills (controls, pressed) ---- */
+  --color-fill-1: rgba(255, 255, 255, 0.06);
+  --color-fill-2: rgba(255, 255, 255, 0.10);
+  --color-fill-3: rgba(255, 255, 255, 0.16);
+  --color-segment-thumb: #333333;
+
+  /* ---- Colour: text ---- */
+  --color-text-1: #ffffff;
+  --color-text-2: #ababab;
+  --color-text-3: #8c8c8c;
+  --color-text-disabled: #5c5c5c;
+
+  /* ---- Colour: accent (monochrome) ---- */
+  --color-accent: #ffffff;
+  --color-on-accent: #000000;
+
+  /* ---- Colour: lines ---- */
+  --color-separator: rgba(255, 255, 255, 0.10);
+  --color-border-control: rgba(255, 255, 255, 0.36);
+
+  /* ---- Colour: semantic (text / 6px dot only) ---- */
+  --color-danger: #ff453a;
+  --color-success: #30d158;
+  --color-warning: #ffd60a;
+
+  /* ---- Colour: scrims ---- */
+  --color-scrim-modal: rgba(0, 0, 0, 0.56);
+
+  /* ---- Glass (G1 island, G2 top controls, G3 sheet/menu) ---- */
+  --glass-thin-solid: #1c1c1c;
+  --glass-thick-solid: #141414;
+  --glass-thin-bg: rgba(22, 22, 22, 0.60);
+  --glass-thick-bg: rgba(18, 18, 18, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+
+  /* ---- Shadows ---- */
+  --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.48);
+  --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.40);
+
+  /* ---- Shimmer & particles ---- */
+  --shimmer-gradient: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.10) 50%, transparent 70%);
+  --particle-color: #ffffff;
+  --particle-opacity: 0.7;
+}
+
+/* :where keeps the page-wide light below a .ds subtree's own data-theme */
+:where([data-theme="light"]) .ds,
+.ds[data-theme="light"],
+.ds [data-theme="light"] {
+  color-scheme: light;
+
+  --color-bg: #ffffff;
+  --color-surface-1: #f5f5f5;
+  --color-surface-2: #ededed;
+  --color-surface-3: #e6e6e6;
+
+  --color-fill-1: rgba(0, 0, 0, 0.04);
+  --color-fill-2: rgba(0, 0, 0, 0.07);
+  --color-fill-3: rgba(0, 0, 0, 0.12);
+  --color-segment-thumb: #ffffff;
+
+  --color-text-1: #000000;
+  --color-text-2: #4d4d4d;
+  --color-text-3: #636363;
+  --color-text-disabled: #a3a3a3;
+
+  --color-accent: #000000;
+  --color-on-accent: #ffffff;
+
+  --color-separator: rgba(0, 0, 0, 0.10);
+  --color-border-control: rgba(0, 0, 0, 0.45);
+
+  --color-danger: #d70015;
+  --color-success: #1a7f37;
+  --color-warning: #9a6700;
+
+  --color-scrim-modal: rgba(0, 0, 0, 0.32);
+
+  --glass-thin-solid: #f5f5f5;
+  --glass-thick-solid: #fafafa;
+  --glass-thin-bg: rgba(255, 255, 255, 0.66);
+  --glass-thick-bg: rgba(250, 250, 250, 0.86);
+  --glass-border: rgba(0, 0, 0, 0.08);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.70);
+
+  --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.14);
+  --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.16);
+
+  --shimmer-gradient: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.70) 50%, transparent 70%);
+  --particle-color: #000000;
+  --particle-opacity: 0.6;
+}
+
+.ds {
+  /* ---- Theme-independent colour (content over media) ---- */
+  --color-on-media: #ffffff;
+  --color-on-media-2: rgba(255, 255, 255, 0.78);
+  --color-media-badge: rgba(0, 0, 0, 0.50);
+  --scrim-cover: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.60) 50%, rgba(0, 0, 0, 0) 80%);
+  --scrim-cover-top: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0) 30%);
+
+  /* ---- Glass filter ---- */
+  --glass-filter: blur(24px) saturate(1.6);
+
+  /* ---- Typography ---- */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Roboto, "Segoe UI", system-ui, sans-serif;
+
+  --type-display: 700 2.125rem/2.5rem var(--font-sans);          /* 34/40 */
+  --type-title-1: 700 1.75rem/2.125rem var(--font-sans);         /* 28/34 */
+  --type-title-2: 600 1.375rem/1.75rem var(--font-sans);         /* 22/28 */
+  --type-headline: 600 1.0625rem/1.375rem var(--font-sans);      /* 17/22 */
+  --type-body: 400 1.0625rem/1.5rem var(--font-sans);            /* 17/24 */
+  --type-body-strong: 600 1.0625rem/1.5rem var(--font-sans);
+  --type-callout: 400 0.9375rem/1.25rem var(--font-sans);        /* 15/20 */
+  --type-callout-strong: 600 0.9375rem/1.25rem var(--font-sans);
+  --type-caption: 400 0.8125rem/1.125rem var(--font-sans);       /* 13/18 */
+  --type-caption-strong: 600 0.8125rem/1.125rem var(--font-sans);
+  --type-micro: 600 0.6875rem/0.875rem var(--font-sans);         /* 11/14 */
+
+  --tracking-display: -0.02em;
+  --tracking-title: -0.01em;
+  --tracking-body: 0;
+  --tracking-micro: 0.01em;
+
+  /* ---- Spacing (4pt grid) ---- */
+  --space-0: 0;
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* ---- Radii ---- */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-full: 999px;
+
+  /* ---- Borders ---- */
+  --hairline: 1px;
+  --border-focus: 1.5px;
+  --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent);
+
+  /* ---- Sizes: controls ---- */
+  --size-hit: 44px;
+  --control-s: 32px;
+  --control-m: 44px;
+  --control-l: 52px;
+  --chip-h: 36px;
+  --segment-h: 36px;
+  --field-h: 52px;
+  --row-h: 56px;
+  --row-h-lg: 72px;
+  --badge-h: 22px;
+  --badge-count-min: 18px;
+  --switch-w: 51px;
+  --switch-h: 31px;
+  --grabber-w: 36px;
+  --grabber-h: 5px;
+  --thumb: 48px;
+  --menu-min-w: 220px;
+  --menu-max-w: 280px;
+  --dot-live: 6px;
+  --dot-tab: 8px;
+  --dot-status: 10px;
+
+  /* ---- Sizes: icons & avatars ---- */
+  --icon-s: 16px;
+  --icon-m: 20px;
+  --icon-l: 24px;
+  --icon-xl: 32px;
+  --avatar-xs: 24px;
+  --avatar-s: 32px;
+  --avatar-m: 40px;
+  --avatar-l: 72px;
+
+  /* ---- Aspect ratios ---- */
+  --ratio-hero: 4 / 5;
+  --ratio-wide: 3 / 2;
+  --ratio-compact: 1 / 1;
+  --ratio-header: 16 / 9;
+  --card-compact-w: 160px;
+
+  /* ---- Safe areas (Telegram first, env() fallback) ---- */
+  --safe-top: calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px));
+  --safe-bottom: calc(var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px));
+  --safe-left: var(--tg-safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --safe-right: var(--tg-safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --app-height: var(--tg-viewport-stable-height, 100dvh);
+
+  /* ---- Layout ---- */
+  --gutter: var(--space-4);
+  --content-max: 560px;
+  --topbar-h: 44px;
+  --float-top: calc(var(--safe-top) + var(--space-2));
+  --island-h: 64px;
+  --island-search-h: 52px;
+  --island-max-w: 400px;
+  --island-item-h: 52px;
+  --island-bottom: max(var(--safe-bottom), 12px);
+  --island-clearance: calc(var(--island-h) + var(--island-bottom) + var(--space-4));
+  --keyboard-gap: var(--space-2);
+  --sheet-peek: 132px;
+  --sheet-medium: 56%;
+  --sheet-top-gap: 12px;
+  --sheet-header-h: 56px;
+
+  /* ---- Motion ---- */
+  --dur-instant: 120ms;
+  --dur-fast: 200ms;
+  --dur-base: 320ms;
+  --dur-slow: 480ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --press-scale: 0.97;
+  --press-scale-card: 0.98;
+  --press-opacity: 0.85;
+  --disabled-opacity: 0.4;
+  --shimmer-dur: 1600ms;
+  --pulse-dur: 1600ms;
+  --toast-dur: 3000ms;
+  --toast-dur-action: 5000ms;
+
+  /* ---- Z-index ---- */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-island: 20;
+  --z-scrim: 30;
+  --z-sheet: 40;
+  --z-menu: 50;
+  --z-toast: 60;
+}
+
+/* ---- Reduced motion: collapse durations, kill scale/shimmer/pulse ---- */
+@media (prefers-reduced-motion: reduce) {
+  .ds {
+    --dur-instant: 0.01ms;
+    --dur-fast: 0.01ms;
+    --dur-base: 120ms;   /* opacity-only fades */
+    --dur-slow: 120ms;
+    --press-scale: 1;
+    --press-scale-card: 1;
+    --shimmer-dur: 0s;
+    --pulse-dur: 0s;
+  }
+}
+
+/* ---- Reduced transparency / no backdrop-filter: solid glass ---- */
+@media (prefers-reduced-transparency: reduce) {
+  .ds,
+  .ds[data-theme],
+  .ds [data-theme] {
+    --glass-thin-bg: var(--glass-thin-solid);
+    --glass-thick-bg: var(--glass-thick-solid);
+    --glass-filter: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ds,
+  .ds[data-theme],
+  .ds [data-theme] {
+    --glass-thin-bg: var(--glass-thin-solid);
+    --glass-thick-bg: var(--glass-thick-solid);
+    --glass-filter: none;
+  }
+}
