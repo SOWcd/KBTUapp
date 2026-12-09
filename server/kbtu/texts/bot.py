@@ -3,10 +3,12 @@ rules, swear warnings, chats' replies, an event group's lines, and the helpers t
 from __future__ import annotations
 
 import html
+import re
 
 from .bot_en import EN
 from .bot_kk import KK
 from .bot_ru import RU
+from .push import PUSH
 
 
 # Bot messages: kind → (HTML text, button or None). Fields: title, when, place, org, room.
@@ -83,9 +85,32 @@ def receipt_why(lang: str, flags: list[str]) -> str:
     return ", ".join(words[f] for f in flags if f in words)
 
 
+class Text(str):
+    """A bot message's HTML that also carries its app notification (push.py): (title, body), or None for push.py's
+    fallback. A str, so the Telegram side never notices; a renderer that rebuilds the string drops it (the fallback)."""
+    push: tuple[str, str] | None = None
+
+
+def _text(lang: str, kind: str, text: str, fields: dict) -> Text:
+    out = Text(text)
+    if p := pick(PUSH, lang).get(kind):
+        title, body = p if isinstance(p, tuple) else (p, None)
+        # a title alone: the bot's words under it, their opening emoji (and a bold first line, the title's own job) off
+        out.push = (title, body.format(**{k: str(v) for k, v in fields.items()}) if body else _bare(text))
+    return out
+
+
+def _bare(text: str) -> str:
+    lines = text.split("\n")
+    if len(lines) > 1 and re.fullmatch(r"\W*<b>[^<]*</b>\W*", lines[0]):
+        lines = lines[1:]
+    plain = html.unescape(re.sub(r"<[^>]+>", "", "\n".join(lines))).strip()
+    return re.sub(r"^[^\w«\"#@(]+", "", plain)
+
+
 def bot_message(lang: str, kind: str, **fields: object) -> tuple[str, str | None]:
     text, button = pick(BOT, lang)[kind]
-    return text.format(**{k: html.escape(str(v)) for k, v in fields.items()}), button
+    return _text(lang, kind, text.format(**{k: html.escape(str(v)) for k, v in fields.items()}), fields), button
 
 
 # the templates `admin notice` may send to a list of people: fixed words, only the creator's --param fields fill them
@@ -140,7 +165,8 @@ def chat_item(lang: str, kind: str, title: str, first: bool = False) -> str:
 def chat_approved(lang: str, kind: str, title: str) -> tuple[str, str | None]:
     """To each student who suggested a chat, once staff approved it: what it is and its title, and the Chats button."""
     text, button = pick(BOT, lang)["chat_approved"]
-    return text.format(item=chat_item(lang, kind, title, True)), button
+    item = chat_item(lang, kind, title, True)
+    return _text(lang, "chat_approved", text.format(item=item), {"item": html.unescape(item)}), button
 
 
 def chat_reply(lang: str, got: list[tuple[str, str, str]]) -> str:

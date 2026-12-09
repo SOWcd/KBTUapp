@@ -172,7 +172,7 @@ def test_encrypted_for_the_browser_alone():
     token = webpush.sub_token(sub())
     endpoint, dh, auth = token.split(" ")
     data = webpush.payload("<b>Hi</b> &amp; bye", "ev_5")
-    assert json.loads(decrypt(webpush.encrypt(data, unb64(dh), unb64(auth)))) == {"body": "Hi & bye", "start": "ev_5"}
+    assert json.loads(decrypt(webpush.encrypt(data, unb64(dh), unb64(auth)))) == {"title": "", "body": "Hi & bye", "start": "ev_5"}
     assert webpush.encrypt(data, unb64(dh), unb64(auth)) != webpush.encrypt(data, unb64(dh), unb64(auth))  # fresh keys
     long = webpush.payload("\u0436" * 5000, "")
     assert len(long) <= webpush.MAX_BODY and json.loads(long)["body"]
@@ -221,7 +221,8 @@ def test_the_postman_pushes_instead_of_the_bot(android, monkeypatch):
     assert len(seen) == 1 and not telegram  # one channel: the phone
     r = seen[0]
     assert str(r.url) == ENDPOINT and r.headers["content-encoding"] == "aes128gcm" and int(r.headers["ttl"]) > 0
-    assert json.loads(decrypt(r.content))["body"]  # the bot's template, readable by the phone alone
+    shown = json.loads(decrypt(r.content))  # the template's own title and words, readable by the phone alone
+    assert shown["title"] and shown["body"] and shown["title"] not in shown["body"]
     _assert_vapid(r, VAPID, cfg.domain)
     # the service down: the bot this time, the subscription kept; gone: dropped, the bot from then on
     status[0] = 500
