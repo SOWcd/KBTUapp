@@ -18,4 +18,5 @@ function read(): string | null {
   return asked;
 }
 const v = read();
-export const ux = LOOKS.find((k) => k === v) ?? null;
+// Dec 10 owner: the iOS 26 Today is everyone's home; ?ux=0 (startapp=ux0) brings the old one back on a device
+export const ux = LOOKS.find((k) => k === v) ?? (v === null ? '26' : null);
