@@ -56,13 +56,9 @@
   import Composer from '../../ui/Composer.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Particles from './Particles.svelte';
   import { keyboard as kbd } from '../../lib/state/keyboard.svelte';
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
-  // Three looks for the owner to pick from pictures (?kri=a|b|c): a, the search (a list of questions, answers as
-  // pages); b, the conversation (answers as cards); c, the sphere alone. The two he doesn't pick go, with this line
-  const look = (() => { const v = new URLSearchParams(location.search).get('kri'); return v === 'b' || v === 'c' ? v : 'a'; })();
 
   // ctx: opened from a card's "Ask AI" (an event, a club); another card, or none, starts a fresh conversation
   let { overlay, ctx, focus = false, keyboard, opener }: { overlay: Overlay; ctx?: AskCtx; focus?: boolean; keyboard?: HTMLInputElement | null; opener?: HTMLElement | null } = $props();
@@ -86,10 +82,10 @@
   const covered = $derived(overlays.some((o) => o.id > overlay.id && !o.closing)); // another sheet over this one: the sphere rests
   const SUGGEST = $derived(chat.ctx?.kind === 'event' ? ['as.e1', 'as.e2', 'as.e3'] as const
     : chat.ctx?.kind === 'club' ? ['as.c1', 'as.c2'] as const : ['as.s1', 'as.s2', 'as.s3', 'as.s4'] as const);
-  let qi = $state(0); // look c: the question on show, one at a time
+  let qi = $state(0); // the question on show, one at a time
   $effect(() => {
     // power saving, less motion: the first question stays; a hidden tab: it waits
-    if (look !== 'c' || chat.turns.length || power.lite || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (chat.turns.length || power.lite || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const n = SUGGEST.length, id = setInterval(() => { if (!document.hidden) qi = (qi + 1) % n; }, 3600);
     return () => clearInterval(id);
   });
@@ -103,9 +99,9 @@
     if (on) void setKriGoogle(true);
     else { haptic.tap(); rest(); later = true; }
   }
-  // The keyboard: Sheet raises the footer over the body and the body stays as it is. Look a stands at the top, clear
-  // of it; in b and c the words at the foot ride up with the footer and c's sphere goes to the middle of what is left,
-  // smaller (transforms, no layout), or fades when there is no room for it
+  // The keyboard: Sheet raises the footer over the body and the body stays as it is. The words at the foot ride up
+  // with the footer and the sphere goes to the middle of what is left, smaller (transforms, no layout), or fades when
+  // there is no room for it
   let listH = $state(0), wordsH = $state(0);
   const tight = $derived(kbd.h > 0 && listH - kbd.h - wordsH < 150);
   const down = () => setTimeout(() => list?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 30);
@@ -208,22 +204,17 @@
 </script>
 
 <Sheet {overlay} {opener} icon={Sparkles} tall shut title={t('as.title')}>
-  <div class={['list', look]} bind:this={list} bind:clientHeight={listH}>
+  <div class="list" bind:this={list} bind:clientHeight={listH}>
     {#if !chat.turns.length}
       <div class={['empty', { up: kbd.h > 0, tight }]} style:--kb="{kbd.h}px">
-        <i class="mark"><Particles size={look === 'c' ? 220 : look === 'a' ? 72 : 56} energy={draft.trim() ? 0.5 : 0} hold={covered || (look === 'c' && tight)} /></i>
+        <i class="mark"><Particles size={220} energy={draft.trim() ? 0.5 : 0} hold={covered || tight} /></i>
         <div class="words" bind:clientHeight={wordsH}>
           <h2 class="greeting clamp-2">{#if chat.ctx}{t('as.about', { title: chat.ctx.title })}{:else}{hello[0]}{first ? ', ' : ''}<b>{first}</b>{hello[1]}{/if}</h2>
-          {#if look === 'a'}
-            <!-- the starters as a list of questions, a tap asks one -->
-            <div class="sg">{#each SUGGEST as k, i (k)}<button style:--t={i} onclick={() => pick(k)}><span>{t(k)}</span><ArrowUpRight size={18} strokeWidth={1.75} /></button>{/each}</div>
-          {:else if look === 'c'}
-            <!-- every question in one cell: the tallest holds the height, a change moves nothing. The one on show goes up
-                 out of the line as the next rises into it -->
-            <button class="rot" onclick={() => pick(SUGGEST[qi])}>
-              {#each SUGGEST as k, i (k)}<span class:on={i === qi} class:was={i === (qi + SUGGEST.length - 1) % SUGGEST.length} aria-hidden={i !== qi}>{t(k)}<ArrowUpRight size={18} strokeWidth={1.75} /></span>{/each}
-            </button>
-          {/if}
+          <!-- every question in one cell: the tallest holds the height, a change moves nothing. The one on show goes up
+               out of the line as the next rises into it -->
+          <button class="rot" onclick={() => pick(SUGGEST[qi])}>
+            {#each SUGGEST as k, i (k)}<span class:on={i === qi} class:was={i === (qi + SUGGEST.length - 1) % SUGGEST.length} aria-hidden={i !== qi}>{t(k)}<ArrowUpRight size={18} strokeWidth={1.75} /></span>{/each}
+          </button>
         </div>
       </div>
     {:else if chat.ctx}
@@ -236,7 +227,7 @@
       {:else if m.text}
         {@const p = answer(m.text)}
         <div class={['ans', { new: i >= born, err: m.err != null }]}>
-          {#if look === 'c' && i === top}<i class="mark"><Particles size={24} hold={covered} /></i>{/if}
+          {#if i === top}<i class="mark"><Particles size={24} hold={covered} /></i>{/if}
           <!-- the answer in the first line, a fact a line, its emoji hanging beside it -->
           <div class={['say selectable', { one: p.lines.length === 1 }]}>
             {#each p.lines as l, k (k)}<p>{#if l.e}<span class="em">{l.e}</span>{/if}<span>{l.t}</span></p>{/each}
@@ -257,23 +248,12 @@
           {/if}
           {#if m.actions?.some(shown) || m.err}
             <!-- the answer's buttons as plain rows: › opens a screen here, ↗ leaves the app (2GIS); a failed call: once more -->
-            {#if look === 'b'}
-              <!-- inside the answer's own card: rows on its ground, hairlines between -->
-              <div class="acts in">
-                {#each (m.actions ?? []).filter(shown) as a, k (k)}
-                  {@const Icon = iconOf(a)}
-                  <button onclick={() => { haptic.tap(); go(a, m.q); }}><Icon size={20} strokeWidth={1.75} /><span class="ellipsis">{label(a)}</span>{#if a.type === 'route'}<ArrowUpRight size={18} strokeWidth={1.75} />{:else}<ChevronRight size={18} strokeWidth={1.75} />{/if}</button>
-                {/each}
-                {#if m.err}<button onclick={() => { haptic.tap(); retry(i); }}><RotateCw size={20} strokeWidth={1.75} /><span class="ellipsis">{t('common.retry')}</span></button>{/if}
-              </div>
-            {:else}
               <div class="acts"><Group>
                 {#each (m.actions ?? []).filter(shown) as a, k (k)}
                   <Row dense icon={iconOf(a)} title={label(a)} accessory={a.type === 'route' ? 'external' : 'chevron'} onclick={() => go(a, m.q)} />
                 {/each}
                 {#if m.err}<Row dense icon={RotateCw} title={t('common.retry')} tone="action" onclick={() => retry(i)} />{/if}
               </Group></div>
-            {/if}
           {/if}
         </div>
       {/if}
@@ -304,9 +284,6 @@
             <Button kind="secondary" size="s" full onclick={() => gemini(false)}>{t('kri.gLater')}</Button>
           </div>
         </div>
-      {:else if look === 'b'}
-        <!-- the starters in one line over the field: they ride over the keyboard with it, the rest a swipe away -->
-        <div class="chips">{#each SUGGEST as k, i (k)}<button style:--t={i} onclick={() => pick(k)}>{t(k)}</button>{/each}</div>
       {/if}
     {/if}
     <div class="bar">
@@ -330,45 +307,17 @@
   @keyframes land { from { opacity: 0; scale: 0.9; } }
   .words { animation: soft 700ms var(--calm) 80ms backwards; }
   .greeting { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
-  .greeting b { font-weight: inherit; }
   .empty, .mark, .words { transition: transform 250ms cubic-bezier(.2, .8, .3, 1), opacity 180ms ease-out; }
 
-  /* a, the search: everything on the left edge from the top, clear of the keyboard. The sphere, the greeting in
-     display type (two weights, two tones), then the questions as a plain list on hairlines */
-  .a .empty { gap: var(--s-4); padding: var(--s-6) var(--s-1) 0; }
-  .a .mark { margin-left: -6px; }
-  .a .greeting, .c .greeting { font: var(--fw-light) var(--fs-title)/1.08 var(--font-display); letter-spacing: -0.045em; color: var(--text-2); }
-  .a .greeting b, .c .greeting b { font-weight: 600; color: var(--text); }
-  .sg { display: flex; flex-direction: column; margin-top: var(--s-5); }
-  .sg button { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 54px; padding: var(--s-2) 0; border-top: 0.5px solid var(--separator);
-    color: var(--text); text-align: left; font: var(--type-row); letter-spacing: var(--track-row);
-    transition: opacity var(--t-fast); animation: soft 700ms var(--calm) calc(180ms + var(--t, 0) * 60ms) backwards; }
-  .sg button:last-child { border-bottom: 0.5px solid var(--separator); }
-  .sg button:active { opacity: 0.5; }
-  .sg button > span { min-width: 0; overflow-wrap: anywhere; }
-  .sg :global(svg) { flex: none; color: var(--text-3); }
-
-  /* b, the conversation: the sphere and the greeting at the foot like a first message, the starters a line of
-     capsules over the field (the footer) */
-  .b .empty { flex: 1; justify-content: flex-end; gap: var(--s-3); padding: 0 var(--s-1) var(--s-4); }
-  .b .mark { margin-left: -4px; }
-  .b .greeting { font: var(--type-title); letter-spacing: var(--track-title); }
-  .b .empty.up { transform: translateY(calc(var(--kb) * -1)); }
-  .chips { display: flex; gap: var(--s-2); margin-bottom: var(--s-3); overflow-x: auto; scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(90deg, black 86%, transparent); mask-image: linear-gradient(90deg, black 86%, transparent); }
-  .chips::-webkit-scrollbar { display: none; }
-  .chips button { flex: none; height: var(--ctl-m); padding: 0 var(--s-4); border-radius: var(--r-full); background: var(--fill); color: var(--text);
-    font: 450 var(--fs-body)/1 var(--font-text); white-space: nowrap; transition: transform var(--t-fast), opacity var(--t-fast);
-    animation: soft 700ms cubic-bezier(.16, 1, .3, 1) calc(120ms + var(--t, 0) * 60ms) backwards; }
-  .chips button:last-child { margin-right: var(--s-8); }
-  .chips button:active { transform: scale(0.97); opacity: 0.7; }
+  .greeting { font: var(--fw-light) var(--fs-title)/1.08 var(--font-display); letter-spacing: -0.045em; color: var(--text-2); }
+  .greeting b { font-weight: 600; color: var(--text); }
 
   /* c, the sphere alone: it stands in the middle of the air, the words under it at the foot, one question at a time */
-  .c .empty { flex: 1; justify-content: flex-end; align-items: center; text-align: center; padding: 0 var(--s-2) var(--s-5); }
-  .c .empty > .mark { margin: auto; }
-  .c .empty.up > .mark { transform: translateY(calc(var(--kb) / -2)) scale(0.45); }
-  .c .empty.up .words { transform: translateY(calc(var(--kb) * -1)); }
-  .c .empty.tight > .mark { opacity: 0; }
+  .empty { flex: 1; justify-content: flex-end; align-items: center; text-align: center; padding: 0 var(--s-2) var(--s-5); }
+  .empty > .mark { margin: auto; }
+  .empty.up > .mark { transform: translateY(calc(var(--kb) / -2)) scale(0.45); }
+  .empty.up .words { transform: translateY(calc(var(--kb) * -1)); }
+  .empty.tight > .mark { opacity: 0; }
   .rot { display: grid; justify-items: center; max-width: 100%; margin: var(--s-1) auto 0; padding: var(--s-1) 0; color: var(--text-3); text-align: center;
     font: var(--fw-light) var(--fs-sec)/1.2 var(--font-display); letter-spacing: -0.03em; overflow: hidden; transition: opacity var(--t-fast); }
   .rot:active { opacity: 0.6; }
@@ -384,19 +333,10 @@
     background: var(--fill); color: var(--text-2); font: 600 var(--fs-cap)/1 var(--font-text); }
   @keyframes up { from { opacity: 0; transform: translateY(10px); } }
   .q.new, .ans.new, .help.new, .think { animation: up 360ms var(--ease) backwards; }
-  /* my question: in b and c a quiet bubble on the right */
+  /* my question: a quiet bubble on the right */
   .q { align-self: flex-end; max-width: 86%; margin-top: var(--s-2); padding: 9px 14px; border-radius: var(--r-l); background: var(--fill);
     font: 450 var(--fs-body)/1.45 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; }
   .q:first-child { margin-top: 0; }
-  /* a: the question is the page's heading in the light display voice, the answer under it; a hairline between pages */
-  .a .q { align-self: stretch; max-width: none; margin: var(--s-3) var(--s-1) 0; padding: 0; border-radius: 0; background: none; color: var(--text-2);
-    font: var(--fw-light) var(--fs-sec)/1.2 var(--font-display); letter-spacing: -0.03em; }
-  .a .q:not(:first-child) { margin-top: var(--s-4); padding-top: var(--s-6); border-top: 0.5px solid var(--separator); }
-  /* b: KRI's turn is one card, its words, its source and its buttons on the same ground */
-  .b .q { background: var(--text); color: var(--bg); }
-  .b .ans, .b .think { align-self: flex-start; max-width: 100%; padding: var(--s-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--elev-1); }
-  .b .ans { align-self: stretch; }
-
   .ans { display: flex; flex-direction: column; padding: 0 var(--s-1); }
   .ans > .mark { margin: 2px 0 var(--s-2) -2px; animation: none; }
   .err { color: var(--text-2); }
@@ -411,13 +351,6 @@
   .meta :global(.btn[aria-pressed='true']) { color: var(--text); opacity: 1; }
   .src { flex: 1; min-width: 0; padding-right: var(--s-2); font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); overflow-wrap: anywhere; }
   .acts { margin: var(--s-2) calc(-1 * var(--s-1)) 0; }
-  .acts.in { display: flex; flex-direction: column; margin: var(--s-2) 0 calc(-1 * var(--s-2)); }
-  .acts.in button { display: flex; align-items: center; gap: var(--s-3); min-height: var(--row-dense); border-top: 0.5px solid var(--separator); color: var(--text); text-align: left;
-    font: var(--type-body); letter-spacing: var(--track-body); transition: opacity var(--t-fast); }
-  .acts.in button:active { opacity: 0.5; }
-  .acts.in span { flex: 1; min-width: 0; }
-  .acts.in :global(svg) { flex: none; color: var(--text-2); }
-  .acts.in :global(svg:last-child) { color: var(--text-3); }
   .offer { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 0 var(--s-1) -6px; animation: up 300ms var(--ease) backwards; }
   .offer p { padding: 0 6px; font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-3); }
   .help { display: flex; flex-direction: column; gap: var(--s-2); }
@@ -428,7 +361,6 @@
   .first:active { opacity: 0.8; }
   .think { display: flex; align-items: center; gap: 10px; padding: 2px var(--s-1); font: 450 var(--fs-body)/1 var(--font-text); color: var(--text-3); }
   .think span::after { content: '…'; }
-  .b .think { padding: var(--s-3) var(--s-4); }
 
   /* ---- the footer ---- */
   .gem { display: flex; flex-direction: column; gap: 4px; margin-bottom: var(--s-2); padding: var(--s-3); border-radius: var(--r-m); background: var(--fill);
@@ -446,6 +378,6 @@
 
   /* less motion asked: nothing moves at all, everything is in its place */
   @media (prefers-reduced-motion: reduce) {
-    .list *, .gem, .chips button { animation: none !important; transition: none !important; }
+    .list *, .gem { animation: none !important; transition: none !important; }
   }
 </style>

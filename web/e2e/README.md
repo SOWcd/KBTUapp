@@ -49,8 +49,6 @@ cd web && npm run build && npm run e2e:snap -- --update-snapshots
 Without Docker (a low-memory laptop): `gh workflow run snapshots.yml --ref <branch>` retakes them all in CI;
 `gh run download <run> -n snapshots -D web/e2e/snapshots` brings them back to commit.
 
-The assistant's three looks (`?kri=a|b|c`) land in `snapshots/kri/` at 375 and 430 px: looked at, never committed.
-
 Look at the new pictures before committing them. A new screen: a `test` in `snap.spec.ts` that calls `shot()`.
 
 ## Real posters
