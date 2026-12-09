@@ -116,10 +116,12 @@ def answer(con, v: Viewer, slug: str, body: object) -> None:
         raise ApiError("bad_input", "anonymous")
     with tx(con):
         _student(con, v)
-        f = one(con, """SELECT f.id, f.spec, f.closed_at FROM forms f
+        f = one(con, """SELECT f.id, f.spec, f.closed_at, r.owner_id FROM forms f
             JOIN research_forms r ON r.form_id = f.id WHERE f.slug = ?""", slug)
         if not f:
             raise ApiError("not_found")
+        if f["owner_id"] == v.id:  # the author's own sheet would fill a batch they then read around
+            raise ApiError("forbidden")
         if f["closed_at"] is not None:
             raise ApiError("closed")
         if one(con, "SELECT 1 FROM research_participants WHERE form_id = ? AND user_id = ?", f["id"], v.id):
@@ -205,11 +207,13 @@ def approve(con, v: Viewer, rid: int, body: object) -> None:
         r = one(con, "SELECT user_id, goal, spec, approved_at FROM research_requests WHERE id = ? AND created_at >= ?", rid, core.now() - KEEP)
         if not r:
             raise ApiError("not_found")
+        slug = f"r{rid}"
+        f = one(con, "SELECT id, closed_at FROM forms WHERE slug = ?", slug) if r["spec"] else None
+        if not body["approved"] and f and f["closed_at"] is not None and r["approved_at"] is not None:
+            return  # the author closed it: Undo has nothing to close, and a later yes must not reopen it
         con.execute("UPDATE research_requests SET approved_at = ? WHERE id = ?", (core.now() if body["approved"] else None, rid))
         if not r["spec"]:  # an old free-text proposal: the form is made by hand
             return
-        slug = f"r{rid}"
-        f = one(con, "SELECT id, closed_at FROM forms WHERE slug = ?", slug)
         if body["approved"] and not f:
             fid = forms.create(con, slug, json.loads(r["spec"]) | {"research": True, "about": r["goal"]}, request=True)
             con.execute("UPDATE research_forms SET owner_id = ? WHERE form_id = ?", (r["user_id"], fid))

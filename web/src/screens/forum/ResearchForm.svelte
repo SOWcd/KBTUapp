@@ -17,7 +17,7 @@
   import Row from '../../ui/Row.svelte';
 
   let { overlay, survey }: { overlay: Overlay; survey: ResearchSurvey } = $props();
-  const CONSENT = '2026-11-24'; // server research.ANSWER_CONSENT
+  const CONSENT = '2026-12-08'; // server research.ANSWER_CONSENT
   const OTHER = '__other__';
   const current = $derived(data.research?.find((r) => r.slug === survey.slug) ?? survey);
   const answers = new SvelteMap<string, string | string[]>();

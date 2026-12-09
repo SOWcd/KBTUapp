@@ -346,6 +346,7 @@ def test_author_sees_answers_without_names_exports_and_closes(env):
     r = c.get(f"/api/research/{slug}/results", headers=tma(A))
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     assert r.json() == {"answers": [], "closed": False, "waiting": 1}  # one answer alone would name its sender
+    assert c.post(f"/api/research/{slug}/answers", headers=tma(A), json=signed).status_code == 403  # never into their own batch
     more = [login(c, 40 + i, f"s{i}")["id"] and 40 + i for i in range(5)]
     for who in more[:3]:
         assert c.post(f"/api/research/{slug}/answers", headers=tma(who), json=anon).status_code == 204
@@ -375,6 +376,9 @@ def test_author_sees_answers_without_names_exports_and_closes(env):
     assert c.get(f"/api/research/{slug}/results", headers=tma(A)).json() | {"answers": None} == {"answers": None, "closed": True, "waiting": 1}  # the last one stays sealed
     assert c.post(f"/api/admin/research/{rid}", headers=tma(OWNER), json={"approved": True}).status_code == 204
     assert c.get("/api/research", headers=tma(A)).json()[0]["closed"] is True  # a repeat yes never reopens the author's Close
+    for yes in (False, True):  # nor an Undo and a yes after it
+        assert c.post(f"/api/admin/research/{rid}", headers=tma(OWNER), json={"approved": yes}).status_code == 204
+    assert c.get("/api/research", headers=tma(A)).json()[0]["closed"] is True
     assert c.post(f"/api/research/{slug}/answers", headers=tma(OWNER), json=signed).json()["error"] in ("closed", "need_student")
     # the author leaves: the survey stays, with no one able to read it from the app
     delete_now(c, cfg, tma(A))
@@ -387,3 +391,9 @@ def test_outbox_pings_say_only_templates(env):
         for kind in ("research_request", "research_live", "research_launch"):
             text, button = texts.bot_message(lang, kind)
             assert text.startswith("\U0001f4ca") and button and "{" not in text
+
+
+def test_web_sends_the_server_consent_versions():
+    web = __import__("pathlib").Path(__file__).resolve().parents[2] / "web/src/screens/forum"
+    assert f"CONSENT = '{research.ANSWER_CONSENT}'" in (web / "ResearchForm.svelte").read_text()
+    assert f"CONSENT = '{research.CONSENT}'" in (web / "ResearchPropose.svelte").read_text()
