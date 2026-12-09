@@ -167,7 +167,7 @@
   @media (min-width: 800px) {
     :global(html:not([data-ntabs])) .dock { left: 20px; right: auto; top: 50%; bottom: auto; translate: 0 -50%; flex-direction: column; gap: 10px; }
     :global(html[data-sheet]:not([data-ntabs])) .dock { transform: translateX(calc(-100% - 40px)); }
-    :global(html:not([data-ntabs])) .nav { flex-direction: column; width: 76px; height: auto; border-radius: 38px; }
+    :global(html:not([data-ntabs])) .nav { flex-direction: column; width: 76px; height: auto; border-radius: var(--r-full); }
     :global(html:not([data-ntabs])) .tab { flex: none; height: 62px; gap: 4px; }
     :global(html:not([data-ntabs])) .lb { display: block; max-width: 100%; font: var(--type-micro); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     :global(html:not([data-ntabs])) .lens { left: 4px; right: 4px; bottom: auto; width: auto; height: calc((100% - 8px) / var(--n)); translate: 0 calc(var(--i) * 100%); }
