@@ -1,7 +1,8 @@
 import { expect, test, vi } from 'vitest';
 import { pickHi, nextUp, EVERY, type Next } from './greet';
 import type { ClassItem, EventCard } from './api';
-import { at } from './time';
+import { MASTER, TERMS } from './academic';
+import { at, time } from './time';
 
 const hhmm = () => '18:00';
 const key = (now: number, next: Next | null = null, lastOpen: number | null = null, lastHi: number | null = null) =>
@@ -74,8 +75,8 @@ test('a once-greeting is said one time per phone', async () => {
 test('more moments: holidays, KBTU dates from the calendar, the season', () => {
   const k12 = (y: number, m: number, d: number) => key(at(y, m, d, 12));
   expect([k12(2027, 4, 1), k12(2027, 4, 7), k12(2027, 4, 9), k12(2027, 6, 6), k12(2026, 7, 30), k12(2026, 9, 25), k12(2026, 10, 17), k12(2026, 9, 5)])
-    .toEqual(['say.hi.unity', 'say.hi.defender', 'say.hi.victory', 'say.hi.capital', 'say.hi.constitution', 'say.hi.republic', 'say.hi.students', 'say.hi.birthday']);
-  expect(k12(2026, 9, 4)).toBe('say.hi.teachers'); // the first Sunday of October
+    .toEqual(['say.hi.unity', 'say.hi.defender', 'say.hi.victory', 'say.hi.capital', 'say.hi.constitution', 'say.hi.republic', 'say.hi.students', __BRAND__ ? 'say.hi.teachers' : 'say.hi.birthday']);
+  expect(k12(2026, 9, 4)).toBe('say.hi.weekend');
   expect(k12(2026, 9, 11)).toBe('say.hi.weekend');
   expect(k12(2027, 0, 18)).toBe('say.hi.termStart'); // spring's first day, beats Monday
   expect(k12(2026, 8, 1)).toBe('say.hi.sep1');
@@ -89,6 +90,27 @@ test('more moments: holidays, KBTU dates from the calendar, the season', () => {
   expect(pickHi(at(2026, 11, 8, 12), '', null, null, null, hhmm, [], [])?.key).toBe('say.hi.day'); // no calendar (a client's app)
 });
 
+test("Teachers' Day is October 5, never the first Sunday on another date", () => {
+  for (const [year, sunday] of [[2026, 4], [2027, 3], [2028, 1]]) {
+    expect(key(at(year, 9, sunday, 12))).toBe('say.hi.weekend');
+    // The app's birthday has priority on the same date; a client's app has no KBTU birthday.
+    expect(key(at(year, 9, 5, 12))).toBe(__BRAND__ ? 'say.hi.teachers' : 'say.hi.birthday');
+  }
+});
+
+test('academic greetings cross New Year using the selected calendar and stop after five days', () => {
+  const hi = (y: number, m: number, d: number, terms = TERMS) => pickHi(at(y, m, d, 12), '', null, null, null, time, [], terms)?.key;
+  expect(hi(2027, 0, 3)).toBe('say.hi.sessionDone');
+  expect(hi(2027, 0, 3, MASTER)).toBe('say.hi.exams');
+  expect(hi(2027, 0, 4)).toBe('say.hi.sessionDone');
+  expect(hi(2027, 0, 5)).toBe('say.hi.day');
+  expect(hi(2027, 0, 8, MASTER)).toBe('say.hi.exams');
+  expect(hi(2027, 0, 9, MASTER)).toBe('say.hi.sessionDone');
+  expect(hi(2027, 0, 13, MASTER)).toBe('say.hi.sessionDone');
+  expect(hi(2027, 0, 14, MASTER)).toBe('say.hi.day');
+  expect(hi(2028, 0, 18)).toBe('say.hi.day'); // last year's calendar must not repeat
+});
+
 test('the timetable: a free window, the day done; a holiday beats them, they beat the exam season', () => {
   const day = (y: number, m: number, d: number, h: number) => at(y, m, d, h);
   const slot = (b: number, e: number) => ({ c: { subject: 'Calculus' } as ClassItem, b, e });
@@ -100,10 +122,22 @@ test('the timetable: a free window, the day done; a holiday beats them, they bea
   expect(hi(tue(17), tt)?.key).toBe('say.hi.done');
   expect(hi(tue(20), tt)?.key).toBe('say.hi.evening'); // long done
   expect(hi(tue(7), tt)?.key).toBe('say.hi.early');
+  expect(hi(tue(13), [])?.key).toBe('say.hi.day'); // no timetable is not a free window
+  expect(hi(tue(17), [])?.key).toBe('say.hi.day'); // nor a finished school day
   const dec = (h: number) => day(2026, 11, 8, h);
   expect(hi(dec(13), [slot(dec(9), dec(12))])?.key).toBe('say.hi.done');
   const n17 = (h: number) => day(2026, 10, 17, h);
   expect(hi(n17(13), [slot(n17(9), n17(12))])?.key).toBe('say.hi.students');
+});
+
+test('the day-done window starts at the latest end, including overlapping classes', () => {
+  const tue = (h: number) => at(2026, 10, 10, h);
+  const today = [[9, 15], [10, 11]].map(([b, e]) => ({ c: { subject: 'Calculus' } as ClassItem, b: tue(b), e: tue(e) }));
+  const hi = (h: number) => pickHi(tue(h), '', null, null, null, time, today)?.key;
+  expect(hi(14)).toBe('say.hi.day'); // the earlier-starting class still runs
+  expect(hi(15)).toBe('say.hi.done');
+  expect(hi(17)).toBe('say.hi.done');
+  expect(hi(19)).toBe('say.hi.evening');
 });
 
 test("a friend's event today, after my own", () => {
@@ -116,4 +150,15 @@ test("a friend's event today, after my own", () => {
   expect(up([ev(now + 7200, { status: 'going' }, []), ev(now + 3600, null, ['Dana'])])).toMatchObject({ kind: 'event' });
   expect(up([ev(now + 86400, null, ['Dana']), ev(now - 60, null, ['Dana'])])).toBeNull(); // tomorrow, started
   expect(pickHi(now, '', f, null, null, hhmm)).toMatchObject({ key: 'say.hi.friend', vars: { who: 'Dana', what: 'Open mic', time: '18:00' } });
+});
+
+test("a friend's event uses Almaty's day across the UTC date and year boundaries", () => {
+  const ev = (startsAt: number) => ({ title: 'Open mic', startsAt, status: 'published', my: null,
+    friends: [{ name: 'Dana' }], emoji: null, org: { emoji: null } }) as unknown as EventCard;
+  const up = (now: number, event: EventCard) => nextUp(now, [], [event], () => '', () => '');
+  const utc = (s: string) => Date.parse(s) / 1000;
+  expect(up(utc('2026-12-31T18:00:00Z'), ev(utc('2026-12-31T19:00:00Z')))).toBeNull(); // 23:00 -> tomorrow 00:00
+  const now = utc('2026-12-31T19:01:00Z'), next = up(now, ev(utc('2027-01-01T01:00:00Z')));
+  expect(pickHi(now, '', next, null, null, time)).toMatchObject({ key: 'say.hi.friend', vars: { time: '06:00' } });
+  expect(pickHi(now + EVERY - 1, '', next, null, now, time)).toBeNull();
 });
