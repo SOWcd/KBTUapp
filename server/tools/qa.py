@@ -399,6 +399,9 @@ def fake_ai_app():
     return app.create()
 
 
+DEMO = "qa-demo-code-for-a-plain-browser-0123456789"  # --demo: PLAY_DEMO wants 32+ characters
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8790)
@@ -409,6 +412,7 @@ def main() -> None:
     ap.add_argument("--now", type=int, help="the clock starts at this Unix time (stable screens for snapshots)")
     ap.add_argument("--ako", action="store_true", help="the Academy of Corporate Education takes applications (ako)")
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
+    ap.add_argument("--demo", action="store_true", help=f"the stores' demo sign-in on: a plain browser opens /play-demo?k={DEMO}")
     ap.add_argument("--covers", metavar="DIR", help="each picture in DIR the cover of one more published event (covers)")
     a = ap.parse_args()
     if a.now:
@@ -438,6 +442,8 @@ def main() -> None:
            "APPEALS": os.environ.get("APPEALS", "1"), "ASK": os.environ.get("ASK", "1"), "GALLERY": os.environ.get("GALLERY", "1"),  # the student forum on, as it will be after its policy part
            "VOLUNTEERS": os.environ.get("VOLUNTEERS", "openmic" if a.big else ""),
            "REPORTS": "1" if a.reports else os.environ.get("REPORTS", "")}  # --big: the volunteers' door (big)
+    if a.demo:
+        env["PLAY_DEMO"] = DEMO
     subprocess.run([sys.executable, "-m", "uvicorn", "tools.qa:fake_ai_app" if a.fake_ai else "tools.qa:real_app", "--factory", "--host", "127.0.0.1", "--port", str(a.port),
                     "--log-level", "warning"], cwd=SERVER, env=env)
 
