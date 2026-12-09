@@ -108,6 +108,40 @@ def test_reactions_to_the_author(env, monkeypatch):
     assert outbox._render(con, {**row, "user_id": ids[1], "lang": "en", "tg_id": 2}) is None            # only to its author
 
 
+def test_one_reactions_notice_a_round_and_the_milestone_from_what_was_shown(env, monkeypatch):
+    con, ids, t = world(env, monkeypatch)
+    a = ids[0]
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (2, ?, 'Another one', 'live', 41, ?, ?)",
+                (a, T, T))
+    con.execute("UPDATE fchan_posts SET reactions = ? WHERE id IN (1, 2)", (json.dumps({"\U0001f44d": 5}),))
+    tick(con, t)
+    assert queued(con, "fch_reactions") == [a]     # two posts past 5: one notice
+    row = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_reactions'").fetchone())
+    con.execute("UPDATE fchan_posts SET reactions = ? WHERE id IN (1, 2)", (json.dumps({"\U0001f44d": 9}),))
+    text, _, _ = outbox._render(con, {**row, "lang": "en", "tg_id": 1})
+    assert text == texts.bot_message("en", "fch_reactions", n=9)[0]             # delivered at 9
+    con.execute("UPDATE bot_outbox SET sent_at = ?, send_after = ? WHERE id = ?", (t[0], t[0], row["id"]))
+    con.execute("UPDATE fchan_posts SET reactions = ? WHERE id = ?", (json.dumps({"\U0001f44d": 10}), row["ref"][3:]))
+    t[0] += 86400
+    tick(con, t)
+    assert con.execute("SELECT sent_at FROM bot_outbox WHERE id = ?", (row["id"],)).fetchone()[0] is not None  # 10 < twice 9
+
+
+def test_hot_notice_rechecked_at_delivery(env, monkeypatch):
+    con, ids, t = world(env, monkeypatch)
+    a, b, c_, d, e, f, g = ids
+    for who in (b, c_, d):
+        comment(con, 1, who, t[0])
+    tick(con, t)
+    rows = {r["user_id"]: dict(r) for r in con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_hot'").fetchall()}
+    assert set(rows) == {e, f, g}
+    con.execute("INSERT INTO fchan_hearts (post_id, user_id) VALUES (1, ?)", (e,))
+    assert outbox._render(con, {**rows[e], "lang": "ru", "tg_id": 5}) is None   # reacted meanwhile
+    assert outbox._render(con, {**rows[f], "lang": "ru", "tg_id": 6}) is not None
+    t[0] += 3600
+    assert outbox._render(con, {**rows[f], "lang": "ru", "tg_id": 6}) is None   # the hour's talk is over
+
+
 def test_texts_open_with_an_emoji():
     for lang in ("ru", "kk", "en"):
         for kind in ("fch_hot", "fch_reactions"):
