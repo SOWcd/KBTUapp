@@ -58,10 +58,12 @@
   .card:active { transform: scale(0.97); transition: transform var(--t-press); }
   /* the object: above the words on a small cover; it drifts a little, each in its own time (only the compositor moves
      it); under another sheet and for reduced motion it rests */
-  .art { position: absolute; z-index: -1; top: -10%; left: 50%; width: 118%; height: auto; max-width: none; transform: translateX(-50%); pointer-events: none;
+  .art { position: absolute; z-index: -1; top: -15%; left: 50%; width: 116%; height: auto; max-width: none; transform: translateX(-50%); pointer-events: none;
     animation: drift 7s calc(var(--i) * -1.7s) ease-in-out infinite alternate; animation-play-state: var(--sheet-loop, running); }
   @keyframes drift { from { translate: 0 -2px; } to { translate: 0 3px; } }
   @media (prefers-reduced-motion: reduce) { .art { animation: none; } }
+  /* a small cover's words stand on black: the picture's foot sinks into it */
+  .card::after { content: ''; position: absolute; z-index: -1; inset: 45% 0 0; background: linear-gradient(transparent, black 62%); }
   .tx { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; max-width: 100%; }
   .tx b { font: 700 var(--fs-t3)/1.1 var(--font-display); letter-spacing: -0.022em; }
   .tx i { display: flex; align-items: center; gap: 6px; font: 500 var(--fs-sub)/1.3 var(--font-text); opacity: 0.72; }
@@ -70,7 +72,8 @@
   .tag { position: absolute; top: var(--s-4); left: var(--s-4); padding: 5px 9px; border-radius: var(--r-full); background: white; color: black; font: 700 var(--fs-micro)/1 var(--font-text); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
   /* a wide cover: the object large on the right, the name large on the left */
   .card:nth-child(3n + 1) { grid-column: span 2; aspect-ratio: auto; min-height: 152px; justify-content: center; padding: var(--s-5); }
-  .card:nth-child(3n + 1) .art { top: 50%; left: auto; right: -4%; width: auto; height: 132%; transform: translateY(-50%); }
+  .card:nth-child(3n + 1) .art { top: 46%; left: auto; right: -2%; width: auto; height: 122%; transform: translateY(-50%); }
+  .card:nth-child(3n + 1)::after { content: none; }
   .card:nth-child(3n + 1) .tx { max-width: 58%; }
   .card:nth-child(3n + 1) .tx b { font-size: var(--fs-t1); }
   /* 320 px: a name is never broken inside a word; the type steps down */
