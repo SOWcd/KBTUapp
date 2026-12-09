@@ -219,7 +219,7 @@ def test_verified_proposals_and_owner_approval_are_separate_from_forms(env):
         r = c.get("/api/admin/research", headers=tma(who))
         assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
         assert r.json()[0]["person"]["id"] == ids[A] and not r.json()[0]["approved"]
-        assert r.json()[0]["questions"].startswith("1. Where do you study? (Library / Home)\n2. How quiet is it? [scale]")
+        assert r.json()[0]["questions"].startswith("1. Where do you study? (Library / Home)\n2. How quiet is it? [scale low: Loud high: Silent]")
     url = f"/api/admin/research/{row['id']}"
     for who in (A, ADMIN, MOD):
         assert c.post(url, headers=tma(who), json={"approved": True}).status_code == 403
@@ -336,33 +336,45 @@ def test_author_sees_answers_without_names_exports_and_closes(env):
     assert c.post(f"/api/admin/research/{rid}", headers=tma(OWNER), json={"approved": True}).status_code == 204
     slug = f"r{rid}"
     # an answer under the old wording (said only the creator sees it) never reaches the author
-    con.execute("INSERT INTO research_answers (id, form_id, user_id, answers, consent, day) SELECT 'old', form_id, NULL, '{\"q4\": \"x\"}', '2026-11-24', NULL FROM research_forms")
+    con.execute("INSERT INTO research_answers (id, form_id, user_id, answers, consent, day, released) SELECT 'old', form_id, NULL, '{\"q4\": \"x\"}', '2026-11-24', NULL, 1 FROM research_forms")
     signed = {"answers": {"q1": "__other__", "q1~": "=Dorm", "q2": "4", "q3": ["Light", "Space"]}, "consent": research.ANSWER_CONSENT}
-    assert c.post(f"/api/research/{slug}/answers", headers=tma(B), json=signed).status_code == 204
     anon = {"answers": {"q1": "Home", "q4": "More chairs"}, "anonymous": True, "consent": research.ANSWER_CONSENT}
-    assert c.post(f"/api/research/{slug}/answers", headers=tma(MOD), json=anon).status_code in (204, 403)
+    assert c.post(f"/api/research/{slug}/answers", headers=tma(B), json=signed).status_code == 204
     for who in (B, OWNER, MOD):  # only the author: not the owner, not someone who answered
         assert c.get(f"/api/research/{slug}/results", headers=tma(who)).status_code == 404
         assert c.post(f"/api/research/{slug}/close", headers=tma(who)).status_code == 404
     r = c.get(f"/api/research/{slug}/results", headers=tma(A))
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
-    got = r.json()
+    assert r.json() == {"answers": [], "closed": False, "waiting": 1}  # one answer alone would name its sender
+    more = [login(c, 40 + i, f"s{i}")["id"] and 40 + i for i in range(5)]
+    for who in more[:3]:
+        assert c.post(f"/api/research/{slug}/answers", headers=tma(who), json=anon).status_code == 204
+    assert c.get(f"/api/research/{slug}/results", headers=tma(A)).json()["waiting"] == 4
+    assert c.post(f"/api/research/{slug}/answers", headers=tma(more[3]), json=anon).status_code == 204  # the fifth seals a batch
+    got = c.get(f"/api/research/{slug}/results", headers=tma(A)).json()
+    assert got["waiting"] == 0 and len(got["answers"]) == research.BATCH
     assert {"q1": "=Dorm", "q2": "4", "q3": ["Light", "Space"]} in got["answers"] and got["closed"] is False
     assert all("x" != a.get("q4") for a in got["answers"])
-    assert set(got) == {"answers", "closed"} and all(set(a) <= {"q1", "q2", "q3", "q4"} for a in got["answers"])
+    assert set(got) == {"answers", "closed", "waiting"} and all(set(a) <= {"q1", "q2", "q3", "q4"} for a in got["answers"])
+    assert c.post(f"/api/research/{slug}/answers", headers=tma(more[4]), json=anon).status_code == 204
+    assert c.get(f"/api/research/{slug}/results", headers=tma(A)).json()["waiting"] == 1
     name, data, caption = research.export(con, Viewer(ids[A], "user", True), slug)
     rows_ = list(csv.reader(io.StringIO(data.decode().lstrip("\ufeff")), delimiter=";"))
     assert name == f"{slug}.csv" and caption == texts.RESEARCH_CAPTION["ru"].format(title=PROPOSAL["title"])
     assert rows_[0] == [q["label"] for q in QUESTIONS] and ["'=Dorm", "4", "Light; Space", ""] in rows_
-    assert len(rows_) == 1 + len(got["answers"])
+    assert len(rows_) == 1 + research.BATCH
+    with pytest.raises(ApiError, match="rate_limited"):  # one export a minute
+        research.export(con, Viewer(ids[A], "user", True), slug)
     with pytest.raises(ApiError, match="not_found"):
         research.export(con, Viewer(ids[B], "user", True), slug)
     assert c.post(f"/api/research/{slug}/close", headers=tma(A)).status_code == 204
     assert c.post(f"/api/research/{slug}/close", headers=tma(A)).status_code == 204  # twice: no error
     assert not c.get("/api/research", headers=tma(B)).json()
     mine = c.get("/api/research", headers=tma(A)).json()
-    assert mine[0]["closed"] is True and mine[0]["answers"] == len(got["answers"]) + 1
-    assert c.get(f"/api/research/{slug}/results", headers=tma(A)).json()["closed"] is True
+    assert mine[0]["closed"] is True and mine[0]["answers"] == research.BATCH + 2
+    assert c.get(f"/api/research/{slug}/results", headers=tma(A)).json() | {"answers": None} == {"answers": None, "closed": True, "waiting": 1}  # the last one stays sealed
+    assert c.post(f"/api/admin/research/{rid}", headers=tma(OWNER), json={"approved": True}).status_code == 204
+    assert c.get("/api/research", headers=tma(A)).json()[0]["closed"] is True  # a repeat yes never reopens the author's Close
     assert c.post(f"/api/research/{slug}/answers", headers=tma(OWNER), json=signed).json()["error"] in ("closed", "need_student")
     # the author leaves: the survey stays, with no one able to read it from the app
     delete_now(c, cfg, tma(A))

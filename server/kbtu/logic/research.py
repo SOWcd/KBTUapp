@@ -19,9 +19,11 @@ from .seats import notify
 
 CONSENT = "2026-12-08"  # web research.consent (published to students once approved); separate from the account's consent
 ANSWER_CONSENT = "2026-12-08"  # web research.signedConsent / anonymousConsent: the author sees answers, without names
+AUTHOR_SINCE = "2026-12-08"  # the first answer consent that names the author: only answers from it on reach them
+BATCH = 5  # the author sees answers only in sealed batches of 5: a new sheet can't be matched to whoever just answered
 A_DAY, KEEP = 3, 180 * 86400
 ANSWER_KEEP = 365 * 86400
-BODY_MOST = 1 << 18  # 20 questions of 30 options fit even when JSON escapes every character
+BODY_MOST = 1 << 18  # a real 20-question survey, with room to spare (check_spec caps every field)
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
 LIMITS = {"title": 120, "goal": 1200, "organizer": 200}
 QUESTIONS = 20
@@ -49,20 +51,35 @@ def _mine(con, v: Viewer, slug: str):
 
 
 def _answers(con, fid: int) -> list[dict]:
-    # Only answers given under the consent that names the author; random ids: no order, no time, no account.
-    return [json.loads(r[0]) for r in rows(con, "SELECT answers FROM research_answers WHERE form_id = ? AND consent = ? ORDER BY id",
-                                           fid, ANSWER_CONSENT)]
+    # Released answers given under a consent that names the author; random ids: no order, no time, no account.
+    return [json.loads(r[0]) for r in rows(con, """SELECT answers FROM research_answers
+        WHERE form_id = ? AND consent >= ? AND released = 1 ORDER BY id""", fid, AUTHOR_SINCE)]
+
+
+def _release(con, fid: int) -> None:
+    """Seal a batch once BATCH unreleased answers gathered (inside the answer's transaction). The rest wait, also
+    after closing: releasing a last small batch would let the author tell its few senders apart."""
+    if one(con, "SELECT COUNT(*) FROM research_answers WHERE form_id = ? AND released = 0 AND consent >= ?", fid, AUTHOR_SINCE)[0] >= BATCH:
+        con.execute("UPDATE research_answers SET released = 1 WHERE form_id = ? AND released = 0 AND consent >= ?", (fid, AUTHOR_SINCE))
 
 
 def results(con, v: Viewer, slug: str) -> dict:
-    """The author's view of their survey's answers: each sheet as given, nothing about who gave it."""
+    """The author's view of their survey's answers: each sheet as given, nothing about who gave it; `waiting` answers
+    show once a batch of BATCH gathers."""
     with tx(con, write=False):
         f = _mine(con, v, slug)
-        return {"answers": _answers(con, f["id"]), "closed": f["closed_at"] is not None}
+        waiting = one(con, "SELECT COUNT(*) FROM research_answers WHERE form_id = ? AND released = 0", f["id"])[0]
+        return {"answers": _answers(con, f["id"]), "closed": f["closed_at"] is not None, "waiting": waiting}
+
+
+_exported: dict[int, int] = {}  # shortcut: per worker, so the real cap is one a minute x workers; enough against a tap storm
 
 
 def export(con, v: Viewer, slug: str, lang: str = "ru") -> tuple[str, bytes, str]:
     """(file name, the file, caption) for the bot to send the author: a column per question, a row per answer sheet."""
+    if _exported.get(v.id, 0) > core.now() - 60:
+        raise ApiError("rate_limited", "export")
+    _exported[v.id] = core.now()
     with tx(con, write=False):
         f = _mine(con, v, slug)
         spec, got = json.loads(f["spec"]), _answers(con, f["id"])
@@ -113,6 +130,7 @@ def answer(con, v: Viewer, slug: str, body: object) -> None:
         con.execute("""INSERT INTO research_answers (id, form_id, user_id, answers, consent, day)
             VALUES (?, ?, ?, ?, ?, ?)""", (secrets.token_hex(16), f["id"], None if anonymous else v.id,
                 json.dumps(out, ensure_ascii=False), ANSWER_CONSENT, None if anonymous else core.now() // 86400 * 86400))
+        _release(con, f["id"])
 
 
 def propose(con, v: Viewer, body: object) -> None:
@@ -144,6 +162,8 @@ def propose(con, v: Viewer, body: object) -> None:
 
 def _spec(fields: dict, questions: object, lang: object) -> dict:
     """The builder's questions as a one-section form spec (forms.check_spec has the final word on every field)."""
+    if len(fields["goal"]) + len(fields["organizer"]) > 1198:  # the intro holds both whole (forms.check_spec: 1200)
+        raise ApiError("bad_input", "goal")
     if not isinstance(questions, list) or not 1 <= len(questions) <= QUESTIONS or not all(isinstance(q, dict) for q in questions):
         raise ApiError("bad_input", "questions")
     keep = ("type", "label", "options", "other", "low", "high", "required")
@@ -153,9 +173,14 @@ def _spec(fields: dict, questions: object, lang: object) -> dict:
 
 
 def _summary(spec: dict) -> str:
-    """The questions as lines for Admin's review: the label, and a choice's options after it."""
-    return "\n".join(f"{i}. {q['label']}" + (f" ({' / '.join(q['options'])})" if q.get("options") else f" [{q['type']}]")
-                     for i, q in enumerate(spec["sections"][0]["questions"], 1))[:4000]
+    """The questions as lines for Admin's review: the label, then a choice's options or a scale's ends; all of it, or
+    the proposal is refused (the owner approves only what he saw)."""
+    out = "\n".join(f"{i}. {q['label']}" + (f" ({' / '.join(q['options'])})" if q.get("options") else f" [{q['type']}"
+                     + "".join(f" {k}: {q[k]}" for k in ("low", "high") if q.get(k)) + "]")
+                     for i, q in enumerate(spec["sections"][0]["questions"], 1))
+    if len(out) > 4000:
+        raise ApiError("bad_input", "questions")
+    return out
 
 
 def requests(con, v: Viewer) -> list[dict]:
@@ -177,7 +202,7 @@ def approve(con, v: Viewer, rid: int, body: object) -> None:
         # Owner only, checked from today's row; a stale viewer role is not enough.
         if not one(con, "SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND is_founder = 1 AND banned_at IS NULL", v.id):
             raise ApiError("forbidden")
-        r = one(con, "SELECT user_id, goal, spec FROM research_requests WHERE id = ? AND created_at >= ?", rid, core.now() - KEEP)
+        r = one(con, "SELECT user_id, goal, spec, approved_at FROM research_requests WHERE id = ? AND created_at >= ?", rid, core.now() - KEEP)
         if not r:
             raise ApiError("not_found")
         con.execute("UPDATE research_requests SET approved_at = ? WHERE id = ?", (core.now() if body["approved"] else None, rid))
@@ -186,10 +211,10 @@ def approve(con, v: Viewer, rid: int, body: object) -> None:
         slug = f"r{rid}"
         f = one(con, "SELECT id, closed_at FROM forms WHERE slug = ?", slug)
         if body["approved"] and not f:
-            fid = forms.create(con, slug, json.loads(r["spec"]) | {"research": True, "about": r["goal"]})
+            fid = forms.create(con, slug, json.loads(r["spec"]) | {"research": True, "about": r["goal"]}, request=True)
             con.execute("UPDATE research_forms SET owner_id = ? WHERE form_id = ?", (r["user_id"], fid))
             notify(con, r["user_id"], "research_live", f"rl:{rid}")
-        elif body["approved"] and f["closed_at"] is not None:  # an Undo undone: open again
+        elif body["approved"] and r["approved_at"] is None and f["closed_at"] is not None:  # an Undo undone (never the author's own Close): open again
             con.execute("UPDATE forms SET closed_at = NULL WHERE id = ?", (f["id"],))
         elif not body["approved"] and f and f["closed_at"] is None:
             forms.close(con, slug)

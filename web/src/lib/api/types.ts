@@ -1076,7 +1076,7 @@ export interface ResearchRequest {
   id: Id; title: string; goal: string; questions: string; organizer: string; person: PersonRef; username: string | null; at: Ts; approved: boolean;
 }
 /** the author's view: each answer sheet as given, nothing about who gave it */
-export interface ResearchResults { answers: ResearchAnswers[]; closed: boolean }
+export interface ResearchResults { answers: ResearchAnswers[]; closed: boolean; waiting: number } // waiting: sealed until a batch of 5
 
 /** Private support data; never embedded in another person's card. */
 export interface Support {

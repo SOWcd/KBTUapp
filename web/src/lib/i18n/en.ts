@@ -301,6 +301,7 @@ const en: Dict = {
   'research.mine': "My survey",
   'research.closedMark': "closed",
   'research.noAnswers': "No answers yet. Share the link in your group chats",
+  'research.waiting': "{n} more answers. They show once 5 gather, so no one can be recognised by when they answered",
   'research.csv': "Get a CSV in Telegram",
   'research.csvSent': "The file is in your chat with the bot",
   'research.close': "Close the survey",

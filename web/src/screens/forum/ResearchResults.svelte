@@ -39,7 +39,7 @@
     if (sending) return;
     sending = true; haptic.tap();
     try { await api.exportResearch(survey.slug); haptic.ok(); say(t('research.csvSent'), 'raising_hands_3d_default'); }
-    catch (e) { haptic.error(); say(t(e instanceof ApiErr && e.message === 'no_dm' ? 'att.noDm' : 'common.error'), 'warning_3d'); }
+    catch (e) { haptic.error(); say(t(e instanceof ApiErr && e.message === 'no_dm' ? 'att.noDm' : e instanceof ApiErr && e.code === 'rate_limited' ? 'research.csvSent' : 'common.error'), 'warning_3d'); }
     finally { sending = false; }
   }
   async function shut() {
@@ -53,15 +53,16 @@
 
 <Sheet {overlay} icon={ChartNoAxesColumn} title={survey.title} heading={survey.title} full>
   <div class="results">
-    <p class="t-foot dim">{t('research.mine')}{closed ? ` · ${t('research.closedMark')}` : ''} · {t('research.answers', { n: fmtNum(res?.answers.length ?? survey.answers) })}</p>
+    <p class="t-foot dim">{t('research.mine')}{closed ? ` · ${t('research.closedMark')}` : ''} · {t('research.answers', { n: fmtNum(res ? res.answers.length + res.waiting : survey.answers) })}</p>
     {#if failed}
       <p class="t-foot">{t('common.error')}</p>
       <Button kind="gray" onclick={load}>{t('common.retry')}</Button>
     {:else if !res}
       <p class="t-foot" role="status">{t('research.loading')}</p>
-    {:else if !res.answers.length}
+    {:else if !res.answers.length && !res.waiting}
       <p class="t-body">{t('research.noAnswers')}</p>
     {:else}
+      {#if res.waiting}<p class="t-foot dim">{t('research.waiting', { n: fmtNum(res.waiting) })}</p>{/if}
       {#each questions as q (q.id)}
         <section class="question surface">
           <h3 class="t-h3">{q.label}</h3>

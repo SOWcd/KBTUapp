@@ -1446,7 +1446,7 @@ CREATE TABLE research_answers (
       answers TEXT NOT NULL,
       consent TEXT NOT NULL,
       day INTEGER CHECK ((day IS NULL) = (user_id IS NULL))
-    ) STRICT, WITHOUT ROWID;
+    , released INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID;
 CREATE TABLE research_forms (
       form_id INTEGER PRIMARY KEY REFERENCES forms(id) ON DELETE CASCADE,
       about TEXT NOT NULL CHECK (length(about) BETWEEN 1 AND 200)

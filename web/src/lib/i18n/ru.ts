@@ -302,6 +302,7 @@ const ru = {
   'research.mine': "Мой опрос",
   'research.closedMark': "закрыт",
   'research.noAnswers': "Пока никто не ответил. Поделись ссылкой в чатах группы",
+  'research.waiting': "Ещё ответов: {n}. Они появятся, когда наберётся 5: так никого нельзя узнать по времени ответа",
   'research.csv': "Получить CSV в Telegram",
   'research.csvSent': "Файл в чате с ботом",
   'research.close': "Закрыть опрос",

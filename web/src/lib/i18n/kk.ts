@@ -301,6 +301,7 @@ const kk: Dict = {
   'research.mine': "Менің сауалнамам",
   'research.closedMark': "жабық",
   'research.noAnswers': "Әзірге ешкім жауап бермеді. Сілтемені топ чаттарында бөліс",
+  'research.waiting': "Тағы {n} жауап. 5 жиналғанда көрінеді: солай ешкімді жауап уақытынан тануға болмайды",
   'research.csv': "CSV-ді Telegram-ға алу",
   'research.csvSent': "Файл ботпен чатта",
   'research.close': "Сауалнаманы жабу",

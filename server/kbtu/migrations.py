@@ -532,8 +532,9 @@ MIGRATIONS: list[tuple[int, str]] = [
     (307, """ALTER TABLE fchan_posts ADD COLUMN topic TEXT;
     CREATE INDEX fchan_posts_topic ON fchan_posts(topic) WHERE topic IS NOT NULL;"""),
     # Research made by students: a proposal keeps its typed questions; approval publishes them as a form its author owns
-    # (the author leaves: the survey stays, ownerless)
+    # (the author leaves: the survey stays, ownerless); the author sees answers only in sealed batches (research.BATCH)
     (308, """ALTER TABLE research_requests ADD COLUMN spec TEXT;
     ALTER TABLE research_forms ADD COLUMN owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
-    CREATE INDEX research_forms_by_owner ON research_forms(owner_id);"""),
+    CREATE INDEX research_forms_by_owner ON research_forms(owner_id);
+    ALTER TABLE research_answers ADD COLUMN released INTEGER NOT NULL DEFAULT 0;"""),
 ]
