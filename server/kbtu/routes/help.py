@@ -243,6 +243,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def assistant_voice_no(con: Con, v: Me):
         return logic.assistant.voice_withdraw(con, v)
 
+    @api.delete("/api/me/dislike")  # under /api/me, as the voice's
+    def assistant_dislike_no(con: Con, v: Me):
+        return logic.assistant.dislike_withdraw(con, v)
+
     @api.post("/api/assistant/vote")
     def assistant_vote(con: Con, v: BoardWrite, body: dict = Body(...)):
         return logic.assistant.vote(con, v, body)

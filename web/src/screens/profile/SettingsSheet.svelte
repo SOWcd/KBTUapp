@@ -395,6 +395,8 @@
              assistant card's words first, off takes it back at once -->
         {#if me.kriGoogle != null}{#key undo}<Row title={t('kri.gRow')} accessory="switch" checked={me.kriGoogle}
           onchange={async (on) => { if (!(on ? await sheets.ask({ title: t('kri.gT'), text: t('kri.gText'), ok: t('kri.gOn'), cancel: t('common.cancel') }) && await setKriGoogle(true) : await setKriGoogle(false))) undo++; }} />{/key}{/if}
+        <!-- the assistant's 👎 sends its words, my own yes (given at the first 👎): here only to take it back -->
+        {#if me.kriDislike}<Row title={t('kri.dRow')} accessory="switch" checked onchange={() => { me.kriDislike = null; api.kriDislikeOff().catch(() => { me.kriDislike = true; }); }} />{/if}
         <!-- the assistant's voice input, my own yes (given at the mic's first tap): here only to take it back -->
         {#if me.kriVoice}<Row title={t('kri.vRow')} accessory="switch" checked onchange={() => { me.kriVoice = false; api.kriVoiceOff().catch(() => { me.kriVoice = true; }); }} />{/if}
       </Group></div>

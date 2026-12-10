@@ -580,4 +580,10 @@ MIGRATIONS: list[tuple[int, str]] = [
       ON CONFLICT(code) DO UPDATE SET name_ru = excluded.name_ru, name_kk = excluded.name_kk,
         aliases = excluded.aliases, room = excluded.room, location = excluded.location, school = excluded.school,
         verified_at = excluded.verified_at, updated_at = excluded.updated_at;"""),
+    # my choice for a thumbs down in the assistant (assistant.DISLIKE_YES): send=1 keeps its question and answer, 0 only counts
+    (313, """CREATE TABLE kri_dislike (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      send INTEGER NOT NULL CHECK (send IN (0, 1)),
+      at INTEGER NOT NULL) STRICT;"""),
 ]
