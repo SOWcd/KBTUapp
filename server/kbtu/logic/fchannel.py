@@ -197,7 +197,7 @@ from .fchannel_bot import copy_done, unposted  # noqa: E402,F401
 from .fchannel_post import _next_id, reserve, _pics, _attach, next_post, NICK_FRESH, pick_nick  # noqa: E402,F401
 from .fchannel_post import signature, settle, _refused, _unpost, delete, _wipe, _notes_off, resigns  # noqa: E402,F401
 from .fchannel_post import resigned  # noqa: E402,F401
-from .fchannel_feed import FEED_RANK_MAX, FEED_AGE, FEED_SNAPSHOTS, _FEED_VISIBLE, REACTIONS  # noqa: E402,F401
+from .fchannel_feed import FEED_AGE, FEED_SNAPSHOTS, _FEED_VISIBLE, REACTIONS  # noqa: E402,F401
 from .fchannel_feed import _feed_hearts, _feed_comments, _feed_order, _feed_rows, _feed_account  # noqa: E402,F401
 from .fchannel_feed import _save_feed, feed_page, feed_post, _feed_cards, _reactions, set_reaction  # noqa: E402,F401
 from .fchannel_feed import set_heart, visit, mark_seen, _review, HOT, TALK_AGE, TALK_MIN, _faces, _top  # noqa: E402,F401
