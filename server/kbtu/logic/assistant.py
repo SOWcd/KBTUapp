@@ -3,8 +3,9 @@ knowing their school, course, timetable, the campus and what's on). One question
 the server hands the model a short brief of facts and takes back JSON: the words and up to three buttons (a room on
 the map, an event, a club, my classes, a Settings page, the Gallery, the news, a tab and the app's other screens, my
 club's Studio), each checked against the brief so nothing made up opens; a button only opens a screen. Sent to the
-model: the school, the course, this and the next day's classes and the next class within a week (subject, time, room),
-the coming public events, active clubs' public descriptions (a club the question names: its public events of the last and
+model: the school, the course, the academic calendar's week and coming dates (bachelor's or master's by the ID's
+letter, never the ID), this and the next day's classes and the next class within a week (subject, time, room),
+the coming public events, active clubs' public descriptions (a club the question names: its page's facts, its public events of the last and
 next 90 days and its latest public posts too) and campus places (which clubs I run never: Studio's button gets my club here, after the model); never
 the name, student ID, mail or phone. Only the EU host the privacy policy names. Kept: a count per day (30), not the
 questions. The campus facts are a table the admin and moderators keep current (below the assistant)."""
@@ -19,6 +20,7 @@ import secrets
 import sqlite3
 import time
 import unicodedata
+from datetime import date, timedelta
 from collections.abc import Callable
 from contextlib import closing
 from functools import cache
@@ -53,7 +55,10 @@ rudeness to you: answer briefly and kindly, without "I don't know". A room's flo
 (the map's rooms the question names, a campus place, a class), never from its number's digits, never a wing or a hall
 the facts don't put it in; a room the facts call unknown: say you don't know where it is and offer the map.
 For the next class, give its subject, time and room with a map button; an unknown room stays unknown.
-For what a club does, use its About and offer its club button. What to bring or prepare for an event: only what its
+For what a club does, use its About and offer its club button; a club with no About hasn't written about itself in the
+app yet: say so, give what its page holds (category, how to join, its application's questions, links) and offer its
+club button. The current week, exams and other term dates: only the academic calendar line; a row marked for another
+school or year isn't the student's. What to bring or prepare for an event: only what its
 description says; if the excerpt doesn't say, say it isn't specified and offer the event button.
 How an answer looks (students read it on a phone and skip a wall of text): the answer itself first, in one short
 line. Then at most three more short lines, only what this question needs, one fact a line, each on its own line (\n in
@@ -179,7 +184,7 @@ def _event_about(text: str, limit: int = 320) -> str:
 def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = True,
           campus_map: bool = True) -> tuple[str, set[str], set[int], set[int]]:
     """The facts for this student (and the rooms, events and clubs a button may open)."""
-    s = one(con, "SELECT school, course FROM students WHERE user_id = ?", v.id)
+    s = one(con, "SELECT school, course, student_id FROM students WHERE user_id = ?", v.id)  # the ID only picks the calendar
     t = now()
     local = time.gmtime(t + TZ)
     facts = rows(con, "SELECT * FROM campus_places ORDER BY kind, id") if campus_map else []
@@ -189,6 +194,8 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     lines = [f"Now: {WEEKDAYS[local.tm_wday]}, {time.strftime('%d %B %Y, %H:%M', local)} (Almaty).",
              f"The student: school {school or 'unknown'}{f' ({_name(dean, lang)})' if dean else ''}, year {s['course'] if s and s['course'] else 'unknown'}"
              f"{f' (so most likely intake {intake(s)})' if intake(s) else ''}, programme unknown."]
+    if cal := calendar_facts(s, time.strftime("%Y-%m-%d", local)):
+        lines.append(cal)
     rooms: set[str] = set()
     from .account import class_ends  # a class is 50 minutes of its hour
     lesson = lambda c: (f"{c['begins']}-{class_ends(c['ends'])} {c['subject']}{' (' + c['kind'] + ')' if c['kind'] else ''}, "
@@ -197,7 +204,7 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
         week = rows(con, "SELECT weekday, begins, ends, subject, kind, room FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins", v.id)
         today, hm = local.tm_wday + 1, time.strftime('%H:%M:%S', local)
         if not week:  # most askers never added it: the answer is how, not "I don't know"
-            lines.insert(2, "Next class: unknown, their timetable isn't in the app yet. They add it once: the portal's Schedule page "
+            lines.insert(2, "Next class: their timetable isn't in the app yet, so the answer is how to add it (known true). They add it once: the portal's Schedule page "
                             "saved (iPhone Safari: Share, Options, Web Archive; Android Chrome: the menu, Download page) and sent "
                             "to the app's bot in Telegram; the timetable button shows how.")
         shown = []
@@ -234,8 +241,10 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
                 + (f" (club {e['oid']})" if e["ost"] == "active" else "")
                 + f". About (excerpt): {_event_about(e['description']) or 'not specified'}", e["id"], e["oid"] if e["ost"] == "active" else None) for e in evs]
     public += [(2 if o["id"] in named else 0, f"[club {o['id']}] {o['name']}. About: {_fact_excerpt(_one_line(o['description']), 180) or 'not specified'}", None, o["id"]) for o in orgs]
-    # a club the question names: what it did and does (many write no About), its public events past the week and its posts
+    # a club the question names: what it did and does (many write no About), its page, its public events past the week and its posts
     for oid in named:
+        if page := club_page(con, oid):
+            public.append((2, page[0], None, oid))
         for e in rows(con, f"""SELECT id, title, starts_at FROM events WHERE org_id = ? AND status = 'published' AND visibility = 'public'
                 AND hidden_at IS NULL AND school IS NULL AND starts_at BETWEEN ? AND ? AND id NOT IN ({_qs(evs)})
                 ORDER BY starts_at DESC LIMIT 3""", oid, t - 90 * 86400, t + 90 * 86400, *(e["id"] for e in evs)):
@@ -296,24 +305,34 @@ def card(con, ctx: object) -> tuple[str, int | None, set[int]] | None:
                 e["external_url"] and "registration on an outside site (its page has the link)",
                 e["reg_until"] and f"registration until {_when(e['reg_until'])}",
                 e["first_year"] and "for first-year students", e["status"] == "cancelled" and "CANCELLED"]
-        about, eid, clubs, head = _event_about(e["description"], 1200), e["id"], {e["oid"]} | ({e["cid"]} if e["co"] else set()), "an event's page"
+        facts, about, eid, clubs, head = "; ".join(str(b) for b in bits if b), _event_about(e["description"], 1200), e["id"], \
+            {e["oid"]} | ({e["cid"]} if e["co"] else set()), "an event's page"
     else:
-        o = one(con, """SELECT o.id, o.name, o.kind, o.description, o.official, o.recruiting, o.links,
-              (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id) AS members,
-              (SELECT MIN(closes_at) FROM rounds r WHERE r.org_id = o.id AND r.status = 'open' AND r.closes_at > ?) AS round
-            FROM orgs o WHERE o.id = ? AND o.status = 'active'""", now(), ctx["id"])
-        if not o:
+        if not (page := club_page(con, ctx["id"])):
             return None
-        bits = [f"[club {o['id']}] {o['name']}", {"club": "a student club", "school": "a school of KBTU", "council": "a student council",
-                            "office": "a university office", "app": "this app's own page"}.get(o["kind"], o["kind"]),
-                "registered with the university" if o["official"] else "a student initiative", f"{o['members']} members",
-                f"taking applications in a recruitment round until {_when(o['round'])} (the Apply button on its page)" if o["round"]
-                else "taking join requests (the Apply button on its page)" if o["recruiting"]
-                else "not taking applications now (one can write to it with the Message the club button)",
-                (ls := shown_links(o["links"])) and f"links: {', '.join(ls)}"]
-        about, eid, clubs, head = o["description"], None, {o["id"]}, "a club's page"
-    facts = "; ".join(str(b) for b in bits if b) + (f". About: {_fact_excerpt(_one_line(about), 1200)}" if about else "")
+        (facts, about), eid, clubs, head = page, None, {ctx["id"]}, "a club's page"
+    facts += f". About: {_fact_excerpt(_one_line(about), 1200)}" if about else ""
     return _fact_excerpt(f'The student opened you from {head} in the app; "this", "it", "here", "they" mean it: {facts}', CARD_MAX), eid, clubs
+
+
+def club_page(con, oid: int) -> tuple[str, str] | None:
+    """What a club's page shows any student (an active org): its facts line and its About; else None."""
+    o = one(con, """SELECT o.id, o.name, o.kind, o.description, o.official, o.recruiting, o.links, o.category, o.join_questions,
+          (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id) AS members,
+          (SELECT MIN(closes_at) FROM rounds r WHERE r.org_id = o.id AND r.status = 'open' AND r.closes_at > ?) AS round
+        FROM orgs o WHERE o.id = ? AND o.status = 'active'""", now(), oid)
+    if not o:
+        return None
+    bits = [f"[club {o['id']}] {o['name']}", {"club": "a student club", "school": "a school of KBTU", "council": "a student council",
+                        "office": "a university office", "app": "this app's own page"}.get(o["kind"], o["kind"]),
+            "registered with the university" if o["official"] else "a student initiative", f"{o['members']} members",
+            f"taking applications in a recruitment round until {_when(o['round'])} (the Apply button on its page)" if o["round"]
+            else "taking join requests (the Apply button on its page)" if o["recruiting"]
+            else "not taking applications now (one can write to it with the Message the club button)",
+            (ls := shown_links(o["links"])) and f"links: {', '.join(ls)}",
+            o["category"] and f"category: {o['category']}",
+            (qs := [q[1] for q in json.loads(o["join_questions"] or "[]")]) and f"its application asks: {_fact_excerpt(_one_line('; '.join(qs)), 300)}"]
+    return "; ".join(str(b) for b in bits if b), o["description"]
 
 
 def _spend(con, v: Viewer) -> None:
@@ -412,6 +431,63 @@ def intake(s) -> int | None:
     """The year a student most likely entered, from their year of study (both already in the brief): a curriculum is
     the intake's."""
     return academic_year() - s["course"] + 1 if s and s["course"] else None
+
+
+# The academic calendar the app shows (web lib/academic.ts reads the same file; the image copies it, Dockerfile):
+# the teaching week as Me counts it and the rows still to come, each named as the app's English names them (acad.*).
+ACADEMIC = Path(__file__).parents[3] / "web/src/lib/academic.json"
+ACAD = {"schedule": "Timetable planning", "orientation": "Orientation, credit transfer, language test", "orient": "Orientation",
+        "adddrop": "Add/drop", "study": "Classes", "late": "Late registration, paid", "withdraw": "Withdrawal from a course",
+        "midterm": "Midterm", "holiday": "Public holiday", "regSpring": "Registration for the spring semester",
+        "regYear": "Registration for next year", "reg": "Course registration", "exams": "Exams, finals", "break": "Break",
+        "fx": "FX retakes", "final": "Final attestation, graduates", "practice": "Study practice and report defense",
+        "thesis": "Dissertation, project: plagiarism check, reviews"}
+WHO = {"ise": "ISE students", "site": "SITE students", "y1": "first-year students", "y12": "years 1-2", "y24": "years 2-4"}
+CAL_ROWS = 12
+
+
+@cache
+def calendar_terms() -> dict:
+    try:
+        return json.loads(ACADEMIC.read_text(encoding="utf-8"))
+    except OSError:  # no web tree next to the server: no calendar line, never a guessed date
+        return {}
+
+
+def calendar_facts(s, today: str) -> str:
+    """The calendar line for this student (`today` as YYYY-MM-DD in Almaty): master's by the ID's letter M (web
+    termsOf), rows for another school or year left out where theirs is known."""
+    master = bool(s and re.match(r"\d{2}M", s["student_id"] or ""))
+    terms = calendar_terms().get("MASTER" if master else "TERMS")
+    if not terms:
+        return ""
+    span = lambda r: ((a := r["at"].split("/"))[0] or a[-1], a[-1])  # noqa: E731 ("/to": until)
+    school = s["school"].casefold() if s and s["school"] else None
+    course = s["course"] if s else None
+
+    def theirs(who: str | None) -> bool:
+        if who is None or (school is None if who in ("ise", "site") else course is None):
+            return True  # everyone's, or the student's school/year unknown: kept, marked whose it is
+        if who in ("ise", "site"):
+            return school in school_keys().get(who, {who})
+        return course in {"y1": (1,), "y12": (1, 2), "y24": (2, 3, 4)}[who]
+
+    week = "not in a teaching term"
+    for x in terms:  # web semester(): week 1 holds the first day of classes, counted Monday to Sunday, to the exams' last day
+        row = lambda k: next((r for r in x["rows"] if r["key"] == k and "who" not in r), None)  # noqa: E731,B023
+        if x["key"] == "summer" or not (study := row("study")) or not (exams := row("exams")):
+            continue
+        a, b = span(study)
+        if a <= today <= span(exams)[1]:
+            mon = date.fromisoformat(a) - timedelta(days=date.fromisoformat(a).weekday())
+            wk = lambda d: (date.fromisoformat(d) - mon).days // 7 + 1  # noqa: E731
+            week = f"teaching week {min(wk(b), wk(today))} of {wk(b)}" + (", classes are over" if today > b else "")
+    rows_ = sorted((r for x in terms for r in x["rows"] if span(r)[1] >= today and theirs(r.get("who"))), key=lambda r: span(r)[0])
+    said = [f"{ACAD.get(r['key'], r['key'])}{' (' + WHO[r['who']] + ')' if r.get('who') else ''} "
+            + (f"until {span(r)[1]}" if r["at"].startswith("/") else span(r)[0] if span(r)[0] == span(r)[1] else f"{span(r)[0]} to {span(r)[1]}")
+            for r in rows_[:CAL_ROWS]]
+    return (f"Academic calendar ({'master' if master else 'bachelor'}'s, as the app shows it): today is {today}, {week}. "
+            f"Now and next: {'; '.join(said) or 'nothing more this academic year'}.")
 
 
 DOCS = None               # app.py sets a docs.Index when DOCS is on
