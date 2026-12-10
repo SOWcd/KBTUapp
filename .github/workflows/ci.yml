@@ -123,6 +123,13 @@ jobs:
       - run: e2e/linux.sh ${{ matrix.part }}
         env:
           QA_PYTHON: python
+      # the app's one question on Telegram for Android (e2e/android.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=android')
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-alert
+          path: web/e2e/results/alert-android-light.png
+          retention-days: 14
       # what changed, for the maintainer: each failing snapshot's expected, actual and diff pictures, and the traces
       - if: failure()
         uses: actions/upload-artifact@v4
