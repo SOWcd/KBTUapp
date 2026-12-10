@@ -32,7 +32,7 @@ def test_next_class_uses_only_my_two_days_and_no_identity(env, con, monkeypatch)
     assert "Next class (not yet started): today, 10:00-10:50 Physics (lecture), room 251A" in facts
     assert "Their classes today: 09:00-09:50 Calculus (lecture), room 305; 10:00-10:50 Physics" in facts
     assert "Their classes tomorrow: 09:00-09:50 Networks (lecture), room unknown" in facts
-    assert "SITE (School of IT and Engineering): room 180" in facts  # dean's office still comes from campus facts
+    assert "room 264, first-year support desk" in facts  # dean's office still comes from campus facts
     assert all(secret not in facts for secret in ("Ann", "Testov", "24Bann", "private@example.invalid", "+77001234567",
                                                   "Private Teacher", "Other student subject", "398", "Outside two days", "399"))
     out = assistant.answer(json.dumps({"text": "Physics at 10:00 in 251A.", "actions": [
@@ -269,7 +269,7 @@ def test_no_timetable_is_a_known_how_to(env, con):
     con.close()
 
 
-@pytest.mark.parametrize("school", ["BS", "Business School", "SAM"])
+@pytest.mark.parametrize("school", ["LW", "School of Law", "law"])
 def test_a_school_without_a_known_dean_office_is_never_guessed(env, con, school):
     c, cfg = env
     ann = login(c, 1, "ann")

@@ -261,7 +261,7 @@ def test_assistant_api_uses_only_server_facts_for_contacts(env, monkeypatch):
     hits = []
     monkeypatch.setattr(assistant, "DOCS", N(search=lambda *a, **kw: hits))
     with closing(db.connect(cfg.db_path)) as con:
-        con.execute("UPDATE campus_places SET location = 'Contact @campus' WHERE room = '180'")
+        con.execute("UPDATE campus_places SET location = 'Contact @campus' WHERE room = '264'")
     said = ["Ask @campus.\nSee https://docs.example/help.\nAsk @planted.\nRoom 180."]
 
     async def fake(*args, **kw):

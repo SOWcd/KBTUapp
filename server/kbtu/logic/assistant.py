@@ -226,7 +226,7 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     for kind, label in (("place", "Campus places"), ("office", "University offices")):
         lines.append(f"{label}: " + ("; ".join(f"{said(r)}: {where(r)}" for r in facts if r["kind"] == kind) or "none known"))
     known = "; ".join(f"{r['school']} ({said(r)}): {where(r)}" for r in facts if r["kind"] == "dean")
-    lines.append(f"Schools' dean's offices: {known}. Other schools' dean's offices: unknown." if known else "Schools' dean's offices: unknown.")
+    lines.append(f"Schools' dean's offices (a student goes there for cards: scholarship bank and transport; course re-credits; applications: expulsion, transfer, other; sick notes; the study process): {known}. Other schools' dean's offices: unknown." if known else "Schools' dean's offices: unknown.")
     rooms |= {r["room"] for r in facts if r["room"] and ROOM.match(r["room"])}
     # the afisha's own (seats.on_afisha: an initiative's event only with an official co-host, or if it's mine)
     evs = rows(con, f"""SELECT e.id, e.title, e.description, e.starts_at, e.place, e.online, o.name AS org, o.id AS oid, o.status AS ost FROM events e JOIN orgs o ON o.id = e.org_id
