@@ -1,6 +1,6 @@
 // The sheets' openers, each written once (sheets.ts holds `sheets`; this fills it as it loads, App imports it first), and
 // the deep links' table. Every sheet is its own chunk: a dynamic import here, never a static one.
-import type { Component } from 'svelte';
+import { flushSync, type Component } from 'svelte';
 import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
 import { t } from '../i18n/index.svelte';
@@ -65,6 +65,7 @@ export const chunks = {
   // what used to be pages beside a tab's screen: warmed ahead, so their sheets open in the tap's frame
   feed: () => import('../../screens/afisha/Feed.svelte'),
   news: () => import('../../screens/afisha/News.svelte'),
+  search: () => import('../../screens/sheets/SearchSheet.svelte'),
   friends: () => import('../../screens/profile/Friends.svelte'),
   academic: () => import('../../screens/sheets/AcademicSheet.svelte'),
   games: () => import('../../screens/games/Games.svelte'),
@@ -316,6 +317,9 @@ export const openers = {
   /** a channel post's comments, written and read in the app; link: the same thread in Telegram, for the rest */
   channelThread: (post: { id: Id; body: string; mine: boolean; anon: boolean; link: string }) => lazy(() => import('../../screens/forum/ChannelThread.svelte'), { post }),
   askPeople: (ask: Id, title: string) => lazy(() => import('../../screens/forum/AskPeople.svelte'), { ask, title }),
+  /** the app's global search over the tab I am on (never a tab switch): mounted in the tap, so its field takes the
+   *  focus there and iOS shows the keyboard (the chunk is warmed with the app) */
+  search: () => { void lazy(chunks.search, {}); flushSync(); },
   /** every chat of the directory */
   chats: (chats: Chat[]) => lazy(() => import('../../screens/sheets/ChatsSheet.svelte'), { chats }),
   /** the AI page in Admin: the translator's state and work */

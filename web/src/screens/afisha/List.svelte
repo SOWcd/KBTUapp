@@ -330,7 +330,8 @@
     return null;
   });
   let stories = $state<ReturnType<typeof StoryRow>>();
-  const mapHere = $derived(kriCorner() && areaOn('map')); // a guest's corner of the tab bar is the map already
+  // a guest's corner of the tab bar is the map already; where the side pills are, the right one is (ui/StandaloneBar)
+  const mapHere = $derived(kriCorner() && areaOn('map'));
   function toSearch(e: MouseEvent) {
     const page = (e.currentTarget as HTMLElement).closest('.scroll');
     if (!page) return;
@@ -481,7 +482,7 @@
   {#if fresh === '26'}
     {#await import('./Today26.svelte') then m}
       <m.default bind:q {searching} {cards} {now} {today} events={coming} tickets={rest} next={upNext} askSched={showClasses && askSched} {look} {backOf} {canGo} {tap}
-        head={intro} {circles} find={!ui.pills} map={mapHere} more={stories?.solo() ? (e) => stories?.openMore(e) : null} />
+        head={intro} {circles} find={!ui.pills} map={mapHere && !ui.pills} more={stories?.solo() ? (e) => stories?.openMore(e) : null} />
     {/await}
   {:else if fresh}
     {@const v = fresh}

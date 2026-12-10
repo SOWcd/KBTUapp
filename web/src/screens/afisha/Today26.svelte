@@ -12,6 +12,7 @@
   import { goingBusy, prefetchEvent, toggleGoing } from '../../lib/state/data.svelte';
   import { touchAhead } from '../../lib/touch';
   import { session } from '../../lib/state/session.svelte';
+  import { finder, ui } from '../../lib/state/ui.svelte';
   import { sheets, openMapFrom } from '../../lib/state/sheets';
   import { t, money, placeOf, subjectOf } from '../../lib/i18n/index.svelte';
   import { OFFSET, dayNo, soon, time, multiDay, daySpan, weekday, dayMonth } from '../../lib/time';
@@ -79,6 +80,17 @@
     flushSync(() => (finding = true)); // the field is in before the tap ends, so the phone's keyboard comes with it
     top?.querySelector<HTMLInputElement>('input[type=search]')?.focus();
   }
+  // KRI's long press opens this same field on Today (ui/Nav); where the bar above has the search, that one (find off)
+  $effect(() => {
+    if (!find) return;
+    const open = () => {
+      if (ui.tab !== 'afisha') return sheets.search(); // another tab: the global search over it, never a tab switch
+      top?.closest('.scroll')?.scrollTo({ top: 0 });
+      if (finding) top?.querySelector<HTMLInputElement>('input[type=search]')?.focus(); else search();
+    };
+    finder.open = open;
+    return () => { if (finder.open === open) finder.open = null; };
+  });
 </script>
 
 {#snippet act(e: EventCard)}

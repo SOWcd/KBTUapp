@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Clubs' stories, and before them one more circle, "More": the campus map, the Feed, the Gallery and the News in
-  // one menu (owner, Nov 27: four round buttons had no place of their own; a menu at a circle works in Telegram and on the web alike).
+  // Clubs' stories, and before them one more circle, "More": the Feed, the Gallery and the News in one menu, their one
+  // home (owner, Nov 27 and Dec 10; the map has its own button at the top right, KRI's long press has them all).
   import { untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import type { OrgRef } from '../../lib/api';
@@ -10,20 +10,18 @@
   import { nowTs } from '../../lib/time';
   import { storyGroups, seenEv } from '../../lib/posts';
   import OrgLogo from '../../ui/OrgLogo.svelte';
-  import MapIcon from '@lucide/svelte/icons/map';
   import Play from '@lucide/svelte/icons/play';
   import Images from '@lucide/svelte/icons/images';
   import Newspaper from '@lucide/svelte/icons/newspaper';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { menu } from '../../ui/menu';
-  import { areaOn, kriCorner } from '../../lib/state/session.svelte';
-  import { openMapFrom, irisFrom } from '../../lib/state/sheets';
+  import { irisFrom } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
   import { nameOf } from '../../lib/short'; // a school by its abbreviation, a club in full ("EC" looked like a bug)
 
-  // feed: there are events to show in a row; bar: the Afisha's top row has the map and, with no circles, "More"
-  // (List.svelte asks `solo` and calls `openMore`), so neither is drawn here
+  // feed: there are events to show in a row; bar: the Afisha's top row has, with no circles, "More"
+  // (List.svelte asks `solo` and calls `openMore`), so it is not drawn here
   let { feed = false, bar = false }: { feed?: boolean; bar?: boolean } = $props();
 
   // fresh each time List comes into view, quietly (the last copy shows meanwhile)
@@ -44,9 +42,8 @@
   const groups = $derived(storyGroups(data.news?.casts ?? [], data.news?.posts ?? [], nowTs(), data.events.filter((e) => reach.has(e.org.id)), seenEv).filter((g) => g.org.kind === 'club'));
   // one or two stories: small pills in one line, not a 100 px row for a lone circle (the hero starts higher)
   const few = $derived(groups.length < 3);
-  // the map only once KRI took the bar's corner (a guest's corner is the map itself). Each opens out of this circle (the iris)
+  // each opens out of this circle (the iris)
   const more = $derived([
-    ...(!bar && kriCorner() && areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: (e: MouseEvent) => openMapFrom(e) }] : []),
     ...(feed ? [{ icon: Play, label: t('list.inRow'), go: (e: MouseEvent) => { irisFrom(e); sheets.feed(); } }] : []),
     { icon: Images, label: t('gallery.title'), go: (e: MouseEvent) => { irisFrom(e); sheets.gallery(); } },
     { icon: Newspaper, label: t('page.news'), go: (e: MouseEvent) => { irisFrom(e); sheets.news(); } },

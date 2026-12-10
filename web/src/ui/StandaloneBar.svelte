@@ -3,15 +3,11 @@
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
   import MapIcon from '@lucide/svelte/icons/map';
-  import Play from '@lucide/svelte/icons/play';
-  import Images from '@lucide/svelte/icons/images';
-  import Newspaper from '@lucide/svelte/icons/newspaper';
   import { t } from '../lib/i18n/index.svelte';
   import { flushSync, tick } from 'svelte';
-  import { data } from '../lib/state/data.svelte';
-  import { irisFrom, openMapFrom, sheets } from '../lib/state/sheets';
-  import { areaOn } from '../lib/state/session.svelte';
-  import { goTab, topAction, ui } from '../lib/state/ui.svelte';
+  import { openMapFrom, sheets } from '../lib/state/sheets';
+  import { areaOn, kriCorner } from '../lib/state/session.svelte';
+  import { finder, topAction, ui } from '../lib/state/ui.svelte';
   import { backButton, onAndroid } from '../lib/tg';
   import { backOut, cubicIn } from 'svelte/easing';
   import { calm } from './fold';
@@ -21,34 +17,19 @@
   // Solid pills share the capsule's tint; Back uses the same handler as Telegram's BackButton.
   let { back, tint = null }: { back: boolean; tint?: string | null } = $props();
 
-  // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
-  let launching = $state(false), grid = $state<HTMLDivElement>();
-  const iris = (page: 'feed' | 'gallery' | 'news') => (e: MouseEvent) => { irisFrom(e); sheets[page](); };
-  const tiles = $derived([
-    ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: openMapFrom, off: false }] : []),
-    { icon: Play, label: t('page.feed'), go: iris('feed'), off: !data.events.some((e) => e.status !== 'cancelled') },
-    { icon: Images, label: t('gallery.title'), go: iris('gallery') },
-    { icon: Newspaper, label: t('page.news'), go: iris('news') },
-  ]);
-  // the map's chunk on the press (the other three are warmed with the app, App.svelte warmPages)
+  // The right pill is the map (the one way to it on the web; Feed, Gallery and News live in Today's "More" circle and in
+  // KRI's long press); a screen's own action takes its place, the map turning out as the action turns in.
+  // A guest's corner of the tab bar is the map already: then the pill is there only for an action.
+  const mapHere = $derived(kriCorner() && areaOn('map'));
+  // the map's chunk on the press, not the click
   const warm = () => void import('../screens/map/CampusMap.svelte').catch(() => {});
-  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') launching = false; };
-
-  // The top screen's Overlay.action replaces the menu; its icon turns in as the dots fade into the pill.
   const act = $derived(topAction());
-  $effect(() => { if (act) launching = false; });
+  const Face = $derived(act?.icon ?? MapIcon);
   const turn = (_: Element, { out = false } = {}) => ({ duration: calm() ? 0 : out ? 140 : 380, delay: out ? 0 : 60, easing: out ? cubicIn : backOut,
     css: (k: number) => `opacity: ${k}; transform: rotate(${(1 - k) * (out ? 30 : -30)}deg) scale(${0.55 + 0.45 * k})` });
-  function press(e: MouseEvent) {
-    if (act) act.run(e);
-    else if (launching) launching = false;
-    else {
-      flushSync(() => { launching = true; });
-      grid?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
-    }
-  }
+  const press = (e: MouseEvent) => (act ? act.run(e) : openMapFrom(e));
 
-  // Search stretches across the bar, borrowing the tab's PullSearch (Afisha on Profile).
+  // Search stretches across the bar, borrowing the tab's PullSearch (on Profile: the global search's sheet, lib/state/openers).
   // An overlay temporarily replaces the field with Back, preserving the search underneath.
   let field = $state(false), active = $state.raw<TabSearch | null>(null), tabAt = $state(ui.tab);
   let input = $state<HTMLInputElement>();
@@ -57,8 +38,7 @@
   const mine = () => [...tabSearches].find((s) => s.node?.closest('.tab')?.classList.contains('on') ?? true) ?? null;
 
   async function search() {
-    if (ui.tab === 'profile') goTab('afisha');
-    else if (!mine()) return;
+    if (ui.tab === 'profile' || !mine()) return sheets.search(); // a tab with no search of its own: the global one over it, never another tab
     tabAt = ui.tab;
     flushSync(() => { field = true; });
     input?.focus({ preventScroll: true }); // inside the tap, or iOS shows no keyboard
@@ -67,6 +47,8 @@
     if (!active) { field = false; return; }
     active.node?.closest('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  $effect(() => { finder.open = () => void search(); return () => { finder.open = null; }; });
 
   function shut() {
     if (active) active.value = '';
@@ -102,22 +84,11 @@
       <button class="x" type="button" aria-label={t('common.close')} onclick={shut}><X size={15} strokeWidth={2.4} /></button>
     </label>
   </div>
-  {#if launching}<div class="catch" role="presentation" onclick={() => (launching = false)}></div>{/if}
-  <div class="glass glass-pill shelf" class:open={launching} class:tinted={!!tint} class:flat={onAndroid} aria-hidden="true"><span class="tone-base"></span></div>
-  <button class="glass glass-pill side more" class:open={launching} class:away={shown} class:tinted={!!tint} class:flat={onAndroid} type="button" inert={shown}
-    aria-label={act?.label ?? t('web.menu')} aria-haspopup={act ? undefined : 'menu'} aria-expanded={act ? undefined : launching}
-    onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }}>
-    <span class="tone-base" aria-hidden="true"></span><X size={17} strokeWidth={2.4} />
-    {#if act}{#key act.icon}<span class="act" aria-hidden="true" in:turn|global out:turn|global={{ out: true }}><act.icon size={17} strokeWidth={2.4} /></span>{/key}{/if}
+  <button class="glass glass-pill side more" class:away={shown || (!act && !mapHere)} class:tinted={!!tint} class:flat={onAndroid} type="button"
+    inert={shown || (!act && !mapHere)} aria-label={act?.label ?? t('map.open')} onpointerdown={act ? undefined : warm} onclick={press} use:glass={{ bloom: true }}>
+    <span class="tone-base" aria-hidden="true"></span>
+    {#key Face}<span class="act" aria-hidden="true" in:turn|global out:turn|global={{ out: true }}><Face size={17} strokeWidth={2.4} /></span>{/key}
   </button>
-  <div class="grid" class:open={launching} class:away={shown} class:hid={!!act} role="menu" tabindex="-1" inert={!launching} bind:this={grid} onkeydown={esc}>
-    {#each tiles as x, i (i)}
-      <button class="tile" type="button" role="menuitem" disabled={x.off} style:--i={i} onclick={(e) => { launching = false; x.go(e); }}>
-        <span class="chip"><x.icon size={20} strokeWidth={2} /></span>
-        <span class="lb">{x.label}</span>
-      </button>
-    {/each}
-  </div>
 </header>
 
 <style>
@@ -127,66 +98,22 @@
   .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
-  /* the menu's shelf is the right pill grown: the bars' own body in every state, never a thicker slab of its own */
-  :is(.side, .shelf) > .tone-base { background: var(--glass-bar); }
-  :global(html[data-theme='light'][data-sheet]) :is(.side, .shelf) > .tone-base { background: var(--glass-solid); }
+  .side > .tone-base { background: var(--glass-bar); }
+  :global(html[data-theme='light'][data-sheet]) .side > .tone-base { background: var(--glass-solid); }
   /* the capsule's twins (ui/Capsule.svelte): no live blur on Android, and solid over a tinted page takes the page's mix */
-  :is(.side, .shelf).flat { -webkit-backdrop-filter: none; backdrop-filter: none; }
-  :is(.side, .shelf).flat > .tone-base { background: var(--glass-solid); }
-  :global(html:is(.lowfx, .vt-solid, .glass-wake)) :is(.side, .shelf).tinted > .tone-base, :is(.side, .shelf).flat.tinted > .tone-base,
-  :global(html[data-theme='light'][data-sheet]) :is(.side, .shelf).tinted > .tone-base {
+  .side.flat { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .side.flat > .tone-base { background: var(--glass-solid); }
+  :global(html:is(.lowfx, .vt-solid, .glass-wake)) .side.tinted > .tone-base, .side.flat.tinted > .tone-base,
+  :global(html[data-theme='light'][data-sheet]) .side.tinted > .tone-base {
     background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
   .side:active { transform: scale(var(--swell)); opacity: 1; }
   .face:active { transform: none; opacity: 1; } /* the left pill's face rides its pill's swell */
   .side :global(svg) { flex: none; }
   .more { position: absolute; right: 12px; top: 2px; display: flex; align-items: center; justify-content: center; }
-  .more.away, .grid.away { opacity: 0; transform: translateX(12px) scale(.9); }
+  .more.away { opacity: 0; transform: translateX(12px) scale(.9); }
   .face::after { content: ''; position: absolute; inset: -5px 0; } /* 34 seen, 44 to the finger, on what takes the tap: the left pill's face, the right pill itself */
   .more > .tone-base::after { content: ''; position: absolute; inset: -5px 0; pointer-events: auto; }
-
-  /* The shelf springs 8 px below the bar with 2% overshoot. On closing, glass and tiles travel together;
-     the glass fades before it shrinks to the dots, avoiding a dark box around them. */
-  .bar { --spring: var(--ease-spring); }
-  @supports (transition-timing-function: linear(0, 1)) {
-    .bar { --spring: linear(0, 0.083 4%, 0.26 8%, 0.503 13%, 0.707 18%, 0.875 24%, 0.967 30%, 1.011 37%, 1.02 45%, 1.011 55%, 1.003 67%, 1 80%, 1); }
-  }
-  .catch { position: fixed; inset: 0; pointer-events: auto; }
-  .shelf { position: absolute; right: 12px; top: 2px; width: var(--pill); height: 34px; border-radius: var(--r-xl); background: none; opacity: 0; pointer-events: none;
-    transition: transform 420ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring), opacity 180ms linear; }
-  .shelf.open { width: 192px; height: 172px; transform: translateY(42px); opacity: 1; pointer-events: auto;
-    transition: transform 520ms var(--spring), width 520ms var(--spring), height 520ms var(--spring), opacity 120ms var(--ease); }
-  /* the pill's face: the dots leave it (they are the tiles, below), an x turns in where they were */
-  .more > :global(svg) { opacity: 0; transform: rotate(-90deg) scale(.5); transition: opacity 180ms var(--ease) 80ms, transform 320ms var(--ease) 40ms; }
-  .more.open > :global(svg) { opacity: 1; transform: none; transition: opacity 200ms var(--ease) 90ms, transform 460ms var(--spring) 60ms; }
-  /* Closed tiles shrink to an eighth: their chips form 5 px dots, 9 px apart, centred in the pill. */
-  .grid { position: absolute; top: 44px; right: 12px; width: 192px; height: 172px; outline: none; pointer-events: none;
-    transition: transform 200ms var(--ease), opacity 180ms var(--ease); }
-  .grid.open { pointer-events: auto; }
-  /* the screen's action holds the pill: the dots draw into its middle and fade (the pill's centre in the grid's box) */
-  .grid.hid { opacity: 0; transform: scale(.6); transform-origin: calc(192px - var(--pill) / 2) -25px;
-    transition: transform 220ms var(--ease-in), opacity 140ms var(--ease-in); }
   .act { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
-  .tile { position: absolute; left: 8px; top: 8px; width: 86px; height: 76px; padding-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
-    color: var(--text); transform-origin: 50% 28px; transform: translate(var(--x), var(--y)) scale(.125);
-    --x: calc(136.5px - var(--pill) / 2); --y: -65.5px; transition: transform 420ms var(--ease-spring) calc((3 - var(--i)) * 12ms); }
-  .tile:nth-child(even) { left: 98px; --x: calc(55.5px - var(--pill) / 2); }
-  .tile:nth-child(n + 3) { top: 88px; --y: -136.5px; }
-  /* three tiles (no map here): the third under the middle of the two, its dot too */
-  .tile:nth-child(3):last-child { left: 53px; --x: calc(96px - var(--pill) / 2); }
-  .open .tile { transform: none; transition: transform 560ms var(--spring) calc(var(--i) * 30ms); }
-  .tile:active, .tile:disabled { opacity: 1; }
-  .chip { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border-radius: var(--r-full);
-    background: var(--text); transition: background-color 200ms var(--ease) 140ms, transform 200ms var(--ease-bounce); }
-  /* On glass a piece is a quiet fill, never a second glass: the disc the capsule's live icon sits in. */
-  .open .chip { background: var(--fill); transition-delay: calc(var(--i) * 30ms), 0s; }
-  .open .tile:active:not(:disabled) .chip { transform: scale(.9); background: var(--fill-2); }
-  .open .tile:focus-visible { outline: none; }
-  .open .tile:focus-visible .chip { box-shadow: 0 0 0 2px var(--accent); }
-  .chip :global(svg), .lb { opacity: 0; transition: opacity 80ms var(--ease); }
-  .chip :global(svg) { transition-duration: 200ms; }
-  .open .chip :global(svg), .open .lb { opacity: 1; transition: opacity 240ms var(--ease) calc(90ms + var(--i) * 30ms); }
-  .open .tile:disabled :global(svg), .open .tile:disabled .lb { opacity: .35; }
-  .lb { max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .face { display: flex; align-items: center; justify-content: center; gap: 3px; width: var(--pill); height: 100%; padding-inline: 6px;
     color: inherit; font: inherit; letter-spacing: inherit; transition: opacity 160ms var(--ease); }
@@ -219,7 +146,7 @@
   .x { position: relative; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none; border-radius: var(--r-full); color: var(--text-2); }
   .x::after { content: ''; position: absolute; inset: -7px; } /* a 44 px target */
   @media (prefers-reduced-motion: reduce) {
-    .side, .ico > i, .txt > i, .fld, .shelf, .grid, .tile, .chip, .more > :global(svg), .chip :global(svg), .lb { transition: opacity 120ms linear !important; }
-    .ico > i, .txt > i, .more.away, .grid.away, .grid.hid, .more > :global(svg) { transform: none !important; }
+    .side, .ico > i, .txt > i, .fld { transition: opacity 120ms linear !important; }
+    .ico > i, .txt > i, .more.away { transform: none !important; }
   }
 </style>
