@@ -111,9 +111,10 @@
 
   /* the alert: over every sheet, menu and toast; the page under it stays where it is */
   .layer { position: absolute; inset: 0; z-index: var(--z-ask); display: flex; align-items: center; justify-content: center;
-    padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 16px); touch-action: none; overscroll-behavior: contain;
-    animation: fade 180ms ease-out both; }
-  .dim-bg { position: absolute; inset: 0; background: var(--scrim); }
+    padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 16px); touch-action: none; overscroll-behavior: contain; }
+  /* the dim and the card fade in each on its own: an opacity animation on their parent (even finished, held by its fill)
+     is all Chromium's backdrop filter can see through, so the page under the card stayed sharp */
+  .dim-bg { position: absolute; inset: 0; background: var(--scrim); animation: fade 180ms ease-out both; }
   /* the system's own alert (iOS 26): a glass card with a wide continuous corner, the question set left, the two answers
      as capsules on quiet fills, the one that leads a step stronger; no lines, no accent colour */
   .alert { position: relative; width: 100%; max-width: 320px; max-height: 100%; display: flex; flex-direction: column; overflow: hidden;
@@ -122,8 +123,10 @@
   /* no backdrop filter (an old WebView): nothing blurs what is under, so the body is solid */
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .alert { background-color: var(--glass-solid); } }
   .firm { background-color: var(--glass-thick); } /* a destructive answer or a consent is read over a near opaque body */
+  /* Android's web views don't blur dependably, and a question must read without it: a solid body there, as under power saving */
+  :global(html:is([data-android], .lowfx)) .alert { background-color: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .alert:focus { outline: none; }
-  .still, .still .alert { animation: none; }
+  .still .dim-bg, .still .alert { animation: none; }
   .say-it { padding: 24px 24px 10px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
   .say-it h2 { font: var(--type-heading); letter-spacing: var(--track-heading); text-wrap: balance; overflow-wrap: break-word; }
   /* the first line leads (a phone's digits, each as wide as the next); the rest sit quieter under it */
