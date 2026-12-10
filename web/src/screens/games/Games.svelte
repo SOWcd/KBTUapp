@@ -6,8 +6,6 @@
   // (`chess`: Profile's own rule) and carries one white tag: the challenges waiting, else that it is new.
   // Covers are pictures: black with white light in both themes, never the theme's surface.
   // Links, the bot's buttons and the chess capsule open their game directly, never through here.
-  // ?art=noir|pearl: two art directions for the owner to pick from (black gloss, white pearl).
-  // shortcut: a link switch, not a setting; once he picks, delete the losing direction's four pictures and this switch
   import Users from '@lucide/svelte/icons/users';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import { t } from '../../lib/i18n/index.svelte';
@@ -24,7 +22,6 @@
 
   let { overlay, chess = false }: { overlay: Overlay; chess?: boolean } = $props();
   const ART = import.meta.glob('../../assets/games/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-  const look = new URLSearchParams(location.search).get('art') === 'pearl' ? 'pearl' : 'noir';
   const invites = $derived(session.me?.chessInvites ?? 0);
   const games = $derived([
     { id: 'spy' as const, name: gw('spy.title'), line: gw('spy.f.players'), open: (): void => void sheets.spy() },
@@ -38,7 +35,7 @@
   <div class="deck">
     {#each games as g, i (g.id)}
       <button class="card" data-game={g.id} style:--i={i} onclick={() => { haptic.tap(); g.open(); }}>
-        <img class="art" src={ART[`../../assets/games/${g.id}-${look}.webp`]} alt="" width="640" height="640" decoding="async" draggable="false" />
+        <img class="art" src={ART[`../../assets/games/${g.id}.webp`]} alt="" width="640" height="640" decoding="async" draggable="false" />
         <span class="tx">
           <b>{g.name}</b>
           <i><Users size={14} />{g.line}</i>
