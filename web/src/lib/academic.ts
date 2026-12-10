@@ -3,71 +3,18 @@
 // it isn't everyone (the PDF's ISE cells, a year of study, SITE). Names: i18n 'acad.<key>'. A new year: a new PDF, new rows.
 import { t } from './i18n/index.svelte';
 import { dateInput, dayRange, nowTs } from './time';
+// the rows themselves: academic.json, which the server's assistant reads too (its "current week" and exam dates)
+import cal from './academic.json';
 
 export type Row = { key: string; at: string; who?: 'ise' | 'y1' | 'y12' | 'y24' | 'site' };
 export type Terms = { key: 'fall' | 'spring' | 'summer'; rows: Row[] }[];
 
-export const TERMS: Terms = [
-  { key: 'fall', rows: [
-    { key: 'schedule', at: '2026-08-17/2026-08-29' }, { key: 'orientation', at: '2026-08-17/2026-08-31', who: 'y1' },
-    { key: 'adddrop', at: '2026-08-31/2026-09-04' }, { key: 'study', at: '2026-09-01/2026-12-12' },
-    { key: 'late', at: '2026-09-07/2026-09-11' }, { key: 'withdraw', at: '/2026-09-28' },
-    { key: 'midterm', at: '2026-10-12/2026-10-24' }, { key: 'holiday', at: '2026-10-25' },
-    { key: 'regSpring', at: '2026-10-27/2026-11-08', who: 'y1' },
-    { key: 'exams', at: '2026-12-14/2026-12-30' }, { key: 'exams', at: '2026-12-14/2026-12-26', who: 'ise' }, { key: 'holiday', at: '2026-12-16' },
-    { key: 'break', at: '2026-12-31/2027-01-17' }, { key: 'break', at: '2026-12-28/2027-01-04', who: 'ise' },
-    { key: 'fx', at: '2027-01-05/2027-01-08' }, { key: 'final', at: '2027-01-11/2027-02-05' },
-  ] },
-  { key: 'spring', rows: [
-    { key: 'schedule', at: '2027-01-08/2027-01-17' }, { key: 'schedule', at: '2027-01-05/2027-01-11', who: 'ise' },
-    { key: 'adddrop', at: '2027-01-18/2027-01-22' }, { key: 'adddrop', at: '2027-01-05/2027-01-11', who: 'ise' },
-    { key: 'study', at: '2027-01-18/2027-05-01' }, { key: 'study', at: '2027-01-04/2027-04-17', who: 'ise' },
-    { key: 'late', at: '2027-01-25/2027-01-29' }, { key: 'withdraw', at: '/2027-02-12' }, { key: 'withdraw', at: '/2027-01-31', who: 'ise' },
-    { key: 'midterm', at: '2027-03-01/2027-03-13' }, { key: 'midterm', at: '2027-02-22/2027-02-27', who: 'ise' },
-    { key: 'regYear', at: '2027-03-01/2027-03-31' },
-    { key: 'holiday', at: '2027-01-01/2027-01-02' }, { key: 'holiday', at: '2027-01-07' }, { key: 'holiday', at: '2027-03-08' },
-    { key: 'holiday', at: '2027-03-15' }, { key: 'holiday', at: '2027-03-22/2027-03-24' }, { key: 'holiday', at: '2027-05-01' },
-    { key: 'holiday', at: '2027-05-07' }, { key: 'holiday', at: '2027-05-09' },
-    { key: 'exams', at: '2027-05-11/2027-05-28' }, { key: 'exams', at: '2027-04-19/2027-04-24', who: 'ise' },
-    { key: 'fx', at: '2027-05-31/2027-06-04' }, { key: 'fx', at: '2027-04-26/2027-05-22', who: 'ise' },
-    { key: 'practice', at: '2027-05-31/2027-06-11', who: 'y12' },
-    { key: 'final', at: '2027-05-31/2027-06-19' }, { key: 'final', at: '2027-05-31/2027-06-25', who: 'site' },
-    { key: 'break', at: '2027-05-31/2027-08-31', who: 'y24' }, { key: 'break', at: '2027-06-14/2027-08-31', who: 'y1' },
-  ] },
-  { key: 'summer', rows: [
-    { key: 'reg', at: '2027-05-11/2027-05-23' }, { key: 'study', at: '2027-06-07/2027-07-17' },
-    { key: 'holiday', at: '2027-07-06' }, { key: 'fx', at: '2027-07-19/2027-07-22' },
-  ] },
-];
+export const TERMS = cal.TERMS as Terms;
 
 // The master's calendar 2026-2027 (scientific-pedagogical and profile), the same council's: a student ID with the
 // letter M (26MD0335) gets it, any other letter the bachelor's above (as server core.course_cap reads the letter).
 // ponytail: MBA has a calendar of its own we don't have, and its ID letter is unknown; add it here when both are known.
-export const MASTER: Terms = [
-  { key: 'fall', rows: [
-    { key: 'adddrop', at: '2026-09-01/2026-09-05' }, { key: 'schedule', at: '2026-09-01/2026-09-05' }, { key: 'orient', at: '2026-09-01/2026-09-05' },
-    { key: 'study', at: '2026-09-07/2026-12-19' }, { key: 'holiday', at: '2026-10-25' },
-    { key: 'midterm', at: '2026-10-26/2026-10-31' }, { key: 'regSpring', at: '2026-10-26/2026-11-08', who: 'y1' },
-    { key: 'thesis', at: '2026-12-01/2026-12-26' }, { key: 'holiday', at: '2026-12-16' },
-    { key: 'exams', at: '2026-12-21/2027-01-08' }, { key: 'fx', at: '2027-01-11/2027-01-12' },
-    { key: 'break', at: '2027-01-11/2027-01-17' }, { key: 'final', at: '2027-01-11/2027-02-05' },
-  ] },
-  { key: 'spring', rows: [
-    { key: 'adddrop', at: '2027-01-11/2027-01-16' }, { key: 'schedule', at: '2027-01-11/2027-01-16' }, { key: 'orient', at: '2027-01-13/2027-01-15' },
-    { key: 'study', at: '2027-01-18/2027-05-01' }, { key: 'midterm', at: '2027-03-09/2027-03-13' },
-    { key: 'regYear', at: '2027-03-01/2027-03-31' }, { key: 'thesis', at: '2027-04-01/2027-05-29' },
-    { key: 'holiday', at: '2027-01-01/2027-01-02' }, { key: 'holiday', at: '2027-01-07' }, { key: 'holiday', at: '2027-03-08' },
-    { key: 'holiday', at: '2027-03-15' }, { key: 'holiday', at: '2027-03-22/2027-03-24' }, { key: 'holiday', at: '2027-05-01' },
-    { key: 'holiday', at: '2027-05-07' }, { key: 'holiday', at: '2027-05-09' },
-    { key: 'exams', at: '2027-05-11/2027-05-22' }, { key: 'fx', at: '2027-05-24/2027-05-26' },
-    { key: 'final', at: '2027-05-31/2027-06-19' }, { key: 'final', at: '2027-05-31/2027-06-25', who: 'site' },
-    { key: 'break', at: '2027-05-24/2027-08-31' },
-  ] },
-  { key: 'summer', rows: [
-    { key: 'adddrop', at: '2027-05-11/2027-05-23' }, { key: 'study', at: '2027-06-07/2027-07-17' },
-    { key: 'holiday', at: '2027-07-06' }, { key: 'fx', at: '2027-07-19/2027-07-22' },
-  ] },
-];
+export const MASTER = cal.MASTER as Terms;
 
 /** the signed-in student's calendar by their ID's letter */
 export const termsOf = (sid?: string | null): Terms => (/^\d{2}M/.test(sid ?? '') ? MASTER : TERMS);
