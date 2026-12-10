@@ -1,6 +1,6 @@
 // Telegram's BackButton is the app's only Back (AGENTS.md "One Back"): it closes the top sheet or full-screen view and
 // nothing under it, hides once nothing is left to close, and never leaves a blank screen however often it's pressed.
-import { test, expect, type Phone } from './fixtures';
+import { test, expect, mapItem, type Phone } from './fixtures';
 import type { Page } from '@playwright/test';
 import ru, { type Key } from '../src/lib/i18n/ru';
 
@@ -159,11 +159,11 @@ test('Back closes the full-screen campus map back to the home screen', async ({ 
   dana.allow(/status of 404 \(Not Found\)$/);
   await atHome(dana);
 
-  // qa.py's server has the assistant on, so the bar's corner is its light and the map opens from the Afisha's top row
-  await page.locator('[data-map] button').click();
+  // qa.py's server has the assistant on, so the bar's corner is its light and the map opens from the Afisha's "More"
+  await (await mapItem(page, tr('map.open'))).click();
   const floors = page.getByRole('group', { name: tr('map.floors') });
   await expect(floors).toBeVisible();
-  await backShown(dana, true); // once the map's opening (its iris) is done
+  await backShown(dana, true); // the map is up
   await dana.look('map');
 
   await dana.back.press();
@@ -184,7 +184,7 @@ test('the campus map takes a finger, or Back, in the middle of its opening', asy
 
   // MapLibre starts after the opening (CampusMap start()): a floor tapped before that starts it, and nothing throws.
   // In one frame's task, so the tap is sure to come before the opening ends
-  await page.locator('[data-map] button').evaluate(async (b: HTMLElement, label) => {
+  await (await mapItem(page, tr('map.open'))).evaluate(async (b: HTMLElement, label) => {
     b.click();
     let g: Element | null;
     while (!(g = document.querySelector(`[role="group"][aria-label="${label}"]`))) await new Promise(requestAnimationFrame);
@@ -198,7 +198,7 @@ test('the campus map takes a finger, or Back, in the middle of its opening', asy
   await expect(floors).toBeHidden();
   await atHome(dana);
 
-  await page.locator('[data-map] button').evaluate((b: HTMLElement) => b.click());
+  await (await mapItem(page, tr('map.open'))).evaluate((b: HTMLElement) => b.click());
   await expect(floors).toBeVisible();
   await dana.back.press();
   await expect(floors).toBeHidden();

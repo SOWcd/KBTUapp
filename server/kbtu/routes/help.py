@@ -3,19 +3,28 @@ helpus (logic/appeals.py, logic/assistant.py, logic/moderation.py)."""
 from __future__ import annotations
 
 import asyncio
+import time
 
+import httpx
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
-from .. import ai, db, llm, logic
-from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body
+from .. import ai, db, formimport, llm, logic
+from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body, read_upload
 from ..logic import ApiError
 from .shared import Setup
+
+IMPORTS_A_MINUTE = 3  # each one fetches from Google or Microsoft
+form_imports: dict[int, list[float]] = {}
+VOICE_AT_ONCE = 3  # recordings at the speech-to-text service or waiting for it
+voice_asks: dict[int, list[float]] = {}
+voice_now: list[int] = []
 
 
 def add(api: APIRouter, s: Setup) -> None:
     app, cfg, assist_only, ai_http, kri_google, screen = s.app, s.cfg, s.assist_only, s.ai_http, s.kri_google, s.screen
+    send_file = s.send_file
 
     @api.post("/api/reports/consent")
     def report_agree(con: Con, v: Reports, _: NoStore, body: dict = Body(...)):
@@ -184,7 +193,7 @@ def add(api: APIRouter, s: Setup) -> None:
             raise
         return await run_in_threadpool(logic.assistant.reply, con, text, ok, lang, msgs[-1]["content"])
 
-    # its feedback (logic/assistant.py): a 👍/👎 on an answer's signed topic; on 👎, the one question and answer if sent
+    # its feedback (logic/assistant.py): a 👍/👎 on an answer's signed topic; a 👎 sends that one question and answer
     # Google's own yes (assistant.GOOGLE_YES): given only where kri_google allows it; withdrawn always
     @api.post("/api/assistant/google")
     def assistant_google_yes(con: Con, v: Me, body: dict = Body(...)):
@@ -197,13 +206,50 @@ def add(api: APIRouter, s: Setup) -> None:
     def assistant_google_no(con: Con, v: Me):
         return logic.assistant.google_withdraw(con, v)
 
-    @api.post("/api/assistant/vote", status_code=204)
-    def assistant_vote(con: Con, v: BoardWrite, body: dict = Body(...)):
-        logic.assistant.vote(con, v, body)
+    # voice input: the recording goes to our own speech-to-text (STT_URL) and comes back as text for the field; held in
+    # memory for that one call, never written anywhere by us. Its own yes first (assistant.VOICE_YES), then the cap
+    # and the body, so a stranger's or an unconsented recording is never read
+    @api.post("/api/assistant/voice")
+    async def assistant_voice(con: Con, v: BoardWrite, request: Request, _: NoStore, consent: str = ""):
+        if not cfg.stt_url:
+            raise ApiError("not_found")
+        logic.core.need_student(v)
+        await run_in_threadpool(logic.assistant.voice_agree, con, v, consent)
+        # ponytail: both caps per worker process (one worker a core: times the cores at worst), as form_imports; the
+        # service's own queue if that is ever too many
+        logic.core.per_minute(voice_asks, v.id, logic.assistant.VOICE_A_MINUTE, time.monotonic())
+        audio = await read_upload(request, logic.assistant.VOICE_BYTES)
+        if not audio:
+            raise ApiError("bad_input")
+        if len(voice_now) >= VOICE_AT_ONCE:  # the service takes one at a time: a short line, never a pile-up (no await till the append)
+            raise ApiError("unavailable")
+        voice_now.append(v.id)
+        try:
+            # shortcut: the size caps the length only for honest codecs (a crafted low-bitrate file runs minutes);
+            # give the speech-to-text service its own max duration if that is ever abused
+            r = await ai_http().post(cfg.stt_url, content=audio, headers={"Content-Type": "application/octet-stream"}, timeout=25)
+            if r.status_code not in (200, 400):  # 400: not audio it could read; anything else is the service's own trouble
+                raise ApiError("unavailable")
+            text = r.json().get("text") if r.status_code == 200 else None
+        except (httpx.HTTPError, ValueError, AttributeError):
+            raise ApiError("unavailable") from None
+        finally:
+            voice_now.remove(v.id)
+        if not isinstance(text, str):
+            raise ApiError("bad_input")  # not audio it could read
+        return {"text": text[:300]}
 
-    @api.post("/api/assistant/send", status_code=204)
-    def assistant_send(con: Con, v: BoardWrite, body: dict = Body(...)):
-        logic.assistant.send(con, v, body)
+    @api.delete("/api/me/voice")  # under /api/me: taken back whatever is switched off
+    def assistant_voice_no(con: Con, v: Me):
+        return logic.assistant.voice_withdraw(con, v)
+
+    @api.delete("/api/me/dislike")  # under /api/me, as the voice's
+    def assistant_dislike_no(con: Con, v: Me):
+        return logic.assistant.dislike_withdraw(con, v)
+
+    @api.post("/api/assistant/vote")
+    def assistant_vote(con: Con, v: BoardWrite, body: dict = Body(...)):
+        return logic.assistant.vote(con, v, body)
 
     # a new event filled from its announcement (logic/assistant.py, below the assistant): the same switch, host and allowance
     @api.post("/api/orgs/{oid}/events/fill")
@@ -229,9 +275,32 @@ def add(api: APIRouter, s: Setup) -> None:
     def research_propose(con: Con, v: Me, body: object = research_body):
         logic.research.propose(con, v, body)
 
+    # a public Google or Microsoft form's questions as a draft for the builder (formimport.py); nothing is stored
+    @api.post("/api/research/import")
+    async def research_import(v: Me, body: object = Depends(json_body(4096))):  # a link: read capped, after Me
+        logic.core.need_student(v)
+        # ponytail: per worker process; a table count if several workers ever let one person past the cap
+        logic.core.per_minute(form_imports, v.id, IMPORTS_A_MINUTE, time.monotonic())
+        return await formimport.fetch(ai_http(), body.get("url") if isinstance(body, dict) else None)
+
     @api.post("/api/research/{slug}/answers", status_code=204)
     def research_answer(slug: str, con: Con, v: Me, body: object = Depends(json_body(logic.forms.MOST))):
         logic.research.answer(con, v, slug, body)
+
+    # the author's own survey: answers without names, the CSV into their chat with the bot, closing it
+    @api.get("/api/research/{slug}/results")
+    def research_results(slug: str, con: Con, v: Me, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return logic.research.results(con, v, slug)
+
+    @api.post("/api/research/{slug}/export", status_code=204)
+    async def research_export(slug: str, con: Con, v: Me):
+        u = logic.one(con, "SELECT tg_id, lang FROM users WHERE id = ?", v.id)
+        await send_file(u["tg_id"], *await run_in_threadpool(logic.research.export, con, v, slug, u["lang"]))
+
+    @api.post("/api/research/{slug}/close", status_code=204)
+    def research_close(slug: str, con: Con, v: Me):
+        logic.research.close(con, v, slug)
 
     @api.get("/api/admin/research")
     def research_requests(con: Con, v: Me, response: Response):

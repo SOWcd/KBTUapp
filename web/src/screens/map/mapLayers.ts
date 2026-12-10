@@ -70,11 +70,15 @@ function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
   // our maps' room numbers (the drawn maps share a frame): a layer a step, each there from the plan's width its
   // numbers fit their rooms at (lib/mapgl.ts stepOf), so none crosses a wall and none waits unseen in a neighbour's
   // way; one size for all, by two stops as the words'. Under the names, the ones seen from further out first
-  const nums = STEPS.map((w, i) => ({
-    id: `nums${i}`, type: 'symbol', source: 'words', filter: ['==', ['get', 'tier'], NUM_TIER + i], minzoom: i ? zoomFor(f, w) : 0,
-    layout: { ...layout('Medium'), 'text-size': ['interpolate', ['exponential', 2], ['zoom'], zoomFor(f, NUM_W[0]), NUM[0], zoomFor(f, NUM_W[1]), NUM[1]], 'text-padding': 2 },
-    paint,
-  })).reverse();
+  const nums = STEPS.map((w, i) => {
+    const minzoom = zoomFor(f, w);
+    return {
+      id: `nums${i}`, type: 'symbol', source: 'words', filter: ['==', ['get', 'tier'], NUM_TIER + i], minzoom,
+      layout: { ...layout('Medium'), 'text-size': ['interpolate', ['exponential', 2], ['zoom'], zoomFor(f, NUM_W[0]), NUM[0], zoomFor(f, NUM_W[1]), NUM[1]], 'text-padding': 2 },
+      // Reach zero before the layer stops drawing on zoom-out. Below minzoom it cannot reserve collision space.
+      paint: i === 0 ? paint : { ...paint, 'text-opacity': ['interpolate', ['linear'], ['zoom'], minzoom, 0, zoomFor(f, w * 1.02), 1] },
+    };
+  }).reverse();
   // a staff zone's block, sunk under its name
   const shut = { id: 'shut', type: 'fill', source: 'words', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['to-color', ['get', 'fill']], 'fill-opacity': 0.58, 'fill-antialias': false } };
   return [shut, words(3), ...nums, ...TIERS.slice(1).map(words)] as unknown as LayerSpecification[];

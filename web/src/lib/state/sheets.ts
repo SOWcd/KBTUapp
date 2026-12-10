@@ -21,8 +21,8 @@ export function returnToSheet(stack: Overlay[], component: Overlay['component'],
 export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean };
 export type InviteLanding = { code: string; card: LinkCard; alreadyRegistered: boolean };
 
-/** where the map was opened from (the nav's round button): it opens out of that circle and closes back into it */
-export const mapFrom: { at: { x: number; y: number; r: number } | null; el: HTMLElement | null } = { at: null, el: null };
+/** where the map was opened from (the control's middle): it grows out of there and goes back towards it (mapDoor.ts) */
+export const mapFrom: { at: { x: number; y: number } | null } = { at: null };
 /** The iris: a screen opens out of the round button that was pressed (the map's opening, more often).
  *  The opener marks its place on the click; whichever Sheet, Pane or Feed mounts next takes it, once, if still fresh. */
 type Iris = { x: number; y: number; r: number; el?: HTMLElement /* the control itself (the assistant's light hides it while it flies) */ };
@@ -52,11 +52,10 @@ export function irisShut(el: HTMLElement, i: Iris): Animation {
   return el.animate({ clipPath: [`circle(${far}px at ${x}px ${y}px)`, `circle(${i.r}px at ${x}px ${y}px)`], opacity: [1, 1, 0] },
     { duration: 440, easing: 'cubic-bezier(.45, 0, .2, 1)', fill: 'forwards' });
 }
-/** open the map out of the control that was pressed (the iris), wherever that control lives */
+/** open the map out of the control that was pressed, wherever that control lives */
 export function openMapFrom(e: MouseEvent) {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  mapFrom.at = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.min(r.width, r.height) / 2 };
-  mapFrom.el = e.currentTarget as HTMLElement; // it closes back into this very control (CampusMap leave)
+  mapFrom.at = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   sheets.map();
 }
 

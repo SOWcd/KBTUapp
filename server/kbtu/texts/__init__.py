@@ -8,7 +8,7 @@ from .bot import (ASK_WHY, BOT, bot_message, broadcast_message, NOTICES, chat_ap
                   STARS_REFUSED, SWEAR, swear, TEAM_NAME, TGC_RULES)
 from .channels import (CHANNEL_BUTTON, CHANNEL_LINK, channel_post, CHANNEL_RULES, FCH_REPLY_NICK, FCH_REPLY_SIGN, FORUM_BUTTON,
                        FORUM_RULES, nick, NICK_ADJ, NICK_NOUN)
-from .exports import (attendees_csv, _cell, CSV_CAPTION, CSV_HEAD, CSV_STATUS, _guess, GUEST_LIST_CAPTION,
+from .exports import (attendees_csv, _cell, CSV_CAPTION, RESEARCH_CAPTION, CSV_HEAD, CSV_STATUS, _guess, GUEST_LIST_CAPTION,
                       guest_list_csv, GUEST_LIST_FROM, GUEST_LIST_HEAD, _LAT, latin, MEMBERS_CAPTION, members_csv,
                       MEMBERS_GUESS, MEMBERS_HEAD, REGISTRY_CAPTION, ROLL_HEADER, roll_csv, registry_csv, REGISTRY_HEAD, TEAM_LOG_CAPTION,
                       team_log_csv, TEAM_LOG_HEAD, TEAM_LOG_MARKS)
@@ -21,7 +21,7 @@ from .memo import (_dates, _day_of, _hm, _lines, MEMO2_BLANK, MEMO2_DATES, MEMO2
 from .pages import (AKO_ICS, AKO_MAIL, CERT_CONSENT, CERT_PAGE, COMMANDS, FORM_PAGE, MEMBER_MAIL, MS_PAGE, WALLET)
 from .share import (ACH_NAMES, BADGE_TITLES, BAN, CAL_PAGE, HELP_CARD, LEGEND, MONTHS, plain, ROMAN, SANTA_TERMS,
                     santa_terms, SCHED_LANG, SHARE_AWARD, share_award, SHARE_BADGE, SHARE_BADGE_MANY, SHARE_EVENT,
-                    share_event, SHARE_GRANT, share_invite, SHARE_JOIN, SHARE_JOIN_MANY, SHARE_POST, share_post,
+                    share_event, event_org, SHARE_GRANT, share_invite, SHARE_JOIN, SHARE_JOIN_MANY, SHARE_POST, share_post,
                     SHARE_POST_WORDS, SHARE_PRES, SHARE_REFER, SHARE_ROUND, SHARE_SEND, tier_name, when, when_span)
 
 import re as _re

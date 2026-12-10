@@ -1,4 +1,4 @@
-"""Forum order and Chief activist through their HTTP entry points."""
+"""Forum order (the newest first) and Chief activist through their HTTP entry points."""
 import httpx
 
 from kbtu import app as server, db, logic
@@ -6,36 +6,7 @@ from test_core import env, login, set_clock, tma  # noqa: F401
 from test_fchannel import setup
 
 
-def test_rank_uses_freshness_hearts_distinct_commenters_and_signed_friends(env, monkeypatch):
-    c, cfg, _, _ = setup(env, monkeypatch)
-    viewer, friend, other = (login(c, i, name)["id"] for i, name in [(1, "ann"), (2, "bob"), (3, "cat")])
-    now = 2_000_000_000
-    set_clock(monkeypatch, lambda: now)
-    con = db.connect(cfg.db_path)
-    fixtures = [
-        (1, friend, 0, now), (2, other, 0, now), (3, friend, 1, now), (4, other, 1, now),
-        (5, other, 0, now - 120 * 3600), (6, other, 0, now), (7, other, 0, now),
-    ]
-    con.executemany("""INSERT INTO fchan_posts (id, user_id, anon, status, body, tg_msg, created_at, posted_at)
-        VALUES (?, ?, ?, 'live', 'Seeded post', 100 + ?, 0, ?)""",
-                    [(pid, uid, anon, pid, at) for pid, uid, anon, at in fixtures])
-    con.executemany("INSERT INTO fchan_hearts (post_id, user_id) VALUES (?, ?)", [(2, viewer), (2, friend), (5, viewer), (5, friend), (5, other)])
-    con.executemany("INSERT INTO fchan_comments VALUES (?, ?, ?, ?, ?)",
-                    [(i, 6, friend, now, 0) for i in range(1, 15)] +
-                    [(15, 7, friend, now, 0), (16, 7, viewer, now, 0), (17, 6, viewer, now, 1)])
-    path = "/api/forum-posts/feed/page"
-    first = c.get(path, headers=tma(1)).json()["posts"]
-    assert [p["id"] for p in first] == [7, 6, 2, 4, 3, 1, 5]
-    con.execute("INSERT INTO friendships VALUES (?, ?, ?)", (viewer, friend, now))
-    ranked = c.get(path, headers=tma(1)).json()["posts"]
-    assert [p["id"] for p in ranked] == [7, 1, 6, 2, 4, 3, 5]
-    assert [p for p in ranked if p["anon"]] == [p for p in first if p["anon"]]
-    assert all(p["person"] is None and p["faces"] == [] for p in ranked if p["anon"])
-    assert [p["id"] for p in c.get(path, headers=tma(1), params={"order": "new"}).json()["posts"]] == list(range(7, 0, -1))
-    con.close()
-
-
-def test_coordinated_hearts_do_not_hold_the_top_for_a_day(env, monkeypatch):
+def test_feed_is_newest_first_whatever_the_hearts_and_whatever_order_an_old_app_asks(env, monkeypatch):
     c, cfg, _, _ = setup(env, monkeypatch)
     author = login(c, 1, "ann")["id"]
     now = 2_000_000_000
@@ -43,9 +14,10 @@ def test_coordinated_hearts_do_not_hold_the_top_for_a_day(env, monkeypatch):
     con = db.connect(cfg.db_path)
     con.executemany("INSERT INTO users (id, tg_id, created_at, seen_at) VALUES (?, ?, 0, 0)", [(1000 + i, 9_000_000 + i) for i in range(100)])
     con.executemany("""INSERT INTO fchan_posts (id, user_id, anon, status, body, tg_msg, created_at, posted_at)
-        VALUES (?, ?, 0, 'live', 'Seeded post', ?, 0, ?)""", [(1, author, 1, now - 24 * 3600), (2, author, 2, now)])
+        VALUES (?, ?, 0, 'live', 'Seeded post', ?, 0, ?)""", [(1, author, 1, now - 3600), (2, author, 2, now)])
     con.executemany("INSERT INTO fchan_hearts (post_id, user_id) VALUES (1, ?)", [(1000 + i,) for i in range(100)])
-    assert [p["id"] for p in c.get("/api/forum-posts/feed/page", headers=tma(1)).json()["posts"]] == [2, 1]
+    for params in ({}, {"order": "new"}, {"order": "for_you"}, {"order": "advice"}):
+        assert [p["id"] for p in c.get("/api/forum-posts/feed/page", headers=tma(1), params=params).json()["posts"]] == [2, 1]
     con.close()
 
 
@@ -64,7 +36,6 @@ def test_feed_snapshot_survives_changes_and_rechecks_visibility(env, monkeypatch
     cursor = first["cursor"]
     assert [p["id"] for p in first["posts"]] == [7, 6]
     assert c.get(path, headers=tma(3), params={"cursor": cursor}).status_code == 404
-    assert c.get(path, headers=tma(1), params={"cursor": cursor, "order": "new"}).status_code == 404
     con.execute("INSERT INTO fchan_hearts (post_id, user_id) VALUES (1, ?), (1, ?)", (reader, stranger))
     con.execute("UPDATE fchan_posts SET status = 'hidden' WHERE id = 5")
     con.execute("INSERT INTO fchan_posts (id, user_id, status, body, tg_msg, created_at) VALUES (8, ?, 'live', 'New post', 8, ?)", (author, now))
@@ -76,7 +47,7 @@ def test_feed_snapshot_survives_changes_and_rechecks_visibility(env, monkeypatch
     assert c.get("/api/forum-posts/feed/post/5", headers=tma(1)).status_code == 404
     assert c.get("/api/forum-posts/feed/post/1", headers=tma(1)).json()["person"] is None
     fresh = c.get(path, headers=tma(1)).json()
-    assert [p["id"] for p in fresh["posts"]] == [1, 8]
+    assert [p["id"] for p in fresh["posts"]] == [8, 7]
     now += logic.fchannel.FEED_AGE
     assert c.get(path, headers=tma(1), params={"cursor": cursor}).status_code == 404
     con.close()

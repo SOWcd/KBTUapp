@@ -329,6 +329,7 @@ def _chores(cfg: Config, con) -> None:
     if cfg.enable_penpal:
         logic.penpal.pair_day(con)  # 20:00: the pen pal's daily batch (with 10 or more waiting)
     logic.santa.tick(con)  # Secret Santa's clock: the draw at the deadline, the reminders (one read of the games due)
+    logic.autoev.publish_due(con)  # hourly: found events nobody could or did publish go to Afisha
     logic.stats_day(con)  # after midnight: yesterday's row for the admin's stats
     logic.course_day(con)  # September 1: every student's year of study a year on
     logic.pymk.night(con)  # People you may know: everyone's suggestions afresh, once a day
@@ -345,3 +346,4 @@ def _chores(cfg: Config, con) -> None:
     logic.fchannel.sweep(con)
     if cfg.forum_channel:
         logic.fchannel.digest_week(con)  # Friday evening: the Forum's week, counts only (off until the owner's yes)
+        logic.fchannel.hot_round(con)  # every 5 minutes: a hot post to who missed it, reactions to its author

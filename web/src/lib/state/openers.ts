@@ -1,6 +1,6 @@
 // The sheets' openers, each written once (sheets.ts holds `sheets`; this fills it as it loads, App imports it first), and
 // the deep links' table. Every sheet is its own chunk: a dynamic import here, never a static one.
-import type { Component } from 'svelte';
+import { flushSync, type Component } from 'svelte';
 import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
 import { t } from '../i18n/index.svelte';
@@ -65,6 +65,7 @@ export const chunks = {
   // what used to be pages beside a tab's screen: warmed ahead, so their sheets open in the tap's frame
   feed: () => import('../../screens/afisha/Feed.svelte'),
   news: () => import('../../screens/afisha/News.svelte'),
+  search: () => import('../../screens/sheets/SearchSheet.svelte'),
   friends: () => import('../../screens/profile/Friends.svelte'),
   academic: () => import('../../screens/sheets/AcademicSheet.svelte'),
   games: () => import('../../screens/games/Games.svelte'),
@@ -73,20 +74,21 @@ export const chunks = {
   research: () => import('../../screens/forum/Research.svelte'),
   researchForm: () => import('../../screens/forum/ResearchForm.svelte'),
   researchPropose: () => import('../../screens/forum/ResearchPropose.svelte'),
+  researchResults: () => import('../../screens/forum/ResearchResults.svelte'),
   help: () => import('../../screens/profile/HelpSheet.svelte'),
   feedback: () => import('../../screens/profile/FeedbackSheet.svelte'),
   voices: () => import('../../screens/admin/AdminVoices.svelte'),
   admin: () => import('../../screens/admin/AdminSheet.svelte'),
 };
 
-const asResearchStudent = (action: () => void) => asStudent(() => {
+const asResearchStudent = (action: () => void, p = 'research') => asStudent(() => {
   const student = session.me?.student;
   if (!student || student.manual || student.studentId.startsWith('staff') || student.consent === 'staff') {
     say(t('research.studentOnly'), 'warning_3d');
     return;
   }
   action();
-}, 'research');
+}, p);
 
 // a round with nothing to answer or pick (round.quick): one tap sends it, no confirm (owner, Nov 3); the button turns
 // "Sent" at once, the toast says what the club sees, with an Undo (it withdraws). Anything else, or a sent one, opens the sheet
@@ -216,7 +218,8 @@ export const openers = {
   adminVoices: () => lazy(chunks.voices, {}),
   /** the creator's AI accounts and their limits (Profile's top left, the bot's warning) */
   research: () => { void loadResearch(); void lazy(chunks.research, {}); },
-  researchForm: (survey: ResearchSurvey) => asResearchStudent(() => void lazy(chunks.researchForm, { survey })),
+  // my own survey opens on its answers (and its Share), anyone else's on its questions
+  researchForm: (survey: ResearchSurvey) => asResearchStudent(() => void lazy(survey.mine ? chunks.researchResults : chunks.researchForm, { survey })),
   researchPropose: () => asResearchStudent(() => void lazy(chunks.researchPropose, {})),
   adminResearch: () => { void loadResearchRequests(); void lazy(() => import('../../screens/admin/AdminResearch.svelte'), {}); },
   /** Secret Santa's welcome over Studio (the bot's sn_, Studio's row): how it works and the one start */
@@ -243,7 +246,7 @@ export const openers = {
   admin: () => lazy(chunks.admin, {}),
   /** the campus map, on a floor (step 1: the 2023 plans) */
   // exit: "Help me get out" (the startapp=exit link); a place with a room ("Aud. 305", a class's "251"): its floor, the room circled
-  map: (place?: string, exit?: boolean) => { warmMap(); return onePlace(lazy(() => import('../../screens/map/CampusMap.svelte'), { place, exit }, 'sheet.map')); },
+  map: (place?: string, exit?: boolean, freeNow?: boolean) => { warmMap(); return onePlace(lazy(() => import('../../screens/map/CampusMap.svelte'), { place, exit, freeNow }, 'sheet.map')); },
   /** delete account: what goes, then the KBTU password again */
   deleteAccount: (lost: { awards: number; tickets: number; clubs: number }) => lazy(() => import('../../screens/profile/DeleteSheet.svelte'), { lost }),
   /** news as stories (Afisha's List, a club's page): the clubs' posts full screen, from club `start` */
@@ -301,7 +304,8 @@ export const openers = {
   /** my whole week of classes */
   week: () => lazy(() => import('../../screens/sheets/WeekSheet.svelte'), {}, 'sheet.week'),
   /** the subjects' cards: the list with its search; one subject's card (who's looking for study partners) */
-  subjects: () => asStudent(() => { count('do.subjects'); void loadSubjects(true); return lazy(() => import('../../screens/subjects/Subjects.svelte'), {}); }),
+  // reviews: the same list as the reviews' home (the Forum's Reviews, the shared rv link)
+  subjects: (reviews = false) => asStudent(() => { count(reviews ? 'do.reviews' : 'do.subjects'); void loadSubjects(true); return lazy(() => import('../../screens/subjects/Subjects.svelte'), { reviews }); }),
   subject: (id: string) => asStudent(() => { void loadSubjects(); return lazy(() => import('../../screens/subjects/Subject.svelte'), { id }); }),
   /** the forum (F1 find people), a request opened in it */
   forum: (ask?: Id) => lazy(() => import('../../screens/forum/Forum.svelte'), { ask }),
@@ -313,6 +317,9 @@ export const openers = {
   /** a channel post's comments, written and read in the app; link: the same thread in Telegram, for the rest */
   channelThread: (post: { id: Id; body: string; mine: boolean; anon: boolean; link: string }) => lazy(() => import('../../screens/forum/ChannelThread.svelte'), { post }),
   askPeople: (ask: Id, title: string) => lazy(() => import('../../screens/forum/AskPeople.svelte'), { ask, title }),
+  /** the app's global search over the tab I am on (never a tab switch): mounted in the tap, so its field takes the
+   *  focus there and iOS shows the keyboard (the chunk is warmed with the app) */
+  search: () => { void lazy(chunks.search, {}); flushSync(); },
   /** every chat of the directory */
   chats: (chats: Chat[]) => lazy(() => import('../../screens/sheets/ChatsSheet.svelte'), { chats }),
   /** the AI page in Admin: the translator's state and work */
@@ -427,10 +434,10 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     // the same link (ms.html's button after its own redirect) finds the claim taken: no error then
     ...(inTelegram && { ms: [(code) => void api.msClaim(code).then(() => true, () => false).then(async (ok) => {
       await loadMe();
-      if (!ok && !session.me?.msPending && !session.me?.student?.ms) { haptic.error(); say(t('common.error'), 'pleading_face_3d'); return; }
+      if (!ok && !session.me?.msPending && !session.me?.msMove && !session.me?.student?.ms) { haptic.error(); say(t('common.error'), 'pleading_face_3d'); return; }
       haptic.ok();
       if (ok && session.me?.student?.ms) say(t('login.msDone'), 'sparkles_3d');
-      if (ok || session.me?.msPending) app.msBack(true);
+      if (ok || session.me?.msPending || session.me?.msMove) app.msBack(true);
     }), false, /^([\w-]{24})$/] satisfies Link }),
     // the bot: SG answered this appeal: its own view, the answer on top
     apl: [(id) => { ui.tab = session.channel ? 'forum' : 'profile'; if (session.me?.appeals) sheets.myAppeal(Number(id)); }],
@@ -459,7 +466,16 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     vh: [(token) => asStudent(() => void app.takeDoor(token), p), false, /^([0-9a-f]{32})$/],
     // the bot's first comment under a post, or a shared post: the Forum tab, that post in view (bare fp: the tab)
     fp: [(id, by) => { shared(by, id ? `fp_${id}` : 'fp'); channel.focus = id ? Number(id) : null; if (session.channel) ui.tab = 'forum'; }, false, /^(?:(\d+)(?:_([A-Z2-7]{10}))?)?$/],
+    // a shared survey (its Share button, the /f/ page): the Research list, that survey over it; gone: said
+    rs: [(slug) => asResearchStudent(() => {
+      if (session.channel) ui.tab = 'forum';
+      void Promise.all([loadResearch(), lazy(chunks.research, {})]).then(() => {
+        const s = data.research?.find((x) => x.slug === slug);
+        if (s) sheets.researchForm(s); else say(t('research.closed'), 'thinking_face_3d');
+      });
+    }, p), false, /^([a-z0-9][a-z0-9-]{1,39})$/],
     sj: [(id) => sheets.subject(id), false, /^([0-9a-f]{10})$/], // the bot: my listing on a subject was hidden: its card
+    rv: [() => { if (session.channel) ui.tab = 'forum'; sheets.subjects(true); }, false, /^$/], // a shared link: the subjects' reviews
     fa: [(id) => sheets.forum(Number(id)), true], // the bot's ping or "your request is hidden": the forum, that request in sight
     // someone's invite link (Nov 2: the one link): noted for them as a referral, and their card with "Add as a friend"
     // (opening adds nobody); my own: nothing

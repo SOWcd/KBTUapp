@@ -6,7 +6,17 @@ import { test, expect, settled, type Phone } from './fixtures';
 import ru, { type Key } from '../src/lib/i18n/ru';
 
 const tr = (k: Key) => ru[k] as string;
-const pill = (p: Phone, k: Key) => p.page.locator('header').getByRole('button', { name: tr(k), exact: true });
+// the bar's header (its glass pills), not a screen's own header (Today's)
+const pill = (p: Phone, k: Key) => p.page.locator('header').filter({ has: p.page.locator('.glass-pill') }).getByRole('button', { name: tr(k), exact: true });
+
+// the Gallery is a tile of the right pill's shelf; without the bar, Today's "More" menu
+async function gallery(p: Phone) {
+  const shelf = p.page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true });
+  if (await shelf.isVisible()) await shelf.click();
+  else await p.page.locator('[data-more]:visible').first().click();
+  await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
+  return p.page.getByRole('region', { name: tr('gallery.title'), exact: true });
+}
 
 /** the screen checked, then (in the Linux browser) compared with its picture, as e2e/snap.spec.ts does */
 async function shot(p: Phone, name: string) {
@@ -20,18 +30,34 @@ test('the home screen', async ({ open }) => {
   const p = await settled(await open('Ali'));
   await expect(p.page.locator('html')).toHaveAttribute('data-pills', '');
   await expect(pill(p, 'web.search')).toBeVisible();
-  await expect(pill(p, 'web.menu')).toBeVisible();
+  await expect(pill(p, 'web.menu')).toBeVisible(); // the right pill is the places menu
+  await expect(p.page.locator('[data-map]')).toHaveCount(0);
   await shot(p, 'desktop-home');
   // the left pill is the tab's search: it stretches into the bar's field and filters the Afisha
   await pill(p, 'web.search').click();
   await p.page.locator('header').getByRole('searchbox').fill('Board games');
   await expect(p.page.getByText('Open Mic: stand-up and music')).toHaveCount(0);
   await expect(p.page.getByText('Board games night').first()).toBeVisible();
-  // quick launch opens from the right pill
+  // KRI held (a right click with a mouse): the app's places in one menu; its Search opens the bar's field again
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
-  await pill(p, 'web.menu').click();
+  await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click({ button: 'right' });
   await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
+  await expect(p.page.getByRole('dialog', { name: tr('as.title') })).toHaveCount(0); // held is not also a tap
   await shot(p, 'desktop-menu');
+  await p.page.getByRole('menuitem', { name: tr('web.search'), exact: true }).click();
+  await expect(p.page.locator('header').getByRole('searchbox')).toBeFocused();
+  // on Profile the Search pill opens the global search over it, never another tab; Back leaves me on Profile
+  await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
+  await p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await pill(p, 'web.search').click();
+  const found = p.page.getByRole('dialog').filter({ has: p.page.getByRole('searchbox') });
+  await expect(found.getByRole('searchbox')).toBeFocused();
+  await found.getByRole('searchbox').fill('Board games');
+  await expect(found.getByText('Board games night').first()).toBeVisible();
+  await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true })).toHaveAttribute('aria-current', 'page');
+  await p.page.getByRole('button', { name: tr('web.back'), exact: true }).click();
+  await expect(found).toHaveCount(0);
+  await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
 test('an event open', async ({ open }) => {
@@ -49,17 +75,72 @@ test('an event open', async ({ open }) => {
 
 test('a photo open: its actions are named under ⋯, never one blind tap', async ({ open }) => {
   const p = await settled(await open('Ali'));
-  await pill(p, 'web.menu').click();
-  await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
+  await gallery(p);
   // Gallery's "+" is the top-right pill, not a button floating over the photos (owner, Dec 8)
   await expect(pill(p, 'album.addMine')).toBeVisible();
   await expect(p.page.getByRole('button', { name: tr('album.addMine'), exact: true })).toHaveCount(1);
+  const opened = p.page.waitForEvent('filechooser');
+  await pill(p, 'album.addMine').click();
+  const picker = await opened;
+  expect(picker.isMultiple()).toBe(true);
+  expect(await picker.element().getAttribute('accept')).toBe('image/*');
   await p.page.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first().click();
   await pill(p, 'common.more').click();
   await expect(p.page.getByRole('menuitem', { name: tr('cm.report'), exact: true })).toBeVisible();
 });
 
-test('wide Events page puts navigation and featured cards above the agenda', async ({ page, open }) => {
+test('Gallery waits for current posting permission even with the older permission in its launch copy', async ({ open, page }) => {
+  const p = await settled(await open('Ali'));
+  await gallery(p);
+  await expect(pill(p, 'album.addMine')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith(':snapshot'));
+    return key ? JSON.parse(localStorage.getItem(key)!).value.gallery.length : 0;
+  })).toBeGreaterThan(0);
+  await page.addInitScript(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith(':snapshot'));
+    if (!key) return;
+    const snap = JSON.parse(localStorage.getItem(key)!);
+    snap.value.galleryPost = { placeConsent: false };
+    localStorage.setItem(key, JSON.stringify(snap));
+  });
+  const pending = Promise.withResolvers<void>();
+  await page.route('**/api/gallery', async (route) => {
+    await pending.promise;
+    const response = await route.fetch();
+    const body = await response.json();
+    delete body.post;
+    await route.fulfill({ response, json: body });
+  });
+  try {
+    await page.reload();
+    const view = await gallery(p);
+    await expect(view.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first()).toBeVisible();
+    await expect(p.page.getByRole('button', { name: tr('album.addMine'), exact: true })).toHaveCount(0);
+    const readOnly = page.waitForResponse((response) => response.url().endsWith('/api/gallery'));
+    pending.resolve();
+    await readOnly;
+    await expect(view.getByText(tr('gallery.note'))).toBeVisible();
+    await expect(p.page.getByRole('button', { name: tr('album.addMine'), exact: true })).toHaveCount(0);
+  } finally {
+    pending.resolve();
+  }
+});
+
+test('Gallery keeps the floating picker when the desktop bar fails to load', async ({ open, page, faults }) => {
+  await page.addInitScript(() => { try { sessionStorage.setItem('kb-reloaded', String(Date.now())); } catch { /* storage blocked */ } });
+  await page.route('**/assets/StandaloneBar-*.js', (route) => route.abort());
+  faults.allow.push(/StandaloneBar-.*\.js/, /net::ERR_FAILED/);
+  const p = await settled(await open('Ali'));
+  const view = await gallery(p);
+  const add = view.getByRole('button', { name: tr('album.addMine'), exact: true });
+  await expect(add).toBeVisible();
+  const opened = page.waitForEvent('filechooser');
+  await add.click();
+  expect((await opened).isMultiple()).toBe(true);
+});
+
+test('wide Events page: the tabs a side rail left of the page, featured cards above the agenda', async ({ page, open }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const p = await settled(await open('Ali'));
   const nav = p.page.locator('nav.nav');
@@ -69,6 +150,7 @@ test('wide Events page puts navigation and featured cards above the agenda', asy
   await expect(cards).toBeVisible();
   await expect(agenda).toBeVisible();
   const [dock, rail, list] = await Promise.all([nav.boundingBox(), cards.boundingBox(), agenda.boundingBox()]);
-  expect(dock!.y + dock!.height).toBeLessThan(rail!.y);
+  expect(dock!.x + dock!.width).toBeLessThan(list!.x);
+  expect(dock!.height).toBeGreaterThan(dock!.width);
   expect(rail!.y + rail!.height).toBeLessThan(list!.y);
 });

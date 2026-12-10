@@ -80,7 +80,7 @@
   let ttl: HTMLDivElement, said: string | null = null;
   $effect(() => {
     const now = title;
-    if (said && now && now !== said && ttl && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx'))
+    if (said && now && now !== said && ttl && !('writing' in document.documentElement.dataset) && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx'))
       ttl.animate([{ opacity: 0, transform: 'translateY(7px) scale(0.94)', filter: 'blur(5px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
         { duration: 380, easing: 'cubic-bezier(.2, .9, .25, 1.15)' });
     said = now;
@@ -139,13 +139,15 @@
   .cap:global([data-feed]) { --text: #FFFFFF; --text-2: rgba(255, 255, 255, 0.72); --bg: #0A0F24; }
   /* over a sheet or a full-screen view it says that view's title and takes no taps */
   :global(html[data-sheet]) .cap { z-index: calc(var(--z-sheet) + 5); pointer-events: none; }
-  /* light theme under a sheet: glass over the dark scrim is a grey pill; solid glass there */
-  :global(html[data-theme='light'][data-sheet]) .cap > .tone-base { background: var(--glass-solid); }
-  /* solid over a tinted page (Android, power saving, the theme switch, glass-wake, light under a sheet): no colour comes
+  /* under a sheet, both themes: solid glass, no live blur (light: glass over the dark scrim was a grey pill; dark: its
+     backdrop filter was recomposited under every sheet's opening) */
+  :global(html[data-sheet]) .cap { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :global(html[data-sheet]) .cap > .tone-base { background: var(--glass-solid); }
+  /* solid over a tinted page (Android, power saving, the theme switch, glass-wake, under a sheet): no colour comes
      through a solid fill, so it takes the page's own mix (its tint under the ground's veil), a step lighter (--fill),
      never plain --glass-solid (a black pill on a blue page). StandaloneBar's side pills do the same */
   :global(html:is(.lowfx, .vt-solid, .glass-wake)) .cap.tinted > .tone-base, .cap.flat.tinted > .tone-base,
-  :global(html[data-theme='light'][data-sheet]) .cap.tinted > .tone-base {
+  :global(html[data-sheet]) .cap.tinted > .tone-base {
     background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
   /* nothing to say (a tab whose large title is in view, no live status): the glass fades away */
   .cap.none { opacity: 0; transform: translateY(-4px) scale(0.94); pointer-events: none; transition: width var(--t-slow) var(--ease), opacity var(--t-base), transform var(--t-base) var(--ease); }

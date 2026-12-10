@@ -1,5 +1,22 @@
-// The Afisha's first screen redone in three looks for the owner to pick from (screens/afisha/First.svelte, a lazy
-// chunk): ?ux=a the marquee, ?ux=b the ticket under the week, ?ux=c the bento. No ?ux: the screen as it ships.
+// The Afisha's first screen redone, for the owner to pick from: ?ux=a the marquee, ?ux=b the ticket under the week,
+// ?ux=c the bento (screens/afisha/First.svelte), ?ux=26 the Today screen on the new design system
+// (screens/afisha/Today26.svelte); all lazy chunks. No switch: the screen as it ships.
+// The switch stays on this device until ?ux=0, and in Telegram it is the start link: ?startapp=ux26 (off: ux0).
 // shortcut: a link switch, not a setting; once he picks, the winner moves into List.svelte and this file goes
-const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('ux');
-export const ux = v === 'a' || v === 'b' || v === 'c' ? v : null;
+import { tg } from './tg';
+
+const LOOKS = ['a', 'b', 'c', '26'] as const;
+const KEY = 'kbtu.ux';
+function read(): string | null {
+  if (typeof location === 'undefined') return null;
+  const q = new URLSearchParams(location.search);
+  const asked = q.get('ux') ?? /^ux(\w+)$/.exec(tg.startParam)?.[1] ?? null;
+  try {
+    if (asked === null) return localStorage.getItem(KEY);
+    localStorage.setItem(KEY, asked); // ux0 too: the old home stays on this device
+  } catch { /* blocked: the link alone */ }
+  return asked;
+}
+const v = read();
+// Dec 10 owner: the iOS 26 Today is everyone's home; ?ux=0 (startapp=ux0) brings the old one back on a device
+export const ux = LOOKS.find((k) => k === v) ?? (v === null ? '26' : null);

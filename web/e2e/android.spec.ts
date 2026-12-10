@@ -39,6 +39,32 @@ test('the tab bar sits 10 px over the bottom under any Telegram inset', async ({
   report([`**Android tab bar gap** (10 by design): ${gaps.join(' · ')}`]);
 });
 
+// the app's one question (ui/Ask) in the light theme: a solid card (it showed the club's page through itself), and its
+// answer sends the application. The picture is CI's artifact `android-alert`
+test('the apply question is solid in the light theme, and applies', async ({ page, qa, open }) => {
+  qa.sql(`DELETE FROM rounds; DELETE FROM org_members WHERE org_id = 1 AND user_id = 2; DELETE FROM join_requests WHERE user_id = 2;
+    UPDATE orgs SET recruiting = 1 WHERE id = 1;`);
+  await english(page);
+  const p = await open('Ali', { path: '/?startapp=cl_1' });
+  await tgEvent(page, 'theme_changed', { theme_params: { bg_color: '#ffffff', text_color: '#000000' } });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  const apply = page.getByRole('dialog').getByRole('button', { name: tr('join.apply'), exact: true });
+  await apply.click();
+  const ask = p.page.getByRole('alertdialog');
+  await expect(ask).toBeVisible();
+  await page.waitForTimeout(600); // the pop and the theme switch over
+  const look = await ask.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, blur: getComputedStyle(el).backdropFilter,
+    fading: el.parentElement!.getAnimations().length }));
+  expect(Number(look.bg.match(/[\d.]+/g)![3] ?? 1), `the card's body: ${look.bg}`).toBe(1);
+  expect(look.blur, 'no live blur on Android').toBe('none');
+  expect(look.fading, 'no animation on the parent of the glass').toBe(0);
+  await page.screenshot({ path: 'e2e/results/alert-android-light.png' });
+  const sent = page.waitForResponse((r) => r.url().endsWith('/api/orgs/1/join-requests') && r.request().method() === 'POST');
+  await ask.getByRole('button', { name: tr('join.apply'), exact: true }).click();
+  expect((await sent).ok(), 'the application is sent').toBe(true);
+  await expect(page.getByRole('dialog').getByRole('button', { name: tr('join.sent'), exact: true })).toBeVisible();
+});
+
 test('News with 100 posts: tap to first frame, main thread after', async ({ page, qa, open }) => {
   // a hundred club posts, as on production (the server's cap), each long enough to fold
   qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)

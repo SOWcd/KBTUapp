@@ -20,6 +20,9 @@ being measured, then run `QA_PYTHON=../server/.venv/bin/python xvfb-run -a npx p
 from `web/`. Keep this same probe/config when measuring the base revision; set `BASELINE=1` for that run so the
 new regression assertions do not reject the old behavior. Save each run's `e2e/results/sheet-open.json` separately.
 
+`map-open.perf.ts` times the campus map the same way (the click to its first frame, its opening over, MapLibre
+idle): add `map-open` to that command; `sheet-open` runs the sheets alone.
+
 Five samples per sheet, Android/iPhone profile, 375/320 px and dark/light theme run sequentially in a visible tab,
 with motion enabled and 4x CPU throttle. Both profiles use Chromium: the iPhone profile is device emulation, not
 WebKit or a physical iPhone. Each report attaches the tap-to-first-frame number, first/settled height, chunk and

@@ -137,6 +137,8 @@ def me(con, v: Viewer) -> dict:
         # prefill: the student ID an organizers' check-in list, or the freshmen list when the name matches, has for this KBTU mail (checkin.py)
         "msPending": {**{k: ms[k] for k in ("first", "last", "email")}, "prefill": checkin.prefill(con, ms["email"], ms)} if ms else None,
         "relink": relink and kbtu_signin,
+        # signed in with Microsoft here, its KBTU account on another Telegram: "move it here?" (signin.ms_move)
+        "msMove": bool(kbtu_signin and not s and not relink and ms_move_pending(con, v.id)),
         # what organisations' lists have about me: "is this you?", on my profile only after my yes (claims.py)
         "claims": claims.mine(con, s, u) if s else [],
         # the creator's staff (staff_ok): Microsoft and the policy, no student ID (the welcome's sign-in, the form without it)
@@ -235,4 +237,4 @@ from ..teams import _ordered  # noqa: E402
 from .badges import FRAMES, _qr_code, _skin, granted  # noqa: E402
 from .consents import CONSENT  # noqa: E402
 from .settings import ONCE  # noqa: E402
-from .signin import dmp_listed, ms_pending, staff_ok  # noqa: E402
+from .signin import dmp_listed, ms_move_pending, ms_pending, staff_ok  # noqa: E402

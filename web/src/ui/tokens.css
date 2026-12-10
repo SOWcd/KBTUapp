@@ -31,7 +31,7 @@
   --gutter: 16px; --gap-group: 22px;
 
   /* radii; --r-group: list groups and cards share 24. Nested corners are concentric: the parent's radius less its padding (ui/Menu, base.css .island) */
-  --r-xs: 8px; --r-s: 12px; --r-m: 16px; --r-l: 24px; --r-xl: 28px; --r-full: 999px;
+  --r-xs: 8px; --r-s: 12px; --r-m: 16px; --r-l: 24px; --r-xl: 28px; --r-2xl: 34px; --r-full: 999px;
   --r-group: 24px; --card-pad: var(--s-5);
 
   /* the design system's control heights: L (a sheet's pinned primary, fields), M (buttons, search, icon buttons),
@@ -146,11 +146,7 @@
 }
 @media (min-width: 600px) and (max-width: 799.98px) { :root[data-pills]:not([data-wide]) { --col: 480px; } }
 @media (min-width: 800px) {
-  :root:not([data-ntabs]) {
-    --dock-top: max(8px, calc(var(--safe-top) + (var(--tg-head) - 54px) / 2));
-    --head-bottom: calc(var(--dock-top) + 54px);
-    --nav-h: 0px;
-  }
+  :root:not([data-ntabs]) { --nav-h: 0px; } /* the tabs are a side rail there (ui/Nav): nothing at the bottom */
 }
 /* the iPhone app's own tab bar (UITabBar, 49 pt above the home indicator) in place of Nav's: pages end above it */
 :root[data-ntabs] { --nav-h: 49px; }
@@ -163,6 +159,8 @@
   color-scheme: dark;
   --switch-on: rgba(59, 107, 255, 0.32);
   --switch-knob: #3B6BFF;
+  /* the avatar ramp: one slate family, low chroma, a person's step picked by id (ui/Avatar, ui/ChatAvatar) */
+  --av-1: #3A404C; --av-2: #454A5C; --av-3: #4A4658; --av-4: #3C4A52; --av-5: #52565F; --av-ink: rgba(255, 255, 255, 0.92);
   --bg: #000;
   --bg-raised: #131314;
   --surface: rgba(255, 255, 255, 0.075); /* translucent, so it also lifts off a sheet's glass; #131314 on the black ground */
@@ -258,6 +256,7 @@
   color-scheme: light;
   --switch-on: #3B6BFF;
   --switch-knob: #FFFFFF;
+  --av-1: #D3D9E4; --av-2: #D6D7EA; --av-3: #DCD5E7; --av-4: #CFDCE0; --av-5: #D8D9DE; --av-ink: #3A4050;
   --bg: #F2F2F7;
   --bg-raised: #FFFFFF;
   --surface: #FFFFFF;

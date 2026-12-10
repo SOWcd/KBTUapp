@@ -59,6 +59,7 @@ class Config:
     # the bundle or the logs (repr=False). DONATE_RECIPIENT: the name + initial Kaspi prints for that phone's owner;
     # empty: every donation needs the creator's review
     donate_phone: str = field(default="", repr=False)
+    stt_url: str = ""           # STT_URL: our own speech-to-text service (the assistant's mic); unset: no voice input
     donate_recipient: str = field(default="", repr=False)
     # VOLUNTEERS=<club slug>: that club's volunteers ledger (logic/vol.py); empty: off
     volunteers: str = ""
@@ -239,6 +240,7 @@ def load() -> Config:
         munito_keys=tuple(k for k in (s(f"MUNITO_API_KEY{n}") for n in ("", *map(str, range(2, 10)))) if k),  # KEY, KEY2..KEY9
         assist_lead=s("ASSIST_LEAD").lower(),
         donate_phone=_kz_phone(s("DONATE_PHONE")),
+        stt_url=s("STT_URL"),
         donate_recipient=s("DONATE_RECIPIENT")[:120],
         volunteers=s("VOLUNTEERS").lower(),
         docs="fts" if s("DOCS") == "1" else "",

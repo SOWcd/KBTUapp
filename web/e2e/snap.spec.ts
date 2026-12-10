@@ -5,7 +5,7 @@
 // image (`npm run e2e:snap`: e2e/linux.sh sets PW_WS); without it a test still checks the layout (fixtures.ts `look`: nothing
 // wider than the screen, no text out of its button). Accepting a change: e2e/README.md.
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, settled, type Phone } from './fixtures';
+import { test, expect, settled, mapItem, type Phone } from './fixtures';
 import main from '../src/lib/i18n/ru';
 import clubWords from '../src/lib/i18n/club.ru';
 
@@ -89,6 +89,13 @@ test('Afisha, the top', async ({ open }) => {
   await shot(await ali(open), 'afisha');
 });
 
+// the day's cards page sideways: the forum's warmest post of the day, swiped to
+test('Afisha, the forum card', async ({ open }) => {
+  const p = await ali(open);
+  const card = p.page.locator('.heroes .slot', { hasText: tr('tab.forum') }).first();
+  await shot(p, 'afisha-forum-card', undefined, false, () => card.evaluate((el) => el.scrollIntoView({ inline: 'start', block: 'nearest', behavior: 'instant' })));
+});
+
 // The Afisha's first screen in its three new looks (lib/ux.ts), for the owner to pick from: at 390x844, over qa.py's
 // coverless events and over a drawn poster, saved beside the baselines (e2e/snapshots/ux: looked at, never compared,
 // never committed). Goes with the looks once he picks.
@@ -108,6 +115,29 @@ test.describe('the first screen, its three looks', () => {
   });
 });
 
+// The Today preview on the design system (?ux=26, screens/afisha/Today26.svelte), looked at like the three above: on a
+// tall iPhone and on a budget Android's short screen (the next section must still show above the island), without
+// covers, over a dark poster, and over a near-white one under a title of several lines (the words must hold on it).
+for (const [size, viewport] of [['tall', { width: 390, height: 844 }], ['short', { width: 360, height: 640 }]] as const) test.describe(`the Today preview, ${size}`, () => {
+  test.use({ viewport, deviceScaleFactor: 2 });
+  test('look 26', async ({ open }, info) => {
+    let p = await settled(await open('Ali', { path: '/?ux=26' }));
+    for (const name of ['plain', 'cover', 'cover-bright'] as const) {
+      if (name !== 'plain') p = await covered(p, name, 
+        (e) => (name === 'cover-bright' && e.title !== 'Board games night' ? { title: `${e.title}: a long evening of games, quizzes and a title that never ends` } : {}));
+      await expect(p.page.locator('.heroes')).toBeVisible(); // the look is a lazy chunk
+      await p.page.clock.fastForward(5000);
+      await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
+      await p.look(`ux-26-${size}-${name}`);
+      expect.soft(await sticksOut(p.page), `ux-26-${size}-${name}: past the screen's sides`).toEqual([]);
+      // the section under the lead starts above the tab bar
+      const bar = await nav(p.page).boundingBox(), next = await p.page.locator('.t26 h2').first().boundingBox();
+      if (bar && next) expect.soft(next.y, `ux-26-${size}-${name}: the next section shows above the bar`).toBeLessThan(bar.y);
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/today26-${size}-${name}-${info.project.name}.png`, animations: 'disabled' });
+    }
+  });
+});
+
 // qa.py's events have no cover: one drawn here is put on them, so the hero's glass is seen over a picture. Two posters:
 // a dark colourful one, and a near-white one (white words on the slab must hold on it)
 const POSTER = {
@@ -120,7 +150,7 @@ const POSTER = {
     <text x="60" y="900" font-family="sans-serif" font-weight="800" font-size="210" fill="#111">GAMES</text><text x="64" y="1060" font-family="sans-serif" font-weight="800" font-size="150" fill="#111">NIGHT</text>
     <text x="68" y="1130" font-family="sans-serif" font-weight="600" font-size="40" letter-spacing="8" fill="#555">BOARD GAMES · ROOM 305</text></svg>`,
 };
-type Ev = { startsAt: number };
+type Ev = { startsAt: number; title: string };
 /** every event as `change` makes it (what qa.py's seed has none of) */
 async function changed(p: Phone, change: (e: Ev) => object) {
   await p.page.route((u) => u.pathname === '/api/events', async (route) => {
@@ -131,10 +161,10 @@ async function changed(p: Phone, change: (e: Ev) => object) {
   return settled(p);
 }
 /** every event wears the drawn poster `name` */
-async function covered(p: Phone, name: keyof typeof POSTER, more: object = {}) {
+async function covered(p: Phone, name: keyof typeof POSTER, more: object | ((e: Ev) => object) = {}) {
   const cover = { url: `fx/${name}.svg`, thumb: `fx/${name}.svg`, w: 900, h: 1200, blur: '', color: name === 'cover' ? '#c2185b' : '#f4f1e6' };
   await p.page.route((u) => u.pathname.endsWith(`/fx/${name}.svg`), (route) => route.fulfill({ contentType: 'image/svg+xml', body: POSTER[name] }));
-  return changed(p, () => ({ cover, ...more }));
+  return changed(p, (e) => ({ cover, ...(typeof more === 'function' ? more(e) : more) }));
 }
 for (const name of ['cover', 'cover-bright'] as const) test(`Afisha, the hero over a poster (${name})`, async ({ open }) => {
   await shot(await covered(await open('Ali'), name), `afisha-${name}`); // the whole first screen: the card among the circles and the list
@@ -286,13 +316,13 @@ test('Profile with the badge', async ({ open }) => {
   await shot(p, 'profile');
 });
 
-// the cards under the badge: the weeks in a row, the two squares, the term; then the page's end (KBTU's rows, the app's card)
+// the cards under the badge: the two squares, the weeks in a row, games, the term; then the page's end (Feedback, Made together)
 for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end']] as const) {
   test(`Profile, ${name}`, async ({ open }) => {
     const p = await ali(open);
     await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
     const friends = p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first();
-    await expect(p.page.getByRole('button', { name: tr('anthem.title'), exact: true })).toBeVisible();
+    await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('fb.title')}`) })).toBeVisible();
     await shot(p, name, undefined, false, () => friends.evaluate((el: HTMLElement, at) => el.closest('.scroll')!.scrollTo(0, at === 'end' ? 1e6 : el.offsetTop - 180), at));
   });
 }
@@ -307,6 +337,12 @@ test('the streak board', async ({ open, page }) => {
   await p.page.route((u) => u.pathname === '/api/streaks/board', (route) => route.fulfill({ json: {
     top: names.map((name, i) => ({ person: { id: 9000 + i, name, avatar: null }, now: runs[i][0], best: runs[i][1], place: runs[i][2] })),
     me: { place: 37 }, total: 112 } }));
+  // Profile draws the card only for a lit flame of tier 1+: Ali's run lit at the first tier
+  await p.page.route(/\/api\/users\/\d+$/, async (route) => {
+    const r = await route.fetch(), card = await r.json();
+    for (const a of card?.awards?.achievements ?? []) if (a.code === 'streak') Object.assign(a, { now: Math.max(a.now ?? 0, 3), level: Math.max(a.level ?? 0, 1) });
+    await route.fulfill({ response: r, json: card });
+  });
   await p.page.reload();
   await settled(p);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
@@ -414,7 +450,13 @@ test('About me, the bio', async ({ open }) => {
 test('the anthem', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await p.page.getByRole('button', { name: tr('anthem.title') }).click();
+  // Settings > About: the app's card, the anthem, the papers (they left Profile, Dec 10)
+  await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+  await p.page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.about')}`) }).click();
+  const about = p.page.getByRole('region', { name: tr('set.about'), exact: true });
+  await expect(about.getByRole('button', { name: tr('anthem.title') })).toBeVisible();
+  await shot(p, 'settings-about');
+  await about.getByRole('button', { name: tr('anthem.title') }).click();
   const sheet = p.page.getByRole('dialog', { name: tr('anthem.title') });
   await expect(sheet).toBeVisible();
   // the words are on top where they stand, not under the light (it covered them whole once)
@@ -427,6 +469,8 @@ test('the assistant\'s welcome', async ({ open }) => {
   await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
   await expect(p.page.getByRole('dialog', { name: tr('as.title') })).toBeVisible();
   await shot(p, 'assistant');
+  await p.page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'assistant-320');
 });
 
 test('the campus map', async ({ open }) => {
@@ -434,7 +478,7 @@ test('the campus map', async ({ open }) => {
   // the map's "free now" rooms are off on this server: it answers 404 by design (client.ts mapRooms)
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
-  await p.page.locator('[data-map] button').click(); // the map opens from the Afisha's top row
+  await (await mapItem(p.page, tr('map.open'))).click(); // the map opens from the Afisha's "More"
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await shot(p, 'map');
 });
@@ -452,7 +496,7 @@ test('the campus map at 430 px', async ({ open, page }) => {
   const p = await ali(open);
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
-  await p.page.locator('[data-map] button').click();
+  await (await mapItem(p.page, tr('map.open'))).click();
   const floors = p.page.getByRole('group', { name: tr('map.floors') });
   await expect(floors).toBeVisible();
   await shot(p, 'map-430');
@@ -471,7 +515,7 @@ test('the campus map, Telegram fullscreen', async ({ open, page }) => {
     document.documentElement.style.setProperty('--tg-safe-area-inset-top', '59px');
     document.documentElement.style.setProperty('--tg-content-safe-area-inset-top', '46px');
   });
-  await p.page.locator('[data-map] button').click();
+  await (await mapItem(p.page, tr('map.open'))).click();
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await shot(p, 'map-fullscreen');
   await p.page.getByRole('button', { name: tr('map.find') }).click();
@@ -490,6 +534,14 @@ test('a club\'s Studio', async ({ open }) => {
   await p.page.getByRole('button', { name: /^Open Mic Club\b/ }).first().click();
   await expect(p.page.getByRole('region', { name: 'Open Mic Club' })).toBeVisible();
   await shot(p, 'studio');
+});
+
+// the organisations' circles lead Today (qa.py's seed has no club news, so no circles): seven clubs each with a post
+for (const w of [375, 320]) test(`Afisha, the clubs' circles at the top (${w})`, async ({ open, page, qa }, info) => {
+  qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
+    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', ${info.project.metadata.now as number} - id * 3600 FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 7;`);
+  if (w === 320) await page.setViewportSize({ width: 320, height: 568 });
+  await shot(await ali(open), `afisha-circles-${w}`);
 });
 
 test('Afisha on the smallest phone', async ({ open, page }) => {
@@ -530,33 +582,9 @@ test('Games, the picker', async ({ open }) => {
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('[data-game] img')].every((i) => i.complete && i.naturalWidth > 0))).toBe(true); // the covers' pictures
   // the sheet alone: the profile behind it settles at a scroll a few px apart from run to run
   await shot(p, 'games', page.getByRole('dialog').filter({ has: page.locator('[data-game=chess]') }));
-});
-
-// The picker's three layouts (?games=a|b|c, Games.svelte), for the owner to pick from: each at 390x844, saved beside the
-// baselines (e2e/snapshots/games: looked at, never compared, never committed). Dark shows the chess card with two
-// challenges waiting (a made-up count; their notice's own request never answers), light the card's "new" word.
-// Goes with the variants once he picks.
-for (const v of ['a', 'b', 'c'] as const) test(`Games, the picker's variants: ${v}`, async ({ open, page }, info) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  if (info.project.name.endsWith('dark')) {
-    await page.route((u) => u.pathname === '/api/me', async (route) => {
-      if (route.request().method() !== 'GET') return route.continue();
-      const r = await route.fetch();
-      await route.fulfill({ response: r, json: { ...(await r.json()), chessInvites: 2 } });
-    });
-    await page.route((u) => u.pathname === '/api/chess/challenges', () => { /* held */ });
-  }
-  const p = await settled(await open('Ali', { path: `/?games=${v}` }));
-  p.allow(/chess\/challenges/);
-  await nav(page).getByRole('button', { name: tr('tab.profile') }).click();
-  await page.getByRole('button', { name: new RegExp(`^${tr('games.title')}`) }).click();
-  await expect(page.locator('[data-game=chess]')).toBeVisible();
-  await page.clock.fastForward(5000);
-  await p.look(`games-${v}`);
-  expect.soft(await sticksOut(page), `games-${v}: past the screen's sides`).toEqual([]);
-  if (process.env.PW_WS) await page.screenshot({ path: `e2e/snapshots/games/games-${v}-${info.project.name}.png`, animations: 'disabled' });
 });
 
 // Alias: its setup and a team's turn about to start (the words are drawn at random: no picture of one)

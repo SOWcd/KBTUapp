@@ -7,7 +7,7 @@
   import { api, ApiErr, type Id } from '../../lib/api';
   import { useDraft } from '../../lib/draft';
   import { sheets } from '../../lib/state/sheets';
-  import { data, phrase } from '../../lib/state/data.svelte';
+  import { data, phrase, askDm } from '../../lib/state/data.svelte';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';
@@ -62,6 +62,7 @@
       haptic.ok(); burst();
       say(phrase('say.applied'), 'raising_hands_3d_default');
       close(overlay.id);
+      setTimeout(() => void askDm(undefined, false, 'join'), 1300);
     } catch (x) {
       haptic.error();
       count('join.fail');

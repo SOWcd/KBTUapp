@@ -3,6 +3,7 @@
   .venv/bin/python -m kbtu.admin users                                  who opened the app
   .venv/bin/python -m kbtu.admin orgs                                   clubs and their teams
   .venv/bin/python -m kbtu.admin rename <slug> "<name>"                 an org's name as is (its slug and lanyard stay)
+  .venv/bin/python -m kbtu.admin org-logo <slug> <https://t.me/channel> the channel's avatar as the org's logo, audited
   .venv/bin/python -m kbtu.admin logos-trim [--apply]                   every club logo's baked-in dark frame cut off, as an upload
                                 now does (media.trim_frame); without --apply only which ones would change
   .venv/bin/python -m kbtu.admin org <slug> "<name>" <short> <emoji> [--official] [--school]   a school is official, never closes
@@ -204,6 +205,11 @@
                                 says: the creator's own decision), "needsPhone", "coverPath" a picture file on this machine,
                                 emoji, color and seats (no limit) have defaults; "status": "draft" keeps it a draft.
                                 Prints `published <id>` (or `draft <id>`) and the event's t.me link
+  .venv/bin/python -m kbtu.admin event edit <event id> --json <file | -> | --gz <base64 gzip json>   a draft's or a published
+                                event's given fields changed by the editor's rules (event new's fields: startsAt/endsAt ISO with
+                                an offset, "form" the sign-up questions, price/payToName/payPhone, "cover" or "coverPath"), the rest
+                                kept; a published one tells those signed up of a new time or place as Studio does. In the audit
+                                log (field names only); prints `edited <id>`
   .venv/bin/python -m kbtu.admin event list <club slug>   its events, newest first: id, status, start (Almaty), title
   .venv/bin/python -m kbtu.admin casting from-event <event id> "<YYYY-MM-DD HH:MM>"   its text, cover and place as the club's offline casting, from now to that time (Almaty); tells nobody
   .venv/bin/python -m kbtu.admin fill-categories               clubs with no category get one from the AI (name and description only)
@@ -253,7 +259,7 @@ import time
 from . import config, db, texts
 from pathlib import Path
 
-from .logic.account.deletion import _DEL_GONE
+from .logic.account import move
 from .logic.account.me_page import PLATFORMS
 from .logic.account.signin import staff_row
 from .logic import credits, guests
@@ -507,6 +513,32 @@ def _office(con, slug: str, short: str, emoji: str, ru: str, kk: str, en: str, c
     print(f"created office {slug} (id {oid}): {url} mirrored; auto-publish off (admin auto-publish {slug} on)")
 
 
+def _org_logo(con, slug: str, channel: str, root: Path) -> None:
+    """A public chat's avatar (its t.me page) as the org's logo, stored as an uploaded one is (dark frame cut off)."""
+    import asyncio
+    import httpx
+    from . import media
+    from .logic import chat_link
+    o = one(con, "SELECT id FROM orgs WHERE slug = ?", slug) or sys.exit(f"{slug}: no such org")
+    url = chat_link(channel) or sys.exit("the channel: @name or https://t.me/name")
+
+    async def peek() -> dict:
+        async with httpx.AsyncClient(timeout=10) as http:
+            return await media.chat_peek(http, url)
+    image = asyncio.run(peek())["image"] or sys.exit(f"{url}: no avatar there (try again later if t.me is down)")
+    try:
+        saved = media.save(image, root, logo=True)
+    except media.BadImage:
+        sys.exit(f"{url}: the avatar is not a readable picture")
+    with db.tx(con):
+        fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, created_at, color)
+            VALUES (?, 'org_logo', 'image/webp', ?, ?, ?, ?, ?, ?)""", (saved["sha256"], saved["bytes"], saved["width"],
+                          saved["height"], saved["path"], now(), saved["color"])).lastrowid
+        con.execute("UPDATE orgs SET logo_file_id = ? WHERE id = ?", (fid, o["id"]))
+        log_action(con, None, "org_logo", f"org:{o['id']}", url)
+    print(f"{slug}: logo set from {url} ({saved['width']}x{saved['height']})")
+
+
 def _logos_trim(con, root: Path, apply: bool) -> None:
     """Every club's logo through media.trim_frame, as an upload now goes: one with a dark frame gets new files (named by
     content, cached forever) on the same files row, so everything pointing at the logo shows it; the old files leave the
@@ -570,18 +602,18 @@ def _almaty_time(value: str) -> int:
         sys.exit("date must be YYYY-MM-DD HH:MM (Almaty)")
 
 
-def _staged_event(con, cfg: config.Config, v: Viewer, org_id: int, body: dict, src: dict, field: str, then=None, **kw) -> int:
-    """A club's event made by the server, its picture (base64 in src[field]) staged beside the public media directory:
-    `then(eid)` runs in the same transaction, and only a kept event moves its picture into the public one."""
+def _staged_event(con, cfg: config.Config, v: Viewer, org_id: int, body: dict, src: dict, field: str, then=None, edit: int | None = None, **kw) -> int:
+    """A club's event made (or, `edit`, that event changed) by the server, its picture (base64 in src[field]) staged beside
+    the public media directory: `then(eid)` runs in the same transaction, and only a kept event moves its picture into the public one."""
     from tempfile import TemporaryDirectory
-    from .logic import add_photo, staff_create_event
+    from .logic import add_photo, staff_create_event, update_event
     photos = Path(cfg.db_path).resolve().parent / "media"
     with TemporaryDirectory(dir=photos.parent) as staged:
         saved = _event_picture(src, field, Path(staged))
         with db.tx(con):
             if saved:
                 body["coverId"] = add_photo(con, v, saved)["id"]
-            eid = staff_create_event(con, v, org_id, body, "server", **kw)["id"]
+            eid = update_event(con, v, edit, body)["id"] if edit else staff_create_event(con, v, org_id, body, "server", **kw)["id"]
             if then:
                 then(eid)
             if saved:
@@ -679,6 +711,43 @@ def _event_new_quiet(con, cfg: config.Config, slug: str, raw: bytes) -> None:
         sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
     print(f"{status} {eid}")
     print(f"https://t.me/{cfg.bot_username}?startapp=ev_{eid}")
+
+
+# the fields the editor's save always rewrites (evfields.clean_event): an edit starts from the event's own
+EDIT_BASE = {"title": "title", "description": "description", "startsAt": "starts_at", "endsAt": "ends_at", "place": "place",
+             "placeUrl": "place_url", "emoji": "emoji", "color": "color", "seats": "seats", "regUntil": "reg_until",
+             "meetingTag": "meeting_tag", "volunteers": "volunteers", "visibility": "visibility", "leadersFrom": "leaders_from"}
+EDIT_FLAGS = {"lateSignup": "late_signup", "firstYear": "first_year", "needsPhone": "needs_phone", "meeting": "meeting",
+              "forBoard": "for_board", "volunteersSenior": "volunteers_senior"}
+
+
+def _event_edit(con, cfg: config.Config, ref: str, raw: bytes) -> None:
+    """`event edit`: the given fields of a draft or a published event changed by the editor's own rules (update_event),
+    as the creator from Admin (a President's rights there: the price too); the rest kept. In the audit log by field name."""
+    import base64
+    e = one(con, "SELECT * FROM events WHERE id = ?", int(ref)) if CLI_ID.fullmatch(ref) else None
+    boss = one(con, "SELECT id FROM users WHERE is_founder = 1") or sys.exit("needs the creator (`founder`)")
+    if not e:
+        sys.exit("no such event")
+    given = _event_input(raw)
+    for k in ("startsAt", "endsAt", "regUntil"):
+        if isinstance(given.get(k), str):
+            given[k] = _event_time(given[k], k)
+    if (cover := given.pop("coverPath", None)) is not None:
+        try:
+            given["cover"] = base64.b64encode(Path(cover).read_bytes()).decode()
+        except (OSError, TypeError):
+            sys.exit("coverPath: no such file")
+    body = {k: e[c] for k, c in EDIT_BASE.items()} | {k: bool(e[c]) for k, c in EDIT_FLAGS.items()} | given
+    v = Viewer(boss[0], "admin", True, staff_org=e["org_id"], lent_full=True)
+
+    def log(eid: int) -> None:
+        log_action(con, v.id, "staff_event", f"event:{eid}", json.dumps({"do": "edit", "via": "server", "fields": sorted(given)}))
+    try:
+        eid = _staged_event(con, cfg, v, e["org_id"], body, body, "cover", log, edit=e["id"])
+    except ApiError as exc:  # the code alone: its message may be a field's name, never the event's words
+        sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
+    print(f"edited {eid}")
 
 
 def _vol_import(con, rest: list[str]) -> None:
@@ -1188,6 +1257,8 @@ def main(args: list[str]) -> None:
                 ON CONFLICT (org_id) DO UPDATE SET auto_publish = excluded.auto_publish""", (o["id"], int(args[2] == "on")))
             log_action(con, None, "org_auto_publish", f"org:{o['id']}", json.dumps({"on": args[2] == "on"}))
         print(f"{args[1]}: auto-publish {args[2]}")
+    elif cmd == "org-logo" and len(args) == 3:
+        _org_logo(con, args[1], args[2], Path(cfg.db_path).resolve().parent / "media")
     elif cmd == "logos-trim" and args[1:] in ([], ["--apply"]):
         _logos_trim(con, Path(cfg.db_path).resolve().parent / "media", "--apply" in args)
     elif cmd == "rename" and len(args) == 3 and args[2].strip():  # e.g. "Moments" without its sparkles
@@ -1323,40 +1394,12 @@ def main(args: list[str]) -> None:
     elif cmd == "move" and (len(args) == 3 or args[3:] == ["--merge-credits"]):  # the owner checked both Telegrams with the student: no in-app proof to phish
         a, b = _user(con, args[1]), _user(con, args[2])
         _confirm(f"Move the account from Telegram {a['tg_id']} to {b['tg_id']}", confirmed)
-        with db.tx(con):  # swap the Telegram side of the two rows; tg_id is UNIQUE, so one steps aside first
+        with db.tx(con):
             a, b = _confirmed_user(con, a), _confirmed_user(con, b)
-            why = ("the same person" if a["id"] == b["id"] else "staff roles move by hand" if a["role"] != "user" or a["is_founder"] or b["role"] != "user" or b["is_founder"]
-                   else "the source is banned" if a["banned_at"] is not None
-                   else "the target is banned" if b["banned_at"] is not None
-                   else "both Telegrams are on DMP's list (dmp del one first)" if one(con, "SELECT COUNT(*) FROM dmp_list WHERE tg_id IN (?, ?)", a["tg_id"], b["tg_id"])[0] == 2
-                   else next((f"the target has its own {t}" for t, c in sorted(_DEL_GONE)
-                   if t not in ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions",
-                                 "app_chats", "fchan_feed_pages", "user_platforms")  # caches a first open writes
-                   if one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", b["id"])), None))
-            if why:
-                sys.exit(f"refused: {why}")
-            cols = ("tg_id", "tg_username", "tg_first_name", "tg_last_name", "tg_photo_url", "tg_photo_path", "tg_photo_src", "tg_photo_at", "can_dm")
-            ra, rb = (tuple(a[c] for c in cols), tuple(b[c] for c in cols))
-            sets = ", ".join(f"{c} = ?" for c in cols)
-            con.execute("UPDATE users SET tg_id = (SELECT min(tg_id) FROM users) - 1 WHERE id = ?", (a["id"],))
-            con.execute(f"UPDATE users SET {sets} WHERE id = ?", (*ra, b["id"]))
-            con.execute(f"UPDATE users SET {sets} WHERE id = ?", (*rb, a["id"]))
-            con.execute("UPDATE tgc_comments SET author_tg = ?, dm_id = NULL WHERE author_tg = ?", (rb[0], ra[0]))  # comments move; DMs stay in the old chat
-            # a DMP grant follows the account to its Telegram (both listed: refused above, so tg_id's UNIQUE holds)
-            con.execute("UPDATE dmp_list SET tg_id = CASE tg_id WHEN ? THEN ? ELSE ? END WHERE tg_id IN (?, ?)", (ra[0], rb[0], ra[0], ra[0], rb[0]))
-            try:  # his lines in People of the app go too, his yes there ends; the target's own lines: refused unless --merge-credits
-                credits.moved(con, a["id"], ra[0], rb[0], merge=len(args) == 4)
+            try:  # the transaction rolls back on a refusal: nothing moved
+                move.move(con, a, b, merge=len(args) == 4)
             except ValueError as exc:
-                sys.exit(f"refused: {exc}")  # the transaction rolls back: nothing moved
-            con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"ms:{a['id']}", f"ms:{b['id']}"))
-            # signed in on the web or the iPhone under the other Telegram: out, both rows (the old Telegram's holder,
-            # maybe not the student any more, keeps no way into the account; their push tokens go with the sessions)
-            from .logic import web_auth
-            for uid in (a["id"], b["id"]):
-                web_auth.revoke_all(con, uid)
-            from .logic import nameshare
-            for uid in (a["id"], b["id"]):  # a phone Telegram confirmed for the other Telegram id: never under this one
-                nameshare.forget(con, uid)
+                sys.exit(f"refused: {exc}")
             log_action(con, None, "account_move", f"user:{a['id']}", json.dumps({"other": b["id"]}))
         print(f"moved: the account is on @{b['tg_username'] or b['tg_id']} now (run move again the other way to undo)")
     elif cmd == "unlink" and len(args) == 2:  # the card number stays (users.card_no): signing in again gets it back
@@ -1601,6 +1644,12 @@ def main(args: list[str]) -> None:
         except OSError:
             sys.exit(f"{args[4]}: can't read it")
         _event_new_quiet(con, cfg, args[2], raw)
+    elif cmd == "event" and args[1:2] == ["edit"] and (len(args) == 3 and gz is not None or len(args) == 5 and args[3] == "--json"):
+        try:
+            raw = gz if gz is not None else getattr(sys.stdin, "buffer", sys.stdin).read(EVENT_STDIN + 1) if args[4] == "-" else Path(args[4]).read_bytes()
+        except OSError:
+            sys.exit(f"{args[4]}: can't read it")
+        _event_edit(con, cfg, args[2], raw)
     elif cmd == "event" and len(args) == 3 and args[1] == "list":
         org = one(con, "SELECT id FROM orgs WHERE slug = ?", args[2]) or sys.exit(f"no club {args[2]!r} (see `orgs`)")
         for e in rows(con, "SELECT id, status, starts_at, title FROM events WHERE org_id = ? ORDER BY starts_at DESC", org[0]):

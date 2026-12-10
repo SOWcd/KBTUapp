@@ -1,5 +1,5 @@
 <script lang="ts">
-  // In-app confirmation. A plain yes/no is an iOS alert in the middle of the screen (a bottom sheet
+  // In-app confirmation. A plain yes/no is the iOS 26 alert in the middle of the screen: glass, the words set left, two capsules (a bottom sheet
   // where a tap outside already says "no" made its cancel button look useless); one that asks for words stays a sheet
   // (the keyboard needs it). Back, Escape, a tap outside (and a pull, on the sheet) count as "no".
   // Destructive actions are always confirmed here, never by a system dialog. With `input`, a few words to write first (at least 2 characters), handed to `done`; with `input.tel`, a phone number (+7XXXXXXXXXX);
@@ -35,7 +35,7 @@
 
   // ---- the alert (no input) ----
   // long labels side by side would wrap: stacked then, the confirm on top (iOS)
-  const stack = $derived([ok, cancel].some((l) => l.length > 14));
+  const stack = $derived([ok, cancel].some((l) => l.length > 12));
   const uid = `ask${untrack(() => overlay.id)}`;
   let card = $state<HTMLDivElement>();
   let gone = false;
@@ -64,7 +64,7 @@
 {#if !input}
 <div class="layer" class:still={calm()}>
   <div class="dim-bg" onclick={() => close(overlay.id, true)} role="presentation"></div>
-  <div class="alert glass" bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
+  <div class="alert glass" class:firm={danger || !!link} bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
     <div class="say-it">
       <h2 class="t-h3" id="{uid}t">{title}</h2>
       {#if facts?.length}<ul class="facts">{#each facts as f (f)}<li>{f}</li>{/each}</ul>{/if}
@@ -111,35 +111,45 @@
 
   /* the alert: over every sheet, menu and toast; the page under it stays where it is */
   .layer { position: absolute; inset: 0; z-index: var(--z-ask); display: flex; align-items: center; justify-content: center;
-    padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 16px); touch-action: none; overscroll-behavior: contain;
-    animation: fade 180ms ease-out both; }
-  .dim-bg { position: absolute; inset: 0; background: var(--scrim); }
-  .alert { position: relative; width: 100%; max-width: 300px; max-height: 100%; display: flex; flex-direction: column; overflow: hidden;
-    border-radius: var(--r-l); text-align: center;
+    padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 16px); touch-action: none; overscroll-behavior: contain; }
+  /* the dim and the card fade in each on its own: an opacity animation on their parent (even finished, held by its fill)
+     is all Chromium's backdrop filter can see through, so the page under the card stayed sharp */
+  .dim-bg { position: absolute; inset: 0; background: var(--scrim); animation: fade 180ms ease-out both; }
+  /* the system's own alert (iOS 26): a glass card with a wide continuous corner, the question set left, the two answers
+     as capsules on quiet fills, the one that leads a step stronger; no lines, no accent colour */
+  .alert { position: relative; width: 100%; max-width: 320px; max-height: 100%; display: flex; flex-direction: column; overflow: hidden;
+    border-radius: var(--r-2xl); background-color: var(--glass-regular); text-align: start;
     animation: pop 180ms var(--ease-spring) both; }
+  /* no backdrop filter (an old WebView): nothing blurs what is under, so the body is solid */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .alert { background-color: var(--glass-solid); } }
+  .firm { background-color: var(--glass-thick); } /* a destructive answer or a consent is read over a near opaque body */
+  /* Android's web views don't blur dependably, and a question must read without it: a solid body there, as under power saving */
+  :global(html:is([data-android], .lowfx)) .alert { background-color: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .alert:focus { outline: none; }
-  .still, .still .alert { animation: none; }
-  .say-it { padding: 20px 18px 18px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+  .still .dim-bg, .still .alert { animation: none; }
+  .say-it { padding: 24px 24px 10px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+  .say-it h2 { font: var(--type-heading); letter-spacing: var(--track-heading); text-wrap: balance; overflow-wrap: break-word; }
   /* the first line leads (a phone's digits, each as wide as the next); the rest sit quieter under it */
-  .facts { margin: var(--s-3) 0 var(--s-1); padding: var(--s-3); border-radius: var(--r-s); background: var(--fill); list-style: none;
+  .facts { margin: var(--s-3) 0 var(--s-1); padding: var(--s-3) var(--s-4); border-radius: var(--r-m); background: var(--fill); list-style: none;
     font: 500 var(--fs-body)/1.35 var(--font-text); color: var(--text-2); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
   .facts li:first-child { font: 600 var(--fs-t3)/1.25 var(--font-display); letter-spacing: -0.02em; color: var(--text); }
   .facts li + li { margin-top: 2px; }
-  .txt { margin-top: 6px; white-space: pre-line; overflow-wrap: break-word; }
-  .lnk-a { position: relative; display: inline-flex; align-items: center; gap: 3px; margin-top: 10px; color: var(--accent-text); }
+  .txt { margin-top: 8px; font: var(--type-body); letter-spacing: var(--track-body); white-space: pre-line; overflow-wrap: break-word; }
+  .lnk-a { position: relative; display: inline-flex; align-items: center; gap: 3px; margin-top: 10px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
   .lnk-a::after { content: ''; position: absolute; inset: -13px -8px; } /* 44 to the finger */
-  .acts { flex: none; display: flex; border-top: 0.5px solid var(--separator); }
-  .act { flex: 1 1 0; min-width: 0; min-height: var(--ctl-m); padding: 10px 8px; font: 450 var(--fs-row)/1.25 var(--font-text); letter-spacing: -0.012em;
-    color: var(--accent-text); overflow-wrap: break-word; transition: background-color var(--t-fast), opacity var(--t-fast); }
-  .act + .act { border-left: 0.5px solid var(--separator); }
+  .acts { flex: none; display: flex; gap: 8px; padding: 12px 14px 14px; }
+  .act { flex: 1 1 0; min-width: 0; min-height: var(--ctl-l); padding: 10px 12px; border-radius: var(--r-full); background: var(--fill);
+    font: 600 var(--fs-row)/1.2 var(--font-text); letter-spacing: -0.012em; color: var(--text); text-align: center; overflow-wrap: break-word;
+    transition: transform var(--t-fast), opacity var(--t-fast); }
   .stack { flex-direction: column; }
-  .stack .act + .act { border-left: 0; border-top: 0.5px solid var(--separator); }
-  .yes { font-weight: 600; }
-  .even .yes { font-weight: 450; } /* as the no: neither answer leads */
+  .stack .act { flex: none; }
+  .yes { background: var(--fill-2); }
+  .even .yes { background: var(--fill); } /* as the no: neither answer leads */
   .red { color: var(--danger-text); }
   .act:disabled { opacity: 0.4; }
-  .act:active:not(:disabled), .act:focus-visible { background: var(--fill); outline: none; }
-  @media (hover: hover) { .act:hover:not(:disabled) { background: var(--fill); } }
+  .act:active:not(:disabled) { transform: scale(0.97); opacity: 0.85; }
+  .act:focus-visible { outline: 2px solid var(--text-2); outline-offset: -2px; }
+  @media (hover: hover) { .act:hover:not(:disabled) { opacity: 0.85; } }
   @keyframes fade { from { opacity: 0; } }
   @keyframes pop { from { opacity: 0; transform: scale(1.06); } }
 </style>

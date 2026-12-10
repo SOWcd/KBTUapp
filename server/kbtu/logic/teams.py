@@ -740,12 +740,13 @@ def accept_invite(con, v: Viewer, token: str) -> dict:
     return org_shape(con, v, o)
 
 
-MAP_DRAFT = Path(__file__).parent.with_name("map_graph.json")  # Use the graph from Uni-Q's plans so accidental editor saves cannot affect routing.
+MAP_DRAFT = Path(__file__).parent.with_name("map_graph.json")  # Uni-Q's map's graph, drawn on its plans
+MAP_OURS = Path(__file__).parent.with_name("map_graph_kbtu.json")  # our map's, from its floors (web/tools/map/graph.mjs)
 
 
 @cache
-def map_graph() -> dict:
-    return {**json.loads(MAP_DRAFT.read_text()), "ver": 0}
+def map_graph(ours: bool = False) -> dict:
+    return {**json.loads((MAP_OURS if ours else MAP_DRAFT).read_text()), "ver": 0}
 
 
 _rooms: tuple[str, float, dict] | None = None

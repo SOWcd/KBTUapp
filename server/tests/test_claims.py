@@ -235,13 +235,13 @@ def test_the_migration_moves_the_old_suggestions():
     con.create_function("expected_name", 6, lambda *a: False, deterministic=True)
     con.executescript(db.SCHEMA)
     for n, sql in MIGRATIONS:
-        if n == 307:
+        if n == 314:
             con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (3, 'it', 'club', 'IT', 'IT', 'x', 0)")
             con.execute("INSERT INTO events (id, org_id, title, created_at, updated_at) VALUES (5, 3, 'Fair', 0, 0)")
             con.execute("""INSERT INTO profile_suggestions (student_id, username, first_name, last_name, phone, course, event_id, created_at)
                 VALUES ('24B030001', NULL, 'Ann', 'Testov', '+77000000001', 2, 5, 7), (NULL, 'ben_nick', 'Ben', 'Testov', '+77000000002', NULL, 5, 8)""")
         con.executescript(sql)
-    assert BASE < 307
+    assert BASE < 314
     assert con.execute("SELECT org_id, sheet, n_rows, created_at FROM import_batches").fetchall() == [(3, "event 5", 2, 7)]
     assert con.execute("SELECT username, student_id, first_name, fields, status, user_id, created_at FROM pending_claims ORDER BY id").fetchall() == [
         (None, "24B030001", "Ann", '{"phone":"+77000000001","course":2}', "pending", None, 7), ("ben_nick", None, "Ben", '{"phone":"+77000000002"}', "pending", None, 8)]

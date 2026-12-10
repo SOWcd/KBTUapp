@@ -92,12 +92,12 @@ interface ChannelPoll { options: string[]; days: 1 | 3 | 7; closes: Ts | null; c
 interface ChannelHelp { until: Ts; coming: number; me: boolean; who?: PersonRef[] }
 /** how long an ask for help stays up, in hours (the server's HELP_HOURS); 3 first */
 export const HELP_HOURS = [1, 3, 6, 12, 24] as const;
-export type ChannelOrder = 'for_you' | 'new';
+export type ChannelOrder = 'new';
 export interface ChannelFeedPage { posts: ChannelFeedPost[]; cursor: string | null }
 export interface ChannelVisit { seen: number; latest: number }
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
-export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my held post: the AI passed it to a moderator */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean
+export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my held post: the AI passed it to a moderator */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; topic?: string | null /* 'sj:<id>': a subject's review */
   person: PersonRef | null /* a signed post's author; never on an anonymous one */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
   /** the newest commenters (app students who agreed to it), newest first, for students only (a guest: []): a face, no
    *  id, no name (name: one letter, the photo's fallback) */
@@ -310,6 +310,7 @@ export interface Settings {
   nNewEvents: boolean;
   nForumComments: boolean;
   nForumDigest: boolean;        // the Forum's Friday message (counts only)
+  nForumHot: boolean;           // a hot post, reactions to mine (at most one a day)
   nBroadcasts: boolean;
   nDigests: boolean;
   nFriends: boolean;
@@ -382,11 +383,14 @@ export interface Me {
   subjects?: boolean;  // GET /api/me only: the subjects' cards are on (SUBJECTS_FILE): the Forum tab's row, the timetable's way in
   teams?: { consent: boolean };   // GET /api/me only: my own consent to team events (server evteams.CONSENT)
   nameShare?: { on: boolean; phone: boolean } | null; // students: my name (and phone) for the creator's contacts; null: not answered yet (server logic/nameshare.py)
+  kriVoice?: boolean;  // GET /api/me only: the assistant's mic is here (the server has speech-to-text); my own yes to it (server assistant.VOICE_YES); absent: no mic
+  kriDislike?: boolean | null; // GET /api/me only: my choice for the assistant's 👎 (server assistant.DISLIKE_YES): send its words, only rate, null: not asked
   kriGoogle?: boolean; // GET /api/me only: Google may answer my assistant first (key, switch, my policy); my own yes to it (server assistant.GOOGLE_YES); absent: never
   reports?: { consent: boolean; legacy?: boolean }; // GET /api/me only: my report consent, including an older consent I can still withdraw
   support?: (PersonRef & { username: string })[]; // GET /api/me: "Support & ideas": the creator, then the main admin
   donate?: string;     // GET /api/me only: the creator's Kaspi number for "Support the app" (DONATE_PHONE); absent: no row
   tgComment?: boolean; // GET /api/me only: a comment of mine the bot deleted in the channel's Telegram group waits for me
+  msMove?: boolean; // signed in with Microsoft here, its KBTU account on another Telegram: offered to move it here
   relink?: boolean; // typed in before Oct 20 (no Microsoft): signed out until Microsoft confirms that row
   role: PlatformRole;
   canDm: boolean;               // the bot may write (Telegram's "allow messages", or the chat opened)
@@ -1017,11 +1021,11 @@ export interface VolLedger { edit: boolean; people: VolRow[]; meets: VolMeet[]; 
 
 // the subjects' cards (server logic/subjects.py): one per subject name (its codes), "looking for people to study it with"
 export interface Subject { id: string; names: Record<'ru' | 'kk' | 'en', string>; alt: string[] /* other spellings, searched */; codes: string[]; credits: number | null; school: string | null }
-export interface Subjects { subjects: Subject[]; counts: Record<string, number> /* others looking, by card */; mine: string[] }
+export interface Subjects { subjects: Subject[]; counts: Record<string, number> /* others looking, by card */; mine: string[]; reviews?: Record<string, number> /* live reviews, by card */ }
 export interface SubjectPerson { ask: Id; person: PersonRef; name: string; course: number | null; school: string | null; note: string | null;
   offered: 'pending' | 'accepted' | 'declined' | null /* my offer to them */; offerId: Id | null; telegram?: string /* accepted: where to write */ }
 export interface SubjectCard extends Subject { people: SubjectPerson[]; mine: { note: string; status: 'live' | 'held' | 'hidden' | 'closed'; why: string | null; until: Ts } | null;
-  restricted: Ts | null /* a moderator's take-down stands until then: listing again is refused */ }
+  restricted: Ts | null /* a moderator's take-down stands until then: listing again is refused */; reviews?: ChannelFeedPost[] /* forum posts on it (topic sj:<id>), the most useful first */ }
 
 /** Secret Santa's chat (server santa.chat): a message says only whether it is mine, never who wrote it */
 export interface SantaMsg { id: Id; mine: boolean; text: string; at: Ts }
@@ -1067,11 +1071,18 @@ interface ResearchSpec {
   sections: { title: string; questions: ResearchQuestion[] }[];
 }
 export type ResearchAnswers = Record<string, string | string[]>;
-export interface ResearchSurvey { slug: string; title: string; about: string; answers: number; answered: boolean; spec: ResearchSpec }
-export interface ResearchInput { title: string; goal: string; questions: string; organizer: string; consent: string }
-export interface ResearchRequest extends Omit<ResearchInput, 'consent'> {
-  id: Id; person: PersonRef; username: string | null; at: Ts; approved: boolean;
+/** mine/closed: only on my own surveys (I proposed them); my closed ones stay listed for their results */
+export interface ResearchSurvey { slug: string; title: string; about: string; answers: number; answered: boolean; spec: ResearchSpec; mine?: boolean; closed?: boolean }
+export type ResearchQuestionInput = Omit<ResearchQuestion, 'id' | 'hint'>;
+/** a public Google or Microsoft form read by the server; skipped: questions the builder can't hold, by label */
+export interface ResearchImport { title: string; goal: string; questions: ResearchQuestionInput[]; skipped: { label: string; why: 'type' | 'scale' | 'limit' }[] }
+export interface ResearchInput { title: string; goal: string; questions: ResearchQuestionInput[]; organizer: string; consent: string; lang: string }
+/** questions: the server's summary lines (label, then a choice's options) */
+export interface ResearchRequest {
+  id: Id; title: string; goal: string; questions: string; organizer: string; person: PersonRef; username: string | null; at: Ts; approved: boolean;
 }
+/** the author's view: each answer sheet as given, nothing about who gave it */
+export interface ResearchResults { answers: ResearchAnswers[]; closed: boolean; waiting: number } // waiting: sealed until a batch of 5
 
 /** Private support data; never embedded in another person's card. */
 export interface Support {

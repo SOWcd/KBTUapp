@@ -4,21 +4,16 @@
 // more: an older page may be there ("Show earlier", loadOlder).
 import { api, type ChannelFeedPost, type ChannelOrder, type ChannelVisit, type ForumWhy } from '../api';
 
-export const orders: ChannelOrder[] = ['for_you', 'new'];
+export const orders: ChannelOrder[] = ['new'];  // one order, the newest first
 const empty = () => ({ posts: null as ChannelFeedPost[] | null, cursor: null as string | null, paging: false, request: 0 });
-export const pages = $state({ for_you: empty(), new: empty() });
+export const pages = $state({ new: empty() });
 export const channel = $state({
-  writing: 0, visit: null as ChannelVisit | null, order: 'for_you' as ChannelOrder,
+  visit: null as ChannelVisit | null, order: 'new' as ChannelOrder,
   focus: null as number | null, why: {} as Record<number, ForumWhy>,
   get feed() { return pages[this.order].posts; },
   set feed(posts: ChannelFeedPost[] | null) { pages[this.order].posts = posts; },
   get more() { return !!pages[this.order].cursor; },
 });
-
-export function selectChannelOrder(order: ChannelOrder) {
-  channel.order = order;
-  void loadChannel(order);
-}
 
 export function refreshChannel(order = channel.order) {
   pages[order].paging = false;

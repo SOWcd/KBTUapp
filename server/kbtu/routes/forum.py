@@ -95,13 +95,20 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.contacts(con, v)
 
     # ------------------------------------------------------------ the subjects' cards (logic/subjects.py; SUBJECTS_FILE)
+    # reviews are forum channel posts: FORUM_CHANNEL off, none of them shows here either
     @api.get("/api/subjects")
     def subjects_list(con: Con, v: SubjRead):
-        return logic.subjects.subjects(con, v, cfg.subjects_file)
+        got = logic.subjects.subjects(con, v, cfg.subjects_file)
+        return got if cfg.forum_channel else got | {"reviews": {}}
+
+    @api.get("/api/subjects/reviews")
+    def subject_reviews_search(con: Con, v: SubjRead, q: str = ""):
+        return logic.subjects.review_search(con, v, cfg.subjects_file, q) if cfg.forum_channel else []
 
     @api.get("/api/subjects/{sid}")
     def subject_card(sid: str, con: Con, v: SubjRead):
-        return logic.subjects.card(con, v, cfg.subjects_file, sid)
+        got = logic.subjects.card(con, v, cfg.subjects_file, sid)
+        return got if cfg.forum_channel else got | {"reviews": []}
 
     @api.put("/api/subjects/{sid}/me")
     async def subject_join(sid: str, con: Con, v: SubjWrite, body: dict = Body(default={})):

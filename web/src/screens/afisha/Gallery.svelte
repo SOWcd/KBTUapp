@@ -95,7 +95,7 @@
               <img src={p.thumb} alt="" loading="lazy" decoding="async" draggable="false" use:fade />
               {#if p.failed}
                 <span class="again">
-                  <IconButton icon={RotateCw} label={t('common.retry')} kind="glass" size="s" onclick={(e) => { e.stopPropagation(); void retryGallery(p); }} />
+                  {#if data.galleryPost}<IconButton icon={RotateCw} label={t('common.retry')} kind="glass" size="s" onclick={(e) => { e.stopPropagation(); void retryGallery(p); }} />{/if}
                   <IconButton icon={X} label={t('album.remove')} kind="glass" size="s" onclick={(e) => { e.stopPropagation(); dropGallery(p); }} />
                 </span>
               {/if}

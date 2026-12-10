@@ -29,8 +29,11 @@ NEW_ACTIONS = ("do.coming", "do.heart", "do.comment", "do.research", "do.pymk", 
                "do.calendar", "do.photo", "do.helpus", "do.anon", "do.chatlink", "do.kri")
 # features that had no key until Dec 2, each counted where it's opened or used (Santa: a sign-up with a wish; rooms: "free now" on;
 # friend: a request sent from a person's card or an invite link, Dec 8; Suggested's own is do.pymk)
-FEATURES = ("do.spy", "do.library", "do.subjects", "do.santa", "do.stories", "do.tournament", "do.crew", "do.cv", "do.rooms", "do.friend")
-ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES)
+FEATURES = ("do.spy", "do.library", "do.subjects", "do.reviews", "do.santa", "do.stories", "do.tournament", "do.crew", "do.cv", "do.rooms", "do.friend")
+# Profile's judgement calls (Dec 10), so the next cut is by numbers: Suggested people by career (opened), the invite
+# square (tapped), the term strip (tapped), the anthem (opened from Settings > About)
+PROFILE = ("do.cvpeople", "do.invite", "do.term", "do.anthem")
+ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES, *PROFILE)
 SOURCES = ("from.none", "from.share", "from.event", "from.club", "from.friend", "from.qr", "from.other")  # the startapp's class, never its value (from.share: a student's shared card)
 # the appeals' funnel (logic/appeals.py): opened the composer, started typing, asked the AI, sent, closed without
 # sending, deleted one; counts only, never a word (the draft stays on the phone)
@@ -60,6 +63,9 @@ FUNNELS = {
     "android": (("andr.sheet", "andr.go", "andr.page", "andr.join", "andr.optin", "andr.play"), ("andr.retry",)),  # app, then page
     "appeal": (("apl.open", "apl.typed", "apl.sent"), ("apl.ai", "apl.drop")),
 }
+# the notifications ask at a moment that pays off (web data.svelte.ts askDm): Telegram's "allow messages" or the
+# home-screen app's push, asked and accepted, by moment
+REACH = tuple(f"reach.{c}.{a}.{m}" for c in ("tg", "web") for a in ("ask", "ok") for m in ("signup", "friend", "join"))
 STREAK = (*(f"streak.t{i}" for i in range(5)), "streak.tap")  # my flame drawn, by its tier (0..4), and tapped
 # an uncaught error's class, never its message ("fetch": a request with no answer, a TypeError that is no bug)
 JS_KINDS = ("type", "ref", "range", "syntax", "chunk", "fetch", "other")
@@ -97,7 +103,7 @@ LAY_KEYS = (*(f"lay.{p}.{v}.{m}.{b}" for p in PLATFORMS for v in TG_MAJORS for m
             *(f"lay.{p}.{v}.{f}.{b}" for p in PLATFORMS for v in TG_MAJORS for f in ("full", "bt") for b in (0, 1)))
 USES = (*SCREENS, *ACTIONS)  # uniq.<key>: at most once a day per device (a flag kept on the device), for "N% of those active used it"
 FLOW_KEYS = tuple(k for steps, ends in FUNNELS.values() for k in (*steps, *ends))
-KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK,
+KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH,
                   *(k for k in FLOW_KEYS if not k.startswith("andr.")),  # the page's own come by page_hit only
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
                   *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"jst.{s}.{k}" for s in SCREENS for k in JS_SHAPES),
@@ -287,7 +293,7 @@ def layout(con, days: int) -> str:
 
 # ---- the weekly digest (`admin stats-week`): the last 7 whole days against the 7 before ----
 FLOW_MARK = {"signup": "🎟", "paid": "💳", "post": "✍️", "edit": "✏️", "join": "🤝", "android": "🤖", "appeal": "📮"}
-TAPS = tuple(dict.fromkeys((*SCREENS, *ACTIONS, *SOURCES, *HERO, *FLOW_KEYS, *STREAK)))  # compared week on week (no samples)
+TAPS = tuple(dict.fromkeys((*SCREENS, *ACTIONS, *SOURCES, *HERO, *FLOW_KEYS, *STREAK, *REACH)))  # compared week on week (no samples)
 MOVED_FLOOR = 10  # a key under this in both weeks is noise, not a change
 
 

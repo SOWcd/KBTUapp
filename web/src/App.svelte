@@ -66,7 +66,7 @@
   // a club's Studio pane and its Team are chunks: fetch them ahead, so they open in the tap's frame;
   // the Feed, News, Friends and the settings list too (pages once, sheets now), so they open in the tap's frame
   $effect(() => { if (data.events.some((e) => e.teamMax) || data.past.some((e) => e.teamMax)) void eventTeamChunk().catch(() => {}); });
-  const warmPages = () => { [chunks.feed, chunks.news, chunks.friends, settingsList, chunks.people, chunks.photos, chunks.album, chunks.gallery].forEach(warm); if (session.me?.bigScreen) warm(chunks.screen); if (!session.me?.memberships.length) return; warm(chunks.studio); warm(chunks.team); };
+  const warmPages = () => { [chunks.feed, chunks.news, chunks.friends, settingsList, chunks.people, chunks.photos, chunks.album, chunks.gallery, chunks.search].forEach(warm); if (session.me?.bigScreen) warm(chunks.screen); if (!session.me?.memberships.length) return; warm(chunks.studio); warm(chunks.team); };
   // the forum's chunk and its feed with the app, so the tab opens full (the speed rule)
   const warmChannel = () => { if (!session.channel) return; void loadPage('forum').catch(() => {}); warmChannelFeeds(); warm(chunks.research); warm(chunks.researchForm); warm(chunks.researchPropose); };
   // the subjects' list with the app (the Forum tab's row, my timetable's classes open their card in the tap's frame)
@@ -163,7 +163,7 @@
   const capIcon = $derived(ui.busy ? LoaderCircle : capOf ? (capOf.icon ?? KbtuMark) : TAB_ICON[ui.tab]);
 
   // ---- Back button: closes the top overlay ----
-  const showBack = $derived(!session.banned && !session.revoked && ((!gated && overlays.some((o) => !o.closing && !o.holdBack)) || !!backTo.fn));
+  const showBack = $derived(!session.banned && !session.revoked && ((!gated && overlays.some((o) => !o.closing)) || !!backTo.fn));
   $effect(() => { if (showBack) backButton.show(); else backButton.hide(); });
   $effect(() => {
     if (!session.banned && !session.revoked) return;
@@ -229,9 +229,17 @@
     void afishaIn.then(() => idle(() => {
       if (student !== uid) return;
       loadMine();
-      void loadGallery();
       void loadInbox(true);
     }));
+  });
+  // A role change can revoke posting while the same student still has the Gallery open.
+  const galleryViewer = $derived(student !== null && !session.me?.student?.manual ? `${student}:${session.me?.role}` : null);
+  let previousGalleryViewer: string | null = null;
+  $effect(() => {
+    const viewer = galleryViewer;
+    if (previousGalleryViewer !== null) data.galleryPost = viewer === null ? null : undefined;
+    previousGalleryViewer = viewer;
+    if (viewer !== null) void afishaIn.then(() => idle(() => { if (galleryViewer === viewer) void loadGallery(); }));
   });
 
   function warmNavigation() {
@@ -265,8 +273,8 @@
       }
       data.events = snap.events; data.orgs = snap.orgs; data.schedule = snap.schedule; data.posts = snap.posts; data.castings = snap.castings ?? []; data.friends = snap.friends ?? null; data.myCard = snap.myCard ?? null; data.news = snap.news ?? null; data.studio = snap.studio ?? {}; data.team = snap.team ?? {}; data.eventsReady = true;
       data.scheduleReady = !!snap.schedule.length; data.postsReady = !!snap.posts.length;
-      // (galleryPost: the Gallery's Add from the start, its grid takes it as it opens)
-      data.gallery = snap.gallery ?? []; data.galleryAlbums = snap.galleryAlbums ?? []; data.galleryPost = snap.galleryPost ?? null;
+      // The photos can draw immediately. Add needs the current posting permission from loadGallery.
+      data.gallery = snap.gallery ?? []; data.galleryAlbums = snap.galleryAlbums ?? [];
       setTimeout(() => moment(installHint)); // the last launch's word is enough to decide: at once, not after the server
     }
     const cached = inTelegram && snap ? session.me : undefined; // still this after the load: the server's answer never came
@@ -285,7 +293,7 @@
       void settled.then(() => { if (!session.banned && !session.revoked) void loadSupport(); });
       requestAnimationFrame(() => setTimeout(warmNavigation));
       // A Microsoft return without a start parameter can still carry a verified pending claim.
-      const microsoftReturn = !!session.me?.msPending;
+      const microsoftReturn = !!(session.me?.msPending || session.me?.msMove);
       // a game I'm still in: straight back into it (a sheet like a tap's: the launch's moments wait behind it)
       // (not on the last launch's copy: an /api/me that failed or was overtaken; not over a Microsoft return)
       const game = !microsoftReturn && resumeGame(session.me?.game, tg.startParam, session.failed || session.me === cached);
@@ -303,7 +311,7 @@
         void afisha.then(() => { if (!session.banned && !session.revoked) moment(greet, true); }); // a toast, or the team's own hello: no offer
       }
       if (tg.startParam) deepLink();
-      else if (session.me?.msPending) msBack();
+      else if (microsoftReturn) msBack();
       void credits.then(() => {
         const v = data.credits?.version, k = `cr.asked.${v}`;
         if (data.credits?.mine?.consent !== null || data.credits?.mine == null || ui.gate) return;
@@ -333,6 +341,11 @@
 
     return () => { offBack(); clearInterval(clockTimer); };
   });
+  // a computer: the wheel over the empty sides beside the page's column scrolls the page, as on any web page
+  function voidWheel(e: WheelEvent) {
+    if (overlays.length || !(e.target as Element).matches?.('html, body, #app, .app, .tab')) return;
+    document.querySelector('.tab.on .scroll')?.scrollBy({ top: e.deltaY * (e.deltaMode === 1 ? 16 : 1) });
+  }
   // a keyboard's Esc does what Telegram's Back does (Telegram Desktop, a plain browser)
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !gated && overlays.some((o) => !o.closing)) close(); };
 </script>
@@ -347,7 +360,7 @@
   </div>
 {/snippet}
 
-<svelte:window onkeydown={esc} onoffline={() => (data.offline = true)} ononline={online} />
+<svelte:window onkeydown={esc} onwheel={voidWheel} onoffline={() => (data.offline = true)} ononline={online} />
 <svelte:document onvisibilitychange={visibility} />
 
 <main class="app">
@@ -417,14 +430,12 @@
   .botfade { position: absolute; inset: 0; z-index: calc(var(--z-nav) - 1); pointer-events: none; background: var(--bg);
     -webkit-mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent calc(var(--bottom) + 40px));
     mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent calc(var(--bottom) + 40px)); }
+  /* a computer: the page a readable column in the middle, clear of the side rail (ui/Nav) on both sides so it stays
+     centred; the Afisha's home wider for its row of cards. The wheel over the empty sides scrolls it (voidWheel) */
   @media (min-width: 800px) {
     :global(html:not([data-ntabs])) .botfade { display: none; }
-    .tab:not(.home) { width: min(100%, 560px); margin-inline: auto; }
-    :global(html:not([data-sheet], [data-ntabs])) .cap-theme :global(.cap:not(:has(.spin, .live:not(.off)))) { visibility: hidden; }
-    :global(html:not([data-sheet], [data-ntabs])) .cap-theme :global(.cap:has(.spin, .live:not(.off))) { top: calc(var(--head-bottom) + var(--s-2)); }
-    :global(html:not([data-sheet], [data-ntabs])) .app:has(:global(.cap .spin, .cap .live:not(.off))) .tab {
-      --page-top: calc(var(--head-bottom) + 60px);
-    }
+    :global(html:not([data-ntabs])) .tab { width: min(100% - 224px, 600px); margin-inline: auto; }
+    :global(html:not([data-ntabs])) .tab.home { width: min(100% - 224px, 960px); }
   }
   /* clip, not just hidden: a hidden box can still be scrolled by code, and a sheet's scrollIntoView (the club's chats)
      scrolled the whole app 80 px up, the tab bar back into view over the sheet; hidden stays for older webviews */

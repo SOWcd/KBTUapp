@@ -10,11 +10,13 @@ from test_core import _board_on, env, login, tma  # noqa: F401  (env: the fixtur
 
 
 def test_map_graph(env):
-    """Indoor routes' graph: anyone reads Claude's draft; nobody saves it (the editor is off)."""
+    """Indoor routes' graphs, Uni-Q's and ours: anyone reads them; nobody saves one (the editor is off)."""
     c, _ = env
     login(c, 20, "ali")
     g = c.get("/api/map/graph", headers=tma(20)).json()
     assert g["n"] and g["e"] and g["ver"] == 0
+    ours = c.get("/api/map/graph?map=kbtu", headers=tma(20)).json()
+    assert ours["n"] and ours["e"] and ours["n"] != g["n"]
     assert c.put("/api/map/graph", headers=tma(20), json=g).status_code == 405
 
 
@@ -68,11 +70,11 @@ def test_campus_places(env, monkeypatch, capsys):
     places = lambda: assistant.places(con, logic.Viewer(mod["id"], "moderator", True))  # noqa: E731
     got = places()                                                                             # the old list, never checked
     by = {p["code"]: p for p in got}
-    assert len(got) == 20 and all(p["stale"] and p["verifiedAt"] is None and p["nameRu"] is None and p["updatedBy"] is None for p in got)
+    assert len(got) == 27 and all(p["stale"] == (p["kind"] != "dean") and p["updatedBy"] is None for p in got)  # the deans' poster (Dec 10) is checked
     assert (by["library"]["room"], by["canteen"]["location"], by["site"]["kind"], by["site"]["school"]) == ("158", "the basement, floor 0", "dean", "SITE")
     text, rooms, *_ = assistant.brief(con, v, "ru")
-    assert "Library: room 158" in text and "Canteen: the basement, floor 0" in text and "school SITE (School of IT and Engineering)" in text
-    assert "KMA (Kazakhstan Maritime Academy): room 255. Other schools' dean's offices: unknown." in text and {"158", "400a", "180", "1"} <= rooms
+    assert "Library: room 158" in text and "Canteen: the basement, floor 0" in text and "school SITE (\u0428\u043a\u043e\u043b\u0430 \u0438\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u043e\u043d\u043d\u044b\u0445 \u0442\u0435\u0445\u043d\u043e\u043b\u043e\u0433\u0438\u0439 \u0438 \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u0438)" in text
+    assert "KMA (" in text and "room 255, dean" in text and {"158", "400a", "264", "1"} <= rooms
     lib = by["library"]["id"]
     with pytest.raises(logic.ApiError):
         assistant.places(con, v)                                                                # a student, not the app's staff
@@ -91,16 +93,31 @@ def test_campus_places(env, monkeypatch, capsys):
     assert next(x for x in places() if x["id"] == lib)["stale"]                                # checked too long ago
     # a dean's office the old list didn't know: the student's school is named from it
     con.execute("""INSERT INTO campus_places (kind, code, name_en, room, school, verified_at, updated_by, updated_at)
-        VALUES ('dean', 'business-school', 'Business School', '312', 'BS', NULL, ?, 0)""", (mod["id"],))
-    con.execute("UPDATE students SET school = 'bs' WHERE user_id = ?", (ann["id"],))
+        VALUES ('dean', 'law-school', 'School of Law', '312', 'LW', NULL, ?, 0)""", (mod["id"],))
+    con.execute("UPDATE students SET school = 'law' WHERE user_id = ?", (ann["id"],))
     text = assistant.brief(con, v)[0]
-    assert "school bs (Business School)" in text and "BS (Business School): room 312" in text
+    assert "school law (School of Law)" in text and "LW (School of Law): room 312" in text
     con.execute("""INSERT INTO campus_places (kind, code, name_en, location, verified_at, updated_by, updated_at)
         VALUES ('place', 'gym', 'Gym', 'the sports block', ?, ?, 0)""", (int(time.time()), mod["id"]))
     monkeypatch.setattr(config, "load", lambda: cfg)
     capsys.readouterr()
     admin.main(["places"])
     out = capsys.readouterr().out.splitlines()
-    assert out[-1] == "22 facts, 21 stale" and any(x.startswith("STALE  library") and "room 160a" in x and lib_ru in x for x in out)
+    assert out[-1] == "29 facts, 18 stale" and any(x.startswith("STALE  library") and "room 160a" in x and lib_ru in x for x in out)
     assert any(x.startswith("       gym") and "never" not in x for x in out)                            # checked: no mark
+    con.close()
+
+
+def test_deans_poster(env):
+    """Dec 10: the official poster's dean's offices are in the table; a student's brief names their own school's row."""
+    from kbtu.logic import assistant
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    v = logic.Viewer(ann["id"], "user", True)
+    con.execute("UPDATE students SET school = ? WHERE user_id = ?", ("\u0428\u041f\u041c", ann["id"]))  # the portal writes it in Russian
+    text = assistant.brief(con, v, "en", "where is my dean's office")[0]
+    assert "School of Applied Mathematics" in text and "room 317" in text and "n.zhylkybaeva@kbtu.kz" in text and "@kbtu.sam" in text
+    assert "room 264" in text and "room 353" in text and "room 255" in text and "scholarship bank" in text
+    assert con.execute("SELECT count(*) FROM campus_places WHERE kind = 'dean' AND verified_at IS NOT NULL").fetchone()[0] == 10
     con.close()

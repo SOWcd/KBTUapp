@@ -71,7 +71,7 @@
   const more = (e: MouseEvent) => menu(e.currentTarget as Element, [{ label: t('cm.report'), destructive: true, onselect: report }], 'start');
 </script>
 
-<Sheet {overlay} icon={MessageCircle} tall heading={side === 'to' ? name : t('santa.title')}>
+<Sheet {overlay} title={t('santa.title')} icon={MessageCircle} tall heading={side === 'to' ? name : t('santa.title')}>
   <p class="fs-sub sub">{t(side === 'to' ? 'santa.chatToSub' : 'santa.chatFromSub')}</p>
   {#if !th}
     <Skeleton kind="rows" n={2} />

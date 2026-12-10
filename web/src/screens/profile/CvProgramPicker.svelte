@@ -32,7 +32,7 @@
   }
 </script>
 
-<Sheet {overlay} heading={cw('kbtuPrograms')} icon={GraduationCap} tall>
+<Sheet {overlay} title={cw('title')} heading={cw('kbtuPrograms')} icon={GraduationCap} tall>
   {#if mine}
     <div class="catalogue">
       <SearchField bind:value={query} placeholder={cw('searchProgram')} />

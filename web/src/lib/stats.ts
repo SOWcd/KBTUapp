@@ -9,14 +9,16 @@ export type Screen = 'tab.afisha' | 'tab.forum' | 'tab.club' | 'tab.profile'
   | 'sheet.map' | 'sheet.week' | 'sheet.awards' | 'sheet.studio' | 'sheet.news' | 'sheet.feed' | 'sheet.assistant'
   | 'sheet.scanner' | 'sheet.doorpeople' | 'sheet.attendees' | 'sheet.manage' | 'sheet.editor' | 'sheet.team' | 'sheet.member' | 'sheet.joininbox'
   | 'sheet.pay' | 'sheet.people' | 'sheet.sponsors' | 'sheet.teams' | 'sheet.games';
-// the second line: what shipped since Nov 20, each counted where it's used; the third: features that had no key before Dec 2
+// the second line: what shipped since Nov 20, each counted where it's used; the third: features that had no key before Dec 2;
+// the fourth: Profile's judgement calls (Dec 10), so the next cut is by numbers
 type Action = 'do.signup' | 'do.follow' | 'do.forum' | 'do.casting' | 'do.qr' | 'do.donate'
   | 'do.coming' | 'do.heart' | 'do.comment' | 'do.research' | 'do.pymk' | 'do.pymkon' | 'do.share' | 'do.filter' | 'do.past'
   | 'do.calendar' | 'do.photo' | 'do.helpus' | 'do.anon' | 'do.chatlink' | 'do.kri'
-  | 'do.spy' | 'do.library' | 'do.subjects' | 'do.santa' | 'do.stories' | 'do.tournament' | 'do.crew' | 'do.cv' | 'do.rooms' | 'do.friend';
+  | 'do.spy' | 'do.library' | 'do.subjects' | 'do.reviews' | 'do.santa' | 'do.stories' | 'do.tournament' | 'do.crew' | 'do.cv' | 'do.rooms' | 'do.friend'
+  | 'do.cvpeople' | 'do.invite' | 'do.term' | 'do.anthem';
 // the appeals composer's funnel (server stats.APPEALS): counts only, never a word
 type Appeal = 'apl.open' | 'apl.typed' | 'apl.ai' | 'apl.sent' | 'apl.drop' | 'apl.del';
-// the Android tester sheet: shown, shown the second time, tapped; Profile's Google Play row: drawn, tapped (server stats.ANDROID_APP)
+// the Android tester sheet: shown, shown the second time, tapped; the Google Play row (Settings > About since Dec 10): drawn, tapped (server stats.ANDROID_APP)
 type Android = 'andr.sheet' | 'andr.again' | 'andr.go' | 'andr.row' | 'andr.rowgo';
 type Source = 'from.none' | 'from.share' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other';
 // the key flows' steps (a flow may start at a sheet's own count), then what ends one short (server stats.FUNNELS): counts only
@@ -48,6 +50,7 @@ export type LayMetric = 'safe_b' | 'safe_t' | 'content_b' | 'content_t' | 'env_b
 type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.${'full' | 'bt'}.${0 | 1}`;
 type Key = Screen | Action | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
   | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `jst.${Screen}.${JsShape}` | `jso.${Screen}.${JsOther}` | `jsat.${string}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
+  | `reach.${'tg' | 'web'}.${'ask' | 'ok'}.${'signup' | 'friend' | 'join'}` // the notifications ask (data askDm)
   | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)
 
 // the routes a failed call is counted by, every student's own (server stats.CALLS, the same list): a staff route's

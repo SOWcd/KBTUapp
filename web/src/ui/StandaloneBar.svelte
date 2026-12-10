@@ -11,7 +11,7 @@
   import { data } from '../lib/state/data.svelte';
   import { irisFrom, openMapFrom, sheets } from '../lib/state/sheets';
   import { areaOn } from '../lib/state/session.svelte';
-  import { goTab, topAction, ui } from '../lib/state/ui.svelte';
+  import { finder, topAction, ui } from '../lib/state/ui.svelte';
   import { backButton, onAndroid } from '../lib/tg';
   import { backOut, cubicIn } from 'svelte/easing';
   import { calm } from './fold';
@@ -48,7 +48,7 @@
     }
   }
 
-  // Search stretches across the bar, borrowing the tab's PullSearch (Afisha on Profile).
+  // Search stretches across the bar, borrowing the tab's PullSearch (on Profile: the global search's sheet, lib/state/openers).
   // An overlay temporarily replaces the field with Back, preserving the search underneath.
   let field = $state(false), active = $state.raw<TabSearch | null>(null), tabAt = $state(ui.tab);
   let input = $state<HTMLInputElement>();
@@ -57,8 +57,7 @@
   const mine = () => [...tabSearches].find((s) => s.node?.closest('.tab')?.classList.contains('on') ?? true) ?? null;
 
   async function search() {
-    if (ui.tab === 'profile') goTab('afisha');
-    else if (!mine()) return;
+    if (ui.tab === 'profile' || !mine()) return sheets.search(); // a tab with no search of its own: the global one over it, never another tab
     tabAt = ui.tab;
     flushSync(() => { field = true; });
     input?.focus({ preventScroll: true }); // inside the tap, or iOS shows no keyboard
@@ -67,6 +66,8 @@
     if (!active) { field = false; return; }
     active.node?.closest('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  $effect(() => { finder.open = () => void search(); return () => { finder.open = null; }; });
 
   function shut() {
     if (active) active.value = '';
@@ -124,9 +125,6 @@
   /* Centre the 34 px pills on the 38 px capsule, with 10 px clearance on each side. */
   .bar { position: absolute; inset: max(8px, calc(var(--safe-top) + (var(--tg-head) - 38px) / 2)) 0 auto; height: 38px;
     z-index: calc(var(--z-sheet) + 7); padding-inline: 12px; display: flex; align-items: center; pointer-events: none; }
-  @media (min-width: 800px) {
-    :global(html:not([data-sheet], [data-ntabs])) .bar { top: calc(var(--dock-top) + 8px); }
-  }
   .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease), width 460ms var(--ease-spring); }

@@ -37,7 +37,7 @@ Node 22, Python 3.14 (as the `Dockerfile`).
 
 ```bash
 cd web && npm ci && npm run build
-cd ../server && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest pytest-xdist
+cd ../server && python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-dev.txt
 .venv/bin/python tools/qa.py --port 8790
 ```
 

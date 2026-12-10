@@ -7,7 +7,7 @@ import secrets
 from .. import texts
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, need_student, one, rows, short_name
-from .fchannel import CHANNEL_AN_HOUR, POSTS_A_GAP, POST_GAP, _clean, _linky, _meaningful, _repeat, _shape
+from .fchannel import BODY_MAX, CHANNEL_AN_HOUR, POSTS_A_GAP, POST_GAP, _clean, _linky, _meaningful, _repeat, _shape
 
 
 def _next_id(con, table: str) -> int:
@@ -17,24 +17,37 @@ def _next_id(con, table: str) -> int:
         RETURNING CAST(value AS INTEGER)""", f"last:{table}")[0]
 
 
-def reserve(con, v: Viewer, body: dict) -> tuple[int, str]:
+TOPICS = (None, "advice")  # None: an ordinary post; 'sj:<id>': a review (head); "advice": what older app copies still send, an ordinary post now
+
+
+def with_head(head: str | None, text: str, pics: list) -> str:
+    """The words under a review's subject line (the server's, never the author's), the limits counted on the whole:
+    a caption is Telegram's 1024 with the signature under it."""
+    full = f"{head}\n\n{text}" if head else text
+    if len(full) > (CAPTION_MAX if pics else BODY_MAX):
+        raise ApiError("bad_input", "long")
+    return full
+
+
+def reserve(con, v: Viewer, body: dict, head: str | None = None) -> tuple[int, str]:
     """A new post, held ('check') before the AI is asked, the pace counted in the same transaction (posts
     sent at the same moment can't all pass it, nor all cost the AI a look). settle() puts the verdict on it."""
     need_student(v)
-    anon, hours = body.get("anon", False), body.get("help")
-    if not isinstance(anon, bool) or hours is not None and (type(hours) is not int or hours not in HELP_HOURS):
+    anon, hours, topic = body.get("anon", False), body.get("help"), body.get("topic")
+    if (topic not in TOPICS and not head) or not isinstance(anon, bool) or hours is not None and (type(hours) is not int or hours not in HELP_HOURS):
         raise ApiError("bad_input")
     if hours and anon:  # an ask for help is signed: who's coming shows to its author, never to a mask
         raise ApiError("bad_input", "help_anon")
     pics = _pics(body)
     text = _clean(body.get("body"))
+    if head and (hours or body.get("poll") is not None):  # a review is words (and photos) alone
+        raise ApiError("bad_input", "topic")
     poll = _poll_in(body["poll"]) if body.get("poll") is not None else None
     if poll and (pics or hours or len(text) > QUESTION_MAX):  # a poll is the question and its options alone
         raise ApiError("bad_input", "poll")
-    if pics and len(text) > CAPTION_MAX:  # a caption: Telegram's 1024 with the signature under it
-        raise ApiError("bad_input", "long")
     if not _meaningful(text):
         raise ApiError("bad_input", "short")
+    text = with_head(head, text, pics)
     with tx(con):
         core.need_current_student(con, v)
         if poll and one(con, """SELECT COUNT(*) FROM fchan_polls q JOIN fchan_posts p ON p.id = q.post_id
@@ -50,8 +63,8 @@ def reserve(con, v: Viewer, body: dict) -> tuple[int, str]:
         sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
         pid = _next_id(con, "fchan_posts")
-        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, why, created_at, sign, nick_a, nick_n, help_until) VALUES (?, ?, ?, ?, 'held', 'check', ?, ?, ?, ?, ?)",
-                    (pid, v.id, text, int(anon), core.now(), sign, a, n, core.now() + hours * 3600 if hours else None))
+        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, why, created_at, sign, nick_a, nick_n, help_until, topic) VALUES (?, ?, ?, ?, 'held', 'check', ?, ?, ?, ?, ?, ?)",
+                    (pid, v.id, text, int(anon), core.now(), sign, a, n, core.now() + hours * 3600 if hours else None, topic))
         _attach(con, v.id, pid, pics)
         if poll:
             con.execute("INSERT INTO fchan_polls (post_id, options, days) VALUES (?, ?, ?)", (pid, json.dumps(poll[0], ensure_ascii=False), poll[1]))

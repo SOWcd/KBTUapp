@@ -26,8 +26,12 @@
   import EventPlace from '../../ui/EventPlace.svelte';
   import { lessonKind } from '../../lib/i18n/subjects';
   import { dayNo, nowTs, parts, weekday, dayMonth, dayMonthShort, OFFSET, soon, time, dateInput, multiDay, daySpan } from '../../lib/time';
-  import { byStart, classesOn, classesLeft } from '../../lib/classes';
-  import { noClasses } from '../../lib/academic';
+  import { byStart, classesOn, classesLeft, inTerm } from '../../lib/classes';
+  import { examSeason, noClasses, whenOf } from '../../lib/academic';
+  import GraduationCap from '@lucide/svelte/icons/graduation-cap';
+  import DoorOpen from '@lucide/svelte/icons/door-open';
+  import LibraryBig from '@lucide/svelte/icons/library-big';
+  import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
   import { floorOf, atDorm, DORM_2GIS, atBldg2, bldg2Room, BLDG2_2GIS, awayOf } from '../../lib/map';
   import { openLink, haptic, inTelegram, tg } from '../../lib/tg';
   import type { OfflineTicket } from '../../lib/offlineTickets';
@@ -134,7 +138,7 @@
     for (const p of data.castings) { if (filtering || inside.has(p.id) || !p.casting || !castingOn(p.casting, nowTs())) continue; const d = Math.max(dayNo(p.casting.from), today); if (!by.has(d)) by.set(d, []); by.get(d)!.push({ key: 'p' + p.id, at: p.casting.from, p }); }
     // the coming week's class days too (so a class day isn't missed), later only event days; today's classes stay
     // here too: their rows are where "I won't go" is tapped (and taken back)
-    const week = !showClasses ? [] : Array.from({ length: 7 }, (_, i) => today + i).filter((d) => d === today || data.schedule.some((c) => c.weekday === (parts(dayTs(d) + 12 * 3600).wd || 7)));
+    const week = !showClasses ? [] : Array.from({ length: 7 }, (_, i) => today + i).filter((d) => d === today || classesOn(data.schedule, d).length);
     const wanted = [...new Set([...week, ...by.keys()])].sort((a, b) => a - b);
     // one card, one timeline: classes and events by start time; an event still running from an earlier
     // day starts before today, so it leads
@@ -158,7 +162,7 @@
     return () => cancelIdleCallback(id);
   });
   // a day off by the academic calendar on a class day: say why the classes are gone
-  const offToday = $derived(noClasses(dateInput(now)) && data.schedule.some((c) => c.weekday === (parts(now).wd || 7)));
+  const offToday = $derived(inTerm(dateInput(now)) && noClasses(dateInput(now)) && data.schedule.some((c) => c.weekday === (parts(now).wd || 7)));
 
   // "Your events": only the events I'm going to this week (a class card there showed the class twice)
   const going = $derived(shown.filter((e) => e.my?.status === 'going' && endOf(e) > now && e.startsAt - now < 7 * 86400).sort((a, b) => a.startsAt - b.startsAt));
@@ -167,6 +171,15 @@
   const left = $derived(classesLeft(data.schedule, now).filter((x) => !skipped.has(classKey(today, x.c))));
   const live = $derived(left[0] && left[0].b <= now ? { key: classKey(today, left[0].c), ...left[0] } : null);
   const next = $derived.by(() => { const x = left.find((y) => y.b > now); return x && x.b - now <= 3600 ? { key: classKey(today, x.c), ...x } : null; });
+
+  // the exam season (lib/academic.ts): the student's day leads the tab, events are few. My next class within a week
+  // (the portal has no exam timetable: past the last class, the session's dates), free rooms, the library, the assistant
+  const exam = $derived(examSeason(dateInput(now)));
+  const nextClass = $derived.by(() => {
+    if (!exam) return null;
+    for (let d = today; d < today + 7; d++) { const x = classesOn(data.schedule, d).find((y) => y.e > now); if (x) return x; }
+    return null;
+  });
 
   // Opal's one hero: my next event, else the nearest coming one (a real cover first: the hero carries the screen's colour)
   const coming = $derived(shown.filter((e) => endOf(e) > now).sort((a, b) => a.startsAt - b.startsAt));
@@ -205,11 +218,12 @@
   // popular. It follows the 30 s clock and the store, so it changes through the day on its own (crossfaded in the markup)
   const top = $derived.by((): Card | null => { const x = leadHero(shown, now, heroStale(was, today)); return x && { key: 'e' + x.e.id, kind: x.kind, e: x.e }; });
   // the cards seen this visit keep their places: the forum's feed landing later never swaps one under the finger
+  // (and their kinds are spent: a kept forum post never gets a second one beside it)
   let held = $state({ d: 0, keys: [] as string[] });
   const cards = $derived.by(() => {
     const lead = top ? [top] : [], taken = (x: Card) => lead.some((y) => y.key === x.key);
     const keep = held.d === today ? held.keys.map((k) => cands.find((x) => x.key === k)).filter((x): x is Card => !!x && !taken(x)) : [];
-    return [...lead, ...keep, ...rankHero(cands.filter((x) => !taken(x) && !keep.some((y) => y.key === x.key)), was, today)].slice(0, 3);
+    return [...lead, ...keep, ...rankHero(cands.filter((x) => !taken(x) && !keep.some((y) => y.key === x.key || y.kind === x.kind)), was, today)].slice(0, 3);
   });
   // with no picture the lead is a field of one colour: the row is lower then (a tall empty card read as a blank screen)
   let at = $state(0); // the card in view
@@ -308,9 +322,11 @@
   // neither): both at rest, the field with the map and "More" round at its end.
   // Where the side pills are (ui.pills) the bar has its own search and nothing changes.
   // `fresh`: the first screen's three new looks (lib/ux.ts), drawn by First.svelte in place of the top row and the hero
-  const fresh = $derived(ui.pills ? null : ux);
+  // (the Today preview, '26', also where the side pills are: the bar's search stays the search there)
+  const fresh = $derived(ui.pills && ux !== '26' ? null : ux);
   let stories = $state<ReturnType<typeof StoryRow>>();
-  const mapHere = $derived(kriCorner() && areaOn('map')); // a guest's corner of the tab bar is the map already
+  // a guest's corner of the tab bar is the map already; where the side pills are, the right one is (ui/StandaloneBar)
+  const mapHere = $derived(kriCorner() && areaOn('map'));
   function toSearch(e: MouseEvent) {
     const page = (e.currentTarget as HTMLElement).closest('.scroll');
     if (!page) return;
@@ -452,13 +468,18 @@
   {#if kept.length}{#await import('../../ui/OfflineTickets.svelte') then m}<div class="offline"><m.default tickets={kept} /></div>{/await}{/if}
 {/snippet}
 {#snippet circles()}
-  <StoryRow bind:this={stories} feed={shown.length > 0} bar={!ui.pills} />
+  <StoryRow bind:this={stories} feed={shown.length > 0} bar={!ui.pills || !!fresh} top={fresh === '26'} /><!-- a fresh look has its own map and "More" -->
   {#if showClasses && offToday}<p class="off t-foot">{t('list.dayOff')}</p>{/if}
 {/snippet}
 
 <div class="page scroll stagger" onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
-  {#if ui.pills || fresh === 'b'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
-  {#if fresh}
+  {#if ui.pills || fresh === 'b' || fresh === '26'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
+  {#if fresh === '26'}
+    {#await import('./Today26.svelte') then m}
+      <m.default {searching} {cards} {now} events={coming} tickets={rest} askSched={showClasses && askSched} {look} {backOf} {canGo} {tap}
+        seen={(i) => (at = i)} head={intro} {circles} />
+    {/await}
+  {:else if fresh}
     {@const v = fresh}
     {#await import('./First.svelte') then m}
       <m.default {v} bind:q {searching} {cards} {now} {today} {days} {look} {backOf} {canGo} {tap} {status} head={intro} {circles} seen={(i) => (at = i)}
@@ -482,6 +503,20 @@
   <div class="home-layout">
   <div class="overview stagger">
   {#if !fresh}{@render circles()}{/if}
+
+  {#if exam && !fresh}
+    <div class="exam"><Group caption={t('acad.exams')} note={whenOf(exam)}>
+      {#if nextClass}{@const c = nextClass}{@const room = areaOn('map') && floorOf(c.c.room) != null ? c.c.room : null}
+        <Row title={subjectOf(c.c)} subtitle={[dayNo(c.b) === today ? (c.b <= now ? t('list.nowLeft', { n: Math.max(1, Math.ceil((c.e - now) / 60)) }) : soon(c.b, now)) : weekday(c.b) + ', ' + c.c.begins, c.c.room].filter(Boolean).join(' · ')}
+          icon={GraduationCap} onclick={() => sheets.week()}>
+          {#snippet trailing()}{#if room}<Button kind="gray" size="s" onclick={(ev: MouseEvent) => { ev.stopPropagation(); sheets.map(room); }}>{#snippet icon()}<MapIcon size={15} />{/snippet}{room}</Button>{/if}{/snippet}
+        </Row>
+      {/if}
+      {#if areaOn('map')}<Row icon={DoorOpen} title={t('list.freeRooms')} accessory="disclosure" onclick={() => { count('do.rooms'); sheets.map(undefined, false, true); }} />{/if}
+      <Row icon={LibraryBig} title={t('lib.title')} accessory="disclosure" onclick={() => sheets.library()} />
+      <Row icon={MessageCircleQuestion} title={t('as.title')} accessory="disclosure" onclick={() => sheets.assistant()} />
+    </Group></div>
+  {/if}
 
   {#if cards.length && !fresh}
     <!-- the hero, personal: the first card, a swipe brings #2 and #3 (snapped); one markup for every kind -->
@@ -516,7 +551,7 @@
       <button type="button" class="rate-x" aria-label={t('rate.dismiss')} onclick={() => void dismissEventRating(e.id)}><X size={16} /></button>
     </div>
   {/if}
-  {#if rest.length}
+  {#if rest.length && fresh !== '26'}
     <!-- the rest of my week (all of it when another card leads): one grouped card, a ticket pill at each row's end -->
     <h2 class="sec">{t('list.yours')}</h2>
     <div class="list" class:tix={leadEv == null}>
@@ -531,7 +566,7 @@
       {/each}
     </div>
   {/if}
-  {#if showClasses && askSched}
+  {#if showClasses && askSched && fresh !== '26'}
     <!-- no timetable yet: one card at the top, under my events (an empty "Your events" over this card in
          today's list read as two empty states); no plans at all: no section, the events below are the way on -->
     <div class="ask"><ActionCard icon={CalendarPlus} title={t('sched.cardTitle')} action={t('sched.cardAdd')} onclick={() => sheets.schedHowTo()} /></div>
@@ -566,8 +601,8 @@
   {/if}
 
   {#each shownDays as day (day.d)}
-    <!-- without a timetable an empty day isn't shown: not a "free day" we can't know (the card above asks for it) -->
-    {#if day.items.length || (showClasses && data.schedule.length)}
+    <!-- an empty day isn't shown (owner Dec 10: why show Today with nothing in it) -->
+    {#if day.items.length}
       {@const [a, b] = head(day.d)}
       <div class="day" data-d={day.d}>
       <h3 class="dh">{a}<span>&nbsp;/ {b}</span></h3>
@@ -598,7 +633,6 @@
           {/if}
         {/each}
       </div>
-      {#if !day.items.length}<p class="free t-foot">{t('list.freeDay')}</p>{/if}
       </div>
     {/if}
     {#if day.d === galleryAt}<GalleryCard />{/if}
@@ -628,6 +662,7 @@
 </div>
 
 <style>
+  .exam { margin: 0 0 var(--s-4, 16px); }
   /* Opal (design-spec-opal.md): black first, one hero, big left title, near-black cards with a hair rim, grey caps */
   .page { position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; background: var(--bg); color: var(--text); }
   .ttl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -818,7 +853,6 @@
   /* a room in the main building opens the map on its floor; the dorm and the second building open 2GIS */
   .cl-r.on { display: flex; justify-content: flex-end; }
   .cl-r.on :global(.btn) { max-width: 100%; padding: 0 var(--s-3); } /* a little tighter: the subject's room */
-  .free { margin: 0 var(--s-1); color: var(--text-3); }
 
   .ask { margin-top: var(--s-4); }
   .tail { height: calc(var(--bottom) + 24px); }

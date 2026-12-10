@@ -4,8 +4,9 @@
   // spring, a slight stretch on the way. Equal tabs
   // that stay put, so nothing jumps while a drag previews them. Press and drag along the bar previews tabs; the tab
   // switches on release. Always the slim size; hides under a sheet (and the Feed). The corner: its own round glass
-  // button beside it, KRI (the assistant leads anywhere, the map is its first row); the map for a guest
-  // and where the assistant is off (BOARD).
+  // button beside it, KRI (the assistant leads anywhere, the map is its first row); held, the app's places in a menu
+  // (Search, Map, Feed, Gallery, News: under the thumb on every screen). The map for a guest and where the assistant
+  // is off (BOARD).
   import MapIcon from '@lucide/svelte/icons/map';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import { areaOn, kriCorner } from '../lib/state/session.svelte';
@@ -33,8 +34,10 @@
   $effect(() => {
     const i = shown, d = Math.min(Math.abs(i - was), 3);
     if (was >= 0 && d && lens.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const s = 0.03 + 0.03 * d;
-      lens.animate({ transform: ['scale(1)', `scale(${1 + s}, ${1 - s * 0.4})`, 'scale(1)'], easing: ['ease-out', 'ease-in-out'] }, { duration: motion().slow, easing: motion().easeSpring });
+      const s = 0.03 + 0.03 * d, along = 1 + s, across = 1 - s * 0.4;
+      // the side rail (a computer) runs down: the stretch is along it
+      const v = getComputedStyle(bar).flexDirection === 'column';
+      lens.animate({ transform: ['scale(1)', v ? `scale(${across}, ${along})` : `scale(${along}, ${across})`, 'scale(1)'], easing: ['ease-out', 'ease-in-out'] }, { duration: motion().slow, easing: motion().easeSpring });
     }
     was = i;
   });
@@ -42,12 +45,14 @@
   // as iOS 26's selection does; it settles back flat on release
   let lift = $state(false);
   let drag: null | { x: number; on: boolean; id: number } = null;
-  const idxAt = (x: number) => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(N - 1, Math.floor(((x - r.left) / r.width) * N))); };
-  function down(e: PointerEvent) { drag = { x: e.clientX, on: false, id: e.pointerId }; lift = idxAt(e.clientX) === shown; }
+  // along the bar: across a phone's, down a computer's side rail
+  const at = (e: PointerEvent) => (bar.clientHeight > bar.clientWidth ? e.clientY : e.clientX);
+  const idxAt = (x: number) => { const r = bar.getBoundingClientRect(), v = r.height > r.width; return Math.max(0, Math.min(N - 1, Math.floor(((x - (v ? r.top : r.left)) / (v ? r.height : r.width)) * N))); };
+  function down(e: PointerEvent) { drag = { x: at(e), on: false, id: e.pointerId }; lift = idxAt(at(e)) === shown; }
   function moveP(e: PointerEvent) {
     if (!drag) return;
-    if (!drag.on) { if (Math.abs(e.clientX - drag.x) < 8) return; drag.on = true; lift = true; bar.setPointerCapture(drag.id); }
-    const i = idxAt(e.clientX);
+    if (!drag.on) { if (Math.abs(at(e) - drag.x) < 8) return; drag.on = true; lift = true; bar.setPointerCapture(drag.id); }
+    const i = idxAt(at(e));
     if (i !== preview) { preview = i; haptic.select(); }
   }
   function up() {
@@ -61,7 +66,34 @@
   // the chunk on the press, not the click: by the release it has been loading for the whole press
   const kri = $derived(kriCorner());
   const warm = () => { void (kri ? import('../screens/assistant/Assistant.svelte') : import('../screens/map/CampusMap.svelte')).catch(() => {}); };
+  const placesChunk = () => import('./places');
+  // the long press: a still finger for 450 ms (or a right click); the tap that ends it is not also KRI
+  let hold: ReturnType<typeof setTimeout> | undefined, held = false, from = { x: 0, y: 0 };
+  function grab(e: PointerEvent) {
+    warm();
+    if (kri) void placesChunk().catch(() => {});
+    held = false;
+    clearTimeout(hold);
+    if (!kri || e.button !== 0) return;
+    from = { x: e.clientX, y: e.clientY };
+    const b = e.currentTarget as HTMLElement;
+    hold = setTimeout(() => places(b), 450);
+  }
+  const still = (e: PointerEvent) => { if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > 10) clearTimeout(hold); };
+  const letGo = () => clearTimeout(hold);
+  function places(b: HTMLElement) {
+    held = true;
+    haptic.rigid();
+    void placesChunk().then((m) => m.openPlaces(b)).catch(() => {});
+  }
+  function context(e: MouseEvent) {
+    if (!kri) return;
+    e.preventDefault();
+    clearTimeout(hold);
+    if (!held) places(e.currentTarget as HTMLElement);
+  }
   function corner(e: MouseEvent) {
+    if (held) { held = false; return; }
     if (!kri) return openMap(e);
     irisFrom(e);
     give(e.currentTarget as HTMLElement);
@@ -74,7 +106,7 @@
 <nav class="nav glass glass-pill" class:lift bind:this={bar} aria-label={t('nav.label')} use:glass={{ bloom: true }} use:refract
      onpointerdown={down} onpointermove={moveP} onpointerup={up} onpointercancel={up} style:--n={N}>
   <span class="tone-base" aria-hidden="true"></span>
-  <span class="lens" bind:this={lens} style:translate="{shown * 100}% 0" aria-hidden="true"></span>
+  <span class="lens" bind:this={lens} style:--i={shown} aria-hidden="true"></span>
   {#each tabs as tab, i (tab)}
     {@const Icon = TAB_ICON[tab]}
     <button class="tab" class:on={shown === i} aria-current={ui.tab === tab ? 'page' : undefined} aria-label={dot[i] ? `${labels[i]}, ${t('nav.unread')}` : labels[i]} onclick={() => pick(i)}>
@@ -82,6 +114,7 @@
         <Icon size={24} strokeWidth={2} />
         {#if dot[i]}<i class="dot"></i>{/if}
       </span>
+      <span class="lb" aria-hidden="true">{labels[i]}</span>
     </button>
   {/each}
 </nav>
@@ -89,7 +122,7 @@
      the tabs keep their width. Its class stays .mapb: the map's iris closes into it when it opened from here -->
 {#if kri || areaOn('map')}
 <button class="mapb glass glass-pill" aria-label={kri ? t('as.askAi') : t('map.open')} use:glass={{ bloom: true }} use:refract
-        onpointerdown={warm} onclick={corner}>
+        onpointerdown={grab} onpointermove={still} onpointerup={letGo} onpointercancel={letGo} oncontextmenu={context} onclick={corner}>
   <span class="tone-base" aria-hidden="true"></span>
   {#if kri}<Sparkles size={24} strokeWidth={2} />{:else}<MapIcon size={24} strokeWidth={2} />{/if}
 </button>
@@ -118,7 +151,7 @@
     background: none; /* the body is .tone-base (it glides to solid and back: base.css glass-wake) */
   }
   .nav { width: min(250px, calc(100% - 70px)); padding: 4px; display: flex; } /* 70: the corner button, the gap and a hair; at 320 px each tab still holds its name */
-  .mapb { width: 54px; display: grid; place-items: center; color: var(--text); }
+  .mapb { width: 54px; display: grid; place-items: center; color: var(--text); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .mapb > :global(svg) { position: relative; }
   .mapb:active { transform: scale(var(--swell)); opacity: 1; }
   .nav > .tone-base, .mapb > .tone-base { background: var(--glass-bar); }
@@ -130,6 +163,7 @@
     /* a convex body: lighter at the top, like the bar itself */
     background: linear-gradient(var(--lens-top), transparent 70%), var(--lens);
     box-shadow: var(--lens-shadow);
+    translate: calc(var(--i) * 100%) 0;
     transition: translate var(--t-slow) var(--ease-spring), scale var(--t-spring) var(--ease-bounce), background-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
   }
   /* its own rim, lit from the same side as the bar's (the bar's --hx/--ox follow the tilt) */
@@ -155,10 +189,21 @@
   .tab.on { color: var(--text); }
   .ic { position: relative; display: inline-flex; flex: none; transition: transform var(--t-slow) var(--ease-spring), scale var(--t-spring) var(--ease-bounce); }
   .dot { position: absolute; top: -1px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+  .lb { display: none; }
+  /* a computer (or a tablet): the tabs are a side rail, a tall glass island on the left of the window, each icon with its
+     name under it (a mouse has no long press to learn them); KRI's round button under it. Under a sheet it slides away left */
   @media (min-width: 800px) {
-    :global(html:not([data-ntabs])) .dock { top: var(--dock-top); bottom: auto; }
-    :global(html[data-sheet]:not([data-ntabs])) .dock { transform: translateY(calc(-100% - var(--dock-top))); }
-    :global(html[data-search]:not([data-ntabs])) .dock { visibility: hidden; }
-    .nav { width: min(428px, calc(100% - 100px)); }
+    :global(html:not([data-ntabs])) .dock { left: 20px; right: auto; top: 50%; bottom: auto; translate: 0 -50%; flex-direction: column; gap: 10px; }
+    :global(html[data-sheet]:not([data-ntabs])) .dock { transform: translateX(calc(-100% - 40px)); }
+    :global(html:not([data-ntabs])) .nav { flex-direction: column; width: 76px; height: auto; border-radius: var(--r-full); }
+    :global(html:not([data-ntabs])) .tab { flex: none; height: 62px; gap: 4px; }
+    :global(html:not([data-ntabs])) .lb { display: block; max-width: 100%; font: var(--type-micro); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    :global(html:not([data-ntabs])) .lens { left: 4px; right: 4px; bottom: auto; width: auto; height: calc((100% - 8px) / var(--n)); translate: 0 calc(var(--i) * 100%); }
+    :global(html:not([data-ntabs])) .mapb { width: 60px; height: 60px; }
+  }
+  /* a mouse: the tab under it lights up a step, as the menu's rows do */
+  @media (hover: hover) and (pointer: fine) {
+    .tab:not(.on):hover { color: var(--text); }
+    .mapb:hover { filter: brightness(1.12); }
   }
 </style>

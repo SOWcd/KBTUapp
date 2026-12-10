@@ -29,6 +29,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
   if (p === 'verify') { sheets.login(); return; }
   if (p === 'afisha') { ui.tab = 'afisha'; return; }
+  if (/^ux\w+$/.test(p)) return; // the first screen's look (lib/ux.ts reads it)
   if ((p === 'map' || p === 'exit') && !areaOn('map') || p === 'sched' && !areaOn('timetable')) return; // a link into an area switched off
   if (p === 'map') { sheets.map(); return; }
   if (p === 'awards') { ui.tab = 'profile'; asStudent(() => sheets.awards()); return; }
@@ -113,7 +114,7 @@ export function msBack(force = false) {
     sheets.event(id);
     if (st !== 'going' && st !== 'hold' && st !== 'waitlist') toggleGoing(id, () => sheets.pay(id));
   };
-  if (session.me?.msPending) sheets.login(again);
+  if (session.me?.msPending || session.me?.msMove) sheets.login(again);
   else if (session.me?.student && (force || !tg.startParam)) again();
 }
 

@@ -6,7 +6,8 @@
   import { answerResearch, data } from '../../lib/state/data.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { haptic } from '../../lib/tg';
+  import { haptic, tgShare } from '../../lib/tg';
+  import { telegramAppLink } from '../../lib/links';
   import { count } from '../../lib/stats';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
@@ -16,7 +17,7 @@
   import Row from '../../ui/Row.svelte';
 
   let { overlay, survey }: { overlay: Overlay; survey: ResearchSurvey } = $props();
-  const CONSENT = '2026-11-24'; // server research.ANSWER_CONSENT
+  const CONSENT = '2026-12-08'; // server research.ANSWER_CONSENT
   const OTHER = '__other__';
   const current = $derived(data.research?.find((r) => r.slug === survey.slug) ?? survey);
   const answers = new SvelteMap<string, string | string[]>();
@@ -39,6 +40,7 @@
     } else if (selected(q, option)) answers.delete(q.id);
     else answers.set(q.id, option);
   }
+  const share = () => { haptic.tap(); tgShare(telegramAppLink(`rs_${survey.slug}`), t('research.shareText', { title: survey.title })); };
   function textValue(key: string): string { const value = answers.get(key); return typeof value === 'string' ? value : ''; }
   async function send() {
     if (busy || current.answered) return;
@@ -58,12 +60,13 @@
   }
 </script>
 
-<Sheet {overlay} icon={ChartNoAxesColumn} title={survey.title} heading={survey.title} full>
+<Sheet {overlay} icon={ChartNoAxesColumn} title={t('research.title')} heading={survey.title} full>
   {#if current.answered || sent}
     <div class="done" role="status">
       <CircleCheck size={48} strokeWidth={1.5} />
       <h2 class="t-h2">{t(busy ? 'research.sending' : 'research.answered')}</h2>
       {#if !busy && survey.spec.thanks}<p class="t-body">{survey.spec.thanks}</p>{/if}
+      {#if !busy}<Button kind="gray" onclick={share}>{t('research.share')}</Button>{/if}
     </div>
   {:else}
     <div class="survey">
@@ -111,11 +114,12 @@
           {/each}
         </section>
       {/each}
+      <!-- in the scroll, above the button: words in the floating footer ran over the fields -->
+      <p class="consent t-foot">{t(anonymous ? 'research.anonymousConsent' : 'research.signedConsent')}</p>
     </div>
   {/if}
   {#snippet footer()}
     {#if !current.answered && !sent}
-      <p class="consent t-foot">{t(anonymous ? 'research.anonymousConsent' : 'research.signedConsent')}</p>
       <Button kind="primary" size="l" full loading={busy} onclick={send}>{t('research.submit')}</Button>
     {/if}
   {/snippet}
@@ -127,13 +131,13 @@
   .section h2, .intro, .hint, .error { margin: 0; }
   .intro, .done p { white-space: pre-wrap; overflow-wrap: anywhere; }
   .hint, .ends { color: var(--text-2); }
-  .consent { margin: 0 0 var(--s-2); color: var(--text-2); }
+  .consent { margin: 0; color: var(--text-2); }
   .error { color: var(--danger-text); }
   .label { margin: 0; color: var(--text-2); }
   .scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-2); padding-block: var(--s-1); }
   .ends { display: flex; justify-content: space-between; gap: var(--s-3); }
   .ends span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .ends span + span { text-align: end; }
-  .done { padding: var(--s-6) 0; text-align: center; color: var(--accent-text); }
+  .done { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--s-6) 0; text-align: center; color: var(--accent-text); }
   .done p { color: var(--text-2); }
 </style>

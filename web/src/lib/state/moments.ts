@@ -7,6 +7,7 @@ import { termsOf } from '../academic';
 import { hiNow, nextUp, once, seen } from '../greet';
 import { subjectOf } from '../i18n/index.svelte';
 import { classEmoji } from '../i18n/subjects';
+import { schoolOf } from '../short';
 import { inTelegram, onComputer, tg } from '../tg';
 import { dayNo, nowTs, time } from '../time';
 import { classKey, data, phrase, skipped } from './data.svelte';
@@ -32,10 +33,11 @@ export function teamHi(then?: () => void): Promise<unknown> | false {
 export function greet() {
   const team = teamHi();
   if (team) return team;
-  const now = nowTs(), first = session.me?.student?.firstName;
+  const now = nowTs(), student = session.me?.student, first = student?.firstName;
   const today = classesOn(data.schedule, dayNo(now)).filter((x) => !skipped.has(classKey(dayNo(now), x.c)));
   const next = nextUp(now, today.filter((x) => x.e > now), data.events, (c) => subjectOf(c) + (c.room ? ' · ' + c.room : ''), classEmoji);
-  const hi = hiNow(now, first ? ', ' + first : '', next, time, today, __BRAND__ ? [] : termsOf(session.me?.student?.studentId)); // KBTU's calendar is KBTU's only
+  const terms = __BRAND__ || !student ? [] : termsOf(student.studentId); // KBTU's calendar is for its students
+  const hi = hiNow(now, first ? ', ' + first : '', next, time, today, terms, schoolOf(student?.school)?.slug);
   if (hi) say(phrase(hi.key, hi.vars), hi.emoji);
 }
 

@@ -28,8 +28,8 @@ def add(api: APIRouter, s: Setup) -> None:
         return {"revealed": F.revealed(con), "next": F.next_post(con, v.id)}  # next: when I may post again (the pace), null: now
 
     @api.get("/api/forum-posts/feed/page")
-    def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new"] = "for_you", cursor: str | None = None):
-        return F.feed_page(con, v, order, cursor)
+    def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new", "advice"] = "for_you", cursor: str | None = None):
+        return F.feed_page(con, v, "new", cursor)  # one order, the newest first; `order`: what older app copies still send
 
     @api.get("/api/forum-posts/feed/post/{pid}")
     def fchan_post(pid: int, con: Con, v: FChan, _: NoStore):
@@ -61,7 +61,8 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts")
     async def fchan_new(con: Con, v: FChanWrite, body: dict = Body(...)):
-        pid, text = await run_in_threadpool(F.reserve, con, v, body)  # held, inside the day's one, before the AI is asked
+        head = logic.subjects.review_topic(cfg.subjects_file, body.get("topic"))  # a review: a real subject's card
+        pid, text = await run_in_threadpool(F.reserve, con, v, body, head)  # held, inside the day's one, before the AI is asked
         verdict = await ai.screen_post(cfg, ai_http(), text, **_ai_eu())
         p = await run_in_threadpool(F.settle, con, v, pid, verdict)  # live: the bot's round publishes it within seconds
         if p["status"] == "gone":  # the AI saw no message in it, or an ad: said, never silently (the app gives the words back)
@@ -99,13 +100,13 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts/{pid}/appeal")
     def fchan_appeal(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
-        return F.appeal(con, v, pid, body)  # to a moderator, the words given back (the refusal wiped them)
+        return F.appeal(con, v, pid, body, cfg.subjects_file)  # to a moderator, the words given back (the refusal wiped them)
 
     # why the AI refused or held my post or reply, in its own words (ai.explain, phase 2): asked by the app once the
     # outcome is on screen, so nobody waits on it; once each; null: the app keeps its template words
     @api.post("/api/forum-posts/{pid}/why")
     async def fchan_why(pid: int, con: Con, v: FChanWrite, body: dict = Body(default={})):
-        text, verdict = await run_in_threadpool(F.why_post, con, v, pid, body)
+        text, verdict = await run_in_threadpool(F.why_post, con, v, pid, body, cfg.subjects_file)
         got = await ai.explain(cfg, ai_http(), text, verdict, **_ai_eu())
         await run_in_threadpool(F.said, con, "fchan_posts", pid, got)  # the moderator's queue reads it too
         return {"explain": got}

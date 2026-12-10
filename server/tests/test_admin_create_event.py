@@ -325,3 +325,42 @@ def test_admin_event_new_publishes_quietly_with_its_questions(env, monkeypatch, 
     with pytest.raises(SystemExit, match="no active club"):
         admin.main(["event", "new", "nope", "--json", str(path)])
     assert con.execute("SELECT COUNT(*) FROM events").fetchone()[0] == n
+
+
+def test_admin_event_edit_changes_only_the_given_fields(env, monkeypatch, capsys, tmp_path):
+    """Dec 9: `event edit` changes a draft's or a published event's given fields by the editor's rules, keeps the rest."""
+    c, con, ids = _setup(env)
+    monkeypatch.setattr(config, "load", lambda: env[1])
+    con.execute("UPDATE users SET is_founder = 1 WHERE tg_id = 60")
+    con.execute("UPDATE orgs SET official = 1 WHERE id = 1")
+    eid = c.post("/api/orgs/1/events", headers=_org(60), json=_body(seats=100, endsAt=None)).json()["id"]
+    con.execute("UPDATE events SET price = 700, pay_to_name = 'Club Pay', pay_phone = '+77011234567' WHERE id = ?", (eid,))
+    start = datetime(2030, 12, 11, 18, 0, tzinfo=timezone(timedelta(hours=5)))
+    form = [{"label": "Team name", "kind": "text", "required": True}]
+    path = tmp_path / "edit.json"
+    path.write_text(json.dumps({"startsAt": start.isoformat(), "place": "726", "description": "Quiz 🧠\nCome", "form": form}))
+    admin.main(["event", "edit", str(eid), "--json", str(path)])
+    assert capsys.readouterr().out.strip() == f"edited {eid}"
+    e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
+    assert (e["status"], e["title"], e["place"], e["description"], e["starts_at"], e["seats"], e["price"], e["pay_phone"]) == (
+        "draft", "Guest night", "726", "Quiz 🧠\nCome", int(start.timestamp()), 100, 700, "+77011234567")
+    assert json.loads(e["questions"]) == form
+    assert _lines(con, "staff_event")[-1] == (ids["boss"], f"event:{eid}", {"do": "edit", "via": "server", "fields": ["description", "form", "place", "startsAt"]})
+    # published, from --gz: the price changes too (the creator's rights), the form stays
+    admin.main(["event", "publish", str(eid)])
+    gz = base64.b64encode(gzip.compress(json.dumps({"title": "History quiz", "price": 800, "payToName": "Club Pay", "payPhone": "87011234567"}).encode())).decode()
+    admin.main(["event", "edit", str(eid), "--gz", gz])
+    e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
+    assert (e["status"], e["title"], e["price"], e["place"], e["starts_at"]) == ("published", "History quiz", 800, "726", int(start.timestamp()))
+    assert json.loads(e["questions"]) == form
+    # refused by the editor's own rules: nothing changed, nothing logged
+    n = len(_lines(con, "staff_event"))
+    for bad, error in (({"seats": 0}, "refused: bad_input"), ({"form": [{"label": "x", "kind": "text"}]}, "refused: bad_input"),
+                       ({"startsAt": "tomorrow"}, "startsAt"), ({"title": ""}, "refused: bad_input")):
+        path.write_text(json.dumps(bad))
+        with pytest.raises(SystemExit, match=error):
+            admin.main(["event", "edit", str(eid), "--json", str(path)])
+    with pytest.raises(SystemExit, match="no such event"):
+        admin.main(["event", "edit", "999", "--json", str(path)])
+    assert con.execute("SELECT title, seats FROM events WHERE id = ?", (eid,)).fetchone()[:] == ("History quiz", 100)
+    assert len(_lines(con, "staff_event")) == n

@@ -123,36 +123,50 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
     a = ask("where is the gym and my class?").json()
     assert count("assist_marks") == 1                                                  # known: nothing kept
 
-    vote = lambda m, v="down": c.post("/api/assistant/vote", headers=tma(1), json={"mark": m, "vote": v})  # noqa: E731
-    send = lambda x, **k: c.post("/api/assistant/send", headers=tma(1), json={  # noqa: E731
-        "mark": x["mark"], "pair": x["pair"], "q": "where is the gym and my class?", "a": x["text"], **k})
-    # a pair can't be sent before its thumbs down, nor with a word changed
-    assert send(a).status_code == 409 and send(a, a="made up").status_code == 400 and send(a, q="other").status_code == 400
+    Q = "where is the gym and my class?"
+    vote = lambda x, v="down", **k: c.post("/api/assistant/vote", headers=tma(1), json={  # noqa: E731
+        "mark": x["mark"], "vote": v, "pair": x["pair"], "q": Q, "a": x["text"], **k})
+    yes = {"consent": assistant.DISLIKE_YES, "send": True}
+    no = {"consent": assistant.DISLIKE_YES, "send": False}
+    choice = lambda: c.get("/api/me", headers=tma(1)).json()["kriDislike"]  # noqa: E731
+    # not asked yet: a 👎 only counts; "only rate" is remembered; withdrawn, it is asked again
+    assert choice() is None and vote(ask(Q).json()).json() == {"sent": False}
+    assert vote(ask(Q).json(), consent="old", send=True).status_code == 400
+    assert vote(ask(Q).json(), **no).json() == {"sent": False} and vote(ask(Q).json()).json() == {"sent": False}
+    assert choice() is False and count("assist_sent") == 0
+    assert c.delete("/api/me/dislike", headers=tma(1)).json() == {"yes": False} and choice() is None
+    con.execute("DELETE FROM assist_marks WHERE kind != 'unknown'")
+    con.execute("DELETE FROM assist_votes")
+    # a 👎 needs its own signed question and answer: a word changed, or none, and nothing counts
+    assert vote(a, a="made up").status_code == 400 and vote(a, q="other").status_code == 400
+    assert c.post("/api/assistant/vote", headers=tma(1), json={"mark": a["mark"], "vote": "down"}).status_code == 400
+    assert count("assist_marks") == 1 and count("assist_sent") == 0
     # a mark votes once; a forged or another day's mark not at all
-    assert vote(a["mark"]).status_code == 204 and vote(a["mark"], "up").status_code == 409
+    assert vote(a, **yes).json() == {"sent": True} and vote(a, "up").status_code == 409
+    assert choice() is True
     topic, day, nonce, sig = a["mark"].rsplit(".", 3)
-    for bad in (f"arman is sad.{day}.{nonce}.{sig}", f"{topic}.{int(day) - 5}.{nonce}.{sig}", a["mark"], 5):
-        assert vote(bad, "meh" if bad == a["mark"] else "up").status_code == 400
-    # sent once, without the timetable
-    assert send(a).status_code == 204 and send(a).status_code == 409
-    assert tuple(con.execute("SELECT q, a FROM assist_sent").fetchone()) == ("where is the gym and my class?",
-                                                                         "Your [class] is at [time] in room [room]; the gym is in 1.")
+    for bad in (f"arman is sad.{day}.{nonce}.{sig}", f"{topic}.{int(day) - 5}.{nonce}.{sig}"):
+        assert vote(a, "up", mark=bad).status_code == 400
+    assert vote(a, "meh").status_code == 400
+    # the 👎 sent that question and answer once, without the timetable
+    assert tuple(con.execute("SELECT q, a FROM assist_sent").fetchone()) == (Q, "Your [class] is at [time] in room [room]; the gym is in 1.")
     for t in ("assist_marks", "assist_sent", "assist_care", "assist_votes"):
         assert "user_id" not in [r[1] for r in con.execute(f"PRAGMA table_info({t})")]
     seen = assistant.seen(con)
     assert seen["unknown"] == [{"topic": "gym b opening b hours of site", "n": 1}] and seen["downs"] == 1 and seen["down"][0]["topic"] == "gym and class"
     assert len(seen["sent"]) == 1 and seen["care"][0]["n"] == 2
-
-    # past the day's cap a send is refused out loud (the app says so), not dropped behind a 204
-    b = ask().json()
-    assert vote(b["mark"]).status_code == 204
+    # a 👍 sends nothing; past the day's cap a 👎 still counts, its words aren't kept (and the app isn't told they were)
+    assert vote(ask(Q).json(), "up").json() == {"sent": False} and count("assist_sent") == 1
     monkeypatch.setattr(assistant, "DAY_SENT", 1)
-    assert send(b, q="where is the gym?").json()["error"] == "rate_limited"
-    # one client's loop is capped per worker
-    for _ in range(15):
-        x = ask().json()
-        last = vote(x["mark"], "up").status_code
-    assert last == 429
+    assert vote(ask(Q).json()).json() == {"sent": False} and count("assist_sent") == 1
+    # a saved yes sends later ones without asking; taken back, they only count
+    monkeypatch.setattr(assistant, "DAY_SENT", 100)
+    assert vote(ask(Q).json()).json() == {"sent": True} and count("assist_sent") == 2
+    c.delete("/api/me/dislike", headers=tma(1))
+    assert vote(ask(Q).json()).json() == {"sent": False} and count("assist_sent") == 2
+    # one client's loop is capped per worker (the burst counts before the once-per-answer check)
+    x = ask(Q).json()
+    assert [vote(x, "up").status_code for _ in range(20)][-1] == 429
 
     # no model answer: one in distress still gets the card (keywords); anyone else the 503
     async def down(*a, **k):

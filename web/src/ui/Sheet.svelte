@@ -16,24 +16,27 @@
   import { unsent } from './guard';
 
   // heading: the sheet's title in its own header row, at the top, wrapping, never cut (the design system: 50 of 56 Russian
-  // titles didn't fit the capsule at 320 px); the capsule then shows the sheet's icon alone. actions: that row's
-  // buttons on the right (a Toolbar, a ⋯).
-  // title: the old way, what the capsule says while this sheet is on top; icon: a small mark before it
+  // titles didn't fit the capsule at 320 px). actions: that row's buttons on the right (a Toolbar, a ⋯).
+  // title: what the capsule says while this sheet is on top, beside the icon: the short name of the place ("Games",
+  // "My CV"), as a tab's capsule names its tab. Every sheet gives one; a heading with no title leaves the icon alone there
   // hold: while it says true, a close (Back, scrim, pull) is turned back — the sheet springs home and onhold runs (ask first).
   // Without one, text typed here and not sent asks before a hand closes it (a pull lost a club's application).
   // see: the page stays bright above it and the sheet takes at most the lower part, so what it changes shows live above
   // (my lanyard while I dress it)
   // shut: opened out of a round button (the iris), it closes back into that place, the same circle the other way; a
   // pull closes as a pull does, down from under the finger
+  // glassfoot: the footer is a glass bar; the body shows through it instead of dissolving above it.
   // Sizes by one rule: WORK (many steps, minutes: admin, registry, event management, forms) is `full`,
   // the whole screen under the capsule, closed by Back only (a pull must not drop work); LOOKING at one thing is `tall`,
   // up to the capsule; ONE DECISION is neither: as tall as its content. A sheet whose content arrives after it opens is
   // `tall` too: its height then never changes under the eye.
-  type Props = { overlay: Overlay; title?: string; heading?: string; actions?: Snippet; icon?: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean;
+  type Props = { overlay: Overlay; title?: string; heading?: string; actions?: Snippet; icon?: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; glassfoot?: boolean;
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void };
-  let { overlay, title = '', heading, actions, icon, tall = false, full = false, see = false, shut = false, children, footer, opener, hold, onhold }: Props = $props();
+  let { overlay, title = '', heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, children, footer, opener, hold, onhold }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
-  $effect(() => { overlay.title = heading ?? title; overlay.icon = icon; overlay.mark = heading != null; });
+  // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
+  const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
+  $effect(() => { overlay.title = title || heading || ''; overlay.icon = icon; overlay.mark = heading != null && !title; });
 
   let panel: HTMLDivElement;
   let scrim: HTMLDivElement;
@@ -76,6 +79,10 @@
     const box = panel.getBoundingClientRect(), h = box.height, dh = h - height;
     if (!lift && iris) {
       height = h; lift = irisOpen(panel, iris);
+      return;
+    }
+    if (!lift && dialog) {
+      height = h; lift = panel.animate([{ opacity: 0, transform: 'translate3d(0,16px,0) scale(0.97)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], motion());
       return;
     }
     if (!lift) {
@@ -165,7 +172,7 @@
       return;
     }
     const h = panel.getBoundingClientRect().height;
-    const a = panel.animate([{ transform: start }, { transform: `translateY(${h + 40}px)` }],
+    const a = panel.animate(dialog && !fromY ? [{ transform: start }, { opacity: 0, transform: 'translate3d(0,12px,0) scale(0.98)' }] : [{ transform: start }, { transform: `translateY(${h + 40}px)` }],
       { duration: tokens().base, easing: tokens().easeIn, fill: 'forwards' });
     scrim.animate([{ opacity: dim }, { opacity: 0 }], { duration: tokens().base, easing: 'ease-in', fill: 'forwards' });
     a.onfinish = () => removeOverlay(overlay.id);
@@ -249,7 +256,7 @@
 
 <!-- (the second tap of a double tap on what opened it lands on the new scrim: not a close) -->
 <div class="scrim" class:clear={see} bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
-<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
+<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
   {#if !full}<div class="grip" aria-hidden="true"></div>{/if}
   <!-- the scroll edge: what scrolls up fades out under the top (the grip, the capsule) instead of running into it -->
   <!-- (past the keyboard's room: the assistant's greeting lifted over the keyboard is not "scrolled under the top") -->
@@ -282,6 +289,18 @@
   .tall { --gap: 0px; height: calc(100% - max(var(--top), 48px) - 10px); border-radius: var(--r-xl) var(--r-xl) 0 0;
     box-shadow: inset 0 1px 0 var(--line-2), 0 80px 0 var(--sheet), var(--elev-4); }
   .sheet:focus { outline: none; }
+  /* a computer (or a tablet): a sheet short of the whole screen is a dialog in the middle, every corner round, as far
+     below the bar as it is above the bottom; its grip stays as room, unseen (a mouse doesn't pull). A `see` sheet stays
+     low: the page above it is what it changes */
+  @media (min-width: 800px) {
+    :global(html:not([data-ntabs])) .sheet:not(.full, .see) { top: 0; bottom: 0; margin: auto; height: fit-content;
+      max-height: calc(100% - 2 * (var(--head-bottom) + 12px)); border-radius: calc(var(--r-xl) + 6px);
+      box-shadow: inset 0 1px 0 var(--line-2), var(--elev-4); }
+    :global(html:not([data-ntabs])) .sheet.tall:not(.full, .see) { height: min(calc(100% - 2 * (var(--head-bottom) + 12px)), 880px); }
+    :global(html:not([data-ntabs])) .sheet:not(.full, .see) .grip { opacity: 0; }
+    /* a whole-screen one keeps its words in the page's column (DMP's registry opened wide takes the window: data-wide) */
+    :global(html:not([data-ntabs], [data-wide])) .full .body { padding-inline: max(var(--gutter), calc((100% - 600px) / 2)); }
+  }
   .full { --gap: 0px; top: 0; max-height: none; max-width: none; border-radius: 0; background: var(--glow), var(--bg); box-shadow: none; }
   .full .body { padding-top: var(--page-top); }
   .scrim.clear { background: transparent; }
@@ -304,6 +323,8 @@
   .foot::before { content: ''; position: absolute; inset: calc(var(--s-5) * -1) 0 0; z-index: -1; pointer-events: none;
     background: linear-gradient(transparent, var(--sheet) 55%); }
   .full .foot::before { background: linear-gradient(transparent, var(--bg) 55%); }
+  /* glassfoot: the footer is glass (the assistant's bar), so the words stay in sight under it and go only below it, at the screen's edge */
+  .glassfoot .foot::before { top: 50%; background: linear-gradient(transparent, var(--bg)); }
   /* a footer with nothing in it (its {#if} false: a club I'm in) is nothing at all: never an empty band over the bottom */
   .foot.bare { display: none; }
   .hasfoot .body { --pb: calc(var(--s-4) + var(--foot-h, 0px)); margin-bottom: calc(var(--foot-h, 0px) * -1); }

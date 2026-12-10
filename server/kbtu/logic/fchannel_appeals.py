@@ -15,7 +15,14 @@ def appeals_left(con, uid: int) -> int:
     return APPEALS_A_DAY - one(con, "SELECT COUNT(*) FROM fchan_posts WHERE user_id = ? AND appealed_at > ?", uid, core.now() - 86400)[0]
 
 
-def appeal(con, v: Viewer, pid: int, body: dict) -> dict:
+def _whole(path: str, p, text: str) -> str:
+    """The words as the AI read them: a review's subject line is the server's, the app sends back only the author's."""
+    from .subjects import review_topic
+    head = review_topic(path, p["topic"])
+    return f"{head}\n\n{text}" if head else text
+
+
+def appeal(con, v: Viewer, pid: int, body: dict, path: str) -> dict:
     """The AI refused my post (noise, an ad) and I think it's wrong: the post waits for a moderator like any held one
     (mod_queue, the Admin inbox; why stays the AI's word), who publishes or declines it; I hear as for any held post.
     The words come back with the appeal (the refusal wiped them) and must be the ones the AI read (their hash); the
@@ -29,6 +36,7 @@ def appeal(con, v: Viewer, pid: int, body: dict) -> dict:
                         AND appealed_at IS NULL AND created_at > ?""", pid, v.id, core.now() - APPEAL_WINDOW)
         if not p or _is_poll(con, pid):  # a refused poll's options are wiped: written anew, not appealed
             raise ApiError("not_found")
+        text = _whole(path, p, text)
         if p["refused"] != _refused(pid, text):
             raise ApiError("bad_input", "changed")
         if _expired(p):  # an ask for help past its time: the next round would wipe it, an appeal spent for nothing
@@ -54,7 +62,7 @@ def appeal(con, v: Viewer, pid: int, body: dict) -> dict:
 WHY_OF = {"noise": "noise", "ad": "ad", "person": "person", "ai": "flag"}  # the row's why -> the AI's word
 
 
-def why_post(con, v: Viewer, pid: int, body: dict) -> tuple[str, str]:
+def why_post(con, v: Viewer, pid: int, body: dict, path: str) -> tuple[str, str]:
     """(the words, the AI's word) for ai.explain; not found if not mine, not refused or held by the AI, stale or asked."""
     need_student(v)
     with tx(con):
@@ -62,7 +70,7 @@ def why_post(con, v: Viewer, pid: int, body: dict) -> tuple[str, str]:
                         AND (status = 'gone' AND why IN ('noise', 'ad') OR status = 'held' AND why IN ('person', 'ai'))""", pid, v.id, core.now() - APPEAL_WINDOW)
         if not p:
             raise ApiError("not_found")
-        text = p["body"] or _clean(body.get("body"))
+        text = p["body"] or _whole(path, p, _clean(body.get("body")))
         if p["status"] == "gone" and p["refused"] != _refused(pid, text):  # only the words the AI refused
             raise ApiError("not_found")
         con.execute("UPDATE fchan_posts SET explained = 1 WHERE id = ?", (pid,))

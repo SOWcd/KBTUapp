@@ -15,16 +15,18 @@
   export type Pic = Media & { id?: Id; file?: Blob; failed?: boolean };
   /** why: a refusal by the rules, said above the words until I change them; tip: the AI's reason and advice from a
    *  refusal (Edit), kept the same way */
-  export type Draft = { body: string; anon: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; help?: number | null; edit?: Editing };
+  export type Draft = { body?: string; anon: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; help?: number | null; edit?: Editing; topic?: string | null };
   /** my live post being edited: its id, its signature as the card shows it, its words and photos as they are now (an
    *  edit replaces photos one for one: as many as it has) */
-  export type Editing = { id: Id; sign: string; was: string; ids: Id[] };
+  export type Editing = { id: Id; sign: string; was: string; ids: Id[]; head?: string };  // head: a review's subject line, the server's
   // the words (and photos) not posted yet: closing the window keeps them, posting clears them. ponytail: in memory
   // only, as the feed (the posts' words stay out of storage): a relaunch starts empty; localStorage if students ask.
   // next: when the pace lets me post again (the server's word, from the last refusal or the window's open)
   // asking/hours: an ask for help and how long it stays up (the last pick kept; 3 h first)
-  const kept: { body: string; anon: boolean; photos: Pic[]; next: number | null; asking: boolean; hours: number } =
+  export const kept: { body: string; anon: boolean; photos: Pic[]; next: number | null; asking: boolean; hours: number } =
     { body: '', anon: false, photos: [], next: null, asking: false, hours: 3 };
+  // a review's own unsent words and photos, one per subject (topic 'sj:<id>'): never the forum's, nor another subject's
+  const reviews: Record<string, Omit<typeof kept, 'next'>> = {};
   // uploads outlive the window: closed mid-upload and opened again, the new window waits on the same one (it used to
   // wait on nothing: "a photo is still uploading" for good)
   const going = new Map<string, Promise<Media & { id: Id }>>();
@@ -72,8 +74,7 @@
 </script>
 
 <script lang="ts">
-  // The writing window grows from the Forum tab's desk row; its top row keeps that row's geometry.
-  // Focus stays in the opening tap for iOS. The editor and guidance scroll above the attachment control.
+  // The writing window, over the Forum tab's desk row. Focus stays in the opening tap for iOS. The editor and guidance scroll above the attachment control.
   import { onMount, untrack } from 'svelte';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import SquarePen from '@lucide/svelte/icons/square-pen';
@@ -102,21 +103,21 @@
   import ChannelRefused from './ChannelRefused.svelte';
 
   let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
-  const edit = untrack(() => draft?.edit);  // editing my live post: no mode switch, the same photos' count, the new-post draft untouched
-  let body = $state(untrack(() => draft?.body ?? kept.body)), anon = $state(untrack(() => draft?.anon ?? kept.anon));
+  const edit = untrack(() => draft?.edit), topic = untrack(() => draft?.topic ?? null);  // topic: 'sj:<id>', a subject's review  // editing my live post: no mode switch, the same photos' count, the new-post draft untouched
+  const store = topic?.startsWith('sj:') ? (reviews[topic] ??= { body: '', anon: true, photos: [], asking: false, hours: 3 }) : kept;
+  let body = $state(untrack(() => draft?.body ?? store.body)), anon = $state(untrack(() => draft?.anon ?? store.anon));
   // the photos (up to 4): each uploads as it's picked, its preview at once (the phone's own) till the server's comes
-  let pics = $state<Pic[]>(untrack(() => draft?.photos ?? kept.photos));
+  let pics = $state<Pic[]>(untrack(() => draft?.photos ?? store.photos));
   // an ask for help (the third mode): signed, with "I'm coming", gone from the feed after `hours`
-  let asking = $state(untrack(() => (draft ? !!draft.help : kept.asking))), hours = $state(untrack(() => draft?.help ?? kept.hours));
+  let asking = $state(untrack(() => (draft ? !!draft.help : store.asking))), hours = $state(untrack(() => draft?.help ?? store.hours));
   const PICS = edit ? edit.ids.length : 4;
   let revealed = $state<number | null>(null), next = $state<number | null>(kept.next), clock = $state(nowTs());
   onMount(() => {
     for (const p of pics) if (!p.id && !p.failed && p.file) void upload(p.url, p.file);  // left uploading when the window closed
-    api.channelRevealed().then((r) => { revealed = r.revealed; next = kept.next = r.next; }).catch(() => {});
     const tick = setInterval(() => { clock = nowTs(); }, 10_000);
     return () => clearInterval(tick);
   });
-  $effect(() => { if (!edit) { kept.body = body; kept.anon = anon; kept.photos = pics; kept.asking = asking; kept.hours = hours; } });
+  $effect(() => { if (!edit) { store.body = body; store.anon = anon; store.photos = pics; store.asking = asking; store.hours = hours; } });
   $effect(() => { overlay.title = t(edit ? 'fc.editTitle' : 'fc.new'); overlay.icon = SquarePen; });
   const why = $derived(draft?.why && body === draft.body ? draft.why : null);  // gone once I change the words
   const tip = $derived(draft?.tip && body === draft.body ? draft.tip : null);
@@ -141,7 +142,7 @@
     const job = going.get(url) ?? shrink(file).then((f) => api.uploadChannelPhoto(f));
     going.set(url, job);
     // kept too: this window may be closed by the time it lands
-    const swap = (to: (p: Pic) => Pic) => { const f = (ps: Pic[]) => ps.map((p) => (p.url === url ? to(p) : p)); pics = f(pics); kept.photos = f(kept.photos); };
+    const swap = (to: (p: Pic) => Pic) => { const f = (ps: Pic[]) => ps.map((p) => (p.url === url ? to(p) : p)); pics = f(pics); store.photos = f(store.photos); };
     try {
       const got = await job;
       swap(() => got);
@@ -191,50 +192,23 @@
     setTimeout(() => { if (!gone && empty() && !win.contains(document.activeElement)) close(overlay.id); });  // a tick on: where the focus went
   }
 
-  // One morph, transforms and opacity only (an animated clip-path repainted the whole window every frame on iPhone):
-  // win, the frame, rounds and clips; pane, the surface, slides down out of the pill's row; inner slides back by as
-  // much, so the words never move inside the window while its lower edge sweeps open. The pill (the desk's writing row)
-  // stays under it at the folded end (Channel .compose.away) and the window fades over it, so the row never swaps
-  // for the window in one frame. The dim and the nav move on this one clock.
-  let win: HTMLDivElement, pane: HTMLDivElement, inner: HTMLDivElement;
-  let motion: Animation[] = [];
-  let out = $state(true);  // folded into the pill: the state it opens from and closes back to (CSS transitions in between)
+  // The window opens at rest (a CSS fade, so the tap's own frame does nothing but mount it and focus the field; a
+  // morph out of the pill missed frames on iPhone). The feed's inert and the reveal count come after the
+  // first painted frame. It fades out on close.
+  let win: HTMLDivElement;
+  let out = $state(false);  // closing: the dim fades with the window
   let gone = false, sent = false;
-  let restore = () => {};  // the pill and the nav come back as the fold starts, not after it
-  const OPEN = 460, SHUT = 360;  // the scrim's times in CSS are these
-  const ease = () => getComputedStyle(win).getPropertyValue('--ease-spring').trim();
-
-  // where the pill is, against the window's resting place (its layout box: read with no motion on it)
-  function pill(): { dy: number; h: number } | null {
-    if (edit) return null;  // an edit opens over its card, not out of the pill (a fade)
-    const p = document.querySelector('[data-compose]')?.getBoundingClientRect();
-    if (!p?.width || p.left < -1 || p.right > innerWidth + 1 || p.bottom < 0 || p.top > innerHeight) return null;
-    return { dy: p.top - win.getBoundingClientRect().top, h: Math.min(p.height, win.offsetHeight) };
-  }
-  // the pill's row and the window, one morph either way; from: the frame on screen (Back mid-growth folds from there)
-  function morph(f: { dy: number; h: number }, from?: string[], shown = '1'): Animation[] {
-    const H = win.offsetHeight, ends = [`translateY(${f.dy}px)`, `translateY(${f.h - H}px)`, `translateY(${H - f.h}px)`];
-    return [...[win, pane, inner].map((el, i) => el.animate(from ? [{ transform: from[i] }, { transform: ends[i] }] : [{ transform: ends[i] }, { transform: 'none' }],
-      { duration: from ? SHUT : OPEN, easing: ease(), fill: from ? 'forwards' : 'none' })),
-      // the hand-over: the window comes over the pill in its first moments (Channel hides the pill after these 90 ms)
-      // and thins out over it in its last
-      win.animate(from ? [{ opacity: shown }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }],
-        from ? { duration: 140, delay: SHUT - 140, easing: 'ease-in', fill: 'both' } : { duration: 90, easing: 'ease-out' })];
-  }
+  let restore = () => {};  // the nav comes back as the fade starts, not after it
 
   function leave() {
     if (gone) return;
     gone = true; out = true;
     if (!sent && !edit && body.trim()) count('post.drop');
-    const from = [win, pane, inner].map((el) => getComputedStyle(el).transform), shown = getComputedStyle(win).opacity;
-    // the keyboard going down must not grow the window under the exit: its last frame still matches the pill
+    // the keyboard going down must not grow the window under the fade
     win.style.height = win.style.maxHeight = `${win.offsetHeight}px`;
-    for (const a of motion) a.cancel();
-    const f = calm() ? null : pill();
     (document.activeElement as HTMLElement | null)?.blur?.(); // the keyboard goes with it
     restore();
-    motion = f ? morph(f, from, shown) : [win.animate([{ opacity: shown }, { opacity: 0 }], { duration: calm() ? 1 : 200, easing: ease(), fill: 'forwards' })];
-    motion[0].onfinish = () => {
+    win.animate([{ opacity: getComputedStyle(win).opacity }, { opacity: 0 }], { duration: calm() ? 1 : 140, easing: 'ease-in', fill: 'forwards' }).onfinish = () => {
       flushSync(() => removeOverlay(overlay.id));
       document.querySelector<HTMLElement>('[data-compose] button')?.focus({ preventScroll: true });
     };
@@ -247,22 +221,19 @@
   $effect(() => { if (!typed && !edit && fresh && body.trim() && body !== typedFrom) { typed = true; count('post.typed'); } });
   onMount(() => {
     if (fresh) count(edit ? 'edit.open' : 'post.open');
-    channel.writing++;
-    const chrome = hideChrome();
-    restore = () => { restore = () => {}; channel.writing--; chrome(); };
-    // the feed behind is out of reach while I write: no focus, no screen reader (the dialog is modal)
+    const d = document.documentElement.dataset, chrome = hideChrome();
+    d.writing = '';  // the dock goes at once, not on its slide (below)
+    restore = () => { restore = () => {}; delete d.writing; chrome(); };
+    // the feed behind is out of reach while I write (no focus, no screen reader: the dialog is modal), set once the
+    // window is painted: inert on the whole feed in the tap's frame restyled it all there
     const bg = document.querySelector('section.tab.on'), was = bg?.hasAttribute('inert');
-    bg?.setAttribute('inert', '');
-    // The opening starts a frame on: by then the tap's focus has told the keyboard (keyboard.h, guessed on iOS at once,
-    // lib/state/keyboard), so the window is measured at the size it keeps, never relaid out under the motion.
-    const frame = requestAnimationFrame(() => {
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
       if (gone) return;
-      const f = calm() ? null : pill();
-      motion = f ? morph(f) : [win.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm() ? 1 : 200, easing: ease() })];
-      out = false;
-    });
+      bg?.setAttribute('inert', '');
+      api.channelRevealed().then((r) => { revealed = r.revealed; next = kept.next = r.next; }).catch(() => {});
+    }); });
     return () => {
-      cancelAnimationFrame(frame); for (const a of motion) a.cancel();
+      cancelAnimationFrame(frame);
       restore();
       if (!was) bg?.removeAttribute('inert');
     };
@@ -278,9 +249,9 @@
     if (sent) return;  // once: a second tap while it closes sends nothing
     sent = true;
     const text = body.trim(), was = anon, photos = $state.snapshot(pics) as Pic[], help = asking ? hours : null;
-    const temp = stand(text, was, false, photos, help); haptic.select(); kept.body = ''; kept.photos = []; kept.asking = false; close(overlay.id);
+    const temp = stand(text, was, false, photos, help); haptic.select(); store.body = ''; store.photos = []; store.asking = false; close(overlay.id);
     try {
-      const p = await api.newChannelPost(text, was, photos.map((x) => x.id!), help);
+      const p = await api.newChannelPost(text, was, photos.map((x) => x.id!), help, topic);
       count('do.forum'); count('post.sent');
       const photo = p.status === 'held' && was && photos.length > 0;
       land(temp, p, p.status === 'held' && (!!p.ai || photo), photo ? { kind: 'photo', explain: null } : undefined);
@@ -295,12 +266,12 @@
         if (p.ai) api.channelPostWhy(p.id, text).then((x) => { if (x.explain) channel.why[p.id] = x.explain; }).catch(() => {});
       }
     } catch (e) {
-      unstand(temp); haptic.error(); count('post.fail'); kept.body = text; kept.anon = was; kept.photos = photos; kept.asking = !!help;  // not gone: the words wait in the window
+      unstand(temp); haptic.error(); count('post.fail'); store.body = text; store.anon = was; store.photos = photos; store.asking = !!help;  // not gone: the words wait in the window
       const d = e instanceof ApiErr ? e.data : {};
       if (e instanceof ApiErr && e.code === 'rate_limited' && typeof d.retry === 'number') kept.next = d.retry;
       if (e instanceof ApiErr && (e.message === 'noise' || e.message === 'ad') && typeof d.post === 'number')
-        open(ChannelRefused, { body: text, anon: was, photos, refused: { post: d.post, kind: e.message === 'ad' ? 'ad' : 'noise', appeal: d.appeal === true } });
-      else compose({ body: text, anon: was, photos, help, why: e instanceof ApiErr && e.code === 'rate_limited' && kept.next ? undefined : reason(e) });
+        open(ChannelRefused, { body: text, anon: was, photos, topic, refused: { post: d.post, kind: e.message === 'ad' ? 'ad' : 'noise', appeal: d.appeal === true } });
+      else compose({ body: text, anon: was, photos, help, topic, why: e instanceof ApiErr && e.code === 'rate_limited' && kept.next ? undefined : reason(e) });
     }
   }
   // my live post's new words (and photos): on the card at once; the AI's yes keeps them (the bot edits the channel's
@@ -312,7 +283,7 @@
     const text = body.trim(), photos = $state.snapshot(pics) as Pic[];
     const was = channel.feed?.find((x) => x.id === e.id);
     const back = (extra: Partial<ChannelFeedPost> = {}) => updatePosts((posts) => posts.map((x) => (x.id === e.id && was ? { ...was, ...extra } : x)));
-    updatePosts((posts) => posts.map((x) => (x.id === e.id ? { ...x, body: text, photos, edited: true, edit: undefined } : x)));
+    updatePosts((posts) => posts.map((x) => (x.id === e.id ? { ...x, body: (e.head ?? '') + text, photos, edited: true, edit: undefined } : x)));
     haptic.select(); close(overlay.id);
     try {
       const r = await api.editChannelPost(e.id, text, photos.map((x) => x.id!));
@@ -339,19 +310,15 @@
 <!-- the window ends above the keyboard (keyboard.h: the app's one number for it); its scroller keeps its own room
      (data-kb-own): a spacer the keyboard code put under the words slid them down and back while it came up -->
 <div class="cw" class:out bind:this={win} style:--kb="{keyboard.h}px" onpointerdowncapture={touch} onpointerupcapture={touch} role="dialog" aria-modal="true" aria-label={t(edit ? 'fc.editTitle' : 'fc.new')}>
-<div class="pane glass glass-sheet" use:glass bind:this={pane}>
-<div class="in" bind:this={inner}>
-  <!-- the desk's own row, the same places: my face, then who it goes out as (the row's prompt fades into it), Send -->
+<div class="pane glass glass-sheet" use:glass>
+  <!-- my face, who it goes out as, Send -->
   <div class="top">
     {#key anon || !session.me}<span class="face">{#if anon || !session.me}<span class="av" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>
-    {:else}<Avatar person={session.me} size={36} tappable={false} />{/if}</span>{/key}
-    <span class="who" aria-live="polite"><b class="ellipsis">{edit ? edit.sign : anon ? t('fc.nickNew') : sign}</b><span class="sub" class:sos={asking}>{asking ? t('fc.help') : t('fc.toChannel')}</span></span>
-    <span class="ghost ellipsis" aria-hidden="true">{t('fc.share')}</span>
-    <!-- one round button: folded, the row's pen (the same secondary IconButton); open, Send, primary once it can
-         send. Never disabled: held, a tap says why (the hints are a live region) -->
-    <span class="send" class:held={!ready && !out}><Button kind={ready && !out ? 'primary' : 'gray'} size="s" round label={t('fc.post')} onclick={send}>
-      {#snippet icon()}<span class="ic pen" aria-hidden="true"><SquarePen size={18} strokeWidth={2} /></span>
-        <span class="ic go" aria-hidden="true"><ArrowUp size={18} strokeWidth={2.4} /></span>{/snippet}
+    {:else}<Avatar person={session.me} size={36} tappable={false} eager />{/if}</span>{/key}
+    <span class="who" aria-live="polite"><b class="ellipsis">{edit ? edit.sign : anon ? t('fc.nickNew') : sign}</b><span class="sub" class:sos={asking}>{asking ? t('fc.help') : topic ? t('rv.to') : t('fc.toChannel')}</span></span>
+    <!-- Send, primary once it can send. Never disabled: held, a tap says why (the hints are a live region) -->
+    <span class="send" class:held={!ready}><Button kind={ready ? 'primary' : 'gray'} size="s" round label={t('fc.post')} onclick={send}>
+      {#snippet icon()}<ArrowUp size={18} strokeWidth={2.4} aria-hidden="true" />{/snippet}
     </Button></span>
   </div>
   <div class="rest scroll" data-kb-own>
@@ -404,48 +371,38 @@
   </div>
 </div>
 </div>
-</div>
 
 <style>
-  /* the dim, on the morph's clock (OPEN and SHUT in the script). No blur under it: it came as a second step once the
-     window stood, and went in one frame as the dim began to fade (WebKit drops a backdrop-filter under an animated
-     opacity) */
-  .scrim { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--scrim); transition: opacity 460ms var(--ease-spring); }
-  .scrim.out { opacity: 0; transition-duration: 360ms; }
+  /* the dim and the window fade in together, opacity only (the first frame is just the mount). No blur under the dim:
+     WebKit drops a backdrop-filter under an animated opacity */
+  .scrim { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--scrim); animation: in 140ms var(--ease) backwards; transition: opacity 140ms ease-in; }
+  .scrim.out { opacity: 0; }
+  @keyframes in { from { opacity: 0; } }
+  /* the dock leaves at once under this window, not on its slide (two backdrop filters composited through the opening) */
+  :global(html[data-writing] .dock) { transition: none !important; visibility: hidden !important; }
+  /* nor do the capsule's title and the pill's "Back" ease in after the window is up */
+  :global(html[data-writing] :is(.cap, .cap .layer, .bar .ico > i, .bar .txt > i)) { transition: none !important; }
   /* the frame: where the window rests, its rounding and its clip (nothing painted of its own); the ground ends 12 px
      above the keyboard */
   .cw { position: absolute; z-index: var(--z-sheet); top: calc(var(--head-bottom) + var(--s-2)); left: var(--gutter); right: var(--gutter);
     max-width: 560px; margin: 0 auto; max-height: calc(100% - var(--head-bottom) - var(--s-2) - max(var(--kb, 0px) + 12px, var(--s-4) + var(--safe-bottom)));
-    display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-l); }
-  /* the surface and the words, each a layer of its own while they slide (morph in the script). One opaque writing
-     surface with the sheets' rim: no feed text bleeds through it, nothing to blur */
+    display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-l); animation: in 140ms var(--ease) backwards; }
+  /* one opaque writing surface with the sheets' rim: no feed text bleeds through it, nothing to blur */
   .pane { position: relative; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: inherit; background: var(--surface-solid); box-shadow: none;
     -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .in { min-height: 0; display: flex; flex-direction: column; }
 
-  /* the top row: the desk row's places and sizes (Channel .compose), so the face and the pen stay put through the morph */
+  /* the top row: the desk row's places and sizes (Channel .compose) */
   .top { position: relative; flex: none; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); }
   .face, .send { flex: none; display: flex; }
   .av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--fill-2); color: var(--text); }
-  .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; transition: opacity var(--t-base) var(--ease) 60ms; }
+  .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .who b { font: 600 var(--fs-body)/1.25 var(--font-text); color: var(--text); letter-spacing: -0.01em; }
   .sub { font: 450 var(--fs-cap)/1.2 var(--font-text); color: var(--text-3); }
   .sub.sos { color: var(--warning-text); font-weight: 600; }
-  /* the row's prompt, where it was. One line goes before the other comes: the two never read through each other */
-  .ghost { position: absolute; left: calc(var(--s-4) + 36px + var(--s-3)); right: calc(36px + var(--s-3) * 2); top: 50%; translate: 0 -50%; opacity: 0; pointer-events: none;
-    font: 450 var(--fs-body)/1.3 var(--font-text); color: var(--text-3); transition: opacity 100ms var(--ease); }
-  .out .who { opacity: 0; transition-duration: var(--t-fast); transition-delay: 0s; }
-  .out .ghost { opacity: 1; transition: opacity 160ms var(--ease) 80ms; }
-  /* the pen turns into Send (held: the quiet ink, a tap says why) */
+  /* held: the quiet ink, a tap says why */
   .held :global(.btn) { color: var(--text-3); }
-  .ic { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity 200ms var(--ease), transform var(--t-base) var(--ease); }
-  .pen { opacity: 0; transform: rotate(24deg) scale(0.8); }
-  .out .pen { opacity: 1; transform: none; }
-  .out .go { opacity: 0; transform: rotate(-24deg) scale(0.8); }
 
   .rest { flex: 1; min-height: 0; padding: 0 var(--s-4); }
-  .rest, .tools { transition: opacity var(--t-base) var(--ease); }
-  .out .rest, .out .tools { opacity: 0; transition-duration: var(--t-fast); }
   .mode { padding-top: var(--s-1); }
   /* the time row scrolls to the window's edges on a narrow phone (its block padding: the chips' hit areas) */
   .hours { display: flex; align-items: center; gap: var(--s-2); margin: 0 calc(-1 * var(--s-4)); padding: var(--s-3) var(--s-4) var(--s-2); overflow-x: auto; scrollbar-width: none; }
@@ -492,6 +449,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .pic.up img { animation: none; }
-    .scrim, .who, .ghost, .ic, .rest, .tools, .photo { transition-duration: 1ms !important; transition-delay: 0s !important; }
+    .scrim, .cw { animation: none; }
+    .scrim, .photo { transition-duration: 1ms !important; transition-delay: 0s !important; }
   }
 </style>

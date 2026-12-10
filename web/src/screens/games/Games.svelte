@@ -1,10 +1,11 @@
 <script lang="ts">
-  // Games (Profile's row): the one door to every game, a card a game: its drawing (GameArt), its name, how many play;
-  // one tap starts it. A game opens over this, so Back lands here again. Chess shows only to whom it is open (`chess`:
-  // Profile's own rule) and carries its one quiet word: the challenges waiting for an answer, else that it is new here.
+  // Games (Profile's row): the one door to every game. A cover a game: a black stage with the game's one rendered
+  // object (assets/games: pictures made offline, a few KB each), its name and how many play set on the cover itself; one
+  // tap starts it. A bento: a wide cover, then two small ones, in turn. A game opens over this, so Back lands here again.
+  // The capsule names the sheet ("Games"), so the covers start at its very top. Chess shows only to whom it is open
+  // (`chess`: Profile's own rule) and carries one white tag: the challenges waiting, else that it is new.
+  // Covers are pictures: black with white light in both themes, never the theme's surface.
   // Links, the bot's buttons and the chess capsule open their game directly, never through here.
-  // ?games=a|b|c: three layouts for the owner to pick from (posters, a shelf, a bento).
-  // shortcut: a link switch, not a setting; once he picks, delete the two losing variants' CSS and this switch
   import Users from '@lucide/svelte/icons/users';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import { t } from '../../lib/i18n/index.svelte';
@@ -18,11 +19,9 @@
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';
-  import GameArt from './GameArt.svelte';
 
   let { overlay, chess = false }: { overlay: Overlay; chess?: boolean } = $props();
-  const asked = new URLSearchParams(location.search).get('games');
-  const v = asked === 'b' || asked === 'c' ? asked : 'a';
+  const ART = import.meta.glob('../../assets/games/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
   const invites = $derived(session.me?.chessInvites ?? 0);
   const games = $derived([
     { id: 'spy' as const, name: gw('spy.title'), line: gw('spy.f.players'), open: (): void => void sheets.spy() },
@@ -32,53 +31,52 @@
   ]);
 </script>
 
-<Sheet {overlay} icon={Gamepad2} heading={t('games.title')}>
-  <div class="deck v-{v}">
-    {#each games as g (g.id)}
-      <button class="card" data-game={g.id} onclick={() => { haptic.tap(); g.open(); }}>
-        <span class="art"><GameArt id={g.id} /></span>
+<Sheet {overlay} icon={Gamepad2} title={t('games.title')}>
+  <div class="deck">
+    {#each games as g, i (g.id)}
+      <button class="card" data-game={g.id} style:--i={i} onclick={() => { haptic.tap(); g.open(); }}>
+        <img class="art" src={ART[`../../assets/games/${g.id}.webp`]} alt="" width="640" height="640" decoding="async" draggable="false" />
         <span class="tx">
-          {#if g.id === 'chess'}
-            {#if invites}<span class="note"><span class="dot"></span>{cw('invites')} · {invites}</span>
-            {:else}<span class="note new">{cw('fresh')}</span>{/if}
-          {/if}
           <b>{g.name}</b>
           <i><Users size={14} />{g.line}</i>
         </span>
+        {#if g.id === 'chess'}<span class="tag">{invites ? `${cw('invites')} · ${invites}` : cw('fresh')}</span>{/if}
       </button>
     {/each}
   </div>
 </Sheet>
 
 <style>
-  .deck { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); padding-bottom: var(--s-4); }
-  /* content on the sheet: a solid fill, concentric with the sheet's corner */
-  .card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; padding: var(--s-4);
-    aspect-ratio: 3 / 4; border-radius: var(--r-l); background: var(--surface-2); color: var(--text); text-align: left; transition: transform 0.15s; }
-  .card:active { transform: scale(0.97); }
-  /* the art: one drawing per game in the card's own ink, over the words */
-  .art { position: absolute; top: var(--s-3); right: 15%; width: 70%; aspect-ratio: 1; display: flex; pointer-events: none; }
-  .tx { position: relative; display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
-  .tx b { font: 700 var(--fs-t3)/1.15 var(--font-text); letter-spacing: -0.02em; }
-  .tx i { display: flex; align-items: center; gap: 6px; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
-  .tx i :global(svg) { flex: none; opacity: 0.7; }
-  /* the chess card's quiet word: who waits for an answer, else that the game is new here */
-  .note { display: flex; align-items: center; gap: 6px; font: 600 var(--fs-cap)/1.3 var(--font-text); color: var(--text-2); }
-  .note .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-text); }
-  .note.new { font-size: var(--fs-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
-  .v-a .note { position: absolute; left: 0; bottom: calc(100% + var(--s-2)); }
-
-  /* b: a shelf, one wide card a game, the art on its right */
-  .v-b { grid-template-columns: 1fr; }
-  .v-b .card { aspect-ratio: auto; min-height: 116px; justify-content: center; padding: var(--s-4) var(--s-5); }
-  .v-b .art { top: 50%; right: var(--s-2); width: auto; height: 120%; transform: translateY(-50%); }
-  .v-b .tx { max-width: 62%; }
-
-  /* c: a bento, a wide card then two small ones, in turn */
-  .v-c .card { aspect-ratio: 5 / 6; }
-  .v-c .card:nth-child(3n + 1) { grid-column: span 2; aspect-ratio: auto; min-height: 132px; justify-content: center; padding: var(--s-5); }
-  .v-c .card:nth-child(3n + 1) .art { top: 50%; right: var(--s-3); width: auto; height: 112%; transform: translateY(-50%); }
-  .v-c .card:nth-child(3n + 1) b { font-size: var(--fs-t1); }
-  .v-c .card:not(:nth-child(3n + 1)) .art { width: 60%; top: var(--s-2); right: 20%; }
-  .v-c .card:not(:nth-child(3n + 1)) .note { position: absolute; left: 0; bottom: calc(100% + var(--s-2)); }
+  .deck { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); padding: var(--s-1) 0 var(--s-2); }
+  /* a cover: black, its picture fading into it on every side; concentric with the sheet's corner. The words are on it */
+  .card { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; min-width: 0;
+    aspect-ratio: 5 / 6; padding: var(--s-4); border-radius: var(--r-l); background: black; box-shadow: inset 0 0 0 1px var(--line-2);
+    color: white; text-align: left; transition: transform var(--t-spring) var(--ease-bounce); }
+  .card:active { transform: scale(0.97); transition: transform var(--t-press); }
+  /* the object: above the words on a small cover; it drifts a little, each in its own time (only the compositor moves
+     it); under another sheet and for reduced motion it rests */
+  .art { position: absolute; z-index: -1; top: -15%; left: 50%; width: 116%; height: auto; max-width: none; transform: translateX(-50%); pointer-events: none;
+    animation: drift 7s calc(var(--i) * -1.7s) ease-in-out infinite alternate; animation-play-state: var(--sheet-loop, running); }
+  @keyframes drift { from { translate: 0 -2px; } to { translate: 0 3px; } }
+  @media (prefers-reduced-motion: reduce) { .art { animation: none; } }
+  /* a small cover's words stand on black: the picture's foot sinks into it */
+  .card::after { content: ''; position: absolute; z-index: -1; inset: 45% 0 0; background: linear-gradient(transparent, black 62%); }
+  .tx { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; max-width: 100%; }
+  .tx b { font: 700 var(--fs-t3)/1.1 var(--font-display); letter-spacing: -0.022em; }
+  .tx i { display: flex; align-items: center; gap: 6px; font: 500 var(--fs-sub)/1.3 var(--font-text); opacity: 0.72; }
+  .tx i :global(svg) { flex: none; }
+  /* chess's one word: the challenges waiting, else "new"; a calm white capsule, the only solid white on the sheet */
+  .tag { position: absolute; top: var(--s-4); left: var(--s-4); padding: 5px 9px; border-radius: var(--r-full); background: white; color: black; font: 700 var(--fs-micro)/1 var(--font-text); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+  /* a wide cover: the object large on the right, the name large on the left */
+  .card:nth-child(3n + 1) { grid-column: span 2; aspect-ratio: auto; min-height: 152px; justify-content: center; padding: var(--s-5); }
+  .card:nth-child(3n + 1) .art { top: 46%; left: auto; right: -2%; width: auto; height: 122%; transform: translateY(-50%); }
+  .card:nth-child(3n + 1)::after { content: none; }
+  .card:nth-child(3n + 1) .tx { max-width: 58%; }
+  .card:nth-child(3n + 1) .tx b { font-size: var(--fs-t1); }
+  /* 320 px: a name is never broken inside a word; the type steps down */
+  @media (max-width: 350px) {
+    .card { padding: var(--s-3); }
+    .card:nth-child(3n + 1) .tx b { font-size: var(--fs-sec); }
+    .tx b { font-size: var(--fs-card); }
+  }
 </style>

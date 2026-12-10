@@ -23,7 +23,7 @@ from .bot_dm import MUTE_ROW, _feedback_buttons
 from .chores import _chores, _userpics, offsite_round, post_channel, refresh_chats
 from .config import Config
 from .logic import birthdays, chess, notifications, now, one, rows
-from .logic.core import evdel
+from .logic.core import evdel, night
 
 log = logging.getLogger("kbtu.bot")
 
@@ -31,6 +31,13 @@ GAP = 0.04                  # the postman's sends start this far apart: ≤ 25 a
 SENDERS = 25                # chats the postman writes to at once (one message per chat at a time): its answers take a while
 BATCH = 200                 # queued messages read at once; a full batch is followed by the next in the same round
 LEASE = 60                  # a taken message is free again after this, if its postman died or the network was down
+# automatic, non-urgent notices: held through the night (logic.core.night) and for an hour after an owner's broadcast
+# reached the person (owner, Dec 9: 443 fch_hot at 23:35 right after a broadcast). Every other kind goes on time:
+# reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
+QUIET = frozenset({"fch_hot", "fch_reactions", "fch_comments", "forum_week", "friend_new", "friend_request", "friend_invite",
+                   "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
+                   "chat_suggested", "memo_ready"})
+AFTER_BROADCAST = 3600
 MARK_AGAIN = (1, 3)         # a delivered message's mark waits out a busy database this many more times (each up to BUSY_MS): unmarked, it goes again after LEASE
 
 
@@ -83,6 +90,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
             int(ref[1]), m["user_id"], m["tg_id"])
         template = "fch_reply_answer" if json.loads(m["payload"]).get("answer") else kind
         return (*texts.bot_message(lang, template), f"fp_{post['id']}") if post else None
+    if kind in ("fch_hot", "fch_reactions"):  # fh:<post> to a reader who missed it, fr:<post> to its author: a template and a count
+        return logic.fchannel.hot_render(con, m)
     if kind == "forum_week":  # fw:<Friday> (or fw:p<time>, a preview): the Forum's week in counts, into the Forum
         return logic.fchannel.digest_render(lang, m["ref"], m["payload"])
     if kind == "fch_reply_gone":  # fg:<reply>, to the post's author (through the post): its card
@@ -107,6 +116,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         mine = one(con, "SELECT 1 FROM appeal_authors WHERE appeal_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
         ok = mine and (kind == "appeal_answer" or logic.appeals.ask_open(con, m["user_id"]))
         return (*texts.bot_message(lang, kind), f"{'apl' if kind == 'appeal_answer' else 'ask'}_{int(ref[1])}") if ok else None
+    if kind == "account_moved":  # am:<at>, to the old Telegram: its account moved to another one (signin.ms_move)
+        return (*texts.bot_message(lang, kind), "")
     if kind == "sid_check":  # sc:<student id>, to its holder: someone else typed it; quiet once they changed theirs
         held = one(con, "SELECT 1 FROM students WHERE user_id = ? AND student_id = ?", m["user_id"], ref[1])
         return (*texts.bot_message(lang, kind, sid=ref[1]), "me") if held else None
@@ -268,6 +279,12 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     if kind == "chat_approved":  # ca:<chat>, to each who suggested it, while it is still in the catalog: the Chats screen
         c = one(con, "SELECT title, kind, forum FROM chats WHERE id = ? AND status = 'live'", int(ref[1]))
         return (*texts.chat_approved(lang, "forum" if c["forum"] else c["kind"], c["title"]), "chats") if c else None
+    if kind == "research_request":  # rr:<id>, to the creator while it waits
+        r = one(con, "SELECT 1 FROM research_requests WHERE id = ? AND approved_at IS NULL", int(ref[1]))
+        return (*texts.bot_message(lang, kind), "capps") if r else None
+    if kind == "research_live":  # rl:<id>, to its author while their survey is open: that survey
+        f = one(con, "SELECT 1 FROM forms WHERE slug = ? AND closed_at IS NULL", f"r{ref[1]}")
+        return (*texts.bot_message(lang, kind), f"rs_r{ref[1]}") if f else None
     if kind in ("anon_feedback", "helper_offer"):  # afb:<day> | ho:<id>, to the creator: the template only, the words are read in Admin
         boss = one(con, "SELECT 1 FROM users WHERE id = ? AND is_founder = 1 AND role = 'admin'", m["user_id"])  # still the creator
         return (*texts.bot_message(lang, kind), "voices") if boss else None
@@ -592,17 +609,20 @@ def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = T
     if m["banned_at"]:  # banned: the bot stops writing
         return _mark(con, m, False, "banned")
     if (category := notifications.CATEGORY_OF.get(m["kind"])) and not notifications.allowed(con, category, m["user_id"], m["tg_id"]) \
-            or m["kind"] in ("fch_comments", "forum_week") and not forum_channel:
+            or m["kind"] in ("fch_comments", "forum_week", "fch_hot", "fch_reactions") and not forum_channel:
         return _mark(con, m, False, "gone")
     try:
+        after = _hold(con, m, t)
         if m["kind"] == "rate":  # a reminder queued with the old fallback may be due before ratings open
             e = one(con, "SELECT starts_at, ends_at FROM events WHERE id = ? AND ends_at IS NULL AND starts_at IS NOT NULL",
                     int(m["ref"].split(":")[1]))
-            if e and (after := logic.end_of(e) + 3600) > t:
-                con.execute("""UPDATE bot_outbox SET send_after = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
-                            AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
-                            (after, m["id"], m["user_id"], m["kind"], m["ref"], t + lease))
-                return None
+            if e and logic.end_of(e) + 3600 > t:
+                after = logic.end_of(e) + 3600
+        if after:
+            con.execute("""UPDATE bot_outbox SET send_after = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
+                        AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
+                        (after, m["id"], m["user_id"], m["kind"], m["ref"], t + lease))
+            return None
         msg = _render(con, m)
     except sqlite3.OperationalError as exc:  # busy or locked: passing, so it stays taken and goes again after its lease
         log.warning("postman: row %s kind %s render: %s", m["id"], m["kind"], type(exc).__name__)
@@ -614,6 +634,18 @@ def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = T
     if msg is None:
         _mark(con, m, False, "gone")
     return msg
+
+
+def _hold(con, m, t: int) -> int:
+    """When a QUIET message may go instead of now (0: now): the night's end, or an hour after this person's broadcast
+    went (one still queued for them counts as going now)."""
+    if m["kind"] not in QUIET:
+        return 0
+    if end := night(t):
+        return end
+    b = one(con, """SELECT MAX(COALESCE(sent_at, ?)) FROM bot_outbox WHERE user_id = ? AND kind = 'app_broadcast'
+        AND error IS NULL AND (sent_at IS NULL OR sent_at > ?)""", t, m["user_id"], t - AFTER_BROADCAST)[0]
+    return b + AFTER_BROADCAST if b else 0
 
 
 def _pushed(con, m, at: int | None = None) -> None:
@@ -774,7 +806,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         kind = m["kind"]
         disabled = (
             not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("forum_week", "ask_match", "ask_hidden", "contact_ask", "contact_ok"))
-            or not cfg.enable_kbtu_signin and kind in ("sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
+            or not cfg.enable_kbtu_signin and kind in ("account_moved", "sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
             or not (cfg.enable_timetable and cfg.enable_kbtu_signin) and kind == "sid_page_clash"
         )
         msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled)

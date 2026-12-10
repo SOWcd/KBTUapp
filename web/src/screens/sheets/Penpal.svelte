@@ -48,6 +48,7 @@
   const fail = (e: unknown) => {
     const code = e instanceof ApiErr ? e.code : '';
     haptic.error(); say(t(code === 'rate_limited' ? 'pp.limit' : code === 'closed' ? 'pp.closed' : 'common.error'), 'warning_3d');
+    if (code === 'closed') read(); // the other side left meanwhile: show the pp.left screen, not only the pp.closed toast
   };
   async function join() {
     if (busy || (!last?.consent && !agree)) return;
@@ -88,7 +89,7 @@
   const today = $derived(!!last?.waiting && dayNo(last.waiting) === dayNo(nowTs()));
 </script>
 
-<Sheet {overlay} icon={Mail} tall heading={live && pair ? mask(pair.other) : t('pp.title')}>
+<Sheet {overlay} title={t('pp.title')} icon={Mail} tall heading={live && pair ? mask(pair.other) : t('pp.title')}>
   {#snippet actions()}
     {#if live}<Button kind="secondary" size="s" round label={t('pp.more')} onclick={more}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button>{/if}
   {/snippet}

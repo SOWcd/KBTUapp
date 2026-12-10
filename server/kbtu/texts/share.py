@@ -201,11 +201,25 @@ def santa_terms(lang: str, budget: int | None, until: int | None) -> str:
     return "\n📌 " + " · ".join(parts) if parts else ""
 
 
+ROOM = re.compile(r"(?i)^(?:аудитория|ауд\.?|auditorium|room|aud\.?)\s+(\S{1,6})$")
+
+
+def event_org(e: dict, lang: str) -> str:
+    """The hosts as a card prints them: each one's short name in the language (a school's МШЭ/ХЭМ/ISE) when it has one, else its name."""
+    def one(o: dict) -> str:
+        tr = (o.get("i18n") or {}).get(lang) or {}
+        return tr.get("abbr") or o.get("abbr") or tr.get("name") or o["name"]
+    return " × ".join(one(o) for o in (e["org"], e["coHost"]) if o)
+
+
 def share_event(lang: str, title: str, starts_at: int, place: str, org: str = "", price: int | None = None, going: int = 0) -> tuple[str, str]:
-    """(HTML caption, button text) for an event card: only the event's own public fields, each line only when its data exists."""
+    """(HTML caption, button text) for an event card, one fact a line: only the event's own public fields, each line only
+    when its data exists; a room prints as its number alone."""
     ask, button, free, n_going, tba = SHARE_EVENT[lang]
     e = html.escape
-    when_where = " · ".join([f"📅 {when(starts_at, lang)}", *([f"📍 {e(place)}"] if place and tba not in place.lower() else [])])
-    cost = " · ".join([f"🎟 {price:,}".replace(",", "\u00a0") + "\u00a0₸" if price else f"🎟 {free}", *([n_going.format(n=going)] if going >= 10 else [])])
-    caption = "\n".join([f"<b>{e(title)}</b>", *([e(org)] if org else []), when_where, cost, ask])
+    room = ROOM.match(place.strip())
+    where = [f"📍 {e(room.group(1) if room else place)}"] if place and tba not in place.lower() else []
+    cost = f"🎟 {price:,}".replace(",", "\u00a0") + "\u00a0₸" if price else f"🎟 {free}"
+    caption = "\n".join([f"<b>{e(title)}</b>", *([e(org)] if org else []), f"📅 {when(starts_at, lang)}", *where, cost,
+                         *([f"👥 {n_going.format(n=going)}"] if going >= 10 else []), ask])
     return caption, button

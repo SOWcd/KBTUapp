@@ -39,6 +39,9 @@
   import Group from '../../ui/Group.svelte';
   import SettingsList from './SettingsList.svelte';
   import SupportMedal from './SupportMedal.svelte';
+  import AppCard from './AppCard.svelte';
+  import Music from '@lucide/svelte/icons/music';
+  import { count } from '../../lib/stats';
   import { setNameShare, writeCreator } from '../../lib/nameShare';
   import Row from '../../ui/Row.svelte';
   import Notice from '../../ui/Notice.svelte';
@@ -56,6 +59,7 @@
     school: ['look.school', GraduationCap], course: ['pd.course', GraduationCap], last: ['login.lastName', User], first: ['login.firstName', User], middle: ['pd.middle', User],
     sees: ['set.whoSees', Lock], about: ['set.about', Info], donate: ['set.donate', HandHeart] };
   const me = $derived(session.me);
+  const reportLog = $derived(session.reportLog?.owner === me?.id ? session.reportLog?.entries : undefined);
   const phone = $derived(me?.student?.phone ? (kzPhone(me.student.phone) ? fmtPhone(me.student.phone) : me.student.phone) : '');
 
   onMount(() => {
@@ -391,12 +395,28 @@
              assistant card's words first, off takes it back at once -->
         {#if me.kriGoogle != null}{#key undo}<Row title={t('kri.gRow')} accessory="switch" checked={me.kriGoogle}
           onchange={async (on) => { if (!(on ? await sheets.ask({ title: t('kri.gT'), text: t('kri.gText'), ok: t('kri.gOn'), cancel: t('common.cancel') }) && await setKriGoogle(true) : await setKriGoogle(false))) undo++; }} />{/key}{/if}
+        <!-- the assistant's 👎 sends its words, my own yes (given at the first 👎): here only to take it back -->
+        {#if me.kriDislike}<Row title={t('kri.dRow')} accessory="switch" checked onchange={() => { me.kriDislike = null; api.kriDislikeOff().catch(() => { me.kriDislike = true; }); }} />{/if}
+        <!-- the assistant's voice input, my own yes (given at the mic's first tap): here only to take it back -->
+        {#if me.kriVoice}<Row title={t('kri.vRow')} accessory="switch" checked onchange={() => { me.kriVoice = false; api.kriVoiceOff().catch(() => { me.kriVoice = true; }); }} />{/if}
       </Group></div>
       <!-- the creator's contacts (lib/nameShare.ts), its own consent: on asks Telegram for the phone, off clears it -->
       {#if me.nameShare !== undefined}<div class="gap"><Group footnote={t('ns.rowNote')}>{#key undo}<Row title={t('ns.row')} accessory="switch" checked={me.nameShare?.on === true}
         onchange={async (on) => { haptic.tap(); try { await setNameShare(on); } catch { undo++; haptic.error(); say(t('common.error'), 'warning_3d'); } }} />{/key}</Group></div>{/if}
     {/if}
-    <div class={{ gap: me?.student }}><Group>
+    <!-- my marks in clubs' event reports (lib/reports.ts), while my consent stands: read here, never on Profile -->
+    {#if me?.reports?.consent && reportLog}<div class="gap"><Group caption={t('evr.log')}>
+      {#each reportLog as entry (`${entry.event}:${entry.org}`)}
+        <article class="log-entry">
+          <p class="t-body"><b>{dateInput(entry.date)} · {entry.title}</b></p>
+          <p class="t-foot">{entry.club} · {t(`evr.${entry.status}`)}</p>
+          {#if entry.comment}<p class="log-comment">{entry.comment}</p>{/if}
+        </article>
+      {:else}
+        <Row dense title={t('evr.logEmpty')} />
+      {/each}
+    </Group></div>{/if}
+    <div class={{ gap: !!me?.student || !!reportLog }}><Group>
       {@render link(t('set.whoSees'), () => sheets.settings('sees'))}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}
     </Group></div>
@@ -463,12 +483,15 @@
     <!-- who sees what: read rather than tapped -->
     <Group>{#each SEES.filter(([h]) => h !== 'set.portal' || areaOn('portal')) as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
   {:else if kind === 'about'}
-    <Group>
+    <!-- the app's card (channel, group, helping; Google Play on Android) and KBTU's anthem; then the papers -->
+    <AppCard />
+    <div class="gap"><Group><Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => { count('do.anthem'); sheets.anthem(); }} /></Group></div>
+    <div class="gap"><Group>
       {@render link(t('set.terms'), () => page('terms'), '', true)}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}
       {@render link(t('set.write'), () => void writeCreator(), '@Sowers', true)}
       {@render link(t('set.code'), () => openLink('https://github.com/SOWcd/KBTUapp'), 'GitHub', true)}
-    </Group>
+    </Group></div>
   {:else if kind === 'donate'}
     <!-- one centred column, the title once; the number in one card with its copy as a plain line under
          it; the banks on the page itself; "not a purchase" and "never in DMs" as quiet lines -->
@@ -513,6 +536,9 @@
 <style>
   .sw { margin-top: 22px; }
   .gap, .always { margin-top: 26px; }
+  .log-entry { display: grid; gap: var(--s-1); padding: var(--s-3) var(--s-4); overflow-wrap: anywhere; }
+  .log-entry + .log-entry { border-top: 0.5px solid var(--separator); }
+  .log-comment { font-size: var(--fs-sub); white-space: pre-wrap; }
   .once { margin-bottom: var(--s-4); }
   .foot { margin-inline: var(--s-4); font: 450 var(--fs-sub)/1.4 var(--font-text); color: var(--text-3); } /* Group's footnote, alone */
   /* a name part's end: its Cyrillic over its Latin, each cut with … rather than wrapped */

@@ -3,9 +3,9 @@
 # (server/kbtu/app.py). Coolify builds it from the repository root.
 
 # 1. the frontend
-FROM node:22-slim AS web
+FROM node:25-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS web
 WORKDIR /web
-COPY web/package.json web/package-lock.json ./
+COPY web/package.json web/package-lock.json web/.npmrc ./
 # the npm cache lives on the builder, not in a layer: a lockfile change re-downloads only what changed
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --prefer-offline
 COPY web/ ./
@@ -17,7 +17,7 @@ ARG VITE_PUBLIC_BASE_URL
 RUN npm run build
 
 # 2. the server
-FROM python:3.14-slim
+FROM python:3.14-slim@sha256:38252129834048ebaf378a26f982717f92dc6328708291e8638eb3d9c5940e58
 # curl isn't for the app but for Coolify's healthcheck: the slim image has no curl or wget, and without one
 # the container reads as unhealthy and the deploy rolls back. Tesseract reads Kaspi receipts (server/kbtu/receipt.py):
 # Debian's rus and kaz models are the "fast" ones the reading was tested with (Oct 11). ffmpeg compresses event videos
@@ -35,13 +35,15 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked --mount=type=cache,t
 WORKDIR /app/server
 # Install Python dependencies before waiting for the frontend stage.
 COPY server/requirements.txt ./
-RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r requirements.txt
 # yt-dlp uses Node to resolve YouTube's player challenges.
 COPY --from=web /usr/local/bin/node /usr/local/bin/node
 COPY server/kbtu ./kbtu
 COPY --from=web /web/dist /app/web/dist
 # the map's room list: the assistant gives a room's floor only from it (logic/assistant.py MAP_ROOMS)
 COPY web/src/assets/map/uniq-rooms.json /app/web/src/assets/map/uniq-rooms.json
+# the academic calendar: the assistant's current week and exam dates (logic/assistant.py ACADEMIC)
+COPY web/src/lib/academic.json /app/web/src/lib/academic.json
 
 # the database is the only state; it must survive image updates (kbtu/offsite.py backs it up)
 VOLUME /var/lib/kbtu

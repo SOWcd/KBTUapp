@@ -12,7 +12,6 @@ from .core import ApiError, PERSON, PERSON_COLS, Viewer, avatar_of, need_student
 from .fchannel import CHECK_OVER, FEED_MAX, _nick
 
 
-FEED_RANK_MAX = 500  # ponytail: keep the older archive chronological; precompute engagement if the ranked window grows
 FEED_AGE = 15 * 60
 FEED_SNAPSHOTS = 12  # per viewer and order
 # an ask for help is out of sight once its time is up (expire_help takes it down within the bot's round)
@@ -51,35 +50,16 @@ def _feed_comments(con, ids) -> dict:
         now - 3600, now - TALK_AGE, json.dumps(ids))} if ids else {}
 
 
-def _feed_order(con, v: Viewer, order: str):
-    live = rows(con, """SELECT id, tg_msg, COALESCE(posted_at, created_at) AS published,
-        CASE WHEN anon = 0 THEN user_id END AS signed_author FROM fchan_posts
-        WHERE status = 'live' AND tg_msg > 0 ORDER BY tg_msg DESC, id DESC""")
+def _feed_order(con, v: Viewer):
+    """One order, the channel's own: the newest first; mine not out yet where they will stand."""
+    live = rows(con, "SELECT id, tg_msg FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 ORDER BY tg_msg DESC, id DESC")
     private = rows(con, """SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
         AND (status != 'live' OR COALESCE(tg_msg, 0) <= 0)
         ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC""", v.id)
-    if order == "new":
-        def channel_order(p):
-            return (p["tg_msg"] or (1 << 62), p["id"])
-        return [p["id"] for p in merge(live, private, key=channel_order, reverse=True)]
-    ranked, archive = live[:FEED_RANK_MAX], live[FEED_RANK_MAX:]
-    ids = [p["id"] for p in ranked]
-    # the rank reads reaction and commenter counts alone; the cards read the rest for their own page
-    likes = dict(rows(con, """SELECT post_id, COUNT(*) FROM fchan_hearts
-        WHERE post_id IN (SELECT value FROM json_each(?)) GROUP BY post_id""", json.dumps(ids))) if ids else {}
-    people = dict(rows(con, """SELECT post_id, COUNT(DISTINCT user_id) FROM fchan_comments
-        WHERE gone = 0 AND post_id IN (SELECT value FROM json_each(?)) GROUP BY post_id""", json.dumps(ids))) if ids else {}
-    friends = {r[0] for r in rows(con, "SELECT b FROM friendships WHERE a = ? UNION ALL SELECT a FROM friendships WHERE b = ?", v.id, v.id)}
-    now = core.now()
 
-    def score(p):
-        hours = max(0, now - p["published"]) / 3600
-        # engagement under a square root: a club hearting its own post together can't hold the top for days
-        return ((3 + 2 * (likes.get(p["id"], 0) + 2 * people.get(p["id"], 0)) ** 0.5 + 3 * (p["signed_author"] in friends)) / (hours + 6) ** 1.35,
-                p["tg_msg"], p["id"])
-
-    ordered = [p["id"] for p in private] + [p["id"] for p in sorted(ranked, key=score, reverse=True)] + [p["id"] for p in archive]
-    return ordered
+    def channel_order(p):
+        return (p["tg_msg"] or (1 << 62), p["id"])
+    return [p["id"] for p in merge(live, private, key=channel_order, reverse=True)]
 
 
 def _feed_rows(con, v: Viewer, ids, limit: int = FEED_MAX) -> list:
@@ -97,8 +77,7 @@ def _feed_account(con, uid: int) -> int | None:
 def _save_feed(con, uid: int, order: str, ids: list[int], account: int | None) -> str:
     # SQLite shares the short-lived order across web workers. Cards are always read through current visibility.
     # ponytail: the whole live channel's ids per snapshot (8 B a post, up to FEED_SNAPSHOTS per reader and order, a new one
-    # whenever the 30 s poll sees the rank move); fine for a few thousand posts. Past that, keep only the ranked
-    # FEED_RANK_MAX and page the archive by tg_msg.
+    # whenever the 30 s poll sees a new post); fine for a few thousand posts. Past that, page by tg_msg.
     data = array("q", ids).tobytes()
     now = core.now()
     latest = one(con, """SELECT token, post_ids FROM fchan_feed_pages WHERE user_id = ? AND sort = ?
@@ -120,7 +99,7 @@ def feed_page(con, v: Viewer, order: str, cursor: str | None = None) -> dict:
     """Freeze ordering across pages, even while hearts, comments and friendships change."""
     with tx(con, write=False):
         if cursor is None:
-            ids = _feed_order(con, v, order)
+            ids = _feed_order(con, v)
             offset = 0
         else:
             match = re.fullmatch(r"([A-Za-z0-9_-]{24})[.]([1-9][0-9]{0,9})", cursor)
@@ -180,7 +159,7 @@ def _feed_cards(con, v: Viewer, ps) -> list[dict]:
         a = None if p["anon"] else who.get(p["user_id"])  # an anonymous row never reads its author's person
         # at: when it went out (posted_at), never when it was written: a held anonymous post's writing time is the
         # author's moment in the app; mine not out yet: when I wrote it
-        out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p),
+        out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p), "topic": p["topic"],
              "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None,
              "mine": p["user_id"] == v.id, "photos": pics.get(p["id"], []),
              # changed by its author since it went out (a mark only: never when, a moment of an anonymous author's);
