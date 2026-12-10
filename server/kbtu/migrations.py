@@ -586,4 +586,40 @@ MIGRATIONS: list[tuple[int, str]] = [
       version TEXT NOT NULL,
       send INTEGER NOT NULL CHECK (send IN (0, 1)),
       at INTEGER NOT NULL) STRICT;"""),
+    # Organisations' lists, "is this you?" (logic/claims.py), in place of profile_suggestions. Its rows were kept under
+    # the policy's "up to 30 days" and are dropped, never moved into rows that wait for good.
+    (314, """CREATE TABLE import_batches (  -- a list loaded; holds no row's data
+      id INTEGER PRIMARY KEY,
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      sheet TEXT NOT NULL,
+      sha256 BLOB NOT NULL UNIQUE,                    -- the same file twice is refused
+      n_rows INTEGER NOT NULL,
+      created_at INTEGER NOT NULL) STRICT;
+    CREATE INDEX import_batches_by_org ON import_batches(org_id, created_at);
+    CREATE INDEX import_batches_by_admin ON import_batches(admin_id);
+    CREATE TABLE pending_claims (  -- a list's row, waiting (with no end date) for its person's answer
+      id INTEGER PRIMARY KEY,
+      batch_id INTEGER NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,  -- whose it is, once matched
+      tg_id INTEGER,
+      username TEXT,                                  -- lowercase, no @
+      phone TEXT,                                     -- +7XXXXXXXXXX
+      student_id TEXT,
+      first_name TEXT,                                -- the names check a match, never make one
+      last_name TEXT,
+      fields TEXT NOT NULL DEFAULT '{}',              -- JSON the card offers: phone, school, course
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),  -- answered: all of the above but user_id is cleared
+      created_at INTEGER NOT NULL,
+      answered_at INTEGER,
+      CHECK (status != 'pending' OR tg_id IS NOT NULL OR username IS NOT NULL OR phone IS NOT NULL OR student_id IS NOT NULL)) STRICT;
+    CREATE INDEX pending_claims_by_batch ON pending_claims(batch_id);
+    CREATE INDEX pending_claims_by_user ON pending_claims(user_id);
+    CREATE INDEX pending_claims_by_tg ON pending_claims(tg_id);
+    CREATE INDEX pending_claims_by_username ON pending_claims(username);
+    CREATE INDEX pending_claims_by_phone ON pending_claims(phone);
+    CREATE INDEX pending_claims_by_sid ON pending_claims(student_id);
+    ALTER TABLE suggestion_consents ADD COLUMN batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL;
+    CREATE INDEX suggestion_consents_by_batch ON suggestion_consents(batch_id);
+    DROP TABLE profile_suggestions;"""),
 ]

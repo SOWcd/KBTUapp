@@ -290,8 +290,9 @@ export const server = {
   nameShare: (body: { on: boolean; consent?: string; contact?: string }): Promise<Me> => call('PUT', '/me/name-share', body),
   consent: (version: string): Promise<Me> => call('POST', '/me/consent', { version }), // agree to a new policy version
   keepMe: (): Promise<Me> => call('POST', '/me/keep'),
-  /** an organizer's list suggested my phone, school or year: yes saves what my profile lacks (the server's phonesuggest.CONSENT), no saves nothing */
-  answerSuggested: (id: Id, yes: boolean): Promise<Me> => call('POST', '/me/suggested', yes ? { id, yes, consent: 'sug1' } : { id, yes }),
+  /** an organisation's list, "is this you?": yes saves exactly the fields shown (consent: the server's claims.CONSENT), not_me deletes the row */
+  answerClaim: (id: Id, answer: 'yes' | 'no' | 'not_me', fields: string[]): Promise<Me> =>
+    call('POST', '/me/claims', answer === 'yes' ? { id, answer, fields, consent: 'claims1' } : { id, answer }),
   starsInvoice: (amount: number): Promise<{ url: string }> => call('POST', '/donate/stars', { amount }), // Support the app in Telegram Stars: a link for openInvoice
   dmOn: (event?: Id): Promise<Me> => call('POST', '/me/dm', { event }),
 

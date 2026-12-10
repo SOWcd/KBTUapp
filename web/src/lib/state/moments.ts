@@ -1,6 +1,6 @@
 // The launch's own moments (App queues them with ui.svelte.ts `moment`, one at a time once the screen is free): the
 // greeting or the team's hello, a deleted Telegram comment, a new achievement level, the home-screen app, the bot's
-// "allow messages", the guest list's suggested fields.
+// "allow messages".
 import { api } from '../api';
 import { classesOn } from '../classes';
 import { termsOf } from '../academic';
@@ -74,8 +74,6 @@ export function dmHint() {
   dmHinted = true;
   return lazy(dmSheet, {});
 }
-// an organizer's guest list has what my profile lacks: asked once (lib/suggested.ts, fetched only then)
-export const suggestedAsk = () => session.me?.suggested && !session.banned && !session.revoked && import('../suggested').then((m) => m.askSuggested());
 export function installHint() {
   if (hinted) return;
   if (!inTelegram || onComputer || tg.startParam || seen('kb-install')) return;
