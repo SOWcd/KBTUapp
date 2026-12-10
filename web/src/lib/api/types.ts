@@ -383,6 +383,7 @@ export interface Me {
   teams?: { consent: boolean };   // GET /api/me only: my own consent to team events (server evteams.CONSENT)
   nameShare?: { on: boolean; phone: boolean } | null; // students: my name (and phone) for the creator's contacts; null: not answered yet (server logic/nameshare.py)
   kriVoice?: boolean;  // GET /api/me only: the assistant's mic is here (the server has speech-to-text); my own yes to it (server assistant.VOICE_YES); absent: no mic
+  kriDislike?: boolean | null; // GET /api/me only: my choice for the assistant's 👎 (server assistant.DISLIKE_YES): send its words, only rate, null: not asked
   kriGoogle?: boolean; // GET /api/me only: Google may answer my assistant first (key, switch, my policy); my own yes to it (server assistant.GOOGLE_YES); absent: never
   reports?: { consent: boolean; legacy?: boolean }; // GET /api/me only: my report consent, including an older consent I can still withdraw
   support?: (PersonRef & { username: string })[]; // GET /api/me: "Support & ideas": the creator, then the main admin

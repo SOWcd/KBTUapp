@@ -994,6 +994,11 @@ CREATE TABLE kri_consents (  -- IF NOT EXISTS: tests rewind user_version
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       version TEXT NOT NULL,
       at INTEGER NOT NULL) STRICT;
+CREATE TABLE kri_dislike (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      send INTEGER NOT NULL CHECK (send IN (0, 1)),
+      at INTEGER NOT NULL) STRICT;
 CREATE TABLE kri_voice (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       version TEXT NOT NULL,

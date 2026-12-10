@@ -737,8 +737,9 @@ def _busy(v: Viewer) -> None:
 
 def vote(con, v: Viewer, body: dict) -> dict:
     """👍 or 👎 on an answer, once per answer (its nonce): the day, the vote and the answer's topic (signed by us). A 👎
-    also sends that one question and answer (signed by us at the answer, so nothing else can be planted), without the
-    student's name, account or timetable, for the admin; past the day's cap only the vote counts ({"sent": false})."""
+    sends that one question and answer (signed by us at the answer, so nothing else can be planted), without the
+    student's name, account or timetable, for the admin, only on my own yes (DISLIKE_YES): the first 👎 brings it as
+    {"consent", "send"}, later ones follow what was saved. Without a yes, or past the day's cap, only the vote counts."""
     need_student(v)
     topic, _, nonce = _mark(body)
     kind = body.get("vote")
@@ -748,6 +749,9 @@ def vote(con, v: Viewer, body: dict) -> dict:
     if kind == "down" and not (isinstance(q, str) and isinstance(a, str) and isinstance(pair, str)
                                and hmac.compare_digest(pair, _sign("pair", nonce, _one_line(q), a))):
         raise ApiError("bad_input")
+    send = body.get("send")
+    if send is not None and (not isinstance(send, bool) or body.get("consent") != DISLIKE_YES):
+        raise ApiError("bad_input")
     _busy(v)
     day = now() // 86400
     with tx(con):
@@ -756,7 +760,9 @@ def vote(con, v: Viewer, body: dict) -> dict:
         if con.execute("INSERT INTO assist_votes (nonce, day, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", (nonce, day, kind)).rowcount == 0:
             raise ApiError("conflict", "voted")
         con.execute("INSERT INTO assist_marks (day, kind, topic) VALUES (?, ?, ?)", (day, kind, topic))
-        sent = kind == "down" and one(con, "SELECT COUNT(*) FROM assist_sent WHERE day = ?", day)[0] < DAY_SENT
+        if kind == "down" and send is not None:
+            con.execute("INSERT OR REPLACE INTO kri_dislike (user_id, version, send, at) VALUES (?, ?, ?, ?)", (v.id, DISLIKE_YES, send, day * 86400))  # the day only: a second would point at the words stored with it
+        sent = kind == "down" and dislike_choice(con, v.id) is True and one(con, "SELECT COUNT(*) FROM assist_sent WHERE day = ?", day)[0] < DAY_SENT
         if sent:
             con.execute("INSERT INTO assist_sent (day, q, a) VALUES (?, ?, ?)",
                         (day, _CTRL.sub(" ", _one_line(q))[:Q_MAX], _unclassed(con, v.id, _CTRL.sub(" ", a))[:1200]))
@@ -1174,4 +1180,21 @@ def voice_agree(con, v: Viewer, consent: object) -> None:
 def voice_withdraw(con, v: Viewer) -> dict:
     with tx(con):
         con.execute("DELETE FROM kri_voice WHERE user_id = ?", (v.id,))
+    return {"yes": False}
+
+
+# ------------------------------------------------------------ a thumbs down's own yes (kri_dislike)
+# Keeping a question and its answer needs its own yes, asked on the first 👎; the choice is remembered either way.
+DISLIKE_YES = "kri-d1"  # the card's text (web: kri.d*); a reworded card is a new version, and everyone is asked again
+
+
+def dislike_choice(con, uid: int) -> bool | None:
+    """True: send; False: only rate; None: not asked yet."""
+    r = one(con, "SELECT send FROM kri_dislike WHERE user_id = ? AND version = ?", uid, DISLIKE_YES)
+    return None if r is None else bool(r[0])
+
+
+def dislike_withdraw(con, v: Viewer) -> dict:
+    with tx(con):
+        con.execute("DELETE FROM kri_dislike WHERE user_id = ?", (v.id,))
     return {"yes": False}

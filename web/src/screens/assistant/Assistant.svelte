@@ -6,7 +6,7 @@
   // server against what it told the model; a button only opens a screen. It takes the whole screen (Back alone leaves it);
   // its bar is the one floating glass piece: what it is (the ⓘ, the facts on a tap), the field, the mic (voice into
   // text on our own server after my own yes, server assistant.VOICE_YES; nothing of the recording is kept), send.
-  // Under an answer 👍/👎 (a 👎 sends that one question and answer, no name, to the team);
+  // Under an answer 👍/👎 (a 👎 sends that one question and answer, no name, to the team, on my own yes);
   // when the server sees distress, its fixed help card with the helplines (nothing of
   // it is kept or sent by us; the student calls or writes themselves). When KRI didn't know, "Ask a person" (ASK): the
   // help desk's composer with the question in it, sent only on the student's tap.
@@ -232,11 +232,21 @@
   // svelte-ignore state_referenced_locally
   if (focus) takeIris();
   // optimistic: the tap shows at once; a failed call quietly takes it back
-  function vote(m: Turn, v: 'up' | 'down') {
+  // the first 👎 asks whether its words may be sent; closed without an answer: only counted, asked again next time
+  async function vote(m: Turn, v: 'up' | 'down') {
     if (m.vote || !m.mark) return;
     m.vote = v;
-    api.assistantVote(m.mark, v, v === 'down' ? { pair: m.pair, q: m.q, a: m.text } : {})
-      .then((r) => { if (r.sent) say(t('as.sent'), 'raising_hands_3d_default'); }) // only once it is stored (past the day's cap only the vote counts)
+    const me = session.me;
+    let send: boolean | null = null;
+    if (v === 'down' && me && me.kriDislike == null) {
+      send = await sheets.choose({ title: t('kri.dT'), text: t('kri.dText'), ok: t('kri.dOk'), cancel: t('kri.dNo') });
+    }
+    const choice = send === null ? {} : { consent: 'kri-d1' as const, send };
+    api.assistantVote(m.mark, v, v === 'down' ? { pair: m.pair, q: m.q, a: m.text, ...choice } : {})
+      .then((r) => {
+        if (me && send !== null) me.kriDislike = send;
+        if (r.sent) say(t('as.sent'), 'raising_hands_3d_default'); // only once it is stored (past the day's cap only the vote counts)
+      })
       .catch((e) => { if (!(e instanceof ApiErr && e.code === 'conflict')) m.vote = undefined; }); // conflict: counted already
   }
 

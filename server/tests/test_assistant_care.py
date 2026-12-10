@@ -126,12 +126,24 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
     Q = "where is the gym and my class?"
     vote = lambda x, v="down", **k: c.post("/api/assistant/vote", headers=tma(1), json={  # noqa: E731
         "mark": x["mark"], "vote": v, "pair": x["pair"], "q": Q, "a": x["text"], **k})
+    yes = {"consent": assistant.DISLIKE_YES, "send": True}
+    no = {"consent": assistant.DISLIKE_YES, "send": False}
+    choice = lambda: c.get("/api/me", headers=tma(1)).json()["kriDislike"]  # noqa: E731
+    # not asked yet: a 👎 only counts; "only rate" is remembered; withdrawn, it is asked again
+    assert choice() is None and vote(ask(Q).json()).json() == {"sent": False}
+    assert vote(ask(Q).json(), consent="old", send=True).status_code == 400
+    assert vote(ask(Q).json(), **no).json() == {"sent": False} and vote(ask(Q).json()).json() == {"sent": False}
+    assert choice() is False and count("assist_sent") == 0
+    assert c.delete("/api/me/dislike", headers=tma(1)).json() == {"yes": False} and choice() is None
+    con.execute("DELETE FROM assist_marks WHERE kind != 'unknown'")
+    con.execute("DELETE FROM assist_votes")
     # a 👎 needs its own signed question and answer: a word changed, or none, and nothing counts
     assert vote(a, a="made up").status_code == 400 and vote(a, q="other").status_code == 400
     assert c.post("/api/assistant/vote", headers=tma(1), json={"mark": a["mark"], "vote": "down"}).status_code == 400
     assert count("assist_marks") == 1 and count("assist_sent") == 0
     # a mark votes once; a forged or another day's mark not at all
-    assert vote(a).json() == {"sent": True} and vote(a, "up").status_code == 409
+    assert vote(a, **yes).json() == {"sent": True} and vote(a, "up").status_code == 409
+    assert choice() is True
     topic, day, nonce, sig = a["mark"].rsplit(".", 3)
     for bad in (f"arman is sad.{day}.{nonce}.{sig}", f"{topic}.{int(day) - 5}.{nonce}.{sig}"):
         assert vote(a, "up", mark=bad).status_code == 400
@@ -147,6 +159,11 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
     assert vote(ask(Q).json(), "up").json() == {"sent": False} and count("assist_sent") == 1
     monkeypatch.setattr(assistant, "DAY_SENT", 1)
     assert vote(ask(Q).json()).json() == {"sent": False} and count("assist_sent") == 1
+    # a saved yes sends later ones without asking; taken back, they only count
+    monkeypatch.setattr(assistant, "DAY_SENT", 100)
+    assert vote(ask(Q).json()).json() == {"sent": True} and count("assist_sent") == 2
+    c.delete("/api/me/dislike", headers=tma(1))
+    assert vote(ask(Q).json()).json() == {"sent": False} and count("assist_sent") == 2
     # one client's loop is capped per worker (the burst counts before the once-per-answer check)
     x = ask(Q).json()
     assert [vote(x, "up").status_code for _ in range(20)][-1] == 429
