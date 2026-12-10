@@ -6,13 +6,12 @@
   // server against what it told the model; a button only opens a screen. It takes the whole screen (Back alone leaves it);
   // its bar is the one floating glass piece: what it is (the ⓘ, the facts on a tap), the field, the mic (voice into
   // text on our own server after my own yes, server assistant.VOICE_YES; nothing of the recording is kept), send.
-  // Under an answer 👍/👎 (on 👎, the student may send that one question
-  // and answer); when the server sees distress, its fixed help card with the helplines (nothing of
+  // Under an answer 👍/👎 (a 👎 sends that one question and answer, no name, to the team);
+  // when the server sees distress, its fixed help card with the helplines (nothing of
   // it is kept or sent by us; the student calls or writes themselves). When KRI didn't know, "Ask a person" (ASK): the
   // help desk's composer with the question in it, sent only on the student's tap.
   // Black and white: its one object is the sphere of particles (Particles), the colour stays in the content.
   import { untrack } from 'svelte';
-  import MapPin from '@lucide/svelte/icons/map-pin';
   import Navigation from '@lucide/svelte/icons/navigation';
   import { eventPlace } from '../../lib/map';
   import MapIcon from '@lucide/svelte/icons/map';
@@ -184,7 +183,7 @@
     : a.type === 'club' ? [...data.orgs, ...data.small].find((o) => o.id === a.id)?.name ?? t('as.club')
     : a.type === 'studio' ? t('as.studio', { name: mine(a.id) }) : a.type === 'new_event' ? t('as.newEvent', { name: mine(a.id) })
     : a.type === 'settings' ? t(SET[a.kind]) : t(PLAIN[a.type]);
-  const ICON = { map: MapPin, event: CalendarDays, club: Users, timetable: CalendarClock, settings: Settings, gallery: Images, news: Newspaper, ask: MessageCircleQuestion,
+  const ICON = { map: MapIcon, event: CalendarDays, club: Users, timetable: CalendarClock, settings: Settings, gallery: Images, news: Newspaper, ask: MessageCircleQuestion,
     afisha: TAB_ICON.afisha, forum: TAB_ICON.forum, clubs: TAB_ICON.club, profile: TAB_ICON.profile, tickets: Ticket, friends: UserRound, awards: Trophy,
     subjects: BookOpen, post: SquarePen, studio: LayoutDashboard, new_event: CalendarPlus, route: Navigation };
   // an off-campus event's way there: its 2GIS link, or 2GIS's search for its typed address (the event page's own rule)
@@ -196,7 +195,6 @@
     if (a.type === 'club' && chat.ctx?.kind === 'club' && a.id === chat.ctx.id) return false;
     return a.type !== 'route' || !!gisOf(a.id);
   };
-  const iconOf = (a: AssistAction) => a.type === 'map' && !a.room ? MapIcon : ICON[a.type];
   /** a tab: every sheet over the tabs goes (this one and the card it was asked from), the tab shows (the screens below
    *  are the app's own openers) */
   function tab(k: Tab) { for (const o of overlays) close(o.id, false); goTab(k); }
@@ -237,16 +235,11 @@
   function vote(m: Turn, v: 'up' | 'down') {
     if (m.vote || !m.mark) return;
     m.vote = v;
-    api.assistantVote(m.mark, v).catch((e) => { if (!(e instanceof ApiErr && e.code === 'conflict')) m.vote = undefined; }); // conflict: counted already
+    api.assistantVote(m.mark, v, v === 'down' ? { pair: m.pair, q: m.q, a: m.text } : {})
+      .then((r) => { if (r.sent) say(t('as.sent'), 'raising_hands_3d_default'); }) // only once it is stored (past the day's cap only the vote counts)
+      .catch((e) => { if (!(e instanceof ApiErr && e.code === 'conflict')) m.vote = undefined; }); // conflict: counted already
   }
-  function send(m: Turn) {
-    if (m.sent || !m.q || !m.mark || !m.pair) return;
-    m.sent = true;
-    api.assistantSend(m.mark, m.pair, m.q, m.text).catch((e) => {
-      m.sent = false; haptic.error();
-      say(t(e instanceof ApiErr && e.code === 'rate_limited' ? 'as.sendFull' : 'common.error'), 'pleading_face_3d'); // past the day's cap: not kept, said so
-    });
-  }
+
 </script>
 
 <Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
@@ -287,15 +280,11 @@
               {/if}
             </div>
           {/if}
-          {#if m.vote === 'down' && !m.care}
-            <div class="offer">{#if m.sent}<p>{t('as.sent')}</p>{:else}
-              <Button kind="plain" size="s" onclick={() => send(m)}>{t('as.sendQ')}</Button><p>{t('as.sendNote')}</p>{/if}</div>
-          {/if}
           {#if m.actions?.some(shown) || m.err}
             <!-- the answer's buttons as plain rows: › opens a screen here, ↗ leaves the app (2GIS); a failed call: once more -->
               <div class="acts"><Group>
                 {#each (m.actions ?? []).filter(shown) as a, k (k)}
-                  <Row dense icon={iconOf(a)} title={label(a)} accessory={a.type === 'route' ? 'external' : 'chevron'} onclick={() => go(a, m.q)} />
+                  <Row dense icon={ICON[a.type]} title={label(a)} accessory={a.type === 'route' ? 'external' : 'chevron'} onclick={() => go(a, m.q)} />
                 {/each}
                 {#if m.err}<Row dense icon={RotateCw} title={t('common.retry')} tone="action" onclick={() => retry(i)} />{/if}
               </Group></div>
@@ -396,8 +385,6 @@
   .meta :global(.btn[aria-pressed='true']) { color: var(--text); opacity: 1; }
   .src { flex: 1; min-width: 0; padding-right: var(--s-2); font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); overflow-wrap: anywhere; }
   .acts { margin: var(--s-2) calc(-1 * var(--s-1)) 0; }
-  .offer { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 0 var(--s-1) -6px; animation: up 300ms var(--ease) backwards; }
-  .offer p { padding: 0 6px; font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-3); }
   .help { display: flex; flex-direction: column; gap: var(--s-2); }
   .help p { padding: 0 var(--s-1) var(--s-1); font: 450 var(--fs-body)/1.45 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; }
   /* the one call: the app's primary, the calm ink capsule */

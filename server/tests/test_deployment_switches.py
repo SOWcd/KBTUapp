@@ -62,7 +62,7 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
         ("GET", "/api/map/graph"), ("GET", "/api/map/rooms"), ("GET", "/api/map/flaws/mine"),
         ("POST", "/api/map/flaws/1/done"),
         ("POST", "/api/assistant"), ("POST", "/api/assistant/google"), ("DELETE", "/api/assistant/google"),
-        ("POST", "/api/assistant/vote"), ("POST", "/api/assistant/send"),
+        ("POST", "/api/assistant/vote"),
         ("GET", "/api/forum/me"), ("POST", "/api/forum-posts"), ("GET", "/api/forum-posts/feed/page"),
         ("POST", "/api/forum-edits/1/mod"), ("DELETE", "/api/forum-replies/1"), ("GET", "/api/subjects"),
         ("POST", "/api/me/tg-comment"),

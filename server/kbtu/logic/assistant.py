@@ -634,7 +634,7 @@ def answer(text: str, ok: dict) -> dict:
 # flag reads the conversation; the narrow keywords below stand in when there's no model answer (down, or the day's 30
 # used) and catch what the model missed. Nothing of it is kept but one global count a week, never tied to anyone (no
 # alert, no mark, no block). Feedback: the model's topic of a question it couldn't answer, 👍/👎 with the answer's
-# topic, and on 👎 the one question and answer (its timetable taken out) the student chooses to send. None tied to a
+# topic, and with a 👎 that one question and answer (its timetable taken out). None tied to a
 # person; 30 days; the admin reads it (Admin → AI).
 
 KEY = b""                 # app.py sets it from the server's key: signs an answer's mark and its question and answer
@@ -704,7 +704,7 @@ def _sign(*parts: object) -> str:
 def reply(con, text: str, ok: dict, lang: str, q: str = "") -> dict:
     """The answer for the student: with the help card when the model says care or the keywords do (then no topic and
     no vote: nothing of it is kept); else the topic is kept when the model didn't know. `mark` (topic, day, a one-time
-    nonce, signed) is for one 👍/👎; `pair` signs this question and answer, the only ones a 👎 may send."""
+    nonce, signed) is for one 👍/👎; `pair` signs this question and answer, the only ones its 👎 sends."""
     out, x = answer(text, ok), _json(text) or {}
     if x.get("care") is True or distress(q):  # the helplines, never "Ask a person" (a 5-day queue) beside them
         return {**out, "actions": [a for a in out["actions"] if a["type"] != "ask"]} | care(con, lang)
@@ -735,12 +735,18 @@ def _busy(v: Viewer) -> None:
         raise ApiError("rate_limited")
 
 
-def vote(con, v: Viewer, body: dict) -> None:
-    """👍 or 👎 on an answer, once per answer (its nonce): the day, the vote and the answer's topic (signed by us)."""
+def vote(con, v: Viewer, body: dict) -> dict:
+    """👍 or 👎 on an answer, once per answer (its nonce): the day, the vote and the answer's topic (signed by us). A 👎
+    also sends that one question and answer (signed by us at the answer, so nothing else can be planted), without the
+    student's name, account or timetable, for the admin; past the day's cap only the vote counts ({"sent": false})."""
     need_student(v)
     topic, _, nonce = _mark(body)
     kind = body.get("vote")
     if kind not in ("up", "down"):
+        raise ApiError("bad_input")
+    q, a, pair = body.get("q"), body.get("a"), body.get("pair")
+    if kind == "down" and not (isinstance(q, str) and isinstance(a, str) and isinstance(pair, str)
+                               and hmac.compare_digest(pair, _sign("pair", nonce, _one_line(q), a))):
         raise ApiError("bad_input")
     _busy(v)
     day = now() // 86400
@@ -750,6 +756,11 @@ def vote(con, v: Viewer, body: dict) -> None:
         if con.execute("INSERT INTO assist_votes (nonce, day, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", (nonce, day, kind)).rowcount == 0:
             raise ApiError("conflict", "voted")
         con.execute("INSERT INTO assist_marks (day, kind, topic) VALUES (?, ?, ?)", (day, kind, topic))
+        sent = kind == "down" and one(con, "SELECT COUNT(*) FROM assist_sent WHERE day = ?", day)[0] < DAY_SENT
+        if sent:
+            con.execute("INSERT INTO assist_sent (day, q, a) VALUES (?, ?, ?)",
+                        (day, _CTRL.sub(" ", _one_line(q))[:Q_MAX], _unclassed(con, v.id, _CTRL.sub(" ", a))[:1200]))
+    return {"sent": sent}
 
 
 def _unclassed(con, uid: int, a: str) -> str:
@@ -759,26 +770,6 @@ def _unclassed(con, uid: int, a: str) -> str:
             if w and w.strip():
                 a = re.sub(rf"(?<!\w){re.escape(w.strip())}(?!\w)", put, a, flags=re.I)
     return re.sub(r"(?<!\d)\d{1,2}[:.]\d{2}(?!\d)", "[time]", a)
-
-
-def send(con, v: Viewer, body: dict) -> None:
-    """After a 👎 on this answer, the student's own choice: this one question and answer (signed by us at the answer,
-    so nothing else can be planted), without their name, account or timetable, for the admin."""
-    need_student(v)
-    _, _, nonce = _mark(body)
-    q, a, pair = body.get("q"), body.get("a"), body.get("pair")
-    if not isinstance(q, str) or not isinstance(a, str) or not isinstance(pair, str) \
-            or not hmac.compare_digest(pair, _sign("pair", nonce, _one_line(q), a)):
-        raise ApiError("bad_input")
-    _busy(v)
-    day = now() // 86400
-    with tx(con):
-        if one(con, "SELECT COUNT(*) FROM assist_sent WHERE day = ?", day)[0] >= DAY_SENT:
-            raise ApiError("rate_limited", "sent")  # the client says so: not stored today
-        if con.execute("UPDATE assist_votes SET kind = 'sent' WHERE nonce = ? AND kind = 'down'", (nonce,)).rowcount == 0:
-            raise ApiError("conflict", "not_down")  # no 👎 on it, or sent already
-        con.execute("INSERT INTO assist_sent (day, q, a) VALUES (?, ?, ?)",
-                    (day, _CTRL.sub(" ", _one_line(q))[:Q_MAX], _unclassed(con, v.id, _CTRL.sub(" ", a))[:1200]))
 
 
 def seen(con) -> dict:
