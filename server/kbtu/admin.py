@@ -138,13 +138,17 @@
                                 After the event ends, only guests checked in at the door qualify. Counts only.
   .venv/bin/python -m kbtu.admin event-new <org slug or id> < event.json   publish a free guest-list event quietly.
                                 (guests and event-new also take `--gz <base64 gzip>` at the end instead of stdin)
-  .venv/bin/python -m kbtu.admin phone-suggest <event id> < list.csv   an organizer's guest list
-                                (student_id,username,first,last,phone,school,course; school and course optional, a
-                                username counts only without a valid ID): each row is only a suggestion, shown once in
-                                the app to the account of that ID or username whose name matches; what the profile
-                                lacks is saved on the person's own yes; gone on any answer and after 30 days.
-                                The list goes in on stdin, so no phone is in the process list or the shell's history;
-                                `--gz <base64 gzip>` at the end only where stdin can't be passed (the prod gate). A new list for the event replaces its old one. Counts only.
+  .venv/bin/python -m kbtu.admin claims-import <org slug> < list.xlsx   an organisation's list (.xlsx with one sheet, or CSV):
+                                each row asks its person "is this you?" on their Profile; nothing is saved before their
+                                yes, a row waits for good, "not me" deletes it. The first row names the columns, any of:
+                                telegram_id, username, phone, student_id, first_name, last_name, school, course (team and
+                                instagram are skipped; any other refuses the file). A row needs a Telegram id, or both
+                                names with a username, phone or student ID. 2,000 rows a file, 3 files a day per org,
+                                audited. `--gz <base64 gzip>` at the end only where stdin can't be passed (the prod gate).
+                                Prints the batch, the rows saved and the bad rows' numbers; never who has an account
+  .venv/bin/python -m kbtu.admin claims-undo <batch>   a list loaded by mistake: its rows go (what a yes saved stays)
+  .venv/bin/python -m kbtu.admin claims-forget <@username | +7 phone | student id | telegram id>   a person asked: the lists'
+                                unanswered rows about them deleted
   .venv/bin/python -m kbtu.admin reg-until <event id> <ISO time with offset>   close an event's sign-up at that time (an organizer's ask)
   .venv/bin/python -m kbtu.admin event-link <event id> <https url>   set or change an event's "register elsewhere" link (an organizer's ask:
                                 tickets sold in a Telegram DM, say); its sign-up in the app closes
@@ -803,13 +807,25 @@ def main(args: list[str]) -> None:
                     WHERE event_id = ? AND came_at IS NULL AND walk_in = 0 AND student_id IN ({",".join("?" * len(sids))})""",
                     (eid, eid, *sids)).rowcount
             print(f"came {marked}, claimed {guests.claim_event(con, eid)}")
-    elif cmd == "phone-suggest" and len(args) == 2 and re.fullmatch(r"[0-9]{1,18}", args[1]):
-        from .logic import phonesuggest
+    elif cmd in ("claims-import", "claims-undo", "claims-forget") and len(args) == 2:
+        from .logic import claims
+        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0") \
+            or sys.exit("needs the active creator admin: the audit log needs who did it")
         try:
-            kept, known, bad = phonesuggest.load(con, int(args[1]), gz.decode("utf-8", "replace").splitlines(keepends=True) if gz is not None else list(sys.stdin))
-        except ApiError:
-            sys.exit("no such event")
-        print(f"kept {kept}, with an account {known}, bad rows {bad}")
+            if cmd == "claims-undo":
+                if not CLI_ID.fullmatch(args[1]):
+                    sys.exit("claims-undo: a batch number")
+                claims.undo(con, owner[0], int(args[1]))
+                print(f"batch {args[1]} undone")
+            elif cmd == "claims-forget":
+                print(f"deleted {claims.forget(con, owner[0], args[1])}")
+            else:
+                batch, saved, bad = claims.load(con, owner[0], args[1], gz if gz is not None else sys.stdin.buffer.read(EVENT_STDIN + 1))
+                print(f"batch {batch}: {saved} rows saved")
+                for why in sorted({w for _, w in bad}):
+                    print(f"malformed ({why}): rows {', '.join(str(n) for n, w in bad if w == why)}")
+        except ApiError as exc:
+            sys.exit(f"refused: {exc.message or exc.code}")
     elif cmd == "docs-qa" and len(args) == 1:  # the students' Q&A set (kbtu/kbtu-qa) into the built docs file
         from . import docs
         print(docs.add_qa(Path(cfg.docs_db)))

@@ -47,6 +47,7 @@ export interface TreeChat { id: Id | null; title: string | null; members: number
 export interface ChatTree { org: OrgRef; groups: number; kept: number; last: Ts | null; main: TreeChat | null;
   depts: { id: Id; name: string; color: string; chats: TreeChat[] }[]; other: TreeChat[]; loose: TreeChat[] }
 export interface SwearRow { person: PersonRef | null; warns: number; mutes: number; stems: string[] }
+export interface Claim { id: Id; org: string; phone?: string; school?: string; course?: number }
 export interface Chats { forYou: Chat[]; all: Chat[]; pending?: (Chat & { at: Ts })[] /* admins and moderators: suggested, waiting */ }
 
 /** DMP's view of a club member: contacts only of Presidents and Vices. */
@@ -369,8 +370,8 @@ export interface Me {
   student: StudentProfile | null; // null = guest
   msOnly?: boolean;             // the creator's staff (kbtu.admin staff-ok): Microsoft and the policy, no student ID
   msPending?: { first: string; last: string; email: string; prefill?: { studentId: string } | null } | null; // signed in with Microsoft, the student ID still to type (prefill: an organizers' check-in list has it)
-  /** what an organizer's guest list has that my profile lacks (the phone's middle digits hidden): asked once, saved only on my yes */
-  suggested?: { id: Id; event: string; phone?: string; school?: string; course?: number } | null;
+  /** what organisations' lists have about me (the phone's middle digits hidden): "is this you?" on Profile, saved only on my yes */
+  claims?: Claim[];
   consentNow?: string; // GET /api/me only: the policy version in force
   consentAccepted?: boolean; // this account accepted the policy in force
   logins?: { telegram: boolean; apple: boolean }; // GET /api/me outside Telegram: which sign-ins reach this account (logic/apple.py)

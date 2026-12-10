@@ -345,14 +345,22 @@ async function person(p: Phone) {
   await expect(sheet.getByRole('heading', { name: tr('person.awards') })).toBeVisible(); // the cards under the badge are in
   return sheet;
 }
-// An organizer's guest list has what Ali's profile lacks: the one-time question over the Afisha (made-up number)
-test('a guest list suggests my phone, school and year', async ({ open, qa }) => {
-  qa.sql(`UPDATE students SET phone = NULL, school = NULL, course = NULL WHERE first_name = 'Ali';
-    INSERT INTO profile_suggestions (student_id, first_name, last_name, phone, school, course, event_id, created_at)
-      SELECT student_id, first_name, last_name, '+77000000012', 'SITE', 3, 1, verified_at FROM students WHERE first_name = 'Ali';`);
+// A club's list has Ali's phone, school and year: "is this you?" on Profile (made-up number), then "not me"; at 320 px too
+test('a list asks if this is me', async ({ open, page, qa }) => {
+  qa.sql(`UPDATE students SET phone = NULL, school = NULL WHERE first_name = 'Ali';
+    INSERT INTO import_batches (id, org_id, sheet, sha256, n_rows, created_at) SELECT 1, MIN(id), 'csv', x'00', 1, 0 FROM orgs WHERE kind = 'club';
+    INSERT INTO pending_claims (batch_id, user_id, student_id, fields, created_at)
+      SELECT 1, user_id, student_id, '{"phone":"+77000000012","school":"SITE"}', 0 FROM students WHERE first_name = 'Ali';`);
   const p = await ali(open);
-  await expect(p.page.getByRole('alertdialog')).toBeVisible();
-  await shot(p, 'suggested');
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  const card = p.page.locator('[data-claim]');
+  await expect(card).toBeVisible();
+  await shot(p, 'claim', card);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await shot(p, 'claim-320', card);
+  await card.getByRole('button').last().click();
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => p.api<{ claims: unknown[] }>('/api/me').then((m) => m.claims.length)).toBe(0);
 });
 
 test('a person, a stranger', async ({ open }) => {

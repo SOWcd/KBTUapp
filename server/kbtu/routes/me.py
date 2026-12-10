@@ -99,11 +99,10 @@ def add(api: APIRouter, s: Setup) -> None:
         logic.consent(con, v, body.get("version"), policy)
         return me_payload(request, con, v)  # the app replaces its Me, while the personal report log lives separately
 
-    @api.post("/api/me/suggested")
-    def suggested(request: Request, con: Con, v: Me, body: dict = Body(...)):
-        """An organizer's list suggested my phone, school or year: yes (with the consent's version) saves what my
-        profile lacks, no saves nothing."""
-        logic.phonesuggest.answer(con, v, body.get("id"), body.get("yes") is True, body.get("consent"))
+    @api.post("/api/me/claims")
+    def claim(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        """My answer to an organisation's list ("is this you?"): yes, no or not_me (logic/claims.py)."""
+        logic.claims.answer(con, v, body)
         return me_payload(request, con, v)
 
     @api.put("/api/me/name-share")

@@ -132,7 +132,7 @@ _DEL_GONE = {
     ("takedowns", "user_id"), ("user_skills", "user_id"), ("asks", "user_id"), ("contacts", "from_id"), ("contacts", "to_id"),
     ("blocks", "user_id"), ("blocks", "blocked_id"), ("ask_pings", "user_id"),
     ("assist_uses", "user_id"),
-    ("appeal_authors", "user_id"), ("appeal_sends", "user_id"), ("appeal_consents", "user_id"), ("suggestion_consents", "user_id"), ("appeal_staff", "user_id"), ("help_staff", "user_id"), ("help_consents", "user_id"),  # my appeals go first (delete_me)
+    ("appeal_authors", "user_id"), ("appeal_sends", "user_id"), ("appeal_consents", "user_id"), ("suggestion_consents", "user_id"), ("pending_claims", "user_id"), ("appeal_staff", "user_id"), ("help_staff", "user_id"), ("help_consents", "user_id"),  # my appeals go first (delete_me)
     ("tgc_comments", "author_id"), ("tgc_reports", "reporter_id"), ("tgc_closed", "user_id"),  # the channel's comments: copies of mine, my reports
     ("chat_asks", "user_id"),  # the chats I suggested, waiting to tell me
     ("fwd_events", "user_id"),  # the announcements I forwarded to the bot (the drafts stay the club's, nobody's)
@@ -299,9 +299,10 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
                       AND expected_name(full_name, s.ms_oid, s.ms_profile, s.manual, s.first_name, s.last_name)))
                 RETURNING key""", v.id, v.id, v.id, v.id, v.id):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (f"roster_done:{key}", str(core.now())))
-        # what an organizer's list suggested for my profile, never answered (keyed by my ID or username: no foreign key): read before the username is cleared
-        con.execute("""DELETE FROM profile_suggestions WHERE student_id = (SELECT student_id FROM students WHERE user_id = ?)
-            OR username = (SELECT lower(tg_username) FROM users WHERE id = ?)""", (v.id, v.id))
+        # organisations' list rows about me that no account has yet (claims.py; mine go by _DEL_GONE): read before the username is cleared
+        con.execute("""DELETE FROM pending_claims WHERE +user_id IS NULL AND (tg_id = (SELECT tg_id FROM users WHERE id = ?)
+            OR username = (SELECT lower(tg_username) FROM users WHERE id = ?) OR phone = (SELECT phone FROM students WHERE user_id = ?)
+            OR student_id = (SELECT student_id FROM students WHERE user_id = ?))""", (v.id,) * 4)
         con.execute("""UPDATE users SET bio = '', showcase = '', qr_code = NULL, link_code = NULL, cal_token = NULL, nick = NULL, avatar_tg = 1,
             avatar_file_id = NULL, tg_username = NULL, tg_first_name = '', tg_last_name = '', tg_photo_url = NULL, tg_photo_path = NULL, tg_photo_src = NULL, tg_photo_at = NULL, mark = NULL,
             skin_org = NULL, skin_pick = NULL, skin_look = NULL, frame = NULL, card_no = NULL, delete_at = NULL, city = NULL, city_hidden = 0, referred_by = NULL, link_opens = 0, announce_ok = NULL,
