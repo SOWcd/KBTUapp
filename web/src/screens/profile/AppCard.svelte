@@ -1,6 +1,6 @@
 <script lang="ts">
   // The app's own card, in Settings > About (it left Profile, Dec 10; Profile keeps one Feedback row; GitHub is About's
-  // own row), its name the card's own head: its channel, the bugs-and-ideas group and the people who made it (the creator and the idea's author; a tap: Made together, People.svelte; his contact is there). Rows like every other on the page: a label, a grey value, an arrow out; what a row is for, too long for a value, is its second line, whole.
+  // own row), its name the card's own head: its channel, the bugs-and-ideas group (the people who made it: MadeRow, at Profile's bottom). Rows like every other on the page: a label, a grey value, an arrow out; what a row is for, too long for a value, is its second line, whole.
   // On Android, first: the Google Play app's row until the person has opened it (the tester steps' page).
   // Helping (an offer) and supporting (the donate page) are one row, HelpSheet (the sponsors are on Made together); the main admin is not here, Admin knows him.
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
@@ -8,10 +8,6 @@
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import PlayMark from '../../ui/PlayMark.svelte';
   import { count } from '../../lib/stats';
-  import UsersRound from '@lucide/svelte/icons/users-round';
-  import type { PersonRef } from '../../lib/api';
-  import { data } from '../../lib/state/data.svelte';
-  import Avatar from '../../ui/Avatar.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import { t } from '../../lib/i18n/index.svelte';
@@ -23,12 +19,6 @@
 
   // the app's own Telegram: news in the channel, talk in the topics group (BUGS / IDEAS / QUESTIONS)
   const TG_NEWS = 'https://t.me/KBTUappNews';
-  // the creator as the server names him (his face and name) and the idea's author once she said yes (data.credits)
-  const creator = $derived(data.credits?.founder ?? session.support.find((p) => p.founder));
-  const muse = $derived(data.credits?.idea?.person ?? null);
-  const plain = (p: PersonRef) => ({ id: p.id, name: p.name, avatar: p.avatar, birthdayToday: p.birthdayToday }); // two faces close together: without their seals (the screen has them)
-  const nameOf = (p: PersonRef) => p.realName ?? p.name;
-  const names = $derived(creator && muse ? t('cr.two', { a: nameOf(creator), b: nameOf(muse) }) : creator ? nameOf(creator) : muse ? nameOf(muse) : undefined);
   const go = (url: string) => { haptic.tap(); openLink(url); };
   const helpRow = () => { haptic.tap(); if (session.me?.student || !session.donate) sheets.helpUs(); else sheets.settings('donate'); };
   // the Android app's lasting way in (the entry sheet comes at most twice): on Android, until the person has opened
@@ -51,16 +41,9 @@
     <!-- students make the app: one row for every way to help (HelpSheet: an offer, and the donate page); a guest, who
          can't send an offer, goes straight to the donate page -->
     <Row icon={HeartHandshake} title={t('help.title')} subtitle={t('help.rowSub')} accessory="chevron" onclick={helpRow} />
-    <!-- who made it: the creator and the idea's author (named after her own yes), and the way to everyone else -->
-    <Row title={t('cr.title')} subtitle={names} accessory="chevron" onclick={() => { haptic.tap(); sheets.credits(); }}>
-      {#snippet lead()}<span class="two">{#if creator}<Avatar person={plain(creator)} size={36} tappable={false} />{/if}{#if muse}<span class="b"><Avatar person={plain(muse)} size={36} tappable={false} /></span>{/if}{#if !creator && !muse}<span class="none"><UsersRound size={20} /></span>{/if}</span>{/snippet}
-    </Row>
   </Group>
 
 <style>
   /* the card's own head, inside it (as Clubs' cards): nothing loose on the ground */
   .hd { padding: 14px var(--s-4) 2px; font: 700 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; }
-  .two { display: inline-flex; align-items: center; }
-  .b { display: inline-flex; margin-left: -12px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-solid); }
-  .none { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); color: var(--text-3); }
 </style>

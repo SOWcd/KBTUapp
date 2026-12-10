@@ -483,7 +483,7 @@
     <!-- who sees what: read rather than tapped -->
     <Group>{#each SEES.filter(([h]) => h !== 'set.portal' || areaOn('portal')) as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
   {:else if kind === 'about'}
-    <!-- the app's card (channel, group, helping, Made together; Google Play on Android) and KBTU's anthem; then the papers -->
+    <!-- the app's card (channel, group, helping; Google Play on Android) and KBTU's anthem; then the papers -->
     <AppCard />
     <div class="gap"><Group><Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => { count('do.anthem'); sheets.anthem(); }} /></Group></div>
     <div class="gap"><Group>
