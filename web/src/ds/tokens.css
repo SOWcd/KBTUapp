@@ -118,8 +118,11 @@
   --color-on-media-2: rgba(255, 255, 255, 0.78);
   --color-media-badge: rgba(0, 0, 0, 0.50);
   --scrim-cover: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.60) 50%, rgba(0, 0, 0, 0) 80%);
-  /* the Today hero: its words may reach 60% of the picture and still hold 4.5:1 on a white poster (black >= 55% there) */
-  --scrim-today: linear-gradient(to top, rgba(0, 0, 0, 0.90) 0%, rgba(0, 0, 0, 0.66) 55%, rgba(0, 0, 0, 0) 92%);
+  /* under a Today card's words, over its picture: clear at the top (--space-16 above the first word), black >= 60% behind
+     every word, so white holds 4.5:1 on a white poster */
+  --scrim-today: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.62) 72%, rgba(0, 0, 0, 0) 100%);
+  /* a drawn card (no picture): its one colour, deeper toward the words */
+  --scrim-field: linear-gradient(to top, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0) 72%);
   --scrim-cover-top: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0) 30%);
 
   /* ---- Glass filter ---- */
@@ -210,7 +213,7 @@
   --ratio-wide: 3 / 2;
   --ratio-compact: 1 / 1;
   --ratio-header: 16 / 9;
-  --ratio-today: 16 / 9;                                         /* the Today hero's picture: taller with the screen (below) */
+  --ratio-today: 5 / 4;                                          /* a Today card, whole: taller with the screen (below) */
   --card-compact-w: 160px;
 
   /* ---- Safe areas (Telegram first, env() fallback) ---- */
@@ -264,9 +267,9 @@
   --z-toast: 60;
 }
 
-/* ---- The Today hero grows with the screen's height, so the next section always shows above the island ---- */
-@media (min-height: 700px) { .ds { --ratio-today: 3 / 2; --type-hero: var(--type-title-1); } }
-@media (min-height: 800px) { .ds { --ratio-today: 5 / 4; } }
+/* ---- The Today cards grow with the screen's height: the screen's one big thing, the next section still starting above the island ---- */
+@media (min-height: 700px) { .ds { --ratio-today: 1 / 1; --type-hero: var(--type-title-1); } }
+@media (min-height: 800px) { .ds { --ratio-today: 4 / 5; } }
 
 /* ---- Reduced motion: collapse durations, kill scale/shimmer/pulse ---- */
 @media (prefers-reduced-motion: reduce) {
