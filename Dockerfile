@@ -3,9 +3,9 @@
 # (server/kbtu/app.py). Coolify builds it from the repository root.
 
 # 1. the frontend
-FROM node:22-slim AS web
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS web
 WORKDIR /web
-COPY web/package.json web/package-lock.json ./
+COPY web/package.json web/package-lock.json web/.npmrc ./
 # the npm cache lives on the builder, not in a layer: a lockfile change re-downloads only what changed
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --prefer-offline
 COPY web/ ./
@@ -17,7 +17,7 @@ ARG VITE_PUBLIC_BASE_URL
 RUN npm run build
 
 # 2. the server
-FROM python:3.14-slim
+FROM python:3.14-slim@sha256:38252129834048ebaf378a26f982717f92dc6328708291e8638eb3d9c5940e58
 # curl isn't for the app but for Coolify's healthcheck: the slim image has no curl or wget, and without one
 # the container reads as unhealthy and the deploy rolls back. Tesseract reads Kaspi receipts (server/kbtu/receipt.py):
 # Debian's rus and kaz models are the "fast" ones the reading was tested with (Oct 11). ffmpeg compresses event videos
@@ -35,7 +35,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked --mount=type=cache,t
 WORKDIR /app/server
 # Install Python dependencies before waiting for the frontend stage.
 COPY server/requirements.txt ./
-RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r requirements.txt
 # yt-dlp uses Node to resolve YouTube's player challenges.
 COPY --from=web /usr/local/bin/node /usr/local/bin/node
 COPY server/kbtu ./kbtu

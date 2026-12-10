@@ -61,7 +61,7 @@ jobs:
       - if: steps.posters.outputs.ok == '1'
         working-directory: web
         run: |
-          pip install -r ../server/requirements.txt
+          pip install --require-hashes -r ../server/requirements.txt
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
           npm run build
