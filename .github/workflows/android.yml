@@ -85,7 +85,7 @@ jobs:
           keytool -list -v -keystore "$ks" -storepass:env PW -alias upload | grep -m1 "SHA256:"
           rm -f "$ks"
       - if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kbtuapp-${{ env.CODE }}
           path: android/kbtuapp-${{ env.CODE }}.aab
