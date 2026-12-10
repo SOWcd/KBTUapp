@@ -55,7 +55,7 @@ test('the apply question is solid in the light theme, and applies', async ({ pag
   await page.waitForTimeout(600); // the pop and the theme switch over
   const look = await ask.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, blur: getComputedStyle(el).backdropFilter,
     fading: el.parentElement!.getAnimations().length }));
-  expect(Number(look.bg.match(/[\d.]+/g)![3] ?? 1), `the card's body: ${look.bg}`).toBeGreaterThanOrEqual(0.95);
+  expect(Number(look.bg.match(/[\d.]+/g)![3] ?? 1), `the card's body: ${look.bg}`).toBe(1);
   expect(look.blur, 'no live blur on Android').toBe('none');
   expect(look.fading, 'no animation on the parent of the glass').toBe(0);
   await page.screenshot({ path: 'e2e/results/alert-android-light.png' });

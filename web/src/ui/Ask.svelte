@@ -124,7 +124,7 @@
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .alert { background-color: var(--glass-solid); } }
   .firm { background-color: var(--glass-thick); } /* a destructive answer or a consent is read over a near opaque body */
   /* Android's web views don't blur dependably, and a question must read without it: a solid body there, as under power saving */
-  :global(html:is([data-android], .lowfx)) .alert { background-color: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :global(html:is([data-android], .lowfx)) .alert { background-color: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .alert:focus { outline: none; }
   .still .dim-bg, .still .alert { animation: none; }
   .say-it { padding: 24px 24px 10px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
