@@ -1,4 +1,8 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+
+// who is looking comes from the app's state, which needs a page: a guest here (the bachelor's calendar)
+vi.mock('./short', () => ({ schoolOf: () => undefined }));
+vi.mock('./state/session.svelte', () => ({ session: { me: null } }));
 import { byStart, classesLeft, classesOn, joinClasses } from './classes';
 import { at, dayNo } from './time';
 
