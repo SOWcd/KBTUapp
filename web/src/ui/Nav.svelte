@@ -4,14 +4,21 @@
   // spring, a slight stretch on the way. Equal tabs
   // that stay put, so nothing jumps while a drag previews them. Press and drag along the bar previews tabs; the tab
   // switches on release. Always the slim size; hides under a sheet (and the Feed). The corner: its own round glass
-  // button beside it, KRI (the assistant leads anywhere, the map is its first row); the map for a guest
-  // and where the assistant is off (BOARD).
+  // button beside it, KRI (the assistant leads anywhere, the map is its first row); held, the app's places in a menu
+  // (Search, Map, Feed, Gallery, News: under the thumb on every screen). The map for a guest and where the assistant
+  // is off (BOARD).
   import MapIcon from '@lucide/svelte/icons/map';
   import Sparkles from '@lucide/svelte/icons/sparkles';
+  import Search from '@lucide/svelte/icons/search';
+  import Play from '@lucide/svelte/icons/play';
+  import Images from '@lucide/svelte/icons/images';
+  import Newspaper from '@lucide/svelte/icons/newspaper';
   import { areaOn, kriCorner } from '../lib/state/session.svelte';
+  import { data } from '../lib/state/data.svelte';
   import { sheets, openMapFrom, irisFrom } from '../lib/state/sheets';
-  import { ui, goTab, type Tab } from '../lib/state/ui.svelte';
+  import { ui, goTab, finder, type Tab } from '../lib/state/ui.svelte';
   import { haptic } from '../lib/tg';
+  import { menu } from './menu';
   import { t } from '../lib/i18n/index.svelte';
   import { glass, refract } from './glass';
   import { motion } from './motion';
@@ -65,7 +72,41 @@
   // the chunk on the press, not the click: by the release it has been loading for the whole press
   const kri = $derived(kriCorner());
   const warm = () => { void (kri ? import('../screens/assistant/Assistant.svelte') : import('../screens/map/CampusMap.svelte')).catch(() => {}); };
+  // the long press: a still finger for 450 ms (or a right click); the tap that ends it is not also KRI
+  let hold: ReturnType<typeof setTimeout> | undefined, held = false, from = { x: 0, y: 0 };
+  function grab(e: PointerEvent) {
+    warm();
+    held = false;
+    clearTimeout(hold);
+    if (!kri || e.button !== 0) return;
+    from = { x: e.clientX, y: e.clientY };
+    const b = e.currentTarget as HTMLElement;
+    hold = setTimeout(() => places(b), 450);
+  }
+  const still = (e: PointerEvent) => { if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > 10) clearTimeout(hold); };
+  const letGo = () => clearTimeout(hold);
+  function places(b: HTMLElement) {
+    held = true;
+    haptic.rigid();
+    const at = { currentTarget: b } as unknown as MouseEvent; // each opens out of this button (the iris), as from the circle
+    const iris = (open: () => void) => () => { irisFrom(at); open(); };
+    const search = finder.open;
+    menu(b, [
+      ...(search ? [{ label: t('web.search'), icon: Search, onselect: search }] : []),
+      ...(areaOn('map') ? [{ label: t('map.open'), icon: MapIcon, onselect: () => openMapFrom(at) }] : []),
+      ...(data.events.some((x) => x.status !== 'cancelled') ? [{ label: t('page.feed'), icon: Play, onselect: iris(sheets.feed) }] : []),
+      { label: t('gallery.title'), icon: Images, onselect: iris(sheets.gallery) },
+      { label: t('page.news'), icon: Newspaper, onselect: iris(sheets.news) },
+    ], 'end');
+  }
+  function context(e: MouseEvent) {
+    if (!kri) return;
+    e.preventDefault();
+    clearTimeout(hold);
+    if (!held) places(e.currentTarget as HTMLElement);
+  }
   function corner(e: MouseEvent) {
+    if (held) { held = false; return; }
     if (!kri) return openMap(e);
     irisFrom(e);
     give(e.currentTarget as HTMLElement);
@@ -94,7 +135,7 @@
      the tabs keep their width. Its class stays .mapb: the map's iris closes into it when it opened from here -->
 {#if kri || areaOn('map')}
 <button class="mapb glass glass-pill" aria-label={kri ? t('as.askAi') : t('map.open')} use:glass={{ bloom: true }} use:refract
-        onpointerdown={warm} onclick={corner}>
+        onpointerdown={grab} onpointermove={still} onpointerup={letGo} onpointercancel={letGo} oncontextmenu={context} onclick={corner}>
   <span class="tone-base" aria-hidden="true"></span>
   {#if kri}<Sparkles size={24} strokeWidth={2} />{:else}<MapIcon size={24} strokeWidth={2} />{/if}
 </button>
@@ -123,7 +164,7 @@
     background: none; /* the body is .tone-base (it glides to solid and back: base.css glass-wake) */
   }
   .nav { width: min(250px, calc(100% - 70px)); padding: 4px; display: flex; } /* 70: the corner button, the gap and a hair; at 320 px each tab still holds its name */
-  .mapb { width: 54px; display: grid; place-items: center; color: var(--text); }
+  .mapb { width: 54px; display: grid; place-items: center; color: var(--text); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .mapb > :global(svg) { position: relative; }
   .mapb:active { transform: scale(var(--swell)); opacity: 1; }
   .nav > .tone-base, .mapb > .tone-base { background: var(--glass-bar); }

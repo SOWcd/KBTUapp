@@ -9,9 +9,9 @@ const tr = (k: Key) => ru[k] as string;
 // the bar's header (its glass pills), not a screen's own header (Today's)
 const pill = (p: Phone, k: Key) => p.page.locator('header').filter({ has: p.page.locator('.glass-pill') }).getByRole('button', { name: tr(k), exact: true });
 
-async function gallery(p: Phone, menu: 'web.menu' | 'common.more' = 'web.menu') {
-  if (menu === 'web.menu') await pill(p, menu).click();
-  else await p.page.locator('[data-more]:visible').first().click();
+// the Gallery's one home is Today's "More" (the right pill is the map)
+async function gallery(p: Phone) {
+  await p.page.locator('[data-more]:visible').first().click();
   await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
   return p.page.getByRole('region', { name: tr('gallery.title'), exact: true });
 }
@@ -28,18 +28,22 @@ test('the home screen', async ({ open }) => {
   const p = await settled(await open('Ali'));
   await expect(p.page.locator('html')).toHaveAttribute('data-pills', '');
   await expect(pill(p, 'web.search')).toBeVisible();
-  await expect(pill(p, 'web.menu')).toBeVisible();
+  await expect(pill(p, 'map.open')).toBeVisible(); // the right pill is the map, the only one on the screen
+  await expect(p.page.locator('[data-map]')).toHaveCount(0);
   await shot(p, 'desktop-home');
   // the left pill is the tab's search: it stretches into the bar's field and filters the Afisha
   await pill(p, 'web.search').click();
   await p.page.locator('header').getByRole('searchbox').fill('Board games');
   await expect(p.page.getByText('Open Mic: stand-up and music')).toHaveCount(0);
   await expect(p.page.getByText('Board games night').first()).toBeVisible();
-  // quick launch opens from the right pill
+  // KRI held (a right click with a mouse): the app's places in one menu; its Search opens the bar's field again
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
-  await pill(p, 'web.menu').click();
+  await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click({ button: 'right' });
   await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
+  await expect(p.page.getByRole('dialog', { name: tr('as.title') })).toHaveCount(0); // held is not also a tap
   await shot(p, 'desktop-menu');
+  await p.page.getByRole('menuitem', { name: tr('web.search'), exact: true }).click();
+  await expect(p.page.locator('header').getByRole('searchbox')).toBeFocused();
 });
 
 test('an event open', async ({ open }) => {
@@ -52,7 +56,7 @@ test('an event open', async ({ open }) => {
   await expect(pill(p, 'event.share')).toBeVisible();
   await shot(p, 'desktop-event');
   await p.page.getByRole('button', { name: tr('web.back'), exact: true }).click();
-  await expect(pill(p, 'web.menu')).toBeVisible();
+  await expect(pill(p, 'map.open')).toBeVisible();
 });
 
 test('a photo open: its actions are named under ⋯, never one blind tap', async ({ open }) => {
@@ -114,7 +118,7 @@ test('Gallery keeps the floating picker when the desktop bar fails to load', asy
   await page.route('**/assets/StandaloneBar-*.js', (route) => route.abort());
   faults.allow.push(/StandaloneBar-.*\.js/, /net::ERR_FAILED/);
   const p = await settled(await open('Ali'));
-  const view = await gallery(p, 'common.more');
+  const view = await gallery(p);
   const add = view.getByRole('button', { name: tr('album.addMine'), exact: true });
   await expect(add).toBeVisible();
   const opened = page.waitForEvent('filechooser');

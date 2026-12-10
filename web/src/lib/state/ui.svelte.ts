@@ -81,6 +81,10 @@ export const backTo = $state<{ fn: (() => void) | null }>({ fn: null });
 export const toTickets: { fn: (() => void) | null } = { fn: null };
 
 /** Ask the overlay to leave: it plays its exit animation, then calls removeOverlay(). No id: the top one, by a hand. */
+/** The app's one search, opened from KRI's long press (ui/Nav): the bar's field on the web (ui/StandaloneBar), Today's
+ *  in Telegram (screens/afisha/Today26); null where none is drawn. Called inside the tap, or iOS shows no keyboard. */
+export const finder: { open: (() => void) | null } = { open: null };
+
 export function close(id?: number, byUser = id == null): void {
   const o = id == null ? [...overlays].reverse().find((x) => !x.closing) : overlays.find((x) => x.id === id);
   if (o) { o.byUser = byUser; o.closing = true; }
