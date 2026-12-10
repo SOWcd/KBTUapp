@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import calendar
 import json
 import logging
 import re
@@ -208,12 +209,16 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
                             "saved (iPhone Safari: Share, Options, Web Archive; Android Chrome: the menu, Download page) and sent "
                             "to the app's bot in Telegram; the timetable button shows how.")
         shown = []
-        for label, wd in (("today", today), ("tomorrow", today % 7 + 1)) if week else ():
-            cls = [c for c in week if c["weekday"] == wd]
+        def on(d: int) -> list:  # the classes d days from today
+            day = time.strftime("%Y-%m-%d", time.gmtime(calendar.timegm(local) + d * 86400))
+            return [c for c in week if c["weekday"] == (today - 1 + d) % 7 + 1] if has_classes(s, day) else []
+
+        for label, d in (("today", 0), ("tomorrow", 1)) if week else ():
+            cls = on(d)
             lines.append(f"Their classes {label}: " + ("; ".join(lesson(c) for c in cls) or "none"))
             shown += cls
         # the next one up to a week ahead: on a Saturday evening it is Monday's
-        d, nxt = next(((d, c) for d in range(8) for c in week if c["weekday"] == (today - 1 + d) % 7 + 1 and (d or c["begins"] + ':00' >= hm)), (0, None))
+        d, nxt = next(((d, c) for d in range(8) for c in on(d) if (d or c["begins"] + ':00' >= hm)), (0, None))
         if nxt:
             when = "today" if d == 0 else "tomorrow" if d == 1 else f"on {WEEKDAYS[nxt['weekday'] - 1]}" + (" next week" if d == 7 else "")
             lines.insert(2, f"Next class (not yet started): {when}, {lesson(nxt)}")
@@ -452,6 +457,21 @@ def calendar_terms() -> dict:
         return json.loads(ACADEMIC.read_text(encoding="utf-8"))
     except OSError:  # no web tree next to the server: no calendar line, never a guessed date
         return {}
+
+
+def has_classes(s, day: str) -> bool:
+    """The timetable runs on `day` (YYYY-MM-DD): inside a term's "Classes" row (ISE's own where it has one) and not a
+    day off (web lib/classes.ts, academic.ts teaching and noClasses). No calendar file: the week as it is."""
+    cal = calendar_terms()
+    if not cal:
+        return True
+    terms = cal["MASTER" if s and re.match(r"\d{2}M", s["student_id"] or "") else "TERMS"]
+    ise = bool(s and s["school"] and s["school"].casefold() in school_keys().get("ise", {"ise"}))
+    inside = lambda at: at.split("/")[0] <= day <= at.split("/")[-1]  # noqa: E731
+    off = cal["ONLINE"] + [r["at"] for x in terms for r in x["rows"] if r["key"] == "holiday" and "who" not in r]
+    study = (next((r for r in x["rows"] if ise and r["key"] == "study" and r.get("who") == "ise"), None)
+             or next((r for r in x["rows"] if r["key"] == "study" and "who" not in r), None) for x in terms)
+    return any(r and inside(r["at"]) for r in study) and not any(map(inside, off))
 
 
 def calendar_facts(s, today: str) -> str:

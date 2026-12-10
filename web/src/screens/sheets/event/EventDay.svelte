@@ -6,15 +6,14 @@
   import type { EventCard } from '../../../lib/api';
   import { data } from '../../../lib/state/data.svelte';
   import { t, subjectOf } from '../../../lib/i18n/index.svelte';
-  import { parts, at, duration, multiDay } from '../../../lib/time';
+  import { classesOn } from '../../../lib/classes';
+  import { dayNo, duration, multiDay } from '../../../lib/time';
 
   let { e }: { e: EventCard } = $props();
 
   const day = $derived.by(() => {
     if (!data.schedule.length || multiDay(e.startsAt, e.endsAt)) return null; // days of it: no one day's classes to weigh
-    const p = parts(e.startsAt);
-    const on = (hm: string) => { const [h, m] = hm.split(':').map(Number); return at(p.y, p.m, p.d, h, m); };
-    const cls = data.schedule.filter((c) => c.weekday === (p.wd || 7)).map((c) => ({ c, b: on(c.begins), en: on(c.ends) }));
+    const cls = classesOn(data.schedule, dayNo(e.startsAt)).map((x) => ({ c: x.c, b: x.b, en: x.e }));
     const end = e.endsAt ?? e.startsAt + 1;
     const clash = cls.filter((x) => x.b < end && x.en > e.startsAt).sort((a, b) => a.b - b.b);
     const before = cls.filter((x) => x.en <= e.startsAt).sort((a, b) => b.en - a.en)[0];

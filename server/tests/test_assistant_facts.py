@@ -277,3 +277,11 @@ def test_a_school_without_a_known_dean_office_is_never_guessed(env, con, school)
     text = assistant.brief(con, Viewer(ann["id"], "user", True))[0]
     assert f"school {school}, year 2" in text and "Other schools' dean's offices: unknown." in text
     con.close()
+
+
+def test_no_class_in_week_16():
+    s = {"student_id": "24B000000", "school": "SITE"}
+    assert assistant.has_classes(s, "2026-12-12")
+    assert not any(assistant.has_classes(s, f"2026-12-{d}") for d in (14, 15, 25))
+    assert assistant.has_classes(s, "2027-01-19") and not assistant.has_classes(s, "2026-10-26")
+    assert assistant.has_classes({"student_id": "26MD0000", "school": None}, "2026-12-14")  # master's end a week later

@@ -26,7 +26,7 @@
   import EventPlace from '../../ui/EventPlace.svelte';
   import { lessonKind } from '../../lib/i18n/subjects';
   import { dayNo, nowTs, parts, weekday, dayMonth, dayMonthShort, OFFSET, soon, time, dateInput, multiDay, daySpan } from '../../lib/time';
-  import { byStart, classesOn, classesLeft } from '../../lib/classes';
+  import { byStart, classesOn, classesLeft, inTerm } from '../../lib/classes';
   import { examSeason, noClasses, whenOf } from '../../lib/academic';
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import DoorOpen from '@lucide/svelte/icons/door-open';
@@ -138,7 +138,7 @@
     for (const p of data.castings) { if (filtering || inside.has(p.id) || !p.casting || !castingOn(p.casting, nowTs())) continue; const d = Math.max(dayNo(p.casting.from), today); if (!by.has(d)) by.set(d, []); by.get(d)!.push({ key: 'p' + p.id, at: p.casting.from, p }); }
     // the coming week's class days too (so a class day isn't missed), later only event days; today's classes stay
     // here too: their rows are where "I won't go" is tapped (and taken back)
-    const week = !showClasses ? [] : Array.from({ length: 7 }, (_, i) => today + i).filter((d) => d === today || data.schedule.some((c) => c.weekday === (parts(dayTs(d) + 12 * 3600).wd || 7)));
+    const week = !showClasses ? [] : Array.from({ length: 7 }, (_, i) => today + i).filter((d) => d === today || classesOn(data.schedule, d).length);
     const wanted = [...new Set([...week, ...by.keys()])].sort((a, b) => a - b);
     // one card, one timeline: classes and events by start time; an event still running from an earlier
     // day starts before today, so it leads
@@ -162,7 +162,7 @@
     return () => cancelIdleCallback(id);
   });
   // a day off by the academic calendar on a class day: say why the classes are gone
-  const offToday = $derived(noClasses(dateInput(now)) && data.schedule.some((c) => c.weekday === (parts(now).wd || 7)));
+  const offToday = $derived(inTerm(dateInput(now)) && noClasses(dateInput(now)) && data.schedule.some((c) => c.weekday === (parts(now).wd || 7)));
 
   // "Your events": only the events I'm going to this week (a class card there showed the class twice)
   const going = $derived(shown.filter((e) => e.my?.status === 'going' && endOf(e) > now && e.startsAt - now < 7 * 86400).sort((a, b) => a.startsAt - b.startsAt));
