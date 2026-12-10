@@ -3,6 +3,7 @@
   .venv/bin/python -m kbtu.admin users                                  who opened the app
   .venv/bin/python -m kbtu.admin orgs                                   clubs and their teams
   .venv/bin/python -m kbtu.admin rename <slug> "<name>"                 an org's name as is (its slug and lanyard stay)
+  .venv/bin/python -m kbtu.admin org-logo <slug> <https://t.me/channel> the channel's avatar as the org's logo, audited
   .venv/bin/python -m kbtu.admin logos-trim [--apply]                   every club logo's baked-in dark frame cut off, as an upload
                                 now does (media.trim_frame); without --apply only which ones would change
   .venv/bin/python -m kbtu.admin org <slug> "<name>" <short> <emoji> [--official] [--school]   a school is official, never closes
@@ -506,6 +507,32 @@ def _office(con, slug: str, short: str, emoji: str, ru: str, kk: str, en: str, c
         # on the admin's word (MIRROR_VOUCHED): an office runs its channel, but our bot isn't an admin there
         con.execute("UPDATE chats SET mirror = ? WHERE org_id = ? AND url = ?", (MIRROR_VOUCHED, oid, url))
     print(f"created office {slug} (id {oid}): {url} mirrored; auto-publish off (admin auto-publish {slug} on)")
+
+
+def _org_logo(con, slug: str, channel: str, root: Path) -> None:
+    """A public chat's avatar (its t.me page) as the org's logo, stored as an uploaded one is (dark frame cut off)."""
+    import asyncio
+    import httpx
+    from . import media
+    from .logic import chat_link
+    o = one(con, "SELECT id FROM orgs WHERE slug = ?", slug) or sys.exit(f"{slug}: no such org")
+    url = chat_link(channel) or sys.exit("the channel: @name or https://t.me/name")
+
+    async def peek() -> dict:
+        async with httpx.AsyncClient(timeout=10) as http:
+            return await media.chat_peek(http, url)
+    image = asyncio.run(peek())["image"] or sys.exit(f"{url}: no avatar there (try again later if t.me is down)")
+    try:
+        saved = media.save(image, root, logo=True)
+    except media.BadImage:
+        sys.exit(f"{url}: the avatar is not a readable picture")
+    with db.tx(con):
+        fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, created_at, color)
+            VALUES (?, 'org_logo', 'image/webp', ?, ?, ?, ?, ?, ?)""", (saved["sha256"], saved["bytes"], saved["width"],
+                          saved["height"], saved["path"], now(), saved["color"])).lastrowid
+        con.execute("UPDATE orgs SET logo_file_id = ? WHERE id = ?", (fid, o["id"]))
+        log_action(con, None, "org_logo", f"org:{o['id']}", url)
+    print(f"{slug}: logo set from {url} ({saved['width']}x{saved['height']})")
 
 
 def _logos_trim(con, root: Path, apply: bool) -> None:
@@ -1214,6 +1241,8 @@ def main(args: list[str]) -> None:
                 ON CONFLICT (org_id) DO UPDATE SET auto_publish = excluded.auto_publish""", (o["id"], int(args[2] == "on")))
             log_action(con, None, "org_auto_publish", f"org:{o['id']}", json.dumps({"on": args[2] == "on"}))
         print(f"{args[1]}: auto-publish {args[2]}")
+    elif cmd == "org-logo" and len(args) == 3:
+        _org_logo(con, args[1], args[2], Path(cfg.db_path).resolve().parent / "media")
     elif cmd == "logos-trim" and args[1:] in ([], ["--apply"]):
         _logos_trim(con, Path(cfg.db_path).resolve().parent / "media", "--apply" in args)
     elif cmd == "rename" and len(args) == 3 and args[2].strip():  # e.g. "Moments" without its sparkles
