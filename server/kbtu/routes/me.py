@@ -55,7 +55,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    # Google may answer my assistant first: absent, it can't; else my own yes (assistant.GOOGLE_YES)
                                    **({"kriGoogle": logic.assistant.google_yes(con, v.id)} if kri_google(con, v) else {}),
                                    # the assistant's mic: absent, no speech-to-text here; else my own yes (assistant.VOICE_YES)
-                                   **({"kriVoice": logic.assistant.voice_yes(con, v.id)} if cfg.stt_url and v.student else {}),
+                                   **({"kriVoice": logic.assistant.voice_yes(con, v.id)} if cfg.stt_url and cfg.enable_kri and v.student and board_on(app.state.cfg, v) else {}),
                                    # the voluntary support page's number: shown, never recorded (no env: no key, no row)
                                    **({"donate": app.state.cfg.donate_phone} if app.state.cfg.donate_phone and not demo else {}),
                                    **({"tgComment": True} if cfg.tgc_chat and logic.tgcomments.saved(con, v) else {}),

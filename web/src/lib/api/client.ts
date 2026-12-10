@@ -693,7 +693,7 @@ export const server = {
   assistant: (q: string, history: { role: 'user' | 'assistant'; text: string }[], context?: { kind: 'event' | 'club'; id: Id }): Promise<AssistReply> => call('POST', '/assistant', { q, history, context }), // the students' assistant; context: the card it was asked from (the server reads its facts)
   kriGoogle: (on: boolean): Promise<{ yes: boolean }> => (on ? call('POST', '/assistant/google', { consent: 'kri-g1' }) : call('DELETE', '/assistant/google')), // the assistant's own yes to Google (server assistant.GOOGLE_YES: the card's version), given or taken back
   kriVoice: (audio: Blob, yes: boolean): Promise<{ text: string }> => call('POST', '/assistant/voice' + (yes ? '?consent=kri-v1' : ''), audio), // a recording into text for the field (server assistant.VOICE_YES: my yes goes with the first one); nothing of it is kept
-  kriVoiceOff: (): Promise<{ yes: boolean }> => call('DELETE', '/assistant/voice'), // that yes taken back
+  kriVoiceOff: (): Promise<{ yes: boolean }> => call('DELETE', '/me/voice'), // that yes taken back
   assistantVote: (mark: string, vote: 'up' | 'down'): Promise<void> => call('POST', '/assistant/vote', { mark, vote }), // 👍/👎 on an answer's signed topic
   assistantSend: (mark: string, pair: string, q: string, a: string): Promise<void> => call('POST', '/assistant/send', { mark, pair, q, a }), // on 👎, the student's own tap: this one signed question and answer, no name
   eventFill: (org: Id, text: string, have?: ChatFill, question?: string): Promise<ChatFill> => call('POST', `/orgs/${org}/events/fill`, { text, have, question }),

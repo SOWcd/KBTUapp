@@ -37,7 +37,7 @@
   }
 </script>
 
-<div class={['cmp', { pill: pill || glass, 'glass glass-pill bar': glass }]} {@attach glass && ((el) => lit(el as HTMLElement).destroy)}>
+<div class={['cmp', { pill: pill || glass, 'glass glass-pill bar': glass, led: !!lead }]} {@attach glass && ((el) => lit(el as HTMLElement).destroy)}>
   {@render lead?.()}
   {#if as}
     <button class="as" aria-haspopup="menu" aria-label={as.anon ? t('bd.asAnon') : as.me.name} onclick={who}>
@@ -63,5 +63,5 @@
   .pill textarea { min-height: var(--ctl-s); padding: 7px var(--s-2) 7px var(--s-4); background: none; border-radius: 0; }
   /* the glass bar: taller, its round controls 6 px in; a lead control takes the field's own inset */
   .bar { padding: 6px; border-radius: var(--r-l); background-color: var(--glass-regular); }
-  .bar :global(.ib:first-child) + textarea { padding-left: var(--s-1); }
+  .led textarea { padding-left: var(--s-1); }
 </style>

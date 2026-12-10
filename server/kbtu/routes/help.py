@@ -215,18 +215,21 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("not_found")
         logic.core.need_student(v)
         await run_in_threadpool(logic.assistant.voice_agree, con, v, consent)
-        # ponytail: per worker process, as form_imports
+        # ponytail: both caps per worker process (one worker a core: times the cores at worst), as form_imports; the
+        # service's own queue if that is ever too many
         logic.core.per_minute(voice_asks, v.id, logic.assistant.VOICE_A_MINUTE, time.monotonic())
-        if len(voice_now) >= VOICE_AT_ONCE:  # the service takes one at a time: a short line, never a pile-up
-            raise ApiError("unavailable")
         audio = await read_upload(request, logic.assistant.VOICE_BYTES)
         if not audio:
             raise ApiError("bad_input")
+        if len(voice_now) >= VOICE_AT_ONCE:  # the service takes one at a time: a short line, never a pile-up (no await till the append)
+            raise ApiError("unavailable")
         voice_now.append(v.id)
         try:
             # shortcut: the size caps the length only for honest codecs (a crafted low-bitrate file runs minutes);
             # give the speech-to-text service its own max duration if that is ever abused
             r = await ai_http().post(cfg.stt_url, content=audio, headers={"Content-Type": "application/octet-stream"}, timeout=25)
+            if r.status_code not in (200, 400):  # 400: not audio it could read; anything else is the service's own trouble
+                raise ApiError("unavailable")
             text = r.json().get("text") if r.status_code == 200 else None
         except (httpx.HTTPError, ValueError, AttributeError):
             raise ApiError("unavailable") from None
@@ -236,7 +239,7 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("bad_input")  # not audio it could read
         return {"text": text[:300]}
 
-    @api.delete("/api/assistant/voice")
+    @api.delete("/api/me/voice")  # under /api/me: taken back whatever is switched off
     def assistant_voice_no(con: Con, v: Me):
         return logic.assistant.voice_withdraw(con, v)
 

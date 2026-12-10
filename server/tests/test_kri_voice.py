@@ -49,7 +49,7 @@ def test_no_yes_nothing_is_read_then_the_yes_comes_with_the_first_recording(voic
     assert x.get("/api/me", headers=tma(1)).json()["kriVoice"] is True
     assert x.post(URL, headers=tma(1), content=b"more").status_code == 200  # the yes is kept
     # taken back: the next recording is refused unread
-    assert x.delete(URL, headers=tma(1)).json() == {"yes": False}
+    assert x.delete("/api/me/voice", headers=tma(1)).json() == {"yes": False}
     assert x.post(URL, headers=tma(1), content=b"audio").status_code == 403 and len(got) == 2
 
 
@@ -68,6 +68,8 @@ def test_the_service_down_or_not_audio(voice):
         raise httpx.ConnectError("down")
     x, _ = voice(down)
     assert x.post(URL + "?consent=kri-v1", headers=tma(1), content=b"a").status_code == 503
+    x, _ = voice(lambda: httpx.Response(500))
+    assert x.post(URL, headers=tma(1), content=b"a").status_code == 503
     x, _ = voice(lambda: httpx.Response(400, json={"error": "ffmpeg could not decode audio"}))
     assert x.post(URL, headers=tma(1), content=b"a").status_code == 400
     assert routes.voice_now == []

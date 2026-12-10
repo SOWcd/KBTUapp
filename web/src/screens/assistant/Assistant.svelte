@@ -98,17 +98,22 @@
   // ---- voice: tap the mic, speak (30 s at most), tap again; the words land in the field to read before sending
   const canHear = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
   let rec = $state<MediaRecorder | null>(null), hearing = $state(false);
+  let starting = false, gone = false; // a second tap while the phone asks; the sheet closed while it asked
   async function mic() {
     if (rec) { rec.stop(); return; }
     const me = session.me;
-    if (!me || hearing) return;
-    haptic.tap();
+    if (!me || hearing || starting) return;
+    haptic.tap(); starting = true;
+    try { await listen(me); } finally { starting = false; }
+  }
+  async function listen(me: NonNullable<typeof session.me>) {
     // my own yes first, before the phone is asked for its microphone
     const yes = !me.kriVoice;
-    if (yes && !(await sheets.ask({ title: t('kri.vT'), text: t('kri.vText'), ok: t('kri.gOn'), cancel: t('common.cancel') }))) return;
+    if (yes && !(await sheets.ask({ title: t('kri.vT'), text: t('kri.vText'), ok: t('kri.gOn'), cancel: t('common.cancel') })) || gone) return;
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
     catch { haptic.error(); say(t('as.micNo'), 'warning_3d'); return; }
+    if (gone) { stream.getTracks().forEach((x) => x.stop()); return; }
     const parts: Blob[] = [], r = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
     const stop = setTimeout(() => r.stop(), 30_000);
     r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
@@ -130,7 +135,7 @@
     rec = r; r.start();
   }
   // closed while recording: the microphone goes off, the recording is dropped
-  $effect(() => () => { const r = untrack(() => rec); rec = null; r?.stop(); });
+  $effect(() => () => { const r = untrack(() => rec); gone = true; rec = null; r?.stop(); });
   // Gemini's card (lib/kriGoogle.ts): one quiet question on the empty opening of a student who hasn't answered, over
   // the field. "Turn on": the yes at once; "Not now": rests 30 days on this phone
   const offer = untrack(() => session.me?.kriGoogle === false && !resting());
