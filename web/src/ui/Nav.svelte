@@ -9,16 +9,10 @@
   // is off (BOARD).
   import MapIcon from '@lucide/svelte/icons/map';
   import Sparkles from '@lucide/svelte/icons/sparkles';
-  import Search from '@lucide/svelte/icons/search';
-  import Play from '@lucide/svelte/icons/play';
-  import Images from '@lucide/svelte/icons/images';
-  import Newspaper from '@lucide/svelte/icons/newspaper';
   import { areaOn, kriCorner } from '../lib/state/session.svelte';
-  import { data } from '../lib/state/data.svelte';
   import { sheets, openMapFrom, irisFrom } from '../lib/state/sheets';
-  import { ui, goTab, finder, type Tab } from '../lib/state/ui.svelte';
+  import { ui, goTab, type Tab } from '../lib/state/ui.svelte';
   import { haptic } from '../lib/tg';
-  import { menu } from './menu';
   import { t } from '../lib/i18n/index.svelte';
   import { glass, refract } from './glass';
   import { motion } from './motion';
@@ -72,10 +66,12 @@
   // the chunk on the press, not the click: by the release it has been loading for the whole press
   const kri = $derived(kriCorner());
   const warm = () => { void (kri ? import('../screens/assistant/Assistant.svelte') : import('../screens/map/CampusMap.svelte')).catch(() => {}); };
+  const placesChunk = () => import('./places');
   // the long press: a still finger for 450 ms (or a right click); the tap that ends it is not also KRI
   let hold: ReturnType<typeof setTimeout> | undefined, held = false, from = { x: 0, y: 0 };
   function grab(e: PointerEvent) {
     warm();
+    if (kri) void placesChunk().catch(() => {});
     held = false;
     clearTimeout(hold);
     if (!kri || e.button !== 0) return;
@@ -88,15 +84,7 @@
   function places(b: HTMLElement) {
     held = true;
     haptic.rigid();
-    const at = { currentTarget: b } as unknown as MouseEvent; // each opens out of this button (the iris), as from the circle
-    const iris = (open: () => void) => () => { irisFrom(at); open(); };
-    menu(b, [
-      { label: t('web.search'), icon: Search, onselect: finder.open ?? sheets.search }, // in place, never another tab
-      ...(areaOn('map') ? [{ label: t('map.open'), icon: MapIcon, onselect: () => openMapFrom(at) }] : []),
-      ...(data.events.some((x) => x.status !== 'cancelled') ? [{ label: t('page.feed'), icon: Play, onselect: iris(sheets.feed) }] : []),
-      { label: t('gallery.title'), icon: Images, onselect: iris(sheets.gallery) },
-      { label: t('page.news'), icon: Newspaper, onselect: iris(sheets.news) },
-    ], 'end');
+    void placesChunk().then((m) => m.openPlaces(b)).catch(() => {});
   }
   function context(e: MouseEvent) {
     if (!kri) return;
