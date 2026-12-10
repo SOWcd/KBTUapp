@@ -47,7 +47,7 @@ jobs:
           echo "posters fetched: $n"
           if [ "$n" -lt 3 ]; then echo "::notice::real posters unreachable"; echo "ok=0" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
       - if: steps.posters.outputs.ok == '1'
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: pip
