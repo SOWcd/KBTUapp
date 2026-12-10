@@ -193,11 +193,11 @@
   }
 
   // The window opens at rest (a CSS fade, so the tap's own frame does nothing but mount it and focus the field; a
-  // morph out of the pill missed frames on iPhone). The feed's inert, the reveal count and the rules come after the
+  // morph out of the pill missed frames on iPhone). The feed's inert and the reveal count come after the
   // first painted frame. It fades out on close.
   let win: HTMLDivElement;
   let out = $state(false);  // closing: the dim fades with the window
-  let gone = false, sent = false, settled = $state(false);
+  let gone = false, sent = false;
   let restore = () => {};  // the nav comes back as the fade starts, not after it
 
   function leave() {
@@ -230,7 +230,6 @@
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
       if (gone) return;
       bg?.setAttribute('inert', '');
-      settled = true;
       api.channelRevealed().then((r) => { revealed = r.revealed; next = kept.next = r.next; }).catch(() => {});
     }); });
     return () => {
@@ -315,7 +314,7 @@
   <!-- my face, who it goes out as, Send -->
   <div class="top">
     {#key anon || !session.me}<span class="face">{#if anon || !session.me}<span class="av" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>
-    {:else}<Avatar person={session.me} size={36} tappable={false} />{/if}</span>{/key}
+    {:else}<Avatar person={session.me} size={36} tappable={false} eager />{/if}</span>{/key}
     <span class="who" aria-live="polite"><b class="ellipsis">{edit ? edit.sign : anon ? t('fc.nickNew') : sign}</b><span class="sub" class:sos={asking}>{asking ? t('fc.help') : topic ? t('rv.to') : t('fc.toChannel')}</span></span>
     <!-- Send, primary once it can send. Never disabled: held, a tap says why (the hints are a live region) -->
     <span class="send" class:held={!ready}><Button kind={ready ? 'primary' : 'gray'} size="s" round label={t('fc.post')} onclick={send}>
@@ -353,11 +352,11 @@
     </div>{/if}
     <!-- the rules in both modes; with the mask, the honest line and the rest a tap deeper -->
     {#if anon && pics.length}<p class="note warn">{t('fc.photoAnon')}</p>{/if}
-    {#if settled}<p class="note">{t('fc.rules')}</p>
+    <p class="note">{t('fc.rules')}</p>
     {#if anon}
       <p class="note">{t('fc.anonHidden')} <button class="link" aria-expanded={more} onclick={() => { haptic.tap(); more = !more; }}>{t('fc.about')}</button></p>
       {#if more}<p class="note">{t('fc.asAnon')}{#if revealed !== null}<br />{t('fc.revealed', { n: revealed })}{/if}</p>{/if}
-    {/if}{/if}
+    {/if}
   </div>
   <!-- only the attachment control stays pinned (named: it belongs to the editor, no empty toolbar round it), so the
        words keep their room over the keyboard -->
@@ -381,6 +380,8 @@
   @keyframes in { from { opacity: 0; } }
   /* the dock leaves at once under this window, not on its slide (two backdrop filters composited through the opening) */
   :global(html[data-writing] .dock) { transition: none !important; visibility: hidden !important; }
+  /* nor do the capsule's title and the pill's "Back" ease in after the window is up */
+  :global(html[data-writing] :is(.cap, .cap .layer, .bar .ico > i, .bar .txt > i)) { transition: none !important; }
   /* the frame: where the window rests, its rounding and its clip (nothing painted of its own); the ground ends 12 px
      above the keyboard */
   .cw { position: absolute; z-index: var(--z-sheet); top: calc(var(--head-bottom) + var(--s-2)); left: var(--gutter); right: var(--gutter);

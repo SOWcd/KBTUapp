@@ -80,7 +80,7 @@
   let ttl: HTMLDivElement, said: string | null = null;
   $effect(() => {
     const now = title;
-    if (said && now && now !== said && ttl && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx'))
+    if (said && now && now !== said && ttl && !('writing' in document.documentElement.dataset) && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx'))
       ttl.animate([{ opacity: 0, transform: 'translateY(7px) scale(0.94)', filter: 'blur(5px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
         { duration: 380, easing: 'cubic-bezier(.2, .9, .25, 1.15)' });
     said = now;
