@@ -17,7 +17,8 @@
   } = $props();
 </script>
 
-<article class="hc" class:long class:pic={!!src} data-theme="dark" style:--c={color}>
+<!-- a div, not an article: the forum's own posts are the articles, and a card repeats one's words -->
+<div class="hc" class:long class:pic={!!src} data-theme="dark" style:--c={color}>
   <div class="art" class:drawn={!src}>
     {#if src}<Cover {src} alt="" ratio="fill" round="none" {position} {lazy} />{/if}
   </div>
@@ -37,7 +38,7 @@
       </div>
     {/if}
   </div>
-</article>
+</div>
 
 <style>
   /* no overflow here: a clipped box loses its content's minimum height, and on a short phone the words must win over the ratio */

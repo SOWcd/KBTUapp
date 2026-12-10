@@ -92,7 +92,7 @@ test('Afisha, the top', async ({ open }) => {
 // the day's cards page sideways: the forum's warmest post of the day, swiped to
 test('Afisha, the forum card', async ({ open }) => {
   const p = await ali(open);
-  const card = p.page.locator('.heroes .slot', { hasText: tr('tab.forum') });
+  const card = p.page.locator('.heroes .slot', { hasText: tr('tab.forum') }).first();
   await shot(p, 'afisha-forum-card', undefined, false, () => card.evaluate((el) => el.scrollIntoView({ inline: 'start', block: 'nearest', behavior: 'instant' })));
 });
 

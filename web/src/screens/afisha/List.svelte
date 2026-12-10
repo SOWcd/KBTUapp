@@ -218,11 +218,12 @@
   // popular. It follows the 30 s clock and the store, so it changes through the day on its own (crossfaded in the markup)
   const top = $derived.by((): Card | null => { const x = leadHero(shown, now, heroStale(was, today)); return x && { key: 'e' + x.e.id, kind: x.kind, e: x.e }; });
   // the cards seen this visit keep their places: the forum's feed landing later never swaps one under the finger
+  // (and their kinds are spent: a kept forum post never gets a second one beside it)
   let held = $state({ d: 0, keys: [] as string[] });
   const cards = $derived.by(() => {
     const lead = top ? [top] : [], taken = (x: Card) => lead.some((y) => y.key === x.key);
     const keep = held.d === today ? held.keys.map((k) => cands.find((x) => x.key === k)).filter((x): x is Card => !!x && !taken(x)) : [];
-    return [...lead, ...keep, ...rankHero(cands.filter((x) => !taken(x) && !keep.some((y) => y.key === x.key)), was, today)].slice(0, 3);
+    return [...lead, ...keep, ...rankHero(cands.filter((x) => !taken(x) && !keep.some((y) => y.key === x.key || y.kind === x.kind)), was, today)].slice(0, 3);
   });
   // with no picture the lead is a field of one colour: the row is lower then (a tall empty card read as a blank screen)
   let at = $state(0); // the card in view
