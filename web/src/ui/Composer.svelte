@@ -62,6 +62,6 @@
   .pill { gap: 0; padding: 4px; border-radius: var(--r-xl); background: var(--fill); }
   .pill textarea { min-height: var(--ctl-s); padding: 7px var(--s-2) 7px var(--s-4); background: none; border-radius: 0; }
   /* the glass bar: taller, its round controls 6 px in; a lead control takes the field's own inset */
-  .bar { padding: 6px; border-radius: var(--r-l); background-color: var(--glass-regular); }
+  .bar { padding: 6px; border-radius: var(--r-l); background-color: var(--glass-regular); --plain-ink: var(--text-2); }
   .led textarea { padding-left: var(--s-1); }
 </style>
