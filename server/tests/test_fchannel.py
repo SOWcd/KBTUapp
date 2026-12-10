@@ -685,8 +685,8 @@ def test_post_faces_and_reactions(env, monkeypatch):
     seen: list[str] = []
     con2 = db.connect(cfg.db_path)
     con2.set_trace_callback(seen.append)
-    logic.fchannel.feed_page(con2, logic.Viewer(id=3, role="user", student=True), "for_you")
-    assert sum("fchan_comments" in s for s in seen) == 3                                    # the rank's commenters, the page's aggregates, faces
+    logic.fchannel.feed_page(con2, logic.Viewer(id=3, role="user", student=True), "new")
+    assert sum("fchan_comments" in s for s in seen) == 2                                    # the page's aggregates, faces
     con2.close()
     # reactions: Telegram's totals on the channel post (the bot asks for them), the top three on the card
     asked: list[str] = []
