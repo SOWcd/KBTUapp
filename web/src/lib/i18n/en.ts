@@ -2790,7 +2790,6 @@ const en: Dict = {
   'ledg.e.resolve': "Left without check-out",
   'apl.row': "Appeal to the Student Government",
   'apl.chip': "Student Government",
-  'sj.row': "Subjects",
   'sj.partners': "Study partners",
   'sj.title': "Subjects",
   'sj.search': "Name or code",

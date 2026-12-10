@@ -248,8 +248,11 @@
     const idx = subjIndex(), ids = new Set([...subj.all.mine, ...data.schedule.map((c) => subjectOf(c, idx)?.id)]);
     return subj.all.subjects.filter((s) => ids.has(s.id)).slice(0, 8);
   });
-  // a review's subject, from the line the server put over its words
-  const subjectLine = (body: string) => /^\u{1F4DA}\s*([^\n]*)/u.exec(body)?.[1] ?? '';
+  // a review's subject in my language (the list came with the app); before it comes, the line the server put over the words
+  const subjectName = (id: string, body: string) => {
+    const s = subj.all?.subjects.find((x) => x.id === id);
+    return s ? nameOf(s, i18n.lang) : /^\u{1F4DA}\s*([^\n]*)/u.exec(body)?.[1] ?? '';
+  };
 
   // an ask for help: "I'm coming" (a confirmed student, as for writing), on at once; time left in the head
   function coming(p: ChannelFeedPost) {
@@ -360,7 +363,7 @@
         {@const live = (p.msg ?? 0) > 0 && p.status === 'live'}
         {@const why = p.mine && p.human ? heldWhy(p) : undefined}
         {@const quote = p.mine && p.human ? (channel.why[p.id] ?? p.review?.explain)?.quote : undefined}
-        {@const sid = p.topic?.startsWith('sj:') ? p.topic.slice(3) : null}
+        {@const sid = me?.subjects && p.topic?.startsWith('sj:') ? p.topic.slice(3) : null}
         <article class="post" style:--i={Math.min(i, 8)} class:off={p.status === 'hidden'} class:lit={lit === p.id} data-post={p.id}>
           <!-- the face, the name and when, my mark; the post's one menu at the end -->
           <div class="head">
@@ -385,7 +388,7 @@
           <!-- an ask for help: a tinted line over the words (what it is, how long it stays); the one primary "I'm coming" under them -->
           {#if p.help}<p class="flag"><LifeBuoy size={14} strokeWidth={2.4} aria-hidden="true" />{t('fc.help')} · {left(p.help.until)}</p>{/if}
           <!-- a review: its subject over the words, the way to that subject's card and its other reviews -->
-          {#if sid}<button class="subj" onclick={() => { haptic.tap(); sheets.subject(sid); }}><BookOpen size={14} strokeWidth={2.2} aria-hidden="true" /><span class="ellipsis">{subjectLine(p.body)}</span></button>{/if}
+          {#if sid}<button class="subj" onclick={() => { haptic.tap(); sheets.subject(sid); }}><BookOpen size={14} strokeWidth={2.2} aria-hidden="true" /><span class="ellipsis">{subjectName(sid, p.body)}</span></button>{/if}
           <p class="tx" class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
           <!-- right under the words it opens, above the photos -->
           {#if long[p.id] && !open[p.id]}<span class="more"><Button kind="plain" size="s" onclick={() => { open[p.id] = true; }}>{t('common.more')}</Button></span>{/if}
