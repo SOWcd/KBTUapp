@@ -16,9 +16,9 @@
   import { unsent } from './guard';
 
   // heading: the sheet's title in its own header row, at the top, wrapping, never cut (the design system: 50 of 56 Russian
-  // titles didn't fit the capsule at 320 px); the capsule then shows the sheet's icon alone. actions: that row's
-  // buttons on the right (a Toolbar, a ⋯).
-  // title: the old way, what the capsule says while this sheet is on top; icon: a small mark before it
+  // titles didn't fit the capsule at 320 px). actions: that row's buttons on the right (a Toolbar, a ⋯).
+  // title: what the capsule says while this sheet is on top, beside the icon: the short name of the place ("Games",
+  // "My CV"), as a tab's capsule names its tab. Every sheet gives one; a heading with no title leaves the icon alone there
   // hold: while it says true, a close (Back, scrim, pull) is turned back — the sheet springs home and onhold runs (ask first).
   // Without one, text typed here and not sent asks before a hand closes it (a pull lost a club's application).
   // see: the page stays bright above it and the sheet takes at most the lower part, so what it changes shows live above
@@ -35,7 +35,7 @@
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
-  $effect(() => { overlay.title = heading ?? title; overlay.icon = icon; overlay.mark = heading != null; });
+  $effect(() => { overlay.title = title || heading || ''; overlay.icon = icon; overlay.mark = heading != null && !title; });
 
   let panel: HTMLDivElement;
   let scrim: HTMLDivElement;

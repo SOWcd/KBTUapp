@@ -55,7 +55,7 @@
   }
 </script>
 
-<Sheet {overlay} heading={cw(choosingSchool ? 'chooseSchool' : 'careerTrack')} icon={GraduationCap} tall
+<Sheet {overlay} title={cw('title')} heading={cw(choosingSchool ? 'chooseSchool' : 'careerTrack')} icon={GraduationCap} tall
   hold={() => !!overlay.byUser && adding && (!!selected.length || !!home)} onhold={() => (adding = false)}>
   {#if mine}
     <div class="directions">

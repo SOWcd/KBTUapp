@@ -105,7 +105,7 @@
   </Row>
 {/snippet}
 
-<Sheet {overlay} heading={cw('suggestedPeople')} icon={UsersRound} tall>
+<Sheet {overlay} title={cw('title')} heading={cw('suggestedPeople')} icon={UsersRound} tall>
   {#if student}
     <div class="suggestions">
       {#if result?.active}

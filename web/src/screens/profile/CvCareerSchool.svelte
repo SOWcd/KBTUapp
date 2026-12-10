@@ -3,6 +3,7 @@
   import { untrack } from 'svelte';
   import { cvProgramLabel } from '../../lib/i18n/cvPrograms';
   import { t } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/cv';
   import { session } from '../../lib/state/session.svelte';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
@@ -30,7 +31,7 @@
   }
 </script>
 
-<Sheet {overlay} heading={school} icon={GraduationCap} tall>
+<Sheet {overlay} title={cw('title')} heading={school} icon={GraduationCap} tall>
   {#if mine}
     <Group>
       {#each programmes as id (id)}
