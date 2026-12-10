@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The Forum tab: a personalized order and the public channel's own. On top one solid card, the desk: the way to write
-  // (my face, a quiet prompt, the pen; ChannelCompose grows out of that row) over the tab's places, in the text's ink.
+  // The Forum tab: the public channel's posts, the newest first, one list with no filters. On top one solid card, the
+  // desk: the way to write (my face, a quiet prompt) with the tab's other places behind its ⋯, over one row to the
+  // subjects' and teachers' reviews. A review in the feed wears its subject as a chip that opens the subject's card.
   // Under it each post is a card: the face (an accent dot on it: new since my last visit), the name over the time, the
   // words, then one row: the app's heart, Telegram's reactions as bare counts (read-only: they are Telegram's), who
   // replied, Share, and the one way to the comments, which live in Telegram (a grey button with its mark and the
@@ -13,11 +14,10 @@
   import { tick, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
-  import { fade, type TransitionConfig } from 'svelte/transition';
+  import type { TransitionConfig } from 'svelte/transition';
   import { calm } from '../../ui/fold';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
-  import SquarePen from '@lucide/svelte/icons/square-pen';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -28,9 +28,10 @@
   import { menu } from '../../ui/menu';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Megaphone from '@lucide/svelte/icons/megaphone';
+  import UsersRound from '@lucide/svelte/icons/users-round';
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import BookOpen from '@lucide/svelte/icons/book-open';
-  import MessageSquareQuote from '@lucide/svelte/icons/message-square-quote';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import Check from '@lucide/svelte/icons/check';
   import Footprints from '@lucide/svelte/icons/footprints';
@@ -38,16 +39,17 @@
   import { initials } from '../../ui/OrgLogo.svelte';
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
   import { session, asStudent } from '../../lib/state/session.svelte';
-  import Segmented from '../../ui/Segmented.svelte';
-  import { channel, loadChannel, markChannelSeen, refreshChannel, selectChannelOrder, touched } from '../../lib/state/channel.svelte';
+  import Chip from '../../ui/Chip.svelte';
+  import { channel, loadChannel, markChannelSeen, refreshChannel, touched } from '../../lib/state/channel.svelte';
   import { loadOlder, pendingHearts, removeChannelPost, toggleComing, toggleHeart } from '../../lib/state/channelActions.svelte';
   import { ui, say, overlays } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { t, tn } from '../../lib/i18n/index.svelte';
+  import { i18n, t, tn } from '../../lib/i18n/index.svelte';
   import { nickName } from '../../lib/i18n/nicks';
   import { haptic, on, openLink, shareCard } from '../../lib/tg';
   import { count } from '../../lib/stats';
-  import { phrase, loadResearch } from '../../lib/state/data.svelte';
+  import { data, phrase, loadResearch } from '../../lib/state/data.svelte';
+  import { subj, subjIndex } from '../../lib/state/subjects.svelte';
   import { ago, nowTs } from '../../lib/time';
   import { compact } from '../../lib/chats';
   import { TAB_ICON } from '../../ui/icons';
@@ -59,7 +61,7 @@
   import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
   const TOP = $derived(ui.pills ? 0 : PULL); // the pull-down search field above the feed: not where the bar has the search (PullSearch)
   import { hit } from '../../lib/search';
-  import { reviewText } from '../../lib/subjects';
+  import { nameOf, reviewText, subjectOf } from '../../lib/subjects';
   import { compose, kept, keyOf, type Pic } from './ChannelCompose.svelte';
 
   // A card (or the "N new" line, the pill) comes and goes in place by opacity and a touch of scale, the compositor's
@@ -106,7 +108,7 @@
 
   // the line stands above the first post seen before, when some new one is above it: "N new", how many
   const cut = $derived.by(() => {
-    if (channel.order !== 'new' || focusedPost) return null;
+    if (focusedPost) return null;
     const i = list.findIndex((p) => p.status === 'live' && !!p.msg && p.msg <= (since ?? 0)), n = i > 0 ? list.slice(0, i).filter(fresh).length : 0;
     return n ? { id: list[i].id, n } : null;
   });
@@ -222,20 +224,32 @@
   // the channel takes posts from KBTU-confirmed students only (a typed-in ID could be anyone's): the rest sign in first
   function write() {
     haptic.tap();
-    // from the Advice order a tip, anonymous unless they switch it
-    const draft = channel.order === 'advice' ? { body: kept.body, photos: kept.photos, anon: true, topic: 'advice' } : undefined;  // the unsent words and photos stay
-    if (!me?.student) asStudent(() => compose(draft));
+    if (!me?.student) asStudent(() => compose());
     else if (me.student.manual) sheets.login();
-    else compose(draft);
+    else compose();
   }
 
-  // the tab's places (the desk's lower row): research (the students' voice), the subjects' cards (SUBJECTS_FILE) and
-  // the other way to speak up (APPEALS: to the SG alone)
-  const doors = $derived([
-    { icon: ChartNoAxesColumn, label: t('research.title'), go: () => sheets.research() },
-    ...(me?.subjects ? [{ icon: MessageSquareQuote, label: t('rv.door'), go: () => sheets.subjects(true) }, { icon: BookOpen, label: t('sj.row'), go: () => sheets.subjects() }] : []),
-    ...(me?.appeals ? [{ icon: Megaphone, label: t('apl.chip'), go: () => sheets.appeals() }] : []),
+  // The desk in three looks for the owner to pick from: ?fv=a the feed alone (the reviews in the ⋯ too), ?fv=b one row
+  // to the reviews (as it ships with no switch), ?fv=c my subjects as chips under the desk.
+  // shortcut: a link switch read once; when he picks, the other two looks and this line go
+  const look = (['a', 'b', 'c'] as const).find((k) => k === new URLSearchParams(location.search).get('fv')) ?? 'b';
+  // the tab's other places, behind the desk's ⋯: the subjects' cards (study partners), research (the students' voice)
+  // and the other way to speak up (to the SG alone)
+  const places = $derived([
+    ...(me?.subjects ? [...(look === 'a' ? [{ label: t('rv.title'), icon: BookOpen, onselect: () => sheets.subjects(true) }] : []),
+      { label: t('sj.partners'), icon: UsersRound, onselect: () => sheets.subjects() }] : []),
+    { label: t('research.title'), icon: ChartNoAxesColumn, onselect: () => sheets.research() },
+    ...(me?.appeals ? [{ label: t('apl.chip'), icon: Megaphone, onselect: () => sheets.appeals() }] : []),
   ]);
+  // how many reviews there are (the row's end), and for the chips my subjects: the timetable's and the ones I'm listed on
+  const reviewed = $derived(Object.values(subj.all?.reviews ?? {}).reduce((a, n) => a + n, 0));
+  const mine = $derived.by(() => {
+    if (look !== 'c' || !subj.all) return [];
+    const idx = subjIndex(), ids = new Set([...subj.all.mine, ...data.schedule.map((c) => subjectOf(c, idx)?.id)]);
+    return subj.all.subjects.filter((s) => ids.has(s.id)).slice(0, 8);
+  });
+  // a review's subject, from the line the server put over its words
+  const subjectLine = (body: string) => /^\u{1F4DA}\s*([^\n]*)/u.exec(body)?.[1] ?? '';
 
   // an ask for help: "I'm coming" (a confirmed student, as for writing), on at once; time left in the head
   function coming(p: ChannelFeedPost) {
@@ -308,33 +322,34 @@
     <Button kind="glass" size="s" onclick={seeNew}>{#snippet icon()}<ArrowUp size={16} strokeWidth={2.4} />{/snippet}{tn('fc.newSince', waiting)}</Button>
   </span>{/if}</div>
   <div class="desk">
-    <!-- the way to write: the whole row is the tap (the prompt's button reaches over it; the pen is a round button of
-         its own, never one inside another) -->
+    <!-- the way to write: the whole row is the tap (the prompt's button reaches over it); the ⋯ at its end, a button of
+         its own above that reach, holds the tab's other places -->
     <div class="compose" data-compose>
       <button class="open" onclick={write}>
         {#if me}<Avatar person={me} size={36} tappable={false} />{:else}<span class="av anon" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>{/if}
         <span class="prompt ellipsis">{t('fc.share')}</span>
       </button>
-      <IconButton icon={SquarePen} size="s" label={t('fc.new')} onclick={write} />
+      <span class="places"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('fc.places')} onclick={(e) => { haptic.tap(); menu(e.currentTarget as Element, places, 'end'); }} /></span>
     </div>
-    <!-- the places: cells of the same card behind hairlines, a line icon and a name, so they read as somewhere to go
-         and never as a filter on the feed below; three stack the icon over the name -->
-    <nav class="doors" class:stack={doors.length > 2} aria-label={t('fc.places')}>
-      {#each doors as d (d.label)}
-        <button class="door" onclick={() => { haptic.tap(); d.go(); }}><d.icon size={18} strokeWidth={2} aria-hidden="true" /><span>{d.label}</span></button>
-      {/each}
-    </nav>
+    <!-- the reviews: one row of the same card behind a hairline, somewhere to go and never a filter on the feed -->
+    {#if me?.subjects && look === 'b'}
+      <button class="know" onclick={() => { haptic.tap(); sheets.subjects(true); }}>
+        <BookOpen size={20} strokeWidth={2} aria-hidden="true" />
+        <span class="kt"><b class="ellipsis">{t('rv.title')}</b><span class="ellipsis">{reviewed ? tn('rv.n', reviewed) : t('rv.first')}</span></span>
+        <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+      </button>
+    {/if}
   </div>
-
-  <div class="order">
-    <Segmented items={[{ value: 'for_you', label: t('fc.forYou') }, { value: 'new', label: t('fc.newOrder') }, { value: 'advice', label: t('fc.adviceOrder') }]}
-      value={channel.order} label={t('fc.order')} onchange={(order) => { haptic.select(); focusRequest++; focusedPost = null; selectChannelOrder(order); }} />
-  </div>
+  <!-- my subjects, each a way to its card (its reviews, and writing one); the last chip is the whole list -->
+  {#if me?.subjects && look === 'c'}
+    <div class="mine" role="group" aria-label={t('rv.title')}>
+      {#each mine as s (s.id)}<Chip icon={BookOpen} onclick={() => { haptic.tap(); sheets.subject(s.id); }}><span class="cut ellipsis">{nameOf(s, i18n.lang)}</span></Chip>{/each}
+      <Chip quiet onclick={() => { haptic.tap(); sheets.subjects(true); }}>{t('rv.all')}</Chip>
+    </div>
+  {/if}
 
   {#if feed.length}
-    <!-- another order is another list: swapped whole with one quick fade, not every card shuffling past the others -->
-    {#key channel.order}
-    <div class="feed" class:settled in:fade={{ duration: calm() ? 0 : 180 }}>
+    <div class="feed" class:settled>
       {#each rows as r, i (r === 'nw' ? r : keyOf(r))}
         <!-- one element per row (flip needs it) -->
         <div class="item" animate:flip={{ duration: calm() ? 0 : 320, easing: cubicOut }} transition:card>
@@ -345,6 +360,7 @@
         {@const live = (p.msg ?? 0) > 0 && p.status === 'live'}
         {@const why = p.mine && p.human ? heldWhy(p) : undefined}
         {@const quote = p.mine && p.human ? (channel.why[p.id] ?? p.review?.explain)?.quote : undefined}
+        {@const sid = p.topic?.startsWith('sj:') ? p.topic.slice(3) : null}
         <article class="post" style:--i={Math.min(i, 8)} class:off={p.status === 'hidden'} class:lit={lit === p.id} data-post={p.id}>
           <!-- the face, the name and when, my mark; the post's one menu at the end -->
           <div class="head">
@@ -361,15 +377,16 @@
               {:else}<b class="ellipsis">{nickName(p.nick) ?? p.sign}</b>{/if}
               <span class="meta"><span>{ago(p.at)}{#if p.edited} · {t('fc.edited')}{/if}</span>
                 {#if m}<span class="mk {m.tone}">{t(m.key)}</span>
-                {:else if p.hot && live}<span class="mk hot">{t('fc.hot')}</span>
-                {:else if p.topic === 'advice' && channel.order !== 'advice'}<span class="mk quiet">{t('fc.adviceTag')}</span>{/if}</span>
+                {:else if p.hot && live}<span class="mk hot">{t('fc.hot')}</span>{/if}</span>
             </span>
             {#if live}<span class="end"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('common.more')} onclick={(e) => more(e, p)} /></span>
             {:else if p.mine && p.id > 0}<span class="end"><IconButton kind="plain" size="s" icon={Trash2} label={t('fc.delete')} onclick={() => drop(p)} /></span>{/if}
           </div>
           <!-- an ask for help: a tinted line over the words (what it is, how long it stays); the one primary "I'm coming" under them -->
           {#if p.help}<p class="flag"><LifeBuoy size={14} strokeWidth={2.4} aria-hidden="true" />{t('fc.help')} · {left(p.help.until)}</p>{/if}
-          <p class="tx" class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={p.body} {quote} /></p>
+          <!-- a review: its subject over the words, the way to that subject's card and its other reviews -->
+          {#if sid}<button class="subj" onclick={() => { haptic.tap(); sheets.subject(sid); }}><BookOpen size={14} strokeWidth={2.2} aria-hidden="true" /><span class="ellipsis">{subjectLine(p.body)}</span></button>{/if}
+          <p class="tx" class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
           <!-- right under the words it opens, above the photos -->
           {#if long[p.id] && !open[p.id]}<span class="more"><Button kind="plain" size="s" onclick={() => { open[p.id] = true; }}>{t('common.more')}</Button></span>{/if}
           <!-- the photos (up to 4, the channel's album): a tap shows them whole -->
@@ -432,16 +449,13 @@
       {/each}
       {#if searching && !matched.length}<EmptyState inline text={t(channel.more ? 'fc.searchLoaded' : 'clubs.nothing')} />{/if}
     </div>
-    {/key}
   {:else if searching && channel.feed}
     <EmptyState inline text={t(channel.more ? 'fc.searchLoaded' : 'clubs.nothing')} />
-  {:else if channel.feed && channel.order === 'advice'}
-    <EmptyState icon={Lightbulb} title={t('fc.adviceEmpty')} text={t('fc.adviceEmptyText')} />
   {:else if channel.feed}
     <EmptyState icon={TAB_ICON.forum} title={t('fc.emptyTitle')} text={t('fc.emptyText')} />
   {/if}
 
-  {#if channel.more}<div class="earlier"><Button kind="plain" size="m" loading={older} onclick={earlier}>{t(searching && !matched.length ? 'fc.searchMore' : channel.order === 'new' ? 'fc.earlier' : 'fc.more')}</Button></div>{/if}
+  {#if channel.more}<div class="earlier"><Button kind="plain" size="m" loading={older} onclick={earlier}>{t(searching && !matched.length ? 'fc.searchMore' : 'fc.earlier')}</Button></div>{/if}
   <div class="tail"></div>
 </div>
 
@@ -461,16 +475,28 @@
   .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); text-align: left; }
   .open::before { content: ''; position: absolute; inset: 0; } /* the whole row is the tap */
   .prompt { flex: 1; min-width: 0; font: 450 var(--fs-body)/1.3 var(--font-text); color: var(--text-3); }
-  .doors { display: flex; border-top: 0.5px solid var(--separator); }
-  .door { flex: 1; min-width: 0; min-height: var(--tap); display: flex; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-3) var(--s-2);
-    color: var(--text); font: 600 var(--fs-sub)/1.2 var(--font-text); letter-spacing: -0.01em; -webkit-tap-highlight-color: transparent; }
-  .door + .door { border-left: 0.5px solid var(--separator); }
-  .door:active { opacity: 0.5; }
-  .door :global(svg) { flex: none; }
-  .door span { min-width: 0; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .stack .door { flex-direction: column; gap: var(--s-1); font-size: var(--fs-cap); text-align: center; }
+  .places { position: relative; flex: none; display: flex; --plain-ink: var(--text-3); } /* above the row's reach */
+  .know { width: 100%; min-height: 56px; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-4); border-top: 0.5px solid var(--separator);
+    color: var(--text); text-align: left; -webkit-tap-highlight-color: transparent; }
+  .know:active { opacity: 0.5; }
+  .know > :global(svg) { flex: none; }
+  .know > :global(svg:first-child) { width: 36px; } /* under the face above it */
+  .know > :global(svg:last-child) { color: var(--text-3); }
+  .kt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .kt b { font: 600 var(--fs-sub)/1.25 var(--font-text); letter-spacing: -0.01em; }
+  .kt span { font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  /* my subjects: a row of chips that scrolls sideways and bleeds to the screen's edges (4 px of block room for the hit areas) */
+  .mine { display: flex; gap: var(--s-2); margin: var(--s-2) calc(-1 * var(--gutter)) calc(-1 * var(--s-1)); padding: 4px var(--gutter); overflow-x: auto; scrollbar-width: none; }
+  .mine::-webkit-scrollbar { display: none; }
+  .cut { max-width: 180px; }
+  /* a review's subject: a quiet capsule over the words */
+  .subj { align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-top: var(--s-3); padding: 0 var(--s-3) 0 10px;
+    border-radius: var(--r-full); background: var(--fill); color: var(--text-2); font: 600 var(--fs-cap)/1.2 var(--font-text); position: relative; }
+  .subj::before { content: ''; position: absolute; inset: -8px 0; } /* 44 to the finger */
+  .subj:active { opacity: 0.6; }
+  .subj :global(svg) { flex: none; }
+  .subj + .tx { margin-top: var(--s-2); }
 
-  .order { margin-top: var(--s-3); }
   .feed { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); }
   .post { position: relative; display: flex; flex-direction: column; padding: var(--s-4); }
   .feed:not(.settled) .post { animation: rise 320ms var(--ease) backwards; animation-delay: calc(var(--i) * 30ms); } /* the first screen settles top down */

@@ -17,7 +17,7 @@ def _next_id(con, table: str) -> int:
         RETURNING CAST(value AS INTEGER)""", f"last:{table}")[0]
 
 
-TOPICS = (None, "advice")  # the Forum's Advice (its own order, by reactions); None: an ordinary post; 'sj:<id>': a review (head)
+TOPICS = (None, "advice")  # None: an ordinary post; 'sj:<id>': a review (head); "advice": what older app copies still send, an ordinary post now
 
 
 def with_head(head: str | None, text: str, pics: list) -> str:

@@ -29,7 +29,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/forum-posts/feed/page")
     def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new", "advice"] = "for_you", cursor: str | None = None):
-        return F.feed_page(con, v, order, cursor)
+        return F.feed_page(con, v, "new", cursor)  # one order, the newest first; `order`: what older app copies still send
 
     @api.get("/api/forum-posts/feed/post/{pid}")
     def fchan_post(pid: int, con: Con, v: FChan, _: NoStore):

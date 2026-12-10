@@ -103,7 +103,7 @@
   import ChannelRefused from './ChannelRefused.svelte';
 
   let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
-  const edit = untrack(() => draft?.edit), topic = untrack(() => draft?.topic ?? null);  // topic: 'advice' from the Advice order  // editing my live post: no mode switch, the same photos' count, the new-post draft untouched
+  const edit = untrack(() => draft?.edit), topic = untrack(() => draft?.topic ?? null);  // topic: 'sj:<id>', a subject's review  // editing my live post: no mode switch, the same photos' count, the new-post draft untouched
   const store = topic?.startsWith('sj:') ? (reviews[topic] ??= { body: '', anon: true, photos: [], asking: false, hours: 3 }) : kept;
   let body = $state(untrack(() => draft?.body ?? store.body)), anon = $state(untrack(() => draft?.anon ?? store.anon));
   // the photos (up to 4): each uploads as it's picked, its preview at once (the phone's own) till the server's comes
@@ -316,7 +316,7 @@
   <div class="top">
     {#key anon || !session.me}<span class="face">{#if anon || !session.me}<span class="av" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>
     {:else}<Avatar person={session.me} size={36} tappable={false} />{/if}</span>{/key}
-    <span class="who" aria-live="polite"><b class="ellipsis">{edit ? edit.sign : anon ? t('fc.nickNew') : sign}</b><span class="sub" class:sos={asking}>{asking ? t('fc.help') : topic === 'advice' ? t('fc.adviceTo') : topic ? t('rv.to') : t('fc.toChannel')}</span></span>
+    <span class="who" aria-live="polite"><b class="ellipsis">{edit ? edit.sign : anon ? t('fc.nickNew') : sign}</b><span class="sub" class:sos={asking}>{asking ? t('fc.help') : topic ? t('rv.to') : t('fc.toChannel')}</span></span>
     <!-- Send, primary once it can send. Never disabled: held, a tap says why (the hints are a live region) -->
     <span class="send" class:held={!ready}><Button kind={ready ? 'primary' : 'gray'} size="s" round label={t('fc.post')} onclick={send}>
       {#snippet icon()}<ArrowUp size={18} strokeWidth={2.4} aria-hidden="true" />{/snippet}

@@ -211,6 +211,23 @@ def big(path: str, n: int = 2000) -> None:
     con.close()
 
 
+def subjects(path: str) -> None:
+    """--subjects: the subjects' cards on (a made-up catalogue beside the database, where SUBJECTS_FILE looks by default;
+    Ali's timetable has the first three) and one anonymous review of a subject in the Forum."""
+    cards = [{"id": i, "names": {"ru": n, "kk": n, "en": n}, "alt": [], "codes": [c], "credits": 3, "school": None}
+             for i, n, c in (("ads", "Algorithms and Data Structures", "CSCI2105"), ("phys", "Physics", "PHYS1201"),
+                             ("linal", "Linear Algebra", "MATH1203"), ("calc", "Calculus 2", "MATH1246"))]
+    (Path(path).parent / "subjects.json").write_text(json.dumps({"subjects": cards}), encoding="utf-8")
+    con = db.connect(path)
+    now = int(time.time())
+    with db.tx(con):
+        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, topic, nick_a, nick_n)
+            VALUES (60, 1, ?, 1, 'live', 160, ?, ?, 'sj:ads', 2, 5)""",
+                    ("\U0001f4da Algorithms and Data Structures\n\nThe labs are the whole course: start each one the day it opens. "
+                     "The lecturer explains well and answers after class, the final repeats the practice tasks.", now - 1200, now - 1200))
+    con.close()
+
+
 def clubs(path: str) -> None:
     """--clubs: a Clubs tab worth looking at (the screen snapshots): KBTU's clubs by their real names, lanyard slugs and
     logos (the app's own assets), each over the registry's size bar, with open rounds, quiet ones, Dana in two of them
@@ -409,6 +426,7 @@ def main() -> None:
     ap.add_argument("--fake-ai", action="store_true", help="a made-up assistant model (fake_ai_app)")
     ap.add_argument("--big", action="store_true", help="2000 more people on the long lists (big); Dana is the app's admin")
     ap.add_argument("--clubs", action="store_true", help="a dozen real-looking clubs for the Clubs tab (clubs)")
+    ap.add_argument("--subjects", action="store_true", help="the subjects' cards on, with one review in the Forum (subjects)")
     ap.add_argument("--now", type=int, help="the clock starts at this Unix time (stable screens for snapshots)")
     ap.add_argument("--ako", action="store_true", help="the Academy of Corporate Education takes applications (ako)")
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
@@ -423,6 +441,8 @@ def main() -> None:
         big(a.db)
     if a.clubs:
         clubs(a.db)
+    if a.subjects:
+        subjects(a.db)
     if a.covers:
         covers(a.db, a.covers)
     if os.environ.get("MEMBERS_MAIL_FROM"):  # a client's deployment (the brand workflow): Bota hasn't confirmed herself yet
