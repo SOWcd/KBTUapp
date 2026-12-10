@@ -89,6 +89,13 @@ test('Afisha, the top', async ({ open }) => {
   await shot(await ali(open), 'afisha');
 });
 
+// the day's cards page sideways: the forum's warmest post of the day, swiped to
+test('Afisha, the forum card', async ({ open }) => {
+  const p = await ali(open);
+  const card = p.page.locator('.heroes .slot', { hasText: tr('tab.forum') });
+  await shot(p, 'afisha-forum-card', undefined, false, () => card.evaluate((el) => el.scrollIntoView({ inline: 'start', block: 'nearest', behavior: 'instant' })));
+});
+
 // The Afisha's first screen in its three new looks (lib/ux.ts), for the owner to pick from: at 390x844, over qa.py's
 // coverless events and over a drawn poster, saved beside the baselines (e2e/snapshots/ux: looked at, never compared,
 // never committed). Goes with the looks once he picks.

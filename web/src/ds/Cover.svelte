@@ -4,7 +4,7 @@
   // `position`: the picture's focus as a CSS object-position; `lazy`: a picture below the first screen.
   // A picture that fails (offline) leaves the frame as if there were none.
   let { src, alt, ratio = 'wide', scrim = 'none', monogram = '', round = 'lg', position, lazy = false }: {
-    src?: string; alt: string; ratio?: 'hero' | 'wide' | 'compact' | 'header' | 'today'; scrim?: 'none' | 'bottom' | 'top' | 'today';
+    src?: string; alt: string; ratio?: 'hero' | 'wide' | 'compact' | 'header' | 'fill'; scrim?: 'none' | 'bottom' | 'top';
     monogram?: string; round?: 'none' | 'xs' | 'sm' | 'lg'; position?: string; lazy?: boolean;
   } = $props();
   let loaded = $state(false), failed = $state<string>();
@@ -28,7 +28,7 @@
   .ra-wide { aspect-ratio: var(--ratio-wide); }
   .ra-compact { aspect-ratio: var(--ratio-compact); }
   .ra-header { aspect-ratio: var(--ratio-header); }
-  .ra-today { aspect-ratio: var(--ratio-today); }
+  .ra-fill { height: 100%; } /* its card gives the size (HeroCard) */
   /* inside a card that rounds it: square, a hairline only where the card goes on under it */
   .r-none::after { border-width: 0 0 var(--hairline); }
   .r-xs { border-radius: var(--radius-xs); }
@@ -40,7 +40,6 @@
   .scrim { position: absolute; inset: 0; pointer-events: none; }
   .scrim.bottom { background: var(--scrim-cover); }
   .scrim.top { background: var(--scrim-cover-top); }
-  .scrim.today { background: var(--scrim-today); }
   .wait { background: var(--color-fill-1); }
   .wait::before { content: ''; position: absolute; inset: 0; background: var(--shimmer-gradient); background-size: 200% 100%;
     animation: sweep var(--shimmer-dur) linear infinite; }

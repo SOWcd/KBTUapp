@@ -476,7 +476,7 @@
   {#if fresh === '26'}
     {#await import('./Today26.svelte') then m}
       <m.default {searching} {cards} {now} events={coming} tickets={rest} askSched={showClasses && askSched} {look} {backOf} {canGo} {tap}
-        head={intro} {circles} />
+        seen={(i) => (at = i)} head={intro} {circles} />
     {/await}
   {:else if fresh}
     {@const v = fresh}

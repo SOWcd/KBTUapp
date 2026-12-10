@@ -128,7 +128,7 @@ Shared states: pressed (§7), disabled = opacity .4 and no pointer events, focus
    - Cover + scrim with 16 padding. Top-left Badges. Bottom: title (title-2, 2 lines) and meta (callout, on-media-2, "18:30 · Hall 2"). Optional trailing IconButton S (save).
    - Variants: `hero` 4:5, `wide` 3:2, `compact` 1:1 at 160w with a headline title.
    - Pressed scale .98. No shadow.
-   - **HeroCard** (the Today lead): picture at `--ratio-today` (16:9, 3:2, 5:4 as the screen gets taller, so the next section shows above the island) with the eyebrow and the title over `--scrim-today`; under it a solid `surface-1` foot with the meta and the one primary Button S. No picture: the same words on the surface, never a drawn one.
+   - **HeroCard** (a Today card; up to three side by side, snapped, the next one's edge in view, dots under them): the whole card is media at `--ratio-today` (5:4, 1:1, 4:5 as the screen gets taller), dark in both themes. Top-left Badge for what is mine ("You're going", friends going). Over the foot, on `--scrim-today`: the eyebrow, the title, then under a hairline the lockup (Avatar S, name and place, the one primary Button S). No picture: the item's own colour as one calm field (`--scrim-field`) with its 3D emoji large in the middle (the owner's pick, Dec 10). A forum post is its words (title-2, 4 lines), its reactions' count and "Read"; never its author.
 9. **ListRow**
    - Min-h 56 (72 with subtitle), pad-x 16, gap 12.
    - Leading: icon 24 (text-2), Avatar 40 or thumb 48 (radius xs).

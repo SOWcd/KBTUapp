@@ -1,51 +1,79 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Emoji from '../ui/Emoji.svelte';
+  import Avatar from './Avatar.svelte';
+  import Badge from './Badge.svelte';
   import Cover from './Cover.svelte';
+  import Icon, { type IconName } from './Icon.svelte';
 
-  // The Today screen's lead (DESIGN.md §10.8): one card, the picture on top with two lines over its foot (when, then
-  // the title), and a solid foot under it for whose it is and the one action. The words on the picture stay inside
-  // --scrim-today's dark half; everything else is on a solid surface. No picture: the same words on the surface.
-  let { src, position, eyebrow, title, meta, monogram, onclick, onpointerdown, action }: {
-    src?: string; position?: string; eyebrow?: string; title: string; meta?: string; monogram?: string;
+  // A Today card (DESIGN.md §10.8): one tall piece of media, dark in both themes. Its face is the picture, or with none
+  // the item's own colour as one calm field with its 3D mark standing large in the middle. Over the foot: when, the
+  // title, then a lockup under a hairline (whose it is, where, the one action). A badge at the top says what is mine.
+  // `long`: a person's words instead of a title (a forum post): a step smaller, up to four lines.
+  let { src, position, lazy = false, emoji, color, badge, eyebrow, title, long = false, meta, sub, face, icon, onclick, onpointerdown, action }: {
+    src?: string; position?: string; lazy?: boolean; emoji?: string | null; color?: string; badge?: string; eyebrow?: string; title: string;
+    long?: boolean; meta?: string; sub?: string; face?: { name: string; src?: string }; icon?: IconName;
     onclick?: (e: MouseEvent) => void; onpointerdown?: (e: PointerEvent) => void; action?: Snippet;
   } = $props();
 </script>
 
-<article class="hc" class:bare={!src}>
-  <button type="button" class="hit" aria-label={title} {onclick} {onpointerdown}></button>
-  <div class="pic">
-    {#if src}<Cover {src} alt="" ratio="today" scrim="today" round="none" {monogram} {position} />{/if}
-    <div class="words">
-      {#if eyebrow}<span class="eye">{eyebrow}</span>{/if}
-      <span class="title">{title}</span>
-    </div>
+<article class="hc" class:long class:pic={!!src} data-theme="dark" style:--c={color}>
+  <div class="art" class:drawn={!src}>
+    {#if src}<Cover {src} alt="" ratio="fill" round="none" {position} {lazy} />{/if}
   </div>
-  {#if meta || action}
-    <div class="foot">
-      <span class="meta">{meta}</span>
-      {#if action}<span class="action">{@render action()}</span>{/if}
-    </div>
-  {/if}
+  <button type="button" class="hit" aria-label={title} {onclick} {onpointerdown}></button>
+  <div class="top">
+    {#if badge}<span class="flag"><Badge variant="on-media" label={badge} /></span>{/if}
+    {#if !src}<span class="mark"><Emoji name={emoji ?? 'sparkles_3d'} size={168} /></span>{/if}
+  </div>
+  <div class="words">
+    {#if eyebrow}<span class="eye">{eyebrow}</span>{/if}
+    <span class="title">{title}</span>
+    {#if meta || action}
+      <div class="lock">
+        {#if face}<Avatar name={face.name} src={face.src} size="s" />{:else if icon}<Icon name={icon} size="m" />{/if}
+        <span class="who"><span class="meta">{meta}</span>{#if sub}<span class="sub">{sub}</span>{/if}</span>
+        {#if action}<span class="action">{@render action()}</span>{/if}
+      </div>
+    {/if}
+  </div>
 </article>
 
 <style>
-  .hc { position: relative; overflow: hidden; border-radius: var(--radius-lg); background: var(--color-surface-1);
-    transition: transform var(--dur-instant) var(--ease-standard); }
-  .hc::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border: var(--hairline) solid var(--color-separator); }
+  /* no overflow here: a clipped box loses its content's minimum height, and on a short phone the words must win over the ratio */
+  .hc { position: relative; display: flex; flex-direction: column; width: 100%; aspect-ratio: var(--ratio-today); border-radius: var(--radius-lg);
+    color: var(--color-on-media); transition: transform var(--dur-instant) var(--ease-standard); }
   .hc:has(.hit:active) { transform: scale(var(--press-scale-card)); }
+  .art { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; background: var(--color-surface-1); }
+  .art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border: var(--hairline) solid var(--color-separator); }
+  .drawn { background: var(--scrim-field), var(--c, var(--color-surface-2)); }
   /* the whole card is one button; the action sits above it */
   .hit { position: absolute; inset: 0; z-index: var(--z-sticky); border: 0; margin: 0; padding: 0; border-radius: inherit; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .hit:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-  .pic { position: relative; }
-  .words { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4); pointer-events: none; color: var(--color-on-media); }
-  .eye { font: var(--type-caption-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .top { position: relative; flex: 1; min-height: var(--space-8); display: flex; pointer-events: none; }
+  .flag { position: absolute; z-index: var(--z-base); top: var(--space-3); left: var(--space-3); display: flex; }
+  /* the mark fills the room the words leave, so it never runs under them */
+  .mark { position: relative; flex: 1; margin: var(--space-6) var(--space-8) var(--space-1); }
+  .mark :global(.emoji) { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .words { position: relative; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-4); pointer-events: none; }
+  /* over a picture the words bring their own dark, as tall as they are: the poster above them stays clean */
+  .pic .words { padding-top: var(--space-16); border-radius: 0 0 var(--radius-lg) var(--radius-lg); background: var(--scrim-today); }
+  .eye { font: var(--type-caption-strong); color: var(--color-on-media-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   .title { font: var(--type-hero); letter-spacing: var(--tracking-display); text-wrap: balance; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .bare .words { position: static; padding-top: var(--space-5); color: var(--color-text-1); }
-  .bare .eye { color: var(--color-text-2); }
-  .bare .title { -webkit-line-clamp: 3; line-clamp: 3; }
-  .foot { display: flex; align-items: center; gap: var(--space-3); min-height: var(--row-h); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); }
-  .bare .foot { border-top: var(--hairline) solid var(--color-separator); }
-  .meta { flex: 1; min-width: 0; font: var(--type-callout); color: var(--color-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .action { position: relative; z-index: var(--z-island); flex: none; display: inline-flex; }
+  .long .title { font: var(--type-title-2); text-wrap: pretty; -webkit-line-clamp: 4; line-clamp: 4; }
+  .lock { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-s); margin-top: var(--space-2); padding-top: var(--space-3);
+    border-top: var(--hairline) solid var(--color-separator); }
+  .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .meta, .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { font: var(--type-callout-strong); }
+  .sub { font: var(--type-caption); color: var(--color-on-media-2); }
+  .action { position: relative; z-index: var(--z-island); flex: none; display: inline-flex; pointer-events: auto; }
+  /* the mark drifts a little against the swipe (the browser's own scroll timeline: no script, off under reduced motion) */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .mark { animation: drift linear both; animation-timeline: view(inline); }
+    }
+  }
+  @keyframes drift { from { transform: translateX(var(--space-6)); } to { transform: translateX(calc(-1 * var(--space-6))); } }
 </style>

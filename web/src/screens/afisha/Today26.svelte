@@ -1,11 +1,13 @@
 <script lang="ts">
   // The Afisha's first screen on the new design system (ds/, DESIGN.md; lib/ux.ts); List.svelte loads it in place of its
-  // top row, hero, "Your events" and the timetable card, with the same data and taps: the organisations' circles, one
-  // lead card with the real poster (never a drawn one), my ticket as a row, then what is on now and what comes soon. No
+  // top row, hero, "Your events" and the timetable card, with the same data and taps: the organisations' circles, the
+  // day's three cards side by side (the moment's event or my ticket first, then the picks: a forum post, news, a club's
+  // event; a swipe pages them, the next one's edge always in view), my other ticket as a row, then what is on now and
+  // what comes soon. A card with no picture is drawn from its colour and its 3D mark. No
   // header of its own and no next-class row (owner, Dec 10): the bar above has the search and the places. Everything it
   // shows is the app's own data.
-  // shortcut: the lead alone, picks #2 and #3 are not paged; the days' list under it is List.svelte's as it ships.
-  // If this look wins, the list moves onto ds/ too and First.svelte goes.
+  // shortcut: the days' list under it is List.svelte's as it ships. If this look wins, the list moves onto ds/ too and
+  // First.svelte goes.
   import type { Snippet } from 'svelte';
   import type { ChannelFeedPost, ClassItem, EventCard, Media, Post } from '../../lib/api';
   import type { Pick as HeroPick } from '../../lib/hero';
@@ -13,7 +15,7 @@
   import { touchAhead } from '../../lib/touch';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { t, money, placeOf } from '../../lib/i18n/index.svelte';
+  import { t, money, placeOf, friendsLine } from '../../lib/i18n/index.svelte';
   import { soon, time, multiDay, daySpan } from '../../lib/time';
   import { coverFor, focusPos } from '../../lib/photo';
   import { shortOf } from '../../lib/short';
@@ -32,9 +34,11 @@
     /** the events ahead or on, soonest first; my tickets but the lead's */
     events: EventCard[]; tickets: EventCard[]; askSched: boolean;
     look: (c: Exclude<Card, { e: EventCard }>) => Look; backOf: (c: Card) => { pic: Pic | null; color: string };
-    canGo: (e: EventCard) => boolean; tap: (c: Card) => void; head: Snippet; circles: Snippet;
+    canGo: (e: EventCard) => boolean; tap: (c: Card) => void;
+    /** the card in view changed (a show counts for it alone) */
+    seen: (i: number) => void; head: Snippet; circles: Snippet;
   };
-  let { searching, cards, now, events, tickets, askSched, look, backOf, canGo, tap, head, circles }: Props = $props();
+  let { searching, cards, now, events, tickets, askSched, look, backOf, canGo, tap, seen, head, circles }: Props = $props();
 
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1); // a line's first letter ("tomorrow · 18:30" leads its card)
   const when = (e: EventCard) => `${soon(e.startsAt, now)} · ${multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)}`;
@@ -44,19 +48,28 @@
   // no poster: the club's initial (as the cards), never an empty grey square
   const rowThumb = (e: EventCard) => ({ src: thumbOf(e)?.thumb, alt: '', monogram: by(e).charAt(0) });
 
-  // the lead: the first pick, any kind, as the card reads it
-  const lead = $derived.by(() => {
-    const c = cards[0];
-    if (!c) return null;
-    const pic = backOf(c).pic;
+  // each pick, any kind, as its card reads it
+  const views = $derived(cards.map((c) => {
+    const back = backOf(c), pic = back.pic;
     if ('e' in c) {
-      const e = c.e;
-      return { c, e, pic, eye: cap(when(e)), title: e.title, meta: [by(e), where(e)].filter(Boolean).join(' · '), mono: by(e).charAt(0), room: null, open: (ev: MouseEvent) => sheets.event(e.id, (ev.currentTarget as HTMLElement).parentElement) };
+      const e = c.e, mine = e.my?.status === 'going';
+      return { c, e, pic, emoji: e.emoji, color: back.color, long: false, badge: mine ? t('event.youGo') : e.friends.length ? friendsLine(e.friends.map((f) => f.name)) : undefined,
+        eye: cap(when(e)), title: e.title, meta: by(e), sub: where(e), face: { name: by(e), src: e.org.logo ?? undefined }, icon: undefined, room: null, read: false,
+        open: (ev: MouseEvent) => sheets.event(e.id, (ev.currentTarget as HTMLElement).parentElement) };
     }
-    const x = look(c);
-    return { c, e: null, pic, eye: cap([x.lead, x.line].filter(Boolean).join(' · ')), title: x.title, meta: x.by, mono: x.by.charAt(0), room: x.room, open: () => x.open() };
-  });
-  const leadId = $derived(lead?.e?.id ?? null);
+    const x = look(c), f = 'f' in c ? c.f : null;
+    // a forum post: the person's words are the card, its warmth under them; never whose they are
+    return { c, e: null, pic, emoji: x.item.emoji, color: x.color, long: !!f, badge: undefined, eye: cap([x.lead, x.line].filter(Boolean).join(' · ')), title: x.title,
+      meta: f ? String(f.hearts + f.reactions.reduce((n, r) => n + r.n, 0)) : x.by, sub: '', face: undefined, icon: f ? 'heart' as const : undefined,
+      room: x.room, read: !x.room, open: () => x.open() };
+  }));
+  const leadId = $derived(views[0]?.e?.id ?? null);
+  let at = $state(0); // the card in view (the dots)
+  function slid(ev: Event) {
+    const el = ev.currentTarget as HTMLElement, a = el.children[0] as HTMLElement, b = el.children[1] as HTMLElement | undefined;
+    const i = b ? Math.round(el.scrollLeft / (b.offsetLeft - a.offsetLeft)) : 0; // one card's step
+    if (i !== at) seen((at = i));
+  }
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
   const live = $derived(events.filter((e) => e.startsAt <= now && e.id !== leadId).slice(0, 3));
   const ahead = $derived(events.filter((e) => e.startsAt > now && e.id !== leadId).slice(0, 8));
@@ -73,23 +86,29 @@
   {/if}
 {/snippet}
 
-{#snippet leadAct()}
-  {#if lead?.e}{@render act(lead.e)}
-  {:else if lead?.room}{@const room = lead.room}<Button size="s" icon="map" onclick={() => sheets.map(room)}>{room}</Button>{/if}
-{/snippet}
-
 {@render head()}
 {#if !searching}
   <!-- the organisations' circles lead the screen (owner, Dec 10); my ticket sits under the lead card -->
   {@render circles()}
   <div class="ds t26">
-    {#if lead}{@const m = lead}
-      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-      <div class="heroes lead" class:tix={m.e?.my?.status === 'going'} onclickcapture={() => tap(m.c)}>
-        <HeroCard src={m.pic?.url} position={focusPos(m.pic)} eyebrow={m.eye} title={m.title} meta={m.meta} monogram={m.mono}
-          onpointerdown={(ev) => { const e = m.e; if (e) touchAhead(ev, () => prefetchEvent(e.id)); }} onclick={m.open}
-          action={(m.e && acts(m.e)) || m.room ? leadAct : undefined} />
+    {#if views.length}
+      <div class="heroes" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
+        {#each views as m, i (m.c.key)}
+          {#snippet action()}
+            {#if m.e}{@render act(m.e)}
+            {:else if m.room}{@const room = m.room}<Button size="s" icon="map" onclick={() => sheets.map(room)}>{room}</Button>
+            {:else}<Button variant="primary" size="s" onclick={m.open}>{t('list.read')}</Button>{/if}
+          {/snippet}
+          <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+          <div class="slot" class:tix={m.e?.my?.status === 'going'} onclickcapture={() => tap(m.c)}>
+            <HeroCard src={m.pic?.url} position={focusPos(m.pic)} lazy={i > 0} emoji={m.emoji} color={m.color} badge={m.badge} eyebrow={m.eye} title={m.title}
+              long={m.long} meta={m.meta} sub={m.sub} face={m.face} icon={m.icon}
+              onpointerdown={(ev) => { const e = m.e; if (e) touchAhead(ev, () => prefetchEvent(e.id)); }} onclick={m.open}
+              action={m.e ? (acts(m.e) ? action : undefined) : action} />
+          </div>
+        {/each}
       </div>
+      {#if views.length > 1}<div class="dots" aria-hidden="true">{#each views as m, i (m.c.key)}<i class:on={i === Math.min(at, views.length - 1)}></i>{/each}</div>{/if}
     {/if}
 
     {#if tickets.length || askSched}
@@ -150,6 +169,18 @@
   /* a rail bleeds to the screen's edges and starts at the gutter */
   .rail { display: flex; gap: var(--space-3); margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); overflow-x: auto; overscroll-behavior-x: contain;
     scroll-snap-type: x proximity; scroll-padding-left: var(--gutter); scrollbar-width: none; }
-  .rail::-webkit-scrollbar { display: none; }
+  .rail::-webkit-scrollbar, .heroes::-webkit-scrollbar { display: none; }
+  /* the day's cards: one in view, snapped (the browser's own, no script), the next one's edge past the gap: the reason to swipe */
+  .heroes { display: flex; gap: var(--space-2); margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); overflow-x: auto; overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory; scroll-padding-inline: var(--gutter); scrollbar-width: none; }
+  /* min-width: a flex item never shrinks below its one-line words unless told */
+  .slot { flex: 0 0 calc(100% - var(--space-5)); min-width: 0; display: flex; scroll-snap-align: start; scroll-snap-stop: always; }
+  .slot:only-child { flex-basis: 100%; }
+  .heroes:has(.slot + .slot)::after { content: ''; flex: 0 0 var(--space-2); } /* the end's gutter (a scroller's end padding is lost in older WebKit) */
+  .dots { display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
+  .dots i { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-fill-2); transition: background var(--dur-fast) var(--ease-out); }
+  .dots i.on { background: var(--color-text-1); }
+  /* a computer's window: the cards side by side at a phone's width */
+  @media (min-width: 640px) { .slot, .slot:only-child { flex-basis: calc(var(--card-compact-w) * 2.25); } }
   .rail > :global(*) { scroll-snap-align: start; }
 </style>

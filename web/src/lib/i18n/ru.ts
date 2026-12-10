@@ -1864,6 +1864,7 @@ const ru = {
   'clubs.schoolsOffices': "Школы и офисы",
   'list.search': "Поиск по всему",
   'list.freeRooms': "Свободные аудитории сейчас",
+  'list.read': "Читать",
   'gs.top': "Лучшее совпадение",
   'gs.people': "Люди",
   'gs.places': "Места",

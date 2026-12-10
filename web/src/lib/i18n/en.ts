@@ -1860,6 +1860,7 @@ const en: Dict = {
   'clubs.schoolsOffices': "Schools and offices",
   'list.search': "Search everything",
   'list.freeRooms': "Free rooms now",
+  'list.read': "Read",
   'gs.top': "Top hit",
   'gs.people': "People",
   'gs.places': "Places",

@@ -1860,6 +1860,7 @@ const kk: Dict = {
   'clubs.schoolsOffices': "Мектептер мен кеңселер",
   'list.search': "Барлығынан іздеу",
   'list.freeRooms': "Қазір бос аудиториялар",
+  'list.read': "Оқу",
   'gs.top': "Ең жақсы сәйкестік",
   'gs.people': "Адамдар",
   'gs.places': "Орындар",
