@@ -5,8 +5,12 @@
   //   value (bindable), placeholder, onsend, sending (the button spins), maxlength, label (the send button's name)
   //   as  { me, anon, onchange }: me as the first choice, anonymous (the mask) as the second
   //   pill  one rounded field with the send button inside its right end (the AI apps' bar: the assistant)
+  //   glass  the pill as the screen's floating glass bar (the assistant, a whole-screen page: never inside a sheet's
+  //     own surface); lead: a control before the field, tools: more before the send button (a mic)
   //   focus  takes the focus as it mounts (a stand-in field may hold it till then: App's assistant); its words count as unsent;
   //     a microtask later, so Sheet's unsent-text guard (its onMount runs after ours) sees the focus
+  import type { Snippet } from 'svelte';
+  import { glass as lit } from './glass';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Avatar from './Avatar.svelte';
@@ -17,8 +21,8 @@
 
   type Me = { id: number; name: string; avatar?: string | null };
   type Props = { value?: string; placeholder: string; onsend: () => void; sending?: boolean; maxlength?: number; label?: string;
-    as?: { me: Me; anon: boolean; onchange: (anon: boolean) => void }; pill?: boolean; focus?: boolean };
-  let { value = $bindable(''), placeholder, onsend, sending = false, maxlength = 500, label, as, pill = false, focus = false }: Props = $props();
+    as?: { me: Me; anon: boolean; onchange: (anon: boolean) => void }; pill?: boolean; glass?: boolean; lead?: Snippet; tools?: Snippet; focus?: boolean };
+  let { value = $bindable(''), placeholder, onsend, sending = false, maxlength = 500, label, as, pill = false, glass = false, lead, tools, focus = false }: Props = $props();
 
   const empty = $derived(!value.trim());
   const send = () => { if (!empty && !sending) onsend(); };
@@ -33,7 +37,8 @@
   }
 </script>
 
-<div class={['cmp', { pill }]}>
+<div class={['cmp', { pill: pill || glass, 'glass glass-pill bar': glass, led: !!lead }]} {@attach glass && ((el) => lit(el as HTMLElement).destroy)}>
+  {@render lead?.()}
   {#if as}
     <button class="as" aria-haspopup="menu" aria-label={as.anon ? t('bd.asAnon') : as.me.name} onclick={who}>
       {#if as.anon}<span class="mask"><VenetianMask size={18} strokeWidth={2} /></span>
@@ -42,7 +47,8 @@
   {/if}
   <textarea bind:value rows="1" {maxlength} {placeholder} enterkeyhint="send" data-unsent={focus || undefined}
     {@attach (el) => { if (focus) queueMicrotask(() => { if (el.isConnected) el.focus({ preventScroll: true }); }); }} onkeydown={key} use:grow={132}></textarea>
-  <IconButton kind="filled" icon={ArrowUp} size={pill ? 's' : 'm'} label={label ?? t('cm.send')} disabled={empty} loading={sending} onclick={send} />
+  {@render tools?.()}
+  <IconButton kind="filled" icon={ArrowUp} size={pill || glass ? 's' : 'm'} label={label ?? t('cm.send')} disabled={empty} loading={sending} onclick={send} />
 </div>
 
 <style>
@@ -55,4 +61,7 @@
   /* the pill: the field's ground on the whole bar, the button 4 px in from its right end; a pill on one line (28 px past its half height), a rounded block as it grows */
   .pill { gap: 0; padding: 4px; border-radius: var(--r-xl); background: var(--fill); }
   .pill textarea { min-height: var(--ctl-s); padding: 7px var(--s-2) 7px var(--s-4); background: none; border-radius: 0; }
+  /* the glass bar: taller, its round controls 6 px in; a lead control takes the field's own inset */
+  .bar { padding: 6px; border-radius: var(--r-l); background-color: var(--glass-regular); --plain-ink: var(--text-2); }
+  .led textarea { padding-left: var(--s-1); }
 </style>
