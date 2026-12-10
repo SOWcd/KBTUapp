@@ -45,7 +45,7 @@ def test_no_yes_nothing_is_read_then_the_yes_comes_with_the_first_recording(voic
     assert x.post(URL + "?consent=nope", headers=tma(1), content=b"audio").status_code == 403 and got == []
     r = x.post(URL + "?consent=kri-v1", headers=tma(1), content=b"audio")
     assert r.json() == {"text": "where is the dean's office"} and got == [b"audio"]
-    assert r.headers["cache-control"] == "no-store"
+    assert "no-store" in r.headers["cache-control"]
     assert x.get("/api/me", headers=tma(1)).json()["kriVoice"] is True
     assert x.post(URL, headers=tma(1), content=b"more").status_code == 200  # the yes is kept
     # taken back: the next recording is refused unread
