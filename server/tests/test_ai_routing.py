@@ -128,11 +128,11 @@ def test_assistant(env, con, monkeypatch):
     async def fake(cfg_, http, msgs, **kw):
         seen.append(msgs)
         assert kw["only"] == ai.EU_ONLY   # created with BOARD off (as BOARD=staff): the visible policy names the EU host alone
-        return json.dumps({"text": "Room 180, floor 1.", "actions": [{"type": "map", "room": "180"}, {"type": "map", "room": "999"},
+        return json.dumps({"text": "Room 264, floor 1.", "actions": [{"type": "map", "room": "264"}, {"type": "map", "room": "999"},
                                                                      {"type": "event", "id": 7}, {"type": "event", "id": 8}]}), "x"
     monkeypatch.setattr(llm, "chat", fake)
     r = c.post("/api/assistant", headers=tma(1), json={"q": "where is my dean's office?", "history": [{"role": "user", "text": "hi"}]}).json()
-    assert r == {"text": "Room 180, floor 1.", "actions": [{"type": "map", "room": "180"}, {"type": "event", "id": 7}]}  # nothing made up
+    assert r == {"text": "Room 264, floor 1.", "actions": [{"type": "map", "room": "264"}, {"type": "event", "id": 7}]}  # nothing made up
     brief = seen[0][1]["content"]
     assert "Hackathon" not in seen[0][0]["content"] and brief.endswith("</facts>")       # the facts: data, out of the rules
     assert "SITE" in brief and "Physics" in brief and "room 256" in brief and "Hackathon" in brief and "Ann" not in brief and "24Bann" not in brief
