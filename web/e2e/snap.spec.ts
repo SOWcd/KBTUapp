@@ -5,7 +5,7 @@
 // image (`npm run e2e:snap`: e2e/linux.sh sets PW_WS); without it a test still checks the layout (fixtures.ts `look`: nothing
 // wider than the screen, no text out of its button). Accepting a change: e2e/README.md.
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, settled, type Phone } from './fixtures';
+import { test, expect, settled, mapItem, type Phone } from './fixtures';
 import main from '../src/lib/i18n/ru';
 import clubWords from '../src/lib/i18n/club.ru';
 
@@ -463,7 +463,7 @@ test('the campus map', async ({ open }) => {
   // the map's "free now" rooms are off on this server: it answers 404 by design (client.ts mapRooms)
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
-  await p.page.locator('[data-map] button').click(); // the map opens from the Afisha's top row
+  await (await mapItem(p.page, tr('map.open'))).click(); // the map opens from the Afisha's "More"
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await shot(p, 'map');
 });
@@ -481,7 +481,7 @@ test('the campus map at 430 px', async ({ open, page }) => {
   const p = await ali(open);
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
-  await p.page.locator('[data-map] button').click();
+  await (await mapItem(p.page, tr('map.open'))).click();
   const floors = p.page.getByRole('group', { name: tr('map.floors') });
   await expect(floors).toBeVisible();
   await shot(p, 'map-430');
@@ -500,7 +500,7 @@ test('the campus map, Telegram fullscreen', async ({ open, page }) => {
     document.documentElement.style.setProperty('--tg-safe-area-inset-top', '59px');
     document.documentElement.style.setProperty('--tg-content-safe-area-inset-top', '46px');
   });
-  await p.page.locator('[data-map] button').click();
+  await (await mapItem(p.page, tr('map.open'))).click();
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await shot(p, 'map-fullscreen');
   await p.page.getByRole('button', { name: tr('map.find') }).click();

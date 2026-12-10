@@ -257,6 +257,13 @@ export const test = base.extend<{ qaArgs: string[]; qa: Qa; open: (who: Who, opt
 
 export { expect };
 
+/** The map's item in the Afisha's "More" circle (Telegram on a phone, where the tab bar's corner is the assistant):
+ *  opens that menu; `label` is the dictionary's map.open. */
+export async function mapItem(page: Page, label: string) {
+  await page.locator('[data-more]').click();
+  return page.getByRole('menuitem', { name: label, exact: true });
+}
+
 /** On a fixed clock (the snap-* projects): the Afisha in, then the launch's greeting (a toast: "Physics in 40 min",
  *  once the day's data is in) come and gone. Its moment depends on the server's speed, so it would land on some
  *  screens' pictures or checks and not others. */

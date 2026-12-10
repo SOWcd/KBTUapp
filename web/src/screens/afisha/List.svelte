@@ -323,12 +323,6 @@
   // `fresh`: the first screen's three new looks (lib/ux.ts), drawn by First.svelte in place of the top row and the hero
   // (the Today preview, '26', also where the side pills are: the bar's search stays the search there)
   const fresh = $derived(ui.pills && ux !== '26' ? null : ux);
-  // '26' shows what I have next as rows over its lead: my next class within a week, my tickets but the lead's
-  const upNext = $derived.by(() => {
-    if (fresh !== '26' || !showClasses) return null;
-    for (let d = today; d < today + 7; d++) { const x = classesOn(data.schedule, d).find((y) => y.e > now && !skipped.has(classKey(d, y.c))); if (x) return x; }
-    return null;
-  });
   let stories = $state<ReturnType<typeof StoryRow>>();
   // a guest's corner of the tab bar is the map already; where the side pills are, the right one is (ui/StandaloneBar)
   const mapHere = $derived(kriCorner() && areaOn('map'));
@@ -478,11 +472,11 @@
 {/snippet}
 
 <div class="page scroll stagger" onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
-  {#if ui.pills || fresh === 'b'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
+  {#if ui.pills || fresh === 'b' || fresh === '26'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
   {#if fresh === '26'}
     {#await import('./Today26.svelte') then m}
-      <m.default bind:q {searching} {cards} {now} {today} events={coming} tickets={rest} next={upNext} askSched={showClasses && askSched} {look} {backOf} {canGo} {tap}
-        head={intro} {circles} find={!ui.pills} map={mapHere && !ui.pills} more={(e) => stories?.openMore(e)} />
+      <m.default {searching} {cards} {now} events={coming} tickets={rest} askSched={showClasses && askSched} {look} {backOf} {canGo} {tap}
+        head={intro} {circles} />
     {/await}
   {:else if fresh}
     {@const v = fresh}
