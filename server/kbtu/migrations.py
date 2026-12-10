@@ -558,8 +558,13 @@ MIGRATIONS: list[tuple[int, str]] = [
     DELETE FROM posts WHERE id IN (SELECT bid FROM fold_bare);
     DROP TABLE fold_bare;
     DROP VIEW bare_posts;"""),
+    # my yes to the assistant's voice input (assistant.VOICE_YES): the recording becomes text on our server, never kept
+    (311, """CREATE TABLE kri_voice (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;"""),
     # the official deans' offices poster (Dec 10): every school's dean's office, upserted by code (site, energy, marine existed)
-    (311, """INSERT INTO campus_places (kind, code, name_en, name_ru, name_kk, aliases, room, location, school, verified_at, updated_at)
+    (312, """INSERT INTO campus_places (kind, code, name_en, name_ru, name_kk, aliases, room, location, school, verified_at, updated_at)
       WITH v(code, name_en, name_ru, name_kk, aliases, room, location, school) AS (VALUES
       ('energy', 'School of Energy and Petroleum Industry', '\u0428\u043a\u043e\u043b\u0430 \u044d\u043d\u0435\u0440\u0433\u0435\u0442\u0438\u043a\u0438 \u0438 \u043d\u0435\u0444\u0442\u0435\u0433\u0430\u0437\u043e\u0432\u043e\u0439 \u0438\u043d\u0434\u0443\u0441\u0442\u0440\u0438\u0438', '\u042d\u043d\u0435\u0440\u0433\u0435\u0442\u0438\u043a\u0430 \u0436\u04d9\u043d\u0435 \u043c\u04b1\u043d\u0430\u0439-\u0433\u0430\u0437 \u0438\u043d\u0434\u0443\u0441\u0442\u0440\u0438\u044f\u0441\u044b \u043c\u0435\u043a\u0442\u0435\u0431\u0456', 'SEOGI, SEPI, Energy and Petroleum, \u0428\u042d\u0438\u041d\u0413\u0418, \u042d\u041c\u0418\u041c, \u0448\u043a\u043e\u043b\u0430 \u044d\u043d\u0435\u0440\u0433\u0435\u0442\u0438\u043a\u0438 \u0438 \u043d\u0435\u0444\u0442\u0435\u0433\u0430\u0437\u043e\u0432\u043e\u0439 \u0438\u043d\u0434\u0443\u0441\u0442\u0440\u0438\u0438, \u044d\u043d\u0435\u0440\u0433\u0435\u0442\u0438\u043a\u0430 \u0436\u04d9\u043d\u0435 \u043c\u04b1\u043d\u0430\u0439-\u0433\u0430\u0437 \u0438\u043d\u0434\u0443\u0441\u0442\u0440\u0438\u044f\u0441\u044b \u043c\u0435\u043a\u0442\u0435\u0431\u0456, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '353', 'dean''s office phone +7 727 357 42 42 (ext. 321); a.ismailov@kbtu.kz, a.kulmukhanbetova@kbtu.kz; Instagram @kbtu_sepi', 'SEOGI'),
       ('geology', 'School of Geology', '\u0428\u043a\u043e\u043b\u0430 \u0433\u0435\u043e\u043b\u043e\u0433\u0438\u0438', '\u0413\u0435\u043e\u043b\u043e\u0433\u0438\u044f \u043c\u0435\u043a\u0442\u0435\u0431\u0456', 'SG, Geology, \u0428\u0413, \u0413\u041c, \u0448\u043a\u043e\u043b\u0430 \u0433\u0435\u043e\u043b\u043e\u0433\u0438\u0438, \u0433\u0435\u043e\u043b\u043e\u0433\u0438\u044f \u043c\u0435\u043a\u0442\u0435\u0431\u0456, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '332A/341', 'dean''s office phone +7 727 357 42 42 (ext. 326); a.akhmetzhanov@kbtu.kz, g.ulkhanova@kbtu.kz; Instagram @kbtu_sg', 'GEOLOGY'),

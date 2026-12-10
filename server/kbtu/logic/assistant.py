@@ -1158,3 +1158,29 @@ def google_withdraw(con, v: Viewer) -> dict:
     with tx(con):
         con.execute("DELETE FROM kri_consents WHERE user_id = ?", (v.id,))
     return {"yes": False}
+
+
+# ------------------------------------------------------------ voice input's own yes (kri_voice)
+# A recording is a new kind of personal data: its own yes, given on the mic's first tap, before any audio is taken.
+VOICE_YES = "kri-v1"  # the card's text (web: kri.v*); a reworded card is a new version, and old yeses ask again
+VOICE_BYTES = 600_000  # the app stops a recording at 30 s (well under this in Opus or AAC); bigger is refused unread
+VOICE_A_MINUTE = 6
+
+
+def voice_yes(con, uid: int) -> bool:
+    return one(con, "SELECT 1 FROM kri_voice WHERE user_id = ? AND version = ?", uid, VOICE_YES) is not None
+
+
+def voice_agree(con, v: Viewer, consent: object) -> None:
+    """Before a recording is read: the yes sent with the first one is kept with it; with neither, nothing is taken."""
+    if consent == VOICE_YES:
+        with tx(con):
+            con.execute("INSERT OR REPLACE INTO kri_voice (user_id, version, at) VALUES (?, ?, ?)", (v.id, VOICE_YES, now()))
+    elif not voice_yes(con, v.id):
+        raise ApiError("forbidden", "voice_consent")  # never "consent": the app reads that as the policy's own gate
+
+
+def voice_withdraw(con, v: Viewer) -> dict:
+    with tx(con):
+        con.execute("DELETE FROM kri_voice WHERE user_id = ?", (v.id,))
+    return {"yes": False}
