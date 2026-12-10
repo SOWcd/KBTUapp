@@ -7,6 +7,7 @@
   import type { Achievement, Me } from '../../lib/api';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
+  import { count } from '../../lib/stats';
   import { sheets } from '../../lib/state/sheets';
   import { achItem, achName, leftLine, nextOf } from '../../lib/awards';
   import { glass } from '../../ui/glass';
@@ -23,7 +24,7 @@
   const from = $derived(a.levels[a.level - 1]?.need ?? 0);
   const part = $derived(next ? Math.max(0.06, (r.count - from) / (next - from)) : 1);
 
-  function open() { haptic.tap(); sheets.referral(r.code); }
+  function open() { haptic.tap(); count('do.invite'); sheets.referral(r.code); }
 </script>
 
 <!-- a tap anywhere opens RefSheet; for screen readers and keyboards the title is that button and the medal its own (a
