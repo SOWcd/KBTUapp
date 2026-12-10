@@ -163,7 +163,7 @@ test('Back closes the full-screen campus map back to the home screen', async ({ 
   await page.locator('[data-map] button').click();
   const floors = page.getByRole('group', { name: tr('map.floors') });
   await expect(floors).toBeVisible();
-  await backShown(dana, true); // once the map's opening (its iris) is done
+  await backShown(dana, true); // the map is up
   await dana.look('map');
 
   await dana.back.press();

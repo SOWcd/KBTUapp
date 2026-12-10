@@ -15,6 +15,8 @@ export type MenuItem = {
   /** red, and last after a line, whatever the order given; confirm it with the app's Ask in onselect */
   destructive?: boolean;
   disabled?: boolean;
+  /** a line above it: the next group of choices (a look, then which map) */
+  line?: boolean;
   /** the menu goes at once, with no exit, before onselect runs: a pick that starts a view transition (theme, language)
    *  would be caught in its snapshot */
   instant?: boolean;
