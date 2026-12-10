@@ -22,7 +22,7 @@ jobs:
           fetch-depth: 0
       - if: matrix.rev == 'base'
         run: git checkout "$(git merge-base origin/main HEAD)" -- src
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: pip
