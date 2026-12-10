@@ -310,7 +310,7 @@
   <div class="desk">
     <!-- the way to write: the whole row is the tap (the prompt's button reaches over it; the pen is a round button of
          its own, never one inside another) -->
-    <div class="compose" class:away={channel.writing > 0} data-compose>
+    <div class="compose" data-compose>
       <button class="open" onclick={write}>
         {#if me}<Avatar person={me} size={36} tappable={false} />{:else}<span class="av anon" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>{/if}
         <span class="prompt ellipsis">{t('fc.share')}</span>
@@ -461,9 +461,6 @@
   .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); text-align: left; }
   .open::before { content: ''; position: absolute; inset: 0; } /* the whole row is the tap */
   .prompt { flex: 1; min-width: 0; font: 450 var(--fs-body)/1.3 var(--font-text); color: var(--text-3); }
-  /* it is the writing window meanwhile (ChannelCompose grows out of it and folds back): gone once the window has
-     faded in over it (its 90 ms), back at once when the fold starts, for the window to thin out over */
-  .compose.away { opacity: 0; pointer-events: none; transition: opacity 0s linear 90ms; }
   .doors { display: flex; border-top: 0.5px solid var(--separator); }
   .door { flex: 1; min-width: 0; min-height: var(--tap); display: flex; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-3) var(--s-2);
     color: var(--text); font: 600 var(--fs-sub)/1.2 var(--font-text); letter-spacing: -0.01em; -webkit-tap-highlight-color: transparent; }
