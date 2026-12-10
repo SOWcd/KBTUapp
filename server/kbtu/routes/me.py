@@ -276,15 +276,17 @@ def add(api: APIRouter, s: Setup) -> None:
             if e["status"] != "published":
                 raise ApiError("closed")
             caption, button = texts.share_event(lang, e["title"], e["startsAt"], texts.where(e["place"], e["online"], lang),
-                                                  " × ".join([e["org"]["name"], *([e["coHost"]["name"]] if e["coHost"] else [])]), e["price"], e["taken"])
+                                                  texts.event_org(e, lang), e["price"], e["taken"])
             # the photo, else the video's poster (a photo of the same name)
-            cover = logic.one(con, """SELECT COALESCE(f.path, x.path) AS path FROM events e LEFT JOIN files f ON f.id = e.cover_file_id
+            cover = logic.one(con, """SELECT COALESCE(f.path, x.path) AS path, COALESCE(f.width, x.width) AS w, COALESCE(f.height, x.height) AS h FROM events e LEFT JOIN files f ON f.id = e.cover_file_id
                 LEFT JOIN videos x ON x.id = e.video_id AND x.status = 'ready' WHERE e.id = ? AND COALESCE(f.path, x.path) IS NOT NULL""", ref)
             # no photo: the event's own poster (its colour and emoji, as in the app)
             photo = f"https://{cfg.domain}/media/{cover['path']}.jpg" if cover else \
                 f"https://{cfg.domain}/og/poster.jpg?c={(e['color'] or e['tint'] or '#3B6BFF').lstrip('#')}&e={e['emoji'] or 'sparkles_3d'}"
             start = f"ev_{ref}{by}"
-            result = {"type": "photo", "id": f"ev-{ref}-{stamp}", "photo_url": photo, "thumbnail_url": photo, "caption": caption, "parse_mode": "HTML",
+            # declared size: without it Telegram lays out a guess and shows a grey block under the picture (poster is 512x320)
+            size = {"photo_width": cover["w"], "photo_height": cover["h"]} if cover and cover["w"] and cover["h"] else {} if cover else {"photo_width": 512, "photo_height": 320}
+            result = {"type": "photo", "id": f"ev-{ref}-{stamp}", "photo_url": photo, "thumbnail_url": photo, **size, "caption": caption, "parse_mode": "HTML",
                       "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp={start}"}]]}}
         elif kind in ("rf", "join", "pres", "rc", "gl"):
             if kind == "gl":  # the admin's award link (logic.grant_link): up to `uses` people (null: no cap) for `days`

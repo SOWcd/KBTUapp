@@ -21,7 +21,7 @@ from .memo import (_dates, _day_of, _hm, _lines, MEMO2_BLANK, MEMO2_DATES, MEMO2
 from .pages import (AKO_ICS, AKO_MAIL, CERT_CONSENT, CERT_PAGE, COMMANDS, FORM_PAGE, MEMBER_MAIL, MS_PAGE, WALLET)
 from .share import (ACH_NAMES, BADGE_TITLES, BAN, CAL_PAGE, HELP_CARD, LEGEND, MONTHS, plain, ROMAN, SANTA_TERMS,
                     santa_terms, SCHED_LANG, SHARE_AWARD, share_award, SHARE_BADGE, SHARE_BADGE_MANY, SHARE_EVENT,
-                    share_event, SHARE_GRANT, share_invite, SHARE_JOIN, SHARE_JOIN_MANY, SHARE_POST, share_post,
+                    share_event, event_org, SHARE_GRANT, share_invite, SHARE_JOIN, SHARE_JOIN_MANY, SHARE_POST, share_post,
                     SHARE_POST_WORDS, SHARE_PRES, SHARE_REFER, SHARE_ROUND, SHARE_SEND, tier_name, when, when_span)
 
 import re as _re
