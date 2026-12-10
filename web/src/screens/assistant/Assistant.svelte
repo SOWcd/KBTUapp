@@ -3,8 +3,10 @@
   // the school, the year, the timetable, the campus, what's on). Suggestions to start, the answer with up to
   // three buttons (a room or the whole map, an event, a club, my classes, a Settings page, the Gallery, the news, a tab,
   // my tickets, friends, awards, the subjects, a new forum post, my club's Studio or a new event there), checked by the
-  // server against what it told the model; a button only opens a screen. The bar's corner opens it (Nav), so the map,
-  // which was there, is the round button beside the field. Under an answer 👍/👎 (on 👎, the student may send that one question
+  // server against what it told the model; a button only opens a screen. It takes the whole screen (Back alone leaves it);
+  // its bar is the one floating glass piece: what it is (the ⓘ, the facts on a tap), the field, the mic (voice into
+  // text on our own server after my own yes, server assistant.VOICE_YES; nothing of the recording is kept), send.
+  // Under an answer 👍/👎 (on 👎, the student may send that one question
   // and answer); when the server sees distress, its fixed help card with the helplines (nothing of
   // it is kept or sent by us; the student calls or writes themselves). When KRI didn't know, "Ask a person" (ASK): the
   // help desk's composer with the question in it, sent only on the student's tap.
@@ -14,6 +16,9 @@
   import Navigation from '@lucide/svelte/icons/navigation';
   import { eventPlace } from '../../lib/map';
   import MapIcon from '@lucide/svelte/icons/map';
+  import Info from '@lucide/svelte/icons/info';
+  import Mic from '@lucide/svelte/icons/mic';
+  import Check from '@lucide/svelte/icons/check';
   import Ticket from '@lucide/svelte/icons/ticket';
   import UserRound from '@lucide/svelte/icons/user-round';
   import Trophy from '@lucide/svelte/icons/trophy';
@@ -36,13 +41,12 @@
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import { api, ApiErr } from '../../lib/api';
   import { say, close, goTab, overlays, toTickets, type Overlay, type Tab } from '../../lib/state/ui.svelte';
-  import { sheets, openMapFrom, takeIris } from '../../lib/state/sheets';
+  import { sheets, takeIris } from '../../lib/state/sheets';
   import { data, eventById } from '../../lib/state/data.svelte';
   import { conversation, rememberConversation, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
   import { answer } from '../../lib/answer';
-  import { power } from '../../lib/state/power.svelte';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
-  import { session, asStudent, areaOn } from '../../lib/state/session.svelte';
+  import { session, asStudent } from '../../lib/state/session.svelte';
   import type { AssistAction } from '../../lib/api/types';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic, openLink } from '../../lib/tg';
@@ -80,16 +84,53 @@
   const busy = $derived(chat.busy);
   let list = $state<HTMLDivElement>();
   const covered = $derived(overlays.some((o) => o.id > overlay.id && !o.closing)); // another sheet over this one: the sphere rests
-  const SUGGEST = $derived(chat.ctx?.kind === 'event' ? ['as.e1', 'as.e2', 'as.e3'] as const
-    : chat.ctx?.kind === 'club' ? ['as.c1', 'as.c2'] as const : ['as.s1', 'as.s2', 'as.s3', 'as.s4'] as const);
-  let qi = $state(0); // the question on show, one at a time
-  $effect(() => {
-    // power saving, less motion: the first question stays; a hidden tab: it waits
-    if (chat.turns.length || power.lite || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const n = SUGGEST.length, id = setInterval(() => { if (!document.hidden) qi = (qi + 1) % n; }, 3600);
-    return () => clearInterval(id);
+  // Three questions to start from. Anywhere: out of what students really ask (the anonymous topics the server counts),
+  // the next three at each opening, so it is never the same list twice in a row. From a card: that card's own.
+  const POOL = ['as.s2', 'as.s1', 'as.s3', 'as.s5', 'as.s4', 'as.s6', 'as.s7', 'as.s8'] as const;
+  const turn = untrack(() => {
+    try { const n = Number(localStorage.getItem('kri.sug')) || 0; localStorage.setItem('kri.sug', String(n + 1)); return n; } catch { return 0; }
   });
-  const pick = (k: (typeof SUGGEST)[number]) => { haptic.tap(); void ask(t(k)); };
+  const SUGGEST = $derived(chat.ctx?.kind === 'event' ? ['as.e1', 'as.e2', 'as.e3'] as const
+    : chat.ctx?.kind === 'club' ? ['as.c1', 'as.c2'] as const : [0, 1, 2].map((i) => POOL[(turn * 3 + i) % POOL.length]));
+  const pick = (k: (typeof POOL)[number] | 'as.e1' | 'as.e2' | 'as.e3' | 'as.c1' | 'as.c2') => { haptic.tap(); void ask(t(k)); };
+  let info = $state(false); // the ⓘ: what KRI is and what is kept, one line over the bar
+
+  // ---- voice: tap the mic, speak (30 s at most), tap again; the words land in the field to read before sending
+  const canHear = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+  let rec = $state<MediaRecorder | null>(null), hearing = $state(false);
+  async function mic() {
+    if (rec) { rec.stop(); return; }
+    const me = session.me;
+    if (!me || hearing) return;
+    haptic.tap();
+    // my own yes first, before the phone is asked for its microphone
+    const yes = !me.kriVoice;
+    if (yes && !(await sheets.ask({ title: t('kri.vT'), text: t('kri.vText'), ok: t('kri.gOn'), cancel: t('common.cancel') }))) return;
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { haptic.error(); say(t('as.micNo'), 'warning_3d'); return; }
+    const parts: Blob[] = [], r = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
+    const stop = setTimeout(() => r.stop(), 30_000);
+    r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    r.onstop = async () => {
+      clearTimeout(stop); stream.getTracks().forEach((x) => x.stop());
+      if (rec !== r) return; // the sheet closed mid-word: nothing is sent
+      rec = null; hearing = true;
+      try {
+        const { text } = await api.kriVoice(new Blob(parts, { type: r.mimeType }), yes);
+        me.kriVoice = true;
+        if (text) { draft = (draft.trim() + ' ' + text).trim().slice(0, 300); haptic.soft(); }
+        else say(t('as.heard0'), 'warning_3d');
+      } catch (e) {
+        haptic.error();
+        if (e instanceof ApiErr && e.message === 'voice_consent') me.kriVoice = false; // taken back elsewhere: the next tap asks again
+        say(t(e instanceof ApiErr && e.code === 'bad_input' ? 'as.heard0' : e instanceof ApiErr && e.code === 'unavailable' ? 'as.busy' : 'common.error'), 'warning_3d');
+      } finally { hearing = false; }
+    };
+    rec = r; r.start();
+  }
+  // closed while recording: the microphone goes off, the recording is dropped
+  $effect(() => () => { const r = untrack(() => rec); rec = null; r?.stop(); });
   // Gemini's card (lib/kriGoogle.ts): one quiet question on the empty opening of a student who hasn't answered, over
   // the field. "Turn on": the yes at once; "Not now": rests 30 days on this phone
   const offer = untrack(() => session.me?.kriGoogle === false && !resting());
@@ -103,7 +144,8 @@
   // with the footer and the sphere goes to the middle of what is left, smaller (transforms, no layout), or fades when
   // there is no room for it
   let listH = $state(0), wordsH = $state(0);
-  const tight = $derived(kbd.h > 0 && listH - kbd.h - wordsH < 150);
+  let sugH = $state(0); // the questions step aside for the keyboard: the greeting alone rides up over it
+  const tight = $derived(kbd.h > 0 && listH - kbd.h - (wordsH - sugH) < 150);
   const down = () => setTimeout(() => list?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 30);
   $effect(() => { void chat.turns.length; untrack(down); });
 
@@ -182,7 +224,6 @@
     else if (me.student.manual) sheets.login();
     else compose();
   }
-  const openMap = openMapFrom;
   // opening with the keyboard: the plain rise. The iris holds the sheet in place while the keyboard resizes it under
   // the circle, and the whole opening stutters on a phone; dropped here before Sheet takes it
   // svelte-ignore state_referenced_locally
@@ -203,18 +244,17 @@
   }
 </script>
 
-<Sheet {overlay} {opener} icon={Sparkles} tall shut title={t('as.title')}>
+<Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
   <div class="list" bind:this={list} bind:clientHeight={listH}>
     {#if !chat.turns.length}
-      <div class={['empty', { up: kbd.h > 0, tight }]} style:--kb="{kbd.h}px">
-        <i class="mark"><Particles size={220} energy={draft.trim() ? 0.5 : 0} hold={covered || tight} /></i>
+      <div class={['empty', { up: kbd.h > 0, tight }]} style:--kb="{kbd.h}px" style:--sug="{sugH}px">
+        <i class="mark"><Particles size={200} energy={rec || hearing ? 1 : draft.trim() ? 0.5 : 0} hold={covered || tight} /></i>
         <div class="words" bind:clientHeight={wordsH}>
           <h2 class="greeting clamp-2">{#if chat.ctx}{t('as.about', { title: chat.ctx.title })}{:else}{hello[0]}{first ? ', ' : ''}<b>{first}</b>{hello[1]}{/if}</h2>
-          <!-- every question in one cell: the tallest holds the height, a change moves nothing. The one on show goes up
-               out of the line as the next rises into it -->
-          <button class="rot" onclick={() => pick(SUGGEST[qi])}>
-            {#each SUGGEST as k, i (k)}<span class:on={i === qi} class:was={i === (qi + SUGGEST.length - 1) % SUGGEST.length} aria-hidden={i !== qi}>{t(k)}<ArrowUpRight size={18} strokeWidth={1.75} /></span>{/each}
-          </button>
+          <!-- the questions as plain lines under the greeting: words alone, no tiles -->
+          <div class="sug" bind:clientHeight={sugH} inert={kbd.h > 0}>
+            {#each SUGGEST as k (k)}<button onclick={() => pick(k)}><span>{t(k)}</span><ArrowUpRight size={18} strokeWidth={1.75} /></button>{/each}
+          </div>
         </div>
       </div>
     {:else if chat.ctx}
@@ -286,12 +326,13 @@
         </div>
       {/if}
     {/if}
-    <div class="bar">
-      <!-- the map, one tap away as when it had the bar's corner: beside the field, there with or without a conversation -->
-      {#if areaOn('map')}<button class="mapb" aria-label={t('as.map')} onclick={openMap}><MapIcon size={20} /></button>{/if}
-      <div class="inp"><Composer bind:value={draft} placeholder={t('as.ph')} maxlength={300} sending={busy} label={t('cm.send')} onsend={() => ask(draft)} pill {focus} /></div>
-    </div>
-    <p class="note">{t('as.note')}</p>
+    {#if info}<p class="note" id="kri-note">{t('as.note')}</p>{/if}
+    <Composer bind:value={draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} label={t('cm.send')} onsend={() => ask(draft)} glass {focus}>
+      {#snippet lead()}<IconButton kind="plain" size="s" icon={Info} label={t('as.info')} on={info} onclick={() => { haptic.tap(); info = !info; }} />{/snippet}
+      {#snippet tools()}
+        {#if canHear && session.me?.kriVoice != null}<IconButton kind={rec ? 'filled' : 'plain'} size="s" icon={rec ? Check : Mic} label={t(rec ? 'as.stop' : 'as.mic')} loading={hearing} onclick={mic} />{/if}
+      {/snippet}
+    </Composer>
   {/snippet}
 </Sheet>
 
@@ -312,21 +353,20 @@
   .greeting { font: var(--fw-light) var(--fs-title)/1.08 var(--font-display); letter-spacing: -0.045em; color: var(--text-2); }
   .greeting b { font-weight: 600; color: var(--text); }
 
-  /* c, the sphere alone: it stands in the middle of the air, the words under it at the foot, one question at a time */
-  .empty { flex: 1; justify-content: flex-end; align-items: center; text-align: center; padding: 0 var(--s-2) var(--s-5); }
+  /* the sphere stands in the middle of the air; the greeting and the questions sit low on the left, over the bar */
+  .empty { flex: 1; justify-content: flex-end; padding: 0 var(--s-1) var(--s-3); }
   .empty > .mark { margin: auto; }
   .empty.up > .mark { transform: translateY(calc(var(--kb) / -2)) scale(0.45); }
-  .empty.up .words { transform: translateY(calc(var(--kb) * -1)); }
+  .empty.up .words { transform: translateY(calc(var(--sug) - var(--kb))); }
   .empty.tight > .mark { opacity: 0; }
-  .rot { display: grid; justify-items: center; max-width: 100%; margin: var(--s-1) auto 0; padding: var(--s-1) 0; color: var(--text-3); text-align: center;
-    font: var(--fw-light) var(--fs-sec)/1.2 var(--font-display); letter-spacing: -0.03em; overflow: hidden; transition: opacity var(--t-fast); }
-  .rot:active { opacity: 0.6; }
-  /* the ticker in its clipped line: the one on show goes up and out as the next rises in from under it. The rest
-     wait below unseen, with no transition (the one that left drops back there without crossing the line) */
-  .rot span { --io: cubic-bezier(.65, 0, .35, 1); grid-area: 1 / 1; align-self: center; opacity: 0; transform: translateY(100%); }
-  .rot span.on { opacity: 1; transform: none; transition: opacity 850ms var(--io), transform 850ms var(--io); }
-  .rot span.was { transform: translateY(-100%); transition: opacity 850ms var(--io), transform 850ms var(--io); }
-  .rot :global(svg) { display: inline; margin-left: 6px; vertical-align: -1px; }
+  .sug { display: flex; flex-direction: column; margin-top: var(--s-3); transition: opacity 180ms ease-out; }
+  .empty.up .sug { opacity: 0; }
+  .sug button { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--ctl-m); padding: 6px 0; text-align: left;
+    color: var(--text-2); font: 450 var(--fs-row)/1.3 var(--font-text); letter-spacing: -0.012em; transition: opacity var(--t-fast); }
+  .sug button + button { border-top: 1px solid var(--line); }
+  .sug button:active { opacity: 0.55; }
+  .sug span { min-width: 0; overflow-wrap: anywhere; }
+  .sug :global(svg) { flex: none; color: var(--text-3); }
 
   /* ---- the conversation ---- */
   .ctx { align-self: center; display: inline-flex; align-items: center; gap: 6px; max-width: 86%; height: 28px; padding: 0 12px; border-radius: var(--r-full);
@@ -368,16 +408,10 @@
   .gt { font: 600 var(--fs-body)/1.25 var(--font-text); }
   .gx { font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-2); text-wrap: pretty; }
   .gb { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
-  .bar { display: flex; align-items: flex-end; gap: var(--s-2); }
-  .inp { flex: 1; min-width: 0; }
-  /* flat, the field's own ground: a control in the sheet, not floating chrome */
-  .mapb { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-full); background: var(--fill); color: var(--text-2);
-    transition: transform var(--t-fast); }
-  .mapb:active { transform: scale(0.92); }
-  .note { margin: var(--s-2) 4px 0; text-align: center; font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); }
+  .note { margin: 0 0 var(--s-2); padding: 10px 14px; border-radius: var(--r-m); background: var(--bg); border: 1px solid var(--line-2); animation: soft 300ms var(--ease) backwards; font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); }
 
   /* less motion asked: nothing moves at all, everything is in its place */
   @media (prefers-reduced-motion: reduce) {
-    .list *, .gem { animation: none !important; transition: none !important; }
+    .list *, .gem, .note { animation: none !important; transition: none !important; }
   }
 </style>

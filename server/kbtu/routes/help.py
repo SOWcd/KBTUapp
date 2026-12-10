@@ -5,17 +5,21 @@ from __future__ import annotations
 import asyncio
 import time
 
+import httpx
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from .. import ai, db, formimport, llm, logic
-from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body
+from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body, read_upload
 from ..logic import ApiError
 from .shared import Setup
 
 IMPORTS_A_MINUTE = 3  # each one fetches from Google or Microsoft
 form_imports: dict[int, list[float]] = {}
+VOICE_AT_ONCE = 3  # recordings at the speech-to-text service or waiting for it
+voice_asks: dict[int, list[float]] = {}
+voice_now: list[int] = []
 
 
 def add(api: APIRouter, s: Setup) -> None:
@@ -201,6 +205,40 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.delete("/api/assistant/google")
     def assistant_google_no(con: Con, v: Me):
         return logic.assistant.google_withdraw(con, v)
+
+    # voice input: the recording goes to our own speech-to-text (STT_URL) and comes back as text for the field; held in
+    # memory for that one call, never written anywhere by us. Its own yes first (assistant.VOICE_YES), then the cap
+    # and the body, so a stranger's or an unconsented recording is never read
+    @api.post("/api/assistant/voice")
+    async def assistant_voice(con: Con, v: BoardWrite, request: Request, _: NoStore, consent: str = ""):
+        if not cfg.stt_url:
+            raise ApiError("not_found")
+        logic.core.need_student(v)
+        await run_in_threadpool(logic.assistant.voice_agree, con, v, consent)
+        # ponytail: per worker process, as form_imports
+        logic.core.per_minute(voice_asks, v.id, logic.assistant.VOICE_A_MINUTE, time.monotonic())
+        if len(voice_now) >= VOICE_AT_ONCE:  # the service takes one at a time: a short line, never a pile-up
+            raise ApiError("unavailable")
+        audio = await read_upload(request, logic.assistant.VOICE_BYTES)
+        if not audio:
+            raise ApiError("bad_input")
+        voice_now.append(v.id)
+        try:
+            # shortcut: the size caps the length only for honest codecs (a crafted low-bitrate file runs minutes);
+            # give the speech-to-text service its own max duration if that is ever abused
+            r = await ai_http().post(cfg.stt_url, content=audio, headers={"Content-Type": "application/octet-stream"}, timeout=25)
+            text = r.json().get("text") if r.status_code == 200 else None
+        except (httpx.HTTPError, ValueError, AttributeError):
+            raise ApiError("unavailable") from None
+        finally:
+            voice_now.remove(v.id)
+        if not isinstance(text, str):
+            raise ApiError("bad_input")  # not audio it could read
+        return {"text": text[:300]}
+
+    @api.delete("/api/assistant/voice")
+    def assistant_voice_no(con: Con, v: Me):
+        return logic.assistant.voice_withdraw(con, v)
 
     @api.post("/api/assistant/vote", status_code=204)
     def assistant_vote(con: Con, v: BoardWrite, body: dict = Body(...)):

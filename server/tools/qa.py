@@ -441,6 +441,7 @@ def main() -> None:
            "BOARD": os.environ.get("BOARD", "1"), "FORUM_CHANNEL": os.environ.get("FORUM_CHANNEL", "-1001"), "FORUM_GROUP": os.environ.get("FORUM_GROUP", "-1002"),
            "APPEALS": os.environ.get("APPEALS", "1"), "ASK": os.environ.get("ASK", "1"), "GALLERY": os.environ.get("GALLERY", "1"),  # the student forum on, as it will be after its policy part
            "VOLUNTEERS": os.environ.get("VOLUNTEERS", "openmic" if a.big else ""),
+           "STT_URL": os.environ.get("STT_URL", "http://127.0.0.1:9/"),  # the assistant's mic on show (nothing listens there: a recording says "busy")
            "REPORTS": "1" if a.reports else os.environ.get("REPORTS", "")}  # --big: the volunteers' door (big)
     if a.demo:
         env["PLAY_DEMO"] = DEMO

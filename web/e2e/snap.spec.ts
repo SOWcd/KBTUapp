@@ -454,6 +454,8 @@ test('the assistant\'s welcome', async ({ open }) => {
   await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
   await expect(p.page.getByRole('dialog', { name: tr('as.title') })).toBeVisible();
   await shot(p, 'assistant');
+  await p.page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'assistant-320');
 });
 
 test('the campus map', async ({ open }) => {

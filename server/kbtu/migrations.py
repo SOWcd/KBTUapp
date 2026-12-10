@@ -558,4 +558,9 @@ MIGRATIONS: list[tuple[int, str]] = [
     DELETE FROM posts WHERE id IN (SELECT bid FROM fold_bare);
     DROP TABLE fold_bare;
     DROP VIEW bare_posts;"""),
+    # my yes to the assistant's voice input (assistant.VOICE_YES): the recording becomes text on our server, never kept
+    (311, """CREATE TABLE kri_voice (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;"""),
 ]
