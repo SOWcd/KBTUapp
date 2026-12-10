@@ -2,7 +2,8 @@
 //   xvfb-run -a npx playwright test -c sheet-open.config.ts map-open
 // From the click: the panel's first frame, its opening animation over, MapLibre idle (its own tiles and labels drawn:
 // the sharp stand-in quarters go then), and how the main thread kept up meanwhile (frames it made, its longest gap).
-import { test, expect } from './fixtures';
+import { test, expect, mapItem } from './fixtures';
+import ru from '../src/lib/i18n/ru';
 
 test('the campus map: tap to open, to loaded', async ({ page, open }, info) => {
   const phone = await open('Ali');
@@ -10,9 +11,9 @@ test('the campus map: tap to open, to loaded', async ({ page, open }, info) => {
   phone.allow(/\/api\/map\/rooms 404$/);
   phone.allow(/status of 404 \(Not Found\)$/);
   await page.bringToFront();
-  const button = page.locator('[data-map] button');
-  await expect(button).toBeVisible();
   await page.waitForTimeout(5000); // the idle warm-up (lib/map.ts warmMap), as on a phone a moment after the launch
+  const button = await mapItem(page, ru['map.open'] as string); // the menu first: the tap timed is the one on the map
+  await expect(button).toBeVisible();
   const r = await button.evaluate((b: HTMLElement) => new Promise<Record<string, number>>((resolve) => {
     b.addEventListener('click', () => {
       const t0 = performance.now();

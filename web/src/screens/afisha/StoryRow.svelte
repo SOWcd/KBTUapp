@@ -6,7 +6,9 @@
   import type { OrgRef } from '../../lib/api';
   import { data, loadNews } from '../../lib/state/data.svelte';
   import { ui } from '../../lib/state/ui.svelte';
-  import { sheets } from '../../lib/state/sheets';
+  import { sheets, openMapFrom } from '../../lib/state/sheets';
+  import { areaOn, kriCorner } from '../../lib/state/session.svelte';
+  import MapIcon from '@lucide/svelte/icons/map';
   import { nowTs } from '../../lib/time';
   import { storyGroups, seenEv } from '../../lib/posts';
   import OrgLogo from '../../ui/OrgLogo.svelte';
@@ -22,8 +24,8 @@
 
   // feed: there are events to show in a row; bar: the Afisha's top row has, with no circles, "More"
   // (List.svelte asks `solo` and calls `openMore`), so it is not drawn here; top: the row leads Today (owner, Dec 10:
-  // the organisations' circles up there, big), so the circles are large with a black-and-white ring and "More" is the
-  // header's button
+  // the organisations' circles up there, big), so the circles are large with a black-and-white ring. Today has no header:
+  // where there are no side pills (Telegram on a phone) "More" is the last circle, with the map in it
   let { feed = false, bar = false, top = false }: { feed?: boolean; bar?: boolean; top?: boolean } = $props();
 
   // fresh each time List comes into view, quietly (the last copy shows meanwhile)
@@ -46,6 +48,7 @@
   const few = $derived(!top && groups.length < 3);
   // each opens out of this circle (the iris)
   const more = $derived([
+    ...(top && kriCorner() && areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: openMapFrom }] : []),
     ...(feed ? [{ icon: Play, label: t('list.inRow'), go: (e: MouseEvent) => { irisFrom(e); sheets.feed(); } }] : []),
     { icon: Images, label: t('gallery.title'), go: (e: MouseEvent) => { irisFrom(e); sheets.gallery(); } },
     { icon: Newspaper, label: t('page.news'), go: (e: MouseEvent) => { irisFrom(e); sheets.news(); } },
@@ -58,7 +61,7 @@
   }
 </script>
 
-{#if !groups.length}{#if !bar}
+{#if !groups.length && !(top && !ui.pills)}{#if !bar}
   <!-- no circles: "More" is no chip alone in a row, it is one quiet round button at the right -->
   <div class="solo"><button class="dot" data-more aria-haspopup="menu" aria-label={t('common.more')} onclick={openMore}><Ellipsis size={18} /></button></div>
 {/if}{:else}
@@ -74,6 +77,10 @@
       <b class="ellipsis" use:fit={g.org}>{!few && tight.has(g.org.id) ? g.org.abbr : nameOf(g.org)}</b>
     </button>
   {/each}
+  {#if top && !ui.pills}<button class="s more" data-more aria-haspopup="menu" onclick={openMore}>
+    <span class="ring"><span class="in"><Ellipsis size={24} /></span></span>
+    <b class="ellipsis">{t('common.more')}</b>
+  </button>{/if}
 </div>
 {/if}
 
