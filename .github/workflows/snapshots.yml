@@ -26,7 +26,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
-      - run: pip install -r ../server/requirements.txt
+      - run: pip install --require-hashes -r ../server/requirements.txt
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: e2e/linux.sh e2e/snap.spec.ts e2e/ako-snap.spec.ts e2e/desktop.spec.ts --project=snap-dark --project=snap-light --project=desktop --update-snapshots=all

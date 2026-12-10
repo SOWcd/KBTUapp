@@ -56,12 +56,12 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
-          cache-dependency-path: server/requirements.txt
+          cache-dependency-path: server/requirements*.txt
       # cached .debs: the apt mirror sometimes takes minutes
-      - uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+      - uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9  # v1.6.3
         with:
           packages: ffmpeg tesseract-ocr tesseract-ocr-rus tesseract-ocr-kaz
-      - run: pip install -r server/requirements.txt pytest==9.1.1 pytest-xdist==3.8.0
+      - run: pip install --require-hashes -r server/requirements-dev.txt
       - run: python -m pytest -q -n auto --durations=20  # the slowest tests in the log, to keep CI fast
         working-directory: server
         env:
@@ -109,7 +109,7 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
-          cache-dependency-path: server/requirements.txt
+          cache-dependency-path: server/requirements*.txt
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -117,7 +117,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       # the browser's image comes down while the rest installs
       - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
-      - run: pip install -r ../server/requirements.txt
+      - run: pip install --require-hashes -r ../server/requirements.txt
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: e2e/linux.sh ${{ matrix.part }}
@@ -139,9 +139,18 @@ jobs:
             web/e2e/results
             web/e2e/report
           retention-days: 14
+  osv:
+    # known advisories in the locked trees (osv.dev); the binary is checked against the release's checksum
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          curl -fsSLo osv https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          echo 'fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  osv' | sha256sum -c
+          chmod +x osv && ./osv scan source -L web/package-lock.json -L server/requirements.txt -L server/requirements-dev.txt
   ci:
     # the one required check: green when every job above passed or was skipped as not needed for this change
-    needs: [english, changes, server, web, e2e]
+    needs: [english, changes, server, web, e2e, osv]
     if: always()
     runs-on: ubuntu-latest
     steps:
