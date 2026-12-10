@@ -22,7 +22,7 @@
 </script>
 
 <Sheet {overlay} icon={SearchIcon} tall title={t('web.search')}>
-  <div class="find" bind:this={box}><SearchBar bind:value={q} placeholder={t('list.search')} label={t('list.search')} clearLabel={t('common.clear')} /></div>
+  <div class="ds find" data-theme={document.documentElement.dataset.theme} bind:this={box}><SearchBar bind:value={q} placeholder={t('list.search')} label={t('list.search')} clearLabel={t('common.clear')} /></div>
   {#if q.trim()}<Everything {q} {events} />{/if}
 </Sheet>
 
