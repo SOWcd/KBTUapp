@@ -303,7 +303,12 @@ def test_share_poster(env):
     assert "📍" not in texts.share_event("ru", "T", 0, "")[0] and "📍 Hall" in texts.share_event("en", "T", 0, "Hall")[0]
     assert "📍" not in texts.share_event("ru", "T", 0, "\u041c\u0435\u0441\u0442\u043e \u0443\u0442\u043e\u0447\u043d\u044f\u0435\u0442\u0441\u044f")[0]
     full = texts.share_event("ru", "A<b>", 0, "222", "StudEx × Genius", 1500, 89)[0]
-    assert full.split("\n") == ["<b>A&lt;b&gt;</b>", "StudEx × Genius", "📅 1 \u044f\u043d\u0432\u0430\u0440\u044f, 05:00 · 📍 222", "🎟 1\u00a0500\u00a0₸ · \u0438\u0434\u0443\u0442 89", "\u041f\u043e\u0439\u0434\u0451\u0448\u044c \u0441\u043e \u043c\u043d\u043e\u0439? 👀"]
+    assert full.split("\n") == ["<b>A&lt;b&gt;</b>", "StudEx × Genius", "📅 1 \u044f\u043d\u0432\u0430\u0440\u044f, 05:00", "📍 222", "🎟 1\u00a0500\u00a0₸", "👥 \u0438\u0434\u0443\u0442 89", "\u041f\u043e\u0439\u0434\u0451\u0448\u044c \u0441\u043e \u043c\u043d\u043e\u0439? 👀"]
+    assert texts.share_event("ru", "T", 0, "\u0410\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f 406")[0].split("\n")[1:3] == ["📅 1 \u044f\u043d\u0432\u0430\u0440\u044f, 05:00", "📍 406"]
+    assert "📍 Main hall" in texts.share_event("en", "T", 0, "Main hall")[0] and "📍 Room" not in texts.share_event("en", "T", 0, "Room 12")[0]
+    assert texts.event_org({"org": {"name": "School", "abbr": "SB"}, "coHost": {"name": "Club", "abbr": None}}, "ru") == "SB × Club"
+    ise = {"name": "N", "abbr": None, "i18n": {"ru": {"abbr": "\u041c\u0428\u042d"}, "en": {"abbr": "ISE", "name": "International"}}}
+    assert [texts.event_org({"org": ise, "coHost": None}, x) for x in ("ru", "en", "kk")] == ["\u041c\u0428\u042d", "ISE", "N"]
     assert texts.share_event("en", "T", 0, "", "", None, 9)[0].split("\n")[1:] == ["📅 Jan 1, 05:00", "🎟 Free", "Coming with me? 👀"]
 
 

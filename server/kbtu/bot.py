@@ -228,9 +228,8 @@ def inline_answer(cfg: Config, con, q: dict) -> dict:
     evs = [e for e in logic.seats.events(con, logic.Viewer(0, "user", False)) if e["status"] == "published"
            and (not words or logic.search.hit(words, [e["title"], *((x or {}).get("title") for x in (e.get("i18n") or {}).values())]))]
     for e in evs[:20 if words else INLINE_EVENTS]:
-        org = " × ".join([e["org"]["name"], *([e["coHost"]["name"]] if e["coHost"] else [])])
         place = texts.where(e["place"], e["online"], lang)
-        caption, button = texts.share_event(lang, e["title"], e["startsAt"], place, org, e["price"], e["taken"])
+        caption, button = texts.share_event(lang, e["title"], e["startsAt"], place, texts.event_org(e, lang), e["price"], e["taken"])
         poster = f"https://{cfg.domain}/og/poster.jpg?c={(e['color'] or e['tint'] or '#3B6BFF').lstrip('#')}&e={e['emoji'] or 'sparkles_3d'}"
         out.append(article(f"ev-{e['id']}", e["title"], caption, button, f"ev_{e['id']}", thumbnail_url=poster,
                            description=" · ".join([texts.when(e["startsAt"], lang), *([place] if place else [])])))
