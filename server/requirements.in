@@ -2,7 +2,7 @@
 fastapi==0.165.1
 starlette==1.10.0
 opentelemetry-api==1.45.3  # fastapi's telemetry calls get_logger the 1.45 way; 1.46 breaks every request
-pydantic==2.14.3
+pydantic==2.14.4
 uvicorn==0.54.0
 uvloop==0.23.0      # uvicorn picks both up by itself: a faster event loop and HTTP parser (owner yes, Oct 20)
 httptools==0.9.0
