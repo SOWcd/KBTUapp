@@ -235,8 +235,9 @@
   function vote(m: Turn, v: 'up' | 'down') {
     if (m.vote || !m.mark) return;
     m.vote = v;
-    if (v === 'down') say(t('as.sent'), 'raising_hands_3d_default');
-    api.assistantVote(m.mark, v, v === 'down' ? { pair: m.pair, q: m.q, a: m.text } : {}).catch((e) => { if (!(e instanceof ApiErr && e.code === 'conflict')) m.vote = undefined; }); // conflict: counted already
+    api.assistantVote(m.mark, v, v === 'down' ? { pair: m.pair, q: m.q, a: m.text } : {})
+      .then((r) => { if (r.sent) say(t('as.sent'), 'raising_hands_3d_default'); }) // only once it is stored (past the day's cap only the vote counts)
+      .catch((e) => { if (!(e instanceof ApiErr && e.code === 'conflict')) m.vote = undefined; }); // conflict: counted already
   }
 
 </script>

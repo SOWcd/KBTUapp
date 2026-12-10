@@ -131,7 +131,7 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
     assert c.post("/api/assistant/vote", headers=tma(1), json={"mark": a["mark"], "vote": "down"}).status_code == 400
     assert count("assist_marks") == 1 and count("assist_sent") == 0
     # a mark votes once; a forged or another day's mark not at all
-    assert vote(a).status_code == 204 and vote(a, "up").status_code == 409
+    assert vote(a).json() == {"sent": True} and vote(a, "up").status_code == 409
     topic, day, nonce, sig = a["mark"].rsplit(".", 3)
     for bad in (f"arman is sad.{day}.{nonce}.{sig}", f"{topic}.{int(day) - 5}.{nonce}.{sig}"):
         assert vote(a, "up", mark=bad).status_code == 400
@@ -143,10 +143,10 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
     seen = assistant.seen(con)
     assert seen["unknown"] == [{"topic": "gym b opening b hours of site", "n": 1}] and seen["downs"] == 1 and seen["down"][0]["topic"] == "gym and class"
     assert len(seen["sent"]) == 1 and seen["care"][0]["n"] == 2
-    # a 👍 sends nothing; past the day's cap a 👎 still counts, its words aren't kept
-    assert vote(ask(Q).json(), "up").status_code == 204 and count("assist_sent") == 1
+    # a 👍 sends nothing; past the day's cap a 👎 still counts, its words aren't kept (and the app isn't told they were)
+    assert vote(ask(Q).json(), "up").json() == {"sent": False} and count("assist_sent") == 1
     monkeypatch.setattr(assistant, "DAY_SENT", 1)
-    assert vote(ask(Q).json()).status_code == 204 and count("assist_sent") == 1
+    assert vote(ask(Q).json()).json() == {"sent": False} and count("assist_sent") == 1
     # one client's loop is capped per worker (the burst counts before the once-per-answer check)
     x = ask(Q).json()
     assert [vote(x, "up").status_code for _ in range(20)][-1] == 429

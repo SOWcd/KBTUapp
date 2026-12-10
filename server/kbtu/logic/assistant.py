@@ -735,10 +735,10 @@ def _busy(v: Viewer) -> None:
         raise ApiError("rate_limited")
 
 
-def vote(con, v: Viewer, body: dict) -> None:
+def vote(con, v: Viewer, body: dict) -> dict:
     """👍 or 👎 on an answer, once per answer (its nonce): the day, the vote and the answer's topic (signed by us). A 👎
     also sends that one question and answer (signed by us at the answer, so nothing else can be planted), without the
-    student's name, account or timetable, for the admin; past the day's cap only the vote counts."""
+    student's name, account or timetable, for the admin; past the day's cap only the vote counts ({"sent": false})."""
     need_student(v)
     topic, _, nonce = _mark(body)
     kind = body.get("vote")
@@ -756,9 +756,11 @@ def vote(con, v: Viewer, body: dict) -> None:
         if con.execute("INSERT INTO assist_votes (nonce, day, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", (nonce, day, kind)).rowcount == 0:
             raise ApiError("conflict", "voted")
         con.execute("INSERT INTO assist_marks (day, kind, topic) VALUES (?, ?, ?)", (day, kind, topic))
-        if kind == "down" and one(con, "SELECT COUNT(*) FROM assist_sent WHERE day = ?", day)[0] < DAY_SENT:
+        sent = kind == "down" and one(con, "SELECT COUNT(*) FROM assist_sent WHERE day = ?", day)[0] < DAY_SENT
+        if sent:
             con.execute("INSERT INTO assist_sent (day, q, a) VALUES (?, ?, ?)",
                         (day, _CTRL.sub(" ", _one_line(q))[:Q_MAX], _unclassed(con, v.id, _CTRL.sub(" ", a))[:1200]))
+    return {"sent": sent}
 
 
 def _unclassed(con, uid: int, a: str) -> str:

@@ -362,7 +362,7 @@ const en: Dict = {
   'as.club': "Club",
   'as.event': "Event",
   'as.thinking': "Thinking",
-  'as.note': "KRI can be wrong · We don't store questions. A 👎 sends that question and answer to the team anonymously.",
+  'as.note': "KRI can be wrong · We don't store questions. A 👎 sends that question and answer to the team without your name, kept 30 days.",
   'as.info': "About the assistant",
   'as.mic': "Voice input",
   'as.stop': "Done",

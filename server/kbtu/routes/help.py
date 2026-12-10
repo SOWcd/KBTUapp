@@ -243,9 +243,9 @@ def add(api: APIRouter, s: Setup) -> None:
     def assistant_voice_no(con: Con, v: Me):
         return logic.assistant.voice_withdraw(con, v)
 
-    @api.post("/api/assistant/vote", status_code=204)
+    @api.post("/api/assistant/vote")
     def assistant_vote(con: Con, v: BoardWrite, body: dict = Body(...)):
-        logic.assistant.vote(con, v, body)
+        return logic.assistant.vote(con, v, body)
 
     # a new event filled from its announcement (logic/assistant.py, below the assistant): the same switch, host and allowance
     @api.post("/api/orgs/{oid}/events/fill")
