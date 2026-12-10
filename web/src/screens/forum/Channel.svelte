@@ -338,7 +338,7 @@
     {#if me?.subjects && look === 'b'}
       <button class="know" onclick={() => { haptic.tap(); sheets.subjects(true); }}>
         <BookOpen size={20} strokeWidth={2} aria-hidden="true" />
-        <span class="kt"><b class="ellipsis">{t('rv.title')}</b><span class="ellipsis">{reviewed ? tn('rv.n', reviewed) : t('rv.first')}</span></span>
+        <span class="kt"><b class="ellipsis">{t('rv.title')}</b><span class="ellipsis">{reviewed ? t('rv.about') : t('rv.first')}</span></span>
         <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
       </button>
     {/if}
