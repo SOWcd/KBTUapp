@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Forum tab: the public channel's posts, the newest first, one list with no filters. On top one solid card, the
-  // desk: the way to write (my face, a quiet prompt) with the tab's other places behind its ⋯, over one row to the
-  // subjects' and teachers' reviews. A review in the feed wears its subject as a chip that opens the subject's card.
+  // desk: the way to write (my face, a quiet prompt) with the tab's other places behind its ⋯, the subjects' and
+  // teachers' reviews first. A review in the feed wears its subject as a chip that opens the subject's card.
   // Under it each post is a card: the face (an accent dot on it: new since my last visit), the name over the time, the
   // words, then one row: the app's heart, Telegram's reactions as bare counts (read-only: they are Telegram's), who
   // replied, Share, and the one way to the comments, which live in Telegram (a grey button with its mark and the
@@ -31,7 +31,6 @@
   import UsersRound from '@lucide/svelte/icons/users-round';
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import BookOpen from '@lucide/svelte/icons/book-open';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import Check from '@lucide/svelte/icons/check';
   import Footprints from '@lucide/svelte/icons/footprints';
@@ -39,7 +38,6 @@
   import { initials } from '../../ui/OrgLogo.svelte';
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
   import { session, asStudent } from '../../lib/state/session.svelte';
-  import Chip from '../../ui/Chip.svelte';
   import { channel, loadChannel, markChannelSeen, refreshChannel, touched } from '../../lib/state/channel.svelte';
   import { loadOlder, pendingHearts, removeChannelPost, toggleComing, toggleHeart } from '../../lib/state/channelActions.svelte';
   import { ui, say, overlays } from '../../lib/state/ui.svelte';
@@ -48,8 +46,8 @@
   import { nickName } from '../../lib/i18n/nicks';
   import { haptic, on, openLink, shareCard } from '../../lib/tg';
   import { count } from '../../lib/stats';
-  import { data, phrase, loadResearch } from '../../lib/state/data.svelte';
-  import { subj, subjIndex } from '../../lib/state/subjects.svelte';
+  import { phrase, loadResearch } from '../../lib/state/data.svelte';
+  import { subj } from '../../lib/state/subjects.svelte';
   import { ago, nowTs } from '../../lib/time';
   import { compact } from '../../lib/chats';
   import { TAB_ICON } from '../../ui/icons';
@@ -61,7 +59,7 @@
   import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
   const TOP = $derived(ui.pills ? 0 : PULL); // the pull-down search field above the feed: not where the bar has the search (PullSearch)
   import { hit } from '../../lib/search';
-  import { nameOf, reviewText, subjectOf } from '../../lib/subjects';
+  import { nameOf, reviewText } from '../../lib/subjects';
   import { compose, kept, keyOf, type Pic } from './ChannelCompose.svelte';
 
   // A card (or the "N new" line, the pill) comes and goes in place by opacity and a touch of scale, the compositor's
@@ -229,25 +227,14 @@
     else compose();
   }
 
-  // The desk in three looks for the owner to pick from: ?fv=a the feed alone (the reviews in the ⋯ too), ?fv=b one row
-  // to the reviews (as it ships with no switch), ?fv=c my subjects as chips under the desk.
-  // shortcut: a link switch read once; when he picks, the other two looks and this line go
-  const look = (['a', 'b', 'c'] as const).find((k) => k === new URLSearchParams(location.search).get('fv')) ?? 'b';
-  // the tab's other places, behind the desk's ⋯: the subjects' cards (study partners), research (the students' voice)
+  // the tab's other places, behind the desk's ⋯: the reviews, the subjects' cards (study partners), research (the students' voice)
   // and the other way to speak up (to the SG alone)
   const places = $derived([
-    ...(me?.subjects ? [...(look === 'a' ? [{ label: t('rv.title'), icon: BookOpen, onselect: () => sheets.subjects(true) }] : []),
+    ...(me?.subjects ? [{ label: t('rv.title'), icon: BookOpen, onselect: () => sheets.subjects(true) },
       { label: t('sj.partners'), icon: UsersRound, onselect: () => sheets.subjects() }] : []),
     { label: t('research.title'), icon: ChartNoAxesColumn, onselect: () => sheets.research() },
     ...(me?.appeals ? [{ label: t('apl.chip'), icon: Megaphone, onselect: () => sheets.appeals() }] : []),
   ]);
-  // how many reviews there are (the row's end), and for the chips my subjects: the timetable's and the ones I'm listed on
-  const reviewed = $derived(Object.values(subj.all?.reviews ?? {}).reduce((a, n) => a + n, 0));
-  const mine = $derived.by(() => {
-    if (look !== 'c' || !subj.all) return [];
-    const idx = subjIndex(), ids = new Set([...subj.all.mine, ...data.schedule.map((c) => subjectOf(c, idx)?.id)]);
-    return subj.all.subjects.filter((s) => ids.has(s.id)).slice(0, 8);
-  });
   // a review's subject in my language (the list came with the app); before it comes, the line the server put over the words
   const subjectName = (id: string, body: string) => {
     const s = subj.all?.subjects.find((x) => x.id === id);
@@ -334,22 +321,7 @@
       </button>
       <span class="places"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('fc.places')} onclick={(e) => { haptic.tap(); menu(e.currentTarget as Element, places, 'end'); }} /></span>
     </div>
-    <!-- the reviews: one row of the same card behind a hairline, somewhere to go and never a filter on the feed -->
-    {#if me?.subjects && look === 'b'}
-      <button class="know" onclick={() => { haptic.tap(); sheets.subjects(true); }}>
-        <BookOpen size={20} strokeWidth={2} aria-hidden="true" />
-        <span class="kt"><b class="ellipsis">{t('rv.title')}</b><span class="ellipsis">{reviewed ? t('rv.about') : t('rv.first')}</span></span>
-        <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
-      </button>
-    {/if}
   </div>
-  <!-- my subjects, each a way to its card (its reviews, and writing one); the last chip is the whole list -->
-  {#if me?.subjects && look === 'c'}
-    <div class="mine" role="group" aria-label={t('rv.title')}>
-      {#each mine as s (s.id)}<Chip icon={BookOpen} onclick={() => { haptic.tap(); sheets.subject(s.id); }}><span class="cut ellipsis">{nameOf(s, i18n.lang)}</span></Chip>{/each}
-      <Chip quiet onclick={() => { haptic.tap(); sheets.subjects(true); }}>{t('rv.all')}</Chip>
-    </div>
-  {/if}
 
   {#if feed.length}
     <div class="feed" class:settled>
@@ -479,19 +451,6 @@
   .open::before { content: ''; position: absolute; inset: 0; } /* the whole row is the tap */
   .prompt { flex: 1; min-width: 0; font: 450 var(--fs-body)/1.3 var(--font-text); color: var(--text-3); }
   .places { position: relative; flex: none; display: flex; --plain-ink: var(--text-3); } /* above the row's reach */
-  .know { width: 100%; min-height: 56px; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-4); border-top: 0.5px solid var(--separator);
-    color: var(--text); text-align: left; -webkit-tap-highlight-color: transparent; }
-  .know:active { opacity: 0.5; }
-  .know > :global(svg) { flex: none; }
-  .know > :global(svg:first-child) { width: 36px; } /* under the face above it */
-  .know > :global(svg:last-child) { color: var(--text-3); }
-  .kt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  .kt b { font: 600 var(--fs-sub)/1.25 var(--font-text); letter-spacing: -0.01em; }
-  .kt span { font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); font-variant-numeric: tabular-nums; }
-  /* my subjects: a row of chips that scrolls sideways and bleeds to the screen's edges (4 px of block room for the hit areas) */
-  .mine { display: flex; gap: var(--s-2); margin: var(--s-2) calc(-1 * var(--gutter)) calc(-1 * var(--s-1)); padding: 4px var(--gutter); overflow-x: auto; scrollbar-width: none; }
-  .mine::-webkit-scrollbar { display: none; }
-  .cut { max-width: 180px; }
   /* a review's subject: a quiet capsule over the words */
   .subj { align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-top: var(--s-3); padding: 0 var(--s-3) 0 10px;
     border-radius: var(--r-full); background: var(--fill); color: var(--text-2); font: 600 var(--fs-cap)/1.2 var(--font-text); position: relative; }

@@ -270,25 +270,6 @@ test('Forum', async ({ open }) => {
   await shot(p, 'forum-long', undefined, false, () => long.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 120)));
 });
 
-// The Forum's desk in its three looks (?fv=, screens/forum/Channel.svelte), for the owner to pick from: with the subjects'
-// cards on (qa.py --subjects: a review in the feed), at 375 and 320 px, saved beside the baselines (e2e/snapshots/fv:
-// looked at, never compared, never committed). Goes with the looks once he picks.
-test.describe("the Forum's three looks", () => {
-  test.use({ qaArgs: ['--subjects'] });
-  for (const v of ['a', 'b', 'c'] as const) test(`look ${v}`, async ({ open, page }, info) => {
-    const p = await settled(await open('Ali', { path: `/?fv=${v}` }));
-    await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
-    await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
-    for (const w of [375, 320]) {
-      await page.setViewportSize({ width: w, height: w === 375 ? 812 : 568 });
-      await p.page.clock.fastForward(5000);
-      await p.look(`fv-${v}-${w}`);
-      expect.soft(await sticksOut(p.page), `fv-${v}-${w}: past the screen's sides`).toEqual([]);
-      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/fv/forum-${v}-${w}-${info.project.name}.png`, animations: 'disabled' });
-    }
-  });
-});
-
 // Telegram fullscreen on an iPhone (its insets as Telegram sets them): the top fades from under the clock into the page,
 // and the capsules' glass takes the photo's colour behind it
 test('Forum, Telegram fullscreen', async ({ open, page }) => {
