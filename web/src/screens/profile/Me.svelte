@@ -1,9 +1,9 @@
 <script lang="ts">
   // Profile, one screen: my badge (the same hero as everyone else sees) is its one object and its only colour; under
-  // it plain cards in one ink: my weeks in a row, two squares (my friends: the Friends sheet; my invite: RefSheet), the
-  // term (a strip of its weeks, the academic calendar behind it), KBTU's own rows (its psychologist, the anthem, games)
-  // and the app's card (AppCard; it stays on Me, not Settings). My tickets and saved events are on Afisha's list, not
-  // repeated here. A guest: the sign-in card.
+  // it plain cards in one ink: my weeks in a row (only while lit), my CV, two squares (my friends: the Friends sheet; my
+  // invite: RefSheet), games, the term (a strip of its weeks, the academic calendar behind it) and one Feedback row.
+  // The app's card (AppCard), the anthem and the event-report log live in Settings (About, Privacy); the psychologist
+  // in the Assistant, the library on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
   // Top right: the panels (the
   // admin's shield, the Student Government's, the help desk's) in one capsule, and the gear (a guest's too). Settings
   // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
@@ -15,8 +15,6 @@
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
-  import MessageCircleHeart from '@lucide/svelte/icons/message-circle-heart';
-  import Music from '@lucide/svelte/icons/music';
   import { warmChess } from '../../lib/api/chess';
   import { chunks, warm } from '../../lib/state/openers';
   import { lobbyView } from '../../lib/games/chess';
@@ -24,11 +22,9 @@
   import Mail from '@lucide/svelte/icons/mail';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
-  import Armchair from '@lucide/svelte/icons/armchair';
   import Landmark from '@lucide/svelte/icons/landmark';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
   import { session, loadMe, areaOn } from '../../lib/state/session.svelte';
-  import { setReportConsent } from '../../lib/reports';
   import { data, loadMyCard } from '../../lib/state/data.svelte';
   import { untrack, flushSync, type Component } from 'svelte';
   import { say, ui, open, close, removeOverlay, overlays } from '../../lib/state/ui.svelte';
@@ -38,20 +34,21 @@
   import { photosFirst } from '../../lib/faces';
   import { sheets } from '../../lib/state/sheets';
   import { api } from '../../lib/api';
-  import { nextUp, nameOf, whenOf, semester, termsOf, MASTER, PSYCHOLOGIST } from '../../lib/academic';
+  import { nextUp, nameOf, whenOf, semester, termsOf, MASTER } from '../../lib/academic';
   import { t, tn, i18n } from '../../lib/i18n/index.svelte';
-  import { dateInput, dayMonth, dayNo, nowTs, time as clock } from '../../lib/time';
+  import { dateInput, dayMonth, dayNo, nowTs } from '../../lib/time';
   import { helpDone, helpDue, helpSeen } from '../../lib/helpus';
   import ActionCard from '../../ui/ActionCard.svelte';
   import { onMount } from 'svelte';
-  import { haptic, on, openLink } from '../../lib/tg';
+  import { haptic, on } from '../../lib/tg';
+  import { count } from '../../lib/stats';
+  import MessageCircleWarning from '@lucide/svelte/icons/message-circle-warning';
   import { may } from '../../lib/perms';
   import Hero from './Hero.svelte';
   import { myShown } from '../../lib/state/looks.svelte';
   import { isArchived } from '../../lib/awards';
   import Invite from './Invite.svelte';
   import Streak from './Streak.svelte';
-  import AppCard from './AppCard.svelte';
   import CvCard from './CvCard.svelte';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
@@ -70,7 +67,6 @@
   // the strip's month under its first week, in the app's language
   const semFrom = $derived(sem ? new Intl.DateTimeFormat(i18n.lang, { month: 'short', timeZone: 'UTC' }).format(new Date(sem.start)).replace('.', '') : '');
   const me = $derived(session.me);
-  const reportLog = $derived(session.reportLog?.owner === me?.id ? session.reportLog?.entries : undefined);
   const card = $derived(data.myCard); // loaded with the app (and kept for the next launch); coming into view refreshes it
   $effect(() => { if (ui.tab === 'profile' && me?.student) void untrack(() => loadMyCard(true)); });
   const shown = $derived(myShown()); // at once from what the app knows (looks.svelte.ts)
@@ -85,7 +81,8 @@
 
   // the Friends row: a few faces, how many, and the requests waiting (the tab's dot too)
   const friends = $derived(data.friends?.friends ?? []);
-  const streak = $derived(card?.awards.achievements.find((a) => a.code === 'streak'));
+  // only a lit flame of tier 1+: an unlit one was 97% of its draws and read as a reproach
+  const streak = $derived(card?.awards.achievements.find((a) => a.code === 'streak' && (a.now ?? 0) > 0 && (a.level ?? 0) > 0));
   const asked = $derived(me?.counters.friendRequests ?? 0);
   // the faces' cluster: [width, left, top] in % of its box (132 × 104; ~130 px wide on a phone, so a face is ~1.3 × width px), the first face the biggest, the rest around it
   // packed so seventeen faces fill the box without holes (as many faces as fit, the whole tile above its name); fewer friends take the biggest
@@ -274,6 +271,8 @@
   }
   $effect(() => { if (ui.tab !== 'profile') untrack(() => { if (phase !== 'idle') reset(); }); });
 
+  const term = () => { count('do.term'); sheets.academic(); };
+
   async function keepAccount() {
     try { session.me = await api.keepMe(); haptic.ok(); say(t('del.kept'), 'raising_hands_3d_default'); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
@@ -303,9 +302,6 @@
     <!-- my photo: settings, or in them the photo's menu at it -->
     {#if shown}<div class="lift" bind:this={lift}><Hero p={shown} qr={me.qr} live={ui.tab === 'profile'}
       onphoto={(el) => { if (phase === 'idle') enter(); else if (phase === 'on' && !edit) list?.photoMenu(el); }} /></div>{/if}
-    <!-- my weeks in a row, my friends' beside it (both already loaded with the app) -->
-    {#if rest && streak}<Streak a={streak} mine {friends} />{/if}
-    {#if rest}<div data-away>{#key me.id}<CvCard {me} />{/key}</div>{/if}
     <!-- two squares: my friends as a cluster of faces, and my invite -->
     {#if rest}<div class="duo" data-away>
       <!-- its name reads as it shows ("Friends 3"), then the requests (the badge drawn in the corner, last in the DOM) -->
@@ -320,11 +316,15 @@
       </button>
       {#if me.referrals}<Invite r={me.referrals} ach={card?.awards.achievements.find((a) => a.code === 'referral')} />{/if}
     </div>{/if}
-    <!-- every game behind one row (the picker: Spy, and chess for whom it is open); the count is chess's waiting challenges -->
+    <!-- my weeks in a row, my friends' beside it (both already loaded with the app) -->
+    {#if rest && streak}<Streak a={streak} mine {friends} />{/if}
+    <!-- my CV, then every game behind one row (the picker: Spy, and chess for whom it is open); the count is chess's waiting challenges -->
     {#if rest}<div data-away><Group>
+      {#key me.id}<CvCard {me} />{/key}
       <Row icon={Gamepad2} title={t('games.title')} count={chessStudent ? me.chessInvites : 0} accessory="chevron"
         onclick={() => sheets.games(!!chessStudent)} />
-      <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else) -->
+      <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else).
+           shortcut: seasonal, delete this row and the feature after the New Year (Jan 2027) -->
       {#if chessStudent && areaOn('penpal') && !staff}<Row icon={Mail} title={t('pp.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.penpal(); }} />{/if}
     </Group></div>{/if}
   {:else if session.failed}
@@ -352,14 +352,14 @@
   {/if}
 
   <!-- the term: a strip of its weeks, the academic calendar behind it; out of term the row
-       names what comes next. Under it KBTU's psychologist and the anthem -->
+       names what comes next -->
   <div data-away><Group>
     {#if sem}
       <!-- one thin track in the card's ink, filled to this week with a knob on it; the midterm a warm band and the
            exams red at the end, each under its own word; the next calendar day its own row, never cut -->
       {@const at = (w: number) => `${((w - 0.5) / (sem.weeks + 1)) * 100}%`}
       <!-- engine: Group takes Rows alone; kb-row (Row's own mark) gives the strip the line under it -->
-      <button class="sem kb-row" onclick={() => sheets.academic()}>
+      <button class="sem kb-row" onclick={term}>
         <span class="sem-h"><b>{sem.over ? t('sem.over') : t('sem.week', { n: sem.week, of: sem.weeks })}</b>
           <span class="left">{sem.toExams ? tn('sem.toExams', sem.toExams) : t('sem.examsNow')}</span></span>
         <span class="track" aria-hidden="true">
@@ -370,52 +370,25 @@
         </span>
         <span class="sem-l"><span>{semFrom}</span><span style="left:{at((sem.mid[0] + sem.mid[1]) / 2)}">{t('sem.mid')}</span><span>{t('sem.exams')}</span></span>
       </button>
-      {#if up}<Row icon={CalendarDays} title={nameOf(up)} subtitle={whenOf(up)} accessory="chevron" onclick={() => sheets.academic()} />{/if}
+      {#if up}<Row icon={CalendarDays} title={nameOf(up)} subtitle={whenOf(up)} accessory="chevron" onclick={term} />{/if}
     {:else}
-      <Row icon={CalendarDays} title={t('acad.title')} subtitle={up ? `${nameOf(up)} · ${whenOf(up)}` : t(terms === MASTER ? 'acad.subM' : 'acad.sub')} accessory="chevron" onclick={() => sheets.academic()} />
+      <Row icon={CalendarDays} title={t('acad.title')} subtitle={up ? `${nameOf(up)} · ${whenOf(up)}` : t(terms === MASTER ? 'acad.subM' : 'acad.sub')} accessory="chevron" onclick={term} />
     {/if}
   </Group></div>
 
-  {#if me?.reports && (me.student || reportLog?.length) && (!me.reports.consent || reportLog)}
-    <div data-away><Group caption={t('evr.log')}>
-      {#if !me.reports.consent}
-        <Row title={t('evr.mine')} accessory="chevron" onclick={() => setReportConsent(true)} />
-      {:else if reportLog}
-        {#each reportLog as entry (`${entry.event}:${entry.org}`)}
-          <article class="log-entry">
-            <p class="t-body"><b>{dateInput(entry.date)} · {entry.title}</b></p>
-            <p class="t-foot">{entry.club} · {t(`evr.${entry.status}`)}</p>
-            {#if entry.comment}<p class="log-comment">{entry.comment}</p>{/if}
-          </article>
-        {:else}
-          <Row dense title={t('evr.logEmpty')} />
-        {/each}
-      {/if}
-    </Group></div>
-  {/if}
-
-  <!-- KBTU's own: its psychologist, the anthem, and the big screen / appeals where they show -->
+  <!-- the rest, one card: the big screen / appeals / games where they show, and Feedback for everyone (the app's
+       card is Settings > About) -->
   <div data-away><Group>
-    <!-- KBTU's psychologist: one quiet row out to their own booking page (nothing else) -->
-    <Row icon={MessageCircleHeart} title={t('psy.kbtu')} value={t('me.psychBook')} accessory="external" onclick={() => { haptic.tap(); openLink(PSYCHOLOGIST); }} />
     <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over while a
          session is open: server account.me) -->
     {#if session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events'))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(); }} />{/if}
-    <!-- KBTU's anthem: the words and the song -->
-    <Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => sheets.anthem()} />
     <!-- games: a student's row sits up by the squares; anyone else signed in (a friend's room link) has it here -->
     {#if me && !me.student}<Row icon={Gamepad2} title={t('games.title')} accessory="chevron" onclick={() => sheets.games(false)} />{/if}
     <!-- appeals to the Student Government (APPEALS): their entry is the Forum tab's card under the composer;
          here only for a person without that tab, so nobody loses it (SG's queue is its panel, top right) -->
     {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
-    <!-- library seats (LIBRARY): my seat at a glance, else the free ones -->
-    {#if session.me?.library}{@const lib = data.library}
-      <Row icon={Armchair} title={t('lib.title')} accessory="chevron" onclick={() => { haptic.tap(); sheets.library(); }}
-        subtitle={lib?.mine ? t('lib.mineLine', { table: lib.mine.table, seat: lib.mine.seat, until: clock(lib.mine.until) }) : lib?.rooms.length ? t('lib.freeLine', { n: lib.rooms.reduce((s, r) => s + r.free, 0) }) : undefined} />
-    {/if}
+    <Row icon={MessageCircleWarning} title={t('fb.title')} subtitle={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
   </Group></div>
-
-  <AppCard />
   {/if}
   <!-- last before the tail, so no block's stagger delay shifts -->
   <!-- a failure inside the list shows itself instead of a blank page (Settings came up empty on phones) -->
@@ -429,9 +402,6 @@
   /* cards on the ground under the badge, 16 px apart, in one ink: the badge is the only colour on the page */
   .page { position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; display: flex; flex-direction: column; gap: var(--s-4); }
   .page > :global(*) { flex-shrink: 0; }
-  .log-entry { display: grid; gap: var(--s-1); padding: var(--s-3) var(--s-4); overflow-wrap: anywhere; }
-  .log-entry + .log-entry { border-top: 0.5px solid var(--separator); }
-  .log-comment { font-size: var(--fs-sub); white-space: pre-wrap; }
   /* settings in place: what leaves is gone after the swap; the panels' buttons step aside; no taps while a fade runs */
   .page.set :global([data-away]) { display: none; }
   .mode .shield { opacity: 0; pointer-events: none; }

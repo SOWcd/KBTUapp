@@ -30,7 +30,10 @@ NEW_ACTIONS = ("do.coming", "do.heart", "do.comment", "do.research", "do.pymk", 
 # features that had no key until Dec 2, each counted where it's opened or used (Santa: a sign-up with a wish; rooms: "free now" on;
 # friend: a request sent from a person's card or an invite link, Dec 8; Suggested's own is do.pymk)
 FEATURES = ("do.spy", "do.library", "do.subjects", "do.reviews", "do.santa", "do.stories", "do.tournament", "do.crew", "do.cv", "do.rooms", "do.friend")
-ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES)
+# Profile's judgement calls (Dec 10), so the next cut is by numbers: Suggested people by career (opened), the invite
+# square (tapped), the term strip (tapped), the anthem (opened from Settings > About)
+PROFILE = ("do.cvpeople", "do.invite", "do.term", "do.anthem")
+ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES, *PROFILE)
 SOURCES = ("from.none", "from.share", "from.event", "from.club", "from.friend", "from.qr", "from.other")  # the startapp's class, never its value (from.share: a student's shared card)
 # the appeals' funnel (logic/appeals.py): opened the composer, started typing, asked the AI, sent, closed without
 # sending, deleted one; counts only, never a word (the draft stays on the phone)

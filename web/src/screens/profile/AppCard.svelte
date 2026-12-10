@@ -1,13 +1,11 @@
 <script lang="ts">
-  // The app's own card, last on Profile (only these), its name the card's own head: its channel, the bugs-and-ideas group, GitHub and
-  // the people who made it (the creator and the idea's author; a tap: Made together, People.svelte; his contact is there). Rows like every other on the page: a label, a grey value, an arrow out; what a row is for, too long for a value, is its second line, whole.
+  // The app's own card, in Settings > About (it left Profile, Dec 10; Profile keeps one Feedback row; GitHub is About's
+  // own row), its name the card's own head: its channel, the bugs-and-ideas group and the people who made it (the creator and the idea's author; a tap: Made together, People.svelte; his contact is there). Rows like every other on the page: a label, a grey value, an arrow out; what a row is for, too long for a value, is its second line, whole.
   // On Android, first: the Google Play app's row until the person has opened it (the tester steps' page).
   // Helping (an offer) and supporting (the donate page) are one row, HelpSheet (the sponsors are on Made together); the main admin is not here, Admin knows him.
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
-  import MessageCircleWarning from '@lucide/svelte/icons/message-circle-warning';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
-  import GitHubMark from '../../ui/GitHubMark.svelte';
   import PlayMark from '../../ui/PlayMark.svelte';
   import { count } from '../../lib/stats';
   import UsersRound from '@lucide/svelte/icons/users-round';
@@ -19,7 +17,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { openPlayPage } from '../../lib/androidTest';
   import { haptic, inPlayApp, onAndroid, openLink } from '../../lib/tg';
-  import { CODE, TALK } from '../../lib/feedback';
+  import { TALK } from '../../lib/feedback';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
 
@@ -44,24 +42,20 @@
   let drawn = false; // once a launch, however often Profile is drawn
 </script>
 
-<div data-away><!-- data-away: it leaves while Me's settings are open -->
-  <Group>
+<Group>
     <h2 class="hd">{__APP_NAME__}</h2>
     {#if play}<Row icon={PlayMark} title={t('andr.row')} value={t('andr.rowSub')} accessory="external" onclick={playRow} />{/if}
     <!-- the channel and the group only for who isn't in them yet (server logic/appchats.py: the bot hears joins and leaves) -->
     {#if !session.me?.inChannel}<Row icon={Megaphone} title={t('app.channel')} value={t('app.channelSub')} accessory="external" onclick={() => go(TG_NEWS)} />{/if}
     {#if !session.me?.inGroup}<Row icon={MessagesSquare} title={t('app.group')} value={t('app.groupSub')} accessory="external" onclick={() => go(TALK)} />{/if}
-    <Row icon={GitHubMark} title="GitHub" value={t('app.codeSub')} accessory="external" onclick={() => go(CODE)} />
     <!-- students make the app: one row for every way to help (HelpSheet: an offer, and the donate page); a guest, who
          can't send an offer, goes straight to the donate page -->
     <Row icon={HeartHandshake} title={t('help.title')} subtitle={t('help.rowSub')} accessory="chevron" onclick={helpRow} />
-    <Row icon={MessageCircleWarning} title={t('fb.title')} subtitle={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
     <!-- who made it: the creator and the idea's author (named after her own yes), and the way to everyone else -->
     <Row title={t('cr.title')} subtitle={names} accessory="chevron" onclick={() => { haptic.tap(); sheets.credits(); }}>
       {#snippet lead()}<span class="two">{#if creator}<Avatar person={plain(creator)} size={36} tappable={false} />{/if}{#if muse}<span class="b"><Avatar person={plain(muse)} size={36} tappable={false} /></span>{/if}{#if !creator && !muse}<span class="none"><UsersRound size={20} /></span>{/if}</span>{/snippet}
     </Row>
   </Group>
-</div>
 
 <style>
   /* the card's own head, inside it (as Clubs' cards): nothing loose on the ground */

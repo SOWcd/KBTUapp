@@ -1,5 +1,5 @@
 // The Google Play closed test's offer (AndroidTestSheet): on entry at most twice in all, the second time 3 days after
-// the first and only if its button wasn't tapped; Profile's row (AppCard) stays until the installed app reports itself
+// the first and only if its button wasn't tapped; the Google Play row (AppCard, Settings > About) stays until the installed app reports itself
 // (tg.inPlayApp -> /api/me's androidApp). Kept on this phone; storage blocked: never shown, never a nag.
 import { publicBaseUrl } from './links';
 import { openLink } from './tg';

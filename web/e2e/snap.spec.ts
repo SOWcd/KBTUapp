@@ -309,13 +309,13 @@ test('Profile with the badge', async ({ open }) => {
   await shot(p, 'profile');
 });
 
-// the cards under the badge: the weeks in a row, the two squares, the term; then the page's end (KBTU's rows, the app's card)
+// the cards under the badge: the two squares, the weeks in a row, CV and games, the term; then the page's end (Feedback)
 for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end']] as const) {
   test(`Profile, ${name}`, async ({ open }) => {
     const p = await ali(open);
     await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
     const friends = p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first();
-    await expect(p.page.getByRole('button', { name: tr('anthem.title'), exact: true })).toBeVisible();
+    await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('fb.title')}`) })).toBeVisible();
     await shot(p, name, undefined, false, () => friends.evaluate((el: HTMLElement, at) => el.closest('.scroll')!.scrollTo(0, at === 'end' ? 1e6 : el.offsetTop - 180), at));
   });
 }
@@ -330,6 +330,12 @@ test('the streak board', async ({ open, page }) => {
   await p.page.route((u) => u.pathname === '/api/streaks/board', (route) => route.fulfill({ json: {
     top: names.map((name, i) => ({ person: { id: 9000 + i, name, avatar: null }, now: runs[i][0], best: runs[i][1], place: runs[i][2] })),
     me: { place: 37 }, total: 112 } }));
+  // Profile draws the card only for a lit flame of tier 1+: Ali's run lit at the first tier
+  await p.page.route(/\/api\/users\/\d+$/, async (route) => {
+    const r = await route.fetch(), card = await r.json();
+    for (const a of card?.awards?.achievements ?? []) if (a.code === 'streak') Object.assign(a, { now: Math.max(a.now ?? 0, 3), level: Math.max(a.level ?? 0, 1) });
+    await route.fulfill({ response: r, json: card });
+  });
   await p.page.reload();
   await settled(p);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
@@ -429,7 +435,13 @@ test('About me, the bio', async ({ open }) => {
 test('the anthem', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await p.page.getByRole('button', { name: tr('anthem.title') }).click();
+  // Settings > About: the app's card, the anthem, the papers (they left Profile, Dec 10)
+  await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+  await p.page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.about')}`) }).click();
+  const about = p.page.getByRole('region', { name: tr('set.about'), exact: true });
+  await expect(about.getByRole('button', { name: tr('anthem.title') })).toBeVisible();
+  await shot(p, 'settings-about');
+  await about.getByRole('button', { name: tr('anthem.title') }).click();
   const sheet = p.page.getByRole('dialog', { name: tr('anthem.title') });
   await expect(sheet).toBeVisible();
   // the words are on top where they stand, not under the light (it covered them whole once)

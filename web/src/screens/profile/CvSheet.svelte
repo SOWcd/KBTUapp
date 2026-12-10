@@ -7,6 +7,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import UserRound from '@lucide/svelte/icons/user-round';
+  import UsersRound from '@lucide/svelte/icons/users-round';
   import { untrack } from 'svelte';
   import { cw } from '../../lib/i18n/cv';
   import { schoolOf } from '../../lib/short';
@@ -22,6 +23,7 @@
   import { ADD, SECTIONS, entryLines, studySince, type CvDraft, type CvEntry, type CvSection } from './cv';
   import CvEdit from './CvEdit.svelte';
   import CvPreview from './CvPreview.svelte';
+  import CvPeople from './CvPeople.svelte';
 
   const icons = { education: GraduationCap, experience: Briefcase, skills: Sparkles, languages: Languages };
   let { overlay, owner, initial, onupdate }: {
@@ -128,6 +130,9 @@
       <p class="fs-body dim">{cw('consent')}</p>
     </div>
   {/if}
+  <!-- Suggested people by career track (it was its own row on Profile): with a CV or without one -->
+  {#if student}<div class="people"><Group><Row icon={UsersRound} title={cw('suggestedPeople')} subtitle={cw('careerTrack')} accessory="chevron"
+    onclick={() => open(CvPeople, { owner }, undefined, 'cv-people')} /></Group></div>{/if}
   {#snippet footer()}
     <Button kind="primary" size="l" full disabled={!student} onclick={draft ? preview : start}>{cw(draft ? 'preview' : 'start')}</Button>
   {/snippet}
@@ -136,6 +141,7 @@
 <style>
   .sections, .intro { display: grid; gap: var(--s-3); }
   .intro { padding-block: var(--s-2) var(--s-3); }
+  .people { margin-top: var(--s-3); }
   .section-head {
     min-height: var(--row-h2); display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1) var(--s-3) var(--s-1) var(--s-4);
   }

@@ -12,6 +12,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { close, open, overlays, say, type Overlay } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
+  import { count } from '../../lib/stats';
   import Avatar from '../../ui/Avatar.svelte';
   import Chip from '../../ui/Chip.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
@@ -43,7 +44,7 @@
       untrack(() => void read());
     }
   });
-  onMount(() => { void read(); return () => { generation++; }; });
+  onMount(() => { count('do.cvpeople'); void read(); return () => { generation++; }; });
 
   async function read() {
     const started = ++generation;
