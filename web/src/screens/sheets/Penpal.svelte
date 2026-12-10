@@ -48,6 +48,7 @@
   const fail = (e: unknown) => {
     const code = e instanceof ApiErr ? e.code : '';
     haptic.error(); say(t(code === 'rate_limited' ? 'pp.limit' : code === 'closed' ? 'pp.closed' : 'common.error'), 'warning_3d');
+    if (code === 'closed') read(); // the other side left meanwhile: show the pp.left screen, not only the pp.closed toast
   };
   async function join() {
     if (busy || (!last?.consent && !agree)) return;
