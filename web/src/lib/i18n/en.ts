@@ -378,7 +378,7 @@ const en: Dict = {
   'kri.vText': "The recording (up to 30 seconds) goes to KBTU App's server, becomes text there and is deleted at once: we don't keep it or pass it to anyone. It understands Russian best.",
   'kri.vRow': "Voice in the assistant",
   'kri.dT': "Send the question and answer to the team?",
-  'kri.dText': "No name, kept 30 days. We'll remember your choice.",
+  'kri.dText': "To improve KRI: no name, kept 30 days.",
   'kri.dOk': "Send",
   'kri.dNo': "Only rate",
   'kri.dRow': "Send answers I 👎",

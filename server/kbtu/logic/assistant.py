@@ -761,7 +761,7 @@ def vote(con, v: Viewer, body: dict) -> dict:
             raise ApiError("conflict", "voted")
         con.execute("INSERT INTO assist_marks (day, kind, topic) VALUES (?, ?, ?)", (day, kind, topic))
         if kind == "down" and send is not None:
-            con.execute("INSERT OR REPLACE INTO kri_dislike (user_id, version, send, at) VALUES (?, ?, ?, ?)", (v.id, DISLIKE_YES, send, now()))
+            con.execute("INSERT OR REPLACE INTO kri_dislike (user_id, version, send, at) VALUES (?, ?, ?, ?)", (v.id, DISLIKE_YES, send, day * 86400))  # the day only: a second would point at the words stored with it
         sent = kind == "down" and dislike_choice(con, v.id) is True and one(con, "SELECT COUNT(*) FROM assist_sent WHERE day = ?", day)[0] < DAY_SENT
         if sent:
             con.execute("INSERT INTO assist_sent (day, q, a) VALUES (?, ?, ?)",
