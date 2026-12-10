@@ -727,7 +727,6 @@ const kk: Dict = {
   'list.bldg2': "К2",
   'list.itkie': "ИТКиЭ",
   'list.ihn': "ИХН",
-  'list.freeDay': 'Бос күн',
   'list.past': 'Өткендер',
   'list.wasThere': "✓ Сен сонда болдың",
 

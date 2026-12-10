@@ -728,7 +728,6 @@ const ru = {
   'list.bldg2': "К2",
   'list.itkie': "ИТКиЭ",
   'list.ihn': "ИХН",
-  'list.freeDay': 'Свободный день',
   'list.past': 'Прошедшие',
   'list.wasThere': "✓ Ты там был(а)",
 

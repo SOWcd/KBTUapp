@@ -605,8 +605,8 @@
   {/if}
 
   {#each shownDays as day (day.d)}
-    <!-- without a timetable an empty day isn't shown: not a "free day" we can't know (the card above asks for it) -->
-    {#if day.items.length || (showClasses && data.schedule.length)}
+    <!-- an empty day isn't shown (owner Dec 10: why show Today with nothing in it) -->
+    {#if day.items.length}
       {@const [a, b] = head(day.d)}
       <div class="day" data-d={day.d}>
       <h3 class="dh">{a}<span>&nbsp;/ {b}</span></h3>
@@ -637,7 +637,6 @@
           {/if}
         {/each}
       </div>
-      {#if !day.items.length}<p class="free t-foot">{t('list.freeDay')}</p>{/if}
       </div>
     {/if}
     {#if day.d === galleryAt}<GalleryCard />{/if}
@@ -858,7 +857,6 @@
   /* a room in the main building opens the map on its floor; the dorm and the second building open 2GIS */
   .cl-r.on { display: flex; justify-content: flex-end; }
   .cl-r.on :global(.btn) { max-width: 100%; padding: 0 var(--s-3); } /* a little tighter: the subject's room */
-  .free { margin: 0 var(--s-1); color: var(--text-3); }
 
   .ask { margin-top: var(--s-4); }
   .tail { height: calc(var(--bottom) + 24px); }
