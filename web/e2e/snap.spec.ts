@@ -330,6 +330,12 @@ test('the streak board', async ({ open, page }) => {
   await p.page.route((u) => u.pathname === '/api/streaks/board', (route) => route.fulfill({ json: {
     top: names.map((name, i) => ({ person: { id: 9000 + i, name, avatar: null }, now: runs[i][0], best: runs[i][1], place: runs[i][2] })),
     me: { place: 37 }, total: 112 } }));
+  // Profile draws the card only for a lit flame of tier 1+: Ali's run lit at the first tier
+  await p.page.route(/\/api\/users\/\d+$/, async (route) => {
+    const r = await route.fetch(), card = await r.json();
+    for (const a of card?.awards?.achievements ?? []) if (a.code === 'streak') Object.assign(a, { now: Math.max(a.now ?? 0, 3), level: Math.max(a.level ?? 0, 1) });
+    await route.fulfill({ response: r, json: card });
+  });
   await p.page.reload();
   await settled(p);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
