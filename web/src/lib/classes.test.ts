@@ -33,3 +33,10 @@ test("a day's timeline: by start time, a class first at the same minute", () => 
   const items = [{ at: 17, k: 'e2' }, { at: 15, k: 'e1' }, { at: 16, k: 'c2', c: 1 }, { at: 14, k: 'c1', c: 1 }, { at: 15, k: 'c15', c: 1 }, { at: 3, k: 'running' }];
   expect(items.sort(byStart).map((x) => x.k)).toEqual(['running', 'c1', 'c15', 'e1', 'c2', 'e2']);
 });
+
+test('no classes after the last teaching day: none in week 16', () => {
+  const week = [1, 2, 3, 4, 5, 6, 7].map((wd) => c(wd, '10:00', '11:00'));
+  expect(classesOn(week, dayNo(at(2026, 11, 12, 9, 0)))).toHaveLength(1); // Sat, Dec 12: the last day of week 15
+  for (const d of [14, 15, 25]) expect(classesOn(week, dayNo(at(2026, 11, d, 9, 0)))).toEqual([]);
+  expect(classesOn(week, dayNo(at(2027, 0, 19, 9, 0)))).toHaveLength(1);  // spring's rows start it again
+});

@@ -118,6 +118,8 @@ def test_assistant(env, con, monkeypatch):
     ann = login(c, 1, "ann")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
     ev_row(con, 7, title="Hackathon", by=ann["id"])
+    from kbtu.logic import assistant
+    monkeypatch.setattr(assistant, "has_classes", lambda s, day: True)  # the real clock may be past the term
     today = time.gmtime(time.time() + 5 * 3600).tm_wday + 1
     con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (ann["id"],))  # login's Monday class: on a Sunday it's tomorrow's
     con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, room) VALUES (?, ?, '10:00', '10:50', 'Physics', '256')", (ann["id"], today))
@@ -140,7 +142,6 @@ def test_assistant(env, con, monkeypatch):
     assert "Their classes tomorrow: none" in brief                                           # today's Physics isn't tomorrow's too
     for bad in ({"q": "x"}, {"q": "y" * 301}, {"q": "ok?", "history": "nope"}):
         assert c.post("/api/assistant", headers=tma(1), json=bad).status_code == 400
-    from kbtu.logic import assistant
     assert assistant.answer('{"text": "hi", "actions": 5}', {"event": {1}}) == {"text": "hi", "actions": []}       # not a 500
     assert assistant.answer('{"text": "hi", "actions": [{"type": "event", "id": true}]}', {"event": {1}})["actions"] == []
     con.execute("UPDATE schedule_classes SET room = '256A'")                                   # the portal's capital letter

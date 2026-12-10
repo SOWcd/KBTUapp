@@ -20,7 +20,7 @@ export const MASTER = cal.MASTER as Terms;
 export const termsOf = (sid?: string | null): Terms => (/^\d{2}M/.test(sid ?? '') ? MASTER : TERMS);
 
 /** classes on these days are held online, asynchronously (the PDF's footnote) */
-export const ONLINE = ['2026-10-26', '2026-12-16', '2027-01-07', '2027-03-08', '2027-03-15', '2027-03-22/2027-03-24', '2027-05-01', '2027-07-06'];
+export const ONLINE: string[] = cal.ONLINE;
 
 /** no classes in rooms that day: a holiday, or a day whose classes are online and asynchronous (else the
  * app shows a class "now" on a day off). Both calendars have the same days off (a test holds it), so the
@@ -28,6 +28,16 @@ export const ONLINE = ['2026-10-26', '2026-12-16', '2027-01-07', '2027-03-08', '
 export const noClasses = (day: string, terms: Terms = TERMS): boolean =>
   [...ONLINE, ...terms.flatMap((x) => x.rows.filter((r) => r.key === 'holiday' && !r.who).map((r) => r.at))]
     .some((at) => { const [a, b = a] = at.split('/'); return a <= day && day <= b; });
+
+/** the weekly timetable runs on this day: it is within a term's "Classes" row (ISE's own where it has one). The
+ *  one rule for turning the week into dates; the server's twin is assistant.has_classes */
+export const teaching = (day: string, terms: Terms = TERMS, ise = false): boolean =>
+  terms.some((x) => {
+    const r = x.rows.find((r) => r.key === 'study' && ise && r.who === 'ise') ?? x.rows.find((r) => r.key === 'study' && !r.who);
+    if (!r) return false;
+    const [a, b] = span(r);
+    return a <= day && day <= b;
+  });
 
 /** first and last day of a row (both the deadline for "until") */
 export const span = (r: Row): [string, string] => { const [a, b = a] = r.at.split('/'); return [a || b, b]; };
