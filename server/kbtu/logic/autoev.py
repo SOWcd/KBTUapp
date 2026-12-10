@@ -2,7 +2,9 @@
 A NEW post the mirror takes (mirror.take, from userbot.Mirror.post; never an edit, no sweep) that reads like an
 announcement (`worth`: long enough, a date or a time in it, no model) gets ONE model call: the event form's own fill
 prompt (assistant.FILL, "today" being the post's day), which may also say it's no event. A future date and time: a DRAFT
-of that club, never published by itself (a wrong date in Afisha is worse than none), with the post as its source.
+of that club, never published by itself (a wrong date in Afisha is worse than none), with the post as its source. Except: an org
+nobody in the app can publish for (no President, Vice or Head) gets it PUBLISHED at once, and a led org's draft nobody
+touched for LATE goes out too (`publish_due`, hourly); the same announcement posted again in another language is `dup`.
 Its leaders see it on top of Studio, the app's admins in Admin's queue (open it, or dismiss: Admin's event delete, with
 its Undo); the club's President hears it once from the bot. Each post is looked at once (auto_events), whatever came of it.
 
@@ -22,7 +24,7 @@ import httpx
 
 from .. import ai, llm
 from ..db import tx
-from .core import TZ, _event_cover, at, day_start, log_action, now, one, org_ref, rows
+from .core import TZ, _event_cover, _once, at, day_start, log_action, now, one, org_ref, rows
 
 log = logging.getLogger("kbtu.autoev")
 
@@ -148,14 +150,16 @@ def form(answer: str, text: str = "", *, redact_contacts: bool = False) -> dict 
 
 def dup(con, oid: int, f: dict, trusted: bool = False) -> int | None:
     """The club has this event already: any event that day with a like title; a trusted org's, any event within half an
-    hour of it (a reminder post worded otherwise is no second event). That event's id."""
+    hour of it (a reminder post worded otherwise is no second event); any org's, a channel's other found event within half
+    an hour (the same announcement posted again in another language). That event's id."""
     starts = at(f["date"], f["start"])
     day = day_start(starts)
     for e in rows(con, "SELECT id, title FROM events WHERE org_id = ? AND starts_at >= ? AND starts_at < ?", oid, day, day + 86400):
         if _similar(e["title"], f["title"]):
             return e["id"]
-    near = trusted and one(con, """SELECT id FROM events WHERE org_id = ? AND starts_at BETWEEN ? AND ? AND status != 'cancelled'
-        AND hidden_at IS NULL""", oid, starts - 1800, starts + 1800)
+    near = one(con, """SELECT id FROM events WHERE org_id = ? AND starts_at BETWEEN ? AND ? AND status != 'cancelled'
+        AND hidden_at IS NULL AND (? OR id IN (SELECT event_id FROM auto_events WHERE event_id IS NOT NULL))""",
+               oid, starts - 1800, starts + 1800, int(trusted))
     return near["id"] if near else None
 
 
@@ -164,6 +168,7 @@ def draft(con, oid: int, f: dict, text: str, posted: int | None, by: int | None 
     published?). Published instead when the post is the trusted org's own (`own`), fresh, says the day and the time
     (`clear`), within AHEAD_MAX and under PUBLISH_MAX a day, its followers told as by its own Publish. None: `dup`."""
     trusted = own and _trusted(con, oid)
+    lone = own and not _led(con, oid)  # nobody in the app can publish it: it goes out itself (form() checked title and a future start)
     if dup(con, oid, f, trusted):
         return None
     starts = at(f["date"], f["start"])
@@ -182,18 +187,53 @@ def draft(con, oid: int, f: dict, text: str, posted: int | None, by: int | None 
     e["tint"] = organizing.shade(e["color"])
     t = now()  # one time for both: an untouched event is one whose updated_at is its created_at (cover)
     # a fresh post only (a first link takes the last month's: one a later post rescheduled stays a draft)
-    out = trusted and posted is not None and posted > t - 86400 and starts <= t + AHEAD_MAX and clear(text, starts, posted) \
+    out = lone or trusted and posted is not None and posted > t - 86400 and starts <= t + AHEAD_MAX and clear(text, starts, posted) \
         and one(con, """SELECT COUNT(*) FROM audit_log WHERE action = 'event_autopublish' AND at > ?
             AND json_extract(data, '$.org') = ?""", t - 86400, oid)[0] < PUBLISH_MAX
     if out:
         e["published_at"] = t
     eid = con.execute(f"""INSERT INTO events (org_id, status, {', '.join(e)}, created_at, updated_at)
         VALUES (?, ?, {', '.join('?' * len(e))}, ?, ?)""", (oid, "published" if out else "draft", *e.values(), t, t)).lastrowid  # keys from above
-    if out:  # its followers hear as from its own Publish; nobody is asked to check it
-        row = one(con, "SELECT * FROM events WHERE id = ?", eid)
-        if organizing._tell_after(con, row) is None:
-            organizing.tell_followers(con, row, oid, 0)
+    if out:
+        _told(con, eid)
     return eid, bool(out)
+
+
+def _told(con, eid: int) -> None:
+    """Its followers hear as from its own Publish; nobody is asked to check it."""
+    row = one(con, "SELECT * FROM events WHERE id = ?", eid)
+    if organizing._tell_after(con, row) is None:
+        organizing.tell_followers(con, row, row["org_id"], 0)
+
+
+def _led(con, oid: int) -> bool:
+    """The org has someone who can publish its events (President, Vice, Head)."""
+    return bool(one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND role IN ('president', 'vice', 'head')", oid))
+
+
+LATE = 12 * 3600  # a led org's found draft nobody touched this long goes out by itself
+
+
+def publish_due(con) -> int:
+    """Hourly (chores): found drafts that still wait go to Afisha: an org nobody can publish for (any age, so the
+    first run also clears the old ones), a led org's untouched one after LATE. Title and a future start are checked
+    again; the others stay drafts. Staff hide one from Admin's queue (its delete, with its Undo). How many went out."""
+    if not _once(con, "autoev_due", str(now() // 3600)):
+        return 0
+    n = 0
+    for e in rows(con, f"""SELECT e.id, e.org_id, a.post_id FROM auto_events a JOIN events e ON e.id = a.event_id
+            JOIN orgs o ON o.id = e.org_id AND o.status = 'active'
+        WHERE e.status = 'draft' AND e.hidden_at IS NULL AND e.title != '' AND e.starts_at > ? AND e.visibility = 'public'
+            AND (NOT EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = e.org_id AND m.role IN ('president', 'vice', 'head'))
+                 OR {UNTOUCHED} AND e.created_at <= ?)""", now(), now() - LATE):
+        with tx(con):
+            con.execute("UPDATE events SET status = 'published', published_at = ? WHERE id = ? AND status = 'draft'", (now(), e["id"]))
+            log_action(con, None, "event_autopublish_due", f"event:{e['id']}", json.dumps({"post": e["post_id"], "org": e["org_id"]}))
+            _told(con, e["id"])
+        n += 1
+    if n:
+        log.info("autoev: %d found drafts published", n)
+    return n
 
 
 def _trusted(con, oid: int) -> bool:
@@ -266,10 +306,12 @@ def from_posts(con, eids: list[int]) -> dict[int, str]:
 
 
 def queue(con) -> list[dict]:
-    """Admin's queue: the drafts found in channels, still drafts, not dismissed (an admin's delete hides it at once)."""
-    found = rows(con, """SELECT o.*, e.id AS ev, e.title AS ev_title, e.starts_at AS ev_at, e.place AS ev_place, a.at AS found_at, p.tg_url AS ev_url,
+    """Admin's queue: the events found in channels, still drafts or published by themselves in the last 3 days untouched, not dismissed (an admin's delete hides it at once)."""
+    found = rows(con, f"""SELECT o.*, e.id AS ev, e.title AS ev_title, e.starts_at AS ev_at, e.place AS ev_place, a.at AS found_at, p.tg_url AS ev_url,
             e.cover_file_id, e.cover_focus, e.emoji AS ev_emoji, e.color AS ev_color, e.tint AS ev_tint
-        FROM auto_events a JOIN events e ON e.id = a.event_id AND e.status = 'draft' AND e.hidden_at IS NULL
+        FROM auto_events a JOIN events e ON e.id = a.event_id AND e.hidden_at IS NULL
+            AND (e.status = 'draft' OR e.status = 'published' AND e.published_at > {now() - 3 * 86400} AND EXISTS (
+                SELECT 1 FROM audit_log l WHERE l.target = 'event:' || e.id AND l.action IN ('event_autopublish', 'event_autopublish_due')))
         JOIN posts p ON p.id = a.post_id JOIN orgs o ON o.id = e.org_id AND o.status = 'active' ORDER BY a.at""")
     return [{"id": r["ev"], "title": r["ev_title"], "startsAt": r["ev_at"], "place": r["ev_place"], "at": r["found_at"], "url": r["ev_url"],
              "org": org_ref(con, r), "cover": _event_cover(con, r, by=[]), "emoji": r["ev_emoji"], "color": r["ev_color"], "tint": r["ev_tint"]} for r in found]
