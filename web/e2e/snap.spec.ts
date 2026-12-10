@@ -393,7 +393,7 @@ test('a list asks if this is me', async ({ open, page, qa }) => {
   await expect(card).toBeVisible();
   await shot(p, 'claim', card);
   await page.setViewportSize({ width: 320, height: 640 });
-  await shot(p, 'claim-320', card);
+  await shot(p, 'claim-320', card, false, () => card.evaluate((e) => e.scrollIntoView({ block: 'center' })));
   await card.getByRole('button').last().click();
   await expect(card).toHaveCount(0);
   await expect.poll(() => p.api<{ claims: unknown[] }>('/api/me').then((m) => m.claims.length)).toBe(0);
