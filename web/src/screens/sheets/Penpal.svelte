@@ -88,7 +88,7 @@
   const today = $derived(!!last?.waiting && dayNo(last.waiting) === dayNo(nowTs()));
 </script>
 
-<Sheet {overlay} icon={Mail} tall heading={live && pair ? mask(pair.other) : t('pp.title')}>
+<Sheet {overlay} title={t('pp.title')} icon={Mail} tall heading={live && pair ? mask(pair.other) : t('pp.title')}>
   {#snippet actions()}
     {#if live}<Button kind="secondary" size="s" round label={t('pp.more')} onclick={more}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button>{/if}
   {/snippet}

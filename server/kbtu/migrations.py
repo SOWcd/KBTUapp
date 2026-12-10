@@ -539,4 +539,23 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE research_answers ADD COLUMN released INTEGER NOT NULL DEFAULT 0;"""),
     # the Forum's activity notices (fchannel_hot.py): their own switch, on by default
     (309, "ALTER TABLE users ADD COLUMN n_forum_hot INTEGER NOT NULL DEFAULT 1;"),
+    # a channel's kk/ru/en announcement came with a wordless picture each (mirror.PIC_GAP): the ones already mirrored as
+    # extra posts fold into the post that holds the channel's own translations (wordless posts of one channel within 60 s)
+    (310, """CREATE TEMP VIEW bare_posts AS SELECT p.id, p.tg_channel, p.created_at, p.tr_by, p.photo_file_id, p.tg_media FROM posts p
+      WHERE p.tg_channel IS NOT NULL AND p.hidden_at IS NULL AND p.body = '' AND p.title = substr((SELECT c.title FROM chats c
+        JOIN tg_channels t ON t.id = p.tg_channel WHERE c.org_id = p.org_id AND c.main = 1
+        AND rtrim(lower(c.url), '/') = 'https://t.me/' || lower(t.username)), 1, 120);
+    CREATE TEMP TABLE fold_bare AS SELECT b.id AS bid, (SELECT t.id FROM bare_posts t WHERE t.tg_channel = b.tg_channel AND t.tr_by = 'tg'
+      AND abs(t.created_at - b.created_at) <= 60 ORDER BY t.id LIMIT 1) AS tid FROM bare_posts b WHERE b.tr_by IS NOT 'tg';
+    DELETE FROM fold_bare WHERE tid IS NULL;
+    UPDATE tg_post_msgs SET post_id = (SELECT tid FROM fold_bare WHERE bid = post_id) WHERE post_id IN (SELECT bid FROM fold_bare);
+    UPDATE posts SET
+      photo_file_id = COALESCE(photo_file_id, (SELECT b.photo_file_id FROM posts b JOIN fold_bare f ON f.bid = b.id
+        WHERE f.tid = posts.id AND b.photo_file_id IS NOT NULL ORDER BY b.id LIMIT 1)),
+      tg_media = COALESCE(tg_media, (SELECT b.tg_media FROM posts b JOIN fold_bare f ON f.bid = b.id
+        WHERE f.tid = posts.id AND b.tg_media IS NOT NULL ORDER BY b.id LIMIT 1))
+      WHERE id IN (SELECT tid FROM fold_bare);
+    DELETE FROM posts WHERE id IN (SELECT bid FROM fold_bare);
+    DROP TABLE fold_bare;
+    DROP VIEW bare_posts;"""),
 ]

@@ -94,7 +94,7 @@
   }
 </script>
 
-<Sheet {overlay} heading={cw(heading)} icon={FileText}>
+<Sheet {overlay} title={cw('title')} heading={cw(heading)} icon={FileText}>
   {#if mine}
     <div class="fields">
       {#if form === 'languages'}

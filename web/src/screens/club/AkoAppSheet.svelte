@@ -165,7 +165,7 @@
   const copy = () => copyText(link);
 </script>
 
-<Sheet {overlay} tall heading={link ? aw('akd.linkReady') : name}>
+<Sheet {overlay} title={aw('akd.title')} tall heading={link ? aw('akd.linkReady') : name}>
   {#snippet actions()}
     {#if manage && pkg && !link}
       <Button kind="secondary" size="s" round label={aw('akd.more')} onclick={more}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button>

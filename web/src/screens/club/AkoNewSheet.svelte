@@ -64,7 +64,7 @@
   }
 </script>
 
-<Sheet {overlay} heading={aw(token ? 'akd.linkReady' : 'akd.new')}>
+<Sheet {overlay} title={aw('akd.title')} heading={aw(token ? 'akd.linkReady' : 'akd.new')}>
   {#if token}
     <div class="col in">
       <p class="sub">{name.trim()} · {picked?.info[i18n.lang].title}</p>

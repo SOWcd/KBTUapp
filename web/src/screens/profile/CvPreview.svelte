@@ -79,7 +79,7 @@
   }
 </script>
 
-<Sheet {overlay} heading={cw('preview')} icon={FileText} tall>
+<Sheet {overlay} title={cw('title')} heading={cw('preview')} icon={FileText} tall>
   {#if mine}
     <div class="preview">
       <CvContents document={doc} />
