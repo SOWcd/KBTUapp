@@ -4,7 +4,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
-  testDir: './e2e', testMatch: 'sheet-open.perf.ts', outputDir: './e2e/results/sheet-open',
+  testDir: './e2e', testMatch: /\.perf\.ts$/, outputDir: './e2e/results/sheet-open',
   workers: 1, repeatEach: 5, retries: 0, timeout: 90_000,
   reporter: [['list'], ['json', { outputFile: 'e2e/results/sheet-open.json' }]],
   use: { browserName: 'chromium', headless: false, serviceWorkers: 'block', reducedMotion: 'no-preference' },

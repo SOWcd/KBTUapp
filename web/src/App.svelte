@@ -163,7 +163,7 @@
   const capIcon = $derived(ui.busy ? LoaderCircle : capOf ? (capOf.icon ?? KbtuMark) : TAB_ICON[ui.tab]);
 
   // ---- Back button: closes the top overlay ----
-  const showBack = $derived(!session.banned && !session.revoked && ((!gated && overlays.some((o) => !o.closing && !o.holdBack)) || !!backTo.fn));
+  const showBack = $derived(!session.banned && !session.revoked && ((!gated && overlays.some((o) => !o.closing)) || !!backTo.fn));
   $effect(() => { if (showBack) backButton.show(); else backButton.hide(); });
   $effect(() => {
     if (!session.banned && !session.revoked) return;
