@@ -9,7 +9,7 @@ const tr = (k: Key) => ru[k] as string;
 // the bar's header (its glass pills), not a screen's own header (Today's)
 const pill = (p: Phone, k: Key) => p.page.locator('header').filter({ has: p.page.locator('.glass-pill') }).getByRole('button', { name: tr(k), exact: true });
 
-// the Gallery's one home is Today's "More" (the right pill is the map)
+// the Gallery's one home is Today's "More" (the right pill is the places menu)
 async function gallery(p: Phone) {
   await p.page.locator('[data-more]:visible').first().click();
   await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
@@ -28,7 +28,7 @@ test('the home screen', async ({ open }) => {
   const p = await settled(await open('Ali'));
   await expect(p.page.locator('html')).toHaveAttribute('data-pills', '');
   await expect(pill(p, 'web.search')).toBeVisible();
-  await expect(pill(p, 'map.open')).toBeVisible(); // the right pill is the map, the only one on the screen
+  await expect(pill(p, 'web.menu')).toBeVisible(); // the right pill is the places menu
   await expect(p.page.locator('[data-map]')).toHaveCount(0);
   await shot(p, 'desktop-home');
   // the left pill is the tab's search: it stretches into the bar's field and filters the Afisha
@@ -68,7 +68,7 @@ test('an event open', async ({ open }) => {
   await expect(pill(p, 'event.share')).toBeVisible();
   await shot(p, 'desktop-event');
   await p.page.getByRole('button', { name: tr('web.back'), exact: true }).click();
-  await expect(pill(p, 'map.open')).toBeVisible();
+  await expect(pill(p, 'web.menu')).toBeVisible();
 });
 
 test('a photo open: its actions are named under ⋯, never one blind tap', async ({ open }) => {

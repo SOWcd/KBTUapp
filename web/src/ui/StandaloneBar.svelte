@@ -2,11 +2,10 @@
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
-  import MapIcon from '@lucide/svelte/icons/map';
+  import Grid from '@lucide/svelte/icons/layout-grid';
   import { t } from '../lib/i18n/index.svelte';
   import { flushSync, tick } from 'svelte';
-  import { openMapFrom, sheets } from '../lib/state/sheets';
-  import { areaOn, kriCorner } from '../lib/state/session.svelte';
+  import { sheets } from '../lib/state/sheets';
   import { finder, topAction, ui } from '../lib/state/ui.svelte';
   import { backButton, onAndroid } from '../lib/tg';
   import { backOut, cubicIn } from 'svelte/easing';
@@ -17,17 +16,18 @@
   // Solid pills share the capsule's tint; Back uses the same handler as Telegram's BackButton.
   let { back, tint = null }: { back: boolean; tint?: string | null } = $props();
 
-  // The right pill is the map (the one way to it on the web; Feed, Gallery and News live in Today's "More" circle and in
-  // KRI's long press); a screen's own action takes its place, the map turning out as the action turns in.
-  // A guest's corner of the tab bar is the map already: then the pill is there only for an action.
-  const mapHere = $derived(kriCorner() && areaOn('map'));
-  // the map's chunk on the press, not the click
-  const warm = () => void import('../screens/map/CampusMap.svelte').catch(() => {});
+  // The right pill is the places menu (Map, Feed, Gallery, News, as in KRI's long press); a screen's own action takes its place.
+  // The menu's chunk on the press, not the click.
+  const warm = () => void import('./places').catch(() => {});
   const act = $derived(topAction());
-  const Face = $derived(act?.icon ?? MapIcon);
+  const Face = $derived(act?.icon ?? Grid);
   const turn = (_: Element, { out = false } = {}) => ({ duration: calm() ? 0 : out ? 140 : 380, delay: out ? 0 : 60, easing: out ? cubicIn : backOut,
     css: (k: number) => `opacity: ${k}; transform: rotate(${(1 - k) * (out ? 30 : -30)}deg) scale(${0.55 + 0.45 * k})` });
-  const press = (e: MouseEvent) => (act ? act.run(e) : openMapFrom(e));
+  function press(e: MouseEvent) {
+    const b = e.currentTarget as HTMLElement; // read before the await: currentTarget is null after it
+    if (act) act.run(e);
+    else void import('./places').then((m) => m.openPlaces(b, false)).catch(() => {});
+  }
 
   // Search stretches across the bar, borrowing the tab's PullSearch (on Profile: the global search's sheet, lib/state/openers).
   // An overlay temporarily replaces the field with Back, preserving the search underneath.
@@ -84,8 +84,8 @@
       <button class="x" type="button" aria-label={t('common.close')} onclick={shut}><X size={15} strokeWidth={2.4} /></button>
     </label>
   </div>
-  <button class="glass glass-pill side more" class:away={shown || (!act && !mapHere)} class:tinted={!!tint} class:flat={onAndroid} type="button"
-    inert={shown || (!act && !mapHere)} aria-label={act?.label ?? t('map.open')} onpointerdown={act ? undefined : warm} onclick={press} use:glass={{ bloom: true }}>
+  <button class="glass glass-pill side more" class:away={shown} class:tinted={!!tint} class:flat={onAndroid} type="button"
+    inert={shown} aria-label={act?.label ?? t('web.menu')} aria-haspopup={act ? undefined : 'menu'} onpointerdown={act ? undefined : warm} onclick={press} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span>
     {#key Face}<span class="act" aria-hidden="true" in:turn|global out:turn|global={{ out: true }}><Face size={17} strokeWidth={2.4} /></span>{/key}
   </button>

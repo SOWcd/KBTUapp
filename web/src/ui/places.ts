@@ -12,11 +12,11 @@ import { menu } from './menu';
 
 /** KRI held (ui/Nav): the app's places in one menu, each opening out of the button (the iris). Its own chunk, out of the
  *  start (the start chunk's budget, lib/startChunk.test.ts); Nav fetches it on the press. */
-export function openPlaces(b: HTMLElement): void {
+export function openPlaces(b: HTMLElement, withSearch = true): void {
   const at = { currentTarget: b } as unknown as MouseEvent;
   const iris = (open: () => void) => () => { irisFrom(at); open(); };
   menu(b, [
-    { label: t('web.search'), icon: Search, onselect: finder.open ?? sheets.search }, // in place, never another tab
+    ...(withSearch ? [{ label: t('web.search'), icon: Search, onselect: finder.open ?? sheets.search }] : []), // in place, never another tab
     ...(areaOn('map') ? [{ label: t('map.open'), icon: MapIcon, onselect: () => openMapFrom(at) }] : []),
     ...(data.events.some((x) => x.status !== 'cancelled') ? [{ label: t('page.feed'), icon: Play, onselect: iris(sheets.feed) }] : []),
     { label: t('gallery.title'), icon: Images, onselect: iris(sheets.gallery) },

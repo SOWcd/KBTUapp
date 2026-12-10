@@ -62,7 +62,7 @@ for (const [w, h] of SIZES) {
     // the campus map, from the right pill; its "free now" rooms are off on this server: 404 by design (client.ts mapRooms)
     p.allow(/\/api\/map\/rooms 404$/);
     p.allow(/status of 404 \(Not Found\)$/);
-    const map = page.locator('header').getByRole('button', { name: tr('map.open'), exact: true });
-    if (await map.isVisible()) { await map.click(); await page.waitForTimeout(2500); await shot(p, '8-map'); }
+    const menu = page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true });
+    if (await menu.isVisible()) { await menu.click(); await page.getByRole('menuitem', { name: tr('map.open'), exact: true }).click(); await page.waitForTimeout(2500); await shot(p, '8-map'); }
   });
 }
