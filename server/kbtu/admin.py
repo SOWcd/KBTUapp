@@ -148,8 +148,8 @@
                                 audited. `--gz <base64 gzip>` at the end only where stdin can't be passed (the prod gate).
                                 Prints the batch, the rows saved and the bad rows' numbers; never who has an account
   .venv/bin/python -m kbtu.admin claims-undo <batch>   a list loaded by mistake: its rows go (what a yes saved stays)
-  .venv/bin/python -m kbtu.admin claims-forget <@username | +7 phone | student id | telegram id>   a person asked: the lists'
-                                unanswered rows about them deleted
+  .venv/bin/python -m kbtu.admin claims-forget < who.txt   a person asked: the lists' unanswered rows with that @username,
+                                phone, student ID or Telegram id (on stdin, or --gz: never in the arguments) deleted
   .venv/bin/python -m kbtu.admin reg-until <event id> <ISO time with offset>   close an event's sign-up at that time (an organizer's ask)
   .venv/bin/python -m kbtu.admin event-link <event id> <https url>   set or change an event's "register elsewhere" link (an organizer's ask:
                                 tickets sold in a Telegram DM, say); its sign-up in the app closes
@@ -876,7 +876,7 @@ def main(args: list[str]) -> None:
                     WHERE event_id = ? AND came_at IS NULL AND walk_in = 0 AND student_id IN ({",".join("?" * len(sids))})""",
                     (eid, eid, *sids)).rowcount
             print(f"came {marked}, claimed {guests.claim_event(con, eid)}")
-    elif cmd in ("claims-import", "claims-undo", "claims-forget") and len(args) == 2:
+    elif cmd in ("claims-import", "claims-undo") and len(args) == 2 or cmd == "claims-forget" and len(args) == 1:
         from .logic import claims
         owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0") \
             or sys.exit("needs the active creator admin: the audit log needs who did it")
@@ -887,7 +887,7 @@ def main(args: list[str]) -> None:
                 claims.undo(con, owner[0], int(args[1]))
                 print(f"batch {args[1]} undone")
             elif cmd == "claims-forget":
-                print(f"deleted {claims.forget(con, owner[0], args[1])}")
+                print(f"deleted {claims.forget(con, owner[0], (gz if gz is not None else sys.stdin.buffer.read(200))[:200].decode('utf-8', 'replace'))}")
             else:
                 batch, saved, bad = claims.load(con, owner[0], args[1], gz if gz is not None else sys.stdin.buffer.read(EVENT_STDIN + 1))
                 print(f"batch {batch}: {saved} rows saved")

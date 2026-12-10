@@ -116,6 +116,7 @@ def test_an_identifier_under_another_name_shows_nothing(w):
     w.load(f",old_nick,,,Other,Person,site,2\n,,87000000008,,Other,Someone,site,2\n,,,{Y}B030001,Third,Person,site,2\n")
     assert _mine(w, _nick(1, "Old_Nick")) == []
     assert not w.con.execute("SELECT 1 FROM pending_claims WHERE user_id IS NOT NULL").fetchone()
+    w.con.execute("UPDATE students SET phone = NULL WHERE user_id = ?", (uid_of(w.con, 1),))  # a phone only fills an empty one
     # a Telegram id in the row decides alone: another account with the row's username and name isn't it
     w.load("777,ann_nick,87000000005,,Ann,Testov,,\n1,,87000000006,,,,,\n")
     assert [x["phone"][-5:] for x in _mine(w, _nick(1, "ann_nick"))] == ["00 06"]
@@ -132,17 +133,22 @@ def test_a_matched_row_stays_its_persons(w):
 
 
 def test_filled_fields_and_the_caps(w, monkeypatch):
-    w.con.execute("UPDATE students SET phone = '+77000000001', school = 'SITE', course = 3 WHERE user_id = ?", (uid_of(w.con, 1),))
+    bound = lambda: w.con.execute("SELECT COUNT(*) FROM pending_claims WHERE user_id IS NOT NULL AND status = 'pending'").fetchone()[0]  # noqa: E731
+    w.con.execute("UPDATE students SET school = 'SITE', course = 3 WHERE user_id = ?", (uid_of(w.con, 1),))
     monkeypatch.setattr(claims, "A_DAY", 99)
-    w.load(f",,87000000001,{Y}B030001,Ann,Testov,site,3\n")  # nothing new: no card
-    assert _mine(w, tma(1)) == []
+    w.load(f",,,{Y}B030001,Ann,Testov,site,3\n")  # nothing new: no card, and the row isn't bound
+    assert _mine(w, tma(1)) == [] and bound() == 0
     for i in range(12):
         w.load(f",,870000001{i:02},{Y}B030001,Ann,Testov,,\n")
     cards = _mine(w, tma(1))
     assert [x["phone"][-5:] for x in cards] == ["01 00", "01 01", "01 02"]             # three, oldest first
-    assert w.con.execute("SELECT COUNT(*) FROM pending_claims WHERE user_id IS NOT NULL").fetchone()[0] == claims.MINE
-    assert _count(w) == 13                                                             # the rest wait, none dropped
-    assert _say(w, tma(1), cards[0], "yes").json()["student"]["phone"] == "+77000000100"  # a yes replaces what it showed
+    assert bound() == claims.MINE and _count(w) == 13                                 # the rest wait, none dropped
+    assert _say(w, tma(1), cards[0], "yes").json()["student"]["phone"] == "+77000000100"
+    # the phone filled: the other phones ask nothing now and theirs go (a phone never replaces a phone: its middle is hidden)
+    assert _mine(w, tma(1)) == [] and bound() == 0
+    assert w.con.execute("SELECT COUNT(*) FROM pending_claims WHERE status = 'declined' AND phone IS NULL").fetchone()[0] == 9
+    w.load(f",,,{Y}B030001,Ann,Testov,,4\n")                                           # the cap is free again
+    assert [x["course"] for x in _mine(w, tma(1))] == [4]
 
 
 def test_the_reply_never_says_who_has_an_account(w, capsys):
@@ -178,7 +184,7 @@ def test_files_refused(w, monkeypatch):
     with pytest.raises(SystemExit, match="files a day"):
         w.load(row + "\n\n\n")
     w.con.execute("UPDATE users SET role = 'user' WHERE id = ?", (w.boss,))  # the creator alone
-    for cmd in (["claims-import", "it"], ["claims-undo", "1"], ["claims-forget", "@x"]):
+    for cmd in (["claims-import", "it"], ["claims-undo", "1"], ["claims-forget"]):
         with pytest.raises(SystemExit, match="creator"):
             admin.main(cmd)
 
@@ -198,7 +204,7 @@ def _xlsx(cells: list[list[str]]) -> bytes:
     return out.getvalue()
 
 
-def test_excel_by_gz_and_undo_and_forget(w, capsys):
+def test_excel_by_gz_and_undo_and_forget(w, capsys, monkeypatch):
     book = _xlsx([["Student ID", "First name", "Last name", "Phone", "Course", "Team", "Instagram"],
                   [f"{Y}B030001", "Ann", "Testov", "8.7000000001E10", "2.0", "Red", "@ann"],
                   [f"{Y}B030002", "Ben", "Testov", "87000000002.0", "", "", ""]])
@@ -208,7 +214,8 @@ def test_excel_by_gz_and_undo_and_forget(w, capsys):
     [a], [b] = _mine(w, tma(1)), _mine(w, tma(2))
     assert (a["phone"], a["course"], b["phone"]) == ("+7 (700) ••• 00 01", 2, "+7 (700) ••• 00 02")
     assert "Red" not in str([tuple(r) for r in w.con.execute("SELECT * FROM pending_claims")])
-    admin.main(["claims-forget", "+7 700 000 00 02"])
+    monkeypatch.setattr(admin.sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(b"8 700 000 00 02\n")))  # never in the arguments
+    admin.main(["claims-forget"])
     assert capsys.readouterr().out == "deleted 1\n" and _mine(w, tma(2)) == [] and _count(w) == 1
     assert _say(w, tma(1), a, "yes").status_code == 200
     admin.main(["claims-undo", "1"])
@@ -230,7 +237,7 @@ def test_deleting_the_account_takes_its_rows(w):
     assert [r[0] for r in w.con.execute("SELECT first_name FROM pending_claims")] == ["Ben"]
 
 
-def test_the_migration_moves_the_old_suggestions():
+def test_the_migration_drops_the_old_suggestions():
     con = sqlite3.connect(":memory:", isolation_level=None)
     con.create_function("expected_name", 6, lambda *a: False, deterministic=True)
     con.executescript(db.SCHEMA)
@@ -242,9 +249,9 @@ def test_the_migration_moves_the_old_suggestions():
                 VALUES ('24B030001', NULL, 'Ann', 'Testov', '+77000000001', 2, 5, 7), (NULL, 'ben_nick', 'Ben', 'Testov', '+77000000002', NULL, 5, 8)""")
         con.executescript(sql)
     assert BASE < 314
-    assert con.execute("SELECT org_id, sheet, n_rows, created_at FROM import_batches").fetchall() == [(3, "event 5", 2, 7)]
-    assert con.execute("SELECT username, student_id, first_name, fields, status, user_id, created_at FROM pending_claims ORDER BY id").fetchall() == [
-        (None, "24B030001", "Ann", '{"phone":"+77000000001","course":2}', "pending", None, 7), ("ben_nick", None, "Ben", '{"phone":"+77000000002"}', "pending", None, 8)]
+    # kept under "up to 30 days": dropped, never moved into rows that wait for good
+    assert con.execute("SELECT COUNT(*) FROM pending_claims").fetchone() == (0,)
+    assert not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'profile_suggestions'").fetchone()
 
 
 def test_the_lookup_on_every_open_never_walks_the_waiting_rows():

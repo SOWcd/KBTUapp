@@ -586,7 +586,8 @@ MIGRATIONS: list[tuple[int, str]] = [
       version TEXT NOT NULL,
       send INTEGER NOT NULL CHECK (send IN (0, 1)),
       at INTEGER NOT NULL) STRICT;"""),
-    # Organisations' lists, "is this you?" (logic/claims.py), in place of profile_suggestions: its rows move over, one batch per event.
+    # Organisations' lists, "is this you?" (logic/claims.py), in place of profile_suggestions. Its rows were kept under
+    # the policy's "up to 30 days" and are dropped, never moved into rows that wait for good.
     (314, """CREATE TABLE import_batches (  -- a list loaded; holds no row's data
       id INTEGER PRIMARY KEY,
       org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
@@ -620,12 +621,5 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX pending_claims_by_sid ON pending_claims(student_id);
     ALTER TABLE suggestion_consents ADD COLUMN batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL;
     CREATE INDEX suggestion_consents_by_batch ON suggestion_consents(batch_id);
-    INSERT INTO import_batches (id, org_id, sheet, sha256, n_rows, created_at)
-      SELECT e.id, e.org_id, 'event ' || e.id, randomblob(32), COUNT(*), MIN(p.created_at)
-      FROM profile_suggestions p JOIN events e ON e.id = p.event_id WHERE e.org_id IS NOT NULL GROUP BY e.id;
-    INSERT INTO pending_claims (batch_id, username, student_id, first_name, last_name, fields, created_at)
-      SELECT event_id, username, student_id, first_name, last_name,
-        json_patch('{}', json_object('phone', phone, 'school', school, 'course', course)), created_at
-      FROM profile_suggestions WHERE event_id IN (SELECT id FROM import_batches);
     DROP TABLE profile_suggestions;"""),
 ]

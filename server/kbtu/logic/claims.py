@@ -141,13 +141,14 @@ def undo(con, actor: int, batch: int) -> None:
 
 def forget(con, actor: int, who: str) -> int:
     """Someone asked us to delete what lists say about them (they may have no account): the unanswered rows with that
-    @username, +7 phone, student ID or Telegram id."""
+    @username, phone, student ID or Telegram id, read every way it can be (11 digits may be a phone or an id)."""
     from ..roster import tg_of
     from .organizing import kz_phone
-    k, x = ("phone", kz_phone(who)) if who.startswith("+") else ("username", tg_of(who)) if who.startswith("@") \
-        else ("tg_id", int(who)) if re.fullmatch(r"[0-9]{1,18}", who) else ("student_id", who.upper())
+    who = who.strip()
+    tg = int(who) if re.fullmatch(r"[0-9]{1,18}", who) else None
     with tx(con):
-        n = con.execute(f"DELETE FROM pending_claims WHERE {k} = ?", (x,)).rowcount
+        n = con.execute("DELETE FROM pending_claims WHERE status = 'pending' AND (tg_id = ? OR username = ? OR phone = ? OR student_id = ?)",
+                        (tg, tg_of(who), kz_phone(who), who.upper())).rowcount
         log_action(con, actor, "claims_forget", "claims", json.dumps({"rows": n}))
     return n
 
@@ -163,39 +164,56 @@ def _named(r, s) -> bool:
 
 
 def _waiting(con, s, u) -> list[int]:
-    """The rows nobody has yet that are this account's."""
+    """The rows nobody has yet that are this account's and would ask something: one with nothing to add stays unbound
+    (no write on every open for it) and asks only if the profile changes."""
     # +user_id: by the identifiers' indexes, never a walk over every row still waiting
     found = rows(con, """SELECT * FROM pending_claims WHERE +user_id IS NULL AND status = 'pending'
         AND (tg_id = ? OR username = ? OR phone = ? OR student_id = ?) ORDER BY id""",
                  u["tg_id"], (u["tg_username"] or "").lower(), s["phone"], s["student_id"])
-    return [r["id"] for r in found if r["tg_id"] in (None, u["tg_id"]) and _named(r, s)]
+    return [r["id"] for r in found if r["tg_id"] in (None, u["tg_id"]) and _named(r, s) and _offer(s, r)]
 
 
 def _bind(con, uid: int, ids: list[int]) -> None:
-    """Theirs from now on: a @username or a phone that changes hands later carries nothing. Past MINE unanswered, a row
-    stays unbound until some are answered."""
-    left = MINE - one(con, "SELECT COUNT(*) FROM pending_claims WHERE user_id = ? AND status = 'pending'", uid)[0]
-    con.executemany("UPDATE pending_claims SET user_id = ? WHERE id = ? AND user_id IS NULL", [(uid, i) for i in ids[:max(0, left)]])
+    """Theirs from now on: a @username or a phone that changes hands later carries nothing."""
+    con.executemany("UPDATE pending_claims SET user_id = ? WHERE id = ? AND user_id IS NULL", [(uid, i) for i in ids])
+
+
+def _done(con, status: str, ids: list[int]) -> None:
+    """Answered: the row keeps only that, nothing of the person."""
+    con.executemany("""UPDATE pending_claims SET status = ?, answered_at = ?, fields = '{}', tg_id = NULL, username = NULL, phone = NULL,
+        student_id = NULL, first_name = NULL, last_name = NULL WHERE id = ?""", [(status, core.now(), i) for i in ids])
 
 
 def _offer(s, r) -> dict:
-    """What of the row isn't on my profile already. The year by Settings' own rule: never below the student ID's."""
+    """What of the row isn't on my profile already. A phone only fills an empty one: its middle digits are hidden on the
+    card, so a typo there must never replace a right number. The year by Settings' own rule: never below the student ID's."""
     from .account import school_slug
     f, lo = json.loads(r["fields"]), core.course_of(s["student_id"])
     phone, school, course = f.get("phone"), f.get("school"), f.get("course")
     same = school == s["school"] or s["school"] and school_slug(school) == school_slug(s["school"])
-    return {**({"phone": phone} if phone and phone != s["phone"] else {}),
+    return {**({"phone": phone} if phone and not s["phone"] else {}),
             **({"school": school} if school and not same else {}),
             **({"course": course} if course and course != s["course"] and lo and lo <= course and not core.is_staff(s) else {})}
 
 
 def mine(con, s, u) -> list[dict]:
     """The cards on my Profile, oldest first. The phone's middle digits are hidden: enough to know one's own number."""
-    if ids := _waiting(con, s, u):  # a read first: the write lock only when a row is mine (skipped in a burst: the next open)
-        db.maybe(con, _bind, con, u["id"], ids)
+    bound = rows(con, """SELECT c.id, c.fields, o.name FROM pending_claims c JOIN import_batches b ON b.id = c.batch_id
+        JOIN orgs o ON o.id = b.org_id WHERE c.user_id = ? AND c.status = 'pending' ORDER BY c.id""", u["id"])
+    # mine with nothing left to ask (the profile has it all now): answered by the profile itself, kept no longer
+    stale = [r["id"] for r in bound if not _offer(s, r)]
+    # a read first: the write lock only when a row is mine and MINE leaves room (skipped in a burst: the next open);
+    # past MINE a row stays unbound until some are answered
+    ids = _waiting(con, s, u)[:MINE - len(bound) + len(stale)] if len(bound) - len(stale) < MINE else []
+    if stale or ids:
+        def write():
+            _done(con, "declined", stale)
+            _bind(con, u["id"], ids)
+        db.maybe(con, write)
+        bound = rows(con, """SELECT c.id, c.fields, o.name FROM pending_claims c JOIN import_batches b ON b.id = c.batch_id
+            JOIN orgs o ON o.id = b.org_id WHERE c.user_id = ? AND c.status = 'pending' ORDER BY c.id""", u["id"])
     out = []
-    for r in rows(con, """SELECT c.id, c.fields, o.name FROM pending_claims c JOIN import_batches b ON b.id = c.batch_id
-            JOIN orgs o ON o.id = b.org_id WHERE c.user_id = ? AND c.status = 'pending' ORDER BY c.id""", u["id"]):
+    for r in bound:
         if offer := _offer(s, r):
             if p := offer.get("phone"):
                 offer["phone"] = f"+7 ({p[2:5]}) ••• {p[8:10]} {p[10:]}"
@@ -226,6 +244,4 @@ def answer(con, v: Viewer, body: dict) -> None:
             con.execute(f"UPDATE students SET {', '.join(c + ' = ?' for c in sets)} WHERE user_id = ?", (*sets.values(), v.id))
             con.execute("INSERT INTO suggestion_consents (user_id, version, batch_id, fields, at) VALUES (?, ?, ?, ?, ?)",
                         (v.id, CONSENT, r["batch_id"], json.dumps(sorted(offer)), core.now()))
-        con.execute("""UPDATE pending_claims SET status = ?, answered_at = ?, fields = '{}', tg_id = NULL, username = NULL, phone = NULL,
-            student_id = NULL, first_name = NULL, last_name = NULL WHERE id = ?""",
-                    ("accepted" if what == "yes" else "declined", core.now(), r["id"]))
+        _done(con, "accepted" if what == "yes" else "declined", [r["id"]])
