@@ -193,7 +193,7 @@ def add(api: APIRouter, s: Setup) -> None:
             raise
         return await run_in_threadpool(logic.assistant.reply, con, text, ok, lang, msgs[-1]["content"])
 
-    # its feedback (logic/assistant.py): a 👍/👎 on an answer's signed topic; on 👎, the one question and answer if sent
+    # its feedback (logic/assistant.py): a 👍/👎 on an answer's signed topic; a 👎 sends that one question and answer
     # Google's own yes (assistant.GOOGLE_YES): given only where kri_google allows it; withdrawn always
     @api.post("/api/assistant/google")
     def assistant_google_yes(con: Con, v: Me, body: dict = Body(...)):
@@ -246,10 +246,6 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/assistant/vote", status_code=204)
     def assistant_vote(con: Con, v: BoardWrite, body: dict = Body(...)):
         logic.assistant.vote(con, v, body)
-
-    @api.post("/api/assistant/send", status_code=204)
-    def assistant_send(con: Con, v: BoardWrite, body: dict = Body(...)):
-        logic.assistant.send(con, v, body)
 
     # a new event filled from its announcement (logic/assistant.py, below the assistant): the same switch, host and allowance
     @api.post("/api/orgs/{oid}/events/fill")
