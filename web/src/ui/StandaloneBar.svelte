@@ -5,9 +5,9 @@
   import MapIcon from '@lucide/svelte/icons/map';
   import { t } from '../lib/i18n/index.svelte';
   import { flushSync, tick } from 'svelte';
-  import { openMapFrom } from '../lib/state/sheets';
+  import { openMapFrom, sheets } from '../lib/state/sheets';
   import { areaOn, kriCorner } from '../lib/state/session.svelte';
-  import { finder, goTab, topAction, ui } from '../lib/state/ui.svelte';
+  import { finder, topAction, ui } from '../lib/state/ui.svelte';
   import { backButton, onAndroid } from '../lib/tg';
   import { backOut, cubicIn } from 'svelte/easing';
   import { calm } from './fold';
@@ -29,7 +29,7 @@
     css: (k: number) => `opacity: ${k}; transform: rotate(${(1 - k) * (out ? 30 : -30)}deg) scale(${0.55 + 0.45 * k})` });
   const press = (e: MouseEvent) => (act ? act.run(e) : openMapFrom(e));
 
-  // Search stretches across the bar, borrowing the tab's PullSearch (Afisha on Profile).
+  // Search stretches across the bar, borrowing the tab's PullSearch (on Profile: the global search's sheet, lib/state/openers).
   // An overlay temporarily replaces the field with Back, preserving the search underneath.
   let field = $state(false), active = $state.raw<TabSearch | null>(null), tabAt = $state(ui.tab);
   let input = $state<HTMLInputElement>();
@@ -38,8 +38,7 @@
   const mine = () => [...tabSearches].find((s) => s.node?.closest('.tab')?.classList.contains('on') ?? true) ?? null;
 
   async function search() {
-    if (ui.tab === 'profile') goTab('afisha');
-    else if (!mine()) return;
+    if (ui.tab === 'profile' || !mine()) return sheets.search(); // a tab with no search of its own: the global one over it, never another tab
     tabAt = ui.tab;
     flushSync(() => { field = true; });
     input?.focus({ preventScroll: true }); // inside the tap, or iOS shows no keyboard

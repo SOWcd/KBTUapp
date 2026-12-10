@@ -90,9 +90,8 @@
     haptic.rigid();
     const at = { currentTarget: b } as unknown as MouseEvent; // each opens out of this button (the iris), as from the circle
     const iris = (open: () => void) => () => { irisFrom(at); open(); };
-    const search = finder.open;
     menu(b, [
-      ...(search ? [{ label: t('web.search'), icon: Search, onselect: search }] : []),
+      { label: t('web.search'), icon: Search, onselect: finder.open ?? sheets.search }, // in place, never another tab
       ...(areaOn('map') ? [{ label: t('map.open'), icon: MapIcon, onselect: () => openMapFrom(at) }] : []),
       ...(data.events.some((x) => x.status !== 'cancelled') ? [{ label: t('page.feed'), icon: Play, onselect: iris(sheets.feed) }] : []),
       { label: t('gallery.title'), icon: Images, onselect: iris(sheets.gallery) },
