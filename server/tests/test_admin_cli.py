@@ -280,3 +280,20 @@ def test_ai_health_names_links_never_keys(cli, capsys):
     admin.main(["ai-health"])
     out = capsys.readouterr().out
     assert out.splitlines()[0].startswith("dead  cf:@cf/x") and "http 401 5" in out and "2 links, 1 dead" in out
+
+
+def test_org_logo_stores_the_channel_avatar(cli, monkeypatch):
+    from PIL import Image
+    from kbtu import media
+    _, con = cli
+    admin.main(["org", "psy", "Psychological service", "PS", "laptop_3d"])
+    pic = io.BytesIO()
+    Image.new("RGB", (64, 64), (200, 30, 30)).save(pic, "PNG")
+
+    async def peek(_, url):
+        return {"image": pic.getvalue()}
+
+    monkeypatch.setattr(media, "chat_peek", peek)
+    admin.main(["org-logo", "psy", "https://t.me/PsySupportKBTU"])
+    got = con.execute("SELECT f.kind, f.width FROM orgs o JOIN files f ON f.id = o.logo_file_id WHERE o.slug = 'psy'").fetchone()
+    assert tuple(got) == ("org_logo", 64)
