@@ -521,6 +521,14 @@ test('a club\'s Studio', async ({ open }) => {
   await shot(p, 'studio');
 });
 
+// the organisations' circles lead Today (qa.py's seed has no club news, so no circles): seven clubs each with a post
+for (const w of [375, 320]) test(`Afisha, the clubs' circles at the top (${w})`, async ({ open, page, qa }, info) => {
+  qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
+    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', ${info.project.metadata.now as number} - id * 3600 FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 7;`);
+  if (w === 320) await page.setViewportSize({ width: 320, height: 568 });
+  await shot(await ali(open), `afisha-circles-${w}`);
+});
+
 test('Afisha on the smallest phone', async ({ open, page }) => {
   await page.setViewportSize({ width: 320, height: 568 }); // the one 320 px picture: what fits at 375 may not here
   await shot(await ali(open), 'afisha-320');

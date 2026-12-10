@@ -1,8 +1,8 @@
 <script lang="ts">
   // The Afisha's first screen on the new design system (ds/, DESIGN.md), a preview behind lib/ux.ts's switch (?ux=26);
   // List.svelte loads it in place of its top row, hero, "Your events" and the timetable card, with the same data and taps:
-  // the day and the large title, what I have next (my class, my ticket) as rows, one lead card with the real poster
-  // (never a drawn one), then what is on now and what comes soon. Everything it shows is the app's own data.
+  // the day and the large title, the organisations' circles, one lead card with the real poster (never a drawn one),
+  // what I have next (my class, my ticket) as rows, then what is on now and what comes soon. Everything it shows is the app's own data.
   // shortcut: the lead alone, picks #2 and #3 are not paged; the days' list under it is List.svelte's as it ships.
   // If this look wins, the list moves onto ds/ too and First.svelte goes.
   import { flushSync, type Snippet } from 'svelte';
@@ -125,7 +125,18 @@
 </div>
 {@render head()}
 {#if !searching}
+  <!-- the organisations' circles lead the screen (owner, Dec 10); what I have next sits under the lead card -->
+  {@render circles()}
   <div class="ds t26">
+    {#if lead}{@const m = lead}
+      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+      <div class="heroes lead" class:tix={m.e?.my?.status === 'going'} onclickcapture={() => tap(m.c)}>
+        <HeroCard src={m.pic?.url} position={focusPos(m.pic)} eyebrow={m.eye} title={m.title} meta={m.meta} monogram={m.mono}
+          onpointerdown={(ev) => { const e = m.e; if (e) touchAhead(ev, () => prefetchEvent(e.id)); }} onclick={m.open}
+          action={(m.e && acts(m.e)) || m.room ? leadAct : undefined} />
+      </div>
+    {/if}
+
     {#if cls || tickets.length || askSched}
       <div class="mine">
         <ListGroup>
@@ -138,15 +149,6 @@
             <ListRow thumb={rowThumb(e)} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
           {/if}
         </ListGroup>
-      </div>
-    {/if}
-
-    {#if lead}{@const m = lead}
-      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-      <div class="heroes lead" class:tix={m.e?.my?.status === 'going'} onclickcapture={() => tap(m.c)}>
-        <HeroCard src={m.pic?.url} position={focusPos(m.pic)} eyebrow={m.eye} title={m.title} meta={m.meta} monogram={m.mono}
-          onpointerdown={(ev) => { const e = m.e; if (e) touchAhead(ev, () => prefetchEvent(e.id)); }} onclick={m.open}
-          action={(m.e && acts(m.e)) || m.room ? leadAct : undefined} />
       </div>
     {/if}
 
@@ -186,7 +188,6 @@
       </ListGroup>
     {/if}
   </div>
-  <div class="circles">{@render circles()}</div>
 {/if}
 
 <style>
@@ -199,12 +200,11 @@
   .tools { display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-1); }
   .tools > span { display: inline-flex; }
   .find { margin-top: var(--space-3); }
-  .mine { margin-bottom: var(--space-3); }
+  .mine { margin-top: var(--space-3); }
   h2 { margin: var(--space-8) 0 var(--space-3); font: var(--type-title-2); letter-spacing: var(--tracking-title); color: var(--color-text-1); }
   /* a rail bleeds to the screen's edges and starts at the gutter */
   .rail { display: flex; gap: var(--space-3); margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); overflow-x: auto; overscroll-behavior-x: contain;
     scroll-snap-type: x proximity; scroll-padding-left: var(--gutter); scrollbar-width: none; }
   .rail::-webkit-scrollbar { display: none; }
   .rail > :global(*) { scroll-snap-align: start; }
-  .circles { margin-top: var(--space-8); }
 </style>

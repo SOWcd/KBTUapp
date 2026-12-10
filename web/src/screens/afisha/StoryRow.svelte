@@ -21,27 +21,29 @@
   import { nameOf } from '../../lib/short'; // a school by its abbreviation, a club in full ("EC" looked like a bug)
 
   // feed: there are events to show in a row; bar: the Afisha's top row has, with no circles, "More"
-  // (List.svelte asks `solo` and calls `openMore`), so it is not drawn here
-  let { feed = false, bar = false }: { feed?: boolean; bar?: boolean } = $props();
+  // (List.svelte asks `solo` and calls `openMore`), so it is not drawn here; top: the row leads Today (owner, Dec 10:
+  // the organisations' circles up there, big), so the circles are large with a black-and-white ring and "More" is the
+  // header's button
+  let { feed = false, bar = false, top = false }: { feed?: boolean; bar?: boolean; top?: boolean } = $props();
 
   // fresh each time List comes into view, quietly (the last copy shows meanwhile)
   $effect(() => { if (ui.tab === 'afisha') void untrack(() => loadNews(true)); });
   // a club whose full name runs past its circle ("Club Fem...") goes by its short name; measured, once each
   const tight = new SvelteSet<number>();
-  // (by the text's own width, so a row laid out on a hidden tab measures right too; 66: the circle's width, .s)
+  // (by the text's own width, so a row laid out on a hidden tab measures right too; 66 or 76: the circle's width, .s)
   let pen: CanvasRenderingContext2D | null = null;
   function fit(node: HTMLElement, o: OrgRef) {
     if (!o.abbr) return;
     pen ??= document.createElement('canvas').getContext('2d');
     if (!pen) return;
     pen.font = getComputedStyle(node).font;
-    if (pen.measureText(nameOf(o)).width > 66) tight.add(o.id);
+    if (pen.measureText(nameOf(o)).width > (top ? 76 : 66)) tight.add(o.id);
   }
   // a new event earns a circle only from an official organization or one I'm in or follow, as the posts do (server _REACH)
   const reach = $derived(new Set(data.orgs.filter((o) => o.official || o.kind !== 'club' || o.top || o.myRole || o.subscribed).map((o) => o.id)));
   const groups = $derived(storyGroups(data.news?.casts ?? [], data.news?.posts ?? [], nowTs(), data.events.filter((e) => reach.has(e.org.id)), seenEv).filter((g) => g.org.kind === 'club'));
   // one or two stories: small pills in one line, not a 100 px row for a lone circle (the hero starts higher)
-  const few = $derived(groups.length < 3);
+  const few = $derived(!top && groups.length < 3);
   // each opens out of this circle (the iris)
   const more = $derived([
     ...(feed ? [{ icon: Play, label: t('list.inRow'), go: (e: MouseEvent) => { irisFrom(e); sheets.feed(); } }] : []),
@@ -60,15 +62,15 @@
   <!-- no circles: "More" is no chip alone in a row, it is one quiet round button at the right -->
   <div class="solo"><button class="dot" data-more aria-haspopup="menu" aria-label={t('common.more')} onclick={openMore}><Ellipsis size={18} /></button></div>
 {/if}{:else}
-<div class={['row hscroll', { few }]}>
+<div class={['row hscroll', { few, top }]}>
   <!-- first, before the clubs: at the row's end it was off the screen once three clubs had stories -->
-  <button class="s more" data-more aria-haspopup="menu" onclick={openMore}>
+  {#if !top}<button class="s more" data-more aria-haspopup="menu" onclick={openMore}>
     <span class="ring"><span class="in">{#if few}<Ellipsis size={18} />{:else}<span class="four" class:three={more.length === 3}>{#each more as m (m.label)}<m.icon size={15} strokeWidth={2} />{/each}</span>{/if}</span></span>
     <b class="ellipsis">{t('common.more')}</b>
-  </button>
+  </button>{/if}
   {#each groups as g, i (g.org.id)}
     <button class="s" class:new={g.unread} onclick={() => sheets.stories(groups, i)}>
-      <span class="ring"><span class="in"><OrgLogo org={g.org} size={few ? 28 : 54} /></span></span>
+      <span class="ring"><span class="in"><OrgLogo org={g.org} size={few ? 28 : top ? 66 : 54} /></span></span>
       <b class="ellipsis" use:fit={g.org}>{!few && tight.has(g.org.id) ? g.org.abbr : nameOf(g.org)}</b>
     </button>
   {/each}
@@ -89,6 +91,12 @@
   .few .ring { width: var(--ctl-s); height: var(--ctl-s); padding: 2px; }
   .few .in { border-width: 2px; }
   .few b { font-size: var(--fs-sub); }
+  /* leading Today: large, the first thing under the title; unread is a solid ring in the text's colour, seen a hairline */
+  .top { gap: 14px; margin-bottom: var(--s-5); scroll-padding-left: var(--gutter); }
+  .top .s { width: 76px; gap: var(--s-2); scroll-snap-align: start; }
+  .top .ring { width: 76px; height: 76px; }
+  .top .new .ring { background: var(--text); }
+  .top .in { border-width: 3px; }
   .solo { display: flex; justify-content: flex-end; margin-bottom: var(--s-3); }
   .dot { display: grid; place-items: center; width: var(--ctl-s); height: var(--ctl-s); border-radius: 50%; background: var(--fill); color: var(--text); }
   .dot:active { transform: scale(0.94); }

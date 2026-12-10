@@ -473,7 +473,7 @@
   {#if kept.length}{#await import('../../ui/OfflineTickets.svelte') then m}<div class="offline"><m.default tickets={kept} /></div>{/await}{/if}
 {/snippet}
 {#snippet circles()}
-  <StoryRow bind:this={stories} feed={shown.length > 0} bar={!ui.pills || !!fresh} /><!-- a fresh look has its own map and "More" -->
+  <StoryRow bind:this={stories} feed={shown.length > 0} bar={!ui.pills || !!fresh} top={fresh === '26'} /><!-- a fresh look has its own map and "More" -->
   {#if showClasses && offToday}<p class="off t-foot">{t('list.dayOff')}</p>{/if}
 {/snippet}
 
@@ -482,7 +482,7 @@
   {#if fresh === '26'}
     {#await import('./Today26.svelte') then m}
       <m.default bind:q {searching} {cards} {now} {today} events={coming} tickets={rest} next={upNext} askSched={showClasses && askSched} {look} {backOf} {canGo} {tap}
-        head={intro} {circles} find={!ui.pills} map={mapHere && !ui.pills} more={stories?.solo() ? (e) => stories?.openMore(e) : null} />
+        head={intro} {circles} find={!ui.pills} map={mapHere && !ui.pills} more={(e) => stories?.openMore(e)} />
     {/await}
   {:else if fresh}
     {@const v = fresh}
