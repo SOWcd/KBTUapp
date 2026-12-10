@@ -1,7 +1,7 @@
 <script lang="ts">
   // Profile, one screen: my badge (the same hero as everyone else sees) is its one object and its only colour; under
-  // it plain cards in one ink: my weeks in a row (only while lit), my CV, two squares (my friends: the Friends sheet; my
-  // invite: RefSheet), games, the term (a strip of its weeks, the academic calendar behind it) and one Feedback row.
+  // it plain cards in one ink: my weeks in a row (only while lit), two squares (my friends: the Friends sheet; my
+  // invite: RefSheet), games, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app (MadeRow).
   // The app's card (AppCard), the anthem and the event-report log live in Settings (About, Privacy); the psychologist
   // in the Assistant, the library on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
   // Top right: the panels (the
@@ -49,7 +49,7 @@
   import { isArchived } from '../../lib/awards';
   import Invite from './Invite.svelte';
   import Streak from './Streak.svelte';
-  import CvCard from './CvCard.svelte';
+  import MadeRow from './MadeRow.svelte';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Badge from '../../ui/Badge.svelte';
@@ -318,9 +318,8 @@
     </div>{/if}
     <!-- my weeks in a row, my friends' beside it (both already loaded with the app) -->
     {#if rest && streak}<Streak a={streak} mine {friends} />{/if}
-    <!-- my CV, then every game behind one row (the picker: Spy, and chess for whom it is open); the count is chess's waiting challenges -->
+    <!-- every game behind one row (the picker: Spy, and chess for whom it is open); the count is chess's waiting challenges -->
     {#if rest}<div data-away><Group>
-      {#key me.id}<CvCard {me} />{/key}
       <Row icon={Gamepad2} title={t('games.title')} count={chessStudent ? me.chessInvites : 0} accessory="chevron"
         onclick={() => sheets.games(!!chessStudent)} />
       <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else).
@@ -389,6 +388,7 @@
     {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
     <Row icon={MessageCircleWarning} title={t('fb.title')} subtitle={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
   </Group></div>
+  <div data-away><MadeRow /></div>
   {/if}
   <!-- last before the tail, so no block's stagger delay shifts -->
   <!-- a failure inside the list shows itself instead of a blank page (Settings came up empty on phones) -->

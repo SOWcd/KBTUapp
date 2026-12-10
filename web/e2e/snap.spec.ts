@@ -309,7 +309,7 @@ test('Profile with the badge', async ({ open }) => {
   await shot(p, 'profile');
 });
 
-// the cards under the badge: the two squares, the weeks in a row, CV and games, the term; then the page's end (Feedback)
+// the cards under the badge: the two squares, the weeks in a row, games, the term; then the page's end (Feedback, Made together)
 for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end']] as const) {
   test(`Profile, ${name}`, async ({ open }) => {
     const p = await ali(open);
