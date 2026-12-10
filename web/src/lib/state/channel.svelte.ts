@@ -8,7 +8,7 @@ export const orders: ChannelOrder[] = ['for_you', 'new', 'advice'];
 const empty = () => ({ posts: null as ChannelFeedPost[] | null, cursor: null as string | null, paging: false, request: 0 });
 export const pages = $state({ for_you: empty(), new: empty(), advice: empty() });
 export const channel = $state({
-  writing: 0, visit: null as ChannelVisit | null, order: 'for_you' as ChannelOrder,
+  visit: null as ChannelVisit | null, order: 'for_you' as ChannelOrder,
   focus: null as number | null, why: {} as Record<number, ForumWhy>,
   get feed() { return pages[this.order].posts; },
   set feed(posts: ChannelFeedPost[] | null) { pages[this.order].posts = posts; },
