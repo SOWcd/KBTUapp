@@ -67,6 +67,9 @@ FUNNELS = {
 # home-screen app's push, asked and accepted, by moment
 REACH = tuple(f"reach.{c}.{a}.{m}" for c in ("tg", "web") for a in ("ask", "ok") for m in ("signup", "friend", "join"))
 STREAK = (*(f"streak.t{i}" for i in range(5)), "streak.tap")  # my flame drawn, by its tier (0..4), and tapped
+# a frozen scroll found and let go (web lib/unstick.ts): a dead swipe, one within a minute of coming back to the app, a
+# window left panned, a closed layer still over the page
+LOCKS = ("lock.swipe", "lock.back", "lock.page", "lock.overlay")
 # an uncaught error's class, never its message ("fetch": a request with no answer, a TypeError that is no bug)
 JS_KINDS = ("type", "ref", "range", "syntax", "chunk", "fetch", "other")
 JS_SHAPES = ("ext", "notfn", "iter", "undef", "other")  # a TypeError's shape (web stats.ts shapeOf), never its message
@@ -103,7 +106,7 @@ LAY_KEYS = (*(f"lay.{p}.{v}.{m}.{b}" for p in PLATFORMS for v in TG_MAJORS for m
             *(f"lay.{p}.{v}.{f}.{b}" for p in PLATFORMS for v in TG_MAJORS for f in ("full", "bt") for b in (0, 1)))
 USES = (*SCREENS, *ACTIONS)  # uniq.<key>: at most once a day per device (a flag kept on the device), for "N% of those active used it"
 FLOW_KEYS = tuple(k for steps, ends in FUNNELS.values() for k in (*steps, *ends))
-KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH,
+KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH, *LOCKS,
                   *(k for k in FLOW_KEYS if not k.startswith("andr.")),  # the page's own come by page_hit only
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
                   *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"jst.{s}.{k}" for s in SCREENS for k in JS_SHAPES),
@@ -197,6 +200,12 @@ def page_hit(con, key: str, ip: str = "") -> None:
     _page[key] = _page.get(key, 0) + 1
     maybe(con, con.execute, """INSERT INTO usage_days (day, key, n) VALUES (?, ?, 1)
         ON CONFLICT (day, key) DO UPDATE SET n = n + 1 WHERE n < ?""", (day, f"andr.{key}", PAGE_CAP))
+
+
+def bump(con, key: str, cap: int | None = None) -> bool:
+    """One of the server's own counts (grp.look, grp.draft: groupfind.py), +1 today; False: the day is at its cap."""
+    return con.execute("""INSERT INTO usage_days (day, key, n) VALUES (?, ?, 1)
+        ON CONFLICT (day, key) DO UPDATE SET n = n + 1 WHERE ? IS NULL OR n < ?""", (_today(), key, cap, cap)).rowcount > 0
 
 
 def forget(con) -> None:
@@ -319,6 +328,9 @@ def week(con, upto: int | None = None) -> str:
     active, before = _active(con, upto - 7, upto), _active(con, upto - 14, upto - 7)
     out = [f"📊 {date(upto - 7)} – {date(upto - 1)}: {active} active ({_vs(active, before)})"]
 
+    if now.get("grp.look"):
+        out.append(f"📣 Announcements in groups: {now['grp.look']} looked at, {now.get('grp.draft', 0)} found")
+
     moved = [k for k in TAPS if max(now.get(k, 0), was.get(k, 0)) >= MOVED_FLOOR]
     moved.sort(key=lambda k: -abs(math.log((now.get(k, 0) + 5) / (was.get(k, 0) + 5))))
     out.append("📈 Moved most")
@@ -341,6 +353,8 @@ def week(con, upto: int | None = None) -> str:
             tail += f" · 🔻{short(steps[i])}→{short(steps[i + 1])} {round(100 * r)}%{pts}"
         out.append(f"  {FLOW_MARK[name]} {name}: {chain}{tail}")
     out.append("  🔥 streak: " + " · ".join(f"{short(k)} {now.get(k, 0)}" for k in STREAK))
+    if any(k in now for k in LOCKS):
+        out.append("  🔒 frozen scroll: " + " · ".join(f"{short(k)} {now.get(k, 0)}" for k in LOCKS))
 
     slow = []
     for s in SCREENS:

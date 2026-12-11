@@ -219,7 +219,7 @@ def backup_day(cfg: Config, con) -> None:
     tmp = out.with_suffix(".tmp")  # a copy cut short (a full disk) never counts among the 14
     tmp.unlink(missing_ok=True)  # VACUUM INTO won't overwrite
     try:
-        con.execute("VACUUM INTO ?", (str(tmp),))
+        db.copy(con, str(tmp))
     except sqlite3.Error as exc:
         log.warning("backup failed: %s", exc)
         tmp.unlink(missing_ok=True)

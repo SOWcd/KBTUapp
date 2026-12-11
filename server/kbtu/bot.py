@@ -86,9 +86,9 @@ def premium(text: str) -> str:
     return _custom_re.sub(lambda m: f'<tg-emoji emoji-id="{_custom[m.group(0).replace(chr(0xFE0F), "")]}">{m.group(0)}</tg-emoji>', text)
 
 
-# Buttons' colours (Bot API "style"), by the tap's data: confirming my sign-in, "it ended", accepting a contact green;
+# Buttons' colours (Bot API "style"), by the tap's data: "it ended", accepting a contact green;
 # declining a contact red. Every other tap (votes, mutes, pick lists, "still on") keeps Telegram's own look.
-_SUCCESS, _DANGER = re.compile(r"wl:|ee:\d+:y$|ct:.*:y$"), re.compile(r"ct:.*:n$")
+_SUCCESS, _DANGER = re.compile(r"ee:\d+:y$|ct:.*:y$"), re.compile(r"ct:.*:n$")
 
 
 def paint(keyboard: list) -> list:
@@ -430,7 +430,7 @@ def _locked(exc: sqlite3.Error) -> bool:
 async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
     """One long poll: answers what came and returns the next offset (the same one when the round failed). Each update
     handled is stored (_save) before the next starts; after stop() the poll ends at once and a batch at its next update."""
-    from .bot_dm import _file, _forward, _lang, _receipt, _reply, _sched_file, _schedule, _suggest, _tapped, _welcome, announcement  # here: they import bot.py
+    from .bot_dm import _file, _forward, _fwd_find, _lang, _receipt, _reply, _sched_file, _schedule, _suggest, _tapped, _welcome, announcement, fwd_asked  # here: they import bot.py
     from .bot_groups import _discussion_bg, _event_copy, _group, _member, _seen, _swear
     global _replay
     try:
@@ -564,6 +564,8 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     except Exception as exc:  # an error never records the forwarded message
                         log.warning("forward: %s", type(exc).__name__)
                         body = None
+                elif fwd := fwd_asked(msg):
+                    body = _fwd_find(con, msg, fwd)
                 elif msg.get("chat_shared") or (msg.get("forward_origin") or not _file(msg)) and not _sched_file(msg) and logic.chat_links(msg):
                     try:
                         body = await _suggest(cfg, http, con, msg)
@@ -585,7 +587,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                 elif _sched_file(msg):
                     body = await _schedule(cfg, http, con, msg) if cfg.enable_timetable else None
                 else:
-                    body = _welcome(con, cfg, msg)
+                    body = await asyncio.to_thread(_welcome, con, cfg, msg)  # a sign-in writes: lock waits off the loop
                 if body:
                     con.execute("UPDATE users SET can_dm = 1 WHERE tg_id = ?", (body["chat_id"],))  # writing to the bot unblocks it
                     _save(cfg, con, offset, False, body)  # the work is done: a stop now costs at most the answer, which the next process sends

@@ -41,7 +41,8 @@ test('the home screen', async ({ open }) => {
   // KRI held (a right click with a mouse): the app's places in one menu; its Search opens the bar's field again
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click({ button: 'right' });
-  await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
+  // (the pull-down's own item: the bar's closed shelf keeps a tile of the same name)
+  await expect(p.page.locator('.menu').getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
   await expect(p.page.getByRole('dialog', { name: tr('as.title') })).toHaveCount(0); // held is not also a tap
   await shot(p, 'desktop-menu');
   await p.page.getByRole('menuitem', { name: tr('web.search'), exact: true }).click();
@@ -153,4 +154,25 @@ test('wide Events page: the tabs a side rail left of the page, featured cards ab
   expect(dock!.x + dock!.width).toBeLessThan(list!.x);
   expect(dock!.height).toBeGreaterThan(dock!.width);
   expect(rail!.y + rail!.height).toBeLessThan(list!.y);
+});
+
+// the photo viewer's bottom panel stands still: another photo moves the ring, never the thumbnails; the counter follows
+// and Escape (Back) leaves
+test("the photo viewer's panel stands still", async ({ open }) => {
+  const p = await settled(await open('Ali'));
+  const page = p.page;
+  await gallery(p);
+  // several photos share a name ("Photo 1"): the first one will do
+  await page.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first().click();
+  const tabs = page.locator('.film').getByRole('tab');
+  await expect(tabs.and(page.locator('[aria-selected="true"]'))).toHaveCount(1);
+  const centres = () => tabs.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return Math.round(r.left + r.width / 2); }));
+  const before = await centres();
+  expect(before.length).toBeGreaterThan(3);
+  await tabs.nth(3).click();
+  await expect(tabs.nth(3)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText((await tabs.nth(3).getAttribute('aria-label'))!, { exact: true })).toBeVisible(); // the capsule's "4 / 12"
+  expect(await centres()).toEqual(before);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.film')).toHaveCount(0);
 });

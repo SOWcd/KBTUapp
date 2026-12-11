@@ -1,4 +1,4 @@
-"""Signing in: Telegram (the Login Widget, the bot), Apple, the KBTU Microsoft account, a session's devices and push
+"""Signing in: Telegram (the bot; its sign-in page in the iPhone app), Apple, the KBTU Microsoft account, a session's devices and push
 (logic/web_auth.py, logic/apple.py, msauth.py)."""
 from __future__ import annotations
 
@@ -21,11 +21,12 @@ from .shared import Setup
 def add(api: APIRouter, s: Setup) -> None:
     cfg, pool, policy = s.cfg, s.pool, s.policy
 
-    def telegram_session(request: Request, con, tg: dict, t: int) -> str:
+    def telegram_session(request: Request, con, tg: dict, t: int, way: str) -> str:
         v = _upsert(con, tg, cfg.admins)
         logic.guests.claim_username(con, v.id)  # only while Telegram's proof of this username is fresh
         con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL WHERE browser = ?",
                     (web_auth._digest(request.cookies.get(web_auth.BOT_COOKIE, "")),))
+        logic.log_action(con, v.id, "web_sign_in", f"user:{v.id}", f'{{"provider": "{way}"}}')
         return web_auth.issue(con, v.id, request.cookies.get(web_auth.COOKIE, ""), t)
 
     @api.post("/api/web/login", status_code=204)
@@ -37,7 +38,7 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("forbidden", "web_login")
         with db.tx(con):
             web_auth.consume(con, tg, t)
-            token = telegram_session(request, con, tg, t)
+            token = telegram_session(request, con, tg, t, "telegram")
         return _signed_in(token)
 
     @api.post("/api/web/bot/start")
@@ -49,15 +50,16 @@ def add(api: APIRouter, s: Setup) -> None:
         response.set_cookie(web_auth.BOT_COOKIE, cookie, max_age=web_auth.BOT_AGE, secure=True, httponly=True, samesite="lax", path="/")
         return response
 
-    @api.post("/api/web/bot/status")
-    def web_bot_status(request: Request, con: Con, body: dict = Body(...)):
+    @api.post("/api/web/bot/finish", status_code=204)
+    def web_bot_finish(request: Request, con: Con, body: dict = Body(...)):
+        """The bot's code (its button's #login=, or typed), in the browser whose cookie began the attempt"""
         _web_csrf(request, cfg.domain)
         t = logic.now()
         with db.tx(con):
-            tg = web_auth.bot_consume(con, body.get("nonce"), request.cookies.get(web_auth.BOT_COOKIE, ""), t)
-            if tg is None:
-                return JSONResponse({"pending": True}, headers={"Cache-Control": "no-store"})
-            token = telegram_session(request, con, tg, t)
+            tg = web_auth.bot_consume(con, body.get("code"), request.cookies.get(web_auth.BOT_COOKIE, ""), cfg.token_key, t)
+            token = telegram_session(request, con, tg, t, "bot") if tg else None
+        if not token:
+            raise ApiError("forbidden", "web_login")
         response = _signed_in(token)
         response.delete_cookie(web_auth.BOT_COOKIE, secure=True, httponly=True, samesite="lax", path="/")
         return response
@@ -102,6 +104,7 @@ def add(api: APIRouter, s: Setup) -> None:
             uid = logic.apple.sign_in(con, body, sub, str(body.get("lang") or ""), t)
             _viewer_user(con, logic.one(con, "SELECT * FROM users WHERE id = ?", uid))  # banned: refused, with why
             web_auth.forget(con, t)
+            logic.log_action(con, uid, "web_sign_in", f"user:{uid}", '{"provider": "apple"}')
             token = web_auth.issue(con, uid, request.cookies.get(web_auth.COOKIE, ""), t)
         return _signed_in(token)
 
@@ -125,7 +128,7 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.get("/api/web/telegram")
     def telegram_sign_in_start(state: str = ""):
         """The iPhone app's entrance: Telegram's sign-in page in the system's sign-in sheet (a popup in the web view loses
-        window.opener on iOS 17.5+), back through /tg-back; the proof then signs in at /api/web/login like the widget's"""
+        window.opener on iOS 17.5+), back through /tg-back; the proof then signs in at /api/web/login"""
         return {"url": logic.apple.telegram_start(cfg.bot_token, cfg.domain, state, True)}
 
     @api.get("/tg-back")

@@ -48,6 +48,7 @@ from .profiles import (ACHIEVEMENTS, GRANTABLE, ONE_BY_ONE, PRIVATE, _grant, ach
     grant, grant_link, grant_scan, open_qr, qr_code, BADGE_OF, award_counts, award_people, awards_of,
     badge_sessions, my_links, revoke_link, undo_batch, person, seen_unlock, sync_levels, take_back,
     take_back_request, unfriend, ungrant, unlocked, use_grant_link)  # noqa: F401
+from . import sunday  # noqa: F401
 from .organizing import (ALBUM_FOR, _asking, add_album_photo, attendee_ask, attendee_contact, attendees,
     attendees_export, can_add_album_photo, cancel_event, change_place, checkin, checkin_by_name, admin_delete_event,
     create_event, decline, delete_event, events_gone, delete_update, door, event_invites, invite_friend, kz_phone,
@@ -65,5 +66,5 @@ from .forum import (add_skill, ask_people, asks, block, close_ask, contact, cont
     skills, telegram_of)  # noqa: F401
 from .cohosts import co_runs  # noqa: F401
 from . import career_people, friend_cv  # noqa: F401
-from . import ako, apple, appchats, appeals, assistant, autoev, certs, chatmod, chatroles, chatsync, chattree, claims, cohosts, crew, credits, evend, evreports, evteams, fchannel, forms, fwdev, gallery, groupev, helpus, inbox, library, mapflaws, memberlist, nameshare, penpal, pymk, research, rooms, santa, search, spy, stars, subjects, tgcomments, tournament, vol  # noqa: F401  (logic.fchannel.*: its names overlap the find-people forum's)
+from . import ako, apple, appchats, appeals, assistant, autoev, certs, chatmod, chatroles, chatsync, chattree, claims, cohosts, crew, credits, evend, evreports, evteams, fchannel, forms, fwdev, gallery, groupev, groupfind, helpus, inbox, library, mapflaws, memberlist, nameshare, penpal, pymk, research, rooms, santa, search, spy, stars, subjects, tgcomments, tournament, vol  # noqa: F401  (logic.fchannel.*: its names overlap the find-people forum's)
 from ..db import tx  # noqa: F401  (callers take these from kbtu.logic)

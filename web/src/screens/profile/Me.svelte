@@ -117,7 +117,7 @@
   const listChunk = () => import('./SettingsList.svelte'); // warmed with the app (App.svelte warmPages)
   let phase = $state<'idle' | 'entering' | 'on' | 'leaving'>('idle');
   let set = $state(false);   // after the swap: the away blocks gone, the list in
-  let hold = $state(false);  // a fade runs: the page takes no taps
+  let hold = $state(false);  // a fade runs: the page takes no taps (the click is swallowed: pointer-events: none on a scroller freezes its scroll on iPhone, WebKit bug 222654)
   let List = $state<Component<{ editing: boolean; onlanyard: () => void }, { photoMenu: (at: Element) => void }> | null>(null);
   // the lanyard's editor in place of the list (its first row), under the same badge: a second overlay over the
   // settings' (etok), so Back returns to the list; the check saves and leaves the settings
@@ -202,12 +202,15 @@
   function untry() {
     if (ui.tryOn) { say(t(isArchived(ui.tryOn.id) ? 'look.archived' : ui.tryOn.school ? (session.me?.student?.school ? 'look.lockedSchool' : 'look.noSchoolYet') : 'look.locked', { name: ui.tryOn.name }), 'locked_3d'); ui.tryOn = null; }
   }
-  // Back (or Escape) in the editor: to the list; a change not saved asks first (iOS's "Discard changes?")
+  // Back (or Escape) in the editor: to the list; a change not saved asks first: save, drop it, or stay
   async function unedit() {
     if (dirty()) {
       const o = overlays.find((x) => x.id === etok);
       if (o) o.closing = false;
-      if (!(await sheets.ask({ title: t('look.discard'), ok: t('look.discardGo'), cancel: t('common.cancel'), danger: true })) || !edit) return;
+      let dropped = false;
+      const yes = await sheets.ask({ title: t('look.saveAsk'), ok: t('common.save'), cancel: t('common.cancel'), drop: { label: t('look.discardGo'), go: () => (dropped = true) } });
+      if (edit && yes) save();
+      if (!edit || !dropped) return;
     }
     haptic.soft();
     ui.tryOn = null; ui.look = null;
@@ -279,7 +282,7 @@
   }
 </script>
 
-<div class="page scroll stagger" class:set class:mode={phase !== 'idle'} class:hold bind:this={page}>
+<div class="page scroll stagger" class:set class:mode={phase !== 'idle'} bind:this={page} onclickcapture={(e) => { if (hold) { e.stopPropagation(); e.preventDefault(); } }}>
   <div class="gears" class:out={!me?.student && !set}>
     {#if me?.student && (staff || sg || hd)}
       <!-- the panels (the only staff things on a normal tab), grouped in one capsule, each with what waits for it: the
@@ -407,7 +410,6 @@
   /* settings in place: what leaves is gone after the swap; the panels' buttons step aside; no taps while a fade runs */
   .page.set :global([data-away]) { display: none; }
   .mode .shield { opacity: 0; pointer-events: none; }
-  .hold { pointer-events: none; }
 
   /* the page's controls, in the lanyard's gap beside its strap: the creator's gauge on the left; on the right the
      panels grouped in one capsule and the gear, a circle of its own */

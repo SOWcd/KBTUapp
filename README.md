@@ -212,6 +212,7 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   with 10 minutes to answer; Profile → Library, Admin → Library (rooms, tables, the sticker PDF, the big screen
   `/show?lib=<key>`). `LIBRARY=staff`: the app's admins and moderators only (a demo). Off by default. Its own consent
   (`lib1`) under the privacy policy's section 16; sits and reports are kept 7 days.
+- `PSYCH=1`: booking KBTU's psychologist in the app (`kbtu/bookings.py`) for every student; unset: the creator alone; `0`: off.
 - `EVENT_END=1`: when an event really ended (`logic/evend.py`): at its end time the bot asks 3 random checked-in guests
   "has it ended? [Yes] [Still on]"; 2 yeses set `events.ended_at`, "still on" asks 3 others 30 minutes later, silence
   changes nothing; one ask per person a day. Off by default (the owner previews the text first).

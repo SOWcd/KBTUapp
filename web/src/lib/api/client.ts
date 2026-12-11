@@ -8,6 +8,7 @@ import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { MedalRank, StreakBoard } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
+import type { Fix } from '../locate';
 import { ApiErr } from './errors';
 import type { ApiKind } from '../stats';
 import { sheets } from '../state/sheets';
@@ -22,7 +23,7 @@ const authHeaders = (webWrite = false): Record<string, string> => ({
 export const WEB_SESSION_CHANGE = 'kb-web-session-change';
 type ApplePass = { token: string; nonce: string; consent: string; lang?: string };
 
-async function changeWebSession(path: '/web/login' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
+async function changeWebSession(path: '/web/login' | '/web/bot/finish' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
   delete (window as { __kbFirst?: First }).__kbFirst; // asked as the session before this one (index.html): never this one's answers
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
@@ -252,12 +253,7 @@ export const server = {
   me: (withReportLog = false): Promise<Me & { reportLog?: ReportLogEntry[] }> => call('GET', `/me?platform=${tg.kind}${tg.playApp ? '&app=play' : ''}${withReportLog ? '' : '&reportLog=false'}`),
   webLogin: (widget: unknown): Promise<void> => changeWebSession('/web/login', widget),
   webBotStart: (): Promise<{ nonce: string; url: string }> => call('POST', '/web/bot/start'),
-  webBotStatus: async (nonce: string): Promise<boolean> => {
-    const pending = await call<{ pending: true } | undefined>('POST', '/web/bot/status', { nonce });
-    if (pending) return false;
-    webSessionChanged();
-    return true;
-  },
+  webBotFinish: (code: string): Promise<void> => changeWebSession('/web/bot/finish', { code }),
   webDemo: (code: string): Promise<void> => changeWebSession('/web/demo', { code }), // the stores' reviewers (android/README.md)
   webLogout: (): Promise<void> => changeWebSession('/web/logout'),
   webLogoutAll: (): Promise<void> => changeWebSession('/web/logout-all'),
@@ -655,6 +651,10 @@ export const server = {
   channelReplyRestore: (id: Id): Promise<void> => call('POST', `/forum-replies/${id}/restore`), // a take-down undone
   mapFlaw: (f: { ver: string; floor: number; u: number; v: number; px: number; py: number; body: string }): Promise<void> => call('POST', '/map/flaws', f), // a long press on the map
   mapFlaws: (): Promise<{ id: Id; ver: string; floor: number; u: number; v: number; px: number | null; py: number | null; body: string; at: Ts; done: Ts | null }[]> => call('GET', '/map/flaws'), // the admin
+  // KBTU's psychologist (server bookings.py): never counted, never kept on the phone
+  slots: (): Promise<import('./types').Slots> => call('GET', '/slots'),
+  bookHour: (body: Record<string, unknown>): Promise<{ booked: Ts }> => call('POST', '/slots', body),
+  forgetSlot: (): Promise<void> => call('DELETE', '/slots'),
   // library seats (server logic/library.py): a scanned sticker's code goes with every seat action (I'm at the table)
   library: (): Promise<LibState> => call('GET', '/library'),
   libTable: (code: string): Promise<LibTable> => call('POST', '/library/table', { code }),
@@ -765,6 +765,10 @@ export const server = {
   suggestChat: (link: string): Promise<{ status: 'sent' | 'waiting' | 'exists' | 'org' | 'limit' | 'later' | 'slow' | 'notchat' | 'bad'; title: string }> => call('POST', '/chats/suggest', { link }),
   chatOpened: (id: Id): Promise<void> => call('POST', `/chats/${id}/opened`), // the tick
   addChat: (input: { title: string; url: string; kind: Chat['kind']; school: string | null; course: number | null }): Promise<Chat> => call('POST', '/admin/chats', input), // moderators, admin
+  readGroups: (): Promise<{ id: number; title: string; name: string; on: boolean }[]> => call('GET', '/admin/groups'), // the admin: the group chats read for announcements
+  readGroup: (id: number, on: boolean): Promise<void> => call('PUT', `/admin/groups/${id}`, { on }),
+  foundOrg: (id: Id, org: Id): Promise<{ event: Id; org: OrgRef }> => call('POST', `/admin/found/${id}/org`, { orgId: org }), // an event found in a group: whose it is, its draft
+  foundDrop: (id: Id, dropped: boolean): Promise<void> => call('PUT', `/admin/found/${id}`, { dropped }), // dismissed, or the Undo
   setChatOrg: (id: Id, org: Id | null): Promise<Chat> => call('PUT', `/admin/chats/${id}/org`, { orgId: org }), // the admin: whose a catalog chat is
   setChatSection: (id: Id, section: ChatSection): Promise<Chat> => call('PUT', `/admin/chats/${id}/section`, { section }), // staff: what a chat is for (the AI's mark goes)
   chatTree: (org: Id): Promise<ChatTree> => call('GET', `/orgs/${org}/chats/tree`), // the club's groups as a tree (Vice+)
@@ -796,6 +800,7 @@ export const server = {
   registryExport: (): Promise<void> => call('POST', '/registry/export'), // every roster as a CSV into my chat with the bot
   markUnlocked: (code: string, level: number): Promise<{ unlocked: Me['unlocked'] }> => call('POST', '/me/unlocked', { code, level }), // the unlock moment was shown
   anthemHeard: (): Promise<{ unlocked: Me['unlocked'] }> => call('POST', '/me/anthem'), // the anthem heard start to finish without skipping: its award (once)
+  sundayHere: (fix: Fix): Promise<{ unlocked: Me['unlocked'] }> => call('POST', '/me/sunday', { ...fix, consent: 'geo1' }), // "I'm at KBTU": checked, never kept (server sunday.CONSENT)
   calendarFeed: (): Promise<{ page: string; feed: string }> => call('POST', '/me/calendar'), // my events in the phone's calendar (a kept secret address)
   resetCalendar: (): Promise<void> => call('DELETE', '/me/calendar'), // the old address stops; the next calendarFeed() makes a new one
   eventInvites: (id: Id): Promise<FriendInvite[]> => call('GET', `/events/${id}/invites`), // "Bring a friend": my friends and where they stand

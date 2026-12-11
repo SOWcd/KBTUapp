@@ -216,6 +216,22 @@ def add(api: APIRouter, s: Setup) -> None:
     def delete_chat(cid: int, con: Con, v: Me):
         logic.delete_chat(con, v, cid)  # with an Undo: its avatar goes in the bot's round a week later (chats_gone)
 
+    @api.get("/api/admin/groups")
+    def read_groups(con: Con, v: Me):
+        return logic.groupfind.groups(con, v, cfg.tgc_chat)
+
+    @api.put("/api/admin/groups/{chat}", status_code=204)
+    def read_group(chat: int, con: Con, v: Me, body: dict = Body(...)):
+        logic.groupfind.switch(con, v, chat, body.get("on") is True, cfg.tgc_chat)
+
+    @api.post("/api/admin/found/{fid}/org")
+    def found_org(fid: int, con: Con, v: Me, body: dict = Body(...)):
+        return logic.groupfind.give(con, v, fid, body.get("orgId"))
+
+    @api.put("/api/admin/found/{fid}", status_code=204)
+    def found_drop(fid: int, con: Con, v: Me, body: dict = Body(...)):
+        logic.groupfind.drop(con, v, fid, body.get("dropped") is True)
+
     # ------------------------------------------------------------ Admin → Inbox, Done, People (logic/inbox.py)
 
     @api.get("/api/admin/inbox")
