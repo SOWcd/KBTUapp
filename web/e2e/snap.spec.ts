@@ -471,21 +471,6 @@ const looked = async (p: Phone, name: string, info: TestInfo) => {
   expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
   if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/${name}-${info.project.name}.png` });
 };
-for (const v of ['open', 'cards'] as const) {
-  test(`Settings, look ${v}`, async ({ open }, info) => {
-    const p = await settled(await open('Ali', { path: `/?v=settings:${v}` }));
-    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-    await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
-    const list = p.page.getByRole('region', { name: tr('me.settings'), exact: true });
-    await expect(list).toBeVisible();
-    await p.page.clock.fastForward(5000);
-    await looked(p, `settings-${v}`, info);
-    await list.getByRole('button', { name: new RegExp(`^${tr('me.notifications')}`) }).click();
-    await expect(p.page.getByRole('region', { name: tr('me.notifications'), exact: true })).toBeVisible();
-    await p.page.clock.fastForward(5000);
-    await looked(p, `settings-${v}-notify`, info);
-  });
-}
 for (const v of ['faces', 'rows'] as const) {
   test(`Friends, look ${v}`, async ({ open }, info) => {
     const p = await settled(await open('Dana', { path: `/?v=friends:${v}` }));

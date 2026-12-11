@@ -5,8 +5,6 @@
   // sees what; the policy; deleting the account) and About.
   // A row that leaves the app (the browser, Telegram) ends in ↗, one that stays in it in ›.
   import { copyText } from '../../ui/copy';
-  import { variant } from '../../lib/variant';
-  import './settings-open.css';
   import Lock from '@lucide/svelte/icons/lock';
   import Settings from '@lucide/svelte/icons/settings';
   import Bell from '@lucide/svelte/icons/bell';
@@ -295,7 +293,6 @@
 {#snippet once()}<div class="once"><Notice tone="danger" title={t('pd.onceTitle')} text={t('pd.onceBig')} /></div>{/snippet}
 
 <Pane {overlay} title={t(TITLE[kind][0])} icon={TITLE[kind][1]} bare={kind === 'donate'}>
-  <div class={['set-wrap', { 'set-open': variant('settings') === 'open' }]}>
   {#if kind === 'app'}
     <SettingsList />
   {:else if kind === 'notify' && me}
@@ -534,7 +531,6 @@
       <p class="fs-sub faint dfoot">{t('don.safe')}</p>
     </div>
   {/if}
-  </div>
 </Pane>
 
 <style>

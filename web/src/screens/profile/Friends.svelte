@@ -206,7 +206,7 @@
             <button class="face" onclick={() => sheets.person(r.person.id)} onpointerdown={(e) => touchAhead(e, () => prefetchPerson(r.person.id))}>
               <span class="fa"><Avatar person={r.person} size={60} tappable={false} />{#if next && dayNo(next.startsAt) === today}<i class="live"></i>{/if}</span>
               <span class="fn">{withNick(r.fullName, r.person)}</span>
-              <span class="fs">{next ? `${t('fr.goesTo', { title: next.title })} · ${relDay(next.startsAt).toLowerCase()}` : line(r)}</span>
+              <span class="fs">{next ? next.title : line(r)}</span>
             </button>
           {/each}
         </div>

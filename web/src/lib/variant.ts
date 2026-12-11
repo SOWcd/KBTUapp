@@ -6,7 +6,6 @@ const KEY = 'kbtu.variants';
 const LOOKS = {
   kri: ['orb', 'bloom', 'iris'],       // the assistant's opening: lib/state/sheets.ts
   friends: ['faces', 'rows'],          // screens/profile/Friends.svelte
-  settings: ['open', 'cards'],         // screens/profile/SettingsList.svelte
 } as const;
 type Name = keyof typeof LOOKS;
 
