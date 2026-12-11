@@ -312,7 +312,7 @@
   .embed { padding-bottom: 0; }
   /* the badge camera: the code's own square, so the board under it stays where it was */
   .cam { position: relative; width: min(100%, 264px); aspect-ratio: 1; border-radius: var(--r-m); overflow: hidden; background: black; }
-  .wait { position: absolute; inset: 0; display: grid; place-items: center; color: white; opacity: 0.5; }
+  .cam .wait { position: absolute; inset: 0; display: grid; place-items: center; color: white; opacity: 0.5; }
   .aim { position: absolute; inset: 16%; border: 2px solid white; border-radius: var(--r-l); opacity: 0.75; pointer-events: none; }
   .hint { margin: 0; max-width: 32ch; text-align: center; color: var(--text-3); font: var(--type-sub); }
   .score { display: flex; align-items: baseline; gap: var(--s-2); margin-top: var(--s-1); }

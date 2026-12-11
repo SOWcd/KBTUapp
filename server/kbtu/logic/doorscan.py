@@ -67,11 +67,19 @@ def _walk_in_seat(con, e: sqlite3.Row, uid: int, r: sqlite3.Row | None, t: int) 
     return one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ?", eid, uid)
 
 
+def spot_open(con, e: sqlite3.Row) -> bool:
+    """An event whose roll call may seat a walk-in by their own scan: free and plain. A paid, guest-list or 18+ event
+    needs a ticket or the door's own look; one signed up for elsewhere has no seats of ours; a team event's seat needs
+    the teams consent and a Secret Santa's its wishlist (signup.register asks both)."""
+    return not (e["price"] or e["guest_list"] or e["age_check"] or e["external_url"] or e["team_max"] is not None
+                or one(con, "SELECT 1 FROM santa_events WHERE event_id = ?", e["id"]))
+
+
 def spot_seat(con, e: sqlite3.Row, uid: int, t: int) -> sqlite3.Row | None:
     """A roll call's QR read by someone with no seat (roll.came): a free event seats a KBTU student on the spot, by the
-    badge walk-in's rules and the sign-up's (never the host club's own people as guests). A paid, guest-list,
-    18+ or signed-up-elsewhere event never: those need a ticket or the door's own look. The caller checked the door is open."""
-    if e["price"] or e["guest_list"] or e["age_check"] or e["external_url"]:
+    badge walk-in's rules and the sign-up's (never the host club's own people as guests), and only where spot_open.
+    The caller checked the door is open."""
+    if not spot_open(con, e):
         return None
     if not one(con, "SELECT 1 FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = ? AND s.manual = 0 AND u.banned_at IS NULL", uid):
         return None

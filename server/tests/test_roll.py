@@ -162,12 +162,12 @@ def test_an_events_roll_call_checks_in_who_holds_a_seat(env, con):
     assert reg(7) is None
     checkin.became_student(con, ids[7])
     assert reg(7)[0] and _scan(c, 7, b["param"]).json()["done"]
-    # a paid or an 18+ event: a ticket, the door's own look; never a seat by a scan
     ids[8] = (login(c, 8, "hal"), c.get("/api/me", headers=tma(8)).json()["id"])[1]
-    for col in ("price", "age_check"):
-        con.execute(f"UPDATE events SET {col} = 1 WHERE id = ?", (eid,))
+    # a paid, an 18+ or a team event: a ticket, the door's own look, the teams consent; never a seat by a scan
+    for on, off in (("price = 1, pay_to_name = 'A', pay_phone = '+77000000000'", "price = NULL"), ("age_check = 1", "age_check = 0"), ("team_max = 1", "team_max = NULL")):
+        con.execute(f"UPDATE events SET {on} WHERE id = ?", (eid,))
         assert _scan(c, 8, b["param"]).json()["done"] and reg(8) is None
-        con.execute(f"UPDATE events SET {col} = 0 WHERE id = ?", (eid,))
+        con.execute(f"UPDATE events SET {off} WHERE id = ?", (eid,))
     con.execute("UPDATE events SET seats = 4 WHERE id = ?", (eid,))            # full: no seat past the last one
     assert _scan(c, 8, b["param"]).json()["done"] and reg(8) is None
     con.execute("UPDATE events SET seats = NULL WHERE id = ?", (eid,))
