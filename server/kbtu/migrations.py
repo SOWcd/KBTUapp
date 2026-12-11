@@ -622,8 +622,17 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE suggestion_consents ADD COLUMN batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL;
     CREATE INDEX suggestion_consents_by_batch ON suggestion_consents(batch_id);
     DROP TABLE profile_suggestions;"""),
+    # "Sunday at KBTU" (logic/sunday.py): the last yes to the location check and that day's tries; never a coordinate
+    (315, """CREATE TABLE sunday_tries (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      consent_at INTEGER NOT NULL,
+      day INTEGER NOT NULL,
+      tries INTEGER NOT NULL) STRICT;"""),
+    # Wrong codes typed at a bot sign-in: an attempt dies after web_auth.BOT_TRIES.
+    (316, "ALTER TABLE web_bot_logins ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;"),
     # Dec 11: Student services is now the Department of Youth Policy, in 729; 155 is the psychologist's office
-    (315, """UPDATE campus_places SET name_en = 'Department of Youth Policy (DMP)', name_ru = '\u0414\u0435\u043f\u0430\u0440\u0442\u0430\u043c\u0435\u043d\u0442 \u043c\u043e\u043b\u043e\u0434\u0435\u0436\u043d\u043e\u0439 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0438 (DMP)',
+    (317, """UPDATE campus_places SET name_en = 'Department of Youth Policy (DMP)', name_ru = '\u0414\u0435\u043f\u0430\u0440\u0442\u0430\u043c\u0435\u043d\u0442 \u043c\u043e\u043b\u043e\u0434\u0435\u0436\u043d\u043e\u0439 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0438 (DMP)',
         name_kk = '\u0416\u0430\u0441\u0442\u0430\u0440 \u0441\u0430\u044f\u0441\u0430\u0442\u044b \u0434\u0435\u043f\u0430\u0440\u0442\u0430\u043c\u0435\u043d\u0442\u0456', aliases = 'DMP, Student services, Student Affairs, \u0414\u041c\u041f, \u0440\u0430\u0431\u043e\u0442\u0430 \u0441\u043e \u0441\u0442\u0443\u0434\u0435\u043d\u0442\u0430\u043c\u0438, \u0441\u0442\u0443\u0434\u0435\u043d\u0442\u0442\u0435\u0440\u043c\u0435\u043d \u0436\u04b1\u043c\u044b\u0441',
         room = '729', location = NULL, verified_at = strftime('%s', 'now'), updated_at = strftime('%s', 'now') WHERE code = 'students';
     INSERT INTO campus_places (kind, code, name_en, name_ru, name_kk, aliases, room, verified_at, updated_at)
