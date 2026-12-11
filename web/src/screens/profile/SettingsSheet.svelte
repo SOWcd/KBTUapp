@@ -2,7 +2,8 @@
   // A page pushed in from the right (ui/Pane) from the settings under my lanyard (Me), the phone's own way: the
   // notification switches with a footnote under each; About me (my data, each its own row: the name a page deeper,
   // the student ID, school, course, city, phone pages); Privacy (whether friends see where I'm going, my city; who
-  // sees what; the policy; deleting the account) and About.
+  // sees what; the policy; deleting the account), Account (the sign-ins, signing out: SettingsList's rows) and About
+  // (the app's card, its anthem, the web app's own rows, the papers).
   // A row that leaves the app (the browser, Telegram) ends in ↗, one that stays in it in ›.
   import { copyText } from '../../ui/copy';
   import Lock from '@lucide/svelte/icons/lock';
@@ -32,7 +33,7 @@
   import { inner } from '../../lib/perms';
   import { t, i18n, type Key } from '../../lib/i18n/index.svelte';
   import Star from '@lucide/svelte/icons/star';
-  import { canStars, haptic, on, openInvoice, openLink } from '../../lib/tg';
+  import { canStars, haptic, inTelegram, on, openInvoice, openLink, openTelegramLink, telegramAppLink } from '../../lib/tg';
   import Emoji from '../../ui/Emoji.svelte';
   import { fmtPhone, kzPhone } from '../../lib/phone';
   import Pane from '../../ui/Pane.svelte';
@@ -41,6 +42,12 @@
   import SupportMedal from './SupportMedal.svelte';
   import AppCard from './AppCard.svelte';
   import Music from '@lucide/svelte/icons/music';
+  import Send from '@lucide/svelte/icons/send';
+  import Share from '@lucide/svelte/icons/share';
+  import RotateCw from '@lucide/svelte/icons/rotate-cw';
+  import CircleUserRound from '@lucide/svelte/icons/circle-user-round';
+  import { inApp } from '../../lib/native';
+  import { variant } from '../../lib/variant';
   import { count } from '../../lib/stats';
   import Row from '../../ui/Row.svelte';
   import Notice from '../../ui/Notice.svelte';
@@ -52,11 +59,12 @@
   import { setKriGoogle } from '../../lib/kriGoogle';
   type Part = 'last' | 'first' | 'middle';
   type Typed = Exclude<Fixable, 'course' | 'school'>; // the ones typed in (fix); course and school are picked
-  type Kind = 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | Part | 'sees' | 'about' | 'donate';
+  type Kind = 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | Part | 'sees' | 'about' | 'donate' | 'account' | 'device';
   let { overlay, kind }: { overlay: Overlay; kind: Kind } = $props();
   const TITLE: Record<Kind, [Key, typeof Lock]> = { app: ['me.settings', Settings], me: ['set.aboutMe', User], notify: ['me.notifications', Bell], name: ['set.name', User], privacy: ['set.privacy', Lock], phone: ['pd.phone', Phone], city: ['pd.city', MapPin],
     school: ['look.school', GraduationCap], course: ['pd.course', GraduationCap], last: ['login.lastName', User], first: ['login.firstName', User], middle: ['pd.middle', User],
-    sees: ['set.whoSees', Lock], about: ['set.about', Info], donate: ['set.donate', HandHeart] };
+    sees: ['set.whoSees', Lock], about: ['set.about', Info], donate: ['set.donate', HandHeart],
+    account: ['set.account', CircleUserRound], device: ['set.app', Settings] };
   const me = $derived(session.me);
   const reportLog = $derived(session.reportLog?.owner === me?.id ? session.reportLog?.entries : undefined);
   const phone = $derived(me?.student?.phone ? (kzPhone(me.student.phone) ? fmtPhone(me.student.phone) : me.student.phone) : '');
@@ -220,6 +228,16 @@
   // what we keep about a student first
   const SEES = [['set.portal', 'set.portalText'], ['set.allSee', 'set.allSeeText'], ['set.orgSee', 'set.orgSeeText'],
     ['set.teamSee', 'set.teamSeeText'], ['set.youSee', 'set.youSeeText'], ['set.never', 'set.neverText']] as const;
+  // the web app's own rows on About (they were the bar's ⋯ menu, then Settings' own group)
+  async function share() {
+    const url = telegramAppLink();
+    try {
+      if (navigator.share) await navigator.share({ url });
+      else if (!(await copyText(url, t('sl.copied')))) say(t('common.error'), 'warning_3d');
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) say(t('common.error'), 'warning_3d');
+    }
+  }
   const page = (path: string) => openLink(`${location.origin}/${path}?lang=${i18n.lang}`);
   // Support stays voluntary. Confirmed payments contribute to the private total and sponsor medal.
   const donate = $derived(session.donate ? fmtPhone(session.donate) : '');
@@ -294,6 +312,8 @@
 <Pane {overlay} title={t(TITLE[kind][0])} icon={TITLE[kind][1]} bare={kind === 'donate'}>
   {#if kind === 'app'}
     <SettingsList />
+  {:else if kind === 'account' || kind === 'device'}
+    <SettingsList only={kind} />
   {:else if kind === 'notify' && me}
     {@const deviceSwitch = !!webPush.key || webPush.on}
     {@const both = me.notify?.app && me.canDm}
@@ -479,9 +499,18 @@
     <!-- who sees what: read rather than tapped -->
     <Group>{#each SEES.filter(([h]) => h !== 'set.portal' || areaOn('portal')) as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
   {:else if kind === 'about'}
-    <!-- the app's card (channel, group, helping; Google Play on Android) and KBTU's anthem; then the papers -->
+    <!-- the app's card (channel, group, helping; Google Play on Android) and KBTU's anthem; outside Telegram, the web
+         app's own rows (open in Telegram, share, reload); then the papers -->
     <AppCard />
-    <div class="gap"><Group><Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => { count('do.anthem'); sheets.anthem(); }} /></Group></div>
+    <div class="gap"><Group><Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => { count('do.anthem'); sheets.anthem(); }} />
+      <!-- the "hub" look (lib/variant.ts `set`) keeps Support here, not on the list; never in the iPhone app (App Store rule 3.1.1) -->
+      {#if variant('set') === 'hub' && me && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => { haptic.tap(); sheets.settings('donate'); }} />{/if}
+    </Group></div>
+    {#if !inTelegram}<div class="gap"><Group>
+      <Row icon={Send} title={t('tgo.open')} accessory="external" onclick={() => openTelegramLink(telegramAppLink())} />
+      <Row icon={Share} title={t('web.share')} tone="action" onclick={() => void share()} />
+      <Row icon={RotateCw} title={t('web.reload')} tone="action" onclick={() => location.reload()} />
+    </Group></div>{/if}
     <div class="gap"><Group>
       {@render link(t('set.terms'), () => page('terms'), '', true)}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}

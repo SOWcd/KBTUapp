@@ -1003,6 +1003,7 @@ const kk: Dict = {
   'birthday.save': "Келісемін, сақтау",
   'pd.phoneAdd': "Қосу",
   'set.app': "Қосымша",
+  'set.account': "Аккаунт",
   'set.name': "Аты-жөні",
   'look.lanyard': "Бейдждер",
   'look.saveAsk': "Өзгерістерді сақтау керек пе?",

@@ -1006,6 +1006,7 @@ const ru = {
   'birthday.save': "Согласен, сохранить",
   'pd.phoneAdd': "Добавить",
   'set.app': "Приложение",
+  'set.account': "Аккаунт",
   'set.name': "Имя",
   'look.lanyard': "Бейджики",
   'look.saveAsk': "Сохранить изменения?",
