@@ -591,14 +591,14 @@
   /* paper: the words lead. Who and when shrink to one quiet line over them; the words are set large, a short post
      as a heading; photos run to the card's edges; the card has no rim */
   .paper .feed { gap: var(--s-2); }
-  .paper .post { padding: var(--s-4) var(--s-5); box-shadow: none; }
+  .paper .post { box-shadow: none; }
   .paper .head { gap: var(--s-2); min-height: 24px; }
   .paper .post .av { width: 24px; height: 24px; font-size: var(--fs-micro); }
   .paper .dot { top: -2px; right: -2px; width: 8px; height: 8px; }
   .paper .who { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
   .paper .who b { font-size: var(--fs-sub); color: var(--text-2); }
-  .paper .tx { font-size: 18px; line-height: 1.42; letter-spacing: -0.014em; }
-  .paper .tx.big { font: 650 var(--fs-sec)/1.25 var(--font-display); letter-spacing: -0.022em; text-wrap: balance; }
-  .paper .pics { margin-inline: calc(-1 * var(--s-5)); border-radius: 0; box-shadow: none; }
+  .paper .tx { font-size: var(--fs-row); line-height: 1.45; letter-spacing: -0.014em; }
+  .paper .tx.big { font: 600 var(--fs-sec)/1.25 var(--font-display); letter-spacing: -0.022em; text-wrap: balance; }
+  .paper .pics { margin-inline: calc(-1 * var(--s-4)); border-radius: 0; box-shadow: none; }
   .paper .foot { margin-top: var(--s-4); }
 </style>
