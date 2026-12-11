@@ -212,8 +212,7 @@ async def book(con, v: Viewer, body: dict) -> dict:
         got = r.json()
     except (httpx.ConnectError, httpx.ConnectTimeout):
         raise ApiError("unavailable", "slots") from None
-    except (httpx.HTTPError, ValueError) as exc:
-        log.warning("bookings: %s", type(exc).__name__)
+    except (httpx.HTTPError, ValueError):  # never logged: the line's time would be someone's booking
         raise ApiError("unavailable", "unsure") from None
     if not r.is_success:  # what they say first, whatever its status
         said = str(got.get("message", "")) if isinstance(got, dict) else ""
@@ -224,7 +223,6 @@ async def book(con, v: Viewer, body: dict) -> dict:
             raise ApiError("conflict", "code")
         if "InvalidCode" in said:
             raise ApiError("conflict", "code_bad")
-        log.warning("bookings: refused %s", r.status_code)
         raise ApiError("unavailable", "unsure" if r.status_code >= 500 else "slots")
     if not (isinstance(got, dict) and isinstance(got.get("appointment"), dict)):
         raise ApiError("unavailable", "unsure")
