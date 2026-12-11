@@ -1,10 +1,10 @@
 // A design shipped in several looks until the owner picks one from the screenshots: the first name is the default.
-// Switch with `?v=kri:bloom,friends:rows` in the address, in Telegram with the start link `?startapp=v_kri-bloom_friends-rows`
+// Switch with `?v=kri:lift,friends:rows` in the address, in Telegram with the start link `?startapp=v_kri-lift_friends-rows`
 // (kept on this phone; `?v=` or `startapp=v_` alone forgets them all).
 // shortcut: a link switch, not a setting (as lib/ux.ts); the losing looks and their entry here go once the pick is made
 const KEY = 'kbtu.variants';
 const LOOKS = {
-  kri: ['orb', 'bloom', 'iris'],       // the assistant's opening: lib/state/sheets.ts
+  kri: ['spark', 'lift', 'veil'],      // the assistant's opening and Back: screens/assistant/orb.ts
   friends: ['faces', 'rows'],          // screens/profile/Friends.svelte
   filter: ['sheet', 'menu', 'words'],  // ui/Filter.svelte: the Afisha's and the Clubs' one filter
   soon: ['poster', 'clean'],           // screens/afisha/Today26.svelte: the "Soon" rail's cards
@@ -13,7 +13,7 @@ const LOOKS = {
 } as const;
 type Name = keyof typeof LOOKS;
 
-/** "kri:bloom,friends:rows" (a start link's "kri-bloom_friends-rows") -> the known picks alone */
+/** "kri:lift,friends:rows" (a start link's "kri-lift_friends-rows") -> the known picks alone */
 export function parse(s: string): Partial<Record<Name, string>> {
   const out: Partial<Record<Name, string>> = {};
   for (const pair of s.split(/[,_]/)) {
