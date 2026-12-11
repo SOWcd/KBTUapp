@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
-from .. import checkin as qr
+from .. import bookings, checkin as qr
 from .. import logic, roster, texts
 from ..app import ChessId, Con, Library, LibraryAdmin, Me, NoStore, VolMe, board_viewer, board_writer, json_body
 from ..logic import ApiError, chess
@@ -17,6 +17,26 @@ from .shared import Setup
 
 def add(api: APIRouter, s: Setup) -> None:
     cfg, send_file = s.cfg, s.send_file
+
+    # ------------------------------------------------------------ KBTU's psychologist (bookings.py); the path doesn't say so
+
+    def slots_viewer(request: Request, con: Con, v: Me) -> logic.Viewer:
+        if not bookings.on(con, request.app.state.cfg.psych, v):
+            raise ApiError("not_found")
+        return v
+
+    @api.get("/api/slots")
+    async def slots(con: Con, _: NoStore, v: logic.Viewer = Depends(slots_viewer)):
+        return await bookings.state(con, v)
+
+    @api.post("/api/slots")
+    async def slots_book(con: Con, _: NoStore, v: logic.Viewer = Depends(slots_viewer), body: dict = Body(...)):
+        with s.one_upload(v.id):  # a double tap books once
+            return await bookings.book(con, v, body)
+
+    @api.delete("/api/slots", status_code=204)
+    def slots_forget(con: Con, v: logic.Viewer = Depends(slots_viewer)):
+        bookings.forget(con, v.id)
 
     # ------------------------------------------------------------ the clubs' rosters (roster.py)
 

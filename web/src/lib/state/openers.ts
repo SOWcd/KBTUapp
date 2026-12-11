@@ -275,6 +275,8 @@ export const openers = {
   createClub: () => lazy(() => import('../../screens/sheets/CreateClubSheet.svelte'), {}),
   /** KBTU's academic calendar: the year's dates */
   academic: () => lazy(chunks.academic, {}),
+  /** KBTU's psychologist: free hours and the booking (session.me.psych; off, the callers open the service's own site); never counted */
+  psych: () => lazy(() => import('../../screens/sheets/Psych.svelte'), {}),
   /** library seats (LIBRARY): my seat, scan a table, "nobody here"; Profile's row, startapp=lib */
   library: () => (count('do.library'), lazy(() => import('../../screens/library/Library.svelte'), {})),
   /** Admin → Library: rooms, tables, the sticker PDF, the live view and the big screen's link */

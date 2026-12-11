@@ -72,6 +72,16 @@ def init(path: str, after: Callable[[sqlite3.Connection], None] | None = None) -
                 con.close()
 
 
+UNCOPIED = "slot_soon"  # bot_outbox rows of this kind (bookings.py's reminders) are in no copy of the database
+
+
+def copy(con: sqlite3.Connection, out: str) -> None:
+    """The whole database into a new file (the nightly copy, the one before a migration), without UNCOPIED."""
+    con.execute("VACUUM INTO ?", (out,))
+    with contextlib.closing(connect(out)) as new:
+        new.execute("DELETE FROM bot_outbox WHERE kind = ?", (UNCOPIED,))
+
+
 def _init(path: str) -> None:
     con = connect(path)
     try:
@@ -82,7 +92,7 @@ def _init(path: str) -> None:
         con.execute("PRAGMA journal_mode = WAL")
         steps = ([(BASE, SCHEMA)] if version == 0 else []) + [m for m in MIGRATIONS if m[0] > version]
         if version and steps:  # a live file about to change: a full copy next to it first (the way back, by hand)
-            con.execute("VACUUM INTO ?", (f"{path}.v{version}-{int(time.time())}.bak",))
+            copy(con, f"{path}.v{version}-{int(time.time())}.bak")
         for target, sql in steps:
             try:
                 con.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {target};\nCOMMIT;")
