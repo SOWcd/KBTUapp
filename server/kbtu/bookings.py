@@ -32,7 +32,7 @@ KIND = db.UNCOPIED      # the reminder's bot_outbox kind; its words say "your ap
 REMIND = 3600           # the reminder goes this long before the hour
 FORM_FOR, FRESH, STALE = 3600, 60, 900  # seconds: their form is kept, free hours are new enough, are still shown while new ones load
 PAUSE = 60              # after their page failed, the next try waits this long
-# shortcut: a worker's own count, and one_upload (the double tap) too; before PSYCH=1, a cap across workers and by the day
+# ponytail: a worker's own count, and one_upload (the double tap) too; before PSYCH=1, a cap across workers and by the day
 A_MINUTE = 4            # bookings one person may try in a minute
 log = logging.getLogger(__name__)
 
