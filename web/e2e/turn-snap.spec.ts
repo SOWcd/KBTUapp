@@ -12,7 +12,7 @@ for (const v of ['spring', 'swing', 'fold'] as const) test(`the badge's turn: ${
   const p = await settled(await open('Ali', { path: `/?turn=${v}` }));
   const { page } = p;
   await page.getByRole('navigation', { name: ru['nav.label'] }).getByRole('button', { name: ru['tab.profile'], exact: true }).click();
-  const medal = page.getByRole('button', { name: ru['me.qr'], exact: true });
+  const medal = page.locator('button.medal'); // the face's; the code on the back carries the same name
   await expect(medal).toBeVisible();
   await page.clock.fastForward(5000); // the badge has swung in and hangs still
   // from here every new animation is born held
