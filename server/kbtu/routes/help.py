@@ -174,7 +174,7 @@ def add(api: APIRouter, s: Setup) -> None:
             now_cfg = request.app.state.cfg  # the forum's and the subjects' switches: their buttons only where they're on
             msgs, ok = await run_in_threadpool(logic.assistant.prompt, con, v, body, lang, cfg.ask, bool(now_cfg.forum_channel),
                                                logic.subjects.on(now_cfg.subjects_file), timetable=now_cfg.enable_timetable,
-                                               campus_map=now_cfg.enable_campus_map)
+                                               campus_map=now_cfg.enable_campus_map, rooms_file=now_cfg.rooms_file)
             if logic.assistant.DOCS:
                 year = logic.assistant.intake(logic.one(con, "SELECT course FROM students WHERE user_id = ?", v.id))
                 msgs = await run_in_threadpool(logic.assistant.with_docs, msgs, logic.assistant.docs_query(body),
