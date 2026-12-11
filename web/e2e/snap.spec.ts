@@ -407,6 +407,18 @@ test('Forum, narrow, and writing', async ({ open, page }) => {
   await shot(p, 'forum-write');
 });
 
+// The creator's lanyard in its three looks (ui/SowerArt), for the owner to pick from: saved beside the baselines
+// (e2e/snapshots/ux: looked at, never compared, never committed). Goes with the two looks he doesn't pick.
+for (const v of ['seed', 'orbit', 'horizon'] as const) test(`SOWER, look ${v}`, async ({ open, qa }, info) => {
+  qa.sql('UPDATE users SET is_founder = 1');
+  const p = await settled(await open('Ali', { path: `/?sower=${v}` }));
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await expect(p.page.locator(`.hang.sower .badge .sa.${v}`)).toBeVisible();
+  await p.page.clock.fastForward(5000);
+  await p.look(`sower-${v}`);
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/sower-${v}-${info.project.name}.png`, animations: 'disabled' });
+});
+
 test('Profile with the badge', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
