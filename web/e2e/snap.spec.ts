@@ -574,24 +574,33 @@ for (const v of ['faces', 'rows'] as const) {
     await looked(p, `friends-${v}`, info);
   });
 }
-// the assistant's button on its way (lib/state/sheets.ts): the opening stopped at three moments, motion on for this one
-for (const v of ['orb', 'bloom'] as const) {
-  test(`the assistant opens, look ${v}`, async ({ open }, info) => {
+// the assistant out of its button and back into it (screens/assistant/orb.ts): each look stopped at three moments of
+// the opening and three of Back, motion on for this one
+for (const v of ['spark', 'lift', 'veil'] as const) {
+  test(`the assistant opens and closes, look ${v}`, async ({ open }, info) => {
     const p = await settled(await open('Ali', { path: `/?v=kri:${v}` }));
     await p.page.emulateMedia({ reducedMotion: 'no-preference' });
-    await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
     const sheet = p.page.getByRole('dialog', { name: tr('as.title') });
+    // the look's own animations alone (the sheet, the sphere, the glyph in flight): the rest play on
+    const stills = async (name: string, at: number[]) => {
+      for (const ms of at) {
+        await p.page.evaluate((t) => { for (const a of document.getAnimations()) {
+          const el = (a.effect as KeyframeEffect).target;
+          if (a instanceof CSSAnimation || !el?.closest('.kri-spark, [role=dialog]')) continue;
+          a.pause(); a.currentTime = t;
+        } }, ms);
+        if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/kri-${v}-${name}-${ms}-${info.project.name}.png` });
+      }
+      await p.page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { /* an endless one */ } });
+    };
+    await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
     await sheet.waitFor({ state: 'attached' });
-    for (const ms of [160, 300, 440]) {
-      // the opening's own animations alone (clip-path on the sheet, the orb's): the rest play on
-      await p.page.evaluate((at) => { for (const a of document.getAnimations()) {
-        const el = (a.effect as KeyframeEffect).target;
-        if (el?.matches('.iris-orb, [role=dialog]')) { a.pause(); a.currentTime = at; }
-      } }, ms);
-      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/kri-${v}-${ms}-${info.project.name}.png` });
-    }
-    await p.page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { /* an endless one */ } });
+    await stills('open', [120, 240, 380]);
     await expect(sheet).toBeVisible();
+    await p.page.keyboard.press('Escape');
+    await stills('back', [80, 200, 320]);
+    await expect(sheet).toHaveCount(0);
+    await expect(p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).locator('svg')).toBeVisible(); // its glyph is home
   });
 }
 
