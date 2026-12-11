@@ -16,7 +16,7 @@
   {:else if look === 'moments'}<b class="w mo">MOMENTS</b>
   {:else if look === 'faces'}<b class="w fa">FACES FAMILY</b>
   {:else}<b class="w">KBTU APP</b>{/if}
-  <span>{#if look === 'sower'}<em>№</em>{:else}№{/if} {no}</span>
+  <span>№ {no}</span>
 </div>
 
 <style>
@@ -37,11 +37,10 @@
     background-size: 260% 100%, 200% 100%, 100% 100%; background-position: calc(50% + var(--gx, 0) * 110%) 0, calc(50% + var(--gx, 0) * 40%) 0, 0 0;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8), inset 0 -1px 2px rgba(23, 48, 100, 0.16), 0 4px 12px -6px rgba(0, 0, 0, 0.45); }
   .studex span { font-variant-numeric: tabular-nums; }
-  /* SOWER (.claude/reports/sower-badge, card C): dark glass, the name in white, the number grey, its № the one red */
-  .sower { height: 32px; padding: 0 14px; border-radius: var(--r-s); color: rgb(245, 245, 247); background: linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.04));
+  /* SOWER: smoked glass over its grains (dark enough to read on), the name in white, the number grey */
+  .sower { height: 32px; padding: 0 14px; border-radius: var(--r-s); color: rgb(245, 245, 247); background: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04)), rgba(5, 5, 6, 0.6);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
   .sower > span { font-weight: 600; letter-spacing: 0.18em; color: rgb(134, 134, 139); }
-  .sower em { font-style: normal; color: rgb(255, 59, 48); }
   .sx { gap: 0; font: 900 16px/1 var(--font-display); letter-spacing: -0.03em; color: #173064; }
   .sx i { font-style: normal; color: rgb(214, 38, 27); }
   .sw { font: 900 12px/1 var(--font-display); letter-spacing: 0.42em; }
