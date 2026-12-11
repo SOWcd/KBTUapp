@@ -663,4 +663,40 @@ MIGRATIONS: list[tuple[int, str]] = [
     # "The creator may see my name and phone" is gone (owner, Dec 11): the answers, the phones and their log rows with it
     (319, """DROP TABLE name_share;
     DELETE FROM audit_log WHERE action = 'name_share';"""),
+    # SITE's Senate was there twice (owner, Dec 11): club 45 goes into the school's own org 5 and is hidden, its own member
+    # rows kept (the way back: the org_merge line). Anywhere else the two don't match and nothing happens.
+    (320, """CREATE TEMP TABLE mrg AS SELECT a.id AS src, b.id AS dst FROM orgs a, orgs b
+      WHERE a.id = 45 AND a.slug = 'sitesenate' AND a.status = 'active' AND b.id = 5 AND b.slug = 'site' AND b.status = 'active';
+    CREATE TEMP TABLE mrg_in AS SELECT m.user_id, CASE WHEN m.role = 'president' AND EXISTS (SELECT 1 FROM org_members
+        WHERE org_id = dst AND role = 'president') THEN 'vice' ELSE m.role END AS role FROM mrg JOIN org_members m ON m.org_id = src
+      WHERE m.user_id NOT IN (SELECT user_id FROM org_members WHERE org_id = dst)
+        AND m.user_id NOT IN (SELECT user_id FROM org_bans WHERE org_id = dst);
+    INSERT INTO audit_log (action, target, data, at) SELECT 'org_merge', 'org:' || src, json_object('into', dst,
+        'posts', (SELECT json_group_array(id) FROM posts WHERE org_id = src), 'chats', (SELECT json_group_array(id) FROM chats WHERE org_id = src),
+        'main', (SELECT id FROM chats WHERE org_id = src AND main = 1),
+        'short_links', (SELECT json_group_array(slug) FROM short_links WHERE org_id = src),
+        'subscribers', (SELECT json_group_array(user_id) FROM subscriptions WHERE org_id = src
+          AND user_id NOT IN (SELECT user_id FROM subscriptions WHERE org_id = dst)),
+        'links_before', (SELECT links FROM orgs WHERE id = dst)), unixepoch() FROM mrg;
+    INSERT INTO org_members (org_id, user_id, role, joined_at, role_id) SELECT dst, user_id, x.role, unixepoch(),
+      (SELECT id FROM org_roles WHERE org_id = dst AND fixed = 1 AND level = x.role) FROM mrg, mrg_in x;
+    INSERT INTO audit_log (action, target, data, at) SELECT 'role_change', 'user:' || user_id,
+      json_object('org', dst, 'role', role, 'by', 'merge of org ' || src), unixepoch() FROM mrg, mrg_in;
+    INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) SELECT user_id, dst, s.created_at FROM mrg JOIN subscriptions s ON s.org_id = src;
+    UPDATE posts SET org_id = dst FROM mrg WHERE org_id = src;
+    UPDATE auto_events SET org_id = dst FROM mrg WHERE org_id = src;
+    UPDATE short_links SET org_id = dst FROM mrg WHERE org_id = src;
+    -- a group's sync and its place (the old club's departments) don't come along: the school's leaders link it anew
+    INSERT INTO audit_log (action, target, data, at) SELECT 'chat_sync_unlink', 'chat:' || chat_id,
+      json_object('org', org_id, 'kind', kind, 'tag', tag_id), unixepoch() FROM mrg JOIN chat_sync ON org_id = src;
+    DELETE FROM chat_sync WHERE org_id IN (SELECT src FROM mrg);
+    DELETE FROM chat_place WHERE org_id IN (SELECT src FROM mrg);
+    UPDATE chats SET org_id = dst, main = main AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.org_id = dst AND c.main = 1) FROM mrg WHERE org_id = src;
+    UPDATE orgs SET links = (SELECT json_group_array(value) FROM (SELECT j.value, MIN(o.id = src) AS late, MIN(j.key) AS nth
+        FROM orgs o, json_each(CASE WHEN json_valid(o.links) THEN o.links ELSE '[]' END) j WHERE o.id IN (src, dst)
+        GROUP BY j.value ORDER BY late, nth LIMIT 6)) FROM mrg WHERE orgs.id = dst;
+    UPDATE orgs SET status = 'hidden' FROM mrg WHERE orgs.id = src;
+    INSERT INTO audit_log (action, target, data, at) SELECT 'org_hide', 'org:' || src, json_object('hidden', json('true'), 'by', 'merge into org ' || dst), unixepoch() FROM mrg;
+    DROP TABLE mrg_in;
+    DROP TABLE mrg;"""),
 ]
