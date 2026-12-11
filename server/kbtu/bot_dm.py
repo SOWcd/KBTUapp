@@ -193,12 +193,34 @@ async def _forward(cfg: Config, http: httpx.AsyncClient | None, con, msg: dict, 
     lang = _lang(con, msg)
     outcome, d = await logic.fwdev.take(con, cfg, http, chat["id"], msg, pick)
     if outcome == "pick":
-        body = _reply(chat["id"], texts.bot_message(lang, "fwd_pick")[0], keys=[[{"text": o["name"][:60], "callback_data": f"fw:{o['id']}"}] for o in d["orgs"]])
-        return {**body, "reply_parameters": {"message_id": msg["message_id"]}}
+        return _fwd_pick(chat["id"], lang, "fwd_pick", d["orgs"], msg["message_id"])
     org = one(con, "SELECT name FROM orgs WHERE id = ?", d["org"]) if d.get("org") else None
     text, button = texts.bot_message(lang, f"fwd_{outcome}", org=org["name"] if org else "")
     start = _FWD_START[outcome](d) if outcome in _FWD_START else ""
     return _reply(chat["id"], text, button, start, cfg)
+
+
+def _fwd_pick(chat: int, lang: str, kind: str, orgs: list[dict], fwd: int) -> dict:
+    keys = [[{"text": o["name"][:60], "callback_data": f"fw:{o['id']}"}] for o in orgs]
+    keys.append([{"text": texts.bot_message(lang, "fwd_other")[0], "callback_data": "fo:0"}])
+    return {**_reply(chat, texts.bot_message(lang, kind)[0], keys=keys), "reply_parameters": {"message_id": fwd}}
+
+
+def fwd_asked(msg: dict) -> int | None:
+    """The forward (its message id) this message names an organisation for: a typed answer to "which organisation?",
+    whose own link carries the id (nothing kept between)."""
+    asked, text = msg.get("reply_to_message") or {}, str(msg.get("text") or "")
+    if (msg.get("chat") or {}).get("type") != "private" or not (asked.get("from") or {}).get("is_bot") or not text or text.startswith("/"):
+        return None
+    return next((int(m[1]) for e in asked.get("entities") or [] if (m := re.search(r"[?&]fwd=(\d{1,15})$", str(e.get("url") or "")))), None)
+
+
+def _fwd_find(con, msg: dict, fwd: int) -> dict | None:
+    """The organisations a typed name finds, as buttons answering the forward."""
+    if now() - int(msg.get("date") or 0) > FRESH:
+        return None
+    orgs = logic.fwdev.find(con, msg["text"])
+    return _fwd_pick(msg["chat"]["id"], _lang(con, msg), "fwd_pick" if orgs else "fwd_notfound", orgs, fwd)
 
 
 def _file(msg: dict) -> dict | None:
@@ -510,8 +532,14 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
                                                  "text": thanks, "reply_markup": {"inline_keyboard": []}})
         return
     orig = msg.get("reply_to_message") or {}
-    m = re.fullmatch(r"(rc|fw):(\d+)", data)
+    m = re.fullmatch(r"(rc|fw|fo):(\d+)", data)
     if not m or (orig.get("from") or {}).get("id") != (cq.get("from") or {}).get("id"):
+        return
+    if m[1] == "fo":  # another organisation: its name, typed as an answer to this (fwd_asked)
+        if announcement(orig):
+            link = f"https://{cfg.domain}/?fwd={orig['message_id']}"
+            await _tg(cfg, http, "sendMessage", {**_reply(msg["chat"]["id"], texts.bot_message(_lang(con, msg), "fwd_find", link=link)[0]),
+                                                 "reply_markup": {"force_reply": True}, "link_preview_options": {"is_disabled": True}})
         return
     if m[1] == "fw":  # which club a forwarded announcement is for: the forward itself, taken again with the pick
         body = await _forward(cfg, http, con, orig, int(m[2])) if announcement(orig) else None
