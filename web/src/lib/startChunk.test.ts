@@ -63,8 +63,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +3,400 for Svelte 5.57.1 -> 5.60.1 (PR 963: +3,354 measured): its client runtime grew (runtime.js, batch.js), nothing
  *  of ours did; lower it when a later Svelte gives some back.
  *  +100 for the Today card's three looks (158,323 measured): lib/ux.ts, the start, reads which one this device shows.
- *  +200 for the iPhone's own back swipe (+200 measured): lib/tg.ts ends what our Back animates after it. */
-const MAX_START_GZIP = 158_600;
+ *  +200 for the iPhone's own back swipe (+200 measured): lib/tg.ts ends what our Back animates after it.
+ *  +500 for the assistant button's flight (+448 measured): the circle's path to the middle in lib/state/sheets.ts and
+ *  the looks switch lib/variant.ts are the start (Nav's button opens with them); the orb itself is the assistant's chunk.
+ *  Part of it comes back when the losing looks and lib/variant.ts go. */
+const MAX_START_GZIP = 159_100;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
