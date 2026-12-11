@@ -877,8 +877,9 @@ export interface RosterRequest { id: Id; org: OrgRef; person: PersonRef; name: s
 type InboxOf<K extends string, D> = { kind: K; key: string; at: Ts; hidden: boolean; data: D };
 export type InboxItem = InboxOf<'report', ReportItem> | InboxOf<'capp', ClubApplication> | InboxOf<'opath', OfficialRequest & { org: OrgRef; members: number }> | InboxOf<'fpost', ChannelModPost>
   | InboxOf<'freply', ChannelModReply> | InboxOf<'chat', Chat & { at: Ts }> | InboxOf<'claim', RosterRequest> | InboxOf<'autoev', AutoEvent>;
-/** An event found in a club's channel (server autoev.py): its draft, the post it came from. */
-export interface AutoEvent { id: Id; org: OrgRef; title: string; startsAt: Ts; place: string; at: Ts; url: string;
+/** An event found in a club's channel or a group (server autoev.py, groupfind.py): its draft, the post it came from.
+ *  org null: found in a group, nobody's yet; its id is the find's own until the admin names the org. */
+export interface AutoEvent { id: Id; org: OrgRef | null; title: string; startsAt: Ts; place: string; at: Ts; url: string | null;
   cover: EventCard['cover']; emoji: string; color: string; tint?: string } // cover: the post's picture (server autoev.cover)
 /** A decision of the last 30 days: who (by), on what (kind: the audit target's, text), whether Undo still takes it back. */
 export interface DoneRow { id: Id; action: string; target: string /* the audit's, 'comment:5' */; kind: string; text: string; by: string | null; mine: boolean; at: Ts; undone: boolean; undo: boolean }
