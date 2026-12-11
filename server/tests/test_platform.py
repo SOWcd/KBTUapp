@@ -37,7 +37,7 @@ def test_platform_swept_and_deleted(env, con, monkeypatch):
     login(c, 90, "stu")
     login(c, 91, "bob")
     stu, bob = (con.execute("SELECT id FROM users WHERE tg_id = ?", (t,)).fetchone()[0] for t in (90, 91))
-    night = ((int(time.time()) + 5 * 3600) // 86400 + 2) * 86400 - 4 * 3600        # two days on, 01:00 Almaty
+    night = logic.core.day_start(logic.now()) + 2 * 86400 + 3600                 # two days on, 01:00 Almaty
     set_clock(monkeypatch, lambda: night)
     con.executemany("INSERT INTO user_platforms (user_id, kind, seen_at) VALUES (?, ?, ?)",
                     [(stu, "android", night - 91 * 86400), (stu, "ios", night - 89 * 86400), (bob, "android", night)])
@@ -54,7 +54,7 @@ def test_android_app_reported(env, con, monkeypatch):
     c, cfg = env
     login(c, 90, "stu")
     uid = con.execute("SELECT id FROM users WHERE tg_id = 90").fetchone()[0]
-    now = ((int(time.time()) + 5 * 3600) // 86400 + 2) * 86400 - 4 * 3600       # two days on, 01:00 Almaty: the sweep runs
+    now = logic.core.day_start(logic.now()) + 2 * 86400 + 3600                  # two days on, 01:00 Almaty: the sweep runs
     set_clock(monkeypatch, lambda: now)
     assert c.get("/api/me?platform=android", headers=tma(90)).json()["androidApp"] is False
     for bad in ("?platform=ios&app=play", "?platform=android&app=other", "?app=play"):  # another kind or word: nothing kept
@@ -77,7 +77,7 @@ def test_device_rows_in_the_outbox_swept(env, con, monkeypatch):
     c, cfg = env
     login(c, 90, "stu")
     uid = con.execute("SELECT id FROM users WHERE tg_id = 90").fetchone()[0]
-    night = ((int(time.time()) + 5 * 3600) // 86400 + 2) * 86400 - 4 * 3600        # two days on, 01:00 Almaty
+    night = logic.core.day_start(logic.now()) + 2 * 86400 + 3600                 # two days on, 01:00 Almaty
     set_clock(monkeypatch, lambda: night)
     con.executemany("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after, sent_at) VALUES (?, ?, ?, ?, ?, ?)", [
         (uid, "android_welcome", "", "{}", night - 91 * 86400, night - 91 * 86400),

@@ -246,10 +246,11 @@ def test_delete_covers_tables_keyed_by_mail_or_id(env, con, monkeypatch):
     assert [r[0] for r in con.execute("SELECT email FROM qr_expected WHERE session_id = ? ORDER BY email", (s1,))] == ["dan@kbtu.kz", "y@kbtu.kz"]
 
     s2 = checkin.new(con, "Old", [{"email": "dan@kbtu.kz", "name": "Dan"}])
-    con.execute("UPDATE qr_sessions SET started_at = 1, ended_at = ? WHERE id = ?", (int(time.time()) - 32 * 86400, s2))  # 32: "night" can be a day back (19:00-24:00 UTC)
+    t = logic.now()
+    con.execute("UPDATE qr_sessions SET started_at = 1, ended_at = ? WHERE id = ?", (t - 32 * 86400, s2))
     s3 = checkin.new(con, "Left running", [{"email": "dan@kbtu.kz", "name": "Dan"}])
-    con.execute("UPDATE qr_sessions SET started_at = 1, created_at = ? WHERE id = ?", (int(time.time()) - 92 * 86400, s3))
-    night = int(time.time()) // 86400 * 86400 - 5 * 3600 + 3600  # 01:00 in Almaty: the nightly round's hour
+    con.execute("UPDATE qr_sessions SET started_at = 1, created_at = ? WHERE id = ?", (t - 92 * 86400, s3))
+    night = logic.core.day_start(t) + 3600  # 01:00 in Almaty: the nightly round's hour
     set_clock(monkeypatch, lambda: night)
     logic.stats_day(con)
     assert con.execute("SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", (s2,)).fetchone()[0] == 0  # ended a month ago

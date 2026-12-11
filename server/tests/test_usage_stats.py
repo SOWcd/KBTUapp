@@ -9,7 +9,7 @@ from kbtu.logic import stats
 from test_core import DB, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 MONDAY = 20003  # an Almaty day number that is a Monday
-at = lambda day, hour=10: day * 86400 - 5 * 3600 + hour * 3600  # noqa: E731
+at = lambda day, hour=10: logic.core.day_start(day * 86400) + hour * 3600  # noqa: E731
 
 
 def totals(con) -> dict:

@@ -100,8 +100,8 @@ def test_rights_and_anonymity(ap):
     # exact time beside the anonymous one in the queue's order would pin the anonymous one's
     for x in (a, b):
         day = items[x["id"]]["at"]
-        assert day == appeals._day(x["at"]) <= x["at"] and (day + 5 * 3600) % 86400 == 0 and items[x["id"]]["due"] == appeals._day(x["due"])
-    assert c.get(f"/api/sg/appeals/{b['id']}", headers=tma(SG)).json()["at"] == appeals._day(b["at"])  # the detail alike
+        assert day == logic.core.day_start(x["at"]) and items[x["id"]]["due"] == logic.core.day_start(x["due"])
+    assert c.get(f"/api/sg/appeals/{b['id']}", headers=tma(SG)).json()["at"] == logic.core.day_start(b["at"])  # the detail alike
     d = c.get(f"/api/sg/appeals/{a['id']}", headers=tma(SG))
     # nothing of the anonymous author anywhere SG reads: name, ids, student ID, Telegram
     ann = con.execute("SELECT u.id, u.tg_id FROM users u WHERE tg_id = ?", (ANN,)).fetchone()

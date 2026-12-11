@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from kbtu import admin, bot_dm, config, texts
+from kbtu import admin, bot_dm, config, logic, texts
 from test_core import env, login  # noqa: F401  (env: the fixture)
 
 
@@ -19,7 +19,7 @@ def test_casting_from_event(env, con, monkeypatch):
     con.execute("INSERT INTO subscriptions (org_id, user_id, created_at) VALUES (91, ?, 0)", (bob["id"],))
     con.execute("""INSERT INTO events (id, org_id, title, description, place, starts_at, ends_at, status, visibility, created_by, created_at, updated_at, emoji, color)
         VALUES (500, 91, 'Casting!', 'Come', 'Hall 1', 1, 2, 'published', 'public', ?, 0, 0, 'megaphone_3d', '#2F5BEA')""", (ann["id"],))
-    until = time.strftime("%Y-%m-%d 23:59", time.gmtime(time.time() + 5 * 3600 + 86400))
+    until = time.strftime("%Y-%m-%d 23:59", time.gmtime((logic.core.day_of(logic.now()) + 1) * 86400))
     with pytest.raises(SystemExit, match="date must be"):
         admin.main(["casting", "from-event", "500", "2026-02-30 12:00"])
     with pytest.raises(SystemExit, match="bad_input"):
@@ -78,7 +78,7 @@ def test_meeting_new_and_call(env, con, monkeypatch):
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (91, 'chess', 'club', 'Chess', 'CH', 'megaphone_3d', 0)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (91, ?, 'head', 0)", (ann["id"],))
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (91, ?, 'member', 0)", (bob["id"],))
-    at = time.gmtime(time.time() + 5 * 3600 + 86400)
+    at = time.gmtime((logic.core.day_of(logic.now()) + 1) * 86400)
     with pytest.raises(SystemExit, match="date must be"):
         admin.main(["meeting", "new", "Bad date", "2026-02-30 12:00", "60", "Hall", "Topics"])
     with pytest.raises(SystemExit, match="refused: closed"):
