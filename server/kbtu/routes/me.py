@@ -178,6 +178,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def anthem_heard(con: Con, v: Me):
         return {"unlocked": logic.anthem_heard(con, v)}
 
+    @api.post("/api/me/sunday")  # the tap "I'm at KBTU": the phone's location, checked and forgotten (logic/sunday.py)
+    def sunday_here(con: Con, v: Me, body: dict = Body(...)):
+        return {"unlocked": logic.sunday.here(con, v, body)}
+
     @api.post("/api/referral", status_code=204)
     def refer(con: Con, v: Me, body: dict = Body(...)):
         logic.refer(con, v, body.get("code"), body.get("link", ""))
