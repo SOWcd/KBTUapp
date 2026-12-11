@@ -5,6 +5,9 @@ updates:
     directory: /web
     schedule: {interval: weekly}
     cooldown: {default-days: 7}
+    ignore:  # svelte-check's peer range ends at TypeScript 6; remove once it takes 7
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /server
     schedule: {interval: weekly}

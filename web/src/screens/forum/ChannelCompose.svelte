@@ -88,7 +88,7 @@
   import Chip from '../../ui/Chip.svelte';
   import { channel, updateChannelPosts as updatePosts } from '../../lib/state/channel.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { close, hideChrome, removeOverlay, say, ui, type Overlay } from '../../lib/state/ui.svelte';
   import { type Key } from '../../lib/i18n/index.svelte';
   import { brokenAll, meaningful, type Rule } from '../../lib/forumRules';
   import { haptic } from '../../lib/tg';
@@ -226,7 +226,7 @@
     restore = () => { restore = () => {}; delete d.writing; chrome(); };
     // the feed behind is out of reach while I write (no focus, no screen reader: the dialog is modal), set once the
     // window is painted: inert on the whole feed in the tap's frame restyled it all there
-    const bg = document.querySelector('section.tab.on'), was = bg?.hasAttribute('inert');
+    const bg = document.querySelector('section.tab.on');
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
       if (gone) return;
       bg?.setAttribute('inert', '');
@@ -235,7 +235,7 @@
     return () => {
       cancelAnimationFrame(frame);
       restore();
-      if (!was) bg?.removeAttribute('inert');
+      if (!ui.gate) bg?.removeAttribute('inert'); // (whoever set it: reopened over the one still closing, neither took it off)
     };
   });
 
