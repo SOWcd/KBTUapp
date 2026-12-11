@@ -46,7 +46,7 @@
   /* a backdrop: past the frame's edges, so the blur never shows them */
   .frost { background: none; }
   .frost::after, .whole::after { content: none; }
-  .frost img { inset: calc(-1 * var(--space-8)); width: calc(100% + 2 * var(--space-8)); height: calc(100% + 2 * var(--space-8)); filter: var(--frost-filter); }
+  .frost img { inset: calc(-1 * var(--space-8)); width: calc(100% + 2 * var(--space-8)); height: calc(100% + 2 * var(--space-8)); max-width: none; filter: var(--frost-filter); }
   /* the picture entire: as tall as the frame, its own width, narrowed (its shape kept) when that is too wide; the
      nested radius, the one shadow */
   .whole { background: none; overflow: visible; }
@@ -54,7 +54,7 @@
     object-fit: contain; border-radius: var(--radius-sm); box-shadow: var(--shadow-float); }
   .whole.wait::before { content: none; }
   /* a cropped picture that drifts is a little wider than its frame */
-  .depth:not(.whole) img { inset: 0 calc(-1 * var(--space-4)); width: calc(100% + 2 * var(--space-4)); }
+  .depth:not(.whole) img { inset: 0 calc(-1 * var(--space-4)); width: calc(100% + 2 * var(--space-4)); max-width: none; }
   @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
       .depth img { animation: drift linear both, sink linear both; animation-timeline: view(inline), view(block); }
