@@ -86,7 +86,7 @@
 <style>
   .layer { position: absolute; inset: 0; z-index: calc(var(--z-sheet) + 6); }
   .catch { position: absolute; inset: 0; }
-  .room { position: absolute; top: calc(max(var(--top), var(--head-bottom)) + 8px); bottom: calc(var(--safe-bottom) + 10px); left: 0; width: 0; visibility: hidden; pointer-events: none; }
+  .room { position: absolute; top: calc(max(var(--top), var(--head-bottom)) + 8px); bottom: calc(var(--bottom) + 6px); left: 0; width: 0; visibility: hidden; pointer-events: none; }
   .panel { position: absolute; width: min(316px, calc(100% - 20px)); padding: 8px; border-radius: var(--r-xl); display: flex; flex-direction: column; gap: 4px; }
   .panel.grid { width: min(264px, calc(100% - 20px)); }
   .panel:focus { outline: none; }

@@ -41,6 +41,7 @@ test('the home screen', async ({ open }) => {
   // KRI held (a right click with a mouse): the app's places in one menu; its Search opens the bar's field again
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click({ button: 'right' });
+  console.log('DIAG', await p.page.evaluate(() => { const g = document.querySelector('header [role=menu]') as HTMLElement; return [g?.inert, g?.className, document.querySelectorAll('header').length, g?.closest('header')?.className, (document.activeElement as HTMLElement)?.className].join(' | '); }));
   await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
   await expect(p.page.getByRole('dialog', { name: tr('as.title') })).toHaveCount(0); // held is not also a tap
   await shot(p, 'desktop-menu');

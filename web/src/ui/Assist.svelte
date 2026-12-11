@@ -30,14 +30,18 @@
 
   let el: HTMLButtonElement, rail: HTMLDivElement;
   let drag: { x: number; y: number; on: boolean } | null = null, dropped = false;
-  function down(e: PointerEvent) { if (!e.button) drag = { x: e.clientX, y: e.clientY, on: false }; dropped = false; }
+  function down(e: PointerEvent) {
+    dropped = false;
+    if (e.button) return;
+    drag = { x: e.clientX, y: e.clientY, on: false };
+    el.setPointerCapture(e.pointerId); // a mouse's moves leave the disc at once: they stay its own
+  }
   function move(e: PointerEvent) {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.on) {
       if (Math.hypot(dx, dy) < 8) return;
       drag.on = true;
-      el.setPointerCapture(e.pointerId);
       el.classList.add('drag');
     }
     el.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.1)`; // written straight: no reactive state per frame
