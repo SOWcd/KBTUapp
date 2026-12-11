@@ -27,15 +27,17 @@
   let day = $state<number | null>(null), at = $state<Ts | null>(null);
   let name = $state(''), phone = $state(''), email = $state(''), code = $state('');
   let answers = $state<Record<string, string>>({});
-  let askCode = $state(false), badCode = $state(false), tried = $state(false), busy = $state(false);
+  let askCode = $state(false), badCode = $state(false), tried = $state(false), unsure = $state(false), busy = $state(false);
 
   const link = () => openLink(PSYCHOLOGIST);
   const days = $derived([...new Map((s?.slots ?? []).map((x) => [dayNo(x), x])).entries()]);
   const cur = $derived(days.find(([n]) => n === day) ?? days[0]);
   const hours = $derived((s?.slots ?? []).filter((x) => cur && dayNo(x) === cur[0]));
   const word = (o: string) => (o === 'Online' ? t('psy.online') : o === 'Offline' ? t('psy.offline') : o); // their form is in English
+  const tel = $derived(kzPhone(phone) ?? phone.replace(/[\s()-]/g, '')); // or another country's, as written
+  const okPhone = $derived(/^\+?\d{10,15}$/.test(tel));
   const okEmail = $derived(email.trim() ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) : !s?.needEmail && !askCode);
-  const ready = $derived(at != null && !!name.trim() && !!kzPhone(phone) && okEmail && (s?.questions ?? []).every((q) => answers[q.id]?.trim()) && (!askCode || !!code.trim()));
+  const ready = $derived(at != null && !!name.trim() && okPhone && okEmail && (s?.questions ?? []).every((q) => answers[q.id]?.trim()) && (!askCode || !!code.trim()));
 
   function load() {
     s = null;
@@ -51,7 +53,7 @@
     if (!ready) { haptic.error(); return; }
     busy = true;
     try {
-      s = await api.bookSlot({ at, name: name.trim(), phone: kzPhone(phone), email: email.trim(), answers: { ...answers }, code: code.trim(), consent: CONSENT });
+      s = await api.bookHour({ at, name: name.trim(), phone: tel, email: email.trim(), answers: { ...answers }, code: code.trim(), consent: CONSENT });
       haptic.ok();
     } catch (e) {
       haptic.error();
@@ -59,8 +61,7 @@
       if (why === 'code' || why === 'code_bad') { askCode = true; badCode = why === 'code_bad'; tried = false; }
       else if (why === 'taken') { say(t('psy.taken'), 'warning_3d'); if (s?.slots) s.slots = s.slots.filter((x) => x !== at); at = null; }
       else if (why === 'booked') load();
-      else if (why === 'unsure' || why === 'network') { say(t('psy.unsure'), 'warning_3d'); close(overlay.id); }
-      else if (kind === 'unavailable') s = { booked: null, slots: null };
+      else if (kind === 'unavailable') { unsure = why !== 'slots'; s = { booked: null, slots: null }; } // unsure: no word from them, it may be booked
       else say(t('common.error'), 'warning_3d');
     } finally { busy = false; }
   }
@@ -77,7 +78,7 @@
   {:else if s.booked}
     <EmptyState icon={CalendarCheck} tone="success" title={whenLine(s.booked)} text={`${t('psy.done')}. ${t('psy.doneText')}`} action={{ label: t('psy.forget'), onclick: forget }} />
   {:else if !s.slots?.length}
-    <EmptyState icon={HeartHandshake} title={t(s.slots ? 'psy.none' : 'psy.fail')} action={{ label: t('psy.site'), onclick: link }} />
+    <EmptyState icon={HeartHandshake} title={t(unsure ? 'psy.unsure' : s.slots ? 'psy.none' : 'psy.fail')} action={{ label: t('psy.site'), onclick: link }} />
   {:else}
     <div class="body">
       <div class="days hscroll">
@@ -87,15 +88,13 @@
         {#each hours as x (x)}<Chip full selected={at === x} onclick={() => { at = x; haptic.select(); }}>{time(x)}</Chip>{/each}
       </div>
       {#each s.questions ?? [] as q (q.id)}
-        {#if q.options.length}
-          <div class="q" role="group" aria-label={q.text}>
-            <p class="lb">{q.options.includes('Online') ? t('psy.format') : q.text}</p>
-            <div class="grid two">{#each q.options as o (o)}<Chip full selected={answers[q.id] === o} onclick={() => { answers[q.id] = o; haptic.select(); }}>{word(o)}</Chip>{/each}</div>
-          </div>
-        {:else}<Field label={q.text} bind:value={() => answers[q.id] ?? '', (v) => (answers[q.id] = v)} maxlength={500} error={tried && !answers[q.id]?.trim() ? t('ed.need') : undefined} />{/if}
+        <div class="q" role="group" aria-label={q.text}>
+          <p class="lb">{q.options.includes('Online') ? t('psy.format') : q.text}</p>
+          <div class="grid two">{#each q.options as o (o)}<Chip full selected={answers[q.id] === o} onclick={() => { answers[q.id] = o; haptic.select(); }}>{word(o)}</Chip>{/each}</div>
+        </div>
       {/each}
       <Field label={t('psy.name')} bind:value={name} maxlength={100} autocomplete="name" error={tried && !name.trim() ? t('ed.need') : undefined} />
-      <Field label={t('psy.phone')} bind:value={phone} type="tel" inputmode="tel" autocomplete="tel" maxlength={30} error={tried && !kzPhone(phone) ? t('ed.need') : undefined} />
+      <Field label={t('psy.phone')} bind:value={phone} type="tel" inputmode="tel" autocomplete="tel" maxlength={30} error={tried && !okPhone ? t('ed.need') : undefined} />
       <Field label={t('psy.email')} bind:value={email} type="email" inputmode="email" autocomplete="email" maxlength={100} error={tried && !okEmail ? t('ed.need') : undefined} />
       {#if askCode}<Field label={t('psy.code')} bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength={10} error={badCode ? t('psy.codeBad') : tried && !code.trim() ? t('ed.need') : undefined} />{/if}
       <Notice text={t('psy.consent')} />

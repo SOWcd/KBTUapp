@@ -2114,7 +2114,7 @@ const en: Dict = {
   'psy.code': "Code from the email",
   'psy.codeBad': "That code didn't work",
   'psy.taken': "That time was just taken, pick another",
-  'psy.unsure': "The booking site didn't confirm. Check your email before booking again",
+  'psy.unsure': "The booking site didn't confirm. Check your email or ask the service before booking again",
   'psy.done': "You're booked",
   'psy.doneText': "We'll remind you an hour before. To cancel or move it, contact the service.",
   'psy.forget': "Delete the reminder",

@@ -653,7 +653,7 @@ export const server = {
   mapFlaws: (): Promise<{ id: Id; ver: string; floor: number; u: number; v: number; px: number | null; py: number | null; body: string; at: Ts; done: Ts | null }[]> => call('GET', '/map/flaws'), // the admin
   // KBTU's psychologist (server bookings.py): never counted, never kept on the phone
   slots: (): Promise<import('./types').Slots> => call('GET', '/slots'),
-  bookSlot: (body: Record<string, unknown>): Promise<{ booked: Ts }> => call('POST', '/slots', body),
+  bookHour: (body: Record<string, unknown>): Promise<{ booked: Ts }> => call('POST', '/slots', body),
   forgetSlot: (): Promise<void> => call('DELETE', '/slots'),
   // library seats (server logic/library.py): a scanned sticker's code goes with every seat action (I'm at the table)
   library: (): Promise<LibState> => call('GET', '/library'),

@@ -39,6 +39,8 @@ def test_their_form_and_free_hours():
     s = {**SERVICE["service"][0], "bookingsCustomerInformationRequirements": {"notes": "REQUIREMENT_LEVEL_REQUIRED"}}
     with pytest.raises(ValueError):  # a field we don't ask
         bookings.read_form({"service": [s]}, QUESTIONS)
+    with pytest.raises(ValueError):  # a question in free text
+        bookings.read_form(SERVICE, {"questions": [{**QUESTIONS["questions"][0], "answerOptions": []}]})
 
 
 @pytest.fixture
@@ -55,6 +57,7 @@ def page(monkeypatch):
     monkeypatch.setattr(bookings, "_free", {NOW + 10800: ["a"]})
     monkeypatch.setattr(bookings, "_free_at", bookings.time.monotonic())
     monkeypatch.setattr(bookings, "_tries", {})
+    monkeypatch.setattr(bookings, "_failed_at", float("-inf"))
     set_clock(monkeypatch, lambda: NOW)
     return sent, says
 
@@ -78,6 +81,11 @@ def test_booking(env, con, page, monkeypatch, tmp_path, caplog):
     says.update(status=500, json={"message": "SelfServiceBookingEmailVerificationRequiredException"})
     assert post().json()["message"] == "code"
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = ?", (bookings.KIND,)).fetchone()
+    bookings._tries.clear()
+    for status, json_ in ((500, {"message": "?"}), (200, {})):  # it may be booked: never said so, nor that it is not
+        says.update(status=status, json=json_)
+        assert post().json()["message"] == "unsure"
+    bookings._tries.clear()
     says.update(status=200, json={"appointment": {}})
     assert post().json() == {"booked": NOW + 10800}
     a = json.loads(sent[-1].content)["appointment"]

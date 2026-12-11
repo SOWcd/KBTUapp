@@ -31,12 +31,14 @@ CONSENT = "psy1"        # sent with each booking by the button under the consent
 KIND = db.UNCOPIED      # the reminder's bot_outbox kind; its words say "your appointment", never with whom
 REMIND = 3600           # the reminder goes this long before the hour
 FORM_FOR, FRESH, STALE = 3600, 60, 900  # seconds: their form is kept, free hours are new enough, are still shown while new ones load
-A_MINUTE = 4            # bookings one person may try in a minute (a worker's own count)
+PAUSE = 60              # after their page failed, the next try waits this long
+# shortcut: a worker's own count, and one_upload (the double tap) too; before PSYCH=1, a cap across workers and by the day
+A_MINUTE = 4            # bookings one person may try in a minute
 log = logging.getLogger(__name__)
 
 _form: dict | None = None
 _free: dict[int, list[str]] = {}    # an hour (unix seconds) -> the staff free then
-_form_at = _free_at = float("-inf")
+_form_at = _free_at = _failed_at = float("-inf")
 _loading: asyncio.Task | None = None
 _tries: dict[int, list[float]] = {}
 
@@ -64,13 +66,16 @@ def read_form(services: dict, questions: dict) -> dict:
     if any(need.get(k) == "REQUIREMENT_LEVEL_REQUIRED" for k in ("address", "notes", "guestEmails")):
         raise ValueError("form")
     rules, known = s["bookingsSchedulingPolicy"], {q["id"]: q for q in questions["questions"]}
+    # a choice only: their question in free text ("what troubles you?") is one the policy doesn't name
+    if any(q["required"] and not known[q["questionGuid"]].get("answerOptions") for q in s["customQuestions"]):
+        raise ValueError("form")
     asked = [known[q["questionGuid"]] for q in s["customQuestions"] if q["required"]]
     return {"id": s["serviceId"], "staff": s["staffMemberIds"], "online": bool(s.get("isLocationOnline")),
             "price": s.get("defaultPrice"), "price_type": s.get("defaultPriceType"),
             "lasts": _span(s["defaultDuration"]), "step": _span(rules["timeSlotInterval"]),
             "lead": _span(rules["minimumLeadTime"]), "ahead": _span(rules["maximumAdvance"]),
             "email": need.get("email") == "REQUIREMENT_LEVEL_REQUIRED",
-            "questions": [{"id": q["id"], "text": q["questionText"], "options": q.get("answerOptions") or []} for q in asked]}
+            "questions": [{"id": q["id"], "text": q["questionText"], "options": q["answerOptions"]} for q in asked]}
 
 
 def read_free(form: dict, staff: list[dict], now: int) -> dict[int, list[str]]:
@@ -93,8 +98,8 @@ def payload(form: dict, at: int, staff: list[str], who: dict) -> dict:
     """The page's own request for one appointment."""
     local = lambda t: {"dateTime": (datetime.fromtimestamp(t, timezone.utc) + timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": _ZONE}  # noqa: E731
     answers = [{"customQuestion": {"id": q["id"], "questionText": q["text"], "answerOptions": q["options"],
-                                   "answerInputType": "ANSWER_INPUT_TYPE_RADIO_BUTTON" if q["options"] else "ANSWER_INPUT_TYPE_TEXT"},
-                "answer": a, "isRequired": True, "selectedOptions": [str(q["options"].index(a))] if q["options"] else []}
+                                   "answerInputType": "ANSWER_INPUT_TYPE_RADIO_BUTTON"},
+                "answer": a, "isRequired": True, "selectedOptions": [str(q["options"].index(a))]}
                for q, a in zip(form["questions"], who["answers"])]
     return {"appointment": {
         "startTime": local(at), "endTime": local(at + form["lasts"]), "serviceId": form["id"], "staffMemberIds": [random.choice(staff)],
@@ -128,7 +133,9 @@ async def _load() -> None:
 async def _hours() -> None:
     """Their free hours in _free: asked of them (about 20 s) when there are none newer than STALE, else asked again
     behind the answer. One load at a time in a worker."""
-    global _loading, _form
+    global _loading, _form, _failed_at
+    if time.monotonic() - _failed_at < PAUSE:
+        raise ApiError("unavailable", "slots")
     age = time.monotonic() - _free_at
     if age > FRESH and (_loading is None or _loading.done()):
         _loading = asyncio.create_task(_load())
@@ -139,7 +146,7 @@ async def _hours() -> None:
         await asyncio.shield(_loading)
     except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError, StopIteration, RuntimeError) as exc:
         log.warning("bookings: %s", type(exc).__name__)
-        _form = None
+        _form, _failed_at = None, time.monotonic()
         raise ApiError("unavailable", "slots") from None  # their page is down or changed: the app gives the link
 
 
@@ -182,7 +189,7 @@ def _person(form: dict, body: dict) -> dict:
     if not isinstance(answers, dict):
         raise ApiError("bad_input")
     got = [answers.get(q["id"]) for q in form["questions"]]
-    if not all(isinstance(a, str) and (a in q["options"] if q["options"] else 0 < len(a.strip()) <= 500) for q, a in zip(form["questions"], got)):
+    if not all(a in q["options"] for q, a in zip(form["questions"], got)):
         raise ApiError("bad_input")
     return {"name": name, "phone": phone, "email": email, "code": code, "answers": got}
 
@@ -208,7 +215,7 @@ async def book(con, v: Viewer, body: dict) -> dict:
     except (httpx.HTTPError, ValueError) as exc:
         log.warning("bookings: %s", type(exc).__name__)
         raise ApiError("unavailable", "unsure") from None
-    if not r.is_success:
+    if not r.is_success:  # what they say first, whatever its status
         said = str(got.get("message", "")) if isinstance(got, dict) else ""
         if "OverBooking" in said:
             _free.pop(at, None)
@@ -218,7 +225,9 @@ async def book(con, v: Viewer, body: dict) -> dict:
         if "InvalidCode" in said:
             raise ApiError("conflict", "code_bad")
         log.warning("bookings: refused %s", r.status_code)
-        raise ApiError("unavailable", "slots")
+        raise ApiError("unavailable", "unsure" if r.status_code >= 500 else "slots")
+    if not (isinstance(got, dict) and isinstance(got.get("appointment"), dict)):
+        raise ApiError("unavailable", "unsure")
     _free.pop(at, None)
     with contextlib.suppress(sqlite3.Error):  # booked over there whatever happens to our reminder
         logic.notify(con, v.id, KIND, f"sl:{at}", after=at - REMIND)
@@ -228,7 +237,7 @@ async def book(con, v: Viewer, body: dict) -> dict:
 if __name__ == "__main__":
     import json
     asyncio.run(_load())
-    made_up = {"name": "Test Student", "phone": "+77000000000", "email": "", "code": "", "answers": [(q["options"] or ["-"])[0] for q in _form["questions"]]}
+    made_up = {"name": "Test Student", "phone": "+77000000000", "email": "", "code": "", "answers": [q["options"][0] for q in _form["questions"]]}
     print(json.dumps(_form, ensure_ascii=False, indent=1))
     print("free:", [datetime.fromtimestamp(a + 5 * 3600, timezone.utc).strftime("%a %d %b %H:%M") for a in _free])
     print("NOT SENT:", json.dumps(payload(_form, (a := next(iter(_free))), _free[a], made_up), ensure_ascii=False, indent=1))
