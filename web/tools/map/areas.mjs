@@ -96,6 +96,7 @@ export function areasOf(geo) {
   return out;
 }
 
+// floors 1-5: the basement's file draws no room apart (one floor for the whole building), its rooms keep the ring
 export const allAreas = (read) => Object.fromEntries([1, 2, 3, 4, 5].map((f) => [f, areasOf(read(`floor-${f}.svg`))]));
 
 if (import.meta.url === `file://${process.argv[1]}`) {

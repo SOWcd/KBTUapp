@@ -42,7 +42,6 @@
   import AppCard from './AppCard.svelte';
   import Music from '@lucide/svelte/icons/music';
   import { count } from '../../lib/stats';
-  import { setNameShare, writeCreator } from '../../lib/nameShare';
   import Row from '../../ui/Row.svelte';
   import Notice from '../../ui/Notice.svelte';
   import { photoItems, editNick, setNick, editBio, setBio } from './mine';
@@ -400,9 +399,6 @@
         <!-- the assistant's voice input, my own yes (given at the mic's first tap): here only to take it back -->
         {#if me.kriVoice}<Row title={t('kri.vRow')} accessory="switch" checked onchange={() => { me.kriVoice = false; api.kriVoiceOff().catch(() => { me.kriVoice = true; }); }} />{/if}
       </Group></div>
-      <!-- the creator's contacts (lib/nameShare.ts), its own consent: on asks Telegram for the phone, off clears it -->
-      {#if me.nameShare !== undefined}<div class="gap"><Group footnote={t('ns.rowNote')}>{#key undo}<Row title={t('ns.row')} accessory="switch" checked={me.nameShare?.on === true}
-        onchange={async (on) => { haptic.tap(); try { await setNameShare(on); } catch { undo++; haptic.error(); say(t('common.error'), 'warning_3d'); } }} />{/key}</Group></div>{/if}
     {/if}
     <!-- my marks in clubs' event reports (lib/reports.ts), while my consent stands: read here, never on Profile -->
     {#if me?.reports?.consent && reportLog}<div class="gap"><Group caption={t('evr.log')}>
@@ -489,7 +485,7 @@
     <div class="gap"><Group>
       {@render link(t('set.terms'), () => page('terms'), '', true)}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}
-      {@render link(t('set.write'), () => void writeCreator(), '@Sowers', true)}
+      {@render link(t('set.write'), () => openLink('https://t.me/Sowers'), '@Sowers', true)}
       {@render link(t('set.code'), () => openLink('https://github.com/SOWcd/KBTUapp'), 'GitHub', true)}
     </Group></div>
   {:else if kind === 'donate'}
