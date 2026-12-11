@@ -155,7 +155,7 @@
     .map((l) => (shine.some((a) => inArea(a, l.u, l.v)) ? { ...l, color: foundInk(look === 'dark'), rank: -1, tier: l.tier >= NUM_TIER ? 0 : l.tier } : l)), orig ? [] : shutOf(ver, cur, look === 'dark'));
   const wordsNow = () => `${ver}|${cur}|${look}|${i18n.lang}|${orig}|${room}|${hush}|${shine.length}`;
   // the found room's floor, lit (mapLayers.ts foundData); the accent is the brand's
-  const litData = () => foundData(fr, shine, look === 'dark', getComputedStyle(panel).getPropertyValue('--accent').trim() || '#3B6BFF');
+  const litData = () => foundData(fr, shine, look === 'dark', getComputedStyle(panel).getPropertyValue('--accent').trim());
   $effect(() => { const d = litData(); if (ready) untrack(() => (map.getSource('found') as GeoJSONSource).setData(d)); });
   const pinData = () => pinDataOf(fr, [...flaws.here, ...(flaws.draft && flaws.draft.f === cur && flaws.draft.ver === ver ? [flaws.draft] : [])]);
   $effect(() => { const d = pinData(); if (ready) untrack(() => (map.getSource('pins') as GeoJSONSource).setData(d)); });

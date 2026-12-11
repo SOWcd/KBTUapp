@@ -101,6 +101,7 @@ const foundLook = (): FoundLook => (['spot', 'ink'] as const).find((v) => v === 
 export const foundInk = (dark: boolean) => (dark ? '#ffffff' : foundLook() === 'glow' ? '#16296b' : '#0b1020');
 /** areas: outlines [u, v, u, v, ...] (lib/mapgl.ts areasOf) */
 export function foundData(fr: Frame, areas: number[][], dark: boolean, accent: string) {
+  accent ||= '#3B6BFF';
   const d = dark ? 1 : 0, mono = dark ? '#ffffff' : '#0b1020', FOUND = foundLook();
   const [ink, edge, wash, glow] = FOUND === 'glow' ? [accent, dark ? '#8fa8ff' : accent, [0.2, 0.36][d], [0.3, 0.5][d]]
     : FOUND === 'spot' ? [accent, dark ? '#ffffff' : accent, [0.1, 0.14][d], 0] : [mono, mono, [0.1, 0.16][d], 0];

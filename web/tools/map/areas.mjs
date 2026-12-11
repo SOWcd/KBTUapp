@@ -36,9 +36,11 @@ function outline(ps) {
   const xs = ps.flat().map((p) => p[0]), ys = ps.flat().map((p) => p[1]);
   const x0 = Math.floor(Math.min(...xs) * G) - 1, y0 = Math.floor(Math.min(...ys) * G) - 1;
   const w = Math.ceil(Math.max(...xs) * G) - x0 + 2, h = Math.ceil(Math.max(...ys) * G) - y0 + 2, on = new Uint8Array(w * h);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const x = (x0 + i + 0.5) / G, y = (y0 + j + 0.5) / G;
-    if (ps.some((p) => inside(p, x, y))) on[j * w + i] = 1;
+  for (const p of ps) { // each piece over its own box only: a room is hundreds of strips
+    const px = p.map((q) => q[0]), py = p.map((q) => q[1]);
+    for (let j = Math.floor(Math.min(...py) * G) - y0; j < Math.ceil(Math.max(...py) * G) - y0; j++)
+      for (let i = Math.floor(Math.min(...px) * G) - x0; i < Math.ceil(Math.max(...px) * G) - x0; i++)
+        if (inside(p, (x0 + i + 0.5) / G, (y0 + j + 0.5) / G)) on[j * w + i] = 1;
   }
   // the floor left in sight: a wall's top face is drawn RISE units up the sheet and hides that much of the room's
   // far end, and half a wall's width hides its sides (the light would spill over the walls)
