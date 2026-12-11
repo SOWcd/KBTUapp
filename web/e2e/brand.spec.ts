@@ -38,7 +38,7 @@ test('the brand and the areas switched off', async ({ open }) => {
   await p.back.press();
 
   await nav.getByRole('button', { name: tr('page.clubs'), exact: true }).click();
-  await expect(page.getByRole('button', { name: new RegExp(`^${tr('clubs.schoolsOffices')}`) })).toBeVisible();
+  await expect(page.getByRole('heading', { name: new RegExp(`^${tr('clubs.allClubs')}`) })).toBeVisible();
   await shot(p, 'clubs');
 
   await nav.getByRole('button', { name: tr('tab.profile'), exact: true }).click();
