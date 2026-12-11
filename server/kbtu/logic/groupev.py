@@ -46,9 +46,10 @@ def worth(text: str) -> bool:
 
 def org_of(con, chat: int) -> int | None:
     """The one active org whose own group this is (its chat card or its chat sync); None for anything else, or a chat
-    two orgs claim."""
+    two orgs claim. A sync that linked itself (chatauto.py) isn't the club's word: its messages aren't looked at."""
     got = [r[0] for r in rows(con, """SELECT id FROM orgs WHERE status = 'active' AND id IN (
-        SELECT org_id FROM chat_sync WHERE chat_id = ?1
+        SELECT org_id FROM chat_sync WHERE chat_id = ?1 AND chat_id NOT IN (
+            SELECT j.value FROM meta m, json_each(m.value, '$.linked') j WHERE m.key = 'chat_auto')
         UNION SELECT org_id FROM chats WHERE tg_chat_id = ?1 AND kind = 'group' AND org_id IS NOT NULL AND status IN ('live', 'org'))""", chat)]
     return got[0] if len(got) == 1 else None
 

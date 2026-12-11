@@ -525,3 +525,48 @@ def test_group_migration_rolls_back_on_a_write_failure(env, monkeypatch):
             asyncio.run(bot_groups._group(cfg, None, con, {"chat": {"id": -100}, "migrate_to_chat_id": -1009}))
         assert [tuple(r) for r in con.execute("SELECT chat_id, tg_id FROM chat_seen")] == [(-100, 800)]
         assert not bot_groups._moved
+
+
+def test_the_biggest_group_links_itself(club):
+    c, cfg, con, org = club
+    con.execute("DELETE FROM chat_sync")
+    clubs = {s: con.execute("INSERT INTO orgs (slug, kind, name, short, emoji, created_at) VALUES (?, 'club', ?, 'X', 'x', 0)", (s, n)).lastrowid
+             for s, n in (("site", "SITE"), ("chess", "Chess Club"), ("film", "Film Club"), ("dance", "Dance Club"))}
+    # chat -> (title, members, its owner, the club whose page it is on)
+    tg = {-11: ("SITE Senate", 98, P, None), -12: ("SITE Senate leaders", 20, P, None),  # titled, its President's own
+          -21: ("Old chess", 50, 3, "chess"), -22: ("Chess Club fans", 900, 3, None),    # the biggest is only titled
+          -31: ("Film Club | recruitment", 300, 3, "film"), -32: ("Films", 10, 3, "film"),
+          -41: ("Dancers", 40, 3, "dance"), -42: ("Dancers 2", 30, 3, "dance"), -51: ("Somebody's friends", 5000, P, None)}
+    for chat, (title, _, _, slug) in tg.items():
+        if slug:
+            con.execute("""INSERT INTO chats (title, kind, forum, url, created_at, status, org_id, tg_chat_id)
+                VALUES (?, 'group', 0, ?, 0, 'org', ?, ?)""", (title, f"https://t.me/+{-chat}", clubs[slug], chat))
+        else:
+            con.execute("INSERT INTO group_reads (chat_id, title, bot) VALUES (?, ?, 1)", (chat, title))
+
+    async def call(method, params):
+        title, n, owner, _ = tg[params["chat_id"]]
+        return {"ok": True, "result": {"getChat": {"type": "supergroup", "title": title}, "getChatMemberCount": n, "getChatMember": {"status": "administrator"},
+                                       "getChatAdministrators": [{"status": "administrator", "user": {"id": V}}, {"status": "creator", "user": {"id": owner}}]}[method]}
+
+    async def down(method, params):
+        return None
+    auto = logic.chatauto
+    look = lambda f=call: asyncio.run(auto.daily(con, f, BOT_ID))  # noqa: E731
+    assert not look(down) and not look()  # Telegram down: again in an hour
+    con.execute("DELETE FROM meta WHERE key = 'chat_auto'")
+    assert look() and not look()  # once a day
+    links = lambda: {r["chat_id"]: (r["slug"], r["sweep"], bool(r["paused"])) for r in chatsync.links(con)}  # noqa: E731
+    assert links() == {-11: ("senate", "dry", False), -41: ("dance", "dry", False)}
+    assert {g["chat"]: g["why"] for g in auto.state(con)["ask"]} == {
+        -22: "titled like it, but not its President's or Vice's own", -31: "maybe applicants or alumni"}
+    assert logic.groupev.org_of(con, -11) is None and logic.groupev.org_of(con, -41) == clubs["dance"]  # no club said -11 may be read
+    for i in range(1, 7):  # six members, none of them in the group: nobody is taken out
+        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', 0)", (clubs["dance"], uid_of(con, i)))
+    sweep(con, tg_api({1: "member", P: "creator", V: "member"}))
+    assert not look() and links()[-11] == ("senate", "apply", False) and links()[-41][2]
+    sweep(con, tg_api({1: "member", P: "creator", V: "member"}))
+    assert role(con, org, 1) == "member" and role(con, clubs["dance"], 2) == "member"
+    chatsync.unlink(con, -11)  # stopped by hand: no other group of the club links itself either
+    con.execute("DELETE FROM meta WHERE key = 'chat_auto'")
+    assert look() and not {-11, -12} & links().keys()
