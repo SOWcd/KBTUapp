@@ -2,8 +2,9 @@
 // corridors: the walls, glass and columns as the map shows them (each raised H, so swept from its floor up), the doors
 // as openings. Rooms are the spaces a room number sits in, with the doors shut; the rest indoors is corridor and hall,
 // its points along the middle; a point at each door with the rooms it opens; stairs and lifts at their drawings, under
-// Uni-Q's graph's ids (server/kbtu/map_graph.json: what links the floors, the exits and their hours); its basement as is
-// (floor-0.svg is drawn to it). Writes server/kbtu/map_graph_kbtu.json in Uni-Q's fractions, as
+// Uni-Q's graph's ids (server/kbtu/map_graph.json: what links the floors, the exits and their hours). The basement's
+// wings and south row likewise (floor-0.svg: floor 1's shell, Uni-Q's rooms); its yard, canteen and north hall as
+// Uni-Q's graph has them. Writes server/kbtu/map_graph_kbtu.json in Uni-Q's fractions, as
 // lib/route.ts routes (the app brings them over to ours exactly: planUnits.ts's FIT). By hand, after the floors change:
 //   node tools/map/graph.mjs        (map.test.ts checks that no way crosses a wall)
 import fs from 'node:fs';
@@ -23,7 +24,7 @@ const HALLS = { 4: [[620, 700]] };
 const LOBBIES = { 1: [[619, 995]] };
 // the street doors the floor file doesn't mark (a porch against a whole wall): Abylai Khan, Panfilov, Tole bi
 export const ENTRANCES = { 1: [[[207.5, 726], [207.5, 735]], [[1034, 726], [1034, 735]], [[611, 1011.5], [627, 1011.5]]] };
-const DOOR_CLEAR = 0.75, STEP = 5, ROOM = /^\d{3}[\p{L}]?$/u;
+const DOOR_CLEAR = 0.75, STEP = 5, ROOMS = /^\d{3}[\p{L}]?$/u, ROOM0 = /^\d{1,3}\p{L}?$/u; // the basement's rooms: 1 to 99
 
 /** Uni-Q's point (fractions of its sheet) in our frame's units, and back */
 export const fromMain = (u, v) => { const px = u * UNIQ.w, py = v * UNIQ.h; return [px * FIT[0][0] + py * FIT[1][0] + FIT[2][0], px * FIT[0][1] + py * FIT[1][1] + FIT[2][1]]; };
@@ -178,7 +179,7 @@ export function floorGraph(f, src, log) {
   for (const p of s.lawns) outside.add(at(comp, p[0][0], p[0][1]));
   const rooms = new Map(); // component -> its numbers
   for (const l of LABELS[f]) {
-    if (!ROOM.test(l[2])) continue;
+    if (!(f ? ROOMS : ROOM0).test(l[2])) continue;
     const x = 120 + l[0] * 1000, y = 130 + l[1] * 1000; let c = at(comp, x, y);
     for (let r = 0.5; !c && r < 6; r += 0.5) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) c ||= at(comp, x + dx, y + dy);
     if (c && !outside.has(c)) rooms.set(c, [...(rooms.get(c) ?? []), l[2]]);
@@ -194,6 +195,7 @@ export function floorGraph(f, src, log) {
   }
   for (const [c, n] of touch) if (n.size >= 4) rooms.delete(c);
   for (const [x, y] of LOBBIES[f] ?? []) rooms.delete(at(comp, x, y));
+  for (const p of s.steps) rooms.delete(at(comp, (p[0][0] + p[2][0]) / 2, (p[0][1] + p[2][1]) / 2)); // a stairwell's number is its landing's: walked through
   const halls = new Set((HALLS[f] ?? []).map(([x, y]) => at(comp, x, y)));
   const floorMask = onFloor(s);
   const pub = (c) => c && !outside.has(c) && !rooms.has(c) && !halls.has(c);
@@ -273,14 +275,19 @@ export function floorGraph(f, src, log) {
 
 // ---- all floors, joined by Uni-Q's stairs, lifts and exits -----------------------------------------------------------
 export function build(log = []) {
-  const floors = {};
-  for (let f = 1; f <= 5; f++) floors[f] = floorGraph(f, fs.readFileSync(path.join(here, `floor-${f}.svg`), 'utf8'), log);
+  const floors = {}, read = (f) => fs.readFileSync(path.join(here, `floor-${f}.svg`), 'utf8');
+  for (let f = 0; f <= 5; f++) floors[f] = floorGraph(f, read(f), log);
+  // the basement of ours: what is inside its shell (the floor file's "base"; a door's mark is drawn H up its wall)
+  const base = polylines(/ id="base" d="([^"]*)"/.exec(read(0))[1])[0];
+  const inBase = (x, y) => base.slice(1).reduce((odd, [bx, by], k) => { const [ax, ay] = base[k]; return (ay > y) !== (by > y) && x < ax + ((y - ay) * (bx - ax)) / (by - ay) ? !odd : odd; }, false);
+  for (const k of ['nodes', 'stairs', 'lifts']) floors[0][k] = floors[0][k].filter((n) => inBase(n.x, n.y + (n.door ? H : 0)));
+  const ours0 = (o) => o.f === 0 && inBase(...fromMain(o.u, o.v)), moved = new Map(); // Uni-Q's point -> ours
   const byId = new Map(); let id = 0;
   const out = { n: [], e: [] };
   const put = (n, extra) => { const [u, v] = toMain(n.x, n.y), o = { id: ++id, f: n.f, u: +u.toFixed(4), v: +v.toFixed(4), ...extra }; byId.set(n, o); out.n.push(o); return o; };
   // Uni-Q's floor-linking points, each moved to our drawing of it: same kind, nearest on its floor
   const taken = new Set();
-  for (const o of OLD.n.filter((n) => n.f >= 1 && (n.k || n.name || n.r?.some((r) => !/^\d/.test(r))))) {
+  for (const o of OLD.n.filter((n) => (n.f >= 1 && (n.k || n.name || n.r?.some((r) => !/^\d/.test(r)))) || (n.k && ours0(n)))) {
     const [x, y] = fromMain(o.u, o.v), F = floors[o.f];
     const pool = o.k === 's' ? F.stairs : o.k === 'l' ? F.lifts : o.k === 'x' || o.s === 0 ? F.nodes.filter((n) => n.door && n.out) : F.nodes;
     const by = (p) => p.filter((n) => !taken.has(n)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
@@ -289,28 +296,31 @@ export function build(log = []) {
     const dist = near ? Math.hypot(near.x - x, near.y - y) : Infinity;
     if (!near || dist > 40) { log.push(`floor ${o.f}: Uni-Q's ${o.k ?? 'point'} ${o.name ?? o.g ?? o.id} has nothing of ours within 40 units`); continue; }
     if (o.k) taken.add(near);
+    moved.set(o.id, near);
     const { id: _i, f: _f, u: _u, v: _v, ...keep } = o;
     near.old = { ...(near.old ?? {}), ...keep, r: [...(near.old?.r ?? []), ...(o.r ?? [])] };
     if (dist > 15) log.push(`floor ${o.f}: Uni-Q's ${o.k ?? 'point'} ${o.name ?? o.g ?? o.id} moved ${dist.toFixed(0)} units to ours`);
   }
   // Uni-Q's rooms our map doesn't number: the doors of our room its point is in, else our door nearest it
-  for (const o of OLD.n.filter((n) => n.f >= 1 && n.r)) {
-    const [x, y] = fromMain(o.u, o.v), ours = new Set(LABELS[o.f].map((l) => l[2]));
+  // (the basement's too: Uni-Q writes a room's letter in Cyrillic, our labels in Latin)
+  const latin = (r) => r.replace(/[\u0430\u0431\u0432\u0441]/g, (c) => 'abvc'['\u0430\u0431\u0432\u0441'.indexOf(c)]);
+  for (const o of OLD.n.filter((n) => (n.f >= 1 || ours0(n)) && n.r)) {
+    const [x, y] = fromMain(o.u, o.v), ours = new Set(LABELS[o.f].map((l) => l[2])), ROOM = o.f ? ROOMS : ROOM0;
     const F = floors[o.f], c = at(F.comp, x, y), doors = F.nodes.filter((n) => n.door);
     const d = F.rooms.has(c) ? doors.filter((n) => n.sides.includes(c)) // inside a room of ours: its doors
       : doors.filter((n) => Math.hypot(n.x - x, n.y - y) <= 25).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 1);
-    for (const r of o.r) if (ROOM.test(r) && !ours.has(r)) for (const n of d) n.r = [...n.r, r];
+    for (const r of o.r.map(latin)) if (ROOM.test(r) && !ours.has(r)) for (const n of d) n.r = [...n.r, r];
   }
   // our stairs and lifts Uni-Q's graph lacks: a new id each, shared by the ones above each other
   let next = 100;
-  for (const k of ['s', 'l']) for (let f = 1; f <= 5; f++) for (const n of floors[f][k === 's' ? 'stairs' : 'lifts']) {
+  for (const k of ['s', 'l']) for (let f = 0; f <= 5; f++) for (const n of floors[f][k === 's' ? 'stairs' : 'lifts']) {
     if (n.old?.g != null) continue;
     const same = [];
-    for (let g = 1; g <= 5; g++) for (const m of floors[g][k === 's' ? 'stairs' : 'lifts']) if (Math.hypot(m.x - n.x, m.y - n.y) < 10) same.push(m);
+    for (let g = 0; g <= 5; g++) for (const m of floors[g][k === 's' ? 'stairs' : 'lifts']) if (Math.hypot(m.x - n.x, m.y - n.y) < 10) same.push(m);
     const g = same.find((m) => m.old?.g != null)?.old.g ?? next++;
     for (const m of same) if (m.old?.g == null) m.old = { ...(m.old ?? {}), k, g };
   }
-  for (let f = 1; f <= 5; f++) {
+  for (let f = 0; f <= 5; f++) {
     const F = floors[f];
     for (const n of F.nodes) {
       const r = [...new Set([...(n.r ?? []), ...(n.old?.r ?? [])])], { r: _r, ...old } = n.old ?? {};
@@ -319,10 +329,17 @@ export function build(log = []) {
     }
     for (const [a, b] of F.edges) { const A = byId.get(F.nodes.find((n) => n.id === a)), B = byId.get(F.nodes.find((n) => n.id === b)); if (A && B) out.e.push([A.id, B.id]); }
   }
-  // the basement as Uni-Q's graph has it (floor-0.svg is drawn to it)
-  const base = new Map();
-  for (const o of OLD.n.filter((n) => n.f === 0)) { const c = { ...o, id: ++id }; base.set(o.id, c); out.n.push(c); }
-  for (const [a, b] of OLD.e) if (base.has(a) && base.has(b)) out.e.push([base.get(a).id, base.get(b).id]);
+  // the yard, the canteen and the north hall as Uni-Q's graph has them; a way of theirs that comes indoors ends at our
+  // drawing of its point (a staircase, a door out), else at our corridor point nearest it
+  const yard = new Map(), old = new Map(OLD.n.map((n) => [n.id, n])), halls = floors[0].nodes.filter((n) => !n.door && byId.has(n));
+  for (const o of OLD.n.filter((n) => n.f === 0 && !ours0(n))) { const c = { ...o, id: ++id }; yard.set(o.id, c); out.n.push(c); }
+  for (const pair of OLD.e) {
+    const [a, b] = yard.has(pair[0]) ? pair : [pair[1], pair[0]], B = old.get(b);
+    if (!yard.has(a) || B?.f !== 0) continue;
+    if (yard.has(b)) { if (a === pair[0]) out.e.push([yard.get(a).id, yard.get(b).id]); continue; }
+    const [x, y] = fromMain(B.u, B.v), to = moved.get(b) ?? halls.sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
+    if (byId.has(to)) out.e.push([yard.get(a).id, byId.get(to).id]);
+  }
   // what no way reaches goes (a closed room's door, a wing walled off)
   const adj = new Map(out.n.map((n) => [n.id, []]));
   for (const [a, b] of out.e) { adj.get(a).push(b); adj.get(b).push(a); }

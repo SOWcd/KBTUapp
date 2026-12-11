@@ -170,8 +170,8 @@ describe('the map frame', () => {
   });
   it('a floor is a pyramid of tiles named as web-mercator ones; a screen with more pixels takes smaller tiles', async () => {
     const { tilesOf, overview, tileSize } = await import('./mapgl');
-    expect(tilesOf(true, 2)).toMatch(/map\/k5d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
-    expect(overview(false, 0)).toMatch(/map\/k5\/f0\/6\/32_32\.webp$/); // the basement is ours too
+    expect(tilesOf(true, 2)).toMatch(/map\/k6d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
+    expect(overview(false, 0)).toMatch(/map\/k6\/f0\/6\/32_32\.webp$/); // the basement is ours too
     expect(tileSize(3)).toBeLessThan(tileSize(2));
     expect(512 / tileSize(3)).toBeGreaterThan(3 / 1.5); // at least 2/3 of a picture's pixel a screen pixel
   });
@@ -191,7 +191,8 @@ describe('the map frame', () => {
     const [hall] = areasOf(2, '251'), [[u, v]] = roomAt(2, '251');
     expect(inArea(hall, u, v)).toBe(true); // its number stands on its lit floor
     expect(inArea(hall, u + 0.2, v)).toBe(false);
-    expect(areasOf(0, '1')).toEqual([]); // the basement rings the number
+    expect(areasOf(0, '1')).toHaveLength(1); // the basement's rooms are drawn apart too
+    expect(areasOf(0, '38')).toHaveLength(2); // two rooms under one number: both lit
   });
   it('room numbers are labels: found by the room, sized to it, halls first', async () => {
     const { roomAt, labelsOf, shutOf, STEPS, NUM_TIER } = await import('./mapgl');

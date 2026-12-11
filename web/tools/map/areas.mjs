@@ -80,12 +80,12 @@ function smooth(loop, eps) {
   return [...cut(turned.slice(0, b + 1)).slice(0, -1), ...cut([...turned.slice(b), turned[0]]).slice(0, -1)];
 }
 
-/** One floor's rooms: geo is its floor file */
-export function areasOf(geo) {
+/** One floor's rooms: geo is its floor file (the basement's rooms are 1 to 99) */
+export function areasOf(geo, floor) {
   const shapes = geo.split('\n').filter((l) => / fill="\$room"/.test(l) && /^<(rect|path)/.test(l)).map(pieces);
   const out = {}, r4 = (n) => Math.round(n * 1e4) / 1e4;
   for (const [u, v, text, key] of labelsOf(geo.split('\n').join(''), FRAME)) {
-    const names = key ? [key.replace(/^r(?=\d)/, '')] : text.split(/,\s*/).filter((t) => /^\d{2,3}[a-z\u0430-\u0433]?$/i.test(t)); // "158, 159": one hall, two numbers
+    const names = key ? [key.replace(/^r(?=\d)/, '')] : text.split(/,\s*/).filter((t) => (floor ? /^\d{2,3}[a-z\u0430-\u0433]?$/i : /^\d{1,3}[a-z\u0430-\u0433]?$/i).test(t)); // "158, 159": one hall, two numbers
     if (!names.length) continue;
     const x = FRAME[0] + u * FRAME[2], y = FRAME[1] + v * FRAME[2];
     const shape = shapes.find((ps) => ps.some((p) => inside(p, x, y)));
@@ -96,11 +96,11 @@ export function areasOf(geo) {
   return out;
 }
 
-// floors 1-5: the basement's file draws no room apart (one floor for the whole building), its rooms keep the ring
-export const allAreas = (read) => Object.fromEntries([1, 2, 3, 4, 5].map((f) => [f, areasOf(read(`floor-${f}.svg`))]));
+export const allAreas = (read) => Object.fromEntries([0, 1, 2, 3, 4, 5].map((f) => [f, areasOf(read(`floor-${f}.svg`), f)]));
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { readFileSync, writeFileSync } = await import('node:fs');
   const here = new URL('.', import.meta.url);
-  writeFileSync(new URL('../../src/assets/map/areas.json', here), JSON.stringify(allAreas((f) => readFileSync(new URL(f, here), 'utf8'))));
+  // plain ASCII, as labels.json
+  writeFileSync(new URL('../../src/assets/map/areas.json', here), JSON.stringify(allAreas((f) => readFileSync(new URL(f, here), 'utf8'))).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
 }

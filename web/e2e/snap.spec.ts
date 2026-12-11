@@ -737,7 +737,7 @@ test('the campus map: a way down to the basement', async ({ open }) => {
   const others: string[] = [], floors = new Set<string>();
   page.on('request', (r) => {
     const m = /\/map\/([^/]+)\/f(\d)\//.exec(r.url());
-    if (m) (/^k5d?$/.test(m[1]) ? floors.add(m[2]) : others.push(r.url()));
+    if (m) (/^k6d?$/.test(m[1]) ? floors.add(m[2]) : others.push(r.url()));
   });
   const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
   await (await mapItem(page, tr('map.open'))).click();
