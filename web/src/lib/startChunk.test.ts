@@ -59,8 +59,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  (153,994: lib/tg.ts backButton keeps a history entry while our Back shows; it must work from the first sheet).
  *  +400 for KRI's long press and the in-place search (154,426 measured): Nav's press handling and the search opener are
  *  the start; the places menu (ui/places.ts) and the search sheet are lazy chunks, in the start's import map.
- *  +400 for the frozen scroll's sweep (ui.svelte.ts close) and the lazy lib/unstick.ts in the start's import map. */
-const MAX_START_GZIP = 154_900;
+ *  +400 for the frozen scroll's sweep (ui.svelte.ts close) and the lazy lib/unstick.ts in the start's import map.
+ *  +3,400 for Svelte 5.57.1 -> 5.60.1 (PR 963: +3,354 measured): its client runtime grew (runtime.js, batch.js), nothing
+ *  of ours did; lower it when a later Svelte gives some back. */
+const MAX_START_GZIP = 158_300;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
