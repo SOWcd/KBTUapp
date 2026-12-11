@@ -437,7 +437,7 @@ def test_bot_pending_proof_revoked(browser, action):
 
 def test_sign_in_log_lasts_ninety_days(browser, monkeypatch):
     c, cfg = browser
-    start = logic.now()
+    start = (logic.now() + 5 * 3600) // 86400 * 86400 - 4 * 3600  # 01:00 in Almaty: the night's job runs until 03:00
     set_clock(monkeypatch, lambda: start)
     assert sign_in(c).status_code == 204
     for days, left in ((89, 1), (91, 0)):
