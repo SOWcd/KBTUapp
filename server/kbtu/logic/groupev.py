@@ -83,7 +83,8 @@ def made(con, oid: int, answer: str, url: str | None) -> int | None:
     desc = f.get("description", "")
     with tx(con):
         same = one(con, f"""SELECT e.id, e.description FROM group_events g JOIN events e ON e.id = g.event_id
-            WHERE g.org_id = ? AND e.starts_at = ? AND {autoev.UNTOUCHED} AND e.hidden_at IS NULL""", oid, starts)
+            WHERE g.org_id = ? AND e.starts_at = ? AND {autoev.UNTOUCHED} AND e.hidden_at IS NULL
+                AND e.id NOT IN (SELECT event_id FROM group_found WHERE event_id IS NOT NULL)""", oid, starts)
         if same:  # the same plan again: its words join the draft's, the draft stays untouched (its updated_at kept)
             if desc and desc not in same["description"] and len(same["description"]) + len(desc) + 2 <= DESC_MAX:
                 con.execute("UPDATE events SET description = ? WHERE id = ?", ((same["description"] + "\n\n" + desc).strip(), same["id"]))

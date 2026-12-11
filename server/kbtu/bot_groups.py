@@ -13,7 +13,7 @@ import time
 
 import httpx
 
-from . import bot, db, logic, mtbot, swear, texts, tgc, tiktok
+from . import bot, db, logic, mirror, mtbot, swear, texts, tgc, tiktok
 from .bot import FRESH, _call, _nap, _send, _tg, _video_seen, premium
 from .chores import chat_card
 from .config import Config
@@ -186,9 +186,16 @@ def _plan(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
     if oid and (logic.fwdev._source(con, msg) or oid) == oid:
         if not msg.get("sender_chat") and not msg.get("is_automatic_forward") and logic.groupev.worth(text):
             tgc.spawn(_plan_bg(cfg, http, oid, chat["id"], msg["message_id"], text, int(msg["date"])), f"plan:{oid}")
-    elif logic.groupfind.wants(con, chat, text, True):
+    elif not _mirrored(con, msg) and logic.groupfind.wants(con, chat, text, True):
         posted = int((msg.get("forward_origin") or {}).get("date") or msg["date"])
         tgc.spawn(_found_bg(cfg, http, logic.groupfind.org_in(con, msg, text), logic.groupfind.link(chat, msg["message_id"]), text, posted), "found")
+
+
+def _mirrored(con, msg: dict) -> bool:
+    """A post of a channel the mirror takes, copied or forwarded here: its own look (autoev.py) already has it."""
+    o = (msg.get("forward_origin") or {}).get("chat") or msg.get("sender_chat") or {}
+    tid = mirror.tid(o.get("id"))
+    return tid is not None and mirror.source(con, tid) is not None
 
 
 async def _found_bg(cfg: Config, http: httpx.AsyncClient, org: int | None, url: str | None, text: str, posted: int) -> None:

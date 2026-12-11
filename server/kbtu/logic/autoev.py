@@ -125,6 +125,8 @@ def made(con, pid: int, answer: str, text: str = "", posted: int | None = None) 
         a = one(con, "SELECT org_id, event_id FROM auto_events WHERE post_id = ?", pid)
         if not a or a["event_id"]:
             return None
+        if had := dup(con, a["org_id"], f, _trusted(con, a["org_id"])):
+            groupfind.stand_aside(con, had)
         got = draft(con, a["org_id"], f, text, posted)
         if not got:
             return None
@@ -318,7 +320,7 @@ def queue(con) -> list[dict]:
              "org": org_ref(con, r), "cover": _event_cover(con, r, by=[]), "emoji": r["ev_emoji"], "color": r["ev_color"], "tint": r["ev_tint"]} for r in found]
 
 
-from . import assistant, organizing  # noqa: E402  (they import the other domains last too)
+from . import assistant, groupfind, organizing  # noqa: E402  (they import the other domains last too)
 from .account.consents import ai_on  # noqa: E402
 from .account.settings import _drop_unused  # noqa: E402
 from .seats import notify  # noqa: E402

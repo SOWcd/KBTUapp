@@ -104,10 +104,21 @@ def test_whose_it_is(env, monkeypatch):
     assert groupfind.org_in(con, _msg(forward_origin={"type": "channel", "chat": {"id": -100500}}), TEXT) == 1
     assert groupfind.org_in(con, _msg(), "Come to Open Mic tonight") == 1 and groupfind.org_in(con, _msg(), "all at t.me/mic_news") == 1
     assert groupfind.org_in(con, _msg(), "an open mic somewhere") is None
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (2, 'deb', 'club', 'Debate Club', 'DC', 'laptop_3d', 1, 0)")
+    assert groupfind.org_in(con, _msg(uid=20), "Debate Club invites you") == 2  # its words, not who passed them on
+    assert groupfind.org_in(con, _msg(uid=20), "Debate Club and Open Mic invite you") is None  # two: the admin says
+    # a mirrored channel's own post is autoev's
+    assert _go(con, cfg, monkeypatch, _msg(forward_origin={"type": "channel", "chat": {"id": -100500}})) == 0
     _model(monkeypatch, _library())
     _go(con, cfg, monkeypatch, _msg(uid=20))
     e = con.execute("SELECT * FROM events").fetchone()
     assert (e["status"], e["org_id"], e["created_by"]) == ("draft", 1, None)
+    groupfind.stand_aside(con, e["id"])  # the channel posts it itself: the group's draft makes way
+    assert not con.execute("SELECT 1 FROM events").fetchone()
+    con.execute("DELETE FROM group_found")
+    groupfind._seen.clear()
+    _model(monkeypatch, _library())
+    _go(con, cfg, monkeypatch, _msg(uid=20))
     con.execute("UPDATE events SET created_at = 0, updated_at = 0")
     con.execute("DELETE FROM org_members")
     assert autoev.publish_due(con) == 0  # a group's find never goes out by itself, not even for a club nobody leads
@@ -185,7 +196,7 @@ def test_the_userbot_reads_only_listed_groups(env, monkeypatch):
     asyncio.run(hear(3001, None))  # a closed one of its own: not even listed
     assert not calls and not con.execute("SELECT 1 FROM group_reads").fetchone()
     asyncio.run(hear(3002, "almaty_rent"))  # a public one the app doesn't list
-    assert not calls
+    assert not calls and not con.execute("SELECT 1 FROM group_reads").fetchone()
     con.execute("INSERT INTO chats (title, kind, url, created_at, status) VALUES ('Course', 'group', 'https://t.me/KBTU_course', 0, 'live')")
     asyncio.run(hear(3003, "kbtu_course"))
     assert len(calls) == 1 and con.execute("SELECT link FROM group_found").fetchone()[0] == "https://t.me/kbtu_course/9"

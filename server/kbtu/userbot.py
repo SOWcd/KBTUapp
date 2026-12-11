@@ -206,6 +206,9 @@ class Mirror:
                 or getattr(m.sender, "bot", False) or logic.groupev.org_of(self.con, chat) or mirror.source(self.con, ent.id) is not None:
             return
         where = {"id": chat, "title": ent.title, "username": getattr(ent, "username", None)}
+        came = getattr(getattr(m.fwd_from, "from_id", None), "channel_id", None)
+        if came and mirror.source(self.con, came) is not None:
+            return  # a mirrored channel's post: its own look (autoev.py) already has it
         if not logic.groupfind.wants(self.con, where, text, False):
             return
         msg: dict = {"chat": where}  # as the Bot API says it (groupfind.org_in), in memory only

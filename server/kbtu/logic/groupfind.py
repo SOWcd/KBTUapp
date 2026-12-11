@@ -7,8 +7,8 @@ where the admin names the org (`give`). Never published by itself.
 
 Which groups (`reads`): those in the app's chats directory, those linked to an org, and public ones (an @name) our bot
 was added to. A closed group in none of these is private: off until the admin turns it on (Admin -> Chats), as the
-admin turns any group off. An event's chat, the forum's group and private chats: never. A closed group only the
-userbot is in isn't even listed: it may be its owner's own.
+admin turns any group off. An event's chat, the forum's group and private chats: never. An unlisted group only
+the userbot is in isn't even shown there: it may be its owner's own.
 
 Privacy (policy's "News and linked groups"): the text alone goes to the AI, without its payees and phones, by the EU
 endpoint; the sender's id is looked up in memory (whose leader it is), never kept. Kept: the group's title and @name
@@ -112,28 +112,31 @@ def moved(con, old: int, new: int) -> None:
 
 def org_in(con, msg: dict, text: str) -> int | None:
     """The org a message (Bot API's shape) announces for: the linked channel or group it was forwarded from or sent as,
-    else the one club its sender leads, else the one org its words name. A forward from anyone else isn't its sender's."""
+    else the one org its words name, else (none named) the one club its sender leads. A forward from anyone else isn't its sender's."""
     if org := fwdev._source(con, msg) or fwdev._source(con, {"forward_origin": {"chat": msg.get("sender_chat") or {}}}):
         return org
+    if got := named(con, text):  # several: nobody's yet, the admin says
+        return got.pop() if len(got) == 1 else None
     if not msg.get("forward_origin") and not msg.get("sender_chat"):
         led = rows(con, """SELECT DISTINCT m.org_id FROM users u JOIN org_members m ON m.user_id = u.id AND m.role IN ('president', 'vice', 'head')
             JOIN orgs o ON o.id = m.org_id AND o.status = 'active' WHERE u.tg_id = ?""", int((msg.get("from") or {}).get("id") or 0))
         if len(led) == 1:
             return led[0][0]
-    return named(con, text)
+    return None
 
 
-def named(con, text: str) -> int | None:
-    """The one active org this text names: its Telegram chat's @name or link, else its own name as the app writes it."""
+def named(con, text: str) -> set[int]:
+    """The active orgs this text names: their Telegram chats' @names or links, else their own names as the app writes
+    them (a lone plain word, "Media", is no name: any sentence may start with it)."""
     ats = {x.lower() for x in re.findall(r"(?:@|t\.me/)(\w{4,32})", text)}
     got = {r["org_id"] for r in rows(con, """SELECT c.org_id, c.url FROM chats c JOIN orgs o ON o.id = c.org_id AND o.status = 'active'""")
            if r["url"].rstrip("/").rpartition("/")[2].lower() in ats}
     if not got:
         for o in rows(con, "SELECT id, name, abbr, i18n FROM orgs WHERE status = 'active'"):
-            if any(len(n) >= 4 and n.casefold() not in _KBTU and re.search(rf"(?<!\w)(?:{re.escape(n)}|{re.escape(n.upper())})(?!\w)", text)
+            if any(len(n) >= 4 and n != n.capitalize() and n.casefold() not in _KBTU and re.search(rf"(?<!\w)(?:{re.escape(n)}|{re.escape(n.upper())})(?!\w)", text)
                    for n in search.names(o, "name", "abbr")):
                 got.add(o["id"])
-    return got.pop() if len(got) == 1 else None
+    return got
 
 
 _KBTU = {"kbtu", "\u043a\u0431\u0442\u0443", "\u049b\u0431\u0442\u0443"}
@@ -144,8 +147,8 @@ _KBTU = {"kbtu", "\u043a\u0431\u0442\u0443", "\u049b\u0431\u0442\u0443"}
 def wants(con, chat: dict, text: str, bot: bool) -> bool:
     """A group's message to look at: a group that's read, an announcement's words, not looked at yet. Taken once said."""
     name = str(chat.get("username") or "")
-    if not bot and not name and not reads(con, chat["id"], name, bot):
-        return False  # only the userbot is in this closed group: not even listed
+    if not bot and not reads(con, chat["id"], name, bot) or one(con, "SELECT 1 FROM events WHERE chat_id = ?", chat["id"]):
+        return False  # only the userbot is in this group, or it's an event's: not even listed
     met(con, chat["id"], str(chat.get("title") or ""), name, bot)
     if not autoev.worth(text) or not reads(con, chat["id"], name, bot):
         return False
@@ -204,7 +207,7 @@ def _same(title: str, place: str, starts: int, f: dict) -> bool:
 def like(con, f: dict):
     """The app's event this form is (any org's; a dismissed one too: it isn't asked again), or None."""
     s = at(f["date"], f["start"])
-    return next((e for e in rows(con, "SELECT id, title, place, starts_at FROM events WHERE starts_at BETWEEN ? AND ?", s - NEAR, s + NEAR)
+    return next((e for e in rows(con, "SELECT id, title, place, starts_at FROM events WHERE title != '' AND starts_at BETWEEN ? AND ?", s - NEAR, s + NEAR)
                  if _same(e["title"], e["place"], e["starts_at"], f)), None)
 
 
@@ -237,6 +240,13 @@ def _draft(con, r, org: int) -> int | None:
     if eid:
         con.execute("INSERT INTO group_events (event_id, org_id, link, at) VALUES (?, ?, ?, ?)", (eid, org, r["link"], now()))
     return eid
+
+
+def stand_aside(con, eid: int) -> None:
+    """The org's own channel posted what a group brought first (autoev.made): the group's untouched draft goes."""
+    if one(con, f"""SELECT 1 FROM group_found g JOIN events e ON e.id = g.event_id
+            WHERE e.id = ? AND {autoev.UNTOUCHED} AND e.hidden_at IS NULL""", eid):
+        evgone._delete_event(con, eid)
 
 
 # ---------------------------------------------------------------- Admin's queue
@@ -280,4 +290,4 @@ def sweep(con) -> None:
     con.execute("DELETE FROM group_found WHERE starts_at <= ?", (now(),))
 
 
-from . import assistant, autoev, fwdev, groupev, search, stats  # noqa: E402  (they import the other domains last too)
+from . import assistant, autoev, evgone, fwdev, groupev, search, stats  # noqa: E402  (they import the other domains last too)
