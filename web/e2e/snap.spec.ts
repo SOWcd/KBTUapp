@@ -664,7 +664,11 @@ for (const v of ['dock', 'top'] as const) {
     const p = await settled(await open('Dana', { path: `/?v=checkin:${v}` }));
     await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
     await p.page.getByRole('button', { name: /^Open Mic Club\b/ }).first().click();
+    await expect(p.page.getByRole('region', { name: 'Open Mic Club' })).toBeVisible();
+    await p.page.clock.fastForward(1000);
     await p.page.getByRole('region', { name: 'Open Mic Club' }).getByText('Board games night', { exact: true }).first().click();
+    await expect(p.page.getByRole('dialog', { name: tr('mg.title') })).toBeVisible();
+    await p.page.clock.fastForward(2000); // the sheet's spring runs on the page's clock: in place before its button is tapped
     await p.page.getByRole('button', { name: tr('mk.title'), exact: true }).filter({ visible: true }).last().click();
     const page = p.page.getByRole('region', { name: tr('mk.title'), exact: true });
     await expect(page.locator('button.plate:not(.wait)')).toBeVisible(); // the code is drawn
