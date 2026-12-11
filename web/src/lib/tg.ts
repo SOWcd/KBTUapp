@@ -204,13 +204,29 @@ let webBack: (() => void) | undefined;
 // skips entries a page added with no user activation). Back on the root screen leaves the app as before.
 const webHistory = !inTelegram && typeof history !== 'undefined';
 let want = false, guard = webHistory && !!history.state?.kbBack, skip = false; // guard: a reload kept ours on top
-if (webHistory) addEventListener('popstate', () => {
+/** An iPhone's browser or home-screen app slides the whole page on a swipe from the edge: no page drags itself too. */
+export const phoneSwipes = webHistory && onIos && !inApp;
+if (webHistory) addEventListener('popstate', (e) => {
   if (skip) { skip = false; return; } // our own step
   if (!guard) return;
   guard = false;
+  if (phoneSwipes || e.hasUAVisualTransition) landed();
   webBack?.();
   setTimeout(() => { if (want && !guard) { guard = skip = true; history.forward(); } }); // after the app's update
 });
+/** The phone's swipe has already shown the page under: what our Back starts in its next moments ends at once, or the same
+ *  page slid in twice (owner, Dec 11). Started before it, endless or scroll-driven animations play on. */
+function landed(): void {
+  const since = Number(document.timeline.currentTime), until = performance.now() + 150;
+  const step = () => {
+    for (const a of document.getAnimations()) if (startedIn(a, since)) a.finish();
+    if (performance.now() < until) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+export const startedIn = (a: Pick<Animation, 'timeline' | 'playState' | 'startTime' | 'effect'>, since: number): boolean =>
+  a.timeline === document.timeline && a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity
+  && (a.startTime == null || Number(a.startTime) >= since);
 export const backButton = {
   show() {
     want = true;
