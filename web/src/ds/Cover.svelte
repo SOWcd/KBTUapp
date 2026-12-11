@@ -3,15 +3,18 @@
   // No picture: surface-2 with the monogram.
   // `position`: the picture's focus as a CSS object-position; `lazy`: a picture below the first screen.
   // A picture that fails (offline) leaves the frame as if there were none.
-  let { src, alt, ratio = 'wide', scrim = 'none', monogram = '', round = 'lg', position, lazy = false }: {
+  // In a Today card (HeroCard): `whole` the picture entire at its own shape, floating in the frame (a poster is never
+  // cut); `frost` the picture as a backdrop, blurred and dimmed once when drawn (a filter on a still picture, never a
+  // live backdrop filter); `depth` it drifts against the swipe and the page's scroll (the browser's scroll timelines).
+  let { src, alt, ratio = 'wide', scrim = 'none', monogram = '', round = 'lg', position, lazy = false, whole = false, frost = false, depth = false }: {
     src?: string; alt: string; ratio?: 'hero' | 'wide' | 'compact' | 'header' | 'fill'; scrim?: 'none' | 'bottom' | 'top';
-    monogram?: string; round?: 'none' | 'xs' | 'sm' | 'lg'; position?: string; lazy?: boolean;
+    monogram?: string; round?: 'none' | 'xs' | 'sm' | 'lg'; position?: string; lazy?: boolean; whole?: boolean; frost?: boolean; depth?: boolean;
   } = $props();
   let loaded = $state(false), failed = $state<string>();
   const pic = $derived(src && failed !== src ? src : undefined);
 </script>
 
-<div class="cover ra-{ratio} r-{round}" class:wait={pic && !loaded}>
+<div class="cover ra-{ratio} r-{round}" class:whole class:frost class:depth class:wait={pic && !loaded && !frost}>
   {#if pic}
     <img src={pic} {alt} class:loaded style:--pos={position || undefined} onload={() => (loaded = true)} onerror={() => (failed = src)} decoding="async" loading={lazy ? 'lazy' : undefined} />
   {:else if monogram}
@@ -40,6 +43,25 @@
   .scrim { position: absolute; inset: 0; pointer-events: none; }
   .scrim.bottom { background: var(--scrim-cover); }
   .scrim.top { background: var(--scrim-cover-top); }
+  /* a backdrop: past the frame's edges, so the blur never shows them */
+  .frost { background: none; }
+  .frost::after, .whole::after { content: none; }
+  .frost img { inset: calc(-1 * var(--space-8)); width: calc(100% + 2 * var(--space-8)); height: calc(100% + 2 * var(--space-8)); max-width: none; filter: var(--frost-filter); }
+  /* the picture entire: as tall as the frame, its own width, narrowed (its shape kept) when that is too wide; the
+     nested radius, the one shadow */
+  .whole { background: none; overflow: visible; }
+  .whole img { inset: var(--space-3); margin: auto; width: auto; height: calc(100% - 2 * var(--space-3)); max-width: calc(100% - 2 * var(--space-3));
+    object-fit: contain; border-radius: var(--radius-sm); box-shadow: var(--shadow-float); }
+  .whole.wait::before { content: none; }
+  /* a cropped picture that drifts is a little wider than its frame */
+  .depth:not(.whole) img { inset: 0 calc(-1 * var(--space-4)); width: calc(100% + 2 * var(--space-4)); max-width: none; }
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .depth img { animation: drift linear both, sink linear both; animation-timeline: view(inline), view(block); }
+    }
+  }
+  @keyframes drift { from { transform: translateX(var(--space-4)); } to { transform: translateX(calc(-1 * var(--space-4))); } }
+  @keyframes sink { from { translate: 0 calc(-1 * var(--space-3)); } to { translate: 0 var(--space-3); } }
   .wait { background: var(--color-fill-1); }
   .wait::before { content: ''; position: absolute; inset: 0; background: var(--shimmer-gradient); background-size: 200% 100%;
     animation: sweep var(--shimmer-dur) linear infinite; }
