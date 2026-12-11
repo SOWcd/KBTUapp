@@ -62,22 +62,6 @@
   import { nameOf, reviewText } from '../../lib/subjects';
   import { compose, kept, keyOf, type Pic } from './ChannelCompose.svelte';
 
-  // The feed's look while one is being picked: thread (a flat stream, the face a rail beside the words), paper (the
-  // words large, a quiet byline, photos to the card's edges) or cards (the one before). ?forum=<look> picks it and this
-  // phone remembers. shortcut: three looks in one file; the two not picked go, with this switch.
-  const LOOKS = ['thread', 'paper', 'cards'] as const;
-  const look = (() => {
-    try {
-      const asked = new URLSearchParams(location.search).get('forum');
-      if (asked) localStorage.setItem('kb-forum', asked);
-      const v = asked ?? localStorage.getItem('kb-forum');
-      return LOOKS.find((l) => l === v) ?? 'thread';
-    } catch { return 'thread'; }
-  })();
-  const flat = look === 'thread', FACE = look === 'paper' ? 24 : 36;
-  // paper: a short post with nothing else in it is set as a heading
-  const big = (p: ChannelFeedPost) => look === 'paper' && !p.help && !p.topic && !p.photos?.length && p.body.length <= 80 && !p.body.includes('\n');
-
   // A card (or the "N new" line, the pill) comes and goes in place by opacity and a touch of scale, the compositor's
   // work; the others glide to their new places (flip). A height slide relaid the whole feed every frame and, with
   // flip on the same rows, moved them twice. scale, not transform: flip's translate and the leaving card's own
@@ -321,22 +305,20 @@
 
 <svelte:document bind:visibilityState={visibility} />
 
-<div class="page scroll" class:thread={flat} class:paper={look === 'paper'} bind:this={scroller} onscroll={(e) => { atTop = e.currentTarget.scrollTop < TOP + 40; }}>
+<div class="page scroll" bind:this={scroller} onscroll={(e) => { atTop = e.currentTarget.scrollTop < TOP + 40; }}>
   <PullSearch bind:value={q} placeholder={t('fc.search')} />
   <!-- new posts from the refresh while I read further down: a floating pill, never a jump -->
   <div class="pill">{#if waiting && !atTop}<span class="pin" transition:card>
     <Button kind="glass" size="s" onclick={seeNew}>{#snippet icon()}<ArrowUp size={16} strokeWidth={2.4} />{/snippet}{tn('fc.newSince', waiting)}</Button>
   </span>{/if}</div>
-  <div class="desk">
-    <!-- the way to write: the whole row is the tap (the prompt's button reaches over it); the ⋯ at its end, a button of
-         its own above that reach, holds the tab's other places -->
-    <div class="compose" data-compose>
-      <button class="open" onclick={write}>
-        {#if me}<Avatar person={me} size={36} tappable={false} />{:else}<span class="av anon" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>{/if}
-        <span class="prompt ellipsis">{t('fc.share')}</span>
-      </button>
-      <span class="places"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('fc.places')} onclick={(e) => { haptic.tap(); menu(e.currentTarget as Element, places, 'end'); }} /></span>
-    </div>
+  <!-- the way to write: the whole row is the tap (the prompt's button reaches over it); the ⋯ at its end, a button of
+       its own above that reach, holds the tab's other places -->
+  <div class="compose" data-compose>
+    <button class="open" onclick={write}>
+      {#if me}<Avatar person={me} size={36} tappable={false} />{:else}<span class="av anon" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>{/if}
+      <span class="prompt ellipsis">{t('fc.share')}</span>
+    </button>
+    <span class="places"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('fc.places')} onclick={(e) => { haptic.tap(); menu(e.currentTarget as Element, places, 'end'); }} /></span>
   </div>
 
   {#if feed.length}
@@ -356,10 +338,10 @@
           <!-- the face, the name and when, my mark; the post's one menu at the end -->
           <div class="head">
             <span class="rail">
-              {#if p.person}<Avatar person={p.person} size={FACE} />
+              {#if p.person}<Avatar person={p.person} size={36} />
               {:else}
                 <!-- anonymous: the mask; an author no longer here (a deleted account): the signature's initials -->
-                <span class="av" class:anon={p.anon} aria-hidden="true">{#if p.anon}<VenetianMask size={FACE / 2} strokeWidth={2} />{:else}{initials(p.sign)}{/if}</span>
+                <span class="av" class:anon={p.anon} aria-hidden="true">{#if p.anon}<VenetianMask size={18} strokeWidth={2} />{:else}{initials(p.sign)}{/if}</span>
               {/if}
               {#if fresh(p)}<span class="dot" aria-hidden="true"></span>{/if}
             </span>
@@ -377,7 +359,7 @@
           {#if p.help}<p class="flag"><LifeBuoy size={14} strokeWidth={2.4} aria-hidden="true" />{t('fc.help')} · {left(p.help.until)}</p>{/if}
           <!-- a review: its subject over the words, the way to that subject's card and its other reviews -->
           {#if sid}<button class="subj" onclick={() => { haptic.tap(); sheets.subject(sid); }}><BookOpen size={14} strokeWidth={2.2} aria-hidden="true" /><span class="ellipsis">{subjectName(sid, p.body)}</span></button>{/if}
-          <p class="tx" class:big={big(p)} class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
+          <p class="tx" class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
           <!-- right under the words it opens, above the photos -->
           {#if long[p.id] && !open[p.id]}<span class="more"><Button kind="plain" size="s" onclick={() => { open[p.id] = true; }}>{t('common.more')}</Button></span>{/if}
           <!-- the photos (up to 4, the channel's album): a tap shows them whole -->
@@ -414,12 +396,12 @@
           {#if live}
             {@const pick = pendingHearts[p.id] ?? p}
             <!-- one row while it fits (a narrow phone or many reactions wrap its second half under): the app's own heart,
-                 a small chip (its name is for screen readers only: the words were too big); Telegram's reactions as
+                 a bare icon (its name is for screen readers only: the words were too big); Telegram's reactions as
                  counts, read-only; then who replied (no ids come: a face's colour by its letter), Share, and the one
                  button to the talk in Telegram -->
             <div class="foot">
               <button class="heart" aria-pressed={pick.hearted} aria-label="{t('fc.appHearts')}: {pick.hearts}" onclick={() => heart(p)}>
-                <Heart size={flat ? 18 : 16} fill={pick.hearted ? 'currentColor' : 'none'} aria-hidden="true" />
+                <Heart size={18} fill={pick.hearted ? 'currentColor' : 'none'} aria-hidden="true" />
                 {#if pick.hearts}<span aria-hidden="true">{compact(pick.hearts)}</span>{/if}
               </button>
               {#if p.reactions.length}<span class="rx" role="img" aria-label="{t('fc.reactions')}: {p.reactions.map((r) => `${glyph(r.emoji)} ${r.n}`).join(', ')}">
@@ -428,7 +410,7 @@
               <span class="go">
                 {#if p.faces.length}<span class="faces" aria-hidden="true">{#each p.faces as f, i (i)}<span class="f" style:z-index={p.faces.length - i}><Avatar person={{ ...f, id: f.name.charCodeAt(0) }} size={20} tappable={false} /></span>{/each}</span>{/if}
                 <IconButton kind="plain" size="s" icon={Share} label={t('event.share')} onclick={() => share(p)} />
-                <Button kind={flat ? 'plain' : 'gray'} size="s" label="{t('fc.discuss')}{p.comments ? ` ${compact(p.comments)}` : ''} · {t('fc.comments')}" onclick={() => talk(p)}>
+                <Button kind="plain" size="s" label="{t('fc.discuss')}{p.comments ? ` ${compact(p.comments)}` : ''} · {t('fc.comments')}" onclick={() => talk(p)}>
                   {#snippet icon()}<TelegramMark size={16} />{/snippet}{t('fc.discuss')}{#if p.comments}<span class="n">{' '}{compact(p.comments)}</span>{/if}
                 </Button>
               </span>
@@ -459,24 +441,27 @@
   .pill { position: sticky; top: calc(var(--head-bottom) + var(--s-2) - var(--page-top)); z-index: var(--z-sticky); height: 0; display: flex; justify-content: center; }
   .pin { display: flex; height: max-content; }
 
-  /* the desk and a post: the app's card (ui/Card's surface and hair rim); content, so never glass */
-  .desk, .post { border-radius: var(--r-l); background: var(--surface); box-shadow: var(--card-rim); }
+  /* no cards: the way to write is a field on the ground; a post lies flat on it, the face a rail of its own, the name
+     and the time one line, the words beside the face, a hairline from the words' edge between posts; the row under the
+     words is bare icons and counts (no chips) */
   /* the writing row: the window's own top row (ChannelCompose .top), the same places and sizes */
-  .compose { position: relative; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); }
+  .compose { position: relative; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1) 0 var(--s-2); }
   .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); text-align: left; }
   .open::before { content: ''; position: absolute; inset: 0; } /* the whole row is the tap */
-  .prompt { flex: 1; min-width: 0; font: 450 var(--fs-body)/1.3 var(--font-text); color: var(--text-3); }
+  .prompt { flex: 1; min-width: 0; height: 40px; padding: 0 var(--s-4); border-radius: var(--r-full); background: var(--fill); font: 450 var(--fs-body)/40px var(--font-text); color: var(--text-3); }
   .places { position: relative; flex: none; display: flex; --plain-ink: var(--text-3); } /* above the row's reach */
   /* a review's subject: a quiet capsule over the words */
-  .subj { align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-top: var(--s-3); padding: 0 var(--s-3) 0 10px;
+  .subj { justify-self: start; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-top: var(--s-2); padding: 0 var(--s-3) 0 10px;
     border-radius: var(--r-full); background: var(--fill); color: var(--text-2); font: 600 var(--fs-cap)/1.2 var(--font-text); position: relative; }
   .subj::before { content: ''; position: absolute; inset: -8px 0; } /* 44 to the finger */
   .subj:active { opacity: 0.6; }
   .subj :global(svg) { flex: none; }
   .subj + .tx { margin-top: var(--s-2); }
 
-  .feed { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); }
-  .post { position: relative; display: flex; flex-direction: column; padding: var(--s-4); }
+  .feed { display: flex; flex-direction: column; }
+  .post { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: var(--s-3); padding: var(--s-4) 0; border-radius: var(--r-m); }
+  .item + .item .post::before { content: ''; position: absolute; top: 0; left: calc(36px + var(--s-3)); right: 0; height: 0.5px; background: var(--separator); }
+  .post > :not(.head) { grid-column: 2 / -1; }
   .feed:not(.settled) .post { animation: rise 320ms var(--ease) backwards; animation-delay: calc(var(--i) * 30ms); } /* the first screen settles top down */
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
   .post.off { opacity: 0.6; }
@@ -487,14 +472,14 @@
   .nw { display: flex; align-items: center; gap: var(--s-1); margin: var(--s-1) var(--s-2) 0; font: 600 var(--fs-cap)/1 var(--font-text); color: var(--accent-text); letter-spacing: 0.02em; }
   .nw::before, .nw::after { content: ''; flex: 1; height: 1px; margin: 0 var(--s-1); background: currentColor; opacity: 0.35; }
 
-  .head { display: flex; align-items: center; gap: var(--s-3); min-height: 36px; }
-  .rail { position: relative; flex: none; display: flex; }
+  .head { display: contents; }
+  .rail { grid-area: 1 / 1 / span 2; align-self: start; position: relative; display: flex; }
   .av { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2);
     color: var(--text-2); font: 600 var(--fs-cap)/1 var(--font-text); letter-spacing: 0.02em; }
   .av.anon { background: var(--fill-2); color: var(--text); }
-  /* new since my last visit: a small accent dot on the face's shoulder, cut out of it by the card */
-  .dot { position: absolute; top: 0; right: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface-solid); }
-  .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  /* new since my last visit: a small accent dot on the face's shoulder, cut out of it by the ground */
+  .dot { position: absolute; top: 0; right: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+  .who { grid-column: 2; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
   .who b { font: 600 var(--fs-body)/1.25 var(--font-text); color: var(--text); letter-spacing: -0.01em; }
   .name { display: flex; min-width: 0; max-width: 100%; padding: 0; text-align: left; }
   .name:active { opacity: 0.6; }
@@ -503,19 +488,18 @@
   .mk::before { content: '·'; margin-right: 6px; color: var(--text-3); }
   .mk.warning { color: var(--warning-text); }
   .mk.hot { color: var(--warning-text); text-transform: lowercase; } /* being discussed: a quiet tinted word by the time (no emoji: it shouted) */
-  .end { flex: none; display: flex; margin: -6px -10px -6px 0; --plain-ink: var(--text-3); }
-  .flag { display: flex; align-items: center; gap: 5px; margin-top: var(--s-3); color: var(--warning-text); font: 600 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0.01em; }
-  .flag + .tx { margin-top: var(--s-1); }
+  .end { grid-area: 1 / 3; align-self: start; display: flex; margin: -7px -8px -7px 0; --plain-ink: var(--text-3); }
+  .flag { display: flex; align-items: center; gap: 5px; margin-top: var(--s-1); color: var(--warning-text); font: 600 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0.01em; }
 
   /* the words: four whole lines ending in an ellipsis while closed (no fade: it read as a rendering fault); open, the
      height glides to the whole and then lets go (max-height: none: right whatever was measured) */
-  .tx { margin-top: var(--s-3); font: 450 var(--fs-body)/1.47 var(--font-text); letter-spacing: -0.006em; color: var(--text); white-space: pre-line; overflow-wrap: break-word;
+  .tx { margin-top: 2px; font: 450 var(--fs-body)/1.47 var(--font-text); letter-spacing: -0.006em; color: var(--text); white-space: pre-line; overflow-wrap: break-word;
     max-height: 5.9em; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   .tx.open { display: block; max-height: none; animation: unfold 420ms var(--ease); }
   @keyframes unfold { from { max-height: 5.9em; } to { max-height: var(--h); } }
   .more { display: flex; margin: 0 0 0 calc(-1 * var(--s-2)); --plain-ink: var(--text-2); }
   .more + .pics { margin-top: var(--s-1); } /* the button's own air is the gap */
-  .pics { display: grid; gap: 2px; margin-top: var(--s-3); border-radius: var(--r-s); overflow: hidden; box-shadow: 0 0 0 0.5px var(--line-2); } /* concentric: the card's 24 less its 16 */
+  .pics { display: grid; gap: 2px; margin-top: var(--s-3); border-radius: var(--r-m); overflow: hidden; box-shadow: 0 0 0 0.5px var(--line-2); }
   .pics.n2, .pics.n4 { grid-template-columns: 1fr 1fr; }
   .pics.n3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
   .pics.n3 .ph:first-child { grid-row: span 2; }
@@ -539,18 +523,17 @@
   .cnote { margin-top: var(--s-1); font: 450 var(--fs-cap)/1.35 var(--font-text); color: var(--text-3); }
   .who-came { flex: none; display: flex; }
   .who-came .f + .f { margin-left: -8px; }
-  .who-came :global(.av) { box-shadow: 0 0 0 2px var(--surface-solid); }
 
-  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-3) 0 calc(-1 * var(--s-1)); }
-  .heart { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0 var(--s-3); min-height: 32px; border-radius: var(--r-full);
-    background: var(--fill); color: var(--text-2); font: 600 var(--fs-cap)/1.2 var(--font-text); font-variant-numeric: tabular-nums; }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); margin: var(--s-2) 0 calc(-1 * var(--s-2)); }
+  .heart { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0; min-height: 32px; border-radius: var(--r-full);
+    color: var(--text-2); font: 600 var(--fs-sub)/1.2 var(--font-text); font-variant-numeric: tabular-nums; }
   .heart[aria-pressed='true'] { color: var(--danger-text); }
-  .heart::before { content: ''; position: absolute; inset: -6px -2px; } /* a 44 px tap target round the small chip */
-  .rx { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); padding-left: var(--s-1); }
+  .heart::before { content: ''; position: absolute; inset: -6px -12px; } /* a 44 px tap target round the small icon */
+  .rx { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
   .r { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font: 500 var(--fs-sub)/1 var(--font-text); font-variant-numeric: tabular-nums; }
   .e { font-size: var(--fs-body); line-height: 1; }
   /* the row's second half keeps to the right and takes what room is left, the faces first */
-  .go { flex: 1 0 auto; max-width: 100%; display: flex; align-items: center; justify-content: flex-end; gap: var(--s-1); --plain-ink: var(--text-3); }
+  .go { flex: 1 0 auto; max-width: 100%; display: flex; align-items: center; justify-content: flex-end; gap: var(--s-1); margin-right: calc(-1 * var(--s-3)); --plain-ink: var(--text-2); }
   .go > :global(.btn) { padding-inline: var(--s-3); }
   .n { margin-left: 5px; opacity: 0.6; font-variant-numeric: tabular-nums; }
   /* as many faces as that room holds, the newest first and on top: the ones that don't fit wrap to a second line, out
@@ -559,46 +542,5 @@
   .faces::before { content: ''; height: 20px; } /* line 1's first item, so even the first face wraps away when there is no room for it */
   .f { display: flex; }
   .f + .f { margin-left: -6px; }
-  .faces :global(.av) { box-shadow: 0 0 0 1.5px var(--surface-solid); }
-
-  /* thread: no cards. The way to write is a field on the ground; a post lies flat on it, the face a rail of its own,
-     the name and the time one line, the words beside the face, a hairline from the words' edge between posts; the
-     row under the words is bare icons and counts (no chips) */
-  .thread .desk { border-radius: 0; background: none; box-shadow: none; }
-  .thread .compose { padding: var(--s-1) 0 var(--s-2); }
-  .thread .prompt { height: 40px; padding: 0 var(--s-4); border-radius: var(--r-full); background: var(--fill); line-height: 40px; }
-  .thread .feed { gap: 0; margin-top: 0; }
-  .thread .post { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: var(--s-3); padding: var(--s-4) 0; border-radius: var(--r-m); background: none; box-shadow: none; }
-  .thread .item + .item .post::before { content: ''; position: absolute; top: 0; left: calc(36px + var(--s-3)); right: 0; height: 0.5px; background: var(--separator); }
-  .thread .head { display: contents; }
-  .thread .rail { grid-area: 1 / 1 / span 2; align-self: start; }
-  .thread .who { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
-  .thread .end { grid-area: 1 / 3; align-self: start; margin: -7px -8px -7px 0; }
-  .thread .post > :not(.head) { grid-column: 2 / -1; }
-  .thread .subj { justify-self: start; margin-top: var(--s-2); }
-  .thread .flag { margin-top: var(--s-1); }
-  .thread .tx { margin-top: 2px; }
-  .thread .subj + .tx { margin-top: var(--s-2); }
-  .thread .pics { border-radius: var(--r-m); }
-  .thread .dot { box-shadow: 0 0 0 2px var(--bg); }
-  .thread .faces :global(.av), .thread .who-came :global(.av) { box-shadow: 0 0 0 1.5px var(--bg); }
-  .thread .foot { gap: var(--s-2) var(--s-4); margin: var(--s-2) 0 calc(-1 * var(--s-2)); }
-  .thread .heart { padding: 0; background: none; font-size: var(--fs-sub); }
-  .thread .heart::before { inset: -6px -12px; }
-  .thread .rx { padding-left: 0; }
-  .thread .go { margin-right: calc(-1 * var(--s-3)); --plain-ink: var(--text-2); }
-
-  /* paper: the words lead. Who and when shrink to one quiet line over them; the words are set large, a short post
-     as a heading; photos run to the card's edges; the card has no rim */
-  .paper .feed { gap: var(--s-2); }
-  .paper .post { box-shadow: none; }
-  .paper .head { gap: var(--s-2); min-height: 24px; }
-  .paper .post .av { width: 24px; height: 24px; font-size: var(--fs-micro); }
-  .paper .dot { top: -2px; right: -2px; width: 8px; height: 8px; }
-  .paper .who { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
-  .paper .who b { font-size: var(--fs-sub); color: var(--text-2); }
-  .paper .tx { font-size: var(--fs-row); line-height: 1.45; letter-spacing: -0.014em; }
-  .paper .tx.big { font: 600 var(--fs-sec)/1.25 var(--font-display); letter-spacing: -0.022em; text-wrap: balance; }
-  .paper .pics { margin-inline: calc(-1 * var(--s-4)); border-radius: 0; box-shadow: none; }
-  .paper .foot { margin-top: var(--s-4); }
+  .faces :global(.av), .who-came :global(.av) { box-shadow: 0 0 0 1.5px var(--bg); }
 </style>
