@@ -11,7 +11,7 @@ from fastapi import APIRouter, BackgroundTasks, Body, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 
-from .. import bot, calpage, db, logic, media, receipt, texts, wallet
+from .. import bookings, bot, calpage, db, logic, media, receipt, texts, wallet
 from ..app import Con, Me, NoStore, _mini_app_only, _picture, board_on, forum_viewer, is_demo, log, read_upload
 from ..logic import ApiError, donations
 from .shared import Setup
@@ -64,7 +64,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"vol": x} if (x := logic.vol.summary(con, v)) else {}),
                                    **({"appeals": logic.appeals.summary(con, v)} if logic.appeals.on(con, cfg.appeals, v) else {}),
                                    **({"ask": logic.appeals.ask_summary(con, v)} if logic.appeals.ask_on(con, cfg.ask, v) else {}),
-                                   **({"library": logic.library.summary(con, v)} if logic.library.on(app.state.cfg.library, v) else {})}
+                                   **({"library": logic.library.summary(con, v)} if logic.library.on(app.state.cfg.library, v) else {}),
+                                   **({"psych": True} if bookings.on(con, app.state.cfg.psych, v) else {})}  # booking KBTU's psychologist here
 
     async def app_chats(uid: int, tg: int) -> None:
         """After /api/me's answer: am I in the app's channel and group (logic/appchats.py, once a day at most)."""

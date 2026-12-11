@@ -651,6 +651,10 @@ export const server = {
   channelReplyRestore: (id: Id): Promise<void> => call('POST', `/forum-replies/${id}/restore`), // a take-down undone
   mapFlaw: (f: { ver: string; floor: number; u: number; v: number; px: number; py: number; body: string }): Promise<void> => call('POST', '/map/flaws', f), // a long press on the map
   mapFlaws: (): Promise<{ id: Id; ver: string; floor: number; u: number; v: number; px: number | null; py: number | null; body: string; at: Ts; done: Ts | null }[]> => call('GET', '/map/flaws'), // the admin
+  // KBTU's psychologist (server bookings.py): never counted, never kept on the phone
+  slots: (): Promise<import('./types').Slots> => call('GET', '/slots'),
+  bookHour: (body: Record<string, unknown>): Promise<{ booked: Ts }> => call('POST', '/slots', body),
+  forgetSlot: (): Promise<void> => call('DELETE', '/slots'),
   // library seats (server logic/library.py): a scanned sticker's code goes with every seat action (I'm at the table)
   library: (): Promise<LibState> => call('GET', '/library'),
   libTable: (code: string): Promise<LibTable> => call('POST', '/library/table', { code }),

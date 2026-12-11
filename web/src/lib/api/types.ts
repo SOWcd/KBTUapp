@@ -407,6 +407,7 @@ export interface Me {
   appeals?: { consent: boolean; sg: boolean }; // appeals to SG are on for me (APPEALS); agreed to its section; SG's queue mine
   ask?: { consent: boolean; staff: boolean };  // the help desk (KRI's "Ask a person", ASK) is on for me; its own consent; its queue mine
   library?: { consent: boolean; legacy?: boolean };              // library seats are on for me (LIBRARY); agreed to its own consent (server library.CONSENT)
+  psych?: boolean;              // booking KBTU's psychologist in the app is on for me (server bookings.py, PSYCH)
   vol?: VolMe;                  // GET /api/me only: the volunteers ledger's club (server logic/vol.py, VOLUNTEERS); absent: nothing of it for me
   inChannel?: boolean;          // in the app's Telegram channel / topics group (server logic/appchats.py): Profile hides their rows
   inGroup?: boolean;
@@ -1156,3 +1157,6 @@ export interface AkoSlot { id: Id; at: Ts; minutes: number; cap: number; who: st
 export interface AkoDesk { manage: boolean; programs: AkoProgram[]; apps: AkoRow[]; slots: AkoSlot[]; days: Record<string, string>; cutoff: number }
 
 export interface MemberCounts { waiting: number; confirmed: number; added?: number; updated?: number; known?: number; bad?: number } // Admin's member list: still on the list, confirmed from it
+
+/** KBTU's psychologist (server bookings.py): my appointment, or their free hours and what their form asks; slots null: their site is down */
+export interface Slots { booked: Ts | null; slots?: Ts[] | null; questions?: { id: string; text: string; options: string[] }[]; needEmail?: boolean; name?: string; phone?: string; email?: string }

@@ -25,7 +25,7 @@ const dialog = (page: Page, k: Key, heading?: string | RegExp) => {
 const openMic = /^Open Mic: stand.up and music/;
 const awardCard = (page: Page) => page.getByRole('heading', { level: 2, name: tr('ach.first_in.name'), exact: true });
 
-/** the badge has finished turning (Hero's flip: 760 ms) */
+/** the badge has finished turning (Hero's flip, ui/turn.ts) */
 const turned = (page: Page) => expect.poll(() => page.locator(`button[aria-label="${tr('me.cardFront')}"]`)
   .evaluate((b) => b.closest('.card')!.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity).length)).toBe(0);
 
@@ -281,7 +281,7 @@ test('Back pressed while my badge is still turning to its QR side turns it face 
   const photo = page.getByRole('button', { name: tr('look.photo'), exact: true });
   await expect(photo).toBeVisible();
 
-  // a quick "show my QR, no, back": the press comes during the 760 ms turn
+  // a quick "show my QR, no, back": the press comes during the turn
   await page.getByRole('button', { name: tr('me.qr'), exact: true }).click();
   await backShown(dana, true);
   await dana.back.press();
