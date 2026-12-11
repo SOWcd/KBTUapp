@@ -15,7 +15,8 @@ from .daily import day_of, visit
 COOKIE = "__Host-kb-session"
 BOT_COOKIE = "__Host-kb-login"
 BOT_AGE = 300
-BOT_LIMIT = 20  # per IP in five minutes, including spent attempts
+BOT_LIMIT = 100  # per IP in five minutes, spent attempts too: the whole campus is one IP
+BOT_TRIES = 5  # wrong codes before an attempt is dead
 IDLE = 60 * 86400
 MAX_AGE = 90 * 86400
 STAFF_MAX_AGE = 14 * 86400
@@ -76,35 +77,39 @@ def bot_start(con, ip: str, key: bytes, t: int) -> tuple[str, str]:
     return nonce, cookie
 
 
-def bot_pending(con, nonce: str, t: int) -> bool:
-    return one(con, "SELECT 1 FROM web_bot_logins WHERE digest = ? AND created_at > ? AND browser IS NOT NULL AND tg_id IS NULL",
-               _bot_digest(nonce), t - BOT_AGE) is not None
-
-
-def bot_confirm(con, digest: bytes, tg: dict, t: int) -> bool:
-    """Only the private callback's Telegram user, never a user ID supplied in the link or message."""
+def bot_code(con, nonce: str, tg: dict, key: bytes, t: int) -> str | None:
+    """/start from this Telegram user: their one-time code, shown to them alone. It signs in only the browser that began
+    the attempt (its cookie), so opening someone else's link gives that person nothing. The first user keeps the attempt."""
     uid = tg.get("id")
     if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot"):
-        return False
+        return None
     profile = {k: tg[k] for k in ("first_name", "last_name", "username", "language_code") if isinstance(tg.get(k), str)}
+    digest = _bot_digest(nonce)
     with db.tx(con):
         if one(con, "SELECT 1 FROM users WHERE tg_id = ? AND banned_at IS NOT NULL", uid):
-            return False
-        return bool(con.execute("""UPDATE web_bot_logins SET tg_id = ?, profile = ?
-            WHERE digest = ? AND created_at > ? AND browser IS NOT NULL AND tg_id IS NULL""",
-                                (uid, json.dumps(profile), digest, t - BOT_AGE)).rowcount)
+            return None
+        mine = con.execute("""UPDATE web_bot_logins SET tg_id = ?, profile = ?
+            WHERE digest = ? AND created_at > ? AND browser IS NOT NULL AND (tg_id IS NULL OR tg_id = ?)""",
+                           (uid, json.dumps(profile), digest, t - BOT_AGE, uid)).rowcount
+    return _code(key, digest) if mine else None
 
 
-def bot_consume(con, nonce: object, cookie: str, t: int) -> dict | None:
-    """Called inside the session-issuing transaction: a spent attempt still counts toward its IP's cap."""
-    row = one(con, "SELECT * FROM web_bot_logins WHERE digest = ? AND browser = ? AND created_at > ?",
-              _bot_digest(nonce), _digest(cookie), t - BOT_AGE)
-    if row is None:
-        raise ApiError("forbidden", "web_login")
-    if row["tg_id"] is None:
+def _code(key: bytes, digest: bytes) -> str:
+    return f"{int.from_bytes(hmac.digest(key, b'web-login-code:' + digest, 'sha256')[:8]) % 10**6:06d}"
+
+
+def bot_consume(con, code: object, cookie: str, key: bytes, t: int) -> dict | None:
+    """Called inside the session-issuing transaction: a spent attempt still counts toward its IP's cap. None: refused;
+    the caller commits first, so the wrong code is counted."""
+    row = one(con, "SELECT * FROM web_bot_logins WHERE browser = ? AND created_at > ? AND tg_id IS NOT NULL AND tries < ?",
+              _digest(cookie), t - BOT_AGE, BOT_TRIES)
+    if row is None or not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
+        return None
+    if not hmac.compare_digest(code, _code(key, row["digest"])):
+        con.execute("UPDATE web_bot_logins SET tries = tries + 1 WHERE digest = ?", (row["digest"],))
         return None
     con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL WHERE digest = ?", (row["digest"],))
-    # Telegram callbacks have no photo URL; keep the one verified by an earlier sign-in.
+    # Telegram messages have no photo URL; keep the one verified by an earlier sign-in.
     photo = one(con, "SELECT tg_photo_url FROM users WHERE tg_id = ?", row["tg_id"])
     return {**json.loads(row["profile"]), "id": row["tg_id"], "allows_write_to_pm": True,
             "photo_url": photo[0] if photo else None}

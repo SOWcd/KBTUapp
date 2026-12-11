@@ -86,7 +86,18 @@ export const finder: { open: (() => void) | null } = { open: null };
 
 export function close(id?: number, byUser = id == null): void {
   const o = id == null ? [...overlays].reverse().find((x) => !x.closing) : overlays.find((x) => x.id === id);
-  if (o) { o.byUser = byUser; o.closing = true; }
+  if (o) { o.byUser = byUser; o.closing = true; sweep(o.id); }
+}
+// An exit ends by its animation's onfinish, and a webview hidden meanwhile (the tap also left the app) can lose it: the
+// faded-out layer then stayed over the page and took every swipe. Two looks a second apart: a timer held while hidden
+// comes due on the return, with the animation still to end
+function sweep(id: number, last = false): void {
+  setTimeout(() => {
+    if (!overlays.some((o) => o.id === id && o.closing)) return;
+    if (!last) return sweep(id, true);
+    count('lock.overlay');
+    removeOverlay(id);
+  }, 1000);
 }
 
 /** Out of a club I just left: its whole stack goes (Studio under Team would fall back to my next club) and the Clubs

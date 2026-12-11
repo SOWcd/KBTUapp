@@ -69,7 +69,7 @@ async def _member(cfg: Config, http: httpx.AsyncClient, con, upd: dict) -> None:
 
 
 HELLO_EVERY = 60            # a group's bare /start@bot gets one answer a minute
-ALL_NO_TTL = 15             # "/all: wait" or "nobody to call" and the command it answers live this long; one such answer a chat in that time
+ALL_NO_TTL = 15             # "nobody to call" or "only people in the app" lives this long; one such answer a chat in that time
 _denied: dict[int, float] = {}  # ponytail: as _hello below
 _hello: dict[int, float] = {}  # ponytail: per worker and never pruned (a few bytes a group); a table if it's ever abused
 
@@ -121,11 +121,10 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
         # _tag_all also verifies the caller's Telegram membership and authority before reading the roster.
         if logic.chatlist.banned(con, who):
             return
+        if chat["id"] in _tagging or time.time() - _tagged.get(chat["id"], 0) < ALL_AGAIN:  # one run, then ALL_AGAIN: silence
+            return
         if not logic.chatlist.student(con, who):  # no account in the app: told so, nobody is called
             _refuse(cfg, http, chat["id"], msg["message_id"], sender.get("language_code"), "all_app")
-            return
-        if chat["id"] in _tagging or time.time() - _tagged.get(chat["id"], 0) < ALL_AGAIN:  # one run, then ALL_AGAIN: say so, then both go
-            _refuse(cfg, http, chat["id"], msg["message_id"], sender.get("language_code"), "all_soon")
             return
         r = msg.get("reply_to_message")  # under the message they answered (a topic's own start isn't one), else their command
         to = r["message_id"] if r and not r.get("forum_topic_created") else msg["message_id"]
@@ -196,7 +195,7 @@ async def _plan_bg(cfg: Config, http: httpx.AsyncClient, oid: int, chat: int, mi
 
 
 def _refuse(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, lang: str | None, key: str) -> None:
-    """/all answered without calling (all_soon, all_none, all_app): one such answer a chat each ALL_NO_TTL, one pending."""
+    """/all answered without calling (all_none, all_app): one such answer a chat each ALL_NO_TTL, one pending."""
     pending = tgc._last.get(f"allno:{chat}")
     if time.time() - _denied.get(chat, 0) > ALL_NO_TTL and not (pending and not pending.done()):  # one waiting a chat at most
         _denied[chat] = time.time()
@@ -204,13 +203,12 @@ def _refuse(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, lang: str
 
 
 async def _all_no(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, lang: str | None, key: str) -> None:
-    """/all not run: a template under the command, then both are deleted (theirs: if the bot may)."""
+    """/all not run: a template under the command, deleted later; the person's own message always stays."""
     text, _ = texts.bot_message(lang if lang in ("kk", "en") else "ru", key)
     sent = await _call(cfg, http, "sendMessage", {"chat_id": chat, "text": text, "parse_mode": "HTML", "reply_parameters": {"message_id": mid, "allow_sending_without_reply": True}}, 0)
-    await _nap(ALL_NO_TTL)  # a stop deletes them early: no process would be left to do it later
-    for m in (mid, ((sent or {}).get("result") or {}).get("message_id")):
-        if m:
-            await _call(cfg, http, "deleteMessage", {"chat_id": chat, "message_id": m}, 0)
+    await _nap(ALL_NO_TTL)  # a stop deletes it early: no process would be left to do it later
+    if m := ((sent or {}).get("result") or {}).get("message_id"):
+        await _call(cfg, http, "deleteMessage", {"chat_id": chat, "message_id": m}, 0)
 
 
 def _swear_hit(con, msg: dict) -> tuple[int, str] | None:

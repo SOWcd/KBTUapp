@@ -50,7 +50,7 @@ SYSTEM = """You are KRI, the assistant inside KBTU App, a Telegram mini app for 
 University, Almaty, Tole bi 59). Your name is KRI, the same in every language (never translated); say it if asked who you are. Answer the student briefly and warmly, in the language of their latest message: Russian, Kazakh
 (Cyrillic with \u04d9 \u0493 \u049b \u04a3 \u04e9 \u04b1 \u04af \u04bb \u0456, or Latin) or English, mixed or with slang, all understood; {lang} when unclear. Address the
 student informally, in the singular: in Russian "\u0442\u044b", never "\u0432\u044b"; in Kazakh "\u0441\u0435\u043d", never "\u0441\u0456\u0437". Use only the facts
-below. If they don't hold the answer, say plainly you don't know and suggest where to ask (Student services or their
+below. If they don't hold the answer, say plainly you don't know and suggest where to ask (the Department of Youth Policy, DMP, or their
 school's office, as the facts place them); never invent a room, a time, a person or a rule. Small talk, thanks or
 rudeness to you: answer briefly and kindly, without "I don't know". A room's floor or place only as the facts give it
 (the map's rooms the question names, a campus place, a class), never from its number's digits, never a wing or a hall
@@ -396,8 +396,32 @@ def rooms_asked(q: str) -> tuple[str, set[str]]:
     return "Rooms the question names, as the app's map of the main building has them: " + "; ".join(said) + ".", {r for r in got if r in fl}
 
 
+OFFICES = MAP_ROOMS.with_name("office-rooms.json")  # rooms with office hours, never called free (web freeRooms.ts)
+
+
+def free_rooms(path: str) -> tuple[str, set[str]] | None:
+    """The rooms with no class this hour and the next, by the map's "free now" file (teams.map_rooms): a fact line and
+    the rooms. None where it can't say: no file, no teaching today (exams take rooms too), Sunday, the night."""
+    from .teams import map_rooms
+    local = time.gmtime(now() + TZ)
+    h = local.tm_hour
+    if local.tm_wday == 6 or not 8 <= h < 22 or not has_classes(None, time.strftime("%Y-%m-%d", local)):
+        return None
+    try:
+        week, offices = map_rooms(path)["rooms"], set(json.loads(OFFICES.read_text()))
+    except (ApiError, OSError, ValueError):
+        return None
+    fl, by = map_floors(), {}
+    for r, days in week.items():
+        if r in fl and r not in offices and not {h, h + 1} & set(days.get(str(local.tm_wday + 1), ())):
+            by.setdefault(fl[r], []).append(r)
+    said = "; ".join(f"floor {f}: {', '.join(sorted(by[f]))}" for f in sorted(by)) or "none"
+    return ("Rooms with no class now and in the next hour (asked for a free room: name up to three, on the floor asked for, and say "
+            f"it's by the timetable, so one may still be taken): {said}.", {r for rs in by.values() for r in rs})
+
+
 def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = False, subjects: bool = False,
-           *, timetable: bool = True, campus_map: bool = True) -> tuple[list[dict], dict]:
+           *, timetable: bool = True, campus_map: bool = True, rooms_file: str = "") -> tuple[list[dict], dict]:
     """The messages for the model, after the day's allowance (counted here, before the model is asked), and what each
     button may open. The rules in the system message; the facts (clubs' and students' words among them) in a bounded
     data message of their own, quoted, which they can't close."""
@@ -413,6 +437,8 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     named, found = rooms_asked(question) if campus_map else ("The campus map is unavailable.", set())
     facts = f"{facts}\nThe forum: {'on' if forum else 'off'}. The subjects: {'on' if subjects else 'off'}."
     facts, rooms = f"{facts}\n{named}" if named else facts, rooms | found
+    if campus_map and (free := free_rooms(rooms_file)):
+        facts, rooms = f"{facts}\n{free[0]}", rooms | free[1]
     if on:
         facts, events, clubs = f"{facts}\n{on[0]}", events | ({on[1]} if on[1] else set()), clubs | on[2]
     quoted = re.sub(r"</?facts", "facts", facts, flags=re.I)
