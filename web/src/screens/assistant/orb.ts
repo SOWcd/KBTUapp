@@ -11,7 +11,7 @@ import { kri, type Iris } from '../../lib/state/sheets';
 import { variant } from '../../lib/variant';
 import { motion } from '../../ui/motion';
 
-const FLY = 380, RISE = 'cubic-bezier(.15, .75, .25, 1)', ACROSS = 'cubic-bezier(.45, 0, .35, 1)';
+const FLY = 380, RISE = 'cubic-bezier(.15, .75, .25, 1)', FALL = 'cubic-bezier(.3, .45, .45, 1)', ACROSS = 'cubic-bezier(.45, 0, .35, 1)';
 let live: Animation[] = [], spark: HTMLElement | null = null, glyph: SVGElement | null = null, shaped: HTMLElement | null = null;
 
 /** whatever is still playing ends here: Back mid-open, a second opening */
@@ -42,7 +42,7 @@ function fly(i: Iris, to: DOMRect, back: boolean): Animation {
   const t = { duration: back ? 300 : FLY, delay: back ? 100 : 0, fill: 'both', direction: back ? 'reverse' : 'normal' } as const;
   // an arc: up on one curve, across on another (two properties of one box)
   play(w, [{ translate: '0 0' }, { translate: `${dx}px 0` }], { ...t, easing: ACROSS });
-  play(w, [{ transform: 'translateY(0)' }, { transform: `translateY(${dy}px)` }], { ...t, easing: RISE });
+  play(w, [{ transform: 'translateY(0)' }, { transform: `translateY(${dy}px)` }], { ...t, easing: back ? FALL : RISE }); // (reversed: FALL gathers speed gently, RISE the other way would drop like a stone)
   // it turns and swells into the sphere, gone as the sphere takes over
   return play(d, [{ transform: 'scale(1) rotate(0deg)', opacity: 1 }, { transform: `scale(${grown * 0.7}) rotate(70deg)`, opacity: 1, offset: 0.6 }, { transform: `scale(${grown}) rotate(90deg)`, opacity: 0 }],
     { ...t, easing: 'ease-in-out' });
@@ -55,7 +55,7 @@ function lift(el: HTMLElement, i: Iris, back: boolean): Animation {
   el.style.borderRadius = '40px';
   el.style.transformOrigin = `${i.x - b.left}px ${i.y - b.top}px`;
   if (back) {
-    const a = play(el, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(0.6)', opacity: 0 }], { duration: m.base + 60, easing: m.easeIn, fill: 'forwards' });
+    const a = play(el, [{ transform: 'scale(1)', opacity: 1 }, { opacity: 0, offset: 0.7 }, { transform: 'scale(0.6)', opacity: 0 }], { duration: m.base + 60, easing: m.easeIn, fill: 'forwards' });
     a.addEventListener('finish', () => caught(i));
     return a;
   }
@@ -69,7 +69,7 @@ kri.open = (el, i) => {
   clear();
   const way = variant('kri'), to = mark(el), m = motion();
   if (way === 'lift' || (way === 'spark' && !to)) return lift(el, i, false);
-  const up = play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+  const up = play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }); // quick: two pages of words never read through each other
   if (!to) return up;
   if (way === 'veil') {
     play(to, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
@@ -98,9 +98,9 @@ kri.shut = (el, i) => {
         if (glyph) glyph.style.visibility = '';
         glyph = null; caught(i);
       });
-      // the screen goes as the glyph sets off; the last of the clock is the glyph landing over the page
-      return play(el, [{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0, offset: 0.8 }, { opacity: 0 }], { duration: 400, fill: 'forwards' });
+      // the screen goes at once, quickly; the rest of the clock is the glyph falling home over the page
+      return play(el, [{ opacity: 1 }, { opacity: 0, offset: 0.45 }, { opacity: 0 }], { duration: 400, fill: 'forwards' });
     }
   }
-  return play(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: m.easeIn, fill: 'forwards' });
+  return play(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: m.easeIn, fill: 'forwards' });
 };
