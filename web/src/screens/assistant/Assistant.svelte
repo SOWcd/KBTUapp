@@ -60,6 +60,7 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Particles from './Particles.svelte';
+  import './orb';
   import { keyboard as kbd } from '../../lib/state/keyboard.svelte';
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
 
@@ -256,7 +257,7 @@
   <div class="list" bind:this={list} bind:clientHeight={listH}>
     {#if !chat.turns.length}
       <div class={['empty', { up: kbd.h > 0, tight }]} style:--kb="{kbd.h}px" style:--sug="{sugH}px">
-        <i class="mark"><Particles size={200} energy={rec || hearing ? 1 : draft.trim() ? 0.5 : 0} hold={covered || tight} /></i>
+        <i class="mark" data-iris-to><Particles size={200} energy={rec || hearing ? 1 : draft.trim() ? 0.5 : 0} hold={covered || tight} /></i>
         <div class="words" bind:clientHeight={wordsH}>
           <h2 class="greeting clamp-2">{#if chat.ctx}{t('as.about', { title: chat.ctx.title })}{:else}{hello[0]}{first ? ', ' : ''}<b>{first}</b>{hello[1]}{/if}</h2>
           <!-- the questions as plain lines under the greeting: words alone, no tiles -->

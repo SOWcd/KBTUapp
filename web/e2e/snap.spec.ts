@@ -4,7 +4,7 @@
 // Pixels differ between machines (fonts, the GPU), so the pictures are taken only by Chromium from Playwright's Linux
 // image (`npm run e2e:snap`: e2e/linux.sh sets PW_WS); without it a test still checks the layout (fixtures.ts `look`: nothing
 // wider than the screen, no text out of its button). Accepting a change: e2e/README.md.
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { test, expect, settled, mapItem, type Phone } from './fixtures';
 import main from '../src/lib/i18n/ru';
 import clubWords from '../src/lib/i18n/club.ru';
@@ -509,6 +509,44 @@ test('the anthem', async ({ open }) => {
   expect(await sheet.getByRole('heading', { name: tr('anthem.title') }).evaluate((h) => { const r = h.getBoundingClientRect(); return h.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
   await shot(p, 'anthem', sheet); // the sheet alone: the Profile dimmed above it settles at its own pace (a friend's face)
 });
+
+// The looks still being chosen between (src/lib/variant.ts), for the owner to pick from: saved beside the baselines
+// (e2e/snapshots/ux: looked at, never compared, never committed). Go with the losing looks once he picks.
+const looked = async (p: Phone, name: string, info: TestInfo) => {
+  await p.look(name);
+  expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/${name}-${info.project.name}.png` });
+};
+for (const v of ['faces', 'rows'] as const) {
+  test(`Friends, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Dana', { path: `/?v=friends:${v}` }));
+    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+    await p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first().click();
+    await expect(p.page.getByRole('dialog', { name: tr('page.friends') }).getByRole('button', { name: /Ali Nurlanov/ })).toBeVisible();
+    await p.page.clock.fastForward(5000);
+    await looked(p, `friends-${v}`, info);
+  });
+}
+// the assistant's button on its way (lib/state/sheets.ts): the opening stopped at three moments, motion on for this one
+for (const v of ['orb', 'bloom'] as const) {
+  test(`the assistant opens, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=kri:${v}` }));
+    await p.page.emulateMedia({ reducedMotion: 'no-preference' });
+    await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
+    const sheet = p.page.getByRole('dialog', { name: tr('as.title') });
+    await sheet.waitFor({ state: 'attached' });
+    for (const ms of [160, 300, 440]) {
+      // the opening's own animations alone (clip-path on the sheet, the orb's): the rest play on
+      await p.page.evaluate((at) => { for (const a of document.getAnimations()) {
+        const el = (a.effect as KeyframeEffect).target;
+        if (el?.matches('.iris-orb, [role=dialog]')) { a.pause(); a.currentTime = at; }
+      } }, ms);
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/kri-${v}-${ms}-${info.project.name}.png` });
+    }
+    await p.page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { /* an endless one */ } });
+    await expect(sheet).toBeVisible();
+  });
+}
 
 test('the assistant\'s welcome', async ({ open }) => {
   const p = await ali(open);

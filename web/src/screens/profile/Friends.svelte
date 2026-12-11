@@ -8,6 +8,8 @@
   import X from '@lucide/svelte/icons/x';
   import EyeOff from '@lucide/svelte/icons/eye-off';
   import QrCode from '@lucide/svelte/icons/qr-code';
+  import UserPlus from '@lucide/svelte/icons/user-plus';
+  import { variant } from '../../lib/variant';
   import { api, ApiErr, type EventCard, type FriendRow, type Suggestion } from '../../lib/api';
   import { hideRequestCv } from '../../lib/api/friendCv';
   import { asked, offerDue, offerLater, restored, without } from '../../lib/pymk';
@@ -40,6 +42,8 @@
   import { screenful } from '../../lib/screenful.svelte';
 
   let { overlay }: { overlay: Overlay } = $props();
+  // faces: the friends as faces in a grid under the sheet's own heading, Add beside it; rows: the list as it was
+  const faces = variant('friends') === 'faces';
   const me = $derived(session.me);
   const f = $derived(data.friends);
   onMount(() => { if (me?.student) void loadFriends(); });
@@ -131,7 +135,8 @@
     if (list[i]) touchAhead(e, () => prefetchPerson(list[i].person.id)); }}>{@render body()}</div>
 {/snippet}
 
-<Sheet {overlay} tall title={t('page.friends')} icon={UsersRound}>
+{#snippet add()}{#if me?.student}<IconButton icon={UserPlus} label={t('fr.add')} onclick={() => sheets.addFriend()} />{/if}{/snippet}
+<Sheet {overlay} tall title={t('page.friends')} heading={faces ? t('page.friends') : undefined} actions={faces ? add : undefined} icon={UsersRound}>
 <div class="friends">
   {#if session.ready && !me?.student}
     <section class="hello">
@@ -192,7 +197,21 @@
       </section>
     {/if}
 
-    {#if f.friends.length}
+    {#if f.friends.length && faces}
+      <section class="faces">
+        <header class="fhd"><span class="cnt">{tn('fr.count', list.length)}</span>{#if list.length > 1}<SortChip list="friends" orders={ORDERS} />{/if}</header>
+        <div class="grid">
+          {#each list.slice(0, draw.n) as r (r.person.id)}
+            {@const next = nextOf(r)}
+            <button class="face" onclick={() => sheets.person(r.person.id)} onpointerdown={(e) => touchAhead(e, () => prefetchPerson(r.person.id))}>
+              <span class="fa"><Avatar person={r.person} size={60} tappable={false} />{#if next && dayNo(next.startsAt) === today}<i class="live"></i>{/if}</span>
+              <span class="fn">{withNick(r.fullName, r.person)}</span>
+              <span class="fs">{next ? next.title : line(r)}</span>
+            </button>
+          {/each}
+        </div>
+      </section>
+    {:else if f.friends.length}
       {#snippet all()}
         <Group caption={tn('fr.count', list.length)} aside={list.length > 1 ? sort : undefined}>
           {#each list.slice(0, draw.n) as r (r.person.id)}
@@ -247,6 +266,19 @@
   /* going somewhere today: a green ring, like a story */
   .av.live::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--success); }
   .empty { display: flex; flex-direction: column; align-items: center; }
+
+  /* faces: no card under them, the faces are the page; three across a phone, more on a wider sheet */
+  .fhd { display: flex; align-items: baseline; margin: 0 var(--s-1) var(--s-4); }
+  .cnt { font: 450 var(--fs-body)/1.3 var(--font-text); color: var(--text-3); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--s-5) var(--s-2); }
+  .face { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 0 2px; text-align: center; border-radius: var(--r-m); transition: opacity var(--t-fast); }
+  .face:active { opacity: 0.6; }
+  .fa { position: relative; display: flex; margin-bottom: var(--s-2); }
+  /* going somewhere today: the one dot of colour, on the sheet's own ground */
+  .live { position: absolute; right: 1px; bottom: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--sheet); }
+  .fn, .fs { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .fn { -webkit-line-clamp: 2; line-clamp: 2; font: 600 var(--fs-sub)/1.25 var(--font-text); letter-spacing: -0.006em; color: var(--text); }
+  .fs { -webkit-line-clamp: 2; line-clamp: 2; font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); }
 
   /* People you may know: a row of cards the width of the page, swiped sideways */
   .strip { display: flex; gap: var(--s-3); overflow-x: auto; margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter);
