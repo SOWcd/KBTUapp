@@ -1015,7 +1015,7 @@ const ru = {
   'set.app': "Приложение",
   'set.name': "Имя",
   'look.lanyard': "Бейджики",
-  'look.discard': "Сбросить изменения?",
+  'look.saveAsk': "Сохранить изменения?",
   'look.discardGo': "Сбросить",
   'look.photo': "Фото",
   'look.fromTg': "Из Telegram",

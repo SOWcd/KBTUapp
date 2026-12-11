@@ -1012,7 +1012,7 @@ const en: Dict = {
   'set.app': "App",
   'set.name': "Name",
   'look.lanyard': "Badges",
-  'look.discard': "Discard changes?",
+  'look.saveAsk': "Save changes?",
   'look.discardGo': "Discard",
   'look.photo': "Photo",
   'look.fromTg': "From Telegram",

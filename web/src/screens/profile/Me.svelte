@@ -202,12 +202,15 @@
   function untry() {
     if (ui.tryOn) { say(t(isArchived(ui.tryOn.id) ? 'look.archived' : ui.tryOn.school ? (session.me?.student?.school ? 'look.lockedSchool' : 'look.noSchoolYet') : 'look.locked', { name: ui.tryOn.name }), 'locked_3d'); ui.tryOn = null; }
   }
-  // Back (or Escape) in the editor: to the list; a change not saved asks first (iOS's "Discard changes?")
+  // Back (or Escape) in the editor: to the list; a change not saved asks first: save, drop it, or stay
   async function unedit() {
     if (dirty()) {
       const o = overlays.find((x) => x.id === etok);
       if (o) o.closing = false;
-      if (!(await sheets.ask({ title: t('look.discard'), ok: t('look.discardGo'), cancel: t('common.cancel'), danger: true })) || !edit) return;
+      let dropped = false;
+      const yes = await sheets.ask({ title: t('look.saveAsk'), ok: t('common.save'), cancel: t('common.cancel'), drop: { label: t('look.discardGo'), go: () => (dropped = true) } });
+      if (edit && yes) save();
+      if (!edit || !dropped) return;
     }
     haptic.soft();
     ui.tryOn = null; ui.look = null;
