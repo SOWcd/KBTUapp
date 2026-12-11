@@ -1,6 +1,8 @@
 // The Afisha's first screen redone, for the owner to pick from: ?ux=a the marquee, ?ux=b the ticket under the week,
 // ?ux=c the bento (screens/afisha/First.svelte), ?ux=26 the Today screen on the new design system
 // (screens/afisha/Today26.svelte); all lazy chunks. No switch: the screen as it ships.
+// Today's big card in three looks (ds/HeroCard): ?ux=26 the poster whole on its frost with a glass plate, ?ux=26b the
+// poster edge to edge under a glass island, ?ux=26c the poster whole on a plain surface.
 // The switch stays on this device until ?ux=0, and in Telegram it is the start link: ?startapp=ux26 (off: ux0).
 // shortcut: a link switch, not a setting; once he picks, the winner moves into List.svelte and this file goes
 import { tg } from './tg';
@@ -19,4 +21,6 @@ function read(): string | null {
 }
 const v = read();
 // Dec 10 owner: the iOS 26 Today is everyone's home; ?ux=0 (startapp=ux0) brings the old one back on a device
-export const ux = LOOKS.find((k) => k === v) ?? (v === null ? '26' : null);
+const card = /^26([bc])$/.exec(v ?? '')?.[1];
+export const ux = card ? '26' : LOOKS.find((k) => k === v) ?? (v === null ? '26' : null);
+export const hero = card === 'b' ? 'bleed' : card === 'c' ? 'stage' : 'fit';

@@ -149,25 +149,26 @@ test.describe('the floating button, its three looks', () => {
   });
 });
 
-// The Today preview on the design system (?ux=26, screens/afisha/Today26.svelte), looked at like the three above: on a
-// tall iPhone and on a budget Android's short screen (the next section must still show above the island), without
-// covers, over a dark poster, and over a near-white one under a title of several lines (the words must hold on it).
-for (const [size, viewport] of [['tall', { width: 390, height: 844 }], ['short', { width: 360, height: 640 }]] as const) test.describe(`the Today preview, ${size}`, () => {
+// Today on the design system (screens/afisha/Today26.svelte) with its big card in each of its three looks (lib/ux.ts:
+// ?ux=26 fit, 26b bleed, 26c stage), looked at like the three above: on a tall iPhone and on a budget Android's short
+// screen (the card must end above the island), without covers, over a dark poster, and over a near-white one under a
+// title of several lines (the words must hold on it).
+for (const [size, viewport] of [['tall', { width: 390, height: 844 }], ['short', { width: 360, height: 640 }]] as const) test.describe(`Today, ${size}`, () => {
   test.use({ viewport, deviceScaleFactor: 2 });
-  test('look 26', async ({ open }, info) => {
-    let p = await settled(await open('Ali', { path: '/?ux=26' }));
+  for (const v of ['26', '26b', '26c'] as const) test(`look ${v}`, async ({ open }, info) => {
+    let p = await settled(await open('Ali', { path: `/?ux=${v}` }));
     for (const name of ['plain', 'cover', 'cover-bright'] as const) {
       if (name !== 'plain') p = await covered(p, name, 
         (e) => (name === 'cover-bright' && e.title !== 'Board games night' ? { title: `${e.title}: a long evening of games, quizzes and a title that never ends` } : {}));
       await expect(p.page.locator('.heroes')).toBeVisible(); // the look is a lazy chunk
       await p.page.clock.fastForward(5000);
       await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
-      await p.look(`ux-26-${size}-${name}`);
-      expect.soft(await sticksOut(p.page), `ux-26-${size}-${name}: past the screen's sides`).toEqual([]);
-      // the section under the lead starts above the tab bar
-      const bar = await nav(p.page).boundingBox(), next = await p.page.locator('.t26 h2').first().boundingBox();
-      if (bar && next) expect.soft(next.y, `ux-26-${size}-${name}: the next section shows above the bar`).toBeLessThan(bar.y);
-      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/today26-${size}-${name}-${info.project.name}.png`, animations: 'disabled' });
+      await p.look(`ux-${v}-${size}-${name}`);
+      expect.soft(await sticksOut(p.page), `ux-${v}-${size}-${name}: past the screen's sides`).toEqual([]);
+      // the card, the screen's one big thing, ends above the tab bar: its action is never under it
+      const bar = await nav(p.page).boundingBox(), cards = await p.page.locator('.heroes').boundingBox();
+      if (bar && cards) expect.soft(cards.y + cards.height, `ux-${v}-${size}-${name}: the card ends above the bar`).toBeLessThanOrEqual(bar.y);
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/today${v}-${size}-${name}-${info.project.name}.png`, animations: 'disabled' });
     }
   });
 });
@@ -576,6 +577,35 @@ test('the campus map at 430 px', async ({ open, page }) => {
   await shot(p, 'map-430-f2');
   await closer(p);
   await shot(p, 'map-430-f2-zoom');
+});
+
+// a way over several floors, the basement the last: every step stays on our map (it handed over to another one there)
+test('the campus map: a way down to the basement', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  const others: string[] = [], floors = new Set<string>();
+  page.on('request', (r) => {
+    const m = /\/map\/([^/]+)\/f(\d)\//.exec(r.url());
+    if (m) (/^k5d?$/.test(m[1]) ? floors.add(m[2]) : others.push(r.url()));
+  });
+  const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
+  await (await mapItem(page, tr('map.open'))).click();
+  await page.getByRole('button', { name: tr('map.find') }).click();
+  await type('47');
+  await page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await expect(page.getByRole('img', { name: tr('map.basement'), exact: true })).toBeVisible();
+  await page.getByRole('button', { name: tr('map.routeHere') }).click();
+  await type('305');
+  await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
+  await page.locator('button.row.best').click();
+  await expect(page.getByRole('img', { name: tr('map.title').replace('{n}', '3'), exact: true })).toBeVisible();
+  const next = page.getByRole('button', { name: tr('route.next'), exact: true });
+  while (await next.isVisible()) await next.click();
+  await expect(page.getByRole('img', { name: tr('map.basement'), exact: true })).toBeVisible();
+  await shot(p, 'map-way-f0');
+  expect(others).toEqual([]);
+  expect(floors).toContain('0');
 });
 
 // Telegram fullscreen on an iPhone: the floors in Telegram's own row, then a place found (its card, one name on the plan)
