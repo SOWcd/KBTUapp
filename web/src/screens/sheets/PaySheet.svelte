@@ -90,13 +90,12 @@
     el.value = '';
     if (!file || busy || gone) return;
     count('paid.file');
-    if (file.size > MAX_RECEIPT_BYTES) {
-      count('paid.fail');
-      say(t('pay.fileBig'), 'warning_3d');
-      return;
-    }
+    // a PDF goes as it is (shrink can't draw it); a photo is checked after shrinking: only what is sent counts
     const body = file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? Promise.resolve(file) : shrink(file, 2400);
-    const job = body.then((f) => api.uploadReceipt(id, f));
+    const job = body.then((f) => {
+      if (f.size > MAX_RECEIPT_BYTES) throw new ApiErr('bad_input', 'too_big');
+      return api.uploadReceipt(id, f);
+    });
     going.set(id, job);
     await settle(job);
   }
