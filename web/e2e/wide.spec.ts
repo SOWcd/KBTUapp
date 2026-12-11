@@ -66,3 +66,18 @@ for (const [w, h] of SIZES) {
     if (await menu.isVisible()) { await menu.click(); await page.getByRole('menuitem', { name: tr('map.open'), exact: true }).click(); await page.waitForTimeout(2500); await shot(p, '8-map'); }
   });
 }
+
+// the photo viewer's bottom panel in its three looks (screens/sheets/PhotoViewer.svelte), at a phone's size: pictures only
+for (const film of ['still', 'glide', 'line']) {
+  test(`viewer ${film}`, async ({ page, open }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const p = await settled(await open('Ali'));
+    await page.evaluate((v) => localStorage.setItem('kb-film', v), film);
+    await page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true }).click();
+    await page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
+    await page.getByRole('region', { name: tr('gallery.title'), exact: true }).getByRole('button', { name: `${tr('fc.photo')} 3`, exact: true }).click();
+    await expect(page.locator(`.film.${film}`)).toBeVisible();
+    await page.waitForTimeout(800);
+    await shot(p, `viewer-${film}`);
+  });
+}

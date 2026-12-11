@@ -77,10 +77,11 @@
 
   // a new name (a tab, a page, a sheet, a word of work): it rises in out of a blur while the glass resizes, never a
   // flat swap (else it switches like a toggle)
+  const COUNT = /^\d+ \/ \d+$/; // a photo viewer's "3 / 12" ticks over plainly: a blur on every swipe smeared it
   let ttl: HTMLDivElement, said: string | null = null;
   $effect(() => {
     const now = title;
-    if (said && now && now !== said && ttl && !('writing' in document.documentElement.dataset) && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx'))
+    if (said && now && now !== said && !(COUNT.test(said) && COUNT.test(now)) && ttl && !('writing' in document.documentElement.dataset) && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx'))
       ttl.animate([{ opacity: 0, transform: 'translateY(7px) scale(0.94)', filter: 'blur(5px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
         { duration: 380, easing: 'cubic-bezier(.2, .9, .25, 1.15)' });
     said = now;

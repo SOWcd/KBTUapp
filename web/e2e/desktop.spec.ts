@@ -154,3 +154,22 @@ test('wide Events page: the tabs a side rail left of the page, featured cards ab
   expect(dock!.height).toBeGreaterThan(dock!.width);
   expect(rail!.y + rail!.height).toBeLessThan(list!.y);
 });
+
+// the photo viewer's bottom panel stands still: another photo moves the ring, never the thumbnails; the counter follows
+// and Escape (Back) leaves
+test("the photo viewer's panel stands still", async ({ open, page }) => {
+  const p = await settled(await open('Ali'));
+  const view = await gallery(p);
+  await view.getByRole('button', { name: `${tr('fc.photo')} 1`, exact: true }).click();
+  const tabs = page.locator('.film').getByRole('tab');
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  const centres = () => tabs.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return Math.round(r.left + r.width / 2); }));
+  const before = await centres();
+  expect(before.length).toBeGreaterThan(3);
+  await tabs.nth(3).click();
+  await expect(tabs.nth(3)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText(`4 / ${before.length}`, { exact: true })).toBeVisible();
+  expect(await centres()).toEqual(before);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.film')).toHaveCount(0);
+});
