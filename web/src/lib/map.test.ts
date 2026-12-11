@@ -189,7 +189,7 @@ describe('the map frame', () => {
     expect(roomAt(3, '349b')).toHaveLength(1); // the label says it in the UI's language, the room is the same
     expect(roomAt(3, '999')).toEqual([]);
     const word = (k: string) => `<${k}>`;
-    const floor4 = labelsOf(4, true, word), hall = floor4.find((l) => l.t === '470')!, any = floor4.find((l) => l.t === '412')!;
+    const dark = labelsOf(1, true, word), hall = dark.find((l) => l.t === '155')!, any = dark.find((l) => l.t === '164')!;
     expect(hall.rank).toBeLessThan(any.rank);
     const ours = labelsOf(1, false, word);
     expect(ours.find((l) => l.t === '<canteen>')).toBeTruthy(); // its words come from the i18n files
