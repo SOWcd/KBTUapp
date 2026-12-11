@@ -631,4 +631,7 @@ MIGRATIONS: list[tuple[int, str]] = [
       tries INTEGER NOT NULL) STRICT;"""),
     # Wrong codes typed at a bot sign-in: an attempt dies after web_auth.BOT_TRIES.
     (316, "ALTER TABLE web_bot_logins ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;"),
+    # "The creator may see my name and phone" is gone (owner, Dec 11): the answers, the phones and their log rows with it
+    (317, """DROP TABLE name_share;
+    DELETE FROM audit_log WHERE action = 'name_share';"""),
 ]
