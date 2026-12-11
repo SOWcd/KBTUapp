@@ -282,8 +282,6 @@ export const server = {
    *  a President: conflict/'president'. */
   deleteMe: (photos: boolean = false): Promise<Me> => call('POST', '/me/delete', { photos }), // in 7 days (Me.deleteAt); photos: my album photos go too
   deleteInfo: (): Promise<{ photos: number; paid: boolean }> => call('GET', '/me/delete'), // what the delete sheet says first
-  /** my name (and Telegram's signed contact) for the creator's contacts: yes with the words' version, no, or off */
-  nameShare: (body: { on: boolean; consent?: string; contact?: string }): Promise<Me> => call('PUT', '/me/name-share', body),
   consent: (version: string): Promise<Me> => call('POST', '/me/consent', { version }), // agree to a new policy version
   keepMe: (): Promise<Me> => call('POST', '/me/keep'),
   /** an organisation's list, "is this you?": yes saves exactly the fields shown (consent: the server's claims.CONSENT), not_me deletes the row */
@@ -765,6 +763,10 @@ export const server = {
   suggestChat: (link: string): Promise<{ status: 'sent' | 'waiting' | 'exists' | 'org' | 'limit' | 'later' | 'slow' | 'notchat' | 'bad'; title: string }> => call('POST', '/chats/suggest', { link }),
   chatOpened: (id: Id): Promise<void> => call('POST', `/chats/${id}/opened`), // the tick
   addChat: (input: { title: string; url: string; kind: Chat['kind']; school: string | null; course: number | null }): Promise<Chat> => call('POST', '/admin/chats', input), // moderators, admin
+  readGroups: (): Promise<{ id: number; title: string; name: string; on: boolean }[]> => call('GET', '/admin/groups'), // the admin: the group chats read for announcements
+  readGroup: (id: number, on: boolean): Promise<void> => call('PUT', `/admin/groups/${id}`, { on }),
+  foundOrg: (id: Id, org: Id): Promise<{ event: Id; org: OrgRef }> => call('POST', `/admin/found/${id}/org`, { orgId: org }), // an event found in a group: whose it is, its draft
+  foundDrop: (id: Id, dropped: boolean): Promise<void> => call('PUT', `/admin/found/${id}`, { dropped }), // dismissed, or the Undo
   setChatOrg: (id: Id, org: Id | null): Promise<Chat> => call('PUT', `/admin/chats/${id}/org`, { orgId: org }), // the admin: whose a catalog chat is
   setChatSection: (id: Id, section: ChatSection): Promise<Chat> => call('PUT', `/admin/chats/${id}/section`, { section }), // staff: what a chat is for (the AI's mark goes)
   chatTree: (org: Id): Promise<ChatTree> => call('GET', `/orgs/${org}/chats/tree`), // the club's groups as a tree (Vice+)

@@ -202,6 +202,12 @@ def page_hit(con, key: str, ip: str = "") -> None:
         ON CONFLICT (day, key) DO UPDATE SET n = n + 1 WHERE n < ?""", (day, f"andr.{key}", PAGE_CAP))
 
 
+def bump(con, key: str, cap: int | None = None) -> bool:
+    """One of the server's own counts (grp.look, grp.draft: groupfind.py), +1 today; False: the day is at its cap."""
+    return con.execute("""INSERT INTO usage_days (day, key, n) VALUES (?, ?, 1)
+        ON CONFLICT (day, key) DO UPDATE SET n = n + 1 WHERE ? IS NULL OR n < ?""", (_today(), key, cap, cap)).rowcount > 0
+
+
 def forget(con) -> None:
     con.execute("DELETE FROM usage_days WHERE day < ?", (_today() - KEEP_DAYS,))
 
@@ -321,6 +327,9 @@ def week(con, upto: int | None = None) -> str:
     date = lambda d: time.strftime("%d %b", time.gmtime(d * 86400))  # noqa: E731  (an Almaty day number's date)
     active, before = _active(con, upto - 7, upto), _active(con, upto - 14, upto - 7)
     out = [f"📊 {date(upto - 7)} – {date(upto - 1)}: {active} active ({_vs(active, before)})"]
+
+    if now.get("grp.look"):
+        out.append(f"📣 Announcements in groups: {now['grp.look']} looked at, {now.get('grp.draft', 0)} found")
 
     moved = [k for k in TAPS if max(now.get(k, 0), was.get(k, 0)) >= MOVED_FLOOR]
     moved.sort(key=lambda k: -abs(math.log((now.get(k, 0) + 5) / (was.get(k, 0) + 5))))

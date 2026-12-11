@@ -9,12 +9,12 @@
   // the oldest. A card says what it is, has one main action and one other; the rest is behind its ⋯. A decision answers
   // at once and leaves a slim line in its place with Undo (no "are you sure" for what can be undone); someone else's
   // decision first says who. Nothing waiting: one quiet line. Below, "Done": who did what lately, the Undo there too.
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import { api, ApiErr, staffEvents, type AutoEvent, type ChannelModPost, type DoneRow, type InboxItem, type ReportItem, type TgcRule } from '../../lib/api';
   import { data, loadAfisha, loadInbox } from '../../lib/state/data.svelte';
-  import { refreshAdminOrgs } from '../../lib/state/adminOrgs.svelte';
+  import { adminOrgs, loadAdminOrgs, refreshAdminOrgs } from '../../lib/state/adminOrgs.svelte';
   import { loadChannel } from '../../lib/state/channel.svelte';
   import { loadMe, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -159,7 +159,24 @@
     sw(it.kind === 'report' ? `adm.rep.${it.data.target}` : it.kind === 'capp' ? 'adm.cappTag' : it.kind === 'fpost' ? 'adm.rep.fpost' : `adm.k.${it.kind}`);
   // an event found in a club's channel (server autoev.py): its draft opens as any event from Admin (api staffEvents);
   // Dismiss is Admin's event delete, hidden at once with Done's Undo for a day
-  function openDraft(e: AutoEvent) { haptic.tap(); staffEvents.add(e.id); sheets.editor(e.org.id, e.id); }
+  function openDraft(e: AutoEvent) { haptic.tap(); staffEvents.add(e.id); sheets.editor(e.org!.id, e.id); }
+  // one found in a group, nobody's yet: the admin names the org and lands in its draft, or dismisses it (the toast's Undo)
+  const orgs = $derived([...(adminOrgs.list ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
+  $effect(() => { if (admin && draftsOpen) void untrack(loadAdminOrgs); });
+  async function give(e: AutoEvent, ev: Event) {
+    const el = ev.currentTarget as HTMLSelectElement, org = Number(el.value);
+    el.value = '';
+    try { const r = await api.foundOrg(e.id, org); staffEvents.add(r.event); sheets.editor(r.org.id, r.event); void loadInbox(true); }
+    catch { haptic.error(); say(t('common.error'), 'warning_3d'); void loadInbox(true); }
+  }
+  async function dropFound(it: InboxItem, e: AutoEvent) {
+    await decide(it, sw('adm.act.event_delete'), undefined, () => api.foundDrop(e.id, true));
+    if (!handled[it.key]) return; // the server's no put it back
+    say(sw('adm.act.event_delete'), 'file_cabinet_3d', async () => {
+      try { await api.foundDrop(e.id, false); delete handled[it.key]; } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+      void loadInbox(true);
+    });
+  }
   // the eye: the draft as students will see it once published (the editor's preview), read as the admin from Admin
   function previewDraft(e: AutoEvent) { haptic.tap(); staffEvents.add(e.id); sheets.draftPreview(e.id); }
   function more(it: InboxItem): MenuItem[] {
@@ -172,7 +189,7 @@
         } },
       ];
     }
-    if (it.kind === 'autoev') { const u = it.data.url; return [{ label: sw('adm.autoevPost'), onselect: () => openLink(u) }]; }
+    if (it.kind === 'autoev') { const u = it.data.url; return u ? [{ label: sw('adm.autoevPost'), onselect: () => openLink(u) }] : []; }
     if (it.kind === 'capp' && it.data.applicant?.username) { const u = it.data.applicant.username; return [{ label: sw('adm.cappWrite'), onselect: () => openLink('https://t.me/' + u) }]; }
     return [];
   }
@@ -312,12 +329,23 @@
         <i>{nameOf(r.org)} · {r.title || roleName(r.role, null)}{r.dept ? ' · ' + r.dept : ''}</i></span></div>
     {@render two(t('ro.confirm'), () => decide(it, sw('adm.act.roster_ok'), undefined, () => api.rosterDecide(r.id, true)),
       t('ro.decline'), () => decide(it, sw('adm.act.roster_no'), undefined, () => api.rosterDecide(r.id, false)))}
+  {:else if it.kind === 'autoev' && !it.data.org}
+    {@const e = it.data}
+    <div class="who">
+      <Poster item={e} size={56} radius={14} />
+      <span class="tx"><b>{e.title}</b><i>{relDay(e.startsAt)}, {time(e.startsAt)}{e.place ? ' · ' + e.place : ''}</i></span>
+    </div>
+    <div class="btns">
+      <Button kind="gray" size="m" onclick={() => dropFound(it, e)}>{sw('adm.autoevDismiss')}</Button>
+      <label class="give"><select aria-label={sw('adm.foundOrg')} value="" onchange={(ev) => give(e, ev)}>
+        <option value="" disabled>{sw('adm.foundOrg')}</option>{#each orgs as o (o.id)}<option value={String(o.id)}>{o.abbr || o.name}</option>{/each}</select></label>
+    </div>
   {:else if it.kind === 'autoev'}
     {@const e = it.data}
     <div class="evr">
       <button class="who" onclick={() => openDraft(e)}>
         <Poster item={e} size={56} radius={14} />
-        <span class="tx"><b>{e.title}</b><i>{nameOf(e.org)} · {relDay(e.startsAt)}, {time(e.startsAt)}{e.place ? ' · ' + e.place : ''}</i></span>
+        <span class="tx"><b>{e.title}</b><i>{nameOf(e.org!)} · {relDay(e.startsAt)}, {time(e.startsAt)}{e.place ? ' · ' + e.place : ''}</i></span>
       </button>
       <IconButton icon={Eye} kind="gray" size="s" label={t('ed.preview')} onclick={() => previewDraft(e)} />
     </div>
@@ -390,6 +418,8 @@
   .btns > :global(.btn) { flex: none; }
   .btns > :global(.btn.full) { flex: 1; width: auto; min-width: 0; } /* the main one takes what the other leaves */
   .who { display: flex; align-items: center; gap: var(--s-3); text-align: left; }
+  .give { flex: 1; min-width: 0; display: flex; border-radius: var(--r-full); background: var(--fill); }
+  .give select { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--s-4); border: 0; appearance: none; background: none; color: var(--text); text-align: center; text-align-last: center; text-overflow: ellipsis; font: var(--type-label); }
   .evr { display: flex; align-items: center; gap: var(--s-2); }
   .evr > .who { flex: 1; min-width: 0; }
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

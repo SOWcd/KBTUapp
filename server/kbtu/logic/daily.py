@@ -230,8 +230,6 @@ def stats_day(con) -> None:
     con.execute("DELETE FROM user_platforms WHERE seen_at < ?", (core.now() - 90 * 86400,))  # 90 days, as the policy says
     con.execute("DELETE FROM android_app WHERE seen_at < ?", (core.now() - 90 * 86400,))  # the same device kind, the same 90
     con.execute("DELETE FROM roster_pending WHERE created_at <= ?", (core.now() - 90 * 86400,))
-    from . import nameshare
-    con.execute("DELETE FROM name_share WHERE version != ?", (nameshare.CONSENT,))  # reworded: old answers (and phones) go, asked again
     from .account import PREFILL_KEEP
     for table in ("prefill", "prefill_rest"):
         con.execute(f"DELETE FROM {table} WHERE loaded_at <= ?", (core.now() - PREFILL_KEEP,))
@@ -278,6 +276,7 @@ def stats_day(con) -> None:
                   certs.sweep,       # certificates revoked 90 days ago
                   chatmod.sweep,     # swear warnings in clubs' groups: 90 days
                   groupev.sweep,     # drafts found in clubs' groups nobody saved: once their start has passed
+                  groupfind.sweep,   # announcements found in groups: once their start has passed
                   assistant.sweep,
                   santa.forget,      # its chat: 3 days after the gifts day
                   penpal.forget,     # the pen pal: send counts daily; everything on Jan 7 but open reports
@@ -415,7 +414,7 @@ from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
-from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, forms, groupev, helpus, library, mapflaws, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
+from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, forms, groupev, groupfind, helpus, library, mapflaws, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
 from .oversight import _owner  # noqa: E402
 from .queues import AI_TRIES, ai_state  # noqa: E402
 from .seats import notify  # noqa: E402
