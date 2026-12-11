@@ -4,7 +4,7 @@
 // stage, up to MAX; a place on it is (u, v), fractions of its width and height (lib/mapgl.ts turns those into
 // MapLibre's own). Plain functions over what the host hands in, read at the moment of each call.
 import { LngLat, type Map as GLMap } from 'maplibre-gl';
-import { lngLat, uvOf, zoomFor, widthAt, type Frame, type Ver } from '../../lib/mapgl';
+import { lngLat, uvOf, zoomFor, widthAt, type Frame } from '../../lib/mapgl';
 
 export const MAX = 8;
 // off at once, settles without a crawl: a critically damped spring (an easy ease is too slow, an
@@ -15,7 +15,7 @@ export const spring = (p: number) => (p >= 1 ? 1 : 1 - (1 + 10 * p) * Math.exp(-
 const NEAR = 1.15;
 
 type CameraHost = {
-  map: () => GLMap; fr: () => Frame; ver: () => Ver;
+  map: () => GLMap; fr: () => Frame;
   panel: () => HTMLElement; stage: () => HTMLElement; side: () => HTMLElement; plan: () => HTMLElement; first: () => HTMLElement;
   /** fingers on the stage now */
   fingers: () => number;
@@ -55,13 +55,13 @@ export function camera(h: CameraHost) {
   }
   // the stage runs under Telegram's header (full-bleed); the floors sit in that header's row (.side), the plan rests below it
   const head = () => { const s = h.side(); return s.offsetTop + s.offsetHeight + 8; };
-  /** the view a floor opens in: the building fills the width, not far away with bands round it (owner, Dec 5). On the
-   *  main map it spans u .12-.85 of Uni-Q's sheet; ours .08-.92 of its square; the 2023 redraw has no margins */
-  const homeK = () => (h.ver() === 'main' ? 1.3 : h.ver() === 'kbtu' ? 1.15 : 1);
+  /** the view a floor opens in: the building fills the width, not far away with bands round it (owner, Dec 5). It
+   *  spans .08-.92 of the square */
+  const homeK = () => 1.15;
   /** the building in the middle of what's under the header, at scale k: where the plan rests zoomed out */
-  const middle = (k = homeK()) => cam(k, h.ver() === 'main' ? 0.485 : 0.5, 0.5, W() / 2, head() + (H() - head()) / 2);
+  const middle = (k = homeK()) => cam(k, 0.5, 0.5, W() / 2, head() + (H() - head()) / 2);
   const out = () => scale() < homeK() * NEAR;
-  /** a running glide stops where it is on screen (a finger, a floor, the other version came) */
+  /** a running glide stops where it is on screen (a finger, a floor came) */
   const halt = () => h.map().stop();
   function reset() { halt(); h.map().jumpTo(middle()); }
   /** a glide to the whole floor: a finger in the middle of it lands it at once (it was halfway, neither out nor in) */

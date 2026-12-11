@@ -541,6 +541,35 @@ test('the campus map at 430 px', async ({ open, page }) => {
   await shot(p, 'map-430-f2-zoom');
 });
 
+// a way over several floors, the basement the last: every step stays on our map (it handed over to another one there)
+test('the campus map: a way down to the basement', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  const others: string[] = [], floors = new Set<string>();
+  page.on('request', (r) => {
+    const m = /\/map\/([^/]+)\/f(\d)\//.exec(r.url());
+    if (m) (/^k5d?$/.test(m[1]) ? floors.add(m[2]) : others.push(r.url()));
+  });
+  const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
+  await (await mapItem(page, tr('map.open'))).click();
+  await page.getByRole('button', { name: tr('map.find') }).click();
+  await type('47');
+  await page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await expect(page.getByRole('img', { name: tr('map.basement'), exact: true })).toBeVisible();
+  await page.getByRole('button', { name: tr('map.routeHere') }).click();
+  await type('305');
+  await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
+  await page.locator('button.row.best').click();
+  await expect(page.getByRole('img', { name: tr('map.title').replace('{n}', '3'), exact: true })).toBeVisible();
+  const next = page.getByRole('button', { name: tr('route.next'), exact: true });
+  while (await next.isVisible()) await next.click();
+  await expect(page.getByRole('img', { name: tr('map.basement'), exact: true })).toBeVisible();
+  await shot(p, 'map-way-f0');
+  expect(others).toEqual([]);
+  expect(floors).toContain('0');
+});
+
 // Telegram fullscreen on an iPhone: the floors in Telegram's own row, then a place found (its card, one name on the plan)
 test('the campus map, Telegram fullscreen', async ({ open, page }) => {
   const p = await ali(open);
