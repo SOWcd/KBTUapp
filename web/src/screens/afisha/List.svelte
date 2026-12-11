@@ -63,7 +63,7 @@
   import HeroArt from './HeroArt.svelte';
   import { coverFor, focusPos } from '../../lib/photo';
   import GalleryCard from './GalleryCard.svelte';
-  import Chip from '../../ui/Chip.svelte';
+  import Filter, { type FilterGroup } from '../../ui/Filter.svelte';
   import { afishaFilter, filterEvents, choices, active, pick, clearFilter } from '../../lib/state/afisha.svelte';
   import { schoolName } from '../../lib/short';
 
@@ -71,7 +71,6 @@
   let showClasses = $state((() => { try { return localStorage.getItem(TIMETABLE) !== 'hidden'; } catch { return true; } })());
   const hasCls = $derived(data.schedule.length > 0 || !showClasses);
   function toggleClasses() {
-    haptic.tap();
     showClasses = !showClasses;
     try { localStorage.setItem(TIMETABLE, showClasses ? 'shown' : 'hidden'); } catch { /* blocked */ }
   }
@@ -186,13 +185,18 @@
   // the filters (a school, a type) narrow the days below only, on the list held: the chips are what it has
   const chips = $derived(choices(coming, afishaFilter));
   const matched = $derived(filtering ? filterEvents(coming, afishaFilter).length : coming.length);
-  // a kept chip past the row's edge (a school at 320 px) comes into view with the tab: never on unseen
-  function showPicked(row: HTMLElement) {
-    const on = [...row.querySelectorAll<HTMLElement>('[aria-pressed="true"]')].at(-1);
-    if (!on) return;
-    const over = on.getBoundingClientRect().right - row.getBoundingClientRect().right;
-    if (over > 0) row.scrollLeft += over + 16;
-  }
+  // the one filter (ui/Filter): the timetable's rows, an event's type, a school; a group only when it has a choice
+  const fGroups = $derived.by(() => {
+    const g: FilterGroup[] = [];
+    if (hasCls) g.push({ options: [{ key: 'classes', label: t('list.classes'), on: showClasses }], pick: toggleClasses });
+    if (!filtering && coming.length < 2) return g;
+    if (chips.types.length) g.push({ label: t('list.f.type'), options: chips.types.map((k) => ({ key: k, label: t(`list.f.${k}`), on: afishaFilter.type === k })),
+      pick: (k) => { count('do.filter'); pick('type', k as (typeof chips.types)[number]); } });
+    if (chips.schools.length) g.push({ label: t('list.f.school'), options: chips.schools.map((x) => ({ key: x, label: schoolName(x), on: afishaFilter.school === x })),
+      pick: (x) => { count('do.filter'); pick('school', x); } });
+    return g;
+  });
+  const fPicked = $derived([afishaFilter.type && t(`list.f.${afishaFilter.type}`), afishaFilter.school && schoolName(afishaFilter.school)].filter((x): x is string => !!x));
   // the hero, personal (owner, Nov 25; lib/hero.ts ranks): from what the app already holds, each kind in its own order:
   // my ticket, where friends go, my clubs' and follows' events, their newest news, the forum's hottest post of the day,
   // my next class, else the nearest event. The first card is the hero; a swipe brings #2 and #3
@@ -574,19 +578,8 @@
 
   </div>
   <div class="agenda stagger">
-  <h2 class="sec events">{t('list.title')}</h2>
-  <!-- no timetable: nothing to show or hide (kept while off: switching it back on brings the card that asks for one) -->
-  {#if hasCls || filtering || coming.length > 1}
-    <div class="chips" role="group" aria-label={t('list.f.label')} use:showPicked>
-      {#if hasCls}<Chip selected={showClasses} onclick={toggleClasses}>{t('list.classes')}</Chip>{/if}
-      {#if filtering || coming.length > 1}
-        {#if hasCls && (chips.types.length || chips.schools.length)}<i class="sep" aria-hidden="true"></i>{/if}
-        {#each chips.types as k (k)}<Chip selected={afishaFilter.type === k} onclick={() => { haptic.select(); count('do.filter'); pick('type', k); }}>{t(`list.f.${k}`)}</Chip>{/each}
-        {#if chips.types.length && chips.schools.length}<i class="sep" aria-hidden="true"></i>{/if}
-        {#each chips.schools as s (s)}<Chip selected={afishaFilter.school === s} onclick={() => { haptic.select(); count('do.filter'); pick('school', s); }}>{schoolName(s)}</Chip>{/each}
-      {/if}
-    </div>
-  {/if}
+  <!-- the section's heading with the one filter button at its end (ui/Filter): no strip of chips in the page -->
+  <div class="fwrap"><Filter groups={fGroups} picked={fPicked} clear={clearFilter}><h2 class="sec events">{t('list.title')}</h2></Filter></div>
   {#if filtering && !matched}
     <div class="none"><EmptyState title={t('list.f.none')} action={{ label: t('list.f.all'), onclick: () => { haptic.select(); clearFilter(); } }} /></div>
   {/if}
@@ -693,11 +686,8 @@
   .lnk { align-self: center; }
 
   .sec { margin: var(--s-7) var(--s-1) var(--s-3); font: 700 var(--fs-sec)/1.15 var(--font-display); letter-spacing: -0.03em; } /* the hero title's own voice, a step smaller */
-  .sec.events { margin-top: var(--s-5); padding-top: var(--s-5); box-shadow: inset 0 0.5px 0 var(--separator); } /* a hairline, then the section's title */
-  /* the filters: one row of chips under the heading, scrolled sideways edge to edge; types, a hairline, schools */
-  .chips { display: flex; align-items: center; gap: var(--s-2); overflow-x: auto; margin: var(--s-2) calc(-1 * var(--gutter)) 0; padding: var(--s-1) var(--gutter); scrollbar-width: none; }
-  .chips::-webkit-scrollbar { display: none; }
-  .sep { flex: none; width: 0.5px; height: 20px; background: var(--separator); }
+  .fwrap { margin: var(--s-5) 0 var(--s-3); padding-top: var(--s-5); box-shadow: inset 0 0.5px 0 var(--separator); } /* a hairline, then the section's title and its filter */
+  .sec.events { margin-block: 0; }
   .none { margin-top: var(--s-4); }
   /* a day: skipped while off screen (its size remembered once seen); a paint box, so it spans the gutters too (a row's
      press and shadow are never clipped) and takes the heading's top margin itself (inside, it would no longer collapse
@@ -868,7 +858,7 @@
     .heroes::-webkit-scrollbar { display: revert; }
     .heroes:has(> :only-child) { grid-auto-columns: minmax(0, 660px); }
     .heroes::after, .back, .dots { display: none; }
-    .agenda .day, .agenda .chips { margin-inline: 0; padding-inline: 0; }
+    .agenda .day { margin-inline: 0; padding-inline: 0; }
   }
   @media (min-width: 920px) { .heroes { overflow: visible; } }
 </style>
