@@ -433,3 +433,15 @@ def test_bot_pending_proof_revoked(browser, action):
     else:
         assert sign_in(c).status_code == 204
     assert bot_finish(c, code).status_code == 403
+
+
+def test_sign_in_log_lasts_ninety_days(browser, monkeypatch):
+    c, cfg = browser
+    start = logic.now()
+    set_clock(monkeypatch, lambda: start)
+    assert sign_in(c).status_code == 204
+    for days, left in ((89, 1), (91, 0)):
+        set_clock(monkeypatch, lambda: start + days * 86400)
+        with db.connect(cfg.db_path) as con:
+            logic.daily.stats_day(con)
+            assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'web_sign_in'").fetchone()[0] == left

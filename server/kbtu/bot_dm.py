@@ -4,7 +4,6 @@ and the taps on the buttons under the bot's messages ("Don't send these" among t
 from __future__ import annotations
 
 import asyncio
-import base64
 import hashlib
 import hmac
 import logging

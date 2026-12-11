@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { botUsername } from '../lib/links';
+  import { botUsername, publicHost } from '../lib/links';
   import { onMount } from 'svelte';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import SquareArrowUp from '@lucide/svelte/icons/square-arrow-up';
@@ -59,8 +59,12 @@
   async function botReturn() {
     const c = /^#login=(\d{6})$/.exec(location.hash)?.[1];
     if (!c) return;
+    try { await api.webBotFinish(c); }
+    catch (e) {
+      if (!(e instanceof ApiErr && e.message === 'web_login')) return; // offline: the link stays for Retry
+      handoff = c;
+    }
     history.replaceState(null, '', location.pathname);
-    try { await api.webBotFinish(c); } catch { handoff = c; }
   }
 
   // limit: the first check gives up after it and shows Retry (a captive portal holds a request for the API's 100 s)
@@ -163,9 +167,9 @@
     e?.preventDefault();
     if (busy || !code.trim()) return;
     busy = true;
-    codeFailed = false;
+    codeFailed = loginFailed = false;
     try { const c = code.trim(); await (/^\d{6}$/.test(c) ? api.webBotFinish(c) : api.webDemo(c)); await enter(); }
-    catch { codeFailed = true; }
+    catch (e) { if (e instanceof ApiErr && e.code === 'unavailable') loginFailed = true; else codeFailed = true; }
     finally { busy = false; }
   }
 
@@ -187,10 +191,13 @@
       if (!entered && !busy && bot && document.visibilityState === 'visible') void enter(8000).catch(() => {});
       if (entered && document.visibilityState === 'visible') { void syncPush(); void loadWebPush(); }
     };
+    const linked = () => { if (!entered && !busy) void check(); }; // the bot's link handed to this open page
+    addEventListener('hashchange', linked);
     addEventListener('kb:web-session-ended', ended);
     addEventListener('storage', switched);
     document.addEventListener('visibilitychange', back);
     return () => {
+      removeEventListener('hashchange', linked);
       removeEventListener('kb:web-session-ended', ended);
       removeEventListener('storage', switched);
       document.removeEventListener('visibilitychange', back);
@@ -250,7 +257,7 @@
         {:else}
           <h1 class="fs-title in" style:--i={1}>{t('web.hello')}</h1>
           {#if handoff}
-            <p class="about fs-body in" style:--i={2} role="status">{t('web.botHandoff')}</p>
+            <p class="about fs-body in" style:--i={2} role="status">{t('web.botHandoff', { host: publicHost })}</p>
             <p class="handoff fs-title in" style:--i={3}>{handoff}</p>
           {:else}
             <p class="about fs-body dim in" style:--i={2}>{t('web.about')}</p>

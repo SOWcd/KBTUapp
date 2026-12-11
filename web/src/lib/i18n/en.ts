@@ -1459,7 +1459,7 @@ const en: Dict = {
   'web.step1': 'Tap “Log in with Telegram”.',
   'web.botWaiting': "Tap “Sign in” in the bot, or type its code here.",
   'web.botOpen': "Open the bot",
-  'web.botHandoff': "Go back to where you’re signing in and type this code:",
+  'web.botHandoff': 'If you started signing in yourself, go back to {host} (or the app) and type this code. Did someone else send you the link? Close this page.',
   'web.botStep2': "In the bot, tap “Start”, then “Sign in”.",
   'web.botStep3': "Opened from the Home Screen? Come back and type the bot’s code.",
   'web.step2': 'Enter your phone number in the Telegram window.',
