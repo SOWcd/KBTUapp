@@ -27,16 +27,25 @@
   import { lookOf, STRAP, banded, clubLook, lookVars, orgOfLook } from '../../lib/awards';
   import SowerArt from '../../ui/SowerArt.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { haptic } from '../../lib/tg';
+  import { haptic, tg } from '../../lib/tg';
   import { api } from '../../lib/api';
   import SettingsMode from './SettingsMode.svelte';
   import { say, overlays, moment, backTo } from '../../lib/state/ui.svelte';
   import CardBack from '../../ui/CardBack.svelte';
   import { burst } from '../../ui/burst';
+  import { motion } from '../../ui/motion';
+  import { pickTurn, sway, TURN, turnFrames } from '../../ui/turn';
+  import '../../ui/lanyard.css';
   import jccPhoto from '../../assets/lanyards/jcc-top-photo.webp';
   import jccLeft from '../../assets/lanyards/jcc-top-left.webp';
   import jccRight from '../../assets/lanyards/jcc-top-right.webp';
 
+  // which turn (ui/turn.ts): ?turn=<name>, in Telegram the start link turn<name>; this device remembers
+  const turn = (() => {
+    let asked = new URLSearchParams(location.search).get('turn') ?? /^turn(\w+)$/.exec(tg.startParam)?.[1] ?? null;
+    try { if (asked) localStorage.setItem('kbtu.turn', asked); else asked = localStorage.getItem('kbtu.turn'); } catch { /* blocked: the link alone */ }
+    return pickTurn(asked);
+  })();
   // qr: my badge QR code (Me only; me.qr), a random code a door scanner checks, so an id can't be turned into a QR.
   // live: the badge's screen is open (Me: the Profile tab; a sheet: always). onphoto: my photo tapped (Me: settings, or
   // the photo's menu at it while they're open)
@@ -129,19 +138,16 @@
     io.observe(swing);
     return () => io.disconnect();
   });
-  // a new lanyard put on: the badge turns over on its strap (the right way, but it jerked and the light
-  // stripe looked childish). One continuous half turn: it speeds up to its edge and leaves the edge at that same speed
-  // (matched curves, no overshoot, no sway); the new face is put on while edge-on and the turn goes on only a frame
-  // later, so the redraw never lands in a moving frame. The light comes from the angle: the face darkens as it turns
-  // away, the new one comes out of the shade with a soft sheen. Transform and opacity only, on the compositor.
+  // a new lanyard put on: the badge turns edge-on on its strap, the new face is put on there (a line, so the redraw
+  // is never seen moving) and it comes round. The light is the shade's opacity alone (lanyard.css): a gradient animated
+  // between two pictures was repainted on every frame.
   let spinning = false, shade: HTMLElement;
   // the edge's speed matched: TURN ends at slope 2 over 170 ms, LAND starts at slope 4.67 over 400 ms, both ~1.05 deg/ms (240+560 ms is too slow)
-  const TURN = 'cubic-bezier(.4, 0, .75, .5)', LAND = 'cubic-bezier(.12, .56, .25, 1)';
+  const TURN_OUT = 'cubic-bezier(.4, 0, .75, .5)', LAND = 'cubic-bezier(.12, .56, .25, 1)';
   function spin(to: typeof look, sk: typeof was) {
     spinning = true;
-    swing.style.willChange = 'transform';
-    const out = swing.animate([{ transform: 'none' }, { transform: 'rotateY(90deg)' }], { duration: 170, easing: TURN, fill: 'forwards' });
-    shade.animate([{ opacity: 0 }, { opacity: 0.55 }], { duration: 170, easing: TURN, fill: 'forwards' });
+    const out = swing.animate([{ transform: 'none' }, { transform: 'rotateY(90deg)' }], { duration: 170, easing: TURN_OUT, fill: 'forwards' });
+    const dark = shade.animate([{ opacity: 0 }, { opacity: 0.55 }], { duration: 170, easing: TURN_OUT, fill: 'forwards' });
     out.onfinish = async () => {
       face = to;
       was = sk;
@@ -151,32 +157,20 @@
         if (!swing) return; // the profile closed mid-turn (a sheet's hero, Back): nothing left to land
         const back = swing.animate([{ transform: 'rotateY(-90deg)' }, { transform: 'none' }], { duration: 400, easing: LAND });
         out.cancel();
-        shade.getAnimations().forEach((x) => x.cancel());
-        shade.animate([{ opacity: 0.55, background: 'linear-gradient(100deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.5))' },
-          { opacity: 0.5, background: 'linear-gradient(100deg, rgba(255, 255, 255, 0.0), rgba(255, 255, 255, 0.22))', offset: 0.45 },
-          { opacity: 0, background: 'linear-gradient(100deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.22))' }], { duration: 400, easing: LAND });
-        back.onfinish = () => { spinning = false; if (!swing) return; swing.style.willChange = ''; if (untrack(() => look) !== face) change(); };
+        dark.cancel();
+        shade.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 400, easing: LAND });
+        back.onfinish = () => { spinning = false; if (!swing) return; if (untrack(() => look) !== face) change(); };
       });
     };
   }
-  // the card's back (an edge-on turn into the full-screen QR is flat and empty in the middle): a real
-  // two-sided badge. A tap turns it a whole half turn in 3D, lifted toward you at the edge, the face darkening as it turns
-  // away and the back coming out of the shade with a sheen; the back carries my QR big enough to scan on the card. A tap
-  // on the code opens the full-screen one (MyQr) for a door's scanner; a tap elsewhere on the back, or Back, turns it face
-  // on. The resting pose is the class (.flipped), the motion only a WAAPI layer over it, so a cancelled or interrupted
-  // turn always lands face on or back on, never edge-on (53a0929's lesson).
+  // the card's back: a real two-sided badge. A tap turns it half a turn on its strap (ui/turn.ts: one damped spring
+  // drives the card, the strap, the clip and the light, so the turn has no seams); the back carries my QR big enough to
+  // scan on the card. A tap on the code opens the full-screen one (MyQr), which grows out of it; a tap elsewhere on the
+  // back, or Back, turns it face on. The resting pose is the class (.flipped), the motion only a WAAPI layer over it, so
+  // a cancelled or interrupted turn always lands face on or back on, never edge-on.
   let flipped = $state(false), side = $state(false), card: HTMLDivElement, bshade = $state<HTMLElement>(), strap: HTMLDivElement, clipEl: HTMLDivElement; // the back is mine only
-  const DARK = 'linear-gradient(100deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.5))', LIGHT = 'linear-gradient(100deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.24))';
-  // one curve for the whole turn, with its own small overshoot (four keyframes joined at
-  // corners, and the sides swapped by a timer that runs late on a busy phone, turn jerkily). The lift is the `scale` property, apart
-  // from the turn's transform; the sides swap on the turn's own clock at the moment it stands edge-on (EDGE)
-  const FLIP_MS = 760, EASE: [number, number, number, number] = [0.3, 1.16, 0.42, 1];
-  const EDGE = (() => {
-    const [x1, y1, x2, y2] = EASE, at = (a: number, b: number, s: number) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3;
-    let lo = 0, hi = 1;
-    for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (at(y1, y2, m) < 0.5) lo = m; else hi = m; }
-    return at(x1, x2, lo);
-  })();
+  let glint: HTMLElement, bglint = $state<HTMLElement>();
+  let turning: Animation[] = []; // this turn's own animations (the art's loops under the card are not ours to reverse)
   // the back draws the lanyard's art a second time: it is mounted once the face is up and the page idle, not in the
   // profile's first frame (a tap before that mounts it with the turn)
   let backed = $state(false);
@@ -191,33 +185,38 @@
     if (spinning) {
       // a turn under way (Back right after "show my QR"): it goes back from where it is, never lost; a lanyard's
       // change (no turn of the card) still has the badge to itself
-      const run = card.getAnimations({ subtree: true });
-      if (run.length) { flipped = side = to; haptic.soft(); run.forEach((a) => a.reverse()); }
+      if (turning.length) { flipped = side = to; haptic.soft(); turning.forEach((a) => a.reverse()); }
       return;
     }
     backed = true;
     haptic.soft();
     flipped = to;
-    side = to; // the class at rest; while turning, the animations below hold each side's visibility until EDGE
+    side = to; // the class at rest; while turning, the animations below hold each side's visibility until the edge
     if (calm()) return;
     spinning = true;
-    const from = to ? 0 : 180, end = to ? 180 : 0, o = { duration: FLIP_MS };
-    card.style.willChange = 'transform';
-    const turn = card.animate([{ transform: `rotateY(${from}deg)` }, { transform: `rotateY(${end}deg)` }], { ...o, easing: `cubic-bezier(${EASE})` });
-    card.animate([{ scale: '1' }, { scale: '1.045', offset: EDGE }, { scale: '1' }], { ...o, easing: 'ease-in-out' });
-    const show = (el: HTMLElement, a: string, b: string) => el.animate([{ visibility: a }, { visibility: a, offset: EDGE }, { visibility: b, offset: EDGE }, { visibility: b }], o);
-    const badge = card.querySelector<HTMLElement>('.badge'), back = card.querySelector<HTMLElement>('.back');
-    if (badge) show(badge, to ? 'visible' : 'hidden', to ? 'hidden' : 'visible');
-    if (back) show(back, to ? 'hidden' : 'visible', to ? 'visible' : 'hidden');
-    // the strap and the clip twist with it: edge-on at the same moment, eased in and out of it
-    for (const el of [strap, clipEl]) el.animate([{ transform: 'scaleX(1)', easing: 'ease-in' }, { transform: 'scaleX(0.14)', offset: EDGE, easing: 'ease-out' }, { transform: 'scaleX(1)' }], o);
-    const [gone, come] = to ? [shade, bshade!] : [bshade!, shade];
-    gone.animate([{ opacity: 0 }, { opacity: 0.55, offset: EDGE }, { opacity: 0.55 }], { ...o, easing: 'ease-in' });
-    come.animate([{ opacity: 0.55, background: DARK }, { opacity: 0.55, background: DARK, offset: EDGE }, { opacity: 0.45, background: LIGHT, offset: Math.min(0.9, EDGE + 0.25) },
-      { opacity: 0, background: LIGHT }], o);
-    const done = () => { card.style.willChange = ''; spinning = false; };
-    turn.onfinish = done;
-    turn.oncancel = done;
+    const badge = card.querySelector<HTMLElement>('.badge')!, back = card.querySelector<HTMLElement>('.back')!;
+    const [gone, come] = to ? [badge, back] : [back, badge];
+    if (turn === 'fold') {
+      // no depth: the card gives a little and springs back, the side under the finger dissolves into the other
+      const m = motion(), o = { duration: m.spring };
+      turning = [
+        card.animate([{ scale: '1' }, { scale: '0.955', offset: 0.3, easing: m.easeBounce }, { scale: '1' }], { ...o, easing: 'ease-out' }),
+        gone.animate([{ visibility: 'visible', opacity: 1 }, { visibility: 'visible', opacity: 0, offset: 0.4 }, { visibility: 'hidden', opacity: 0, offset: 0.4 }, { visibility: 'hidden', opacity: 0 }], o),
+        come.animate([{ opacity: 0 }, { opacity: 0, offset: 0.15 }, { opacity: 1, offset: 0.6 }, { opacity: 1 }], o),
+      ];
+    } else {
+      const { ms, zeta, back: z } = TURN[turn], f = turnFrames(to, zeta, z), o = { duration: ms };
+      const show = (el: HTMLElement, a: string, b: string) => el.animate([{ visibility: a }, { visibility: a, offset: f.edge }, { visibility: b, offset: f.edge }, { visibility: b }], o);
+      turning = [
+        card.animate(f.card, o), strap.animate(f.hang, o), clipEl.animate(f.hang, o),
+        show(gone, 'visible', 'hidden'), show(come, 'hidden', 'visible'),
+        shade.animate(f.shade, o), bshade!.animate(f.shade, o), (to ? bglint! : glint).animate(f.glint, o),
+      ];
+      if (turn === 'swing') turning.push(swing.animate(sway(to ? 1 : -1), { duration: 1200 }));
+    }
+    const mineNow = turning, done = () => { if (turning !== mineNow) return; turning = []; spinning = false; };
+    // the longest of them ends the turn (reversed, each ends when it is back at its start)
+    void Promise.allSettled(mineNow.map((a) => a.finished)).then(done);
   }
   const toBack = () => flip(true);
   function cardTap(e: MouseEvent) {
@@ -233,7 +232,7 @@
     backTo.fn = f;
     return () => { if (backTo.fn === f) backTo.fn = null; };
   });
-  $effect(() => { if (!live) untrack(() => { if (flipped) { card.getAnimations({ subtree: true }).forEach((x) => x.cancel()); flipped = side = false; } }); });
+  $effect(() => { if (!live) untrack(() => { if (flipped) { turning.forEach((x) => x.cancel()); flipped = side = false; } }); });
   $effect(() => {
     if (look === untrack(() => face)) { was = p.skin; return; }
     if (spinning) return;
@@ -271,9 +270,9 @@
 <section class="h">
 <div class="hang {face}" class:club={!!club} class:ink={!!club?.ink} style={lookVars(face) + halo} class:rest={!live || !seen || covered}>
   <div class="swing" bind:this={swing}>
-    <div class="strap" bind:this={strap} aria-hidden="true"><span>{STRAP[face]}</span></div>
+    <div class="strap lan-strap" bind:this={strap} aria-hidden="true"><span>{STRAP[face]}</span></div>
     <!-- on mine a tap on the card shows its back (the medallion is the button for screen readers and keyboards) -->
-    <div class="card" class:flipped class:sb={side} bind:this={card}>
+    <div class="card" class:flipped class:sb={side} class:flat={turn === 'fold'} bind:this={card}>
     <div class="badge" use:glass onclick={mine ? cardTap : undefined} role="presentation" inert={flipped}>
       {#if face === 'sower'}<SowerArt wide />{/if}
       {#if banded(face)}<LanyardBand look={face} wide qr />{/if}
@@ -294,19 +293,19 @@
         </span>
       </div>
       <span class="foot"><LanyardHolo look={face} no={h.no} />{#if face === 'japanesecultureclub'}<img class="jt jl" src={jccLeft} alt="" /><img class="jt jr" src={jccRight} alt="" />{/if}</span>
-      <i class="shade" bind:this={shade} aria-hidden="true"></i>
+      <i class="lan-shade" bind:this={shade} aria-hidden="true"></i><i class="lan-glint" bind:this={glint} aria-hidden="true"></i>
     </div>
     <!-- the back, mine only (ui/CardBack): my QR on a white plate, big enough to scan here; my name and number beside it,
          the medallion the button that turns the card face on -->
     {#if mine}
       <div class="back" onclick={backTap} role="presentation" inert={!flipped}>
         {#if backed}<CardBack look={face} name={h.name} title={h.title} line={h.line} no={h.no} text={link} lazy logo={medalLogo}
-          onplate={() => sheets.myQr(link, p)} plateLabel={t('me.qr')} onmedal={() => flip(false)} medalLabel={t('me.cardFront')} />{/if}
-        <i class="bshade" bind:this={bshade} aria-hidden="true"></i>
+          onplate={() => sheets.myQr(link, p, card.querySelector('.plate'))} plateLabel={t('me.qr')} onmedal={() => flip(false)} medalLabel={t('me.cardFront')} />{/if}
+        <i class="lan-shade" bind:this={bshade} aria-hidden="true"></i><i class="lan-glint" bind:this={bglint} aria-hidden="true"></i>
       </div>
     {/if}
     </div>
-    <div class="clip" bind:this={clipEl} aria-hidden="true"></div>
+    <div class="lan-clip" bind:this={clipEl} aria-hidden="true"></div>
     <!-- the next lanyard's art, unseen, while its pictures decode (change) -->
     {#if next}<div class="prep" bind:this={prep} aria-hidden="true" inert>
       {#if next === 'sower'}<SowerArt wide />{/if}{#if banded(next)}<LanyardBand look={next} wide qr />{/if}
@@ -342,12 +341,10 @@
   .hang { --kb: linear-gradient(155deg, #2A4FD6, #121A3D 72%); --sh: 8, 12, 34; display: flex; flex-direction: column; align-items: center; perspective: 900px; margin-top: -14px; padding-top: 52px; }
   /* the word sits clear of the clip (it hid behind it at the bottom) */
   /* the strap swings with the card, from its top (it stood still while the card moved) */
-  .strap { position: absolute; top: -52px; left: 50%; margin-left: -13px; width: 26px; height: 52px; display: flex; justify-content: center; align-items: center; padding-bottom: 4px; overflow: hidden;
+  .strap { position: absolute; top: -52px; left: 50%; margin-left: -13px; width: 26px; height: 52px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; /* clear of the bail (lanyard.css) */ overflow: hidden;
     background: linear-gradient(90deg, #1B36A0, #3B6BFF 50%, #1B36A0); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
   .strap span { writing-mode: vertical-rl; transform: rotate(180deg); font: 800 7.5px/26px var(--font-text); letter-spacing: 0.22em; color: rgba(255, 255, 255, 0.8); white-space: nowrap; }
-  /* the clip swings with the card, down into its slot (it hung above it) */
-  .clip { position: absolute; z-index: 2; top: -1px; left: 50%; width: 36px; height: 15px; margin-left: -18px; border-radius: 5px;
-    background: linear-gradient(180deg, #F4F6FB, #9AA4B8); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4), inset 0 1px 0 #fff; }
+  /* the clip swings with the card, biting its top over the slot (ui/lanyard.css) */
   .swing { position: relative; width: min(340px, 100%); transform-origin: 50% -52px; perspective: 1100px; } /* the card's turn in depth */
   /* centred on a whole pixel: 340 px in an odd width (343 at 375) sat at x.5, and its text and crest came out one of two
      ways as the card went in and out of its own layer (e2e profile.png, 513 px). Engines without round() keep the line above */
@@ -359,6 +356,8 @@
   .card { position: relative; transform-style: preserve-3d; pointer-events: none; }
   .badge, .back { pointer-events: auto; }
   .card.flipped { transform: rotateY(180deg); }
+  /* the fold (ui/turn.ts): no turn in depth, the back lies over the face and the class shows one of them */
+  .card.flat.flipped, .card.flat .back { transform: none; }
   .badge, .back { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   /* the face turned away also goes invisible at the half turn: WebKit draws a layered child (JCC's sakura, the art's
      parallax) through its parent's hidden backface, mirrored over the other side (JCC, Nov 3) */
@@ -367,7 +366,6 @@
   .card.sb .badge :global(*), .card:not(.sb) .back :global(*) { animation-play-state: paused; }
   .back { position: absolute; inset: 0; z-index: 1; overflow: hidden; border-radius: 22px; transform: rotateY(180deg);
     box-shadow: 0 30px 50px -26px rgba(0, 0, 0, 0.75); }
-  .bshade { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; border-radius: inherit; background: linear-gradient(100deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.5)); }
   .badge {
     position: relative; overflow: hidden; padding: 26px 0 14px; border-radius: 22px; color: #fff;
     background: radial-gradient(110% 90% at 0% 0%, rgba(124, 77, 255, 0.6), transparent 55%), var(--kb);
@@ -375,9 +373,6 @@
     transform: rotateX(calc(var(--gy, 0) * -6deg)) rotateY(calc(var(--gx, 0) * 8deg));
     transition: transform 160ms ease-out;
   }
-  /* the light on a lanyard turning over (the spin above): unseen at rest */
-  .shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; border-radius: inherit;
-    background: linear-gradient(100deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.5)); }
   /* a sheen that slides with the tilt */
   /* moved, not repainted: the band is its own layer 260% wide, slid by transform exactly where background-position
      50% + gx * 45% put it (a 260% background at p sits at -1.6 widths * p). Painted into the card, it re-rasterised the
@@ -463,7 +458,6 @@
   .sower .id > .meta { display: block; margin-top: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; font-size: var(--fs-cap); color: rgb(134, 134, 139); }
   .sower .strap { background: linear-gradient(rgba(255, 59, 48, 0.9), rgba(255, 59, 48, 0.9)) 3px 0 / 1px 100% no-repeat, linear-gradient(90deg, rgb(17, 17, 17), rgb(29, 29, 31) 45%, rgb(29, 29, 31) 55%, rgb(12, 12, 12)); }
   .sower .strap span { color: rgb(161, 161, 166); letter-spacing: 0.28em; } /* a red stitch down its edge */
-  .sower .clip { background: linear-gradient(180deg, rgb(58, 58, 60), rgb(28, 28, 30)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 5px rgba(0, 0, 0, 0.7); }
   /* Dice and Destiny: the lines end before the dragon's wing (a long name cuts, a long title wraps) */
   .diceanddestinykbtu .id { padding-right: 104px; }
   .diceanddestinykbtu .nm, .diceanddestinykbtu .id > .role { padding-right: 0; }

@@ -22,9 +22,11 @@
   import LookMark from '../../ui/LookMark.svelte';
   import LanyardBand from '../../ui/LanyardBand.svelte';
   import LanyardHolo from '../../ui/LanyardHolo.svelte';
+  import '../../ui/lanyard.css';
   import QrCode from '@lucide/svelte/icons/qr-code';
 
-  let { overlay, link, p }: { overlay: Overlay; link: string; p: PersonCard } = $props();
+  // from: the code on my badge's back that was tapped; this one grows out of it and goes back into it
+  let { overlay, link, p, from = null }: { overlay: Overlay; link: string; p: PersonCard; from?: Element | null } = $props();
   // this QR as an Apple Wallet pass, for every event's door (server/kbtu/wallet.py): where Wallet is (an iPhone, a Mac).
   // The link opens in the browser, which hands the signed file to Wallet's own Add sheet
   const wallet = $derived(onIos || tg.platform === 'macos' ? session.me?.wallet : undefined);
@@ -37,7 +39,8 @@
 
   let wrap: HTMLDivElement;
   let scrim: HTMLDivElement;
-  passMotion(() => overlay, () => ({ wrap, scrim }));
+  let plate: HTMLDivElement;
+  passMotion(() => overlay, () => ({ wrap, scrim }), () => (from?.isConnected ? { from, to: plate } : null));
 </script>
 
 <div class="scrim" bind:this={scrim} onclick={() => close(overlay.id)} role="presentation"></div>
@@ -57,13 +60,13 @@
           <span class="role">{h.title}</span>
         </span>
       </div>
-      <div class="plate">
+      <div class="plate" bind:this={plate}>
         <Qr text={link} tone={QR_LOOK[look]}><LookMark {look} /></Qr>
       </div>
       <span class="foot"><LanyardHolo {look} no={h.no} /></span>
     </div>
-    <div class="strap" aria-hidden="true"><span>{STRAP[look]}</span></div>
-    <div class="clip" aria-hidden="true"></div>
+    <div class="strap lan-strap" aria-hidden="true"><span>{STRAP[look]}</span></div>
+    <div class="lan-clip" aria-hidden="true"></div>
     </div>
   </div>
   <p class="hint">{t('me.qrHint')}</p>
@@ -91,11 +94,9 @@
   .stage { perspective: 900px; display: flex; flex-direction: column; align-items: center; padding-top: 46px; }
   /* the strap and clip as on the badge (Hero.svelte) */
   /* the strap tilts with the card too, out from under the capsule */
-  .strap { position: absolute; z-index: 1; top: -46px; left: 50%; margin-left: -13px; width: 26px; height: 46px; display: flex; justify-content: center; align-items: center; padding-bottom: 4px; overflow: hidden;
+  .strap { position: absolute; z-index: 1; top: -46px; left: 50%; margin-left: -13px; width: 26px; height: 46px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; overflow: hidden;
     background: linear-gradient(90deg, #1B36A0, #3B6BFF 50%, #1B36A0); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
   .strap span { writing-mode: vertical-rl; transform: rotate(180deg); font: 800 7.5px/26px var(--font-text); letter-spacing: 0.22em; color: rgba(255, 255, 255, 0.8); white-space: nowrap; }
-  .clip { position: absolute; z-index: 2; top: -1px; left: 50%; width: 36px; height: 15px; margin-left: -18px; border-radius: 5px;
-    background: linear-gradient(180deg, #F4F6FB, #9AA4B8); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4), inset 0 1px 0 #fff; }
 
   /* the badge's own material, seen from the back */
   .pass {
@@ -160,7 +161,6 @@
   .sower .ph { background: rgba(255, 255, 255, 0.12); }
   .sower .strap { background: linear-gradient(rgba(255, 59, 48, 0.9), rgba(255, 59, 48, 0.9)) 3px 0 / 1px 100% no-repeat, linear-gradient(90deg, rgb(17, 17, 17), rgb(29, 29, 31) 45%, rgb(29, 29, 31) 55%, rgb(12, 12, 12)); }
   .sower .strap span { color: rgb(161, 161, 166); letter-spacing: 0.28em; }
-  .sower .clip { background: linear-gradient(180deg, rgb(58, 58, 60), rgb(28, 28, 30)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 5px rgba(0, 0, 0, 0.7); }
   /* the template's clubs (CLUB_LOOKS as CSS variables, Hero's): the body goes on from the band's last colour, no seam */
   .club .pass { background: linear-gradient(180deg, var(--c2) 124px, var(--c3)); color: var(--ink); }
   .club .strap { background: linear-gradient(90deg, var(--s1), var(--s2) 50%, var(--s1)); }
