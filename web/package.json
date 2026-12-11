@@ -32,6 +32,7 @@
     "maplibre-gl": "6.16.0",
     "pdfmake": "^0.3.14",
     "qrcode-generator": "^2.0.4",
+    "stockfish": "19.0.2",
     "three": "0.187.0"
   }
 }

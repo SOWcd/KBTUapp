@@ -21,10 +21,7 @@ export const chessChallenges = () => import('../../screens/games/ChessChallenges
 function toClub(org: number) { ui.tab = 'club'; sheets.studio(org); }
 
 export function deepLink(p = tg.startParam, afterSignIn = false) {
-  if (p === 'chess_invites') {
-    asStudent(() => void chessChallenges().then((m) => m.openChessLobby(true)).catch(() => {}), p);
-    return;
-  }
+  if (p.startsWith('chess_')) return asStudent(() => chessChallenges().then((m) => m.openChessLink(p), () => {}), p);
   if (p === 'donate') { ui.tab = 'profile'; sheets.settings(p); return; }
   if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
   if (p === 'verify') { sheets.login(); return; }

@@ -7,9 +7,9 @@
   import { haptic } from '../../lib/tg';
 
   type Piece = { type: PieceSymbol; color: Color };
-  let { fen, side, step, playable, premovable, premove, theme, opponentTheme, move }: {
+  let { fen, side, step, playable, premovable, premove, theme, opponentTheme, reviewIcon, mateFall, move, illegal }: {
     fen: string; side: Color; step?: string; playable: boolean; premovable: boolean; premove?: string;
-    theme: ChessTheme; opponentTheme?: ChessTheme; move: (uci: string) => void;
+    theme: ChessTheme; opponentTheme?: ChessTheme; reviewIcon?: string; mateFall?: boolean; move: (uci: string) => void; illegal: () => void;
   } = $props();
 
   const position = $derived(new Chess(fen));
@@ -40,6 +40,7 @@
       else move(selected + square);
       selection = undefined;
     } else {
+      if (selected && selected !== square && position.get(square)?.color !== side) illegal();
       selection = position.get(square)?.color === side && selected !== square ? { fen, square } : undefined;
       if (selection) haptic.tap();
     }
@@ -74,7 +75,10 @@
     setTimeout(() => { dragClick = false; }, 0);
     const x = Math.floor((e.clientX - left) * 8 / size);
     const y = Math.floor((e.clientY - top) * 8 / size);
-    if (x >= 0 && x < 8 && y >= 0 && y < 8 && allowed(from, squares[y * 8 + x])) choose(squares[y * 8 + x]);
+    if (x < 0 || x >= 8 || y < 0 || y >= 8) return;
+    const to = squares[y * 8 + x];
+    if (allowed(from, to)) choose(to);
+    else if (to !== from && position.get(to)?.color !== side) illegal();
   }
 
   function arrows(e: KeyboardEvent, i: number) {
@@ -118,11 +122,14 @@
         {@const from = origin(square, piece)}
         {@const index = from ? squares.indexOf(from) : i}
         {#key from ? step : `${piece.color}${piece.type}`}
-          <span class={['piece', { slide: from }]} style:--dx={`${(index % 8 - i % 8) * 100}%`}
+          <span class={['piece', { slide: from, fall: mateFall && check && piece.type === 'k' && piece.color === turn }]} style:--dx={`${(index % 8 - i % 8) * 100}%`}
             style:--dy={`${(Math.floor(index / 8) - Math.floor(i / 8)) * 100}%`}>
             <ChessPiece type={piece.type} color={piece.color} />
           </span>
         {/key}
+      {/if}
+      {#if reviewIcon && step?.slice(2, 4) === square}
+        <img class="reviewIcon" src={reviewIcon} alt="" draggable="false" />
       {/if}
     </button>
   {/each}
@@ -166,8 +173,17 @@
   .rank, .file { position: absolute; font: var(--type-micro); line-height: 1; pointer-events: none; z-index: 1; }
   .rank { top: 3px; left: 3px; }
   .file { right: 3px; bottom: 2px; }
+  .reviewIcon { position: absolute; z-index: 3; inset: 1px 1px auto auto; width: 53%; height: auto;
+    max-width: 24px; pointer-events: none; }
   .piece, .drag { width: 100%; height: 100%; pointer-events: none; }
   .slide { animation: chess-move 155ms var(--ease) both; z-index: 2; }
+  .fall { z-index: 3; transform-origin: 55% 78%; animation: king-fall 610ms var(--ease) 145ms both; }
+  @keyframes king-fall {
+    0% { transform: rotate(0deg); }
+    67% { transform: translate(8%, 9%) rotate(76deg); }
+    84% { transform: translate(8%, 9%) rotate(69deg); }
+    100% { transform: translate(8%, 9%) rotate(73deg); }
+  }
   @keyframes chess-move { from { transform: translate(var(--dx), var(--dy)); } to { transform: translate(0, 0); } }
   .drag { position: absolute; z-index: 3; width: 13.5%; height: 13.5%; transform: translate(-50%, -52%); }
   /* under a finger the piece would be hidden: it rides above it, larger, and the square it would land on is ringed */
@@ -175,5 +191,5 @@
   .over { box-shadow: inset 0 0 0 3px currentColor; }
   .promote { position: absolute; inset: 0; z-index: 4; display: flex; justify-content: center; align-items: center; gap: var(--s-1); background: var(--scrim); }
   .promote button { width: 17%; min-width: var(--tap); aspect-ratio: 1; border: 0; padding: 0; border-radius: var(--r-s); background: var(--chess-light); }
-  @media (prefers-reduced-motion: reduce) { .slide, .opponent { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .slide, .opponent, .fall { animation: none; } }
 </style>

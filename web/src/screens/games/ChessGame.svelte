@@ -9,9 +9,11 @@
   import Handshake from '@lucide/svelte/icons/handshake';
   import Volume2 from '@lucide/svelte/icons/volume-2';
   import VolumeX from '@lucide/svelte/icons/volume-x';
-  import { chess, type ChessAction, type ChessGame, type ChessSide } from '../../lib/api/chess';
+  import { chess, chessTournaments, type ChessAction, type ChessGame, type ChessSide } from '../../lib/api/chess';
   import { ApiErr } from '../../lib/api';
   import { materialBalance, moveInPosition } from '../../lib/games/chessPosition';
+  import { gameAccuracy } from '../../lib/games/chessAccuracy';
+  import type { MoveGrade, MoveReview } from '../../lib/games/chessAnalysis';
   import { chessSound } from '../../lib/games/chessSound';
   import { cw } from '../../lib/i18n/chess';
   import { t } from '../../lib/i18n/index.svelte';
@@ -24,7 +26,8 @@
   import Pane from '../../ui/Pane.svelte';
   import Board from './ChessBoard.svelte';
   import ChessResult from './ChessResult.svelte';
-  import { chessClock, clockGroup, clockLabel } from '../../lib/games/chess';
+  import ChessReviewSummary from './ChessReviewSummary.svelte';
+  import { chessClock, chessResultLabel, clockGroup, clockLabel } from '../../lib/games/chess';
 
   let { overlay, id }: { overlay: Overlay; id: number } = $props();
   let game = $state.raw<ChessGame>();
@@ -35,6 +38,26 @@
   let queued = $state<{ uci: string; ply: number }>();
   let reviewing = $state<number | null>(null);
   let viewBoard = $state(false);
+  let showAnalysis = $state(false);
+  let analyzing = $state(false);
+  let analysisError = $state(false);
+  let finalEvaluation = $state<number>();
+  let analysisRun: AbortController | undefined;
+  const reviews = $state<MoveReview[]>([]);
+  const accuracy = $derived(finalEvaluation === undefined ? undefined :
+    gameAccuracy([15, ...reviews.slice(1).map((move) => move.evaluation), finalEvaluation]));
+  const reviewIcons = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/chess-review/*.png', {
+    eager: true, query: '?url', import: 'default',
+  })).map(([path, src]) => [path.split('/').at(-1)!.slice(0, -4), src])) as Record<MoveGrade, string>;
+  const reviewPly = $derived(reviewing ?? game?.moves.length ?? 0);
+  const review = $derived(reviews[reviewPly - 1]);
+  let suggestion = $state<{ fen: string; uci?: string }>();
+  const evaluation = $derived(suggestion ? review?.evaluation : reviews[reviewPly]?.evaluation ??
+    (reviewPly === game?.moves.length ? finalEvaluation : undefined));
+  let suggestionTimer: ReturnType<typeof setTimeout> | undefined;
+  const reviewIcon = $derived(showAnalysis && review && !suggestion ? reviewIcons[review.grade] : undefined);
+  let mateFall = $state(false);
+  let mateTimer: ReturnType<typeof setTimeout> | undefined;
   let intro = $state(false);
   let introTimer: ReturnType<typeof setTimeout> | undefined;
   let sound = $state(chessSound.enabled);
@@ -45,7 +68,7 @@
   const opposite = (side: ChessSide): ChessSide => side === 'w' ? 'b' : 'w';
   const turn = $derived(game?.fen.split(' ')[1] as ChessSide | undefined);
   const current = $derived(reviewing === null);
-  const showResult = $derived(!!game?.result && !viewBoard);
+  const showResult = $derived(!!game?.result && !viewBoard && !mateFall);
   const history = $derived.by(() => {
     if (!game?.moves.length) return;
     const board = new Chess();
@@ -56,16 +79,18 @@
     }
     return states;
   });
-  const boardFen = $derived(reviewing === null ? preview?.fen ?? game?.fen : history?.[reviewing]?.fen);
-  const step = $derived(reviewing === null ? preview?.uci ?? game?.moves.at(-1) : history?.[reviewing]?.uci);
-  const canPlay = $derived(!!game && !game.result && current && !gone && !overlay.closing && !pending &&
+  const boardFen = $derived(suggestion?.fen ?? (reviewing === null ? preview?.fen ?? game?.fen : history?.[reviewing]?.fen));
+  const step = $derived(suggestion ? suggestion.uci :
+    reviewing === null ? preview?.uci ?? game?.moves.at(-1) : history?.[reviewing]?.uci);
+  const canPlay = $derived(!!game && !game.spectator && !game.result && current && !gone && !overlay.closing && !pending &&
     clock < received + (game.deadline - game.now));
   const playable = $derived(canPlay && turn === game?.side);
   const premovable = $derived(canPlay && turn !== game?.side);
   const balance = $derived(boardFen ? materialBalance(boardFen) : 0);
   // a bullet game waiting on the opponent asks five times a second: at 620 ms each move cost over half a second of a minute
-  const fast = $derived(!!game && turn !== game.side && clockGroup(game.control) === 'bullet');
-  const status = $derived(game?.result ? resultText(game) : cw((preview || turn !== game?.side) ? 'wait' : 'turn'));
+  const fast = $derived(!!game && !game.spectator && turn !== game.side && clockGroup(game.control) === 'bullet');
+  const status = $derived(game?.result ? chessResultLabel(game) : cw(game?.spectator ? (turn === 'w' ? 'white' : 'black') :
+    (preview || turn !== game?.side) ? 'wait' : 'turn'));
 
   function usePremove() {
     if (!queued || !game) return;
@@ -78,18 +103,21 @@
     }
   }
 
+  function illegalMove() {
+    chessSound.unlock();
+    chessSound.play('illegal');
+  }
+
   function chooseMove(uci: string) {
     if (playable) {
       queued = undefined;
       void act('move', uci);
     } else if (premovable && game) {
+      chessSound.unlock();
       queued = { uci, ply: game.moves.length };
+      chessSound.play('premove');
       haptic.tap();
     }
-  }
-
-  function resultText(g: ChessGame) {
-    return cw(g.result === 'draw' ? 'draw' : g.result === 'aborted' ? 'aborted' : g.result === g.side ? 'won' : 'lost');
   }
 
   function apply(next: ChessGame, start: number) {
@@ -102,16 +130,23 @@
     offline = false;
     if (next.result || next.moves.length !== before?.moves.length) preview = undefined;
     if (next.result || next.moves.length) finishIntro();
-    if (!before) {
-      if (!next.result && !next.moves.length && next.now - next.startedAt < 8000) {
+    if (next.result && !before?.result) {
+      if (before) chessSound.play('game-end');
+      if (next.reason === 'mate' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        reviewing = null;
+        mateFall = true;
+        mateTimer = setTimeout(() => (mateFall = false), 820);
+      }
+      if (!next.spectator) void runAnalysis();
+    } else if (!before && !next.spectator) {
+      if (!next.moves.length && next.now - next.startedAt < 8000) {
         intro = true;
+        chessSound.play('game-start');
         introTimer = setTimeout(finishIntro, 1450);
       }
-      return;
-    }
-    if (next.result && !before.result) chessSound.play('end');
-    else if (next.moves.length > before.moves.length && next.fen.split(' ')[1] === next.side) {
-      chessSound.play(history?.at(-1)?.san?.includes('x') ? 'capture' : 'move');
+    } else if (before && next.moves.length > before.moves.length && (next.spectator || next.fen.split(' ')[1] === next.side)) {
+      const san = history?.at(-1)?.san;
+      if (san) chessSound.move(san, false);
       haptic.soft();
     }
     usePremove();
@@ -166,6 +201,9 @@
     document.addEventListener('visibilitychange', visible);
     return () => {
       stopped = true;
+      analysisRun?.abort();
+      clearTimeout(mateTimer);
+      clearTimeout(suggestionTimer);
       clearInterval(ticker);
       clearTimeout(introTimer);
       clearTimeout(timer);
@@ -194,23 +232,27 @@
     const old = game;
     if (!old || pending || old.result || stopped || overlay.closing) return;
     const move = uci ? moveInPosition(old.fen, uci) : undefined;
-    if (uci && !move) return;
+    if (uci && !move) { illegalMove(); return; }
     chessSound.unlock();
     pending = true;
     const start = performance.now();
     if (uci && move) {
       preview = { uci, fen: move.after, at: start, left: Math.max(0, old.deadline - old.now - (start - received)) + chessClock(old.control).seconds * 1000 };
-      chessSound.play(move.captured ? 'capture' : 'move');
+      chessSound.move(move.san, true);
       haptic.tap();
     }
     try {
       const next = await chess.play(old.id, action, old.version, old.moves.length, uci);
       if (stopped) return;
       apply(next, start);
-      if (uci && next.moves[old.moves.length] !== uci && !next.result) say(cw('reject'), 'warning_3d');
+      if (uci && next.moves[old.moves.length] !== uci && !next.result) {
+        chessSound.play('illegal');
+        say(cw('reject'), 'warning_3d');
+      }
     } catch (err) {
       if (stopped) return;
       if (err instanceof ApiErr && ['bad_input', 'conflict'].includes(err.code)) {
+        if (uci) chessSound.play('illegal');
         say(cw(err.message === 'chess_stale' ? 'stale' : err.message === 'chess_draw_soon' ? 'drawSoon' : 'reject'), 'warning_3d');
       }
       else offline = true;
@@ -227,11 +269,78 @@
     if (ok && !stopped) void act('resign');
   }
 
+  function openAnalysis() {
+    if (!game?.result || !game.moves.length) return;
+    showAnalysis = true;
+    if (!viewBoard) {
+      viewBoard = true;
+      reviewing = game.moves.length === 1 ? null : 1;
+      reviewSound(1);
+    }
+    void runAnalysis();
+  }
+
+  async function runAnalysis() {
+    if (!game?.result || analyzing || !game.moves.length || finalEvaluation !== undefined) return;
+    const moves = game.moves;
+    const run = new AbortController();
+    analysisRun = run;
+    analyzing = true;
+    analysisError = false;
+    try {
+      const { analyzeGame } = await import('../../lib/games/chessAnalysis');
+      finalEvaluation = await analyzeGame(moves, reviews.length, run.signal, (move) => reviews.push(move));
+      if (game.tournament && !game.spectator) {
+        const own = accuracy?.[game.side === 'w' ? 0 : 1];
+        if (own !== null && own !== undefined) void chessTournaments.saveAccuracy(game.id, own).catch(() => {});
+      }
+    } catch {
+      if (!run.signal.aborted) analysisError = true;
+    } finally {
+      analyzing = false;
+      analysisRun = undefined;
+    }
+  }
+
+  function evaluationLabel(score: number) {
+    const prefix = score < 0 ? '−' : score > 0 ? '+' : '';
+    return `${prefix}${Math.abs(score) > 9000 ? `M${10000 - Math.abs(score)}` : (Math.abs(score) / 100).toFixed(2)}`;
+  }
+
+  function reviewSound(ply: number) {
+    const san = history?.[ply]?.san;
+    if (!game?.result || !san) return;
+    chessSound.unlock();
+    chessSound.move(san, game.side === (ply % 2 ? 'w' : 'b'));
+  }
+
+  function clearSuggestion() {
+    clearTimeout(suggestionTimer);
+    suggestion = undefined;
+  }
+
+  function toggleSuggestion() {
+    if (suggestion) { clearSuggestion(); return; }
+    const fen = history?.[reviewPly - 1]?.fen;
+    if (!fen || !review) return;
+    const uci = review.bestUci;
+    const move = moveInPosition(fen, uci);
+    if (!move) return;
+    chessSound.unlock();
+    suggestion = { fen };
+    suggestionTimer = setTimeout(() => {
+      suggestion = { fen: move.after, uci };
+      chessSound.move(move.san, game?.side === move.color);
+    }, 110);
+  }
+
   function navigate(by: number) {
+    clearSuggestion();
     const total = game?.moves.length ?? 0;
     const i = Math.max(0, Math.min(total, (reviewing ?? total) + by));
     if (i !== total) queued = undefined;
     reviewing = i === total ? null : i;
+    reviewSound(i);
   }
 </script>
 
@@ -259,7 +368,7 @@
       <p class="message">{cw('unavailable')}</p>
     {:else if game && boardFen}
       <div class="match">
-        <span>{cw(game.ranked ? clockGroup(game.control) : 'casual')} <span class="middle">·</span> {clockLabel(game.control)}</span>
+        <span>{cw(game.spectator && !game.result ? 'watchGame' : game.ranked ? clockGroup(game.control) : 'casual')} <span class="middle">·</span> {clockLabel(game.control)}</span>
         <IconButton icon={sound ? Volume2 : VolumeX} kind="gray" size="s" label={cw(sound ? 'soundOn' : 'soundOff')} on={sound} onclick={() => {
           sound = !sound;
           chessSound.enabled = sound;
@@ -267,12 +376,23 @@
         }} />
       </div>
       {#if showResult}
-        <ChessResult {game} title={resultText(game)} viewBoard={() => (viewBoard = true)} />
+        <ChessResult {game} title={chessResultLabel(game)} viewBoard={() => { showAnalysis = false; viewBoard = true; }} />
+        {#if game.moves.length}
+          <Button full kind="secondary" size="m" onclick={openAnalysis}>{cw('gameReport')}</Button>
+          {#if accuracy}
+            <ChessReviewSummary {reviews} {accuracy} icons={reviewIcons} />
+          {:else if analysisError}
+            <p role="status">{cw('stockfishUnavailable')}</p>
+            <Button kind="plain" size="m" onclick={() => void runAnalysis()}>{t('common.retry')}</Button>
+          {:else if analyzing}
+            <p>{cw('stockfishProgress', { current: reviews.length, total: game.moves.length })}</p>
+          {/if}
+        {/if}
       {:else}
-        {@render player(opposite(game.side))}
+        {#if !showAnalysis && !mateFall}{@render player(opposite(game.side))}{/if}
         <div class="position" role="presentation" onpointerdowncapture={finishIntro} onkeydowncapture={finishIntro}>
           <Board fen={boardFen} side={game.side} theme={game.theme} opponentTheme={intro ? game.opponentTheme : undefined} {step} {playable} {premovable}
-            premove={queued?.uci} move={chooseMove} />
+            premove={queued?.uci} {reviewIcon} {mateFall} move={chooseMove} illegal={illegalMove} />
           {#if intro}
             <div class="opening" aria-live="polite">
               <div data-chess-theme={game.opponentTheme}><span>{cw('opponentTheme')}</span><strong>{cw(game.opponentTheme)}</strong></div>
@@ -280,39 +400,62 @@
             </div>
           {/if}
         </div>
-        {@render player(game.side)}
-        <div class="playline">
-          <div class={['turn', { mine: playable }]} aria-live="polite">
-            {#if offline}{cw('reconnect')}
-            {:else if queued}{cw('premove')}
-            {:else if current}<span class="signal"></span>{status}
-            {:else}{cw('moveNo', { current: reviewing ?? 0, total: game.moves.length })}{/if}
+        {#if !showAnalysis && !mateFall}{@render player(game.side)}{/if}
+        {#if !mateFall}
+          <div class="playline">
+            <div class={['turn', { mine: playable }]} aria-live="polite">
+              {#if offline}{cw('reconnect')}
+              {:else if queued}{cw('premove')}
+              {:else if current}<span class="signal"></span>{status}
+              {:else}{cw('moveNo', { current: reviewing ?? 0, total: game.moves.length })}{/if}
+            </div>
+            <div class="actions">
+              {#if queued}
+                <IconButton icon={X} kind="plain" size="s" label={cw('cancelPremove')} onclick={() => (queued = undefined)} />
+              {/if}
+              <IconButton icon={ChevronLeft} kind="gray" size="l" label={cw('prev')} disabled={(reviewing ?? game.moves.length) === 0 || pending}
+                onclick={() => navigate(-1)} />
+              <IconButton icon={ChevronRight} kind="gray" size="l" label={cw('next')} disabled={current || pending}
+                onclick={() => navigate(1)} />
+            </div>
           </div>
-          <div class="actions">
-            {#if queued}
-              <IconButton icon={X} kind="plain" size="s" label={cw('cancelPremove')} onclick={() => (queued = undefined)} />
-            {/if}
-            <IconButton icon={ChevronLeft} kind="plain" size="s" label={cw('prev')} disabled={(reviewing ?? game.moves.length) === 0 || pending}
-              onclick={() => navigate(-1)} />
-            <IconButton icon={ChevronRight} kind="plain" size="s" label={cw('next')} disabled={current || pending}
-              onclick={() => navigate(1)} />
-          </div>
-        </div>
-        {#if !current}
-          <Button full kind="secondary" size="m" onclick={() => (reviewing = null)}>{cw('live')}</Button>
+          {#if showAnalysis && (review || evaluation !== undefined || analyzing || analysisError)}
+            <div class="analysis surface">
+              {#if review}
+                <img src={reviewIcons[review.grade]} alt="" width="32" height="32" draggable="false" />
+                <div class="analysisText"><strong>{review.played} · {cw(review.grade)}</strong></div>
+                {#if review.grade !== 'best'}
+                  <Button full kind="gray" size="m" onclick={toggleSuggestion}>
+                    {suggestion ? cw('stockfishPlayed') : cw('stockfishBest', { move: review.best })}
+                  </Button>
+                {/if}
+              {/if}
+              {#if evaluation !== undefined}
+                <p>{cw('positionEval', { score: evaluationLabel(evaluation) })}</p>
+              {/if}
+              {#if analyzing}
+                <p>{cw('stockfishProgress', { current: reviews.length, total: game.moves.length })}</p>
+              {:else if analysisError}
+                <p role="status">{cw('stockfishUnavailable')}</p>
+                <Button kind="plain" size="s" onclick={() => void runAnalysis()}>{t('common.retry')}</Button>
+              {/if}
+            </div>
+          {:else if !current && !showAnalysis}
+            <Button full kind="secondary" size="m" onclick={() => (reviewing = null)}>{cw('live')}</Button>
+          {/if}
         {/if}
       {/if}
       {#if game.result}
         {#if viewBoard}
-          <Button full kind="plain" size="m" onclick={() => { reviewing = null; viewBoard = false; }}>{cw('viewResult')}</Button>
+          <Button full kind="plain" size="m" onclick={() => { clearSuggestion(); reviewing = null; viewBoard = false; }}>{cw('viewResult')}</Button>
         {/if}
-      {:else if game.drawBy && game.drawBy !== game.side}
+      {:else if !game.spectator && game.drawBy && game.drawBy !== game.side}
         <div class="draw surface">
           <span>{cw('askDraw')}</span>
           <Button kind="secondary" size="m" disabled={pending} onclick={() => void act('decline')}>{cw('decline')}</Button>
           <Button kind="primary" size="m" disabled={pending} onclick={() => void act('draw')}>{cw('accept')}</Button>
         </div>
-      {:else}
+      {:else if !game.spectator}
         <div class="gameActions">
           <Button kind="plain" size="m" disabled={pending || game.moves.length < 2 || game.drawBy !== null} onclick={() => void act('draw')}>
             {#snippet icon()}<Handshake size={18} />{/snippet}{cw(game.drawBy ? 'offered' : 'offer')}
@@ -349,8 +492,13 @@
   .signal { width: 6px; height: 6px; border-radius: var(--r-full); background: currentColor; flex: none; }
   .mine .signal { background: var(--success); }
   .actions, .gameActions { display: flex; align-items: center; }
+  .actions { gap: var(--s-2); }
   .gameActions { justify-content: center; flex-wrap: wrap; }
   .position { position: relative; }
+  .analysis { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); padding: var(--s-2) var(--s-3);
+    min-height: 52px; border-radius: var(--r-m); }
+  .analysisText { flex: 1; min-width: 0; }
+  .analysis strong { font: var(--type-body); font-weight: 700; }
   .opening {
     position: absolute; z-index: 4; inset: 0; pointer-events: none;
     display: grid; grid-template-rows: 1fr 1fr; align-items: center; justify-items: center;

@@ -79,6 +79,45 @@ def test_friend_challenge_is_private_and_unrated(env):
     assert not _position(c, gid, 101)["ranked"]
 
 
+def test_chess_lifecycle_notices_reach_both_players_once(env):
+    c, cfg = env
+    a, b, unrelated = _students(c)
+    for uid in (101, 102):
+        _join(c, uid)
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 1)", (a, b))
+    con.execute("UPDATE users SET can_dm = 1, n_friends = 1, lang = 'en' WHERE id IN (?, ?)", (a, b))
+    invite = c.post(f"/api/chess/invites/{b}", headers=tma(101)).json()["invites"][0]
+    gid = c.post(f"/api/chess/invites/{invite['id']}/accept", headers=tma(102)).json()["active"]
+    position = _position(c, gid, 101)
+    for _ in range(2):
+        _send(c, gid, 101, position, action="resign").raise_for_status()
+
+    due = [m for m in outbox._due(con) if m["kind"] in chess.GAME_NOTICES]
+    assert len(due) == 4
+    assert outbox._render(con, dict(due[0], user_id=unrelated)) is None
+    sent = {101: [], 102: []}
+
+    def telegram(request):
+        assert request.url.path.endswith("/sendMessage")
+        body = json.loads(request.content)
+        assert body["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"?startapp=chess_game_{gid}")
+        sent[body["chat_id"]].append(body["text"])
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 1}})
+
+    async def deliver():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as client:
+            assert await outbox._batch(cfg, client, con, due)
+            assert await outbox._batch(cfg, client, con, due)
+
+    asyncio.run(deliver())
+    expected = ["\u265f\ufe0f Your chess game has started.", "\u265f\ufe0f Your chess game has ended."]
+    assert sent == {101: expected, 102: expected}
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 1)", (a, b))
+    assert outbox._render(con, due[-1]) is None
+    con.close()
+
+
 def test_ranked_friend_challenge_keeps_terms_and_settles_elo(env):
     c, cfg = env
     a, b, _ = _students(c)
@@ -613,6 +652,8 @@ def test_timeout_is_authoritative_and_cleans_up_without_players(env, monkeypatch
     chess.round_due(con)
     result = con.execute("SELECT result, white_delta FROM chess_games WHERE id = ?", (gid,)).fetchone()
     assert tuple(result) == ("b", -16)
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'chess_finished' AND ref = ?",
+                       (f"cg:{gid}",)).fetchone()[0] == 2
     con.close()
     final = _send(c, gid, white, g, "g1f3").json()
     assert final["whiteMs"] == 0

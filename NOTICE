@@ -14,4 +14,6 @@ Third-party materials in this repository are not covered by LICENSE and keep the
   The 2GIS mark (web/src/ui/TwoGisMark.svelte) belongs to 2GIS. Both only link to those services.
 - KBTU school logos (server/kbtu/schools/) belong to JSC Kazakh-British Technical University.
   KBTU App is not an official KBTU service.
+- Stockfish.js 19.0.2, lite single-threaded browser build (GPL-3.0): web/public/stockfish.LICENSE.txt.
+  Source and build instructions: https://github.com/nmrugg/stockfish.js/tree/v19.0.2
 - npm and PyPI packages (web/package.json, server/requirements.txt) under their own licenses.

@@ -8,8 +8,8 @@
   import Trophy from '@lucide/svelte/icons/trophy';
   import Users from '@lucide/svelte/icons/users';
   import { ApiErr } from '../../lib/api';
-  import { cachedChess, chess, chessAlerts, CHESS_MODES, DEFAULT_CHESS_CONTROL, warmChess, type ChessLobby, type ChessMode, type ChessTable, type ChessTheme } from '../../lib/api/chess';
-  import { chessError, clockLabel, confirmChessConsent, matchView, openChessGame } from '../../lib/games/chess';
+  import { cachedChess, chess, chessAlerts, CHESS_MODES, DEFAULT_CHESS_CONTROL, warmChess, type ChessHistory, type ChessLobby, type ChessMode, type ChessTable, type ChessTheme } from '../../lib/api/chess';
+  import { chessError, chessResultLabel, clockLabel, confirmChessConsent, matchView, openChessGame, openChessTournaments } from '../../lib/games/chess';
   import { chessSound } from '../../lib/games/chessSound';
   import { cw } from '../../lib/i18n/chess';
   import { t } from '../../lib/i18n/index.svelte';
@@ -17,6 +17,7 @@
   import { warm } from '../../lib/state/openers';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
+  import { dayMonthShort } from '../../lib/time';
   import { overlays, say, type Overlay } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
   import Avatar from '../../ui/Avatar.svelte';
@@ -44,6 +45,10 @@
   let friendRanked = $state(false);
   let selectedFriend = $state<number>();
   let selectedTheme = $state<ChessTheme>();
+  let history = $state.raw<ChessHistory>();
+  let historyOpen = $state(false);
+  let historyCursor: number | undefined;
+  let historyStatus = $state<'loading' | 'error'>();
   let offline = $state(false);
   let restricted = $state(false);
   let stopped = false;
@@ -92,6 +97,18 @@
       tables = { ...tables, [mode]: { ...next, rows, offset: offset + next.rows.length } };
       delete rankStatus[mode];
     } catch { if (!stopped && seen === rankRevision) rankStatus[mode] = 'error'; }
+  }
+
+  async function loadHistory(before?: number) {
+    if (historyStatus === 'loading') return;
+    historyCursor = before;
+    historyStatus = 'loading';
+    try {
+      const next = await chess.history(before);
+      if (stopped) return;
+      history = { games: before ? [...(history?.games ?? []), ...next.games] : next.games, next: next.next };
+      historyStatus = undefined;
+    } catch { if (!stopped) historyStatus = 'error'; }
   }
 
   function openRank(mode = rankMode) {
@@ -198,6 +215,11 @@
         <p>{cw('players')}</p>
       </div>
     </header>
+    {#if !restricted}
+      <Button full kind="secondary" size="m" onclick={() => void openChessTournaments()}>
+        {#snippet icon()}<Trophy size={18} />{/snippet}{cw('tournaments')}
+      </Button>
+    {/if}
     {#if restricted}
       <p class="note">{cw('students')}</p>
     {:else}
@@ -266,10 +288,34 @@
             </div>
           </section>
         {/if}
-        {#if lobby?.latest}
-          <button class="shortcut surface" type="button" onclick={() => lobby?.latest && openChessGame(lobby.latest)}>
-            <Hourglass size={19} /><span>{cw('last')}</span><ArrowUpRight size={18} />
+        {#if lobby?.enrolled}
+          <button class="shortcut surface" type="button" aria-expanded={historyOpen} onclick={() => {
+            historyOpen = !historyOpen;
+            if (historyOpen) void loadHistory();
+          }}>
+            <Hourglass size={19} /><span>{cw('gameHistory')}</span><ArrowUpRight size={18} />
           </button>
+          {#if historyOpen}
+            <section class="group surface" aria-label={cw('gameHistory')}>
+              {#each history?.games ?? [] as game (game.id)}
+                <button class="shortcut historyRow" type="button" onclick={() => openChessGame(game.id)}>
+                  <Avatar person={game.opponent} size={32} tappable={false} />
+                  <span><strong>{game.opponent.name}</strong><small>{dayMonthShort(game.endedAt)} · {clockLabel(game.control)}</small></span>
+                  <small>{chessResultLabel(game)}</small>
+                </button>
+              {/each}
+              {#if historyStatus === 'error'}
+                <Button full kind="secondary" size="m" onclick={() => void loadHistory(historyCursor)}>{t('common.retry')}</Button>
+              {:else if history?.next}
+                <Button full kind="secondary" size="m" loading={historyStatus === 'loading'}
+                  onclick={() => void loadHistory(history?.next ?? undefined)}>{cw('more')}</Button>
+              {:else if historyStatus === 'loading'}
+                <p role="status">{t('web.loading')}</p>
+              {:else if history && !history.games.length}
+                <p>{cw('noHistory')}</p>
+              {/if}
+            </section>
+          {/if}
         {/if}
         {#if lobby?.enrolled}
           <div class="leave"><Button kind="plain" size="m" disabled={busy} onclick={() => void leave()}>{cw('leave')}</Button></div>
@@ -410,6 +456,10 @@
   .shortcut { width: 100%; color: var(--text); display: flex; align-items: center; gap: var(--s-3);
     min-height: var(--ctl-l); padding: var(--s-2) var(--s-4); border: 0; text-align: left; font: var(--type-body); }
   .shortcut span { flex: 1; }
+  .historyRow { padding-inline: 0; background: none; border-radius: 0; }
+  .historyRow + .historyRow { border-top: 1px solid var(--line); }
+  .historyRow span { display: grid; min-width: 0; }
+  .historyRow strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .shortcut :global(svg), .group small { color: var(--text-2); }
   .group { padding: var(--s-4) var(--s-4) var(--s-2); }
   .group h2 { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: var(--s-2); padding-bottom: var(--s-2); }

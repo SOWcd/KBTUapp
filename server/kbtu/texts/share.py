@@ -151,9 +151,16 @@ def share_award(lang: str, code: str, level: int, tiers: int, rarity: float) -> 
     return title, text.format(name=html.escape(ACH_NAMES[lang][code]), tier=tier, p=html.escape(p)), button
 
 
+SHARE_CHESS_TOURNAMENT = {
+    "ru": ("Шахматный турнир", "♟️ Chess Larpers приглашает на шахматный турнир.", "Открыть турнир"),
+    "kk": ("Шахмат турнирі", "♟️ Chess Larpers шахмат турниріне шақырады.", "Турнирді ашу"),
+    "en": ("Chess tournament", "♟️ Chess Larpers invites you to a chess tournament.", "Open tournament"),
+}
+
+
 def share_invite(kind: str, lang: str, **fields: str) -> tuple[str, str, str]:
     """(title, HTML text, button) for my invite ('rf'), a club ('join') or a President ('pres') invite card."""
-    title, text, button = {"rf": SHARE_REFER, "join": SHARE_JOIN, "jm": SHARE_JOIN_MANY, "pres": SHARE_PRES, "rc": SHARE_ROUND, "gl": SHARE_GRANT, "gb": SHARE_BADGE, "gm": SHARE_BADGE_MANY}[kind][lang if lang in SHARE_REFER else "ru"]
+    title, text, button = {"cht": SHARE_CHESS_TOURNAMENT, "rf": SHARE_REFER, "join": SHARE_JOIN, "jm": SHARE_JOIN_MANY, "pres": SHARE_PRES, "rc": SHARE_ROUND, "gl": SHARE_GRANT, "gb": SHARE_BADGE, "gm": SHARE_BADGE_MANY}[kind][lang if lang in SHARE_REFER else "ru"]
     return title, text.format(**{k: html.escape(v) for k, v in fields.items()}), button
 
 

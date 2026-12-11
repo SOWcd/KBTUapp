@@ -699,4 +699,88 @@ MIGRATIONS: list[tuple[int, str]] = [
     INSERT INTO audit_log (action, target, data, at) SELECT 'org_hide', 'org:' || src, json_object('hidden', json('true'), 'by', 'merge into org ' || dst), unixepoch() FROM mrg;
     DROP TABLE mrg_in;
     DROP TABLE mrg;"""),
+    (321, """CREATE TABLE chess_tournaments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      format TEXT NOT NULL CHECK (format IN ('round_robin', 'knockout')),
+      capacity INTEGER NOT NULL CHECK (capacity BETWEEN 2 AND 32),
+      control TEXT NOT NULL,
+      legs INTEGER NOT NULL CHECK (legs IN (1, 2)),
+      state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'running', 'finished', 'cancelled')),
+      created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX chess_tournaments_creator ON chess_tournaments(created_by);
+    CREATE TABLE chess_tournament_entries (
+      tournament_id INTEGER NOT NULL REFERENCES chess_tournaments(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      status TEXT NOT NULL CHECK (status IN ('invited', 'pending', 'confirmed', 'declined')),
+      consent_at INTEGER,
+      PRIMARY KEY (tournament_id, user_id)
+    ) STRICT;
+    CREATE INDEX chess_tournament_entries_user ON chess_tournament_entries(user_id);
+    CREATE TABLE chess_tournament_ties (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tournament_id INTEGER NOT NULL REFERENCES chess_tournaments(id) ON DELETE CASCADE,
+      target INTEGER NOT NULL,
+      previous INTEGER NOT NULL,
+      control TEXT NOT NULL,
+      legs INTEGER NOT NULL CHECK (legs IN (1, 2)),
+      UNIQUE (tournament_id, target, previous)
+    ) STRICT;
+    CREATE TABLE chess_tournament_matches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tournament_id INTEGER NOT NULL REFERENCES chess_tournaments(id) ON DELETE CASCADE,
+      tie_id INTEGER REFERENCES chess_tournament_ties(id) ON DELETE CASCADE,
+      round INTEGER NOT NULL,
+      slot INTEGER NOT NULL,
+      a INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      b INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      winner INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+      UNIQUE (tournament_id, tie_id, round, slot)
+    ) STRICT;
+    CREATE INDEX chess_tournament_matches_main ON chess_tournament_matches(tournament_id, round, slot) WHERE tie_id IS NULL;
+    CREATE TABLE chess_tournament_games (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      match_id INTEGER NOT NULL REFERENCES chess_tournament_matches(id) ON DELETE CASCADE,
+      leg INTEGER NOT NULL CHECK (leg IN (1, 2)),
+      game_id INTEGER UNIQUE REFERENCES chess_games(id) ON DELETE SET NULL,
+      a_ready INTEGER,
+      b_ready INTEGER,
+      result TEXT CHECK (result IN ('w', 'b', 'draw', 'void')),
+      white_accuracy REAL CHECK (white_accuracy BETWEEN 0 AND 100),
+      black_accuracy REAL CHECK (black_accuracy BETWEEN 0 AND 100),
+      UNIQUE (match_id, leg)
+    ) STRICT;"""),
+    # Watching a tournament board requires both players to opt in when ready.
+    (322, """ALTER TABLE chess_tournament_games ADD COLUMN a_watch INTEGER NOT NULL DEFAULT 0 CHECK (a_watch IN (0, 1));
+    ALTER TABLE chess_tournament_games ADD COLUMN b_watch INTEGER NOT NULL DEFAULT 0 CHECK (b_watch IN (0, 1));"""),
+    # Preserve the existing parent tables and rebuild only the fixture slots, which have no referencing tables.
+    (323, """ALTER TABLE chess_tournaments ADD COLUMN knockout_legs INTEGER CHECK (knockout_legs IS NULL OR (knockout_legs BETWEEN 3 AND 10 AND format = 'knockout'));
+    ALTER TABLE chess_tournaments ADD COLUMN finished_at INTEGER;
+    UPDATE chess_tournaments SET finished_at = unixepoch() WHERE state IN ('finished', 'cancelled');
+    ALTER TABLE chess_tournament_games RENAME TO chess_tournament_games_old;
+    CREATE TABLE chess_tournament_games (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      match_id INTEGER NOT NULL REFERENCES chess_tournament_matches(id) ON DELETE CASCADE,
+      leg INTEGER NOT NULL CHECK (leg BETWEEN 1 AND 10),
+      game_id INTEGER UNIQUE REFERENCES chess_games(id) ON DELETE SET NULL,
+      a_ready INTEGER,
+      b_ready INTEGER,
+      result TEXT CHECK (result IN ('w', 'b', 'draw', 'void')),
+      white_accuracy REAL CHECK (white_accuracy BETWEEN 0 AND 100),
+      black_accuracy REAL CHECK (black_accuracy BETWEEN 0 AND 100),
+      a_watch INTEGER NOT NULL DEFAULT 0 CHECK (a_watch IN (0, 1)),
+      b_watch INTEGER NOT NULL DEFAULT 0 CHECK (b_watch IN (0, 1)),
+      UNIQUE (match_id, leg)
+    ) STRICT;
+    INSERT INTO chess_tournament_games
+      SELECT id, match_id, leg, game_id, a_ready, b_ready, result, white_accuracy, black_accuracy, a_watch, b_watch
+      FROM chess_tournament_games_old;
+    DELETE FROM sqlite_sequence WHERE name = 'chess_tournament_games';
+    UPDATE sqlite_sequence SET name = 'chess_tournament_games' WHERE name = 'chess_tournament_games_old';
+    DROP TABLE chess_tournament_games_old;"""),
 ]

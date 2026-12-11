@@ -100,6 +100,8 @@ EN = {
     "santa_late": ("🎅 It's gift day for <b>{title}</b>, and there was no draw\n⏳ Run it in the game if everyone is there", "Open"),
     "team_ask_no": ("💙 You can't come to <b>{title}</b> as a guest this time: you're on the team.", "Open the event"),
     "chess_invite": ("♟️ <b>{name}</b> challenges you to a game of chess.", "Open challenge"),
+    "chess_started": ("♟️ Your chess game has started.", "Open game"),
+    "chess_finished": ("♟️ Your chess game has ended.", "Open game"),
     "friend_request": ("🙋 <b>{name}</b> wants to be friends in KBTU App", "Reply"),
     "crew_added": ("🎫 <b>{org}</b> asks you to help at the door: <b>{title}</b>\n🗓 {when} · {place}\nThe scanner is on the event's card.", "Open"),
     "volunteer_yes": ("🙌 You're a volunteer at <b>{title}</b> ({org})!\n🗓 {when} · {place}\nThe organizers will tell you what to do.", "Open"),
