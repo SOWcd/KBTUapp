@@ -223,6 +223,7 @@ EN = {
     "fwd_suggest": ("📨 Someone forwarded an event announcement to <b>{org}</b>. The draft waits in Studio: check it, then publish or return it.", "Review"),
     "channel_ask": ("📢 Does <b>{name}</b> have a public Telegram channel? Link it in the club profile and its posts will show up in the app's news by themselves, no reposting needed.", "📢 Link the channel"),
     "sid_free": ("🪪 Student ID <b>{sid}</b> is free now. Open the app and enter it again.", "Open"),
+    "slot_soon": ("⏰ You have an appointment in an hour: {when}", "Open"),
     "lib_report": ("🪑 Someone can't see you at seat <b>{seat}</b>, table <b>{table}</b>.\nAre you here? Answer within 10 minutes or the seat frees up.", "🙋 I'm here"),
     "lib_soon": ("⏳ Seat <b>{seat}</b> at table <b>{table}</b> frees up in 10 minutes. Still there? Scan the QR on the table.", "Open"),
     "lib_still": ("🪑 Seat <b>{seat}</b> at table <b>{table}</b> was freed: nobody found you there. Are you there? Scan the QR on the table.", "Open"),
