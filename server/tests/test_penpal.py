@@ -115,18 +115,16 @@ def test_pairing_rules(env, monkeypatch):
     pairs = {frozenset(r) for r in con.execute("SELECT a, b FROM penpal_pairs")}
     assert len(pairs) == made and frozenset((a, b)) not in pairs and frozenset((uid_of(con, 12), uid_of(con, 13))) not in pairs
     con.execute("UPDATE penpal_people SET waiting_since = NULL")  # whoever is left over: out of the way
-    if "pair" not in _state(c, 10):
-        login(c, 31, "x31")
-        con.execute("INSERT INTO penpal_pairs (a, b, a_mask, b_mask, created_at) VALUES (?, ?, 0, 1, ?)", (uid_of(con, 10), uid_of(con, 31), T))
-    st = _state(c, 10)["pair"]
+    me = next(tg for tg in PEOPLE[:9] if "pair" in _state(c, tg))  # a random order: anyone may be left over
+    st = _state(c, me)["pair"]
     assert st["me"] != st["other"] and set(st) == {"me", "other", "at", "ended", "msgs"}  # masks, never an id
     assert con.execute("SELECT COUNT(*) FROM penpal_never").fetchone()[0] == made
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'penpal_paired'").fetchone()[0] == 2 * made
     # nobody is paired again with a past pair: the two leave, rejoin, and next day's batch keeps them apart
-    m = _mate(con, 10)
-    c.post("/api/penpal/leave", headers=tma(10))
+    m = _mate(con, me)
+    c.post("/api/penpal/leave", headers=tma(me))
     assert _state(c, m)["pair"]["ended"] == "left"
-    assert penpal._never(con, uid_of(con, 10), uid_of(con, m))
+    assert penpal._never(con, uid_of(con, me), uid_of(con, m))
 
 
 def test_messages_scrub_caps_and_masks(env, monkeypatch):
