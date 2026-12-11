@@ -622,4 +622,11 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE suggestion_consents ADD COLUMN batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL;
     CREATE INDEX suggestion_consents_by_batch ON suggestion_consents(batch_id);
     DROP TABLE profile_suggestions;"""),
+    # "Sunday at KBTU" (logic/sunday.py): the last yes to the location check and that day's tries; never a coordinate
+    (315, """CREATE TABLE sunday_tries (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      consent_at INTEGER NOT NULL,
+      day INTEGER NOT NULL,
+      tries INTEGER NOT NULL) STRICT;"""),
 ]

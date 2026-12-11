@@ -1724,6 +1724,12 @@ CREATE TABLE suggestion_consents (  -- a row per yes, never rewritten
       event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,  -- whose guest list it was
       fields TEXT NOT NULL,                           -- JSON: which of phone, school, course the yes saved (names, not values)
       at INTEGER NOT NULL, batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL) STRICT;
+CREATE TABLE sunday_tries (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      consent_at INTEGER NOT NULL,
+      day INTEGER NOT NULL,
+      tries INTEGER NOT NULL) STRICT;
 CREATE TABLE swear_hits (
       id INTEGER PRIMARY KEY,
       chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
