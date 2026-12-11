@@ -132,13 +132,13 @@
         </div>
       {/each}
       <section class="blk">
-        <p class="lbl">{t('psy.you')}</p>
+        {#if !edit}<p class="lbl">{t('psy.you')}</p>{/if}
         {#if edit}
           <Field label={t('psy.name')} bind:value={name} maxlength={100} autocomplete="name" error={tried && !name.trim() ? t('ed.need') : undefined} />
           <Field label={t('psy.phone')} bind:value={phone} type="tel" inputmode="tel" autocomplete="tel" maxlength={30} error={tried && !okPhone ? t('ed.need') : undefined} />
           <Field label={t('psy.email')} bind:value={email} type="email" inputmode="email" autocomplete="email" maxlength={100} error={tried && !okEmail ? t('ed.need') : undefined} />
         {:else}
-          <Group><Row title={name} subtitle="{phone} · {email}" value={t('psy.edit')} onclick={() => (edit = true)} /></Group>
+          <Group><Row title={name} subtitle="{phone} · {email}" value={t('psy.edit')} whole onclick={() => (edit = true)} /></Group>
         {/if}
         {#if askCode}<Field label={t('psy.code')} bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength={10} error={badCode ? t('psy.codeBad') : tried && !code.trim() ? t('ed.need') : undefined} />{/if}
       </section>
