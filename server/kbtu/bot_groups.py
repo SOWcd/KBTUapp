@@ -1,6 +1,6 @@
 """Group chats with the bot (bot.py's ears hand each message here): an event's or a club's group (its card, the bare
 /start@bot), the swear filter, /all, the replies to TikTok, YouTube Shorts and Instagram links with the video, a club's
-plans as Studio drafts (logic/groupev.py), and the channel's discussion group (the rules under each new post)."""
+plans and any group's announcements as drafts (logic/groupev.py, groupfind.py), and the channel's discussion group (the rules under each new post)."""
 from __future__ import annotations
 
 import asyncio
@@ -96,6 +96,7 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
             con.execute("UPDATE chat_sync SET chat_id = ? WHERE chat_id = ?", (new, chat["id"]))
             con.execute("UPDATE chats SET tg_chat_id = ? WHERE tg_chat_id = ?", (new, chat["id"]))
             con.execute("UPDATE events SET chat_id = ? WHERE chat_id = ?", (new, chat["id"]))
+            logic.groupfind.moved(con, chat["id"], new)
         logic.chatmod.stale()  # its swear filter goes on under the new id at once
         if chat["id"] in _tagged:  # /all's wait goes on under the new id too
             _tagged[new] = _tagged[chat["id"]]
@@ -152,7 +153,7 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
                 {"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp"}]]}})
         return
     if len(words) != 2 or not re.fullmatch(r"/start(@\w+)?", words[0]) or not words[1].startswith("ec_"):
-        _plan(cfg, http, con, msg)  # any other message: a club's plan, maybe
+        _plan(cfg, http, con, msg)  # any other message: a club's plan or an announcement, maybe
         return
     sender = int((msg.get("from") or {}).get("id") or 0)
     # only the group's own admin links it (whoever added the bot as an admin is one): a member can't hand it to an event
@@ -172,16 +173,32 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
 
 
 def _plan(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
-    """A new message in a club's own group that looks like a plan (logic/groupev.py): its one model look beside the ears,
-    one org's after another (a second message about the same plan finds the first one's draft). Never a bot's, a
-    command, an old one; never a channel's voice or its post copied into its discussion group (the channel's posts are
-    autoev's: a second draft of the same post otherwise); never a chat no org holds (nothing leaves for the AI from there)."""
-    text = str(msg.get("text") or msg.get("caption") or "")
-    if (msg.get("from") or {}).get("is_bot") or msg.get("sender_chat") or msg.get("is_automatic_forward") \
-            or text.startswith("/") or time.time() - int(msg.get("date") or 0) > FRESH \
-            or not logic.groupev.worth(text) or not (oid := logic.groupev.org_of(con, msg["chat"]["id"])):
+    """A new message in a club's own group that looks like a plan (logic/groupev.py), or in any group an announcement
+    (logic/groupfind.py): its one model look beside the ears, one org's after another (a second message about the same
+    plan finds the first one's draft). Never a bot's, a command, an old one, a group the admin turned off; in a club's
+    own group never a channel's voice or its post copied into its discussion group (the channel's posts are autoev's: a
+    second draft of the same post otherwise), and another org's post forwarded there is that org's announcement."""
+    text, chat = str(msg.get("text") or msg.get("caption") or ""), msg["chat"]
+    if (msg.get("from") or {}).get("is_bot") and not msg.get("sender_chat") or not text or text.startswith("/") \
+            or time.time() - int(msg.get("date") or 0) > FRESH or chat["id"] == cfg.tgc_chat or logic.groupfind.off(con, chat["id"]):
         return
-    tgc.spawn(_plan_bg(cfg, http, oid, msg["chat"]["id"], msg["message_id"], text, int(msg["date"])), f"plan:{oid}")
+    oid = logic.groupev.org_of(con, chat["id"])
+    if oid and (logic.fwdev._source(con, msg) or oid) == oid:
+        if not msg.get("sender_chat") and not msg.get("is_automatic_forward") and logic.groupev.worth(text):
+            tgc.spawn(_plan_bg(cfg, http, oid, chat["id"], msg["message_id"], text, int(msg["date"])), f"plan:{oid}")
+    elif logic.groupfind.wants(con, chat, text, True):
+        posted = int((msg.get("forward_origin") or {}).get("date") or msg["date"])
+        tgc.spawn(_found_bg(cfg, http, logic.groupfind.org_in(con, msg, text), logic.groupfind.link(chat, msg["message_id"]), text, posted), "found")
+
+
+async def _found_bg(cfg: Config, http: httpx.AsyncClient, org: int | None, url: str | None, text: str, posted: int) -> None:
+    con = db.connect(cfg.db_path)
+    try:
+        await logic.groupfind.propose(con, cfg, http, org, url, text, posted)
+    except Exception:  # noqa: BLE001
+        log.exception("group announcement")
+    finally:
+        con.close()
 
 
 async def _plan_bg(cfg: Config, http: httpx.AsyncClient, oid: int, chat: int, mid: int, text: str, posted: int) -> None:

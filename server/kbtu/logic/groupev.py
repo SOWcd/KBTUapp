@@ -96,6 +96,8 @@ def made(con, oid: int, answer: str, url: str | None) -> int | None:
         ends = at(f["date"], f["end"]) if f.get("end") else None
         if ends is not None and ends <= starts:
             ends += 86400  # till past midnight
+        if x.get("members") is not True and (groupfind.like(con, f) or (c := groupfind.found(con, f)) and c["event_id"]):
+            return None  # the same announcement went round other groups: one draft (groupfind.py)
         e = {"title": f["title"], "description": desc, "starts_at": starts, "ends_at": ends, "place": f.get("place", ""),
              "emoji": f.get("emoji", "party_popper_3d"), "color": f.get("color", "#3B6BFF")}
         if "onlineUrl" in f:
@@ -146,5 +148,5 @@ def sweep(con) -> None:
         con.execute("DELETE FROM group_looks WHERE at <= ?", (now() - 86400,))
 
 
-from . import assistant, autoev, evgone, organizing  # noqa: E402  (they import the other domains last too)
+from . import assistant, autoev, evgone, groupfind, organizing  # noqa: E402  (they import the other domains last too)
 from .seats import notify  # noqa: E402
