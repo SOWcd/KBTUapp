@@ -352,7 +352,7 @@ def test_cleanup_and_account_deletion(env, monkeypatch):
 
 
 def test_all_in_a_chat_no_club_holds(env, monkeypatch):
-    """Only the group admin calls; nobody known and no member list: "nobody to call" once under the command, then both go."""
+    """Only the group admin calls; nobody known and no member list: "nobody to call" once under the command, which stays."""
     c, cfg = env
     con, oid, _, cid, uid = _setup(c, cfg, monkeypatch)
     monkeypatch.setattr(bot_groups, "_denied", {})
@@ -369,7 +369,7 @@ def test_all_in_a_chat_no_club_holds(env, monkeypatch):
     asyncio.run(go(_msg(31, "/all", chat=-555), _msg(41, "/all", chat=-555), _msg(41, "@all", chat=-555)))
     sent = http.said("sendMessage")
     assert len(sent) == 1 and sent[0]["chat_id"] == -555 and sent[0]["text"] == texts.bot_message("ru", "all_none")[0]
-    assert sent[0]["reply_parameters"]["message_id"] == 7 and {"chat_id": -555, "message_id": 7} in http.said("deleteMessage")
+    assert sent[0]["reply_parameters"]["message_id"] == 7 and {"chat_id": -555, "message_id": 7} not in http.said("deleteMessage")
     assert time.time() - bot_groups._tagged[-555] >= bot_groups.ALL_AGAIN - bot_groups.EMPTY_WAIT - 1       # nobody called: only a short wait
 
 
