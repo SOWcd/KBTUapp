@@ -125,6 +125,8 @@ def made(con, pid: int, answer: str, text: str = "", posted: int | None = None) 
         a = one(con, "SELECT org_id, event_id FROM auto_events WHERE post_id = ?", pid)
         if not a or a["event_id"]:
             return None
+        if had := dup(con, a["org_id"], f, _trusted(con, a["org_id"])):
+            groupfind.stand_aside(con, had)
         got = draft(con, a["org_id"], f, text, posted)
         if not got:
             return None
@@ -306,18 +308,19 @@ def from_posts(con, eids: list[int]) -> dict[int, str]:
 
 
 def queue(con) -> list[dict]:
-    """Admin's queue: the events found in channels, still drafts or published by themselves in the last 3 days untouched, not dismissed (an admin's delete hides it at once)."""
-    found = rows(con, f"""SELECT o.*, e.id AS ev, e.title AS ev_title, e.starts_at AS ev_at, e.place AS ev_place, a.at AS found_at, p.tg_url AS ev_url,
+    """Admin's queue: the events found in channels and in groups (groupfind.py), still drafts or published by themselves in the last 3 days untouched, not dismissed (an admin's delete hides it at once)."""
+    found = rows(con, f"""SELECT o.*, e.id AS ev, e.title AS ev_title, e.starts_at AS ev_at, e.place AS ev_place, a.at AS found_at, a.url AS ev_url,
             e.cover_file_id, e.cover_focus, e.emoji AS ev_emoji, e.color AS ev_color, e.tint AS ev_tint
-        FROM auto_events a JOIN events e ON e.id = a.event_id AND e.hidden_at IS NULL
+        FROM (SELECT x.event_id, x.at, p.tg_url AS url FROM auto_events x JOIN posts p ON p.id = x.post_id
+            UNION ALL SELECT event_id, at, link FROM group_found) a JOIN events e ON e.id = a.event_id AND e.hidden_at IS NULL
             AND (e.status = 'draft' OR e.status = 'published' AND e.published_at > {now() - 3 * 86400} AND EXISTS (
                 SELECT 1 FROM audit_log l WHERE l.target = 'event:' || e.id AND l.action IN ('event_autopublish', 'event_autopublish_due')))
-        JOIN posts p ON p.id = a.post_id JOIN orgs o ON o.id = e.org_id AND o.status = 'active' ORDER BY a.at""")
+        JOIN orgs o ON o.id = e.org_id AND o.status = 'active' ORDER BY a.at""")
     return [{"id": r["ev"], "title": r["ev_title"], "startsAt": r["ev_at"], "place": r["ev_place"], "at": r["found_at"], "url": r["ev_url"],
              "org": org_ref(con, r), "cover": _event_cover(con, r, by=[]), "emoji": r["ev_emoji"], "color": r["ev_color"], "tint": r["ev_tint"]} for r in found]
 
 
-from . import assistant, organizing  # noqa: E402  (they import the other domains last too)
+from . import assistant, groupfind, organizing  # noqa: E402  (they import the other domains last too)
 from .account.consents import ai_on  # noqa: E402
 from .account.settings import _drop_unused  # noqa: E402
 from .seats import notify  # noqa: E402

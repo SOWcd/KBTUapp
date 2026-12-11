@@ -20,7 +20,7 @@ export function returnToSheet(stack: Overlay[], component: Overlay['component'],
 }
 
 // wait: ms before "ok" can be tapped (a second confirm, so a double tap doesn't go through both)
-export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean };
+export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean; drop?: { label: string; go: () => void } };
 export type InviteLanding = { code: string; card: LinkCard; alreadyRegistered: boolean };
 
 /** where the map was opened from (the control's middle): it grows out of there and goes back towards it (mapDoor.ts) */

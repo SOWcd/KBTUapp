@@ -4,15 +4,15 @@ Plain text (no HTML), the same placeholders as the bot's template. ru is the sou
 (a test checks). NO_PUSH: the bot's kinds that never reach a phone as an app notification (replies in the bot's chat,
 buttons, group lines, keyboards, the forum channel's own words)."""
 
-NO_PUSH = frozenset("""santa_all paysupport exit welcome web_login web_login_done web_login_gone share_gone ako_linked ako_gone group_on
-    all_none all_soon all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
+NO_PUSH = frozenset("""santa_all paysupport exit welcome web_login web_login_gone share_gone ako_linked ako_gone group_on
+    all_none all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
     receipt_not receipt_wait receipt_bad receipt_signin credit_ask santa_news app_home acoustic android_test vote_1 vote_0
     chess_invite birthday research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
     chat_private chat_invite chat_later chat_notchat chats_sent chats_exists chats_waiting chats_notchat chats_limit
     chats_later ask_stopped feedback_off feedback_disabled feedback_enabled contact_ask contact_subj contact_ask_plain
     contact_buttons contact_ok contact_yes contact_no contact_gone contact_withdrawn announce_yes announce_no sched_signin
     sched_ok sched_not sched_bad sched_other sched_big sched_same sched_added sched_nochange sched_changed fwd_draft
-    fwd_published fwd_suggested fwd_pick fwd_noclub fwd_not fwd_limit fwd_full fwd_later fwd_signin fch_gone fch_removed
+    fwd_published fwd_suggested fwd_pick fwd_other fwd_find fwd_notfound fwd_nobody fwd_noclub fwd_not fwd_limit fwd_full fwd_later fwd_signin fch_gone fch_removed
     fch_moved fch_reply_removed fch_reply_deleted fch_comments tgc_warn tgc_warn_plain tgc_report_ok tgc_closed tgc_removed
     tgc_confirmed tgc_back tgc_queue tgc_delete_failed tgc_raid tgc_good""".split())
 
@@ -154,6 +154,7 @@ RU = {
     "sid_free": ("Номер освободился", "{sid}: введи его снова в приложении."),
     "sid_check": ("Твой номер указали", "{sid} указал ещё один студент. Проверь его в профиле."),
     "id_clash": "Номер студенческого у двоих",
+    "slot_soon": ("Через час", "У тебя запись: {when}"),
     "lib_report": ("Ты на месте?", "Место {seat}, стол {table}: ответь за 10 минут, иначе оно освободится."),
     "lib_soon": ("Место освободится", "Место {seat}, стол {table} — через 10 минут. Ещё сидишь? Отсканируй QR."),
     "lib_still": ("Место освободили", "Место {seat}, стол {table}: тебя не нашли. Отсканируй QR на столе."),
@@ -315,6 +316,7 @@ KK = {
     "sid_free": ("Нөмір босады", "{sid}: оны қосымшада қайта енгіз."),
     "sid_check": ("Нөміріңді көрсетті", "{sid} нөмірін тағы бір студент көрсетті. Профильде тексер."),
     "id_clash": "Студент нөмірі екі адамда",
+    "slot_soon": ("Бір сағаттан кейін", "Жазылуың бар: {when}"),
     "lib_report": ("Орныңдасың ба?", "{seat} орын, {table} үстел: 10 минут ішінде жауап бер, әйтпесе орын босайды."),
     "lib_soon": ("Орын босайды", "{seat} орын, {table} үстел — 10 минуттан кейін. Әлі отырсың ба? QR-ды сканерле."),
     "lib_still": ("Орын босатылды", "{seat} орын, {table} үстел: сені таппады. Үстелдегі QR-ды сканерле."),
@@ -476,6 +478,7 @@ EN = {
     "sid_free": ("ID is free", "{sid}: enter it again in the app."),
     "sid_check": ("Your ID was entered", "Another student entered {sid}. Check it in your profile."),
     "id_clash": "Student ID used twice",
+    "slot_soon": ("In an hour", "Your appointment: {when}"),
     "lib_report": ("Are you here?", "Seat {seat}, table {table}: reply within 10 minutes or it'll be freed."),
     "lib_soon": ("Seat expiring", "Seat {seat}, table {table} — in 10 minutes. Still here? Scan the QR."),
     "lib_still": ("Seat freed", "Seat {seat}, table {table}: you weren't found. Scan the QR on the table."),

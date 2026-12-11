@@ -115,6 +115,40 @@ test.describe('the first screen, its three looks', () => {
   });
 });
 
+// Telegram's floating button (ui/Assist) in its three looks, for the owner to pick from: at rest, open, and the install
+// steps it leads to, saved beside the baselines (e2e/snapshots/ux: looked at, never compared, never committed).
+test.describe('the floating button, its three looks', () => {
+  const puck = (p: Phone) => p.page.getByRole('button', { name: tr('web.menu'), exact: true });
+  for (const v of ['a', 'b', 'c'] as const) test(`assist ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?assist=${v}` }));
+    const save = async (name: string) => {
+      await p.look(name);
+      expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/${name}-${info.project.name}.png`, animations: 'disabled' });
+    };
+    await puck(p).click();
+    await expect(p.page.getByRole('menuitem', { name: tr('page.news') })).toBeVisible();
+    await save(`assist-${v}`);
+    await p.page.getByRole('menuitem', { name: new RegExp(`${tr('assist.app')}|${tr('assist.get')}`) }).click();
+    await expect(p.page.getByRole('button', { name: new RegExp(`${tr('inst.safari')}|${tr('inst.browser')}`) })).toBeVisible();
+    if (v === 'c') await save('assist-install');
+  });
+
+  test('dragged to the other side, it stays there and still opens', async ({ open }) => {
+    const p = await settled(await open('Ali'));
+    const b = (await puck(p).boundingBox())!;
+    await p.page.mouse.move(b.x + 23, b.y + 23);
+    await p.page.mouse.down();
+    await p.page.mouse.move(60, 320, { steps: 6 });
+    await p.page.mouse.up();
+    await expect.poll(async () => (await puck(p).boundingBox())!.x).toBeLessThan(20);
+    expect(await p.page.evaluate(() => localStorage.getItem('kb-assist'))).toMatch(/^l:0\.\d+$/);
+    await expect(p.page.getByRole('menuitem')).toHaveCount(0); // the drop is not a tap
+    await puck(p).click();
+    await expect(p.page.getByRole('menuitem', { name: tr('page.news') })).toBeVisible();
+  });
+});
+
 // The Today preview on the design system (?ux=26, screens/afisha/Today26.svelte), looked at like the three above: on a
 // tall iPhone and on a budget Android's short screen (the next section must still show above the island), without
 // covers, over a dark poster, and over a near-white one under a title of several lines (the words must hold on it).

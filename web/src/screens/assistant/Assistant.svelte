@@ -310,7 +310,7 @@
           <a class="first" href="tel:1303" onclick={() => haptic.tap()}><Phone size={17} />{t('as.call1303')}</a>
           <Group>
             <Row icon={MessageCircle} title={t('as.write150')} accessory="external" onclick={() => openLink('https://wa.me/77081060810')} />
-            <Row icon={HeartHandshake} title={t('as.psych')} accessory="external" onclick={() => openLink(PSYCHOLOGIST)} />
+            <Row icon={HeartHandshake} title={t('as.psych')} accessory={session.me?.psych ? 'chevron' : 'external'} onclick={() => (session.me?.psych ? sheets.psych() : openLink(PSYCHOLOGIST))} />
           </Group>
         </div>
       {/if}

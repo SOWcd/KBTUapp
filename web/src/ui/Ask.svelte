@@ -6,7 +6,8 @@
   // `input.value` fills it in (an edit), `input.line` makes it one line (a nick: Enter saves), `input.count` shows the
   // characters used of `max` under it (a bio). `even`: two equal answers, neither bolder nor focused first, and a close
   // without answering is told apart (`gone`). `link`: a consent's policy. `facts`: the few values the question is about
-  // (a phone, a school), one per line on a quiet tile, so they read first.
+  // (a phone, a school), one per line on a quiet tile, so they read first. `drop`: a third, red answer between the two
+  // ("Save / Discard / Cancel", the alert only): its `go` runs, then `done` hears "no".
   import { calm } from './fold';
   import { onMount, untrack } from 'svelte';
   import Sheet from './Sheet.svelte';
@@ -16,9 +17,9 @@
   import { openLink } from '../lib/tg';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 
-  type Props = { overlay: Overlay; title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean;
+  type Props = { overlay: Overlay; title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean; drop?: { label: string; go: () => void };
     input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; count?: boolean }; done: (yes: boolean, written: string, gone?: boolean) => void };
-  let { overlay, title, facts, text = '', ok, cancel, danger = false, wait = 0, link, even = false, input, done }: Props = $props();
+  let { overlay, title, facts, text = '', ok, cancel, danger = false, wait = 0, link, even = false, drop, input, done }: Props = $props();
 
   // wait: "ok" stays dim this long (a second confirm: a double tap must not pass both)
   let ready = $state(untrack(() => !wait));
@@ -35,7 +36,7 @@
 
   // ---- the alert (no input) ----
   // long labels side by side would wrap: stacked then, the confirm on top (iOS)
-  const stack = $derived([ok, cancel].some((l) => l.length > 12));
+  const stack = $derived(!!drop || [ok, cancel].some((l) => l.length > 12));
   const uid = `ask${untrack(() => overlay.id)}`;
   let card = $state<HTMLDivElement>();
   let gone = false;
@@ -64,7 +65,7 @@
 {#if !input}
 <div class="layer" class:still={calm()}>
   <div class="dim-bg" onclick={() => close(overlay.id, true)} role="presentation"></div>
-  <div class="alert glass" class:firm={danger || !!link} bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
+  <div class="alert glass" class:firm={danger || !!drop || !!link} bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
     <div class="say-it">
       <h2 class="t-h3" id="{uid}t">{title}</h2>
       {#if facts?.length}<ul class="facts">{#each facts as f (f)}<li>{f}</li>{/each}</ul>{/if}
@@ -73,6 +74,7 @@
     </div>
     <div class="acts" class:stack class:even>
       {#if stack}<button class="act yes" class:red={danger} disabled={!ready} onclick={() => answer(true)}>{ok}</button>{/if}
+      {#if drop}<button class="act red" onclick={() => { drop.go(); answer(false); }}>{drop.label}</button>{/if}
       <button class="act no" onclick={() => answer(false)}>{cancel}</button>
       {#if !stack}<button class="act yes" class:red={danger} disabled={!ready} onclick={() => answer(true)}>{ok}</button>{/if}
     </div>

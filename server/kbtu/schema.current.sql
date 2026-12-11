@@ -937,10 +937,28 @@ CREATE TABLE group_events (
       link     TEXT,
       at       INTEGER NOT NULL
     ) STRICT;
+CREATE TABLE group_found (
+      id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      place TEXT NOT NULL,
+      starts_at INTEGER NOT NULL,
+      form TEXT NOT NULL,                             -- the model's form, JSON
+      link TEXT,
+      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+      done_at INTEGER,                                -- an org's draft now, or dismissed
+      at INTEGER NOT NULL
+    ) STRICT;
 CREATE TABLE group_looks (
       id     INTEGER PRIMARY KEY,
       org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
       at     INTEGER NOT NULL
+    ) STRICT;
+CREATE TABLE group_reads (
+      chat_id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',                  -- its public @name
+      bot INTEGER NOT NULL DEFAULT 0,                 -- our bot is in it (else only the userbot)
+      mode INTEGER CHECK (mode IN (0, 1))             -- the admin's word; NULL: groupfind.reads decides
     ) STRICT;
 CREATE TABLE help_consents (
       user_id INTEGER PRIMARY KEY REFERENCES users(id),
@@ -1724,6 +1742,12 @@ CREATE TABLE suggestion_consents (  -- a row per yes, never rewritten
       event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,  -- whose guest list it was
       fields TEXT NOT NULL,                           -- JSON: which of phone, school, course the yes saved (names, not values)
       at INTEGER NOT NULL, batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL) STRICT;
+CREATE TABLE sunday_tries (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      consent_at INTEGER NOT NULL,
+      day INTEGER NOT NULL,
+      tries INTEGER NOT NULL) STRICT;
 CREATE TABLE swear_hits (
       id INTEGER PRIMARY KEY,
       chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -1997,7 +2021,7 @@ CREATE TABLE web_bot_logins (
       created_at INTEGER NOT NULL,
       tg_id INTEGER,
       profile TEXT
-    ) STRICT;
+    , tries INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE web_login_used (
       digest BLOB PRIMARY KEY,
       expires_at INTEGER NOT NULL
@@ -2168,6 +2192,8 @@ CREATE INDEX game_rooms_by_age ON game_rooms(updated_at);
 CREATE INDEX game_rooms_by_host ON game_rooms(host_id);
 CREATE INDEX grant_link_uses_by_user ON grant_link_uses(user_id);
 CREATE INDEX group_events_org ON group_events(org_id);
+CREATE INDEX group_found_event ON group_found(event_id);
+CREATE INDEX group_found_starts ON group_found(starts_at);
 CREATE INDEX group_looks_org ON group_looks(org_id, at);
 CREATE INDEX helper_offers_by_user ON helper_offers(user_id, created_at);
 CREATE INDEX ig_media_by_org ON ig_media(org_id, handle);

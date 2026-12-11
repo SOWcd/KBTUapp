@@ -78,7 +78,7 @@ export const METALS = ['bronze', 'silver', 'gold', 'legend'];
 /** drawn by the app (ui/Medallion) */
 export const isMedallion = (a: { code: string }): boolean => Object.prototype.hasOwnProperty.call(EMBLEMS, a.code); // never a code like "constructor"
 /** the app's one-time awards: drawn as the medals are, but pins by kind (no level, nobody works toward them) */
-const ONE_TIME = ['anthem', 'supporter', 'club_founder', 'creator_laugh', 'creator_found'];
+const ONE_TIME = ['anthem', 'sunday', 'supporter', 'club_founder', 'creator_laugh', 'creator_found'];
 /** a medal (levels; Bug hunter given by hand counts too), else a pin */
 export const isMedal = (a: Pick<Achievement, 'code' | 'levels'>): boolean => (isMedallion(a) && !ONE_TIME.includes(a.code)) || a.levels.length > 1;
 /** the picture file an achievement shows, for the ones that are a picture: an owner's coin, else its emoji */

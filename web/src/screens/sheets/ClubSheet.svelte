@@ -12,6 +12,7 @@
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import Users from '@lucide/svelte/icons/users';
   import Lock from '@lucide/svelte/icons/lock';
+  import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import Award from '@lucide/svelte/icons/award';
   import Star from '@lucide/svelte/icons/star';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
@@ -117,6 +118,9 @@
     <div class="body">
       {#if session.me?.memberships.some((m) => m.org.id === id)}
         <Group><Row icon={Users} title={t('club.workspace')} accessory="chevron" onclick={() => sheets.studio(id)} /></Group>
+      {/if}
+      {#if session.me?.psych && (o.slug === 'psy' || o.links.some((l) => /bookings7@kbtu\.kz/i.test(l)))}
+        <Group><Row icon={HeartHandshake} title={t('as.psych')} accessory="chevron" onclick={() => sheets.psych()} /></Group>
       {/if}
       <!-- the ways to reach it: one tile each, the mark over its name (alone: one wide capsule) -->
       {#if o.links.length || rowWrite}

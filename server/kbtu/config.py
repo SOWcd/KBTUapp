@@ -86,6 +86,8 @@ class Config:
     reports: bool = False
     # LIBRARY=1: library seats for everyone (logic/library.py, privacy policy section 16); staff: admins and moderators only
     library: str = ""
+    # PSYCH=1: booking KBTU's psychologist in the app (bookings.py) for every student; unset: the creator alone; 0: off
+    psych: str = ""
     # ROOMS_FILE: the map's "free now", the timetable's busy rooms (tools/rooms.py), next to the database by default; no file: off
     rooms_file: str = ""
     # SUBJECTS_FILE: the subjects' cards (tools/subjects.py: names, codes, credits, school only), next to the database by default; no file: off
@@ -226,7 +228,7 @@ def load() -> Config:
         # these fields read the variable of their own name in capitals: CF_ACCOUNT_ID, TIKTOK=1, APPEALS=staff, ...
         **{f: s(f.upper()) for f in ("cf_account_id", "cf_ai_token", "cf_zone_id", "cf_purge_token", "tg_api_id", "tg_api_hash",
                                       "tg_session", "ai_chain", "ig_token", "apns_key_id", "apns_team_id", "apple_team_id",
-                                      "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user")},
+                                      "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user", "psych")},
         **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_penpal")},
         **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "appeals", "ask", "gallery", "library")},
         **{f: s(f.upper()).replace("\\n", "\n") for f in ("apns_key", "vapid_key")},  # a PEM's newlines written as \n
