@@ -622,4 +622,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE suggestion_consents ADD COLUMN batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL;
     CREATE INDEX suggestion_consents_by_batch ON suggestion_consents(batch_id);
     DROP TABLE profile_suggestions;"""),
+    # "The creator may see my name and phone" is gone (owner, Dec 11): the answers, the phones and their log rows with it
+    (315, """DROP TABLE name_share;
+    DELETE FROM audit_log WHERE action = 'name_share';"""),
 ]

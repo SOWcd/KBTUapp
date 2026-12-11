@@ -32,7 +32,7 @@ def _welcome(con, cfg: Config, msg: dict) -> dict | None:
     """The answer to a private message: what the app is and a button into it, in the person's language (the app's if
     they have used it, else Telegram's). /start's parameter (t.me/KBTUappBot?start=ev_5) is handed on to the app."""
     chat = msg.get("chat") or {}
-    if chat.get("type") != "private" or now() - int(msg.get("date") or 0) > FRESH or msg.get("contact"):  # requestContact's copy (nameshare)
+    if chat.get("type") != "private" or now() - int(msg.get("date") or 0) > FRESH:
         return None
     u = one(con, "SELECT lang FROM users WHERE tg_id = ?", chat["id"])
     words = str(msg.get("text") or "").split()
