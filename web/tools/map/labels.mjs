@@ -1,4 +1,4 @@
-// The words of the drawn maps (the 2023 redraw, ours) as data: the app's map (MapLibre) draws the plans as pictures
+// The map's words as data: the app's map (MapLibre) draws the plans as pictures
 // without their <text> and the words as its own labels, at a size one can read at any zoom, never one over another.
 // `node tools/map/labels.mjs` writes src/assets/map/labels.json from the SVGs; map.test.ts fails while it is stale.
 // A label: [u, v, text, key, size, turn, anchor, tier, fill, darkFill, halo, darkHalo, spacing, opacity]
@@ -47,17 +47,16 @@ export function labelsOf(svg, box, dark = null) {
   });
 }
 
-/** The frames: the 2023 plan whole, ours a 1000-unit cut of it */
-export const BOX = { old: [0, 0, 1240], kbtu: [120, 130, 1000] };
+/** The frame, in the SVGs' units */
+export const BOX = [120, 130, 1000];
 
-/** Both drawn maps' labels by floor, from the SVGs' text: read(name) gives a file of src/assets/map */
+/** The labels by floor, from the SVGs' text: read(name) gives a file of src/assets/map */
 export function allLabels(read) {
-  const old = {}, kbtu = {};
-  for (let n = 1; n <= 5; n++) {
-    old[n] = labelsOf(read(`floor-${n}.svg`), BOX.old);
-    kbtu[n] = labelsOf(read(`kbtu-${n}.svg`), BOX.kbtu, read(`kbtu-${n}-dark.svg`));
+  const out = {};
+  for (let n = 0; n <= 5; n++) {
+    out[n] = labelsOf(read(`kbtu-${n}.svg`), BOX, read(`kbtu-${n}-dark.svg`));
   }
-  return { old, kbtu };
+  return out;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

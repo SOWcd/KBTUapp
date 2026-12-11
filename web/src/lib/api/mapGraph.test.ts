@@ -15,13 +15,13 @@ it('shares a map graph read, retries a failure and reuses the loaded graph', asy
   vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
   vi.stubGlobal('fetch', fetch);
   try {
-    const failed = server.mapGraph('kbtu');
-    expect(server.mapGraph('kbtu')).toBe(failed);
+    const failed = server.mapGraph();
+    expect(server.mapGraph()).toBe(failed);
     await expect(failed).rejects.toThrow('unavailable');
-    const loaded = server.mapGraph('kbtu');
-    expect(server.mapGraph('kbtu')).toBe(loaded);
+    const loaded = server.mapGraph();
+    expect(server.mapGraph()).toBe(loaded);
     await expect(loaded).resolves.toEqual(graph);
-    expect(server.mapGraph('kbtu')).toBe(loaded);
+    expect(server.mapGraph()).toBe(loaded);
     expect(fetch).toHaveBeenCalledTimes(2);
   } finally { vi.unstubAllGlobals(); }
 });

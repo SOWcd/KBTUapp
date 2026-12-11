@@ -8,23 +8,22 @@ import { haptic } from '../../lib/tg';
 import { say } from '../../lib/state/ui.svelte';
 import { session } from '../../lib/state/session.svelte';
 import { sheets } from '../../lib/state/sheets';
-import type { Ver } from '../../lib/mapgl';
 import { fromPlan, toPlan } from './planUnits';
 
 export type Flaw = { id: number; ver: string; floor: number; u: number; v: number; px: number | null; py: number | null; body: string };
 
-/** mine on this floor of this map: its own spot, or on another map through the 2023 plan's units */
-export function flawsOn(mine: Flaw[], cur: number, ver: Ver) {
+/** mine on this floor: its own spot, or (marked on a map that is gone) through the plan's units */
+export function flawsOn(mine: Flaw[], cur: number) {
   return mine.flatMap((m) => {
     if (m.floor !== cur) return [];
-    const [u, v] = m.ver === ver ? [m.u, m.v] : m.px != null && m.py != null ? fromPlan(ver, m.px, m.py) : [-1, -1];
+    const [u, v] = m.ver === 'kbtu' ? [m.u, m.v] : m.px != null && m.py != null ? fromPlan(m.px, m.py) : [-1, -1];
     return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? [{ id: m.id, u, v, body: m.body }] : [];
   });
 }
 
 /** the note's sheet, then the spot sent: the flaw as mine (the server answers 204: a negative id until the next visit
  *  lists it with its own), or null when cancelled or it failed (said) */
-export function sendFlaw(spot: { ver: Ver; floor: number; u: number; v: number; px: number; py: number }): Promise<Flaw | null> {
+export function sendFlaw(spot: { ver: 'kbtu'; floor: number; u: number; v: number; px: number; py: number }): Promise<Flaw | null> {
   return sheets.askText({ title: t('map.flawTitle'), text: t('map.flawText', { floor: spot.floor }), ok: t('map.flawSend'), cancel: t('common.cancel'), placeholder: t('map.flawPh'), max: 300 })
     .then((body) => body ? api.mapFlaw({ ...spot, body }).then(() => {
       haptic.ok(); say(t('map.flawThanks'), 'sparkles_3d');
@@ -36,14 +35,14 @@ export function sendFlaw(spot: { ver: Ver; floor: number; u: number; v: number; 
 type Pt = { x: number; y: number };
 /** The map's flaws (CampusMap): mine on this floor, the one being written, the check on a saved one, the one whose
  *  words show. hold(): a long press in place, true when it took it */
-export function mapFlaws(o: { ver: () => Ver; cur: () => number; uvAt: (x: number, y: number) => number[]; gone: () => boolean;
+export function mapFlaws(o: { cur: () => number; uvAt: (x: number, y: number) => number[]; gone: () => boolean;
   lift: (at: Pt) => void; held: () => void }) {
   let mine = $state<Flaw[]>([]);
-  let draft = $state<{ ver: Ver; f: number; u: number; v: number } | null>(null);
+  let draft = $state<{ f: number; u: number; v: number } | null>(null);
   let okId = $state(0), seen = $state(0), okT = 0;
   const can = () => !!session.me?.student && session.board; // where the policy's section 12 is in force (BOARD), for everyone it covers
   $effect(() => { if (can()) api.mapFlawsMine().then((l) => (mine = l), () => {}); });
-  const here = $derived(flawsOn(mine, o.cur(), o.ver()));
+  const here = $derived(flawsOn(mine, o.cur()));
   return {
     get here() { return here; },
     get draft() { return draft; },
@@ -55,10 +54,10 @@ export function mapFlaws(o: { ver: () => Ver; cur: () => number; uvAt: (x: numbe
       const [u, v] = o.uvAt(at.x, at.y);
       if (o.gone() || !(u >= 0 && u <= 1 && v >= 0 && v <= 1) || !can()) return false; // a hold that fired as the map closed
       haptic.soft(); o.held(); seen = 0;
-      const [px, py] = toPlan(o.ver(), u, v), f = o.cur(), vr = o.ver();
-      draft = { ver: vr, f, u, v };
+      const [px, py] = toPlan(u, v), f = o.cur();
+      draft = { f, u, v };
       o.lift(at); // zoomed in, a spot low on the screen comes up above the sheet the note is written in
-      void sendFlaw({ ver: vr, floor: f, u, v, px, py }).then((m) => {
+      void sendFlaw({ ver: 'kbtu', floor: f, u, v, px, py }).then((m) => {
         if (!m || o.gone()) return; // cancelled, failed, or sent as the map closed: nothing of it to mark
         mine = [...mine, m];
         okId = m.id; clearTimeout(okT); okT = window.setTimeout(() => (okId = 0), 1400);

@@ -238,7 +238,7 @@ async function receiptImage(path: string): Promise<string> {
   return URL.createObjectURL(blob);
 }
 
-const graphRead: Partial<Record<'main' | 'kbtu', Promise<Graph>>> = {};
+let graphRead: Promise<Graph> | undefined;
 
 export const server = {
   support: (): Promise<Support> => call('GET', '/donate'),
@@ -282,8 +282,6 @@ export const server = {
    *  a President: conflict/'president'. */
   deleteMe: (photos: boolean = false): Promise<Me> => call('POST', '/me/delete', { photos }), // in 7 days (Me.deleteAt); photos: my album photos go too
   deleteInfo: (): Promise<{ photos: number; paid: boolean }> => call('GET', '/me/delete'), // what the delete sheet says first
-  /** my name (and Telegram's signed contact) for the creator's contacts: yes with the words' version, no, or off */
-  nameShare: (body: { on: boolean; consent?: string; contact?: string }): Promise<Me> => call('PUT', '/me/name-share', body),
   consent: (version: string): Promise<Me> => call('POST', '/me/consent', { version }), // agree to a new policy version
   keepMe: (): Promise<Me> => call('POST', '/me/keep'),
   /** an organisation's list, "is this you?": yes saves exactly the fields shown (consent: the server's claims.CONSENT), not_me deletes the row */
@@ -416,9 +414,8 @@ export const server = {
   memoSent: (org: Id, ids: Id[]): Promise<void> => call('POST', `/orgs/${org}/memo/sent`, { ids }),
   memoAgain: (org: Id, event: Id): Promise<void> => call('POST', `/orgs/${org}/memo/again/${event}`),
   // The route graph is static. The map, keypad and route panel share it, and a failed read can be retried.
-  // Each map has its own: Uni-Q's (main) and ours (kbtu), drawn from its floors.
-  mapGraph: (map: 'main' | 'kbtu'): Promise<Graph> => (graphRead[map] ??= call<Graph>('GET', `/map/graph?map=${map}`).catch((error) => {
-    delete graphRead[map];
+  mapGraph: (): Promise<Graph> => (graphRead ??= call<Graph>('GET', '/map/graph?map=kbtu').catch((error) => {
+    graphRead = undefined;
     throw error;
   })),
   mapRooms: (): Promise<{ updated: string; rooms: Record<string, Record<string, number[]>> }> => call('GET', '/map/rooms'), // "free now" on the map; 404 when off (ROOMS_FILE)

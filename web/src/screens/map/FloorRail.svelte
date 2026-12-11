@@ -17,10 +17,7 @@
 
 <div class="rail glass glass-pill" class:wide class:head class:dragging use:glass use:swipe role="group" aria-label={t('map.floors')} style:--kp={kp} style:--n={floors.length}>
   <span class="knob" bind:this={knob} aria-hidden="true"></span>
-  <!-- all six always there: the old map's missing basement folds away in step with the lens, so the rail narrows
-       instead of jumping (owner, Oct 24 video) -->
-  {#each [0, 1, 2, 3, 4, 5] as n (n)}{@const gone = !floors.includes(n)}<button aria-pressed={cur === n} class:on={cur === n}
-    class:r={routeFloors.has(n)} class:gone tabindex={gone ? -1 : undefined} aria-hidden={gone || undefined} onclick={() => { if (!swiped?.()) onpick(n); }}
+  {#each floors as n (n)}<button aria-pressed={cur === n} class:on={cur === n} class:r={routeFloors.has(n)} onclick={() => { if (!swiped?.()) onpick(n); }}
     aria-label={floorName(n)}>{n || t('map.bShort')}</button>{/each}
 </div>
 
@@ -42,10 +39,9 @@
     -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0); mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
     -webkit-mask-composite: xor; mask-composite: exclude; }
   button { position: relative; width: var(--fb); height: 38px; border-radius: var(--r-full); display: grid; place-items: center; font: 700 var(--fs-card)/1 var(--font-display);
-    color: var(--text-2); transition: color var(--t-base), width var(--t-slow) var(--ease-spring), opacity var(--t-base); }
+    color: var(--text-2); transition: color var(--t-base); }
   button::before { content: ''; position: absolute; inset: -3px 0; } /* 44 to the finger */
   .wide button { flex: 1; width: auto; }
   button.on { color: var(--text); }
-  button.gone { width: 0; opacity: 0; overflow: hidden; pointer-events: none; }
   button.r::after { content: ''; position: absolute; bottom: 3px; left: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--accent-text); }
 </style>

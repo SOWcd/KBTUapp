@@ -49,7 +49,7 @@
   /* ---- Glass (G1 island, G2 top controls, G3 sheet/menu) ---- */
   --glass-thin-solid: #1c1c1c;
   --glass-thick-solid: #141414;
-  --glass-thin-bg: rgba(22, 22, 22, 0.60);
+  --glass-thin-bg: rgba(22, 22, 22, 0.42);
   --glass-thick-bg: rgba(18, 18, 18, 0.82);
   --glass-border: rgba(255, 255, 255, 0.12);
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.16);
@@ -99,7 +99,7 @@
 
   --glass-thin-solid: #f5f5f5;
   --glass-thick-solid: #fafafa;
-  --glass-thin-bg: rgba(255, 255, 255, 0.66);
+  --glass-thin-bg: rgba(255, 255, 255, 0.50);
   --glass-thick-bg: rgba(250, 250, 250, 0.86);
   --glass-border: rgba(0, 0, 0, 0.08);
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.70);
@@ -118,15 +118,16 @@
   --color-on-media-2: rgba(255, 255, 255, 0.78);
   --color-media-badge: rgba(0, 0, 0, 0.50);
   --scrim-cover: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.60) 50%, rgba(0, 0, 0, 0) 80%);
-  /* under a Today card's words, over its picture: clear at the top (--space-16 above the first word), black >= 60% behind
-     every word, so white holds 4.5:1 on a white poster */
-  --scrim-today: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.62) 72%, rgba(0, 0, 0, 0) 100%);
   /* a drawn card (no picture): its one colour, deeper toward the words */
   --scrim-field: linear-gradient(to top, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0) 72%);
   --scrim-cover-top: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0) 30%);
 
   /* ---- Glass filter ---- */
-  --glass-filter: blur(24px) saturate(1.6);
+  --glass-filter: blur(24px) saturate(1.8);
+  /* a Today card's glass (HeroCard): the picture frosted once behind it (white stays under 45%: white words hold 4.5:1),
+     and the plate's own light over that */
+  --frost-filter: blur(24px) saturate(2) brightness(0.4);
+  --glass-plate-bg: rgba(255, 255, 255, 0.07);
 
   /* ---- Typography ---- */
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Roboto, "Segoe UI", system-ui, sans-serif;
@@ -213,7 +214,8 @@
   --ratio-wide: 3 / 2;
   --ratio-compact: 1 / 1;
   --ratio-header: 16 / 9;
-  --ratio-today: 5 / 4;                                          /* a Today card, whole: taller with the screen (below) */
+  --ratio-today: 4 / 5;                                          /* a Today card, whole: taller with the screen (below) */
+  --today-art-min: 120px;                                        /* the least room its poster keeps over long words */
   --card-compact-w: 160px;
 
   /* ---- Safe areas (Telegram first, env() fallback) ---- */
@@ -267,9 +269,10 @@
   --z-toast: 60;
 }
 
-/* ---- The Today cards grow with the screen's height: the screen's one big thing, the next section still starting above the island ---- */
-@media (min-height: 700px) { .ds { --ratio-today: 1 / 1; --type-hero: var(--type-title-1); } }
-@media (min-height: 800px) { .ds { --ratio-today: 4 / 5; } }
+/* ---- The Today cards grow with the screen's height: the screen's one big thing, from the circles down to the island (a poster
+   shows whole in it) ---- */
+@media (min-height: 700px) { .ds { --ratio-today: 2 / 3; --type-hero: var(--type-title-1); } }
+@media (min-height: 800px) { .ds { --ratio-today: 3 / 5; } }
 
 /* ---- Reduced motion: collapse durations, kill scale/shimmer/pulse ---- */
 @media (prefers-reduced-motion: reduce) {

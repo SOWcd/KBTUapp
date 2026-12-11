@@ -156,9 +156,9 @@ it("our map's SVGs are built from the geometry and the style as they are now", a
 
 // The map on MapLibre (lib/mapgl.ts): a plan's (u, v) to the library's degrees and back, sizes as zooms, the labels.
 describe('the map frame', () => {
-  it('a point of a plan goes to MapLibre and back, on every map', async () => {
-    const { FRAMES, lngLat, uvOf, zoomFor, widthAt, Z0 } = await import('./mapgl');
-    for (const f of Object.values(FRAMES)) {
+  it('a point of a plan goes to MapLibre and back', async () => {
+    const { FRAME: f, lngLat, uvOf, zoomFor, widthAt, Z0 } = await import('./mapgl');
+    {
       for (const [u, v] of [[0, 0], [1, 1], [0.485, 0.5], [0.8054, 0.199]]) {
         const [u2, v2] = uvOf(f, ...lngLat(f, u, v));
         expect(u2).toBeCloseTo(u, 9); expect(v2).toBeCloseTo(v, 9);
@@ -166,32 +166,32 @@ describe('the map frame', () => {
       expect(lngLat(f, 0, 0)).toEqual([0, 0]); // the sheet hangs from the world's middle: its tiles start at a tile's corner
       expect(widthAt(f, zoomFor(f, 487.5))).toBeCloseTo(487.5, 9);
     }
-    expect(widthAt(FRAMES.old, Z0)).toBe(512); // the whole sheet is one tile at its coarsest level
-    expect(widthAt(FRAMES.main, Z0 + 4)).toBeCloseTo(6613, 6); // Uni-Q's finest level is its own pixels
+    expect(widthAt(f, Z0)).toBe(512); // the whole sheet is one tile at its coarsest level
   });
   it('a floor is a pyramid of tiles named as web-mercator ones; a screen with more pixels takes smaller tiles', async () => {
     const { tilesOf, overview, tileSize } = await import('./mapgl');
-    expect(tilesOf('kbtu', true, 2)).toMatch(/map\/k5d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
-    expect(overview('main', true, 0)).toMatch(/map\/u2\/f0\/6\/32_32\.webp$/); // inverted in the dark look, not another cut
+    expect(tilesOf(true, 2)).toMatch(/map\/k5d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
+    expect(overview(false, 0)).toMatch(/map\/k5\/f0\/6\/32_32\.webp$/); // the basement is ours too
     expect(tileSize(3)).toBeLessThan(tileSize(2));
     expect(512 / tileSize(3)).toBeGreaterThan(3 / 1.5); // at least 2/3 of a picture's pixel a screen pixel
   });
-  it("the drawn maps' labels are their SVGs' words as they are now", async () => {
+  it("the map's labels are its SVGs' words as they are now", async () => {
     const { allLabels } = await import('../../tools/map/labels.mjs' as string);
     const svgs = import.meta.glob('/src/assets/map/*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
     const made = (await import('../assets/map/labels.json')).default;
     expect(JSON.stringify(made) === JSON.stringify(allLabels((f: string) => svgs[`/src/assets/map/${f}`])), 'run node tools/map/labels.mjs').toBe(true);
   });
-  it('room numbers are labels on every map: found by the room, sized to it, halls first', async () => {
+  it('room numbers are labels: found by the room, sized to it, halls first', async () => {
     const { roomAt, labelsOf, shutOf, STEPS, NUM_TIER } = await import('./mapgl');
-    for (const ver of ['main', 'old', 'kbtu'] as const) expect(roomAt(ver, 3, '303'), ver).toHaveLength(1);
-    expect(roomAt('kbtu', 3, '349b')).toHaveLength(1); // the label says it in the UI's language, the room is the same
-    expect(roomAt('old', 3, '999')).toEqual([]);
+    expect(roomAt(3, '303')).toHaveLength(1);
+    expect(roomAt(0, '1')).toHaveLength(1); // one digit: a basement room
+    expect(roomAt(1, '2')).toEqual([]); // a stair's floor
+    expect(roomAt(3, '349b')).toHaveLength(1); // the label says it in the UI's language, the room is the same
+    expect(roomAt(3, '999')).toEqual([]);
     const word = (k: string) => `<${k}>`;
-    const main = labelsOf('main', 4, true, word), hall = main.find((l) => l.t === '400a')!, any = main.find((l) => l.t === '412')!;
-    expect(main.every((l) => l.s > 5 && l.s <= 30 && l.plate && l.tier === 0)).toBe(true);
+    const dark = labelsOf(1, true, word), hall = dark.find((l) => l.t === '155')!, any = dark.find((l) => l.t === '164')!;
     expect(hall.rank).toBeLessThan(any.rank);
-    const ours = labelsOf('kbtu', 1, false, word);
+    const ours = labelsOf(1, false, word);
     expect(ours.find((l) => l.t === '<canteen>')).toBeTruthy(); // its words come from the i18n files
     const nums = ours.filter((l) => /^\d{3}$/.test(l.t));
     expect(nums.every((l) => l.s > 0 && l.tier >= NUM_TIER && l.tier < NUM_TIER + STEPS.length)).toBe(true);
@@ -200,39 +200,37 @@ describe('the map frame', () => {
     expect(ours.find((l) => l.tier === 3)?.t).toBe('<dit>');
     for (const room of ['166', '168', '169', '170', '171', '172', '173', '174', '175', '176', '177', '179', '180', '181', '182', '183', '184']) {
       expect(ours.some((l) => l.t === room), room).toBe(false);
-      expect(roomAt('kbtu', 1, room), room).toHaveLength(1);
-      expect(labelsOf('kbtu', 1, false, word, room).find((l) => l.t === room)?.tier, room).toBe(NUM_TIER);
+      expect(roomAt(1, room), room).toHaveLength(1);
+      expect(labelsOf(1, false, word, room).find((l) => l.t === room)?.tier, room).toBe(NUM_TIER);
     }
     expect(ours.some((l) => l.t === '164')).toBe(true);
-    expect(shutOf('kbtu', 1, true)).toHaveLength(1);
-    expect(shutOf('old', 1, true)).toEqual([]);
-    expect(labelsOf('old', 1, false, word).some((l) => l.t === 'Tole bi')).toBe(true);
+    expect(shutOf(1, true)).toHaveLength(1);
   });
   it('waits until each room number fits, including the narrowest rooms and opening views', async () => {
-    const { HAS, labelsOf, stepOf, STEPS, NUM, NUM_W, NUM_TIER } = await import('./mapgl');
+    const { FLOORS, labelsOf, stepOf, STEPS, NUM, NUM_W, NUM_TIER } = await import('./mapgl');
     const word = (k: string) => ru[`kmap.${k}` as keyof typeof ru] as string;
     expect(stepOf(30)).toBe(0);
     expect(stepOf(21)).toBe(1);
     expect(stepOf(6)).toBeGreaterThan(stepOf(16));
     expect(stepOf(1)).toBe(-1);
-    for (const ver of ['kbtu', 'old'] as const) for (const floor of HAS[ver]) {
-      const nums = labelsOf(ver, floor, false, word).filter((l) => l.tier >= NUM_TIER);
+    for (const floor of FLOORS) {
+      const nums = labelsOf(floor, false, word).filter((l) => l.tier >= NUM_TIER);
       for (const l of nums) for (const w of STEPS.slice(l.tier - NUM_TIER)) {
         const ratio = Math.max(0, Math.min(1, (w - NUM_W[0]) / (NUM_W[1] - NUM_W[0])));
         const size = NUM[0] + ratio * (NUM[1] - NUM[0]);
-        expect((1.05 * l.s * w) / 1000, `${ver} floor ${floor}, room ${l.t} at ${w}px`).toBeGreaterThanOrEqual(size - 0.01);
+        expect((1.05 * l.s * w) / 1000, `floor ${floor}, room ${l.t} at ${w}px`).toBeGreaterThanOrEqual(size - 0.01);
       }
     }
     for (const [floor, room, width] of [[2, '278', 5000], [4, '415', 3800]] as const) {
-      const label = labelsOf('kbtu', floor, false, word).find((l) => l.t === room);
+      const label = labelsOf(floor, false, word).find((l) => l.t === room);
       expect(label && STEPS[label.tier - NUM_TIER], room).toBe(width);
     }
   });
   it('a label is printed inside its own room: never wider than the free run round it, two lines when that is bigger', async () => {
     const { fit, ems } = await import('./mapgl');
-    const labels = (await import('../assets/map/labels.json')).default as unknown as Record<string, Record<string, unknown[]>>;
-    const boxes = (await import('../assets/map/boxes.json')).default as unknown as Record<string, Record<string, unknown>>;
-    for (const ver of ['kbtu', 'old']) for (const f of ['1', '2', '3', '4', '5']) expect((boxes[ver][f] as unknown[]).length, `${ver} ${f}: node tools/map/boxes.mjs`).toBe(labels[ver][f].length);
+    const labels = (await import('../assets/map/labels.json')).default as unknown as Record<string, unknown[]>;
+    const boxes = (await import('../assets/map/boxes.json')).default as unknown as Record<string, unknown[]>;
+    for (const f of ['0', '1', '2', '3', '4', '5']) expect(boxes[f].length, `${f}: node tools/map/boxes.mjs`).toBe(labels[f].length);
     const box = [20, 24, 20, 24, 20, 24, 0, 0, 0, 0]; // a room 44 wide, 16 tall round the point
     const [s, t] = fit('100', box, false);
     expect(t).toBe('100');

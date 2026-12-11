@@ -50,8 +50,6 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"subjects": True} if v.student and logic.subjects.on(cfg.subjects_file) else {}),  # the subjects' cards
                                    **reports,
                                    "teams": logic.evteams.summary(con, v),  # team events' own consent (evteams.CONSENT)
-                                   # my name (and phone) for the creator's contacts: null, not answered yet (logic/nameshare.py)
-                                   **({"nameShare": ns} if (ns := logic.nameshare.summary(con, v.id)) or v.student else {}),
                                    # Google may answer my assistant first: absent, it can't; else my own yes (assistant.GOOGLE_YES)
                                    **({"kriGoogle": logic.assistant.google_yes(con, v.id)} if kri_google(con, v) else {}),
                                    # the assistant's mic: absent, no speech-to-text here; else my own yes (assistant.VOICE_YES)
@@ -108,12 +106,6 @@ def add(api: APIRouter, s: Setup) -> None:
     def claim(request: Request, con: Con, v: Me, body: dict = Body(...)):
         """My answer to an organisation's list ("is this you?"): yes, no or not_me (logic/claims.py)."""
         logic.claims.answer(con, v, body)
-        return me_payload(request, con, v)
-
-    @api.put("/api/me/name-share")
-    def name_share(request: Request, con: Con, v: Me, body: dict = Body(...)):
-        """My name (and Telegram's signed contact) for the creator's contacts: yes, no, or off (logic/nameshare.py)."""
-        logic.nameshare.answer(con, v, cfg.bot_token, body)
         return me_payload(request, con, v)
 
     @api.post("/api/me/dm")

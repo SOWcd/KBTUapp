@@ -2,8 +2,8 @@
 // corridors: the walls, glass and columns as the map shows them (each raised H, so swept from its floor up), the doors
 // as openings. Rooms are the spaces a room number sits in, with the doors shut; the rest indoors is corridor and hall,
 // its points along the middle; a point at each door with the rooms it opens; stairs and lifts at their drawings, under
-// Uni-Q's graph's ids (server/kbtu/map_graph.json: what links the floors, the exits and their hours); its basement as is,
-// since ours doesn't draw one. Writes server/kbtu/map_graph_kbtu.json in Uni-Q's fractions, as
+// Uni-Q's graph's ids (server/kbtu/map_graph.json: what links the floors, the exits and their hours); its basement as is
+// (floor-0.svg is drawn to it). Writes server/kbtu/map_graph_kbtu.json in Uni-Q's fractions, as
 // lib/route.ts routes (the app brings them over to ours exactly: planUnits.ts's FIT). By hand, after the floors change:
 //   node tools/map/graph.mjs        (map.test.ts checks that no way crosses a wall)
 import fs from 'node:fs';
@@ -12,7 +12,7 @@ import { STYLE } from './style.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname), web = path.join(here, '../..');
 const OLD = JSON.parse(fs.readFileSync(path.join(web, '../server/kbtu/map_graph.json'), 'utf8'));
-const LABELS = JSON.parse(fs.readFileSync(path.join(web, 'src/assets/map/labels.json'), 'utf8')).kbtu;
+const LABELS = JSON.parse(fs.readFileSync(path.join(web, 'src/assets/map/labels.json'), 'utf8'));
 const UNIQ = JSON.parse(fs.readFileSync(path.join(web, 'src/assets/map/uniq-tiles.json'), 'utf8'));
 const FIT = JSON.parse(/const FIT = (\[.*\]);/.exec(fs.readFileSync(path.join(web, 'src/screens/map/planUnits.ts'), 'utf8'))[1]);
 const H = STYLE.H, R = 2, N = 1000 * R; // px per unit; the frame is (120, 130) + 1000 units square
@@ -319,7 +319,7 @@ export function build(log = []) {
     }
     for (const [a, b] of F.edges) { const A = byId.get(F.nodes.find((n) => n.id === a)), B = byId.get(F.nodes.find((n) => n.id === b)); if (A && B) out.e.push([A.id, B.id]); }
   }
-  // the basement as Uni-Q's graph has it (ours doesn't draw it)
+  // the basement as Uni-Q's graph has it (floor-0.svg is drawn to it)
   const base = new Map();
   for (const o of OLD.n.filter((n) => n.f === 0)) { const c = { ...o, id: ++id }; base.set(o.id, c); out.n.push(c); }
   for (const [a, b] of OLD.e) if (base.has(a) && base.has(b)) out.e.push([base.get(a).id, base.get(b).id]);

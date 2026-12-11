@@ -62,6 +62,22 @@
   import { nameOf, reviewText } from '../../lib/subjects';
   import { compose, kept, keyOf, type Pic } from './ChannelCompose.svelte';
 
+  // The feed's look while one is being picked: thread (a flat stream, the face a rail beside the words), paper (the
+  // words large, a quiet byline, photos to the card's edges) or cards (the one before). ?forum=<look> picks it and this
+  // phone remembers. shortcut: three looks in one file; the two not picked go, with this switch.
+  const LOOKS = ['thread', 'paper', 'cards'] as const;
+  const look = (() => {
+    try {
+      const asked = new URLSearchParams(location.search).get('forum');
+      if (asked) localStorage.setItem('kb-forum', asked);
+      const v = asked ?? localStorage.getItem('kb-forum');
+      return LOOKS.find((l) => l === v) ?? 'thread';
+    } catch { return 'thread'; }
+  })();
+  const flat = look === 'thread', FACE = look === 'paper' ? 24 : 36;
+  // paper: a short post with nothing else in it is set as a heading
+  const big = (p: ChannelFeedPost) => look === 'paper' && !p.help && !p.topic && !p.photos?.length && p.body.length <= 80 && !p.body.includes('\n');
+
   // A card (or the "N new" line, the pill) comes and goes in place by opacity and a touch of scale, the compositor's
   // work; the others glide to their new places (flip). A height slide relaid the whole feed every frame and, with
   // flip on the same rows, moved them twice. scale, not transform: flip's translate and the leaving card's own
@@ -305,7 +321,7 @@
 
 <svelte:document bind:visibilityState={visibility} />
 
-<div class="page scroll" bind:this={scroller} onscroll={(e) => { atTop = e.currentTarget.scrollTop < TOP + 40; }}>
+<div class="page scroll" class:thread={flat} class:paper={look === 'paper'} bind:this={scroller} onscroll={(e) => { atTop = e.currentTarget.scrollTop < TOP + 40; }}>
   <PullSearch bind:value={q} placeholder={t('fc.search')} />
   <!-- new posts from the refresh while I read further down: a floating pill, never a jump -->
   <div class="pill">{#if waiting && !atTop}<span class="pin" transition:card>
@@ -340,10 +356,10 @@
           <!-- the face, the name and when, my mark; the post's one menu at the end -->
           <div class="head">
             <span class="rail">
-              {#if p.person}<Avatar person={p.person} size={36} />
+              {#if p.person}<Avatar person={p.person} size={FACE} />
               {:else}
                 <!-- anonymous: the mask; an author no longer here (a deleted account): the signature's initials -->
-                <span class="av" class:anon={p.anon} aria-hidden="true">{#if p.anon}<VenetianMask size={18} strokeWidth={2} />{:else}{initials(p.sign)}{/if}</span>
+                <span class="av" class:anon={p.anon} aria-hidden="true">{#if p.anon}<VenetianMask size={FACE / 2} strokeWidth={2} />{:else}{initials(p.sign)}{/if}</span>
               {/if}
               {#if fresh(p)}<span class="dot" aria-hidden="true"></span>{/if}
             </span>
@@ -361,7 +377,7 @@
           {#if p.help}<p class="flag"><LifeBuoy size={14} strokeWidth={2.4} aria-hidden="true" />{t('fc.help')} · {left(p.help.until)}</p>{/if}
           <!-- a review: its subject over the words, the way to that subject's card and its other reviews -->
           {#if sid}<button class="subj" onclick={() => { haptic.tap(); sheets.subject(sid); }}><BookOpen size={14} strokeWidth={2.2} aria-hidden="true" /><span class="ellipsis">{subjectName(sid, p.body)}</span></button>{/if}
-          <p class="tx" class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
+          <p class="tx" class:big={big(p)} class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
           <!-- right under the words it opens, above the photos -->
           {#if long[p.id] && !open[p.id]}<span class="more"><Button kind="plain" size="s" onclick={() => { open[p.id] = true; }}>{t('common.more')}</Button></span>{/if}
           <!-- the photos (up to 4, the channel's album): a tap shows them whole -->
@@ -403,7 +419,7 @@
                  button to the talk in Telegram -->
             <div class="foot">
               <button class="heart" aria-pressed={pick.hearted} aria-label="{t('fc.appHearts')}: {pick.hearts}" onclick={() => heart(p)}>
-                <Heart size={16} fill={pick.hearted ? 'currentColor' : 'none'} aria-hidden="true" />
+                <Heart size={flat ? 18 : 16} fill={pick.hearted ? 'currentColor' : 'none'} aria-hidden="true" />
                 {#if pick.hearts}<span aria-hidden="true">{compact(pick.hearts)}</span>{/if}
               </button>
               {#if p.reactions.length}<span class="rx" role="img" aria-label="{t('fc.reactions')}: {p.reactions.map((r) => `${glyph(r.emoji)} ${r.n}`).join(', ')}">
@@ -412,7 +428,7 @@
               <span class="go">
                 {#if p.faces.length}<span class="faces" aria-hidden="true">{#each p.faces as f, i (i)}<span class="f" style:z-index={p.faces.length - i}><Avatar person={{ ...f, id: f.name.charCodeAt(0) }} size={20} tappable={false} /></span>{/each}</span>{/if}
                 <IconButton kind="plain" size="s" icon={Share} label={t('event.share')} onclick={() => share(p)} />
-                <Button kind="gray" size="s" label="{t('fc.discuss')}{p.comments ? ` ${compact(p.comments)}` : ''} · {t('fc.comments')}" onclick={() => talk(p)}>
+                <Button kind={flat ? 'plain' : 'gray'} size="s" label="{t('fc.discuss')}{p.comments ? ` ${compact(p.comments)}` : ''} · {t('fc.comments')}" onclick={() => talk(p)}>
                   {#snippet icon()}<TelegramMark size={16} />{/snippet}{t('fc.discuss')}{#if p.comments}<span class="n">{' '}{compact(p.comments)}</span>{/if}
                 </Button>
               </span>
@@ -544,4 +560,45 @@
   .f { display: flex; }
   .f + .f { margin-left: -6px; }
   .faces :global(.av) { box-shadow: 0 0 0 1.5px var(--surface-solid); }
+
+  /* thread: no cards. The way to write is a field on the ground; a post lies flat on it, the face a rail of its own,
+     the name and the time one line, the words beside the face, a hairline from the words' edge between posts; the
+     row under the words is bare icons and counts (no chips) */
+  .thread .desk { border-radius: 0; background: none; box-shadow: none; }
+  .thread .compose { padding: var(--s-1) 0 var(--s-2); }
+  .thread .prompt { height: 40px; padding: 0 var(--s-4); border-radius: var(--r-full); background: var(--fill); line-height: 40px; }
+  .thread .feed { gap: 0; margin-top: 0; }
+  .thread .post { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: var(--s-3); padding: var(--s-4) 0; border-radius: var(--r-m); background: none; box-shadow: none; }
+  .thread .item + .item .post::before { content: ''; position: absolute; top: 0; left: calc(36px + var(--s-3)); right: 0; height: 0.5px; background: var(--separator); }
+  .thread .head { display: contents; }
+  .thread .rail { grid-area: 1 / 1 / span 2; align-self: start; }
+  .thread .who { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+  .thread .end { grid-area: 1 / 3; align-self: start; margin: -7px -8px -7px 0; }
+  .thread .post > :not(.head) { grid-column: 2 / -1; }
+  .thread .subj { justify-self: start; margin-top: var(--s-2); }
+  .thread .flag { margin-top: var(--s-1); }
+  .thread .tx { margin-top: 2px; }
+  .thread .subj + .tx { margin-top: var(--s-2); }
+  .thread .pics { border-radius: var(--r-m); }
+  .thread .dot { box-shadow: 0 0 0 2px var(--bg); }
+  .thread .faces :global(.av), .thread .who-came :global(.av) { box-shadow: 0 0 0 1.5px var(--bg); }
+  .thread .foot { gap: var(--s-2) var(--s-4); margin: var(--s-2) 0 calc(-1 * var(--s-2)); }
+  .thread .heart { padding: 0; background: none; font-size: var(--fs-sub); }
+  .thread .heart::before { inset: -6px -12px; }
+  .thread .rx { padding-left: 0; }
+  .thread .go { margin-right: calc(-1 * var(--s-3)); --plain-ink: var(--text-2); }
+
+  /* paper: the words lead. Who and when shrink to one quiet line over them; the words are set large, a short post
+     as a heading; photos run to the card's edges; the card has no rim */
+  .paper .feed { gap: var(--s-2); }
+  .paper .post { box-shadow: none; }
+  .paper .head { gap: var(--s-2); min-height: 24px; }
+  .paper .post .av { width: 24px; height: 24px; font-size: var(--fs-micro); }
+  .paper .dot { top: -2px; right: -2px; width: 8px; height: 8px; }
+  .paper .who { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+  .paper .who b { font-size: var(--fs-sub); color: var(--text-2); }
+  .paper .tx { font-size: var(--fs-row); line-height: 1.45; letter-spacing: -0.014em; }
+  .paper .tx.big { font: 600 var(--fs-sec)/1.25 var(--font-display); letter-spacing: -0.022em; text-wrap: balance; }
+  .paper .pics { margin-inline: calc(-1 * var(--s-4)); border-radius: 0; box-shadow: none; }
+  .paper .foot { margin-top: var(--s-4); }
 </style>
