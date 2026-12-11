@@ -50,6 +50,10 @@
   import { askSheet, loginSheet, registryWasOpened, setShellSheets } from './lib/state/shellSheets';
   import { CALLS, count, crashed, launchedFrom, painted } from './lib/stats';
   import { offerDue } from './lib/androidTest';
+  // Telegram's own controls hold the top corners: the floating button has what the side pills have (ui/Assist), a chunk
+  // of its own fetched once the first screen is in, never where the pills are
+  let Assist = $state.raw<Component>();
+  if (inTelegram) idle(() => void import('./ui/Assist.svelte').then((m) => { Assist = m.default; }, () => {}));
   let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
 
@@ -325,6 +329,7 @@
         moment(() => { const due = offerDue(); if (due === 'again') count('andr.again'); if (due) return lazy(() => import('./screens/sheets/AndroidTestSheet.svelte'), {}); });
       }
       setTimeout(chunks.ticket, 1500); setTimeout(warmPages, 3000); setTimeout(warmChannel, 1800); setTimeout(warmSubjects, 3500); setTimeout(prebuild, 2500);
+      setTimeout(() => void import('./lib/unstick').then((m) => m.unstick(), () => {}), 1200);
       if (!inTelegram && session.me && !session.me.student?.ms) sheets.login();
       // the launch's own moments, in this order, one at a time once the screen is free; the roster's queue up as it comes.
       // Offers (an award, the home-screen app, ...): one a launch, none on this phone's first (ui.svelte.ts `moment`)
@@ -385,6 +390,7 @@
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} mark={!ui.busy && !!capOf?.mark} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     {#if StandaloneBar && ui.pills && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} />{/if}
+    {#if Assist && !ui.pills && !gated}<Assist />{/if}
 
     {#if gated}
       {#await consentGate() then m}<m.default oncancel={() => (asked = false)} />{:catch}{/await}

@@ -32,7 +32,6 @@ describe('route', () => {
     expect(route(get(SCOPE + 'assets/index-Bvlj7STC.js', 'cors'), SCOPE)).toBe('asset');
     for (const p of PUBLIC) expect(route(get(SCOPE + p), SCOPE)).toBe('copy');
     expect(route(get('https://telegram.org/js/telegram-web-app.js?59'), SCOPE)).toBe('copy');
-    expect(route(get('https://telegram.org/js/telegram-widget.js?22'), SCOPE)).toBeNull(); // the sign-in widget: online only
   });
 
   it('stays inside a sub-path scope (the same build under /next/)', () => {

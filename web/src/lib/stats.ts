@@ -28,6 +28,9 @@ type Funnel = 'signup.can' | 'signup.tap' | 'signup.done' | 'signup.fail'
   | 'edit.open' | 'edit.saved' | 'edit.fail'
   | 'join.tap' | 'join.sent' | 'join.fail'
   | 'streak.t0' | 'streak.t1' | 'streak.t2' | 'streak.t3' | 'streak.t4' | 'streak.tap';
+// a frozen scroll found and let go (lib/unstick.ts; server stats.LOCKS): a dead swipe, one within a minute of coming back
+// to the app, a window left panned, a closed layer still over the page
+type Lock = 'lock.swipe' | 'lock.back' | 'lock.page' | 'lock.overlay';
 // a JS error's class (by its constructor, a chunk that didn't load, or a fetch with no answer: a TypeError too, not a
 // bug), never its message (server stats.JS_KINDS)
 type JsKind = 'type' | 'ref' | 'range' | 'syntax' | 'chunk' | 'fetch' | 'other';
@@ -48,7 +51,7 @@ type Long = Bucket | 6;
 // the phone's layout numbers, once a launch (server stats.LAY_*): by platform and Telegram's major version, each value by its bucket only
 export type LayMetric = 'safe_b' | 'safe_t' | 'content_b' | 'content_t' | 'env_b' | 'stable' | 'gap' | 'scr' | 'vv' | 'app_b' | 'scr_r' | 'vv_r' | 'app_b_r';
 type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.${'full' | 'bt'}.${0 | 1}`;
-type Key = Screen | Action | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
+type Key = Screen | Action | Lock | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
   | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `jst.${Screen}.${JsShape}` | `jso.${Screen}.${JsOther}` | `jsat.${string}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
   | `reach.${'tg' | 'web'}.${'ask' | 'ok'}.${'signup' | 'friend' | 'join'}` // the notifications ask (data askDm)
   | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)

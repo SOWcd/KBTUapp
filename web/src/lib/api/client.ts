@@ -8,6 +8,7 @@ import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { MedalRank, StreakBoard } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
+import type { Fix } from '../locate';
 import { ApiErr } from './errors';
 import type { ApiKind } from '../stats';
 import { sheets } from '../state/sheets';
@@ -22,7 +23,7 @@ const authHeaders = (webWrite = false): Record<string, string> => ({
 export const WEB_SESSION_CHANGE = 'kb-web-session-change';
 type ApplePass = { token: string; nonce: string; consent: string; lang?: string };
 
-async function changeWebSession(path: '/web/login' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
+async function changeWebSession(path: '/web/login' | '/web/bot/finish' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
   delete (window as { __kbFirst?: First }).__kbFirst; // asked as the session before this one (index.html): never this one's answers
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
@@ -252,12 +253,7 @@ export const server = {
   me: (withReportLog = false): Promise<Me & { reportLog?: ReportLogEntry[] }> => call('GET', `/me?platform=${tg.kind}${tg.playApp ? '&app=play' : ''}${withReportLog ? '' : '&reportLog=false'}`),
   webLogin: (widget: unknown): Promise<void> => changeWebSession('/web/login', widget),
   webBotStart: (): Promise<{ nonce: string; url: string }> => call('POST', '/web/bot/start'),
-  webBotStatus: async (nonce: string): Promise<boolean> => {
-    const pending = await call<{ pending: true } | undefined>('POST', '/web/bot/status', { nonce });
-    if (pending) return false;
-    webSessionChanged();
-    return true;
-  },
+  webBotFinish: (code: string): Promise<void> => changeWebSession('/web/bot/finish', { code }),
   webDemo: (code: string): Promise<void> => changeWebSession('/web/demo', { code }), // the stores' reviewers (android/README.md)
   webLogout: (): Promise<void> => changeWebSession('/web/logout'),
   webLogoutAll: (): Promise<void> => changeWebSession('/web/logout-all'),
@@ -796,6 +792,7 @@ export const server = {
   registryExport: (): Promise<void> => call('POST', '/registry/export'), // every roster as a CSV into my chat with the bot
   markUnlocked: (code: string, level: number): Promise<{ unlocked: Me['unlocked'] }> => call('POST', '/me/unlocked', { code, level }), // the unlock moment was shown
   anthemHeard: (): Promise<{ unlocked: Me['unlocked'] }> => call('POST', '/me/anthem'), // the anthem heard start to finish without skipping: its award (once)
+  sundayHere: (fix: Fix): Promise<{ unlocked: Me['unlocked'] }> => call('POST', '/me/sunday', { ...fix, consent: 'geo1' }), // "I'm at KBTU": checked, never kept (server sunday.CONSENT)
   calendarFeed: (): Promise<{ page: string; feed: string }> => call('POST', '/me/calendar'), // my events in the phone's calendar (a kept secret address)
   resetCalendar: (): Promise<void> => call('DELETE', '/me/calendar'), // the old address stops; the next calendarFeed() makes a new one
   eventInvites: (id: Id): Promise<FriendInvite[]> => call('GET', `/events/${id}/invites`), // "Bring a friend": my friends and where they stand

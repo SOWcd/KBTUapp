@@ -58,8 +58,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  A deployment's own bot and public origin (lib/links.ts, +161) fits inside it. +200 for the phone's Back outside Telegram
  *  (153,994: lib/tg.ts backButton keeps a history entry while our Back shows; it must work from the first sheet).
  *  +400 for KRI's long press and the in-place search (154,426 measured): Nav's press handling and the search opener are
- *  the start; the places menu (ui/places.ts) and the search sheet are lazy chunks, in the start's import map. */
-const MAX_START_GZIP = 154_500;
+ *  the start; the places menu (ui/places.ts) and the search sheet are lazy chunks, in the start's import map.
+ *  +400 for the frozen scroll's sweep (ui.svelte.ts close) and the lazy lib/unstick.ts in the start's import map. */
+const MAX_START_GZIP = 154_900;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

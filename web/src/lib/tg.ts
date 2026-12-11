@@ -52,6 +52,8 @@ interface WebApp {
   addToHomeScreen?(): void;
   checkHomeScreenStatus?(cb: (s: string) => void): void;
   showAlert?(text: string): void;
+  LocationManager?: { isInited: boolean; isLocationAvailable: boolean; isAccessRequested: boolean; isAccessGranted: boolean; init(cb: () => void): void;
+    getLocation(cb: (d: { latitude: number; longitude: number; horizontal_accuracy?: number | null } | null) => void): void; openSettings(): void };
   DeviceOrientation?: { start(p: { refresh_rate?: number }): void; stop(): void; beta: number | null; gamma: number | null };
 }
 

@@ -246,7 +246,8 @@
     } else if (pan) {
       const r = range(z);
       x = rub(pan.x + e.clientX - pan.px, r.x); y = rub(pan.y + e.clientY - pan.py, r.y);
-      moved = true;
+      // a finger's jitter on a zoomed photo is still a tap, else the double tap back out never counts
+      if (Math.hypot(e.clientX - pan.px, e.clientY - pan.py) > 8) moved = true;
     }
   }
   function up(e: PointerEvent) {

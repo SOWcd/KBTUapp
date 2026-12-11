@@ -160,6 +160,7 @@ _DEL_GONE = {
     ("vol_people", "user_id"), ("vol_access", "user_id"), ("vol_ties", "user_id"), ("vol_hands", "user_id"),  # my record in a club's volunteers ledger (its shifts, misses, edits go with it), my right to read it, a session's door handed to me
     ("gallery_photos", "user_id"),  # my Gallery posts (delete_me took them out of the albums, their files from disk)
     ("gallery_consents", "user_id"),
+    ("sunday_tries", "user_id"),  # my consent to the Sunday award's location check, its day's tries
     ("lib_reports", "reporter_id"), ("lib_sits", "user_id"), ("lib_consents", "user_id"),  # library seats: my seats (with others' reports on them), my reports, my yes
     ("chat_sync_todo", "user_id"), ("chat_sync_ask", "user_id"),  # a chat sync's finding about me, waiting for its sweep's end
     ("club_report_marks", "user_id"), ("report_consents", "user_id"),  # my marks, their comments and my consent; nullable author and editor links are cleared below
