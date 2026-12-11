@@ -42,6 +42,8 @@ COPY server/kbtu ./kbtu
 COPY --from=web /web/dist /app/web/dist
 # the map's room list: the assistant gives a room's floor only from it (logic/assistant.py MAP_ROOMS)
 COPY web/src/assets/map/uniq-rooms.json /app/web/src/assets/map/uniq-rooms.json
+# the rooms never called free (logic/assistant.py OFFICES)
+COPY web/src/assets/map/office-rooms.json /app/web/src/assets/map/office-rooms.json
 # the academic calendar: the assistant's current week and exam dates (logic/assistant.py ACADEMIC)
 COPY web/src/lib/academic.json /app/web/src/lib/academic.json
 

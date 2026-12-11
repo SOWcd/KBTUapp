@@ -622,4 +622,12 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE suggestion_consents ADD COLUMN batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL;
     CREATE INDEX suggestion_consents_by_batch ON suggestion_consents(batch_id);
     DROP TABLE profile_suggestions;"""),
+    # Dec 11: Student services is now the Department of Youth Policy, in 729; 155 is the psychologist's office
+    (315, """UPDATE campus_places SET name_en = 'Department of Youth Policy (DMP)', name_ru = '\u0414\u0435\u043f\u0430\u0440\u0442\u0430\u043c\u0435\u043d\u0442 \u043c\u043e\u043b\u043e\u0434\u0435\u0436\u043d\u043e\u0439 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0438 (DMP)',
+        name_kk = '\u0416\u0430\u0441\u0442\u0430\u0440 \u0441\u0430\u044f\u0441\u0430\u0442\u044b \u0434\u0435\u043f\u0430\u0440\u0442\u0430\u043c\u0435\u043d\u0442\u0456', aliases = 'DMP, Student services, Student Affairs, \u0414\u041c\u041f, \u0440\u0430\u0431\u043e\u0442\u0430 \u0441\u043e \u0441\u0442\u0443\u0434\u0435\u043d\u0442\u0430\u043c\u0438, \u0441\u0442\u0443\u0434\u0435\u043d\u0442\u0442\u0435\u0440\u043c\u0435\u043d \u0436\u04b1\u043c\u044b\u0441',
+        room = '729', location = NULL, verified_at = strftime('%s', 'now'), updated_at = strftime('%s', 'now') WHERE code = 'students';
+    INSERT INTO campus_places (kind, code, name_en, name_ru, name_kk, aliases, room, verified_at, updated_at)
+      VALUES ('place', 'psychologist', 'Psychologist''s office', '\u041a\u0430\u0431\u0438\u043d\u0435\u0442 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0430', '\u041f\u0441\u0438\u0445\u043e\u043b\u043e\u0433 \u043a\u0430\u0431\u0438\u043d\u0435\u0442\u0456',
+        'psychological service, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0441\u043b\u0443\u0436\u0431\u0430, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u044b\u049b \u049b\u044b\u0437\u043c\u0435\u0442', '155', strftime('%s', 'now'), strftime('%s', 'now'))
+      ON CONFLICT(code) DO UPDATE SET room = excluded.room, updated_at = excluded.updated_at;"""),
 ]

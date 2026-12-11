@@ -23,7 +23,8 @@ export const SPOTS: Spot[] = [
   // Uni-Q's named rooms (all of them in Places, to route to and from; short names), known by name in any language
   { k: 'library', room: '158' },
   { k: 'career', room: '152' },
-  { k: 'students', room: '155' },
+  { k: 'students', room: '729' },
+  { k: 'psychologist', room: '155' },
   { k: 'site', room: '180' },
   { k: 'energy', room: '356' },
   { k: 'marine', room: '255' },
