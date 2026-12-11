@@ -3,7 +3,7 @@ then its other groups. Seen by the club's Vice+ in Studio -> Chats and by DMP (H
 
 A group's place comes from what the server already knows: a chat sync link (chatsync.py, the creator's: main or a
 department) wins; else the club's own label (chat_place), one tap in Studio. A label is only a label: it never links the
-sync and never adds or removes anyone (only the creator's `admin chatsync link` does that). Counts only: a group's member
+sync and never adds or removes anyone (`follow`, its own tap, and the creator's `admin chatsync link` do that). Counts only: a group's member
 count is the one the bot's daily card look already keeps (chats.members); no Telegram call here, no names or ids of
 people. Telegram gives a bot no list of its chats: a group shows once it is the club's in our catalog or sync."""
 from __future__ import annotations
@@ -13,7 +13,7 @@ import sqlite3
 
 from ..db import tx
 from . import core
-from .core import ApiError, Viewer, _by_id, log_action, one, org_ref, overseer, rows
+from .core import ApiError, Viewer, _by_id, can, chat_owners, log_action, one, org_ref, overseer, rows
 from .chatlist import may_chats
 
 PLACES = ("main", "dept", "other")
@@ -113,7 +113,7 @@ def all_clubs(con, v: Viewer) -> list[dict]:
 
 def place(con, v: Viewer, oid: int, cid: int, where: object, tag: object = None) -> dict:
     """Where a group of the club goes in its tree: 'main', 'dept' (tag: the club's department), 'other', or None (loose
-    again). Only a label: the sync stays the creator's (admin chatsync link), so no member is added or removed here; a
+    again). Only a label: no member is added or removed here (follow does that); a
     synced group's place is its link's (conflict synced)."""
     if where is not None and where not in PLACES or (where == "dept") != (isinstance(tag, int) and not isinstance(tag, bool)):
         raise ApiError("bad_input")
@@ -137,3 +137,33 @@ def place(con, v: Viewer, oid: int, cid: int, where: object, tag: object = None)
         log_action(con, v.id, "org_chats", f"org:{oid}", json.dumps({"place": where, "chat": cid, "tag": tag}))
     return trees(con, oid)[0]
 
+
+
+def follow(con, v: Viewer, oid: int, cid: int, on: object) -> dict:
+    """The club's members follow this group of theirs (chatsync.py: its main one, a look at everyone starts now), or stop
+    following it (whoever is in stays). For who runs both the club's chats and its team; our bot is in the group, put
+    there by its own admin (chats.tg_chat_id); a paused sync starts again the same way."""
+    if not isinstance(on, bool):
+        raise ApiError("bad_input")
+    o = may_chats(con, v, oid)
+    if not can(con, v, oid, "team") and v.role != "admin":
+        raise ApiError("forbidden")
+    if not chatsync.POLICY:
+        raise ApiError("unavailable")
+    c = one(con, "SELECT tg_chat_id FROM chats WHERE id = ? AND org_id = ? AND kind = 'group'", cid, oid)
+    if not c or c["tg_chat_id"] is None:
+        raise ApiError("not_found")
+    chat = c["tg_chat_id"]
+    s = one(con, "SELECT kind FROM chat_sync WHERE chat_id = ?", chat)
+    if chat_owners(con, chat) - {oid} or s and s["kind"] != "main":
+        raise ApiError("conflict", "taken")
+    if on:
+        if not s:
+            chatsync.link(con, o["slug"], chat, "main", actor=v.id)
+        chatsync.start(con, chat, True, v.id)
+    elif s:
+        chatsync.unlink(con, chat, v.id)
+    return trees(con, oid)[0]
+
+
+from . import chatsync  # noqa: E402

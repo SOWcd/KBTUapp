@@ -116,6 +116,11 @@ def add(api: APIRouter, s: Setup) -> None:
         """Where a group goes in the club's tree: a label only, never the sync (no member added or removed)."""
         return logic.chattree.place(con, v, oid, cid, body.get("place"), body.get("tag"))
 
+    @api.put("/api/orgs/{oid}/chats/{cid}/follow")
+    def chat_follow(oid: int, cid: int, con: Con, v: Me, body: dict = Body(...)):
+        """The club's members follow this group (logic/chatsync.py), or stop."""
+        return logic.chattree.follow(con, v, oid, cid, body.get("on"))
+
     @api.get("/api/orgs/{oid}/chats/swear")
     def swear_report(oid: int, con: Con, v: Me):
         """The club's groups' swear warnings, 30 days: its President, Vice and Heads."""

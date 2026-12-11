@@ -1,11 +1,12 @@
-"""A club's members mirrored from its Telegram chats (CHAT_SYNC=1; SITE Senate first).
+"""A club's members mirrored from its Telegram chats (CHAT_SYNC=1).
 
-The app's creator links a chat (admin chatsync): a club's main chat is its membership, a department's chat that
+A leader links the club's main group (Studio -> Chats, chattree.follow), the creator any chat (admin chatsync): a club's main chat is its membership, a department's chat that
 department. The bot is an admin there (no rights needed) and hears chat_member updates: someone in the chat who is a
 verified student (Microsoft, students.manual = 0) on the policy in force joins the club as a Member, or the department
 if already in the club; leaving or kicked takes them out the way a manual removal does (teams._remove; set_dept), audited
-with actor None and {"sync": chat}. The President is never taken out. A person the club took out by hand (or banned) is
-not added back until they join the chat again after that. A sweep (getChatMember for each candidate, paced by the bot)
+with actor None and {"sync": chat}. Only a plain Member is ever taken out: leaders stay. A person taken out by hand (or who left in
+the app, or banned) is not added back until they join the chat again after that; still in the chat, the club's Vice+ see
+them in Team and may add them back (in_group, add_back). A sweep (getChatMember for each candidate, paced by the bot)
 finds what updates missed; its findings wait in chat_sync_todo and go at its end, unless more than half would leave: then
 the link pauses and nothing is removed. Any doubt (the bot not an admin, a Telegram error) pauses the link: no removals at
 all until the creator runs it again. Nothing about people without an account, no update or message is stored."""
@@ -16,7 +17,7 @@ import logging
 
 from ..db import tx
 from . import core
-from .core import ApiError, log_action, one, rows
+from .core import ApiError, Viewer, log_action, one, rows
 
 log = logging.getLogger("kbtu.chatsync")
 
@@ -83,7 +84,7 @@ def _wants(con, link, uid: int, inside: bool, at: int | None = None) -> str | No
     oid, role = link["org_id"], _role(con, link["org_id"], uid)
     if link["kind"] == "main":
         if role and not inside:
-            return "drop" if role != "president" else None
+            return "drop" if role == "member" else None  # leaders untouched
         if not role and inside and not banned(con, oid, uid):
             h = _held(con, link, uid)
             return "add" if not h or at is not None and at > h else None
@@ -105,15 +106,17 @@ def _do(con, link, uid: int, op: str) -> bool:
     if link["kind"] == "dept":
         return set_dept(con, None, oid, uid, link["tag_id"], op == "add", sync=chat)
     if op == "drop":
-        if _role(con, oid, uid) in (None, "president"):
+        if _role(con, oid, uid) != "member":
             return False
         _remove(con, None, oid, uid, False, "sync", {"sync": chat})
+        stats.bump(con, "sync.drop")
         return True
     if not con.execute("INSERT OR IGNORE INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (oid, uid, core.now())).rowcount:
         return False
     joined(con, oid, uid)
     con.execute("UPDATE join_requests SET status = 'accepted', decided_at = ? WHERE org_id = ? AND user_id = ? AND status = 'pending'", (core.now(), oid, uid))
     log_action(con, None, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": "member", "by": "sync", "sync": chat}))
+    stats.bump(con, "sync.add")
     return True
 
 
@@ -162,12 +165,43 @@ def member_update(con, upd: dict, update_id: int) -> None:
 # ---------------------------------------------------------------- the sweep (bot._chat_sync runs it, admin chatsync run starts it)
 
 def _candidates(con, link, after: int, n: int) -> list:
-    """Whom a sweep checks next, by id: for a main chat every verified student (the nightly look: only the club's members),
-    for a department's chat only the club's members."""
-    members = link["kind"] == "dept" or link["sweep"] == "night"
+    """Whom a sweep checks next, by id: for a main chat every verified student (the nightly look: only the club's members
+    and whoever was seen in the chat), for a department's chat only the club's members."""
+    only, args = "", []
+    if link["kind"] == "dept" or link["sweep"] == "night":
+        only, args = "AND (u.id IN (SELECT user_id FROM org_members WHERE org_id = ?)", [link["org_id"]]
+        if link["kind"] == "main":
+            only, args = only + " OR u.tg_id IN (SELECT tg_id FROM chat_seen WHERE chat_id = ?)", [*args, link["chat_id"]]
+        only += ")"
     return rows(con, f"""SELECT u.id, u.tg_id FROM users u JOIN students s ON s.user_id = u.id
-        {"JOIN org_members m ON m.user_id = u.id AND m.org_id = " + str(int(link["org_id"])) if members else ""}
-        WHERE {OK} AND u.id > ? ORDER BY u.id LIMIT ?""", *_consents(), POLICY, after, n)
+        WHERE {OK} {only} AND u.id > ? ORDER BY u.id LIMIT ?""", *_consents(), POLICY, *args, after, n)
+
+
+def to_list(con) -> int | None:
+    """The main chat whose nightly look starts next: the bot lists its members first (mtbot, then `listed`)."""
+    c = one(con, "SELECT * FROM chat_sync WHERE sweep IS NOT NULL AND paused IS NULL ORDER BY chat_id LIMIT 1") if POLICY else None
+    return c["chat_id"] if c and c["kind"] == "main" and c["sweep"] == "night" and not c["sweep_pos"] else None
+
+
+def listed(con, chat: int, ids: list[int]) -> None:
+    """Telegram's own list of a linked chat's people: those with an account here are remembered as seen there, so the
+    nightly look asks about them too; nobody else is kept."""
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        for (tg,) in rows(con, f"SELECT tg_id FROM users WHERE tg_id IN ({core._qs(part)})", *part):
+            chatlist.seen(con, chat, {"id": tg})
+
+
+def _note(con, chat: int, uid: int, tg_id: int, inside: bool | str) -> bool:
+    """What a lookup told, kept for Team's "in the group" (chat_seen); False: nothing to act on (Telegram didn't know, or
+    the sync may not act on them any more)."""
+    if inside == SKIP or not _eligible(con, uid):
+        return False
+    if inside:
+        chatlist.seen(con, chat, {"id": tg_id})
+    else:
+        chatlist.unseen(con, chat, tg_id)
+    return True
 
 
 async def step(con, call, bot_id: int, n: int = STEP) -> bool:
@@ -194,7 +228,7 @@ async def step(con, call, bot_id: int, n: int = STEP) -> bool:
             if not now_link or not seen or now_link["last_update"] != seen[0]:
                 return True  # paused or unlinked, or an update came while we asked: this one is asked again
             con.execute("DELETE FROM chat_sync_todo WHERE chat_id = ? AND user_id = ?", (chat, u["id"]))  # a fresh look replaces any older one
-            if inside != SKIP and _eligible(con, u["id"]) and (op := _wants(con, now_link, u["id"], inside)):
+            if _note(con, chat, u["id"], u["tg_id"], inside) and (op := _wants(con, now_link, u["id"], inside)):
                 con.execute("INSERT OR REPLACE INTO chat_sync_todo (chat_id, user_id, op) VALUES (?, ?, ?)", (chat, u["id"], op))
             con.execute("UPDATE chat_sync SET sweep_pos = ? WHERE chat_id = ?", (u["id"], chat))
     if len(batch) < n:
@@ -244,7 +278,7 @@ async def ask_step(con, call) -> bool:
                 return True
             # a fresh look supersedes a sweep's older finding, even when it changes nothing
             con.execute("DELETE FROM chat_sync_todo WHERE chat_id = ? AND user_id = ?", (link[0], uid))
-            if inside != SKIP and _eligible(con, uid) and (op := _wants(con, now_link, uid, inside)):
+            if _note(con, link[0], uid, u[0], inside) and (op := _wants(con, now_link, uid, inside)):
                 _do(con, now_link, uid, op)
     con.execute("DELETE FROM chat_sync_ask WHERE user_id = ?", (uid,))
     return True
@@ -277,15 +311,36 @@ def finish(con, chat: int) -> str | None:
 
 
 def night(con) -> None:
-    """Nightly (daily.stats_day): every live link looks at the club's current members again, for updates missed while the
+    """Nightly (daily.stats_day): every live link looks at the club's current members (and who was seen in its main chat) again, for updates missed while the
     bot was down (Telegram keeps them 24 hours)."""
     if POLICY:
         con.execute("UPDATE chat_sync SET sweep = 'night', sweep_pos = 0 WHERE paused IS NULL AND sweep IS NULL")
 
 
+def in_group(con, oid: int) -> list[int]:
+    """Who is out of the club by hand (left in the app, or removed; never banned) but still in its main group."""
+    link = one(con, "SELECT * FROM chat_sync WHERE org_id = ? AND kind = 'main'", oid) if POLICY else None
+    found = rows(con, f"""SELECT u.id FROM chat_seen c JOIN users u ON u.tg_id = c.tg_id JOIN students s ON s.user_id = u.id
+        WHERE c.chat_id = ? AND {OK} AND NOT EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = ? AND m.user_id = u.id)
+        AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.org_id = ? AND b.user_id = u.id) ORDER BY u.id""",
+                 link["chat_id"], *_consents(), POLICY, oid, oid) if link else []
+    return [r[0] for r in found if _held(con, link, r[0])]
+
+
+def add_back(con, v: Viewer, oid: int, uid: int) -> None:
+    """A Vice+ puts someone still in the main group (in_group) back into the club as a Member."""
+    core._may(con, v, oid, "team")
+    with tx(con):
+        if uid not in in_group(con, oid):
+            raise ApiError("not_found")
+        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (oid, uid, core.now()))
+        joined(con, oid, uid)
+        log_action(con, v.id, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": "member", "by": "team"}))
+
+
 # ---------------------------------------------------------------- the creator's commands (admin chatsync)
 
-def link(con, slug: str, chat: int, kind: str, tag: str | None = None) -> None:
+def link(con, slug: str, chat: int, kind: str, tag: str | None = None, actor: int | None = None) -> None:
     o = one(con, "SELECT id FROM orgs WHERE slug = ?", slug)
     if not o or kind not in ("main", "dept") or (kind == "dept") != bool(tag):
         raise ApiError("bad_input")
@@ -297,25 +352,26 @@ def link(con, slug: str, chat: int, kind: str, tag: str | None = None) -> None:
             con.execute("INSERT INTO chat_sync (chat_id, org_id, kind, tag_id, created_at) VALUES (?, ?, ?, ?, ?)", (chat, o[0], kind, t and t[0], core.now()))
         except Exception as exc:  # noqa: BLE001 - sqlite3.IntegrityError: the chat or the club's main chat linked already
             raise ApiError("conflict") from exc
-        log_action(con, None, "chat_sync_link", f"chat:{chat}", json.dumps({"org": o[0], "kind": kind, "tag": t and t[0]}))
+        chatlist._unheld.pop(chat, None)  # seen there from now on as this club's
+        log_action(con, actor, "chat_sync_link", f"chat:{chat}", json.dumps({"org": o[0], "kind": kind, "tag": t and t[0]}))
 
 
-def unlink(con, chat: int) -> bool:
+def unlink(con, chat: int, actor: int | None = None) -> bool:
     with tx(con):
         if con.execute("DELETE FROM chat_sync WHERE chat_id = ?", (chat,)).rowcount:
-            log_action(con, None, "chat_sync_unlink", f"chat:{chat}")
+            log_action(con, actor, "chat_sync_unlink", f"chat:{chat}")
             return True
     return False
 
 
-def start(con, chat: int, apply: bool) -> bool:
+def start(con, chat: int, apply: bool, actor: int | None = None) -> bool:
     """A sweep from the start (a paused link runs again: the creator looked)."""
     with tx(con):
         con.execute("DELETE FROM chat_sync_todo WHERE chat_id = ?", (chat,))
         n = con.execute("UPDATE chat_sync SET sweep = ?, sweep_pos = 0, paused = NULL, result = NULL WHERE chat_id = ?",
                         ("apply" if apply else "dry", chat)).rowcount
         if n:
-            log_action(con, None, "chat_sync_run", f"chat:{chat}", json.dumps({"apply": apply}))
+            log_action(con, actor, "chat_sync_run", f"chat:{chat}", json.dumps({"apply": apply}))
     return bool(n)
 
 
@@ -324,5 +380,6 @@ def links(con) -> list:
         LEFT JOIN org_tags g ON g.id = c.tag_id ORDER BY o.slug, c.kind DESC, g.name""")
 
 
+from . import chatlist, stats  # noqa: E402
 from .teams import _remove, banned, set_dept  # noqa: E402
 from .seats import joined  # noqa: E402

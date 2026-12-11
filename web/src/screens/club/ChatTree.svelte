@@ -12,7 +12,7 @@
   let { tree, base = 0, onplace }: { tree: ChatTree; base?: number; onplace?: (c: TreeChat, at: Element) => void } = $props();
   const rows = $derived(treeRows(tree, base));
   const state = (c: TreeChat) => (c.sync === 'on' ? 'on' : c.sync === 'paused' ? 'paused' : c.bot ? null : 'noBot');
-  const movable = (c: TreeChat | null): c is TreeChat => !!onplace && !!c && c.id != null && c.by !== 'sync';
+  const movable = (c: TreeChat | null): c is TreeChat => !!onplace && !!c && c.id != null && (c.by !== 'sync' || c.place === 'main');
 </script>
 
 {#snippet end(c: TreeChat)}

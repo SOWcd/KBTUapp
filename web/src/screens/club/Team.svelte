@@ -156,6 +156,11 @@
       approve ? 'waving_hand_3d_default' : 'raising_hands_3d_default');
     refresh();
   }
+  async function addBack(x: NonNullable<TeamSetup['inGroup']>[number]) {
+    if (!m) return;
+    const org = m.org.id;
+    if (await run(() => api.addBack(org, x.person.id), t('team.addedBack', { name: x.person.name }), 'raising_hands_3d_default')) refresh();
+  }
   async function leave() {
     if (!m) return;
     if (!(await sheets.ask({ title: t('team.leaveAsk', { club: m.org.name }), text: t('team.leaveText'), ok: t('team.leave'), cancel: t('common.cancel'), danger: true }))) return;
@@ -238,6 +243,18 @@
             <div class="ar under"><Button kind="secondary" size="s" disabled={busy} onclick={() => decide(q, false)}>{t('team.keep')}</Button>
               <Button kind="destructive" size="s" disabled={busy} onclick={() => decide(q, true)}>{t('team.remove')}</Button></div>
           {/if}
+        {/each}
+      </Group>
+    {/if}
+
+    {#if setup?.inGroup?.length}
+      <!-- left the club in the app (or removed), still in its Telegram group: the leader decides -->
+      <Group caption={t('team.inGroup')}>
+        {#each setup.inGroup as x (x.person.id)}
+          <Row dense title={withNick(x.fullName, x.person)} onclick={() => sheets.person(x.person.id)}>
+            {#snippet lead()}<Avatar person={x.person} size={36} />{/snippet}
+          </Row>
+          <div class="ar under"><Button kind="secondary" size="s" disabled={busy} onclick={() => addBack(x)}>{t('team.addBack')}</Button></div>
         {/each}
       </Group>
     {/if}

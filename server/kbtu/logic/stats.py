@@ -331,6 +331,9 @@ def week(con, upto: int | None = None) -> str:
     if now.get("grp.look"):
         out.append(f"📣 Announcements in groups: {now['grp.look']} looked at, {now.get('grp.draft', 0)} found")
 
+    if now.get("sync.add") or now.get("sync.drop"):
+        out.append(f"🔗 Clubs' groups: {now.get('sync.add', 0)} members joined, {now.get('sync.drop', 0)} left")
+
     moved = [k for k in TAPS if max(now.get(k, 0), was.get(k, 0)) >= MOVED_FLOOR]
     moved.sort(key=lambda k: -abs(math.log((now.get(k, 0) + 5) / (was.get(k, 0) + 5))))
     out.append("📈 Moved most")

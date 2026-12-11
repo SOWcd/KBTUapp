@@ -47,7 +47,7 @@
     }
   }
   $effect(() => { void load(); });
-  // the club's groups as a tree (lib/chattree.ts): placing one is a label only, the sync stays the creator's
+  // the club's groups as a tree (lib/chattree.ts): placing one is a label only, the club's list follows its main group by its own tap (follow)
   let tree = $state<Tree | null>(null);
   const loadTree = () => api.chatTree(org).then((x) => (tree = x)).catch(() => {});
   $effect(() => { void chats.length; void loadTree(); });
@@ -65,14 +65,26 @@
       say(t(e instanceof ApiErr && e.message === 'synced' ? 'ct.whySynced' : e instanceof ApiErr && e.message === 'main' ? 'ct.whyMain' : 'common.error'), 'warning_3d');
     } finally { placing = false; }
   }
+  async function follow(c: TreeChat, on: boolean) {
+    if (placing || on && !(await sheets.ask({ title: t('ct.followAsk'), text: t('ct.followText'), ok: t('ct.follow'), cancel: t('common.cancel') }))) return;
+    placing = true;
+    try { tree = await api.followChat(org, c.id as Id, on); haptic.ok(); }
+    catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+    finally { placing = false; }
+  }
   function placeMenu(c: TreeChat, at: Element) {
     if (!tree || c.id == null || placing) return;
+    if (c.by === 'sync') {
+      menu(at, [...(c.sync === 'paused' ? [{ label: t('ct.follow'), onselect: () => follow(c, true) }] : []), { label: t('ct.followOff'), onselect: () => follow(c, false) }]);
+      return;
+    }
     const g = c.guess;
     const pick = (label: string, place: 'main' | 'dept' | 'other', tag?: Id) => ({ label, place, tag, likely: g?.place === place && (place !== 'dept' || g.tag === tag) });
     const opts = [pick(t('ct.toMain'), 'main'), ...tree.depts.map((d) => pick(t('ct.toDept', { name: d.name }), 'dept', d.id)), pick(t('ct.toOther'), 'other')]
       .sort((a, b) => Number(b.likely) - Number(a.likely)); // the likely place first: one tap for the leader who added the bot
     const items: MenuItem[] = opts.map((o) => ({ label: o.likely ? t('ct.likely', { x: o.label }) : o.label, checked: c.place === o.place && (o.place !== 'dept' || c.tag === o.tag),
       onselect: () => setPlace(c, o.place, o.tag) }));
+    if (c.bot && tree.main?.by !== 'sync') items.push({ label: t('ct.follow'), onselect: () => follow(c, true) });
     if (c.by === 'hand') items.push({ label: t('ct.unplace'), onselect: () => setPlace(c, null) });
     menu(at, items);
   }

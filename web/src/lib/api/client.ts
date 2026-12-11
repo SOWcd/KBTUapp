@@ -350,6 +350,7 @@ export const server = {
   removeMember: (org: Id, user: Id): Promise<void> => call('DELETE', `/orgs/${org}/members/${user}`), // my own id = leave; a President: conflict/'president'
   transfer: (org: Id, user: Id): Promise<TeamMember[]> => call('POST', `/orgs/${org}/transfer`, { userId: user }),
   // Team 2.0: the club's own roles (Vice+) and tags (Head+), probation, removal by request, bans
+  addBack: (org: Id, person: Id): Promise<void> => call('POST', `/orgs/${org}/members/${person}/back`), // still in the club's group: a member again
   teamSetup: (org: Id): Promise<TeamSetup> => call('GET', `/orgs/${org}/team`),
   saveRole: (org: Id, input: { name: string; tr?: Partial<Record<'ru' | 'kk' | 'en', string>>; color: string; rights: Right[] }, id?: Id): Promise<TeamSetup> => (id == null ? call('POST', `/orgs/${org}/roles`, input) : call('PATCH', `/orgs/${org}/roles/${id}`, input)), // conflict/'taken'
   deleteRole: (org: Id, id: Id): Promise<TeamSetup> => call('DELETE', `/orgs/${org}/roles/${id}`),
@@ -770,6 +771,7 @@ export const server = {
   setChatSection: (id: Id, section: ChatSection): Promise<Chat> => call('PUT', `/admin/chats/${id}/section`, { section }), // staff: what a chat is for (the AI's mark goes)
   chatTree: (org: Id): Promise<ChatTree> => call('GET', `/orgs/${org}/chats/tree`), // the club's groups as a tree (Vice+)
   placeChat: (org: Id, chat: Id, place: 'main' | 'dept' | 'other' | null, tag?: Id): Promise<ChatTree> => call('PUT', `/orgs/${org}/chats/${chat}/place`, { place, tag }), // a label only
+  followChat: (org: Id, chat: Id, on: boolean): Promise<ChatTree> => call('PUT', `/orgs/${org}/chats/${chat}/follow`, { on }), // the club's members follow this group
   orgChats: (org: Id): Promise<StudioChat[]> => call('GET', `/orgs/${org}/chats`), // Vice+ (and the admin): the org's chats in Studio
   addOrgChat: (org: Id, link: string): Promise<StudioChat[]> => call('POST', `/orgs/${org}/chats`, { link }), // @name, t.me link or invite link; bad_input notchat, conflict taken / limit, unavailable
   mainOrgChat: (org: Id, chat: Id): Promise<StudioChat[]> => call('PUT', `/orgs/${org}/chats/${chat}/main`), // a public channel only
