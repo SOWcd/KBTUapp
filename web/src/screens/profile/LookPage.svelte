@@ -109,7 +109,7 @@
   .ly.faces .st { background: linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 35% 65%, rgba(0, 0, 0, 0.3)), linear-gradient(180deg, #6E7BFF, #C04BFF 55%, #FF4F9A); } /* shaded round like the others */
   .ly.faces .hl { background: linear-gradient(100deg, #6E7BFF, #C04BFF, #FF4F9A, #FFA43D); }
   /* SOWER: black, a white stitch, a throw of white grains (ui/SowerArt) */
-  .ly.sower .st { background: linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)) 1.5px 0 / 1px 100% no-repeat, linear-gradient(90deg, rgb(17, 17, 17), rgb(29, 29, 31) 50%, rgb(12, 12, 12)); }
+  .ly.sower .st { background: linear-gradient(rgb(140, 140, 142), rgb(140, 140, 142)) 1.5px 0 / 1px 100% no-repeat, linear-gradient(90deg, rgb(17, 17, 17), rgb(29, 29, 31) 50%, rgb(12, 12, 12)); }
   .ly.sower .st i { color: rgb(161, 161, 166); }
   .ly.sower .cl { background: linear-gradient(180deg, rgb(58, 58, 60), rgb(28, 28, 30)); }
   .ly.sower .cd { background: radial-gradient(120% 100% at 88% 0%, rgb(32, 32, 34), transparent 58%), rgb(5, 5, 6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09); }
