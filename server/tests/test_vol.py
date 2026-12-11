@@ -105,7 +105,8 @@ def test_off_without_the_switch(env):
 
 def test_import_dry_run_apply_again_undo(zz):
     c, _, con, org = zz
-    p = vol.plan(_book(), "Total")
+    book = _book()  # built once: a zip carries its time, so a second build may differ
+    p = vol.plan(book, "Total")
     assert con.execute("SELECT COUNT(*) FROM vol_people").fetchone()[0] == 0                 # a dry run writes nothing
     heads = dict(map(tuple, p["sheets"][MEM]["headers"]))
     assert heads[FIO_LAT] == "name" and heads[TG] == "tg" and heads[PHONE] is None and heads[KURS] is None
@@ -120,7 +121,7 @@ def test_import_dry_run_apply_again_undo(zz):
     raw = __import__("json").loads(aru["raw"])
     assert raw[MEM][PHONE] == "+70000000001" and raw[HRS]["September deposit"] == "5"        # every column, as given
     assert con.execute("SELECT source FROM vol_batches").fetchone()[0].endswith("2026-11-06, evening")
-    assert vol.apply(con, org, vol.plan(_book(), "Total"), "again")["again"]                 # the same file: nothing doubles
+    assert vol.apply(con, org, vol.plan(book, "Total"), "again")["again"]                 # the same file: nothing doubles
     more = vol.plan(_book([["Dan Test", "2", "", "@dan_test"]]))
     got2 = vol.apply(con, org, more, "a later list")
     assert (got2["added"], got2["there"]) == (1, 4) and con.execute("SELECT COUNT(*) FROM vol_people").fetchone()[0] == 5
