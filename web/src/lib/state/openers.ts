@@ -125,8 +125,8 @@ export const openers = {
    *  card is for students only (server profiles.person): a guest signs in first, then it opens (u_<id> after Microsoft) */
   person: (id: Id, invite?: InviteLanding, search?: string) => invite ? lazy(chunks.person, { id, invite }, 'sheet.person', `invite:${id}:${invite.code}`)
     : asStudent(() => lazy(chunks.person, search ? { id, search } : { id }, 'sheet.person', id), `u_${id}`),
-  /** my QR full screen (the corner of my badge) */
-  myQr: (link: string, p: PersonCard) => lazy(() => import('../../screens/profile/MyQr.svelte'), { link, p }),
+  /** my QR full screen (the back of my badge); `from`: the code tapped there, which it grows out of */
+  myQr: (link: string, p: PersonCard, from?: Element | null) => lazy(() => import('../../screens/profile/MyQr.svelte'), { link, p, from }),
   /** Admin → Awards → Show QR: the award's rotating code full screen, for the hall's cameras */
   badgeQr: (award: Manual, code: GrantItem['code']) => lazy(() => import('../../screens/admin/BadgeQr.svelte'), { award, code }),
   /** a new photo of me (or a club logo) framed in a rounded square; the square crop, or null when cancelled */

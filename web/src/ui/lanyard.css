@@ -1,0 +1,36 @@
+/* The lanyard as an object, for every card that hangs on one (the badge: screens/profile/Hero; its QR: MyQr). Each
+   keeps its own strap colours and places; this gives them body: woven webbing rounded by the light and going into
+   shadow where it comes from under the capsule, threaded through a wire bail, and a steel clip that bites the card and
+   throws a shadow on it (the strap was a flat stripe and the clip a flat pill). All static paint, no layers of its own. */
+.lan-strap { isolation: isolate; }
+/* the webbing's light, over its own colours and under its word */
+.lan-strap::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0) 48%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.46), rgba(0, 0, 0, 0) 24%, rgba(255, 255, 255, 0.22) 42%, rgba(255, 255, 255, 0.06) 58%, rgba(0, 0, 0, 0) 76%, rgba(0, 0, 0, 0.5)),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.08) 0 0.7px, transparent 0.7px 2.4px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.16) 0 0.7px, transparent 0.7px 2.4px); }
+/* where it bends over the bail: light on the crest, dark as it goes round */
+.lan-strap::after { content: ''; position: absolute; right: 0; bottom: 0; left: 0; height: 9px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.2) 35%, rgba(0, 0, 0, 0.1) 60%, rgba(0, 0, 0, 0.6)); }
+
+/* the clip: polished steel with the horizon across it, a rivet, its shadow on the card */
+.lan-clip { --m0: rgb(255, 255, 255); --m1: rgb(224, 229, 240); --m2: rgb(136, 146, 168); --m3: rgb(78, 86, 106);
+  position: absolute; z-index: 2; top: -2px; left: 50%; width: 38px; height: 17px; margin-left: -19px; border-radius: 4px 4px 7px 7px;
+  background: linear-gradient(180deg, var(--m0), var(--m1) 16%, var(--m2) 50%, var(--m1) 58%, var(--m3));
+  box-shadow: 0 5px 8px -2px rgba(0, 0, 0, 0.6), 0 1px 1.5px rgba(0, 0, 0, 0.5), inset 0 1px 0 var(--m0), inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    inset 1px 0 0 rgba(255, 255, 255, 0.35), inset -1px 0 0 rgba(0, 0, 0, 0.2); }
+/* the wire bail the strap is threaded through: its bar in front of the webbing, its shadow on it */
+.lan-clip::before { content: ''; position: absolute; bottom: calc(100% - 2px); left: 50%; box-sizing: border-box; width: 32px; height: 7px; margin-left: -16px;
+  border: 2.5px solid var(--m1); border-bottom: 0; border-radius: 5px 5px 0 0;
+  box-shadow: 0 -0.5px 0 var(--m0), inset 0 2.5px 2px -1px rgba(0, 0, 0, 0.6); }
+.lan-clip::after { content: ''; position: absolute; top: 50%; left: 50%; width: 5px; height: 5px; margin: -2px 0 0 -2.5px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--m0), var(--m2) 55%, var(--m3)); box-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.6), 0 -0.5px 0 rgba(0, 0, 0, 0.35); }
+/* SOWER's: blackened steel */
+.sower .lan-clip { --m0: rgb(120, 120, 124); --m1: rgb(64, 64, 68); --m2: rgb(30, 30, 32); --m3: rgb(12, 12, 13); }
+
+/* A side's light while the badge turns (ui/turn.ts moves them by opacity and transform alone): the shade a side goes
+   into as it turns away, and one glint across the side that arrives. Unseen at rest. */
+.lan-shade, .lan-glint { position: absolute; z-index: 4; top: 0; bottom: 0; left: 0; pointer-events: none; opacity: 0; }
+.lan-shade { right: 0; border-radius: inherit; background: linear-gradient(100deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.55)); }
+.lan-glint { width: 260%; background: linear-gradient(115deg, rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0.3) 50%, rgba(255, 255, 255, 0) 62%); }
