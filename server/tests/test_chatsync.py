@@ -479,10 +479,10 @@ def test_sync_taking_the_last_department_keeps_the_scope_narrow(club):
 
 
 def test_fresh_look_supersedes_a_staged_finding(club):
-    """A sweep staged "drop" for a Head; a fresh look (the catch-up) finds them in the chat and changes nothing: the old
+    """A sweep staged "drop" for a Member; a fresh look (the catch-up) finds them in the chat and changes nothing: the old
     finding goes with it, so the sweep's end keeps them. The same for a staged "add" a fresh look doesn't confirm."""
     c, cfg, con, org = club
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'head', 0)", (org, uid_of(con, 1)))
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', 0)", (org, uid_of(con, 1)))
     chatsync.start(con, MAIN, True)
     asyncio.run(chatsync.step(con, tg_api({P: "creator", V: "member", 2: "member"}), BOT_ID, 4))  # P, V, 1 (drop), 2 (add)
     assert {r[0] for r in con.execute("SELECT op FROM chat_sync_todo")} == {"drop", "add"}
@@ -493,7 +493,7 @@ def test_fresh_look_supersedes_a_staged_finding(club):
         pass
     assert not con.execute("SELECT 1 FROM chat_sync_todo").fetchone()
     sweep(con, tg_api({P: "creator", V: "member", 1: "member"}))
-    assert role(con, org, 1) == "head" and role(con, org, 2) is None
+    assert role(con, org, 1) == "member" and role(con, org, 2) is None
 
 
 def test_a_user_telegram_cannot_tell_about_stays(club):
