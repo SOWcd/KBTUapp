@@ -155,8 +155,8 @@
     .map((l) => (shine.some((a) => inArea(a, l.u, l.v)) ? { ...l, color: foundInk(look === 'dark'), rank: -1, tier: l.tier >= NUM_TIER ? 0 : l.tier } : l)), orig ? [] : shutOf(ver, cur, look === 'dark'));
   const wordsNow = () => `${ver}|${cur}|${look}|${i18n.lang}|${orig}|${room}|${hush}|${shine.length}`;
   // the found room's floor, lit (mapLayers.ts foundData); the accent is the brand's
-  const found = () => foundData(fr, shine, look === 'dark', getComputedStyle(panel).getPropertyValue('--accent').trim() || '#3B6BFF');
-  $effect(() => { const d = found(); if (ready) untrack(() => (map.getSource('found') as GeoJSONSource).setData(d)); });
+  const litData = () => foundData(fr, shine, look === 'dark', getComputedStyle(panel).getPropertyValue('--accent').trim() || '#3B6BFF');
+  $effect(() => { const d = litData(); if (ready) untrack(() => (map.getSource('found') as GeoJSONSource).setData(d)); });
   const pinData = () => pinDataOf(fr, [...flaws.here, ...(flaws.draft && flaws.draft.f === cur && flaws.draft.ver === ver ? [flaws.draft] : [])]);
   $effect(() => { const d = pinData(); if (ready) untrack(() => (map.getSource('pins') as GeoJSONSource).setData(d)); });
   // the map is given what changed since it was last given it (mapLayers.ts styleSync)
@@ -362,7 +362,7 @@
     if (map) return;
     const dark = look === 'dark';
     layers.seed({ ver, cur, dark, wk: wordsNow() });
-    map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData(), found: found() });
+    map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData(), found: litData() });
     map.getCanvasContainer().append(plan); // over the canvas, inside what MapLibre listens on
     wireMap(map, { first, follow, rest, tap, ready: () => (ready = true) });
     map.once('idle', () => (sharp = false));
