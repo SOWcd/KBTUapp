@@ -3,7 +3,7 @@
   // glass sphere of grains), `horizon` (a dark planet's lit edge). A tap on SOWER's swatch while it is worn (LookPage)
   // steps to the next one; ?sower=<look> sets one.
   // shortcut: the pick lives on this device only (everyone else sees the default), until he picks; then the other two go
-  const LOOKS = ['seed', 'orbit', 'horizon'] as const;
+  const LOOKS = ['orbit', 'seed', 'horizon'] as const; // the first is everyone's
   const KEY = 'kbtu.sower';
   function read(): string | null {
     if (typeof location === 'undefined') return null;
