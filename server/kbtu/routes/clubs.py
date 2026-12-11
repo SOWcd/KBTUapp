@@ -144,6 +144,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def remove(oid: int, uid: int, con: Con, v: Me, body: dict = Body(...)):
         return logic.remove(con, v, oid, uid, body)
 
+    @api.post("/api/orgs/{oid}/members/{uid}/back", status_code=204)  # still in the club's Telegram group: a Member again
+    def add_back(oid: int, uid: int, con: Con, v: Me):
+        logic.chatsync.add_back(con, v, oid, uid)
+
     @api.post("/api/removals/{rid}", status_code=204)
     def decide_removal(rid: int, con: Con, v: Me, body: dict = Body(...)):
         logic.decide_removal(con, v, rid, body.get("approve"))

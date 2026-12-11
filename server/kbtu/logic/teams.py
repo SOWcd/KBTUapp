@@ -111,6 +111,8 @@ def _remove(con, actor: int | None, oid: int, uid: int, ban: bool, by: str, extr
         con.execute("UPDATE join_requests SET status = 'rejected', decided_by = ?, decided_at = ? WHERE org_id = ? AND user_id = ? AND status = 'pending'",
                     (actor, core.now(), oid, uid))
     log_action(con, actor, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": "none", "by": by, **({"ban": True} if ban else {}), **(extra or {})}))
+    if not extra:
+        chatsync.check_later(con, uid)  # still in the club's group: Team says so (chatsync.in_group)
 
 
 def remove_member(con, v: Viewer, oid: int, uid: int) -> None:
@@ -224,6 +226,9 @@ def team_setup(con, v: Viewer, oid: int) -> dict:
         out["removals"] = [{"id": a["id"], "person": {**person_ref(a), "id": a["user_id"]},  # q.* first: "id" is the request's "fullName": f"{a['last_name']} {a['first_name']}".strip(),
                             "by": person_ref(by[a["by_id"]]) if a["by_id"] in by else None, "ban": bool(a["ban"]), "note": a["note"],
                             "at": a["created_at"], "canDecide": RANK[mine] > RANK[a["role"]]} for a in asks]
+        inside = chatsync.in_group(con, oid)
+        out["inGroup"] = [{"person": person_ref(p), "fullName": f"{p['last_name']} {p['first_name']}".strip()}
+                          for p in rows(con, PERSON + f" WHERE u.id IN ({core._qs(inside)})", *inside)] if inside else []
         out["bans"] = [{"person": person_ref(b), "fullName": f"{b['last_name'] or ''} {b['first_name'] or ''}".strip() or short_name(b), "at": b["created_at"]}
                        for b in rows(con, f"""SELECT {PERSON_COLS}, x.created_at FROM org_bans x JOIN users u ON u.id = x.user_id
                            LEFT JOIN students s ON s.user_id = u.id WHERE x.org_id = ? ORDER BY x.created_at DESC""", oid)]
@@ -774,3 +779,4 @@ from .oversight import QUIET_FOR  # noqa: E402
 from .queues import AI_TRIES  # noqa: E402
 from . import santa  # noqa: E402
 from .seats import joined, notify  # noqa: E402
+from . import chatsync  # noqa: E402

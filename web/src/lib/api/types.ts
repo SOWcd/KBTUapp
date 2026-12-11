@@ -775,7 +775,7 @@ export interface ClubRole { id: Id; name: string; nameKk?: string | null; nameEn
 export interface ClubTag { id: Id; name: string; color: string; count: number; department?: boolean } // department: one per person
 export interface RemovalRequest { id: Id; person: PersonRef; fullName: string; by: PersonRef | null; ban: boolean; note: string; at: Ts; canDecide: boolean }
 interface ClubBan { person: PersonRef; fullName: string; at: Ts }
-export interface TeamSetup { roles: ClubRole[]; tags: ClubTag[]; myDepts?: Id[]; inDept?: boolean; removals?: RemovalRequest[]; bans?: ClubBan[]; teamLink?: { expiresAt: Ts } | null }
+export interface TeamSetup { roles: ClubRole[]; tags: ClubTag[]; myDepts?: Id[]; inDept?: boolean; removals?: RemovalRequest[]; inGroup?: { person: PersonRef; fullName: string }[] /* out of the club, still in its Telegram group */; bans?: ClubBan[]; teamLink?: { expiresAt: Ts } | null }
 /** One person in Team, only what is sent: a level or a club role (Vice+), tags (Head+), probation (on: Head+, off: Vice+). */
 export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; addDept?: Id; dropDept?: Id; probation?: boolean;
   undo?: true; // my last role change within ten minutes; optional role + roleId must match its recorded previous role

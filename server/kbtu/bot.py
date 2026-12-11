@@ -667,6 +667,8 @@ async def _chat_sync(cfg: Config, http: httpx.AsyncClient) -> None:
     con = db.connect(cfg.db_path)
     while True:
         try:
+            if (chat := logic.chatsync.to_list(con)) and (found := await mtbot.members(cfg, chat, 5000)):
+                logic.chatsync.listed(con, chat, found.ids)
             if not await logic.chatsync.ask_step(con, call) and not await logic.chatsync.step(con, call, bot_id):
                 await asyncio.sleep(30)
         except Exception:  # noqa: BLE001 - the loop must outlive one bad round

@@ -495,6 +495,7 @@ def _unlink(con, c: sqlite3.Row) -> str | None:
     """A chat off its org: its own row goes, a catalog row stays in the catalog, nobody's. A closed one waiting for the
     catalog only through its club goes too: nobody's, its invite link must not end up there. Its avatar, to remove if free."""
     chatmod.forget(con, c["id"])
+    con.execute("DELETE FROM chat_sync WHERE chat_id = ? AND org_id = ? AND kind = 'main'", (c["tg_chat_id"], c["org_id"]))  # its members don't follow it any more (chatsync.py)
     if c["status"] == "org" or (c["status"] == "pending" and _closed(c)):
         con.execute("DELETE FROM chats WHERE id = ?", (c["id"],))
         return c["photo"]
