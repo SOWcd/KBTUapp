@@ -3,7 +3,6 @@ edits a slot's place; the shortlisted it concerns get one fixed notice a couple 
 is current then; three such notices a round a day, more edits save quietly."""
 from __future__ import annotations
 
-import calendar
 import dataclasses
 import string
 
@@ -15,7 +14,7 @@ from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env: th
 
 PRES, ANN, BOB, CAT, DAN, EVE = 80, 81, 82, 83, 84, 85
 HOUR = 3600
-T0 = calendar.timegm((2033, 5, 18, 12, 0, 0)) - 5 * HOUR  # noon in Almaty
+T0 = logic.core.at("2033-05-18", "12:00")
 
 
 def _setup(env, monkeypatch):

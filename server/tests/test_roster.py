@@ -579,11 +579,13 @@ def test_claim_link(env, con, monkeypatch, capsys):
     each student gets it once and at once, a second open is fine, closed after its day or by claim close; one-time
     links work as before."""
     from kbtu import admin
+    day = "2026-12-06"
+    now = logic.core.at(day, "00:21")
+    monkeypatch.setattr(time, "time", lambda: now)  # the link stays valid through all claims in this test
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
     boss, ann, bob, cat = login(c, 60, "boss"), login(c, 61, "ann"), login(c, 62, "bob"), login(c, 63, "cat")
     con.execute("UPDATE users SET role = 'admin', is_founder = 1 WHERE id = ?", (boss["id"],))
-    day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 5 * 3600))
     with pytest.raises(SystemExit):
         admin.main(["claim", "new", "bugs", "--until", day])                    # Bug hunter: one by one only
     capsys.readouterr()

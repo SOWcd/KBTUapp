@@ -827,7 +827,8 @@ def test_chat_cap_end_and_retiring(env, monkeypatch):
     assert _chat(c, eid, a).status_code == 404 and _say(c, eid, b, "from").status_code == 404 and _page(c, eid, a)["mySanta"]["chat"] is False
     sent = [m for m in _out(con, "santa_msg") if m["user_id"] == uid_of(con, b)]
     assert sent and outbox._render(con, sent[0]) is None  # nor a push about a chat that is over
-    set_clock(monkeypatch, lambda: (int(time.time()) + 5 * 3600) // DAY * DAY + DAY - 5 * 3600 + 60)  # just past Almaty's midnight: the night's round
+    night = logic.core.day_start(logic.now()) + DAY + 60
+    set_clock(monkeypatch, lambda: night)  # just past Almaty's midnight: the night's round
     logic.stats_day(con)
     set_clock(monkeypatch, lambda: int(time.time()))
     assert not con.execute("SELECT 1 FROM santa_msgs").fetchone()

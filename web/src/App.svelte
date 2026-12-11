@@ -43,7 +43,7 @@
   // after lib/map: imported before it, the map's place names (i18n/spots) became a chunk of their own at the start
   import { chunks, dropLazy, lazy, resumeGame, warm } from './lib/state/openers';
   import { chessChallenges, deepLink, msBack } from './lib/state/links';
-  import { celebrate, dmHint, dmSheet, greet, installHint, suggestedAsk, tgComment } from './lib/state/moments';
+  import { celebrate, dmHint, dmSheet, greet, installHint, tgComment } from './lib/state/moments';
   import { liveAt } from './lib/state/live';
   import { keepLaunchCopy, loadMine } from './lib/state/keep.svelte';
   import { idle, tabShell } from './lib/state/tabs.svelte';
@@ -335,7 +335,7 @@
         moment(tgComment, true);
         if (desk) moment(() => { if (deskRegistry(session.me?.oversee, tg.startParam, inTelegram && onComputer, registryWasOpened())) sheets.registry(); }, true);
       }
-      booted = true; setTimeout(() => { moment(celebrate); moment(suggestedAsk); moment(installHint); moment(dmHint); });
+      booted = true; setTimeout(() => { moment(celebrate); moment(installHint); moment(dmHint); });
     });
     const clockTimer = setInterval(() => (clock = nowTs()), 30000);
 

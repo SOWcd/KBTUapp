@@ -110,9 +110,11 @@ def test_deleting_the_account_removes_the_yes(kri):
     assert ("kri_consents", "user_id") in logic.account._DEL_GONE
 
 
-def test_answer_times_with_old_rows(env, con):
+@pytest.mark.parametrize("day, hm", [("2026-12-05", "23:59"), ("2026-12-06", "00:00"), ("2026-12-06", "00:21")])
+def test_answer_times_with_old_rows(env, con, monkeypatch, day, hm):
     _, cfg = env
-    day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + logic.core.TZ))  # llm._count keys by Almaty's day
+    now = logic.core.at(day, hm)
+    monkeypatch.setattr(time, "time", lambda: now)  # seeding and all four writes stay on the same Almaty day
     con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"ai_use:{day}", json.dumps({"groq:g/m": [2, 1]})))
     con.execute("INSERT INTO meta (key, value) VALUES ('ai_use:2026-01-01', ?)", (json.dumps({"cf:x": [5, 0]}),))
     llm._count(cfg.db_path, "groq:g/m", True, 1500)

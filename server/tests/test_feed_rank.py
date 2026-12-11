@@ -57,7 +57,7 @@ def test_activist_counts_live_days_and_checkins_and_keeps_progress_private(env, 
     c, cfg, _, _ = setup(env, monkeypatch)
     author, friend = (login(c, i, name)["id"] for i, name in [(1, "ann"), (2, "bob")])
     day = 86400
-    published = 23_000 * day - 5 * 3600
+    published = logic.core.at("2032-12-21", "00:00")
     now = published + day - 1
     set_clock(monkeypatch, lambda: now)
     con = db.connect(cfg.db_path)

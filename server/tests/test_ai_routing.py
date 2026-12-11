@@ -114,13 +114,15 @@ def test_assistant(env, con, monkeypatch):
     events, never the name or student ID; its buttons open only rooms and events from that brief; 30 questions a day;
     no answer from the model is a 503, not a 500. Behind the forum's switch."""
     from kbtu import llm
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now)  # the seeded weekday and the assistant's today cannot drift
     c, cfg = env
     ann = login(c, 1, "ann")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
     ev_row(con, 7, title="Hackathon", by=ann["id"])
     from kbtu.logic import assistant
     monkeypatch.setattr(assistant, "has_classes", lambda s, day: True)  # the real clock may be past the term
-    today = time.gmtime(time.time() + 5 * 3600).tm_wday + 1
+    today = time.gmtime(logic.core.day_of(logic.now()) * 86400).tm_wday + 1
     con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (ann["id"],))  # login's Monday class: on a Sunday it's tomorrow's
     con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, room) VALUES (?, ?, '10:00', '10:50', 'Physics', '256')", (ann["id"], today))
     assert c.post("/api/assistant", headers=tma(1), json={"q": "where is my dean's office?"}).status_code == 404   # BOARD off

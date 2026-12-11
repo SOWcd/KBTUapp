@@ -351,7 +351,7 @@ def test_seen_once_a_day_and_purge(env, monkeypatch):
     con.execute("UPDATE chat_seen SET seen_at = 5")                               # a day on: written again
     logic.chatlist.seen(con, -100, {"id": 700})
     assert con.execute("SELECT seen_at FROM chat_seen").fetchone()[0] > 5
-    night = (int(time.time()) + 5 * 3600) // 86400 * 86400 - 5 * 3600 + 3600       # 1 am in Almaty: the nightly run
+    night = logic.core.day_start(logic.now()) + 3600                             # 1 am in Almaty: the nightly run
     con.execute("INSERT INTO chat_seen SELECT -100, 701, org_id, ? FROM chat_seen", (night - logic.chatlist.SEEN_KEEP - 10,))
     monkeypatch.setattr(logic.core, "now", lambda: night)
     logic.stats_day(con)

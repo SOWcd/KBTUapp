@@ -981,6 +981,14 @@ CREATE TABLE ig_media (
       post_id      INTEGER REFERENCES posts(id) ON DELETE SET NULL,
       published_at INTEGER NOT NULL
     ) STRICT;
+CREATE TABLE import_batches (  -- a list loaded; holds no row's data
+      id INTEGER PRIMARY KEY,
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      sheet TEXT NOT NULL,
+      sha256 BLOB NOT NULL UNIQUE,                    -- the same file twice is refused
+      n_rows INTEGER NOT NULL,
+      created_at INTEGER NOT NULL) STRICT;
 CREATE TABLE join_requests (
   id         INTEGER PRIMARY KEY,
   org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
@@ -1188,6 +1196,21 @@ CREATE TABLE orgs (
   created_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at       INTEGER NOT NULL
 , links TEXT NOT NULL DEFAULT '[]', recruiting INTEGER NOT NULL DEFAULT 1, memo_opened_at INTEGER, memo_opened_by INTEGER REFERENCES users(id) ON DELETE SET NULL, i18n TEXT, lang TEXT, ai_tries INTEGER NOT NULL DEFAULT 0, members_hidden INTEGER NOT NULL DEFAULT 0, abbr TEXT, join_questions TEXT, top_at INTEGER, category TEXT) STRICT;
+CREATE TABLE pending_claims (  -- a list's row, waiting (with no end date) for its person's answer
+      id INTEGER PRIMARY KEY,
+      batch_id INTEGER NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,  -- whose it is, once matched
+      tg_id INTEGER,
+      username TEXT,                                  -- lowercase, no @
+      phone TEXT,                                     -- +7XXXXXXXXXX
+      student_id TEXT,
+      first_name TEXT,                                -- the names check a match, never make one
+      last_name TEXT,
+      fields TEXT NOT NULL DEFAULT '{}',              -- JSON the card offers: phone, school, course
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),  -- answered: all of the above but user_id is cleared
+      created_at INTEGER NOT NULL,
+      answered_at INTEGER,
+      CHECK (status != 'pending' OR tg_id IS NOT NULL OR username IS NOT NULL OR phone IS NOT NULL OR student_id IS NOT NULL)) STRICT;
 CREATE TABLE penpal_bans (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL) STRICT;
@@ -1275,20 +1298,6 @@ CREATE TABLE prefill_rest (
       phone       TEXT,
       came        INTEGER NOT NULL DEFAULT 0 CHECK (came IN (0, 1))
     , loaded_at INTEGER NOT NULL DEFAULT 0) STRICT;
-CREATE TABLE profile_suggestions (  -- an organizer's guest list has these for someone: suggestions until that person says yes (logic/phonesuggest.py)
-      id INTEGER PRIMARY KEY,
-      student_id TEXT,
-      username TEXT,                                  -- Telegram's, lowercase, only without a student ID
-      first_name TEXT NOT NULL,                       -- the list's name: a row is shown only to an account of the same name
-      last_name TEXT NOT NULL,
-      phone TEXT,                                     -- +7XXXXXXXXXX
-      school TEXT,                                    -- a school org's name, as students.school keeps it
-      course INTEGER CHECK (course BETWEEN 1 AND 6),
-      event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
-      created_at INTEGER NOT NULL,
-      CHECK (student_id IS NOT NULL OR username IS NOT NULL),
-      CHECK (phone IS NOT NULL OR school IS NOT NULL OR course IS NOT NULL)
-    ) STRICT;
 CREATE TABLE profile_views (
       day       INTEGER NOT NULL,   -- Almaty day number
       viewer_id INTEGER NOT NULL,
@@ -1714,7 +1723,7 @@ CREATE TABLE suggestion_consents (  -- a row per yes, never rewritten
       version TEXT NOT NULL,
       event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,  -- whose guest list it was
       fields TEXT NOT NULL,                           -- JSON: which of phone, school, course the yes saved (names, not values)
-      at INTEGER NOT NULL) STRICT;
+      at INTEGER NOT NULL, batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL) STRICT;
 CREATE TABLE swear_hits (
       id INTEGER PRIMARY KEY,
       chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -2162,6 +2171,8 @@ CREATE INDEX group_events_org ON group_events(org_id);
 CREATE INDEX group_looks_org ON group_looks(org_id, at);
 CREATE INDEX helper_offers_by_user ON helper_offers(user_id, created_at);
 CREATE INDEX ig_media_by_org ON ig_media(org_id, handle);
+CREATE INDEX import_batches_by_admin ON import_batches(admin_id);
+CREATE INDEX import_batches_by_org ON import_batches(org_id, created_at);
 CREATE INDEX join_requests_by_user ON join_requests(user_id);
 CREATE UNIQUE INDEX one_pending_request ON join_requests(org_id, user_id) WHERE status = 'pending';
 CREATE INDEX lib_reports_by_reporter ON lib_reports(reporter_id, created_at);
@@ -2187,6 +2198,12 @@ CREATE INDEX members_by_user ON org_members(user_id);
 CREATE UNIQUE INDEX one_president ON org_members(org_id) WHERE role = 'president';
 CREATE UNIQUE INDEX org_roles_name ON org_roles(org_id, lower(name));
 CREATE UNIQUE INDEX org_tags_name ON org_tags(org_id, lower(name));
+CREATE INDEX pending_claims_by_batch ON pending_claims(batch_id);
+CREATE INDEX pending_claims_by_phone ON pending_claims(phone);
+CREATE INDEX pending_claims_by_sid ON pending_claims(student_id);
+CREATE INDEX pending_claims_by_tg ON pending_claims(tg_id);
+CREATE INDEX pending_claims_by_user ON pending_claims(user_id);
+CREATE INDEX pending_claims_by_username ON pending_claims(username);
 CREATE INDEX penpal_msgs_pair ON penpal_msgs(pair_id, id);
 CREATE INDEX penpal_never_b ON penpal_never(b);
 CREATE INDEX penpal_pairs_a ON penpal_pairs(a);
@@ -2203,9 +2220,6 @@ CREATE INDEX posts_recent ON posts(audience, created_at);
 CREATE INDEX prefill_by_sid ON prefill(student_id);
 CREATE INDEX prefill_rest_email ON prefill_rest(email);
 CREATE INDEX prefill_rest_sid ON prefill_rest(student_id);
-CREATE INDEX profile_suggestions_by_event ON profile_suggestions(event_id);
-CREATE INDEX profile_suggestions_by_sid ON profile_suggestions(student_id);
-CREATE INDEX profile_suggestions_by_username ON profile_suggestions(username);
 CREATE INDEX push_devices_session ON push_devices(session);
 CREATE INDEX push_devices_user ON push_devices(user_id);
 CREATE INDEX pymk_other ON pymk (other_id);
@@ -2278,6 +2292,7 @@ CREATE INDEX students_by_verified ON students(verified_at);
 CREATE UNIQUE INDEX students_ms_oid ON students(ms_oid) WHERE ms_oid IS NOT NULL;
 CREATE INDEX students_staff ON students(user_id) WHERE student_id GLOB 'staff*' OR consent_version = 'staff';
 CREATE INDEX subs_by_org ON subscriptions(org_id, created_at);
+CREATE INDEX suggestion_consents_by_batch ON suggestion_consents(batch_id);
 CREATE INDEX suggestion_consents_by_event ON suggestion_consents(event_id);
 CREATE INDEX suggestion_consents_by_user ON suggestion_consents(user_id);
 CREATE INDEX swear_hits_by_person ON swear_hits(chat_id, tg_id, at);
