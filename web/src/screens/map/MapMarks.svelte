@@ -4,14 +4,13 @@
   // route's end being picked, my flaws' marks. Places are fractions of the plan's width and height (u, v).
   import Check from '@lucide/svelte/icons/check';
   import { t } from '../../lib/i18n/index.svelte';
-  import type { Ver } from '../../lib/mapgl';
   import type { RouteView } from './RouteUI.svelte';
   import { floorName } from './mapFind';
 
-  let { rt, cur, ver, ar, routing, spots, near, card, cardTitle, freeHere, flawsHere, okId, seen, draft }: {
-    rt: RouteView; cur: number; ver: Ver; ar: number /* the plan's height to its width */; routing: boolean; spots: number[][]; near: number[][]; card: boolean; cardTitle: string;
+  let { rt, cur, ar, routing, spots, near, card, cardTitle, freeHere, flawsHere, okId, seen, draft }: {
+    rt: RouteView; cur: number; ar: number /* the plan's height to its width */; routing: boolean; spots: number[][]; near: number[][]; card: boolean; cardTitle: string;
     freeHere: { r: string; u: number; v: number; free: boolean }[]; flawsHere: { id: number; u: number; v: number; body: string }[];
-    okId: number; seen: number; draft: { ver: Ver; f: number; u: number; v: number } | null;
+    okId: number; seen: number; draft: { f: number; u: number; v: number } | null;
   } = $props();
   const legsHere = $derived(rt.route ? rt.route.legs.map((l, i) => ({ ...l, i })).filter((l) => l.f === cur) : []);
   // The glow, line and moving dots share one string, retained when only the active step changes.
@@ -50,7 +49,7 @@
   <span class="pin mark" class:ok={m.id === okId} data-flaw={m.id} style:left="{m.u * 100}%" style:top="{m.v * 100}%"><Check size={11} strokeWidth={3.4} /></span>
   {#if m.id === seen}<span class="pin memo" style:left="{m.u * 100}%" style:top="{m.v * 100}%">{m.body}</span>{/if}
 {/each}
-{#if draft && draft.f === cur && draft.ver === ver}<span class="pin mark draft" style:left="{draft.u * 100}%" style:top="{draft.v * 100}%"></span>{/if}
+{#if draft && draft.f === cur}<span class="pin mark draft" style:left="{draft.u * 100}%" style:top="{draft.v * 100}%"></span>{/if}
 
 <style>
   /* the room found: an accent ring that breathes out, its name in an ink capsule above; a dashed one is a neighbour, for bearings */
