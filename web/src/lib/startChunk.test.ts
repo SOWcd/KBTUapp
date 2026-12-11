@@ -66,8 +66,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +200 for the iPhone's own back swipe (+200 measured): lib/tg.ts ends what our Back animates after it.
  *  +500 for the assistant button's flight (+448 measured): the circle's path to the middle in lib/state/sheets.ts and
  *  the looks switch lib/variant.ts are the start (Nav's button opens with them); the orb itself is the assistant's chunk.
- *  Part of it comes back when the losing looks and lib/variant.ts go. */
-const MAX_START_GZIP = 159_100;
+ *  Part of it comes back when the losing looks and lib/variant.ts go.
+ *  +400 for @lucide/svelte 1.51 -> 1.87 (PR 982: +386 measured): its icons' shared code grew, nothing of ours did. */
+const MAX_START_GZIP = 159_500;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
