@@ -128,6 +128,7 @@ def test_no_person_is_stored(env, con):
 def test_web_names_match_the_allowlist():
     src = (Path(__file__).parents[2] / "web/src/lib/stats.ts").read_text(encoding="utf-8")
     assert set(re.findall(r"'((?:tab|sheet|do|from)\.[a-z]+)'", src)) == {*stats.SCREENS, *stats.ACTIONS, *stats.SOURCES}
+    assert set(re.findall(r"'(lock\.[a-z]+)'", src)) == set(stats.LOCKS)
     edges = lambda name: len(re.search(rf"{name} = \[(.*?)\]", src).group(1).split(","))  # noqa: E731  (one bucket more than edges)
     assert edges("SESS_EDGES") + 1 == len(stats.SESSIONS) and edges("DAY_EDGES") + 1 == len(stats.DAY_TIMES)
     assert {"uniq.do.qr", "uniq.tab.club", "sess.6", "time.6"} <= stats.KEYS and "uniq.from.qr" not in stats.KEYS and "sess.7" not in stats.KEYS

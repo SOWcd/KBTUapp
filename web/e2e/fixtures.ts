@@ -273,6 +273,8 @@ export async function settled(p: Phone): Promise<Phone> {
   await hi.waitFor({ timeout: 5000 }).catch(() => { /* no greeting this time */ });
   await p.page.clock.fastForward(10_000);
   await expect(hi).toHaveCount(0);
+  // the floating button (ui/Assist: a chunk fetched in an idle moment) in, where there are no side pills: on every picture or none
+  if (await p.page.evaluate(() => !document.documentElement.hasAttribute('data-pills'))) await expect(p.page.locator('.puck')).toBeAttached(); // hidden under a sheet the link opened
   return p;
 }
 

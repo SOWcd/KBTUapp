@@ -46,6 +46,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIViewControllerBasedStatusBarAppearance: true
         NSCameraUsageDescription: The door scanner reads tickets' and badges' QR codes.
+        NSLocationWhenInUseUsageDescription: Checks once, when you ask, that you are at KBTU for the Sunday award. The location is not stored.
         KBHome: https://kbtu.sow.kz/
         # the web view goes only here (WebController limitsNavigationsToAppBoundDomains): our site, and t.me for the news'
         # embedded Telegram posts (frames; no script of ours runs there). Telegram's sign-in opens in the system's sheet
