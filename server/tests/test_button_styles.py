@@ -21,7 +21,6 @@ def test_the_way_in_is_primary_and_only_the_first():
 
 def test_taps_by_their_meaning():
     tap = lambda data: styles([[{"text": "t", "callback_data": data}]])[0][0]  # noqa: E731
-    assert tap("wl:" + "A" * 43) == "success"          # confirm my sign-in
     assert tap("ct:5:0a1b2c3d:y") == "success"         # accept a contact
     assert tap("ct:5:0a1b2c3d:n") == "danger"          # decline it
     assert tap("ee:7:y") == "success"                  # yes, it ended

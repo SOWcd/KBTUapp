@@ -98,6 +98,15 @@ def test_not_me_deletes_at_once_and_no_never_asks_again(w):
     assert not w.con.execute("SELECT 1 FROM suggestion_consents").fetchone()
 
 
+def test_a_phone_under_two_names_is_offered_to_nobody(w):
+    w.load(f",,87000000001,{Y}B030001,Ann,Testov,site,\n,,+7 700 000 00 01,{Y}B030002,Ben,Testov,site,\n")
+    assert [sorted(json.loads(r[0])) for r in w.con.execute("SELECT fields FROM pending_claims")] == [["school"], ["school"]]
+    for tg in (1, 2):
+        [card] = _mine(w, tma(tg))
+        assert "phone" not in card and _say(w, tma(tg), card, "yes").status_code == 200
+    assert not w.con.execute("SELECT 1 FROM students WHERE phone IS NOT NULL").fetchone()
+
+
 def test_a_row_waits_for_its_person_for_good(w, monkeypatch):
     w.load(",@Late_Comer,87000000003,,Cat,Testov,,\n")
     t = logic.now()

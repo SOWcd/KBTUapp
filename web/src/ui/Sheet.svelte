@@ -197,6 +197,7 @@
   // ---- pull to close ----
   let startX = 0, startY = 0, currentY = 0, dragging = false, decided = false, lastY = 0, lastT = 0, v = 0;
   function onStart(e: TouchEvent) {
+    stop(); // a pull whose end never came (the app left mid-pull) would hold this swipe
     if (full || e.touches.length !== 1) return;
     const inBody = body.contains(e.target as Node);
     if (inBody && body.scrollTop > innerOf(kbNow)) return; // the list scrolls first (what the keyboard's room added is no scroll)

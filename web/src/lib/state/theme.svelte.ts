@@ -54,13 +54,13 @@ function timeAt(p: number): number {
 /** `change` (a new look) under a view transition: a circle growing from `from` (the tapped button), or a fade without
  *  one; `done` (Telegram's own surfaces: its buttons over the top) as the circle passes the top of the screen, or once
  *  the fade is over. Instant where the webview has no view transitions (iOS before 18, old Android webviews), the
- *  person asked for less motion, or power saving is on. The map's own theme switch uses it too.
+ *  person asked for less motion, power saving is on, or nobody sees it (iOS flips the scheme as it pictures an app left). The map's own theme switch uses it too.
  *  The new look's glass is solid while the transition runs (`vt-solid`, base.css): its live snapshot can't draw what's
  *  behind glass (iOS), so the old look's glass showed through and snapped over at the end; once it's
  *  over the glass clears up in a third of a second. `look: 'lang'`: a new language's words come into focus over the
  *  old ones (base.css .vt-lang). */
 export function reveal(change: () => void, done: () => void, from?: Element, look?: 'lang'): void {
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('lowfx')) { change(); return done(); }
+  if (!document.startViewTransition || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('lowfx')) { change(); return done(); }
   const root = document.documentElement;
   const b = from?.getBoundingClientRect(), at = b && { x: b.left + b.width / 2, y: b.top + b.height / 2 };
   root.classList.toggle('vt-circle', !!at);

@@ -91,6 +91,8 @@ def _parse(con, data: bytes) -> tuple[str, list[dict], list[tuple[int, str]]]:
         for r in read:
             if len(names[r[k]]) > 1:
                 r[k] = None
+                if k == "phone":
+                    r["fields"].pop("phone", None)  # nor offered: a yes would save someone else's number
     kept: dict[tuple, dict] = {}
     for r in read:
         if not any(r[k] for k in IDS):

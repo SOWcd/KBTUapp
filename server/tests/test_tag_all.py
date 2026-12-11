@@ -212,7 +212,7 @@ def test_nobody_to_call_answers_once(env, monkeypatch):
         await asyncio.gather(*list(tgc._tasks))
     asyncio.run(go())
     assert http.sent == [{"chat_id": -555, "text": bot.texts.bot_message("ru", "all_none")[0], "parse_mode": "HTML",
-                          "reply_parameters": {"message_id": 7, "allow_sending_without_reply": True}}, {"chat_id": -555, "message_id": 7}]
+                          "reply_parameters": {"message_id": 7, "allow_sending_without_reply": True}}]
     assert time.time() - bot_groups._tagged[-555] >= 239 and not bot_groups._tagging and len(reads) == 1   # a short wait: no rescan each message
 
 
@@ -289,11 +289,10 @@ def test_mtbot_session(env, monkeypatch):
 def test_one_run_at_a_time_and_429(env, monkeypatch):
     c, cfg = env
     con = _setup(c, cfg, monkeypatch)
-    sent = _run(cfg, con, _Http(busy=2, admins={20}), _msg(20), _msg(21))                        # the second /all while the first runs: told to wait
+    sent = _run(cfg, con, _Http(busy=2, admins={20}), _msg(20), _msg(21))                        # the second /all while the first runs: silence
     tags = [s for s in sent if "tg://" in s.get("text", "")]
     assert len(tags) == 2 and sum(s["text"].count("tg://") for s in tags) == 8      # 429 twice: waited, then went
-    soon = [s for s in sent if s.get("text") == bot.texts.bot_message("ru", "all_soon")[0]]
-    assert len(soon) == 1 and soon[0]["reply_parameters"]["message_id"] == 7
+    assert len(sent) == 2                                                          # no answer, nothing deleted
     sent = _run(cfg, con, _Http(busy=9, admins={20}), _msg(20))                                  # still too fast: gives up, the chat free again
     assert sent == [] and not bot_groups._tagging
 
@@ -395,15 +394,14 @@ def test_seen_chat_member_updates(env, monkeypatch):
 
 
 def test_all_again_waits_and_cap(env, monkeypatch):
-    """A chat's next /all waits ALL_AGAIN after the last one ended (told so, then both go); one run calls TAG_MAX at most."""
+    """A chat's next /all waits ALL_AGAIN after the last one ended (silence: no answer, nothing deleted); one run calls TAG_MAX at most."""
     c, cfg = env
     con = _setup(c, cfg, monkeypatch)
     monkeypatch.setattr(bot_groups, "ALL_AGAIN", 300)
     assert len(_tagged(_run(cfg, con, _Http(admins={20}), _msg(20)))) == 8
     http = _Http(admins={20, 21})
-    _run(cfg, con, http, _msg(21, text="/all"))                                    # a minute on: not again
-    assert not _tagged(http.sent) and http.sent[0]["text"] == bot.texts.bot_message("ru", "all_soon")[0]
-    assert {"chat_id": -100, "message_id": 7} in http.sent                         # the command and the answer deleted
+    _run(cfg, con, http, _msg(21, text="/all"), _msg(800))                         # a minute on: not again, a stranger's neither
+    assert http.sent == []
     bot_groups._tagged[-100] -= 301
     monkeypatch.setattr(bot_groups, "TAG_MAX", 7)
     sent = _run(cfg, con, _Http(admins={20, 21}), _msg(21))
