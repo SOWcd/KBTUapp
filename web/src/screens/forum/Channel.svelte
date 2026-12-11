@@ -448,7 +448,7 @@
   .compose { position: relative; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1) 0 var(--s-2); }
   .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); text-align: left; }
   .open::before { content: ''; position: absolute; inset: 0; } /* the whole row is the tap */
-  .prompt { flex: 1; min-width: 0; height: 40px; padding: 0 var(--s-4); border-radius: var(--r-full); background: var(--fill); font: 450 var(--fs-body)/40px var(--font-text); color: var(--text-3); }
+  .prompt { flex: 1; min-width: 0; height: 40px; padding: 0 var(--s-4); border-radius: var(--r-full); background: var(--fill); font: 450 var(--fs-body)/1.3 var(--font-text); line-height: 40px; color: var(--text-3); }
   .places { position: relative; flex: none; display: flex; --plain-ink: var(--text-3); } /* above the row's reach */
   /* a review's subject: a quiet capsule over the words */
   .subj { justify-self: start; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-top: var(--s-2); padding: 0 var(--s-3) 0 10px;
