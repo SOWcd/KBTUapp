@@ -107,6 +107,10 @@ def test_whose_it_is(env, monkeypatch):
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (2, 'deb', 'club', 'Debate Club', 'DC', 'laptop_3d', 1, 0)")
     assert groupfind.org_in(con, _msg(uid=20), "Debate Club invites you") == 2  # its words, not who passed them on
     assert groupfind.org_in(con, _msg(uid=20), "Debate Club and Open Mic invite you") is None  # two: the admin says
+    con.execute("UPDATE orgs SET name = '\u0414\u0435\u0431\u0430\u0442\u043d\u044b\u0439 \u043a\u043b\u0443\u0431' WHERE id = 2")  # sentence case, as Russian names are
+    assert groupfind.org_in(con, _msg(uid=20), "\u0414\u0435\u0431\u0430\u0442\u043d\u044b\u0439 \u043a\u043b\u0443\u0431 \u0437\u043e\u0432\u0451\u0442") == 2
+    con.execute("UPDATE orgs SET name = 'Enactus' WHERE id = 2")  # one word: perhaps theirs, the admin says
+    assert groupfind.org_in(con, _msg(uid=20), "Enactus invites you") is None and groupfind.org_in(con, _msg(uid=20), TEXT) == 1
     # a mirrored channel's own post is autoev's
     assert _go(con, cfg, monkeypatch, _msg(forward_origin={"type": "channel", "chat": {"id": -100500}})) == 0
     _model(monkeypatch, _library())

@@ -115,28 +115,29 @@ def org_in(con, msg: dict, text: str) -> int | None:
     else the one org its words name, else (none named) the one club its sender leads. A forward from anyone else isn't its sender's."""
     if org := fwdev._source(con, msg) or fwdev._source(con, {"forward_origin": {"chat": msg.get("sender_chat") or {}}}):
         return org
-    if got := named(con, text):  # several: nobody's yet, the admin says
-        return got.pop() if len(got) == 1 else None
+    sure, maybe = named(con, text)
+    if sure:  # several: nobody's yet, the admin says
+        return sure.pop() if len(sure) == 1 else None
     if not msg.get("forward_origin") and not msg.get("sender_chat"):
         led = rows(con, """SELECT DISTINCT m.org_id FROM users u JOIN org_members m ON m.user_id = u.id AND m.role IN ('president', 'vice', 'head')
             JOIN orgs o ON o.id = m.org_id AND o.status = 'active' WHERE u.tg_id = ?""", int((msg.get("from") or {}).get("id") or 0))
-        if len(led) == 1:
+        if len(led) == 1 and not maybe - {led[0][0]}:  # perhaps another org's: the admin says
             return led[0][0]
     return None
 
 
-def named(con, text: str) -> set[int]:
-    """The active orgs this text names: their Telegram chats' @names or links, else their own names as the app writes
-    them (a lone plain word, "Media", is no name: any sentence may start with it)."""
+def named(con, text: str) -> tuple[set[int], set[int]]:
+    """The active orgs this text surely names (their Telegram chats' @names or links, else their own names as the app
+    writes them), and those it may: a name of one plain word ("Media") any sentence may start with."""
     ats = {x.lower() for x in re.findall(r"(?:@|t\.me/)(\w{4,32})", text)}
-    got = {r["org_id"] for r in rows(con, """SELECT c.org_id, c.url FROM chats c JOIN orgs o ON o.id = c.org_id AND o.status = 'active'""")
-           if r["url"].rstrip("/").rpartition("/")[2].lower() in ats}
+    got, maybe = {r["org_id"] for r in rows(con, """SELECT c.org_id, c.url FROM chats c JOIN orgs o ON o.id = c.org_id AND o.status = 'active'""")
+           if r["url"].rstrip("/").rpartition("/")[2].lower() in ats}, set()
     if not got:
         for o in rows(con, "SELECT id, name, abbr, i18n FROM orgs WHERE status = 'active'"):
-            if any(len(n) >= 4 and n != n.capitalize() and n.casefold() not in _KBTU and re.search(rf"(?<!\w)(?:{re.escape(n)}|{re.escape(n.upper())})(?!\w)", text)
-                   for n in search.names(o, "name", "abbr")):
-                got.add(o["id"])
-    return got
+            for n in search.names(o, "name", "abbr"):
+                if len(n) >= 4 and n.casefold() not in _KBTU and re.search(rf"(?<!\w)(?:{re.escape(n)}|{re.escape(n.upper())})(?!\w)", text):
+                    (got if " " in n or n != n.capitalize() else maybe).add(o["id"])
+    return got, maybe
 
 
 _KBTU = {"kbtu", "\u043a\u0431\u0442\u0443", "\u049b\u0431\u0442\u0443"}
