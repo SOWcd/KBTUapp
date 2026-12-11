@@ -66,9 +66,10 @@
   .mark :global(.emoji) { position: absolute; inset: 0; width: 100%; height: 100%; }
   /* the words on glass: a plate lit from above, its nested radius. Under it the picture is frosted already (fit: the
      whole card's backdrop; bleed: the plate's own lens), dim enough for white words on a white poster */
-  .words { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin: 0 var(--space-2) var(--space-2);
+  .words { position: relative; z-index: var(--z-island); display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin: 0 var(--space-2) var(--space-2);
     padding: var(--space-3) var(--space-4) var(--space-4); border-radius: var(--radius-md); pointer-events: none;
     background: var(--glass-plate-bg); border: var(--hairline) solid var(--glass-border); box-shadow: var(--glass-highlight); }
+  /* the plate is its own layer over the card's button (taps fall through it; its action takes its own) */
   .lens { position: absolute; inset: 0; z-index: calc(var(--z-base) - 1); overflow: hidden; border-radius: inherit; }
   .lens::after { content: ''; position: absolute; inset: 0; background: var(--glass-plate-bg); } /* the plate's light, over its lens */
   /* stage: no glass, the page's own surface and ink; a drawn card keeps its colour in the poster's room */
