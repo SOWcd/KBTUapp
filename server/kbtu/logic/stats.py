@@ -67,6 +67,9 @@ FUNNELS = {
 # home-screen app's push, asked and accepted, by moment
 REACH = tuple(f"reach.{c}.{a}.{m}" for c in ("tg", "web") for a in ("ask", "ok") for m in ("signup", "friend", "join"))
 STREAK = (*(f"streak.t{i}" for i in range(5)), "streak.tap")  # my flame drawn, by its tier (0..4), and tapped
+# a frozen scroll found and let go (web lib/unstick.ts): a dead swipe, one within a minute of coming back to the app, a
+# window left panned, a closed layer still over the page
+LOCKS = ("lock.swipe", "lock.back", "lock.page", "lock.overlay")
 # an uncaught error's class, never its message ("fetch": a request with no answer, a TypeError that is no bug)
 JS_KINDS = ("type", "ref", "range", "syntax", "chunk", "fetch", "other")
 JS_SHAPES = ("ext", "notfn", "iter", "undef", "other")  # a TypeError's shape (web stats.ts shapeOf), never its message
@@ -103,7 +106,7 @@ LAY_KEYS = (*(f"lay.{p}.{v}.{m}.{b}" for p in PLATFORMS for v in TG_MAJORS for m
             *(f"lay.{p}.{v}.{f}.{b}" for p in PLATFORMS for v in TG_MAJORS for f in ("full", "bt") for b in (0, 1)))
 USES = (*SCREENS, *ACTIONS)  # uniq.<key>: at most once a day per device (a flag kept on the device), for "N% of those active used it"
 FLOW_KEYS = tuple(k for steps, ends in FUNNELS.values() for k in (*steps, *ends))
-KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH,
+KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH, *LOCKS,
                   *(k for k in FLOW_KEYS if not k.startswith("andr.")),  # the page's own come by page_hit only
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
                   *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"jst.{s}.{k}" for s in SCREENS for k in JS_SHAPES),
@@ -341,6 +344,8 @@ def week(con, upto: int | None = None) -> str:
             tail += f" · 🔻{short(steps[i])}→{short(steps[i + 1])} {round(100 * r)}%{pts}"
         out.append(f"  {FLOW_MARK[name]} {name}: {chain}{tail}")
     out.append("  🔥 streak: " + " · ".join(f"{short(k)} {now.get(k, 0)}" for k in STREAK))
+    if any(k in now for k in LOCKS):
+        out.append("  🔒 frozen scroll: " + " · ".join(f"{short(k)} {now.get(k, 0)}" for k in LOCKS))
 
     slow = []
     for s in SCREENS:
