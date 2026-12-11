@@ -5,6 +5,8 @@
   // Under the QR, one board: came N of M / absent / off the list. The list is pasted (or a CSV / Excel file read here);
   // a tap marks an absent row by hand, a tap on someone off the list then on a row puts them on it.
   // `org`: the club's own; `event`: named and first listed by that event; `session`: one already running (the capsule).
+  // `embed`: inside the event's Check-in (CheckIn.svelte), no page of its own; `way` 'scan': this phone's camera in the
+  // code's place, reading a student's badge (their profile's QR) onto the same board (server checkin.badge).
   import { onMount, untrack } from 'svelte';
   import { ApiErr, type Id, type RollBoard, type RollOther, type RollRow } from '../../lib/api';
   import { call } from '../../lib/api/client';
@@ -13,7 +15,10 @@
   import { loadMe, session as me } from '../../lib/state/session.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
-  import { haptic } from '../../lib/tg';
+  import { haptic, scanQr, closeScanner } from '../../lib/tg';
+  import QrCam from '../../ui/QrCam.svelte';
+  import { native } from '../../lib/native';
+  import ScanLine from '@lucide/svelte/icons/scan-line';
   import { dayMonth, nowTs, time } from '../../lib/time';
   import { keepAwake } from '../../lib/wake';
   import { QR_TONE } from '../../lib/awards';
@@ -46,7 +51,7 @@
   const roll = (id: Id, op = '', body?: object, method = op ? 'POST' : 'GET') => call<RollBoard>(method, `/roll/${id}${op && '/' + op}`, body);
   const rollStart = (o: { org?: Id | null; event?: Id | null; title?: string }) => call<RollBoard>('POST', '/roll', o);
 
-  let { overlay, org, event, session }: { overlay: Overlay; org?: Id; event?: Id; session?: Id } = $props();
+  let { overlay, org, event, session, embed = false, way = 'qr' }: { overlay: Overlay; org?: Id; event?: Id; session?: Id; embed?: boolean; way?: 'qr' | 'scan' } = $props();
 
   type Tab = 'came' | 'absent' | 'other';
   let b = $state<RollBoard | null>(null);
@@ -192,12 +197,29 @@
     finally { busy = ''; }
   }
   const full = () => { haptic.tap(); sheets.sessionQr(b!.session); };
+
+  // ---- a badge read by this phone (way 'scan'): our camera, Telegram's popup when it is refused; the server checks it all
+  const BADGE = /\bu_\d+_[A-Z2-7]{10}\b/;
+  // (the iPhone app's own scanner from the start: a web view's camera asks again and again)
+  let cam = $state<'off' | 'on' | 'failed'>('mediaDevices' in navigator && !native.has('scan') ? 'off' : 'failed'), reading = $state(false);
+  function badge(text: string): boolean {
+    if (reading || !b || !BADGE.test(text)) return false;
+    reading = true;
+    call<{ person: string; done: boolean }>('POST', `/screens/${b.session}/badge`, { qr: text }).then((r) => {
+      if (!r.done) { haptic.error(); say(t('ci.hNo'), 'warning_3d'); return; }
+      haptic.ok(); say(sw('scr.marked', { name: r.person }), 'sparkles_3d'); read();
+    }, (e) => { haptic.error(); say(sw(e instanceof ApiErr ? (e.message === 'already' ? 'scr.already' : e.message === 'flagged' ? 'scr.flagged' : e.code === 'closed' ? 'scr.closed' : e.code === 'not_found' ? 'scan.notFound' : 'common.error') : 'common.error'), 'warning_3d'); })
+      .finally(() => (reading = false));
+    return true;
+  }
+  const popup = () => { haptic.tap(); if (!scanQr(sw('scr.byHandAim'), badge)) say(t('give.phone'), 'pleading_face_3d'); };
+  $effect(() => { if (way === 'scan') return closeScanner; });
   const tabs = $derived([{ value: 'came' as Tab, label: `${sw('roll.came')} ${came.length}` }, { value: 'absent' as Tab, label: `${sw('roll.absent')} ${absent.length}` },
     { value: 'other' as Tab, label: `${sw('roll.other')} ${b?.other.length ?? 0}` }]);
 </script>
 
-<Pane {overlay} title={sw('roll.title')} icon={ScanQrCode}>
-  <div class="pg">
+{#snippet page()}
+  <div class="pg" class:embed>
     {#if note}
       <div class="hero"><p class="lead">{note}</p>
         {#if note !== sw('roll.notYours')}<Button kind="secondary" size="m" loading={busy === 'start'} onclick={() => begin()}>{t('common.retry')}</Button>{/if}</div>
@@ -207,7 +229,16 @@
           <h2 class="ttl clamp-2">{b?.title ?? ' '}</h2>
           {#if b}<Tag tone={live ? 'success' : 'neutral'}>{live ? sw('roll.live') : `${sw('roll.ended')} · ${dayMonth(b.ended ?? b.started ?? nowTs())}`}</Tag>{/if}
         </header>
-        {#if !b || live}
+        {#if way === 'scan' && live}
+          {#if cam !== 'failed'}
+            <div class="cam">
+              <QrCam bind:live={cam} paused={reading || covered} onscan={(v) => void badge(v)} />
+              {#if cam === 'off'}<span class="wait"><ScanLine size={36} /></span>{/if}
+              <span class="aim"></span>
+            </div>
+          {:else}<Button kind="primary" size="l" full onclick={popup}>{#snippet icon()}<ScanLine size={20} />{/snippet}{t('scan.open')}</Button>{/if}
+          <p class="hint">{sw('scr.byHandAim')}</p>
+        {:else if !b || live}
           <button class="plate" class:wait={!b?.param} onclick={full} disabled={!b?.param} aria-label={sw('roll.big')}>
             {#if b?.param}<Qr text={telegramAppLink(b.param)} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>{/if}
           </button>
@@ -263,7 +294,8 @@
       {/if}
     {/if}
   </div>
-</Pane>
+{/snippet}
+{#if embed}{@render page()}{:else}<Pane {overlay} title={sw('roll.title')} icon={ScanQrCode}>{@render page()}</Pane>{/if}
 
 <style>
   .pg { display: flex; flex-direction: column; gap: var(--gap-group); padding-bottom: calc(var(--s-6) + env(safe-area-inset-bottom)); }
@@ -277,6 +309,11 @@
     box-shadow: 0 0 0 0.5px var(--line); transition: transform 0.2s cubic-bezier(.2, .9, .25, 1.1); }
   .plate:active { transform: scale(0.98); }
   .plate.wait { background: var(--fill); box-shadow: none; animation: breathe 1.4s ease-in-out infinite alternate; }
+  .embed { padding-bottom: 0; }
+  /* the badge camera: the code's own square, so the board under it stays where it was */
+  .cam { position: relative; width: min(100%, 264px); aspect-ratio: 1; border-radius: var(--r-m); overflow: hidden; background: black; }
+  .wait { position: absolute; inset: 0; display: grid; place-items: center; color: white; opacity: 0.5; }
+  .aim { position: absolute; inset: 16%; border: 2px solid white; border-radius: var(--r-l); opacity: 0.75; pointer-events: none; }
   .hint { margin: 0; max-width: 32ch; text-align: center; color: var(--text-3); font: var(--type-sub); }
   .score { display: flex; align-items: baseline; gap: var(--s-2); margin-top: var(--s-1); }
   .n { display: inline-block; font: 800 var(--fs-title)/1 var(--font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; animation: pop 0.36s cubic-bezier(.2, .9, .25, 1.2); }

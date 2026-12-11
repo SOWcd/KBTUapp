@@ -28,7 +28,7 @@
     onchange: (d: EventFull) => void; put: (p: Partial<EventFull>) => void; patch: (p: Partial<EventCard>) => void; oops: () => void };
   let { id, e, detail, preview, mem, coMem, crew, head, over, started, cancelled, share, reload, onchange, put, patch, oops }: Props = $props();
 
-  const register = (runs: boolean) => registration(e, runs, session.me?.vol?.org);
+  const register = (runs: boolean) => registration(e, runs, session.me?.vol?.org, head && crew); // (a co-host's team: the door alone)
   // a co-hosted event's other club (server cohosts.py): its event team works the door and reads the list; its Vice+
   // may leave. Editing, price and seats stay the host's
   const coCrew = $derived(!preview && e.status === 'published' && !crew && may(coMem, 'events'));
@@ -70,13 +70,14 @@
 
 {#if tooled || (head && crew)}
   <Group caption={t('event.tools')}>
-    <!-- the roll call: always, whatever the event's day or status (server roll.py); the door's scanner under it -->
-    {#if head}<Row icon={QrCode} title={t('mk.title')} accessory="chevron" onclick={() => sheets.roll({ event: id })} />{/if}
+    <!-- the one Check-in (CheckIn.svelte): Guests | Team, QR | Scanner. Head+: the roll call's QR too (always, whatever
+         the event's day or status, server roll.py); a club's own event: its scanner marks by name; a partner's event or
+         one not published has no door of ours: the roll call alone -->
+    {#if crew && !e.guestHost}
+      {#if inner(e)}<Row icon={head ? QrCode : UserCheck} title={t('mk.title')} accessory="chevron" onclick={() => sheets.checkIn(id, { roll: head, names: true })} />
+      {:else}<Row icon={head ? QrCode : ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => register(head)} />{/if}
+    {:else if head}<Row icon={QrCode} title={t('mk.title')} accessory="chevron" onclick={() => sheets.checkIn(id, { roll: true, scan: false })} />{/if}
     {#if crew}
-      {#if e.guestHost}{:else if inner(e)}<Row icon={UserCheck} title={t('studio.marks')} accessory="chevron" onclick={() => sheets.scanner(id, true)} />
-      <!-- the ticket door: the scanner and the entrance's QR on this phone, one switch apart -->
-      {:else}<Row icon={ScanLine} title={t(head ? 'studio.scanner' : 'mk.title')} accessory="chevron" onclick={() => register(head)} />
-      {/if}
       {#if head}
         {#if !e.guestHost}<Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(id)} />{/if}
         {#if e.teamMax}<Row icon={UsersRound} title={t('tm.board')} value={detail?.teams?.count ? String(detail.teams.count) : undefined} accessory="chevron" onclick={() => sheets.teams(id)} />{/if}
@@ -92,7 +93,7 @@
       <Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(id)} />
     {/if}
     <!-- a door helper: the same door screen as the club's own (the scanner; a «door» helper the lists too) -->
-    {#if helper}<Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => (helper === 'scan' ? sheets.scannerOnly(id) : sheets.scanner(id, false, true))} />{/if}
+    {#if helper}<Row icon={ScanLine} title={t('mk.title')} accessory="chevron" onclick={() => sheets.checkIn(id, { qr: true, only: helper === 'scan' })} />{/if}
     {#if coLead && crewLead}<Row icon={UsersRound} title={t('crew.title')} count={detail?.crew?.length ?? 0} accessory="chevron" onclick={() => sheets.crew(id, () => void reload())} />{/if}
     {#if myLink}<Row icon={Link} title={t('event.myLink')} onclick={() => share(true)} />{/if}
     {#if coLead}<Row tone="destructive" title={t('co.leave')} onclick={leaveCohost} />{/if}

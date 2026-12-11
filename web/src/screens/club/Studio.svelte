@@ -6,7 +6,6 @@
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import Gift from '@lucide/svelte/icons/gift';
   import QrCode from '@lucide/svelte/icons/qr-code';
-  import ScanLine from '@lucide/svelte/icons/scan-line';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import Users from '@lucide/svelte/icons/users';
   import UserPlus from '@lucide/svelte/icons/user-plus';
@@ -298,9 +297,9 @@
           </Group>
         </div>
       {/if}
-      <!-- The roll call, the one way to mark who came (Roll.svelte): a tap and its QR is on this phone. Today's own event names
-           it and gives its list; any other day it is the club's own -->
-      {#if staff}<div class="roll"><Button kind="primary" size="l" full onclick={() => sheets.roll(today && next && ours(next) ? { event: next.id } : { org: m.org.id })}>{#snippet icon()}<QrCode size={19} />{/snippet}{sw('roll.title')}</Button></div>{/if}
+      <!-- The one Check-in: today's own event's (CheckIn.svelte: Guests | Team, QR | Scanner), under its cover below; any
+           other day the club's own roll call (Roll.svelte): a tap and its QR is on this phone -->
+      {#if staff && !(today && next && ours(next))}<div class="roll"><Button kind="primary" size="l" full onclick={() => sheets.roll({ org: m.org.id })}>{#snippet icon()}<QrCode size={19} />{/snippet}{sw('roll.title')}</Button></div>{/if}
     </header>
 
     <!-- the event of the day as the Afisha shows it (the words on its cover; a tap: its organizer's screen), the door under it -->
@@ -317,9 +316,10 @@
         </button>
         <!-- one we co-host: its people from our side (its cover opens it as a student sees it) -->
         {#if staff && !ours(next)}<Group><Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(next.id)} /></Group>{/if}
-        <!-- the door screen: the ticket scanner and the entrance's QR. One we co-host: its door is our event team's alone
-             (cohosts.py). Every member at the door: the same screen. A partner's event has no door of ours (the roll call above) -->
-        {#if !next.guestHost && (qrDay || ours(next) || staff)}<Button kind={staff ? 'gray' : 'primary'} size="l" full onclick={() => registration(next, qrDay, session.me?.vol?.org)}>{#snippet icon()}<ScanLine size={19} />{/snippet}{sw(staff ? 'roll.tickets' : 'mk.title')}</Button>{/if}
+        <!-- the event's one Check-in. Its organizers: the roll call's QR, the door and the team's. One we co-host: its
+             door is our event team's alone (cohosts.py). Every member at the door: the door alone. A partner's event has
+             no door of ours: its roll call -->
+        {#if staff && ours(next) || !next.guestHost && (qrDay || ours(next) || staff)}<Button kind="primary" size="l" full onclick={() => registration(next, qrDay, session.me?.vol?.org, staff && ours(next), !next.guestHost)}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>{/if}
       </section>
     {/if}
 

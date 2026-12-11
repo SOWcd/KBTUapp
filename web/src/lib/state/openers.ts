@@ -152,10 +152,11 @@ export const openers = {
   gallery: () => onePlace(lazy(chunks.gallery, {})),
   // Studio (lazy chunks): the event editor (new when no id), the door scanner, the attendee list
   editor: (org: Id, id?: Id, staff?: boolean) => lazy(() => import('../../screens/club/EventEditor.svelte'), { org, id, staff }, 'sheet.editor', id == null ? null : `${org}:${id}:${!!staff}`), // staff: Admin's "an event for a club"
-  // names: a club's own event, marked by name (no tickets); qr: the door screen, its switch to the event's QR
-  scanner: (id: Id, names?: boolean, qr?: boolean, ondone?: () => void) => lazy(() => import('../../screens/club/Scanner.svelte'), { id, names, qr, ondone }, 'sheet.scanner', `${id}:${!!names}:${!!qr}`),
-  // only: a scanner-only door helper (server crew.py): tickets, no list by name (the Mark screen, no lists)
-  scannerOnly: (id: Id) => lazy(() => import('../../screens/club/Scanner.svelte'), { id, qr: true, only: true }, 'sheet.scanner', `only:${id}`),
+  /** an event's one Check-in (CheckIn.svelte): Guests | Team, QR | Scanner. roll: may run its roll calls (the QR that
+   *  checks in, and Team); scan: may work its door (default yes); names: a club's own event, marked by name (no
+   *  tickets); qr: the door screen (the lists, the entrance's QR); only: a scanner-only door helper (server crew.py) */
+  checkIn: (id: Id, o: { roll?: boolean; scan?: boolean; names?: boolean; qr?: boolean; only?: boolean; ondone?: () => void } = {}) =>
+    lazy(() => import('../../screens/club/CheckIn.svelte'), { id, ...o }, 'sheet.scanner', `${id}:${!!o.roll}:${o.scan !== false}:${!!o.names}:${!!o.qr}:${!!o.only}`),
   crew: (id: Id, onchange?: (n: number) => void) => (count('do.crew'), lazy(() => import('../../screens/club/CrewSheet.svelte'), { id, onchange })),
   /** a club's report after its event (server evreports.py, REPORTS); org: the co-host's own (the host's without it) */
   eventReport: (id: Id, org?: Id) => lazy(() => import('../../screens/club/EventReport.svelte'), { id, org }, undefined, org == null ? id : `${id}:${org}`),

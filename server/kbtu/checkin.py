@@ -489,7 +489,8 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
             logic.vol.on_scan(con, s, uid, t, out)
     # again: counted by an earlier scan already; a roll call lists whoever scanned, under their Telegram name until they
     # sign in: nobody is left "waiting"
-    return {"title": s["title"], "done": student or bool(s["roll"]), "left": out,
+    # ... but an event's roll call that seats walk-ins asks for the sign-in: the seat is the student's (roll.signs_up)
+    return {"title": s["title"], "done": student or bool(s["roll"]) and not roll.signs_up(con, s, t), "left": out,
             "again": bool(not out and had and (had["done_at"] if student else s["roll"]))}
 
 
@@ -529,6 +530,11 @@ def became_student(con, uid: int) -> None:
                 AND (s.meetup = 0 OR m.left_at IS NULL OR EXISTS (SELECT 1 FROM qr_meet_scans sc
                     WHERE sc.session_id = s.id AND sc.user_id = m.user_id AND sc.phase = 'in'))""", uid, t - GRACE):
             con.execute("UPDATE qr_marks SET done_at = ? WHERE session_id = ? AND user_id = ?", (t, sid, uid))
+            s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
+            if s["roll"] and s["ended_at"] is None:  # an event's roll call still running: their row, their seat (roll.came)
+                from . import roll
+                roll.scanned(con, sid, uid)
+                roll.came(con, s, uid, t)
 
 
 def prefill(con, email: str | None, ms: dict | None = None) -> dict | None:
