@@ -21,6 +21,9 @@
   import { coverFor, focusPos } from '../../lib/photo';
   import { shortOf } from '../../lib/short';
   import { hero } from '../../lib/ux';
+  import { variant } from '../../lib/variant';
+  import Badge from '../../ds/Badge.svelte';
+  import Cover from '../../ds/Cover.svelte';
   import Button from '../../ds/Button.svelte';
   import HeroCard from '../../ds/HeroCard.svelte';
   import ListGroup from '../../ds/ListGroup.svelte';
@@ -74,6 +77,9 @@
   }
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
   const live = $derived(events.filter((e) => e.startsAt <= now && e.id !== leadId).slice(0, 3));
+  // "Soon" in two looks (lib/variant.ts `soon`): `clean` the poster untouched with its words under it (a poster has its
+  // own lettering: a title laid over it read as noise), `poster` the words on the poster's scrim
+  const soonLook = variant('soon');
   const ahead = $derived(events.filter((e) => e.startsAt > now && e.id !== leadId).slice(0, 8));
 
 </script>
@@ -140,7 +146,16 @@
       {#if ahead.length > 2}
         <div class="rail">
           {#each ahead as e (e.id)}{@const pic = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}
-            <MediaCard variant="compact" src={pic?.url} position={focusPos(pic)} lazy alt="" title={e.title} meta={cap(when(e))} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
+            {#if soonLook === 'clean'}
+              <button type="button" class="sc" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={() => sheets.event(e.id)}>
+                <span class="pic"><Cover src={pic?.url} position={focusPos(pic)} lazy alt="" ratio="compact" monogram={by(e).charAt(0)} />
+                  <span class="when"><Badge variant="on-media" label={cap(soon(e.startsAt, now))} /></span></span>
+                <b>{e.title}</b>
+                <small>{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)} · {by(e)}</small>
+              </button>
+            {:else}
+              <MediaCard variant="compact" src={pic?.url} position={focusPos(pic)} lazy alt="" title={e.title} meta={cap(when(e))} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
+            {/if}
           {/each}
         </div>
       {:else}
@@ -185,4 +200,13 @@
   /* a computer's window: the cards side by side at a phone's width */
   @media (min-width: 640px) { .slot, .slot:only-child { flex-basis: calc(var(--card-compact-w) * 2.25); } }
   .rail > :global(*) { scroll-snap-align: start; }
+  /* a "Soon" card, clean: the poster whole in its square, how soon on it, the words under it on the ground */
+  .sc { flex: none; display: flex; flex-direction: column; width: var(--card-compact-w); padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; transition: transform var(--dur-instant) var(--ease-standard); }
+  .sc:active { transform: scale(var(--press-scale-card)); }
+  .pic { position: relative; display: block; }
+  .when { position: absolute; top: var(--space-2); left: var(--space-2); display: flex; }
+  .sc b { margin-top: var(--space-2); font: var(--type-callout-strong); color: var(--color-text-1); text-wrap: balance;
+    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sc small { margin-top: var(--space-0-5); font: var(--type-caption); color: var(--color-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 </style>

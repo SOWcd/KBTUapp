@@ -6,6 +6,9 @@ const KEY = 'kbtu.variants';
 const LOOKS = {
   kri: ['orb', 'bloom', 'iris'],       // the assistant's opening: lib/state/sheets.ts
   friends: ['faces', 'rows'],          // screens/profile/Friends.svelte
+  filter: ['sheet', 'menu', 'words'],  // ui/Filter.svelte: the Afisha's and the Clubs' one filter
+  soon: ['poster', 'clean'],           // screens/afisha/Today26.svelte: the "Soon" rail's cards
+  orgs: ['groups', 'shelves', 'list'], // screens/afisha/Clubs.svelte: the directory
   set: ['tidy', 'hub'],                // screens/profile/SettingsList.svelte
 } as const;
 type Name = keyof typeof LOOKS;

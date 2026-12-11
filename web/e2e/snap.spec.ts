@@ -339,7 +339,7 @@ test('applying to a club', async ({ open }) => {
 test('Clubs', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
-  await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('clubs.schoolsOffices')}`) })).toBeVisible();
+  await expect(p.page.getByRole('heading', { name: new RegExp(`^${tr('clubs.allClubs')}`) })).toBeVisible();
   await shot(p, 'clubs');
 });
 
@@ -577,6 +577,47 @@ for (const v of ['faces', 'rows'] as const) {
     await expect(p.page.getByRole('dialog', { name: tr('page.friends') }).getByRole('button', { name: /Ali Nurlanov/ })).toBeVisible();
     await p.page.clock.fastForward(5000);
     await looked(p, `friends-${v}`, info);
+  });
+}
+// the one filter (ui/Filter) in its three looks, on the Afisha's events and in the Clubs' directory: opened, one choice made
+for (const v of ['sheet', 'menu', 'words'] as const) {
+  test(`the filter, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=filter:${v}` }));
+    const head = p.page.getByRole('heading', { name: tr('list.title'), exact: true });
+    await head.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await p.page.clock.fastForward(5000);
+    await looked(p, `filter-${v}-afisha`, info);
+    if (v !== 'words') await p.page.getByRole('button', { name: tr('list.f.label'), exact: true }).first().click();
+    const free = p.page.getByRole(v === 'menu' ? 'menuitemradio' : 'button', { name: new RegExp(`^${tr('list.f.free')}`) }).last();
+    if (v !== 'words') { await expect(free).toBeVisible(); await p.page.clock.fastForward(1000); await looked(p, `filter-${v}-open`, info); }
+    await free.click();
+    if (v === 'sheet') await p.back.press();
+    await expect(p.page.locator('[aria-pressed="true"], .fb.on').first()).toBeVisible();
+    await p.page.clock.fastForward(1000);
+    await looked(p, `filter-${v}-picked`, info);
+  });
+}
+// the Clubs' directory in its three looks (screens/afisha/Clubs.svelte), and the "Soon" rail's two (Today26)
+for (const v of ['groups', 'shelves', 'list'] as const) {
+  test(`Clubs, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=orgs:${v}` }));
+    await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
+    const head = p.page.getByRole('heading', { name: new RegExp(`^${tr('clubs.allClubs')}`) });
+    await expect(head).toBeVisible();
+    await p.page.clock.fastForward(5000);
+    await looked(p, `orgs-${v}-top`, info);
+    await head.evaluate((el) => el.closest('section')!.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await p.page.clock.fastForward(1000);
+    await looked(p, `orgs-${v}`, info);
+  });
+}
+for (const v of ['poster', 'clean'] as const) {
+  test(`Soon, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=soon:${v}` }));
+    const head = p.page.getByRole('heading', { name: tr('studio.upcoming'), exact: true });
+    await head.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await p.page.clock.fastForward(5000);
+    await looked(p, `soon-${v}`, info);
   });
 }
 // Settings' two looks (screens/profile/SettingsList.svelte): the list from its top and to its end, then the pages a row deeper

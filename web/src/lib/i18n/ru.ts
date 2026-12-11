@@ -766,6 +766,9 @@ const ru = {
   'list.f.team': "Командные",
   'list.f.none': "Под эти фильтры событий нет",
   'list.f.all': "Показать все",
+  'list.f.clear': "Сбросить",
+  'list.f.type': "Формат",
+  'list.f.school': "Школа",
 
   // the capsule over a club, an event, a person, a roster: a plain word (the hero below names it)
   'cap.club': "Клуб",
@@ -1883,6 +1886,7 @@ const ru = {
   'clubs.cat.business': "Бизнес",
   'clubs.cat.science': "Наука",
   'clubs.cat.volunteer': "Волонтёрство",
+  'clubs.cat.other': "Другое",
   'clubs.schoolsOffices': "Школы и офисы",
   'list.search': "Поиск по всему",
   'list.freeRooms': "Свободные аудитории сейчас",
@@ -1904,6 +1908,8 @@ const ru = {
   'clubs.open': "Открыть",
   'clubs.leave': "Выйти",
   'clubs.popular': "Популярные",
+  'clubs.badgePitch': "Подай заявку и получи бейдж клуба",
+  'clubs.interests': "Интересы",
   'studio.create': 'Создать',
   'studio.postShort': 'Новость',
   'join.apply': "Подать заявку",
