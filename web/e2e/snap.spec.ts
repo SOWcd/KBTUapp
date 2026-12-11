@@ -277,6 +277,17 @@ test('Forum', async ({ open }) => {
   await shot(p, 'forum-long', undefined, false, () => long.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 120)));
 });
 
+// the Forum's other looks while one is being picked (Channel.svelte `look`; the pictures above are the default's)
+for (const look of ['paper', 'cards']) test(`Forum, the ${look} look`, async ({ open, page }) => {
+  await page.addInitScript((l) => { try { localStorage.setItem('kb-forum', l); } catch { /* storage blocked */ } }, look);
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
+  await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
+  await shot(p, `forum-${look}`);
+  const long = p.page.locator('article', { hasText: 'Who wants to team up' });
+  await shot(p, `forum-${look}-long`, undefined, false, () => long.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 120)));
+});
+
 // Telegram fullscreen on an iPhone (its insets as Telegram sets them): the top fades from under the clock into the page,
 // and the capsules' glass takes the photo's colour behind it
 test('Forum, Telegram fullscreen', async ({ open, page }) => {
