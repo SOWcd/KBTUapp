@@ -1,5 +1,4 @@
 """The Telegram Login Widget and bot entrances through the real API."""
-import asyncio
 import hashlib
 import hmac
 import json
@@ -259,43 +258,41 @@ def test_body_capped_before_it_is_read(browser):
     assert sign_in(c).status_code == 204
 
 
-@pytest.fixture
-def bot_calls(monkeypatch):
-    calls = []
-
-    async def telegram(cfg, http, method, body):
-        calls.append((method, body))
-
-    monkeypatch.setattr(bot_dm, "_tg", telegram)
-    return calls
-
-
 def bot_start(c):
     r = c.post("/api/web/bot/start", headers=WRITE)
     assert r.status_code == 200
     return r.json()["nonce"]
 
 
-def bot_status(c, nonce, **headers):
-    return c.post("/api/web/bot/status", headers={**WRITE, **headers}, json={"nonce": nonce})
+def bot_finish(c, code, **headers):
+    return c.post("/api/web/bot/finish", headers={**WRITE, **headers}, json={"code": code})
 
 
-def bot_prompt(cfg, nonce, uid=715):
+def bot_reply(cfg, nonce, uid=715, **sender):
     msg = {"date": bot_dm.now(), "chat": {"type": "private", "id": uid},
-           "from": {"id": uid, "first_name": "Test", "language_code": "en"}, "text": f"/start login_{nonce}"}
+           "from": {"id": uid, "first_name": "Test", "language_code": "en", **sender}, "text": f"/start login_{nonce}"}
     with db.connect(cfg.db_path) as con:
-        prompt = bot_dm._welcome(con, cfg, msg)
-    assert nonce not in json.dumps(prompt)  # the bot persists outgoing replies for retries
-    return {"id": "tap", "from": msg["from"], "message": {**prompt, "message_id": 9, "chat": msg["chat"]},
-            "data": prompt["reply_markup"]["inline_keyboard"][0][0]["callback_data"]}
+        return bot_dm._welcome(con, cfg, msg)
 
 
-def bot_tap(cfg, callback):
-    with db.connect(cfg.db_path) as con:
-        asyncio.run(bot_dm._tapped(cfg, None, con, callback))
+def bot_code(cfg, nonce, uid=715):
+    """The code in the bot's answer; None: it says the link is gone."""
+    reply = bot_reply(cfg, nonce, uid)
+    assert nonce not in json.dumps(reply)  # the bot persists outgoing replies for retries
+    keys = reply["reply_markup"]["inline_keyboard"]
+    if not keys:
+        return None
+    [[button]] = keys
+    start, code = button["url"].split("#login=")
+    assert start == f"https://{cfg.domain}/" and f"<code>{code}</code>" in reply["text"]
+    return code
 
 
-def test_bot_nonce_and_cookie_are_fresh_hashed_and_unconfirmed(browser):
+def wrong(code):
+    return f"{(int(code) + 1) % 10**6:06d}"
+
+
+def test_bot_nonce_and_cookie_are_fresh_and_hashed(browser):
     c, cfg = browser
     r = c.post("/api/web/bot/start", headers=WRITE)
     nonce, cookie = r.json()["nonce"], c.cookies[web_auth.BOT_COOKIE]
@@ -310,17 +307,13 @@ def test_bot_nonce_and_cookie_are_fresh_hashed_and_unconfirmed(browser):
         assert row["digest"] == hashlib.sha256(bytes.fromhex(nonce)).digest()
         assert row["browser"] == hashlib.sha256(bytes.fromhex(cookie)).digest()
         assert row["tg_id"] is None and row["profile"] is None
-    bot_prompt(cfg, nonce)  # /start alone is not confirmation
-    pending = bot_status(c, nonce)
-    assert pending.json() == {"pending": True}
-    assert "no-store" in pending.headers["cache-control"]
-    assert web_auth.COOKIE not in c.cookies
-    assert c.get("/api/me", headers=WEB).status_code == 401
+    assert bot_finish(c, web_auth._code(cfg.token_key, row["digest"])).status_code == 403  # not opened in Telegram yet
+    code = bot_code(cfg, nonce)
     assert bot_start(c) != nonce and c.cookies[web_auth.BOT_COOKIE] != cookie
-    assert bot_status(c, nonce).status_code == 403
+    assert bot_finish(c, code).status_code == 403  # a fresh start: the old code signs in nothing here
 
 
-def test_bot_confirmed_uses_normal_session_once(browser, bot_calls):
+def test_bot_code_uses_normal_session_once(browser):
     c, cfg = browser
     photo = "https://t.me/i/userpic/320/test.jpg"
     assert sign_in(c, widget(photo_url=photo)).status_code == 204
@@ -328,13 +321,10 @@ def test_bot_confirmed_uses_normal_session_once(browser, bot_calls):
     old = c.cookies[web_auth.COOKIE]
     nonce = bot_start(c)
     cookie = c.cookies[web_auth.BOT_COOKIE]
-    callback = bot_prompt(cfg, nonce)
-    assert len(callback["data"].encode()) <= 64
-    bot_tap(cfg, callback)
-    # A second Telegram account cannot replace the one that confirmed first.
-    bot_tap(cfg, {**callback, "from": {"id": 716, "first_name": "Other"},
-                  "message": {**callback["message"], "chat": {"id": 716, "type": "private"}}})
-    signed = bot_status(c, nonce)
+    code = bot_code(cfg, nonce)
+    assert bot_code(cfg, nonce) == code  # Start pressed twice
+    assert bot_code(cfg, nonce, 716) is None  # a second Telegram account cannot replace the first
+    signed = bot_finish(c, code)
     assert signed.status_code == 204 and "no-store" in signed.headers["cache-control"]
     assert c.get("/api/me", headers=WEB).json()["id"] == classic["id"]
     assert c.get("/api/me", headers={**WEB, "Cookie": f"{web_auth.COOKIE}={old}"}).status_code == 401
@@ -344,70 +334,72 @@ def test_bot_confirmed_uses_normal_session_once(browser, bot_calls):
         assert con.execute("SELECT tg_photo_url FROM users WHERE tg_id = 715").fetchone()[0] == photo
         row = con.execute("SELECT browser, tg_id, profile FROM web_bot_logins").fetchone()
         assert tuple(row) == (None, None, None)
-    assert bot_status(c, nonce, Cookie=f"{web_auth.BOT_COOKIE}={cookie}").status_code == 403
-    bot_tap(cfg, callback)
-    assert bot_status(c, nonce, Cookie=f"{web_auth.BOT_COOKIE}={cookie}").status_code == 403
-    assert bot_calls[-1][0] == "editMessageText"
+        log = con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'web_sign_in' ORDER BY id DESC").fetchone()
+        assert tuple(log) == (classic["id"], f"user:{classic['id']}", '{"provider": "bot"}')
+    assert bot_finish(c, code, Cookie=f"{web_auth.BOT_COOKIE}={cookie}").status_code == 403
+    assert bot_code(cfg, nonce) is None
 
 
-@pytest.mark.parametrize("confirmed", [False, True])
-def test_bot_wrong_cookie(browser, bot_calls, confirmed):
+def test_bot_forwarded_link_signs_in_nobody(browser):
+    """Someone's start link opened by another person: no session for the sender, and the opener's browser has no cookie."""
     c, cfg = browser
-    nonce = bot_start(c)
-    if confirmed:
-        bot_tap(cfg, bot_prompt(cfg, nonce))
+    code = bot_code(cfg, bot_start(c), 716)
     other = TestClient(c.app, base_url=ORIGIN)
-    assert bot_status(other, nonce).status_code == 403
+    assert bot_finish(other, code).status_code == 403
     bot_start(other)
-    assert bot_status(other, nonce).status_code == 403
-    assert bot_status(c, nonce, Cookie=f"{web_auth.BOT_COOKIE}=bad").status_code == 403
-    assert bot_status(c, nonce).status_code == (204 if confirmed else 200)
+    assert bot_finish(other, code).status_code == 403
+    assert bot_finish(c, code, Cookie=f"{web_auth.BOT_COOKIE}=bad").status_code == 403
+    assert c.get("/api/me", headers=WEB).status_code == 401  # the sender, who was never told the code
 
 
-@pytest.mark.parametrize(("age", "confirmed", "status"), [(299, True, 204), (300, True, 403), (300, False, 403)])
-def test_bot_expiry(browser, monkeypatch, bot_calls, age, confirmed, status):
+def test_bot_wrong_codes_kill_the_attempt(browser):
+    c, cfg = browser
+    code = bot_code(cfg, bot_start(c))
+    for _ in range(web_auth.BOT_TRIES - 1):
+        assert bot_finish(c, wrong(code)).status_code == 403
+    again = TestClient(c.app, base_url=ORIGIN, cookies=dict(c.cookies))
+    assert bot_finish(again, wrong(code)).status_code == 403
+    assert bot_finish(c, code).status_code == 403
+    code = bot_code(cfg, bot_start(c))
+    assert bot_finish(c, wrong(code)).status_code == 403 and bot_finish(c, code).status_code == 204
+
+
+@pytest.mark.parametrize(("age", "status"), [(299, 204), (300, 403)])
+def test_bot_expiry(browser, monkeypatch, age, status):
     c, cfg = browser
     start = logic.now()
     set_clock(monkeypatch, lambda: start)
     nonce = bot_start(c)
-    callback = bot_prompt(cfg, nonce)
-    if confirmed:
-        bot_tap(cfg, callback)
+    code = bot_code(cfg, nonce)
     set_clock(monkeypatch, lambda: start + age)
-    if not confirmed:
-        bot_tap(cfg, callback)  # even confirmation itself expires at five minutes
-    assert bot_status(c, nonce).status_code == status
+    if age == 300:
+        assert bot_code(cfg, nonce) is None
+    assert bot_finish(c, code).status_code == status
     if age == 300:
         with db.connect(cfg.db_path) as con:
             web_auth.forget(con, logic.now())
             assert con.execute("SELECT COUNT(*) FROM web_bot_logins").fetchone()[0] == 0
 
 
-@pytest.mark.parametrize("spoof", ["chat", "group", "bot", "negative", "synthetic"])
-def test_bot_confirmation_checks_telegram_sender(browser, bot_calls, spoof):
+@pytest.mark.parametrize("sender", [{"id": 716}, {"is_bot": True}])
+def test_bot_start_checks_telegram_sender(browser, sender):
     c, cfg = browser
-    nonce = bot_start(c)
-    callback = bot_prompt(cfg, nonce)
-    if spoof == "chat":
-        callback["from"]["id"] = 716
-    elif spoof == "group":
-        callback["message"]["chat"]["type"] = "supergroup"
-    elif spoof == "bot":
-        callback["from"]["is_bot"] = True
-    else:
-        callback["from"]["id"] = callback["message"]["chat"]["id"] = -1 if spoof == "negative" else web_auth.DEMO_TG_ID
-    bot_tap(cfg, callback)
-    assert bot_status(c, nonce).json() == {"pending": True}
+    assert bot_reply(cfg, bot_start(c), **sender) is None
 
 
-def test_bot_creation_cap_counts_spent_attempts_and_expires(browser, monkeypatch, bot_calls):
+@pytest.mark.parametrize("uid", [-1, web_auth.DEMO_TG_ID])
+def test_bot_start_refuses_made_up_ids(browser, uid):
     c, cfg = browser
+    assert bot_code(cfg, bot_start(c), uid) is None
+
+
+def test_bot_creation_cap_counts_spent_attempts_and_expires(browser, monkeypatch):
+    c, cfg = browser
+    monkeypatch.setattr(web_auth, "BOT_LIMIT", 3)
     start = logic.now()
     set_clock(monkeypatch, lambda: start)
-    nonce = bot_start(c)
-    bot_tap(cfg, bot_prompt(cfg, nonce))
-    assert bot_status(c, nonce).status_code == 204
-    for _ in range(web_auth.BOT_LIMIT - 1):
+    assert bot_finish(c, bot_code(cfg, bot_start(c))).status_code == 204
+    for _ in range(2):
         bot_start(c)
     r = c.post("/api/web/bot/start", headers=WRITE)
     assert r.status_code == 429 and r.json()["error"] == "rate_limited"
@@ -416,22 +408,22 @@ def test_bot_creation_cap_counts_spent_attempts_and_expires(browser, monkeypatch
     bot_start(c)
 
 
-def test_bot_csrf_and_malformed_nonce(browser):
-    c, _ = browser
-    nonce = bot_start(c)
+def test_bot_csrf_and_malformed_code(browser):
+    c, cfg = browser
+    code = bot_code(cfg, bot_start(c))
     for headers in (WEB, {"Origin": ORIGIN}, {**WEB, "Origin": "https://other.example"}):
-        for path in ("start", "status"):
-            assert c.post(f"/api/web/bot/{path}", headers=headers, json={"nonce": nonce}).json()["message"] == "csrf"
-    for bad in (None, 123, [], {}, "", "a" * 31, "A" * 32, "g" * 32):
-        assert bot_status(c, bad).status_code == 403
+        for path in ("start", "finish"):
+            assert c.post(f"/api/web/bot/{path}", headers=headers, json={"code": code}).json()["message"] == "csrf"
+    for bad in (None, 123456, [], {}, "", "12345", "1234567", "\u0661" * 6):
+        assert bot_finish(c, bad).status_code == 403
+    assert bot_finish(c, code).status_code == 204  # malformed ones aren't tries
 
 
 @pytest.mark.parametrize("action", ["delete", "ban", "widget"])
-def test_bot_pending_proof_revoked(browser, bot_calls, action):
+def test_bot_pending_proof_revoked(browser, action):
     c, cfg = browser
     login(c, 715, "Test")
-    nonce = bot_start(c)
-    bot_tap(cfg, bot_prompt(cfg, nonce))
+    code = bot_code(cfg, bot_start(c))
     if action == "delete":
         delete_now(c, cfg, tma(715))
     elif action == "ban":
@@ -440,4 +432,16 @@ def test_bot_pending_proof_revoked(browser, bot_calls, action):
             con.execute("UPDATE users SET banned_at = NULL WHERE tg_id = 715")
     else:
         assert sign_in(c).status_code == 204
-    assert bot_status(c, nonce).status_code == 403
+    assert bot_finish(c, code).status_code == 403
+
+
+def test_sign_in_log_lasts_ninety_days(browser, monkeypatch):
+    c, cfg = browser
+    start = (logic.now() + 5 * 3600) // 86400 * 86400 - 4 * 3600  # 01:00 in Almaty: the night's job runs until 03:00
+    set_clock(monkeypatch, lambda: start)
+    assert sign_in(c).status_code == 204
+    for days, left in ((89, 1), (91, 0)):
+        set_clock(monkeypatch, lambda: start + days * 86400)
+        with db.connect(cfg.db_path) as con:
+            logic.stats_day(con)
+            assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'web_sign_in'").fetchone()[0] == left

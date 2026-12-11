@@ -1,11 +1,8 @@
 import { test, expect } from './fixtures';
 
-const button = 'Sign in through the bot';
-const waiting = 'Confirm sign-in in the bot, then return here.';
-const botUrl = (nonce: string) => `https://t.me/example_bot?start=login_${nonce}`;
-const now = Date.UTC(2026, 0, 1);
+const botUrl = (n: number) => `https://t.me/example_bot?start=login_${n}`;
 
-test.beforeEach(async ({ page, qa }) => {
+test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('kb-lang', 'en');
     const opened: string[] = [];
@@ -14,49 +11,32 @@ test.beforeEach(async ({ page, qa }) => {
       opened.push(String(url));
       return { location: { replace(next: string) { opened.push(next); } } } as Window;
     };
+    // a phone's user agent would go to tg:// instead of a tab
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (X11; Linux x86_64)' });
   });
   await page.route('https://telegram.org/**', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
   let starts = 0;
-  await page.route('**/api/web/bot/start', (route) => {
-    const nonce = String(++starts);
-    return route.fulfill({ json: { nonce, url: botUrl(nonce) } });
-  });
-  await page.route('**/api/web/bot/status', (route) => route.fulfill({ json: { pending: true } }));
-  // Freeze timers before the first attempt so the test controls when the tab resumes polling.
-  await page.clock.install({ time: now - 60_000 });
-  await page.clock.pauseAt(now);
+  await page.route('**/api/web/bot/start', (route) => route.fulfill({ json: { nonce: String(++starts), url: botUrl(starts) } }));
+  await page.route('**/api/web/bot/finish', (route) => route.fulfill({ status: 403, json: { error: 'forbidden', message: 'web_login' } }));
+});
+
+test('the tap opens the bot in a tab reserved at once; the typed code is sent by itself', async ({ page, qa }) => {
   await page.goto(qa.url);
+  await page.getByRole('button', { name: 'Sign in with Telegram' }).dispatchEvent('click');
+  await expect.poll(() => page.evaluate(() => (window as Window & { openedBotUrls?: string[] }).openedBotUrls)).toEqual(['about:blank', botUrl(1)]);
+  await expect(page.getByRole('link', { name: 'Open the bot' })).toHaveAttribute('href', botUrl(1));
+
+  await page.reload(); // iOS drops the home-screen app while Telegram is in front: the page still waits for the code
+  const sent = page.waitForRequest('**/api/web/bot/finish');
+  await page.getByLabel('Code', { exact: true }).fill('123456');
+  expect((await sent).postDataJSON()).toEqual({ code: '123456' });
+  await expect(page.getByRole('alert').filter({ hasText: 'That code didn' })).toBeVisible();
 });
 
-test('a tap at the deadline reserves a tab for a fresh link before any poll runs', async ({ page }) => {
-  const signIn = page.getByRole('button', { name: button });
-  const opened = () => page.evaluate(() => (window as Window & { openedBotUrls?: string[] }).openedBotUrls);
-
-  await signIn.dispatchEvent('click');
-  await expect(page.getByText(waiting)).toBeVisible();
-  await signIn.dispatchEvent('click');
-  await expect.poll(opened).toEqual(['about:blank', botUrl('1'), botUrl('1')]);
-
-  await page.clock.setSystemTime(now + 300_000);
-  await signIn.dispatchEvent('click');
-  await expect.poll(opened).toEqual(['about:blank', botUrl('1'), botUrl('1'), 'about:blank', botUrl('2')]);
+test('the bot\'s link in a browser that didn\'t ask shows the code to type there', async ({ page, qa }) => {
+  const sent = page.waitForRequest('**/api/web/bot/finish');
+  await page.goto(`${qa.url}/#login=123456`);
+  expect((await sent).postDataJSON()).toEqual({ code: '123456' });
+  await expect(page.getByText('123456', { exact: true })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('');
 });
-
-for (const event of ['visibilitychange', 'focus']) {
-  test(`${event} checks the attempt immediately on return`, async ({ page }) => {
-    await page.getByRole('button', { name: button }).dispatchEvent('click');
-    await expect(page.getByText(waiting)).toBeVisible();
-
-    const resume = () => page.evaluate((event) => {
-      (event === 'focus' ? window : document).dispatchEvent(new Event(event));
-    }, event);
-    const poll = page.waitForRequest('**/api/web/bot/status');
-    await resume();
-    expect((await poll).postDataJSON()).toEqual({ nonce: '1' });
-
-    await page.clock.setSystemTime(now + 300_000);
-    await resume();
-    await expect(page.getByRole('alert').filter({ hasText: 'This link has expired.' })).toBeVisible();
-    await expect(page.getByText(waiting)).toHaveCount(0);
-  });
-}

@@ -4,7 +4,7 @@ Plain text (no HTML), the same placeholders as the bot's template. ru is the sou
 (a test checks). NO_PUSH: the bot's kinds that never reach a phone as an app notification (replies in the bot's chat,
 buttons, group lines, keyboards, the forum channel's own words)."""
 
-NO_PUSH = frozenset("""santa_all paysupport exit welcome web_login web_login_done web_login_gone share_gone ako_linked ako_gone group_on
+NO_PUSH = frozenset("""santa_all paysupport exit welcome web_login web_login_gone share_gone ako_linked ako_gone group_on
     all_none all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
     receipt_not receipt_wait receipt_bad receipt_signin credit_ask santa_news app_home acoustic android_test vote_1 vote_0
     chess_invite birthday research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
