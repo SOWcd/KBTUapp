@@ -96,7 +96,7 @@
   /* the steps: a numbered disc each, the words beside it, the block centred and the lines left-aligned */
   .steps { align-self: stretch; display: flex; flex-direction: column; gap: var(--s-2); margin: 0; padding: 0 var(--s-2); list-style: none; text-align: left; }
   .steps li { display: flex; align-items: center; gap: var(--s-3); }
-  .steps i { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); font: 650 var(--fs-cap)/1 var(--font-text); font-style: normal; font-variant-numeric: tabular-nums; }
+  .steps i { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); font: 600 var(--fs-cap)/1 var(--font-text); font-style: normal; font-variant-numeric: tabular-nums; }
   .steps span { min-width: 0; color: var(--text-2); text-wrap: pretty; }
   .acts { display: flex; flex-direction: column; gap: var(--s-1); }
   /* the wait: a hairline ring that closes over 5 s. An 18 px stroke, the one thing here that isn't transform or opacity */

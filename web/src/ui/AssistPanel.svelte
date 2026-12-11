@@ -91,12 +91,12 @@
   .panel.grid { width: min(264px, calc(100% - 20px)); }
   .panel:focus { outline: none; }
   /* on glass a piece is a quiet fill, never a second glass; the radius concentric with the panel's */
-  .app { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px 10px 10px; border-radius: calc(var(--r-xl) - 8px); background: var(--fill);
+  .app { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px 10px 10px; border-radius: calc(var(--r-xl) - var(--s-2)); background: var(--fill);
     color: var(--text); text-align: left; transition: background-color var(--t-fast); }
   .app:active, .app:focus-visible { background: var(--fill-2); outline: none; transform: none; opacity: 1; }
   .mark { flex: none; width: 44px; height: 44px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--fill-2); }
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .tx b { font: 650 var(--fs-row)/1.2 var(--font-text); letter-spacing: -0.012em; }
+  .tx b { font: 600 var(--fs-row)/1.2 var(--font-text); letter-spacing: -0.012em; }
   .tx small { font: 450 var(--fs-cap)/1.25 var(--font-text); color: var(--text-2); text-wrap: pretty; }
   .get { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--bg); }
   .tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
