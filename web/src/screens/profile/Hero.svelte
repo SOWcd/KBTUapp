@@ -445,8 +445,8 @@
   .faces { --sh: 0, 0, 0; }
   .studex .meta { color: rgba(255, 255, 255, 0.8); }
   .studex .strap { background: linear-gradient(90deg, #A9271E, #CF3428 50%, #A9271E); }
-  /* SOWER, the creator's alone, "matte black, one red" (card C's colours on the standard card: size, photo and
-     layout are every look's; the ground: ui/SowerArt), a white KBTU tile, no halo, one red dot before the role, the meta on one line */
+  /* SOWER, the creator's alone, black and white (the standard card: size, photo and
+     layout are every look's; the ground: ui/SowerArt), a white KBTU tile, no halo, one white dot before the role, the meta on one line */
   .sower .badge::after { opacity: 0.5; } /* matte: a fainter sheen */
   .sower .slot { height: 7px; background: black; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.08); }
   .sower .qrhint { width: 17px; height: 17px; background: rgb(28, 28, 30); color: rgb(245, 245, 247); box-shadow: 0 0 0 1.5px rgb(245, 245, 247); }
@@ -454,10 +454,10 @@
   .sower .top .nm { color: rgb(245, 245, 247); }
   .sower .badge { background: rgb(10, 10, 11); }
   .sower .id > .role { display: flex; align-items: center; gap: 6px; margin-top: 8px; white-space: nowrap; font-weight: 600; font-size: calc(var(--fs-tab) * 0.86); letter-spacing: 0.16em; color: rgb(245, 245, 247); }
-  .sower .id > .role::before { content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: rgb(255, 59, 48); box-shadow: 0 0 8px rgb(255, 59, 48); }
+  .sower .id > .role::before { content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: white; box-shadow: 0 0 8px rgba(255, 255, 255, 0.7); }
   .sower .id > .meta { display: block; margin-top: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; font-size: var(--fs-cap); color: rgb(134, 134, 139); }
-  .sower .strap { background: linear-gradient(rgba(255, 59, 48, 0.9), rgba(255, 59, 48, 0.9)) 3px 0 / 1px 100% no-repeat, linear-gradient(90deg, rgb(17, 17, 17), rgb(29, 29, 31) 45%, rgb(29, 29, 31) 55%, rgb(12, 12, 12)); }
-  .sower .strap span { color: rgb(161, 161, 166); letter-spacing: 0.28em; } /* a red stitch down its edge */
+  .sower .strap { background: linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)) 3px 0 / 1px 100% no-repeat, linear-gradient(90deg, rgb(17, 17, 17), rgb(29, 29, 31) 45%, rgb(29, 29, 31) 55%, rgb(12, 12, 12)); }
+  .sower .strap span { color: rgb(161, 161, 166); letter-spacing: 0.28em; } /* a white stitch down its edge */
   /* Dice and Destiny: the lines end before the dragon's wing (a long name cuts, a long title wraps) */
   .diceanddestinykbtu .id { padding-right: 104px; }
   .diceanddestinykbtu .nm, .diceanddestinykbtu .id > .role { padding-right: 0; }

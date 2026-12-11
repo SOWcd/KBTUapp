@@ -267,6 +267,22 @@ for (const name of ['cover', 'cover-bright'] as const) test(`an event over a pos
 test('a cancelled event', async ({ open }) => eventSheet(await covered(await open('Ali', { path: '/?startapp=ev_1' }), 'cover', { status: 'cancelled' }), 'event-cancelled', false, true));
 // the island with a note in it (a sign-up deadline), the sheet scrolled to its end: the last row stays clear of the island
 test('an event, its end over the island', async ({ open }) => eventSheet(await changed(await open('Ali'), (e) => ({ regUntil: e.startsAt - 3600 })), 'event-end', true));
+// The event's sheet in its three looks (lib/ux eventLook), for the owner to pick from: with no cover, over a dark poster
+// and over a near-white one, saved beside the baselines (e2e/snapshots/ux: looked at, never compared, never committed).
+// Goes with the looks once he picks.
+for (const v of ['poster', 'ticket', 'card'] as const) test(`an event, look ${v}`, async ({ open }, info) => {
+  let p = await settled(await open('Ali', { path: `/?look=${v}` }));
+  for (const name of ['plain', 'cover', 'cover-bright'] as const) {
+    if (name !== 'plain') p = await covered(p, name);
+    await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+    await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' }).getByRole('button', { name: tr('cm.report') })).toBeAttached(); // its last row is in
+    await p.page.clock.fastForward(5000);
+    await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
+    await p.look(`event-${v}-${name}`);
+    expect.soft(await sticksOut(p.page), `event-${v}-${name}: past the screen's sides`).toEqual([]);
+    if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/event-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
+  }
+});
 
 // a club's sheet, opened from its event's: the list's card and the footer at once, then its page in one piece under
 // them. The page is held back first: the footer's button must already stand where it stays (it went from one wide
@@ -323,7 +339,7 @@ test('applying to a club', async ({ open }) => {
 test('Clubs', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
-  await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('clubs.schoolsOffices')}`) })).toBeVisible();
+  await expect(p.page.getByRole('heading', { name: new RegExp(`^${tr('clubs.allClubs')}`) })).toBeVisible();
   await shot(p, 'clubs');
 });
 
@@ -359,17 +375,6 @@ test('Forum', async ({ open }) => {
   await shot(p, 'forum-long', undefined, false, () => long.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 120)));
 });
 
-// the Forum's other looks while one is being picked (Channel.svelte `look`; the pictures above are the default's)
-for (const look of ['paper', 'cards']) test(`Forum, the ${look} look`, async ({ open, page }) => {
-  await page.addInitScript((l) => { try { localStorage.setItem('kb-forum', l); } catch { /* storage blocked */ } }, look);
-  const p = await ali(open);
-  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
-  await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
-  await shot(p, `forum-${look}`);
-  const long = p.page.locator('article', { hasText: 'Who wants to team up' });
-  await shot(p, `forum-${look}-long`, undefined, false, () => long.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 120)));
-});
-
 // Telegram fullscreen on an iPhone (its insets as Telegram sets them): the top fades from under the clock into the page,
 // and the capsules' glass takes the photo's colour behind it
 test('Forum, Telegram fullscreen', async ({ open, page }) => {
@@ -400,6 +405,18 @@ test('Forum, narrow, and writing', async ({ open, page }) => {
   await p.page.locator('[data-compose]').click();
   await p.page.getByRole('dialog', { name: tr('fc.new') }).getByRole('textbox', { name: tr('fc.ph') }).fill('Does anyone have a spare laptop charger in the library today?');
   await shot(p, 'forum-write');
+});
+
+// The creator's lanyard in its three looks (ui/SowerArt), for the owner to pick from: saved beside the baselines
+// (e2e/snapshots/ux: looked at, never compared, never committed). Goes with the two looks he doesn't pick.
+for (const v of ['seed', 'orbit', 'horizon'] as const) test(`SOWER, look ${v}`, async ({ open, qa }, info) => {
+  qa.sql('UPDATE users SET is_founder = 1');
+  const p = await settled(await open('Ali', { path: `/?sower=${v}` }));
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await expect(p.page.locator(`.hang.sower .badge .sa.${v}`)).toBeVisible();
+  await p.page.clock.fastForward(5000);
+  await p.look(`sower-${v}`);
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/sower-${v}-${info.project.name}.png`, animations: 'disabled' });
 });
 
 test('Profile with the badge', async ({ open }) => {
@@ -572,6 +589,72 @@ for (const v of ['faces', 'rows'] as const) {
     await expect(p.page.getByRole('dialog', { name: tr('page.friends') }).getByRole('button', { name: /Ali Nurlanov/ })).toBeVisible();
     await p.page.clock.fastForward(5000);
     await looked(p, `friends-${v}`, info);
+  });
+}
+// the one filter (ui/Filter) in its three looks, on the Afisha's events and in the Clubs' directory: opened, one choice made
+for (const v of ['sheet', 'menu', 'words'] as const) {
+  test(`the filter, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=filter:${v}` }));
+    const head = p.page.getByRole('heading', { name: tr('list.title'), exact: true });
+    await head.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await p.page.clock.fastForward(5000);
+    await looked(p, `filter-${v}-afisha`, info);
+    if (v !== 'words') await p.page.getByRole('button', { name: tr('list.f.label'), exact: true }).first().click();
+    const free = p.page.getByRole(v === 'menu' ? 'menuitemradio' : 'button', { name: new RegExp(`^${tr('list.f.free')}`) }).last();
+    if (v !== 'words') { await expect(free).toBeVisible(); await p.page.clock.fastForward(1000); await looked(p, `filter-${v}-open`, info); }
+    await free.click();
+    if (v === 'sheet') await p.back.press();
+    await expect(p.page.locator('[aria-pressed="true"], .fb.on').first()).toBeVisible();
+    await p.page.clock.fastForward(1000);
+    await looked(p, `filter-${v}-picked`, info);
+  });
+}
+// the Clubs' directory in its three looks (screens/afisha/Clubs.svelte), and the "Soon" rail's two (Today26)
+for (const v of ['groups', 'shelves', 'list'] as const) {
+  test(`Clubs, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=orgs:${v}` }));
+    await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
+    const head = p.page.getByRole('heading', { name: new RegExp(`^${tr('clubs.allClubs')}`) });
+    await expect(head).toBeVisible();
+    await p.page.clock.fastForward(5000);
+    await looked(p, `orgs-${v}-top`, info);
+    await head.evaluate((el) => el.closest('section')!.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await p.page.clock.fastForward(1000);
+    await looked(p, `orgs-${v}`, info);
+  });
+}
+for (const v of ['poster', 'clean'] as const) {
+  test(`Soon, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=soon:${v}` }));
+    const head = p.page.getByRole('heading', { name: tr('studio.upcoming'), exact: true });
+    await head.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await p.page.clock.fastForward(5000);
+    await looked(p, `soon-${v}`, info);
+  });
+}
+// Settings' two looks (screens/profile/SettingsList.svelte): the list from its top and to its end, then the pages a row deeper
+for (const v of ['tidy', 'hub'] as const) {
+  test(`Settings, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=set:${v}` }));
+    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+    await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+    const list = p.page.getByRole('region', { name: tr('me.settings'), exact: true });
+    const row = (k: Parameters<typeof tr>[0]) => list.getByRole('button', { name: new RegExp(`^${tr(k)}`) });
+    await expect(row('set.account')).toBeVisible();
+    await p.page.clock.fastForward(5000);
+    await list.getByRole('button').first().scrollIntoViewIfNeeded();
+    await looked(p, `settings-${v}`, info);
+    await list.getByRole('button').last().scrollIntoViewIfNeeded();
+    await looked(p, `settings-${v}-end`, info);
+    for (const k of v === 'hub' ? ['set.app', 'set.account'] as const : ['set.account'] as const) {
+      await row(k).click();
+      const page = p.page.getByRole('region', { name: tr(k), exact: true });
+      await expect(page.getByRole('button').first()).toBeVisible();
+      await p.page.clock.fastForward(5000);
+      await looked(p, `settings-${v}-${k.slice(4)}`, info);
+      await p.back.press();
+      await expect(page).toBeHidden();
+    }
   });
 }
 // the assistant out of its button and back into it (screens/assistant/orb.ts): each look stopped at three moments of

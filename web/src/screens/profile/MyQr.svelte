@@ -155,11 +155,11 @@
   .studex { --role: rgba(255, 255, 255, 0.92); }
   .studex .pass { background: linear-gradient(180deg, #13295C, #081633); }
   .studex .strap { background: linear-gradient(90deg, #A9271E, #CF3428 50%, #A9271E); }
-  /* SOWER: as on the card (Hero): matte black, a red stitch on the strap */
+  /* SOWER: as on the card (Hero): black, a white stitch on the strap */
   .sower { --role: rgb(245, 245, 247); }
   .sower .pass { background: rgb(10, 10, 11); }
   .sower .ph { background: rgba(255, 255, 255, 0.12); }
-  .sower .strap { background: linear-gradient(rgba(255, 59, 48, 0.9), rgba(255, 59, 48, 0.9)) 3px 0 / 1px 100% no-repeat, linear-gradient(90deg, rgb(17, 17, 17), rgb(29, 29, 31) 45%, rgb(29, 29, 31) 55%, rgb(12, 12, 12)); }
+  .sower .strap { background: linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)) 3px 0 / 1px 100% no-repeat, linear-gradient(90deg, rgb(17, 17, 17), rgb(29, 29, 31) 45%, rgb(29, 29, 31) 55%, rgb(12, 12, 12)); }
   .sower .strap span { color: rgb(161, 161, 166); letter-spacing: 0.28em; }
   /* the template's clubs (CLUB_LOOKS as CSS variables, Hero's): the body goes on from the band's last colour, no seam */
   .club .pass { background: linear-gradient(180deg, var(--c2) 124px, var(--c3)); color: var(--ink); }
