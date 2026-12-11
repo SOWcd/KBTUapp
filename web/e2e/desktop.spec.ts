@@ -55,7 +55,8 @@ test('the home screen', async ({ open }) => {
   await expect(found.getByRole('searchbox')).toBeFocused();
   await found.getByRole('searchbox').fill('Board games');
   await expect(found.getByText('Board games night').first()).toBeVisible();
-  await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true })).toHaveAttribute('aria-current', 'page');
+  // (hidden: the tab bar slides away under a sheet)
+  await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true, includeHidden: true })).toHaveAttribute('aria-current', 'page');
   await p.page.getByRole('button', { name: tr('web.back'), exact: true }).click();
   await expect(found).toHaveCount(0);
   await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true })).toHaveAttribute('aria-current', 'page');

@@ -61,8 +61,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  the start; the places menu (ui/places.ts) and the search sheet are lazy chunks, in the start's import map.
  *  +400 for the frozen scroll's sweep (ui.svelte.ts close) and the lazy lib/unstick.ts in the start's import map.
  *  +3,400 for Svelte 5.57.1 -> 5.60.1 (PR 963: +3,354 measured): its client runtime grew (runtime.js, batch.js), nothing
- *  of ours did; lower it when a later Svelte gives some back. */
-const MAX_START_GZIP = 158_300;
+ *  of ours did; lower it when a later Svelte gives some back.
+ *  +200 for the iPhone's own back swipe (158,388 measured): lib/tg.ts ends what our Back animates after it. */
+const MAX_START_GZIP = 158_500;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
