@@ -267,6 +267,22 @@ for (const name of ['cover', 'cover-bright'] as const) test(`an event over a pos
 test('a cancelled event', async ({ open }) => eventSheet(await covered(await open('Ali', { path: '/?startapp=ev_1' }), 'cover', { status: 'cancelled' }), 'event-cancelled', false, true));
 // the island with a note in it (a sign-up deadline), the sheet scrolled to its end: the last row stays clear of the island
 test('an event, its end over the island', async ({ open }) => eventSheet(await changed(await open('Ali'), (e) => ({ regUntil: e.startsAt - 3600 })), 'event-end', true));
+// The event's sheet in its three looks (lib/ux eventLook), for the owner to pick from: with no cover, over a dark poster
+// and over a near-white one, saved beside the baselines (e2e/snapshots/ux: looked at, never compared, never committed).
+// Goes with the looks once he picks.
+for (const v of ['poster', 'ticket', 'card'] as const) test(`an event, look ${v}`, async ({ open }, info) => {
+  let p = await settled(await open('Ali', { path: `/?look=${v}` }));
+  for (const name of ['plain', 'cover', 'cover-bright'] as const) {
+    if (name !== 'plain') p = await covered(p, name);
+    await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+    await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' }).getByRole('button', { name: tr('cm.report') })).toBeAttached(); // its last row is in
+    await p.page.clock.fastForward(5000);
+    await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
+    await p.look(`event-${v}-${name}`);
+    expect.soft(await sticksOut(p.page), `event-${v}-${name}: past the screen's sides`).toEqual([]);
+    if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/event-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
+  }
+});
 
 // a club's sheet, opened from its event's: the list's card and the footer at once, then its page in one piece under
 // them. The page is held back first: the footer's button must already stand where it stays (it went from one wide
@@ -602,6 +618,31 @@ for (const v of ['poster', 'clean'] as const) {
     await head.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
     await p.page.clock.fastForward(5000);
     await looked(p, `soon-${v}`, info);
+  });
+}
+// Settings' two looks (screens/profile/SettingsList.svelte): the list from its top and to its end, then the pages a row deeper
+for (const v of ['tidy', 'hub'] as const) {
+  test(`Settings, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=set:${v}` }));
+    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+    await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+    const list = p.page.getByRole('region', { name: tr('me.settings'), exact: true });
+    const row = (k: Parameters<typeof tr>[0]) => list.getByRole('button', { name: new RegExp(`^${tr(k)}`) });
+    await expect(row('set.account')).toBeVisible();
+    await p.page.clock.fastForward(5000);
+    await list.getByRole('button').first().scrollIntoViewIfNeeded();
+    await looked(p, `settings-${v}`, info);
+    await list.getByRole('button').last().scrollIntoViewIfNeeded();
+    await looked(p, `settings-${v}-end`, info);
+    for (const k of v === 'hub' ? ['set.app', 'set.account'] as const : ['set.account'] as const) {
+      await row(k).click();
+      const page = p.page.getByRole('region', { name: tr(k), exact: true });
+      await expect(page.getByRole('button').first()).toBeVisible();
+      await p.page.clock.fastForward(5000);
+      await looked(p, `settings-${v}-${k.slice(4)}`, info);
+      await p.back.press();
+      await expect(page).toBeHidden();
+    }
   });
 }
 // the assistant's button on its way (lib/state/sheets.ts): the opening stopped at three moments, motion on for this one

@@ -2,6 +2,9 @@
   // The event sheet's header: what, when and where are words on the picture itself (the Afisha hero's language); the
   // picture is the horizontal clip, else the vertical one, else the photos swiped sideways, else the cover (none: the
   // club's colour as a mesh with the event's 3D mark). Save and share float on it. It grows out of the tapped poster.
+  // Three looks (lib/ux eventLook): `poster`, the picture takes the sheet's whole top, tall, clear above the words;
+  // `ticket`, a short picture, then a calendar leaf and the words on the sheet itself, in the theme's ink; `card`, the
+  // header as a card inside the sheet. The editor's preview keeps the card.
   import Bookmark from '@lucide/svelte/icons/bookmark';
   import Share from '@lucide/svelte/icons/share';
   import VideoCall from '@lucide/svelte/icons/video';
@@ -18,7 +21,8 @@
   import { ui, type Overlay } from '../../../lib/state/ui.svelte';
   import { toggleSaved } from '../../../lib/state/data.svelte';
   import { t, placeOf } from '../../../lib/i18n/index.svelte';
-  import { relDay, time, multiDay, daySpan, endTime } from '../../../lib/time';
+  import { relDay, time, multiDay, daySpan, endTime, parts, dayMonthShort } from '../../../lib/time';
+  import { eventLook } from '../../../lib/ux';
   import { sheets } from '../../../lib/state/sheets';
   import { coverFor, focusPos } from '../../../lib/photo';
   import { shortOf } from '../../../lib/short';
@@ -29,6 +33,7 @@
     ours: boolean; view: (list: Media[], i: number) => void; share: () => void } = $props();
 
   const cancelled = $derived(e.status === 'cancelled');
+  const look = $derived(preview ? 'card' : eventLook);
   let pic = $state(0); // which of the header's photos is on screen
   let hero = $state<HTMLDivElement>();
   let land = () => {};
@@ -45,7 +50,24 @@
   const still = $derived(!wide && !strip && !e.video?.url);
 </script>
 
-<div class="hero theme-dark" class:cancelled class:deep={!still} class:nopic={still && !art} class:pics={strip} class:clip={!wide && !!e.video?.url && !cancelled} bind:this={hero}>
+{#snippet words()}
+  <!-- what, when, where: the words on the picture, read in one look; taps fall through to the photos -->
+  {@const on = look === 'ticket' ? 'neutral' : 'onphoto'}
+  <div class="slab">
+    <div class="tags">
+    {#if e.meeting}<Tag tone={on}>{t('event.meeting')}</Tag>{:else if e.visibility === 'members'}<Tag tone={on}>{t('event.teamOnly')}</Tag>{:else if e.visibility === 'leaders'}<Tag tone={on}>{t('event.leaders')}</Tag>{:else if e.firstYear}<Tag tone="warning">{t('event.firstYear')}</Tag>{/if}
+    {#if e.school}<Tag tone={on}>{t('event.schoolOnly', { school: shortOf(e.org) })}</Tag>{/if}
+    {#if service(e.org)}<Tag tone={on}>{t('clubs.office')}</Tag>{/if}</div>
+    <h2 class="ttl" class:strike={cancelled}>{e.title.replace(/(\p{L})-(\p{L})/gu, '$1‑$2')}</h2><!-- "stand-up" stays on one line -->
+    {#if cancelled}<p class="cancel">{t('event.cancelledLong')}</p>{/if}
+    <p class="when">{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : relDay(e.startsAt)}, {time(e.startsAt)}{endTime(e.startsAt, e.endsAt) ? ' – ' + endTime(e.startsAt, e.endsAt) : ''}</p>
+    <!-- words only (the slab takes no taps): the row below is the way there -->
+    {#if e.place.trim() || e.online || (!e.santa && !e.placeUrl)}<p class="where">{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if ours}<MapIcon size={14} strokeWidth={1.75} />{:else}<MapPin size={14} strokeWidth={1.75} />{/if}<span>{placeOf(e.place, e.online)}</span></p>{/if}
+    {#if e.guestHost}<p class="where">{t('event.with', { host: e.guestHost })} · {t('event.notKbtu')}</p>{/if}
+  </div>
+{/snippet}
+
+<div class="hero theme-dark" class:l-poster={look === 'poster'} class:l-ticket={look === 'ticket'} class:cancelled class:deep={!still} class:nopic={still && !art} class:pics={strip} class:clip={!wide && !!e.video?.url && !cancelled} bind:this={hero}>
   {#if wide}
     <Poster item={e} big radius={0} />
     <video class="wide" src={wide} poster={wv?.poster?.url} autoplay muted loop playsinline preload="none"></video>
@@ -60,7 +82,7 @@
   {:else if e.video?.url}
     <Poster item={e} big play radius={0} dim={cancelled} />
   {:else}
-    <HeroArt pic={art} emoji={e.emoji} color={e.color ?? e.tint} first />
+    <HeroArt pic={art} emoji={e.emoji} color={e.color ?? e.tint} first clean={look !== 'card'} />
   {/if}
   <div class="shade media-rim"></div>
   <!-- over the picture, the floating layer: whose it is, and the two quiet actions (save, share) in glass; the bar
@@ -70,20 +92,14 @@
   <span class="acts" class:on={e.saved} inert={preview}>
     <IconButton icon={Bookmark} kind="glass" size="s" on={e.saved} label={e.saved ? t('event.saved') : t('event.save')} onclick={() => toggleSaved(id)} />
     {#if !ui.pills}<IconButton icon={Share} kind="glass" size="s" label={t('event.share')} onclick={share} />{/if}</span></div>
-  <!-- what, when, where: the words on the picture, read in one look; taps fall through to the photos -->
-  <div class="slab">
-    <div class="tags">
-    {#if e.meeting}<Tag tone="onphoto">{t('event.meeting')}</Tag>{:else if e.visibility === 'members'}<Tag tone="onphoto">{t('event.teamOnly')}</Tag>{:else if e.visibility === 'leaders'}<Tag tone="onphoto">{t('event.leaders')}</Tag>{:else if e.firstYear}<Tag tone="warning">{t('event.firstYear')}</Tag>{/if}
-    {#if e.school}<Tag tone="onphoto">{t('event.schoolOnly', { school: shortOf(e.org) })}</Tag>{/if}
-    {#if service(e.org)}<Tag tone="onphoto">{t('clubs.office')}</Tag>{/if}</div>
-    <h2 class="ttl" class:strike={cancelled}>{e.title.replace(/(\p{L})-(\p{L})/gu, '$1‑$2')}</h2><!-- "stand-up" stays on one line -->
-    {#if cancelled}<p class="cancel">{t('event.cancelledLong')}</p>{/if}
-    <p class="when">{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : relDay(e.startsAt)}, {time(e.startsAt)}{endTime(e.startsAt, e.endsAt) ? ' – ' + endTime(e.startsAt, e.endsAt) : ''}</p>
-    <!-- words only (the slab takes no taps): the row below is the way there -->
-    {#if e.place.trim() || e.online || (!e.santa && !e.placeUrl)}<p class="where">{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if ours}<MapIcon size={14} strokeWidth={1.75} />{:else}<MapPin size={14} strokeWidth={1.75} />{/if}<span>{placeOf(e.place, e.online)}</span></p>{/if}
-    {#if e.guestHost}<p class="where">{t('event.with', { host: e.guestHost })} · {t('event.notKbtu')}</p>{/if}
-  </div>
+  {#if look !== 'ticket'}{@render words()}{/if}
 </div>
+{#if look === 'ticket'}
+  <div class="under">
+    <div class="leaf" aria-hidden="true"><span>{dayMonthShort(e.startsAt).replace(/[\d.\s]/g, '')}</span><b>{parts(e.startsAt).d}</b></div>
+    {@render words()}
+  </div>
+{/if}
 
 <style>
   /* the header is media, dark in both themes (.theme-dark: white words, dark glass): the picture whole, the words on it.
@@ -112,11 +128,12 @@
   .acts { flex: none; display: flex; gap: 8px; }
   .acts.on :global(.ib:first-child svg) { fill: currentColor; color: var(--warning); }
 
+  /* the words come through a snippet: a rule that reaches them from the header names them :global */
   /* the words (the Afisha hero's slab): the title in the display face, the time in white, the place a step quieter */
   .slab { position: relative; z-index: 2; isolation: isolate; display: flex; flex-direction: column; gap: 3px; padding: var(--s-6) 18px var(--s-4); pointer-events: none;
     text-shadow: var(--media-text-shadow); }
-  .pics .slab { padding-bottom: var(--s-6); } /* the photos' dots under the words */
-  .clip .slab { padding-right: 60px; } /* the clip's sound button */
+  .pics :global(.slab) { padding-bottom: var(--s-6); } /* the photos' dots under the words */
+  .clip :global(.slab) { padding-right: 60px; } /* the clip's sound button */
   .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--s-2); text-shadow: none; }
   .tags:not(:has(*)) { display: none; }
   .ttl { margin-bottom: var(--s-1); font: 700 var(--fs-t1)/1.08 var(--font-display); letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: break-word; }
@@ -126,4 +143,26 @@
   .when::first-letter { text-transform: uppercase; }
   .where { min-width: 0; display: flex; align-items: center; gap: 5px; font: 500 var(--fs-body)/1.3 var(--font-text); color: var(--text-2); }
   .where :global(svg) { flex: none; }
+
+  /* poster and ticket: the picture runs to the sheet's sides and its top edge (Sheet's `bleed`), the grip on it */
+  .l-poster, .l-ticket { margin: 0 calc((var(--gutter) - var(--gap, 0px)) * -1) var(--s-4); }
+  .l-poster .top, .l-ticket .top { top: 24px; }
+  /* poster: tall, the title a size up; the dark is under the words only and grows with them, the picture clear above.
+     The mark of an event with no picture stands in the middle, above the words */
+  .l-poster { --hh: clamp(380px, 60vh, 540px); padding-top: 76px; }
+  .l-poster :global(.slab) { padding: var(--s-6) 20px 22px; }
+  .l-poster.pics :global(.slab) { padding-bottom: var(--s-6); }
+  .l-poster.clip :global(.slab) { padding-right: 60px; } /* the clip's sound button, as above */
+  .l-poster :global(.ttl) { font-size: var(--fs-title); line-height: 1.06; }
+  @media (max-width: 350px) { .l-poster :global(.ttl) { font-size: var(--fs-t1); } }
+  .l-poster:not(.deep, .nopic) :global(.slab)::before { content: ''; position: absolute; inset: -120% 0 0; z-index: -1; background: var(--media-scrim); }
+  .l-poster :global(.mark) { top: 17%; height: 40%; transform: translateX(-50%); }
+  /* ticket: the picture alone, short; the day on a calendar leaf beside the words, which stand on the sheet */
+  .l-ticket { min-height: 0; aspect-ratio: 3 / 2; padding-top: 0; margin-bottom: var(--s-5); }
+  .l-ticket :global(.mark) { top: 26%; height: 54%; transform: translateX(-50%); }
+  .under { display: flex; align-items: flex-start; gap: 14px; margin: 0 2px var(--s-5); }
+  .leaf { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 58px; padding: 8px 6px 9px; border-radius: var(--r-m); background: var(--fill); }
+  .leaf span { font: var(--type-cap); color: var(--text-2); }
+  .leaf b { font: 700 var(--fs-t1)/1 var(--font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .under :global(.slab) { flex: 1; min-width: 0; padding: 2px 0 0; text-shadow: none; }
 </style>

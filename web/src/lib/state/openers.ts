@@ -238,7 +238,7 @@ export const openers = {
   removeMember: (org: Id, user: Id, name: string, request: boolean, ondone?: (done: boolean) => void) =>
     lazy(() => import('../../screens/club/RemoveSheet.svelte'), { org, user, name, request, ondone }),
   /** the pages pushed from the settings under my lanyard (Me): about me, notifications, my name, privacy and its pages, about */
-  settings: (kind: 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | 'last' | 'first' | 'middle' | 'sees' | 'about' | 'donate') => {
+  settings: (kind: 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | 'last' | 'first' | 'middle' | 'sees' | 'about' | 'donate' | 'account' | 'device') => {
     if (kind === 'donate') count('do.donate');
     return lazy(() => import('../../screens/profile/SettingsSheet.svelte'), { kind });
   },
