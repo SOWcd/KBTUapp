@@ -2003,7 +2003,7 @@ CREATE TABLE web_bot_logins (
       created_at INTEGER NOT NULL,
       tg_id INTEGER,
       profile TEXT
-    ) STRICT;
+    , tries INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE web_login_used (
       digest BLOB PRIMARY KEY,
       expires_at INTEGER NOT NULL
