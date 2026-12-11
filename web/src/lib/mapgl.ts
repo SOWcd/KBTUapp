@@ -32,7 +32,7 @@ export const widthAt = (f: Frame, zoom: number): number => 512 * f.fx * 2 ** (zo
 
 /** the tiles: public/map, next to index.html; a cut's folder, light or dark */
 const MAPS = `${import.meta.env.BASE_URL}map/`;
-export const tilesOf = (dark: boolean, floor: number): string => `${MAPS}${dark ? 'k5d' : 'k5'}/f${floor}/{z}/{x}_{y}.webp`;
+export const tilesOf = (dark: boolean, floor: number): string => `${MAPS}${dark ? 'k6d' : 'k6'}/f${floor}/{z}/{x}_{y}.webp`;
 /** a floor's whole sheet in one small picture (its coarsest tile): what shows the moment the map opens */
 export const overview = (dark: boolean, floor: number): string =>
   tilesOf(dark, floor).replace('{z}', String(Z0)).replace('{x}_{y}', `${2 ** (Z0 - 1)}_${2 ** (Z0 - 1)}`);
@@ -58,8 +58,8 @@ export function roomAt(floor: number, room: string): number[][] {
 }
 
 /** A found room's whole floor, as outlines [u, v, u, v, ...] (tools/map/areas.mjs): the room's own, or every hall of
- *  the named place it stands for (the library is 158, and two halls more). None: a room without one (the basement's),
- *  ringed on its number as before */
+ *  the named place it stands for (the library is 158, and two halls more). None: a room without one, ringed on its
+ *  number as before */
 const AREAS = areas as unknown as Record<string, Record<string, number[][]>>;
 export function areasOf(floor: number, room: string): number[][] {
   const on = AREAS[floor], place = SPOTS.find((s) => s.room === room)?.k;
