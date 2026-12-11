@@ -95,7 +95,7 @@
   function corner(e: MouseEvent) {
     if (held) { held = false; return; }
     if (!kri) return openMap(e);
-    irisFrom(e);
+    irisFrom(e, true); // it flies to the middle and the assistant opens out of it (sheets.ts)
     give(e.currentTarget as HTMLElement);
     sheets.assistant();
   }

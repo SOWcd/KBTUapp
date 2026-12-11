@@ -56,6 +56,7 @@
   import ThemeGlyph, { glyph } from './ThemeGlyph.svelte';
   import { lookData } from '../../lib/state/looks.svelte';
   import LookPage from './LookPage.svelte';
+  import { variant } from '../../lib/variant';
 
   let { editing = false, onlanyard }: { editing?: boolean; onlanyard?: () => void } = $props();
   const me = $derived(session.me);
@@ -200,7 +201,7 @@
 
 </script>
 
-<div class="set-list" role="region" aria-label={t('me.settings')} tabindex="-1">
+<div class={['set-list', { 'set-open': variant('settings') === 'open' }]} role="region" aria-label={t('me.settings')} tabindex="-1">
   {#if me?.student && editing}
     <div data-unit class="first"><LookPage /></div>
   {:else}

@@ -145,6 +145,16 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 .media-rim { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 0.5px var(--media-line); }
 /* .theme-light / .theme-dark: a part of the page in a theme of its own (the map's switch); the tokens come with it */
 .theme-light, .theme-dark { color: var(--text); }
+/* Settings, the open look (lib/variant.ts `settings`): no cards; the rows stand on the page itself between hairlines,
+   as the assistant's questions do. Its pages (SettingsSheet) wear it through .set-wrap */
+.set-wrap { display: contents; }
+.set-open .grp > .box { overflow: visible; border-radius: 0; background: none; box-shadow: none; }
+.set-open .grp .kb-row { padding-left: var(--s-1); border-radius: var(--r-s); }
+.set-open .grp .kb-row > .body { padding-right: var(--s-1); }
+.set-open .grp > .foot { margin-inline: var(--s-1); }
+/* the assistant's button in flight (lib/state/sheets.ts fly): its double, solid (no backdrop while it moves), over everything */
+.iris-orb { position: fixed; z-index: var(--z-ask); display: grid; place-items: center; border-radius: 50%; pointer-events: none;
+  background: var(--sheet); color: var(--text); box-shadow: var(--elev-4); will-change: transform, opacity; }
 /* the touch bloom (glass.ts): sits over the sheen, under the content, clipped to the glass it lights */
 .glass-fx { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none; }
 .glass-bloom {
