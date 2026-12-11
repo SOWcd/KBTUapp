@@ -60,6 +60,7 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Particles from './Particles.svelte';
+  import './orb';
   import { keyboard as kbd } from '../../lib/state/keyboard.svelte';
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
 

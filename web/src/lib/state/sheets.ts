@@ -29,7 +29,7 @@ export const mapFrom: { at: { x: number; y: number } | null } = { at: null };
  *  The opener marks its place on the click; whichever Sheet, Pane or Feed mounts next takes it, once, if still fresh.
  *  fly (the assistant's button): the button itself leaves the bar for the screen's middle and the screen opens out of
  *  it there; Back folds the screen into it and it flies home (lib/variant.ts `kri`: orb, bloom, or the plain iris). */
-type Iris = { x: number; y: number; r: number; el?: HTMLElement; fly?: boolean };
+export type Iris = { x: number; y: number; r: number; el?: HTMLElement; fly?: boolean };
 let irisAt: (Iris & { t: number }) | null = null;
 export function irisFrom(e: MouseEvent, fly = false) {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -42,8 +42,8 @@ export function takeIris(): Iris | null {
   return i;
 }
 const OUT = 'cubic-bezier(.32, .8, .3, 1)', BACK = 'cubic-bezier(.45, 0, .2, 1)';
-const LAND = 0.4; // the flight's share of the orb's clock; the rest is the screen opening out of it
-const GROWN = 1.2, BURST = 3.6; // the orb landed, and as it dissolves into the screen
+export const LAND = 0.4; // the flight's share of the orb's clock; the rest is the screen opening out of it
+export const GROWN = 1.2; // the orb landed: the screen opens out of a circle this much larger than the button
 /** where the circle starts (x, y: the button) and where it opens from (cx, cy: the screen's own mark `[data-iris-to]`,
  *  else a little above the middle), in `el`'s box; far: the radius that covers it all */
 function path(el: HTMLElement, i: Iris) {
@@ -52,29 +52,13 @@ function path(el: HTMLElement, i: Iris) {
   const cx = way === 'iris' ? x : to ? to.left + to.width / 2 - b.left : b.width / 2, cy = way === 'iris' ? y : to ? to.top + to.height / 2 - b.top : b.height * 0.4;
   return { way, x, y, cx, cy, far: Math.hypot(Math.max(cx, b.width - cx), Math.max(cy, b.height - cy)), dx: cx - x, dy: cy - y };
 }
-/** the orb: the pressed button's double (its icon, the bar's body, solid: no backdrop in flight) over everything, from
- *  its place to the middle on an arc (x and y on their own curves), then swelling away as the screen opens; `back`
- *  plays it the other way. transform, translate, scale and opacity only. The real button hides while its double flies. */
-let orb: HTMLElement | null = null;
-function fly(i: Iris, dx: number, dy: number, ms: number, back: boolean) {
-  orb?.remove();
-  const d = (orb = document.createElement('div')), svg = i.el?.querySelector('svg');
-  d.className = 'iris-orb';
-  d.style.cssText = `left:${i.x - i.r}px;top:${i.y - i.r}px;width:${2 * i.r}px;height:${2 * i.r}px`;
-  if (svg) d.append(svg.cloneNode(true));
-  document.body.append(d);
-  if (i.el) i.el.style.visibility = 'hidden';
-  const t = { duration: ms, fill: 'both', direction: back ? 'reverse' : 'normal' } as const;
-  d.animate([{ translate: '0 0', easing: 'cubic-bezier(.3, 0, .3, 1)' }, { translate: `${dx}px 0`, offset: LAND }, { translate: `${dx}px 0` }], t);
-  d.animate([{ transform: 'translateY(0)', easing: 'cubic-bezier(.2, .7, .3, 1)' }, { transform: `translateY(${dy}px)`, offset: LAND }, { transform: `translateY(${dy}px)` }], t);
-  d.animate([{ scale: 1, opacity: 1, easing: 'ease-in-out' }, { scale: GROWN, opacity: 1, offset: LAND, easing: 'ease-out' }, { scale: BURST, opacity: 0 }], t)
-    .onfinish = () => { d.remove(); if (orb === d) orb = null; if (i.el) i.el.style.visibility = ''; };
-}
+/** the orb's flight (screens/assistant/orb.ts sets it as the assistant's chunk loads: out of the start chunk) */
+export const orb: { fly: ((i: Iris, dx: number, dy: number, ms: number, back: boolean) => void) | null } = { fly: null };
 /** the circle opening over `el`, already in its place; clip-path only, the screen under it is painted once */
 export function irisOpen(el: HTMLElement, i: Iris): Animation {
   const { way, x, y, cx, cy, far, dx, dy } = path(el, i), at = `${cx}px ${cy}px`;
-  if (way === 'orb') {
-    fly(i, dx, dy, 680, false);
+  if (way === 'orb' && orb.fly) {
+    orb.fly(i, dx, dy, 680, false);
     // nothing of it while the orb flies, then out of the orb
     return el.animate([{ clipPath: `circle(0px at ${at})`, easing: 'step-end' }, { clipPath: `circle(${i.r * GROWN}px at ${at})`, offset: LAND, easing: OUT }, { clipPath: `circle(${far}px at ${at})` }], { duration: 680 });
   }
@@ -84,8 +68,8 @@ export function irisOpen(el: HTMLElement, i: Iris): Animation {
  *  as the map's (an ease-in close "hit like a hammer"), gone in its last third */
 export function irisShut(el: HTMLElement, i: Iris): Animation {
   const { way, x, y, cx, cy, far, dx, dy } = path(el, i), at = `${cx}px ${cy}px`;
-  if (way === 'orb') {
-    fly(i, dx, dy, 600, true);
+  if (way === 'orb' && orb.fly) {
+    orb.fly(i, dx, dy, 600, true);
     return el.animate([{ clipPath: `circle(${far}px at ${at})`, opacity: 1, easing: BACK }, { clipPath: `circle(${i.r * GROWN}px at ${at})`, opacity: 1, offset: 1 - LAND, easing: 'step-start' }, { clipPath: `circle(0px at ${at})`, opacity: 0 }],
       { duration: 600, fill: 'forwards' });
   }

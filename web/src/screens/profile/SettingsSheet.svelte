@@ -6,6 +6,7 @@
   // A row that leaves the app (the browser, Telegram) ends in ↗, one that stays in it in ›.
   import { copyText } from '../../ui/copy';
   import { variant } from '../../lib/variant';
+  import './settings-open.css';
   import Lock from '@lucide/svelte/icons/lock';
   import Settings from '@lucide/svelte/icons/settings';
   import Bell from '@lucide/svelte/icons/bell';

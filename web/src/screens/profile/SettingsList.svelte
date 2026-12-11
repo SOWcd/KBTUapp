@@ -57,6 +57,7 @@
   import { lookData } from '../../lib/state/looks.svelte';
   import LookPage from './LookPage.svelte';
   import { variant } from '../../lib/variant';
+  import './settings-open.css';
 
   let { editing = false, onlanyard }: { editing?: boolean; onlanyard?: () => void } = $props();
   const me = $derived(session.me);

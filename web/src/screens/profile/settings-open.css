@@ -1,0 +1,11 @@
+/* Settings, the open look (lib/variant.ts `settings`): no cards; the rows stand on the page itself between hairlines,
+   as the assistant's questions do. Its pages (SettingsSheet) wear it through .set-wrap.
+   Global on purpose: it restyles ui/Group and ui/Row from outside, for the looks' trial only */
+.set-wrap { display: contents; }
+.set-open .grp > .box { overflow: visible; border-radius: 0; background: none; box-shadow: none; }
+.set-open .grp .kb-row { padding-left: var(--s-1); border-radius: var(--r-s); }
+.set-open .grp .kb-row > .body { padding-right: var(--s-1); }
+.set-open .grp > .foot { margin-inline: var(--s-1); }
+/* groups with no caption follow each other closely, a full-width hairline between them (inside a group the line starts at the label) */
+.set-open > .sec:not(:has(.ghd)) { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 0.5px solid var(--separator); }
+.set-open .grp .box > .hd { padding-left: var(--s-1); } /* About's card title (AppCard) on the rows' edge */
