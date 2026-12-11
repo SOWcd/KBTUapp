@@ -149,6 +149,52 @@ test.describe('the floating button, its three looks', () => {
   });
 });
 
+// KBTU's psychologist: the service's page with booking as its one filled button, then the booking sheet in its two looks
+// (screens/sheets/Psych.svelte: the strip of days, ?psy=b the days down the page) and the booked hour, for the owner to
+// pick from (e2e/snapshots/ux: looked at, never compared, never committed). The free hours are made up here: qa.py's
+// server would ask the service's real page.
+test.describe('booking the psychologist, its two looks', () => {
+  const day = (n: number, ...hours: number[]) => hours.map((h) => Date.UTC(2026, 10, 25 + n, h - 5) / 1000); // Almaty's hours
+  const slots = [...day(1, 10, 11, 14, 15, 16), ...day(2, 9, 10, 14), ...day(5, 10, 11, 12, 14, 15, 16, 17), ...day(6, 11, 14, 15), ...day(7, 10, 14, 16), ...day(8, 12, 14)];
+  for (const v of ['a', 'b'] as const) test(`psy ${v}`, async ({ open, page, qa }, info) => {
+    qa.sql("UPDATE orgs SET slug = 'psy', kind = 'office', name = 'Psychological service' WHERE id = 1");
+    await page.route((u) => u.pathname === '/api/me', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const r = await route.fetch();
+      await route.fulfill({ response: r, json: { ...(await r.json()), psych: true } });
+    });
+    let booked: number | null = null;
+    await page.route((u) => u.pathname === '/api/slots', (route) => {
+      if (route.request().method() === 'POST') booked = route.request().postDataJSON().at;
+      return route.fulfill({ json: booked ? { booked } : { booked: null, slots, questions: [{ id: 'q', text: 'Format', options: ['Online', 'Offline'] }], needEmail: true,
+        name: 'Ali Nurlanov', phone: '+77010000000', email: 'ali@kbtu.kz' } });
+    });
+    const p = await settled(await open('Ali', { path: `/?psy=${v}` }));
+    const save = async (name: string) => {
+      await p.look(name);
+      expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/${name}-${info.project.name}.png`, animations: 'disabled' });
+    };
+    await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+    await p.page.getByRole('dialog').getByRole('button', { name: 'Psychological service', exact: true }).click();
+    const go = p.page.getByRole('dialog').last().getByRole('button', { name: tr('as.psych'), exact: true });
+    await expect(go).toBeVisible();
+    await expect(p.page.getByRole('dialog').last().locator('.more')).toBeAttached(); // its page is in
+    if (v === 'a') await save('psy-entry');
+    await go.click();
+    const sheet = p.page.getByRole('dialog', { name: tr('psy.head'), exact: true });
+    await sheet.getByRole('button', { name: '14:00', exact: true }).first().click();
+    await sheet.getByRole('radio', { name: tr('psy.offline'), exact: true }).click();
+    await save(`psy-${v}`);
+    await sheet.getByRole('note').scrollIntoViewIfNeeded();
+    await save(`psy-${v}-end`);
+    await sheet.getByRole('button', { name: new RegExp(`^${tr('psy.go')}`) }).click();
+    await expect(sheet.getByRole('button', { name: tr('psy.forget'), exact: true })).toBeVisible();
+    expect(booked).toBe(slots[2]);
+    if (v === 'a') await save('psy-booked');
+  });
+});
+
 // The Today preview on the design system (?ux=26, screens/afisha/Today26.svelte), looked at like the three above: on a
 // tall iPhone and on a budget Android's short screen (the next section must still show above the island), without
 // covers, over a dark poster, and over a near-white one under a title of several lines (the words must hold on it).
