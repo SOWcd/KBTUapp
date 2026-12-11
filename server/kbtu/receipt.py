@@ -20,27 +20,31 @@ from pathlib import Path
 
 from PIL import Image, ImageOps, ImageStat
 
-from . import media, pdfpages
+from . import media, pdfpages, receipt_heif
 
 log = logging.getLogger("kbtu.receipt")
 
 ASTANA = timezone(timedelta(hours=5))   # Kaspi prints "date and time in Astana"
 SIDE = 3000                             # a PDF page is rendered at ~290 dpi, at most this many pixels long
-PDF_SECONDS = 10                        # the child's wall time and CPU (pdfpages.py); a Kaspi receipt takes ~0.1 s
-PDF_MEMORY = 1 << 30                    # its address space
+MAX_UPLOAD_BYTES = 30 * 1024 * 1024     # a phone's original when the webview cannot shrink it (PaySheet)
+RENDER_SECONDS = 10                     # wall time and CPU for a PDF or HEIF child
+RENDER_MEMORY = 1 << 30                 # its address space
 DONATION_DIR = "donations"
 _ocr = threading.BoundedSemaphore(2)    # ponytail: two OCRs at a time; a rush of receipts waits its turn (~0.5 s each)
 
 
 def picture(data: bytes, tmp: Path) -> Image.Image:
-    """The upload as one upright RGB picture: an image as for photos, or the first page of a PDF, rendered in a child
-    process with hard limits (pdfpages.py: a crafted PDF costs only that child) in a temp folder under `tmp` (the
-    data's folder, not the image's /tmp, as an event's document)."""
-    if data[:5] != b"%PDF-":
+    """The upload as one upright RGB picture. The PDF or HEIF renderer runs in a child process with hard limits."""
+    if receipt_heif.matches(data):
+        try:
+            return media.decode(receipt_heif.render(data, SIDE, RENDER_SECONDS, RENDER_MEMORY, media.MAX_PIXELS))
+        except ValueError:
+            raise media.BadImage("not_heif") from None
+    if not data.startswith(b"%PDF-"):
         return media.decode(data)
     with tempfile.TemporaryDirectory(dir=tmp, prefix=".pdf-") as out:
         try:
-            page = pdfpages.run(data, Path(out), 1, SIDE, PDF_SECONDS, PDF_MEMORY, cut=True)[0]
+            page = pdfpages.run(data, Path(out), 1, SIDE, RENDER_SECONDS, RENDER_MEMORY, cut=True)[0]
         except ValueError as exc:
             raise media.BadImage(str(exc)) from None
         return media.decode(page.read_bytes())  # the child's PNG through the photos' own checks

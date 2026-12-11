@@ -23,7 +23,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
   import { time, nowTs } from '../../lib/time';
-  import { haptic, on } from '../../lib/tg';
+  import { haptic, inTelegram, on, onAndroid } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { shrink } from '../../lib/photo';
   import { fmtPhone } from '../../lib/phone';
@@ -37,13 +37,23 @@
   import Notice from '../../ui/Notice.svelte';
   import { burst } from '../../ui/burst';
 
+  const MAX_RECEIPT_BYTES = 30 * 1024 * 1024; // the paid receipt route's cap (receipt.MAX_UPLOAD_BYTES)
+  // Android Telegram gives the chooser the first MIME type as its main filter. Some file providers hide PDFs that way.
+  const receiptTypes = inTelegram && onAndroid ? undefined : 'image/*,application/pdf,.pdf,.heic,.heif';
+
   let { overlay, id }: { overlay: Overlay; id: Id } = $props();
 
   const e = $derived(eventById(id));
   let detail = $state<EventFull | null>(null);
   // always fresh, never the prefetched copy: the treasurer's name and phone come only with the seat held, and a copy
   // taken as the finger touched "Go" was asked before the hold
-  $effect(() => { api.event(id).then((x) => (detail = x)).catch(() => {}); });
+  $effect(() => {
+    let active = true;
+    api.event(id).then((x) => { if (active) detail = x; }).catch(() => {
+      if (active && !overlay.closing && !detail) say(t('pay.detailsFailed'), 'warning_3d');
+    });
+    return () => { active = false; };
+  });
   const until = $derived(e?.my?.holdUntil ?? null);
   let now = $state(nowTs());
   // the server's word closes the upload; the phone's clock only warns (a clock running ahead must not cost a paid seat)
@@ -80,8 +90,13 @@
     el.value = '';
     if (!file || busy || gone) return;
     count('paid.file');
-    if (file.size > 30 * 1024 * 1024) { say(t('ed.photoBig'), 'pleading_face_3d'); return; }
-    const job = shrink(file, 2400).then((f) => api.uploadReceipt(id, f)); // a PDF goes as it is (shrink can't draw it); OCR wants the detail
+    if (file.size > MAX_RECEIPT_BYTES) {
+      count('paid.fail');
+      say(t('pay.fileBig'), 'warning_3d');
+      return;
+    }
+    const body = file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? Promise.resolve(file) : shrink(file, 2400);
+    const job = body.then((f) => api.uploadReceipt(id, f));
     going.set(id, job);
     await settle(job);
   }
@@ -96,7 +111,11 @@
       if (owner.get(id) !== me) return;
       count('paid.fail');
       haptic.error();
-      say(x instanceof ApiErr && x.code === 'closed' ? t('pay.expired') : x instanceof ApiErr && x.code === 'rate_limited' ? t('pay.tooMany') : x instanceof ApiErr && x.message === 'not_receipt' ? t('pay.notReceipt') : x instanceof ApiErr && x.code === 'bad_input' ? t('ed.photoBad') : t('common.error'), 'warning_3d');
+      const error = x instanceof ApiErr ? x : null;
+      const key = error?.code === 'closed' ? 'pay.expired' : error?.code === 'rate_limited' ? 'pay.tooMany'
+        : error?.message === 'too_big' || error?.status === 413 ? 'pay.fileBig' : error?.message === 'not_receipt' ? 'pay.notReceipt'
+        : error?.code === 'bad_input' ? 'pay.fileBad' : 'common.error';
+      say(t(key), 'warning_3d');
     } finally { busy = false; if (going.get(id) === job) going.delete(id); }
   }
   function release() { if (busy) return; cancelGoing(id); close(overlay.id); }
@@ -109,6 +128,7 @@
     try {
       const x = await api.event(id);
       if (busy || owner.get(id) !== me) return;
+      detail = x;
       if (x.my?.status === 'going') { count('paid.bot'); received(x); }
       else if (eventById(id)?.my?.status === 'hold') put(x); // an older read must not overwrite a paid ticket
     } catch { /* offline: the next return checks again */ }
@@ -163,7 +183,7 @@
   {#snippet footer()}
     <Button kind="primary" size="l" full loading={busy} disabled={gone} onclick={() => picker?.click()}>{#snippet icon()}<ReceiptIcon size={18} />{/snippet}{doubt.length ? t('pay.another') : t('pay.upload')}</Button>
     {#if doubt.length}<div class="rel"><Button kind="plain" size="m" onclick={keep}>{t('pay.keep')}</Button></div>{/if}
-    <input type="file" accept="image/*,application/pdf" hidden bind:this={picker} onchange={upload} />
+    <input type="file" accept={receiptTypes} hidden bind:this={picker} onchange={upload} />
   {/snippet}
 </Sheet>
 
