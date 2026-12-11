@@ -152,6 +152,7 @@
   .l-poster { --hh: clamp(380px, 60vh, 540px); padding-top: 76px; }
   .l-poster :global(.slab) { padding: var(--s-6) 20px 22px; }
   .l-poster.pics :global(.slab) { padding-bottom: var(--s-6); }
+  .l-poster.clip :global(.slab) { padding-right: 60px; } /* the clip's sound button, as above */
   .l-poster :global(.ttl) { font-size: var(--fs-title); line-height: 1.06; }
   @media (max-width: 350px) { .l-poster :global(.ttl) { font-size: var(--fs-t1); } }
   .l-poster:not(.deep, .nopic) :global(.slab)::before { content: ''; position: absolute; inset: -120% 0 0; z-index: -1; background: var(--media-scrim); }
