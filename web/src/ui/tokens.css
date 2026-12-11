@@ -202,10 +202,10 @@
         readable over a photo too) and thick (text-heavy: menus, alerts). --solid takes each to near opaque.
      2. solid surface: content. --surface cards on the ground, --sheet under a sheet's content.
      3. quiet fill: flat controls inside content (--fill, --fill-2 above): no rim, no fringe, no shadow. */
-  --glass-bar: rgb(28 28 30 / calc(0.45 + 0.51 * var(--solid)));
-  --glass-regular: rgb(28 28 30 / calc(0.6 + 0.36 * var(--solid)));
+  --glass-bar: rgb(28 28 30 / calc(0.28 + 0.68 * var(--solid)));
+  --glass-regular: rgb(28 28 30 / calc(0.4 + 0.56 * var(--solid)));
   --glass-thick: rgb(36 36 38 / calc(0.9 + 0.06 * var(--solid)));
-  --glass-filter: blur(20px) saturate(160%) brightness(1.04);
+  --glass-filter: blur(20px) saturate(180%) brightness(0.78); /* the dimming is the filter's, not a tint's: what is behind shows its colour, white words still hold on a white photo */
   --glass-filter-thick: blur(24px) saturate(190%); /* menus, alerts: large glass, near opaque (--glass-thick) */
   --glass-rim-w: 1.2px;
   --glass-rim-hi: rgba(255, 255, 255, 0.95); --glass-rim-mid: rgba(255, 255, 255, 0.35); /* the arc facing the light */
@@ -290,10 +290,10 @@
   /* floating glass on the pale ground: white rims vanish on white, so it shows by its shadow and a hair of neutral
      edge the bright arc breaks like glare (a dark drawn outline read as a sticker); the fringes, faint, inside the
      body. The bars' body is every island's here: dark ink on a clearer one was lost over a dark photo */
-  --glass-bar: rgb(250 251 255 / calc(0.62 + 0.35 * var(--solid)));
+  --glass-bar: rgb(250 251 255 / calc(0.46 + 0.51 * var(--solid)));
   --glass-regular: var(--glass-bar);
   --glass-thick: rgb(255 255 255 / calc(0.9 + 0.07 * var(--solid)));
-  --glass-filter: blur(8px) saturate(190%);
+  --glass-filter: blur(12px) saturate(190%) brightness(1.12);
   --glass-rim-w: 1.4px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.85);
   --glass-rim-lo: rgba(0, 0, 0, 0.16); --glass-rim-base: rgba(0, 0, 0, 0.09);

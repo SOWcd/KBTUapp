@@ -660,4 +660,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     ) STRICT;
     CREATE INDEX group_found_starts ON group_found(starts_at);
     CREATE INDEX group_found_event ON group_found(event_id);"""),
+    # "The creator may see my name and phone" is gone (owner, Dec 11): the answers, the phones and their log rows with it
+    (319, """DROP TABLE name_share;
+    DELETE FROM audit_log WHERE action = 'name_share';"""),
 ]
