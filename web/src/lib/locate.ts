@@ -7,6 +7,7 @@ export type NoFix = 'denied' | 'none';
 
 const web = () => new Promise<Fix | NoFix>((ok) => {
   if (!navigator.geolocation) return ok('none');
+  setTimeout(() => ok('none'), 60_000); // its own timeout waits for the permission question, maybe forever
   navigator.geolocation.getCurrentPosition(
     ({ coords: c }) => ok({ lat: c.latitude, lon: c.longitude, acc: c.accuracy }),
     (e) => ok(e.code === e.PERMISSION_DENIED ? 'denied' : 'none'),
@@ -23,8 +24,14 @@ export async function locate(): Promise<Fix | NoFix> {
       if (!m) return;
       const ask = () => tgTry(() => {
         if (!m.isLocationAvailable) return ok(null);
-        if (m.isAccessRequested && !m.isAccessGranted) { m.openSettings(); return ok('denied'); }
-        m.getLocation((d) => ok(d ? { lat: d.latitude, lon: d.longitude, acc: d.horizontal_accuracy ?? null } : m.isAccessGranted ? 'none' : 'denied'));
+        // asked every time: the flags are only read again by the request itself, so a yes given in the settings counts
+        const refused = m.isAccessRequested && !m.isAccessGranted;
+        m.getLocation((d) => {
+          if (d) return ok({ lat: d.latitude, lon: d.longitude, acc: d.horizontal_accuracy ?? null });
+          if (m.isAccessGranted) return ok('none');
+          if (refused) tgTry(() => m.openSettings()); // not right after a first no
+          ok('denied');
+        });
       });
       if (m.isInited) ask(); else m.init(ask);
       there = true;
