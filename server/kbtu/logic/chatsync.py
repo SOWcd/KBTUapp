@@ -1,6 +1,6 @@
 """A club's members mirrored from its Telegram chats (CHAT_SYNC=1).
 
-A leader links the club's main group (Studio -> Chats, chattree.follow), the creator any chat (admin chatsync): a club's main chat is its membership, a department's chat that
+A leader links the club's main group (Studio -> Chats, chattree.follow), the creator any chat (admin chatsync), chatauto.py the biggest one: a club's main chat is its membership, a department's chat that
 department. The bot is an admin there (no rights needed) and hears chat_member updates: someone in the chat who is a
 verified student (Microsoft, students.manual = 0) on the policy in force joins the club as a Member, or the department
 if already in the club; leaving or kicked takes them out the way a manual removal does (teams._remove; set_dept), audited
@@ -360,8 +360,8 @@ def link(con, slug: str, chat: int, kind: str, tag: str | None = None, actor: in
 
 def unlink(con, chat: int, actor: int | None = None) -> bool:
     with tx(con):
-        if con.execute("DELETE FROM chat_sync WHERE chat_id = ?", (chat,)).rowcount:
-            log_action(con, actor, "chat_sync_unlink", f"chat:{chat}")
+        if r := con.execute("DELETE FROM chat_sync WHERE chat_id = ? RETURNING org_id, kind", (chat,)).fetchone():
+            log_action(con, actor, "chat_sync_unlink", f"chat:{chat}", json.dumps({"org": r["org_id"], "kind": r["kind"]}))
             return True
     return False
 

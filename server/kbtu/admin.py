@@ -234,6 +234,7 @@
   .venv/bin/python -m kbtu.admin chatsync link <club slug> <chat id> main | dept "<department tag>"   a club's Telegram chat
                                 mirrored into its members (CHAT_SYNC=1; the bot an admin there): main = the membership, dept =
                                 that department (logic/chatsync.py). chatsync list | chatsync unlink <chat id>
+  .venv/bin/python -m kbtu.admin chatsync auto                   the main groups linked by themselves, and those in doubt (logic/chatauto.py)
   .venv/bin/python -m kbtu.admin chatsync run <chat id> [--apply]   a sweep by the server's bot (resumes after a restart; a
                                 paused link runs again): without --apply a dry run; waits and prints counts only, never names
   .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: replay erasures and certificate
@@ -796,6 +797,12 @@ def _chatsync(con, cfg, rest: list[str]) -> None:
         elif sub == ["link"] and len(rest) in (4, 5) and re.fullmatch(r"-?\d+", rest[2]) and (rest[3:] == ["main"] or rest[3] == "dept" and rest[4:]):
             chatsync.link(con, rest[1], int(rest[2]), rest[3], rest[4] if rest[4:] else None)
             print("linked: chatsync run", rest[2], "for a dry run")
+        elif sub == ["auto"] and len(rest) == 1:
+            from .logic import chatauto
+            got = chatauto.state(con)
+            print("linked by themselves:", len(got["linked"]), *got["linked"])
+            for g in got["ask"]:
+                print("in doubt:", one(con, "SELECT slug FROM orgs WHERE id = ?", g["org"])[0], g["chat"], g["title"], g["members"], g["why"])
         elif sub == ["unlink"] and len(rest) == 2 and ids:
             print("unlinked" if chatsync.unlink(con, ids[0]) else "no such link")
         elif sub == ["run"] and ids and rest[2:] in ([], ["--apply"]):
