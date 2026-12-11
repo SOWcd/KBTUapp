@@ -264,7 +264,7 @@ def test_left_the_club_still_in_the_group(club):
     c, cfg, con, org = club
     feed(con, upd(MAIN, 1, "left", "member"))
     uid = uid_of(con, 1)
-    assert c.post(f"/api/orgs/{org}/members/{uid}/remove", headers=tma(1), json={}).status_code == 200
+    assert c.delete(f"/api/orgs/{org}/members/{uid}", headers=tma(1)).status_code == 204
     call = tg_api({1: "member"})
     while asyncio.run(chatsync.ask_step(con, call)):
         pass
