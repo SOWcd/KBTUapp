@@ -18,7 +18,6 @@ EN = {
     "remind_2h_team": ("⏰ In 2 hours — <b>{title}</b>\n📍 {place}", "Open the event"),
     "group_on": ("👋 On duty. This chat is linked to KBTU App; I check join requests myself.", "Open KBTU App"),
     "all_none": ("👀 Nobody to call yet: I don't know anyone here. I'll remember whoever writes.", ""),
-    "all_soon": ("⏳ Everyone was just called. Try again in a few minutes.", ""),
     "all_app": ("📲 Only people signed up in KBTU App can call everyone.", ""),
     "group_off": ("👋 Hi! This chat is not linked yet. A chat admin makes me an admin, then opens Studio → Chats → “Link a group” in the app.", "Open KBTU App"),
     "meet_call": ("⏰ In an hour — <b>{title}</b>\n📍 {place}\nIf you have no class at that time, attendance is required.", "Open the event"),
