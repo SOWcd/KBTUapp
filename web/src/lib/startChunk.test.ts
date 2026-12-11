@@ -62,8 +62,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +400 for the frozen scroll's sweep (ui.svelte.ts close) and the lazy lib/unstick.ts in the start's import map.
  *  +3,400 for Svelte 5.57.1 -> 5.60.1 (PR 963: +3,354 measured): its client runtime grew (runtime.js, batch.js), nothing
  *  of ours did; lower it when a later Svelte gives some back.
- *  +200 for the iPhone's own back swipe (158,388 measured): lib/tg.ts ends what our Back animates after it. */
-const MAX_START_GZIP = 158_500;
+ *  +100 for the Today card's three looks (158,323 measured): lib/ux.ts, the start, reads which one this device shows.
+ *  +200 for the iPhone's own back swipe (+200 measured): lib/tg.ts ends what our Back animates after it. */
+const MAX_START_GZIP = 158_600;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

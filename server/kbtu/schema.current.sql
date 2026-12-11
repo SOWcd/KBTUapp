@@ -1109,12 +1109,6 @@ CREATE TABLE member_tags (
         PRIMARY KEY (tag_id, user_id)
     ) STRICT;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE name_share (  -- my answer to "show the creator my name and phone?" (logic/nameshare.py)
-      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      version TEXT NOT NULL,
-      shared  INTEGER NOT NULL CHECK (shared IN (0, 1)),  -- 0: said no or withdrew (never asked again)
-      phone   TEXT CHECK (phone IS NULL OR shared = 1),   -- from Telegram's signed requestContact only
-      at      INTEGER NOT NULL) STRICT;
 CREATE TABLE notification_days (
       day INTEGER NOT NULL,
       category TEXT NOT NULL,

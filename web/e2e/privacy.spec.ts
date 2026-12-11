@@ -147,28 +147,6 @@ test('withdrawing my consent to club event reports erases my marks in them', asy
   expect(query(qa, `SELECT user_id FROM club_report_marks WHERE user_id = ${ALI}`)).toEqual([]);
 });
 
-test('turning off "the creator may see my name" deletes my phone and takes me off his list', async ({ open, qa }) => {
-  // on as Telegram's phone dialog would leave it (it can't run in a test): a yes with a made-up phone
-  qa.sql(`INSERT INTO name_share (user_id, version, shared, phone, at) VALUES (${ALI}, 'ns1', 1, '+77000000000', strftime('%s'));`);
-  const listed = () => py<number[]>(qa, 'from kbtu.logic import nameshare\nprint(json.dumps([r[0] for r in nameshare.listing(con)]))');
-  expect(listed()).toEqual([1002]);
-  const ali = await open('Ali');
-  let privacy = await settingsPage(ali, 'set.privacy');
-  const sw = () => privacy.getByRole('switch', { name: tr('ns.row'), exact: true });
-  await expect(sw()).toBeChecked();
-  await ali.look('name for the creator on');
-
-  await flip(sw());
-  await expect(sw()).not.toBeChecked();
-  privacy = await relaunch(ali, 'set.privacy');
-  await expect(sw()).not.toBeChecked();
-  await ali.look('name for the creator off after a relaunch');
-  expect((await ali.api<{ nameShare: unknown }>('/api/me')).nameShare).toEqual({ on: false, phone: false });
-  // the no is kept (never asked again), without the phone
-  expect(query(qa, `SELECT shared, phone, version FROM name_share WHERE user_id = ${ALI}`)).toEqual([{ shared: 0, phone: null, version: 'ns1' }]);
-  expect(listed()).toEqual([]);
-});
-
 test('clearing my birthday removes the date and stops telling my friends', async ({ open, qa }) => {
   const ali = await open('Ali');
   let about = await settingsPage(ali, 'set.aboutMe');
