@@ -46,9 +46,9 @@
   import { haptic } from '../../lib/tg';
   import { campusPoint, roomOf, floorOf, nearRooms, spotOf, placeSpot } from '../../lib/map';
   import { campusPlace } from '../../lib/campusPlace';
-  import { FRAMES, HAS, widthAt, overview, labelsOf, labelData, shutOf, type Ver } from '../../lib/mapgl';
+  import { FRAMES, HAS, NUM_TIER, widthAt, overview, labelsOf, labelData, shutOf, areasOf, inArea, type Ver } from '../../lib/mapgl';
   import type { Map as GLMap, MapMouseEvent, GeoJSONSource } from 'maplibre-gl';
-  import { pinData as pinDataOf, styleSync, makeMap, wireMap } from './mapLayers';
+  import { pinData as pinDataOf, foundData, foundInk, styleSync, makeMap, wireMap } from './mapLayers';
   import 'maplibre-gl/dist/maplibre-gl.css';
   import uniqRooms from '../../assets/map/uniq-rooms.json';
   import { UNITS, toPlan, fromPlan, fromMain, toMain, openVer, ringsOf } from './planUnits';
@@ -150,8 +150,13 @@
   // the room looked for is the first to get its place among the labels: its ring is never round nothing. While its
   // flag names it (the card is up), the plan's own smaller words under the ring (hush) step aside: one name, not two (owner, Dec 5)
   const words = () => labelData(fr, (orig && ver === 'old' ? [] : labelsOf(ver, cur, look === 'dark', (k) => t(`kmap.${k}` as 'kmap.canteen'), room ?? ''))
-    .filter((l) => !hush || Math.hypot(l.u - hush[0], (l.v - hush[1]) * AR) > 0.035), orig ? [] : shutOf(ver, cur, look === 'dark'));
-  const wordsNow = () => `${ver}|${cur}|${look}|${i18n.lang}|${orig}|${room}|${hush}`;
+    .filter((l) => !hush || Math.hypot(l.u - hush[0], (l.v - hush[1]) * AR) > 0.035)
+    // a lit room's own number or name is its flag: bright on the light, a name's weight, first to its place
+    .map((l) => (shine.some((a) => inArea(a, l.u, l.v)) ? { ...l, color: foundInk(look === 'dark'), rank: -1, tier: l.tier >= NUM_TIER ? 0 : l.tier } : l)), orig ? [] : shutOf(ver, cur, look === 'dark'));
+  const wordsNow = () => `${ver}|${cur}|${look}|${i18n.lang}|${orig}|${room}|${hush}|${shine.length}`;
+  // the found room's floor, lit (mapLayers.ts foundData); the accent is the brand's
+  const found = () => foundData(fr, shine, look === 'dark', getComputedStyle(panel).getPropertyValue('--accent').trim() || '#3B6BFF');
+  $effect(() => { const d = found(); if (ready) untrack(() => (map.getSource('found') as GeoJSONSource).setData(d)); });
   const pinData = () => pinDataOf(fr, [...flaws.here, ...(flaws.draft && flaws.draft.f === cur && flaws.draft.ver === ver ? [flaws.draft] : [])]);
   $effect(() => { const d = pinData(); if (ready) untrack(() => (map.getSource('pins') as GeoJSONSource).setData(d)); });
   // the map is given what changed since it was last given it (mapLayers.ts styleSync)
@@ -327,15 +332,20 @@
   // where the room's number stands on this map (Uni-Q's: read off the plan; the drawn ones: their own labels); 251a is
   // another room than 251; ours rings Uni-Q's number where it draws none (ringsOf). A named place is a point of Uni-Q's plan
   const spots = $derived(onRoomFloor ? ringsOf(ver, cur, room!) : ver !== 'old' && at && at.f === cur ? [fromMain(ver, at.u, at.v)] : []);
+  // on our map the room's whole floor is lit instead (every hall of a place with several: the three libraries), and
+  // its own number or name on the plan is its flag: no ring, nothing in the DOM. Not while a way is being picked or shown
+  const lit = $derived(onRoomFloor ? areasOf(ver, cur, room!) : []);
+  const shine = $derived(routing ? [] : lit);
   // the found place's ring while its flag names it: the plan's words step aside there (words above)
-  const hush = $derived(card && spots.length ? spots[0] : null);
+  const hush = $derived(card && spots.length && !lit.length ? spots[0] : null);
   // not numbered on the plan: its nearest numbers show roughly where it is (nearRooms)
-  const near = $derived(ver === 'old' || !onRoomFloor || spots.length ? [] : nearRooms(ROOMS[cur], room!, FRAMES.main.ar).map(([, [u, v]]) => fromMain(ver, u, v)));
+  const near = $derived(ver === 'old' || !onRoomFloor || spots.length || lit.length ? [] : nearRooms(ROOMS[cur], room!, FRAMES.main.ar).map(([, [u, v]]) => fromMain(ver, u, v)));
   /** glide to show all of `pts` above the card (mapCamera.ts fitOf) */
   function frame(pts: number[][]) { const f = fitOf(pts); glideTo(f.u, f.v, f.zoom, true); }
   $effect(() => {
     if (!onRoomFloor) return;
-    if (spots.length) glideTo(spots[0][0], spots[0][1], 3.2, true); // framed above the room's card
+    if (lit.length) frame(lit.flatMap((l) => l.flatMap((u, i) => (i % 2 ? [] : [[u, l[i + 1]]])))); // the lit floor whole, every hall of it
+    else if (spots.length) glideTo(spots[0][0], spots[0][1], 3.2, true); // framed above the room's card
     else if (glided) return;
     else if (near.length) { say(t('map.lookHere', { room: room! }), 'pleading_face_3d'); frame(near); }
     else { glided = true; say(t(ver !== 'old' ? 'map.notFound' : 'map.noRoom', { room: room! }), 'pleading_face_3d'); } // the old plan won't have it either
@@ -352,7 +362,7 @@
     if (map) return;
     const dark = look === 'dark';
     layers.seed({ ver, cur, dark, wk: wordsNow() });
-    map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData() });
+    map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData(), found: found() });
     map.getCanvasContainer().append(plan); // over the canvas, inside what MapLibre listens on
     wireMap(map, { first, follow, rest, tap, ready: () => (ready = true) });
     map.once('idle', () => (sharp = false));
@@ -388,7 +398,7 @@
     <div class="gl" bind:this={gl}></div>
     <div class="plan" bind:this={plan} style:aspect-ratio="1 / {AR}">
       <!-- what stands on the plan: the room found, the way, the tints, my flaws' marks -->
-      <MapMarks rt={shown} {cur} {ver} ar={AR} {routing} {spots} {near} {card} {cardTitle} {freeHere} flawsHere={flaws.here} okId={flaws.okId} seen={flaws.seen} draft={flaws.draft} />
+      <MapMarks rt={shown} {cur} {ver} ar={AR} {routing} spots={lit.length ? [] : spots} {near} {card} {cardTitle} {freeHere} flawsHere={flaws.here} okId={flaws.okId} seen={flaws.seen} draft={flaws.draft} />
     </div>
   </div>
   <!-- the top: the floors, and the "more" button where the web app's pill doesn't carry it -->

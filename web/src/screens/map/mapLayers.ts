@@ -90,6 +90,34 @@ export const pinData = (fr: Frame, pts: { u: number; v: number }[]) => ({ type: 
   .map(({ u, v }) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: lngLat(fr, u, v) } })) });
 const pinLayer = { id: 'pins', type: 'symbol', source: 'pins', layout: { 'icon-image': 'pin', 'icon-allow-overlap': true } } as LayerSpecification;
 
+/** A found room on our map: its whole floor lit, not a ring on its number (every hall of a place with several: the
+ *  three libraries). Three looks while the owner picks one, ?found=spot|ink: glow (the default): the floor washed in
+ *  the accent, a crisp edge and a soft light round it; spot: the rest of the floor dimmed, the room as it is under a
+ *  bright edge; ink: the app's black and white, no colour. Drawn by MapLibre under the labels: nothing of it is in
+ *  the DOM or moves on a timer, so it costs a phone nothing */
+type FoundLook = 'glow' | 'spot' | 'ink';
+const foundLook = (): FoundLook => (['spot', 'ink'] as const).find((v) => v === new URLSearchParams(location.search).get('found')) ?? 'glow';
+/** the name printed in a lit room: bright on its light */
+export const foundInk = (dark: boolean) => (dark ? '#ffffff' : foundLook() === 'glow' ? '#16296b' : '#0b1020');
+/** areas: outlines [u, v, u, v, ...] (lib/mapgl.ts areasOf) */
+export function foundData(fr: Frame, areas: number[][], dark: boolean, accent: string) {
+  const d = dark ? 1 : 0, mono = dark ? '#ffffff' : '#0b1020', FOUND = foundLook();
+  const [ink, edge, wash, glow] = FOUND === 'glow' ? [accent, dark ? '#8fa8ff' : accent, [0.2, 0.36][d], [0.3, 0.5][d]]
+    : FOUND === 'spot' ? [accent, dark ? '#ffffff' : accent, [0.1, 0.14][d], 0] : [mono, mono, [0.1, 0.16][d], 0];
+  const ring = (l: number[]) => [...l.keys()].filter((i) => i % 2 === 0).concat(0).map((i) => lngLat(fr, l[i], l[i + 1]));
+  const shape = (properties: Record<string, unknown>, coordinates: number[][][]) => ({ type: 'Feature' as const, properties, geometry: { type: 'Polygon' as const, coordinates } });
+  return { type: 'FeatureCollection' as const, features: [
+    // spot: everything but the rooms sinks towards the ground round the building (far past the sheet's edges)
+    ...(FOUND === 'spot' && areas.length ? [shape({ rest: true, ink: dark ? '#05060a' : '#dce0ea', wash: [0.6, 0.62][d] }, [ring([-9, -9, 10, -9, 10, 10, -9, 10]), ...areas.map(ring)])] : []),
+    ...areas.map((l) => shape({ rest: false, ink, edge, wash, glow }, [ring(l)])),
+  ] };
+}
+const foundLayers = [
+  { id: 'foundFill', type: 'fill', source: 'found', paint: { 'fill-color': ['get', 'ink'], 'fill-opacity': ['get', 'wash'], 'fill-antialias': false } },
+  { id: 'foundGlow', type: 'line', source: 'found', filter: ['!', ['get', 'rest']], layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'ink'], 'line-opacity': ['get', 'glow'], 'line-width': 12, 'line-blur': 10 } },
+  { id: 'foundEdge', type: 'line', source: 'found', filter: ['!', ['get', 'rest']], layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'edge'], 'line-width': 2 } },
+] as unknown as LayerSpecification[];
+
 /** what the map should show now; `wk` keys the labels' data, `sc` the 2023 plan's floor laid over (0: none) */
 type Want = { ver: Ver; cur: number; dark: boolean; fr: Frame; wk: string; sc: number; words: () => Parameters<GeoJSONSource['setData']>[0] };
 
@@ -131,8 +159,9 @@ export function styleSync(map: () => GLMap, gone: () => boolean) {
  *  keyboard or box zoom; the double tap is ours), the plan, the labels and the pins' places as its style */
 export function makeMap(o: {
   container: HTMLElement; view: { center: LngLat | [number, number]; zoom: number }; constrain: (at: LngLat, zoom: number) => { center: LngLat; zoom: number };
-  fr: Frame; ver: Ver; dark: boolean; cur: number; words: Parameters<GeoJSONSource['setData']>[0]; pins: ReturnType<typeof pinData>;
+  fr: Frame; ver: Ver; dark: boolean; cur: number; words: Parameters<GeoJSONSource['setData']>[0]; pins: ReturnType<typeof pinData>; found: ReturnType<typeof foundData>;
 }): GLMap {
+  const [shut, ...words] = wordLayers(o.fr, o.ver); // the found room's light: over a staff zone's block, under every word
   const map = new GLMap({
     container: o.container, ...o.view, attributionControl: false, renderWorldCopies: false, fadeDuration: 250,
     dragRotate: false, pitchWithRotate: false, touchPitch: false, keyboard: false, boxZoom: false, doubleClickZoom: false,
@@ -142,7 +171,7 @@ export function makeMap(o: {
     // One scrolled back to comes from the browser's cache under its coarser parent, as on the first visit
     maxTileCacheZoomLevels: 2,
     validateStyle: false, // the style is ours: checking it took ~80 ms of the start at 4x CPU
-    style: { version: 8, sources: { plan: planSource(o.fr, o.ver, o.dark, o.cur), words: { type: 'geojson', data: o.words }, pins: { type: 'geojson', data: o.pins } }, layers: [planLayer(inkOf(o.ver, o.dark)), ...wordLayers(o.fr, o.ver), pinLayer] } as StyleSpecification,
+    style: { version: 8, sources: { plan: planSource(o.fr, o.ver, o.dark, o.cur), words: { type: 'geojson', data: o.words }, pins: { type: 'geojson', data: o.pins }, found: { type: 'geojson', data: o.found } }, layers: [planLayer(inkOf(o.ver, o.dark)), shut, ...foundLayers, ...words, pinLayer] } as StyleSpecification,
   });
   map.touchZoomRotate.disableRotation();
   // a label's plate (Uni-Q's numbers cover the tiny printed ones): one flat square, coloured and stretched by the layer

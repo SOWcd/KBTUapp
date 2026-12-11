@@ -182,6 +182,18 @@ describe('the map frame', () => {
     const made = (await import('../assets/map/labels.json')).default;
     expect(JSON.stringify(made) === JSON.stringify(allLabels((f: string) => svgs[`/src/assets/map/${f}`])), 'run node tools/map/labels.mjs').toBe(true);
   });
+  it("our map's room outlines are its floor files' rooms as they are now; the library is all its halls", async () => {
+    const { allAreas } = await import('../../tools/map/areas.mjs' as string);
+    const geo = import.meta.glob('/tools/map/floor-*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const made = (await import('../assets/map/areas.json')).default;
+    expect(JSON.stringify(made) === JSON.stringify(allAreas((f: string) => geo[`/tools/map/${f}`])), 'run node tools/map/areas.mjs').toBe(true);
+    const { areasOf, inArea, roomAt } = await import('./mapgl');
+    expect(areasOf('kbtu', 1, '158')).toHaveLength(3);
+    const [hall] = areasOf('kbtu', 2, '251'), [[u, v]] = roomAt('kbtu', 2, '251');
+    expect(inArea(hall, u, v)).toBe(true); // its number stands on its lit floor
+    expect(inArea(hall, u + 0.2, v)).toBe(false);
+    expect(areasOf('main', 2, '251')).toEqual([]); // the other maps ring the number
+  });
   it('room numbers are labels on every map: found by the room, sized to it, halls first', async () => {
     const { roomAt, labelsOf, shutOf, STEPS, NUM_TIER } = await import('./mapgl');
     for (const ver of ['main', 'old', 'kbtu'] as const) expect(roomAt(ver, 3, '303'), ver).toHaveLength(1);

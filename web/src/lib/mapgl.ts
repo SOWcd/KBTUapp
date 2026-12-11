@@ -8,6 +8,7 @@ import uniq from '../assets/map/uniq-tiles.json';
 import uniqRooms from '../assets/map/uniq-rooms.json';
 import boxes from '../assets/map/boxes.json';
 import zones from '../assets/map/zones.json';
+import areas from '../assets/map/areas.json';
 import { SPOTS, normRoom } from './map';
 
 export const Z0 = 6, LEVELS = 4, SHEET = 8192;
@@ -67,6 +68,21 @@ export function roomAt(ver: Ver, floor: number, room: string): number[][] {
   if (ver === 'main') return ROOMS[floor]?.[room] ?? [];
   return (DRAWN[ver][floor] ?? []).filter((r) => isRoom(r) && roomName(r) === room).map((r) => [r[0], r[1]]);
 }
+
+/** A found room's whole floor on our map, as outlines [u, v, u, v, ...] (tools/map/areas.mjs): the room's own, or
+ *  every hall of the named place it stands for (the library is 158, and two halls more). None: a map or a room
+ *  without one, ringed on its number as before */
+const AREAS = areas as unknown as Record<string, Record<string, number[][]>>;
+export function areasOf(ver: Ver, floor: number, room: string): number[][] {
+  const on = ver === 'kbtu' ? AREAS[floor] : undefined, place = SPOTS.find((s) => s.room === room)?.k;
+  return (place && on?.[place]) || on?.[room] || [];
+}
+/** is a point of the plan in an outline */
+export const inArea = (l: number[], u: number, v: number): boolean => {
+  let odd = false;
+  for (let i = 0, j = l.length - 2; i < l.length; j = i, i += 2) if ((l[i + 1] > v) !== (l[j + 1] > v) && u < l[i] + ((v - l[i + 1]) * (l[j] - l[i])) / (l[j + 1] - l[i + 1])) odd = !odd;
+  return odd;
+};
 
 type Label = { u: number; v: number; t: string; s: number; turn: number; left: boolean; tier: number; color: string; halo: string; space: number; alpha: number; rank: number; plate: boolean };
 const INK = ['#1c1c1e', '#e5e5ea'], PAPER = ['#ffffff', '#0d0d0d'];

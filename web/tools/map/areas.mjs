@@ -1,0 +1,103 @@
+// Each room's floor on our map as an outline: the campus map lights a found room's whole floor, not a ring on its
+// number (lib/mapgl.ts areasOf). Read off the floor files: a room is the `$room` shape (a rect, or a path of strips)
+// its number stands in; a named place (data-t: the three libraries) every shape one of its names stands in.
+// `node tools/map/areas.mjs` writes src/assets/map/areas.json; map.test.ts fails while it is stale.
+//   { floor: { room or name: [outline, ...] } }, an outline [u, v, u, v, ...] in fractions of our frame
+import { labelsOf } from './labels.mjs';
+
+const FRAME = [120, 130, 1000], G = 2, RISE = 7; // the frame in the files' units; the grid: half a unit, the files' own step
+const num = (s, k) => new RegExp(`\\s${k}="([^"]*)"`).exec(s)?.[1];
+
+/** a path's or a rect's closed pieces as [[x, y], ...] (the room shapes use M, H, V, L and Z only) */
+function pieces(tag) {
+  if (tag.startsWith('<rect')) {
+    const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) => +num(tag, k));
+    return [[[x, y], [x + w, y], [x + w, y + h], [x, y + h]]];
+  }
+  const out = []; let at = [0, 0];
+  for (const [, c, args] of (num(tag, 'd') ?? '').matchAll(/([MLHVZ])([^MLHVZ]*)/g)) {
+    const n = args.trim().split(/[\s,]+/).filter(Boolean).map(Number);
+    if (c === 'M') out.push([]);
+    if (c === 'Z') continue;
+    for (let i = 0; i < n.length; i += c === 'H' || c === 'V' ? 1 : 2) {
+      at = c === 'H' ? [n[i], at[1]] : c === 'V' ? [at[0], n[i]] : [n[i], n[i + 1]];
+      out[out.length - 1].push(at);
+    }
+  }
+  return out;
+}
+const inside = (p, x, y) => p.reduce((odd, [ax, ay], i) => {
+  const [bx, by] = p[(i + 1) % p.length];
+  return (ay > y) !== (by > y) && x < ax + ((y - ay) * (bx - ax)) / (by - ay) ? !odd : odd;
+}, false);
+
+/** the pieces' union as one outline: filled on the half-unit grid, its edge walked, the stair of strips smoothed */
+function outline(ps) {
+  const xs = ps.flat().map((p) => p[0]), ys = ps.flat().map((p) => p[1]);
+  const x0 = Math.floor(Math.min(...xs) * G) - 1, y0 = Math.floor(Math.min(...ys) * G) - 1;
+  const w = Math.ceil(Math.max(...xs) * G) - x0 + 2, h = Math.ceil(Math.max(...ys) * G) - y0 + 2, on = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const x = (x0 + i + 0.5) / G, y = (y0 + j + 0.5) / G;
+    if (ps.some((p) => inside(p, x, y))) on[j * w + i] = 1;
+  }
+  // the floor left in sight: a wall's top face is drawn RISE units up the sheet and hides that much of the room's
+  // far end, and half a wall's width hides its sides (the light would spill over the walls)
+  const raw = on.slice(), was = (i, j) => i >= 0 && j >= 0 && i < w && j < h && raw[j * w + i];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) on[j * w + i] = was(i, j) && was(i - G, j) && was(i + G, j) && was(i, j - G) && was(i, j + RISE * G) ? 1 : 0;
+  const full = (i, j) => i >= 0 && j >= 0 && i < w && j < h && on[j * w + i];
+  const next = new Map(); // each edge of the filled cells with the inside on its right, by its start
+  const edge = (a, b, c, d) => { const k = `${a},${b}`; (next.get(k) ?? next.set(k, []).get(k)).push([c, d]); };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    if (!on[j * w + i]) continue;
+    if (!full(i, j - 1)) edge(i, j, i + 1, j);
+    if (!full(i + 1, j)) edge(i + 1, j, i + 1, j + 1);
+    if (!full(i, j + 1)) edge(i + 1, j + 1, i, j + 1);
+    if (!full(i - 1, j)) edge(i, j + 1, i, j);
+  }
+  let best = [], most = 0;
+  for (const [k, outs] of next) while (outs.length) {
+    const loop = []; let at = k.split(',').map(Number), to = outs.pop();
+    for (;;) { loop.push(at); at = to; const o = next.get(`${at[0]},${at[1]}`); if (!o?.length) break; to = o.pop(); }
+    const area = Math.abs(loop.reduce((s, [ax, ay], i) => { const [bx, by] = loop[(i + 1) % loop.length]; return s + ax * by - bx * ay; }, 0));
+    if (area > most) { most = area; best = loop; }
+  }
+  if (best.length < 4) return [];
+  return smooth(best.map(([i, j]) => [(x0 + i) / G, (y0 + j) / G]), 1.5);
+}
+/** Douglas-Peucker on a closed line: a strip's step under `eps` units is the tracing's noise, not a corner */
+function smooth(loop, eps) {
+  const far = (a, b, p) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); return l ? Math.abs(dx * (a[1] - p[1]) - dy * (a[0] - p[0])) / l : Math.hypot(p[0] - a[0], p[1] - a[1]); };
+  const cut = (pts) => {
+    let at = 0, most = 0;
+    for (let i = 1; i < pts.length - 1; i++) { const d = far(pts[0], pts[pts.length - 1], pts[i]); if (d > most) { most = d; at = i; } }
+    return most > eps ? [...cut(pts.slice(0, at + 1)).slice(0, -1), ...cut(pts.slice(at))] : [pts[0], pts[pts.length - 1]];
+  };
+  // opened at two far corners, so neither is smoothed away
+  const a = loop.reduce((m, p, i) => (p[0] + p[1] < loop[m][0] + loop[m][1] ? i : m), 0);
+  const turned = [...loop.slice(a), ...loop.slice(0, a)], b = turned.reduce((m, p, i) => (p[0] + p[1] > turned[m][0] + turned[m][1] ? i : m), 0);
+  return [...cut(turned.slice(0, b + 1)).slice(0, -1), ...cut([...turned.slice(b), turned[0]]).slice(0, -1)];
+}
+
+/** One floor's rooms: geo is its floor file */
+export function areasOf(geo) {
+  const shapes = geo.split('\n').filter((l) => / fill="\$room"/.test(l) && /^<(rect|path)/.test(l)).map(pieces);
+  const out = {}, r4 = (n) => Math.round(n * 1e4) / 1e4;
+  for (const [u, v, text, key] of labelsOf(geo.split('\n').join(''), FRAME)) {
+    const names = key ? [key.replace(/^r(?=\d)/, '')] : text.split(/,\s*/).filter((t) => /^\d{2,3}[a-z\u0430-\u0433]?$/i.test(t)); // "158, 159": one hall, two numbers
+    if (!names.length) continue;
+    const x = FRAME[0] + u * FRAME[2], y = FRAME[1] + v * FRAME[2];
+    const shape = shapes.find((ps) => ps.some((p) => inside(p, x, y)));
+    if (!shape) continue;
+    const line = outline(shape).flatMap(([px, py]) => [r4((px - FRAME[0]) / FRAME[2]), r4((py - FRAME[1]) / FRAME[2])]);
+    for (const name of names) if (line.length >= 6 && !(out[name] ??= []).some((l) => l.join() === line.join())) out[name].push(line);
+  }
+  return out;
+}
+
+export const allAreas = (read) => Object.fromEntries([1, 2, 3, 4, 5].map((f) => [f, areasOf(read(`floor-${f}.svg`))]));
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { readFileSync, writeFileSync } = await import('node:fs');
+  const here = new URL('.', import.meta.url);
+  writeFileSync(new URL('../../src/assets/map/areas.json', here), JSON.stringify(allAreas((f) => readFileSync(new URL(f, here), 'utf8'))));
+}
