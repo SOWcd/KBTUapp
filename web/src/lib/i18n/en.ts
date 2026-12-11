@@ -1724,7 +1724,7 @@ const en: Dict = {
   'ct.whyMain': "The club's main group is synced already",
   'ct.follow': "Follow this group",
   'ct.followAsk': "Should the club's list follow this group?",
-  'ct.followText': "Everyone in the group who uses the app becomes a member. Whoever leaves the group leaves the club. Leaders stay.",
+  'ct.followText': "Everyone in the group who uses the app becomes a member. Members who are not in the group, or leave it, leave the club. Leaders stay.",
   'ct.followOff': "Stop following this group",
   'ct.groups': { one: "{n} group", other: "{n} groups" },
   'oc.makeMain': "Make main",

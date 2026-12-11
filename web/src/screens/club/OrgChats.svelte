@@ -69,7 +69,7 @@
     if (placing || on && !(await sheets.ask({ title: t('ct.followAsk'), text: t('ct.followText'), ok: t('ct.follow'), cancel: t('common.cancel') }))) return;
     placing = true;
     try { tree = await api.followChat(org, c.id as Id, on); haptic.ok(); }
-    catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+    catch (e) { haptic.error(); say(t(e instanceof ApiErr && e.message === 'rights' ? 'oc.why.rights' : e instanceof ApiErr && e.message === 'taken' ? 'oc.why.taken' : 'common.error'), 'warning_3d'); }
     finally { placing = false; }
   }
   function placeMenu(c: TreeChat, at: Element) {
@@ -84,7 +84,7 @@
       .sort((a, b) => Number(b.likely) - Number(a.likely)); // the likely place first: one tap for the leader who added the bot
     const items: MenuItem[] = opts.map((o) => ({ label: o.likely ? t('ct.likely', { x: o.label }) : o.label, checked: c.place === o.place && (o.place !== 'dept' || c.tag === o.tag),
       onselect: () => setPlace(c, o.place, o.tag) }));
-    if (c.bot && tree.main?.by !== 'sync') items.push({ label: t('ct.follow'), onselect: () => follow(c, true) });
+    if (c.bot && tree.main?.sync !== 'on') items.push({ label: t('ct.follow'), onselect: () => follow(c, true) });
     if (c.by === 'hand') items.push({ label: t('ct.unplace'), onselect: () => setPlace(c, null) });
     menu(at, items);
   }

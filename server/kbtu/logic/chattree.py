@@ -139,26 +139,35 @@ def place(con, v: Viewer, oid: int, cid: int, where: object, tag: object = None)
 
 
 
-def follow(con, v: Viewer, oid: int, cid: int, on: object) -> dict:
-    """The club's members follow this group of theirs (chatsync.py: its main one, a look at everyone starts now), or stop
-    following it (whoever is in stays). For who runs both the club's chats and its team; our bot is in the group, put
-    there by its own admin (chats.tg_chat_id); a paused sync starts again the same way."""
-    if not isinstance(on, bool):
-        raise ApiError("bad_input")
-    o = may_chats(con, v, oid)
+def follow_target(con, v: Viewer, oid: int, cid: int) -> tuple[int, int]:
+    """The Telegram chat of a group `follow` may be told about, and my Telegram id: for who runs both the club's chats and its team."""
+    may_chats(con, v, oid)
     if not can(con, v, oid, "team") and v.role != "admin":
         raise ApiError("forbidden")
     if not chatsync.POLICY:
         raise ApiError("unavailable")
-    c = one(con, "SELECT tg_chat_id FROM chats WHERE id = ? AND org_id = ? AND kind = 'group'", cid, oid)
-    if not c or c["tg_chat_id"] is None:
+    c = one(con, "SELECT tg_chat_id FROM chats WHERE id = ? AND org_id = ? AND kind = 'group' AND tg_chat_id IS NOT NULL", cid, oid)
+    if not c:
         raise ApiError("not_found")
-    chat = c["tg_chat_id"]
-    s = one(con, "SELECT kind FROM chat_sync WHERE chat_id = ?", chat)
-    if chat_owners(con, chat) - {oid} or s and s["kind"] != "main":
+    s = one(con, "SELECT kind FROM chat_sync WHERE chat_id = ?", c[0])
+    if chat_owners(con, c[0]) - {oid} or s and s["kind"] != "main":
         raise ApiError("conflict", "taken")
+    return c[0], one(con, "SELECT tg_id FROM users WHERE id = ?", v.id)[0]
+
+
+def follow(con, v: Viewer, oid: int, cid: int, on: object) -> dict:
+    """The club's members follow this group of theirs (chatsync.py: its main one, a look at everyone starts now), or stop
+    following it (whoever is in stays). On: only after Telegram said our bot and they are the group's admins (the route);
+    a paused sync starts again the same way, a paused one of another group gives way."""
+    if not isinstance(on, bool):
+        raise ApiError("bad_input")
+    chat, _ = follow_target(con, v, oid, cid)
+    s = one(con, "SELECT kind FROM chat_sync WHERE chat_id = ?", chat)
     if on:
         if not s:
+            o = one(con, "SELECT slug FROM orgs WHERE id = ?", oid)
+            if old := one(con, "SELECT chat_id FROM chat_sync WHERE org_id = ? AND kind = 'main' AND paused IS NOT NULL", oid):
+                chatsync.unlink(con, old[0], v.id)
             chatsync.link(con, o["slug"], chat, "main", actor=v.id)
         chatsync.start(con, chat, True, v.id)
     elif s:

@@ -280,8 +280,13 @@ def test_left_the_club_still_in_the_group(club):
     assert role(con, org, 1) is None
 
 
-def test_a_leader_links_the_group(club):
+def test_a_leader_links_the_group(club, monkeypatch):
     c, cfg, con, org = club
+    admins = {V}
+
+    async def tg(cfg, http, method, params, *a):
+        return {"ok": True, "result": {"status": "administrator" if params["user_id"] in admins or params["user_id"] not in (P, V) else "member"}}
+    monkeypatch.setattr(bot, "_call", tg)
     chatsync.unlink(con, MAIN)
     cid = con.execute("""INSERT INTO chats (title, kind, forum, url, created_at, status, org_id)
         VALUES ('Senate', 'group', 1, 'https://t.me/+x', 0, 'org', ?)""", (org,)).lastrowid
@@ -289,12 +294,20 @@ def test_a_leader_links_the_group(club):
     assert put(V, True).status_code == 404  # our bot isn't there
     con.execute("UPDATE chats SET tg_chat_id = ? WHERE id = ?", (MAIN, cid))
     assert put(1, True).status_code == 403 and put(V, "yes").status_code == 400
+    assert put(P, True).status_code == 409  # runs the club, not that group
     main = put(V, True).json()["main"]
     assert (main["id"], main["sync"], main["by"]) == (cid, "on", "sync")
     sweep(con, tg_api({1: "member"}))
     assert role(con, org, 1) == "member"
     other = con.execute("INSERT INTO orgs (slug, kind, name, short, emoji, created_at) VALUES ('go', 'club', 'Go', 'G', 'x', 0)").lastrowid
     assert put(V, False).json()["main"] is None and role(con, org, 1) == "member"  # whoever is in stays
+    chatsync.link(con, "senate", -1009, "main")
+    chatsync.pause(con, -1009, "the bot is not an admin")  # the club moved to another group
+    assert put(V, True).json()["main"]["sync"] == "on"
+    logic.drop_org_chat(con, logic.core.Viewer(uid_of(con, V), "user", True), org, cid)  # off the club's page: not followed
+    assert not con.execute("SELECT 1 FROM chat_sync WHERE kind = 'main'").fetchone()
+    con.execute("""INSERT INTO chats (id, title, kind, forum, url, created_at, status, org_id, tg_chat_id)
+        VALUES (?, 'Senate', 'group', 1, 'https://t.me/+x', 0, 'org', ?, ?)""", (cid, org, MAIN))
     con.execute("INSERT INTO chat_sync (chat_id, org_id, kind, created_at) VALUES (?, ?, 'main', 0)", (MAIN, other))
     assert put(V, True).status_code == 409  # another club's
 
@@ -420,6 +433,7 @@ def test_replayed_batch_skipped(club):
     feed(con, upd(MAIN, 1, "member", "left", date=t - 4), 5002)  # the replay
     feed(con, upd(MAIN, 1, "left", "member", date=t), 5003)
     assert role(con, org, 1) == "head"
+    con.execute("UPDATE org_members SET role = 'member' WHERE user_id = ?", (uid_of(con, 1),))  # the sync never takes a leader out
     feed(con, upd(MAIN, 1, "member", "left", date=t + 100), 17)  # newer, a reset id
     assert role(con, org, 1) is None
 

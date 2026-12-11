@@ -53,6 +53,16 @@ def add(api: APIRouter, s: Setup) -> None:
         return {"url": f"{bot_url}?startchannel&admin=invite_users+post_messages+edit_messages+delete_messages" if kind == "channel"
                 else f"{bot_url}?startgroup=pick&admin=invite_users+delete_messages+restrict_members+pin_messages"}
 
+    async def both_admins(chat: int, me: int) -> None:
+        """Telegram says now that our bot and I are the chat's admins; else conflict rights."""
+        async with httpx.AsyncClient(timeout=10) as http:
+            ours = await bot._call(cfg, http, "getChatMember", {"chat_id": chat, "user_id": int(cfg.bot_token.split(":")[0])}, 0)
+            mine = await bot._call(cfg, http, "getChatMember", {"chat_id": chat, "user_id": me}, 0)
+        if not ours or not mine:
+            raise logic.ApiError("unavailable")
+        if (ours.get("result") or {}).get("status") != "administrator" or (mine.get("result") or {}).get("status") not in ("creator", "administrator"):
+            raise logic.ApiError("conflict", "rights")
+
     @api.get("/api/orgs/{oid}/chats/waiting")
     def org_chat_waits(oid: int, con: Con, v: Me):
         """Chats I made our bot an admin in, no club's yet (logic.bot_admin): mine to link here, ten minutes."""
@@ -62,13 +72,7 @@ def add(api: APIRouter, s: Setup) -> None:
     async def org_chat_wait_claim(oid: int, wid: int, con: Con, v: Me):
         """«Link» on one of them: Telegram says now that our bot and I are still its admins, then logic.claim_wait."""
         chat, me = await run_in_threadpool(logic.wait_target, con, v, oid, wid)
-        async with httpx.AsyncClient(timeout=10) as http:
-            ours = await bot._call(cfg, http, "getChatMember", {"chat_id": chat, "user_id": int(cfg.bot_token.split(":")[0])}, 0)
-            mine = await bot._call(cfg, http, "getChatMember", {"chat_id": chat, "user_id": me}, 0)
-        if not ours or not mine:
-            raise logic.ApiError("unavailable")
-        if (ours.get("result") or {}).get("status") != "administrator" or (mine.get("result") or {}).get("status") not in ("creator", "administrator"):
-            raise logic.ApiError("conflict", "rights")
+        await both_admins(chat, me)
         return await run_in_threadpool(logic.claim_wait, con, v, oid, wid)
 
     @api.put("/api/orgs/{oid}/chats/{cid}/main")
@@ -117,9 +121,12 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.chattree.place(con, v, oid, cid, body.get("place"), body.get("tag"))
 
     @api.put("/api/orgs/{oid}/chats/{cid}/follow")
-    def chat_follow(oid: int, cid: int, con: Con, v: Me, body: dict = Body(...)):
-        """The club's members follow this group (logic/chatsync.py), or stop."""
-        return logic.chattree.follow(con, v, oid, cid, body.get("on"))
+    async def chat_follow(oid: int, cid: int, con: Con, v: Me, body: dict = Body(...)):
+        """The club's members follow this group (logic/chatsync.py), or stop; on: whoever asks is the group's admin."""
+        chat, me = await run_in_threadpool(logic.chattree.follow_target, con, v, oid, cid)
+        if body.get("on"):
+            await both_admins(chat, me)
+        return await run_in_threadpool(logic.chattree.follow, con, v, oid, cid, body.get("on"))
 
     @api.get("/api/orgs/{oid}/chats/swear")
     def swear_report(oid: int, con: Con, v: Me):

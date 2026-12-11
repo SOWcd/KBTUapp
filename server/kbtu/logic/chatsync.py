@@ -335,6 +335,8 @@ def add_back(con, v: Viewer, oid: int, uid: int) -> None:
             raise ApiError("not_found")
         con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (oid, uid, core.now()))
         joined(con, oid, uid)
+        con.execute("UPDATE join_requests SET status = 'accepted', decided_by = ?, decided_at = ? WHERE org_id = ? AND user_id = ? AND status = 'pending'",
+                    (v.id, core.now(), oid, uid))
         log_action(con, v.id, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": "member", "by": "team"}))
 
 
