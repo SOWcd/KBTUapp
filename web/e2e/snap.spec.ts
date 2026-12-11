@@ -176,7 +176,7 @@ test.describe('booking the psychologist, its two looks', () => {
       if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/${name}-${info.project.name}.png`, animations: 'disabled' });
     };
     await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
-    await p.page.getByRole('dialog').getByRole('button', { name: 'Psychological service', exact: true }).click();
+    await p.page.getByRole('dialog').getByRole('button', { name: /^Psychological service/ }).click();
     const go = p.page.getByRole('dialog').last().getByRole('button', { name: tr('as.psych'), exact: true });
     await expect(go).toBeVisible();
     await expect(p.page.getByRole('dialog').last().locator('.more')).toBeAttached(); // its page is in
