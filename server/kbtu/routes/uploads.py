@@ -4,7 +4,6 @@ from __future__ import annotations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import anyio
 from fastapi import APIRouter, Body, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
@@ -13,9 +12,6 @@ from .. import db, logic, media, receipt, video
 from ..app import Con, Me, _picture, read_upload
 from ..logic import ApiError
 from .shared import Setup
-
-# Bound the raw receipt bodies retained while they wait for the shared image workers.
-_receipt_uploads = anyio.CapacityLimiter(4)
 
 
 def add(api: APIRouter, s: Setup) -> None:
@@ -101,13 +97,11 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/events/{eid}/receipt")
     async def upload_receipt(eid: int, request: Request, con: Con, v: Me):
         await run_in_threadpool(logic.receipt_open, con, v, eid)  # before the body is read, not only after it
-        async with _receipt_uploads:
-            data = await read_upload(request, receipt.MAX_UPLOAD_BYTES)
-            try:  # Kaspi's PDF or a phone image; read by OCR right here, before issuing the ticket
-                saved, read = await _picture(receipt.take, data, receipts)
-            except receipt.NotReceipt:
-                raise ApiError("bad_input", "not_receipt") from None
-            del data
+        data = await read_upload(request, receipt.MAX_UPLOAD_BYTES)
+        try:  # Kaspi's PDF or a phone image; read by OCR right here, before issuing the ticket
+            saved, read = await _picture(receipt.take, data, receipts)
+        except receipt.NotReceipt:
+            raise ApiError("bad_input", "not_receipt") from None
 
         def keep() -> dict:
             try:
