@@ -443,5 +443,5 @@ def test_sign_in_log_lasts_ninety_days(browser, monkeypatch):
     for days, left in ((89, 1), (91, 0)):
         set_clock(monkeypatch, lambda: start + days * 86400)
         with db.connect(cfg.db_path) as con:
-            logic.daily.stats_day(con)
+            logic.stats_day(con)
             assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'web_sign_in'").fetchone()[0] == left
