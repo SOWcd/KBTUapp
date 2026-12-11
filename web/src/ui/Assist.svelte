@@ -100,5 +100,6 @@
   /* gone with the tab bar under a sheet, and into its own panel */
   .puck.away, :global(html[data-sheet]) .puck { opacity: 0; transform: scale(0.6); visibility: hidden; pointer-events: none;
     transition: transform var(--t-fast) var(--ease-in), opacity var(--t-fast) var(--ease-in), visibility 0s var(--t-fast); }
-  @media (prefers-reduced-motion: reduce) { .puck { transition: opacity 120ms linear !important; transform: none !important; } }
+  /* (no `transform: none` here: the drag is the transform) */
+  @media (prefers-reduced-motion: reduce) { .puck { transition: opacity 120ms linear !important; } }
 </style>
