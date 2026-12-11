@@ -17,8 +17,12 @@ it('fades detail labels to zero before removing them from collision placement', 
   try {
     const fr = FRAME, view = { center: [0, 0] as [number, number], zoom: zoomFor(fr, 320) };
     makeMap({ container: {} as HTMLElement, fr, dark: false, cur: 1, view,
-      constrain: (center, zoom) => ({ center, zoom }), words: { type: 'FeatureCollection', features: [] }, pins: pinData(fr, []) });
+      constrain: (center, zoom) => ({ center, zoom }), words: { type: 'FeatureCollection', features: [] }, pins: pinData(fr, []), found: { type: 'FeatureCollection', features: [] } });
     const { layers } = style.mock.calls[0][0] as StyleSpecification;
+    // a found room's light lies over the plan and under every word
+    const ids = layers.map((l) => l.id);
+    expect(ids.indexOf('foundFill')).toBeGreaterThan(ids.indexOf('plan'));
+    expect(ids.indexOf('foundEdge')).toBeLessThan(ids.indexOf('words3'));
     for (const [i, width] of STEPS.entries()) {
       const layer = layers.find((l) => l.id === `nums${i}`);
       const minzoom = zoomFor(fr, width);

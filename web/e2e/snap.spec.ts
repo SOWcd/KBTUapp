@@ -8,6 +8,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 import { test, expect, settled, mapItem, type Phone } from './fixtures';
 import main from '../src/lib/i18n/ru';
 import clubWords from '../src/lib/i18n/club.ru';
+import { RU_SPOTS } from '../src/lib/i18n/spots';
 
 const ru = { ...main, ...clubWords };
 
@@ -685,6 +686,28 @@ test('the campus map, Telegram fullscreen', async ({ open, page }) => {
   await shot(p, 'map-found');
   await page.setViewportSize({ width: 320, height: 568 });
   await shot(p, 'map-found-320');
+});
+
+// a room found on our map: its whole floor lit and its number bright in it, no ring; the library is three halls, all
+// lit. The three looks the owner picks from (?found=): glow is the default
+for (const look of ['glow', 'spot', 'ink']) test(`the campus map, a found room's floor lit: ${look}`, async ({ open }) => {
+  const p = await ali(open);
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  if (look !== 'glow') await p.page.evaluate((v) => history.replaceState(history.state, '', `${location.pathname}?found=${v}${location.hash}`), look);
+  await (await mapItem(p.page, tr('map.open'))).click();
+  await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
+  await p.page.getByRole('button', { name: tr('map.find') }).click();
+  for (const k of '251') await p.page.locator('.pad').getByRole('button', { name: k, exact: true }).click();
+  await p.page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await expect(p.page.getByRole('button', { name: tr('map.other') })).toBeVisible();
+  await shot(p, `map-room-${look}`);
+  await p.page.getByRole('button', { name: tr('map.other') }).click();
+  await p.page.getByRole('radio', { name: tr('pad.entranceOrPlace') }).click();
+  await p.page.locator('.tiles .tile', { hasText: RU_SPOTS['route.spot.library'] }).first().click();
+  await p.page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await expect(p.page.getByRole('button', { name: tr('map.other') })).toBeVisible();
+  await shot(p, `map-library-${look}`);
 });
 
 test('a club\'s Studio', async ({ open }) => {
