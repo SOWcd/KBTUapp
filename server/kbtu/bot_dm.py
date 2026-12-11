@@ -406,9 +406,9 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
     return taken(eid, next(h["title"] for h in holds if h["id"] == eid), c)
 
 
-# Only announcements a student can browse or ignore get "Don't send these" (Codex review, owner Nov 23); a ticket, a
+# Only notices a student can browse or ignore get "Don't send these" (Codex review, owner Nov 23); a ticket, a
 # reply or a reminder keeps the whole keyboard for its own action. Settings still mutes every category.
-MUTE_ROW = {"new_event", "casting_open", "round_open", "broadcast", "forum_week"}
+MUTE_ROW = {"new_event", "casting_open", "round_open", "broadcast", "forum_week", "fch_hot", "fch_reactions"}
 
 
 def _feedback_token(cfg: Config, chat: int, action: str, category: str, nonce: str, mid: int = 0) -> str:
