@@ -3,8 +3,8 @@
   // tapped in and shrinks back into the one it is on when it closes; a swipe goes to the next (the browser's own
   // scroll, its momentum and snapping), a pull down (the iOS gesture) drags the photo away (it shrinks, the black fades; far or fast
   // enough it closes into its square, else springs back); pinch or a double tap zooms at the fingers, a zoomed photo
-  // pans with a rubber edge. A tap hides and shows the chrome: "3 / 12" in the capsule, the filmstrip (it follows the
-  // photo, a finger along it scrubs, a tap jumps), who added it and when, and ⋯: report (another's: gone for me at once, the admin decides) and
+  // pans with a rubber edge. A tap hides and shows the chrome: "3 / 12" in the capsule, the bottom panel of thumbnails (a still
+  // row: a finger along it scrubs, a tap jumps), who added it and when, and ⋯: report (another's: gone for me at once, the admin decides) and
   // delete (mine, or any for the club's Head+): in the web app they are under the top-right pill's ⋯ (Overlay.action),
   // inside Telegram they stay at the bottom. Telegram's Back (or the app's own Back) or the pull down leaves. A person's lone photo
   // opens here too: a tap closes it. Every move is transform and opacity (clip-path in the flight).
@@ -19,7 +19,8 @@
   import { singleAction } from '../../ui/guard';
   import { dayMonth, nowTs, parts } from '../../lib/time';
   import type { AlbumPhoto } from '../../lib/api';
-  import { close, removeOverlay, hideChrome, ui, type Overlay } from '../../lib/state/ui.svelte';
+  import { close, removeOverlay, hideChrome, say, ui, type Overlay } from '../../lib/state/ui.svelte';
+  import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { data } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
@@ -98,28 +99,49 @@
   $effect(() => { if (overlay.closing) leave(); });
   $effect(() => { overlay.title = list.length > 1 ? `${at + 1} / ${list.length}` : ''; overlay.icon = Images; }); // the capsule's title
 
-  // The filmstrip, as the phone's Photos scrubs: `pos` is where it stands in photos (fractional), its centre is the
-  // photo on show. A swipe of the big photo moves it with the scroll; a finger dragged along it scrubs (the photo
-  // follows, a tick per photo, a fling coasts and settles), a tap jumps. The centred thumbnail widens to the photo's
-  // own shape. Only the ones on screen exist (an album may hold hundreds); every move is a transform.
-  const STEP = 32, TH = 40, NARROW = 30; // px: a thumbnail's slot, its height, its width when not centred
+  // The bottom panel, as the phone's Photos: equal thumbnails in a plain tray, nothing in it resizes and a swipe of the
+  // big photo costs it one transform at most. Three looks (the founder holds a finger on it for the next one; everyone
+  // else has the first):
+  //   still: the row stands still, the photo on show is the bright ringed one; a page of the row turns when it leaves
+  //   glide: one reel of thumbnails glides with the swipe under a still ring in the middle; a fling coasts
+  //   line:  no thumbnails: a hairline and a knob
+  // A finger along it scrubs (the photo follows, a tick per photo), a tap jumps. Only the thumbnails on screen exist.
+  const LOOKS = ['still', 'glide', 'line'] as const;
+  const STEP = 32, PAD = 20; // px: a thumbnail's slot; the line's inset in its tray
+  const kept = () => { try { return localStorage.getItem('kb-film'); } catch { return null; } };
+  let look = $state<(typeof LOOKS)[number]>(LOOKS.find((l) => l === kept()) ?? 'still');
   let pos = $state(untrack(() => start)), fw = $state(0), scrubbing = $state(false), scrubFrom = $state(-1);
-  let owned = false, near = -1, swallow = false, raf = 0, vel = 0, lastMv = { x: 0, t: 0 };
+  let owned = false, near = -1, swallow = false, raf = 0, vel = 0, lastMv = { x: 0, t: 0 }, turned = 0, hold: ReturnType<typeof setTimeout> | undefined;
   let scrub: { x: number; p: number; id: number; moved: boolean } | null = null;
-  const wideOf = (p: AlbumPhoto) => Math.max(22, Math.min(84, p.w && p.h ? (TH * p.w) / p.h : TH));
-  // the two either side of pos share the widening by how near each is (one whole when centred, so it never jumps);
-  // it takes a little room either side too, and the rest make way by half of what it grew
+  const sel = $derived(scrubbing ? Math.round(pos) : at);
+  const per = $derived(Math.max(1, Math.floor((fw - 12) / STEP))); // thumbnails in a still row
+  const first = $derived(Math.floor(sel / per) * per); // the still row's page
+  const off = $derived((fw - Math.min(list.length, per) * STEP) / 2 + 1); // the still row is centred
+  // the thumbnails that exist: the still row's page, or a screen of the reel either side (a tap's glide never shows its end)
   const frames = $derived.by(() => {
-    const n = list.length, half = Math.ceil(fw / 2 / STEP) + 3, a = Math.floor(pos), b = a + 1, c = Math.round(pos);
-    const grow = (i: number) => { const f = i >= 0 && i < n ? 1 - Math.abs(i - pos) : 0; return f > 0 ? (wideOf(list[i]) - NARROW) * f : 0; };
-    const ga = grow(a), gb = grow(b), ma = 8 * (1 - (pos - a)), mb = 8 * (pos - a);
-    const out: { i: number; x: number; w: number }[] = [];
-    for (let i = Math.max(0, c - half); i <= Math.min(n - 1, c + half); i++) {
-      const x = (i - pos) * STEP + (i === a ? 0 : (Math.sign(i - a) * (ga + ma)) / 2) + (i === b ? 0 : (Math.sign(i - b) * (gb + mb)) / 2);
-      out.push({ i, x, w: NARROW + (i === a ? ga : i === b ? gb : 0) });
-    }
+    const far = Math.ceil(fw / STEP) + 1, [a, b] = look === 'still' ? [first, first + per - 1] : [sel - far, sel + far];
+    const out: number[] = [];
+    for (let i = Math.max(0, a); i <= Math.min(list.length - 1, b); i++) out.push(i);
     return out;
   });
+  const span = $derived(Math.max(1, list.length - 1));
+  // where a finger on the panel points: the line's fraction of the album, or the still row's thumbnail
+  function under(e: PointerEvent) {
+    const k = e.clientX - film!.getBoundingClientRect().left;
+    if (look === 'line') return ((k - PAD) / Math.max(1, fw - 2 * PAD)) * span;
+    const end = Math.min(list.length, first + per) - 1, i = first + Math.floor((k - off) / STEP);
+    if (i >= first && i <= end) return i;
+    // past the row's end the next page turns, one per 400 ms the finger stays there
+    if (e.timeStamp - turned < 400) return i < first ? first : end;
+    turned = e.timeStamp;
+    return i < first ? first - 1 : end + 1;
+  }
+  function nextLook() {
+    look = LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length];
+    try { localStorage.setItem('kb-film', look); } catch { /* blocked: this viewer only */ }
+    scrub = null; owned = false; swallow = true; // the hold is not a tap
+    haptic.soft(); say(look);
+  }
   // the film says which photo shows: the big strip jumps to it (instantly: it's under the finger) with a tick
   function place(p: number) {
     pos = Math.max(0, Math.min(list.length - 1, p));
@@ -149,45 +171,61 @@
   }
   function filmDown(e: PointerEvent) {
     if (scrub) return;
-    cancelAnimationFrame(raf);
+    cancelAnimationFrame(raf); clearTimeout(hold);
     swallow = false; owned = true; near = Math.round(pos); vel = 0;
     scrub = { x: e.clientX, p: pos, id: e.pointerId, moved: false };
     lastMv = { x: e.clientX, t: e.timeStamp };
+    if (session.me?.founder) hold = setTimeout(nextLook, 650);
   }
   function filmMove(e: PointerEvent) {
     if (!scrub || e.pointerId !== scrub.id) return;
     const d = e.clientX - scrub.x;
     if (!scrub.moved) {
       if (Math.abs(d) < 6) return;
+      clearTimeout(hold);
       scrub.moved = true; scrubbing = true; scrubFrom = at;
       film?.setPointerCapture(e.pointerId);
     }
-    place(scrub.p - d / STEP);
+    if (look !== 'glide') { place(under(e)); return; } // the finger points at the photo
+    place(scrub.p - d / STEP); // the finger drags the reel
     const dt = Math.max(1, e.timeStamp - lastMv.t);
     vel = 0.7 * (-(e.clientX - lastMv.x) / STEP / dt) + 0.3 * vel; // photos per ms, a little smoothed
     lastMv = { x: e.clientX, t: e.timeStamp };
   }
   function filmUp(e: PointerEvent) {
+    clearTimeout(hold);
     if (!scrub || e.pointerId !== scrub.id) return;
     const s = scrub;
     scrub = null;
-    if (!s.moved) { owned = false; return; } // a tap: its click jumps
+    if (!s.moved) {
+      // a tap: a thumbnail's own click jumps; beside them (the still row's margin turns its page, the line) it goes where it landed
+      if (look !== 'glide' && e.type === 'pointerup' && !(e.target as Element).closest('.fr')) { place(under(e)); settle(Math.round(pos)); }
+      else owned = false;
+      return;
+    }
     swallow = true; // the click a drag ends with isn't a tap
     if (e.type !== 'pointerup' || e.timeStamp - lastMv.t > 80) vel = 0; // held still before letting go: no fling
-    if (calm() || !vel) settle(Math.round(pos)); else coast();
+    if (look !== 'glide' || calm() || !vel) settle(Math.round(pos)); else coast();
   }
+  // a tapped thumbnail: the big photo is that one at once (never a flicker through the ones between), the reel glides to it
   function jump(i: number) {
     if (swallow) { swallow = false; return; }
     cancelAnimationFrame(raf);
-    owned = true; near = Math.round(pos);
-    settle(i);
+    owned = true; near = i; strip.scrollLeft = i * strip.clientWidth; haptic.select();
+    const from = pos, t0 = performance.now(), ms = calm() || look !== 'glide' ? 0 : 220;
+    const step = (t: number) => {
+      const k = ms ? Math.min(1, (t - t0) / ms) : 1;
+      pos = from + (i - from) * (1 - (1 - k) ** 3);
+      if (k < 1) raf = requestAnimationFrame(step); else owned = false;
+    };
+    step(t0);
   }
   // the big strip's own swipe moves the film with it, unless the film is the one moving
   function scrolled() {
     at = Math.max(0, Math.min(list.length - 1, Math.round(strip.scrollLeft / strip.clientWidth)));
     if (!owned) pos = Math.max(0, Math.min(list.length - 1, strip.scrollLeft / strip.clientWidth));
   }
-  $effect(() => () => cancelAnimationFrame(raf));
+  $effect(() => () => { cancelAnimationFrame(raf); clearTimeout(hold); });
 
   // zoom: the photo on show scales and pans by transform; the strip holds still while it's zoomed in.
   // A pull down (not zoomed): dx, dy follow the finger
@@ -334,23 +372,35 @@
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
     {#each list as p, i (p.id)}
       <!-- the small copy under the big one: on screen at once (it's the thumbnail just seen), sharp when the big one lands -->
-      <div class="slide"><div class="pic" class:held={held && i === at} style:transform={i === at ? picMove : null}>
-        <img src={p.thumb} alt="" decoding="async" draggable="false" loading={Math.abs(i - start) < 2 ? 'eager' : 'lazy'} />
+      <!-- the photos either side are fetched ahead, so a swipe never lands on an empty or a soft one -->
+      {@const by = Math.abs(i - at) < 2}
+      <div class="slide"><div class="pic" class:near={by} class:held={held && i === at} style:transform={i === at ? picMove : null}>
+        <img src={p.thumb} alt="" decoding="async" draggable="false" loading={by || Math.abs(i - start) < 2 ? 'eager' : 'lazy'} />
         <!-- while scrubbing, the photos flown past show their small copy only: no full-size download for each -->
-        {#if !scrubbing || i === scrubFrom}<img src={p.url} alt="" decoding="async" draggable="false" loading={i === start ? 'eager' : 'lazy'} />{/if}
+        {#if !scrubbing || i === scrubFrom}<img src={p.url} alt="" decoding="async" draggable="false" loading={by && !scrubbing ? 'eager' : 'lazy'} />{/if}
       </div></div>
     {/each}
   </div>
-  <div class="chrome" class:off={!shown} class:low={list.length < 2}>
+  <div class="chrome" class:off={!shown} class:low={list.length < 2} class:slim={look === 'line'}>
     {#if list.length > 1}
-      <div class="tray glass">
-        <div class="film" bind:this={film} bind:clientWidth={fw} role="tablist" tabindex="-1"
+      <!-- solid, no live blur: the photos scroll right under it -->
+      <div class="tray">
+        <div class="film {look}" bind:this={film} bind:clientWidth={fw} role={look === 'line' ? 'slider' : 'tablist'} tabindex="-1"
+          aria-valuemin={look === 'line' ? 1 : null} aria-valuemax={look === 'line' ? list.length : null} aria-valuenow={look === 'line' ? sel + 1 : null}
           onpointerdown={filmDown} onpointermove={filmMove} onpointerup={filmUp} onpointercancel={filmUp}>
-          {#each frames as f (list[f.i].id)}
-            <button class="fr" role="tab" aria-selected={f.i === at} aria-label="{f.i + 1} / {list.length}" onclick={() => jump(f.i)}
-              style:width="{f.w}px" style:transform="translate3d({f.x - f.w / 2}px, 0, 0)">
-              <img src={list[f.i].thumb} alt="" decoding="async" draggable="false" style:background-color={list[f.i].color ?? null} /></button>
-          {/each}
+          {#if look === 'line'}
+            <i class="rail"></i><i class="rail fill" style:transform="scaleX({pos / span})"></i>
+            <i class="knob" style:transform="translate3d({(pos / span) * (fw - 2 * PAD)}px, 0, 0)"></i>
+          {:else}
+            <div class="reel" style:transform={look === 'glide' ? `translate3d(${fw / 2 - pos * STEP - STEP / 2}px, 0, 0)` : null}>
+              {#each frames as i (list[i].id)}
+                <button class="fr" class:on={i === sel} role="tab" aria-selected={i === sel} aria-label="{i + 1} / {list.length}" onclick={() => jump(i)}
+                  style:left="{look === 'still' ? off + (i - first) * STEP : i * STEP + 1}px">
+                  <img src={list[i].thumb} alt="" decoding="async" draggable="false" style:background-color={list[i].color ?? null} /></button>
+              {/each}
+            </div>
+            {#if look === 'glide'}<i class="ring"></i>{/if}
+          {/if}
         </div>
       </div>
     {/if}
@@ -389,7 +439,8 @@
   .strip.zoomed { overflow-x: hidden; touch-action: none; }
   /* the photo fills the screen between the capsule and the home bar; the chrome lies over it (a tap hides it) */
   .slide { flex: none; width: 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; padding: calc(var(--top) + 8px) 0 calc(var(--safe-bottom) + 8px); }
-  .pic { position: relative; width: 100%; height: 100%; transition: transform 320ms cubic-bezier(0.2, 0.85, 0.25, 1); will-change: transform; }
+  .pic { position: relative; width: 100%; height: 100%; transition: transform 320ms cubic-bezier(0.2, 0.85, 0.25, 1); }
+  .pic.near { will-change: transform; } /* a layer for the photo on show and its neighbours, not one per photo of the album */
   .pic.held { transition: none; } /* under the fingers: no lag */
   .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
@@ -397,18 +448,30 @@
   .chrome > :global(*) { pointer-events: auto; }
   .chrome.off { opacity: 0; }
   .chrome.off > :global(*) { pointer-events: none; }
-  /* the filmstrip: a calm glass tray (the viewer is black in both themes), slim thumbnails that fade out at its ends,
-     the one on show at its true shape in the middle. Ours to drag (touch-action: none): a finger along it scrubs */
-  .tray { position: absolute; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 16px); height: 52px; border-radius: var(--r-s);
-    background-color: rgba(255, 255, 255, 0.08); }
-  .film { position: absolute; inset: 0; overflow: hidden; touch-action: none; border-radius: inherit;
-    -webkit-mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); }
-  .fr { position: absolute; left: 50%; top: 6px; height: 40px; padding: 0; overflow: hidden; border-radius: calc(var(--r-xs) / 2); background: rgba(255, 255, 255, 0.12);
-    will-change: transform; contain: strict; -webkit-tap-highlight-color: transparent; }
+  /* the bottom panel: a plain dark tray (the viewer is black in both themes) of equal thumbnails. Ours to drag
+     (touch-action: none): a finger along it scrubs. Its moves are transform and opacity only */
+  .chrome { --film: 52px; }
+  .chrome.slim { --film: 32px; }
+  .tray { position: absolute; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 16px); height: var(--film); border-radius: var(--r-s);
+    background-color: rgba(30, 30, 32, 0.78); }
+  .film { position: absolute; inset: 0; overflow: hidden; touch-action: none; border-radius: inherit; }
+  .reel { position: absolute; inset: 0; will-change: transform; }
+  .fr { position: absolute; top: 6px; width: 30px; height: 40px; padding: 0; overflow: hidden; border-radius: calc(var(--r-xs) / 2); background: rgba(255, 255, 255, 0.12);
+    contain: strict; -webkit-tap-highlight-color: transparent; }
   .fr img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; pointer-events: none; }
+  /* still: the rest stand back, the one on show is bright, a touch larger, ringed */
+  .still .fr { opacity: 0.45; transition: opacity 160ms ease-out, transform 160ms ease-out; }
+  .still .fr.on { opacity: 1; transform: scale(1.1); outline: 2px solid currentColor; outline-offset: -2px; }
+  /* glide: the reel fades out at the tray's ends, the ring stands in the middle */
+  .glide { -webkit-mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); }
+  .ring { position: absolute; left: calc(50% - 18px); top: 3px; width: 36px; height: 46px; border: 2px solid currentColor; border-radius: var(--r-xs); pointer-events: none; }
+  /* line: a hairline that fills, a knob on it */
+  .rail { position: absolute; left: 20px; right: 20px; top: calc(50% - 1.5px); height: 3px; border-radius: var(--r-full); background: currentColor; opacity: 0.22; }
+  .fill { opacity: 1; transform-origin: 0 50%; will-change: transform; }
+  .knob { position: absolute; left: 13px; top: calc(50% - 7px); width: 14px; height: 14px; border-radius: var(--r-full); background: currentColor; will-change: transform; }
   /* above the filmstrip, one row: who added it in the middle, ⋯ (report, delete) at its sides, as the phone's toolbar;
      a lone photo (no strip) has that row at the bottom */
-  .by, .tool { --row: calc(var(--safe-bottom) + 80px); }
+  .by, .tool { --row: calc(var(--safe-bottom) + var(--film) + 28px); }
   .low > .by, .low > .tool { --row: calc(var(--safe-bottom) + 16px); }
   .by { position: absolute; left: 76px; right: 76px; bottom: var(--row); min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; font: 600 13px/1.2 var(--font-text); color: rgba(255, 255, 255, 0.8); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
@@ -424,5 +487,5 @@
   .tool.r { right: 24px; }
   .tool:active { transform: scale(0.94); }
   .danger { color: #FF8A80; background-color: rgba(255, 69, 58, 0.16); }
-  @media (prefers-reduced-motion: reduce) { .pic, .chrome { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .pic, .chrome, .still .fr { transition: none; } }
 </style>

@@ -14,6 +14,7 @@
   import Row from '../../ui/Row.svelte';
   import { api } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { sheets } from '../../lib/state/sheets';
   import { forgetRecovery, session } from '../../lib/state/session.svelte';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { dayMonth } from '../../lib/time';
@@ -61,7 +62,7 @@
     {#if president}<Notice tone="warning" text={t('del.president')} />{/if}
     {#if info?.paid}<Notice tone="warning" text={t('del.paid')} />{/if}
     <p class="t-callout who">{t('del.confirm')}</p>
-    <span class="care"><Button kind="plain" size="s" onclick={() => openLink(PSYCHOLOGIST)}>{#snippet icon()}<HeartHandshake size={15} />{/snippet}{t('del.care')}</Button></span>
+    <span class="care"><Button kind="plain" size="s" onclick={() => (session.me?.psych ? sheets.psych() : openLink(PSYCHOLOGIST))}>{#snippet icon()}<HeartHandshake size={15} />{/snippet}{t('del.care')}</Button></span>
   </div>
   {#snippet footer()}
     <Button kind="danger" size="l" full loading={busy} onclick={submit}>{t('del.forever')}</Button>

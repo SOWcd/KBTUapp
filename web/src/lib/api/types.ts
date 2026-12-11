@@ -406,6 +406,7 @@ export interface Me {
   appeals?: { consent: boolean; sg: boolean }; // appeals to SG are on for me (APPEALS); agreed to its section; SG's queue mine
   ask?: { consent: boolean; staff: boolean };  // the help desk (KRI's "Ask a person", ASK) is on for me; its own consent; its queue mine
   library?: { consent: boolean; legacy?: boolean };              // library seats are on for me (LIBRARY); agreed to its own consent (server library.CONSENT)
+  psych?: boolean;              // booking KBTU's psychologist in the app is on for me (server bookings.py, PSYCH)
   vol?: VolMe;                  // GET /api/me only: the volunteers ledger's club (server logic/vol.py, VOLUNTEERS); absent: nothing of it for me
   inChannel?: boolean;          // in the app's Telegram channel / topics group (server logic/appchats.py): Profile hides their rows
   inGroup?: boolean;
@@ -875,8 +876,9 @@ export interface RosterRequest { id: Id; org: OrgRef; person: PersonRef; name: s
 type InboxOf<K extends string, D> = { kind: K; key: string; at: Ts; hidden: boolean; data: D };
 export type InboxItem = InboxOf<'report', ReportItem> | InboxOf<'capp', ClubApplication> | InboxOf<'opath', OfficialRequest & { org: OrgRef; members: number }> | InboxOf<'fpost', ChannelModPost>
   | InboxOf<'freply', ChannelModReply> | InboxOf<'chat', Chat & { at: Ts }> | InboxOf<'claim', RosterRequest> | InboxOf<'autoev', AutoEvent>;
-/** An event found in a club's channel (server autoev.py): its draft, the post it came from. */
-export interface AutoEvent { id: Id; org: OrgRef; title: string; startsAt: Ts; place: string; at: Ts; url: string;
+/** An event found in a club's channel or a group (server autoev.py, groupfind.py): its draft, the post it came from.
+ *  org null: found in a group, nobody's yet; its id is the find's own until the admin names the org. */
+export interface AutoEvent { id: Id; org: OrgRef | null; title: string; startsAt: Ts; place: string; at: Ts; url: string | null;
   cover: EventCard['cover']; emoji: string; color: string; tint?: string } // cover: the post's picture (server autoev.cover)
 /** A decision of the last 30 days: who (by), on what (kind: the audit target's, text), whether Undo still takes it back. */
 export interface DoneRow { id: Id; action: string; target: string /* the audit's, 'comment:5' */; kind: string; text: string; by: string | null; mine: boolean; at: Ts; undone: boolean; undo: boolean }
@@ -1154,3 +1156,6 @@ export interface AkoSlot { id: Id; at: Ts; minutes: number; cap: number; who: st
 export interface AkoDesk { manage: boolean; programs: AkoProgram[]; apps: AkoRow[]; slots: AkoSlot[]; days: Record<string, string>; cutoff: number }
 
 export interface MemberCounts { waiting: number; confirmed: number; added?: number; updated?: number; known?: number; bad?: number } // Admin's member list: still on the list, confirmed from it
+
+/** KBTU's psychologist (server bookings.py): my appointment, or their free hours and what their form asks; slots null: their site is down */
+export interface Slots { booked: Ts | null; slots?: Ts[] | null; questions?: { id: string; text: string; options: string[] }[]; needEmail?: boolean; name?: string; phone?: string; email?: string }

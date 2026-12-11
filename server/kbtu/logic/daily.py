@@ -276,6 +276,7 @@ def stats_day(con) -> None:
                   certs.sweep,       # certificates revoked 90 days ago
                   chatmod.sweep,     # swear warnings in clubs' groups: 90 days
                   groupev.sweep,     # drafts found in clubs' groups nobody saved: once their start has passed
+                  groupfind.sweep,   # announcements found in groups: once their start has passed
                   assistant.sweep,
                   santa.forget,      # its chat: 3 days after the gifts day
                   penpal.forget,     # the pen pal: send counts daily; everything on Jan 7 but open reports
@@ -413,7 +414,7 @@ from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
-from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, forms, groupev, helpus, library, mapflaws, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
+from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, forms, groupev, groupfind, helpus, library, mapflaws, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
 from .oversight import _owner  # noqa: E402
 from .queues import AI_TRIES, ai_state  # noqa: E402
 from .seats import notify  # noqa: E402

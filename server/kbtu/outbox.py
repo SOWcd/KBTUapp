@@ -17,7 +17,7 @@ from collections.abc import Awaitable, Callable
 import anyio.to_thread
 import httpx
 
-from . import akosend, casting, db, instagram, logic, mirror, push, texts, tgc, tiktokfeed, youtube
+from . import akosend, bookings, casting, db, instagram, logic, mirror, push, texts, tgc, tiktokfeed, youtube
 from .bot import _locked, _send, _stopping, _tg
 from .bot_dm import MUTE_ROW, _feedback_buttons
 from .chores import _chores, _userpics, offsite_round, post_channel, refresh_chats
@@ -81,6 +81,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         yes, no = texts.bot_message(lang, "end_ask_buttons")
         k = f"ee:{e['id']}"
         return texts.bot_message(lang, kind, title=logic.title_in(e, lang))[0], None, [[{"text": yes, "callback_data": f"{k}:y"}, {"text": no, "callback_data": f"{k}:n"}]]
+    if kind == bookings.KIND:  # sl:<hour>: an hour before my appointment, never saying with whom
+        return (*texts.bot_message(lang, kind, when=texts.when(int(ref[1]), lang)), "") if int(ref[1]) > logic.now() else None
     if kind.startswith("lib_"):  # library seats (logic/library.py): a seat's number and its table's label, never a name
         return logic.library.render(con, m, lang)
     if kind == "fch_comments":
@@ -726,6 +728,8 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
             await _chore("tgc photos", lambda: tgc.drop_post_photos(cfg, con))  # orphaned files on the normal retention schedule
         await _chore("ako", akosend.tick(cfg, http, con))  # applicants' interview reminders (AKO_REMIND), once a minute
         await _chore("userpics", _userpics(cfg, http, con))  # Telegram photos copied to /media: t.me takes ~1 s on every open
+        if await _turn(con, "slots_10m", now() // 600):
+            await _chore("slots", anyio.to_thread.run_sync(bookings.sweep, con))  # past appointments' reminders
         if await _turn(con, "yt_hour", now() // 3600):
             await _chore("youtube", youtube.sweep(cfg, http, con))  # hourly: the clubs' YouTube channels' new videos as their posts
         if cfg.tiktok and await _turn(con, "tt_hour", now() // 3600):

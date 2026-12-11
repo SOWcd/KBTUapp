@@ -649,6 +649,10 @@ export const server = {
   channelReplyRestore: (id: Id): Promise<void> => call('POST', `/forum-replies/${id}/restore`), // a take-down undone
   mapFlaw: (f: { ver: string; floor: number; u: number; v: number; px: number; py: number; body: string }): Promise<void> => call('POST', '/map/flaws', f), // a long press on the map
   mapFlaws: (): Promise<{ id: Id; ver: string; floor: number; u: number; v: number; px: number | null; py: number | null; body: string; at: Ts; done: Ts | null }[]> => call('GET', '/map/flaws'), // the admin
+  // KBTU's psychologist (server bookings.py): never counted, never kept on the phone
+  slots: (): Promise<import('./types').Slots> => call('GET', '/slots'),
+  bookHour: (body: Record<string, unknown>): Promise<{ booked: Ts }> => call('POST', '/slots', body),
+  forgetSlot: (): Promise<void> => call('DELETE', '/slots'),
   // library seats (server logic/library.py): a scanned sticker's code goes with every seat action (I'm at the table)
   library: (): Promise<LibState> => call('GET', '/library'),
   libTable: (code: string): Promise<LibTable> => call('POST', '/library/table', { code }),
@@ -759,6 +763,10 @@ export const server = {
   suggestChat: (link: string): Promise<{ status: 'sent' | 'waiting' | 'exists' | 'org' | 'limit' | 'later' | 'slow' | 'notchat' | 'bad'; title: string }> => call('POST', '/chats/suggest', { link }),
   chatOpened: (id: Id): Promise<void> => call('POST', `/chats/${id}/opened`), // the tick
   addChat: (input: { title: string; url: string; kind: Chat['kind']; school: string | null; course: number | null }): Promise<Chat> => call('POST', '/admin/chats', input), // moderators, admin
+  readGroups: (): Promise<{ id: number; title: string; name: string; on: boolean }[]> => call('GET', '/admin/groups'), // the admin: the group chats read for announcements
+  readGroup: (id: number, on: boolean): Promise<void> => call('PUT', `/admin/groups/${id}`, { on }),
+  foundOrg: (id: Id, org: Id): Promise<{ event: Id; org: OrgRef }> => call('POST', `/admin/found/${id}/org`, { orgId: org }), // an event found in a group: whose it is, its draft
+  foundDrop: (id: Id, dropped: boolean): Promise<void> => call('PUT', `/admin/found/${id}`, { dropped }), // dismissed, or the Undo
   setChatOrg: (id: Id, org: Id | null): Promise<Chat> => call('PUT', `/admin/chats/${id}/org`, { orgId: org }), // the admin: whose a catalog chat is
   setChatSection: (id: Id, section: ChatSection): Promise<Chat> => call('PUT', `/admin/chats/${id}/section`, { section }), // staff: what a chat is for (the AI's mark goes)
   chatTree: (org: Id): Promise<ChatTree> => call('GET', `/orgs/${org}/chats/tree`), // the club's groups as a tree (Vice+)

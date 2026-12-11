@@ -639,7 +639,28 @@ MIGRATIONS: list[tuple[int, str]] = [
       VALUES ('place', 'psychologist', 'Psychologist''s office', '\u041a\u0430\u0431\u0438\u043d\u0435\u0442 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0430', '\u041f\u0441\u0438\u0445\u043e\u043b\u043e\u0433 \u043a\u0430\u0431\u0438\u043d\u0435\u0442\u0456',
         'psychological service, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0441\u043b\u0443\u0436\u0431\u0430, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u044b\u049b \u049b\u044b\u0437\u043c\u0435\u0442', '155', strftime('%s', 'now'), strftime('%s', 'now'))
       ON CONFLICT(code) DO UPDATE SET room = excluded.room, updated_at = excluded.updated_at;"""),
+    # Announcements found in group chats (logic/groupfind.py): the groups and the admin's switch; the candidates
+    (318, """CREATE TABLE group_reads (
+      chat_id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',                  -- its public @name
+      bot INTEGER NOT NULL DEFAULT 0,                 -- our bot is in it (else only the userbot)
+      mode INTEGER CHECK (mode IN (0, 1))             -- the admin's word; NULL: groupfind.reads decides
+    ) STRICT;
+    CREATE TABLE group_found (
+      id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      place TEXT NOT NULL,
+      starts_at INTEGER NOT NULL,
+      form TEXT NOT NULL,                             -- the model's form, JSON
+      link TEXT,
+      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+      done_at INTEGER,                                -- an org's draft now, or dismissed
+      at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX group_found_starts ON group_found(starts_at);
+    CREATE INDEX group_found_event ON group_found(event_id);"""),
     # "The creator may see my name and phone" is gone (owner, Dec 11): the answers, the phones and their log rows with it
-    (318, """DROP TABLE name_share;
+    (319, """DROP TABLE name_share;
     DELETE FROM audit_log WHERE action = 'name_share';"""),
 ]
