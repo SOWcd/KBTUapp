@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Fetch the posters
         id: posters
         # a secret, not a variable: a step's env is printed in its log, and only secrets are masked there. The paths
