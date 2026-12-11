@@ -50,6 +50,10 @@
   import { askSheet, loginSheet, registryWasOpened, setShellSheets } from './lib/state/shellSheets';
   import { CALLS, count, crashed, launchedFrom, painted } from './lib/stats';
   import { offerDue } from './lib/androidTest';
+  // Telegram's own controls hold the top corners: the floating button has what the side pills have (ui/Assist), a chunk
+  // of its own fetched once the first screen is in, never where the pills are
+  let Assist = $state.raw<Component>();
+  if (inTelegram) idle(() => void import('./ui/Assist.svelte').then((m) => { Assist = m.default; }, () => {}));
   let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
 
@@ -386,6 +390,7 @@
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} mark={!ui.busy && !!capOf?.mark} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     {#if StandaloneBar && ui.pills && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} />{/if}
+    {#if Assist && !ui.pills && !gated}<Assist />{/if}
 
     {#if gated}
       {#await consentGate() then m}<m.default oncancel={() => (asked = false)} />{:catch}{/await}
