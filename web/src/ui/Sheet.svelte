@@ -25,14 +25,15 @@
   // (my lanyard while I dress it)
   // shut: opened out of a round button (the iris), it closes back into that place, the same circle the other way; a
   // pull closes as a pull does, down from under the finger
+  // bleed: its content starts with a picture that takes the sheet's top edge to edge; the grip lies on it
   // glassfoot: the footer is a glass bar; the body shows through it instead of dissolving above it.
   // Sizes by one rule: WORK (many steps, minutes: admin, registry, event management, forms) is `full`,
   // the whole screen under the capsule, closed by Back only (a pull must not drop work); LOOKING at one thing is `tall`,
   // up to the capsule; ONE DECISION is neither: as tall as its content. A sheet whose content arrives after it opens is
   // `tall` too: its height then never changes under the eye.
-  type Props = { overlay: Overlay; title?: string; heading?: string; actions?: Snippet; icon?: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; glassfoot?: boolean;
+  type Props = { overlay: Overlay; title?: string; heading?: string; actions?: Snippet; icon?: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; glassfoot?: boolean; bleed?: boolean;
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void };
-  let { overlay, title = '', heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, children, footer, opener, hold, onhold }: Props = $props();
+  let { overlay, title = '', heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
@@ -257,7 +258,7 @@
 
 <!-- (the second tap of a double tap on what opened it lands on the new scrim: not a close) -->
 <div class="scrim" class:clear={see} bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
-<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
+<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:bleed class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
   {#if !full}<div class="grip" aria-hidden="true"></div>{/if}
   <!-- the scroll edge: what scrolls up fades out under the top (the grip, the capsule) instead of running into it -->
   <!-- (past the keyboard's room: the assistant's greeting lifted over the keyboard is not "scrolled under the top") -->
@@ -307,6 +308,9 @@
   .scrim.clear { background: transparent; }
   .see { max-height: 56%; }
   .grip { position: relative; flex: none; width: 38px; height: 5px; border-radius: var(--r-full); background: var(--line-2); margin: 8px auto 4px; }
+  /* a picture at the very top: the grip over it (white, a shadow under it: any picture), the body from the sheet's edge */
+  .bleed .grip { position: absolute; left: 50%; top: 0; z-index: 1; margin-left: -19px; background: rgba(255, 255, 255, 0.72); box-shadow: 0 0 6px rgba(0, 0, 0, 0.35); pointer-events: none; }
+  .bleed .body { padding-top: 0; }
   /* isolate: the body now runs under the footer, and a z-index inside it (a card's layers) must never rise over the islands */
   .body { position: relative; isolation: isolate; flex: 1; --pb: calc(var(--s-6) + var(--safe-bottom)); padding: 6px calc(var(--gutter) - var(--gap)) var(--pb); scroll-padding-bottom: calc(var(--kb-room, 0px) + var(--foot-h, 0px)); }
   /* (scroll-padding: a scrollIntoView to the end, the newest message, stops above the raised footer) */

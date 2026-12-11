@@ -64,11 +64,14 @@
   import { count } from '../../lib/stats';
   import { sheets } from '../../lib/state/sheets';
   import { nameOf, schoolName } from '../../lib/short';
+  import { eventLook } from '../../lib/ux';
 
   // from: the poster that was tapped, which grows into the header as the sheet opens
   // album: the bot's ph_ link, the guests' album opens over the sheet once its details are in
   let { overlay, id, preview, from, album }: { overlay: Overlay; id: Id; preview?: EventFull; from?: Element | null; album?: boolean } = $props();
 
+  // the picture takes the sheet's top edge to edge, and the blocks under it come in one after another (EventHero's poster and ticket looks)
+  const bleed = $derived(!preview && eventLook !== 'card');
   let detail = $state<EventFull | null>(null);
   // a school's own event opened by another school's student (its link): whose it is, nothing else (server seats._event)
   // unset: a verified student with no school known, sent to Settings; the school picked there asks again (the read below)
@@ -196,7 +199,7 @@
   $effect(() => { overlay.action = !ui.pills ? undefined : e && !preview ? { icon: Share, label: t('event.share'), run: () => share() } : null; });
 </script>
 
-<Sheet {overlay} icon={CalendarHeart} title={preview ? t('ed.preview') : t('cap.event')} tall>
+<Sheet {overlay} icon={CalendarHeart} title={preview ? t('ed.preview') : t('cap.event')} tall bleed={bleed && !!e}>
   {#if e}
     {#if preview}<p class="pv"><Tag tone="accent"><Eye size={15} />{t('event.preview')}</Tag></p>{/if}
     <EventHero {overlay} {id} {e} {from} preview={!!preview} {ours} view={viewPics} share={() => share()} />
@@ -204,7 +207,7 @@
     <!-- the rest of the first screen and the bar a frame later: in the tap's frame the sheet is still below the screen
          (its rise starts there), only the header shows, flying in from the poster -->
     {#if soon}
-    <div class="page">
+    <div class="page" class:stagger={bleed}>
 
     {#if going && detail?.mySanta && !cancelled}<Santa {id} {e} mine={detail.mySanta} />{/if}
     <!-- Secret Santa's terms (server santa.py), the same for the whole team: the gift's budget; the wishlists' deadline

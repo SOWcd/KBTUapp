@@ -8,19 +8,27 @@
 import { tg } from './tg';
 
 const LOOKS = ['a', 'b', 'c', '26'] as const;
-const KEY = 'kbtu.ux';
-function read(): string | null {
+// one switch per name: ?<name>=<look>, in Telegram the start link <name><look>; kept on this device (kbtu.<name>)
+function read(name: string): string | null {
   if (typeof location === 'undefined') return null;
   const q = new URLSearchParams(location.search);
-  const asked = q.get('ux') ?? /^ux(\w+)$/.exec(tg.startParam)?.[1] ?? null;
+  const asked = q.get(name) ?? new RegExp(`^${name}(\\w+)$`).exec(tg.startParam)?.[1] ?? null;
   try {
-    if (asked === null) return localStorage.getItem(KEY);
-    localStorage.setItem(KEY, asked); // ux0 too: the old home stays on this device
+    if (asked === null) return localStorage.getItem('kbtu.' + name);
+    localStorage.setItem('kbtu.' + name, asked); // ux0 too: the old home stays on this device
   } catch { /* blocked: the link alone */ }
   return asked;
 }
-const v = read();
+const v = read('ux');
 // Dec 10 owner: the iOS 26 Today is everyone's home; ?ux=0 (startapp=ux0) brings the old one back on a device
 const card = /^26([bc])$/.exec(v ?? '')?.[1];
 export const ux = card ? '26' : LOOKS.find((k) => k === v) ?? (v === null ? '26' : null);
 export const hero = card === 'b' ? 'bleed' : card === 'c' ? 'stage' : 'fit';
+
+// The event's sheet in three looks, for the owner to pick from (screens/sheets/event/EventHero.svelte): ?look=poster the
+// picture takes the sheet's whole top, ?look=ticket a calendar leaf and the words on the sheet itself, ?look=card the
+// one before them. In Telegram: ?startapp=lookticket.
+// shortcut: a link switch, not a setting; once he picks, the other two looks and this switch go
+const EVENT_LOOKS = ['poster', 'ticket', 'card'] as const;
+const l = read('look');
+export const eventLook = EVENT_LOOKS.find((k) => k === l) ?? 'poster';

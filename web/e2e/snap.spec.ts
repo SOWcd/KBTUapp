@@ -267,6 +267,22 @@ for (const name of ['cover', 'cover-bright'] as const) test(`an event over a pos
 test('a cancelled event', async ({ open }) => eventSheet(await covered(await open('Ali', { path: '/?startapp=ev_1' }), 'cover', { status: 'cancelled' }), 'event-cancelled', false, true));
 // the island with a note in it (a sign-up deadline), the sheet scrolled to its end: the last row stays clear of the island
 test('an event, its end over the island', async ({ open }) => eventSheet(await changed(await open('Ali'), (e) => ({ regUntil: e.startsAt - 3600 })), 'event-end', true));
+// The event's sheet in its three looks (lib/ux eventLook), for the owner to pick from: with no cover, over a dark poster
+// and over a near-white one, saved beside the baselines (e2e/snapshots/ux: looked at, never compared, never committed).
+// Goes with the looks once he picks.
+for (const v of ['poster', 'ticket', 'card'] as const) test(`an event, look ${v}`, async ({ open }, info) => {
+  let p = await settled(await open('Ali', { path: `/?look=${v}` }));
+  for (const name of ['plain', 'cover', 'cover-bright'] as const) {
+    if (name !== 'plain') p = await covered(p, name);
+    await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+    await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' }).getByRole('button', { name: tr('cm.report') })).toBeAttached(); // its last row is in
+    await p.page.clock.fastForward(5000);
+    await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
+    await p.look(`event-${v}-${name}`);
+    expect.soft(await sticksOut(p.page), `event-${v}-${name}: past the screen's sides`).toEqual([]);
+    if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/event-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
+  }
+});
 
 // a club's sheet, opened from its event's: the list's card and the footer at once, then its page in one piece under
 // them. The page is held back first: the footer's button must already stand where it stays (it went from one wide
