@@ -61,7 +61,7 @@ Nested radius = outer radius − padding (min 8).
   - **G2 Top controls** — compact TopBar, floating pills and IconButtons over map or media. Thin glass.
   - **G3 Sheet & Menu** — thick glass.
 - **Recipe:** `background: var(--glass-thin-bg | --glass-thick-bg)`; `backdrop-filter: var(--glass-filter)` (plus the `-webkit-` prefix); `border: var(--hairline) solid var(--glass-border)`; `box-shadow: var(--glass-highlight), var(--shadow-float)`. It is implemented once, in the `Glass` primitive.
-- **Never:** glass on cards, rows, in-flow buttons or chips, badges, toasts. No glass on glass; controls inside a sheet use `fill-*`. `--shadow-float` is the only shadow, apart from the segment thumb.
+- **Never:** glass on cards, rows, in-flow buttons or chips, badges, toasts. The one exception is the Today card's plate (§10 HeroCard): drawn glass over a picture frosted once, never a backdrop filter in a list that scrolls. No glass on glass; controls inside a sheet use `fill-*`. `--shadow-float` is the only shadow, apart from the segment thumb.
 - **Fallbacks:** without `backdrop-filter`, or with `prefers-reduced-transparency`, the solid `--glass-*-solid` tokens apply automatically.
 
 ## 7. Motion
@@ -128,7 +128,7 @@ Shared states: pressed (§7), disabled = opacity .4 and no pointer events, focus
    - Cover + scrim with 16 padding. Top-left Badges. Bottom: title (title-2, 2 lines) and meta (callout, on-media-2, "18:30 · Hall 2"). Optional trailing IconButton S (save).
    - Variants: `hero` 4:5, `wide` 3:2, `compact` 1:1 at 160w with a headline title.
    - Pressed scale .98. No shadow.
-   - **HeroCard** (a Today card; up to three side by side, snapped, the next one's edge in view, dots under them): the whole card is media at `--ratio-today` (5:4, 1:1, 4:5 as the screen gets taller), dark in both themes. Top-left Badge for what is mine ("You're going", friends going). Over the foot, on `--scrim-today`: the eyebrow, the title, then under a hairline the lockup (Avatar S, name and place, the one primary Button S). No picture: the item's own colour as one calm field (`--scrim-field`) with its 3D emoji large in the middle (the owner's pick, Dec 10). A forum post is its words (title-2, 4 lines), its reactions' count and "Read"; never its author.
+   - **HeroCard** (a Today card; up to three side by side, snapped, the next one's edge in view, dots under them): the screen's one big thing at `--ratio-today` (4:5, 2:3, 3:5 as the screen gets taller: from the circles down to the island), dark in both themes. The poster shows whole, never cut, floating (radius sm, `--shadow-float`) over its own copy frosted once (`--frost-filter`); it drifts against the swipe and the page's scroll (scroll timelines, off under reduced motion). Under it the words on a glass plate (`--glass-plate-bg`, the glass border and highlight; paint over the frost, no backdrop filter): the eyebrow, the title, then under a hairline the lockup (Avatar S, name and place, the one primary Button S). Top-left Badge for what is mine ("You're going", friends going). Looks to compare (`lib/ux.ts`): `bleed` the poster edge to edge under a glass island, `stage` the poster whole on a plain surface in the page's theme. No picture: the item's own colour as one calm field (`--scrim-field`) with its 3D emoji large in the middle (the owner's pick, Dec 10). A forum post is its words (title-2, 4 lines), its reactions' count and "Read"; never its author.
 9. **ListRow**
    - Min-h 56 (72 with subtitle), pad-x 16, gap 12.
    - Leading: icon 24 (text-2), Avatar 40 or thumb 48 (radius xs).

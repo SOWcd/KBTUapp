@@ -3,7 +3,8 @@
   // top row, hero, "Your events" and the timetable card, with the same data and taps: the organisations' circles, the
   // day's three cards side by side (the moment's event or my ticket first, then the picks: a forum post, news, a club's
   // event; a swipe pages them, the next one's edge always in view), my other ticket as a row, then what is on now and
-  // what comes soon. A card with no picture is drawn from its colour and its 3D mark. No
+  // what comes soon. A card is the screen's one big thing, down to the tab bar: its poster shows whole, its words on
+  // glass (three looks to pick from, lib/ux.ts `hero`). A card with no picture is drawn from its colour and its 3D mark. No
   // header of its own and no next-class row (owner, Dec 10): the bar above has the search and the places. Everything it
   // shows is the app's own data.
   // shortcut: the days' list under it is List.svelte's as it ships. If this look wins, the list moves onto ds/ too and
@@ -19,6 +20,7 @@
   import { soon, time, multiDay, daySpan } from '../../lib/time';
   import { coverFor, focusPos } from '../../lib/photo';
   import { shortOf } from '../../lib/short';
+  import { hero } from '../../lib/ux';
   import Button from '../../ds/Button.svelte';
   import HeroCard from '../../ds/HeroCard.svelte';
   import ListGroup from '../../ds/ListGroup.svelte';
@@ -101,7 +103,7 @@
           {/snippet}
           <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
           <div class="slot" class:tix={m.e?.my?.status === 'going'} onclickcapture={() => tap(m.c)}>
-            <HeroCard src={m.pic?.url} position={focusPos(m.pic)} lazy={i > 0} emoji={m.emoji} color={m.color} badge={m.badge} eyebrow={m.eye} title={m.title}
+            <HeroCard look={hero} src={m.pic?.url} thumb={m.pic?.thumb} position={focusPos(m.pic)} lazy={i > 0} emoji={m.emoji} color={m.color} badge={m.badge} eyebrow={m.eye} title={m.title}
               long={m.long} meta={m.meta} sub={m.sub} face={m.face} icon={m.icon}
               onpointerdown={(ev) => { const e = m.e; if (e) touchAhead(ev, () => prefetchEvent(e.id)); }} onclick={m.open}
               action={m.e ? (acts(m.e) ? action : undefined) : action} />
