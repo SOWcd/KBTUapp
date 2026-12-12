@@ -106,7 +106,7 @@ def test_campus_places(env, monkeypatch, capsys):
     capsys.readouterr()
     admin.main(["places"])
     out = capsys.readouterr().out.splitlines()
-    assert out[-1] == "30 facts, 17 stale" and any(x.startswith("STALE  library") and "room 160a" in x and lib_ru in x for x in out)
+    assert out[-1] == "31 facts, 17 stale" and any(x.startswith("STALE  library") and "room 160a" in x and lib_ru in x for x in out)
     assert any(x.startswith("       gym") and "never" not in x for x in out)                            # checked: no mark
     con.close()
 
