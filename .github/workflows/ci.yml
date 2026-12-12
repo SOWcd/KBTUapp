@@ -137,6 +137,12 @@ jobs:
           name: join
           path: web/e2e/results/join
           retention-days: 14
+      - if: always() && contains(matrix.part, '--project=snap-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: assistant-forum-${{ strategy.job-index }}
+          path: web/e2e/results/assistant-forum
+          retention-days: 14
       # what changed, for the maintainer: each failing snapshot's expected, actual and diff pictures, and the traces
       - if: failure()
         uses: actions/upload-artifact@v7

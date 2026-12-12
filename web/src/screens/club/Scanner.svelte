@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { telegramAppLink, telegramAppParam } from '../../lib/links';
+  import { telegramAppParam } from '../../lib/links';
   import { withNick } from '../../lib/perms';
-  // The door scanner (Member+, full screen): our own camera on top (so the screen around it
+  // The door scanner (Member+), the «Scanner» way of an event's Check-in (CheckIn.svelte is its page): our own camera
+  // on top (so the screen around it
   // is ours: the result, the count, haptics, without a popup closing after each scan), Telegram's QR popup when the
   // camera is refused or missing, the typed code anywhere. It takes a
   // ticket or a badge QR: a badge registers a person who didn't sign up, on a free event, at the door.
@@ -9,19 +10,14 @@
   // camera comes back by itself so a queue moves fast; an error waits for a tap. A club's own event has no tickets
   // (`names`): it opens on the people expected, marked by name ("Who came").
   import { onMount, untrack } from 'svelte';
-  import X from '@lucide/svelte/icons/x';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import ScanLine from '@lucide/svelte/icons/scan-line';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import UserSearch from '@lucide/svelte/icons/user-search';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
-  import Qr from '../../ui/Qr.svelte';
-  import { QR_TONE, QR_LOOK, skinOf } from '../../lib/awards';
-  import LookMark from '../../ui/LookMark.svelte';
-  import OrgLogo from '../../ui/OrgLogo.svelte';
   import { api, ApiErr, type CheckinResult, type DoorPerson, type EventFull, type Id } from '../../lib/api';
-  import { close, removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { eventById } from '../../lib/state/data.svelte';
   import { readState } from '../../lib/state/readState.svelte';
@@ -41,14 +37,12 @@
   import Tag from '../../ui/Tag.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
-  import Segmented from '../../ui/Segmented.svelte';
   import { checkinMessages } from './checkinMessages';
 
   // only: a scanner-only door helper (server crew.py): tickets and badges of people going, no list by name
-  // qr: the ticket door («Scanner | Entrance»: the camera for tickets and badges, a ticket's code typed there too, the
-  // entrance's QR), the guests' count, the guest lists (People.svelte) and «Helper» (President/Vice)
+  // qr: the ticket door (the camera for tickets and badges, a ticket's code typed there too), the guests' count, the
+  // guest lists (People.svelte) and «Helper» (President/Vice)
   let { overlay, id, names = false, only = false, qr = false, ondone }: { overlay: Overlay; id: Id; names?: boolean; only?: boolean; qr?: boolean; ondone?: () => void } = $props();
-  let mode = $state<'scan' | 'entry'>('scan');
 
   let detail = $state<EventFull | null>(null);
   // the Mark screen's counts once the event says who I am at its door (a scanner-only helper reads no lists: no 403s)
@@ -65,7 +59,6 @@
   let count = $state<{ came: number; going: number } | null>(null);
   let code = $state('');
   let busy = $state(false);
-  let panel: HTMLDivElement;
   let gone = false;
   let cam = $state(untrack(() => !names));  // off when leaving: the light goes out with the fade, not after it
 
@@ -76,7 +69,6 @@
   // 18+ at the door (age_check): the entrance QR opens the ticket, the scanner reads it and asks 18+ (owner, Nov 21)
   const aged18 = $derived(!!e?.ageCheck);
   const agePending = $derived(aged18 && (res?.result === 'ok' || res?.result === 'already'));
-  const eskin = $derived(e?.org ? skinOf(e.org) : undefined); // the entrance QR wears the club's look, as its tickets do
   // list buyers not in the app yet (guest list): ticked by name in the guest list (People, guestsOnly)
   let pend = $state<{ pending: number; pendingCame: number } | null>(null);
   function recount() {
@@ -86,14 +78,11 @@
       else if (!people) count = null;
     });
   }
-  function toMode(m: 'scan' | 'entry') { haptic.tap(); if (m !== 'scan') closeScanner(); else if (live === 'failed' && camera) scan(); }
   function openPeople() { haptic.tap(); sheets.doorPeople(id, recount); }
   // who may let a helper in: the club's President or Vice, or the app's admin (server checkin._hands_over)
   const board = $derived(session.me?.role === 'admin' || !!session.me?.memberships.some((m) => m.org.id === e?.org.id && (m.role === 'president' || m.role === 'vice')));
   // one place for helpers (CrewSheet): the people named, with what each may do
   function addHelper() { haptic.tap(); sheets.crew(id); }
-  // the capsule's title, live as the door fills up: "Scanner · 12 of 44"
-  $effect(() => { overlay.title = qr ? t('mk.title') : names ? (count ? t('cap.marks', count) : t('door.title')) : count ? t('cap.scanner', count) : t('studio.scanner'); overlay.icon = ScanLine; });
 
   // one of our own QRs (a roll call's, a club's link...) read by this scanner: opened as if tapped (people scanned them
   // with this scanner)
@@ -102,7 +91,7 @@
     if (busy || agePending || !raw.trim()) return;
     const p = telegramAppParam(raw);
     // our own QRs open as if tapped, but a badge (u_) is a walk-in: checked in
-    if (p && !p.startsWith('u_')) { haptic.tap(); leave(); sheets.deepLink(p); return; }
+    if (p && !p.startsWith('u_')) { haptic.tap(); close(overlay.id); sheets.deepLink(p); return; }
     busy = true; last = raw;
     try {
       const r = await api.checkin(id, raw, admit);
@@ -185,7 +174,7 @@
     } catch {
       haptic.error(); say(t('common.error'), 'warning_3d');
     } finally { busy = false; }
-    if (!res && !gone && !names && mode === 'scan' && camera && live === 'failed') scan();
+    if (!res && !gone && !names && camera && live === 'failed') scan();
   }
   let notifying = $state(false);
   async function notifyMinors() {
@@ -200,42 +189,23 @@
   }
 
   onMount(() => {
-    panel.animate([{ opacity: 0, transform: 'translate3d(0,40px,0)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.25,1)' });
     if (names) void openByName();
-    else if (live === 'failed' && camera && mode === 'scan') scan();
-    const show = hideChrome();
-    return () => { show?.(); ondone?.(); };
+    else if (live === 'failed' && camera) scan();
+    // switched away (the other way, the other mode) or the page gone: the popup with it
+    return () => { gone = true; closeScanner(); ondone?.(); };
   });
-
-  function leave() {
-    if (gone) return;
-    gone = true;
-    closeScanner(); cam = false;
-    const a = panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
-    a.onfinish = () => removeOverlay(overlay.id);
-  }
-  $effect(() => { if (overlay.closing) leave(); });
+  // leaving: the camera's light goes out with the page's slide, not after it
+  $effect(() => { if (overlay.closing) { gone = true; closeScanner(); cam = false; } });
 </script>
 
-<div class="panel" bind:this={panel}>
-  <header class="bar">
-    {#if !inTelegram}<button class="x" onclick={() => close(overlay.id)} aria-label={t('common.close')}><X size={22} /></button>{/if}
-  </header>
-
-  <div class="body scroll">
-    {#if qr}
-      <div class="sw"><Segmented items={[{ value: 'scan' as const, label: t('studio.scanner') }, { value: 'entry' as const, label: t('mk.entry') }]} bind:value={mode} onchange={toMode} /></div>
-      {#if mode === 'entry'}
-        <!-- the entrance's QR (owner, Nov 21): a guest's own camera opens the app on their ticket (tk_: no ticket -> the event, its sign-in) -->
-        <div class="entry"><div class="plate"><Qr text={telegramAppLink(`tk_${id}`)} tone={eskin ? QR_LOOK[eskin] : QR_TONE}>{#if eskin}<LookMark look={eskin} />{:else if e?.org}<OrgLogo org={e.org} />{/if}</Qr></div><p class="t-foot">{t('mk.entryHint')}</p></div>
-      {/if}
-    {:else if e}
+  <div class="body">
+    {#if !qr && e}
       <h2 class="t-h3 clamp-2">{e.title}</h2>
       <p class="t-foot">{relDay(e.startsAt)}, {time(e.startsAt)} · {placeOf(e.place, e.online)}</p>
       <p class="count">{count ? t('scan.came', count) : tn('event.going', e.taken)}</p>
     {/if}
 
-    {#if !names && live !== 'failed' && mode === 'scan'}
+    {#if !names && live !== 'failed'}
       <!-- the camera stays outside {#key}: a new <video> per scan had no stream (black after the first scan) -->
       <div class="cam" class:good={res?.result === 'ok'} class:warn={res?.result === 'already' || res?.result === 'flagged' || res?.result === 'ask_org'} class:bad={!!res && !['ok', 'already', 'flagged', 'ask_org'].includes(res.result)}>
         {#if cam}<QrCam bind:live paused={busy || agePending} onscan={(v) => void check(v)} />{/if}
@@ -245,7 +215,7 @@
     {/if}
 
     {#key seq}
-      {#if res && mode === 'scan'}
+      {#if res}
         {#if res.result === 'flagged' || res.result === 'ask_org'}
           <!-- a receipt nobody checked: nothing recorded yet (server organizing._held); its organizer lets them in after a
                look, anyone else is only told to call one (never why) -->
@@ -278,7 +248,7 @@
       {/if}
     {/key}
 
-    {#if !names && mode === 'scan'}
+    {#if !names}
       {#if live === 'failed' && camera}
         <Button kind="primary" size="l" full onclick={scan}>{#snippet icon()}<ScanLine size={20} />{/snippet}{t('scan.open')}</Button>
       {:else if live === 'failed'}
@@ -310,7 +280,7 @@
       <Button kind="secondary" size="m" full loading={notifying} onclick={notifyMinors}>{#snippet icon()}<MessageCircle size={18} />{/snippet}{t('age.notify')}</Button>
     {/if}
 
-    {#if names || (qr && mode !== 'scan')}{:else}
+    {#if !names}
       <!-- engine: Field should pass autocapitalize and spellcheck (a ticket code: capitals, no spelling); set here on its input until then -->
       <form class="manual" onsubmit={(ev) => { ev.preventDefault(); void check(code); }}
         {@attach (f) => { const i = f.querySelector('input'); i?.setAttribute('autocapitalize', 'characters'); i?.setAttribute('spellcheck', 'false'); }}>
@@ -344,20 +314,12 @@
       </section>
     {/if}
   </div>
-</div>
 
 <style>
   .flag { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-full); background: var(--warning-soft); color: var(--warning-text); font: 650 13.5px/1.2 var(--font-text); }
-  .panel { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--glow), var(--bg); }
-  .bar { position: absolute; left: 0; right: 0; top: max(8px, calc(var(--safe-top) + (var(--tg-head) - 38px) / 2)); height: 38px; z-index: 1;
-    display: flex; align-items: center; justify-content: center; pointer-events: none; }
-  .x { position: absolute; left: 12px; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    background: var(--surface); color: var(--text); pointer-events: auto; }
-
-  .body { position: absolute; inset: max(48px, var(--top)) 0 0; display: flex; flex-direction: column; gap: 12px; padding: 6px var(--gutter) calc(var(--safe-bottom) + 20px); }
+  .body { display: flex; flex-direction: column; gap: 12px; }
   .body > p.t-foot { margin-top: -8px; }
   .count { font: 760 28px/1.1 var(--font-display); letter-spacing: -0.02em; margin: 6px 0 2px; }
-  .sw { flex: none; }
   .tally { align-self: center; padding: var(--s-1) var(--s-3); border: 0; background: none; color: var(--text); font: 700 var(--fs-t3)/1.25 var(--font-display);
     letter-spacing: -0.01em; text-align: center; font-variant-numeric: tabular-nums; }
   .quiet { display: flex; gap: var(--s-2); }
@@ -390,7 +352,4 @@
   .manual { display: flex; gap: var(--s-2); align-items: flex-end; }
   .manual > :global(:first-child) { flex: 1; min-width: 0; }
   .manual :global(input) { letter-spacing: 0.06em; text-transform: uppercase; }
-  .entry { display: grid; justify-items: center; gap: 10px; }
-  .entry .plate { width: min(78vw, 300px); aspect-ratio: 1; padding: 14px; border-radius: var(--r-l); background: white; }
-  .entry p { text-align: center; }
 </style>

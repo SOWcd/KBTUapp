@@ -61,11 +61,12 @@ export function openMapFrom(e: MouseEvent) {
   sheets.map();
 }
 
-/** The door screen (Scanner.svelte): the ticket scanner, the entrance's QR and the guest lists, one switch apart.
+/** An event's Check-in (CheckIn.svelte) with its door: the ticket scanner, the QR and the guest lists, a switch apart.
  *  A member's full door: an ordinary public event only, never the volunteers ledger's club `vol`; elsewhere the
- *  scanner alone. runs: its organizers. */
-export function registration(e: EventCard, runs: boolean, vol?: Id): void {
-  sheets.scanner(e.id, false, !e.guestHost && (runs || (!e.meeting && e.visibility !== 'members' && e.visibility !== 'leaders' && e.org.id !== vol)));
+ *  scanner alone. runs: its organizers; roll: may run its roll calls too (the club's events right); scan: its door is
+ *  theirs to work (not Admin's, not a partner's event). */
+export function registration(e: EventCard, runs: boolean, vol?: Id, roll = false, scan = true): void {
+  sheets.checkIn(e.id, { roll, scan, qr: !e.guestHost && (runs || (!e.meeting && e.visibility !== 'members' && e.visibility !== 'leaders' && e.org.id !== vol)) });
 }
 
 // App's own (App.svelte sets them): no-ops until it does

@@ -1,13 +1,12 @@
 <script lang="ts">
   // Studio → an event: the organizer's screen, not the Afisha's (few
   // buttons: organizers are students on a phone at a door). The card
-  // (its pencil the editor, its eye the usual sheet); on the event's day one «Show QR» (the door screen: QR and scanner);
+  // (its pencil the editor, its eye the usual sheet); one «Check-in» (CheckIn.svelte: Guests | Team, QR | Scanner);
   // who came; rows only when they ask for something (receipts to check, the team's asks, holds, the waitlist,
   // volunteers); the money of a paid event; the rest folded under «More» (shown plainly when three or fewer).
   // ponytail: no "message the participants" yet (no such API; the questions thread and the bot's changes cover it).
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import QrCode from '@lucide/svelte/icons/qr-code';
-  import ScanLine from '@lucide/svelte/icons/scan-line';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import TournamentRows from '../sheets/TournamentRows.svelte';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -255,19 +254,22 @@
     try { await api.openDoor(id); haptic.ok(); say(t('door.opened'), 'party_popper_3d'); return true; }
     catch { setDoor(was); haptic.error(); say(t('common.error'), 'warning_3d'); return false; }
   }
-  // the event's day (or under way), its door ours to work: one «Show QR»; a partner's event has no door, Admin never
-  // works it (the creator as its President does); a co-host's event team works it as from the event's sheet
+  // its door ours to work (the Check-in's scanner) until it ends: a partner's event has no door, Admin never works it
+  // (the creator as its President does); a co-host's event team works it as from the event's sheet. doorDay: its day
+  // (or under way)
   const ends = $derived(e ? endOf(e) : 0);
-  const doorDay = $derived(!!e && live && !e.guestHost && !plain && (co ? coCrew : true) && (started || dayNo(e.startsAt) === dayNo(tick)) && ends > tick);
+  const door = $derived(!!e && live && !e.guestHost && !plain && (co ? coCrew : true) && ends > tick);
+  const doorDay = $derived(door && (started || dayNo(e!.startsAt) === dayNo(tick)));
   let qrBusy = false; // one door per tap: a second tap would ask twice or open the screen twice
-  async function showQr() {
+  async function checkIn() {
     if (!e || qrBusy) return;
     haptic.tap();
     qrBusy = true;
     try {
-      // shut yet: today's confirm first (it tells the guests), and «Cancel» cancels
-      if (!doorOpen && opener && e.startsAt - 4 * 3600 <= tick && !(await openDoor())) return;
-      registration(e, co || head, session.me?.vol?.org);
+      // shut yet, hours before: the ask to open it early first (it tells the guests). «Cancel» keeps it shut and the
+      // Check-in opens all the same: its QR lists who scans, and counts them at the door once it opens
+      if (door && !doorOpen && opener && e.startsAt - 4 * 3600 <= tick) await openDoor();
+      registration(e, co || head, session.me?.vol?.org, head, door);
     } finally { qrBusy = false; }
   }
   let more = $state(false);
@@ -323,12 +325,12 @@
         </Row>
       </Group>
 
-      <!-- The roll call (Roll.svelte): always, whatever the event's day or status; the door's ticket scanner under it on its day -->
-      {#if head}<Button kind="primary" size="l" full onclick={() => sheets.roll({ event: id })}>{#snippet icon()}<QrCode size={19} />{/snippet}{sw('roll.title')}</Button>{/if}
-      {#if doorDay}
+      <!-- The one Check-in (CheckIn.svelte): its organizers' always, whatever the event's day or status (the roll call's
+           QR); a co-host's event team's while the door is theirs -->
+      {#if head || door}
         <div class="door">
-          <Button kind={head ? 'gray' : 'primary'} size="l" full onclick={showQr}>{#snippet icon()}<ScanLine size={19} />{/snippet}{sw(head ? 'roll.tickets' : 'mk.title')}</Button>
-          {#if !doorOpen}<p class="t-foot">{t('door.openAt', { time: time(doorAt) })}</p>{/if}
+          <Button kind="primary" size="l" full onclick={checkIn}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>
+          {#if doorDay && !doorOpen}<p class="t-foot">{t('door.openAt', { time: time(doorAt) })}</p>{/if}
         </div>
       {/if}
 

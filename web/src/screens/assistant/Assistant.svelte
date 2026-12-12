@@ -36,13 +36,12 @@
   import ThumbsUp from '@lucide/svelte/icons/thumbs-up';
   import ThumbsDown from '@lucide/svelte/icons/thumbs-down';
   import Phone from '@lucide/svelte/icons/phone';
-  import MessageCircle from '@lucide/svelte/icons/message-circle';
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import { api, ApiErr } from '../../lib/api';
   import { say, close, goTab, overlays, toTickets, type Overlay, type Tab } from '../../lib/state/ui.svelte';
   import { sheets, takeIris } from '../../lib/state/sheets';
   import { data, eventById } from '../../lib/state/data.svelte';
-  import { conversation, rememberConversation, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
+  import { conversation, rememberConversation, supportOffered, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
   import { answer } from '../../lib/answer';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import { session, asStudent } from '../../lib/state/session.svelte';
@@ -163,7 +162,7 @@
     chat.turns.push({ role: 'user', text: q });
     draft = ''; chat.busy = true;
     try {
-      const a = await api.assistant(q, history, chat.ctx ? { kind: chat.ctx.kind, id: chat.ctx.id } : undefined);
+      const a = await api.assistant(q, history, chat.ctx ? { kind: chat.ctx.kind, id: chat.ctx.id } : undefined, supportOffered(chat));
       chat.turns.push({ role: 'assistant', ...a, q });
       haptic.soft(); count('do.kri');
     } catch (e) {
@@ -253,6 +252,8 @@
 
 </script>
 
+<!-- The ground stays opaque and catches taps until Sheet removes this overlay, including its entrance and exit. -->
+<div class="ground" aria-hidden="true"></div>
 <Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
   <div class="list" class:welcome={!chat.turns.length} style:--kb="{kbd.h}px" bind:this={list}>
     {#if !chat.turns.length}
@@ -321,9 +322,8 @@
           <p class="selectable">{m.help}</p>
           <!-- ponytail: a tel: link; Telegram's openLink takes http(s) only. If a client won't dial, the number is in the text above -->
           <!-- engine: Button href (a link drawn as a primary Button); till then this one link is styled here -->
-          <a class="first" href="tel:1303" onclick={() => haptic.tap()}><Phone size={17} />{t('as.call1303')}</a>
+          <a class="first" href="tel:150" onclick={() => haptic.tap()}><Phone size={17} />{t('as.call150')}</a>
           <Group>
-            <Row icon={MessageCircle} title={t('as.write150')} accessory="external" onclick={() => openLink('https://wa.me/77081060810')} />
             <Row icon={HeartHandshake} title={t('as.psych')} accessory={session.me?.psych ? 'chevron' : 'external'} onclick={() => (session.me?.psych ? sheets.psych() : openLink(PSYCHOLOGIST))} />
           </Group>
         </div>
@@ -351,6 +351,7 @@
 </Sheet>
 
 <style>
+  .ground { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--bg); }
   .list, .dock { width: 100%; max-width: 560px; margin-inline: auto; }
   .list { display: flex; flex-direction: column; gap: var(--s-3); min-height: 100%; padding-block: var(--s-2); }
   .welcome { height: calc(100% - var(--kb)); min-height: min-content; padding-block: 0; }
