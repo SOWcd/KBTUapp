@@ -61,7 +61,17 @@ async function prepare(page: Page, theme: string, safe: number, fault = false) {
 }
 
 async function result(page: Page) {
-  await page.waitForFunction(() => (window as unknown as { launchRecording: Recording }).launchRecording.done);
+  // bounded: a launch that never fades must fail with its state, not hold the worker until the job's limit
+  const done = await page.waitForFunction(() => (window as unknown as { launchRecording: Recording }).launchRecording.done, null, { timeout: 15_000 })
+    .then(() => true, () => false);
+  if (!done) {
+    const state = await page.evaluate(() => ({
+      boot: document.getElementById('boot')?.className ?? 'gone', bar: !!document.querySelector('#app header.bar'),
+      app: !!document.getElementById('app'), frames: (window as unknown as { launchRecording: Recording }).launchRecording.frames.length,
+      dialogs: [...document.querySelectorAll('[role=dialog]')].map((d) => d.getAttribute('aria-label')), path: location.pathname,
+    }));
+    throw new Error(`launch never observed: ${JSON.stringify(state)}`);
+  }
   await expect(page.locator('#boot')).toHaveCount(0);
   return page.evaluate(() => (window as unknown as { launchRecording: Recording }).launchRecording);
 }
