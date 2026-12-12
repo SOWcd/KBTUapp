@@ -54,6 +54,10 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
       await expect(page.getByRole('button', { name: 'Board games night', exact: true }).first()).toBeVisible();
       await page.locator('.toast').waitFor({ timeout: 5000 }).catch(() => {});
       await page.clock.fastForward(10_000);
+      // the demo cookie's launch sheet ("sign in with KBTU") is modal: close it so the tab bar takes taps
+      const launch = page.getByRole('dialog');
+      if (await launch.first().waitFor({ timeout: 5000 }).then(() => true, () => false)) await back();
+      await expect(launch).toHaveCount(0);
     } else {
       const p = await settled(await open('Ali', { platform: host }));
       back = p.back.press;
