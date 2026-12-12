@@ -48,6 +48,11 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
       for (const award of me.unlocked ?? []) {
         expect((await page.request.post(`${qa.url}/api/me/unlocked`, { headers: { 'X-KBTU': '1' }, data: award })).ok()).toBe(true);
       }
+      // an award earned on this launch (e.g. the early bird) would cover the Forum: none are announced here
+      await page.route(/\/api\/me(\?|$)/, async (r) => {
+        const res = await r.fetch();
+        await r.fulfill({ response: res, json: { ...(await res.json()), unlocked: [] } });
+      });
       await page.clock.install({ time: (info.project.metadata.now as number) * 1000 });
       await page.goto(qa.url);
       back = () => page.getByRole('button', { name: tr('web.back'), exact: true }).click();
