@@ -169,7 +169,7 @@ Shared states: pressed (§7), disabled = opacity .4 and no pointer events, focus
 Primitives, not counted: `Icon`, `Cover`, `Glass`, `ParticleField`, `Spinner`.
 
 ## 11. Layout rules
-- The root is `height: var(--app-height)` and does not scroll. Each screen owns one scroll container with `overscroll-behavior: contain`.
+- The web app root is `position: fixed; inset: 0; overflow: clip`, with no viewport-unit, screen or JavaScript height and no launch transform. The splash dissolves over the stationary root; safe areas pad its children. Telegram alone keeps its unoccluded keyboard height. Each screen owns one scroll container with `overscroll-behavior: contain`.
 - Safe areas come only from `--safe-*` tokens, which merge Telegram and `env()` insets. In-flow content starts at `--safe-top`.
 - Every scroll container ends with `padding-bottom: var(--island-clearance)` (island + offset + 16). Nothing tappable may rest under the island.
 - Island bottom offset is `max(safe-bottom, 12px)`. With the keyboard open, TabIsland hides and bottom inputs dock 8px above the keyboard (`visualViewport`).

@@ -31,12 +31,12 @@ img, svg { display: block; }
 /* no picture is ever dragged out (a browser's image drag, iOS's long-press lift): our own swipes and long presses stay */
 img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-callout: none; }
 
-/* The app box is fixed to the window: on iPhone position:fixed is measured from a layout viewport
-   that can be shorter than the screen. Children position inside it. */
-#app { position: fixed; inset: 0; overflow: hidden; }
-/* ...at the height it has without a keyboard (lib/state/keyboard.svelte.ts): the webview shrinking for the keyboard
-   relays out nothing; what sits at the bottom rides up over it instead */
-#app { bottom: auto; height: var(--app-h, 100%); overflow: clip; } /* clip: the browser's own reveal of a field can't scroll it */
+/* The web shell fills the layout viewport, including during splash handoff. Never size it from viewport units,
+   screen or JS heights, or animate its transform: iOS settles its window after launch. Safe areas pad the children.
+   clip prevents a field's scrollIntoView from scrolling the entire app. */
+#app { position: fixed; inset: 0; overflow: clip; }
+/* Telegram's webview shrinks for the keyboard: preserve its unoccluded height (lib/state/keyboard.svelte.ts). */
+:root:not([data-web]) #app { bottom: auto; height: var(--app-h, 100%); }
 /* a computer's wide window (or a tablet): the phone layout stays a phone-wide column in the middle instead of stretching
    (Oct 11); the transform makes the column the frame of everything fixed inside the app (bars, sheets, toasts) */
 @media (min-width: 600px) { #app { left: 50%; right: auto; width: 480px; transform: translateX(-50%); } }
@@ -298,8 +298,3 @@ button.set-row:active { background: var(--surface-2); }
   transition: transform 400ms ease-out; will-change: transform; }
 html.lowfx .z, .rest .z { transform: scale(var(--zs, 1)); transition: none; }
 @media (prefers-reduced-motion: reduce) { .z { transform: scale(var(--zs, 1)); transition: none; } }
-/* the home-screen app (no Telegram): iOS 26 without a translucent status bar reported a short innerHeight at launch, so
-   --app-h left a black band at the bottom and the nav rode up (owner, Nov 22); here the box simply fills the window */
-:root[data-web] #app { bottom: 0; height: auto; } /* ui/Pane.svelte does the same for its pane */
-/* Measured on an iPhone 16 home-screen app (Nov 22, a since-deleted probe page): with the default status bar the window starts under
-   it and the window height (793 of 852) is true; 100lvh and screen.height overshoot by the status bar (the nav was cut off) */
