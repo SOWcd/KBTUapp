@@ -64,7 +64,6 @@ const en: StaffDict = {
   'roll.again': "New roll call",
   'roll.offline': "No connection. The QR renews once it is back",
   'roll.notYours': "A roll call is run by whoever runs the club's events",
-  'roll.tickets': "Ticket scanner",
   'scr.past': "Past",
   'scr.byHand': "Mark by hand",
   'scr.byHandAim': "Point at the QR in the student's profile",

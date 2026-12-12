@@ -87,15 +87,30 @@ def scanned(con, sid: int, uid: int) -> None:
 
 def came(con, s, uid: int, t: int, by: int | None = None) -> None:
     """An event's roll call counts at its door: who holds a seat there is checked in once, as the door scanner does
-    (medals, the rating ask), and only while its door is open; `by`: the organizer's hand. Never a seat made, never
-    anyone without one; a paid seat with a flagged receipt waits for the door's own look (doorscan._held)."""
+    (medals, the rating ask), and only while its door is open; `by`: the organizer's hand. A free event seats a student
+    with no seat on the spot (doorscan.spot_seat: the walk-in's rules), on a row of the list of their own; a paid seat
+    with a flagged receipt waits for the door's own look (doorscan._held)."""
     e = s["roll_event_id"] and one(con, "SELECT * FROM events WHERE id = ?", s["roll_event_id"])
     if not e or logic.doorscan._admission_shut(con, e, t):
         return
-    r = one(con, "SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going' AND checked_in_at IS NULL", e["id"], uid)
-    if r and not (e["price"] and not e["guest_list"] and logic.doorscan.flagged(con, r["id"])):
+    r = one(con, "SELECT id, checked_in_at FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], uid)
+    if not r and (r := logic.doorscan.spot_seat(con, e, uid, t)):
+        # (a scan already on a row of a pasted list keeps it: no second row for the same person)
+        if one(con, "SELECT 1 FROM qr_marks WHERE session_id = ? AND user_id = ? AND list_key IS NULL", s["id"], uid) \
+                and one(con, "SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", s["id"])[0] < ROWS:
+            con.execute("INSERT OR IGNORE INTO qr_expected (session_id, email, full_name) VALUES (?, ?, ?)",
+                        (s["id"], f"#u{uid}", _name(one(con, _PERSON + " WHERE u.id = ?", uid))))
+            scanned(con, s["id"], uid)
+    if r and not r["checked_in_at"] and not (e["price"] and not e["guest_list"] and logic.doorscan.flagged(con, r["id"])):
         logic.medals._came(con, e, uid, lambda: con.execute("UPDATE registrations SET checked_in_at = ?, checked_in_by = ?, checkin_manual = ?, updated_at = ? WHERE id = ?",
                                                              (t, by, int(by is not None), t, r["id"])))
+
+
+def signs_up(con, s, t: int) -> bool:
+    """This roll call seats a walk-in on the spot now (came): its scan by someone not signed in waits for the sign-in
+    (checkin._mark says so; became_student seats them), instead of counting under a Telegram name."""
+    e = s["roll_event_id"] and one(con, "SELECT * FROM events WHERE id = ?", s["roll_event_id"])
+    return bool(e) and logic.doorscan.spot_open(con, e) and not logic.doorscan._admission_shut(con, e, t)
 
 
 def _mine(con, v: Viewer, sid: int, door: bool = False):
