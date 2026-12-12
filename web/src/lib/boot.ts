@@ -1,4 +1,5 @@
 // The boot screen of index.html (#boot: the emblem on the plain ground, painted before the bundle), handed over to the page.
+import { checkLaunchLayout } from './stats';
 const el = () => document.getElementById('boot');
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -16,12 +17,13 @@ export function bootUnder(): DOMRect | null {
   return still() || !from.width ? null : from;
 }
 
-/** gone: its emblem settles back and dissolves as the app lifts in under it (a signed-in launch; index.html's .o, 0.3 s,
+/** gone: its emblem settles back and dissolves over the stationary app (a signed-in launch; index.html's .o, 0.3 s,
  *  whatever the intro was doing), or at once when the app already covers it. An app ready sooner than 0.4 s after the
  *  first paint waits until then (owner, Nov 22: the intro is seen), never longer. */
 export function bootOut(): void {
   const b = el();
   if (!b) return;
+  checkLaunchLayout(); // already painted under the splash; observe before its handoff can move the root
   const gone = () => { b.remove(); delete document.documentElement.dataset.boot; }; // (its ground on <html> goes with it: the theme's own from here)
   if (b.classList.contains('u') || still() || !b.offsetWidth) return gone();
   const out = () => { b.classList.add('o'); setTimeout(gone, 340); };

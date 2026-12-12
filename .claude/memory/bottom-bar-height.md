@@ -1,0 +1,1 @@
+- 2026-12-12: #161/#180 pinned the web root to the viewport; #190 (afe441b4) reintroduced launch movement with #app's kb-lift transform, scaled in #269 (8282b9ff); keep the web shell fixed inset:0 with child safe-area padding, animate only the splash, and guard every handoff frame plus anonymous lay.web_ios_standalone.x.shift.0/1 counters.

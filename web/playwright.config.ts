@@ -40,7 +40,7 @@ export default defineConfig({
   // every flow in every browser, phone size and theme: 8 projects
   ...browsers.flatMap((b) => phones.flatMap((p) => themes.map((theme) => ({
     name: `${b.name}-${p.name}-${theme}`,
-    testIgnore: /(snap|a11y|android|desktop|wide|brand|smp-shots|kit|join)\.spec\.ts$/,
+    testIgnore: /(snap|a11y|android|desktop|wide|brand|smp-shots|kit|join|standalone-launch)\.spec\.ts$/,
     use: {
       ...b.device,
       browserName: b.device.defaultBrowserType,
@@ -52,6 +52,14 @@ export default defineConfig({
     },
     metadata: { theme },
   })))),
+  // The real splash handoff, every frame in WebKit, including a stale JS height and nonzero safe areas.
+  ...themes.flatMap((theme) => phones.map((phone) => ({
+    name: `standalone-${phone.name}-${theme}`,
+    testMatch: /standalone-launch\.spec\.ts$/,
+    use: { ...devices['iPhone 13'], browserName: 'webkit' as const, isMobile: false,
+      viewport: phone.viewport, colorScheme: theme, hasTouch: true },
+    metadata: { theme },
+  }))),
   // the key screens' pictures: Chromium at 375x812, motion reduced, on the fixed clock
   ...themes.map((theme) => ({
     name: `snap-${theme}`,

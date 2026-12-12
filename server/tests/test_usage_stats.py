@@ -374,6 +374,18 @@ def test_layout_buckets_by_platform(env):
         "  innerHeight - #app bottom, resized: 0 1"]
 
 
+def test_launch_shift_is_a_bounded_boolean_and_visible_in_layout_report(env):
+    c, _ = env
+    stats._spent.clear()
+    con = db.connect(DB[0])
+    con.execute("DELETE FROM usage_days")
+    post(c, 13, {"lay.web_ios_standalone.x.shift.1": 99, "lay.web_ios_standalone.x.shift.0": 1,
+                 "lay.web_ios_standalone.x.shift.-8": 1, "lay.web_ios_standalone.x.shift.59": 1,
+                 "lay.web_ios_standalone.x.shift.user13": 1, "lay.ios.x.shift.1": 1})
+    assert totals(con) == {"lay.web_ios_standalone.x.shift.1": 1, "lay.web_ios_standalone.x.shift.0": 1}
+    assert "  launch root shifted 1/2" in stats.layout(con, 1).split("\n")
+
+
 def test_hero_kinds_counted_without_an_item(env):
     c, _ = env
     stats._spent.clear()

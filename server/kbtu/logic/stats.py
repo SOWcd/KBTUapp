@@ -103,7 +103,9 @@ LAY_VALUES = {"safe_b": "tg safeAreaInset.bottom", "safe_t": "tg safeAreaInset.t
 TG_MAJORS = ("6", "7", "8", "9", "10", "11", "12", "x")
 # full: Telegram's fullscreen; bt: outside Telegram, the status bar meta black-translucent at launch (index.html)
 LAY_KEYS = (*(f"lay.{p}.{v}.{m}.{b}" for p in PLATFORMS for v in TG_MAJORS for m in LAY_VALUES for b in range(len(LAY))),
-            *(f"lay.{p}.{v}.{f}.{b}" for p in PLATFORMS for v in TG_MAJORS for f in ("full", "bt") for b in (0, 1)))
+            *(f"lay.{p}.{v}.{f}.{b}" for p in PLATFORMS for v in TG_MAJORS for f in ("full", "bt") for b in (0, 1)),
+            # One result per observed iPhone home-screen launch; no coordinates, screen, theme or identity.
+            "lay.web_ios_standalone.x.shift.0", "lay.web_ios_standalone.x.shift.1")
 USES = (*SCREENS, *ACTIONS)  # uniq.<key>: at most once a day per device (a flag kept on the device), for "N% of those active used it"
 FLOW_KEYS = tuple(k for steps, ends in FUNNELS.values() for k in (*steps, *ends))
 KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH, *LOCKS,
@@ -291,6 +293,9 @@ def layout(con, days: int) -> str:
             full, rest = got.get(f"lay.{p}.{v}.full.1", 0), got.get(f"lay.{p}.{v}.full.0", 0)
             bt, nbt = got.get(f"lay.{p}.{v}.bt.1", 0), got.get(f"lay.{p}.{v}.bt.0", 0)
             lines = [f"  status bar black-translucent {bt}/{bt + nbt}"] if bt or nbt else []
+            shifted, steady = got.get(f"lay.{p}.{v}.shift.1", 0), got.get(f"lay.{p}.{v}.shift.0", 0)
+            if shifted or steady:
+                lines.append(f"  launch root shifted {shifted}/{shifted + steady}")
             for m, name in LAY_VALUES.items():
                 bars = [(label, got.get(f"lay.{p}.{v}.{m}.{b}", 0)) for b, label in enumerate(LAY)]
                 if any(n for _, n in bars):

@@ -99,7 +99,7 @@ jobs:
         part: ["--project=chromium-375-dark --shard=1/3", "--project=chromium-375-dark --shard=2/3", "--project=chromium-375-dark --shard=3/3",
                "--project=snap-dark --project=snap-light --shard=1/4", "--project=snap-dark --project=snap-light --shard=2/4",
                "--project=snap-dark --project=snap-light --shard=3/4", "--project=snap-dark --project=snap-light --shard=4/4",
-               "--project=android --project=desktop --project=kit"]
+               "--project=android --project=desktop --project=kit", "--project=standalone-*"]
     defaults:
       run:
         working-directory: web
