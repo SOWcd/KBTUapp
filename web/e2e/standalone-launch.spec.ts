@@ -1,4 +1,4 @@
-// Desktop WebKit cannot reproduce SpringBoard. Exercise the real web entrance and splash with an iPhone UA,
+// No desktop browser reproduces SpringBoard. Exercise the real web entrance and splash with an iPhone UA,
 // standalone APIs, stale launch innerHeight, and explicit safe-area fixtures. Never disable animations here.
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -28,7 +28,7 @@ async function prepare(page: Page, theme: string, safe: number, fault = false) {
     (window as unknown as { launchRecording: Recording }).launchRecording = recording;
     let began = -1;
     document.addEventListener('DOMContentLoaded', () => {
-      // WebKit's Linux port has no notch. Vary the actual safe tokens without replacing shell geometry or motion.
+      // A desktop browser has no notch. Vary the actual safe tokens without replacing shell geometry or motion.
       const style = document.createElement('style');
       style.textContent = `:root[data-web]{--safe-top:${safe}px;--safe-bottom:${safe ? 34 : 0}px}`;
       document.head.append(style);
