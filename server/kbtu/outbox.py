@@ -261,6 +261,11 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     if kind == "chess_invite":
         name = chess.invitation_sender(con, m["user_id"], int(ref[1]))
         return (*texts.bot_message(lang, kind, name=name), "chess_invites") if name else None
+    if kind in chess.GAME_NOTICES:
+        game_id = int(ref[1])
+        if chess.game_notice_allowed(con, m["user_id"], game_id):
+            return (*texts.bot_message(lang, kind), f"chess_game_{game_id}")
+        return None
     if kind == "friend_request":  # fq:<asker>:<day>; gone once answered or taken back
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[1]))
         ok = p and one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", int(ref[1]), m["user_id"])
@@ -584,7 +589,7 @@ def _pushes(cfg: Config, m, start) -> bool:
     """This message goes to the app instead of Telegram (push.py): a template with one way into the app (never a
     keyboard of votes or links, a forum comment's edits, or the credits' ask, which follow Telegram's own account)."""
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
-        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday")
+        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", *chess.GAME_NOTICES)
 
 
 def _mark(con, m, sent: bool, error: str | None = None) -> None:
@@ -851,6 +856,9 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
                 return  # the account moved after the batch was read; the retry will use the new chat
             if m["kind"] == "chess_invite" and not chess.invitation_sender(con, m["user_id"], int(m["ref"].split(":")[1])):
+                _mark(con, m, False, "gone")
+                return
+            if kind in chess.GAME_NOTICES and not chess.game_notice_allowed(con, m["user_id"], int(m["ref"].split(":")[1])):
                 _mark(con, m, False, "gone")
                 return
             r = await tgc.edit_first(cfg, http, con, m, body)  # a comment's verdict: its first message edited

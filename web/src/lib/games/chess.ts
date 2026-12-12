@@ -1,14 +1,32 @@
 import { ApiErr } from '../api';
-import { chess, DEFAULT_CHESS_CONTROL } from '../api/chess';
+import { chess, DEFAULT_CHESS_CONTROL, type ChessGame } from '../api/chess';
 import { cw } from '../i18n/chess';
 import { i18n, t } from '../i18n/index.svelte';
 import { lazy } from '../state/openers';
 import { sheets } from '../state/sheets';
+import { say } from '../state/ui.svelte';
 import { chessSound } from './chessSound';
 
 export const lobbyView = () => import('../../screens/games/Chess.svelte');
 export const openChessLobby = (friendsFirst = false) => lazy(lobbyView, { friendsFirst });
+export const openChessTournaments = (code?: string, create = false) =>
+  lazy(() => import('../../screens/games/ChessTournament.svelte'), { code, create }, undefined, code ?? (create ? 'create' : 'tournaments'));
+export function openChessLink(link: string): void {
+  if (link === 'chess_invites') { void openChessLobby(true); return; }
+  const tournament = /^chess_t_([\w-]{20})$/.exec(link);
+  if (tournament) { void openChessTournaments(tournament[1]); return; }
+  const game = /^chess_game_([1-9]\d*)$/.exec(link);
+  if (game && Number.isSafeInteger(+game[1])) { openChessGame(+game[1]); return; }
+  say(t('link.unknown'), 'thinking_face_3d');
+}
 export const matchView = () => import('../../screens/games/ChessGame.svelte');
+
+export function chessResultLabel(game: Pick<ChessGame, 'result' | 'side' | 'spectator'>) {
+  const { result, side, spectator } = game;
+  if (result === 'draw' || result === 'aborted') return cw(result);
+  if (spectator) return cw(result === 'w' ? 'whiteWins' : 'blackWins');
+  return cw(result === side ? 'won' : 'lost');
+}
 
 export function openChessGame(id: number): void {
   chessSound.unlock();

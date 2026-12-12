@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, Response
 
 from .. import bookings, bot, calpage, db, logic, media, receipt, texts, wallet
 from ..app import Con, Me, NoStore, _mini_app_only, _picture, board_on, forum_viewer, is_demo, log, read_upload
-from ..logic import ApiError, donations
+from ..logic import ApiError, chess_tournament, donations
 from .shared import Setup
 
 
@@ -286,7 +286,7 @@ def add(api: APIRouter, s: Setup) -> None:
             size = {"photo_width": cover["w"], "photo_height": cover["h"]} if cover and cover["w"] and cover["h"] else {} if cover else {"photo_width": 512, "photo_height": 320}
             result = {"type": "photo", "id": f"ev-{ref}-{stamp}", "photo_url": photo, "thumbnail_url": photo, **size, "caption": caption, "parse_mode": "HTML",
                       "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp={start}"}]]}}
-        elif kind in ("rf", "join", "pres", "rc", "gl"):
+        elif kind in ("rf", "join", "pres", "rc", "gl", "cht"):
             if kind == "gl":  # the admin's award link (logic.grant_link): up to `uses` people (null: no cap) for `days`
                 code = body.get("code")
                 uses, days = body.get("uses", 1), body.get("days", 7)
@@ -302,6 +302,8 @@ def add(api: APIRouter, s: Setup) -> None:
                 if not r:
                     raise ApiError("closed")
                 start, fields = f"rc_{ref}", {"club": r["name"], "until": texts.when(r["closes_at"], lang)}
+            elif kind == "cht":
+                start, fields = f"chess_t_{chess_tournament.share_code(con, v, ref)}", {}
             elif kind == "rf":  # my one invite link (referral and friends): my link code, never my ID nor my badge's secret
                 logic.need_student(v)
                 start = f"r_{logic._qr_code(con, v.id, 'link_code')}"
