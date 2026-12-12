@@ -252,6 +252,8 @@
 
 </script>
 
+<!-- The ground stays opaque and catches taps until Sheet removes this overlay, including its entrance and exit. -->
+<div class="ground" aria-hidden="true"></div>
 <Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
   <div class="list" bind:this={list} bind:clientHeight={listH}>
     {#if !chat.turns.length}
@@ -340,6 +342,7 @@
 </Sheet>
 
 <style>
+  .ground { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--bg); }
   .list { display: flex; flex-direction: column; gap: var(--s-3); min-height: 100%; padding: 6px 0 4px; }
   .list:has(> .empty) { padding: 0; }
   .list { --calm: cubic-bezier(.16, 1, .3, 1); }
