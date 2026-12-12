@@ -13,7 +13,7 @@ export type Turn = (typeof TURNS)[number];
 export const pickTurn = (asked: string | null): Turn => TURNS.find((k) => k === asked) ?? 'spring';
 
 /** ms and damping of each turn in depth (damping 0.72 overshoots by 4%, about 7 degrees of the half turn; 0.6 by 9%) */
-export const TURN = { spring: { ms: 680, zeta: 0.72, back: 44 }, swing: { ms: 900, zeta: 0.6, back: 20 } } as const;
+export const TURN = { spring: { ms: 610, zeta: 0.75, back: 28 }, swing: { ms: 900, zeta: 0.6, back: 20 } } as const;
 
 /** A damped spring let go at 0 and settling at 1, at n + 1 even moments of its run (the last is 1 exactly) */
 export function spring(zeta: number, n = 48): number[] {
@@ -39,7 +39,10 @@ export function turnFrames(to: boolean, zeta: number, back: number): TurnFrames 
   const ang = p.map((v) => from + (end - from) * v);
   let edge = 1;
   for (let i = 1; i <= n; i++) if ((ang[i - 1] - 90) * (ang[i] - 90) <= 0) { edge = (i - 1 + (90 - ang[i - 1]) / (ang[i] - ang[i - 1])) / n; break; }
-  const at = (a: number, shown: number) => `translateZ(${(-back * Math.sin(a * RAD)).toFixed(1)}px) rotateY(${shown.toFixed(2)}deg)`;
+  const at = (a: number, shown: number) => {
+    const edgeOn = Math.sin(a * RAD);
+    return `translateY(${(-2.5 * edgeOn).toFixed(1)}px) translateZ(${(-back * edgeOn).toFixed(1)}px) rotateY(${shown.toFixed(2)}deg)`;
+  };
   const hang: Keyframe[] = [];
   ang.forEach((a, i) => {
     const u = i / n;

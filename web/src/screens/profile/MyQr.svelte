@@ -1,9 +1,5 @@
 <script lang="ts">
-  // My QR — the back of my badge. Opens over a blurred scrim like the ticket, follows the phone's tilt and
-  // leans toward a pressing finger. The code holds only a link into the app (my profile; the friend invite
-  // takes its place once friends exist), in the brand gradient with the app's mark in the middle
-  // (the face is once, on top) — big enough for any phone camera across a table. Back, a tap
-  // outside or Close dismisses it.
+  // The code on the back of the lanyard lifts into a pass. Its white plate stays above the light.
   import type { PersonCard } from '../../lib/api';
   import { hero, QR_LOOK, lookOf, STRAP, banded, clubLook, lookVars } from '../../lib/awards';
   import SowerArt from '../../ui/SowerArt.svelte';
@@ -13,6 +9,7 @@
   import { session } from '../../lib/state/session.svelte';
   import Wallet from '@lucide/svelte/icons/wallet';
   import { glass } from '../../ui/glass';
+  import { spring } from '../../ui/turn';
   import { passMotion, press, release } from '../../ui/pass.svelte';
   import Qr from '../../ui/Qr.svelte';
   import '../../lib/qrnow'; // its code in the first frame (lib/qr.svelte.ts)
@@ -33,20 +30,53 @@
   // ponytail: our own black pill, not Apple's "Add to Apple Wallet" artwork; swap in the official badge (developer.apple.com/wallet/add-to-apple-wallet-guidelines) with the certificate
   const h = $derived(hero(p));
   const look = $derived(lookOf(p)); // the class and the strap's word
-  // the capsule's title, with a QR mark, and dark like the scrim under it: in the light look dark text
-  // on a darkened glass reads poorly
+  // The capsule takes the same dark surround as the pass in both themes.
   $effect(() => { overlay.title = t('me.qr'); overlay.icon = QrCode; overlay.theme = 'dark'; });
 
   let wrap: HTMLDivElement;
   let scrim: HTMLDivElement;
   let plate: HTMLDivElement;
-  passMotion(() => overlay, () => ({ wrap, scrim }), () => (from?.isConnected ? { from, to: plate } : null));
+  let stage: HTMLDivElement, glint: HTMLElement, details: HTMLDivElement;
+  function flight(closing: boolean): Animation[] {
+    const source = from?.isConnected ? from.getBoundingClientRect() : null;
+    const target = plate.getBoundingClientRect(), bounds = stage.getBoundingClientRect();
+    const anchored = source && source.width > 0 && target.width > 0;
+    const cx = target.left + target.width / 2, cy = target.top + target.height / 2;
+    const dx = anchored ? source.left + source.width / 2 - cx : 0;
+    const dy = anchored ? source.top + source.height / 2 - cy : 36;
+    const scale = anchored ? source.width / target.width : 0.88;
+    const hand = dx > 0 ? -1 : 1;
+    stage.style.transformOrigin = `${cx - bounds.left}px ${cy - bounds.top}px`;
+    // One spring drives the lift and the turn. Both end face-on when the plate reaches its seat.
+    const path = spring(0.76, 32).map(progress => {
+      const left = 1 - progress, lift = Math.sin(Math.PI * progress);
+      const x = dx * left, y = dy * left - 14 * lift;
+      return {
+        transform: `translate(${x}px, ${y}px) perspective(900px) translateZ(${48 * lift}px) rotateX(${-13 * lift}deg) rotateY(${hand * 32 * lift}deg) scale(${1 + (scale - 1) * left})`,
+        opacity: Math.min(1, progress * 5),
+      };
+    });
+    // Every track shares the same clock so Back can reverse before the controls have appeared.
+    const timing: KeyframeAnimationOptions = { duration: closing ? 290 : 540, direction: closing ? 'reverse' : 'normal', fill: closing ? 'forwards' : 'backwards' };
+    return [
+      stage.animate(path, timing),
+      glint.animate([
+        { transform: 'translateX(-62%)', opacity: 0 },
+        { opacity: 0.8, offset: 0.35 },
+        { transform: 'translateX(4%)', opacity: 0, offset: 0.78 },
+        { transform: 'translateX(4%)', opacity: 0 },
+      ], timing),
+      scrim.animate([{ opacity: 0 }, { opacity: 1, offset: 0.65 }, { opacity: 1 }], timing),
+      details.animate([{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1 }], timing),
+    ];
+  }
+  passMotion(() => overlay, () => ({ wrap, scrim }), flight);
 </script>
 
 <div class="scrim" bind:this={scrim} onclick={() => close(overlay.id)} role="presentation"></div>
 <div class="wrap" bind:this={wrap}>
   <div class="page">
-  <div class="stage {look}" class:club={!!clubLook(look)} style={lookVars(look)}>
+  <div class="stage {look}" bind:this={stage} class:club={!!clubLook(look)} style={lookVars(look)}>
     <!-- the card and its clip tilt as one (the clip hung still above the slot) -->
     <div class="card" use:glass role="group" aria-label={t('me.qr')}
          onpointerdown={press} onpointerup={release} onpointercancel={release} onpointerleave={release}>
@@ -64,24 +94,24 @@
         <Qr text={link} tone={QR_LOOK[look]}><LookMark {look} /></Qr>
       </div>
       <span class="foot"><LanyardHolo {look} no={h.no} /></span>
+      <i class="lan-glint" bind:this={glint} aria-hidden="true"></i>
     </div>
     <div class="strap lan-strap" aria-hidden="true"><span>{STRAP[look]}</span></div>
     <div class="lan-clip" aria-hidden="true"></div>
     </div>
   </div>
-  <p class="hint">{t('me.qrHint')}</p>
-  {#if wallet}<button class="pill wallet" onclick={() => { haptic.tap(); openLink(wallet, true); }}><Wallet size={18} strokeWidth={2.2} />{t('me.wallet')}</button>{/if}
+  <div class="details" bind:this={details}>
+    <p class="hint">{t('me.qrHint')}</p>
+    {#if wallet}<button class="pill wallet" onclick={() => { haptic.tap(); openLink(wallet, true); }}><Wallet size={18} strokeWidth={2.2} />{t('me.wallet')}</button>{/if}
+  </div>
   </div>
 </div>
 
 <style>
   .scrim {
-    --dim: rgba(3, 4, 10, 0.8);
     position: absolute; inset: 0; z-index: var(--z-sheet);
-    background: radial-gradient(70% 45% at 50% 42%, rgba(59, 107, 255, 0.36), transparent 72%), var(--dim);
-    -webkit-backdrop-filter: blur(18px) saturate(120%); backdrop-filter: blur(18px) saturate(120%);
+    background: rgba(8, 8, 8, 0.96);
   }
-  :global(html.lowfx) .scrim { --dim: rgba(3, 4, 10, 0.92); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); }
   /* the content scrolls in a box that ends above the home bar: a long text or a short phone never puts a
      button under it; no fade at its end (it ate the hint's last line on a short phone, Nov 2). Taps on its empty space still reach the scrim (closes) */
@@ -91,6 +121,7 @@
   .page > :global(*) { pointer-events: auto; }
   .page > :global(:first-child) { margin-top: auto; }
   .page > :global(:last-child) { margin-bottom: auto; }
+  .details { display: grid; justify-items: center; gap: 14px; }
   .stage { perspective: 900px; display: flex; flex-direction: column; align-items: center; padding-top: 46px; }
   /* the strap and clip as on the badge (Hero.svelte) */
   /* the strap tilts with the card too, out from under the capsule */
@@ -126,7 +157,7 @@
   .nm { display: flex; align-items: center; gap: 6px; font: 780 19px/1.15 var(--font-display); letter-spacing: -0.02em; }
   .role { font: 760 10.5px/1.25 var(--font-text); letter-spacing: 0.13em; text-transform: uppercase; color: var(--role, #A9C0FF); }
 
-  .plate { position: relative; margin: 14px 18px 0; padding: 16px; border-radius: 22px; background: #fff;
+  .plate { position: relative; z-index: 5; margin: 14px 18px 0; padding: 16px; border-radius: 22px; background: #fff;
     box-shadow: 0 16px 30px -18px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(10, 15, 36, 0.05); }
 
   /* CyberSport's QR in a neon frame */
@@ -185,4 +216,9 @@
   .pill:active { transform: scale(0.96); }
   /* Wallet's own look: black, a hairline that keeps its edge on the dark scrim */
   .wallet { display: flex; align-items: center; gap: 8px; background-color: black; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); transition: transform var(--t-fast) var(--ease); }
+  @media (prefers-reduced-motion: reduce) {
+    .card, .wallet:active { transform: none; transition: none; }
+    .pass::after { display: none; }
+  }
+  :global(html.lowfx) .card { transform: none; transition: none; }
 </style>
