@@ -101,12 +101,12 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
     ask = lambda q="where is the gym?": c.post("/api/assistant", headers=tma(1), json={"q": q})  # noqa: E731
     count = lambda t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]  # noqa: E731
 
-    # the model flags care: its words, then the fixed card; no topic, no vote, nothing kept but the week's count
+    # the model flags care: only the verified fixed card; no topic, no vote, nothing kept but the week's count
     said.update(text="I'm sorry it's so hard.", actions=[], known=False, topic="feeling bad", care=True)
     r = ask("i feel awful").json()
-    assert r == {"text": "I'm sorry it's so hard.", "actions": [], "care": True, "help": texts.HELP_CARD["ru"]}
+    assert r == {"text": "", "actions": [], "care": True, "help": texts.HELP_CARD["en"]}
     assert count("assist_marks") == 0 and con.execute("SELECT SUM(n) FROM assist_care").fetchone()[0] == 1
-    assert all("1303" in t and "150" in t and "112" in t for t in texts.HELP_CARD.values())
+    assert all("150" in t and "112" in t and "1303" not in t and "149" in t and "155" in t for t in texts.HELP_CARD.values())
     # the model misses it, the keywords don't: the card, and no topic kept
     said.update(text="I don't know.", topic="wants to die", care=False)
     assert ask(CARE[0]).json()["care"] and count("assist_marks") == 0
