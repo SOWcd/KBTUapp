@@ -62,9 +62,10 @@ async function prepare(page: Page, theme: string, safe: number, fault = false) {
 
 async function signIn(page: Page, url: string) {
   expect((await page.request.get(`${url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
-  // WebKit keeps no Secure cookie on plain-http 127.0.0.1 (Chromium does): the same cookie without the flag
-  const jar = await page.context().cookies();
-  await page.context().addCookies(jar.map((c) => ({ ...c, secure: false })));
+  // WebKit keeps no Secure (__Host-) cookie on plain-http 127.0.0.1 (Chromium does): send the session by hand
+  const cookie = (await page.context().cookies(url)).map((c) => `${c.name}=${c.value}`).join('; ');
+  expect(cookie).toContain('kb-session');
+  await page.context().route(`${url}/**`, (r) => r.continue({ headers: { ...r.request().headers(), cookie } }));
 }
 
 async function result(page: Page) {
