@@ -10,7 +10,7 @@
   // when the server sees distress, its fixed help card with the helplines (nothing of
   // it is kept or sent by us; the student calls or writes themselves). When KRI didn't know, "Ask a person" (ASK): the
   // help desk's composer with the question in it, sent only on the student's tap.
-  // Black and white: its one object is the sphere of particles (Particles), the colour stays in the content.
+  // Black and white: its one object is the folded particle ribbon (Particles), the colour stays in the content.
   import { untrack } from 'svelte';
   import Navigation from '@lucide/svelte/icons/navigation';
   import { eventPlace } from '../../lib/map';
@@ -52,7 +52,8 @@
   import { PSYCHOLOGIST } from '../../lib/academic';
   import Sheet from '../../ui/Sheet.svelte';
   import Sparkles from '@lucide/svelte/icons/sparkles';
-  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import Prompt from '../../ds/Button.svelte';
+  import { calm } from '../../ui/fold';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Composer from '../../ui/Composer.svelte';
@@ -82,7 +83,7 @@
   let draft = $state(untrack(() => keyboard?.value ?? ''));
   const busy = $derived(chat.busy);
   let list = $state<HTMLDivElement>();
-  const covered = $derived(overlays.some((o) => o.id > overlay.id && !o.closing)); // another sheet over this one: the sphere rests
+  const covered = $derived(overlays.some((o) => o.id > overlay.id && !o.closing)); // pause the artwork under another sheet
   // Three questions to start from. Anywhere: out of what students really ask (the anonymous topics the server counts),
   // the next three at each opening, so it is never the same list twice in a row. From a card: that card's own.
   const POOL = ['as.s2', 'as.s1', 'as.s3', 'as.s5', 'as.s4', 'as.s6', 'as.s7', 'as.s8'] as const;
@@ -144,17 +145,16 @@
     if (on) void setKriGoogle(true);
     else { haptic.tap(); rest(); later = true; }
   }
-  // The keyboard: Sheet raises the footer over the body and the body stays as it is. The words at the foot ride up
-  // with the footer and the sphere goes to the middle of what is left, smaller (transforms, no layout), or fades when
-  // there is no room for it
-  let listH = $state(0), wordsH = $state(0);
-  let sugH = $state(0); // the questions step aside for the keyboard: the greeting alone rides up over it
-  const tight = $derived(kbd.h > 0 && listH - kbd.h - (wordsH - sugH) < 150);
-  const down = () => setTimeout(() => list?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 30);
-  $effect(() => { void chat.turns.length; untrack(down); });
+  // Sheet supplies the scroll room and moves the composer as the keyboard rises.
+  // Scroll only for a conversation. A fresh welcome always opens at its top.
+  $effect(() => {
+    const length = chat.turns.length;
+    if (!length || !list) return;
+    const behavior = length > born && !calm() ? 'smooth' : 'auto';
+    const timer = setTimeout(() => list?.lastElementChild?.scrollIntoView({ block: 'end', behavior }), 30);
+    return () => clearTimeout(timer);
+  });
 
-  // the newest answer, the light's place while nothing is on its way (thinking: it is beside the word)
-  const top = $derived.by(() => { if (busy) return -1; for (let i = chat.turns.length - 1; i >= 0; i--) if (chat.turns[i].role === 'assistant') return i; return -1; });
   async function ask(q: string) {
     q = q.trim();
     if (!q || busy) return;
@@ -255,31 +255,45 @@
 <!-- The ground stays opaque and catches taps until Sheet removes this overlay, including its entrance and exit. -->
 <div class="ground" aria-hidden="true"></div>
 <Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
-  <div class="list" bind:this={list} bind:clientHeight={listH}>
+  <div class="list" class:welcome={!chat.turns.length} style:--kb="{kbd.h}px" bind:this={list}>
     {#if !chat.turns.length}
-      <div class={['empty', { up: kbd.h > 0, tight }]} style:--kb="{kbd.h}px" style:--sug="{sugH}px">
-        <i class="mark" data-iris-to><Particles size={200} energy={rec || hearing ? 1 : draft.trim() ? 0.5 : 0} hold={covered || tight} /></i>
-        <div class="words" bind:clientHeight={wordsH}>
-          <h2 class="greeting clamp-2">{#if chat.ctx}{t('as.about', { title: chat.ctx.title })}{:else}{hello[0]}{first ? ', ' : ''}<b>{first}</b>{hello[1]}{/if}</h2>
-          <!-- the questions as plain lines under the greeting: words alone, no tiles -->
-          <div class="sug" bind:clientHeight={sugH} inert={kbd.h > 0}>
-            {#each SUGGEST as k (k)}<button onclick={() => pick(k)}><span>{t(k)}</span><ArrowUpRight size={18} strokeWidth={1.75} /></button>{/each}
+      <div class="exhibit ds" class:writing={kbd.h > 0}>
+        <div class="stage">
+          <div class="sculpture" data-iris-to>
+            <Particles size={256} energy={rec || hearing ? 1 : draft.trim() ? 0.5 : 0} hold={covered || overlay.closing} />
           </div>
         </div>
+        <h2 class="greeting clamp-2">{#if chat.ctx}{t('as.about', { title: chat.ctx.title })}{:else}{hello[0]}{first ? ', ' : ''}<b>{first}</b>{hello[1]}{/if}</h2>
       </div>
+      {#if kbd.h === 0}
+        <div class="suggestions ds">
+          {#each SUGGEST as k (k)}
+            <Prompt onclick={() => pick(k)}>{t(k)}</Prompt>
+          {/each}
+        </div>
+      {/if}
+      {#if asking}
+        <div class="gem">
+          <p class="gt">{t('kri.gT')}</p>
+          <p class="gx">{t('kri.gText')}</p>
+          <div class="btns gb">
+            <Button kind="primary" size="s" full onclick={() => gemini(true)}>{t('kri.gOn')}</Button>
+            <Button kind="secondary" size="s" full onclick={() => gemini(false)}>{t('kri.gLater')}</Button>
+          </div>
+        </div>
+      {/if}
     {:else if chat.ctx}
       <!-- engine: ui/Tag could truncate a long label with "…" (an event's title); till then this label is local -->
       <p class="ctx"><Sparkles size={13} strokeWidth={2.2} /><span class="ellipsis">{chat.ctx.title}</span></p>
     {/if}
     {#each chat.turns as m, i (i)}
       {#if m.role === 'user'}
-        <p class={['q selectable', { new: i >= born }]}>{m.text}</p>
+        <h2 class={['q ds selectable', { new: i >= born }]}>{m.text}</h2>
       {:else if m.text}
         {@const p = answer(m.text)}
         <div class={['ans', { new: i >= born, err: m.err != null }]}>
-          {#if i === top}<i class="mark"><Particles size={24} hold={covered} /></i>{/if}
           <!-- the answer in the first line, a fact a line, its emoji hanging beside it -->
-          <div class={['say selectable', { one: p.lines.length === 1 }]}>
+          <div class="say ds selectable">
             {#each p.lines as l, k (k)}<p>{#if l.e}<span class="em">{l.e}</span>{/if}<span>{l.t}</span></p>{/each}
           </div>
           {#if (m.mark && !m.care) || p.source}
@@ -315,83 +329,62 @@
         </div>
       {/if}
     {/each}
-    {#if busy}<div class="think" role="status"><Particles size={24} energy={1} hold={covered} /><span>{t('as.thinking')}</span></div>{/if}
+    {#if busy}
+      <div class="think" role="status">
+        <div class="miniature"><Particles size={36} energy={1} hold={covered || overlay.closing} /></div>
+        <span>{t('as.thinking')}</span>
+      </div>
+    {/if}
   </div>
 
   {#snippet footer()}
-    {#if !chat.turns.length}
-      {#if asking}
-        <div class="gem">
-          <p class="gt">{t('kri.gT')}</p>
-          <p class="gx">{t('kri.gText')}</p>
-          <div class="btns gb">
-            <Button kind="primary" size="s" full onclick={() => gemini(true)}>{t('kri.gOn')}</Button>
-            <Button kind="secondary" size="s" full onclick={() => gemini(false)}>{t('kri.gLater')}</Button>
-          </div>
-        </div>
-      {/if}
-    {/if}
-    {#if info}<p class="note" id="kri-note">{t('as.note')}</p>{/if}
-    <Composer bind:value={draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} label={t('cm.send')} onsend={() => ask(draft)} glass {focus}>
-      {#snippet lead()}<IconButton kind="plain" size="s" icon={Info} label={t('as.info')} on={info} onclick={() => { haptic.tap(); info = !info; }} />{/snippet}
-      {#snippet tools()}
-        {#if canHear && session.me?.kriVoice != null}<IconButton kind={rec ? 'filled' : 'plain'} size="s" icon={rec ? Check : Mic} label={t(rec ? 'as.stop' : 'as.mic')} loading={hearing} onclick={mic} />{/if}
-      {/snippet}
-    </Composer>
+    <div class="dock">
+      {#if info}<p class="note" id="kri-note">{t('as.note')}</p>{/if}
+      <Composer bind:value={draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} label={t('cm.send')} onsend={() => ask(draft)} glass {focus}>
+        {#snippet lead()}<IconButton kind="plain" size="s" icon={Info} label={t('as.info')} on={info} onclick={() => { haptic.tap(); info = !info; }} />{/snippet}
+        {#snippet tools()}
+          {#if canHear && session.me?.kriVoice != null}<IconButton kind={rec ? 'filled' : 'plain'} size="s" icon={rec ? Check : Mic} label={t(rec ? 'as.stop' : 'as.mic')} loading={hearing} onclick={mic} />{/if}
+        {/snippet}
+      </Composer>
+    </div>
   {/snippet}
 </Sheet>
 
 <style>
   .ground { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--bg); }
-  .list { display: flex; flex-direction: column; gap: var(--s-3); min-height: 100%; padding: 6px 0 4px; }
-  .list:has(> .empty) { padding: 0; }
-  .list { --calm: cubic-bezier(.16, 1, .3, 1); }
-  @keyframes soft { from { opacity: 0; translate: 0 8px; } }
+  .list, .dock { width: 100%; max-width: 560px; margin-inline: auto; }
+  .list { display: flex; flex-direction: column; gap: var(--s-3); min-height: 100%; padding-block: var(--s-2); }
+  .welcome { height: calc(100% - var(--kb)); min-height: min-content; padding-block: 0; }
 
-  /* ---- the opening ---- */
-  .empty { display: flex; flex-direction: column; }
-  .mark { flex: none; display: block; animation: land 900ms var(--calm) backwards; }
-  @keyframes land { from { opacity: 0; scale: 0.9; } }
-  .words { animation: soft 700ms var(--calm) 80ms backwards; }
-  .greeting { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
-  .empty, .mark, .words { transition: transform 250ms cubic-bezier(.2, .8, .3, 1), opacity 180ms ease-out; }
+  .exhibit { flex: 1 0 0px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: var(--space-2); padding-block: var(--space-3); }
+  .stage { position: relative; display: flex; justify-content: center; width: 100%; flex: 1 1 0px; min-height: 72px; max-height: 256px; }
+  .sculpture { position: absolute; top: 0; height: 100%; aspect-ratio: 1; max-width: 100%; }
+  .writing .stage { max-height: 124px; min-height: 52px; }
+  .greeting { flex: none; max-width: 100%; text-align: center; text-wrap: balance; overflow-wrap: anywhere;
+    font: var(--type-display); letter-spacing: var(--tracking-display); color: var(--color-text-1); }
+  .greeting:has(b) { font-weight: var(--fw-light); }
+  .greeting b { font-weight: 600; }
 
-  .greeting { font: var(--fw-light) var(--fs-title)/1.08 var(--font-display); letter-spacing: -0.045em; color: var(--text-2); }
-  .greeting b { font-weight: 600; color: var(--text); }
+  .suggestions { flex: none; display: flex; overflow-x: auto; gap: var(--space-2); overscroll-behavior-x: contain;
+    margin-inline: calc(-1 * var(--gutter)); padding: var(--space-1) var(--gutter); scrollbar-width: none;
+    scroll-snap-type: x proximity; scroll-padding-inline: var(--gutter); }
+  .suggestions::-webkit-scrollbar { display: none; }
+  .suggestions > :global(button) { flex: none; scroll-snap-align: start; }
 
-  /* the sphere stands in the middle of the air; the greeting and the questions sit low on the left, over the bar */
-  .empty { flex: 1; justify-content: flex-end; padding: 0 var(--s-1) var(--s-3); }
-  .empty > .mark { margin: auto; }
-  .empty.up > .mark { transform: translateY(calc(var(--kb) / -2)) scale(0.45); }
-  .empty.up .words { transform: translateY(calc(var(--sug) - var(--kb))); }
-  .empty.tight > .mark { opacity: 0; }
-  .sug { display: flex; flex-direction: column; margin-top: var(--s-3); transition: opacity 180ms ease-out; }
-  .empty.up .sug { opacity: 0; }
-  .sug button { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--ctl-m); padding: 6px 0; text-align: left;
-    color: var(--text-2); font: 450 var(--fs-row)/1.3 var(--font-text); letter-spacing: -0.012em; transition: opacity var(--t-fast); }
-  .sug button + button { border-top: 1px solid var(--line); }
-  .sug button:active { opacity: 0.55; }
-  .sug span { min-width: 0; overflow-wrap: anywhere; }
-  .sug :global(svg) { flex: none; color: var(--text-3); }
-
-  /* ---- the conversation ---- */
   .ctx { align-self: center; display: inline-flex; align-items: center; gap: 6px; max-width: 86%; height: 28px; padding: 0 12px; border-radius: var(--r-full);
     background: var(--fill); color: var(--text-2); font: 600 var(--fs-cap)/1 var(--font-text); }
-  @keyframes up { from { opacity: 0; transform: translateY(10px); } }
-  .q.new, .ans.new, .help.new, .think { animation: up 360ms var(--ease) backwards; }
-  /* my question: a quiet bubble on the right */
-  .q { align-self: flex-end; max-width: 86%; margin-top: var(--s-2); padding: 9px 14px; border-radius: var(--r-l); background: var(--fill);
-    font: 450 var(--fs-body)/1.45 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .q:first-child { margin-top: 0; }
-  .ans { display: flex; flex-direction: column; padding: 0 var(--s-1); }
-  .ans > .mark { margin: 2px 0 var(--s-2) -2px; animation: none; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(5px); } }
+  .new, .think { animation: arrive var(--t-base) var(--ease) backwards; }
+  .q { padding-inline: var(--space-1); font: var(--type-title-2); letter-spacing: var(--tracking-title);
+    color: var(--color-text-1); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
+  .ans ~ .q, .help + .q { margin-top: var(--s-3); padding-top: var(--s-6); border-top: 1px solid var(--line-2); }
+  .ans { display: flex; flex-direction: column; padding-inline: var(--s-1); }
   .err { color: var(--text-2); }
-  .say { display: flex; flex-direction: column; gap: 7px; }
-  .say p { display: flex; gap: 8px; font: 450 var(--fs-body)/1.42 var(--font-text); letter-spacing: -0.008em; overflow-wrap: anywhere; }
+  .say { display: flex; flex-direction: column; gap: var(--space-2); }
+  .say p { display: flex; gap: var(--space-2); font: var(--type-body); overflow-wrap: anywhere; }
   .say p > span:last-child { flex: 1; min-width: 0; }
-  .say p:first-child { font: 600 var(--fs-row)/1.3 var(--font-text); letter-spacing: -0.014em; }
-  .say.one p { font-weight: 450; line-height: 1.38; }
-  .say p + p:nth-child(2) { margin-top: 3px; }
+  .say p:first-child:not(:only-child) { font: var(--type-body-strong); }
   .em { flex: none; width: 20px; text-align: center; }
   .meta { display: flex; align-items: center; min-height: 36px; margin: 2px -6px 0 0; --plain-ink: var(--text-3); }
   .meta :global(.btn[aria-pressed='true']) { color: var(--text); opacity: 1; }
@@ -403,18 +396,18 @@
   .first { display: flex; align-items: center; justify-content: center; gap: var(--s-2); height: var(--ctl-m); padding: 0 var(--s-5); border-radius: var(--r-full);
     background: var(--text); color: var(--bg); font: 600 var(--fs-body)/1 var(--font-text); text-decoration: none; }
   .first:active { opacity: 0.8; }
-  .think { display: flex; align-items: center; gap: 10px; padding: 2px var(--s-1); font: 450 var(--fs-body)/1 var(--font-text); color: var(--text-3); }
-  .think span::after { content: '…'; }
+  .think { display: flex; align-items: center; gap: var(--s-2); padding-inline: var(--s-1);
+    font: var(--type-sub); color: var(--text-2); }
+  .miniature { width: 36px; height: 36px; flex: none; }
 
-  /* ---- the footer ---- */
-  .gem { display: flex; flex-direction: column; gap: 4px; margin-bottom: var(--s-2); padding: var(--s-3); border-radius: var(--r-m); background: var(--fill);
-    animation: soft 700ms cubic-bezier(.16, 1, .3, 1) 200ms backwards; }
+  .gem { flex: none; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4);
+    background: var(--bg-raised); border: 1px solid var(--line-2); border-radius: var(--r-m); }
   .gt { font: 600 var(--fs-body)/1.25 var(--font-text); }
   .gx { font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-2); text-wrap: pretty; }
   .gb { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
-  .note { margin: 0 0 var(--s-2); padding: 10px 14px; border-radius: var(--r-m); background: var(--bg); border: 1px solid var(--line-2); animation: soft 300ms var(--ease) backwards; font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); }
+  .note { margin: 0 0 var(--s-2); padding: 10px 14px; border-radius: var(--r-m); background: var(--bg); border: 1px solid var(--line-2); font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); }
 
-  /* less motion asked: nothing moves at all, everything is in its place */
+  :global(.lowfx) .new, :global(.lowfx) .think { animation: none; }
   @media (prefers-reduced-motion: reduce) {
     .list *, .gem, .note { animation: none !important; transition: none !important; }
   }
