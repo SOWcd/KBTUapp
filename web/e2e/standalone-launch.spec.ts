@@ -60,6 +60,13 @@ async function prepare(page: Page, theme: string, safe: number, fault = false) {
   }, { theme, safe, fault });
 }
 
+async function signIn(page: Page, url: string) {
+  expect((await page.request.get(`${url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
+  // WebKit keeps no Secure cookie on plain-http 127.0.0.1 (Chromium does): the same cookie without the flag
+  const jar = await page.context().cookies();
+  await page.context().addCookies(jar.map((c) => ({ ...c, secure: false })));
+}
+
 async function result(page: Page) {
   // bounded: a launch that never fades must fail with its state, not hold the worker until the job's limit
   const done = await page.waitForFunction(() => (window as unknown as { launchRecording: Recording }).launchRecording.done, null, { timeout: 15_000 })
@@ -86,7 +93,7 @@ async function counts(page: Page) {
 for (const safe of [0, 47]) {
   test(`root and top bar stay anchored across splash (safe top ${safe})`, async ({ page, qa }, info) => {
     await prepare(page, info.project.metadata.theme as string, safe);
-    expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
+    await signIn(page, qa.url);
     await page.goto(qa.url);
     await page.bringToFront();
     const { frames } = await result(page);
@@ -104,7 +111,7 @@ for (const safe of [0, 47]) {
 
 test('a transient upward root shift is counted once, without coordinates', async ({ page, qa }, info) => {
   await prepare(page, info.project.metadata.theme as string, 47, true);
-  expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
+  await signIn(page, qa.url);
   await page.goto(qa.url);
   await page.bringToFront();
   const { frames, faultInjected } = await result(page);
