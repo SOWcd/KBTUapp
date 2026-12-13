@@ -30,7 +30,7 @@
     "barcode-detector": "3.2.5",
     "chess.js": "1.4.0",
     "maplibre-gl": "6.16.0",
-    "pdfmake": "^0.3.14",
+    "pdfmake": "^0.3.16",
     "qrcode-generator": "^2.0.4",
     "three": "0.187.0"
   }
