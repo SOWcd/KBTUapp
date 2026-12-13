@@ -24,7 +24,7 @@ def add(api: APIRouter, s: Setup) -> None:
     def telegram_session(request: Request, con, tg: dict, t: int, way: str) -> str:
         v = _upsert(con, tg, cfg.admins)
         logic.guests.claim_username(con, v.id)  # only while Telegram's proof of this username is fresh
-        con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL WHERE browser = ?",
+        con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL, approval = NULL WHERE browser = ?",
                     (web_auth._digest(request.cookies.get(web_auth.BOT_COOKIE, "")),))
         logic.log_action(con, v.id, "web_sign_in", f"user:{v.id}", f'{{"provider": "{way}"}}')
         return web_auth.issue(con, v.id, request.cookies.get(web_auth.COOKIE, ""), t)
@@ -44,7 +44,8 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/web/bot/start")
     def web_bot_start(request: Request, con: Con):
         _web_csrf(request, cfg.domain)
-        nonce, cookie = web_auth.bot_start(con, _visitor_ip(request), cfg.token_key, logic.now())
+        nonce, cookie = web_auth.bot_start(con, request.cookies.get(web_auth.BOT_COOKIE, ""),
+                                           request.headers.get("user-agent", ""), _visitor_ip(request), cfg.token_key, logic.now())
         response = JSONResponse({"nonce": nonce, "url": f"https://t.me/{cfg.bot_username}?start=login_{nonce}"},
                                 headers={"Cache-Control": "no-store"})
         response.set_cookie(web_auth.BOT_COOKIE, cookie, max_age=web_auth.BOT_AGE, secure=True, httponly=True, samesite="lax", path="/")
@@ -52,14 +53,14 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/web/bot/finish", status_code=204)
     def web_bot_finish(request: Request, con: Con, body: dict = Body(...)):
-        """The bot's code (its button's #login=, or typed), in the browser whose cookie began the attempt"""
+        """Poll from the starting browser; only the pinned Telegram account's explicit approval can finish it."""
         _web_csrf(request, cfg.domain)
         t = logic.now()
         with db.tx(con):
-            tg = web_auth.bot_consume(con, body.get("code"), request.cookies.get(web_auth.BOT_COOKIE, ""), cfg.token_key, t)
+            tg = web_auth.bot_consume(con, body.get("nonce"), request.cookies.get(web_auth.BOT_COOKIE, ""), t)
             token = telegram_session(request, con, tg, t, "bot") if tg else None
         if not token:
-            raise ApiError("forbidden", "web_login")
+            return JSONResponse({"pending": True}, headers={"Cache-Control": "no-store"})
         response = _signed_in(token)
         response.delete_cookie(web_auth.BOT_COOKIE, secure=True, httponly=True, samesite="lax", path="/")
         return response

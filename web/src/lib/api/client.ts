@@ -23,7 +23,7 @@ const authHeaders = (webWrite = false): Record<string, string> => ({
 export const WEB_SESSION_CHANGE = 'kb-web-session-change';
 type ApplePass = { token: string; nonce: string; consent: string; lang?: string };
 
-async function changeWebSession(path: '/web/login' | '/web/bot/finish' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
+async function changeWebSession(path: '/web/login' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
   delete (window as { __kbFirst?: First }).__kbFirst; // asked as the session before this one (index.html): never this one's answers
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
@@ -83,6 +83,7 @@ async function visible(account: AbortSignal): Promise<void> {
     const changed = () => {
       if (document.hidden && !account.aborted) return;
       document.removeEventListener('visibilitychange', changed);
+      clearTimeout(pollTimer);
       account.removeEventListener('abort', changed);
       resolve();
     };
@@ -101,11 +102,14 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
     if (resumed) await visible(account);
     if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
     let hidden = document.hidden;
-    const changed = () => { hidden ||= document.hidden; };
+    // A login poll must not hold up the next foreground check, including on older iOS without AbortSignal.timeout.
+    const poll = path === '/web/bot/finish' ? new AbortController() : null;
+    const pollTimer = poll ? setTimeout(() => poll.abort(), 8000) : undefined;
+    const changed = () => { hidden ||= document.hidden; if (document.hidden) poll?.abort(); };
     document.addEventListener('visibilitychange', changed);
     // A resumed read gets a fresh timeout; the old one may have expired while the app was away.
     // Use a separate timeout on older webviews that cannot combine abort signals.
-    const timeout = !raw && AbortSignal.timeout?.(100_000);
+    const timeout = !raw && (poll?.signal ?? AbortSignal.timeout?.(100_000));
     const fallback = timeout && !AbortSignal.any ? new AbortController() : null;
     const cancel = () => fallback?.abort();
     if (fallback && timeout) {
@@ -145,6 +149,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
       if (account.aborted || !hidden || method !== 'GET' || resumed) throw new ApiErr('unavailable', 'network');
     } finally {
       document.removeEventListener('visibilitychange', changed);
+      clearTimeout(pollTimer);
       if (fallback && timeout) {
         account.removeEventListener('abort', cancel);
         timeout.removeEventListener('abort', cancel);
@@ -253,7 +258,13 @@ export const server = {
   me: (withReportLog = false): Promise<Me & { reportLog?: ReportLogEntry[] }> => call('GET', `/me?platform=${tg.kind}${tg.playApp ? '&app=play' : ''}${withReportLog ? '' : '&reportLog=false'}`),
   webLogin: (widget: unknown): Promise<void> => changeWebSession('/web/login', widget),
   webBotStart: (): Promise<{ nonce: string; url: string }> => call('POST', '/web/bot/start'),
-  webBotFinish: (code: string): Promise<void> => changeWebSession('/web/bot/finish', { code }),
+  webBotFinish: async (nonce: string): Promise<boolean> => {
+    const pending = await call<{ pending: true } | undefined>('POST', '/web/bot/finish', { nonce });
+    if (pending) return false;
+    delete (window as { __kbFirst?: First }).__kbFirst;
+    webSessionChanged();
+    return true;
+  },
   webDemo: (code: string): Promise<void> => changeWebSession('/web/demo', { code }), // the stores' reviewers (android/README.md)
   webLogout: (): Promise<void> => changeWebSession('/web/logout'),
   webLogoutAll: (): Promise<void> => changeWebSession('/web/logout-all'),

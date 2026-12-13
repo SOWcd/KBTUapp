@@ -6,6 +6,7 @@ import hmac
 import json
 import re
 import secrets
+from datetime import datetime, timedelta, timezone
 
 from .. import auth, db
 from . import core
@@ -16,7 +17,6 @@ COOKIE = "__Host-kb-session"
 BOT_COOKIE = "__Host-kb-login"
 BOT_AGE = 300
 BOT_LIMIT = 100  # per IP in five minutes, spent attempts too: the whole campus is one IP
-BOT_TRIES = 5  # wrong codes before an attempt is dead
 IDLE = 60 * 86400
 MAX_AGE = 90 * 86400
 STAFF_MAX_AGE = 14 * 86400
@@ -65,50 +65,76 @@ def _bot_digest(nonce: object) -> bytes | None:
     return hashlib.sha256(bytes.fromhex(nonce)).digest() if isinstance(nonce, str) and re.fullmatch(r"[0-9a-f]{32}", nonce) else None
 
 
-def bot_start(con, ip: str, key: bytes, t: int) -> tuple[str, str]:
-    nonce, cookie = secrets.token_hex(16), secrets.token_hex(32)
+def bot_device(agent: str) -> str:
+    """Only coarse, fixed labels reach the bot; never persist or echo a raw User-Agent."""
+    device = next((name for marker, name in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"),
+                  ("Windows", "Windows"), ("Macintosh", "Mac"), ("Linux", "Linux")) if marker in agent), "Device")
+    browser = next((name for markers, name in ((("Edg/", "EdgiOS/", "EdgA/"), "Edge"),
+                   (("OPR/", "OPiOS/"), "Opera"), (("Firefox/", "FxiOS/"), "Firefox"),
+                   (("Chrome/", "CriOS/"), "Chrome"), (("Safari/",), "Safari"))
+                   if any(marker in agent for marker in markers)), "Browser")
+    return f"{device}, {browser}"
+
+
+def bot_start(con, cookie: str, agent: str, ip: str, key: bytes, t: int) -> tuple[str, str]:
+    nonce, binding = secrets.token_hex(16), secrets.token_hex(32)
+    digest = _bot_digest(nonce)
     who = hmac.digest(key, f"web-login:{ip}".encode(), "sha256")
     with db.tx(con):
         forget(con, t)
         if one(con, "SELECT COUNT(*) FROM web_bot_logins WHERE ip = ? AND created_at > ?", who, t - BOT_AGE)[0] >= BOT_LIMIT:
             raise ApiError("rate_limited", "web_login")
-        con.execute("INSERT INTO web_bot_logins (digest, browser, ip, created_at) VALUES (?, ?, ?, ?)",
-                    (_bot_digest(nonce), _digest(cookie), who, t))
-    return nonce, cookie
+        con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL, approval = NULL WHERE browser = ?",
+                    (_digest(cookie),))
+        con.execute("INSERT INTO web_bot_logins (digest, browser, ip, created_at, device) VALUES (?, ?, ?, ?, ?)",
+                    (digest, _digest(binding), who, t, bot_device(agent)))
+    return nonce, binding
 
 
-def bot_code(con, nonce: str, tg: dict, key: bytes, t: int) -> str | None:
-    """/start from this Telegram user: their one-time code, shown to them alone. It signs in only the browser that began
-    the attempt (its cookie), so opening someone else's link gives that person nothing. The first user keeps the attempt."""
+def bot_offer(con, nonce: str, tg: dict, key: bytes, t: int) -> tuple[str, str] | None:
+    """Opening a link only pins its first Telegram account. A separate, explicit tap grants the browser access."""
     uid = tg.get("id")
-    if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot"):
+    digest = _bot_digest(nonce)
+    if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot") or digest is None:
         return None
     profile = {k: tg[k] for k in ("first_name", "last_name", "username", "language_code") if isinstance(tg.get(k), str)}
-    digest = _bot_digest(nonce)
     with db.tx(con):
         if one(con, "SELECT 1 FROM users WHERE tg_id = ? AND banned_at IS NOT NULL", uid):
             return None
-        mine = con.execute("""UPDATE web_bot_logins SET tg_id = ?, profile = ?
-            WHERE digest = ? AND created_at > ? AND browser IS NOT NULL AND (tg_id IS NULL OR tg_id = ?)""",
-                           (uid, json.dumps(profile), digest, t - BOT_AGE, uid)).rowcount
-    return _code(key, digest) if mine else None
-
-
-def _code(key: bytes, digest: bytes) -> str:
-    return f"{int.from_bytes(hmac.digest(key, b'web-login-code:' + digest, 'sha256')[:8]) % 10**6:06d}"
-
-
-def bot_consume(con, code: object, cookie: str, key: bytes, t: int) -> dict | None:
-    """Called inside the session-issuing transaction: a spent attempt still counts toward its IP's cap. None: refused;
-    the caller commits first, so the wrong code is counted."""
-    row = one(con, "SELECT * FROM web_bot_logins WHERE browser = ? AND created_at > ? AND tg_id IS NOT NULL AND tries < ?",
-              _digest(cookie), t - BOT_AGE, BOT_TRIES)
-    if row is None or not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
+        attempt = one(con, "SELECT browser FROM web_bot_logins WHERE digest = ? AND browser IS NOT NULL", digest)
+        if attempt is None:
+            return None
+        approval = hmac.digest(key, b"web-login-approve:" + digest + attempt["browser"] + str(uid).encode(), "sha256")[:16].hex()
+        mine = con.execute("""UPDATE web_bot_logins SET tg_id = ?, profile = ?, approval = ?
+            WHERE digest = ? AND created_at > ? AND browser IS NOT NULL AND confirmed = 0 AND (tg_id IS NULL OR tg_id = ?)""",
+                           (uid, json.dumps(profile), _bot_digest(approval), digest, t - BOT_AGE, uid)).rowcount
+        row = one(con, "SELECT device, created_at FROM web_bot_logins WHERE digest = ?", digest) if mine else None
+    if row is None:
         return None
-    if not hmac.compare_digest(code, _code(key, row["digest"])):
-        con.execute("UPDATE web_bot_logins SET tries = tries + 1 WHERE digest = ?", (row["digest"],))
+    started = datetime.fromtimestamp(row["created_at"], timezone(timedelta(hours=5))).strftime("%H:%M")
+    return approval, f"{row['device']}, {started} (UTC+5)"
+
+
+def bot_confirm(con, approval: str, tg: dict, t: int) -> bool:
+    uid = tg.get("id")
+    if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot"):
+        return False
+    with db.tx(con):
+        return bool(con.execute("""UPDATE web_bot_logins SET confirmed = 1
+            WHERE approval = ? AND tg_id = ? AND created_at > ? AND browser IS NOT NULL AND confirmed = 0
+              AND NOT EXISTS (SELECT 1 FROM users WHERE tg_id = ? AND banned_at IS NOT NULL)""",
+                               (_bot_digest(approval), uid, t - BOT_AGE, uid)).rowcount)
+
+
+def bot_consume(con, nonce: object, cookie: str, t: int) -> dict | None:
+    """Inside the session-issuing transaction. None means still waiting; invalid and spent attempts are refused."""
+    row = one(con, "SELECT * FROM web_bot_logins WHERE digest = ? AND browser = ? AND created_at > ?",
+              _bot_digest(nonce), _digest(cookie), t - BOT_AGE)
+    if row is None:
+        raise ApiError("forbidden", "web_login")
+    if not row["confirmed"]:
         return None
-    con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL WHERE digest = ?", (row["digest"],))
+    con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL, approval = NULL WHERE digest = ?", (row["digest"],))
     # Telegram messages have no photo URL; keep the one verified by an earlier sign-in.
     photo = one(con, "SELECT tg_photo_url FROM users WHERE tg_id = ?", row["tg_id"])
     return {**json.loads(row["profile"]), "id": row["tg_id"], "allows_write_to_pm": True,

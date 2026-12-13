@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { botUsername, publicHost } from '../lib/links';
+  import { botUsername } from '../lib/links';
   import { onMount } from 'svelte';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import SquareArrowUp from '@lucide/svelte/icons/square-arrow-up';
@@ -25,30 +25,30 @@
   let view = $state<'checking' | 'signin' | 'offline' | 'error'>('checking');
   let entered = $state(false);
   let busy = $state(false), loginFailed = $state(false), stuck = $state(false);
-  // Telegram through the bot (server logic/web_auth.py): its button comes back to /#login=<code>, which signs in only the
-  // browser that began here (a cookie). A home-screen app shares no cookies with Safari: there the code is typed. Kept
-  // across a reload: iOS may drop the page while Telegram is in front.
+  // The home-screen app keeps its own cookie while Telegram is in front, including across an iOS page reload.
   const BOT = 'kb-bot-login', BOT_AGE = 300_000; // web_auth.BOT_AGE
-  let bot = $state<{ url: string; until: number } | null>(keptBot());
-  let handoff = $state(''); // the bot's code opened in a browser that didn't ask for it
+  let bot = $state<{ nonce: string; url: string; until: number } | null>(keptBot());
+  let polling = false, approved = false;
 
   function keptBot() {
     try {
       const b = JSON.parse(localStorage.getItem(BOT) ?? 'null');
-      return b && b.until > Date.now() ? b : null;
+      return b && typeof b.nonce === 'string' && /^[0-9a-f]{32}$/.test(b.nonce) && b.until > Date.now() ? b : null;
     } catch { return null; }
   }
 
   async function byBot() {
-    if (busy) return;
+    if (busy || polling) return;
     const app = onIos && !inApp; // straight into the Telegram app: no browser tab left behind
     // Reserve the tab in this tap: browsers block a popup opened after the server answers.
     const tab = app ? null : window.open('about:blank', '_blank');
     if (tab) tab.opener = null;
     busy = true; loginFailed = false; codeFailed = false; code = '';
     try {
+      const until = Date.now() + BOT_AGE;
       const { nonce: n, url } = await api.webBotStart();
-      bot = { url, until: Date.now() + BOT_AGE };
+      approved = false;
+      bot = { nonce: n, url, until };
       try { localStorage.setItem(BOT, JSON.stringify(bot)); } catch { /* no storage: the page still waits */ }
       if (app) location.href = `tg://resolve?domain=${botUsername}&start=login_${n}`;
       else tab?.location.replace(url); // blocked: the "Open the bot" link below
@@ -56,15 +56,28 @@
     finally { busy = false; }
   }
 
-  async function botReturn() {
-    const c = /^#login=(\d{6})$/.exec(location.hash)?.[1];
-    if (!c) return;
-    try { await api.webBotFinish(c); }
-    catch (e) {
-      if (!(e instanceof ApiErr && e.message === 'web_login')) return; // offline: the link stays for Retry
-      handoff = c;
-    }
-    history.replaceState(null, '', location.pathname);
+  function clearBot() {
+    bot = null;
+    try { localStorage.removeItem(BOT); } catch { /* none kept */ }
+  }
+
+  async function recoverBot() {
+    // A finish response may be lost after its cookie arrived, even across the attempt's deadline.
+    try { await enter(8000); }
+    catch (e) { if (e instanceof ApiErr && e.code === 'unauthorized') { clearBot(); loginFailed = true; } }
+  }
+
+  async function pollBot() {
+    if (!bot || entered || busy || polling || view !== 'signin' || document.visibilityState !== 'visible') return;
+    polling = true;
+    try {
+      if (!approved && bot.until <= Date.now()) { await recoverBot(); return; }
+      approved ||= await api.webBotFinish(bot.nonce);
+      if (approved) await enter(8000);
+    } catch (e) {
+      if (e instanceof ApiErr && e.message === 'web_login') await recoverBot();
+      // A dropped connection leaves the attempt waiting; a completed session is found again on reload.
+    } finally { polling = false; }
   }
 
   // limit: the first check gives up after it and shows Retry (a captive portal holds a request for the API's 100 s)
@@ -136,12 +149,13 @@
   async function check() {
     view = 'checking';
     bootOver();
-    try { await botReturn(); await enter(8000); }
+    try { await enter(8000); }
     catch (e) {
       if (session.banned) return;
       view = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
       if (view === 'signin') dropTickets(); // signed out elsewhere: this browser keeps no one's tickets
       kept = view === 'offline' ? keptTickets() : [];
+      if (view === 'signin') void pollBot();
     }
   }
   // the last signed-in account's own upcoming tickets, for the door without the network (lib/offlineTickets)
@@ -159,7 +173,7 @@
     } catch { loginFailed = true; }
   }
 
-  // the bot's six digits, or the stores' reviewers', who have no Telegram: a code from the
+  // The stores' reviewers have no Telegram: a code from the
   // review notes opens the demo account (android/README.md).
   // In plain sight, never hidden (App Review 2.5.19); for everyone else a wrong code just says so
   let coding = $state(false), code = $state(''), codeFailed = $state(false);
@@ -168,7 +182,7 @@
     if (busy || !code.trim()) return;
     busy = true;
     codeFailed = loginFailed = false;
-    try { const c = code.trim(); await (/^\d{6}$/.test(c) ? api.webBotFinish(c) : api.webDemo(c)); await enter(); }
+    try { await api.webDemo(code.trim()); await enter(); }
     catch (e) { if (e instanceof ApiErr && e.code === 'unavailable') loginFailed = true; else codeFailed = true; }
     finally { busy = false; }
   }
@@ -187,17 +201,17 @@
     const ended = () => { if (entered) location.reload(); };
     const switched = (e: StorageEvent) => { if (e.key === WEB_SESSION_CHANGE) location.reload(); };
     const back = () => {
-      // signed in meanwhile by the bot's link in another tab (it may have slept through the storage event)
-      if (!entered && !busy && bot && document.visibilityState === 'visible') void enter(8000).catch(() => {});
+      void pollBot();
       if (entered && document.visibilityState === 'visible') { void syncPush(); void loadWebPush(); }
     };
-    const linked = () => { if (!entered && !busy) void check(); }; // the bot's link handed to this open page
-    addEventListener('hashchange', linked);
+    const timer = setInterval(() => void pollBot(), 1500);
+    addEventListener('pageshow', back);
     addEventListener('kb:web-session-ended', ended);
     addEventListener('storage', switched);
     document.addEventListener('visibilitychange', back);
     return () => {
-      removeEventListener('hashchange', linked);
+      clearInterval(timer);
+      removeEventListener('pageshow', back);
       removeEventListener('kb:web-session-ended', ended);
       removeEventListener('storage', switched);
       document.removeEventListener('visibilitychange', back);
@@ -233,8 +247,8 @@
 
 {#snippet codeForm()}
   <form class="code" onsubmit={byCode}>
-    <input class="fs-body" bind:value={code} oninput={() => { if (bot && /^\d{6}$/.test(code)) void byCode(); }} autocomplete="one-time-code"
-      inputmode={bot ? 'numeric' : 'text'} autocapitalize="off" spellcheck="false" aria-label={t('web.code')} placeholder={t('web.code')} disabled={busy} />
+    <input class="fs-body" bind:value={code} autocomplete="off"
+      inputmode="text" autocapitalize="off" spellcheck="false" aria-label={t('web.code')} placeholder={t('web.code')} disabled={busy} />
     <Button kind="secondary" type="submit" loading={busy} disabled={!code.trim()}>{t('web.codeGo')}</Button>
   </form>
   {#if codeFailed}<p class="fine fs-cap" role="alert">{t('web.codeWrong')}</p>{/if}
@@ -256,15 +270,10 @@
           {#if kept.length}{#await import('../ui/OfflineTickets.svelte') then m}<div class="kept in" style:--i={3}><m.default tickets={kept} /></div>{/await}{/if}
         {:else}
           <h1 class="fs-title in" style:--i={1}>{t('web.hello')}</h1>
-          {#if handoff}
-            <p class="about fs-body in" style:--i={2} role="status">{t('web.botHandoff', { host: publicHost })}</p>
-            <p class="handoff fs-title in" style:--i={3}>{handoff}</p>
-          {:else}
-            <p class="about fs-body dim in" style:--i={2}>{t('web.about')}</p>
-            <ol class="steps fs-body">
-              {#each STEPS as key, n (key)}<li class="in" style:--i={n + 3}><b class="num fs-cap">{n + 1}</b><span>{t(key)}</span></li>{/each}
-            </ol>
-          {/if}
+          <p class="about fs-body dim in" style:--i={2}>{t('web.about')}</p>
+          <ol class="steps fs-body">
+            {#each STEPS as key, n (key)}<li class="in" style:--i={n + 3}><b class="num fs-cap">{n + 1}</b><span>{t(key)}</span></li>{/each}
+          </ol>
           <p class="private fs-sub in" style:--i={7}><LockKeyhole size={16} /><span>{t('web.private')}</span></p>
           <!-- It floats (sticky) at the bottom of a short window, the page passing under it: the way in is always in sight -->
           <div class="enter in" class:stuck style:--i={8} {@attach float}>
@@ -274,7 +283,6 @@
             </div>
             {#if bot}
               <p class="fs-sub dim" role="status">{t('web.botWaiting')} <a class="again" href={bot.url} target="_blank" rel="noopener">{t('web.botOpen')}</a></p>
-              {@render codeForm()}
             {/if}
             {#if native.has('apple')}
               <!-- the same dock and size as Telegram's button: neither way in is the lesser one (App Store 4.8) -->
@@ -319,7 +327,6 @@
   .in { animation: up 640ms var(--ease-spring) both; animation-delay: calc(200ms + var(--i) * 60ms); }
   @keyframes up { from { opacity: 0; transform: translateY(16px); } }
 
-  .handoff { margin-top: var(--s-5); letter-spacing: 0.12em; font-variant-numeric: tabular-nums; user-select: text; }
   .again { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
   .about { max-width: 28ch; margin-top: var(--s-3); text-wrap: balance; }
   .retry { margin-top: var(--s-6); }

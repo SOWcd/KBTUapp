@@ -699,4 +699,11 @@ MIGRATIONS: list[tuple[int, str]] = [
     INSERT INTO audit_log (action, target, data, at) SELECT 'org_hide', 'org:' || src, json_object('hidden', json('true'), 'by', 'merge into org ' || dst), unixepoch() FROM mrg;
     DROP TABLE mrg_in;
     DROP TABLE mrg;"""),
+    # Code attempts cannot cross into the explicit Telegram approval flow.
+    (321, """DELETE FROM web_bot_logins;
+    ALTER TABLE web_bot_logins DROP COLUMN tries;
+    ALTER TABLE web_bot_logins ADD COLUMN device TEXT NOT NULL DEFAULT '';
+    ALTER TABLE web_bot_logins ADD COLUMN approval BLOB;
+    ALTER TABLE web_bot_logins ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0, 1));
+    CREATE UNIQUE INDEX web_bot_logins_approval ON web_bot_logins(approval);"""),
 ]

@@ -62,7 +62,7 @@ shows a browser bar at the top: that's the sign it is missing or wrong.
 ## The reviewer's demo login (App access; the App Store's too)
 
 The stores' reviewers have no Telegram. One switch serves both stores: `PLAY_DEMO`, a code. The sign-in page shows a
-small, visible **Sign in with a code** under the Telegram button (never a hidden door: App Review 2.5.19); the code
+small, visible **App review access** under the Telegram button (never a hidden door: App Review 2.5.19); the code
 typed there, or the link below, opens the demo account. While a review is due:
 
 1. Coolify: `PLAY_DEMO=<32+ random characters>` (`python3 -c 'import secrets;print(secrets.token_urlsafe(32))'`), redeploy.

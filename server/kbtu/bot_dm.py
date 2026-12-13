@@ -42,9 +42,10 @@ def _welcome(con, cfg: Config, msg: dict) -> dict | None:
         sender = msg.get("from") or {}
         if sender.get("id") != chat["id"] or sender.get("is_bot"):
             return None
-        code = web_auth.bot_code(con, arg[6:], sender, cfg.token_key, logic.now())
-        text, button = texts.bot_message(_lang(con, msg), "web_login" if code else "web_login_gone", domain=cfg.domain, code=code)
-        keys = [[{"text": button, "url": f"https://{cfg.domain}/#login={code}"}]] if code else []
+        offer = web_auth.bot_offer(con, arg[6:], sender, cfg.token_key, logic.now())
+        text, button = texts.bot_message(_lang(con, msg), "web_login" if offer else "web_login_gone",
+                                         device=offer[1] if offer else "")
+        keys = [[{"text": button, "callback_data": f"wl:{offer[0]}"}]] if offer else []
         return {"chat_id": chat["id"], "text": text, "parse_mode": "HTML", "reply_markup": {"inline_keyboard": keys},
                 "link_preview_options": {"is_disabled": True}}
     if arg.startswith("ako_") and logic.ako.BOT:  # an applicant's "Remind me in Telegram" (AKO_REMIND): this chat, or why not
@@ -480,6 +481,16 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
     ack = {"callback_query_id": cq["id"]}
     if not f or f[1] != "ct" or not cfg.enable_forum:
         await _tg(cfg, http, "answerCallbackQuery", ack)
+    if data.startswith("wl:"):
+        chat, sender = msg.get("chat") or {}, cq.get("from") or {}
+        if chat.get("type") != "private" or chat.get("id") != sender.get("id") or not msg.get("message_id"):
+            return
+        approved = web_auth.bot_confirm(con, data[3:], sender, logic.now())
+        lang = _lang(con, {"chat": chat, "from": sender})
+        await _tg(cfg, http, "editMessageText", {"chat_id": chat["id"], "message_id": msg["message_id"],
+            "text": texts.bot_message(lang, "web_login_done" if approved else "web_login_gone")[0],
+            "reply_markup": {"inline_keyboard": []}})
+        return
     if data.startswith("nf:"):
         await _feedback_tap(cfg, http, con, cq, msg, data)
         return
