@@ -565,7 +565,9 @@ def test_bot_old_link_and_button_cannot_be_registered_again(browser, monkeypatch
     button = bot_button(cfg, old)
     set_clock(monkeypatch, lambda: start + web_auth.BOT_AGE)
     # Caller-supplied tokens are ignored: only the server can issue a fresh link.
-    new = c.post("/api/web/bot/start", headers=WRITE, json={"nonce": old}).json()["nonce"]
+    r = c.post("/api/web/bot/start", headers=WRITE, json={"nonce": old}).json()
+    new = r["nonce"]
+    PICKS[new] = r["pick"]
     assert new != old and bot_button(cfg, old) is None
     assert bot_button(cfg, new) != button
     bot_tap(cfg, button, monkeypatch)

@@ -47,8 +47,9 @@ for (const event of ['visibilitychange', 'pageshow']) {
     // After confirmation, API reads are those of the seeded account the bot signed in.
     await page.route('**/api/**', async (route) => {
       if (!signed || route.request().url().includes('/web/bot/')) return route.fallback();
-      const response = await route.fetch({ headers: { ...route.request().headers(), Authorization: `tma ${auth}` } });
-      await route.fulfill({ response });
+      // the page may abort a read it no longer needs (a poll on hide, a reload): its proxied fetch then hangs up
+      const response = await route.fetch({ headers: { ...route.request().headers(), Authorization: `tma ${auth}` } }).catch(() => null);
+      if (response) await route.fulfill({ response }).catch(() => {});
     });
     await page.clock.install();
     await page.goto(qa.url);
