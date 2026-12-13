@@ -61,6 +61,8 @@ def test_android_page_throttled_per_address(env, monkeypatch):
     c, _ = env
     con = db.connect(DB[0])
     monkeypatch.setattr(stats, "PAGE_PER_IP", 2)
+    start = logic.core.now()
+    set_clock(monkeypatch, lambda: start)  # a minute rollover mid-test would reset the per-address count
     for _ in range(5):
         c.post("/api/stats/andr?k=page", headers={"cf-connecting-ip": "10.0.0.7"})
     assert totals(con)["andr.page"] == 2                                   # this address, this minute
