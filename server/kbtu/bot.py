@@ -140,7 +140,16 @@ async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, fil
 
 
 async def _send(cfg: Config, http: httpx.AsyncClient, body: dict) -> httpx.Response:
-    return await _tg(cfg, http, "sendPhoto" if "photo" in body else "sendMessage", body)  # a photo: an event's share card (_share_start)
+    r = await _tg(cfg, http, "sendPhoto" if "photo" in body else "sendMessage", body)  # a photo: an event's share card (_share_start)
+    undo = next((b["callback_data"][3:] for row in (body.get("reply_markup") or {}).get("inline_keyboard", [])
+                 for b in row if str(b.get("callback_data") or "").startswith("wr:")), None)
+    if undo and r.status_code == 200 and r.json().get("ok") is True:
+        def delivered():
+            from .logic import web_auth
+            with contextlib.closing(db.connect(cfg.db_path)) as con:
+                web_auth.bot_delivered(con, undo, body["chat_id"])
+        await asyncio.to_thread(delivered)
+    return r
 
 
 def _student(con, tg_id: int | None) -> sqlite3.Row | None:
@@ -528,7 +537,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                 if "callback_query" in upd:
                     # cut in the middle: an offer decided, a mute's "useful" counted may have run (once is safer: a
                     # button left untouched is tapped again); a receipt's pick runs again (losing it costs a seat)
-                    if cut and not str(upd["callback_query"].get("data") or "").startswith("rc:"):
+                    if cut and not str(upd["callback_query"].get("data") or "").startswith(("rc:", "wr:")):
                         log.warning("ears: a tap cut by the last stop, skipped")
                         continue
                     await _tapped(cfg, http, con, upd["callback_query"], cut)

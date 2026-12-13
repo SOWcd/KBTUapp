@@ -10,7 +10,7 @@ from threading import Barrier
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import app as server, bot_dm, db, logic, texts
+from kbtu import app as server, bot, bot_dm, db, logic, texts
 from kbtu.logic import web_auth
 from test_core import BOT, delete_now, env, login, set_clock, tma  # noqa: F401
 
@@ -280,13 +280,17 @@ def bot_reply(cfg, nonce, uid=715, **sender):
 
 def bot_button(cfg, nonce, uid=715):
     reply = bot_reply(cfg, nonce, uid)
-    assert nonce not in json.dumps(reply)  # outgoing replies contain no starting-browser credential
     keys = reply["reply_markup"]["inline_keyboard"]
     if not keys:
         return None
-    [[button]] = keys
-    assert "url" not in button and len(button["callback_data"].encode()) <= 64
-    return button["callback_data"]
+    [[back], [undo]] = keys
+    assert back["url"] == f"https://{cfg.domain}/#bot_login={nonce}"
+    assert "callback_data" not in back and "url" not in undo
+    assert undo["callback_data"].startswith("wr:") and len(undo["callback_data"].encode()) <= 64
+    # Most tests begin after the notice was delivered; delivery failures have their own coverage below.
+    with db.connect(cfg.db_path) as con:
+        web_auth.bot_delivered(con, undo["callback_data"][3:], uid)
+    return undo["callback_data"]
 
 
 def bot_text(kind):
@@ -308,29 +312,45 @@ def bot_tap(cfg, button, monkeypatch, uid=715, chat=None, sender=None):
     return [body for method, body in calls if method == "editMessageText"]
 
 
-def test_bot_nonce_and_cookie_are_fresh_and_hashed(browser, monkeypatch):
+def test_bot_nonce_and_cookie_are_fresh_and_hashed(browser):
     c, cfg = browser
     r = c.post("/api/web/bot/start", headers=WRITE)
     nonce, cookie = r.json()["nonce"], c.cookies[web_auth.BOT_COOKIE]
-    assert len(bytes.fromhex(nonce)) == 16
+    assert len(bytes.fromhex(nonce)) == 16 and web_auth.BOT_AGE == 120
     assert r.json()["url"] == f"https://t.me/{cfg.bot_username}?start=login_{nonce}"
     assert "no-store" in r.headers["cache-control"]
-    for flag in ("HttpOnly", "Secure", "SameSite=lax", "Path=/", "Max-Age=300"):
+    for flag in ("HttpOnly", "Secure", "SameSite=lax", "Path=/", "Max-Age=120"):
         assert flag in r.headers["set-cookie"]
     assert "Domain=" not in r.headers["set-cookie"]
     with db.connect(cfg.db_path) as con:
         row = con.execute("SELECT * FROM web_bot_logins").fetchone()
         assert row["digest"] == hashlib.sha256(bytes.fromhex(nonce)).digest()
         assert row["browser"] == hashlib.sha256(bytes.fromhex(cookie)).digest()
-        assert row["tg_id"] is None and row["profile"] is None and row["confirmed"] == 0
+        assert row["tg_id"] is None and row["session"] is None
     assert bot_finish(c, nonce).json() == {"pending": True}
-    button = bot_button(cfg, nonce)
+    bot_button(cfg, nonce)
     assert bot_start(c) != nonce and c.cookies[web_auth.BOT_COOKIE] != cookie
-    bot_tap(cfg, button, monkeypatch)
     assert bot_finish(c, nonce, Cookie=f"{web_auth.BOT_COOKIE}={cookie}").status_code == 403
+    with db.connect(cfg.db_path) as con:
+        assert con.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0] == 0
 
 
-def test_bot_confirmation_uses_normal_session_once(browser, monkeypatch):
+def test_bot_start_registers_and_issues_a_session_without_a_tap(browser):
+    c, cfg = browser
+    nonce = bot_start(c)
+    undo = bot_button(cfg, nonce)
+    with db.connect(cfg.db_path) as con:
+        u = con.execute("SELECT id, can_dm FROM users WHERE tg_id = 715").fetchone()
+        assert u is not None and u["can_dm"] == 1
+        assert con.execute("SELECT COUNT(*) FROM web_sessions WHERE user_id = ?", (u["id"],)).fetchone()[0] == 1
+        row = con.execute("SELECT * FROM web_bot_logins").fetchone()
+        assert row["revocation"] == hashlib.sha256(bytes.fromhex(undo[3:])).digest()
+    assert bot_button(cfg, nonce) == undo and bot_button(cfg, nonce, 716) is None
+    assert bot_finish(c, nonce).status_code == 204
+    assert c.get("/api/me", headers=WEB).json()["id"] == u["id"]
+
+
+def test_bot_collection_uses_normal_session_once(browser):
     c, cfg = browser
     photo = "https://t.me/i/userpic/320/test.jpg"
     assert sign_in(c, widget(photo_url=photo)).status_code == 204
@@ -338,12 +358,7 @@ def test_bot_confirmation_uses_normal_session_once(browser, monkeypatch):
     old = c.cookies[web_auth.COOKIE]
     nonce = bot_start(c)
     cookie = c.cookies[web_auth.BOT_COOKIE]
-    button = bot_button(cfg, nonce)
-    assert bot_button(cfg, nonce) == button
-    assert bot_button(cfg, nonce, 716) is None
-    assert bot_finish(c, nonce).json() == {"pending": True}
-    edits = bot_tap(cfg, button, monkeypatch)
-    assert edits[0]["text"] in bot_text("web_login_done") and edits[0]["reply_markup"] == {"inline_keyboard": []}
+    bot_button(cfg, nonce)
     signed = bot_finish(c, nonce)
     assert signed.status_code == 204 and "no-store" in signed.headers["cache-control"]
     assert c.get("/api/me", headers=WEB).json()["id"] == classic["id"]
@@ -352,19 +367,17 @@ def test_bot_confirmation_uses_normal_session_once(browser, monkeypatch):
     with db.connect(cfg.db_path) as con:
         assert con.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0] == 1
         assert con.execute("SELECT tg_photo_url FROM users WHERE tg_id = 715").fetchone()[0] == photo
-        row = con.execute("SELECT browser, tg_id, profile, approval FROM web_bot_logins").fetchone()
-        assert tuple(row) == (None, None, None, None)
+        row = con.execute("SELECT browser, tg_id, session, revocation FROM web_bot_logins").fetchone()
+        assert row["browser"] is None and row["tg_id"] == 715 and row["session"] is not None and row["revocation"] is not None
         log = con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'web_sign_in' ORDER BY id DESC").fetchone()
         assert tuple(log) == (classic["id"], f"user:{classic['id']}", '{"provider": "bot"}')
     assert bot_finish(c, nonce, Cookie=f"{web_auth.BOT_COOKIE}={cookie}").status_code == 403
-    assert bot_button(cfg, nonce) is None
-    assert bot_tap(cfg, button, monkeypatch)[0]["text"] in bot_text("web_login_gone")
 
 
-def test_bot_two_finish_requests_issue_only_one_session(browser, monkeypatch):
+def test_bot_two_finish_requests_collect_only_once(browser):
     c, cfg = browser
     nonce = bot_start(c)
-    bot_tap(cfg, bot_button(cfg, nonce), monkeypatch)
+    bot_button(cfg, nonce)
     cookies = dict(c.cookies)
     barrier = Barrier(2)
 
@@ -383,59 +396,94 @@ def test_bot_two_finish_requests_issue_only_one_session(browser, monkeypatch):
         assert con.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0] == 1
 
 
-def test_bot_forwarded_link_requires_explicit_approval(browser, monkeypatch):
+def test_bot_return_nonce_requires_original_browser_cookie(browser):
     c, cfg = browser
     nonce = bot_start(c)
-    button = bot_button(cfg, nonce, 716)
-    assert bot_finish(c, nonce).json() == {"pending": True}  # Start is not permission to sign in
-    assert c.get("/api/me", headers=WEB).status_code == 401
+    bot_button(cfg, nonce)
     other = TestClient(c.app, base_url=ORIGIN)
     assert bot_finish(other, nonce).status_code == 403
     bot_start(other)
     assert bot_finish(other, nonce).status_code == 403
-    assert bot_button(cfg, nonce, 715) is None
-    bot_tap(cfg, button, monkeypatch, uid=715)
-    assert bot_finish(c, nonce).json() == {"pending": True}
-    # Knowing the public link is insufficient to manufacture the private confirmation button.
-    bot_tap(cfg, "wl:" + nonce, monkeypatch, uid=716)
-    assert bot_finish(c, nonce).json() == {"pending": True}
-    bot_tap(cfg, button, monkeypatch, uid=716)
+    # A new tab in the original browser has its cookie even without localStorage.
+    same = TestClient(c.app, base_url=ORIGIN, cookies=dict(c.cookies))
+    assert bot_finish(same, nonce).status_code == 204
+    assert same.get("/api/me", headers=WEB).status_code == 200
+
+
+@pytest.mark.parametrize("collected", [False, True])
+def test_bot_forwarded_link_can_be_revoked_before_or_after_collection(browser, monkeypatch, collected):
+    c, cfg = browser
+    nonce = bot_start(c)
+    undo = bot_button(cfg, nonce, 716)  # The owner accepts a forwarded login link signing in its opener.
+    if collected:
+        assert bot_finish(c, nonce).status_code == 204
+    edits = bot_tap(cfg, undo, monkeypatch, uid=716)
+    assert edits[0]["text"] in bot_text("web_login_revoked") and edits[0]["reply_markup"] == {"inline_keyboard": []}
+    assert bot_finish(c, nonce).status_code == 403
+    assert c.get("/api/me", headers=WEB).status_code == 401
+    assert bot_button(cfg, nonce) is None
+    assert bot_tap(cfg, undo, monkeypatch, uid=716)[0]["text"] in bot_text("web_login_gone")
+
+
+def test_bot_revocation_survives_nonce_expiry_and_keeps_other_sessions(browser, monkeypatch):
+    c, cfg = browser
+    start = logic.now()
+    set_clock(monkeypatch, lambda: start)
+    other = TestClient(c.app, base_url=ORIGIN)
+    assert sign_in(other).status_code == 204
+    nonce = bot_start(c)
+    undo = bot_button(cfg, nonce)
     assert bot_finish(c, nonce).status_code == 204
+    set_clock(monkeypatch, lambda: start + 86400)
+    with db.connect(cfg.db_path) as con:
+        web_auth.forget(con, logic.now())
+    assert c.get("/api/me", headers=WEB).status_code == 200
+    bot_tap(cfg, undo, monkeypatch)
+    assert c.get("/api/me", headers=WEB).status_code == 401
+    assert other.get("/api/me", headers=WEB).status_code == 200
 
 
 @pytest.mark.parametrize("chat,sender", [
     ({"id": 716, "type": "private"}, {"id": 715}),
+    ({"id": 716, "type": "private"}, {"id": 716}),
     ({"id": 715, "type": "group"}, {"id": 715}),
     ({"id": 715, "type": "private"}, {"id": 715, "is_bot": True}),
     ({"id": 715, "type": "private"}, {"id": "715"}),
 ])
-def test_bot_callback_checks_private_chat_and_sender(browser, monkeypatch, chat, sender):
+def test_bot_revoke_checks_private_chat_and_owner(browser, monkeypatch, chat, sender):
     c, cfg = browser
     nonce = bot_start(c)
-    bot_tap(cfg, bot_button(cfg, nonce), monkeypatch, chat=chat, sender=sender)
-    assert bot_finish(c, nonce).json() == {"pending": True}
+    undo = bot_button(cfg, nonce)
+    bot_tap(cfg, undo, monkeypatch, chat=chat, sender=sender)
+    assert bot_finish(c, nonce).status_code == 204
 
 
-@pytest.mark.parametrize(("age", "status"), [(299, 204), (300, 403)])
-@pytest.mark.parametrize("approve_at_end", [False, True])
-def test_bot_expiry(browser, monkeypatch, age, status, approve_at_end):
+def test_bot_public_nonce_and_legacy_buttons_cannot_revoke(browser, monkeypatch):
+    c, cfg = browser
+    nonce = bot_start(c)
+    bot_button(cfg, nonce)
+    for button in ("wr:" + nonce, "wl:" + nonce, "wr:bad"):
+        bot_tap(cfg, button, monkeypatch)
+    assert bot_finish(c, nonce).status_code == 204
+
+
+@pytest.mark.parametrize(("age", "status"), [(119, 204), (120, 403)])
+@pytest.mark.parametrize("start_at_end", [False, True])
+def test_bot_expiry(browser, monkeypatch, age, status, start_at_end):
     c, cfg = browser
     start = logic.now()
     set_clock(monkeypatch, lambda: start)
     nonce = bot_start(c)
-    button = bot_button(cfg, nonce)
-    if not approve_at_end:
-        bot_tap(cfg, button, monkeypatch)
+    if not start_at_end:
+        bot_button(cfg, nonce)
     set_clock(monkeypatch, lambda: start + age)
-    if approve_at_end:
-        bot_tap(cfg, button, monkeypatch)
-    if age == 300:
-        assert bot_button(cfg, nonce) is None
+    if start_at_end:
+        assert bool(bot_button(cfg, nonce)) == (age < 120)
     assert bot_finish(c, nonce).status_code == status
-    if age == 300:
+    if age == 120:
         with db.connect(cfg.db_path) as con:
             web_auth.forget(con, logic.now())
-            assert con.execute("SELECT COUNT(*) FROM web_bot_logins").fetchone()[0] == 0
+            assert con.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0] == 0
 
 
 @pytest.mark.parametrize("sender", [{"id": 716}, {"is_bot": True}])
@@ -444,30 +492,32 @@ def test_bot_start_checks_telegram_sender(browser, sender):
     assert bot_reply(cfg, bot_start(c), **sender) is None
 
 
-@pytest.mark.parametrize("uid", [-1, web_auth.DEMO_TG_ID])
+@pytest.mark.parametrize("uid", [-1, web_auth.DEMO_TG_ID, True])
 def test_bot_start_refuses_made_up_ids(browser, uid):
     c, cfg = browser
     assert bot_button(cfg, bot_start(c), uid) is None
 
 
-def test_bot_creation_cap_counts_spent_attempts_and_expires(browser, monkeypatch):
+def test_bot_creation_cap_counts_spent_and_expired_attempts(browser, monkeypatch):
     c, cfg = browser
     monkeypatch.setattr(web_auth, "BOT_LIMIT", 3)
     start = logic.now()
     set_clock(monkeypatch, lambda: start)
     nonce = bot_start(c)
-    bot_tap(cfg, bot_button(cfg, nonce), monkeypatch)
+    bot_button(cfg, nonce)
     assert bot_finish(c, nonce).status_code == 204
     for _ in range(2):
         bot_start(c)
-    r = c.post("/api/web/bot/start", headers=WRITE)
-    assert r.status_code == 429 and r.json()["error"] == "rate_limited"
+    for age in (0, 120, 299):
+        set_clock(monkeypatch, lambda: start + age)
+        r = c.post("/api/web/bot/start", headers=WRITE)
+        assert r.status_code == 429 and r.json()["error"] == "rate_limited"
     assert c.post("/api/web/bot/start", headers={**WRITE, "CF-Connecting-IP": "192.0.2.2"}).status_code == 200
-    set_clock(monkeypatch, lambda: start + web_auth.BOT_AGE)
+    set_clock(monkeypatch, lambda: start + web_auth.BOT_WINDOW)
     bot_start(c)
 
 
-def test_bot_csrf_and_malformed_nonce(browser, monkeypatch):
+def test_bot_csrf_and_malformed_nonce(browser):
     c, cfg = browser
     nonce = bot_start(c)
     for headers in (WEB, {"Origin": ORIGIN}, {**WEB, "Origin": "https://other.example"}):
@@ -476,17 +526,16 @@ def test_bot_csrf_and_malformed_nonce(browser, monkeypatch):
     for bad in (None, 123456, [], {}, "", "a" * 31, "a" * 33, "g" * 32):
         assert bot_finish(c, bad).status_code == 403
     assert c.post("/api/web/bot/finish", headers=WRITE, json={"code": "123456"}).status_code == 403
-    bot_tap(cfg, bot_button(cfg, nonce), monkeypatch)
+    bot_button(cfg, nonce)
     assert bot_finish(c, nonce).status_code == 204
 
 
 @pytest.mark.parametrize("action", ["delete", "ban", "widget"])
-def test_bot_pending_proof_revoked(browser, monkeypatch, action):
+def test_bot_pending_session_revoked(browser, action):
     c, cfg = browser
     login(c, 715, "Test")
     nonce = bot_start(c)
-    button = bot_button(cfg, nonce)
-    bot_tap(cfg, button, monkeypatch)
+    bot_button(cfg, nonce)
     if action == "delete":
         delete_now(c, cfg, tma(715))
     elif action == "ban":
@@ -496,39 +545,100 @@ def test_bot_pending_proof_revoked(browser, monkeypatch, action):
     else:
         assert sign_in(c).status_code == 204
     assert bot_finish(c, nonce).status_code == 403
-    assert bot_tap(cfg, button, monkeypatch)[0]["text"] in bot_text("web_login_gone")
 
 
-def test_bot_device_is_allowlisted_and_creation_time_does_not_move(browser, monkeypatch):
+def test_bot_device_is_allowlisted(browser):
     c, cfg = browser
-    start = 1797079320
-    set_clock(monkeypatch, lambda: start)
     nonce = c.post("/api/web/bot/start", headers={**WRITE, "User-Agent": "iPhone Safari/605.1 <b>injected</b>"}).json()["nonce"]
-    first = bot_reply(cfg, nonce)
-    assert "iPhone, Safari," in first["text"] and "UTC+5" in first["text"]
-    assert "injected" not in first["text"] and "<b>" not in first["text"]
-    set_clock(monkeypatch, lambda: start + 60)
-    assert bot_reply(cfg, nonce) == first
+    reply = bot_reply(cfg, nonce)
+    assert reply["text"].startswith("\u2705") and "iPhone, Safari" in reply["text"]
+    assert "injected" not in reply["text"] and "<b>" not in reply["text"]
     with db.connect(cfg.db_path) as con:
-        row = con.execute("SELECT * FROM web_bot_logins").fetchone()
-        assert row["device"] == "iPhone, Safari" and row["created_at"] == start
-        button = first["reply_markup"]["inline_keyboard"][0][0]["callback_data"][3:]
-        assert row["approval"] == hashlib.sha256(bytes.fromhex(button)).digest()
+        assert con.execute("SELECT device FROM web_bot_logins").fetchone()[0] == "iPhone, Safari"
 
 
-def test_bot_old_link_and_button_cannot_be_registered_again(browser, monkeypatch):
+def test_bot_old_link_cannot_be_registered_again(browser, monkeypatch):
     c, cfg = browser
     start = logic.now()
     set_clock(monkeypatch, lambda: start)
     old = bot_start(c)
-    button = bot_button(cfg, old)
     set_clock(monkeypatch, lambda: start + web_auth.BOT_AGE)
-    # Caller-supplied tokens are ignored: only the server can issue a fresh link.
     new = c.post("/api/web/bot/start", headers=WRITE, json={"nonce": old}).json()["nonce"]
     assert new != old and bot_button(cfg, old) is None
-    assert bot_button(cfg, new) != button
-    bot_tap(cfg, button, monkeypatch)
     assert bot_finish(c, new).json() == {"pending": True}
+
+
+@pytest.mark.parametrize("failure", ["network", "refused", "success"])
+def test_bot_collection_waits_for_notice_delivery(browser, monkeypatch, failure):
+    import httpx
+
+    c, cfg = browser
+    nonce = bot_start(c)
+    reply = bot_reply(cfg, nonce)
+    assert bot_finish(c, nonce).json() == {"pending": True}
+
+    async def send(_cfg, _http, method, body):
+        assert method == "sendMessage" and body == reply
+        if failure == "network":
+            raise httpx.ConnectError("offline")
+        return httpx.Response(200 if failure == "success" else 400, json={"ok": failure == "success"})
+
+    monkeypatch.setattr(bot, "_tg", send)
+    if failure == "network":
+        with pytest.raises(httpx.ConnectError):
+            asyncio.run(bot._send(cfg, None, reply))
+    else:
+        asyncio.run(bot._send(cfg, None, reply))
+    if failure == "success":
+        assert bot_finish(c, nonce).status_code == 204
+    else:
+        assert bot_finish(c, nonce).json() == {"pending": True}
+        assert bot_reply(cfg, nonce) == reply  # A replay recovers the original private button without reissuing.
+        assert bot_button(cfg, nonce)
+        assert bot_finish(c, nonce).status_code == 204
+    with db.connect(cfg.db_path) as con:
+        assert con.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0] == 1
+
+
+def test_bot_revokes_even_if_telegram_acknowledgement_fails(browser, monkeypatch):
+    import httpx
+
+    c, cfg = browser
+    nonce = bot_start(c)
+    undo = bot_button(cfg, nonce)
+    assert bot_finish(c, nonce).status_code == 204
+
+    async def fail(*args):
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(bot_dm, "_tg", fail)
+    cq = {"id": "query", "data": undo, "from": {"id": 715},
+          "message": {"message_id": 1, "chat": {"id": 715, "type": "private"}}}
+    with db.connect(cfg.db_path) as con, pytest.raises(httpx.ConnectError):
+        asyncio.run(bot_dm._tapped(cfg, None, con, cq))
+    assert c.get("/api/me", headers=WEB).status_code == 401
+
+
+def test_bot_revoke_racing_collection_always_ends_the_session(browser):
+    c, cfg = browser
+    nonce = bot_start(c)
+    undo = bot_button(cfg, nonce)
+    barrier = Barrier(2)
+
+    def revoke():
+        with db.connect(cfg.db_path) as con:
+            barrier.wait(timeout=10)
+            return web_auth.bot_revoke(con, undo[3:], {"id": 715})
+
+    def finish():
+        barrier.wait(timeout=10)
+        return bot_finish(c, nonce).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        revoked, finished = pool.submit(revoke), pool.submit(finish)
+        assert revoked.result() is True
+        assert finished.result() in (204, 403)
+    assert c.get("/api/me", headers=WEB).status_code == 401
 
 
 def test_sign_in_log_lasts_ninety_days(browser, monkeypatch):

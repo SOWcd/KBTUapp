@@ -30,6 +30,8 @@ for (const width of [320, 375]) for (const colorScheme of ['dark', 'light'] as c
     await expect.poll(() => page.evaluate(() => (window as Window & { openedBotUrls?: string[] }).openedBotUrls)).toEqual(['about:blank', botUrl(1)]);
     await expect(page.getByRole('link', { name: 'Open the bot' })).toHaveAttribute('href', botUrl(1));
     await expect(page.getByLabel('Code', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('App review access', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('The bot signs you in automatically.', { exact: true })).toBeVisible();
     const sent = page.waitForRequest('**/api/web/bot/finish');
     await page.reload(); // iOS can discard the home-screen app while Telegram is in front.
     expect((await sent).postDataJSON()).toEqual({ nonce: nonce(1) });
@@ -40,10 +42,10 @@ for (const width of [320, 375]) for (const colorScheme of ['dark', 'light'] as c
 }
 
 for (const event of ['visibilitychange', 'pageshow']) {
-  test(`return through ${event} completes the approved sign-in`, async ({ page, qa }) => {
+  test(`return through ${event} completes the automatic sign-in`, async ({ page, qa }) => {
     let signed = false;
     const auth = new URLSearchParams(new URL(qa.link('Ali')).hash.slice(1)).get('tgWebAppData')!;
-    // After confirmation, API reads are those of the seeded account the bot signed in.
+    // After the bot’s /start, API reads are those of the seeded account the bot signed in.
     await page.route('**/api/**', async (route) => {
       if (!signed || route.request().url().includes('/web/bot/')) return route.fallback();
       const response = await route.fetch({ headers: { ...route.request().headers(), Authorization: `tma ${auth}` } });
@@ -87,9 +89,48 @@ test('an expired attempt offers a fresh start and stops polling', async ({ page,
   await page.goto(qa.url);
   await page.getByRole('button', { name: 'Sign in with Telegram' }).dispatchEvent('click');
   await expect(page.getByRole('link', { name: 'Open the bot' })).toBeVisible();
-  await page.clock.fastForward(301_000);
+  await page.clock.fastForward(120_000);
   await expect(page.getByRole('link', { name: 'Open the bot' })).toHaveCount(0);
   await expect(page.getByRole('alert')).toBeVisible();
   await page.getByRole('button', { name: 'Sign in with Telegram' }).dispatchEvent('click');
   await expect(page.getByRole('link', { name: 'Open the bot' })).toHaveAttribute('href', botUrl(2));
+});
+
+for (const stored of [false, true]) {
+  test(`bot return link signs in with the original cookie, storage=${stored}`, async ({ page, qa }) => {
+    let signed = false;
+    const auth = new URLSearchParams(new URL(qa.link('Ali')).hash.slice(1)).get('tgWebAppData')!;
+    await page.route('**/api/**', async (route) => {
+      if (!signed || route.request().url().includes('/web/bot/')) return route.fallback();
+      const response = await route.fetch({ headers: { ...route.request().headers(), Authorization: `tma ${auth}` } });
+      await route.fulfill({ response });
+    });
+    await page.goto(qa.url);
+    if (stored) {
+      await page.getByRole('button', { name: 'Sign in with Telegram' }).dispatchEvent('click');
+      await expect(page.getByRole('link', { name: 'Open the bot' })).toBeVisible();
+    }
+    // The server tests enforce the HttpOnly cookie; this checks the return URL without tab-local state.
+    await page.route('**/api/web/bot/finish', (route) => {
+      expect(route.request().postDataJSON()).toEqual({ nonce: nonce(1) });
+      signed = true;
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto('about:blank');
+    await page.goto(`${qa.url}/#bot_login=${nonce(1)}`); // A new document, as when Telegram opens another tab.
+    await expect.poll(() => signed).toBe(true);
+    await expect(page.locator('main.entrance')).toHaveCount(0);
+    expect(new URL(page.url()).hash).toBe('');
+    expect(await page.evaluate(() => localStorage.getItem('kb-bot-login'))).toBeNull();
+  });
+}
+
+test('a bot return link without its cookie cannot sign in', async ({ page, qa }) => {
+  await page.route('**/api/web/bot/finish', (route) => route.fulfill({
+    status: 403, json: { error: 'forbidden', message: 'web_login' },
+  }));
+  await page.goto(`${qa.url}/#bot_login=${nonce(1)}`);
+  await expect(page.getByRole('button', { name: 'Sign in with Telegram' })).toBeVisible();
+  await expect(page.getByRole('alert')).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('');
 });

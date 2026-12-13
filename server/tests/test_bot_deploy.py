@@ -413,3 +413,23 @@ def test_shutdown_stops_the_bot_instead_of_cancelling_it(env, monkeypatch):
     with TestClient(server.create(dataclasses.replace(cfg, background=True))) as c:
         assert c.get("/healthz").status_code == 200
     assert seen == ["stopped"]
+
+
+def test_interrupted_login_revocation_is_replayed(env):
+    from kbtu.logic import web_auth
+
+    _, cfg = env
+    with db.connect(cfg.db_path) as con:
+        nonce, cookie = web_auth.bot_start(con, "", "iPhone Safari/605.1", "192.0.2.1", cfg.token_key, int(time.time()))
+        undo, _ = web_auth.bot_sign_in(con, nonce, {"id": 715, "first_name": "Test"}, cfg.token_key, cfg.admins, int(time.time()))
+        web_auth.bot_delivered(con, undo, 715)
+        with db.tx(con):
+            token = web_auth.bot_consume(con, nonce, cookie, "", cfg.token_key, int(time.time()))
+        bot._save(cfg, con, 100, True)  # Died after taking the callback, before revocation ran.
+    tap = {"update_id": 100, "callback_query": {"id": "q", "from": {"id": 715}, "data": f"wr:{undo}",
+                                               "message": {"message_id": 1, "chat": {"id": 715, "type": "private"}}}}
+    tg = Telegram([tap])
+    asyncio.run(_ears(cfg, tg))
+    with db.connect(cfg.db_path) as con:
+        assert con.execute("SELECT 1 FROM web_sessions WHERE digest = ?", (web_auth._digest(token),)).fetchone() is None
+    assert tg.said("editMessageText") == [715]

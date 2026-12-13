@@ -706,4 +706,15 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE web_bot_logins ADD COLUMN approval BLOB;
     ALTER TABLE web_bot_logins ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0, 1));
     CREATE UNIQUE INDEX web_bot_logins_approval ON web_bot_logins(approval);"""),
+    # Invalidate old approvals. A delivered session keeps its private revocation button until it ends.
+    (322, """DELETE FROM web_bot_logins;
+    DROP INDEX web_bot_logins_approval;
+    ALTER TABLE web_bot_logins DROP COLUMN approval;
+    ALTER TABLE web_bot_logins DROP COLUMN confirmed;
+    ALTER TABLE web_bot_logins DROP COLUMN profile;
+    ALTER TABLE web_bot_logins ADD COLUMN session BLOB REFERENCES web_sessions(digest) ON DELETE SET NULL;
+    ALTER TABLE web_bot_logins ADD COLUMN revocation BLOB;
+    ALTER TABLE web_bot_logins ADD COLUMN notified INTEGER NOT NULL DEFAULT 0 CHECK (notified IN (0, 1));
+    CREATE UNIQUE INDEX web_bot_logins_revocation ON web_bot_logins(revocation);
+    CREATE INDEX web_bot_logins_session ON web_bot_logins(session);"""),
 ]
