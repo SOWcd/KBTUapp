@@ -2015,7 +2015,7 @@ CREATE TABLE web_bot_logins (
       created_at INTEGER NOT NULL,
       tg_id INTEGER,
       profile TEXT
-    , tries INTEGER NOT NULL DEFAULT 0) STRICT;
+    , pick INTEGER NOT NULL DEFAULT 0, approval BLOB, confirmed INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0, 1))) STRICT;
 CREATE TABLE web_login_used (
       digest BLOB PRIMARY KEY,
       expires_at INTEGER NOT NULL
@@ -2347,6 +2347,7 @@ CREATE INDEX vol_shifts_by_session ON vol_shifts(session_id);
 CREATE INDEX vol_shifts_by_vol ON vol_shifts(vol_id);
 CREATE INDEX vol_ties_by_user ON vol_ties(user_id);
 CREATE INDEX web_bot_logins_age ON web_bot_logins(created_at);
+CREATE UNIQUE INDEX web_bot_logins_approval ON web_bot_logins(approval);
 CREATE INDEX web_bot_logins_ip ON web_bot_logins(ip, created_at);
 CREATE INDEX web_bot_logins_tg ON web_bot_logins(tg_id);
 CREATE INDEX web_login_used_expires ON web_login_used(expires_at);

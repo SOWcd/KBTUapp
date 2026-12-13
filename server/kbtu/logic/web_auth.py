@@ -4,8 +4,10 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import random
 import re
 import secrets
+import threading
 
 from .. import auth, db
 from . import core
@@ -16,7 +18,7 @@ COOKIE = "__Host-kb-session"
 BOT_COOKIE = "__Host-kb-login"
 BOT_AGE = 300
 BOT_LIMIT = 100  # per IP in five minutes, spent attempts too: the whole campus is one IP
-BOT_TRIES = 5  # wrong codes before an attempt is dead
+POLL_PER_MINUTE = 60
 IDLE = 60 * 86400
 MAX_AGE = 90 * 86400
 STAFF_MAX_AGE = 14 * 86400
@@ -65,50 +67,108 @@ def _bot_digest(nonce: object) -> bytes | None:
     return hashlib.sha256(bytes.fromhex(nonce)).digest() if isinstance(nonce, str) and re.fullmatch(r"[0-9a-f]{32}", nonce) else None
 
 
-def bot_start(con, ip: str, key: bytes, t: int) -> tuple[str, str]:
-    nonce, cookie = secrets.token_hex(16), secrets.token_hex(32)
+def bot_start(con, cookie: str, ip: str, key: bytes, t: int) -> tuple[str, str, int]:
+    nonce, binding, pick = secrets.token_hex(16), secrets.token_hex(32), 10 + secrets.randbelow(90)
+    digest = _bot_digest(nonce)
     who = hmac.digest(key, f"web-login:{ip}".encode(), "sha256")
     with db.tx(con):
         forget(con, t)
         if one(con, "SELECT COUNT(*) FROM web_bot_logins WHERE ip = ? AND created_at > ?", who, t - BOT_AGE)[0] >= BOT_LIMIT:
             raise ApiError("rate_limited", "web_login")
-        con.execute("INSERT INTO web_bot_logins (digest, browser, ip, created_at) VALUES (?, ?, ?, ?)",
-                    (_bot_digest(nonce), _digest(cookie), who, t))
-    return nonce, cookie
+        con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL, approval = NULL WHERE browser = ?",
+                    (_digest(cookie),))
+        con.execute("INSERT INTO web_bot_logins (digest, browser, ip, created_at, pick) VALUES (?, ?, ?, ?, ?)",
+                    (digest, _digest(binding), who, t, pick))
+    return nonce, binding, pick
 
 
-def bot_code(con, nonce: str, tg: dict, key: bytes, t: int) -> str | None:
-    """/start from this Telegram user: their one-time code, shown to them alone. It signs in only the browser that began
-    the attempt (its cookie), so opening someone else's link gives that person nothing. The first user keeps the attempt."""
+def bot_offer(con, nonce: str, tg: dict, key: bytes, t: int) -> tuple[str, list[int]] | None:
+    """Opening a link only pins its first Telegram account. Granting the browser takes tapping the number it shows:
+    a forwarded link's victim can't see it, and a wrong tap ends the attempt."""
     uid = tg.get("id")
-    if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot"):
+    digest = _bot_digest(nonce)
+    if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot") or digest is None:
         return None
     profile = {k: tg[k] for k in ("first_name", "last_name", "username", "language_code") if isinstance(tg.get(k), str)}
-    digest = _bot_digest(nonce)
     with db.tx(con):
         if one(con, "SELECT 1 FROM users WHERE tg_id = ? AND banned_at IS NOT NULL", uid):
             return None
-        mine = con.execute("""UPDATE web_bot_logins SET tg_id = ?, profile = ?
-            WHERE digest = ? AND created_at > ? AND browser IS NOT NULL AND (tg_id IS NULL OR tg_id = ?)""",
-                           (uid, json.dumps(profile), digest, t - BOT_AGE, uid)).rowcount
-    return _code(key, digest) if mine else None
+        attempt = one(con, "SELECT browser, pick FROM web_bot_logins WHERE digest = ? AND browser IS NOT NULL", digest)
+        if attempt is None:
+            return None
+        approval = hmac.digest(key, b"web-login-approve:" + digest + attempt["browser"] + str(uid).encode(), "sha256")[:16]
+        if not con.execute("""UPDATE web_bot_logins SET tg_id = ?, profile = ?, approval = ?
+            WHERE digest = ? AND created_at > ? AND browser IS NOT NULL AND confirmed = 0 AND (tg_id IS NULL OR tg_id = ?)""",
+                           (uid, json.dumps(profile), _bot_digest(approval.hex()), digest, t - BOT_AGE, uid)).rowcount:
+            return None
+    # The same three numbers each time the link is opened, so reopening reveals nothing about the right one.
+    rng = random.Random(approval)
+    options = rng.sample([n for n in range(10, 100) if n != attempt["pick"]], 2) + [attempt["pick"]]
+    rng.shuffle(options)
+    return approval.hex(), options
 
 
-def _code(key: bytes, digest: bytes) -> str:
-    return f"{int.from_bytes(hmac.digest(key, b'web-login-code:' + digest, 'sha256')[:8]) % 10**6:06d}"
+def bot_confirm(con, data: str, tg: dict, t: int) -> str:
+    """A tap on one of the bot's numbers (`<approval>:<number>`): the bot's reply kind."""
+    uid = tg.get("id")
+    m = re.fullmatch(r"([0-9a-f]{32}):(\d{2})", data)
+    if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot") or m is None:
+        return "web_login_gone"
+    with db.tx(con):
+        row = one(con, """SELECT digest, pick FROM web_bot_logins
+            WHERE approval = ? AND tg_id = ? AND created_at > ? AND browser IS NOT NULL AND confirmed = 0
+              AND NOT EXISTS (SELECT 1 FROM users WHERE tg_id = ? AND banned_at IS NOT NULL)""",
+                  _bot_digest(m[1]), uid, t - BOT_AGE, uid)
+        if row is None:
+            return "web_login_gone"
+        if row["pick"] != int(m[2]):
+            con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL, approval = NULL WHERE digest = ?",
+                        (row["digest"],))
+            return "web_login_wrong"
+        con.execute("UPDATE web_bot_logins SET confirmed = 1 WHERE digest = ?", (row["digest"],))
+        return "web_login_done"
 
 
-def bot_consume(con, code: object, cookie: str, key: bytes, t: int) -> dict | None:
-    """Called inside the session-issuing transaction: a spent attempt still counts toward its IP's cap. None: refused;
-    the caller commits first, so the wrong code is counted."""
-    row = one(con, "SELECT * FROM web_bot_logins WHERE browser = ? AND created_at > ? AND tg_id IS NOT NULL AND tries < ?",
-              _digest(cookie), t - BOT_AGE, BOT_TRIES)
-    if row is None or not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
+def _bot_row(con, nonce: object, cookie: str, t: int):
+    row = one(con, "SELECT * FROM web_bot_logins WHERE digest = ? AND browser = ? AND created_at > ?",
+              _bot_digest(nonce), _digest(cookie), t - BOT_AGE)
+    if row is None:
+        raise ApiError("forbidden", "web_login")
+    return row
+
+
+def bot_waiting(con, nonce: object, cookie: str, t: int) -> bool:
+    """The browser's poll, in a read snapshot: the write lock is taken only once the bot's tap confirmed it."""
+    with db.tx(con, write=False):
+        return not _bot_row(con, nonce, cookie, t)["confirmed"]
+
+
+_poll_lock = threading.Lock()
+_poll_minute = -1
+_poll_browsers: dict[str, int] = {}
+
+
+def poll_throttle(cookie: str) -> None:
+    """The page polls every 1.5 s (40 a minute); a browser polling faster is refused."""
+    # shortcut: per worker, in memory; cleared when it grows past 50k browsers in a minute. Move to a shared limiter if workers multiply.
+    global _poll_minute
+    with _poll_lock:
+        minute = core.now() // 60
+        if minute != _poll_minute or len(_poll_browsers) > 50_000:
+            _poll_browsers.clear()
+            _poll_minute = minute
+        n = _poll_browsers.get(cookie, 0)
+        if n >= POLL_PER_MINUTE:
+            raise ApiError("rate_limited", "web_login")
+        _poll_browsers[cookie] = n + 1
+
+
+def bot_consume(con, nonce: object, cookie: str, t: int) -> dict | None:
+    """Inside the session-issuing transaction. None means still waiting; invalid and spent attempts are refused."""
+    row = _bot_row(con, nonce, cookie, t)
+    if not row["confirmed"]:
         return None
-    if not hmac.compare_digest(code, _code(key, row["digest"])):
-        con.execute("UPDATE web_bot_logins SET tries = tries + 1 WHERE digest = ?", (row["digest"],))
-        return None
-    con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL WHERE digest = ?", (row["digest"],))
+    con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL, approval = NULL WHERE digest = ?", (row["digest"],))
     # Telegram messages have no photo URL; keep the one verified by an earlier sign-in.
     photo = one(con, "SELECT tg_photo_url FROM users WHERE tg_id = ?", row["tg_id"])
     return {**json.loads(row["profile"]), "id": row["tg_id"], "allows_write_to_pm": True,
