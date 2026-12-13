@@ -536,7 +536,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     continue  # banned: the bot neither answers nor acts for him
                 if "callback_query" in upd:
                     # cut in the middle: an offer decided, a mute's "useful" counted may have run (once is safer: a
-                    # button left untouched is tapped again); a receipt's pick runs again (losing it costs a seat)
+                    # button left untouched is tapped again); receipts and session revocation safely run again
                     if cut and not str(upd["callback_query"].get("data") or "").startswith(("rc:", "wr:")):
                         log.warning("ears: a tap cut by the last stop, skipped")
                         continue
