@@ -83,7 +83,6 @@ async function visible(account: AbortSignal): Promise<void> {
     const changed = () => {
       if (document.hidden && !account.aborted) return;
       document.removeEventListener('visibilitychange', changed);
-      clearTimeout(pollTimer);
       account.removeEventListener('abort', changed);
       resolve();
     };
