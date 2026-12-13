@@ -19,3 +19,6 @@ export function conversation(ctx?: AskCtx): Conversation {
 export function rememberConversation(current: Conversation): void {
   chat.current = current;
 }
+
+/** The whole open conversation, even when the offer has left the model's six-turn history; never persisted. */
+export const supportOffered = (current: Conversation): boolean => current.turns.some((m) => m.role === 'assistant' && (m.support || m.care));

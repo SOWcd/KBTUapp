@@ -11,7 +11,7 @@ type ChessInvite = { id: Id; person: ChessPerson; incoming: boolean; control: st
 export type ChessChallenges = { invites: ChessInvite[]; consent: string; enrolled: boolean };
 export type ChessLobby = {
   consent: string; enrolled: boolean; ratings: Record<ChessMode, { rating: number; played: number }>; searchUntil: number | null;
-  active: Id | null; latest: Id | null; invites: ChessInvite[]; muted: Id[];
+  gameAlerts: boolean; active: Id | null; latest: Id | null; invites: ChessInvite[]; muted: Id[];
   theme: ChessTheme; themes: ChessTheme[]; controls: string[]; searchControl: string | null;
 };
 type ChessRank = { person: ChessPerson; rating: number; played: number; place: number };
@@ -20,7 +20,7 @@ type ChessReason = 'mate' | 'flag' | 'resign' | 'stalemate' | 'material' | 'repe
   'agreement' | 'flag_draw' | 'no_start' | 'unavailable';
 export type ChessGame = {
   id: Id; version: number; fen: string; side: ChessSide; white: ChessPerson; black: ChessPerson;
-  whiteRating: number; blackRating: number; ranked: boolean; whiteMs: number; blackMs: number;
+  whiteRating: number | null; blackRating: number | null; ranked: boolean; whiteMs: number; blackMs: number;
   startedAt: number; control: string; theme: ChessTheme; opponentTheme: ChessTheme;
   now: number; deadline: number; drawBy: ChessSide | null; result: ChessSide | 'draw' | 'aborted' | null;
   spectator?: boolean; tournament?: boolean; reason: ChessReason | null; delta: number | null; moves: string[];
@@ -39,6 +39,7 @@ export const chess = {
   enroll: (consent: string) => call<void>('PUT', '/chess/player', { consent }),
   theme: (theme: ChessTheme) => call<ChessLobby>('PUT', '/chess/player/theme', { theme }),
   withdraw: () => call<void>('DELETE', '/chess/player'),
+  setGameAlerts: (enabled: boolean) => call<void>('PUT', '/chess/player/game-alerts', { enabled }),
   queue: (search: boolean, control = DEFAULT_CHESS_CONTROL) => call<ChessLobby>('PUT', '/chess/queue', { search, control }),
   invite: (uid: Id, control = DEFAULT_CHESS_CONTROL, ranked = false, username?: string) =>
     call<ChessLobby>('POST', `/chess/invites/${uid}`, { control, ranked, username }),
@@ -51,28 +52,28 @@ export const chess = {
 
 export type TournamentFormat = 'round_robin' | 'knockout';
 type TournamentState = 'open' | 'running' | 'finished' | 'cancelled';
-type EntryStatus = 'invited' | 'pending' | 'confirmed' | 'declined';
-export type TournamentDraft = { name: string; format: TournamentFormat; capacity: number; control: string; legs: number; invited: { id: Id; username: string }[] };
+type EntryStatus = 'pending' | 'confirmed' | 'declined';
+export type TournamentDraft = { name: string; format: TournamentFormat; capacity: number; control: string; legs: number };
 type TournamentItem = Pick<TournamentDraft, 'format' | 'name'> & { code: string; state: TournamentState };
 export type TournamentGame = { id: Id; leg: number; result: ChessSide | 'draw' | 'void' | null; game: Id | null; white: Id | null;
   black: Id | null; watch: boolean; active: boolean; canReady: boolean; ready: boolean };
 export type TournamentMatch = { id: Id; round: number; slot: number; tie: Id | null; a: Id | null; b: Id | null; winner: Id | null;
   done: boolean; score: [number, number]; games: TournamentGame[] };
 type TournamentTie = { target: Id; after: Id; players: Id[] };
-export type ChessTournament = TournamentItem & Omit<TournamentDraft, 'name' | 'format' | 'invited'> & {
+export type ChessTournament = TournamentItem & Omit<TournamentDraft, 'name' | 'format'> & {
   id: Id; confirmed: number; manage: boolean; mine: EntryStatus | null; consent: string; enrolled: boolean;
   entries: { person: ChessPerson; status: EntryStatus }[]; players: ChessPerson[]; matches: TournamentMatch[];
   ties: { id: Id; target: Id; control: string; legs: number }[]; tieRequests: TournamentTie[];
-  standings: { person: ChessPerson; place: number | null; points: number; wins: number; accuracy: number | null; analyzed: number }[];
-  winner: Id | null; recordings: number; archiveExpiresAt: number | null;
+  standings: { person: ChessPerson; place: number | null; points: number; wins: number }[];
+  winner: Id | null; recordings: number; expiresAt: number;
 };
 const tournamentsPath = '/chess/tournaments';
 export const chessTournaments = {
-  saveAccuracy: (id: Id, accuracy: number) => call<void>('PUT', `/chess/games/${id}/accuracy`, { accuracy }),
   list: () => call<{ canCreate: boolean; items: TournamentItem[] }>('GET', tournamentsPath),
   create: (draft: TournamentDraft) => call<ChessTournament>('POST', tournamentsPath, draft),
   detail: (code: string) => call<ChessTournament>('GET', `${tournamentsPath}/${code}`),
   apply: (code: string, consent: string) => call<ChessTournament>('PUT', `${tournamentsPath}/${code}/application`, { consent }),
+  withdraw: (code: string) => call<ChessTournament>('DELETE', `${tournamentsPath}/${code}/application`),
   decide: (code: string, uid: Id, accept: boolean) =>
     call<ChessTournament>('PUT', `${tournamentsPath}/${code}/applications/${uid}`, { accept }),
   clearArchive: (code: string) => call<ChessTournament>('DELETE', `${tournamentsPath}/${code}/archive`),

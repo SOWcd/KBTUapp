@@ -657,6 +657,32 @@ for (const v of ['tidy', 'hub'] as const) {
     }
   });
 }
+// the event's one Check-in in its two looks (screens/club/CheckIn.svelte), a free event's from Studio: Guests by the QR
+// (the roll call's code), by the scanner, then the team's two ways
+for (const v of ['dock', 'top'] as const) {
+  test(`Check-in, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Dana', { path: `/?v=checkin:${v}` }));
+    await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
+    await p.page.getByRole('button', { name: /^Open Mic Club\b/ }).first().click();
+    await expect(p.page.getByRole('region', { name: 'Open Mic Club' })).toBeVisible();
+    await p.page.clock.fastForward(1000);
+    await p.page.getByRole('region', { name: 'Open Mic Club' }).getByText('Board games night', { exact: true }).first().click();
+    await expect(p.page.getByRole('dialog', { name: tr('mg.title') })).toBeVisible();
+    await p.page.clock.fastForward(2000); // the sheet's spring runs on the page's clock: in place before its button is tapped
+    await p.page.getByRole('button', { name: tr('mk.title'), exact: true }).filter({ visible: true }).last().click();
+    const page = p.page.getByRole('region', { name: tr('mk.title'), exact: true });
+    await expect(page.locator('button.plate:not(.wait)')).toBeVisible(); // the code is drawn
+    await p.page.clock.fastForward(1000);
+    await looked(p, `checkin-${v}-guests-qr`, info);
+    for (const [radio, name] of [[tr('studio.scanner'), 'guests-scanner'], [tr('evr.team'), 'team-scanner'], ['QR', 'team-qr']] as const) {
+      await page.getByRole('radio', { name: radio, exact: true }).click();
+      if (name === 'team-qr') await expect(page.locator('button.plate:not(.wait)')).toBeVisible();
+      else await expect(name === 'team-scanner' ? page.getByRole('button', { name: tr('scan.open') }) : page.locator('form.manual')).toBeVisible(); // no camera here
+      await p.page.clock.fastForward(1000);
+      await looked(p, `checkin-${v}-${name}`, info);
+    }
+  });
+}
 // the assistant out of its button and back into it (screens/assistant/orb.ts): each look stopped at three moments of
 // the opening and three of Back, motion on for this one
 for (const v of ['spark', 'lift', 'veil'] as const) {

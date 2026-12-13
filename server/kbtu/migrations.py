@@ -699,7 +699,16 @@ MIGRATIONS: list[tuple[int, str]] = [
     INSERT INTO audit_log (action, target, data, at) SELECT 'org_hide', 'org:' || src, json_object('hidden', json('true'), 'by', 'merge into org ' || dst), unixepoch() FROM mrg;
     DROP TABLE mrg_in;
     DROP TABLE mrg;"""),
-    (321, """CREATE TABLE chess_tournaments (
+    # Dec 12: 149 is chief psychologist Melita; 155 is the other psychologists. DMP stays in 729.
+    (321, """UPDATE campus_places SET name_en = 'Psychological service: other psychologists',
+        name_ru = '\u041f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0441\u043b\u0443\u0436\u0431\u0430: \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438', name_kk = '\u041f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u044b\u049b \u049b\u044b\u0437\u043c\u0435\u0442: \u0431\u0430\u0441\u049b\u0430 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0442\u0430\u0440',
+        room = '155', location = NULL, verified_at = unixepoch(), updated_at = unixepoch() WHERE code = 'psychologist';
+    INSERT INTO campus_places (kind, code, name_en, name_ru, name_kk, aliases, room, verified_at, updated_at)
+      VALUES ('place', 'chief_psychologist', 'Chief psychologist Melita', '\u0413\u043b\u0430\u0432\u043d\u044b\u0439 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433 \u041c\u0435\u043b\u0438\u0442\u0430', '\u0411\u0430\u0441 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433 \u041c\u0435\u043b\u0438\u0442\u0430',
+        'psychological service, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0441\u043b\u0443\u0436\u0431\u0430, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u044b\u049b \u049b\u044b\u0437\u043c\u0435\u0442', '149', unixepoch(), unixepoch())
+      ON CONFLICT(code) DO UPDATE SET name_en = excluded.name_en, name_ru = excluded.name_ru, name_kk = excluded.name_kk,
+        room = excluded.room, location = NULL, verified_at = excluded.verified_at, updated_at = excluded.updated_at;"""),
+    (322, """CREATE TABLE chess_tournaments (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
       created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -756,10 +765,10 @@ MIGRATIONS: list[tuple[int, str]] = [
       UNIQUE (match_id, leg)
     ) STRICT;"""),
     # Watching a tournament board requires both players to opt in when ready.
-    (322, """ALTER TABLE chess_tournament_games ADD COLUMN a_watch INTEGER NOT NULL DEFAULT 0 CHECK (a_watch IN (0, 1));
+    (323, """ALTER TABLE chess_tournament_games ADD COLUMN a_watch INTEGER NOT NULL DEFAULT 0 CHECK (a_watch IN (0, 1));
     ALTER TABLE chess_tournament_games ADD COLUMN b_watch INTEGER NOT NULL DEFAULT 0 CHECK (b_watch IN (0, 1));"""),
     # Preserve the existing parent tables and rebuild only the fixture slots, which have no referencing tables.
-    (323, """ALTER TABLE chess_tournaments ADD COLUMN knockout_legs INTEGER CHECK (knockout_legs IS NULL OR (knockout_legs BETWEEN 3 AND 10 AND format = 'knockout'));
+    (324, """ALTER TABLE chess_tournaments ADD COLUMN knockout_legs INTEGER CHECK (knockout_legs IS NULL OR (knockout_legs BETWEEN 3 AND 10 AND format = 'knockout'));
     ALTER TABLE chess_tournaments ADD COLUMN finished_at INTEGER;
     UPDATE chess_tournaments SET finished_at = unixepoch() WHERE state IN ('finished', 'cancelled');
     ALTER TABLE chess_tournament_games RENAME TO chess_tournament_games_old;
@@ -783,4 +792,20 @@ MIGRATIONS: list[tuple[int, str]] = [
     DELETE FROM sqlite_sequence WHERE name = 'chess_tournament_games';
     UPDATE sqlite_sequence SET name = 'chess_tournament_games' WHERE name = 'chess_tournament_games_old';
     DROP TABLE chess_tournament_games_old;"""),
+    # Expire tournament data and remove legacy invitations and unverified accuracy.
+    (325, """ALTER TABLE chess_tournaments ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE chess_games ADD COLUMN tournament_id INTEGER REFERENCES chess_tournaments(id) ON DELETE CASCADE;
+    UPDATE chess_games SET tournament_id = (SELECT m.tournament_id FROM chess_tournament_games g
+        JOIN chess_tournament_matches m ON m.id = g.match_id WHERE g.game_id = chess_games.id)
+        WHERE id IN (SELECT game_id FROM chess_tournament_games WHERE game_id IS NOT NULL);
+    CREATE INDEX chess_games_tournament ON chess_games(tournament_id) WHERE tournament_id IS NOT NULL;
+    UPDATE chess_tournaments SET expires_at = CASE WHEN finished_at IS NOT NULL THEN finished_at + 2592000
+        ELSE MIN(created_at + 7776000, MAX(created_at, COALESCE((SELECT MAX(COALESCE(g.ended_at, g.started_at / 1000))
+            FROM chess_games g WHERE g.tournament_id = chess_tournaments.id), created_at)) + 2592000) END;
+    CREATE INDEX chess_tournaments_expires ON chess_tournaments(expires_at);
+    DELETE FROM chess_tournament_entries WHERE status = 'invited' OR consent_at IS NULL;
+    ALTER TABLE chess_tournament_games DROP COLUMN white_accuracy;
+    ALTER TABLE chess_tournament_games DROP COLUMN black_accuracy;
+    ALTER TABLE chess_players ADD COLUMN game_alerts INTEGER NOT NULL DEFAULT 0 CHECK (game_alerts IN (0, 1));
+    DELETE FROM bot_outbox WHERE kind IN ('chess_started', 'chess_finished');"""),
 ]

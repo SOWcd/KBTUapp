@@ -357,7 +357,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         fks = _user_fks(con)
         # my appeals to SG, their words and answers with them (their author links go in the loop below)
         con.execute("DELETE FROM appeals WHERE id IN (SELECT appeal_id FROM appeal_authors WHERE user_id = ?)", (v.id,))
-        chess.gone(con, v.id)
+        chess.gone(con, v.id)  # hosted tournaments, participation, game records, Elo and queued chess links
         for t, c in sorted(_DEL_GONE, key=lambda x: x[0] == "org_history"):
             con.execute(f"DELETE FROM {t} WHERE {c} = ?", (v.id,))
         for t, c, notnull in fks:

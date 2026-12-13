@@ -318,6 +318,10 @@
           {/if}
         {/if}
         {#if lobby?.enrolled}
+          <Button full kind="plain" size="m" on={lobby.gameAlerts} disabled={busy}
+            onclick={() => void perform(async () => { await chess.setGameAlerts(!lobby?.gameAlerts); return chess.lobby(); }, false)}>
+            {#snippet icon()}<Bell size={17} />{/snippet}{cw(lobby.gameAlerts ? 'gameAlertsOn' : 'gameAlertsOff')}
+          </Button>
           <div class="leave"><Button kind="plain" size="m" disabled={busy} onclick={() => void leave()}>{cw('leave')}</Button></div>
         {/if}
       {:else if tab === 'friends'}

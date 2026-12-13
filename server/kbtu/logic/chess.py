@@ -33,6 +33,10 @@ DECLINE_LIFE = 7 * 86400
 GAME_LIFE = 30 * 86400
 PAIR_RATED_DAILY = 3  # rated games a pair may play a day; later ones are unrated, so friends can't trade rating
 GAME_NOTICES = ("chess_started", "chess_finished")
+GAME_NOTICE_DAILY = 4
+_TOURNAMENT_HISTORY = """(g.tournament_id IS NULL OR EXISTS (
+    SELECT 1 FROM chess_tournament_games slot JOIN chess_tournaments t ON t.id = g.tournament_id
+    WHERE slot.game_id = g.id AND t.expires_at > ?))"""
 DRAW_GAP = 10  # plies between one side's draw offers
 MOVE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?")
 BOARD_THEMES = ("sage", "slate")
@@ -138,23 +142,22 @@ def lobby(con, v: Viewer) -> dict:
     p = _player(con, v.id)
     active = p["active_game"] if p else None
     if active:
-        r = one(con, "SELECT * FROM chess_games WHERE id = ?", active)
+        r = _game_row(con, v.id, active)
         if not r or r["result"]:
-            p = _player(con, v.id)
+            active = None
         elif r["deadline"] <= now_ms() or not _pair(con, r["white_id"], r["black_id"], False):
             with tx(con):
-                current = one(con, "SELECT * FROM chess_games WHERE id = ?", active)
+                current = _game_row(con, v.id, active)
                 if current:
                     _tick(con, current, now_ms())
                 p = _player(con, v.id)
-        active = p["active_game"] if p else None
+            active = p["active_game"] if current and p else None
     latest = one(con, f"""SELECT g.id FROM (
-        SELECT id, ended_at, black_id AS opponent FROM chess_games WHERE white_id = ?1 AND ended_at IS NOT NULL
-        UNION ALL SELECT id, ended_at, white_id FROM chess_games WHERE black_id = ?1 AND ended_at IS NOT NULL
+        SELECT id, ended_at, tournament_id, black_id AS opponent FROM chess_games WHERE white_id = ?1 AND ended_at IS NOT NULL
+        UNION ALL SELECT id, ended_at, tournament_id, white_id FROM chess_games WHERE black_id = ?1 AND ended_at IS NOT NULL
         ) g JOIN users u ON u.id = g.opponent JOIN students s ON s.user_id = u.id
-        WHERE {ELIGIBLE} AND NOT {BLOCKED} AND (g.ended_at > ?2 OR EXISTS (
-            SELECT 1 FROM chess_tournament_games WHERE game_id = g.id))
-        ORDER BY g.id DESC LIMIT 1""", v.id, t - GAME_LIFE) if p else None
+        WHERE {ELIGIBLE} AND NOT {BLOCKED} AND g.ended_at > ?2 AND {_TOURNAMENT_HISTORY}
+        ORDER BY g.id DESC LIMIT 1""", v.id, t - GAME_LIFE, t) if p else None
     searching = p["search_until"] if p else None
     themes = _board_themes(con, v.id)
     theme = p["board_theme"] if p and p["board_theme"] in themes else BOARD_THEMES[0]
@@ -164,6 +167,7 @@ def lobby(con, v: Viewer) -> dict:
             ratings[r["mode"]] = {"rating": r["rating"], "played": r["played"]}
     muted = [r[0] for r in rows(con, "SELECT from_id FROM chess_invite_mutes WHERE user_id = ?", v.id)]
     return {"consent": CONSENT, "enrolled": p is not None, "ratings": ratings, "muted": muted,
+            "gameAlerts": bool(p and p["game_alerts"]),
             "searchUntil": searching if searching and searching > t else None, "active": active,
             "latest": latest[0] if latest else None, "invites": _invitations(con, v.id, t),
             "theme": theme, "themes": themes, "controls": PRESETS,
@@ -206,12 +210,27 @@ def set_theme(con, v: Viewer, theme: str) -> dict:
     return lobby(con, v)
 
 
+def set_game_alerts(con, v: Viewer, enabled: bool) -> None:
+    with tx(con):
+        _student(con, v)
+        if not _player(con, v.id):
+            raise ApiError("forbidden", "chess_consent")
+        con.execute("UPDATE chess_players SET game_alerts = ? WHERE user_id = ?", (enabled, v.id))
+        if not enabled:
+            _drop_queued_game_alerts(con, v.id)
+
+
+def _drop_queued_game_alerts(con, uid):
+    con.execute("""UPDATE bot_outbox SET error = 'gone' WHERE user_id = ?
+        AND kind IN (?, ?) AND sent_at IS NULL AND error IS NULL""", (uid, *GAME_NOTICES))
+
+
 def _leave(con, uid: int) -> None:
     """Count an active ranked game and drop the player's challenges."""
     p = _player(con, uid)
     if p and p["active_game"]:
-        r = _game(con, uid, p["active_game"])
-        if r["ranked"] and r["ply"] >= 2:
+        r = one(con, "SELECT * FROM chess_games WHERE id = ? AND ? IN (white_id, black_id)", p["active_game"], uid)
+        if r and r["ranked"] and r["ply"] >= 2:
             t = now_ms()
             if r["deadline"] <= t:
                 _tick(con, r, t, check_pair=False)
@@ -225,7 +244,12 @@ def gone(con, uid: int) -> None:
     """Account deletion: erase the player, ratings and games with them."""
     from . import chess_tournament
     chess_tournament.withdraw(con, uid, account_deleted=True)
+    con.execute("""DELETE FROM bot_outbox WHERE kind = 'chess_invite' AND ref IN (
+        SELECT 'ch:' || id FROM chess_invites WHERE from_id = ?1 OR to_id = ?1)""", (uid,))
     _leave(con, uid)
+    con.execute("""DELETE FROM bot_outbox WHERE kind IN (?, ?) AND ref IN (
+        SELECT 'cg:' || id FROM chess_games WHERE white_id = ?3
+        UNION ALL SELECT 'cg:' || id FROM chess_games WHERE black_id = ?3)""", (*GAME_NOTICES, uid))
     con.execute("DELETE FROM chess_players WHERE user_id = ?", (uid,))
 
 
@@ -236,7 +260,8 @@ def withdraw(con, v: Viewer) -> None:
         from . import chess_tournament
         chess_tournament.withdraw(con, v.id)
         _leave(con, v.id)
-        con.execute("UPDATE chess_players SET consent = '', search_until = NULL WHERE user_id = ?", (v.id,))
+        _drop_queued_game_alerts(con, v.id)
+        con.execute("UPDATE chess_players SET consent = '', search_until = NULL, game_alerts = 0 WHERE user_id = ?", (v.id,))
 
 
 def _ready(con, uid: int):
@@ -244,8 +269,10 @@ def _ready(con, uid: int):
     if not p:
         raise ApiError("forbidden", "chess_consent")
     if p["active_game"]:
-        r = _game(con, uid, p["active_game"])
-        if not _tick(con, r, now_ms())["result"]:
+        r = _game_row(con, uid, p["active_game"])
+        if not r:
+            con.execute("UPDATE chess_players SET active_game = NULL WHERE user_id = ?", (uid,))
+        elif not _tick(con, r, now_ms())["result"]:
             raise ApiError("conflict", "chess_playing")
     return _player(con, uid) if p["active_game"] else p
 
@@ -267,7 +294,7 @@ def _rating_mode(control: str) -> RatingMode:
     return "blitz" if duration < 600_000 else "rapid"
 
 
-def _start(con, a, b, ranked: bool, control: str, *, ordered: bool = False) -> int:
+def _start(con, a, b, ranked: bool, control: str, *, ordered: bool = False, friend_challenge: bool = False) -> int:
     w, b = (a, b) if ordered or secrets.randbits(1) else (b, a)
     t = now_ms()
     start, _ = _clock(control)
@@ -285,7 +312,8 @@ def _start(con, a, b, ranked: bool, control: str, *, ordered: bool = False) -> i
         black_rating["rating"] if black_rating else START_RATING, _board_theme(con, w), _board_theme(con, b), control, mode)).lastrowid
     con.execute("UPDATE chess_players SET active_game = ?, search_until = NULL WHERE user_id IN (?, ?)",
                 (gid, w["user_id"], b["user_id"]))
-    _notify_game(con, gid, "chess_started", w["user_id"], b["user_id"])
+    if friend_challenge and _pair(con, w["user_id"], b["user_id"], True):
+        _notify_game(con, gid, "chess_started", w["user_id"], b["user_id"])
     return gid
 
 
@@ -428,7 +456,8 @@ def answer(con, v: Viewer, iid: int, action: str) -> dict:
             if not _pair(con, v.id, r["from_id"], False) or not one(
                     con, f"SELECT 1 FROM chess_invites i WHERE i.id = ? AND {INVITE_ALLOWED}", iid):
                 raise ApiError("not_found")
-            _start(con, _ready(con, v.id), _ready(con, r["from_id"]), bool(r["ranked"]), r["time_control"])
+            _start(con, _ready(con, v.id), _ready(con, r["from_id"]), bool(r["ranked"]), r["time_control"],
+                   friend_challenge=not r["via_search"])
         elif action == "decline" and (r["via_search"] or not one(
                 con, "SELECT 1 WHERE " + FRIENDS.format(a="?1", b="?2"), r["from_id"], v.id)):
             con.execute("""UPDATE chess_invite_limits SET declined_at = ?
@@ -438,8 +467,17 @@ def answer(con, v: Viewer, iid: int, action: str) -> dict:
 
 
 def _notify_game(con, gid: int, kind: str, white: int, black: int) -> None:
+    ref = f"cg:{gid}"
     for uid in (white, black):
-        notify(con, uid, kind, f"cg:{gid}")
+        p = _player(con, uid)
+        if not p or not p["game_alerts"]:
+            continue
+        if kind == "chess_finished" and not one(con, """SELECT 1 FROM bot_outbox
+            WHERE user_id = ? AND kind = 'chess_started' AND ref = ? AND error IS NULL""", uid, ref):
+            continue
+        if one(con, """SELECT COUNT(*) FROM bot_outbox WHERE user_id = ? AND kind IN (?, ?) AND send_after > ?""",
+               uid, *GAME_NOTICES, core.now() - 86400)[0] < GAME_NOTICE_DAILY:
+            notify(con, uid, kind, ref)
 
 
 def history(con, v: Viewer, before: int) -> dict:
@@ -447,23 +485,23 @@ def history(con, v: Viewer, before: int) -> dict:
     cutoff = core.now() - GAME_LIFE
     games = rows(con, f"""SELECT {core.PERSON_COLS}, g.id AS game, g.result, g.side, g.ended_at, g.time_control
         FROM (
-            SELECT id, black_id AS opponent, result, 'w' AS side, ended_at, time_control FROM chess_games
+            SELECT id, black_id AS opponent, result, 'w' AS side, ended_at, time_control, tournament_id FROM chess_games
                 WHERE white_id = ?1 AND id < ?2 AND ended_at IS NOT NULL
             UNION ALL
-            SELECT id, white_id, result, 'b', ended_at, time_control FROM chess_games
+            SELECT id, white_id, result, 'b', ended_at, time_control, tournament_id FROM chess_games
                 WHERE black_id = ?1 AND id < ?2 AND ended_at IS NOT NULL
         ) g JOIN users u ON u.id = g.opponent JOIN students s ON s.user_id = u.id
-        WHERE {ELIGIBLE} AND NOT {BLOCKED} AND (g.ended_at > ?3 OR EXISTS (
-            SELECT 1 FROM chess_tournament_games WHERE game_id = g.id))
-        ORDER BY g.id DESC LIMIT 21""", v.id, before, cutoff)
+        WHERE {ELIGIBLE} AND NOT {BLOCKED} AND g.ended_at > ?3 AND {_TOURNAMENT_HISTORY}
+        ORDER BY g.id DESC LIMIT 21""", v.id, before, cutoff, core.now())
     return {"games": [{"id": r["game"], "opponent": _person(r), "result": r["result"], "side": r["side"],
                        "endedAt": r["ended_at"], "control": r["time_control"]} for r in games[:20]],
             "next": games[19]["game"] if len(games) > 20 else None}
 
 
 def _available_game(con, gid: int):
-    return one(con, """SELECT * FROM chess_games WHERE id = ?1 AND (ended_at IS NULL OR ended_at > ?2
-        OR EXISTS (SELECT 1 FROM chess_tournament_games WHERE game_id = ?1))""", gid, core.now() - GAME_LIFE)
+    now = core.now()
+    return one(con, f"""SELECT g.* FROM chess_games g
+        WHERE g.id = ? AND (g.ended_at IS NULL OR g.ended_at > ?) AND {_TOURNAMENT_HISTORY}""", gid, now - GAME_LIFE, now)
 
 
 def _game_row(con, uid: int, gid: int):
@@ -471,9 +509,16 @@ def _game_row(con, uid: int, gid: int):
     return r if r and uid in (r["white_id"], r["black_id"]) else None
 
 
-def game_notice_allowed(con, uid: int, gid: int) -> bool:
+def game_notice_allowed(con, uid: int, gid: int, kind: str) -> bool:
     game = _game_row(con, uid, gid)
-    return game is not None and _pair(con, game["white_id"], game["black_id"], False)
+    p = _player(con, uid)
+    if not game or not p or not p["game_alerts"] or not _pair(con, game["white_id"], game["black_id"], True):
+        return False
+    if kind == "chess_started":
+        return game["result"] is None and game["deadline"] > now_ms()
+    return (game["result"] not in (None, "aborted") and game["ended_at"] > core.now() - 86400
+            and one(con, """SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'chess_started'
+                AND ref = ? AND sent_at IS NOT NULL AND error IS NULL""", uid, f"cg:{gid}") is not None)
 
 
 def _game(con, uid: int, gid: int):
@@ -497,7 +542,8 @@ def _finish(con, r, result: str, reason: str, t: int):
     if finished:
         from . import chess_tournament
         chess_tournament.record_result(con, r["id"], result, reason)
-        _notify_game(con, r["id"], "chess_finished", r["white_id"], r["black_id"])
+        if result != "aborted" and _pair(con, r["white_id"], r["black_id"], True):
+            _notify_game(con, r["id"], "chess_finished", r["white_id"], r["black_id"])
     if finished and delta is not None:
         con.executemany("""INSERT INTO chess_ratings (user_id, mode, rating, played) VALUES (?, ?, ?, 1)
             ON CONFLICT(user_id, mode) DO UPDATE SET rating = chess_ratings.rating + excluded.rating - ?,
@@ -525,6 +571,10 @@ def _can_mate(board: Game, side: str) -> bool:
 def _tick(con, r, t: int, *, check_pair: bool = True):
     if r["result"]:
         return r
+    if r["tournament_id"] is not None:
+        from . import chess_tournament
+        if chess_tournament._blocked(con, r["white_id"], r["black_id"]):
+            return _finish(con, _freeze(con, r, min(t, r["deadline"])), "aborted", "unavailable", min(t, r["deadline"]))
     if t >= r["deadline"]:
         t = r["deadline"]
         side = r["fen"].split()[1]
@@ -532,8 +582,7 @@ def _tick(con, r, t: int, *, check_pair: bool = True):
         clock = "white_ms" if side == "w" else "black_ms"
         con.execute(f"UPDATE chess_games SET {clock} = 0 WHERE id = ?", (r["id"],))
         if r["ply"] < 2:
-            from . import chess_tournament
-            if chess_tournament.is_tournament_game(con, r["id"]):
+            if r["tournament_id"] is not None:
                 return _finish(con, r, winner, "flag", t)
             return _finish(con, r, "aborted", "no_start", t)
         if not _can_mate(Game(r["fen"]), winner):
@@ -572,12 +621,12 @@ def _view(con, r, uid: int, *, spectator: bool = False) -> dict:
             person.pop("birthdayToday", None)
     return {"id": r["id"], "version": r["version"], "fen": r["fen"], "side": side, "spectator": spectator,
             "white": people[r["white_id"]], "black": people[r["black_id"]],
-            "whiteRating": r["white_rating"], "blackRating": r["black_rating"],
+            "whiteRating": None if spectator else r["white_rating"], "blackRating": None if spectator else r["black_rating"],
             "theme": "sage" if spectator else r[f"{own}_theme"], "opponentTheme": "sage" if spectator else rival_theme, "startedAt": r["started_at"],
-            "tournament": bool(one(con, "SELECT 1 FROM chess_tournament_games WHERE game_id = ?", r["id"])),
+            "tournament": r["tournament_id"] is not None,
             "ranked": bool(r["ranked"]), "control": r["time_control"], "whiteMs": r["white_ms"], "blackMs": r["black_ms"],
             "now": now_ms(), "deadline": r["deadline"], "drawBy": None if spectator else r["draw_by"], "result": r["result"], "reason": r["reason"],
-            "delta": r["white_delta"] * (1 if side == "w" else -1) if r["white_delta"] is not None else None,
+            "delta": r["white_delta"] * (1 if side == "w" else -1) if not spectator and r["white_delta"] is not None else None,
             "moves": [m[0] for m in rows(con, "SELECT move FROM chess_moves WHERE game_id = ? AND ply <= ? ORDER BY ply",
                                       r["id"], r["ply"])]}
 
@@ -663,8 +712,7 @@ def play(con, v: Viewer, gid: int, action: str, version: int, ply: int, uci: str
                 # Freeze the running clock at resignation, even off-turn.
                 r = _freeze(con, r, t)
                 if r["ply"] < 2:
-                    from . import chess_tournament
-                    if chess_tournament.is_tournament_game(con, gid):
+                    if r["tournament_id"] is not None:
                         r = _finish(con, r, other, "resign", t)
                     else:
                         r = _finish(con, r, "aborted", "no_start", t)
@@ -711,9 +759,6 @@ def sweep(con) -> None:
                     (t - INVITE_LIFE, t - DECLINE_LIFE))
         con.execute("DELETE FROM chess_search_attempts WHERE at <= ?", (t - INVITE_LIFE,))
         con.execute("UPDATE chess_players SET search_until = NULL WHERE search_until <= ?", (t,))
-        chess_tournament.sweep_archive(con, t)
-        con.execute("""DELETE FROM chess_games WHERE ended_at <= ? AND NOT EXISTS
-            (SELECT 1 FROM chess_tournament_games WHERE game_id = chess_games.id)""", (t - GAME_LIFE,))
-        con.execute("""DELETE FROM bot_outbox WHERE kind IN (?, ?) AND NOT EXISTS (
-            SELECT 1 FROM chess_games WHERE id = CAST(substr(bot_outbox.ref, 4) AS INTEGER)
-        )""", GAME_NOTICES)
+        chess_tournament.sweep(con, t)
+        con.execute("DELETE FROM chess_games WHERE ended_at <= ?", (t - GAME_LIFE,))
+        con.execute("DELETE FROM bot_outbox WHERE kind IN (?, ?) AND send_after <= ?", (*GAME_NOTICES, t - 86400))

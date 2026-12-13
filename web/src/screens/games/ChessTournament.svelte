@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
-  import { api, ApiErr, type FoundStudent, type PersonRef } from '../../lib/api';
+  import { ApiErr } from '../../lib/api';
   import { chess, chessTournaments, DEFAULT_CHESS_CONTROL, type ChessTournament, type TournamentDraft, type TournamentMatch } from '../../lib/api/chess';
   import { chessError, clockLabel, confirmChessConsent, openChessGame, openChessTournaments } from '../../lib/games/chess';
+  import { ownTournamentAccuracy } from '../../lib/games/chessReportStats';
+  import { session } from '../../lib/state/session.svelte';
   import { cw } from '../../lib/i18n/chess';
   import { t } from '../../lib/i18n/index.svelte';
   import { telegramAppLink } from '../../lib/links';
@@ -32,10 +34,6 @@
   let legs = $state(1);
   const legOptions = $derived(Array.from({ length: format === 'knockout' ? 10 : 2 }, (_, i) => i + 1));
   let controls = $state<string[]>([]);
-  let selected = $state<{ person: PersonRef; username: string }[]>([]);
-  let query = $state('');
-  let found = $state<{ result: FoundStudent; username: string }>();
-  let searching = $state(false);
   let stopped = false, loading = false;
   let generation = 0;
   const roundRobin = $derived(tournament?.format === 'round_robin');
@@ -46,7 +44,13 @@
   let selectedRound = $state<number>();
   const shownRound = $derived(selectedRound ?? main.find((m) => m.games.some((g) => g.canReady || g.active && g.game))?.round ?? byRound[0]);
   const stateKeys = { open: 'tournamentOpen', running: 'tournamentRunning', finished: 'tournamentFinished', cancelled: 'tournamentCancelled' } as const;
-  const entryKeys = { invited: 'tournamentInvited', pending: 'tournamentPending', confirmed: 'tournamentConfirmed', declined: 'tournamentDeclined' } as const;
+  const entryKeys = { pending: 'tournamentPending', confirmed: 'tournamentConfirmed', declined: 'tournamentDeclined' } as const;
+  const ownAccuracy = $derived.by(() => {
+    const uid = session.me?.id;
+    if (!uid || !tournament) return [];
+    return ownTournamentAccuracy(uid, tournament.matches.flatMap((match) => match.games.flatMap(
+      (g) => g.game && g.result && (uid === g.white || uid === g.black) ? [g.game] : [])));
+  });
   const proposal = $derived(tournament?.tieRequests ?? []);
   const titleText = $derived(tournament?.name ?? cw(create ? 'createTournament' : 'tournaments'));
 
@@ -76,7 +80,12 @@
         if (!stopped && current === generation) listing = result;
       }
       if (current === generation) error = '';
-    } catch (err) { if (!stopped && current === generation) error = failure(err); }
+    } catch (err) {
+      if (!stopped && current === generation) {
+        if (err instanceof ApiErr && err.code === 'not_found') tournament = undefined;
+        error = failure(err);
+      }
+    }
     finally { loading = false; }
   }
 
@@ -99,27 +108,9 @@
     finally { busy = false; }
   }
 
-  async function search(e?: Event) {
-    e?.preventDefault();
-    if (!query.trim() || searching) return;
-    searching = true;
-    error = '';
-    found = undefined;
-    const username = query.trim();
-    try { found = { result: await api.findFriend(username), username }; }
-    catch (err) { error = err instanceof ApiErr && err.code === 'not_found' ? t('fr.notFound') : failure(err); }
-    finally { searching = false; }
-  }
-
-  function addPerson(person: PersonRef, username: string) {
-    if (selected.length < 32 && !selected.some((p) => p.person.id === person.id)) selected = [...selected, { person, username }];
-    query = '';
-    found = undefined;
-  }
-
   function submit() {
     if (!listing?.canCreate) return;
-    void change(() => chessTournaments.create({ name: title, format, capacity: Number(capacity), control, legs: format === 'round_robin' ? Math.min(2, legs) : legs, invited: selected.map(({ person, username }) => ({ id: person.id, username })) }));
+    void change(() => chessTournaments.create({ name: title, format, capacity: Number(capacity), control, legs: format === 'round_robin' ? Math.min(2, legs) : legs }));
   }
 
   async function join() {
@@ -133,6 +124,14 @@
       }
       return chessTournaments.apply(current.code, current.consent);
     });
+  }
+
+  async function withdraw() {
+    const current = tournament;
+    if (!current?.mine || busy) return;
+    const ok = await sheets.ask({ title: cw('tournamentWithdraw'), text: cw('tournamentWithdrawConfirm'),
+      ok: cw('tournamentWithdraw'), cancel: t('common.cancel'), danger: true });
+    if (ok && !stopped) void change(() => chessTournaments.withdraw(current.code));
   }
 
   async function start() {
@@ -166,7 +165,7 @@
   async function clearArchive() {
     const current = tournament;
     if (!current?.manage || !current.recordings || busy) return;
-    const label = cw(current.archiveExpiresAt ? 'tournamentArchiveDelete' : 'tournamentArchiveClear');
+    const label = cw(current.state === 'finished' ? 'tournamentArchiveDelete' : 'tournamentArchiveClear');
     const ok = await sheets.ask({ title: label, text: cw('tournamentArchiveConfirm'), ok: label,
       cancel: t('common.cancel'), danger: true });
     if (ok && !stopped) void change(() => chessTournaments.clearArchive(current.code));
@@ -231,6 +230,7 @@
         <strong>{cw(tournament.format)} · {clockLabel(tournament.control)}</strong>
         <p>{cw('tournamentGamesPerMatch', { n: tournament.legs })}</p>
         <p>{cw(stateKeys[tournament.state])} · {cw('tournamentSeats', { n: tournament.confirmed, max: tournament.capacity })}</p>
+        <p>{cw('tournamentArchiveExpiry', { date: dayMonth(tournament.expiresAt) })}</p>
         {#if tournament.winner}<b>{cw('tournamentWinner', { name: name(tournament.winner) })}</b>{/if}
       </div>
       {#if tournament.manage}
@@ -242,23 +242,23 @@
           <input class="link" aria-label={cw('tournamentCopy')} readonly value={copyFallback} onfocus={(e) => e.currentTarget.select()} />
         {/if}
       {/if}
-      {#if tournament.state === 'open' && (!tournament.mine || tournament.mine === 'invited')}
+      {#if tournament.state === 'open' && !tournament.mine}
         <Button full kind="primary" size="l" disabled={busy} onclick={join}>{cw('tournamentJoin')}</Button>
-      {:else if tournament.mine}<p>{cw(entryKeys[tournament.mine])}</p>{/if}
+      {:else if tournament.mine}
+        <div class="line">
+          <p>{cw(entryKeys[tournament.mine])}</p>
+          <Button kind="plain" size="m" disabled={busy} onclick={withdraw}>{cw('tournamentWithdraw')}</Button>
+        </div>
+      {/if}
       {#if tournament.manage && tournament.state === 'open'}
         <Button full kind="secondary" size="l" disabled={busy || tournament.confirmed < 2} onclick={start}>{cw('tournamentStart')}</Button>
       {/if}
-      {#if tournament.recordings && (tournament.archiveExpiresAt || tournament.manage)}
+      {#if tournament.recordings && tournament.manage}
         <section class="card surface">
           <h2>{cw('tournamentArchive')}</h2>
-          {#if tournament.archiveExpiresAt}
-            <p>{cw('tournamentArchiveExpiry', { date: dayMonth(tournament.archiveExpiresAt) })}</p>
-          {/if}
-          {#if tournament.manage}
-            <Button full kind="secondary" size="m" disabled={busy} onclick={clearArchive}>
-              {cw(tournament.archiveExpiresAt ? 'tournamentArchiveDelete' : 'tournamentArchiveClear')}
-            </Button>
-          {/if}
+          <Button full kind="secondary" size="m" disabled={busy} onclick={clearArchive}>
+            {cw(tournament.state === 'finished' ? 'tournamentArchiveDelete' : 'tournamentArchiveClear')}
+          </Button>
         </section>
       {/if}
       {@render rules()}
@@ -289,11 +289,14 @@
         <div class="card surface standings">
           {#each tournament.standings as row (row.person.id)}
             <div class="line"><strong>{row.place ? `${row.place}. ` : ''}{row.person.name}</strong>
-              <div><p>{cw(row.accuracy === null ? 'tournamentWait' : 'tournamentAvg', { n: row.analyzed, accuracy: Math.round(row.accuracy ?? 0) })}</p>
-                {#if roundRobin}<p>{cw('tournamentPoints', { n: row.points })}</p>{/if}</div>
+              {#if roundRobin}<p>{cw('tournamentPoints', { n: row.points })}</p>{/if}
             </div>
           {/each}
         </div>
+      {/if}
+      {#if ownAccuracy.length}
+        <p>{cw('tournamentAvg', { n: ownAccuracy.length,
+          accuracy: Math.round(ownAccuracy.reduce((sum, score) => sum + score, 0) / ownAccuracy.length) })}</p>
       {/if}
       {#each proposal as need (need.target)}
         <Button full kind="primary" size="l" disabled={busy} onclick={() => void makeTie(need)}>
@@ -330,19 +333,6 @@
         <ChessClockPicker {controls} bind:control custom disabled={busy} />
         {@render rules()}
       </form>
-      <h2>{cw('tournamentInvites')}</h2>
-      <form class="setup" onsubmit={search}>
-        <Field label={t('fr.orUsername')} placeholder="@username" bind:value={query} maxlength={33} enterkeyhint="search" />
-        <Button kind="secondary" size="m" onclick={search} disabled={searching || !query.trim()}>{t('fr.find')}</Button>
-      </form>
-      {#if found && !found.result.me && !found.result.closed}
-        <Button kind="gray" size="m" onclick={() => found && addPerson(found.result.person, found.username)}>{cw('tournamentAdd')} · {found.result.person.name}</Button>
-      {/if}
-      {#each selected as { person } (person.id)}
-        <div class="line card surface"><div><strong>{person.name}</strong><p>{cw('tournamentInvited')}</p></div>
-          <Button kind="plain" size="m" onclick={() => (selected = selected.filter((p) => p.person.id !== person.id))}>{t('common.cancel')}</Button>
-        </div>
-      {/each}
       <Button full kind="primary" size="l" onclick={submit} disabled={busy || !title.trim() || !control || !/^([2-9]|[12]\d|3[0-2])$/.test(capacity)}>{cw('createTournament')}</Button>
     {:else if listing && !create}
       {#if listing.canCreate}<Button full kind="primary" size="l" onclick={() => void openChessTournaments(undefined, true)}>{cw('createTournament')}</Button>{/if}

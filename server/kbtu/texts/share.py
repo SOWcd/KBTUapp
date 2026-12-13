@@ -125,19 +125,31 @@ CAL_PAGE = {  # (title, text, subscribe: Apple's button, Google's, copy the addr
            "Add to Google Calendar", "Copy link", "Copied"),
 }
 
-# The assistant's help card (logic/assistant.py): shown under the answer when the model (or, with no model, the keyword
-# backstop) sees a student in distress. A fixed template, never model-written, so a model's mistake can't drop the
-# numbers. Put the 24-hour service first and avoid diagnoses or promises of contact.
+# The assistant's offers and crisis card are fixed: a model cannot invent contacts or repeat the offer.
+# Verified Dec 12, 2026: 150 (free, children/youth), 112 (emergencies):
+# Rooms and roles: owner's campus correction, Dec 12; not emergency walk-in hours.
+SUPPORT_ACK = {
+    "ru": "Похоже, тебе сейчас тяжело. Я могу выслушать.",
+    "kk": "Қазір саған қиын сияқты. Мен сені тыңдай аламын.",
+    "en": "It sounds hard right now. I can listen.",
+}
+PSYCH_OFFER = {
+    "ru": "Если захочешь, в КБТУ есть бесплатная конфиденциальная помощь: кабинет 149 — главный психолог Мелита, 155 — остальные психологи.",
+    "kk": "Қаласаң, ҚБТУ-да тегін әрі құпия көмек бар: 149-кабинетте бас психолог Мелита, 155-те басқа психологтар.",
+    "en": "If you'd like, KBTU offers free, confidential support: room 149 — chief psychologist Melita; room 155 — the other psychologists.",
+}
+PSYCH_BOOK = {
+    "ru": "В профиле психологической службы — «Записаться к психологу».",
+    "kk": "Психологиялық қызметтің парақшасында «Психологқа жазылу» түймесі бар.",
+    "en": 'Open the psychological service profile and tap "Book a psychologist".',
+}
 HELP_CARD = {
-    "ru": "Похоже, тебе сейчас очень тяжело. Мне жаль, что так.\nЯ всего лишь бот, но есть люди, которые выслушают прямо сейчас — бесплатно и анонимно:\n"
-          "1303 — психологическая помощь в Алматы, круглосуточно\n150 — телефон доверия для молодёжи, можно и написать в чат\n"
-          "Если ты в опасности прямо сейчас — звони 112.\nИ если можешь, напиши тому, кому доверяешь.",
-    "kk": "Қазір саған өте ауыр сияқты. Осылай болғанына өкінемін.\nМен жай ғана ботпын, бірақ сені дәл қазір тыңдайтын адамдар бар — тегін және анонимді:\n"
-          "1303 — Алматыдағы психологиялық көмек, тәулік бойы\n150 — жастарға арналған сенім телефоны, чатқа да жазуға болады\n"
-          "Дәл қазір қауіп төніп тұрса — 112-ге қоңырау шал.\nМүмкін болса, өзің сенетін адамға жаз.",
-    "en": "It sounds like things are really hard right now. I'm sorry it's like this.\nI'm only a bot, but there are people who will listen right now — free and anonymous:\n"
-          "1303 — psychological help in Almaty, around the clock\n150 — the helpline for young people; you can write to their chat too\n"
-          "If you're in danger right now, call 112.\nAnd if you can, message someone you trust.",
+    "ru": "Мне жаль, что тебе так тяжело. Если сейчас есть опасность для жизни — звони 112; по возможности побудь рядом с тем, кому доверяешь.\n"
+          "150 — бесплатный телефон доверия для детей и молодёжи в Казахстане.\n" + PSYCH_OFFER["ru"],
+    "kk": "Саған осыншалық қиын болғанына өкінемін. Қазір өміріңе қауіп төнсе, 112-ге қоңырау шал; мүмкін болса, сенетін адамыңның жанында бол.\n"
+          "150 — Қазақстандағы балалар мен жастарға арналған тегін сенім телефоны.\n" + PSYCH_OFFER["kk"],
+    "en": "I'm sorry things feel so hard. If your life is in danger now, call 112; if you can, stay with someone you trust.\n"
+          "150 — Kazakhstan's free helpline for children and young people.\n" + PSYCH_OFFER["en"],
 }
 
 

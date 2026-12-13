@@ -57,7 +57,7 @@
      each launch by the script above: only that layer differs, everything else is shared), a shade crosses the columns
      (and again every few seconds while a slow line loads).
      lib/boot.ts hands it over: .o = the emblem settles back a little and dissolves with the ground while the app
-     lifts into place under it, 0.3 s (transitions on #boot and .em, the intro on their children: the two compose, so
+     stays in its final box under it, 0.3 s (transitions on #boot and .em, the intro on their children: the two compose, so
      an app ready early still gets a whole gesture; it waits only for the 0.4 s since the first paint to pass);
      .u = under the page as the entrance's ground: its lights wake fully, the legend and the arcs go, and the entrance
      draws its own mark where this one stood and glides it into place. Transform and opacity of HTML boxes only: all on
@@ -81,9 +81,7 @@ html[data-boot=light]{background:#F2F2F7}
 #boot .em{position:absolute;left:50%;top:45%;width:216px;height:216px;margin:-108px 0 0 -108px;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 @media (orientation:portrait){#boot .em{top:var(--kb-em,45%)}}
 #boot.o .em{transform:scale(.96)}
-/* the app lifts into place under it (a phone only: on a wider screen #app's own transform centres its column, base.css) */
-@media (max-width:599.98px){#boot.o+#app{animation:kb-lift .3s cubic-bezier(.2,.8,.2,1)}}
-@keyframes kb-lift{from{transform:translateY(8px) scale(.985)}}
+/* Only the splash moves. Transforming #app moves every screen and changes its fixed children's containing block. */
 /* three hairline arcs past the legend, the outer one wider than a phone: parts of the emblem's circles, each bright at its
    head and fading out along its tail, swung into place as if drawn and then going round very slowly, all the same way, the
    nearer the quicker and the heavier (depth: line and pace by distance). The inner and the outer one carry a small point of
@@ -135,7 +133,7 @@ html[data-boot=light]{background:#F2F2F7}
 #boot .mk i:nth-child(7){left:0;top:39px;width:56px;height:6px;animation:none}
 #boot.u .lg,#boot.u s{opacity:0}
 #boot.u .mk{visibility:hidden}
-/* the handover is one motion, 0.3 s: the emblem settles back, the arcs open and the app rises on one curve, the ground clears evenly over
+/* the handover is one motion, 0.3 s: the emblem settles back, the arcs open over the stationary app, the ground clears evenly over
    them (not front-loaded: the opening arcs are seen over the page); the mark and the legend go first, so the page never shows through them */
 #boot.o .lg,#boot.o .mk{opacity:0;transition:opacity .16s cubic-bezier(.4,0,.6,1)}
 @keyframes kb-drift{to{transform:translate3d(var(--dx),var(--dy),0) scale(1.12)}}
@@ -152,7 +150,7 @@ html[data-boot=light]{background:#F2F2F7}
    the lights fade into that ground before the top edge, so the bar and the page are one surface. */
 #boot:after{content:'';position:absolute;top:0;left:0;right:0;height:calc(env(safe-area-inset-top,0px) + 160px);background:linear-gradient(#000000 12%,rgba(0,0,0,.62) 40%,rgba(0,0,0,.2) 72%,rgba(0,0,0,0))}
 [data-boot=light] #boot:after{background:linear-gradient(#F2F2F7 12%,rgba(242,242,247,.62) 40%,rgba(242,242,247,.2) 72%,rgba(242,242,247,0))}
-@media (prefers-reduced-motion:reduce){#boot.o+#app{animation:none}#boot b,#boot u,#boot u:before,#boot u:after,#boot .dl,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
+@media (prefers-reduced-motion:reduce){#boot b,#boot u,#boot u:before,#boot u:after,#boot .dl,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
 </style>
 <!-- splash:start -->
 <link rel="apple-touch-startup-image" href="/splash/440x956-3x-dark.png?v=3" media="(prefers-color-scheme: dark) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">

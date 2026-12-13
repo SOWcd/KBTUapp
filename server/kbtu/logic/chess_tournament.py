@@ -14,6 +14,7 @@ TIE_CONTROL = "3+2"
 READY_SECONDS = 120
 MAX_KNOCKOUT_LEGS = 10
 ARCHIVE_LIFE = 30 * 86400
+MAX_OPEN_LIFE = 90 * 86400
 
 
 def _club(con):
@@ -56,7 +57,7 @@ def organizer(con, uid: int):
 
 
 def _get(con, code: str):
-    row = one(con, "SELECT * FROM chess_tournaments WHERE code = ?", code)
+    row = one(con, "SELECT * FROM chess_tournaments WHERE code = ? AND expires_at > ?", code, core.now())
     if not row:
         raise ApiError("not_found")
     return row
@@ -69,7 +70,7 @@ def _manage(con, v, tournament):
 
 def share_code(con, v, tid: int):
     chess._student(con, v)
-    row = one(con, "SELECT * FROM chess_tournaments WHERE id = ?", tid)
+    row = one(con, "SELECT * FROM chess_tournaments WHERE id = ? AND expires_at > ?", tid, core.now())
     if not row:
         raise ApiError("not_found")
     _manage(con, v, row)
@@ -81,12 +82,13 @@ def listing(con, v):
     return {"canCreate": organizer(con, v.id) is not None,
             "items": [dict(r) for r in rows(con, """SELECT t.code, t.name, t.format, t.state
                 FROM chess_tournaments t LEFT JOIN chess_tournament_entries e ON e.tournament_id = t.id AND e.user_id = ?1
-                WHERE t.created_by = ?1 OR e.user_id IS NOT NULL ORDER BY t.id DESC LIMIT 50""", v.id)]}
+                WHERE (t.created_by = ?1 OR e.user_id IS NOT NULL) AND t.expires_at > ?2
+                ORDER BY t.id DESC LIMIT 50""", v.id, core.now())]}
 
 
-def create(con, v, name: str, format: str, capacity: int, control: str, legs: int, invited: list[tuple[int, str | None]]):
+def create(con, v, name: str, format: str, capacity: int, control: str, legs: int):
     name = " ".join(name.split())
-    if not name or len(name) > 80 or not 2 <= capacity <= 32 or len(invited) > 32:
+    if not name or len(name) > 80 or not 2 <= capacity <= 32:
         raise ApiError("bad_input")
     if not 1 <= legs <= (MAX_KNOCKOUT_LEGS if format == "knockout" else 2):
         raise ApiError("bad_input")
@@ -96,20 +98,12 @@ def create(con, v, name: str, format: str, capacity: int, control: str, legs: in
         org = organizer(con, v.id)
         if org is None:
             raise ApiError("forbidden")
-        invitees = set()
-        for uid, username in invited:
-            if not chess._pair(con, v.id, uid, False) or not (chess._pair(con, v.id, uid, True) or username and one(
-                    con, "SELECT 1 FROM users WHERE id = ? AND can_friend = 1 AND lower(tg_username) = lower(?)",
-                    uid, username.lstrip("@"))):
-                raise ApiError("not_found")
-            invitees.add(uid)
         code = token_urlsafe(15)
-        tid = con.execute("""INSERT INTO chess_tournaments
-            (org_id, created_by, code, name, format, capacity, control, legs, created_at, knockout_legs)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (org, v.id, code, name, format, capacity, control, min(legs, 2),
-                                                       core.now(), legs if legs > 2 else None)).lastrowid
-        con.executemany("INSERT INTO chess_tournament_entries VALUES (?, ?, 'invited', NULL)",
-                        ((tid, uid) for uid in invitees))
+        now = core.now()
+        con.execute("""INSERT INTO chess_tournaments
+            (org_id, created_by, code, name, format, capacity, control, legs, created_at, knockout_legs, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (org, v.id, code, name, format, capacity, control, min(legs, 2),
+                                                          now, legs if legs > 2 else None, now + ARCHIVE_LIFE))
     return detail(con, v, code)
 
 
@@ -126,8 +120,7 @@ def apply(con, v, code: str, consent: str):
         if not chess._player(con, v.id):
             raise ApiError("forbidden", "chess_consent")
         con.execute("""INSERT INTO chess_tournament_entries VALUES (?, ?, 'pending', ?)
-            ON CONFLICT(tournament_id, user_id) DO UPDATE SET status = 'pending', consent_at = excluded.consent_at
-            WHERE status = 'invited'""", (t["id"], v.id, core.now()))
+            ON CONFLICT(tournament_id, user_id) DO NOTHING""", (t["id"], v.id, core.now()))
     return detail(con, v, code)
 
 
@@ -222,6 +215,7 @@ def start(con, v, code):
                 raise ApiError("conflict", "chess_tournament_pair")
             SystemRandom().shuffle(people)
             con.execute("UPDATE chess_tournaments SET state = 'running' WHERE id = ?", (t["id"],))
+            _touch(con, t["id"])
             schedule = _round_robin if t["format"] == "round_robin" else _knockout
             schedule(con, t["id"], people, t["knockout_legs"] or t["legs"])
             _advance(con, t)
@@ -333,13 +327,25 @@ def _match_result(match, matches, ties):
     return None, {"target": match["id"], "after": after, "players": [match["a"], match["b"]]}, False
 
 
+def _close(con, tid, state):
+    now = core.now()
+    con.execute("""UPDATE chess_tournaments SET state = ?, finished_at = ?, expires_at = ?
+        WHERE id = ? AND state = 'running' AND expires_at > ?""", (state, now, now + ARCHIVE_LIFE, tid, now))
+
+
+def _touch(con, tid):
+    now = core.now()
+    con.execute("""UPDATE chess_tournaments SET expires_at = MIN(?, created_at + ?)
+        WHERE id = ? AND state = 'running' AND expires_at > ?""", (now + ARCHIVE_LIFE, MAX_OPEN_LIFE, tid, now))
+
+
 def _advance(con, t):
     tid = t["id"]
     matches = _board(con, tid)
     ties = _ties(con, tid)
     entrants = set(_entrants(con, tid))
     if not entrants:
-        con.execute("UPDATE chess_tournaments SET state = 'cancelled', finished_at = ? WHERE id = ?", (core.now(), tid))
+        _close(con, tid, "cancelled")
         return
     if t["format"] == "round_robin":
         _, _, _, _, finished = _round_result(sorted(entrants), matches, ties[0])
@@ -369,7 +375,7 @@ def _advance(con, t):
                 con.execute("UPDATE chess_tournament_matches SET done = 1, winner = ? WHERE id = ?", (winner, m["id"]))
         finished = bool(main and main[-1]["done"])
     if finished:
-        con.execute("UPDATE chess_tournaments SET state = 'finished', finished_at = ? WHERE id = ? AND state = 'running'", (core.now(), tid))
+        _close(con, tid, "finished")
 
 
 def tie_break(con, v, code, target, after):
@@ -402,6 +408,7 @@ def tie_break(con, v, code, target, after):
                 _fixture(con, tid, tie, 1, 1, *people, legs)
             else:
                 _round_robin(con, tid, people, legs, tie)
+            _touch(con, tid)
     return {"tie": tie, "tournament": detail(con, v, code)}
 
 
@@ -423,10 +430,14 @@ def ready(con, v, code, gid, watch: bool):
         if v.id not in (s["a"], s["b"]) or not all((s["a"], s["b"])):
             raise ApiError("not_found")
         if s["game_id"]:
+            if not chess._pair(con, s["a"], s["b"], False):
+                raise ApiError("not_found")
             return {"game": s["game_id"]}
         if t["state"] != "running" or s["result"] or s["done"] or one(con, """SELECT 1
             FROM chess_tournament_games WHERE match_id = ? AND leg < ? AND result IS NULL""", s["match_id"], s["leg"]):
             raise ApiError("closed")
+        if _blocked(con, s["a"], s["b"]):
+            raise ApiError("conflict", "chess_tournament_pair")
         if not chess._pair(con, s["a"], s["b"], False):
             _unavailable(con, t, s["match_id"], s["a"], s["b"])
             return {"game": None}
@@ -439,7 +450,9 @@ def ready(con, v, code, gid, watch: bool):
         a, b = (chess._ready(con, s[k]) for k in ("a", "b"))
         white, black = (a, b) if s["leg"] % 2 == 1 else (b, a)
         game = chess._start(con, white, black, False, s["tie_control"] or t["control"], ordered=True)
+        con.execute("UPDATE chess_games SET tournament_id = ? WHERE id = ?", (t["id"], game))
         con.execute("UPDATE chess_tournament_games SET game_id = ? WHERE id = ?", (game, gid))
+        _touch(con, t["id"])
         return {"game": game}
 
 
@@ -451,10 +464,15 @@ def _forfeit(con, mid, a, winner):
         WHERE match_id = ? AND result IS NULL""", (first, second, mid))
 
 
+def _blocked(con, a, b):
+    return one(con, """SELECT 1 FROM blocks WHERE (user_id = ?1 AND blocked_id = ?2)
+        OR (user_id = ?2 AND blocked_id = ?1)""", a, b) is not None
+
+
 def _unavailable(con, t, mid, a, b):
     available = {r[0] for r in rows(con, f"""SELECT u.id FROM users u JOIN students s ON s.user_id = u.id
         JOIN chess_players p ON p.user_id = u.id WHERE u.id IN (?1, ?2) AND {chess.ELIGIBLE}
-        AND p.consent = ?3 AND NOT EXISTS (SELECT 1 FROM blocks WHERE user_id = u.id AND blocked_id IN (?1, ?2))""",
+        AND p.consent = ?3""",
         a, b, chess.CONSENT)}
     _forfeit(con, mid, a, next(iter(available)) if len(available) == 1 else None)
     if t["state"] == "running":
@@ -465,72 +483,66 @@ def record_result(con, gid, result, reason):
     """The chess engine calls this in the same transaction as it records a result."""
     game = one(con, """SELECT t.*, m.id AS match_id, m.a, m.b FROM chess_tournament_games g
         JOIN chess_tournament_matches m ON m.id = g.match_id JOIN chess_tournaments t ON t.id = m.tournament_id
-        WHERE g.game_id = ? AND g.result IS NULL AND NOT m.done""", gid)
+        WHERE g.game_id = ? AND g.result IS NULL AND NOT m.done AND t.expires_at > ?""", gid, core.now())
     if not game:
         return
-    if result == "aborted":
-        if reason == "unavailable":
+    blocked = _blocked(con, game["a"], game["b"])
+    if result == "aborted" or blocked:
+        if reason == "unavailable" and not blocked:
             _unavailable(con, game, game["match_id"], game["a"], game["b"])
         else:
-            con.execute("""UPDATE chess_tournament_games SET game_id = NULL, a_ready = NULL, b_ready = NULL WHERE game_id = ?""", (gid,))
+            con.execute("""UPDATE chess_tournament_games SET game_id = NULL, a_ready = NULL, b_ready = NULL,
+                a_watch = 0, b_watch = 0 WHERE game_id = ?""", (gid,))
         return
     con.execute("UPDATE chess_tournament_games SET result = ? WHERE game_id = ?", (result, gid))
     if game["state"] == "running":
+        _touch(con, game["id"])
         _advance(con, game)
 
 
-def is_tournament_game(con, gid):
-    return one(con, "SELECT 1 FROM chess_tournament_games WHERE game_id = ?", gid) is not None
+def _erase_entry(con, t, uid):
+    tid = t["id"]
+    if not con.execute("DELETE FROM chess_tournament_entries WHERE tournament_id = ? AND user_id = ?", (tid, uid)).rowcount:
+        return
+    affected = "SELECT id FROM chess_tournament_matches WHERE tournament_id = ?1 AND ?2 IN (a, b)"
+    con.execute("DELETE FROM chess_games WHERE tournament_id = ? AND ? IN (white_id, black_id)", (tid, uid))
+    con.execute(f"DELETE FROM chess_tournament_games WHERE match_id IN ({affected})", (tid, uid))
+    # A bracket keeps its shape. Remove played results and marks of readiness with the player.
+    # An unfinished pairing can advance the remaining entrant as a bye.
+    con.execute(f"""UPDATE chess_tournament_matches SET
+        winner = CASE WHEN NOT done AND tie_id IS NULL AND ?3 THEN CASE WHEN a = ?2 THEN b ELSE a END
+                      WHEN winner = ?2 THEN NULL ELSE winner END,
+        a = NULLIF(a, ?2), b = NULLIF(b, ?2), done = 1
+        WHERE id IN ({affected})""", (tid, uid, t["format"] == "knockout"))
+    if t["state"] == "running":
+        _advance(con, t)
+
+
+def leave(con, v, code):
+    with tx(con):
+        chess._student(con, v)
+        _erase_entry(con, _get(con, code), v.id)
+    return detail(con, v, code)
 
 
 def withdraw(con, uid, *, account_deleted=False):
-    """A departing player forfeits pending fixtures, releasing an active clock and vacant bracket slots."""
-    con.execute("""UPDATE chess_tournament_games SET a_watch = 0, b_watch = 0
-        WHERE game_id IN (SELECT id FROM chess_games WHERE white_id = ?1 UNION ALL
-            SELECT id FROM chess_games WHERE black_id = ?1) AND (a_watch OR b_watch)""", (uid,))
     if account_deleted:
-        con.execute("""UPDATE chess_tournaments SET state = 'cancelled', finished_at = ?
-            WHERE created_by = ? AND state IN ('open', 'running')""", (core.now(), uid))
-    tournaments = rows(con, """SELECT t.* FROM chess_tournaments t JOIN chess_tournament_entries e ON e.tournament_id = t.id
-        WHERE e.user_id = ? AND e.status = 'confirmed' AND t.state != 'finished'""", uid)
-    active = one(con, """SELECT c.* FROM chess_games c JOIN chess_players p ON p.active_game = c.id
-        JOIN chess_tournament_games g ON g.game_id = c.id WHERE p.user_id = ? AND c.result IS NULL""", uid)
-    for t in tournaments:
-        tid = t["id"]
-        con.execute("UPDATE chess_tournament_entries SET status = 'declined' WHERE tournament_id = ? AND user_id = ?", (tid, uid))
-        for m in rows(con, """SELECT id, a, b FROM chess_tournament_matches
-            WHERE tournament_id = ? AND ? IN (a, b) AND NOT done""", tid, uid):
-            _forfeit(con, m["id"], m["a"], m["b"] if m["a"] == uid else m["a"])
-        if t["state"] == "running":
-            _advance(con, t)
-    if active:
-        now = chess.now_ms()
-        winner = "b" if active["white_id"] == uid else "w"
-        chess._finish(con, chess._freeze(con, active, now), winner, "resign", now)
+        con.execute("DELETE FROM chess_tournaments WHERE created_by = ?", (uid,))
+    for t in rows(con, """SELECT t.* FROM chess_tournaments t JOIN chess_tournament_entries e ON e.tournament_id = t.id
+        WHERE e.user_id = ?""", uid):
+        _erase_entry(con, t, uid)
 
 
 def can_watch(con, r, uid):
     t = one(con, """SELECT t.id, t.created_by, t.org_id FROM chess_tournament_games g
         JOIN chess_tournament_matches m ON m.id = g.match_id JOIN chess_tournaments t ON t.id = m.tournament_id
-        WHERE g.game_id = ? AND g.a_watch AND g.b_watch""", r["id"])
+        WHERE g.game_id = ? AND g.a_watch AND g.b_watch AND t.expires_at > ?""", r["id"], core.now())
     if not t:
         return False
     enrolled = one(con, """SELECT 1 FROM chess_tournament_entries
         WHERE tournament_id = ? AND user_id = ? AND status = 'confirmed'""", t["id"], uid)
     return bool(enrolled or t["created_by"] == uid and organizer(con, uid) == t["org_id"]) and all(
         chess._pair(con, uid, player, False) for player in (r["white_id"], r["black_id"]))
-
-
-def save_accuracy(con, v, gid, accuracy):
-    with tx(con):
-        chess._student(con, v)
-        r = one(con, """SELECT c.white_id, c.black_id FROM chess_games c
-            JOIN chess_tournament_games g ON g.game_id = c.id AND g.result IN ('w', 'b', 'draw')
-            WHERE c.id = ? AND c.ply >= 2 AND ? IN (c.white_id, c.black_id)""", gid, v.id)
-        if not r or not chess._pair(con, r["white_id"], r["black_id"], False):
-            raise ApiError("not_found")
-        col = "white_accuracy" if v.id == r["white_id"] else "black_accuracy"
-        con.execute(f"UPDATE chess_tournament_games SET {col} = ? WHERE game_id = ? AND {col} IS NULL", (accuracy, gid))
 
 
 def _visible_people(con, v, ids):
@@ -543,26 +555,17 @@ def _visible_people(con, v, ids):
     return {p["id"]: {key: value for key, value in chess._person(p).items() if key != "birthdayToday"} for p in profiles}
 
 
-# The fixture retains the result, scores and accuracy after its replay is removed.
-_ARCHIVE_GAMES = """SELECT g.game_id FROM chess_tournament_games g
-    JOIN chess_tournament_matches m ON m.id = g.match_id
-    JOIN chess_tournaments t ON t.id = m.tournament_id
-    WHERE g.game_id IS NOT NULL"""
-
-
 def clear_archive(con, v, code):
     with tx(con):
         chess._student(con, v)
         t = _get(con, code)
         _manage(con, v, t)
-        con.execute(f"""DELETE FROM chess_games WHERE ended_at IS NOT NULL
-            AND id IN ({_ARCHIVE_GAMES} AND t.id = ?)""", (t["id"],))
+        con.execute("DELETE FROM chess_games WHERE tournament_id = ? AND ended_at IS NOT NULL", (t["id"],))
     return detail(con, v, code)
 
 
-def sweep_archive(con, now):
-    con.execute(f"""DELETE FROM chess_games WHERE ended_at IS NOT NULL
-        AND id IN ({_ARCHIVE_GAMES} AND t.finished_at <= ?)""", (now - ARCHIVE_LIFE,))
+def sweep(con, now):
+    con.execute("DELETE FROM chess_tournaments WHERE expires_at <= ?", (now,))
 
 
 def detail(con, v, code):
@@ -574,7 +577,7 @@ def detail(con, v, code):
     mine = one(con, "SELECT status FROM chess_tournament_entries WHERE tournament_id = ? AND user_id = ?", tid, v.id)
     out = {"id": tid, "code": code, "name": t["name"], "state": t["state"], "format": t["format"], "capacity": t["capacity"],
            "control": t["control"], "legs": t["knockout_legs"] or t["legs"], "confirmed": len(people), "manage": managing,
-           "recordings": 0, "archiveExpiresAt": None,
+           "recordings": 0, "expiresAt": t["expires_at"],
            "mine": mine[0] if mine else None, "consent": JOIN_CONSENT, "enrolled": chess._player(con, v.id) is not None,
            "entries": [], "players": [], "matches": [], "ties": [], "tieRequests": [], "standings": [], "winner": None}
     if not managing and v.id not in people:
@@ -585,8 +588,6 @@ def detail(con, v, code):
     out["players"] = [visible[uid] for uid in people if uid in visible]
     matches = _board(con, tid)
     out["recordings"] = sum(g["ended_at"] is not None for m in matches for g in m["games"])
-    if t["finished_at"] is not None and out["recordings"]:
-        out["archiveExpiresAt"] = t["finished_at"] + ARCHIVE_LIFE
     ties = _ties(con, tid)
     if t["format"] == "round_robin":
         ranks, points, wins, need, finished = _round_result(people, matches, ties[0])
@@ -605,16 +606,12 @@ def detail(con, v, code):
         main = [m for m in matches if not m["tie_id"]]
         if main and main[-1]["done"] and main[-1]["winner"] in visible:
             out["winner"] = main[-1]["winner"]
-    accuracy = defaultdict(list)
     now = core.now()
     for m in matches:
         a, b = m["a"], m["b"]
         games = []
         for g in m["games"]:
             white, black = (a, b) if g["leg"] % 2 == 1 else (b, a)
-            for uid, field in ((white, "white_accuracy"), (black, "black_accuracy")):
-                if g[field] is not None and g['result'] != 'void':
-                    accuracy[uid].append(g[field])
             mine = v.id in (a, b) and bool(a and b)
             my_game = mine and a in visible and b in visible
             watch = not mine and a in visible and b in visible and g["a_watch"] and g["b_watch"]
@@ -622,7 +619,7 @@ def detail(con, v, code):
                           "game": g["game_id"] if my_game or watch else None, "watch": bool(watch),
                           "white": white if white in visible else None, "black": black if black in visible else None,
                           "active": bool(g["game_id"] and not g["result"]),
-                          "canReady": mine and t["state"] == "running" and not g["result"] and not m["done"]
+                          "canReady": my_game and t["state"] == "running" and not g["result"] and not m["done"]
                                       and not g["game_id"] and all(p["result"] for p in games),
                           "ready": mine and (g["a_ready" if v.id == a else "b_ready"] or 0) > now - READY_SECONDS})
         out["matches"].append({"id": m["id"], "round": m["round"], "slot": m["slot"], "tie": m["tie_id"],
@@ -636,9 +633,7 @@ def detail(con, v, code):
         for uid in group:
             if uid not in visible:
                 continue
-            scores = accuracy[uid]
             out["standings"].append({"person": visible[uid], "place": place if t["format"] == "round_robin" and matches else None,
-                                     "points": points.get(uid, 0) / 2, "wins": wins.get(uid, 0),
-                                     "accuracy": sum(scores)/len(scores) if scores else None, "analyzed": len(scores)})
+                                     "points": points.get(uid, 0) / 2, "wins": wins.get(uid, 0)})
         place += len(group)
     return out

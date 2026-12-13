@@ -7,7 +7,6 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body, Depends, Path, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
 
 from .. import bookings, checkin as qr
 from .. import logic, roster, texts
@@ -16,13 +15,7 @@ from ..logic import ApiError, chess, chess_tournament
 from .shared import Setup
 
 
-TournamentPlayer = Annotated[int, Field(ge=1, le=2**63 - 1)]
 TournamentCode = Annotated[str, Path(pattern=r"^[a-zA-Z0-9_-]{20}$")]
-
-
-class TournamentInvitee(BaseModel):
-    id: TournamentPlayer
-    username: str | None = Field(default=None, pattern=r"^@?[A-Za-z0-9_]{4,32}$")
 
 
 
@@ -274,6 +267,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def chess_theme(con: Con, v: Me, theme: Literal["sage", "slate", "larpers"] = Body(embed=True)):
         return chess.set_theme(con, v, theme)
 
+    @api.put("/api/chess/player/game-alerts", status_code=204)
+    def chess_game_alerts(con: Con, v: Me, enabled: bool = Body(embed=True)):
+        chess.set_game_alerts(con, v, enabled)
+
     @api.delete("/api/chess/player", status_code=204)
     def chess_withdraw(con: Con, v: Me):
         chess.withdraw(con, v)
@@ -319,9 +316,8 @@ def add(api: APIRouter, s: Setup) -> None:
     def chess_create_tournament(con: Con, v: Me, name: str = Body(max_length=80),
                                 format: Literal["round_robin", "knockout"] = Body(),
                                 capacity: int = Body(ge=2, le=32), control: str = Body(max_length=6),
-                                legs: int = Body(ge=1, le=chess_tournament.MAX_KNOCKOUT_LEGS), invited: list[TournamentInvitee] = Body(default=[], max_length=32)):
-        return chess_tournament.create(con, v, name, format, capacity, control, legs,
-                                       [(candidate.id, candidate.username) for candidate in invited])
+                                legs: int = Body(ge=1, le=chess_tournament.MAX_KNOCKOUT_LEGS)):
+        return chess_tournament.create(con, v, name, format, capacity, control, legs)
 
     @api.get("/api/chess/tournaments/{code}")
     def chess_tournament_page(code: TournamentCode, con: Con, v: Me, _: NoStore):
@@ -330,6 +326,10 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.put("/api/chess/tournaments/{code}/application")
     def chess_tournament_application(code: TournamentCode, con: Con, v: Me, consent: str = Body(embed=True, max_length=32)):
         return chess_tournament.apply(con, v, code, consent)
+
+    @api.delete("/api/chess/tournaments/{code}/application")
+    def chess_tournament_leave(code: TournamentCode, con: Con, v: Me):
+        return chess_tournament.leave(con, v, code)
 
     @api.put("/api/chess/tournaments/{code}/applications/{uid}")
     def chess_tournament_decide(code: TournamentCode, uid: ChessId, con: Con, v: Me, accept: bool = Body(embed=True)):
@@ -350,7 +350,3 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.put("/api/chess/tournaments/{code}/games/{gid}/ready")
     def chess_tournament_ready(code: TournamentCode, gid: ChessId, con: Con, v: Me, watch: bool = Body(False, embed=True)):
         return chess_tournament.ready(con, v, code, gid, watch)
-
-    @api.put("/api/chess/games/{gid}/accuracy", status_code=204)
-    def chess_tournament_accuracy(gid: ChessId, con: Con, v: Me, accuracy: float = Body(embed=True, ge=0, le=100)):
-        chess_tournament.save_accuracy(con, v, gid, accuracy)

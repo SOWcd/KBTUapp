@@ -263,7 +263,7 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         return (*texts.bot_message(lang, kind, name=name), "chess_invites") if name else None
     if kind in chess.GAME_NOTICES:
         game_id = int(ref[1])
-        if chess.game_notice_allowed(con, m["user_id"], game_id):
+        if chess.game_notice_allowed(con, m["user_id"], game_id, kind):
             return (*texts.bot_message(lang, kind), f"chess_game_{game_id}")
         return None
     if kind == "friend_request":  # fq:<asker>:<day>; gone once answered or taken back
@@ -781,6 +781,13 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                 if m["kind"] == "birthday" and birthdays.render(con, m) is None:
                     _mark(con, m, False, "gone")
                     return None  # consent, friendship or the day changed while waiting for this slot
+                if m["kind"] in chess.GAME_NOTICES:
+                    if not one(con, "SELECT 1 FROM bot_outbox WHERE id = ? AND sent_at IS NULL AND error IS NULL", m["id"]):
+                        return None
+                    if (not notifications.allowed(con, "nFriends", m["user_id"], body["chat_id"])
+                            or not chess.game_notice_allowed(con, m["user_id"], int(m["ref"].split(":")[1]), m["kind"])):
+                        _mark(con, m, False, "gone")
+                        return None
             next_telegram = time.monotonic() + GAP
         return await _send(cfg, http, body)
 
@@ -858,7 +865,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             if m["kind"] == "chess_invite" and not chess.invitation_sender(con, m["user_id"], int(m["ref"].split(":")[1])):
                 _mark(con, m, False, "gone")
                 return
-            if kind in chess.GAME_NOTICES and not chess.game_notice_allowed(con, m["user_id"], int(m["ref"].split(":")[1])):
+            if kind in chess.GAME_NOTICES and not chess.game_notice_allowed(con, m["user_id"], int(m["ref"].split(":")[1]), kind):
                 _mark(con, m, False, "gone")
                 return
             r = await tgc.edit_first(cfg, http, con, m, body)  # a comment's verdict: its first message edited

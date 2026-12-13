@@ -9,14 +9,16 @@
   import Handshake from '@lucide/svelte/icons/handshake';
   import Volume2 from '@lucide/svelte/icons/volume-2';
   import VolumeX from '@lucide/svelte/icons/volume-x';
-  import { chess, chessTournaments, type ChessAction, type ChessGame, type ChessSide } from '../../lib/api/chess';
+  import { chess, type ChessAction, type ChessGame, type ChessSide } from '../../lib/api/chess';
   import { ApiErr } from '../../lib/api';
   import { materialBalance, moveInPosition } from '../../lib/games/chessPosition';
+  import { rememberAccuracy } from '../../lib/games/chessReportStats';
   import { gameAccuracy } from '../../lib/games/chessAccuracy';
   import type { MoveGrade, MoveReview } from '../../lib/games/chessAnalysis';
   import { chessSound } from '../../lib/games/chessSound';
   import { cw } from '../../lib/i18n/chess';
   import { t } from '../../lib/i18n/index.svelte';
+  import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
@@ -132,12 +134,11 @@
     if (next.result || next.moves.length) finishIntro();
     if (next.result && !before?.result) {
       if (before) chessSound.play('game-end');
-      if (next.reason === 'mate' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (before && next.reason === 'mate' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         reviewing = null;
         mateFall = true;
         mateTimer = setTimeout(() => (mateFall = false), 820);
       }
-      if (!next.spectator) void runAnalysis();
     } else if (!before && !next.spectator) {
       if (!next.moves.length && next.now - next.startedAt < 8000) {
         intro = true;
@@ -283,6 +284,7 @@
   async function runAnalysis() {
     if (!game?.result || analyzing || !game.moves.length || finalEvaluation !== undefined) return;
     const moves = game.moves;
+    const viewer = session.me?.id;
     const run = new AbortController();
     analysisRun = run;
     analyzing = true;
@@ -290,9 +292,9 @@
     try {
       const { analyzeGame } = await import('../../lib/games/chessAnalysis');
       finalEvaluation = await analyzeGame(moves, reviews.length, run.signal, (move) => reviews.push(move));
-      if (game.tournament && !game.spectator) {
+      if (game.tournament && !game.spectator && viewer && session.me?.id === viewer) {
         const own = accuracy?.[game.side === 'w' ? 0 : 1];
-        if (own !== null && own !== undefined) void chessTournaments.saveAccuracy(game.id, own).catch(() => {});
+        if (own != null) rememberAccuracy(viewer, game.id, own);
       }
     } catch {
       if (!run.signal.aborted) analysisError = true;

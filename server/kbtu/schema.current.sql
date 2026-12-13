@@ -401,7 +401,7 @@ CREATE TABLE chess_games (
     , white_theme TEXT NOT NULL DEFAULT 'sage'
         CHECK (white_theme IN ('sage', 'slate', 'larpers')), black_theme TEXT NOT NULL DEFAULT 'sage'
         CHECK (black_theme IN ('sage', 'slate', 'larpers')), time_control TEXT NOT NULL DEFAULT '5+3', rating_mode TEXT NOT NULL DEFAULT 'blitz'
-      CHECK (rating_mode IN ('bullet', 'blitz', 'rapid')), w_draw_ply INTEGER, b_draw_ply INTEGER) STRICT;
+      CHECK (rating_mode IN ('bullet', 'blitz', 'rapid')), w_draw_ply INTEGER, b_draw_ply INTEGER, tournament_id INTEGER REFERENCES chess_tournaments(id) ON DELETE CASCADE) STRICT;
 CREATE TABLE chess_invite_limits (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL
@@ -433,7 +433,7 @@ CREATE TABLE chess_players (
       search_until INTEGER,
       active_game INTEGER REFERENCES chess_games(id) ON DELETE SET NULL
     , board_theme TEXT NOT NULL DEFAULT 'sage'
-        CHECK (board_theme IN ('sage', 'slate', 'larpers')), search_control TEXT NOT NULL DEFAULT '5+3') STRICT;
+        CHECK (board_theme IN ('sage', 'slate', 'larpers')), search_control TEXT NOT NULL DEFAULT '5+3', game_alerts INTEGER NOT NULL DEFAULT 0 CHECK (game_alerts IN (0, 1))) STRICT;
 CREATE TABLE chess_ratings (
       user_id INTEGER NOT NULL REFERENCES chess_players(user_id) ON DELETE CASCADE,
       mode TEXT NOT NULL CHECK (mode IN ('bullet', 'blitz', 'rapid')),
@@ -460,8 +460,6 @@ CREATE TABLE chess_tournament_games (
       a_ready INTEGER,
       b_ready INTEGER,
       result TEXT CHECK (result IN ('w', 'b', 'draw', 'void')),
-      white_accuracy REAL CHECK (white_accuracy BETWEEN 0 AND 100),
-      black_accuracy REAL CHECK (black_accuracy BETWEEN 0 AND 100),
       a_watch INTEGER NOT NULL DEFAULT 0 CHECK (a_watch IN (0, 1)),
       b_watch INTEGER NOT NULL DEFAULT 0 CHECK (b_watch IN (0, 1)),
       UNIQUE (match_id, leg)
@@ -499,7 +497,7 @@ CREATE TABLE chess_tournaments (
       legs INTEGER NOT NULL CHECK (legs IN (1, 2)),
       state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'running', 'finished', 'cancelled')),
       created_at INTEGER NOT NULL
-    , knockout_legs INTEGER CHECK (knockout_legs IS NULL OR (knockout_legs BETWEEN 3 AND 10 AND format = 'knockout')), finished_at INTEGER) STRICT;
+    , knockout_legs INTEGER CHECK (knockout_legs IS NULL OR (knockout_legs BETWEEN 3 AND 10 AND format = 'knockout')), finished_at INTEGER, expires_at INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE "club_applications" (
       id          INTEGER PRIMARY KEY,
       user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2142,6 +2140,7 @@ CREATE UNIQUE INDEX chats_main ON chats(org_id) WHERE main = 1;
 CREATE INDEX chess_games_black ON chess_games(black_id, id DESC);
 CREATE INDEX chess_games_due ON chess_games(deadline) WHERE ended_at IS NULL;
 CREATE INDEX chess_games_ended ON chess_games(ended_at);
+CREATE INDEX chess_games_tournament ON chess_games(tournament_id) WHERE tournament_id IS NOT NULL;
 CREATE INDEX chess_games_white ON chess_games(white_id, id DESC);
 CREATE INDEX chess_invite_limits_by_user ON chess_invite_limits(user_id, at);
 CREATE INDEX chess_invite_limits_expiry ON chess_invite_limits(at);
@@ -2158,6 +2157,7 @@ CREATE INDEX chess_search_attempts_by_viewer ON chess_search_attempts(viewer_id,
 CREATE INDEX chess_tournament_entries_user ON chess_tournament_entries(user_id);
 CREATE INDEX chess_tournament_matches_main ON chess_tournament_matches(tournament_id, round, slot) WHERE tie_id IS NULL;
 CREATE INDEX chess_tournaments_creator ON chess_tournaments(created_by);
+CREATE INDEX chess_tournaments_expires ON chess_tournaments(expires_at);
 CREATE INDEX club_applications_by_user ON club_applications(user_id, created_at);
 CREATE INDEX club_applications_queue ON club_applications((status = 'pending') DESC, COALESCE(decided_at, created_at) DESC);
 CREATE UNIQUE INDEX one_pending_application ON club_applications(user_id) WHERE status = 'pending';

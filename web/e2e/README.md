@@ -85,6 +85,12 @@ npx playwright test e2e/a11y.spec.ts --project=snap-dark --project=snap-light   
 
 ## CI
 
+`standalone-*` projects run `standalone-launch.spec.ts` in WebKit at 375 and 320 px, both themes, with motion enabled.
+They sign in through qa.py's demo cookie and measure the root and top bar on every frame of the real splash handoff
+and afterward, including stale launch `innerHeight` and zero/nonzero safe-area fixtures. A transient upward fault
+also verifies the anonymous counter. Linux WebKit has no SpringBoard or real notch: these are standalone-like
+regression checks, supplemented on-device by a 1.2-second root check whose boolean totals appear in `admin stats-layout`.
+
 `.github/workflows/ci.yml`, job `e2e`, on every PR that touches `web/` or `server/`: the flows in Chromium 375 dark in
 two shards, and the snapshots and the a11y check beside them, and Telegram on Android (`android` project,
 `android.spec.ts`: Telegram's Android launch at 360x800 on a 4x slower CPU; the tab bar under Telegram's insets, the

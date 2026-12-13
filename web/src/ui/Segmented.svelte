@@ -1,9 +1,10 @@
 <script lang="ts" generics="T extends string | number">
   // A segmented switch (2-4 equal parts): a capsule track on --fill and a thumb that slides to the chosen part, 36 high,
   // the row's whole width. The thumb is the tab bar's lens (the one selected pill).
-  //   items  { value, label }[];  value: bindable;  label: what it switches, for screen readers;  onchange
+  //   items  { value, label, icon? }[];  value: bindable;  label: what it switches, for screen readers;  onchange
+  import type { Component } from 'svelte';
   import { fade } from 'svelte/transition';
-  let { items, value = $bindable(), label, onchange }: { items: { value: T; label: string }[]; value: T; label?: string; onchange?: (v: T) => void } = $props();
+  let { items, value = $bindable(), label, onchange }: { items: { value: T; label: string; icon?: Component<any> }[]; value: T; label?: string; onchange?: (v: T) => void } = $props();
 
   const at = $derived(items.findIndex((i) => i.value === value)); // -1: nothing chosen yet: no thumb; the first pick fades it in where it lands
   function pick(v: T) {
@@ -16,7 +17,7 @@
 <div class="sgm" role="radiogroup" aria-label={label} style:--n={items.length}>
   {#if at >= 0}<span class="thumb" in:fade={{ duration: 180 }} style:transform="translateX({at * 100}%)" aria-hidden="true"></span>{/if}
   {#each items as it (it.value)}
-    <button role="radio" aria-checked={it.value === value} class:on={it.value === value} onclick={() => pick(it.value)}>{it.label}</button>
+    <button role="radio" aria-checked={it.value === value} class:on={it.value === value} onclick={() => pick(it.value)}>{#if it.icon}<it.icon size={16} strokeWidth={2.2} aria-hidden="true" />{/if}{it.label}</button>
   {/each}
 </div>
 
@@ -37,6 +38,7 @@
   button { position: relative; min-width: 0; padding: 0 var(--s-2); border-radius: var(--r-full); color: var(--text-2);
     font: 600 var(--fs-sub)/1 var(--font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;
     transition: color var(--t-base) var(--ease); }
+  button :global(svg) { margin-right: 6px; vertical-align: -3px; } /* inline, so a long label still ends in an ellipsis */
   button::after { content: ''; position: absolute; inset: -4px 0; } /* 44 to the finger */
   button:active { transform: none; opacity: 0.7; }
   button.on { color: var(--text); }

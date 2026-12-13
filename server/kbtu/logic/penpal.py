@@ -42,13 +42,14 @@ def scrub(text: str) -> str:
 
 
 def _why(con, uid: int) -> str | None:
-    """Why this account may not take part (None: it may): no KBTU sign-in, a manual or staff account, an app moderator
-    or admin, banned (from the app or from the pen pal), under 18 by the birthday they gave."""
-    u = one(con, f"""SELECT u.role, u.banned_at, u.delete_at, u.birth_date, s.manual, {staff_sql()} AS staff
+    """Why this account may not take part (None: it may): no KBTU sign-in, a manual or staff account, banned (from the
+    app or from the pen pal), under 18 by the birthday they gave. App admins and moderators who are students take part
+    like anyone (one interface for everyone)."""
+    u = one(con, f"""SELECT u.banned_at, u.delete_at, u.birth_date, s.manual, {staff_sql()} AS staff
         FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = ?""", uid)
     if not u:
         return "need_student"
-    if u["manual"] or u["staff"] or u["role"] in ("admin", "moderator"):
+    if u["manual"] or u["staff"]:
         return "staff"
     if u["banned_at"] or u["delete_at"] or one(con, "SELECT 1 FROM penpal_bans WHERE user_id = ?", uid):
         return "banned"

@@ -16,6 +16,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { glass, refract } from './glass';
   import { motion } from './motion';
+  import { calm } from './fold';
   import { TAB_ICON } from './icons';
 
   // the tabs shown (the forum only where the server opened it), each with its label and dot
@@ -95,8 +96,10 @@
   function corner(e: MouseEvent) {
     if (held) { held = false; return; }
     if (!kri) return openMap(e);
-    irisFrom(e, true); // it flies to the middle and the assistant opens out of it (sheets.ts)
-    give(e.currentTarget as HTMLElement);
+    if (!calm()) {
+      irisFrom(e, true);
+      give(e.currentTarget as HTMLElement);
+    }
     sheets.assistant();
   }
   function pick(i: number) { if (drag?.on) return; goTab(tabs[i]); }

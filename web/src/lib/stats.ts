@@ -2,6 +2,7 @@
 // in them. Batched here, sent at most every 60 s and when the page hides; a failure is dropped. Never awaited: a tap
 // costs one Map write.
 import { inTelegram, on, onAndroid, onIos, tg } from './tg';
+import { watchLaunchLayout } from './launchLayout';
 import type { Kind as HeroKind } from './hero'; // the Afisha hero's cards by kind (server stats.HERO)
 
 export type Screen = 'tab.afisha' | 'tab.forum' | 'tab.club' | 'tab.profile'
@@ -50,7 +51,8 @@ type Bucket = 0 | 1 | 2 | 3 | 4 | 5;
 type Long = Bucket | 6;
 // the phone's layout numbers, once a launch (server stats.LAY_*): by platform and Telegram's major version, each value by its bucket only
 export type LayMetric = 'safe_b' | 'safe_t' | 'content_b' | 'content_t' | 'env_b' | 'stable' | 'gap' | 'scr' | 'vv' | 'app_b' | 'scr_r' | 'vv_r' | 'app_b_r';
-type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.${'full' | 'bt'}.${0 | 1}`;
+type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.${'full' | 'bt'}.${0 | 1}`
+  | `lay.web_ios_standalone.x.shift.${0 | 1}`;
 type Key = Screen | Action | Lock | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
   | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `jst.${Screen}.${JsShape}` | `jso.${Screen}.${JsOther}` | `jsat.${string}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
   | `reach.${'tg' | 'web'}.${'ask' | 'ok'}.${'signup' | 'friend' | 'join'}` // the notifications ask (data askDm)
@@ -141,6 +143,11 @@ let hid = document.hidden; // opened in the background: its time says nothing ab
 // else (Android, a computer, the iPhone app's own web view, which has window.kbNative)
 export const platform: Platform = inTelegram ? (onIos ? 'ios' : onAndroid ? 'android' : 'desktop')
   : onIos && !window.kbNative ? ((navigator as { standalone?: boolean }).standalone ? 'web_ios_standalone' : 'web_ios_safari') : 'web_other';
+
+/** Called before splash handoff, after the app's first paint. Only a boolean goes into the existing daily totals. */
+export function checkLaunchLayout(): void {
+  if (platform === 'web_ios_standalone') watchLaunchLayout((shifted) => count(`lay.web_ios_standalone.x.shift.${shifted ? 1 : 0}`));
+}
 
 // The window's numbers for layoutStats.ts, [screen.height - innerHeight, innerHeight - visualViewport.height, innerHeight
 // - #app's bottom]: the first two as this script starts (no layout read), the third at the first useful frame; then all

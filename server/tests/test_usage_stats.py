@@ -61,6 +61,8 @@ def test_android_page_throttled_per_address(env, monkeypatch):
     c, _ = env
     con = db.connect(DB[0])
     monkeypatch.setattr(stats, "PAGE_PER_IP", 2)
+    start = logic.core.now()
+    set_clock(monkeypatch, lambda: start)  # a minute rollover mid-test would reset the per-address count
     for _ in range(5):
         c.post("/api/stats/andr?k=page", headers={"cf-connecting-ip": "10.0.0.7"})
     assert totals(con)["andr.page"] == 2                                   # this address, this minute
@@ -372,6 +374,18 @@ def test_layout_buckets_by_platform(env):
         "web_ios_safari tg x: fullscreen 0/0", "  innerHeight - visualViewport.height: 9-16 1",
         "web_ios_standalone tg x: fullscreen 0/0", "  status bar black-translucent 1/1", "  screen.height - innerHeight: 65+ 1",
         "  innerHeight - #app bottom, resized: 0 1"]
+
+
+def test_launch_shift_is_a_bounded_boolean_and_visible_in_layout_report(env):
+    c, _ = env
+    stats._spent.clear()
+    con = db.connect(DB[0])
+    con.execute("DELETE FROM usage_days")
+    post(c, 13, {"lay.web_ios_standalone.x.shift.1": 99, "lay.web_ios_standalone.x.shift.0": 1,
+                 "lay.web_ios_standalone.x.shift.-8": 1, "lay.web_ios_standalone.x.shift.59": 1,
+                 "lay.web_ios_standalone.x.shift.user13": 1, "lay.ios.x.shift.1": 1})
+    assert totals(con) == {"lay.web_ios_standalone.x.shift.1": 1, "lay.web_ios_standalone.x.shift.0": 1}
+    assert "  launch root shifted 1/2" in stats.layout(con, 1).split("\n")
 
 
 def test_hero_kinds_counted_without_an_item(env):
