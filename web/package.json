@@ -13,7 +13,7 @@
     "e2e:snap": "e2e/linux.sh --project=snap-dark --project=snap-light"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.65.2",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/pdfmake": "^0.3.5",
