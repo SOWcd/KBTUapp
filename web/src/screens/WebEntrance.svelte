@@ -75,7 +75,7 @@
       approved ||= await api.webBotFinish(bot.nonce);
       if (approved) await enter(8000);
     } catch (e) {
-      if (e instanceof ApiErr && e.message === 'web_login') await recoverBot();
+      if (e instanceof ApiErr && e.message === 'web_login' && e.code !== 'rate_limited') await recoverBot(); // a 429 just waits for the next poll
       // A dropped connection leaves the attempt waiting; a completed session is found again on reload.
     } finally { polling = false; }
   }
