@@ -154,8 +154,11 @@
   function leave(fromY = 0) {
     if (gone) return;
     gone = true;
-    // No first layout yet, so there is nothing on screen to animate out.
-    if (!lift) { removeOverlay(overlay.id); return; }
+    // Back before layout, or a full-screen flight with reduced motion, completes immediately.
+    if (!lift || (full && shut && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      removeOverlay(overlay.id);
+      return;
+    }
     // a leaving sheet takes no taps: its buttons are swallowed here, and the scrim's close finds it gone. Was: pointer-events
     // none on the panel and the scrim (a tap went through to what is under), but on iPhone a swipe that starts on a
     // pointer-events: none layer latches the scroll to the document (WebKit bug 222654): Back, a swipe at once within the

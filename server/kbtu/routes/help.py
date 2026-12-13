@@ -10,7 +10,7 @@ from fastapi import APIRouter, Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
-from .. import ai, db, formimport, llm, logic
+from .. import ai, bookings, db, formimport, llm, logic
 from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body, read_upload
 from ..logic import ApiError
 from .shared import Setup
@@ -174,7 +174,8 @@ def add(api: APIRouter, s: Setup) -> None:
             now_cfg = request.app.state.cfg  # the forum's and the subjects' switches: their buttons only where they're on
             msgs, ok = await run_in_threadpool(logic.assistant.prompt, con, v, body, lang, cfg.ask, bool(now_cfg.forum_channel),
                                                logic.subjects.on(now_cfg.subjects_file), timetable=now_cfg.enable_timetable,
-                                               campus_map=now_cfg.enable_campus_map, rooms_file=now_cfg.rooms_file)
+                                               campus_map=now_cfg.enable_campus_map, rooms_file=now_cfg.rooms_file,
+                                               psych=bookings.on(con, now_cfg.psych, v))
             if logic.assistant.DOCS:
                 year = logic.assistant.intake(logic.one(con, "SELECT course FROM students WHERE user_id = ?", v.id))
                 msgs = await run_in_threadpool(logic.assistant.with_docs, msgs, logic.assistant.docs_query(body),
@@ -189,7 +190,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                lead_ok=lambda: logic.assistant.google_yes_now(cfg.db_path, v.id))  # withdrawn meanwhile: not sent
         except ApiError as e:  # no model answer (down, or the day's 30 used): the helplines still come to one in distress
             if e.code in ("unavailable", "rate_limited") and logic.assistant.distress(body.get("q")):
-                return {"text": "", "actions": [], **await run_in_threadpool(logic.assistant.care, con, lang)}
+                return {"text": "", "actions": [], **await run_in_threadpool(logic.assistant.care, con,
+                    logic.assistant.reply_language(body.get("q"), lang))}
             raise
         return await run_in_threadpool(logic.assistant.reply, con, text, ok, lang, msgs[-1]["content"])
 

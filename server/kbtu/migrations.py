@@ -699,15 +699,24 @@ MIGRATIONS: list[tuple[int, str]] = [
     INSERT INTO audit_log (action, target, data, at) SELECT 'org_hide', 'org:' || src, json_object('hidden', json('true'), 'by', 'merge into org ' || dst), unixepoch() FROM mrg;
     DROP TABLE mrg_in;
     DROP TABLE mrg;"""),
+    # Dec 12: 149 is chief psychologist Melita; 155 is the other psychologists. DMP stays in 729.
+    (321, """UPDATE campus_places SET name_en = 'Psychological service: other psychologists',
+        name_ru = '\u041f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0441\u043b\u0443\u0436\u0431\u0430: \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438', name_kk = '\u041f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u044b\u049b \u049b\u044b\u0437\u043c\u0435\u0442: \u0431\u0430\u0441\u049b\u0430 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0442\u0430\u0440',
+        room = '155', location = NULL, verified_at = unixepoch(), updated_at = unixepoch() WHERE code = 'psychologist';
+    INSERT INTO campus_places (kind, code, name_en, name_ru, name_kk, aliases, room, verified_at, updated_at)
+      VALUES ('place', 'chief_psychologist', 'Chief psychologist Melita', '\u0413\u043b\u0430\u0432\u043d\u044b\u0439 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433 \u041c\u0435\u043b\u0438\u0442\u0430', '\u0411\u0430\u0441 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433 \u041c\u0435\u043b\u0438\u0442\u0430',
+        'psychological service, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0441\u043b\u0443\u0436\u0431\u0430, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u044b\u049b \u049b\u044b\u0437\u043c\u0435\u0442', '149', unixepoch(), unixepoch())
+      ON CONFLICT(code) DO UPDATE SET name_en = excluded.name_en, name_ru = excluded.name_ru, name_kk = excluded.name_kk,
+        room = excluded.room, location = NULL, verified_at = excluded.verified_at, updated_at = excluded.updated_at;"""),
     # Code attempts cannot cross into the explicit Telegram approval flow.
-    (321, """DELETE FROM web_bot_logins;
+    (322, """DELETE FROM web_bot_logins;
     ALTER TABLE web_bot_logins DROP COLUMN tries;
     ALTER TABLE web_bot_logins ADD COLUMN device TEXT NOT NULL DEFAULT '';
     ALTER TABLE web_bot_logins ADD COLUMN approval BLOB;
     ALTER TABLE web_bot_logins ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0, 1));
     CREATE UNIQUE INDEX web_bot_logins_approval ON web_bot_logins(approval);"""),
     # Invalidate old approvals. A delivered session keeps its private revocation button until it ends.
-    (322, """DELETE FROM web_bot_logins;
+    (323, """DELETE FROM web_bot_logins;
     DROP INDEX web_bot_logins_approval;
     ALTER TABLE web_bot_logins DROP COLUMN approval;
     ALTER TABLE web_bot_logins DROP COLUMN confirmed;

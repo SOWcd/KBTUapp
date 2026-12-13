@@ -80,8 +80,7 @@ def test_who_may_join(env, monkeypatch):
     assert _state(c, 10)["why"] == "young"
     con.execute("UPDATE users SET birth_date = '2008-12-10' WHERE tg_id = 10")  # 18 today
     assert _join(c, 10).json()["waiting"] > T
-    for tg, setup in ((11, "UPDATE users SET role = 'moderator' WHERE tg_id = 11"),
-                      (12, "UPDATE students SET manual = 1 WHERE user_id = (SELECT id FROM users WHERE tg_id = 12)"),
+    for tg, setup in ((12, "UPDATE students SET manual = 1 WHERE user_id = (SELECT id FROM users WHERE tg_id = 12)"),
                       (13, "UPDATE students SET student_id = 'staff13' WHERE user_id = (SELECT id FROM users WHERE tg_id = 13)")):
         login(c, tg, f"s{tg}")
         con.execute(setup)

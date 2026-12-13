@@ -329,7 +329,7 @@
         onclick={() => sheets.games(!!chessStudent)} />
       <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else).
            shortcut: seasonal, delete this row and the feature after the New Year (Jan 2027) -->
-      {#if chessStudent && areaOn('penpal') && !staff}<Row icon={Mail} title={t('pp.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.penpal(); }} />{/if}
+      {#if chessStudent && areaOn('penpal')}<Row icon={Mail} title={t('pp.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.penpal(); }} />{/if}
     </Group></div>{/if}
   {:else if session.failed}
     <!-- the app couldn't reach us (a bad network at start): not the guest card, which reads as being signed out -->

@@ -8,7 +8,7 @@
   // from the capsule or the sheet's grip, swings in from the clip, then follows the phone's tilt; the
   // holographic strip is the only iridescence and stays inside the card. Data: lib/awards.ts.
   // Every card carries its organisation's medallion in the corner (OrgMedal). Your own badge (`qr`, on Me) has its QR
-  // on the back: a tap on the card or the medallion turns it over to the full-screen QR (MyQr). The code holds only a
+  // on the back: a tap turns the card over, then its QR plate opens the full-screen pass (MyQr). The code holds only a
   // link into the app (your profile), never a student ID. Other people's cards never show it.
   import type { PersonCard } from '../../lib/api';
   import { hero, staffItem } from '../../lib/awards';
@@ -19,6 +19,7 @@
   import Shield from '../../ui/Shield.svelte';
   import Award from '../../ui/Award.svelte';
   import { sheets } from '../../lib/state/sheets';
+  import { chunks, warm } from '../../lib/state/openers';
   import { session } from '../../lib/state/session.svelte';
   import OrgMedal from '../../ui/OrgMedal.svelte';
   import QrCode from '@lucide/svelte/icons/qr-code';
@@ -218,7 +219,10 @@
     // the longest of them ends the turn (reversed, each ends when it is back at its start)
     void Promise.allSettled(mineNow.map((a) => a.finished)).then(done);
   }
-  const toBack = () => flip(true);
+  function toBack() {
+    warm(chunks.myQr); // fetch the large pass while the small badge turns
+    flip(true);
+  }
   function cardTap(e: MouseEvent) {
     if (!(e.target as Element).closest('button')) toBack(); // the photo, the seal and the medallion have their own
   }
@@ -272,13 +276,12 @@
   <div class="swing" bind:this={swing}>
     <div class="strap lan-strap" bind:this={strap} aria-hidden="true"><span>{STRAP[face]}</span></div>
     <!-- on mine a tap on the card shows its back (the medallion is the button for screen readers and keyboards) -->
-    <div class="card" class:flipped class:sb={side} class:flat={turn === 'fold'} bind:this={card}>
+    <div class="card" class:mine class:flipped class:sb={side} class:flat={turn === 'fold'} bind:this={card}>
     <div class="badge" use:glass onclick={mine ? cardTap : undefined} role="presentation" inert={flipped}>
       {#if face === 'sower'}<SowerArt wide />{/if}
       {#if banded(face)}<LanyardBand look={face} wide qr />{/if}
       <span class="slot" aria-hidden="true"></span>
-      <!-- the organisation's medallion where the QR was; on mine it turns the card over to its back, the
-           full-screen QR (MyQr), as a tap anywhere on the card does -->
+      <!-- The medallion is also the keyboard target for turning my badge over. -->
       {#if mine}<button class="medal" onclick={toBack} aria-label={t('me.qr')}><OrgMedal look={face} logo={medalLogo} /><span class="qrhint"><QrCode size={10} strokeWidth={2.4} /></span></button>
       {:else}<span class="medal"><OrgMedal look={face} logo={medalLogo} /></span>{/if}
       <div class="top" class:mine>
@@ -337,7 +340,7 @@
   .rest :global(*) { animation-play-state: paused !important; }
   .prep { position: absolute; inset: 0; z-index: -1; overflow: hidden; visibility: hidden; pointer-events: none; contain: strict; }
   .prep :global(*) { animation: none !important; }
-  .rest .badge { transform: none; } /* and still: a hidden card, or one under the QR's blur (re-blurred on every move) */
+  .rest .badge { transform: none; } /* and still: a hidden card, or one covered by My QR */
   .hang { --kb: linear-gradient(155deg, #2A4FD6, #121A3D 72%); --sh: 8, 12, 34; display: flex; flex-direction: column; align-items: center; perspective: 900px; margin-top: -14px; padding-top: 52px; }
   /* the word sits clear of the clip (it hid behind it at the bottom) */
   /* the strap swings with the card, from its top (it stood still while the card moved) */
@@ -356,6 +359,9 @@
   .card { position: relative; transform-style: preserve-3d; pointer-events: none; }
   .badge, .back { pointer-events: auto; }
   .card.flipped { transform: rotateY(180deg); }
+  /* A sliver of laminate is all that catches the light when both printed sides are edge-on. */
+  .card.mine:not(.flat)::before { content: ''; position: absolute; left: 0; top: 22px; bottom: 22px; width: 2px;
+    transform: translateX(-50%) rotateY(-90deg); background: linear-gradient(90deg, silver, white, gray); }
   /* the fold (ui/turn.ts): no turn in depth, the back lies over the face and the class shows one of them */
   .card.flat.flipped, .card.flat .back { transform: none; }
   .badge, .back { backface-visibility: hidden; -webkit-backface-visibility: hidden; }

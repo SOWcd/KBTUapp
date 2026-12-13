@@ -52,6 +52,7 @@ export const chunks = {
   event: () => import('../../screens/sheets/EventSheet.svelte'),
   person: () => import('../../screens/sheets/PersonSheet.svelte'),
   club: () => import('../../screens/sheets/ClubSheet.svelte'),
+  myQr: () => import('../../screens/profile/MyQr.svelte'),
   ticket: () => import('../../screens/sheets/TicketView.svelte'), // the ticket brings the QR encoder: its own chunk, fetched once the app is idle
   pay: () => import('../../screens/sheets/PaySheet.svelte'),
   awards: () => import('../../screens/profile/AwardsSheet.svelte'),
@@ -126,7 +127,7 @@ export const openers = {
   person: (id: Id, invite?: InviteLanding, search?: string) => invite ? lazy(chunks.person, { id, invite }, 'sheet.person', `invite:${id}:${invite.code}`)
     : asStudent(() => lazy(chunks.person, search ? { id, search } : { id }, 'sheet.person', id), `u_${id}`),
   /** my QR full screen (the back of my badge); `from`: the code tapped there, which it grows out of */
-  myQr: (link: string, p: PersonCard, from?: Element | null) => lazy(() => import('../../screens/profile/MyQr.svelte'), { link, p, from }),
+  myQr: (link: string, p: PersonCard, from?: Element | null) => lazy(chunks.myQr, { link, p, from }),
   /** Admin → Awards → Show QR: the award's rotating code full screen, for the hall's cameras */
   badgeQr: (award: Manual, code: GrantItem['code']) => lazy(() => import('../../screens/admin/BadgeQr.svelte'), { award, code }),
   /** a new photo of me (or a club logo) framed in a rounded square; the square crop, or null when cancelled */

@@ -1,0 +1,29 @@
+{
+  "_type": "playlist",
+  "id": "synthetic-club-channel",
+  "title": "kbtuchess",
+  "extractor": "tiktok:user",
+  "entries": [
+    {
+      "_type": "url",
+      "ie_key": "TikTok",
+      "id": "7300000000000000002",
+      "url": "https://www.tiktok.com/@kbtuchess/video/7300000000000000002",
+      "title": "Chess night",
+      "description": "Chess night\nJoin our club",
+      "timestamp": 1797076800,
+      "thumbnails": [
+        {"id": "cover", "url": "https://p16-sign.tiktokcdn.com/club-cover.jpeg"}
+      ]
+    },
+    {
+      "_type": "url",
+      "ie_key": "TikTok",
+      "id": "7300000000000000001",
+      "url": "https://www.tiktok.com/@kbtuchess/video/7300000000000000001",
+      "title": "Training",
+      "upload_date": "20261211",
+      "thumbnail": "https://p16-sign.tiktokcdn-eu.com/club-training.jpeg"
+    }
+  ]
+}
