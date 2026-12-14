@@ -319,7 +319,7 @@ def test_bot_nonce_and_cookie_are_fresh_and_hashed(browser):
     assert len(bytes.fromhex(nonce)) == 16 and web_auth.BOT_AGE == 120
     assert r.json()["url"] == f"https://t.me/{cfg.bot_username}?start=login_{nonce}"
     assert "no-store" in r.headers["cache-control"]
-    for flag in ("HttpOnly", "Secure", "SameSite=lax", "Path=/", "Max-Age=120"):
+    for flag in ("HttpOnly", "Secure", "SameSite=lax", "Path=/", "Max-Age=180"):
         assert flag in r.headers["set-cookie"]
     assert "Domain=" not in r.headers["set-cookie"]
     with db.connect(cfg.db_path) as con:
@@ -350,7 +350,7 @@ def test_bot_start_registers_and_issues_a_session_without_a_tap(browser):
     assert c.get("/api/me", headers=WEB).json()["id"] == u["id"]
 
 
-def test_bot_collection_uses_normal_session_once(browser):
+def test_bot_collection_retries_the_same_normal_session(browser):
     c, cfg = browser
     photo = "https://t.me/i/userpic/320/test.jpg"
     assert sign_in(c, widget(photo_url=photo)).status_code == 204
@@ -363,18 +363,22 @@ def test_bot_collection_uses_normal_session_once(browser):
     assert signed.status_code == 204 and "no-store" in signed.headers["cache-control"]
     assert c.get("/api/me", headers=WEB).json()["id"] == classic["id"]
     assert c.get("/api/me", headers={**WEB, "Cookie": f"{web_auth.COOKIE}={old}"}).status_code == 401
-    assert web_auth.BOT_COOKIE not in c.cookies
+    assert c.cookies[web_auth.BOT_COOKIE] == cookie
     with db.connect(cfg.db_path) as con:
         assert con.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0] == 1
         assert con.execute("SELECT tg_photo_url FROM users WHERE tg_id = 715").fetchone()[0] == photo
-        row = con.execute("SELECT browser, tg_id, session, revocation FROM web_bot_logins").fetchone()
-        assert row["browser"] is None and row["tg_id"] == 715 and row["session"] is not None and row["revocation"] is not None
+        row = con.execute("SELECT browser, tg_id, session, revocation, collected_at FROM web_bot_logins").fetchone()
+        assert row["browser"] == web_auth._digest(cookie) and row["collected_at"] is not None and row["tg_id"] == 715 and row["session"] is not None and row["revocation"] is not None
         log = con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'web_sign_in' ORDER BY id DESC").fetchone()
         assert tuple(log) == (classic["id"], f"user:{classic['id']}", '{"provider": "bot"}')
-    assert bot_finish(c, nonce, Cookie=f"{web_auth.BOT_COOKIE}={cookie}").status_code == 403
+    token = c.cookies[web_auth.COOKIE]
+    assert bot_finish(c, nonce, Cookie=f"{web_auth.BOT_COOKIE}={cookie}").status_code == 204
+    assert c.cookies[web_auth.COOKIE] == token
+    assert bot_finish(c, nonce).status_code == 204  # Retrying with the new session cookie must not revoke itself.
+    assert c.get("/api/me", headers=WEB).status_code == 200
 
 
-def test_bot_two_finish_requests_collect_only_once(browser):
+def test_bot_two_finish_requests_collect_the_same_session(browser):
     c, cfg = browser
     nonce = bot_start(c)
     bot_button(cfg, nonce)
@@ -385,13 +389,14 @@ def test_bot_two_finish_requests_collect_only_once(browser):
         other = TestClient(c.app, base_url=ORIGIN, cookies=cookies)
         try:
             barrier.wait(timeout=10)
-            return bot_finish(other, nonce).status_code
+            response = bot_finish(other, nonce)
+            return response.status_code, other.cookies.get(web_auth.COOKIE)
         finally:
             other.close()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: finish(), range(2)))
-    assert sorted(results) == [204, 403]
+    assert results[0] == results[1] and results[0][0] == 204 and results[0][1]
     with db.connect(cfg.db_path) as con:
         assert con.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0] == 1
 
@@ -425,22 +430,30 @@ def test_bot_forwarded_link_can_be_revoked_before_or_after_collection(browser, m
     assert bot_tap(cfg, undo, monkeypatch, uid=716)[0]["text"] in bot_text("web_login_gone")
 
 
-def test_bot_revocation_survives_nonce_expiry_and_keeps_other_sessions(browser, monkeypatch):
+@pytest.mark.parametrize("age", [0, 86400])
+def test_bot_revocation_survives_nonce_expiry_and_ends_all_user_sessions(browser, monkeypatch, age):
     c, cfg = browser
     start = logic.now()
     set_clock(monkeypatch, lambda: start)
     other = TestClient(c.app, base_url=ORIGIN)
     assert sign_in(other).status_code == 204
+    stranger = TestClient(c.app, base_url=ORIGIN)
+    assert sign_in(stranger, widget(716)).status_code == 204
+    pending = TestClient(c.app, base_url=ORIGIN)
+    pending_nonce = bot_start(pending)
+    bot_button(cfg, pending_nonce)
     nonce = bot_start(c)
     undo = bot_button(cfg, nonce)
     assert bot_finish(c, nonce).status_code == 204
-    set_clock(monkeypatch, lambda: start + 86400)
+    set_clock(monkeypatch, lambda: start + age)
     with db.connect(cfg.db_path) as con:
         web_auth.forget(con, logic.now())
     assert c.get("/api/me", headers=WEB).status_code == 200
     bot_tap(cfg, undo, monkeypatch)
     assert c.get("/api/me", headers=WEB).status_code == 401
-    assert other.get("/api/me", headers=WEB).status_code == 200
+    assert other.get("/api/me", headers=WEB).status_code == 401
+    assert bot_finish(pending, pending_nonce).status_code == 403
+    assert stranger.get("/api/me", headers=WEB).status_code == 200
 
 
 @pytest.mark.parametrize("chat,sender", [
@@ -651,3 +664,45 @@ def test_sign_in_log_lasts_ninety_days(browser, monkeypatch):
         with db.connect(cfg.db_path) as con:
             logic.stats_day(con)
             assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'web_sign_in'").fetchone()[0] == left
+
+
+def test_bot_lost_collection_response_recovers_for_sixty_seconds(browser, monkeypatch):
+    c, cfg = browser
+    start = logic.now()
+    set_clock(monkeypatch, lambda: start)
+    nonce = bot_start(c)
+    cookie = c.cookies[web_auth.BOT_COOKIE]
+    bot_button(cfg, nonce)
+    set_clock(monkeypatch, lambda: start + 119)
+    # The server commits but its response, including Set-Cookie, never reaches this browser.
+    lost = TestClient(c.app, base_url=ORIGIN, cookies=dict(c.cookies))
+    assert bot_finish(lost, nonce).status_code == 204
+    token = lost.cookies[web_auth.COOKIE]
+    set_clock(monkeypatch, lambda: start + 178)
+    with db.connect(cfg.db_path) as con:
+        web_auth.forget(con, logic.now())  # The original nonce expired; a collected session must survive.
+    assert bot_finish(c, nonce).status_code == 204
+    assert c.cookies[web_auth.COOKIE] == token
+    assert c.get("/api/me", headers=WEB).status_code == 200
+    set_clock(monkeypatch, lambda: start + 179)
+    # A retry does not extend the original collection deadline.
+    assert bot_finish(c, nonce, Cookie=f"{web_auth.BOT_COOKIE}={cookie}").status_code == 403
+    with db.connect(cfg.db_path) as con:
+        web_auth.forget(con, logic.now())
+        assert con.execute("SELECT browser FROM web_bot_logins").fetchone()[0] is None
+    assert c.get("/api/me", headers=WEB).status_code == 200
+
+
+@pytest.mark.parametrize("action", ["logout", "logout-all", "not-me"])
+def test_bot_collection_retry_never_restores_a_revoked_session(browser, monkeypatch, action):
+    c, cfg = browser
+    nonce = bot_start(c)
+    cookie = c.cookies[web_auth.BOT_COOKIE]
+    undo = bot_button(cfg, nonce)
+    assert bot_finish(c, nonce).status_code == 204
+    if action == "not-me":
+        bot_tap(cfg, undo, monkeypatch)
+    else:
+        assert c.post(f"/api/web/{action}", headers=WRITE).status_code == 204
+    assert bot_finish(c, nonce, Cookie=f"{web_auth.BOT_COOKIE}={cookie}").status_code == 403
+    assert c.get("/api/me", headers=WEB).status_code == 401

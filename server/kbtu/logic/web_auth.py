@@ -14,6 +14,8 @@ from .daily import day_of, visit
 COOKIE = "__Host-kb-session"
 BOT_COOKIE = "__Host-kb-login"
 BOT_AGE = 120
+BOT_RETRY = 60
+BOT_LINK_DELAY = 600
 BOT_WINDOW = 300
 BOT_LIMIT = 100  # per IP in five minutes, spent attempts too: the whole campus is one IP
 IDLE = 60 * 86400
@@ -92,7 +94,7 @@ def bot_start(con, cookie: str, agent: str, ip: str, key: bytes, t: int) -> tupl
 def bot_cancel(con, cookie: str) -> None:
     """Replacing a pending login also ends any session the bot issued for it."""
     binding = _digest(cookie)
-    con.execute("DELETE FROM web_sessions WHERE digest IN (SELECT session FROM web_bot_logins WHERE browser = ?)", (binding,))
+    con.execute("DELETE FROM web_sessions WHERE digest IN (SELECT session FROM web_bot_logins WHERE browser = ? AND collected_at IS NULL)", (binding,))
     con.execute("UPDATE web_bot_logins SET browser = NULL WHERE browser = ?", (binding,))
 
 
@@ -140,7 +142,7 @@ def bot_delivered(con, undo: str, uid: int) -> None:
 
 
 def bot_revoke(con, undo: str, tg: dict) -> bool:
-    """The account's private button ends exactly this session, before or after browser collection."""
+    """The account's private button ends all its web sessions, including other forwarded attempts."""
     uid = tg.get("id")
     if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot"):
         return False
@@ -148,26 +150,30 @@ def bot_revoke(con, undo: str, tg: dict) -> bool:
         row = one(con, "SELECT digest, session FROM web_bot_logins WHERE revocation = ? AND tg_id = ?", _bot_digest(undo), uid)
         if row is None:
             return False
-        con.execute("DELETE FROM web_sessions WHERE digest = ?", (row["session"],))
+        user = one(con, "SELECT id FROM users WHERE tg_id = ?", uid)
+        if user is not None:
+            revoke_all(con, user["id"])
         con.execute("UPDATE web_bot_logins SET browser = NULL, revocation = NULL WHERE digest = ?", (row["digest"],))
         return True
 
 
 def bot_consume(con, nonce: object, cookie: str, old_token: str, key: bytes, t: int) -> str | None:
-    """Inside a transaction: collect once, only with the starting browser's cookie and a live session."""
-    row = one(con, "SELECT * FROM web_bot_logins WHERE digest = ? AND browser = ? AND created_at > ?",
-              _bot_digest(nonce), _digest(cookie), t - BOT_AGE)
+    """Inside a transaction: retry a lost response for 60 seconds with the same browser cookie and session."""
+    row = one(con, """SELECT * FROM web_bot_logins WHERE digest = ? AND browser = ? AND
+              ((collected_at IS NULL AND created_at > ?) OR collected_at > ?)""",
+              _bot_digest(nonce), _digest(cookie), t - BOT_AGE, t - BOT_RETRY)
     if row is None:
         raise ApiError("forbidden", "web_login")
     if row["tg_id"] is None:
         return None
-    if row["session"] is None:
+    if row["session"] is None or not one(con, "SELECT 1 FROM web_sessions WHERE digest = ?", row["session"]):
         raise ApiError("forbidden", "web_login")
     if not row["notified"]:
         return None
     token = _bot_session(row, key)
-    con.execute("UPDATE web_bot_logins SET browser = NULL WHERE digest = ?", (row["digest"],))
-    revoke(con, old_token)
+    con.execute("UPDATE web_bot_logins SET collected_at = COALESCE(collected_at, ?) WHERE digest = ?", (t, row["digest"]))
+    if old_token != token:
+        revoke(con, old_token)
     return token
 
 
@@ -195,7 +201,8 @@ def revoke_demo(con) -> None:
 def forget(con, t: int) -> None:
     # Uncollected sessions expire with their nonce. Collected sessions keep their undo button until sign-out.
     con.execute("""DELETE FROM web_sessions WHERE digest IN (
-        SELECT session FROM web_bot_logins WHERE browser IS NOT NULL AND created_at <= ?)""", (t - BOT_AGE,))
+        SELECT session FROM web_bot_logins WHERE browser IS NOT NULL AND collected_at IS NULL AND created_at <= ?)""", (t - BOT_AGE,))
+    con.execute("UPDATE web_bot_logins SET browser = NULL WHERE browser IS NOT NULL AND collected_at <= ?", (t - BOT_RETRY,))
     con.execute("DELETE FROM web_sessions WHERE last_used_at <= ?", (t - IDLE,))
     con.execute(f"""DELETE FROM web_sessions WHERE digest IN (
         SELECT s.digest FROM {_SESSION_USER} WHERE s.created_at <= ? - ({_AGE_LIMIT})

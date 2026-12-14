@@ -2014,7 +2014,7 @@ CREATE TABLE web_bot_logins (
       ip BLOB NOT NULL,
       created_at INTEGER NOT NULL,
       tg_id INTEGER,
-      device TEXT NOT NULL DEFAULT '', session BLOB REFERENCES web_sessions(digest) ON DELETE SET NULL, revocation BLOB, notified INTEGER NOT NULL DEFAULT 0 CHECK (notified IN (0, 1))) STRICT;
+      device TEXT NOT NULL DEFAULT '', session BLOB REFERENCES web_sessions(digest) ON DELETE SET NULL, revocation BLOB, notified INTEGER NOT NULL DEFAULT 0 CHECK (notified IN (0, 1)), collected_at INTEGER) STRICT;
 CREATE TABLE web_login_used (
       digest BLOB PRIMARY KEY,
       expires_at INTEGER NOT NULL

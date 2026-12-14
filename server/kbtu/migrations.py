@@ -726,4 +726,6 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE web_bot_logins ADD COLUMN notified INTEGER NOT NULL DEFAULT 0 CHECK (notified IN (0, 1));
     CREATE UNIQUE INDEX web_bot_logins_revocation ON web_bot_logins(revocation);
     CREATE INDEX web_bot_logins_session ON web_bot_logins(session);"""),
+    # Recover a lost collection response without minting another session.
+    (324, "ALTER TABLE web_bot_logins ADD COLUMN collected_at INTEGER;"),
 ]

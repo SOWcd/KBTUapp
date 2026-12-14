@@ -47,7 +47,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                            request.headers.get("user-agent", ""), _visitor_ip(request), cfg.token_key, logic.now())
         response = JSONResponse({"nonce": nonce, "url": f"https://t.me/{cfg.bot_username}?start=login_{nonce}"},
                                 headers={"Cache-Control": "no-store"})
-        response.set_cookie(web_auth.BOT_COOKIE, cookie, max_age=web_auth.BOT_AGE, secure=True, httponly=True, samesite="lax", path="/")
+        response.set_cookie(web_auth.BOT_COOKIE, cookie, max_age=web_auth.BOT_AGE + web_auth.BOT_RETRY, secure=True, httponly=True, samesite="lax", path="/")
         return response
 
     @api.post("/api/web/bot/finish", status_code=204)
@@ -61,7 +61,8 @@ def add(api: APIRouter, s: Setup) -> None:
         if not token:
             return JSONResponse({"pending": True}, headers={"Cache-Control": "no-store"})
         response = _signed_in(token)
-        response.delete_cookie(web_auth.BOT_COOKIE, secure=True, httponly=True, samesite="lax", path="/")
+        response.set_cookie(web_auth.BOT_COOKIE, request.cookies[web_auth.BOT_COOKIE], max_age=web_auth.BOT_RETRY,
+                            secure=True, httponly=True, samesite="lax", path="/")
         return response
 
     @api.post("/api/web/logout", status_code=204)
@@ -109,10 +110,17 @@ def add(api: APIRouter, s: Setup) -> None:
         return _signed_in(token)
 
     @api.post("/api/me/logins/apple", status_code=204)
-    def link_apple(con: Con, v: Me, body: dict = Body(...)):
+    def link_apple(request: Request, con: Con, v: Me, body: dict = Body(...)):
         sub = apple_subject(body)
         with db.tx(con):
-            logic.apple.link_apple(con, v.id, body, sub, logic.now())
+            t = logic.now()
+            if token := getattr(request.state, "web_token", ""):
+                # Recheck under the write lock: a concurrent "not me" must win before an identity is linked.
+                web_auth.lookup(con, token, cfg.admins)
+                if logic.one(con, """SELECT 1 FROM web_bot_logins b JOIN web_sessions s ON s.digest = b.session
+                        WHERE s.digest = ? AND s.created_at > ?""", web_auth._digest(token), t - web_auth.BOT_LINK_DELAY):
+                    raise ApiError("forbidden", "web_login")
+            logic.apple.link_apple(con, v.id, body, sub, t)
 
     @api.delete("/api/me/logins/apple", status_code=204)
     def unlink_apple(request: Request, con: Con, v: Me):

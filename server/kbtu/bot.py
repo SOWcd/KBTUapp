@@ -26,6 +26,8 @@ from pathlib import Path
 
 import anyio.to_thread
 import httpx
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import ai, db, llm, logic, mtbot, receipt, texts, tgc, userbot, video
 from .config import Config
@@ -330,6 +332,12 @@ def _save(cfg: Config, con, offset: int, busy: bool, reply: dict | None = None, 
     handled before a stop or a crash is handled again. busy: the update at `offset` has started (a crash may leave it
     half done); reply: its answer, the work behind it done, which the next process sends if this one dies sending it.
     Best effort, a second at most: a skipped write costs only this (Telegram's own confirmation at the next poll holds)."""
+    if reply and any(str(b.get("callback_data") or "").startswith("wr:")
+                     for row in (reply.get("reply_markup") or {}).get("inline_keyboard", []) for b in row):
+        # The retry must recover the same return URL, but its nonce must not sit in plaintext in meta.
+        iv = os.urandom(12)
+        key = hmac.digest(cfg.token_key, b"web-login-bot-retry", "sha256")
+        reply = {"sealed_login": (iv + AESGCM(key).encrypt(iv, json.dumps(reply).encode(), b"bot_offset")).hex()}
     _meta(con, "bot_offset", {"bot": cfg.bot_token.split(":")[0], "next": offset, "at": int(time.time()),
                               **({"busy": 1} if busy else {}), **({"reply": reply} if reply else {})}, ms)
 
@@ -383,7 +391,15 @@ def _resume(cfg: Config, con) -> tuple[int, dict | None]:
     if isinstance(vids, list):
         _video_seen.update(i for i in vids if type(i) is int)
     _replay = s["next"] if s.get("busy") else None
-    return s["next"], s["reply"] if age <= FRESH and isinstance(s.get("reply"), dict) else None
+    reply = s["reply"] if age <= FRESH and isinstance(s.get("reply"), dict) else None
+    if reply and "sealed_login" in reply:
+        try:
+            sealed = bytes.fromhex(reply["sealed_login"])
+            key = hmac.digest(cfg.token_key, b"web-login-bot-retry", "sha256")
+            reply = json.loads(AESGCM(key).decrypt(sealed[:12], sealed[12:], b"bot_offset"))
+        except (InvalidTag, ValueError, TypeError):
+            reply = None
+    return s["next"], reply
 
 
 async def _drain() -> None:

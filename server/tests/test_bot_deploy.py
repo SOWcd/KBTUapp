@@ -433,3 +433,26 @@ def test_interrupted_login_revocation_is_replayed(env):
     with db.connect(cfg.db_path) as con:
         assert con.execute("SELECT 1 FROM web_sessions WHERE digest = ?", (web_auth._digest(token),)).fetchone() is None
     assert tg.said("editMessageText") == [715]
+
+
+@pytest.mark.parametrize("damaged", [False, True])
+def test_login_retry_keeps_the_return_nonce_encrypted(env, damaged):
+    from test_web_auth import bot_reply
+    from kbtu.logic import web_auth
+
+    _, cfg = env
+    with db.connect(cfg.db_path) as con:
+        nonce, _ = web_auth.bot_start(con, "", "iPhone Safari/605.1", "192.0.2.1", cfg.token_key, int(time.time()))
+    reply = bot_reply(cfg, nonce)
+    with db.connect(cfg.db_path) as con:
+        bot._save(cfg, con, 100, False, reply)
+        stored = con.execute("SELECT value FROM meta WHERE key = 'bot_offset'").fetchone()[0]
+        assert nonce not in stored and "sealed_login" in stored
+        if damaged:
+            state = json.loads(stored)
+            sealed = state["reply"]["sealed_login"]
+            state["reply"]["sealed_login"] = sealed[:-2] + ("00" if sealed[-2:] != "00" else "01")
+            con.execute("UPDATE meta SET value = ? WHERE key = 'bot_offset'", (json.dumps(state),))
+        assert bot._resume(cfg, con) == (100, None if damaged else reply)
+        assert bot._resume(cfg, con) == (100, None)
+    assert nonce in reply["reply_markup"]["inline_keyboard"][0][0]["url"]  # Saving did not mutate the live reply.

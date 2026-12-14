@@ -26,7 +26,7 @@
   let entered = $state(false);
   let busy = $state(false), loginFailed = $state(false), stuck = $state(false);
   // The home-screen app keeps its own cookie while Telegram is in front, including across an iOS page reload.
-  const BOT = 'kb-bot-login', BOT_AGE = 120_000; // web_auth.BOT_AGE
+  const BOT = 'kb-bot-login', BOT_AGE = 120_000, BOT_RETRY = 60_000; // web_auth.BOT_AGE / BOT_RETRY
   let bot = $state<{ nonce: string; url: string; until: number } | null>(keptBot());
   let polling = false, signed = false;
 
@@ -41,7 +41,7 @@
     }
     try {
       const b = JSON.parse(localStorage.getItem(BOT) ?? 'null');
-      return b && typeof b.nonce === 'string' && /^[0-9a-f]{32}$/.test(b.nonce) && b.until > Date.now() ? b : null;
+      return b && typeof b.nonce === 'string' && /^[0-9a-f]{32}$/.test(b.nonce) && b.until + BOT_RETRY > Date.now() ? b : null;
     } catch { return null; }
   }
 
@@ -79,7 +79,8 @@
     if (!bot || entered || busy || polling || view !== 'signin' || document.visibilityState !== 'visible') return;
     polling = true;
     try {
-      if (!signed && bot.until <= Date.now()) { await recoverBot(); return; }
+      if (!signed && bot.until + BOT_RETRY <= Date.now()) { await recoverBot(); return; }
+      // The server expires uncollected attempts at two minutes; a lost collection gets one minute to retry.
       signed ||= await api.webBotFinish(bot.nonce);
       if (signed) await enter(8000);
     } catch (e) {
