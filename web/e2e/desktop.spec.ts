@@ -62,6 +62,22 @@ test('the home screen', async ({ open }) => {
   await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
+// the map's own look (its menu's first tile): the side pills over it and the menu turn with it, never a theme behind
+test('the campus map: the pills take the map\'s look', async ({ open }) => {
+  const p = await settled(await open('Ali'));
+  await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
+  await pill(p, 'web.menu').click();
+  await p.page.locator('header').getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
+  await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
+  await pill(p, 'common.more').click();
+  await p.page.getByRole('menuitem', { name: tr('theme.light'), exact: true }).click();
+  await expect(p.page.locator('.bar-theme')).toHaveClass(/theme-light/);
+  await shot(p, 'desktop-map-light');
+  await pill(p, 'common.more').click();
+  await expect(p.page.getByRole('menuitem', { name: tr('theme.dark'), exact: true })).toBeVisible();
+  await shot(p, 'desktop-map-light-menu');
+});
+
 test('an event open', async ({ open }) => {
   const p = await settled(await open('Ali', { path: '/?startapp=ev_1' })); // the Open Mic by its link
   await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' })).toBeVisible();

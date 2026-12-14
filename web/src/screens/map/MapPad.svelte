@@ -52,10 +52,11 @@
   import Segmented from '../../ui/Segmented.svelte';
   import MapSheet from './MapSheet.svelte';
 
-  // see: the map button beside the main one (a route's ends): what is typed shown on the map, or the map to tap on
-  let { title, go, point, placeTab, groups, check, onsubmit, onclose, start = '', see }: {
+  // see: the map button beside the main one (a route's ends): what is typed shown on the map, or the map to tap on.
+  // exit: "Find the exit" beside the main one (the map's search): the way out of the building from where I stand
+  let { title, go, point, placeTab, groups, check, onsubmit, onclose, start = '', see, exit }: {
     title: string; go: string; point: 'a' | 'b'; placeTab: string; groups: { title?: string; tiles: PadTile[] }[];
-    check: (text: string) => PadCheck; onsubmit: (text: string) => void; onclose: () => void; start?: string; see?: (text: string) => void;
+    check: (text: string) => PadCheck; onsubmit: (text: string) => void; onclose: () => void; start?: string; see?: (text: string) => void; exit?: () => void;
   } = $props();
 
   const example = EX[Math.floor(Math.random() * EX.length)] ?? '305';
@@ -131,6 +132,7 @@
   </div>
   <div class="btns">
     {#if see}<Button kind="gray" size="l" onclick={() => see(res.ok ? typed : '')}>{#snippet icon()}<MapPin size={18} />{/snippet}{t('pad.onMap')}</Button>{/if}
+    {#if exit}<Button kind="gray" size="l" onclick={exit}>{#snippet icon()}<DoorOpen size={18} />{/snippet}{t('route.out')}</Button>{/if}
     <Button size="l" full disabled={!res.ok} onclick={submit}>{go}</Button>
   </div>
 </MapSheet>

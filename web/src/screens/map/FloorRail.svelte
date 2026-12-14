@@ -2,7 +2,8 @@
   // The campus map's floors: a glass capsule of six numbers and the tab bar's lens on the one shown. At the top of the
   // map it takes the map's gestures (floorSwipe.ts hands over the listeners, the lens's place `kp` and whether the last
   // touch was a drag); on the way it is the step card's last row (`wide`: a quiet fill there, glass on glass is never
-  // drawn); in the header's row (`head`) the capsule's height, its floors sharing the room between Telegram's buttons.
+  // drawn); in the header's row (`head`) the side pills' height and their type (one row of three alike), its floors
+  // sharing the room between Telegram's buttons.
   // A dot marks the floors a route passes.
   import { t } from '../../lib/i18n/index.svelte';
   import { glass } from '../../ui/glass';
@@ -30,8 +31,10 @@
   .rail.dragging { transition: none; }
   .rail.wide { --fb: calc((100% - 6px) / 6); }
   .rail.head { --fb: min(36px, calc((100vw - 204px) / var(--n))); }
-  .head button { height: 32px; }
-  .head button::before { inset: -6px 0; }
+  .rail.head { padding: 2px; }
+  .head .knob { left: 2px; top: 2px; bottom: 2px; }
+  .head button { height: 30px; font: 600 var(--fs-body)/1 var(--font-text); font-variant-numeric: tabular-nums; }
+  .head button::before { inset: -7px 0; }
   .knob { position: absolute; left: 3px; top: 3px; bottom: 3px; width: var(--fb); translate: calc(var(--kp) * 100%) 0; border-radius: var(--r-full); pointer-events: none;
     background: linear-gradient(var(--lens-top), transparent 70%), var(--lens); box-shadow: var(--lens-shadow); }
   .knob::after { content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit;
