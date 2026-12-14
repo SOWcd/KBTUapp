@@ -70,7 +70,7 @@ let hinted = false;
 export const dmSheet = () => import('../../screens/sheets/DmSheet.svelte');
 let dmHinted = false;
 export function dmHint() {
-  if (dmHinted || !session.me || session.me.canDm || session.banned || session.revoked) return;
+  if (dmHinted || !session.me || session.me.canDm || session.me.demo || session.banned || session.revoked) return; // the store reviewer has no Telegram
   dmHinted = true;
   return lazy(dmSheet, {});
 }
