@@ -53,9 +53,9 @@
     const albums = new Map(data.galleryAlbums.map((a) => [`e${a.id}`, a]));
     const out = [...by].map(([key, photos]) => {
       const a = albums.get(key), ev = photos[0].event;
-      return { key, photos, id: ev?.id, cover: undefined as GalleryAlbum | undefined, title: ev ? a?.title ?? ev.title : t(`gallery.place.${key as Place | 'none'}`), meta: meta(a?.at, photos.length) };
+      return { key, photos, id: ev?.id, cover: undefined as GalleryAlbum['cover'] | undefined, title: ev ? a?.title ?? ev.title : t(`gallery.place.${key as Place | 'none'}`), meta: meta(a?.at, photos.length) };
     });
-    for (const a of data.galleryAlbums) if (!by.has(`e${a.id}`)) out.push({ key: `e${a.id}`, photos: [], id: a.id, cover: a, title: a.title, meta: meta(a.at, a.n) });
+    for (const a of data.galleryAlbums) if (!by.has(`e${a.id}`)) out.push({ key: `e${a.id}`, photos: [], id: a.id, cover: a.cover, title: a.title, meta: meta(a.at, a.n) });
     return out;
   });
   // as drawn: the viewer swipes in this order

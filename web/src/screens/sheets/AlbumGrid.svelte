@@ -25,7 +25,7 @@
   const look = variant('gallery');
 
   const photos = $derived(list());
-  let grid: HTMLDivElement;
+  let grid = $state<HTMLDivElement>();
 
   // the square a photo lives in: brought into view first, so the viewer closes into a place you can see
   function cell(p: AlbumPhoto): Element | null {
