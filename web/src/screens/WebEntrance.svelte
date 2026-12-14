@@ -106,7 +106,7 @@
   // (owner, Dec 8: everything still came through the bot). Yes is the same tap as the switch: consent, then the prompt.
   const OFFERED = 'kb-push-offered';
   function offerPush() {
-    if (!pushOfferable() || localStorage.getItem(OFFERED)) return;
+    if (session.me?.demo || !pushOfferable() || localStorage.getItem(OFFERED)) return;
     localStorage.setItem(OFFERED, '1');
     void offerWebPush(t('set.pushOffer'));
   }
@@ -114,6 +114,7 @@
   // the iPhone app: Apple's own prompt once, then this phone's token each launch and return (it can change), for this
   // session only; notifications turned off in iOS Settings take the token off the server
   async function syncPush() {
+    if (session.me?.demo) return;
     try {
       const r = await pushToken();
       if (r && 'token' in r) await api.pushDevice(r.token, APPLE_CONSENT);

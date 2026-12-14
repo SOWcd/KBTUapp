@@ -359,6 +359,7 @@ export interface LentStudio { membership: Membership; roles: { key: string; leve
 /** an area a deployment can switch off: `portal` is the university's own sign-in */
 export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal';
 export interface Me {
+  demo?: boolean; // authenticated store review; writes are simulated only in this tab
   birthDate?: string | null; // full ISO date, only in my own account
   birthdayToday?: boolean;
   birthdayNotify?: boolean;

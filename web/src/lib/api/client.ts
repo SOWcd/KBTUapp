@@ -91,10 +91,26 @@ async function visible(account: AbortSignal): Promise<void> {
   });
 }
 
+// Enabled only by a fresh authenticated /me answer, never a cache or a query parameter.
+let demo: import('./demo').Demo | undefined;
+const demoRead = (path: string) => {
+  const p = path.split('?')[0];
+  return ['/me', '/events', '/events/past', '/orgs', '/posts', '/castings', '/map/graph', '/map/rooms'].includes(p)
+    || /^\/(events|orgs)\/\d+$/.test(p);
+};
+const clearDemo = () => { demo?.dispose(); demo = undefined; };
+if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) addEventListener(event, clearDemo);
+
 // exported for lib/api/akoTeam.ts, the admissions desk's calls: kept out of the start bundle
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
   if (accountClosed()) throw new ApiErr('forbidden', 'init_data');
   const account = accountRequest();
+  if (demo && !(method === 'GET' && demoRead(path)) && path !== '/web/logout') {
+    const active = demo;
+    const data = await active.call(method, path, body, <R>(path: string) => call<R>('GET', path));
+    if (account.aborted || accountClosed() || demo !== active) throw new ApiErr('forbidden', 'init_data');
+    return data as T;
+  }
   let r: Response, data: unknown;
   const raw = body instanceof Blob; // a file goes as the body itself (POST /api/photos)
   for (let resumed = false; ; resumed = true) {
@@ -170,7 +186,16 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   if (!r.ok) throw new ApiErr((data as ApiError | null)?.error ?? 'unavailable', (data as ApiError | null)?.message || undefined, (data as Record<string, unknown> | null) ?? {}, r.status);
   // an event the creator made in the Studio: its routes go as the club's from here on
   if (staffOrg.full && method === 'POST' && path === `/orgs/${staffOrg.id}/events`) staffOrg.events.add((data as { id: Id }).id);
-  return localize(data) as T;
+  if (method === 'GET' && /^\/me(?:\?|$)/.test(path)) {
+    const me = data as Me;
+    if (!me.demo || tg.initData) clearDemo();
+    else if (!demo || demo.owner !== me.id) {
+      const { Demo } = await import('./demo');
+      if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
+      clearDemo(); demo = new Demo(me);
+    }
+  }
+  return localize(demo ? demo.decorate(path, data) : data) as T;
 }
 
 // what the server has in the viewer's language: a school's name, description and short name (kbtu.edu.kz), a

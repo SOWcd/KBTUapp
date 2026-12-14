@@ -231,8 +231,8 @@ def lookup(con, token: str, admins: frozenset[int]):
 
 def touch(con, token: str, u, admins: frozenset[int], seen_every: int) -> bool:
     t = core.now()
-    promote = u["tg_id"] in admins and u["role"] != "admin"
-    seen = t - u["seen_at"] > seen_every or day_of(t) != day_of(u["seen_at"])
+    promote = u["tg_id"] != DEMO_TG_ID and u["tg_id"] in admins and u["role"] != "admin"
+    seen = u["tg_id"] != DEMO_TG_ID and (t - u["seen_at"] > seen_every or day_of(t) != day_of(u["seen_at"]))
     if t <= u["last_used_at"] and not (seen or promote):
         return False
 

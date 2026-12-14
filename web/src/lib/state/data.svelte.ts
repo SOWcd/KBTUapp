@@ -643,8 +643,8 @@ export function put(card: EventCard): void {
   }
   // The list refresh and the idle snapshot can both come after the student closes the app.
   const owner = recovery.scope();
-  if (owner) void import('../offlineTickets').then((m) => {
-    if (recovery.scope() === owner) return m.keepTickets(card, !data.offline);
+  if (owner && !session.me?.demo) void import('../offlineTickets').then((m) => {
+    if (recovery.scope() === owner && !session.me?.demo) return m.keepTickets(card, !data.offline);
   }).catch(() => {});
 }
 
@@ -846,7 +846,7 @@ export type Moment = 'signup' | 'friend' | 'join';
 const WHY = { signup: 'dm.why', friend: 'dm.whyFriend', join: 'dm.whyJoin' } as const;
 const PUSH = { signup: 'dm.push', friend: 'dm.pushFriend', join: 'dm.pushJoin' } as const;
 export async function askDm(eid?: Id, again = false, moment: Moment = 'signup'): Promise<void> {
-  if (!session.me || session.me.canDm) return;
+  if (!session.me || session.me.canDm || session.me.demo) return;
   const web = !inTelegram;
   if (web && !pushOfferable()) return;
   const flag = moment === 'signup' ? 'kb-dm-asked' : `kb-dm-asked-${moment}`; // signup's own name from before Dec 9

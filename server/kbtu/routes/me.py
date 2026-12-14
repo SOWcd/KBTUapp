@@ -38,7 +38,7 @@ def add(api: APIRouter, s: Setup) -> None:
                 if report_log:
                     reports["reportLog"] = logic.evreports.own_log(con, v) if summary["consent"] else []
         return logic.me(con, v) | {"consentNow": policy, "board": board_on(app.state.cfg, v), "support": [] if demo else logic.account.support(con),
-                                   **({"consentAccepted": True} if demo else {}),
+                                   **({"consentAccepted": True, "demo": True} if demo else {}),
                                    # outside Telegram: which sign-ins reach this account (Settings links the other one)
                                    **({"logins": lg} if web or lg["apple"] else {}),  # the Mini App too once Apple is linked: a link from a borrowed session is seen and undone there
                                    **({"forumChannel": True} if app.state.cfg.forum_channel else {}),
@@ -75,8 +75,9 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.get("/api/me")
     def get_me(request: Request, con: Con, v: Me, response: Response, later: BackgroundTasks,
                report_log: Annotated[bool, Query(alias="reportLog")] = True, platform: str | None = None, app: str | None = None):
-        logic.account.seen_platform(con, v.id, platform, app)  # no extra request: the app's own /api/me says it
-        if cfg.background and cfg.bot_token and (tg := db.maybe(con, logic.appchats.due, con, v.id)):
+        if not is_demo(request):
+            logic.account.seen_platform(con, v.id, platform, app)  # demo visits never enter platform counts
+        if not is_demo(request) and cfg.background and cfg.bot_token and (tg := db.maybe(con, logic.appchats.due, con, v.id)):
             later.add_task(app_chats, v.id, tg)
         if cfg.reports:
             response.headers["Cache-Control"] = "private, no-store"

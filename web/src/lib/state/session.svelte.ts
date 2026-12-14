@@ -142,7 +142,7 @@ export const onMap = <T extends { kind: string } | null>(p: T): T | null => (p &
 // lock: the sheet fills the screen and can't be pulled or backed away until signed in (a check-in scan)
 export function asStudent(action: () => void, again?: string, lock = false): void {
   if (session.revoked || session.banned) return;
-  if (session.me?.student) return action();
+  if (session.me?.student || session.me?.demo) return action();
   if (inTelegram) recovery.write(recovery.scope(), AGAIN, JSON.stringify(again ?? null));
   loginHook?.(() => {
     if (session.revoked || session.banned) return;

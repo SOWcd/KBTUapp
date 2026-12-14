@@ -270,3 +270,46 @@ def test_admin_prints_and_revokes(demo, monkeypatch, capsys):
     monkeypatch.setattr(config, "load", lambda: replace(cfg, play_demo=""))
     with pytest.raises(SystemExit):
         admin.main(["play-demo"])
+
+
+def test_demo_marker_and_no_activity_metrics(demo, monkeypatch):
+    c, cfg = demo
+    real = login(c, 90, "real")
+    assert not c.get("/api/me", headers=tma(90)).json().get("demo")
+    enter(c)
+    with db.connect(cfg.db_path) as con:
+        uid = con.execute("SELECT id FROM users WHERE tg_id = ?", (web_auth.DEMO_TG_ID,)).fetchone()[0]
+        con.execute("UPDATE users SET seen_at = 1 WHERE id = ?", (uid,))
+        before = logic.daily.admin_stats(con, logic.Viewer(real["id"], "admin", False))
+    r = c.get("/api/me?platform=android&app=play", headers=WEB)
+    assert r.status_code == 200 and r.json()["demo"] is True and r.json()["student"] is None
+    c.get("/api/events", headers=WEB)
+    with db.connect(cfg.db_path) as con:
+        assert con.execute("SELECT seen_at FROM users WHERE id = ?", (uid,)).fetchone()[0] == 1
+        for table in ("visits", "user_platforms", "android_app", "bot_outbox"):
+            assert con.execute(f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (uid,)).fetchone()[0] == 0
+        after = logic.daily.admin_stats(con, logic.Viewer(real["id"], "admin", False))
+        for key in ("online", "day", "week", "month", "users", "newToday", "today"):
+            assert after[key] == before[key]
+        assert after["users"] == 2  # shortcut: the demo counts in admin stats (one made-up user), harmless
+
+
+@pytest.mark.parametrize("method,path,body", [
+    ("POST", "/api/events/1/registration", {}),
+    ("DELETE", "/api/events/1/registration", None),
+    ("POST", "/api/orgs/1/join-requests", {}),
+    ("POST", "/api/rounds/1/apply", {"answers": {}, "departments": []}),
+    ("POST", "/api/forum-posts", {"body": "Demo must never publish", "anon": False}),
+    ("PUT", "/api/forum-posts/1/heart", {"hearted": True}),
+    ("POST", "/api/forum-posts/1/thread", {"body": "Demo must never comment"}),
+    ("POST", "/api/stats", {"do.signup": 1}),
+])
+def test_demo_writes_stay_forbidden_even_without_the_client(demo, method, path, body):
+    c, cfg = demo
+    enter(c)
+    with db.connect(cfg.db_path) as con:
+        before = list(con.iterdump())
+    r = c.request(method, path, json=body, headers={**WEB, "Origin": ORIGIN})
+    assert r.status_code == 403
+    with db.connect(cfg.db_path) as con:
+        assert list(con.iterdump()) == before
