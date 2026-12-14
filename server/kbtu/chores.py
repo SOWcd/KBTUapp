@@ -327,7 +327,7 @@ def _chores(cfg: Config, con) -> None:
     chess.round_due(con)
     logic.rooms.purge_round(con)  # game rooms 3 hours after their last change
     if cfg.enable_penpal:
-        logic.penpal.pair_day(con)  # 20:00: the pen pal's daily batch (with 10 or more waiting)
+        logic.penpal.pair_hour(con)  # hourly, 10:00-22:00 Almaty, with four or more waiting
     logic.santa.tick(con)  # Secret Santa's clock: the draw at the deadline, the reminders (one read of the games due)
     logic.autoev.publish_due(con)  # hourly: found events nobody could or did publish go to Afisha
     logic.stats_day(con)  # after midnight: yesterday's row for the admin's stats
