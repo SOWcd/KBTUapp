@@ -708,4 +708,24 @@ MIGRATIONS: list[tuple[int, str]] = [
         'psychological service, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0441\u043b\u0443\u0436\u0431\u0430, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u044b\u049b \u049b\u044b\u0437\u043c\u0435\u0442', '149', unixepoch(), unixepoch())
       ON CONFLICT(code) DO UPDATE SET name_en = excluded.name_en, name_ru = excluded.name_ru, name_kk = excluded.name_kk,
         room = excluded.room, location = NULL, verified_at = excluded.verified_at, updated_at = excluded.updated_at;"""),
+    # Code attempts cannot cross into the explicit Telegram approval flow.
+    (322, """DELETE FROM web_bot_logins;
+    ALTER TABLE web_bot_logins DROP COLUMN tries;
+    ALTER TABLE web_bot_logins ADD COLUMN device TEXT NOT NULL DEFAULT '';
+    ALTER TABLE web_bot_logins ADD COLUMN approval BLOB;
+    ALTER TABLE web_bot_logins ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0, 1));
+    CREATE UNIQUE INDEX web_bot_logins_approval ON web_bot_logins(approval);"""),
+    # Invalidate old approvals. A delivered session keeps its private revocation button until it ends.
+    (323, """DELETE FROM web_bot_logins;
+    DROP INDEX web_bot_logins_approval;
+    ALTER TABLE web_bot_logins DROP COLUMN approval;
+    ALTER TABLE web_bot_logins DROP COLUMN confirmed;
+    ALTER TABLE web_bot_logins DROP COLUMN profile;
+    ALTER TABLE web_bot_logins ADD COLUMN session BLOB REFERENCES web_sessions(digest) ON DELETE SET NULL;
+    ALTER TABLE web_bot_logins ADD COLUMN revocation BLOB;
+    ALTER TABLE web_bot_logins ADD COLUMN notified INTEGER NOT NULL DEFAULT 0 CHECK (notified IN (0, 1));
+    CREATE UNIQUE INDEX web_bot_logins_revocation ON web_bot_logins(revocation);
+    CREATE INDEX web_bot_logins_session ON web_bot_logins(session);"""),
+    # Recover a lost collection response without minting another session.
+    (324, "ALTER TABLE web_bot_logins ADD COLUMN collected_at INTEGER;"),
 ]
