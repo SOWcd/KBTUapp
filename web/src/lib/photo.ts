@@ -57,6 +57,23 @@ function drawJpeg(source: CanvasImageSource, width: number, height: number, side
   return new Promise<Blob>((done, fail) => c.toBlob((b) => (b?.type === 'image/jpeg' ? done(b) : fail(new Error('JPEG encode'))), 'image/jpeg', quality));
 }
 
+/** Photos laid in rows of one height each, by their width / height: a row closes once its shapes add up to `target`
+ *  (its height is then the screen's width / their sum), or before a photo that would squeeze it more than leaving it
+ *  short stretches it. Answers each row as [first, end) of the list; the last row may be short. A panorama or a tall
+ *  strip counts as 2.4 or 0.6 at most, so no row is a sliver or a tower. */
+export function justify(shapes: number[], target: number): [number, number][] {
+  const rows: [number, number][] = [];
+  let from = 0, sum = 0;
+  shapes.forEach((raw, i) => {
+    const s = Math.min(2.4, Math.max(0.6, raw || 1));
+    if (i > from && sum + s - target > target - sum) { rows.push([from, i]); from = i; sum = 0; }
+    sum += s;
+    if (sum >= target) { rows.push([from, i + 1]); from = i + 1; sum = 0; }
+  });
+  if (from < shapes.length) rows.push([from, shapes.length]);
+  return rows;
+}
+
 /** CSS object-position for a cover's focus (the point every frame keeps in view); '' = the middle. */
 export const focusPos = (m: { focus?: [number, number] | null } | null | undefined): string =>
   m?.focus ? `${m.focus[0] * 100}% ${m.focus[1] * 100}%` : '';

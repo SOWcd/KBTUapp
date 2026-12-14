@@ -1,6 +1,6 @@
 // A cover per format: which picture a format shows, where a drag leaves its crop, and where a new photo's subject is.
 import { expect, it } from 'vitest';
-import { coverFor, panFocus, smartFocus } from './photo';
+import { coverFor, justify, panFocus, smartFocus } from './photo';
 
 it('gives a format its own photo or crop, else the one cover', () => {
   const cover = { id: 1, url: 'a.webp', thumb: 'a.t.webp', focus: [0.5, 0.2] as [number, number],
@@ -27,4 +27,13 @@ it('aims a new photo at its detail, the middle when there is none', () => {
   for (let y = 2; y < 10; y++) for (let x = 22; x < 30; x++) busy.fill((x + y) % 2 ? 255 : 0, (y * n + x) * 4, (y * n + x) * 4 + 3);
   const [x, y] = smartFocus(busy);
   expect(x).toBeGreaterThan(0.7); expect(y).toBeLessThan(0.3);
+});
+
+it('packs photos into rows near the target, every photo once and in order', () => {
+  expect(justify([], 3.2)).toEqual([]);
+  expect(justify([1, 1, 1, 1, 1, 1, 1], 3.2)).toEqual([[0, 3], [3, 6], [6, 7]]); // squares: three a row, the last short
+  expect(justify([4 / 3, 4 / 3, 4 / 3, 4 / 3], 3.2)).toEqual([[0, 2], [2, 4]]); // a third wide one would squeeze the row
+  expect(justify([9, 0.1, 0], 3.2)).toEqual([[0, 2], [2, 3]]); // a panorama counts 2.4, a strip 0.6, no shape 1
+  const rows = justify(Array.from({ length: 50 }, (_, i) => [1.5, 0.75, 1, 1.78][i % 4]), 3.2);
+  expect(rows.flatMap(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k))).toEqual(Array.from({ length: 50 }, (_, i) => i));
 });

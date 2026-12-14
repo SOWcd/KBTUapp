@@ -40,7 +40,7 @@ export default defineConfig({
   // every flow in every browser, phone size and theme: 8 projects
   ...browsers.flatMap((b) => phones.flatMap((p) => themes.map((theme) => ({
     name: `${b.name}-${p.name}-${theme}`,
-    testIgnore: /(snap|a11y|android|desktop|wide|brand|smp-shots|kit|join|standalone-launch)\.spec\.ts$/,
+    testIgnore: /(snap|a11y|android|desktop|wide|brand|smp-shots|gallery-shots|kit|join|standalone-launch)\.spec\.ts$/,
     use: {
       ...b.device,
       browserName: b.device.defaultBrowserType,
@@ -124,6 +124,13 @@ export default defineConfig({
     use: { ...devices['Desktop Chrome'], deviceScaleFactor: 1, locale: 'ru-RU', colorScheme: 'dark' as const, reducedMotion: 'reduce' as const },
     metadata: { theme: 'dark' },
   },
+  // the Gallery's looks as pictures (e2e/gallery-shots.spec.ts; .github/workflows/gallery.yml): a phone at 375 px, 2x
+  ...themes.map((theme) => ({
+    name: `gallery-${theme}`,
+    testMatch: /gallery-shots\.spec\.ts$/,
+    use: { ...devices['Pixel 7'], viewport: phones[0].viewport, deviceScaleFactor: 2, locale: 'ru-RU', colorScheme: theme, hasTouch: true, reducedMotion: 'reduce' as const },
+    metadata: { theme, now: SNAP_AT },
+  })),
   // a client's build (e2e/brand.spec.ts; .github/workflows/brand.yml builds it with BRAND=unorta and the KBTU-only areas
   // off): the same checks, and its screens as pictures a person looks at, 390 px at 2x
   ...themes.map((theme) => ({

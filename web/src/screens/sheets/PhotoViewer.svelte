@@ -26,6 +26,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
   import { glass } from '../../ui/glass';
+  import { variant } from '../../lib/variant';
 
   let { overlay, photos, start = 0, onremove, ongone, from }: {
     overlay: Overlay; photos: AlbumPhoto[]; start?: number; onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>; ongone?: (p: AlbumPhoto) => void;
@@ -106,10 +107,14 @@
   //   glide: one reel of thumbnails glides with the swipe under a still ring in the middle; a fling coasts
   //   line:  no thumbnails: a hairline and a knob
   // A finger along it scrubs (the photo follows, a tick per photo), a tap jumps. Only the thumbnails on screen exist.
+  // The Gallery's new looks (lib/variant.ts `gallery`) bring the viewer's own: one clean shade under the chrome instead
+  // of a shadow on each word, the caption at the left as a title and its line, the panel straight on the photo's black
+  // (library: the reel, mosaic: the line; days keeps the still row in its tray).
   const LOOKS = ['still', 'glide', 'line'] as const;
+  const gallery = variant('gallery'), v2 = gallery !== 'classic';
   const STEP = 32, PAD = 20; // px: a thumbnail's slot; the line's inset in its tray
   const kept = () => { try { return localStorage.getItem('kb-film'); } catch { return null; } };
-  let look = $state<(typeof LOOKS)[number]>(LOOKS.find((l) => l === kept()) ?? 'still');
+  let look = $state<(typeof LOOKS)[number]>(LOOKS.find((l) => l === kept()) ?? (gallery === 'library' ? 'glide' : gallery === 'mosaic' ? 'line' : 'still'));
   let pos = $state(untrack(() => start)), fw = $state(0), scrubbing = $state(false), scrubFrom = $state(-1);
   let owned = false, near = -1, swallow = false, raf = 0, vel = 0, lastMv = { x: 0, t: 0 }, turned = 0, hold: ReturnType<typeof setTimeout> | undefined;
   let scrub: { x: number; p: number; id: number; moved: boolean } | null = null;
@@ -381,7 +386,7 @@
       </div></div>
     {/each}
   </div>
-  <div class="chrome" class:off={!shown} class:low={list.length < 2} class:slim={look === 'line'}>
+  <div class="chrome" class:off={!shown} class:low={list.length < 2} class:slim={look === 'line'} class:v2={v2 && (list.length > 1 || acts)} class:open={v2 && look !== 'still'}>
     {#if list.length > 1}
       <!-- solid, no live blur: the photos scroll right under it -->
       <div class="tray">
@@ -407,7 +412,7 @@
     {#if list[at]?.by || list[at]?.event}
       {@const p = list[at]}
       {@const ev = p.event}
-      <div class="by">
+      <div class="by" class:in={!ui.pills && !data.galleryPost && !p.mine}>
         <!-- the Gallery's photos come from many events: the one this is from, a tap away -->
         {#if ev}<button class="ev" onclick={() => sheets.event(ev.id)}><span class="ellipsis">{ev.title}</span><ChevronRight size={14} strokeWidth={2.4} /></button>{/if}
         <!-- a Gallery post's author opens their profile (posted under their name) -->
@@ -487,5 +492,15 @@
   .tool.r { right: 24px; }
   .tool:active { transform: scale(0.94); }
   .danger { color: #FF8A80; background-color: rgba(255, 69, 58, 0.16); }
+  /* the Gallery's new looks */
+  .v2::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--safe-bottom) + var(--film) + 150px);
+    background: linear-gradient(to top, black, transparent); opacity: 0.72; }
+  .v2.low::before { height: calc(var(--safe-bottom) + 120px); }
+  .v2.open .tray { left: 0; right: 0; border-radius: 0; background: none; }
+  .v2 .by { left: 20px; right: 76px; align-items: flex-start; text-align: left; text-shadow: none; color: white; }
+  .v2 .by.in { left: 76px; } /* Report stands at the left there */
+  .v2 .by p { opacity: 0.7; }
+  .v2 .ev { font: 600 var(--fs-card)/1.2 var(--font-text); letter-spacing: -0.01em; }
+  .v2 .tool.r { right: 16px; }
   @media (prefers-reduced-motion: reduce) { .pic, .chrome, .still .fr { transition: none; } }
 </style>

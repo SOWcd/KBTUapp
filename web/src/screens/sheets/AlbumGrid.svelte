@@ -4,19 +4,25 @@
   // of its square; closing it shrinks back into the square it is on now (scrolled to it). Telegram's Back goes
   // viewer -> grid -> sheet; the grid's scroll stays where it was (it never leaves the page under the viewer).
   // The list is live (a getter): what the viewer removes or a new upload shows here as it happens.
+  // The Gallery's new looks (lib/variant.ts `gallery`) reach here too: the page is named after its event, the count a
+  // quiet line under it, the wall is sheets/PhotoGrid in that look, and "Add photos" is a plain grey button.
   import ImagePlus from '@lucide/svelte/icons/image-plus';
   import Images from '@lucide/svelte/icons/images';
   import type { AlbumPhoto } from '../../lib/api';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, tn } from '../../lib/i18n/index.svelte';
+  import { variant } from '../../lib/variant';
+  import PhotoGrid from './PhotoGrid.svelte';
   import Pane from '../../ui/Pane.svelte';
   import Button from '../../ui/Button.svelte';
 
-  let { overlay, list, onremove, ongone, add, adding = () => 0 }: {
+  let { overlay, list, onremove, ongone, add, adding = () => 0, title }: {
     overlay: Overlay; list: () => AlbumPhoto[]; onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>; ongone?: (p: AlbumPhoto) => void;
-    add?: () => void; adding?: () => number;
+    add?: () => void; adding?: () => number; title?: string;
   } = $props();
+
+  const look = variant('gallery');
 
   const photos = $derived(list());
   let grid: HTMLDivElement;
@@ -37,6 +43,18 @@
   }
 </script>
 
+{#if look !== 'classic'}
+  <Pane {overlay} icon={Images} title={title || t('album.title')}>
+    <div class="v2" bind:this={grid}>
+      {#if photos.length}<p class="n fs-sub faint num">{tn('gallery.photos', photos.length)}</p>{/if}
+      <PhotoGrid {photos} look={look === 'library' ? 'square' : look === 'mosaic' ? 'rows' : 'bento'} onopen={(p) => p.pending || view(photos.indexOf(p))} />
+      {#if adding()}<p class="up fs-sub faint" aria-busy="true">{t('look.uploading')}</p>{/if}
+    </div>
+    {#if add}
+      <div class="add"><Button kind="gray" size="l" full disabled={adding() > 0} onclick={add}>{#snippet icon()}<ImagePlus size={18} />{/snippet}{t('album.addMine')}</Button></div>
+    {/if}
+  </Pane>
+{:else}
 <Pane {overlay} icon={Images} title={photos.length ? `${t('album.title')} · ${photos.length}` : t('album.title')}>
   <!-- div[role=button], not button: Pane's swipe from the left edge starts anywhere but on a button -->
   <div class="grid" bind:this={grid}>
@@ -53,8 +71,11 @@
     <div class="add"><Button kind="tinted" size="l" full disabled={adding() > 0} onclick={add}>{#snippet icon()}<ImagePlus size={18} />{/snippet}{t('album.addMine')}</Button></div>
   {/if}
 </Pane>
+{/if}
 
 <style>
+  .n { margin: calc(-1 * var(--s-3)) var(--s-1) var(--s-4); }
+  .up { margin: var(--s-3) var(--s-1) 0; }
   /* edge to edge, out of the page's gutters, as the phone's grid */
   .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin: 0 calc(-1 * var(--gutter)); }
   @media (min-width: 600px) { .grid { grid-template-columns: repeat(4, 1fr); } }
