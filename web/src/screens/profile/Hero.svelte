@@ -340,7 +340,10 @@
   .rest :global(*) { animation-play-state: paused !important; }
   .prep { position: absolute; inset: 0; z-index: -1; overflow: hidden; visibility: hidden; pointer-events: none; contain: strict; }
   .prep :global(*) { animation: none !important; }
-  .rest .badge { transform: none; } /* and still: a hidden card, or one covered by My QR */
+  /* and still: a hidden card, or one covered by My QR. Flat in the same 3D layer, never `none`: as the 160 ms ease to
+     `none` ended, iOS dropped the card's layer and drew its art over the photo, the name and the band (a sheet open
+     over Profile: an empty card above it until it closed) */
+  .rest .badge { transform: rotateX(0deg) rotateY(0deg); }
   .hang { --kb: linear-gradient(155deg, #2A4FD6, #121A3D 72%); --sh: 8, 12, 34; display: flex; flex-direction: column; align-items: center; perspective: 900px; margin-top: -14px; padding-top: 52px; }
   /* the word sits clear of the clip (it hid behind it at the bottom) */
   /* the strap swings with the card, from its top (it stood still while the card moved) */
