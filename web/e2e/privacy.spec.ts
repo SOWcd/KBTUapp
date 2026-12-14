@@ -12,7 +12,6 @@ const tr = (k: Key) => (ru[k] as string).replace(/­/g, ''); // soft hyphens are
 const SERVER = resolve(import.meta.dirname, '../../server');
 const PYTHON = process.env.QA_PYTHON || (existsSync(join(SERVER, '.venv/bin/python')) ? join(SERVER, '.venv/bin/python') : 'python3');
 // cw('clearDate') (lib/i18n/cv.ts, which needs the app's runes to load): the picker's "clear date" in Russian
-const CLEAR_DATE = '\u0423\u0431\u0440\u0430\u0442\u044c \u0434\u0430\u0442\u0443';
 const ALI = 2, BOTA = 3; // qa.py's made-up people: Ali and Bota aren't friends, Dana is a friend of both
 
 test.use({ qaArgs: ['--reports'] }); // clubs' event reports on, so their switch is there
@@ -155,22 +154,29 @@ test('clearing my birthday removes the date and stops telling my friends', async
   await expect(row()).toContainText(tr('look.noNick'));
   await expect(notify()).toHaveCount(0);
 
-  // on: a date (the picker starts at 18 years ago), then the friends' notice
+  // on: a date typed as digits (no date, no save), then the friends' notice
   await row().click();
   const picker = ali.page.getByRole('dialog', { name: tr('birthday.date'), exact: true });
-  await picker.getByRole('button', { name: tr('birthday.save'), exact: true }).click();
+  const save = picker.getByRole('button', { name: tr('birthday.save'), exact: true });
+  await expect(save).toBeDisabled();
+  await picker.getByRole('textbox').fill('31.02.2008');
+  await expect(picker).toContainText(tr('birthday.noDate'));
+  await expect(save).toBeDisabled();
+  await picker.getByRole('textbox').fill('14122008');
+  await expect(picker.getByRole('textbox')).toHaveValue('14.12.2008');
+  await save.click();
   await expect(picker).toBeHidden();
   await expect(row()).not.toContainText(tr('look.noNick'));
   await flip(notify());
   await expect(notify()).toBeChecked();
   type Me = { birthDate: string | null; birthdayNotify: boolean };
   await expect.poll(async () => (await ali.api<Me>('/api/me')).birthdayNotify).toBe(true);
-  expect((await ali.api<Me>('/api/me')).birthDate).toMatch(/^\d{4}-\d\d-\d\d$/);
+  expect((await ali.api<Me>('/api/me')).birthDate).toBe('2008-12-14');
   await ali.look('birthday on');
 
   // off: the date cleared, and the notice goes with it
   await row().click();
-  await picker.getByRole('button', { name: CLEAR_DATE, exact: true }).click();
+  await picker.getByRole('button', { name: tr('birthday.clear'), exact: true }).click();
   await expect(picker).toBeHidden();
   await expect(row()).toContainText(tr('look.noNick'));
   await expect(notify()).toHaveCount(0);
