@@ -27,7 +27,6 @@ test('the phone\'s Back closes the open sheet, our Back pill leaves no history b
   await expect(page.getByRole('button', { name: en['tgo.open'] as string, exact: true })).toBeHidden();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(() => ours(page)).toBe(false);
-  const depth = await page.evaluate(() => history.length);
 
   // open, then the phone's Back: the sheet closes, the app stays
   await event.click();
@@ -37,6 +36,7 @@ test('the phone\'s Back closes the open sheet, our Back pill leaves no history b
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(event).toBeVisible();
   expect(await ours(page)).toBe(false);
+  const depth = await page.evaluate(() => history.length); // one popped entry now stays ahead
 
   // a sheet over a sheet: one Back each
   await event.click();
