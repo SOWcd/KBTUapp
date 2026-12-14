@@ -31,7 +31,7 @@
   const pid = untrack(() => post.id);
   let items = $state<ChannelComment[] | null>(null);
   let draft = $state(''), sending = $state(false), why = $state<string | null>(null);
-  const student = $derived(!!session.me?.student && !session.me.student.manual);
+  const student = $derived(session.me?.demo || (!!session.me?.student && !session.me.student.manual));
   const mayWrite = $derived(student && !(post.mine && post.anon));
   const rule = $derived(broken(draft));
   const HINT: Record<Rule, Key> = { link: 'fc.noLink', mention: 'fc.noMention', phone: 'fc.noPhone', signature: 'fc.signature' };
@@ -103,7 +103,7 @@
       {/each}
     </div>
   {/if}
-  <div class="tg"><Button kind="plain" size="s" onclick={() => { haptic.tap(); openLink(post.link); }}>{#snippet icon()}<TelegramMark size={16} />{/snippet}{t('fct.tg')}</Button></div>
+  {#if !session.me?.demo}<div class="tg"><Button kind="plain" size="s" onclick={() => { haptic.tap(); openLink(post.link); }}>{#snippet icon()}<TelegramMark size={16} />{/snippet}{t('fct.tg')}</Button></div>{/if}
 
   {#snippet footer()}
     {#if mayWrite}

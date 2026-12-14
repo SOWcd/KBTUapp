@@ -15,6 +15,7 @@ log = logging.getLogger(__name__)
 
 # a bot_outbox row of a broadcast sent by device kind (admin _broadcast --platform marks its payload); CASE guards json_extract
 _DEVICE = "CASE WHEN kind = 'app_broadcast' THEN json_extract(payload, '$.p') END IS 1"
+# 2**52 is the synthetic store reviewer (web_auth.DEMO_TG_ID), outside Telegram's real ID range.
 MEMO_ASKS = ("room", "guests", "provide", "promo", "gear", "print", "film")
 
 
@@ -223,8 +224,8 @@ def stats_day(con) -> None:
         return
     lo, hi = day * 86400 - TZ, (day + 1) * 86400 - TZ
     con.execute("INSERT OR REPLACE INTO stats_days (day, active, new, students) VALUES (?, ?, ?, ?)",
-                (day, one(con, "SELECT COUNT(*) FROM users WHERE seen_at >= ?", lo)[0],
-                 one(con, "SELECT COUNT(*) FROM users WHERE created_at >= ? AND created_at < ?", lo, hi)[0],
+                (day, one(con, "SELECT COUNT(*) FROM users WHERE tg_id != 4503599627370496 AND seen_at >= ?", lo)[0],
+                 one(con, "SELECT COUNT(*) FROM users WHERE tg_id != 4503599627370496 AND created_at >= ? AND created_at < ?", lo, hi)[0],
                  one(con, f"SELECT COUNT(*) FROM students s WHERE verified_at < ? AND NOT {core.staff_sql()}", hi)[0]))
     con.execute("DELETE FROM visits WHERE day < ?", (day - 30,))  # 30 days, as the privacy policy says
     con.execute("DELETE FROM user_platforms WHERE seen_at < ?", (core.now() - 90 * 86400,))  # 90 days, as the policy says
@@ -299,11 +300,11 @@ def admin_stats(con, v: Viewer) -> dict:
     at most every 10), active in a day / week / month, students (DMP staff aside), new today; the last 30 days from the nightly rows."""
     _admin(v)
     t = core.now()
-    since = lambda s: one(con, "SELECT COUNT(*) FROM users WHERE seen_at >= ?", t - s)[0]  # noqa: E731
+    since = lambda s: one(con, "SELECT COUNT(*) FROM users WHERE tg_id != 4503599627370496 AND seen_at >= ?", t - s)[0]  # noqa: E731
     today = day_start(t)
     return {"online": since(600), "day": since(86400), "week": since(7 * 86400), "month": since(30 * 86400),
-            "users": one(con, "SELECT COUNT(*) FROM users WHERE tg_id > 0")[0], "students": one(con, f"SELECT COUNT(*) FROM students s WHERE NOT {core.staff_sql()}")[0],
-            "newToday": one(con, "SELECT COUNT(*) FROM users WHERE created_at >= ?", today)[0],
+            "users": one(con, "SELECT COUNT(*) FROM users WHERE tg_id > 0 AND tg_id < 4503599627370496")[0], "students": one(con, f"SELECT COUNT(*) FROM students s WHERE NOT {core.staff_sql()}")[0],
+            "newToday": one(con, "SELECT COUNT(*) FROM users WHERE tg_id != 4503599627370496 AND created_at >= ?", today)[0],
             # the number that matters: students who finished signing up, and how many of them today
             "studentsToday": one(con, f"SELECT COUNT(*) FROM students s WHERE verified_at >= ? AND NOT {core.staff_sql()}", today)[0],
             # Microsoft-confirmed students by the month their account was made (counts only; "" unknown): whether the
@@ -325,8 +326,8 @@ def deck_stats(con, v: Viewer) -> dict:
         raise ApiError("not_found")
     t = core.now()
     n = lambda sql, *a: one(con, "SELECT COUNT(*) FROM " + sql, *a)[0]  # noqa: E731
-    return {"students": n(f"students s WHERE NOT {core.staff_sql()}"), "users": n("users WHERE tg_id > 0"),
-            "week": n("users WHERE seen_at >= ?", t - 7 * 86400), "month": n("users WHERE seen_at >= ?", t - 30 * 86400),
+    return {"students": n(f"students s WHERE NOT {core.staff_sql()}"), "users": n("users WHERE tg_id > 0 AND tg_id < 4503599627370496"),
+            "week": n("users WHERE tg_id != 4503599627370496 AND seen_at >= ?", t - 7 * 86400), "month": n("users WHERE tg_id != 4503599627370496 AND seen_at >= ?", t - 30 * 86400),
             "events": n("events WHERE status = 'published'"), "tickets": n("registrations WHERE status = 'going'"),
             # at an event's door, and at a check-in session without tickets
             "checkins": n("registrations WHERE checked_in_at IS NOT NULL") + n("qr_marks"),
