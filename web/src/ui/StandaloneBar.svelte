@@ -18,8 +18,9 @@
   import { glass } from './glass';
   import { tabSearches, type TabSearch } from './PullSearch.svelte';
 
-  // Solid pills share the capsule's tint; Back uses the same handler as Telegram's BackButton.
-  let { back, tint = null }: { back: boolean; tint?: string | null } = $props();
+  // Solid pills share the capsule's tint; Back uses the same handler as Telegram's BackButton. `theme`: the screen under
+  // them has a look of its own (the map's switch), and the pills are that look's.
+  let { back, tint = null, theme }: { back: boolean; tint?: string | null; theme?: 'light' | 'dark' } = $props();
 
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
   let launching = $state(false), grid = $state<HTMLDivElement>();
@@ -88,7 +89,7 @@
   });
 </script>
 
-<header class="bar" style:--chrome-tint={tint}>
+<header class={['bar', theme && `theme-${theme}`]} style:--chrome-tint={tint}>
   <!-- Search and Back slide past each other, the word following its icon; the pill can expand into the field. -->
   <div class="glass glass-pill side left" class:back class:field={shown} class:tinted={!!tint} class:flat={onAndroid} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span>

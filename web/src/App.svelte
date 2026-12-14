@@ -391,7 +391,7 @@
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} mark={!ui.busy && !!capOf?.mark} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
-    {#if StandaloneBar && ui.pills && !gated}<div class="bar-theme {bareTheme ? `theme-${bareTheme}` : ''}"><StandaloneBar back={showBack} tint={capOf?.tint} /></div>{/if}
+    {#if StandaloneBar && ui.pills && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} />{/if}
     {#if Assist && !ui.pills && !gated}<Assist />{/if}
 
     {#if gated}
@@ -415,7 +415,6 @@
 <style>
   .cap-theme { display: contents; }
   .cap-theme.bare :global(.cap) { visibility: hidden; }
-  .bar-theme { display: contents; }
   .turn { display: none; }
   @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
     :global(html[data-web]) .turn { position: absolute; inset: 0; z-index: 10001; display: flex; flex-direction: column; align-items: center;

@@ -71,7 +71,7 @@ test('the campus map: the pills take the map\'s look', async ({ open }) => {
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await pill(p, 'common.more').click();
   await p.page.getByRole('menuitem', { name: tr('theme.light'), exact: true }).click();
-  await expect(p.page.locator('.bar-theme')).toHaveClass(/theme-light/);
+  await expect(p.page.locator('header.theme-light')).toBeVisible();
   await shot(p, 'desktop-map-light');
   await pill(p, 'common.more').click();
   await expect(p.page.getByRole('menuitem', { name: tr('theme.dark'), exact: true })).toBeVisible();
