@@ -54,7 +54,7 @@
   // of its own fetched once the first screen is in, never where the pills are
   let Assist = $state.raw<Component>();
   if (inTelegram) idle(() => void import('./ui/Assist.svelte').then((m) => { Assist = m.default; }, () => {}));
-  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null }> } = $props();
+  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark' }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
 
   // sheets reachable from anywhere: their openers are lib/state/openers.ts; the few that need the shell (login, ask,
