@@ -29,6 +29,14 @@
   const BOT = 'kb-bot-login', BOT_AGE = 120_000, BOT_RETRY = 60_000; // web_auth.BOT_AGE / BOT_RETRY
   let bot = $state<{ nonce: string; url: string; until: number } | null>(keptBot());
   let polling = false, signed = false;
+  // The stores' reviewers have no Telegram: a visible username + password (the password is PLAY_DEMO's code)
+  let pwOpen = $state(false), pwUser = $state(''), pwPass = $state('');
+  async function byPassword(e: SubmitEvent) {
+    e.preventDefault();
+    if (busy || !pwPass.trim()) return;
+    busy = true; loginFailed = false;
+    try { await api.webDemo(pwPass.trim()); await enter(); } catch { loginFailed = true; } finally { busy = false; }
+  }
 
   function keptBot() {
     // The return link carries no session: the server still requires this browser's HttpOnly cookie.
@@ -249,6 +257,15 @@
             {#if bot}
               <p class="fs-sub dim" role="status">{t('web.botWaiting')} <a class="again" href={bot.url} target="_blank" rel="noopener">{t('web.botOpen')}</a></p>
             {/if}
+            {#if pwOpen}
+              <form class="pw" onsubmit={byPassword}>
+                <input class="fs-body" name="username" autocomplete="username" placeholder={t('web.pwUser')} aria-label={t('web.pwUser')} bind:value={pwUser}>
+                <input class="fs-body" name="password" type="password" autocomplete="current-password" placeholder={t('web.pwPass')} aria-label={t('web.pwPass')} bind:value={pwPass}>
+                <button class="apple fs-body" type="submit" disabled={busy || !pwPass.trim()}>{t('web.pwGo')}</button>
+              </form>
+            {:else}
+              <button class="again pwlink fs-sub" type="button" onclick={() => (pwOpen = true)}>{t('web.pwOpen')}</button>
+            {/if}
             {#if native.has('apple')}
               <!-- the same dock and size as Telegram's button: neither way in is the lesser one (App Store 4.8) -->
               <div class="dock glass glass-pill">
@@ -287,6 +304,9 @@
   .in { animation: up 640ms var(--ease-spring) both; animation-delay: calc(200ms + var(--i) * 60ms); }
   @keyframes up { from { opacity: 0; transform: translateY(16px); } }
 
+  .pwlink { background: none; border: 0; padding: var(--s-1); cursor: pointer; }
+  .pw { display: flex; flex-direction: column; gap: var(--s-2); width: min(100%, 22rem); }
+  .pw input { padding: var(--s-3) var(--s-4); border-radius: 999px; border: 1px solid var(--line, #8884); background: transparent; color: inherit; }
   .again { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
   .about { max-width: 28ch; margin-top: var(--s-3); text-wrap: balance; }
   .retry { margin-top: var(--s-6); }
