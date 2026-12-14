@@ -53,7 +53,7 @@
 <style>
   /* the date is the sheet: one line of large figures, no box around it */
   .date { position: relative; display: block; margin-top: var(--s-2); cursor: text;
-    font: 700 min(40px, 11vw)/1.2 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    font: 700 var(--fs-title)/1.2 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
   .ghost { display: block; color: var(--text-3); white-space: nowrap; }
   .ghost i { font-style: normal; visibility: hidden; } /* holds the typed part's width, so the rest starts where the caret is */
   .date input { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit;
