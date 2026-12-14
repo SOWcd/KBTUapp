@@ -10,6 +10,10 @@ test('digits become a date as they are typed', () => {
   expect(maskDate('532005')).toBe('05.03.2005');
   expect(maskDate('14.')).toBe('14');
   expect(maskDate('')).toBe('');
+  expect(maskDate('01.1')).toBe('01.1');
+  expect(maskDate('1.5.2005')).toBe('01.05.2005');
+  expect(maskDate('1.12.2008')).toBe('01.12.2008'); // a digit deleted from the day never shifts the month
+  expect(maskDate('2008-12-14')).toBe('14.12.2008');
 });
 
 test('only a whole, real date is a date', () => {

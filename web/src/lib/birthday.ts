@@ -2,7 +2,10 @@
 
 /** what was typed -> "DD.MM.YYYY" so far; a first digit that can only be a whole day (4-9) or month (2-9) gets its zero */
 export function maskDate(raw: string): string {
-  let d = raw.replace(/\D/g, '');
+  const ymd = /^(\d{4})-(\d\d)-(\d\d)$/.exec(raw.trim()); // a pasted ISO date
+  // "1.5." typed with its own dots: a single digit before a separator is a whole day or month
+  const got = ymd ? [ymd[3], ymd[2], ymd[1]] : raw.split(/\D+/);
+  let d = got.map((p, i) => (i < 2 && i < got.length - 1 && p.length === 1 ? '0' + p : p)).join('');
   if (d[0] > '3') d = '0' + d;
   if (d.length > 2 && d[2] > '1') d = d.slice(0, 2) + '0' + d.slice(2);
   d = d.slice(0, 8);

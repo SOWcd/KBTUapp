@@ -22,7 +22,7 @@
   const wrong = $derived(text.length < mask.length ? '' : !iso ? t('birthday.noDate') : valid ? '' : t('birthday.age'));
 
   let field: HTMLInputElement;
-  // a new date starts with the keys up; a saved one is first read (or cleared), the keys come with a tap on it
+  // a new date starts with the keys up; a saved one is first read (or cleared): a tap on it selects it whole, to type over
   onMount(() => { if (!saved) field.focus({ preventScroll: true }); });
 
   function save(value?: string) {
@@ -36,9 +36,9 @@
 <Sheet {overlay} title={t('set.aboutMe')} icon={User} heading={t('birthday.date')} hold={() => false}>
   <label class="date">
     <span class="ghost" aria-hidden="true"><i>{text}</i>{mask.slice(text.length)}</span>
-    <input bind:this={field} bind:value={text} oninput={() => (text = maskDate(text))} type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done"
+    <input bind:this={field} value={text} oninput={(e) => { text = e.currentTarget.value = maskDate(e.currentTarget.value); }} onfocus={(e) => e.currentTarget.select()} type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done"
       maxlength={mask.length} aria-label={t('birthday.date')} aria-invalid={!!wrong} aria-describedby="bd-said"
-      onkeydown={(e) => { if (e.key === 'Enter' && valid) save(iso!); }} />
+      onkeydown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /><!-- the keys go away; only the button below is the consent -->
   </label>
   <p class="said" class:wrong={!!wrong} id="bd-said" role="status">{wrong || (valid ? said : '')}</p>
   <p class="t-foot">{t('birthday.consent')}</p>

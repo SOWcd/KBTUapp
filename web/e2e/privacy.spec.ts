@@ -11,7 +11,6 @@ import ru, { type Key } from '../src/lib/i18n/ru';
 const tr = (k: Key) => (ru[k] as string).replace(/­/g, ''); // soft hyphens aren't in the accessible names
 const SERVER = resolve(import.meta.dirname, '../../server');
 const PYTHON = process.env.QA_PYTHON || (existsSync(join(SERVER, '.venv/bin/python')) ? join(SERVER, '.venv/bin/python') : 'python3');
-// cw('clearDate') (lib/i18n/cv.ts, which needs the app's runes to load): the picker's "clear date" in Russian
 const ALI = 2, BOTA = 3; // qa.py's made-up people: Ali and Bota aren't friends, Dana is a friend of both
 
 test.use({ qaArgs: ['--reports'] }); // clubs' event reports on, so their switch is there
