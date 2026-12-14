@@ -557,6 +557,26 @@ test('About me, the bio', async ({ open }) => {
   await shot(p, 'bio-row');
 });
 
+// About me, the birth date: typed in its sheet (the capsule still names About me), then its row
+test('About me, the birth date', async ({ open }) => {
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+  await p.page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.aboutMe')}`) }).click();
+  const about = p.page.getByRole('region', { name: tr('set.aboutMe'), exact: true });
+  await shot(p, 'about-me');
+  await about.getByRole('button', { name: new RegExp(`^${tr('birthday.date')}`) }).click();
+  const sheet = p.page.getByRole('dialog', { name: tr('birthday.date'), exact: true });
+  await expect(sheet.getByRole('textbox')).toBeFocused();
+  await shot(p, 'birthday-open');
+  await sheet.getByRole('textbox').fill('14122008');
+  await shot(p, 'birthday-filled');
+  await sheet.getByRole('button', { name: tr('birthday.save'), exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await about.getByRole('button', { name: new RegExp(`^${tr('birthday.date')}`) }).click();
+  await shot(p, 'birthday-saved'); // a saved date: read first, "clear" under the save
+});
+
 test('the anthem', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
