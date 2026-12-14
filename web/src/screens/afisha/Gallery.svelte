@@ -39,13 +39,13 @@
   // library: the chip chosen; a place whose last photo went away is "all" again
   let place = $state('all');
   const chip = $derived(sites.some((s) => s.key === place) ? place : 'all');
-  // days: the feed cut by event, then by place, in the feed's own order (the freshest block first); an album none of
-  // whose photos are in the feed still has its block, the event's cover in it
+  // days: the feed cut by event (the freshest first, as the feed goes), then the photos of no event place by place;
+  // an album none of whose photos are in the feed still has its block, the event's cover in it
   const meta = (at: number | undefined, n: number) => (at ? dayMonthShort(at) + ' · ' : '') + tn('gallery.photos', n);
   const groups = $derived.by(() => {
     if (look !== 'days') return [];
     const by = new Map<string, AlbumPhoto[]>();
-    for (const p of data.gallery) {
+    for (const p of [...data.gallery.filter((p) => p.event), ...sites.flatMap((s) => s.photos.filter((p) => !p.event))]) {
       const k = p.event ? `e${p.event.id}` : p.place ?? 'none';
       if (!by.has(k)) by.set(k, []);
       by.get(k)!.push(p);
@@ -55,7 +55,7 @@
       const a = albums.get(key), ev = photos[0].event;
       return { key, photos, id: ev?.id, cover: undefined as GalleryAlbum['cover'] | undefined, title: ev ? a?.title ?? ev.title : t(`gallery.place.${key as Place | 'none'}`), meta: meta(a?.at, photos.length) };
     });
-    for (const a of data.galleryAlbums) if (!by.has(`e${a.id}`)) out.push({ key: `e${a.id}`, photos: [], id: a.id, cover: a.cover, title: a.title, meta: meta(a.at, a.n) });
+    for (const a of data.galleryAlbums) if (!by.has(`e${a.id}`)) out.unshift({ key: `e${a.id}`, photos: [], id: a.id, cover: a.cover, title: a.title, meta: meta(a.at, a.n) });
     return out;
   });
   // as drawn: the viewer swipes in this order
@@ -217,7 +217,7 @@
       </div>
     {/if}
     {#if data.galleryPost}
-      {#if !ui.pills}<div class="plus"><IconButton icon={Plus} label={t('album.addMine')} kind="glass" size="l" onclick={() => picker?.click()} /></div>{/if}
+      {#if !ui.pills}<div class="plus" class:ink={look !== 'classic'}><IconButton icon={Plus} label={t('album.addMine')} kind="glass" size="l" onclick={() => picker?.click()} /></div>{/if}
     {:else if shown.length}
       <p class="note fs-sub faint">{t('gallery.note')}</p>
     {/if}
@@ -292,11 +292,11 @@
   .chip.on { color: var(--bg); background: var(--text); }
   /* mosaic: a place's name is a quiet line over its rows */
   .sec { margin-bottom: var(--s-5); }
-  .sec h3 { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); margin: 0 var(--s-1) var(--s-2); }
+  .sec h3 { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); margin: 0 0 var(--s-2); }
   .sec h3 b { font: 600 var(--fs-body)/1.3 var(--font-text); }
   /* days: a block's name and day, the way into the event's album */
   .day { margin-bottom: var(--s-7); }
-  .dh { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: 100%; margin-bottom: var(--s-3); padding: 0 var(--s-1); text-align: left; color: var(--text-3); }
+  .dh { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: 100%; margin-bottom: var(--s-3); text-align: left; color: var(--text-3); }
   .dh span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .dh b { font: var(--type-heading); letter-spacing: var(--track-heading); color: var(--text); overflow-wrap: anywhere; }
   .dh:active { opacity: 0.6; }
@@ -305,6 +305,7 @@
   /* the one control: held over the grid at the thumb's corner; at the page's end it rests under the last row */
   .plus { position: sticky; bottom: calc(var(--safe-bottom) + 24px); z-index: var(--z-sticky); align-self: flex-end; margin: auto 0 -16px; padding-top: var(--s-3); }
   .plus :global(.btn) { color: var(--accent-text); box-shadow: var(--elev-4); }
+  .plus.ink :global(.btn) { color: var(--text); } /* the new looks: black and white */
   .note { margin-top: var(--s-4); padding: 0 var(--s-4); text-align: center; }
   @media (prefers-reduced-motion: reduce) { .alb, .c img { transition: none; } .mine.wait, .wait::before, .ghost { animation: none; } }
 </style>

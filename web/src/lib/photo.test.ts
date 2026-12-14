@@ -31,9 +31,11 @@ it('aims a new photo at its detail, the middle when there is none', () => {
 
 it('packs photos into rows near the target, every photo once and in order', () => {
   expect(justify([], 3.2)).toEqual([]);
-  expect(justify([1, 1, 1, 1, 1, 1, 1], 3.2)).toEqual([[0, 3], [3, 6], [6, 7]]); // squares: three a row, the last short
+  expect(justify([1, 1, 1, 1, 1, 1, 1], 3.2)).toEqual([[0, 3], [3, 7]]); // squares: three a row, the one left over joins the last
+  expect(justify([1, 1, 1, 1, 1], 3.2)).toEqual([[0, 3], [3, 5]]); // two left over are a row of their own
+  expect(justify([1], 3.2)).toEqual([[0, 1]]);
   expect(justify([4 / 3, 4 / 3, 4 / 3, 4 / 3], 3.2)).toEqual([[0, 2], [2, 4]]); // a third wide one would squeeze the row
-  expect(justify([9, 0.1, 0], 3.2)).toEqual([[0, 2], [2, 3]]); // a panorama counts 2.4, a strip 0.6, no shape 1
+  expect(justify([9, 0.1, 0], 3.2)).toEqual([[0, 3]]); // a panorama counts 2.4, a strip 0.6, no shape 1
   const rows = justify(Array.from({ length: 50 }, (_, i) => [1.5, 0.75, 1, 1.78][i % 4]), 3.2);
   expect(rows.flatMap(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k))).toEqual(Array.from({ length: 50 }, (_, i) => i));
 });

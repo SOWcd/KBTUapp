@@ -45,10 +45,9 @@
 {#if look === 'rows'}
   <div class="rows">
     {#each rows as r (photos[r.a].key ?? photos[r.a].id)}
-      <!-- a short last row keeps the others' height: the rest of it stays empty -->
-      <div class="r" style:aspect-ratio={Math.max(r.sum, TARGET * 0.7)}>
+      <!-- every row fills the width; a lone tall photo is cut to a wide frame, never a tower -->
+      <div class="r" style:aspect-ratio={Math.max(r.sum, TARGET / 2)}>
         {#each photos.slice(r.a, r.b) as p, i (p.key ?? p.id)}{@render tile(p, r.a + i, shape(p))}{/each}
-        {#if r.sum < TARGET * 0.7}<i style:flex-grow={TARGET * 0.7 - r.sum}></i>{/if}
       </div>
     {/each}
   </div>
@@ -84,7 +83,7 @@
 
   .rows { display: flex; flex-direction: column; gap: 2px; margin: 0 calc(-1 * var(--gutter)); }
   .r { display: flex; gap: 2px; content-visibility: auto; contain-intrinsic-size: auto 118px; }
-  .r .c, .r i { flex: 0 1 0; min-width: 0; }
+  .r .c { flex: 0 1 0; min-width: 0; }
 
   .bento { display: flex; flex-direction: column; gap: 3px; border-radius: var(--r-l); overflow: hidden; }
   .b { display: flex; gap: 3px; aspect-ratio: 3; content-visibility: auto; contain-intrinsic-size: auto 114px; }

@@ -59,18 +59,23 @@ function drawJpeg(source: CanvasImageSource, width: number, height: number, side
 
 /** Photos laid in rows of one height each, by their width / height: a row closes once its shapes add up to `target`
  *  (its height is then the screen's width / their sum), or before a photo that would squeeze it more than leaving it
- *  short stretches it. Answers each row as [first, end) of the list; the last row may be short. A panorama or a tall
+ *  short stretches it. Answers each row as [first, end) of the list. A panorama or a tall
  *  strip counts as 2.4 or 0.6 at most, so no row is a sliver or a tower. */
 export function justify(shapes: number[], target: number): [number, number][] {
   const rows: [number, number][] = [];
-  let from = 0, sum = 0;
+  let from = 0, sum = 0, rowSum = 0; // rowSum: the last closed row's
   shapes.forEach((raw, i) => {
     const s = Math.min(2.4, Math.max(0.6, raw || 1));
-    if (i > from && sum + s - target > target - sum) { rows.push([from, i]); from = i; sum = 0; }
+    if (i > from && sum + s - target > target - sum) { rows.push([from, i]); from = i; rowSum = sum; sum = 0; }
     sum += s;
-    if (sum >= target) { rows.push([from, i + 1]); from = i + 1; sum = 0; }
+    if (sum >= target) { rows.push([from, i + 1]); from = i + 1; rowSum = sum; sum = 0; }
   });
-  if (from < shapes.length) rows.push([from, shapes.length]);
+  if (from < shapes.length) {
+    // a short tail joins the row before it when the two still make a fair row: no row ends in a gap
+    const last = rows[rows.length - 1];
+    if (last && sum < target * 0.6 && rowSum + sum <= target * 1.5) last[1] = shapes.length;
+    else rows.push([from, shapes.length]);
+  }
   return rows;
 }
 
