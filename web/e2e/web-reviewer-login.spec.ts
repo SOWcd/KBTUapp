@@ -11,6 +11,13 @@ test('a reviewer signs in with username and password on the entrance', async ({ 
   await page.addInitScript(() => {
     try { for (const k of ['kb-install', 'kb-open', 'andr.asked', 'andr.went']) localStorage.setItem(k, '1'); localStorage.setItem('kb-lang', 'en'); } catch { /* no storage */ }
   });
+  // qa's DOMAIN is the production host, so a POST from 127.0.0.1 fails the origin check: the same code opens the session
+  // through the GET link (server tests cover POST /api/web/demo); this checks the form sends the typed password
+  await page.route('**/api/web/demo', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ code: DEMO });
+    expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
+    await route.fulfill({ status: 204 });
+  });
   await page.goto(qa.url);
   await page.getByRole('button', { name: en['web.pwOpen'] as string }).click();
   await page.getByRole('textbox', { name: en['web.pwUser'] as string }).fill('reviewer');
