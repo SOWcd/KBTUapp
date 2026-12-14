@@ -11,6 +11,7 @@
   // mask (pp.mask0..15); a message says only whether it is mine. Read as it opens and as the app comes back (no
   // polling: the bot's push without words brings people back). A send shows in the same frame and is put back if it
   // fails; ⋯ leaves or reports (both asked first); a report shuts the thread for both and sends it to the app's staff.
+  // As tall as what it says (a long chat scrolls inside): Profile and my badge stay in sight above it.
   import { tick } from 'svelte';
   import Mail from '@lucide/svelte/icons/mail';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -89,7 +90,7 @@
   const today = $derived(!!last?.waiting && dayNo(last.waiting) === dayNo(nowTs()));
 </script>
 
-<Sheet {overlay} title={t('pp.title')} icon={Mail} tall heading={live && pair ? mask(pair.other) : t('pp.title')}>
+<Sheet {overlay} title={t('pp.title')} icon={Mail} heading={live && pair ? mask(pair.other) : t('pp.title')}>
   {#snippet actions()}
     {#if live}<Button kind="secondary" size="s" round label={t('pp.more')} onclick={more}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button>{/if}
   {/snippet}
