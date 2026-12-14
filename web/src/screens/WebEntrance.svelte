@@ -306,7 +306,7 @@
 
   .pwlink { background: none; border: 0; padding: var(--s-1); cursor: pointer; }
   .pw { display: flex; flex-direction: column; gap: var(--s-2); width: min(100%, 22rem); }
-  .pw input { padding: var(--s-3) var(--s-4); border-radius: 999px; border: 1px solid var(--line, #8884); background: transparent; color: inherit; }
+  .pw input { padding: var(--s-3) var(--s-4); border-radius: var(--r-full); border: 1px solid var(--line, #8884); background: transparent; color: inherit; }
   .again { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
   .about { max-width: 28ch; margin-top: var(--s-3); text-wrap: balance; }
   .retry { margin-top: var(--s-6); }
