@@ -1,6 +1,6 @@
 """The anonymous New Year pen pal (ENABLE_PENPAL; the Secret Santa chat's pattern, logic/santa.py). A verified student of
 18 or more (never staff, a manual account or someone banned from it) agrees to its rules (CONSENT, the feature's own,
-the privacy policy's pen pal sentence) and waits; one random batch a day at PAIR_AT, only with PAIR_MIN or more waiting,
+the privacy policy's pen pal sentence) and waits; one random batch an hour, 10:00-22:00 Almaty, only with PAIR_MIN or more waiting,
 pairs them two by two, never friends, a block either way or a past pair (penpal_never). Each side of a pair sees only a
 mask the pair drew (an index the app names), never a name, photo or id; no typing, read or online marks.
 Plain words only: links, @handles, t.me and phone-like digit runs are cut out before a message is kept.
@@ -23,7 +23,7 @@ CONSENT = "pp1"  # the rules sheet's one box (and "I am 18"): the privacy policy
 DAY = 86400
 MASKS = 16  # web penpal.ts names them (pp.mask0..15)
 JOINS = 2  # pairs I may start: the first and one rejoin; a pair ended by the other side, a ban or a report gives one back
-PAIR_AT, PAIR_MIN = 20 * 3600, 10  # the day's batch: 20:00 Almaty, only with this many waiting
+PAIR_FIRST, PAIR_LAST, PAIR_MIN = 10, 22, 4  # hourly Almaty batches, inclusive; only with this many waiting
 MSG_MAX, MSG_MIN, MSG_DAY = 500, 10, 150  # a message's length; mine a minute, a day
 PAIR_UNTIL = calendar.timegm((2026, 12, 31, 0, 0, 0)) - TZ  # no joining or pairing from Dec 31 (the reveal's day)
 SEASON_END = calendar.timegm((2027, 1, 7, 0, 0, 0)) - TZ  # the policy's date: every pair, message and mask goes
@@ -81,8 +81,39 @@ def _give_back(con, uid: int | None) -> None:
 
 def _next_batch() -> int:
     local = now() + TZ
-    at = local - local % DAY + PAIR_AT
-    return (at if at > local else at + DAY) - TZ
+    day = local - local % DAY
+    hour = local % DAY // 3600 + 1
+    at = day + max(PAIR_FIRST, hour) * 3600 if hour <= PAIR_LAST else day + DAY + PAIR_FIRST * 3600
+    return at - TZ
+
+
+def invite_ok(con, uid: int, tg: int | None = None) -> bool:
+    """A never-joined student with every bot notice enabled; checked again just before sending.
+    Opt-in project pings count too: an off switch is never treated as permission for this invitation."""
+    from .notifications import CATEGORIES
+    switches = {col for col, _ in CATEGORIES.values()} | {"n_door", "n_forum"}
+    return now() < PAIR_UNTIL and bool(one(con, f"""SELECT 1 FROM users u WHERE u.id = ?
+        AND u.can_dm = 1 AND u.tg_id > 0 AND (? IS NULL OR u.tg_id = ?)
+        AND {' AND '.join(f'u.{col} = 1' for col in sorted(switches))}
+        AND NOT EXISTS (SELECT 1 FROM penpal_people p WHERE p.user_id = u.id)""", uid, tg, tg)) and not _why(con, uid)
+
+
+def invite_queue(con, only: int | None, dry: bool) -> int:
+    """The admin's explicit broadcast only; caller holds the transaction. A retained outbox row is the lifetime
+    deduplication mark, including failed attempts. No platform payload: the device sweep must never remove it."""
+    from .fchannel_hot import _CAPPED
+    candidates = rows(con, f"""SELECT u.id FROM users u JOIN students s ON s.user_id = u.id
+        WHERE (? IS NULL OR u.id = ?) AND NOT {_CAPPED}
+        AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind = 'penpal_invite')""",
+        only, only, now() - DAY)
+    count = 0
+    for u in candidates:
+        if invite_ok(con, u[0]):
+            if not dry:
+                con.execute("""INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, send_after)
+                    VALUES (?, 'penpal_invite', 'penpal_invite', ?)""", (u[0], now()))
+            count += 1
+    return count
 
 
 def view(con, v: Viewer) -> dict:
@@ -272,15 +303,17 @@ def _never(con, x: int, y: int) -> bool:
         UNION ALL SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ? OR user_id = ? AND blocked_id = ?""", a, b, a, b, x, y, y, x))
 
 
-def pair_day(con) -> int:
-    """The day's batch (chores, from PAIR_AT Almaty, once a day, until PAIR_UNTIL): with PAIR_MIN or more waiting who
+def pair_hour(con) -> int:
+    """The hourly batch (chores, 10:00-22:00 Almaty, until PAIR_UNTIL): with PAIR_MIN or more waiting who
     still may take part, a random order, each paired with the first after them they may meet. The rest wait for
-    tomorrow. Each pair draws two masks and is told by the bot (a template). Returns the pairs made."""
+    the next batch. Each pair draws two masks and is told by the bot (a template). Returns the pairs made."""
     local = now() + TZ
-    if local % DAY < PAIR_AT or now() >= PAIR_UNTIL or not _once(con, "penpal_day", str(local // DAY)):
+    if not PAIR_FIRST <= local % DAY // 3600 <= PAIR_LAST or now() >= PAIR_UNTIL:
         return 0
     made = 0
     with tx(con):
+        if not _once(con, "penpal_hour", str(local // 3600)):
+            return 0
         waiting = [r[0] for r in rows(con, "SELECT user_id FROM penpal_people WHERE waiting_since IS NOT NULL") if not _why(con, r[0])]
         if len(waiting) < PAIR_MIN:
             return 0
