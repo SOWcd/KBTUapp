@@ -54,7 +54,7 @@
   // of its own fetched once the first screen is in, never where the pills are
   let Assist = $state.raw<Component>();
   if (inTelegram) idle(() => void import('./ui/Assist.svelte').then((m) => { Assist = m.default; }, () => {}));
-  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null }> } = $props();
+  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark' }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
 
   // sheets reachable from anywhere: their openers are lib/state/openers.ts; the few that need the shell (login, ask,
@@ -130,6 +130,7 @@
   $effect(() => { feedChrome(capOf?.feed ? 1 : 0, 'opacity 220ms ease'); });
   // a full-screen overlay on top (the map): no capsule of ours over it (owner, Nov 26); it lets go at once on closing
   const bare = $derived(!![...overlays].reverse().find((o) => !o.closing)?.bare);
+  const bareTheme = $derived(overlays.find((o) => !o.closing && o.bare && o.theme)?.theme);
 
   // ---- live capsule: an event today you're going to, or a class within the next hour ----
   let clock = $state(nowTs());
@@ -389,7 +390,8 @@
     <div class="tgfade" aria-hidden="true"></div>
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} mark={!ui.busy && !!capOf?.mark} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
-    {#if StandaloneBar && ui.pills && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} />{/if}
+    <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
+    {#if StandaloneBar && ui.pills && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} />{/if}
     {#if Assist && !ui.pills && !gated}<Assist />{/if}
 
     {#if gated}
