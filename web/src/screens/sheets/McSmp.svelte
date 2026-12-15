@@ -8,7 +8,8 @@
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { downloadFile, haptic } from '../../lib/tg';
+  import { downloadFile, haptic, openLink } from '../../lib/tg';
+  const RULES = 'https://docs.google.com/document/d/1sWBrtthgq6j8XrL3pEDFQkC7wtqCXjVr/edit';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
   import Field from '../../ui/Field.svelte';
@@ -88,7 +89,8 @@
           <Field label={t('mc.nick')} bind:value={nickname} maxlength={16} autocomplete="off" enterkeyhint="next" />
           <p class="fs-sub sub">{t('mc.nickHelp')}</p>
           <Field label={t('mc.discord')} bind:value={discord} maxlength={80} autocomplete="off" enterkeyhint="done" />
-          <a class="rules" href={`#${id}-text`} onclick={(e) => { e.preventDefault(); document.getElementById(`${id}-text`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>{t('mc.rules')}</a>
+          <!-- the organizer's (óte entertainment) regulation, a public Google Doc -->
+          <a class="rules" href={RULES} target="_blank" rel="noopener" onclick={(e) => { e.preventDefault(); openLink(RULES, true); }}>{t('mc.rules')}</a>
           <label class="agreement" for={`${id}-rules`}><input id={`${id}-rules`} type="checkbox" bind:checked={rules} />{t('mc.readRules')}</label>
           <label class="agreement" for={`${id}-consent`}><input id={`${id}-consent`} type="checkbox" bind:checked={consent} />{t('mc.consent')}</label>
           <Button kind="primary" full loading={busy} disabled={!valid} onclick={save}>{t(mine ? 'common.save' : 'mc.apply')}</Button>
@@ -97,7 +99,6 @@
         <Button kind="secondary" onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>
       {/if}
       {#if mine}<Button kind="destructive" disabled={busy} onclick={withdraw}>{t('mc.withdraw')}</Button>{/if}
-      <section id={`${id}-text`} aria-label={t('mc.rules')}><h3 class="fs-body">{t('mc.rules')}</h3><p class="fs-sub sub">{t('mc.rulesPlaceholder')}</p></section>
     {:else if !data.mcFailed}<Skeleton kind="rows" n={3} />{/if}
     {#if data.mcFailed}<Button kind="secondary" onclick={() => loadMc(team)}>{t('common.retry')}</Button>{/if}
     {#if error}<p class="error fs-sub" role="alert">{error}</p>{/if}

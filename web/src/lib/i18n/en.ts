@@ -698,7 +698,6 @@ const en: Dict = {
   'mc.rules': "Server rules",
   'mc.readRules': "I read the rules",
   'mc.consent': "I agree to the use of my Minecraft and Discord nicknames, profile name and year for KBTU SMP. Organizers can see them; the Minecraft server receives my Minecraft nickname and join code. My application and code will be deleted on January 31, 2027.",
-  'mc.rulesPlaceholder': "Rules have not been published yet. The organizer will fill this section before registration opens.",
   'mc.apply': "Register",
   'mc.edit': "Edit application",
   'mc.withdraw': "Withdraw application",
