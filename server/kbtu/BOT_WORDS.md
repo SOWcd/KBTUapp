@@ -39,3 +39,6 @@ The CSV exports use template captions and go to the requester's private chat wit
 
 A notice to a list (`admin notice`, creator only, audited) is a fixed template of `texts.NOTICES` whose fields (a place, a
 contact handle) are the creator's own CLI words; no user's words.
+
+The private sign-in reply (`/start login_`, `web_login`) is a template with the fixed device label and no buttons.
+It tells the person to return to the app where they started signing in; that screen collects the session by polling.

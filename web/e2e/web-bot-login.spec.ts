@@ -42,7 +42,7 @@ for (const width of [320, 375]) for (const colorScheme of ['dark', 'light'] as c
 }
 
 for (const event of ['visibilitychange', 'pageshow']) {
-  test(`return through ${event} completes the automatic sign-in`, async ({ page, qa }) => {
+  test(`return to the original screen through ${event} completes sign-in without a bot button`, async ({ page, qa }) => {
     let signed = false;
     const auth = new URLSearchParams(new URL(qa.link('Ali')).hash.slice(1)).get('tgWebAppData')!;
     // After the bot’s /start, API reads are those of the seeded account the bot signed in.
@@ -71,6 +71,7 @@ for (const event of ['visibilitychange', 'pageshow']) {
     await expect.poll(() => signed).toBe(true);
     await expect(page.locator('main.entrance')).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('kb-bot-login'))).toBeNull();
+    expect(new URL(page.url()).hash).toBe('');
   });
 }
 
@@ -101,7 +102,7 @@ test('an expired attempt offers a fresh start and stops polling', async ({ page,
 });
 
 for (const stored of [false, true]) {
-  test(`bot return link signs in with the original cookie, storage=${stored}`, async ({ page, qa }) => {
+  test(`legacy bot return link signs in with the original cookie, storage=${stored}`, async ({ page, qa }) => {
     let signed = false;
     const auth = new URLSearchParams(new URL(qa.link('Ali')).hash.slice(1)).get('tgWebAppData')!;
     await page.route('**/api/**', async (route) => {
@@ -128,7 +129,7 @@ for (const stored of [false, true]) {
   });
 }
 
-test('a bot return link without its cookie cannot sign in', async ({ page, qa }) => {
+test('a legacy bot return link without its cookie cannot sign in', async ({ page, qa }) => {
   await page.route('**/api/web/bot/finish', (route) => route.fulfill({
     status: 403, json: { error: 'forbidden', message: 'web_login' },
   }));

@@ -117,10 +117,9 @@ def bot_sign_in(con, nonce: str, tg: dict, key: bytes, admins: frozenset[int], t
         row = one(con, "SELECT * FROM web_bot_logins WHERE digest = ? AND created_at > ?", digest, t - BOT_AGE)
         if row is None:
             return None
-        undo = hmac.digest(key, b"web-login-revoke:" + digest + str(uid).encode(), "sha256")[:16].hex()
         if row["tg_id"] is not None:
             # A retry recovers the same notice; it cannot issue another session or change the account.
-            return (undo, row["device"]) if row["tg_id"] == uid and row["session"] is not None else None
+            return (digest.hex(), row["device"]) if row["tg_id"] == uid and row["session"] is not None else None
         if row["browser"] is None:
             return None
         # Telegram messages have no photo URL; retain the previously verified photo.
@@ -129,32 +128,16 @@ def bot_sign_in(con, nonce: str, tg: dict, key: bytes, admins: frozenset[int], t
         guests.claim_username(con, v.id)
         token = _bot_session(row, key)
         con.execute("INSERT INTO web_sessions VALUES (?, ?, ?, ?)", (_digest(token), v.id, t, t))
-        con.execute("UPDATE web_bot_logins SET tg_id = ?, session = ?, revocation = ? WHERE digest = ?",
-                    (uid, _digest(token), _bot_digest(undo), digest))
+        con.execute("UPDATE web_bot_logins SET tg_id = ?, session = ? WHERE digest = ?",
+                    (uid, _digest(token), digest))
         core.log_action(con, v.id, "web_sign_in", f"user:{v.id}", '{"provider": "bot"}')
-        return undo, row["device"]
+        return digest.hex(), row["device"]
 
 
-def bot_delivered(con, undo: str, uid: int) -> None:
-    """No usable browser session until Telegram accepts its notice and private revocation button."""
-    con.execute("UPDATE web_bot_logins SET notified = 1 WHERE revocation = ? AND tg_id = ? AND session IS NOT NULL",
-                (_bot_digest(undo), uid))
-
-
-def bot_revoke(con, undo: str, tg: dict) -> bool:
-    """The account's private button ends all its web sessions, including other forwarded attempts."""
-    uid = tg.get("id")
-    if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot"):
-        return False
-    with db.tx(con):
-        row = one(con, "SELECT digest, session FROM web_bot_logins WHERE revocation = ? AND tg_id = ?", _bot_digest(undo), uid)
-        if row is None:
-            return False
-        user = one(con, "SELECT id FROM users WHERE tg_id = ?", uid)
-        if user is not None:
-            revoke_all(con, user["id"])
-        con.execute("UPDATE web_bot_logins SET browser = NULL, revocation = NULL WHERE digest = ?", (row["digest"],))
-        return True
+def bot_delivered(con, digest: str, uid: int) -> None:
+    """No usable browser session until Telegram accepts this attempt's sign-in notice."""
+    con.execute("UPDATE web_bot_logins SET notified = 1 WHERE digest = ? AND tg_id = ? AND session IS NOT NULL",
+                (bytes.fromhex(digest), uid))
 
 
 def bot_consume(con, nonce: object, cookie: str, old_token: str, key: bytes, t: int) -> str | None:
@@ -199,7 +182,7 @@ def revoke_demo(con) -> None:
 
 
 def forget(con, t: int) -> None:
-    # Uncollected sessions expire with their nonce. Collected sessions keep their undo button until sign-out.
+    # Uncollected sessions expire with their nonce. Collected rows retain the session's bot origin until sign-out.
     con.execute("""DELETE FROM web_sessions WHERE digest IN (
         SELECT session FROM web_bot_logins WHERE browser IS NOT NULL AND collected_at IS NULL AND created_at <= ?)""", (t - BOT_AGE,))
     con.execute("UPDATE web_bot_logins SET browser = NULL WHERE browser IS NOT NULL AND collected_at <= ?", (t - BOT_RETRY,))

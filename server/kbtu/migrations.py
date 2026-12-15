@@ -828,4 +828,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE chess_tournament_games DROP COLUMN black_accuracy;
     ALTER TABLE chess_players ADD COLUMN game_alerts INTEGER NOT NULL DEFAULT 0 CHECK (game_alerts IN (0, 1));
     DELETE FROM bot_outbox WHERE kind IN ('chess_started', 'chess_finished');"""),
+    # Sign-in notices have no callback; preserve pending logins and their browser sessions.
+    (329, """DROP INDEX web_bot_logins_revocation;
+    ALTER TABLE web_bot_logins DROP COLUMN revocation;"""),
 ]

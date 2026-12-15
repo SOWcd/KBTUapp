@@ -115,7 +115,7 @@ def add(api: APIRouter, s: Setup) -> None:
         with db.tx(con):
             t = logic.now()
             if token := getattr(request.state, "web_token", ""):
-                # Recheck under the write lock: a concurrent "not me" must win before an identity is linked.
+                # Recheck under the write lock: a concurrent sign-out must win before an identity is linked.
                 web_auth.lookup(con, token, cfg.admins)
                 if logic.one(con, """SELECT 1 FROM web_bot_logins b JOIN web_sessions s ON s.digest = b.session
                         WHERE s.digest = ? AND s.created_at > ?""", web_auth._digest(token), t - web_auth.BOT_LINK_DELAY):

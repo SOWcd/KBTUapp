@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from kbtu import apns, app as server, db, logic, outbox, push
 from kbtu.logic import apple, web_auth
 from test_core import delete_now, env, tma  # noqa: F401
-from test_web_auth import ORIGIN, WEB, WRITE, bot_button, bot_finish, bot_start, bot_tap, widget
+from test_web_auth import ORIGIN, WEB, WRITE, bot_notice, bot_finish, bot_start, widget
 from test_core import set_clock
 
 
@@ -486,7 +486,7 @@ def test_bot_session_cannot_link_apple_for_ten_minutes(phone, monkeypatch, age):
     start = logic.now()
     set_clock(monkeypatch, lambda: start)
     nonce = bot_start(c)
-    bot_button(cfg, nonce)
+    bot_notice(cfg, nonce)
     assert bot_finish(c, nonce).status_code == 204
     set_clock(monkeypatch, lambda: start + age)
     with db.connect(cfg.db_path) as con:
@@ -507,14 +507,16 @@ def test_bot_revocation_between_authentication_and_apple_link_is_final(phone, mo
     start = logic.now()
     set_clock(monkeypatch, lambda: start)
     nonce = bot_start(c)
-    undo = bot_button(cfg, nonce)
+    bot_notice(cfg, nonce)
     assert bot_finish(c, nonce).status_code == 204
     set_clock(monkeypatch, lambda: start + 600)
     subject = apple.subject
 
     def revoke_then_verify(*args):
         # The route's viewer dependency has accepted the session, but the write has not started.
-        bot_tap(cfg, undo, monkeypatch)
+        with db.connect(cfg.db_path) as con:
+            user = con.execute("SELECT id FROM users WHERE tg_id = 715").fetchone()
+            web_auth.revoke_all(con, user["id"])
         return subject(*args)
 
     monkeypatch.setattr(apple, "subject", revoke_then_verify)
