@@ -202,6 +202,7 @@ def test_sync_token_scope_rotation_revocation_and_shape(env, monkeypatch):
     third = c.post('/api/mc/sync-token', headers=tma(PRES)).json()['token']
     con.execute("UPDATE org_members SET role = 'member' WHERE user_id = ? AND org_id = ?", (ids[PRES], oid))
     assert pull(third).status_code == 403
+    assert mc_smp._sync_state(con, cfg, oid)['since'] is None  # the team sees a dead token as none
     # Off switch and the seasonal erase.
     con.execute("UPDATE org_members SET role = 'president' WHERE user_id = ? AND org_id = ?", (ids[PRES], oid))
     clock[0] += mc_smp.SYNC_GAP

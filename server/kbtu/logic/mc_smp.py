@@ -162,14 +162,23 @@ def offline_uuid(nick: str) -> str:
     return str(uuid.UUID(bytes=hashlib.md5(f"OfflinePlayer:{nick}".encode()).digest(), version=3))
 
 
-def _sync_state(con, oid: int) -> dict:
-    r = one(con, "SELECT created_at, fetched_at FROM mc_sync_tokens WHERE org_id = ?", oid)
-    return {"since": r[0] if r else None, "fetchedAt": r[1] if r else None}
+def _issuer_ok(con, cfg, r) -> bool:
+    """The token's maker still holds the org's recruitment right (like the CSV link): a lost role, ban or deletion stops it."""
+    try:
+        return r["org_id"] == _team(con, Viewer(r["created_by"], "user", True), cfg)
+    except ApiError:
+        return False
+
+
+def _sync_state(con, cfg, oid: int) -> dict:
+    r = one(con, "SELECT org_id, created_by, created_at, fetched_at FROM mc_sync_tokens WHERE org_id = ?", oid)
+    live = bool(r) and _issuer_ok(con, cfg, r)  # a dead token shows as none, so the team makes a new one
+    return {"since": r["created_at"] if live else None, "fetchedAt": r["fetched_at"] if live else None}
 
 
 def sync_state(con, v: Viewer, cfg) -> dict:
     with tx(con, write=False):
-        return _sync_state(con, _team(con, v, cfg))
+        return _sync_state(con, cfg, _team(con, v, cfg))
 
 
 def sync_rotate(con, v: Viewer, cfg) -> dict:
@@ -181,7 +190,7 @@ def sync_rotate(con, v: Viewer, cfg) -> dict:
             ON CONFLICT(org_id) DO UPDATE SET digest = excluded.digest, created_by = excluded.created_by,
             created_at = excluded.created_at, fetched_at = NULL""", (oid, hashlib.sha256(token.encode()).digest(), v.id, core.now()))
         log_action(con, v.id, "mc_sync_token", f"org:{oid}")
-        return {**_sync_state(con, oid), "token": token}
+        return {**_sync_state(con, cfg, oid), "token": token}
 
 
 def sync_revoke(con, v: Viewer, cfg) -> dict:
@@ -189,7 +198,7 @@ def sync_revoke(con, v: Viewer, cfg) -> dict:
         oid = _team(con, v, cfg)
         con.execute("DELETE FROM mc_sync_tokens WHERE org_id = ?", (oid,))
         log_action(con, v.id, "mc_sync_revoke", f"org:{oid}")
-        return _sync_state(con, oid)
+        return _sync_state(con, cfg, oid)
 
 
 def sync_pull(con, cfg, authorization: str) -> list[dict]:
@@ -197,10 +206,12 @@ def sync_pull(con, cfg, authorization: str) -> list[dict]:
     m = re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})", authorization or "")
     if not m:
         raise ApiError("unauthorized")
+    digest = hashlib.sha256(m[1].encode()).digest()
+    if not one(con, "SELECT 1 FROM mc_sync_tokens WHERE digest = ?", digest):  # unknown tokens never take the write lock
+        raise ApiError("forbidden")
     with tx(con):
-        r = one(con, "SELECT org_id, created_by, fetched_at FROM mc_sync_tokens WHERE digest = ?", hashlib.sha256(m[1].encode()).digest())
-        # The issuer's current right, like the CSV link: a lost recruitment role, ban or org change stops the token.
-        if not r or r["org_id"] != _team(con, Viewer(r["created_by"], "user", True), cfg):
+        r = one(con, "SELECT org_id, created_by, fetched_at FROM mc_sync_tokens WHERE digest = ?", digest)
+        if not r or not _issuer_ok(con, cfg, r):
             raise ApiError("forbidden")
         t = core.now()
         if r["fetched_at"] is not None and 0 <= t - r["fetched_at"] < SYNC_GAP:

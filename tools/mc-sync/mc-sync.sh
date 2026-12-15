@@ -4,6 +4,7 @@
 # reloads the whitelist only when it changed. consumed-codes.csv (name,code per line, appended by whoever checks a
 # code) is never rewritten here, so a used code never comes back. Any failed pull leaves the server's files as they are.
 set -eu
+umask 077  # join codes are secrets: only the server's user reads them
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$DIR/mc-sync.env"
 : "${TOKEN:?TOKEN is empty in mc-sync.env}" "${SERVER_DIR:?SERVER_DIR is empty in mc-sync.env}"
@@ -23,8 +24,9 @@ jq -e 'type == "array" and all(.[]; (.name | test("^[A-Za-z0-9_]{3,16}$")) and (
 
 jq -n --slurpfile app "$tmp" --slurpfile extra "$EXTRA" \
   '[($extra[0] // [])[], ($app[0][] | {uuid, name})] | unique_by(.uuid)' >"$tmp.wl"
+chmod 644 "$tmp.wl"
 jq -r '.[] | "\(.name),\(.code)"' "$tmp" >"$tmp.all"
-grep -vxF -f "$CONSUMED" "$tmp.all" >"$tmp.codes" || true
+tr -d '\r' <"$CONSUMED" | grep -vxF -f - "$tmp.all" >"$tmp.codes" || true  # a Windows-edited list still matches
 
 mv "$tmp.codes" "$SERVER_DIR/join-codes.csv"
 # .reload stays until a reload succeeds, so a failed one is retried on the next run
