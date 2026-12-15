@@ -177,6 +177,12 @@
       if (session.banned) return;
       view = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
       if (view === 'signin') dropTickets(); // signed out elsewhere: this browser keeps no one's tickets
+      // A shared deep link (?startapp=mc) in a plain browser with no session goes to the Telegram mini app (owner Dec 15);
+      // the Android app opens kbtu.sow.kz links itself (App Links), so it never reaches this branch from outside
+      const start = new URLSearchParams(location.search).get('startapp');
+      if (view === 'signin' && start && /^[A-Za-z0-9_-]{1,64}$/.test(start) && !installed && !inApp && !bot) {
+        location.replace(`https://t.me/${botUsername}?startapp=${start}`); return;
+      }
       kept = view === 'offline' ? keptTickets() : [];
       if (view === 'signin') void pollBot();
     }
