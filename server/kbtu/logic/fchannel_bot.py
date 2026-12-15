@@ -29,9 +29,10 @@ def anon_sign(body: str) -> str:
 
 @functools.cache
 def _marks() -> tuple[str, frozenset[str], frozenset[str]]:
-    """The reply signature's words, every nick, the "Anon" signatures: as clubs._skeleton reads them."""
+    """The reply signature's words, every nick (bare and as an anonymous comment's mark), the "Anon" signatures: as clubs._skeleton reads them."""
     from .clubs import _skeleton
-    return _skeleton(texts.FCH_REPLY_SIGN), frozenset(_skeleton(texts.nick(a, n)) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN))), \
+    names = [texts.nick(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN))]
+    return _skeleton(texts.FCH_REPLY_SIGN), frozenset(_skeleton(f(x)) for x in names for f in (str, lambda x: texts.FCH_COMMENT_NICK.format(nick=x))), \
         frozenset(_skeleton(x) for x in (anon_sign("\u0430"), anon_sign(""), "Anon"))
 
 
@@ -193,10 +194,10 @@ def rules_sent(con, pid: int, msg_id: int) -> None:
     con.execute("DELETE FROM meta WHERE key = ?", (f"fchrules:{pid}",))
 
 
-def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None) -> None:
+def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None, body: str = "", name: str = "") -> None:
     """A student's comment (msg_id in the group) in the thread under this group copy (tgc.gate): counted on the forum
     post it copies, if it is one, once per message (a batch replayed after a restart counts nothing twice), his face
-    kept for the card. ponytail: a comment its author deletes in Telegram stays counted (the Bot API never says); a
+    kept for the card, his words and Telegram display name kept for the app's thread (thread()), as the group shows them. ponytail: a comment its author deletes in Telegram stays counted (the Bot API never says); a
     report's deletion leaves (migration 107's trigger); fine for a hint. A scan of fchcopy: keys per comment; an index on value if it grows"""
     with tx(con):
         p = one(con, """SELECT id FROM fchan_posts WHERE tg_msg > 0 AND tg_msg =
@@ -207,12 +208,17 @@ def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None
         u = one(con, "SELECT id FROM users WHERE tg_id = ?", tg)
         # Couch critic: a first comment under a post may raise its level (profiles.CRITIC), told like any level
         before = profiles._levels(con, u["id"]) if p and u and profiles.CRITIC_ON else None
-        if p and u and con.execute("INSERT OR IGNORE INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (?, ?, ?, ?)",
-                                   (msg_id, p["id"], u["id"], core.now())).rowcount:
+        if p and u and con.execute("INSERT OR IGNORE INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (?, ?, ?, ?, ?, ?)",
+                                   (msg_id, p["id"], u["id"], core.now(), body[:4096], " ".join(name.split())[:64])).rowcount:
             con.execute("UPDATE fchan_posts SET comments = comments + 1 WHERE id = ?", (p["id"],))
             _comment_note(con, p["id"], u["id"], bool(answer and answer["id"] == p["id"]))
             if before is not None:
                 profiles._celebrate(con, u["id"], before)
+
+
+def comment_edited(con, msg_id: int, body: str) -> None:
+    """A student edited their comment in Telegram: the app's thread shows the words as they are now."""
+    con.execute("UPDATE fchan_comments SET body = ? WHERE msg_id = ? AND body IS NOT NULL", (body[:4096], msg_id))
 
 
 def _comment_note(con, pid: int, commenter: int, answer: bool) -> None:

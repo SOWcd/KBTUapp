@@ -153,14 +153,31 @@ def add(api: APIRouter, s: Setup) -> None:
     # a signed comment written in the app (fchannel.comment_*): the same AI look and moderators as a reply, sent by the bot
     # under the person's short name; the thread shows what was written in the app
     @api.get("/api/forum-posts/{pid}/thread")
-    def fchan_thread(pid: int, con: Con, v: FChan):
-        return F.thread(con, v, pid)
+    def fchan_thread(pid: int, con: Con, v: FChan, before: int | None = None):
+        return F.thread(con, v, pid, before)
 
     @api.post("/api/forum-posts/{pid}/thread")  # not /comments: /api/{kind}s/{tid}/comments takes that path
     async def fchan_comment(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
         rid, text = await run_in_threadpool(F.comment_reserve, con, v, pid, body)
         verdict = await ai.screen_reply(cfg, ai_http(), text, **_ai_eu())
         return await run_in_threadpool(F.reply_settle, con, v, pid, rid, verdict) | {"ai": verdict in ("person", "flag")}
+
+    # Report from the thread: an app comment as a /report on the bot's message; a Telegram one through tgcomments.report
+    # and its AI look (tgc._judge), as a /report in the group
+    @api.post("/api/forum-replies/{rid}/report", status_code=204)
+    def fchan_reply_report(rid: int, con: Con, v: FChanWrite):
+        F.reply_report(con, v, rid)
+
+    @api.post("/api/forum-posts/{pid}/tg/{mid}/report", status_code=204)
+    async def fchan_tg_report(pid: int, mid: int, con: Con, v: FChanWrite):
+        from .. import tgc
+        cid, fresh = await run_in_threadpool(F.tg_comment_report, con, v, pid, mid, cfg.tgc_chat)
+        if cid:
+            tgc.spawn(tgc._judge(cfg, ai_http(), cid, fresh))
+
+    @api.delete("/api/forum-posts/{pid}/tg/{mid}", status_code=204)  # my own Telegram comment: out of the app and the group
+    def fchan_tg_drop(pid: int, mid: int, con: Con, v: FChanWrite):
+        F.tg_comment_delete(con, v, pid, mid)
 
     @api.delete("/api/forum-replies/{rid}", status_code=204)
     def fchan_reply_drop(rid: int, con: Con, v: FChan):
