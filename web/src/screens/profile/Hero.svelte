@@ -413,7 +413,7 @@
   .id { display: block; flex: 1; min-width: 0;
     text-shadow: 0 0 1px rgba(var(--sh), 0.6), 0 1px 2px rgba(var(--sh), 0.6), 0 0 6px rgba(var(--sh), 0.6), 0 0 16px rgba(var(--sh), 0.5); }
   .nm, .id > .role { padding-right: 54px; } /* the medallion: 14 + 52 in from the edge, less the row's 18 px, and a gap */
-  .nm { display: flex; align-items: center; gap: 7px; min-width: 0; font: 780 22px/1.12 var(--font-display); letter-spacing: -0.025em; }
+  .nm { display: flex; align-items: center; gap: 7px; min-width: 0; font: 780 var(--fs-sec)/1.12 var(--font-display); letter-spacing: -0.025em; }
   .nick, .role, .meta { display: block; }
   .role { margin-top: 6px; }
   .meta { margin-top: 3px; }
@@ -422,11 +422,11 @@
   .seal { flex: none; display: inline-flex; padding: 10px; margin: -10px; transition: transform var(--t-fast) var(--ease); } /* a 39 px target */
   .seal:active { transform: scale(0.88); }
   .ink .seal { --seal-tile: rgb(30, 30, 30); --seal-mark: rgb(255, 255, 255); } /* dark letters: the Creator's tile dark too */
-  .role { font: 760 10.5px/1.3 var(--font-text); letter-spacing: 0.12em; text-transform: uppercase; }
-  .meta { font: 550 13px/1.3 var(--font-text); color: rgba(255, 255, 255, 0.8); }
+  .role { font: 760 var(--fs-tab)/1.3 var(--font-text); letter-spacing: 0.12em; text-transform: uppercase; }
+  .meta { font: 550 var(--fs-sub)/1.3 var(--font-text); color: rgba(255, 255, 255, 0.8); }
   .meta.nick { margin-top: 1px; font-weight: 650; }
-  .top.mine .nm { font-size: 20px; }
-  @media (max-width: 359px) { .nm { font-size: 20px; } }
+  .top.mine .nm { font-size: var(--fs-t3); }
+  @media (max-width: 359px) { .nm { font-size: var(--fs-t3); } }
 
   /* below the band, each look's own body and role colour; the strap's colours (the band and the strip: LanyardBand,
      LanyardHolo) */
