@@ -856,4 +856,7 @@ MIGRATIONS: list[tuple[int, str]] = [
         created_at INTEGER NOT NULL,
         fetched_at INTEGER
     );"""),
+    # Sign-in notices have no callback; preserve pending logins and their browser sessions.
+    (332, """DROP INDEX web_bot_logins_revocation;
+    ALTER TABLE web_bot_logins DROP COLUMN revocation;"""),
 ]

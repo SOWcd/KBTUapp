@@ -43,12 +43,10 @@ def _welcome(con, cfg: Config, msg: dict) -> dict | None:
         if sender.get("id") != chat["id"] or sender.get("is_bot"):
             return None
         signed = web_auth.bot_sign_in(con, arg[6:], sender, cfg.token_key, cfg.admins, logic.now())
-        text, button = texts.bot_message(_lang(con, msg), "web_login" if signed else "web_login_gone",
-                                         device=signed[1] if signed else "")
-        keys = [[{"text": button, "url": f"https://{cfg.domain}/#bot_login={arg[6:]}"}],
-                [{"text": texts.bot_message(_lang(con, msg), "web_login_revoked")[1],
-                  "callback_data": f"wr:{signed[0]}"}]] if signed else []
-        return {"chat_id": chat["id"], "text": text, "parse_mode": "HTML", "reply_markup": {"inline_keyboard": keys},
+        text, _ = texts.bot_message(_lang(con, msg), "web_login" if signed else "web_login_gone",
+                                    device=signed[1] if signed else "")
+        return {"chat_id": chat["id"], "text": text, "parse_mode": "HTML",
+                **({"_login_digest": signed[0]} if signed else {}),
                 "link_preview_options": {"is_disabled": True}}
     if arg.startswith("ako_") and logic.ako.BOT:  # an applicant's "Remind me in Telegram" (AKO_REMIND): this chat, or why not
         lang = logic.ako.bind(con, arg, chat["id"])
@@ -481,18 +479,6 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
     msg, data = cq.get("message") or {}, str(cq.get("data") or "")
     f = re.fullmatch(r"(ct|ps):(\d+)(?::([0-9a-f]{8}))?(?::([yn]))?|an:([yn])", data)
     ack = {"callback_query_id": cq["id"]}
-    if data.startswith("wr:"):
-        chat, sender = msg.get("chat") or {}, cq.get("from") or {}
-        if chat.get("type") != "private" or chat.get("id") != sender.get("id") or not msg.get("message_id"):
-            return
-        revoked = web_auth.bot_revoke(con, data[3:], sender)
-        # End the session before any Telegram request can time out.
-        await _tg(cfg, http, "answerCallbackQuery", ack)
-        lang = _lang(con, {"chat": chat, "from": sender})
-        await _tg(cfg, http, "editMessageText", {"chat_id": chat["id"], "message_id": msg["message_id"],
-            "text": texts.bot_message(lang, "web_login_revoked" if revoked else "web_login_gone")[0],
-            "reply_markup": {"inline_keyboard": []}})
-        return
     if not f or f[1] != "ct" or not cfg.enable_forum:
         await _tg(cfg, http, "answerCallbackQuery", ack)
     if data.startswith("nf:"):
