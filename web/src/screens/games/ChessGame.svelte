@@ -14,7 +14,7 @@
   import { materialBalance, moveInPosition } from '../../lib/games/chessPosition';
   import { rememberAccuracy } from '../../lib/games/chessReportStats';
   import { gameAccuracy } from '../../lib/games/chessAccuracy';
-  import type { MoveGrade, MoveReview } from '../../lib/games/chessAnalysis';
+  import type { MoveReview } from '../../lib/games/chessAnalysis';
   import { chessSound } from '../../lib/games/chessSound';
   import { cw } from '../../lib/i18n/chess';
   import { t } from '../../lib/i18n/index.svelte';
@@ -28,7 +28,9 @@
   import Pane from '../../ui/Pane.svelte';
   import Board from './ChessBoard.svelte';
   import ChessResult from './ChessResult.svelte';
+  import ChessEvaluationGraph from './ChessEvaluationGraph.svelte';
   import ChessReviewSummary from './ChessReviewSummary.svelte';
+  import ChessReviewIcon from './ChessReviewIcon.svelte';
   import { chessClock, chessResultLabel, clockGroup, clockLabel } from '../../lib/games/chess';
 
   let { overlay, id }: { overlay: Overlay; id: number } = $props();
@@ -48,16 +50,19 @@
   const reviews = $state<MoveReview[]>([]);
   const accuracy = $derived(finalEvaluation === undefined ? undefined :
     gameAccuracy([15, ...reviews.slice(1).map((move) => move.evaluation), finalEvaluation]));
-  const reviewIcons = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/chess-review/*.png', {
-    eager: true, query: '?url', import: 'default',
-  })).map(([path, src]) => [path.split('/').at(-1)!.slice(0, -4), src])) as Record<MoveGrade, string>;
+  const graphScores = $derived.by(() => {
+    if (!showAnalysis) return [];
+    const scores = reviews.map((move) => move.evaluation);
+    if (finalEvaluation !== undefined) scores.push(finalEvaluation);
+    return scores;
+  });
   const reviewPly = $derived(reviewing ?? game?.moves.length ?? 0);
   const review = $derived(reviews[reviewPly - 1]);
   let suggestion = $state<{ fen: string; uci?: string }>();
   const evaluation = $derived(suggestion ? review?.evaluation : reviews[reviewPly]?.evaluation ??
     (reviewPly === game?.moves.length ? finalEvaluation : undefined));
   let suggestionTimer: ReturnType<typeof setTimeout> | undefined;
-  const reviewIcon = $derived(showAnalysis && review && !suggestion ? reviewIcons[review.grade] : undefined);
+  const reviewGrade = $derived(showAnalysis && !suggestion ? review?.grade : undefined);
   let mateFall = $state(false);
   let mateTimer: ReturnType<typeof setTimeout> | undefined;
   let intro = $state(false);
@@ -275,7 +280,7 @@
     showAnalysis = true;
     if (!viewBoard) {
       viewBoard = true;
-      reviewing = game.moves.length === 1 ? null : 1;
+      selectPly(1);
       reviewSound(1);
     }
     void runAnalysis();
@@ -336,13 +341,18 @@
     }, 110);
   }
 
-  function navigate(by: number) {
+  function selectPly(ply: number) {
     clearSuggestion();
     const total = game?.moves.length ?? 0;
-    const i = Math.max(0, Math.min(total, (reviewing ?? total) + by));
-    if (i !== total) queued = undefined;
-    reviewing = i === total ? null : i;
-    reviewSound(i);
+    if (ply !== total) queued = undefined;
+    reviewing = ply === total ? null : ply;
+  }
+
+  function navigate(by: number) {
+    const total = game?.moves.length ?? 0;
+    const ply = Math.max(0, Math.min(total, (reviewing ?? total) + by));
+    selectPly(ply);
+    reviewSound(ply);
   }
 </script>
 
@@ -382,7 +392,7 @@
         {#if game.moves.length}
           <Button full kind="secondary" size="m" onclick={openAnalysis}>{cw('gameReport')}</Button>
           {#if accuracy}
-            <ChessReviewSummary {reviews} {accuracy} icons={reviewIcons} />
+            <ChessReviewSummary {reviews} {accuracy} />
           {:else if analysisError}
             <p role="status">{cw('stockfishUnavailable')}</p>
             <Button kind="plain" size="m" onclick={() => void runAnalysis()}>{t('common.retry')}</Button>
@@ -394,7 +404,7 @@
         {#if !showAnalysis && !mateFall}{@render player(opposite(game.side))}{/if}
         <div class="position" role="presentation" onpointerdowncapture={finishIntro} onkeydowncapture={finishIntro}>
           <Board fen={boardFen} side={game.side} theme={game.theme} opponentTheme={intro ? game.opponentTheme : undefined} {step} {playable} {premovable}
-            premove={queued?.uci} {reviewIcon} {mateFall} move={chooseMove} illegal={illegalMove} />
+            premove={queued?.uci} {reviewGrade} {mateFall} move={chooseMove} illegal={illegalMove} />
           {#if intro}
             <div class="opening" aria-live="polite">
               <div data-chess-theme={game.opponentTheme}><span>{cw('opponentTheme')}</span><strong>{cw(game.opponentTheme)}</strong></div>
@@ -424,7 +434,7 @@
           {#if showAnalysis && (review || evaluation !== undefined || analyzing || analysisError)}
             <div class="analysis surface">
               {#if review}
-                <img src={reviewIcons[review.grade]} alt="" width="32" height="32" draggable="false" />
+                <ChessReviewIcon grade={review.grade} size="large" />
                 <div class="analysisText"><strong>{review.played} · {cw(review.grade)}</strong></div>
                 {#if review.grade !== 'best'}
                   <Button full kind="gray" size="m" onclick={toggleSuggestion}>
@@ -448,6 +458,9 @@
         {/if}
       {/if}
       {#if game.result}
+        {#if showAnalysis && graphScores.length > 1}
+          <ChessEvaluationGraph scores={graphScores} total={game.moves.length} ply={reviewPly} {selectPly} />
+        {/if}
         {#if viewBoard}
           <Button full kind="plain" size="m" onclick={() => { clearSuggestion(); reviewing = null; viewBoard = false; }}>{cw('viewResult')}</Button>
         {/if}

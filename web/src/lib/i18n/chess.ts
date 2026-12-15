@@ -64,6 +64,7 @@ const lines = [
   ["gameOver", "Партия окончена", "Партия аяқталды", "Game over"],
   ["ratingUnchanged", "Рейтинг без изменений", "Рейтинг өзгерген жоқ", "Rating unchanged"],
   ["viewBoard", "Смотреть партию", "Партияны қарау", "View game"],
+  ["evaluationGraph", "График оценки", "Бағалау графигі", "Evaluation graph"],
   ["gameReport", "Отчёт о партии", "Партия есебі", "Game report"],
   ["gameHistory", "История партий", "Партиялар тарихы", "Game history"],
   ["noHistory", "Пока нет партий", "Әзірге партия жоқ", "No games yet"],

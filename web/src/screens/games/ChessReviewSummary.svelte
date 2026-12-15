@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { MoveGrade, MoveReview } from '../../lib/games/chessAnalysis';
+  import ChessReviewIcon from './ChessReviewIcon.svelte';
   import { cw } from '../../lib/i18n/chess';
   import { i18n } from '../../lib/i18n/index.svelte';
 
-  let { reviews, icons, accuracy }: { reviews: MoveReview[]; icons: Record<MoveGrade, string>; accuracy: [number | null, number | null] } = $props();
+  let { reviews, accuracy }: { reviews: MoveReview[]; accuracy: [number | null, number | null] } = $props();
   const grades: readonly MoveGrade[] = ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
   const players = $derived([0, 1].map((side) => {
     const moves = reviews.filter((_, i) => i % 2 === side);
@@ -29,7 +30,7 @@
       </tr>
       {#each grades as grade (grade)}
         <tr>
-          <th scope="row"><span><img src={icons[grade]} alt="" width="20" height="20" draggable="false" />{cw(grade)}</span></th>
+          <th scope="row"><span><ChessReviewIcon {grade} />{cw(grade)}</span></th>
           {#each players as player, side (side)}<td>{player.counts[grade]}</td>{/each}
         </tr>
       {/each}

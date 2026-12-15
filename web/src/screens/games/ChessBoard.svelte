@@ -1,15 +1,17 @@
 <script lang="ts">
   import { Chess, SQUARES, type Color, type PieceSymbol, type Square } from 'chess.js';
   import ChessPiece from './ChessPiece.svelte';
+  import ChessReviewIcon from './ChessReviewIcon.svelte';
+  import type { MoveGrade } from '../../lib/games/chessAnalysis';
   import type { ChessTheme } from '../../lib/api/chess';
   import { canPremove } from '../../lib/games/chessPosition';
   import { cw } from '../../lib/i18n/chess';
   import { haptic } from '../../lib/tg';
 
   type Piece = { type: PieceSymbol; color: Color };
-  let { fen, side, step, playable, premovable, premove, theme, opponentTheme, reviewIcon, mateFall, move, illegal }: {
+  let { fen, side, step, playable, premovable, premove, theme, opponentTheme, reviewGrade, mateFall, move, illegal }: {
     fen: string; side: Color; step?: string; playable: boolean; premovable: boolean; premove?: string;
-    theme: ChessTheme; opponentTheme?: ChessTheme; reviewIcon?: string; mateFall?: boolean; move: (uci: string) => void; illegal: () => void;
+    theme: ChessTheme; opponentTheme?: ChessTheme; reviewGrade?: MoveGrade; mateFall?: boolean; move: (uci: string) => void; illegal: () => void;
   } = $props();
 
   const position = $derived(new Chess(fen));
@@ -128,8 +130,8 @@
           </span>
         {/key}
       {/if}
-      {#if reviewIcon && step?.slice(2, 4) === square}
-        <img class="reviewIcon" src={reviewIcon} alt="" draggable="false" />
+      {#if reviewGrade && step?.slice(2, 4) === square}
+        <span class="reviewIcon"><ChessReviewIcon grade={reviewGrade} size="fill" /></span>
       {/if}
     </button>
   {/each}
