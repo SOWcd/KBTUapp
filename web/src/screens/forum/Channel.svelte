@@ -198,7 +198,7 @@
   // ("Mine" by a mask outs its author to whoever looks at the screen)
   const mark = (p: ChannelFeedPost) => p.id < 0 ? { tone: 'quiet', key: 'fc.checking' } as const
     : p.status === 'held' ? (p.human ? { tone: 'warning', key: 'fc.human' } as const : { tone: 'quiet', key: 'fc.checking' } as const)
-    : p.status === 'hidden' ? { tone: 'quiet', key: 'fc.hidden' } as const : !p.msg ? { tone: 'quiet', key: 'fc.publishing' } as const
+    : p.status === 'hidden' ? { tone: 'quiet', key: 'fc.hidden' } as const : !p.msg && !session.me?.demo ? { tone: 'quiet', key: 'fc.publishing' } as const
     : p.edit === 'held' ? { tone: 'warning', key: 'fc.editHeld' } as const : p.edit === 'declined' ? { tone: 'quiet', key: 'fc.editDeclined' } as const : null;
   // my held post's why, to me alone: I sent it to a moderator, it has photos and a mask, or the AI's words (kept by the
   // server: a reload keeps them; channel.why: this session's, as soon as they come)
@@ -300,7 +300,11 @@
   };
 
   // the comments, in Telegram: its button alone opens them
-  const talk = (p: ChannelFeedPost) => { haptic.tap(); openLink(comments(p)); };
+  const talk = (p: ChannelFeedPost) => {
+    haptic.tap();
+    if (session.me?.demo) sheets.channelThread({ id: p.id, body: p.body, mine: p.mine, anon: p.anon, link: '' });
+    else openLink(comments(p));
+  };
 </script>
 
 <svelte:document bind:visibilityState={visibility} />
@@ -330,7 +334,7 @@
         {:else}
         {@const p = r}
         {@const m = p.mine ? mark(p) : null}
-        {@const live = (p.msg ?? 0) > 0 && p.status === 'live'}
+        {@const live = ((p.msg ?? 0) > 0 || session.me?.demo) && p.status === 'live'}
         {@const why = p.mine && p.human ? heldWhy(p) : undefined}
         {@const quote = p.mine && p.human ? (channel.why[p.id] ?? p.review?.explain)?.quote : undefined}
         {@const sid = me?.subjects && p.topic?.startsWith('sj:') ? p.topic.slice(3) : null}
@@ -373,7 +377,7 @@
             </div>
           {/if}
           <!-- the AI looking: a running bar under the words, not just a word -->
-          {#if p.id < 0 || (p.mine && p.status === 'live' && !p.msg)}<div class="chk" role="progressbar" aria-label={t(p.id < 0 ? 'fc.checking' : 'fc.publishing')}><span></span></div>{/if}
+          {#if p.id < 0 || (p.mine && p.status === 'live' && !p.msg && !session.me?.demo)}<div class="chk" role="progressbar" aria-label={t(p.id < 0 ? 'fc.checking' : 'fc.publishing')}><span></span></div>{/if}
           <!-- "I'm coming" and how many; the ask's author sees who instead (to them alone, the server's rule) -->
           {#if p.help && live}
             {@const h = p.help}
@@ -409,7 +413,7 @@
               </span>{/if}
               <span class="go">
                 {#if p.faces.length}<span class="faces" aria-hidden="true">{#each p.faces as f, i (i)}<span class="f" style:z-index={p.faces.length - i}><Avatar person={{ ...f, id: f.name.charCodeAt(0) }} size={20} tappable={false} /></span>{/each}</span>{/if}
-                <IconButton kind="plain" size="s" icon={Share} label={t('event.share')} onclick={() => share(p)} />
+                {#if !session.me?.demo}<IconButton kind="plain" size="s" icon={Share} label={t('event.share')} onclick={() => share(p)} />{/if}
                 <Button kind="plain" size="s" label="{t('fc.discuss')}{p.comments ? ` ${compact(p.comments)}` : ''} · {t('fc.comments')}" onclick={() => talk(p)}>
                   {#snippet icon()}<TelegramMark size={16} />{/snippet}{t('fc.discuss')}{#if p.comments}<span class="n">{' '}{compact(p.comments)}</span>{/if}
                 </Button>

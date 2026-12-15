@@ -3,7 +3,8 @@ language with a button into the app; only to users who let the bot write (can_dm
 can_dm until Telegram says otherwise. bot.py's _postman runs send_due every POLL seconds, in the worker that leads.
 Transport errors after the request went out leave contact_ask and tgc_* lost: Telegram may already have accepted them. Other kinds use
 at-least-once delivery after the lease expires, so a lost response can mean a duplicate. A worker crash also
-leaves its leases available for retry."""
+leaves its leases available for retry. The one-time penpal_invite is consumed before the network call: even a crash
+or a refused request never retries it."""
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +23,7 @@ from .bot import _locked, _send, _stopping, _tg
 from .bot_dm import MUTE_ROW, _feedback_buttons
 from .chores import _chores, _userpics, offsite_round, post_channel, refresh_chats
 from .config import Config
-from .logic import birthdays, chess, notifications, now, one, rows
+from .logic import birthdays, chess, fchannel_hot, notifications, now, one, rows
 from .logic.core import evdel, night
 
 log = logging.getLogger("kbtu.bot")
@@ -36,7 +37,7 @@ LEASE = 60                  # a taken message is free again after this, if its p
 # reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
 QUIET = frozenset({"fch_hot", "fch_reactions", "fch_comments", "forum_week", "friend_new", "friend_request", "friend_invite",
                    "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
-                   "chat_suggested", "memo_ready"})
+                   "chat_suggested", "memo_ready", "penpal_invite"})
 AFTER_BROADCAST = 3600
 MARK_AGAIN = (1, 3)         # a delivered message's mark waits out a busy database this many more times (each up to BUSY_MS): unmarked, it goes again after LEASE
 
@@ -54,6 +55,10 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     """(text, button, startapp) for one outbox row, or None when what it was about is gone. A list in place of startapp
     is the whole keyboard (rows of buttons: "start" opens the app there, "url" a link, "callback_data" a tap)."""
     kind, ref, lang = m["kind"], m["ref"].split(":"), m["lang"]
+    if kind == "penpal_invite":
+        return (*texts.bot_message(lang, kind), "pp") if logic.penpal.invite_ok(con, m["user_id"], m["tg_id"]) else None
+    if kind == "app_broadcast" and m["ref"] == "penpal_invite":
+        return None  # this template must never take the unrestricted broadcast path
     if kind == "birthday":
         return birthdays.render(con, m)
     if kind == "app_broadcast":  # the creator's CLI announcement, with a Telegram URL button
@@ -589,7 +594,7 @@ def _pushes(cfg: Config, m, start) -> bool:
     """This message goes to the app instead of Telegram (push.py): a template with one way into the app (never a
     keyboard of votes or links, a forum comment's edits, or the credits' ask, which follow Telegram's own account)."""
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
-        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", *chess.GAME_NOTICES)
+        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "penpal_invite", *chess.GAME_NOTICES)
 
 
 def _mark(con, m, sent: bool, error: str | None = None) -> None:
@@ -599,6 +604,14 @@ def _mark(con, m, sent: bool, error: str | None = None) -> None:
 
 
 def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = True):
+    # The shared daily notice reservation and lease must be atomic across overlapping deploy workers.
+    if m["kind"] in fchannel_hot.KINDS:
+        with db.tx(con):
+            return _take_tx(con, m, forum_channel, pushable, enabled)
+    return _take_tx(con, m, forum_channel, pushable, enabled)
+
+
+def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool):
     """One queued message taken and rendered, or None (the other postman has it, or it can't go: marked why).
     pushable: the app may get it (push.on and a live device), so no Telegram is no reason to drop it yet."""
     # take it first: during a deploy the old and the new container run side by side for a few seconds, and
@@ -640,6 +653,9 @@ def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = T
         return _mark(con, m, False, error)
     if msg is None:
         _mark(con, m, False, "gone")
+    elif m["kind"] in fchannel_hot.KINDS:
+        # A separate reservation survives the lease moving or expiring. Workers may read rows in any order.
+        con.execute("UPDATE bot_outbox SET payload = json_set(payload, '$.notice_at', ?) WHERE id = ?", (t, m["id"]))
     return msg
 
 
@@ -650,9 +666,35 @@ def _hold(con, m, t: int) -> int:
         return 0
     if end := night(t):
         return end
+    if m["kind"] in fchannel_hot.KINDS:
+        last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox
+            WHERE user_id = ? AND id != ? AND kind IN {fchannel_hot.KINDS}
+            AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", m["user_id"], m["id"], t - 86400)[0]
+        if last:
+            return last + 86400
     b = one(con, """SELECT MAX(COALESCE(sent_at, ?)) FROM bot_outbox WHERE user_id = ? AND kind = 'app_broadcast'
         AND error IS NULL AND (sent_at IS NULL OR sent_at > ?)""", t, m["user_id"], t - AFTER_BROADCAST)[0]
     return b + AFTER_BROADCAST if b else 0
+
+
+def _invite_attempt(con, m) -> bool:
+    """At the Telegram send slot, recheck and consume this invitation atomically before any network call.
+    A lost response or worker crash may lose the invitation, but can never send a duplicate."""
+    with db.tx(con):
+        current = one(con, """SELECT 1 FROM bot_outbox WHERE id = ? AND user_id = ? AND kind = 'penpal_invite'
+            AND ref = ? AND error IS NULL AND sent_at IS NULL AND send_after <= ?""",
+            m["id"], m["user_id"], m["ref"], now() + LEASE)
+        if not current:
+            return False  # another worker consumed or deferred it while this worker waited
+        if not logic.penpal.invite_ok(con, m["user_id"], m["tg_id"]):
+            _mark(con, m, False, "gone")
+            return False
+        if after := _hold(con, m, now()):
+            con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ?", (after, m["id"]))
+            return False
+        con.execute("UPDATE bot_outbox SET error = 'attempted', payload = json_set(payload, '$.notice_at', ?) WHERE id = ?",
+                    (now(), m["id"]))
+        return True
 
 
 def _pushed(con, m, at: int | None = None) -> None:
@@ -788,6 +830,14 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                             or not chess.game_notice_allowed(con, m["user_id"], int(m["ref"].split(":")[1]), m["kind"])):
                         _mark(con, m, False, "gone")
                         return None
+                if m["kind"] == "penpal_invite" and not _invite_attempt(con, m):
+                    return None
+                if m["kind"] in ("fch_hot", "fch_reactions"):
+                    with db.tx(con):
+                        if after := _hold(con, m, now()):
+                            con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ? AND sent_at IS NULL AND error IS NULL", (after, m["id"]))
+                            return None
+                        con.execute("UPDATE bot_outbox SET payload = json_set(payload, '$.notice_at', ?) WHERE id = ?", (now(), m["id"]))
             next_telegram = time.monotonic() + GAP
         return await _send(cfg, http, body)
 
@@ -824,6 +874,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("forum_week", "ask_match", "ask_hidden", "contact_ask", "contact_ok"))
             or not cfg.enable_kbtu_signin and kind in ("account_moved", "sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
             or not (cfg.enable_timetable and cfg.enable_kbtu_signin) and kind == "sid_page_clash"
+            or not cfg.enable_penpal and kind == "penpal_invite"
         )
         msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled)
         if msg is None:

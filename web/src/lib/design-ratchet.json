@@ -186,7 +186,7 @@
   "rawColor": 4
  },
  "screens/profile/Awards.svelte": {
-  "font": 12,
+  "font": 6,
   "radius": 3,
   "hex": 6,
   "mix": 1,
@@ -205,7 +205,7 @@
   "rawColor": 4
  },
  "screens/profile/Hero.svelte": {
-  "font": 6,
+  "font": 1,
   "radius": 6,
   "hex": 21,
   "mix": 0,
@@ -214,8 +214,8 @@
   "rawColor": 88
  },
  "screens/profile/LookPage.svelte": {
-  "font": 2,
-  "radius": 6,
+  "font": 1,
+  "radius": 5,
   "hex": 35,
   "mix": 0,
   "weight": 1,
@@ -223,7 +223,7 @@
   "rawColor": 12
  },
  "screens/profile/MyQr.svelte": {
-  "font": 5,
+  "font": 2,
   "radius": 6,
   "hex": 29,
   "mix": 0,
@@ -310,8 +310,8 @@
   "rawColor": 13
  },
  "screens/sheets/TicketView.svelte": {
-  "font": 4,
-  "radius": 1,
+  "font": 1,
+  "radius": 0,
   "hex": 5,
   "mix": 2,
   "weight": 8,

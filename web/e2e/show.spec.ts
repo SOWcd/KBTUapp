@@ -69,7 +69,9 @@ test('a roll call: one tap, a scan, the list', async ({ open }) => {
   await dana.look('roll call board');
 
   await p.getByRole('button', { name: T('roll.finish'), exact: true }).click();
-  await p.getByRole('button', { name: T('roll.finish'), exact: true }).last().click(); // the confirmation's
+  // the confirmation's own button, found inside it: the alert opens a beat after the tap (sheets.ask awaits its chunk),
+  // and a bare `.last()` taken before it mounted was the board's Finish row again (a second ask, never answered)
+  await p.getByRole('alertdialog', { name: T('roll.finishAsk') }).getByRole('button', { name: T('roll.finish'), exact: true }).click();
   await expect(p.getByText(new RegExp('^' + T('roll.ended')))).toBeVisible();
   await dana.look('roll call finished');
 });

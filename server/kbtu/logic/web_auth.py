@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import json
 import re
 import secrets
 
@@ -14,9 +13,11 @@ from .daily import day_of, visit
 
 COOKIE = "__Host-kb-session"
 BOT_COOKIE = "__Host-kb-login"
-BOT_AGE = 300
+BOT_AGE = 120
+BOT_RETRY = 60
+BOT_LINK_DELAY = 600
+BOT_WINDOW = 300
 BOT_LIMIT = 100  # per IP in five minutes, spent attempts too: the whole campus is one IP
-BOT_TRIES = 5  # wrong codes before an attempt is dead
 IDLE = 60 * 86400
 MAX_AGE = 90 * 86400
 STAFF_MAX_AGE = 14 * 86400
@@ -65,54 +66,115 @@ def _bot_digest(nonce: object) -> bytes | None:
     return hashlib.sha256(bytes.fromhex(nonce)).digest() if isinstance(nonce, str) and re.fullmatch(r"[0-9a-f]{32}", nonce) else None
 
 
-def bot_start(con, ip: str, key: bytes, t: int) -> tuple[str, str]:
-    nonce, cookie = secrets.token_hex(16), secrets.token_hex(32)
+def bot_device(agent: str) -> str:
+    """Only coarse, fixed labels reach the bot; never persist or echo a raw User-Agent."""
+    device = next((name for marker, name in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"),
+                  ("Windows", "Windows"), ("Macintosh", "Mac"), ("Linux", "Linux")) if marker in agent), "Device")
+    browser = next((name for markers, name in ((("Edg/", "EdgiOS/", "EdgA/"), "Edge"),
+                   (("OPR/", "OPiOS/"), "Opera"), (("Firefox/", "FxiOS/"), "Firefox"),
+                   (("Chrome/", "CriOS/"), "Chrome"), (("Safari/",), "Safari"))
+                   if any(marker in agent for marker in markers)), "Browser")
+    return f"{device}, {browser}"
+
+
+def bot_start(con, cookie: str, agent: str, ip: str, key: bytes, t: int) -> tuple[str, str]:
+    nonce, binding = secrets.token_hex(16), secrets.token_hex(32)
+    digest = _bot_digest(nonce)
     who = hmac.digest(key, f"web-login:{ip}".encode(), "sha256")
     with db.tx(con):
         forget(con, t)
-        if one(con, "SELECT COUNT(*) FROM web_bot_logins WHERE ip = ? AND created_at > ?", who, t - BOT_AGE)[0] >= BOT_LIMIT:
+        if one(con, "SELECT COUNT(*) FROM web_bot_logins WHERE ip = ? AND created_at > ?", who, t - BOT_WINDOW)[0] >= BOT_LIMIT:
             raise ApiError("rate_limited", "web_login")
-        con.execute("INSERT INTO web_bot_logins (digest, browser, ip, created_at) VALUES (?, ?, ?, ?)",
-                    (_bot_digest(nonce), _digest(cookie), who, t))
-    return nonce, cookie
+        bot_cancel(con, cookie)
+        con.execute("INSERT INTO web_bot_logins (digest, browser, ip, created_at, device) VALUES (?, ?, ?, ?, ?)",
+                    (digest, _digest(binding), who, t, bot_device(agent)))
+    return nonce, binding
 
 
-def bot_code(con, nonce: str, tg: dict, key: bytes, t: int) -> str | None:
-    """/start from this Telegram user: their one-time code, shown to them alone. It signs in only the browser that began
-    the attempt (its cookie), so opening someone else's link gives that person nothing. The first user keeps the attempt."""
-    uid = tg.get("id")
-    if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot"):
+def bot_cancel(con, cookie: str) -> None:
+    """Replacing a pending login also ends any session the bot issued for it."""
+    binding = _digest(cookie)
+    con.execute("DELETE FROM web_sessions WHERE digest IN (SELECT session FROM web_bot_logins WHERE browser = ? AND collected_at IS NULL)", (binding,))
+    con.execute("UPDATE web_bot_logins SET browser = NULL WHERE browser = ?", (binding,))
+
+
+def _bot_session(row, key: bytes) -> str:
+    # Reproduce the opaque session only while its browser binding exists; never store the bearer token.
+    return hmac.digest(key, b"web-login-session:" + row["digest"] + row["browser"], "sha256").hex()
+
+
+def bot_sign_in(con, nonce: str, tg: dict, key: bytes, admins: frozenset[int], t: int) -> tuple[str, str] | None:
+    """A private /start spends the nonce and signs in immediately; only its bound browser can collect the session."""
+    from ..app import _upsert
+    from . import guests
+
+    uid, digest = tg.get("id"), _bot_digest(nonce)
+    if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot") or digest is None:
         return None
-    profile = {k: tg[k] for k in ("first_name", "last_name", "username", "language_code") if isinstance(tg.get(k), str)}
-    digest = _bot_digest(nonce)
     with db.tx(con):
         if one(con, "SELECT 1 FROM users WHERE tg_id = ? AND banned_at IS NOT NULL", uid):
             return None
-        mine = con.execute("""UPDATE web_bot_logins SET tg_id = ?, profile = ?
-            WHERE digest = ? AND created_at > ? AND browser IS NOT NULL AND (tg_id IS NULL OR tg_id = ?)""",
-                           (uid, json.dumps(profile), digest, t - BOT_AGE, uid)).rowcount
-    return _code(key, digest) if mine else None
+        row = one(con, "SELECT * FROM web_bot_logins WHERE digest = ? AND created_at > ?", digest, t - BOT_AGE)
+        if row is None:
+            return None
+        undo = hmac.digest(key, b"web-login-revoke:" + digest + str(uid).encode(), "sha256")[:16].hex()
+        if row["tg_id"] is not None:
+            # A retry recovers the same notice; it cannot issue another session or change the account.
+            return (undo, row["device"]) if row["tg_id"] == uid and row["session"] is not None else None
+        if row["browser"] is None:
+            return None
+        # Telegram messages have no photo URL; retain the previously verified photo.
+        photo = one(con, "SELECT tg_photo_url FROM users WHERE tg_id = ?", uid)
+        v = _upsert(con, {**tg, "allows_write_to_pm": True, "photo_url": photo[0] if photo else None}, admins)
+        guests.claim_username(con, v.id)
+        token = _bot_session(row, key)
+        con.execute("INSERT INTO web_sessions VALUES (?, ?, ?, ?)", (_digest(token), v.id, t, t))
+        con.execute("UPDATE web_bot_logins SET tg_id = ?, session = ?, revocation = ? WHERE digest = ?",
+                    (uid, _digest(token), _bot_digest(undo), digest))
+        core.log_action(con, v.id, "web_sign_in", f"user:{v.id}", '{"provider": "bot"}')
+        return undo, row["device"]
 
 
-def _code(key: bytes, digest: bytes) -> str:
-    return f"{int.from_bytes(hmac.digest(key, b'web-login-code:' + digest, 'sha256')[:8]) % 10**6:06d}"
+def bot_delivered(con, undo: str, uid: int) -> None:
+    """No usable browser session until Telegram accepts its notice and private revocation button."""
+    con.execute("UPDATE web_bot_logins SET notified = 1 WHERE revocation = ? AND tg_id = ? AND session IS NOT NULL",
+                (_bot_digest(undo), uid))
 
 
-def bot_consume(con, code: object, cookie: str, key: bytes, t: int) -> dict | None:
-    """Called inside the session-issuing transaction: a spent attempt still counts toward its IP's cap. None: refused;
-    the caller commits first, so the wrong code is counted."""
-    row = one(con, "SELECT * FROM web_bot_logins WHERE browser = ? AND created_at > ? AND tg_id IS NOT NULL AND tries < ?",
-              _digest(cookie), t - BOT_AGE, BOT_TRIES)
-    if row is None or not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
+def bot_revoke(con, undo: str, tg: dict) -> bool:
+    """The account's private button ends all its web sessions, including other forwarded attempts."""
+    uid = tg.get("id")
+    if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot"):
+        return False
+    with db.tx(con):
+        row = one(con, "SELECT digest, session FROM web_bot_logins WHERE revocation = ? AND tg_id = ?", _bot_digest(undo), uid)
+        if row is None:
+            return False
+        user = one(con, "SELECT id FROM users WHERE tg_id = ?", uid)
+        if user is not None:
+            revoke_all(con, user["id"])
+        con.execute("UPDATE web_bot_logins SET browser = NULL, revocation = NULL WHERE digest = ?", (row["digest"],))
+        return True
+
+
+def bot_consume(con, nonce: object, cookie: str, old_token: str, key: bytes, t: int) -> str | None:
+    """Inside a transaction: retry a lost response for 60 seconds with the same browser cookie and session."""
+    row = one(con, """SELECT * FROM web_bot_logins WHERE digest = ? AND browser = ? AND
+              ((collected_at IS NULL AND created_at > ?) OR collected_at > ?)""",
+              _bot_digest(nonce), _digest(cookie), t - BOT_AGE, t - BOT_RETRY)
+    if row is None:
+        raise ApiError("forbidden", "web_login")
+    if row["tg_id"] is None:
         return None
-    if not hmac.compare_digest(code, _code(key, row["digest"])):
-        con.execute("UPDATE web_bot_logins SET tries = tries + 1 WHERE digest = ?", (row["digest"],))
+    if row["session"] is None or not one(con, "SELECT 1 FROM web_sessions WHERE digest = ?", row["session"]):
+        raise ApiError("forbidden", "web_login")
+    if not row["notified"]:
         return None
-    con.execute("UPDATE web_bot_logins SET browser = NULL, tg_id = NULL, profile = NULL WHERE digest = ?", (row["digest"],))
-    # Telegram messages have no photo URL; keep the one verified by an earlier sign-in.
-    photo = one(con, "SELECT tg_photo_url FROM users WHERE tg_id = ?", row["tg_id"])
-    return {**json.loads(row["profile"]), "id": row["tg_id"], "allows_write_to_pm": True,
-            "photo_url": photo[0] if photo else None}
+    token = _bot_session(row, key)
+    con.execute("UPDATE web_bot_logins SET collected_at = COALESCE(collected_at, ?) WHERE digest = ?", (t, row["digest"]))
+    if old_token != token:
+        revoke(con, old_token)
+    return token
 
 
 def issue(con, uid: int, old_token: str, t: int) -> str:
@@ -137,11 +199,16 @@ def revoke_demo(con) -> None:
 
 
 def forget(con, t: int) -> None:
-    con.execute("DELETE FROM web_bot_logins WHERE created_at <= ?", (t - BOT_AGE,))
+    # Uncollected sessions expire with their nonce. Collected sessions keep their undo button until sign-out.
+    con.execute("""DELETE FROM web_sessions WHERE digest IN (
+        SELECT session FROM web_bot_logins WHERE browser IS NOT NULL AND collected_at IS NULL AND created_at <= ?)""", (t - BOT_AGE,))
+    con.execute("UPDATE web_bot_logins SET browser = NULL WHERE browser IS NOT NULL AND collected_at <= ?", (t - BOT_RETRY,))
     con.execute("DELETE FROM web_sessions WHERE last_used_at <= ?", (t - IDLE,))
     con.execute(f"""DELETE FROM web_sessions WHERE digest IN (
         SELECT s.digest FROM {_SESSION_USER} WHERE s.created_at <= ? - ({_AGE_LIMIT})
     )""", (t,))
+    con.execute("DELETE FROM web_bot_logins WHERE created_at <= ? AND session IS NULL", (t - BOT_WINDOW,))
+    con.execute("UPDATE web_bot_logins SET ip = x'', device = '' WHERE created_at <= ? AND length(ip) > 0", (t - BOT_WINDOW,))
     con.execute("DELETE FROM web_login_used WHERE expires_at <= ?", (t,))
 
 
@@ -164,8 +231,8 @@ def lookup(con, token: str, admins: frozenset[int]):
 
 def touch(con, token: str, u, admins: frozenset[int], seen_every: int) -> bool:
     t = core.now()
-    promote = u["tg_id"] in admins and u["role"] != "admin"
-    seen = t - u["seen_at"] > seen_every or day_of(t) != day_of(u["seen_at"])
+    promote = u["tg_id"] != DEMO_TG_ID and u["tg_id"] in admins and u["role"] != "admin"
+    seen = u["tg_id"] != DEMO_TG_ID and (t - u["seen_at"] > seen_every or day_of(t) != day_of(u["seen_at"]))
     if t <= u["last_used_at"] and not (seen or promote):
         return False
 

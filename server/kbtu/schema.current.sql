@@ -2067,8 +2067,7 @@ CREATE TABLE web_bot_logins (
       ip BLOB NOT NULL,
       created_at INTEGER NOT NULL,
       tg_id INTEGER,
-      profile TEXT
-    , tries INTEGER NOT NULL DEFAULT 0) STRICT;
+      device TEXT NOT NULL DEFAULT '', session BLOB REFERENCES web_sessions(digest) ON DELETE SET NULL, revocation BLOB, notified INTEGER NOT NULL DEFAULT 0 CHECK (notified IN (0, 1)), collected_at INTEGER) STRICT;
 CREATE TABLE web_login_used (
       digest BLOB PRIMARY KEY,
       expires_at INTEGER NOT NULL
@@ -2406,6 +2405,8 @@ CREATE INDEX vol_shifts_by_vol ON vol_shifts(vol_id);
 CREATE INDEX vol_ties_by_user ON vol_ties(user_id);
 CREATE INDEX web_bot_logins_age ON web_bot_logins(created_at);
 CREATE INDEX web_bot_logins_ip ON web_bot_logins(ip, created_at);
+CREATE UNIQUE INDEX web_bot_logins_revocation ON web_bot_logins(revocation);
+CREATE INDEX web_bot_logins_session ON web_bot_logins(session);
 CREATE INDEX web_bot_logins_tg ON web_bot_logins(tg_id);
 CREATE INDEX web_login_used_expires ON web_login_used(expires_at);
 CREATE INDEX web_sessions_last_used ON web_sessions(last_used_at);

@@ -111,7 +111,7 @@
     <!-- the receipt looks wrong: why, and another file in its place, in the pay sheet -->
     {#if valid && my?.receiptFlags?.length}<button class="pill glass glass-pill doubt" use:glass onclick={() => { close(overlay.id); sheets.pay(id); }}><TriangleAlert size={17} />{t('tk.receiptDoubt')}</button>{/if}
     <!-- the bot may not write yet: no reminders, no ticket in the chat -->
-    {#if valid && !started && session.me && !session.me.canDm}<button class="pill glass glass-pill" use:glass onclick={() => askDm(id, true)}><Bell size={17} />{t('tk.dmOn')}</button>{/if}
+    {#if valid && !started && session.me && !session.me.canDm && !session.me.demo}<button class="pill glass glass-pill" use:glass onclick={() => askDm(id, true)}><Bell size={17} />{t('tk.dmOn')}</button>{/if}
     <div class="acts">
       {#if valid && !started}
         <button class="pill glass glass-pill round" use:glass aria-label={t('tk.calendar')} onclick={() => { count('do.calendar'); openLink(calendarUrl(e)); }}><CalendarPlus size={20} /></button>
@@ -232,18 +232,18 @@
   .qrbox.used :global(.qr) { opacity: 0.25; }
   .stamp {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-8deg); white-space: nowrap;
-    padding: 8px 14px; border-radius: 12px; border: 2px solid var(--success); color: #13884A; background: rgba(255, 255, 255, 0.92);
-    font: 750 15px/1 var(--font-text);
+    padding: 8px 14px; border-radius: var(--r-s); border: 2px solid var(--success); color: #13884A; background: rgba(255, 255, 255, 0.92);
+    font: 750 var(--fs-body)/1 var(--font-text);
   }
   .void { padding: 22px 0 8px; text-align: center; font: 620 var(--fs-body)/1.35 var(--font-text); color: var(--t2); }
   @media (max-width: 359px) { .main, .stub { padding-left: 16px; padding-right: 16px; } .ttl { font-size: var(--fs-t3); } .qrbox { width: 210px; } }
 
-  .hint { font: 550 13px/1.3 var(--font-text); color: rgba(255, 255, 255, 0.62); }
+  .hint { font: 550 var(--fs-sub)/1.3 var(--font-text); color: rgba(255, 255, 255, 0.62); }
   /* the code is the kept copy (no network): said quietly, before the hint, on the scrim's own dark in both themes */
   .off { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; padding: 3px 9px; border-radius: var(--r-full);
     background: rgba(255, 255, 255, 0.12); color: white; vertical-align: 1px; }
   .acts { display: flex; justify-content: center; gap: 10px; }
-  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 650 15px/1 var(--font-text); background-color: rgba(255, 255, 255, 0.1); }
+  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 650 var(--fs-body)/1 var(--font-text); background-color: rgba(255, 255, 255, 0.1); }
   .pill:active { transform: scale(0.96); }
   /* one row at any width: the calendar is a round icon beside the cancel (the two as words wrapped, and the cancel's
      row hid under the x, Nov 27) */

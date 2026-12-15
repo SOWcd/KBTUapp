@@ -54,7 +54,7 @@
   // of its own fetched once the first screen is in, never where the pills are
   let Assist = $state.raw<Component>();
   if (inTelegram) idle(() => void import('./ui/Assist.svelte').then((m) => { Assist = m.default; }, () => {}));
-  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null }> } = $props();
+  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark' }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
 
   // sheets reachable from anywhere: their openers are lib/state/openers.ts; the few that need the shell (login, ask,
@@ -110,7 +110,7 @@
   };
   // the iPhone app: its own tab bar in place of Nav's tabs, and my tickets kept for the door without a network (native.ts)
   $effect(() => { if (native.has('tabs')) nativeTabs(tabs.map((k) => ({ id: k, title: TAB_LABEL[k](), dot: TAB_DOT[k]() })), ui.tab, gated || !!session.banned || !!session.revoked, goTab); });
-  $effect(() => { if (native.has('tickets') && data.eventsReady && !data.error) nativeTickets([...data.events, ...data.opened], i18n.lang); });
+  $effect(() => { if (!session.me?.demo && native.has('tickets') && data.eventsReady && !data.error) nativeTickets([...data.events, ...data.opened], i18n.lang); });
   // which tabs are built and drawn, their pages' chunks, the one left in the crossfade (lib/state/tabs.svelte.ts)
   const shell = tabShell(() => tabs);
   const { pages, built, pageReady, loadPage, prebuild } = shell;
@@ -130,6 +130,7 @@
   $effect(() => { feedChrome(capOf?.feed ? 1 : 0, 'opacity 220ms ease'); });
   // a full-screen overlay on top (the map): no capsule of ours over it (owner, Nov 26); it lets go at once on closing
   const bare = $derived(!![...overlays].reverse().find((o) => !o.closing)?.bare);
+  const bareTheme = $derived(overlays.find((o) => !o.closing && o.bare && o.theme)?.theme);
 
   // ---- live capsule: an event today you're going to, or a class within the next hour ----
   let clock = $state(nowTs());
@@ -252,7 +253,7 @@
     warm(chunks.person); warm(chunks.club); warmMenu();
     warm(chunks.awards); warm(chunks.pay);
     void import('./lib/offlineTickets').catch(() => {}); // ready before the app goes to the background (keep(true))
-    if (inTelegram && session.me && !session.me.canDm) warm(dmSheet);
+    if (inTelegram && session.me && !session.me.canDm && !session.me.demo) warm(dmSheet);
     // (the tabs' chunks: prebuild and warmChannel fetch them one per idle moment, not all in the first frame)
   }
 
@@ -269,7 +270,7 @@
     count(launchedFrom(tg.startParam));
     const offBack = backButton.onClick(() => { if (!overlays.some((o) => !o.closing) && backTo.fn) backTo.fn(); else close(); });
     // the last copy first (the instant re-open), the server's answer replaces it
-    const snap = readCache(inTelegram ? tg.user?.id : session.me?.tg.id);
+    const snap = session.me?.demo ? null : readCache(inTelegram ? tg.user?.id : session.me?.tg.id);
     if (snap) {
       localize(snap); // translate the plain cache before assigning it to reactive state
       if (inTelegram) {
@@ -389,7 +390,8 @@
     <div class="tgfade" aria-hidden="true"></div>
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} mark={!ui.busy && !!capOf?.mark} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
-    {#if StandaloneBar && ui.pills && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} />{/if}
+    <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
+    {#if StandaloneBar && ui.pills && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} />{/if}
     {#if Assist && !ui.pills && !gated}<Assist />{/if}
 
     {#if gated}

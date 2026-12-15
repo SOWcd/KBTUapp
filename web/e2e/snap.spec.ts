@@ -557,6 +557,26 @@ test('About me, the bio', async ({ open }) => {
   await shot(p, 'bio-row');
 });
 
+// About me, the birth date: typed in its sheet (the capsule still names About me), then its row
+test('About me, the birth date', async ({ open }) => {
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+  await p.page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.aboutMe')}`) }).click();
+  const about = p.page.getByRole('region', { name: tr('set.aboutMe'), exact: true });
+  await shot(p, 'about-me');
+  await about.getByRole('button', { name: new RegExp(`^${tr('birthday.date')}`) }).click();
+  const sheet = p.page.getByRole('dialog', { name: tr('birthday.date'), exact: true });
+  await expect(sheet.getByRole('textbox')).toBeFocused();
+  await shot(p, 'birthday-open');
+  await sheet.getByRole('textbox').fill('14122008');
+  await shot(p, 'birthday-filled');
+  await sheet.getByRole('button', { name: tr('birthday.save'), exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await about.getByRole('button', { name: new RegExp(`^${tr('birthday.date')}`) }).click();
+  await shot(p, 'birthday-saved'); // a saved date: read first, "clear" under the save
+});
+
 test('the anthem', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
@@ -722,14 +742,23 @@ test('the assistant\'s welcome', async ({ open }) => {
   await shot(p, 'assistant-320');
 });
 
+// the map as it opens (the floors, the small search in the middle), its search open (a room typed, "Find the exit"
+// beside "Find"), then its menu: two tiles, the other look and "free now" (a timetable with no rooms: this server has none)
 test('the campus map', async ({ open }) => {
   const p = await ali(open);
-  // the map's "free now" rooms are off on this server: it answers 404 by design (client.ts mapRooms)
-  p.allow(/\/api\/map\/rooms 404$/);
-  p.allow(/status of 404 \(Not Found\)$/);
+  await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
   await (await mapItem(p.page, tr('map.open'))).click(); // the map opens from the Afisha's "More"
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await shot(p, 'map');
+  await p.page.getByRole('button', { name: tr('map.find') }).click();
+  for (const k of '305') await p.page.locator('.pad').getByRole('button', { name: k, exact: true }).click();
+  const pad = p.page.getByRole('dialog', { name: tr('pad.findTitle') });
+  await expect(pad.getByRole('button', { name: tr('route.out'), exact: true })).toBeVisible();
+  await shot(p, 'map-search');
+  await pad.getByRole('button', { name: tr('common.close'), exact: true }).click();
+  await p.page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
+  await expect(p.page.getByRole('menuitemradio', { name: tr('map.freeNow'), exact: true })).toBeVisible();
+  await shot(p, 'map-menu');
 });
 
 /** a double tap on the plan's north-east wing: 2.5 times closer, the numbers that had no room yet come in */

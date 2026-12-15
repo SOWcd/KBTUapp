@@ -25,13 +25,14 @@
 <script lang="ts">
   // The campus map (CONTEXT): a floor of the main building full screen, pinch to zoom, drag, a double tap zooms in or
   // out. The screen: the floors at the top, one "more" button at the top right (the map's look, "free
-  // now"), the search under the thumb, and nothing else; Back is the app's one. One map, ours, on every floor: nothing
+  // now"), a small search under the thumb (the way out is in it), and nothing else; Back is the app's one. One map, ours, on every floor: nothing
   // opens another or hands over to it (owner, Dec 11). Opens on a room's floor ("Aud. 305" → 3),
   // rings its number and glides in; a room the plan doesn't number frames its nearest numbers ("somewhere here"), or
   // it says it couldn't find it. MapLibre GL moves and draws it: each floor a pyramid of tiles (lib/mapgl.ts), the room
   // numbers its labels, as many as fit, halls and bigger rooms first. The whole screen is the map's (overlay.bare; Telegram's Back and menu stay). The search
-  // finds a room by number or a hall by name (roomOf) and glides to it. The menu's first row turns the map only light or dark
-  // for this visit; the app keeps its theme. The panel carries the theme as a class (tokens.css).
+  // finds a room by number or a hall by name (roomOf) and glides to it. The menu's first tile turns the map only light or dark
+  // for this visit; the app keeps its theme. The panel carries the theme as a class (tokens.css), and the overlay names
+  // it (overlay.theme), so the web app's pills over the map and the menu turn in the same frame as the map.
   import { onMount, tick, untrack } from 'svelte';
   import { theme, reveal, paintFor, type Theme } from '../../lib/state/theme.svelte';
   import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
@@ -39,6 +40,7 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Sun from '@lucide/svelte/icons/sun';
   import Moon from '@lucide/svelte/icons/moon';
+  import Armchair from '@lucide/svelte/icons/armchair';
   import { count } from '../../lib/stats';
   import { t, i18n, placeOf } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
@@ -186,16 +188,17 @@
   /** the circle grows from the button, as the app's does; Telegram's bars follow once it has covered the screen */
   function flip(from: Element) {
     const next = look === 'dark' ? 'light' : 'dark';
-    reveal(() => (own = next), () => { if (!gone) paintFor(next); }, from);
+    reveal(() => { own = next; overlay.theme = next; }, () => { if (!gone) paintFor(next); }, from);
   }
 
-  // the one button at the top right: the map's look, then "free now"; on the way only the look
+  // the one button at the top right: the map's other look (named, with its sun or moon), then "free now"; on the way
+  // only the look. Tiles, as the app's own menu at that corner (ui/StandaloneBar)
   function more(e: MouseEvent) {
     const from = e.currentTarget as Element, onWay = !!rt.route;
     menu(from, [
-      { label: t('map.theme'), icon: look === 'dark' ? Moon : Sun, instant: true, onselect: () => flip(from) },
-      ...(week && !onWay ? [{ label: t('map.freeNow'), checked: freeOn, line: true, onselect: toggleFree }] : []),
-    ], 'end');
+      { label: t(look === 'dark' ? 'theme.light' : 'theme.dark'), icon: look === 'dark' ? Sun : Moon, instant: true, onselect: () => flip(from) },
+      ...(week && !onWay ? [{ label: t('map.freeNow'), icon: Armchair, checked: freeOn, onselect: toggleFree }] : []),
+    ], 'end', 'tiles');
   }
   // the web app's top-right pill is that button (ui/StandaloneBar); inside Telegram on a phone the map draws its own (MapTopRow)
   $effect(() => { overlay.action = ui.pills ? { icon: Ellipsis, label: t('common.more'), run: more } : undefined; });
@@ -360,14 +363,14 @@
   </div>
   <!-- the top: the floors, and the "more" button where the web app's pill doesn't carry it -->
   <MapTopRow bind:knob onWay={!!rt.route} floors={FLOORS} {routeFloors} {cur} {kp} {dragging} {swipeable} swiped={railSwiped} onpick={goTo} onmore={ui.pills ? undefined : more} />
-  <!-- the credit under the map, and the search with the way out at its end -->
-  <MapDock away={pad || card || routing} busy={openingRoute} note={t(cur === 0 ? 'map.note0' : 'map.noteKbtu')}
-    onexit={() => { leaving = true; void openRoute(); }} onfind={openPad} />
+  <!-- the credit under the map, and the search -->
+  <MapDock away={pad || card || routing} note={t(cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
   {#if card}
     <RoomCard title={cardTitle} floor={floorName(at ? at.f : (roomFloor ?? 0))} line={roomLine} busy={openingRoute}
       onfind={openPad} onclose={clearFound} onroute={() => { leaving = false; void openRoute(); }} />
   {/if}
-  {#if pad}<MapPad title={t('pad.findTitle')} go={t('pad.find')} point="b" placeTab={t('pad.entranceOrPlace')} groups={[{ title: t('pad.entrances'), tiles: exitTiles(rt.graph) }, ...placeGroups()]} check={checkFind} onsubmit={found} onclose={() => (pad = false)} />{/if}
+  {#if pad}<MapPad title={t('pad.findTitle')} go={t('pad.find')} point="b" placeTab={t('pad.entranceOrPlace')} groups={[{ title: t('pad.entrances'), tiles: exitTiles(rt.graph) }, ...placeGroups()]} check={checkFind} onsubmit={found} onclose={() => (pad = false)}
+    exit={() => { pad = false; leaving = true; void openRoute(); }} />{/if}
   {#if routing}
     <RouteUI bind:this={routeUI} {rt} {cur} pick={goTo} ar={SHEET_AR} rooms={ROOMS} to={dest} {go} out={leaving} onclose={() => { routing = false; leaving = false; rt.route = null; }} />
   {/if}

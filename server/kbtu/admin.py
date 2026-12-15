@@ -82,6 +82,9 @@
                                 creator only: queue a bot template once per reachable user. --dry counts new recipients;
                                 @username or Telegram ID queues it for one person first; --platform: only people who
                                 opened the app on that kind of device in the last 90 days (a preview goes regardless)
+                                penpal_invite: fixed pen pal button, never-joined eligible students only, all bot
+                                switches on (including project pings), once ever, shared daily notice cap and quiet
+                                hours. Even a preview follows these rules; --platform and Android mode are refused.
   .venv/bin/python -m kbtu.admin notice <template> --to <file> [--param key=value ...] [--dry | --preview <@who>]   creator only,
                                 audited: a template of texts.NOTICES (e.g. senate_note with place and contact) once per
                                 listed person the bot can write to (once a day: ref <template>:<date>). The file: @usernames,
@@ -315,6 +318,10 @@ def _staff_undo(con, uid: int) -> int:
 def _broadcast(con, name: str, url: str, target: str | None = None, platform: str | None = None, android: bool = False) -> None:
     """android (broadcast-android): to people seen on Android who haven't opened the installed app (android_app),
     the button to the configured android.html page in each one's language."""
+    if name == "penpal_invite":
+        cfg = config.load()
+        if not cfg.enable_penpal or platform is not None or android or url != f"https://t.me/{cfg.bot_username}?startapp=pp":
+            sys.exit("broadcast: penpal_invite needs ENABLE_PENPAL and the configured bot's ?startapp=pp URL, without platform filters")
     if platform is not None and platform not in PLATFORMS:
         sys.exit(f"broadcast: --platform is one of {', '.join(PLATFORMS)}")
     if not android and not re.fullmatch(r"https://t\.me/[^\s\x00-\x1f\x7f-\x9f\\]*", url):
@@ -336,6 +343,11 @@ def _broadcast(con, name: str, url: str, target: str | None = None, platform: st
             if len(matches) != 1:
                 sys.exit("broadcast: no unique preview recipient; use their Telegram ID")
             only = matches[0]["id"]
+        if name == "penpal_invite":
+            from .logic.penpal import invite_queue
+            count = invite_queue(con, only, dry)
+            print(f"{'would queue' if dry else 'queued'} {count}")
+            return
         # everyone who hasn't turned broadcasts off (Settings, or the broadcast's own button); a preview goes regardless.
         # --platform: only those who opened the app on that kind of device in the last 90 days (user_platforms); a
         # preview goes regardless of it too

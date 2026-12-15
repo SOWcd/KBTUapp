@@ -23,7 +23,7 @@
   import { CITIES, cityName } from '../../lib/i18n/cities';
   import { say, close, open, type Overlay } from '../../lib/state/ui.svelte';
   import { dateInput, nowTs } from '../../lib/time';
-  import CvDatePicker from './CvDatePicker.svelte';
+  import BirthdaySheet from './BirthdaySheet.svelte';
   import { session, loadMe, saveSwitch, areaOn } from '../../lib/state/session.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { data, phrase, loadMyCard, loadCredits, loadSupport, loadFriends, loadBoard } from '../../lib/state/data.svelte';
@@ -122,7 +122,7 @@
   function pickBirthday() {
     if (!me?.student || birthdayBusy) return;
     haptic.tap();
-    open(CvDatePicker, { owner: me.id, birthday: true, initial: me.birthDate ?? undefined,
+    open(BirthdaySheet, { initial: me.birthDate ?? undefined,
       onpick: (date?: string) => void saveBirthday({ birthDate: date ?? null }) });
   }
 
@@ -346,7 +346,7 @@
       {#if me.bio}<Row title={t('look.bio')} value={me.bio} menu={[{ label: t('look.nickEdit'), onselect: () => void editBio() }, { label: t('look.dropBio'), destructive: true, onselect: () => void setBio('') }]} />
       {:else}{@render link(t('look.bio'), () => void editBio(), t('look.noNick'))}{/if}
     </Group>
-    <div class="gap"><Group footnote={t('birthday.consent')}>
+    <div class="gap"><Group>
       <Row title={t('birthday.date')} value={me.birthDate ? me.birthDate.split('-').reverse().join('.') : t('look.noNick')}
         accessory="chevron" disabled={birthdayBusy} onclick={pickBirthday} />
     </Group></div>

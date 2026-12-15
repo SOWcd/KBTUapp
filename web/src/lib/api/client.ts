@@ -23,7 +23,7 @@ const authHeaders = (webWrite = false): Record<string, string> => ({
 export const WEB_SESSION_CHANGE = 'kb-web-session-change';
 type ApplePass = { token: string; nonce: string; consent: string; lang?: string };
 
-async function changeWebSession(path: '/web/login' | '/web/bot/finish' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
+async function changeWebSession(path: '/web/login' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
   delete (window as { __kbFirst?: First }).__kbFirst; // asked as the session before this one (index.html): never this one's answers
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
@@ -91,21 +91,40 @@ async function visible(account: AbortSignal): Promise<void> {
   });
 }
 
+// Enabled only by a fresh authenticated /me answer, never a cache or a query parameter.
+let demo: import('./demo').Demo | undefined;
+const demoRead = (path: string) => {
+  const p = path.split('?')[0];
+  return ['/me', '/events', '/events/past', '/orgs', '/posts', '/castings', '/map/graph', '/map/rooms'].includes(p)
+    || /^\/(events|orgs)\/\d+$/.test(p);
+};
+const clearDemo = () => { demo?.dispose(); demo = undefined; };
+if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) addEventListener(event, clearDemo);
+
 // exported for lib/api/akoTeam.ts, the admissions desk's calls: kept out of the start bundle
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
   if (accountClosed()) throw new ApiErr('forbidden', 'init_data');
   const account = accountRequest();
+  if (demo && !(method === 'GET' && demoRead(path)) && path !== '/web/logout') {
+    const active = demo;
+    const data = await active.call(method, path, body, <R>(path: string) => call<R>('GET', path));
+    if (account.aborted || accountClosed() || demo !== active) throw new ApiErr('forbidden', 'init_data');
+    return data as T;
+  }
   let r: Response, data: unknown;
   const raw = body instanceof Blob; // a file goes as the body itself (POST /api/photos)
   for (let resumed = false; ; resumed = true) {
     if (resumed) await visible(account);
     if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
     let hidden = document.hidden;
-    const changed = () => { hidden ||= document.hidden; };
+    // A login poll must not hold up the next foreground check, including on older iOS without AbortSignal.timeout.
+    const poll = path === '/web/bot/finish' ? new AbortController() : null;
+    const pollTimer = poll ? setTimeout(() => poll.abort(), 8000) : undefined;
+    const changed = () => { hidden ||= document.hidden; if (document.hidden) poll?.abort(); };
     document.addEventListener('visibilitychange', changed);
     // A resumed read gets a fresh timeout; the old one may have expired while the app was away.
     // Use a separate timeout on older webviews that cannot combine abort signals.
-    const timeout = !raw && AbortSignal.timeout?.(100_000);
+    const timeout = !raw && (poll?.signal ?? AbortSignal.timeout?.(100_000));
     const fallback = timeout && !AbortSignal.any ? new AbortController() : null;
     const cancel = () => fallback?.abort();
     if (fallback && timeout) {
@@ -145,6 +164,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
       if (account.aborted || !hidden || method !== 'GET' || resumed) throw new ApiErr('unavailable', 'network');
     } finally {
       document.removeEventListener('visibilitychange', changed);
+      clearTimeout(pollTimer);
       if (fallback && timeout) {
         account.removeEventListener('abort', cancel);
         timeout.removeEventListener('abort', cancel);
@@ -166,7 +186,16 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   if (!r.ok) throw new ApiErr((data as ApiError | null)?.error ?? 'unavailable', (data as ApiError | null)?.message || undefined, (data as Record<string, unknown> | null) ?? {}, r.status);
   // an event the creator made in the Studio: its routes go as the club's from here on
   if (staffOrg.full && method === 'POST' && path === `/orgs/${staffOrg.id}/events`) staffOrg.events.add((data as { id: Id }).id);
-  return localize(data) as T;
+  if (method === 'GET' && /^\/me(?:\?|$)/.test(path)) {
+    const me = data as Me;
+    if (!me.demo || tg.initData) clearDemo();
+    else if (!demo || demo.owner !== me.id) {
+      const { Demo } = await import('./demo');
+      if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
+      clearDemo(); demo = new Demo(me);
+    }
+  }
+  return localize(demo ? demo.decorate(path, data) : data) as T;
 }
 
 // what the server has in the viewer's language: a school's name, description and short name (kbtu.edu.kz), a
@@ -253,7 +282,13 @@ export const server = {
   me: (withReportLog = false): Promise<Me & { reportLog?: ReportLogEntry[] }> => call('GET', `/me?platform=${tg.kind}${tg.playApp ? '&app=play' : ''}${withReportLog ? '' : '&reportLog=false'}`),
   webLogin: (widget: unknown): Promise<void> => changeWebSession('/web/login', widget),
   webBotStart: (): Promise<{ nonce: string; url: string }> => call('POST', '/web/bot/start'),
-  webBotFinish: (code: string): Promise<void> => changeWebSession('/web/bot/finish', { code }),
+  webBotFinish: async (nonce: string): Promise<boolean> => {
+    const pending = await call<{ pending: true } | undefined>('POST', '/web/bot/finish', { nonce });
+    if (pending) return false;
+    delete (window as { __kbFirst?: First }).__kbFirst;
+    webSessionChanged();
+    return true;
+  },
   webDemo: (code: string): Promise<void> => changeWebSession('/web/demo', { code }), // the stores' reviewers (android/README.md)
   webLogout: (): Promise<void> => changeWebSession('/web/logout'),
   webLogoutAll: (): Promise<void> => changeWebSession('/web/logout-all'),
@@ -262,7 +297,6 @@ export const server = {
   linkApple: (p: ApplePass): Promise<void> => call('POST', '/me/logins/apple', p),
   unlinkApple: (): Promise<void> => call('DELETE', '/me/logins/apple'),
   // Telegram's sign-in page, back with #tgAuthResult (app: to the iPhone app's sign-in sheet through /tg-back)
-  telegramSignInStart: (state: string): Promise<{ url: string }> => call('GET', '/web/telegram' + query({ state })), // the iPhone app's entrance
   telegramLinkStart: (state: string, app?: boolean): Promise<{ url: string }> => call('GET', '/me/logins/telegram' + query({ state, ios: app ? 1 : undefined })),
   linkTelegram: (widget: unknown): Promise<void> => changeWebSession('/me/logins/telegram', widget), // a new session: the old one ends
   pushDevice: (token: string, consent: string): Promise<void> => call('POST', '/me/devices', { token, consent }),
