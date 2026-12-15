@@ -1,6 +1,6 @@
 <script lang="ts">
   // Photos as a wall, as the phone's Photos (the Gallery and an event's album): squares edge to edge, three a row (four
-  // on a wide screen); four photos or fewer stand two a row, one alone wide. A tap calls `onopen`; `over` draws a
+  // on a wide screen); two or four photos stand two a row (no row ends in a gap), one alone wide. A tap calls `onopen`; `over` draws a
   // caller's controls on a tile (a failed upload's Retry and Remove). Mine still uploading turns a ring in its corner.
   import type { Snippet } from 'svelte';
   import type { AlbumPhoto } from '../../lib/api';
@@ -16,7 +16,7 @@
 </script>
 
 <!-- div[role=button], not button: Pane's swipe from the left edge starts anywhere but on a button -->
-<div class="sq" class:two={photos.length > 1 && photos.length <= 4} class:one={photos.length === 1}>
+<div class="sq" class:two={photos.length === 2 || photos.length === 4} class:one={photos.length === 1}>
   {#each photos as p, i (p.key ?? p.id)}
     <div class="c" class:wait={p.pending} class:mine={p.key != null} role="button" tabindex="0" aria-label={`${t('fc.photo')} ${i + 1}`} aria-busy={p.pending} data-id={p.id}
       style:background-color={p.color ?? 'var(--surface-2)'} onclick={() => onopen(p)}

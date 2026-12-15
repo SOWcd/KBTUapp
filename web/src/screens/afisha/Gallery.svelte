@@ -51,10 +51,6 @@
   }
   const remove = async (p: AlbumPhoto) => ((await deleteGallery(p)) ? shown : null);
   const open = (p: AlbumPhoto) => { if (!p.pending && !p.failed) sheets.photos(shown, shown.indexOf(p), data.galleryPost ? remove : undefined, galleryGone, cell); };
-  function fade(img: HTMLImageElement) {
-    const on = () => img.classList.add('in');
-    if (img.complete && img.naturalWidth) on(); else img.addEventListener('load', on, { once: true });
-  }
 
   let picker = $state<HTMLInputElement>();
   function picked(e: Event) {
@@ -152,6 +148,7 @@
   .chip { position: relative; flex: none; height: 34px; padding: 0 14px; border-radius: var(--r-full); font: 600 var(--fs-sub)/1 var(--font-text); color: var(--text-2); background: var(--fill); }
   .chip::after { content: ''; position: absolute; inset: -5px 0; }
   .chip.on { color: var(--bg); background: var(--text); }
+  .chip:active { opacity: 0.7; }
 
   /* a failed upload's Retry and Remove, over its tile */
   .again { position: absolute; z-index: 2; inset: 0; display: flex; align-items: center; justify-content: center; gap: var(--s-2); background: rgba(4, 6, 16, 0.42); }
