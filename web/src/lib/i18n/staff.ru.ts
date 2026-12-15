@@ -546,23 +546,6 @@ const ru = {
   'ppa.banAsk': "Закрыть доступ?",
   'ppa.banText': "Человек выйдет из очереди и текущего чата и не сможет снова записаться.",
   'ppa.banned': "Доступ закрыт",
-  'ail.updated': "Обновлено {when}",
-  'ail.none': "Данных пока нет",
-  'ail.me': "Мои",
-  'ail.ours': "Наши",
-  'ail.owned': "Чужие",
-  'ail.edu': "Edu",
-  'ail.five': "5 часов",
-  'ail.week': "Неделя",
-  'ail.min': "{n} мин",
-  'ail.hrs': "{n} ч",
-  'ail.target': "цель {n}%",
-  'ail.until': "до {when}",
-  'ail.off': "Выключен",
-  'ail.error': "Нет данных",
-  'ail.pace': "В таком темпе: {pct}% к сбросу · начать до {by}",
-  'ail.act': "Пора начинать: в таком темпе {pct}% к сбросу",
-  'ail.late': "Уже не успеть: к сбросу будет около {pct}%",
 } as const;
 
 type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Plural };

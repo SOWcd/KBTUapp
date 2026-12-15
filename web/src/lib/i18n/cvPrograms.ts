@@ -66,4 +66,3 @@ const programs = new Map(cvProgramGroups.flatMap((group) => group.programs.map((
 const label = { kk: 1, ru: 2, en: 3 } as const;
 
 export const cvProgramName = (id: string): string | undefined => programs.get(id)?.[label[i18n.lang]];
-export const cvProgramLabel = (id: string): string => cvProgramName(id) ?? id;
