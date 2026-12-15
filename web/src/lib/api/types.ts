@@ -1155,3 +1155,5 @@ export interface Slots { booked: Ts | null; slots?: Ts[] | null; questions?: { i
 export interface McApplication { nickname: string; discord: string; code: string }
 export interface McState { open: boolean; eligible: boolean; closesAt: Ts; mine: McApplication | null }
 export interface McApplicant { nickname: string; discord: string; name: string; year: number }
+/** The game server's whitelist token: `token` only in the answer that made it, shown once */
+export interface McSync { since: Ts | null; fetchedAt: Ts | null; token?: string }

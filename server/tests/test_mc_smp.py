@@ -161,3 +161,57 @@ def test_whitelist_cli_filters_ineligible_and_is_headerless(env, monkeypatch, ca
     assert capsys.readouterr().out == ''
     con.execute('UPDATE users SET banned_at = NULL, delete_at = ? WHERE id = ?', (clock[0], ids[ALI]))
     assert mc_smp.whitelist(con, cfg) == ''
+
+
+def test_sync_token_scope_rotation_revocation_and_shape(env, monkeypatch):
+    c, cfg, con, ids, clock, oid = setup(env, monkeypatch)
+    code = c.put('/api/mc', headers=tma(ALI), json=BODY).json()['mine']['code']
+    for tg in (ALI, BOTA, ADMIN):  # only the org's recruitment team, never global staff
+        assert c.post('/api/mc/sync-token', headers=tma(tg)).status_code == 403
+        assert c.delete('/api/mc/sync-token', headers=tma(tg)).status_code == 403
+    assert c.get('/api/mc/sync-token', headers=tma(PRES)).json() == {'since': None, 'fetchedAt': None}
+    made = c.post('/api/mc/sync-token', headers=tma(PRES)).json()
+    token = made['token']
+    assert made['since'] == clock[0] and c.get('/api/mc/sync-token', headers=tma(PRES)).json().get('token') is None
+    assert con.execute('SELECT COUNT(*) FROM mc_sync_tokens WHERE digest = ?', (token.encode(),)).fetchone()[0] == 0  # digest only
+    pull = lambda t=token: c.get('/api/mc/whitelist', headers={'Authorization': f'Bearer {t}'})
+    r = pull()
+    assert r.status_code == 200 and r.headers['cache-control'].endswith('no-store')
+    # Exactly what whitelist.json and the join step need; no name, year, Discord or Telegram.
+    assert r.json() == [{'uuid': mc_smp.offline_uuid('Test_Player'), 'name': 'Test_Player', 'code': code}]
+    assert mc_smp.offline_uuid('Notch') == 'b50ad385-829d-3141-a216-7e7d7539ba7f'
+    assert pull().status_code == 429
+    clock[0] += mc_smp.SYNC_GAP
+    for bad in ({}, {'Authorization': token}, {'Authorization': 'Bearer x'}, {'Authorization': f'Bearer {token[:-1]}A' if token[-1] != 'A' else f'Bearer {token[:-1]}B'}):
+        assert c.get('/api/mc/whitelist', headers=bad).status_code in (401, 403)
+    # A withdrawn application drops out; a renamed one follows with its new pair.
+    renamed = c.put('/api/mc', headers=tma(ALI), json={**BODY, 'nickname': 'New_Name'}).json()['mine']['code']
+    assert [(x['name'], x['code']) for x in pull().json()] == [('New_Name', renamed)]
+    c.delete('/api/mc', headers=tma(ALI))
+    clock[0] += mc_smp.SYNC_GAP
+    assert pull().json() == []
+    # Rotation kills the old token; revocation kills the new one.
+    clock[0] += mc_smp.SYNC_GAP
+    fresh = c.post('/api/mc/sync-token', headers=tma(PRES)).json()['token']
+    assert pull().status_code == 403 and pull(fresh).status_code == 200
+    assert c.delete('/api/mc/sync-token', headers=tma(PRES)).json() == {'since': None, 'fetchedAt': None}
+    clock[0] += mc_smp.SYNC_GAP
+    assert pull(fresh).status_code == 403
+    # The issuer losing the recruitment right stops the token, as with the CSV link.
+    clock[0] += mc_smp.SYNC_GAP
+    third = c.post('/api/mc/sync-token', headers=tma(PRES)).json()['token']
+    con.execute("UPDATE org_members SET role = 'member' WHERE user_id = ? AND org_id = ?", (ids[PRES], oid))
+    assert pull(third).status_code == 403
+    assert mc_smp._sync_state(con, cfg, oid)['since'] is None  # the team sees a dead token as none
+    # Off switch and the seasonal erase.
+    con.execute("UPDATE org_members SET role = 'president' WHERE user_id = ? AND org_id = ?", (ids[PRES], oid))
+    clock[0] += mc_smp.SYNC_GAP
+    assert pull(third).status_code == 200
+    assert TestClient(server.create(dataclasses.replace(cfg, enable_mc_smp=False))).get(
+        '/api/mc/whitelist', headers={'Authorization': f'Bearer {third}'}).status_code == 404
+    clock[0] = mc_smp.ERASE
+    mc_smp.forget(con)
+    assert not con.execute('SELECT 1 FROM mc_sync_tokens').fetchone()
+    logs = con.execute("SELECT action, data FROM audit_log WHERE action LIKE 'mc_sync%'").fetchall()
+    assert {a for a, _ in logs} == {'mc_sync_token', 'mc_sync_revoke', 'mc_sync'}
+    assert all(token not in str(d) and 'Player' not in str(d) and 'New_Name' not in str(d) for _, d in logs)

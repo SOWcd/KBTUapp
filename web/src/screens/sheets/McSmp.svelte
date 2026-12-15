@@ -9,6 +9,8 @@
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { downloadFile, haptic, openLink } from '../../lib/tg';
+  import { ago } from '../../lib/time';
+  import type { McSync } from '../../lib/api/types';
   const RULES = 'https://docs.google.com/document/d/1sWBrtthgq6j8XrL3pEDFQkC7wtqCXjVr/edit';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
@@ -52,6 +54,22 @@
     catch (e) { data.mc = before; failed(e); }
     finally { busy = false; }
   }
+  let sync = $state<McSync | null>(null);
+  $effect(() => { if (team && mcTeamAllowed()) untrack(() => { api.mcSync().then((x) => { sync ??= x; }, () => {}); }); });
+  async function rotate() {
+    if (busy || (sync?.since && !(await sheets.ask({ title: sw('mc.syncRotateAsk'), ok: sw('mc.syncRotate'), cancel: t('common.cancel') })))) return;
+    busy = true;
+    try { sync = await api.mcSyncRotate(); haptic.ok(); }
+    catch { say(t('common.error'), 'warning_3d'); }
+    finally { busy = false; }
+  }
+  async function revoke() {
+    if (busy || !(await sheets.ask({ title: sw('mc.syncRevokeAsk'), ok: sw('mc.syncRevoke'), cancel: t('common.cancel'), danger: true }))) return;
+    busy = true;
+    try { sync = await api.mcSyncRevoke(); }
+    catch { say(t('common.error'), 'warning_3d'); }
+    finally { busy = false; }
+  }
   async function exportCsv() {
     busy = true;
     try { const f = await api.mcCsv(); downloadFile(new URL(f.url, location.origin).href, f.name); }
@@ -66,6 +84,16 @@
     <p class="fs-sub sub">{t('mc.about')}</p>
     {#if team && mcTeamAllowed()}
       <Button kind="secondary" loading={busy} onclick={exportCsv}>{sw('mc.export')}</Button>
+      {#if sync}
+        <!-- the organizer's game server pulls the whitelist with this token (tools/mc-sync in the repo) -->
+        <Group><Row title={sw('mc.sync')} subtitle={sync.since ? sw('mc.syncOn') + (sync.fetchedAt ? ` · ${ago(sync.fetchedAt)}` : '') : sw('mc.syncOff')} whole /></Group>
+        {#if sync.token}
+          <output class="fs-sub token selectable" aria-label={sw('mc.sync')}>{sync.token}</output>
+          <p class="fs-sub sub">{sw('mc.syncOnce')}</p>
+        {/if}
+        <Button kind="secondary" disabled={busy} onclick={rotate}>{sw(sync.since ? 'mc.syncRotate' : 'mc.syncNew')}</Button>
+        {#if sync.since}<Button kind="destructive" disabled={busy} onclick={revoke}>{sw('mc.syncRevoke')}</Button>{/if}
+      {/if}
       {#if data.mcApps}
         <Group>
           {#each data.mcApps as person (person.nickname)}
@@ -107,6 +135,7 @@
 
 <style>
   .mc, form { display: flex; flex-direction: column; gap: var(--s-4); }
+  .token { overflow-wrap: anywhere; }
   .code { font: 700 var(--fs-t1)/1.2 var(--font-display); letter-spacing: var(--s-1); overflow-wrap: anywhere; }
   .agreement { display: flex; align-items: center; gap: var(--s-3); min-height: var(--ctl-m); font: 450 var(--fs-body)/1.4 var(--font-text); }
   input { flex: none; width: var(--s-5); height: var(--s-5); accent-color: var(--text); }
