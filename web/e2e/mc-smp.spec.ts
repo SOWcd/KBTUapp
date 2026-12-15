@@ -36,21 +36,23 @@ test('open SMP deep link, apply, see the code, edit and withdraw', async ({ open
 });
 
 
-test('a browser link survives the sign-in entrance without Telegram launch data', async ({ page, context, qa, browserName }, info) => {
+test('a browser link goes to the Telegram mini app signed out, and opens the form signed in', async ({ page, context, qa, browserName }, info) => {
   test.skip(browserName === 'webkit', 'WebKit refuses __Host- cookies on the plain HTTP QA origin');
   const theme = info.project.metadata.theme as string;
   await page.addInitScript(({ theme }) => {
     localStorage.setItem('kb-lang', 'en'); localStorage.setItem('kb-theme', theme);
     localStorage.setItem('kb-install', '1'); localStorage.setItem('kb-push-offered', '1');
   }, { theme });
+  // signed out in a plain browser: the link hands over to the Telegram mini app on the same form
+  let toTelegram = '';
+  await page.route('https://t.me/**', (r) => { toTelegram = r.request().url(); return r.fulfill({ body: 'telegram' }); });
   await page.goto(`${qa.url}/?startapp=mc`);
-  await page.bringToFront();
-  await expect(page.getByLabel(en['mc.nick'], { exact: true })).toHaveCount(0);
+  await expect.poll(() => toTelegram).toMatch(/^https:\/\/t\.me\/[A-Za-z0-9_]+\?startapp=mc$/);
   // The sign-in completes as qa.py's made-up verified Ali. No production token or identity is used.
   const token = 'ab'.repeat(32), hash = createHash('sha256').update(Buffer.from(token, 'hex')).digest('hex');
   qa.sql(`INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (X'${hash}', 2, 1797318000, 1797318000);`);
   await context.addCookies([{ name: '__Host-kb-session', value: token, domain: new URL(qa.url).hostname, path: '/', secure: true, httpOnly: true, sameSite: 'Lax' }]);
-  await page.reload();
+  await page.goto(`${qa.url}/?startapp=mc`);
   // qa's DOMAIN is the production host, so a browser write from 127.0.0.1 fails the origin check (web-reviewer-login):
   // the apply flow is the Telegram test's and the server tests'; here the link only has to survive the sign-in
   await expect(page.getByLabel(en['mc.nick'], { exact: true })).toBeVisible();
