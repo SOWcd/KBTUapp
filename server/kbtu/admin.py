@@ -1,5 +1,6 @@
 """Pilot setup by hand: the owner creates clubs and presidents himself (CONTEXT, priority 6). From server/:
 
+  .venv/bin/python -m kbtu.admin mc whitelist                        private nick,code CSV on stdout for server sync
   .venv/bin/python -m kbtu.admin users                                  who opened the app
   .venv/bin/python -m kbtu.admin orgs                                   clubs and their teams
   .venv/bin/python -m kbtu.admin rename <slug> "<name>"                 an org's name as is (its slug and lanyard stay)
@@ -852,6 +853,12 @@ def main(args: list[str]) -> None:
     from .logic import vol
     vol.ORG, vol.KEY = cfg.volunteers, vol.key(cfg)  # as app.create: a deletion here hashes the same
     guests.KEY = hmac.digest(cfg.token_key, b"kbtu-guest-name", "sha256")
+    if cmd == "mc":
+        if args != ["mc", "whitelist"]:
+            sys.exit("usage: admin mc whitelist")
+        from .logic import mc_smp
+        sys.stdout.write(mc_smp.whitelist(con, cfg))
+        return
     gz = _gz_arg(args)
     if gz is not None:
         args = args[:-2]

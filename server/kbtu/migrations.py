@@ -828,7 +828,35 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE chess_tournament_games DROP COLUMN black_accuracy;
     ALTER TABLE chess_players ADD COLUMN game_alerts INTEGER NOT NULL DEFAULT 0 CHECK (game_alerts IN (0, 1));
     DELETE FROM bot_outbox WHERE kind IN ('chess_started', 'chess_finished');"""),
+    # Forum comments live in the app: a Telegram comment's words and its author's Telegram display name from now on (older
+    # rows stay NULL: not imported); an app comment may be anonymous, under a nick of its own (the account stays on the row
+    # for caps, deletion and account erasure, as an anonymous post's does; never in an answer).
+    (329, """ALTER TABLE fchan_comments ADD COLUMN body TEXT;
+    ALTER TABLE fchan_comments ADD COLUMN name TEXT;
+    ALTER TABLE fchan_signed ADD COLUMN anon INTEGER NOT NULL DEFAULT 0 CHECK (anon IN (0, 1));
+    ALTER TABLE fchan_signed ADD COLUMN nick_a INTEGER;
+    ALTER TABLE fchan_signed ADD COLUMN nick_n INTEGER;"""),
+    # One seasonal application per student; the index arbitrates simultaneous nickname claims.
+    (330, """CREATE TABLE mc_applications (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        discord TEXT NOT NULL CHECK (length(discord) BETWEEN 1 AND 80),
+        join_code TEXT NOT NULL UNIQUE,
+        consent TEXT NOT NULL,
+        consent_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );"""),
+    # The organizer's game server pulls its whitelist with one revocable token per org; only its digest is kept.
+    (331, """CREATE TABLE mc_sync_tokens (
+        org_id INTEGER PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
+        digest BLOB NOT NULL UNIQUE,
+        created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL,
+        fetched_at INTEGER
+    );"""),
     # Sign-in notices have no callback; preserve pending logins and their browser sessions.
-    (329, """DROP INDEX web_bot_logins_revocation;
+    (332, """DROP INDEX web_bot_logins_revocation;
     ALTER TABLE web_bot_logins DROP COLUMN revocation;"""),
 ]

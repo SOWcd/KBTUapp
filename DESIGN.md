@@ -69,6 +69,7 @@ Nested radius = outer radius − padding (min 8).
 - **Easing:** `--ease-standard` by default, `--ease-out` for entrances, `--ease-in` for exits.
 - **Sheet:** Svelte `spring({ stiffness: 0.14, damping: 0.82 })`, interruptible, follows the finger.
 - **Press:** scale `.97` and opacity `.85`. Animate only `transform` and `opacity`.
+- **Door** (`web/src/ui/door.ts`): a screen opened from a round control (the assistant, the map, the Feed, the Gallery, the News) comes out of it: the control's disc flies to the middle and bursts open to the edges (360ms); Back folds the screen into the disc, which falls home (300ms). A disc moved and scaled plus opacity, never a clip-path. Reduced motion: the plain fade or rise.
 - **Shimmer:** `--shimmer-gradient` sweeping 1.6s linear, clipped by the object's own radius. Allowed in Skeleton, loading covers and assistant answer placeholders. Never on page backgrounds, never full-screen.
 - **Particles** (`ParticleField` primitive):
   - Monochrome points in `--particle-color` on `bg`, slow drift with gyro or pointer parallax.
@@ -280,9 +281,9 @@ Primitives, not counted: `Icon`, `Cover`, `Glass`, `ParticleField`, `Spinner`.
 - Empty: ParticleField orb (160) at 35% height, 3–5 suggestion Chips, "Recent" ListRows.
 - Typing: grouped ListRows (Events, Clubs, Places, Posts) with section titles (callout-strong, text-2).
 - Submitted question:
-  - The question is shown as a headline.
-  - The answer is plain body text on `bg` — no bubbles, no coloured avatars.
-  - While streaming, Skeleton lines shimmer.
+  - It reads as a chat (the owner, Dec 15): the question is my own message, a `fill-2` bubble on the right.
+  - The answer is plain body text on `bg`, on the left — no bubble, no coloured avatar.
+  - While the answer is on its way, a small monochrome ball turns in its place.
   - Sources are ListRows.
   - Follow-up Chips sit under the answer.
 - Errors: inline EmptyState with a retry button.

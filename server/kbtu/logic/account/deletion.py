@@ -120,7 +120,7 @@ _DEL_GONE = {
     ("chess_search_attempts", "viewer_id"), ("chess_tournament_entries", "user_id"),
     ("chess_players", "user_id"), ("chess_invites", "from_id"), ("chess_invites", "to_id"), ("chess_invite_limits", "user_id"), ("chess_invite_limits", "to_id"),
     ("game_rooms", "host_id"), ("game_players", "user_id"),  # rooms.gone takes them first
-    ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("penpal_people", "user_id"), ("penpal_sends", "user_id"), ("penpal_never", "a"), ("penpal_never", "b"), ("penpal_bans", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
+    ("mc_applications", "user_id"), ("mc_sync_tokens", "created_by"), ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("penpal_people", "user_id"), ("penpal_sends", "user_id"), ("penpal_never", "a"), ("penpal_never", "b"), ("penpal_bans", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
     ("club_applications", "user_id"), ("subscriptions", "user_id"), ("registrations", "user_id"), ("saved_events", "user_id"),
     ("post_reactions", "user_id"), ("post_reads", "user_id"), ("achievement_grants", "user_id"),
     ("achievement_levels", "user_id"), ("chat_opens", "user_id"), ("chat_waits", "user_id"), ("bot_outbox", "user_id"), ("event_ratings", "user_id"), ("end_asks", "user_id"),

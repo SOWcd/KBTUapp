@@ -637,7 +637,7 @@ def test_buttonless_migration_preserves_existing_logins(browser, tmp_path, monke
     _, cfg = browser
     cfg = replace(cfg, db_path=str(tmp_path / "upgrade.db"))
     with monkeypatch.context() as before:
-        before.setattr(db, "MIGRATIONS", [m for m in db.MIGRATIONS if m[0] < 329])
+        before.setattr(db, "MIGRATIONS", [m for m in db.MIGRATIONS if m[0] < 332])
         db.init(cfg.db_path)
     t = logic.now()
     with db.connect(cfg.db_path) as con:

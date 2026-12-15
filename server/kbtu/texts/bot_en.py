@@ -136,6 +136,7 @@ EN = {
     "event_reported": ("🚨 3 people reported an event. Open it and decide: keep it or take it down.", "Open reports"),
     "santa_reported": ("🚨 A Secret Santa chat was reported. Open it and look into it.", "Open reports"),
     "penpal_invite": ("✉️ Find an anonymous New Year pen pal\nMatching runs hourly, 10:00–22:00 — join in!", "Find a pen pal"),
+    "mc_smp": ("⛏ Let's play together this winter\nFrom January 1 to 18 KBTU has its own Minecraft server. Grab your spot in the app by December 30. No license needed.", "Register"),
     "penpal_paired": ("✉️ We found you a New Year pen pal\n💬 Write first: they don't know who you are", "💬 Open"),
     "penpal_msg": ("✉️ Your pen pal wrote to you\n💬 Read it and reply in the app", "💬 Open"),
     "penpal_reported": ("🚨 A pen pal chat was reported. Open it and look into it.", "Open reports"),

@@ -13,7 +13,7 @@ import { close, overlays, say } from './ui.svelte';
 import { areaOn, asStudent, loadMe, session } from './session.svelte';
 import { staffStill, onStaffLoss } from './staffAccess.svelte';
 import { sheets } from './sheets';
-import { onTeam } from '../perms';
+import { may, onTeam } from '../perms';
 import { haptic, inTelegram, requestWriteAccess } from '../tg';
 import { offerWebPush, pushOfferable } from '../webpush.svelte';
 import { count } from '../stats';
@@ -27,6 +27,9 @@ import { castingOn } from '../posts';
 import { unreachable } from '../api/errors';
 
 export const data = $state({
+  mc: null as import('../api').McState | null,
+  mcApps: null as import('../api').McApplicant[] | null,
+  mcFailed: false,
   support: null as Support | null,
   sponsors: null as Sponsor[] | null,
   donations: null as DonationReview[] | null,
@@ -1035,5 +1038,34 @@ export async function loadResearchRequests(): Promise<void> {
     if (!current()) return;
     if (e instanceof ApiErr && e.code === 'forbidden') data.researchRequests = null;
     data.researchRequestsFailed = true;
+  }
+}
+
+let mcRead = 0, mcOwner = '', mcHadTeam = false, mcWatching = false;
+const mcAccount = () => session.me?.student && !session.banned && !session.revoked && areaOn('mc') && session.mcOrg ? `${session.me.id}:${session.mcOrg}` : '';
+export const mcTeamAllowed = () => !!mcAccount() && !!session.me?.memberships.some((m) => m.org.id === session.mcOrg && may(m, 'casting'));
+function syncMc() {
+  const owner = mcAccount(), team = mcTeamAllowed();
+  if (owner !== mcOwner) { mcRead++; data.mc = null; data.mcApps = null; }
+  if (mcHadTeam && !team) { mcRead++; data.mcApps = null; }
+  mcOwner = owner; mcHadTeam = team;
+}
+export function invalidateMc() { mcRead++; }
+export async function loadMc(team = false): Promise<void> {
+  if (!mcWatching && typeof window !== 'undefined') {
+    mcWatching = true;
+    $effect.root(() => { $effect(syncMc); });
+  }
+  syncMc();
+  const read = ++mcRead, owner = mcAccount();
+  if (!owner) return;
+  team &&= mcTeamAllowed();
+  data.mcFailed = false;
+  try {
+    const [mine, apps] = await Promise.all([api.mc(), team ? api.mcApps() : Promise.resolve(null)]);
+    syncMc();
+    if (read === mcRead && mcAccount() === owner) { data.mc = mine; data.mcApps = team && mcTeamAllowed() ? apps : null; }
+  } catch {
+    if (read === mcRead) { data.mcFailed = true; data.mcApps = null; }
   }
 }

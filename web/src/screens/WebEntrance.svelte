@@ -14,7 +14,7 @@
   import { unreachable } from '../lib/api/errors';
   import { i18n, t } from '../lib/i18n/index.svelte';
   import { loadMe, session } from '../lib/state/session.svelte';
-  import { onIos } from '../lib/tg';
+  import { onIos, tg } from '../lib/tg';
   import { bootOut, bootOver, bootUnder } from '../lib/boot';
   import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, tgAuthResult } from '../lib/native';
   import { loadWebPush, offerWebPush, pushOfferable } from '../lib/webpush.svelte';
@@ -27,7 +27,7 @@
   let busy = $state(false), loginFailed = $state(false), stuck = $state(false);
   // The home-screen app keeps its own cookie while Telegram is in front, including across an iOS page reload.
   const BOT = 'kb-bot-login', BOT_AGE = 120_000, BOT_RETRY = 60_000; // web_auth.BOT_AGE / BOT_RETRY
-  let bot = $state<{ nonce: string; url: string; until: number } | null>(keptBot());
+  let bot = $state<{ nonce: string; url: string; until: number; start?: 'mc' } | null>(keptBot());
   let polling = false, signed = false;
   // The stores' reviewers have no Telegram: a visible username + password (the password is PLAY_DEMO's code)
   let pwOpen = $state(false), pwUser = $state(''), pwPass = $state('');
@@ -42,6 +42,11 @@
     // The return link carries no session: the server still requires this browser's HttpOnly cookie.
     const back = new URLSearchParams(location.hash.slice(1)).get('bot_login');
     if (back !== null) history.replaceState(null, '', location.pathname + location.search);
+    let kept: { nonce?: string; until?: number; start?: string } | null = null;
+    try { kept = JSON.parse(localStorage.getItem(BOT) ?? 'null'); } catch { /* storage unavailable */ }
+    // Only resume this intake from the same, unexpired browser login attempt; never treat it as a redirect URL.
+    if (kept?.start === 'mc' && typeof kept.until === 'number' && kept.until + BOT_RETRY > Date.now()
+        && (!back || kept.nonce === back)) tg.startParam ||= 'mc';
     if (back && /^[0-9a-f]{32}$/.test(back)) {
       const b = { nonce: back, url: `https://t.me/${botUsername}?start=login_${back}`, until: Date.now() + BOT_AGE };
       try { localStorage.setItem(BOT, JSON.stringify(b)); } catch { /* this page still completes the return */ }
@@ -64,7 +69,7 @@
       const until = Date.now() + BOT_AGE;
       const { nonce: n, url } = await api.webBotStart();
       signed = false;
-      bot = { nonce: n, url, until };
+      bot = { nonce: n, url, until, ...(tg.startParam === 'mc' ? { start: 'mc' as const } : {}) };
       try { localStorage.setItem(BOT, JSON.stringify(bot)); } catch { /* no storage: the page still waits */ }
       if (app) location.href = `tg://resolve?domain=${botUsername}&start=login_${n}`;
       else tab?.location.replace(url); // blocked: the "Open the bot" link below
@@ -172,6 +177,12 @@
       if (session.banned) return;
       view = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
       if (view === 'signin') dropTickets(); // signed out elsewhere: this browser keeps no one's tickets
+      // A shared deep link (?startapp=mc) in a plain browser with no session goes to the Telegram mini app (owner Dec 15);
+      // the Android app opens kbtu.sow.kz links itself (App Links), so it never reaches this branch from outside
+      const start = new URLSearchParams(location.search).get('startapp');
+      if (view === 'signin' && start && /^[A-Za-z0-9_-]{1,64}$/.test(start) && !installed && !inApp && !bot) {
+        location.replace(`https://t.me/${botUsername}?startapp=${start}`); return;
+      }
       kept = view === 'offline' ? keptTickets() : [];
       if (view === 'signin') void pollBot();
     }

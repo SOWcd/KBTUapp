@@ -4,7 +4,7 @@ import { onMount } from 'svelte';
 import { may } from '../perms';
 import { on } from '../tg';
 import { savedGallery, writeCache } from './cache';
-import { data, loadAfisha, loadAppeals, loadAsks, loadCredits, loadFriends, loadHelpq, loadInbox, loadLibrary, loadMeetups, loadMeetupSetup, loadMyCard, loadNews, loadRegistry, loadResearch, loadResearchRequests, loadSg, loadStudio, loadTeam, loadVol, retryRegistrationReads } from './data.svelte';
+import { data, loadMc, loadAfisha, loadAppeals, loadAsks, loadCredits, loadFriends, loadHelpq, loadInbox, loadLibrary, loadMeetups, loadMeetupSetup, loadMyCard, loadNews, loadRegistry, loadResearch, loadResearchRequests, loadSg, loadStudio, loadTeam, loadVol, retryRegistrationReads } from './data.svelte';
 import { loadMe, session } from './session.svelte';
 import { ui } from './ui.svelte';
 
@@ -21,6 +21,7 @@ export function loadMine() {
   if (session.me?.vol?.ledger) void loadVol();
   if (session.me?.appeals) void loadAppeals();
   if (session.me?.library) void loadLibrary();
+  if (session.mcOrg) void loadMc(session.me.memberships.some((m) => m.org.id === session.mcOrg && may(m, 'casting')));
   if (session.me?.appeals?.sg) void loadSg();
   if (session.me?.ask) void loadAsks();
   if (session.me?.ask?.staff) void loadHelpq();

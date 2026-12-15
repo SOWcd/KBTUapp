@@ -127,9 +127,10 @@ export interface ChannelMod { held: ChannelModPost[]; live: ChannelModPost[]; re
 /** My reply, as the anonymous author, in my post's comments (server fchannel.reply_*): comment, the comment answered
  *  (its message id; null: the thread); state where it stands. Only I see these as mine. */
 export interface ChannelReply { id: Id; body: string; comment: number | null; state: 'checking' | 'held' | 'maybe' | 'soon' | 'sent' | 'removed' | 'missing'; at: Ts; ai?: boolean }
-/** A comment written in the app under a channel post (server fchannel.thread): signed with a name, or an anonymous
- *  author's mark (anon, nick); mine: only for my own signed ones, with state (where it stands; others' are all 'sent'). */
-export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null }
+/** A comment under a channel post (server fchannel.thread): written in the app, signed with a name or a mask (anon,
+ *  nick); or in Telegram (tg: its id is the group message's, name the Telegram display name). mine: my own, with state
+ *  (where it stands; others' are all 'sent'). */
+export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; tg: boolean }
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
 export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
@@ -357,7 +358,7 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
 /** an area a deployment can switch off: `portal` is the university's own sign-in */
-export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments';
+export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc';
 export interface Me {
   demo?: boolean; // authenticated store review; writes are simulated only in this tab
   birthDate?: string | null; // full ISO date, only in my own account
@@ -380,6 +381,7 @@ export interface Me {
   board?: boolean;     // GET /api/me only: the policy's section 12 is in force for me (the assistant, the event questions; the server's BOARD switch)
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
+  mcOrg?: Id | null; // configured SMP organizer, no application data in the persisted profile
   off?: Area[];        // GET /api/me only: the areas this deployment switched off (the server's ENABLE_*=0); absent: none
   subjects?: boolean;  // GET /api/me only: the subjects' cards are on (SUBJECTS_FILE): the Forum tab's row, the timetable's way in
   teams?: { consent: boolean };   // GET /api/me only: my own consent to team events (server evteams.CONSENT)
@@ -1148,3 +1150,10 @@ export interface MemberCounts { waiting: number; confirmed: number; added?: numb
 
 /** KBTU's psychologist (server bookings.py): my appointment, or their free hours and what their form asks; slots null: their site is down */
 export interface Slots { booked: Ts | null; slots?: Ts[] | null; questions?: { id: string; text: string; options: string[] }[]; needEmail?: boolean; name?: string; phone?: string; email?: string }
+
+/** Seasonal SMP applications: memory only; the server enforces dates and ownership. */
+export interface McApplication { nickname: string; discord: string; code: string }
+export interface McState { open: boolean; eligible: boolean; closesAt: Ts; mine: McApplication | null }
+export interface McApplicant { nickname: string; discord: string; name: string; year: number }
+/** The game server's whitelist token: `token` only in the answer that made it, shown once */
+export interface McSync { since: Ts | null; fetchedAt: Ts | null; token?: string }

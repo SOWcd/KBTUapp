@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import secrets
 
 from .. import texts
 from ..db import tx
@@ -92,11 +93,26 @@ def reply_cap(con, p) -> int:
 COMMENTS_DAY = 60  # a person's signed comments a day, all posts (their own rows counted: deleting one buys nothing back)
 
 
+def _comment_nick(con, p, uid: int) -> tuple[int, int]:
+    """An anonymous commenter's nick under this post: the one they had here before (their talk reads as one voice), else
+    a fresh one no other mask in this thread wears (the post's own nick, other commenters'). Nothing of the person goes in."""
+    had = one(con, """SELECT s.nick_a, s.nick_n FROM fchan_signed s JOIN fchan_replies r ON r.id = s.reply_id
+                      WHERE r.post_id = ? AND s.user_id = ? AND s.anon = 1 ORDER BY r.id DESC LIMIT 1""", p["id"], uid)
+    if had:
+        return had["nick_a"], had["nick_n"]
+    taken = {(r[0], r[1]) for r in rows(con, """SELECT s.nick_a, s.nick_n FROM fchan_signed s JOIN fchan_replies r ON r.id = s.reply_id
+                                               WHERE r.post_id = ? AND s.anon = 1""", p["id"])} | {(p["nick_a"], p["nick_n"])}
+    return secrets.choice([(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken])
+
+
 def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
-    """A signed comment under any live post of the channel (not my own anonymous one: there I answer as the mask),
-    held ('check') before the AI looks, REPLY_GAP apart and COMMENTS_DAY a day, counted in the same transaction. It
-    goes under the post's copy in the group, signed with my short name, once the AI's yes or a moderator's."""
+    """A comment under any live post of the channel (not my own anonymous one: there I answer as the mask), signed with
+    my short name or anonymous (anon: true) under a nick of its own (_comment_nick), held ('check') before the AI looks,
+    REPLY_GAP apart and COMMENTS_DAY a day, counted in the same transaction. It goes under the post's copy in the group
+    once the AI's yes or a moderator's. An anonymous one keeps my id on fchan_signed (caps, my delete, account erasure),
+    as an anonymous post keeps it on its row; no answer, mirror or log ever carries it."""
     need_student(v)
+    anon = body.get("anon") is True
     text = _clean(body.get("body"))
     if not _meaningful(text):
         raise ApiError("bad_input", "short")
@@ -114,27 +130,41 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             raise ApiError("rate_limited", "comments")
         if one(con, "SELECT COUNT(*) " + mine + " AND r.created_at > ?", v.id, core.now() - 86400)[0] >= COMMENTS_DAY:
             raise ApiError("rate_limited", "comments")
+        nick = _comment_nick(con, p, v.id) if anon else (None, None)
         rid = _next_id(con, "fchan_replies")
         con.execute("INSERT INTO fchan_replies (id, post_id, body, status, why, created_at) VALUES (?, ?, ?, 'held', 'check', ?)", (rid, pid, text, core.now()))
-        con.execute("INSERT INTO fchan_signed (reply_id, user_id) VALUES (?, ?)", (rid, v.id))
+        con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, ?, ?, ?)", (rid, v.id, int(anon), *nick))
         return rid, text
 
 
-def thread(con, v: Viewer, pid: int) -> list[dict]:
-    """The comments written in the app under a live post, oldest first: the sent ones (signed with a name, or an anonymous
-    author's mark: the same for every viewer) and my own signed ones with where each stands. Comments written in
-    Telegram aren't here: the app never keeps other people's words."""
+THREAD = 100  # comments in a thread's answer: the newest, oldest first
+
+
+def thread(con, v: Viewer, pid: int, before: int | None = None) -> list[dict]:
+    """A live post's comments, oldest first, THREAD of them (before: older than that time, the "earlier" page): the ones
+    written in the app and sent (signed with a name, or a mask: the post author's nick, an anonymous commenter's own;
+    the same for every viewer), my own with where each stands, and, to a verified student alone, the ones written in
+    Telegram since the bot kept their words (tg: their author's Telegram display name, no account; the words go after
+    TG_KEEP days, daily.stats_day). An anonymous one never says whose (mine: to me alone)."""
     p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", pid)
     if not p:
         raise ApiError("not_found")
-    rs = rows(con, """SELECT r.*, s.user_id AS who FROM fchan_replies r LEFT JOIN fchan_signed s ON s.reply_id = r.id
-                      WHERE r.post_id = ? AND (r.status = 'live' AND r.tg_msg > 0 OR s.user_id = ? AND r.status IN ('held', 'live'))
-                      ORDER BY r.id DESC LIMIT 100""", pid, v.id)[::-1]
-    ids = sorted({r["who"] for r in rs if r["who"]})
+    until = before if isinstance(before, int) and before > 0 else core.now() + 86400
+    rs = rows(con, """SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
+                      LEFT JOIN fchan_signed s ON s.reply_id = r.id
+                      WHERE r.post_id = ? AND r.created_at < ? AND (r.status = 'live' AND r.tg_msg > 0 OR s.user_id = ? AND r.status IN ('held', 'live'))
+                      ORDER BY r.created_at DESC, r.id DESC LIMIT ?""", pid, until, v.id, THREAD)
+    ids = sorted({r["who"] for r in rs if r["who"] and not r["masked"]})
     names = {x["id"]: x for x in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
-    return [{"id": r["id"], "body": r["body"], "at": r["created_at"], "state": _reply_shape(r)["state"] if r["who"] == v.id else "sent",
-             "mine": r["who"] == v.id, "anon": r["who"] is None, "nick": _nick(p) if r["who"] is None else None,
-             "name": short_name(names[r["who"]]) if r["who"] in names else None} for r in rs]
+    out = [{"id": r["id"], "body": r["body"], "at": r["created_at"], "state": _reply_shape(r)["state"] if r["who"] == v.id else "sent",
+            "mine": r["who"] == v.id, "anon": r["who"] is None or bool(r["masked"]),
+            "nick": _nick(p) if r["who"] is None else [r["ca"], r["cn"]] if r["masked"] else None,
+            "name": short_name(names[r["who"]]) if r["who"] in names else None, "tg": False} for r in rs]
+    out += [{"id": c["msg_id"], "body": c["body"], "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
+             "nick": None, "name": c["name"] or "Telegram", "tg": True}
+            for c in rows(con, """SELECT msg_id, body, name, at, user_id FROM fchan_comments WHERE post_id = ? AND gone = 0 AND body != ''
+                                  AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?""", pid, until, THREAD) if v.student]
+    return sorted(out, key=lambda c: (c["at"], c["tg"], c["id"]))[-THREAD:]
 
 
 def reply_settle(con, v: Viewer, pid: int, rid: int, verdict: str | None) -> dict:
@@ -169,6 +199,27 @@ def reply_delete(con, v: Viewer, rid: int) -> None:
         _drop(con, r, "author")
 
 
+TG_KEEP = 30  # days the app keeps a Telegram comment's words: one its author deleted there (the Bot API never says) leaves the app by then
+
+
+def tg_comment_delete(con, v: Viewer, pid: int, msg_id: int) -> None:
+    """My own comment written in Telegram, deleted from the app: out of the thread and its count now, its words wiped,
+    out of the discussion group in the bot's round (tgc.tick: the same queue as its warnings)."""
+    from .tgcomments import later_delete
+    with tx(con):
+        if not con.execute("UPDATE fchan_comments SET gone = 1, body = NULL, name = NULL WHERE msg_id = ? AND post_id = ? AND user_id = ? AND gone = 0",
+                           (msg_id, pid, v.id)).rowcount:
+            raise ApiError("not_found")
+        con.execute("UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id = ?", (pid,))
+        later_delete(con, msg_id, core.now())
+
+
+def tg_words_forget(con) -> None:
+    """Nightly (daily.stats_day): Telegram comments' words and names older than TG_KEEP days leave the app (the row
+    stays: the count and the faces)."""
+    con.execute("UPDATE fchan_comments SET body = NULL, name = NULL WHERE body IS NOT NULL AND at < ?", (core.now() - TG_KEEP * 86400,))
+
+
 def _post_off(con, pid: int, delay: int = 0) -> None:
     """The post left (deleted, taken down): its replies leave the group with it (an undo of the post inside the minute
     keeps the sent ones: the round only takes a live reply out while its post isn't live); unsent ones never go."""
@@ -179,45 +230,82 @@ def _post_off(con, pid: int, delay: int = 0) -> None:
 REPLY_HIDE_AT = 3  # distinct reporters, each verified over tgcomments.REPORTER_AGE ago: the reply leaves at once, a moderator decides
 
 
+_REPORTABLE = """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
+    LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.tg_msg > 0 AND r.status = 'live' AND p.status = 'live' AND """
+
+
 def reply_reported(con, reporter_tg: int, msg_id: int) -> bool:
     """/report on the bot's reply in the group (tgc._report): once per reporter (fchan_reply_reports), the reporter told
     as for a comment, the moderators pinged at once (one note a reply, at its first report; the Admin sheet lists it). REPLY_HIDE_AT
     long-verified reporters take it down at once (as a moderator's take-down: Undo, Bring back). False: not ours."""
-    from .tgcomments import REPORTER_AGE, _mods, report_closed
     with tx(con):
-        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
-            LEFT JOIN fchan_signed s ON s.reply_id = r.id
-            WHERE r.tg_msg = ? AND r.tg_msg > 0 AND r.status = 'live' AND p.status = 'live'""", msg_id)
+        r = one(con, _REPORTABLE + "r.tg_msg = ?", msg_id)
         u = one(con, "SELECT id FROM users WHERE tg_id = ?", reporter_tg)
-        if not r or not u:
-            return bool(r)
-        if report_closed(con, u["id"]):
-            return True
-        if u["id"] != r["author"] and con.execute("INSERT OR IGNORE INTO fchan_reply_reports (reply_id, user_id, at) VALUES (?, ?, ?)",
-                                                  (r["id"], u["id"], core.now())).rowcount:
+        if r and u:
+            _report_reply(con, u["id"], r)
+    return bool(r)
+
+
+def reply_report(con, v: Viewer, rid: int) -> None:
+    """The app's Report on a comment sent from the app (the thread's ⋯): as a /report on it in the group. The same
+    answer whoever wrote it (my own anonymous one too: nothing to learn from it)."""
+    need_student(v)
+    with tx(con):
+        r = one(con, _REPORTABLE + "r.id = ?", rid)
+        if not r:
+            raise ApiError("not_found")
+        _report_reply(con, v.id, r)
+
+
+def _report_reply(con, uid: int, r) -> None:
+    from .tgcomments import REPORTER_AGE, _mods, report_closed
+    if not report_closed(con, uid):
+        if uid != r["author"] and con.execute("INSERT OR IGNORE INTO fchan_reply_reports (reply_id, user_id, at) VALUES (?, ?, ?)",
+                                                  (r["id"], uid, core.now())).rowcount:
             notify_staff(con, _mods(con), "fch_reply_queue", f"rq:{r['id']}")
             n = one(con, """SELECT COUNT(*) FROM fchan_reply_reports x JOIN students s ON s.user_id = x.user_id AND s.manual = 0
                 WHERE x.reply_id = ? AND s.verified_at < ?""", r["id"], core.now() - REPORTER_AGE)[0]
             if n >= REPLY_HIDE_AT:
                 _drop(con, r, "reports", "hidden", UNDO_WINDOW)
                 log_action(con, None, "fchan_reply_auto_hide", f"fchanr:{r['id']}")
-        notify(con, u["id"], "tgc_report_ok", f"rr:{r['id']}")
-    return True
+        notify(con, uid, "tgc_report_ok", f"rr:{r['id']}")
+
+
+def tg_comment_report(con, v: Viewer, pid: int, msg_id: int, chat: int) -> tuple[int | None, bool]:
+    """The app's Report on a comment written in Telegram: the same /report (tgcomments.report: counted, the AI's look,
+    two long-verified reporters and its yes take it down), by my Telegram account. (the reported comment's id when the AI
+    should look, whether a fresh look is in this reporter's day: tgc._judge)."""
+    from . import tgcomments
+    need_student(v)
+    c = one(con, """SELECT c.body, a.tg_id AS author, m.value AS root, p.tg_msg, me.tg_id AS me FROM fchan_comments c
+        JOIN fchan_posts p ON p.id = c.post_id AND p.status = 'live' AND p.tg_msg > 0 JOIN users a ON a.id = c.user_id
+        JOIN meta m ON m.key = 'fchcopy:' || p.tg_msg JOIN users me ON me.id = ?
+        WHERE c.msg_id = ? AND c.post_id = ? AND c.gone = 0 AND c.body IS NOT NULL""", v.id, msg_id, pid)
+    if not c:
+        raise ApiError("not_found")
+    if not (c["me"] or 0) > 0:  # /report counts a Telegram account's reports
+        raise ApiError("conflict", "telegram")
+    p = tgcomments.post_of(con, int(c["root"]))
+    res, cid = tgcomments.report(con, c["me"], chat, msg_id, c["author"] or 0, c["body"], f"https://t.me/{p[0]}/{p[1]}?comment={msg_id}" if p else None)
+    return (cid, tgcomments.fresh_look(con, c["me"])) if res == "ok" else (None, False)
 
 
 # the bot's side (tgc.post_tick)
 
 def replies_to_send(con) -> list:
     """Replies due now: live, the post live in the channel (its author's ban plays no part: held back, it would tell
-    staff who wrote an anonymous post), a signed one's commenter not banned: (id, words, the
-    message to answer: the comment or the post's copy in the group, the signature: the post's nick or the plain mark)."""
+    staff who wrote an anonymous post; nor an anonymous comment's), a signed one's commenter not banned: (id, words, the
+    message to answer: the comment or the post's copy in the group, the signature: the post's nick or the plain mark,
+    an anonymous comment's own nick)."""
     out = []
-    for r in rows(con, """SELECT r.*, m.value AS root, p.nick_a, p.nick_n, s.user_id AS who FROM fchan_replies r
+    for r in rows(con, """SELECT r.*, m.value AS root, p.nick_a, p.nick_n, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
         JOIN fchan_posts p ON p.id = r.post_id AND p.status = 'live' AND p.tg_msg > 0
         LEFT JOIN fchan_signed s ON s.reply_id = r.id LEFT JOIN users c ON c.id = s.user_id
         JOIN meta m ON m.key = 'fchcopy:' || p.tg_msg WHERE r.status = 'live' AND r.tg_msg IS NULL AND r.send_at <= ?
-        AND (s.user_id IS NULL OR c.banned_at IS NULL) ORDER BY r.send_at LIMIT 5""", core.now()):
-        if r["who"]:  # a signed comment: the commenter's short name, as a signed post's
+        AND (s.user_id IS NULL OR s.anon = 1 OR c.banned_at IS NULL) ORDER BY r.send_at LIMIT 5""", core.now()):
+        if r["masked"]:  # an anonymous comment: its nick marked as a comment, never the account nor the post author's bare mark
+            sign = texts.FCH_COMMENT_NICK.format(nick=texts.nick(r["ca"], r["cn"]))
+        elif r["who"]:  # a signed comment: the commenter's short name, as a signed post's
             who = one(con, PERSON + " WHERE u.id = ?", r["who"])
             sign = short_name(who) if who else "?"
         else:

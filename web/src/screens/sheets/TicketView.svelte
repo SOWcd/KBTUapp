@@ -32,7 +32,9 @@
   import OrgMedal from '../../ui/OrgMedal.svelte';
   import LanyardBand from '../../ui/LanyardBand.svelte';
   import LookMark from '../../ui/LookMark.svelte';
-  import { skinOf, clubLook, lookVars, QR_LOOK } from '../../lib/awards';
+  import { skinOf, clubLook, lookVars } from '../../lib/awards';
+  import { qrInk } from '../../lib/color';
+  import { ticketColor } from '../../lib/ticketColor';
   import guilloche from '../../assets/lanyards/kbtu-guilloche.svg?url';
   import { nameOf } from '../../lib/short';
 
@@ -49,6 +51,8 @@
   const st = $derived(session.me?.student);
   const holder = $derived(st ? `${st.lastName} ${st.firstName}` : session.me?.name ?? '');
   const skin = $derived(skinOf(e?.org)); // the club's (or school's) lanyard, if it has one
+  const base = $derived(ticketColor(e?.tint ?? '', skin));
+  const ink = $derived(qrInk(base));
 
   let wrap: HTMLDivElement;
   let scrim: HTMLDivElement;
@@ -69,7 +73,7 @@
   <div class="page">
   {#if e}
     <div class="stage">
-      <div class="pass {skin ?? 'plain'}" class:club={!!skin && !!clubLook(skin)} style="--tint:{e.tint}; {skin ? lookVars(skin) : ''}" use:glass role="group" aria-label={t('event.ticket')}
+      <div class="pass {skin ?? 'plain'}" class:club={!!skin && !!clubLook(skin)} style="--base:{base}; {skin ? lookVars(skin) : ''}" use:glass role="group" aria-label={t('event.ticket')}
            onpointerdown={press} onpointerup={release} onpointercancel={release} onpointerleave={release}>
         <div class="main">
           {#if skin}<LanyardBand look={skin} wide qr />{:else}<img class="gl" src={guilloche} alt="" />{/if}
@@ -91,7 +95,7 @@
             <p class="void" role="status">{t('tk.confirmPending')}</p>
           {:else if valid && my?.ticketCode}
             <div class="qrbox" class:used={!!my.checkedInAt}>
-              <Qr text={'KBTU' + my.ticketCode} minVersion={4} tone={QR_LOOK[skin ?? 'kbtu']}><LookMark look={skin ?? 'kbtu'} /></Qr>
+              <Qr text={'KBTU' + my.ticketCode} minVersion={4} tone={[ink, ink]}><LookMark look={skin ?? 'kbtu'} {ink} /></Qr>
               {#if my.checkedInAt}<span class="stamp">✓ {t('tk.checkedIn', { time: time(my.checkedInAt) })}</span>{/if}
             </div>
             <div class="facts foot">
@@ -151,7 +155,7 @@
   /* the ticket: the main part over the stub, one material; each part cut by its own mask (half a notch each side of the
      perforation), the shadow on the pass round both. Its colour is --base: the club's lanyard, else the event's tint */
   .pass {
-    --base: var(--tint); --r: 26px; --notch: 12px;
+    --r: 26px; --notch: 12px;
     /* the text's colours: white on the colour; a lanyard's own (lookVars: dark on Shade's paper) below */
     --t1: white; --t2: rgba(255, 255, 255, 0.72); --t3: rgba(255, 255, 255, 0.86); --tsh: 0 1px 2px rgba(0, 0, 0, 0.3);
     position: relative; width: min(340px, calc(100vw - 40px)); border-radius: var(--r); color: var(--t1);
@@ -182,14 +186,13 @@
     transform: translateX(calc(-30.769% - var(--gx, 0) * 27.692%)); }
 
   /* a club's lanyard: its art under the text (LanyardBand), its card's colours (lookVars) */
-  .club { --base: var(--c2); --t1: var(--ink); --t2: var(--ink2); --t3: var(--role); }
+  .club { --t1: var(--ink); --t2: var(--ink2); --t3: var(--role); }
   .club .main { background: linear-gradient(155deg, var(--c1), var(--c2) 55%, var(--c3)); }
   .club .stub { background: radial-gradient(90% 60% at 50% 0%, rgba(255, 255, 255, 0.1), transparent 70%), linear-gradient(180deg, var(--c2), var(--c3)); }
-  .cheer { --base: rgb(24, 26, 52); --t3: rgb(255, 200, 61); }
-  .knights { --base: rgb(20, 50, 112); --t3: rgb(232, 196, 120); }
-  .moments { --base: rgb(58, 33, 22); --t3: rgb(244, 217, 190); }
-  .faces { --base: rgb(22, 12, 34); --t3: rgb(255, 155, 214); }
-  .studex { --base: rgb(16, 39, 90); }
+  .cheer { --t3: rgb(255, 200, 61); }
+  .knights { --t3: rgb(232, 196, 120); }
+  .moments { --t3: rgb(244, 217, 190); }
+  .faces { --t3: rgb(255, 155, 214); }
   .gl { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; opacity: 0.16; mix-blend-mode: screen; pointer-events: none; }
 
   .medal { position: absolute; z-index: 3; top: 16px; right: 16px; width: 52px; height: 52px; }

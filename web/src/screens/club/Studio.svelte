@@ -21,7 +21,7 @@
   import { fitTitle, largeTitle } from '../../ui/title';
   import AscentPane from './AscentPane.svelte';
   import { api, ApiErr, type CohostInvite, type EventCard, type OfficialPath, type ReviewReason, type Round } from '../../lib/api';
-  import { loadMe, session } from '../../lib/state/session.svelte';
+  import { areaOn, loadMe, session } from '../../lib/state/session.svelte';
   import { ui, say, open } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
   import { data, loadStudio, studioChanged } from '../../lib/state/data.svelte';
@@ -429,6 +429,7 @@
         </Row>
         {#if writes.length}<Row icon={PenLine} title={sw('studio.write')} menu={writes} />{/if}
         {#if recruitTile}<Row icon={UserPlus} title={cw('cast.card')} value={fresh ? undefined : round?.open ? cw('cast.until', { when: dayMonth(round.closesAt) }) : cw(round ? 'cast.intakeClosed' : recruiting ? 'jr.always' : 'studio.recruitClosed')} count={fresh} accessory="chevron" onclick={openRecruit} />{/if}
+        {#if areaOn('mc') && session.mcOrg === m.org.id && may(m, 'casting')}<Row icon={Users} title="KBTU SMP" accessory="chevron" onclick={() => sheets.mc(true)} />{/if}
         {#if m.ako}<Row icon={GraduationCap} title={t('studio.ako')} accessory="chevron" onclick={() => { haptic.tap(); void import('./AkoDesk.svelte').then((x) => open(x.default, { org: m.org.id, slug: m.org.slug })); }} />{/if}
         {#if may(m, 'memo')}<Row icon={Mail} title={t('studio.memoShort')} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
         <!-- the volunteers ledger's club alone keeps the old sessions page: its leaving QR and door hand-over live only there -->
