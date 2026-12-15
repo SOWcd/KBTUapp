@@ -184,6 +184,7 @@ def _wipe(con, p) -> None:
     con.execute("""UPDATE fchan_posts SET status = 'gone', body = '', sign = NULL, why = NULL, tg_msg = NULL, ai_reason = NULL, ai_fix = NULL,
                    ai_quote = NULL, refused = NULL WHERE id = ?""", (pid,))
     con.execute("UPDATE reports SET body = NULL WHERE target = 'fpost' AND target_id = ?", (pid,))  # the reported words go with them
+    con.execute("UPDATE fchan_comments SET body = NULL, name = NULL WHERE post_id = ?", (pid,))  # the group's words the app kept, too
     con.execute("DELETE FROM fchan_photos WHERE post_id = ?", (pid,))  # its photos with the words (their files: the bot's round)
     _edits_off(con, pid)
     _notes_off(con, pid)

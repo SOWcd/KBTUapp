@@ -1,13 +1,16 @@
 <script lang="ts">
-  // A channel post's comments, written and read in the app (server fchannel.comment_*, thread): the words go to the bot,
-  // which posts them under the post in the channel's discussion under my short name, after the same AI look and the same
-  // moderators as an anonymous author's reply. Oldest first; mine say where they stand until they're out, each deletable.
-  // Comments written in Telegram aren't here (the app never keeps other people's words): one quiet row opens them there.
+  // A channel post's comments, read and written in the app (server fchannel.comment_*, thread): the post's whole talk,
+  // the app's and the Telegram group's (those with their Telegram display name), oldest first. Mine go to the bot, which
+  // posts them under the post in the channel's discussion under my short name or a mask of their own (the composer's
+  // "Send as"), after the same AI look and the same moderators as an anonymous author's reply; they say where they stand
+  // until they're out, each deletable. Anyone else's has Report (as /report in the group). One quiet row opens the talk
+  // in Telegram for whoever wants it there.
   // My own anonymous post has no composer: I answer it as the mask (ChannelReply), a signed comment would pair us.
   import { untrack } from 'svelte';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Flag from '@lucide/svelte/icons/flag';
   import { api, ApiErr, type ChannelComment, type Id } from '../../lib/api';
   import { session } from '../../lib/state/session.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
@@ -30,7 +33,7 @@
   let { overlay, post }: { overlay: Overlay; post: { id: Id; body: string; mine: boolean; anon: boolean; link: string } } = $props();
   const pid = untrack(() => post.id);
   let items = $state<ChannelComment[] | null>(null);
-  let draft = $state(''), sending = $state(false), why = $state<string | null>(null);
+  let draft = $state(''), sending = $state(false), why = $state<string | null>(null), anon = $state(false);
   const student = $derived(session.me?.demo || (!!session.me?.student && !session.me.student.manual));
   const mayWrite = $derived(student && !(post.mine && post.anon));
   const rule = $derived(broken(draft));
@@ -40,7 +43,7 @@
   let again: ReturnType<typeof setTimeout> | undefined, closed = false;
   function load() {
     api.channelThread(pid).then((l) => {
-      items = [...(items ?? []).filter((c) => c.id < 0), ...l];
+      items = [...l, ...(items ?? []).filter((c) => c.id < 0)];
       clearTimeout(again);
       if (closed) return; // an answer after the sheet closed: no new timer
       if (l.some((c) => c.mine && (c.state === 'soon' || c.state === 'checking'))) again = setTimeout(load, 12_000);
@@ -57,10 +60,10 @@
   async function send() {
     const text = draft.trim();
     if (text.length < 2 || rule || sending) return;
-    const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon: false, nick: null, name: session.me?.name ?? null };
+    const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon, nick: null, name: anon ? null : session.me?.name ?? null, tg: false };
     items = [...(items ?? []), temp]; draft = ''; why = null; haptic.select();
     try {
-      const r = await api.newChannelComment(pid, text);
+      const r = await api.newChannelComment(pid, text, temp.anon);
       items = (items ?? []).map((c) => (c.id === temp.id ? { ...temp, id: r.id, state: r.state } : c));
       haptic.ok(); count('do.comment');
       if (r.state === 'held') say(t('fcr.heldSay'), 'thinking_face_3d');
@@ -77,6 +80,12 @@
     items = (items ?? []).filter((x) => x.id !== c.id); haptic.ok();
     try { await api.deleteChannelReply(c.id); } catch { items = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
+
+  async function report(c: ChannelComment) {
+    if (!(await sheets.ask({ title: t('cm.report'), text: c.body.slice(0, 120), ok: t('cm.report'), cancel: t('common.cancel'), danger: true }))) return;
+    haptic.ok();
+    try { await api.reportChannelComment(pid, c); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
+  }
 </script>
 
 <Sheet {overlay} icon={MessageCircle} tall title={t('fct.title')}>
@@ -87,14 +96,15 @@
     <EmptyState icon={MessageCircle} title={t('fct.empty')} />
   {:else}
     <div class="list">
-      {#each items as c (c.id)}
+      {#each items as c (`${c.tg ? 't' : 'a'}${c.id}`)}
         <div class="c">
           {#if c.anon}<span class="mask" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>
           {:else}<Avatar person={{ id: (c.name ?? '?').charCodeAt(0), name: c.name ?? '?' }} size={34} tappable={false} />{/if}
           <div class="cb">
             <span class="ch">
               <b class="ellipsis">{c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}</b><i>{ago(c.at)}</i>
-              {#if c.mine && c.id > 0}<span class="more"><IconButton icon={Trash2} kind="plain" size="s" label={t('fc.delete')} onclick={() => drop(c)} /></span>{/if}
+              {#if c.mine && c.id > 0 && !c.tg}<span class="more"><IconButton icon={Trash2} kind="plain" size="s" label={t('fc.delete')} onclick={() => drop(c)} /></span>
+              {:else if !c.mine && student && !session.me?.demo}<span class="more"><IconButton icon={Flag} kind="plain" size="s" label={t('cm.report')} onclick={() => report(c)} /></span>{/if}
             </span>
             <p class="selectable">{c.body}</p>
             {#if c.mine && c.state !== 'sent'}<span class="st" class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}
@@ -110,7 +120,8 @@
       <div class="compose">
         {#if why}<span class="hint" role="status">{why}</span>
         {:else if rule}<span class="hint" role="status">{t(HINT[rule])}</span>{/if}
-        <Composer bind:value={draft} placeholder={t('fct.ph')} maxlength={1000} {sending} label={t('cm.send')} onsend={send} />
+        <Composer bind:value={draft} placeholder={t(anon ? 'fct.phAnon' : 'fct.ph')} maxlength={1000} {sending} label={t('cm.send')} onsend={send}
+          as={session.me ? { me: session.me, anon, onchange: (v) => (anon = v) } : undefined} />
       </div>
     {:else if post.mine && post.anon}
       <p class="fs-sub dim off">{t('fct.own')}</p>

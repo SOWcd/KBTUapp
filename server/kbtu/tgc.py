@@ -145,10 +145,14 @@ def _one(cfg: Config, http: httpx.AsyncClient, con, upd: dict, doomed: list, ban
         if not edit and _is_report(cfg, _text(msg)):
             doomed.append(msg["message_id"])
             _report(cfg, http, con, msg)
-        elif edit and (cid := rules.edited(con, cfg.tgc_chat, msg["message_id"], _text(msg))):
-            spawn(_judge(cfg, http, cid, rules.fresh_edit(con, tg)))
-        elif not edit and root and cfg.forum_channel:  # the Forum tab's count, under a forum post's copy only (the bot's own never comes here)
-            logic.fchannel.commented(con, root, msg["message_id"], tg, to.get("message_id") if to.get("from", {}).get("is_bot") else None)
+        elif edit:  # the app's thread shows the words as they are now; a reported one is judged again
+            logic.fchannel.comment_edited(con, msg["message_id"], _text(msg))
+            if cid := rules.edited(con, cfg.tgc_chat, msg["message_id"], _text(msg)):
+                spawn(_judge(cfg, http, cid, rules.fresh_edit(con, tg)))
+        elif root and cfg.forum_channel:  # the Forum tab's count and thread, under a forum post's copy only (the bot's own never comes here)
+            f = msg.get("from") or {}  # the display name as the group shows it; never the account's id or @username
+            logic.fchannel.commented(con, root, msg["message_id"], tg, to.get("message_id") if to.get("from", {}).get("is_bot") else None,
+                                     _text(msg), f"{f.get('first_name') or ''} {f.get('last_name') or ''}")
         return
     doomed.append(msg["message_id"])
     if edit:  # a stranger's edit isn't a second comment (it came with the first, after a restart): it just goes
