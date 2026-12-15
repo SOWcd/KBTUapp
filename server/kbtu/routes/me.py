@@ -22,7 +22,8 @@ def add(api: APIRouter, s: Setup) -> None:
     ai_http, kri_google = s.ai_http, s.kri_google
     # the areas this deployment switched off (ENABLE_*=0), as the app names them: it hides their tabs and rows
     off = [name for name, on in (("timetable", cfg.enable_timetable), ("map", cfg.enable_campus_map), ("assistant", cfg.enable_kri),
-                                 ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal)) if not on]
+                                 ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal),
+                                 ("chessTournaments", cfg.enable_chess_tournaments)) if not on]
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
@@ -304,6 +305,8 @@ def add(api: APIRouter, s: Setup) -> None:
                     raise ApiError("closed")
                 start, fields = f"rc_{ref}", {"club": r["name"], "until": texts.when(r["closes_at"], lang)}
             elif kind == "cht":
+                if not cfg.enable_chess_tournaments:
+                    raise ApiError("not_found")
                 start, fields = f"chess_t_{chess_tournament.share_code(con, v, ref)}", {}
             elif kind == "rf":  # my one invite link (referral and friends): my link code, never my ID nor my badge's secret
                 logic.need_student(v)

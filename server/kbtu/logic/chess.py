@@ -240,28 +240,26 @@ def _leave(con, uid: int) -> None:
     con.execute("DELETE FROM chess_invites WHERE from_id = ?1 OR to_id = ?1", (uid,))
 
 
-def gone(con, uid: int) -> None:
-    """Account deletion: erase the player, ratings and games with them."""
+def gone(con, uid: int, *, account_deleted: bool = True) -> None:
+    """Leaving Chess or deleting the account: erase the player, ratings, games and challenges with them.
+    Mute choices stay until account deletion; a deleted account's hosted tournaments go too."""
     from . import chess_tournament
-    chess_tournament.withdraw(con, uid, account_deleted=True)
+    chess_tournament.withdraw(con, uid, account_deleted=account_deleted)
     con.execute("""DELETE FROM bot_outbox WHERE kind = 'chess_invite' AND ref IN (
         SELECT 'ch:' || id FROM chess_invites WHERE from_id = ?1 OR to_id = ?1)""", (uid,))
     _leave(con, uid)
-    con.execute("""DELETE FROM bot_outbox WHERE kind IN (?, ?) AND ref IN (
+    # unsent alerts about these games die, but stay counted against the daily cap until the sweep
+    con.execute("""UPDATE bot_outbox SET error = 'gone' WHERE kind IN (?, ?) AND sent_at IS NULL AND error IS NULL AND ref IN (
         SELECT 'cg:' || id FROM chess_games WHERE white_id = ?3
         UNION ALL SELECT 'cg:' || id FROM chess_games WHERE black_id = ?3)""", (*GAME_NOTICES, uid))
-    con.execute("DELETE FROM chess_players WHERE user_id = ?", (uid,))
+    con.execute("DELETE FROM chess_players WHERE user_id = ?", (uid,))  # ratings and games cascade
 
 
 def withdraw(con, v: Viewer) -> None:
-    """Leave chess but keep ratings and games: re-enrolling resumes them, opponents keep their history."""
+    """Leave Chess: the same erasure as account deletion (the policy's promise), so past opponents' history loses these games."""
     with tx(con):
         _student(con, v)
-        from . import chess_tournament
-        chess_tournament.withdraw(con, v.id)
-        _leave(con, v.id)
-        _drop_queued_game_alerts(con, v.id)
-        con.execute("UPDATE chess_players SET consent = '', search_until = NULL, game_alerts = 0 WHERE user_id = ?", (v.id,))
+        gone(con, v.id, account_deleted=False)
 
 
 def _ready(con, uid: int):
@@ -571,10 +569,6 @@ def _can_mate(board: Game, side: str) -> bool:
 def _tick(con, r, t: int, *, check_pair: bool = True):
     if r["result"]:
         return r
-    if r["tournament_id"] is not None:
-        from . import chess_tournament
-        if chess_tournament._blocked(con, r["white_id"], r["black_id"]):
-            return _finish(con, _freeze(con, r, min(t, r["deadline"])), "aborted", "unavailable", min(t, r["deadline"]))
     if t >= r["deadline"]:
         t = r["deadline"]
         side = r["fen"].split()[1]
@@ -622,10 +616,12 @@ def _view(con, r, uid: int, *, spectator: bool = False) -> dict:
     return {"id": r["id"], "version": r["version"], "fen": r["fen"], "side": side, "spectator": spectator,
             "white": people[r["white_id"]], "black": people[r["black_id"]],
             "whiteRating": None if spectator else r["white_rating"], "blackRating": None if spectator else r["black_rating"],
-            "theme": "sage" if spectator else r[f"{own}_theme"], "opponentTheme": "sage" if spectator else rival_theme, "startedAt": r["started_at"],
+            "theme": "sage" if spectator else r[f"{own}_theme"], "opponentTheme": "sage" if spectator else rival_theme,
+            # a spectator gets the clock relative to now only: no exact start or deadline beyond the watch consent
+            "startedAt": 0 if spectator else r["started_at"],
             "tournament": r["tournament_id"] is not None,
             "ranked": bool(r["ranked"]), "control": r["time_control"], "whiteMs": r["white_ms"], "blackMs": r["black_ms"],
-            "now": now_ms(), "deadline": r["deadline"], "drawBy": None if spectator else r["draw_by"], "result": r["result"], "reason": r["reason"],
+            "now": 0 if spectator else now_ms(), "deadline": (0 if r["result"] else max(0, r["deadline"] - now_ms())) if spectator else r["deadline"], "drawBy": None if spectator else r["draw_by"], "result": r["result"], "reason": r["reason"],
             "delta": r["white_delta"] * (1 if side == "w" else -1) if not spectator and r["white_delta"] is not None else None,
             "moves": [m[0] for m in rows(con, "SELECT move FROM chess_moves WHERE game_id = ? AND ply <= ? ORDER BY ply",
                                       r["id"], r["ply"])]}

@@ -357,7 +357,7 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
 /** an area a deployment can switch off: `portal` is the university's own sign-in */
-export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal';
+export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments';
 export interface Me {
   demo?: boolean; // authenticated store review; writes are simulated only in this tab
   birthDate?: string | null; // full ISO date, only in my own account

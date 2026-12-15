@@ -15,7 +15,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { data, loadFriends } from '../../lib/state/data.svelte';
   import { warm } from '../../lib/state/openers';
-  import { session } from '../../lib/state/session.svelte';
+  import { areaOn, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { dayMonthShort } from '../../lib/time';
   import { overlays, say, type Overlay } from '../../lib/state/ui.svelte';
@@ -215,7 +215,7 @@
         <p>{cw('players')}</p>
       </div>
     </header>
-    {#if !restricted}
+    {#if !restricted && areaOn('chessTournaments')}
       <Button full kind="secondary" size="m" onclick={() => void openChessTournaments()}>
         {#snippet icon()}<Trophy size={18} />{/snippet}{cw('tournaments')}
       </Button>
@@ -287,6 +287,11 @@
               {/each}
             </div>
           </section>
+        {/if}
+        {#if lobby?.latest}
+          <button class="shortcut surface" type="button" onclick={() => lobby?.latest && openChessGame(lobby.latest)}>
+            <ChessPawn size={19} /><span>{cw('last')}</span><ArrowUpRight size={18} />
+          </button>
         {/if}
         {#if lobby?.enrolled}
           <button class="shortcut surface" type="button" aria-expanded={historyOpen} onclick={() => {

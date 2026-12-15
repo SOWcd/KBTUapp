@@ -273,10 +273,12 @@
         {#each tournament.entries as entry (entry.person.id)}
           <div class="card surface">
             <div class="person"><Avatar person={entry.person} size={36} tappable={false} /><div><strong>{entry.person.name}</strong><p>{cw(entryKeys[entry.status])}</p></div></div>
-            {#if tournament.manage && entry.status === 'pending' && tournament.state === 'open'}
+            {#if tournament.manage && entry.status !== 'declined' && tournament.state === 'open'}
               <div class="actions">
-                <Button kind="primary" size="m" disabled={busy || tournament.confirmed >= tournament.capacity}
-                  onclick={() => void change(() => chessTournaments.decide(tournament!.code, entry.person.id, true))}>{cw('accept')}</Button>
+                {#if entry.status === 'pending'}
+                  <Button kind="primary" size="m" disabled={busy || tournament.confirmed >= tournament.capacity}
+                    onclick={() => void change(() => chessTournaments.decide(tournament!.code, entry.person.id, true))}>{cw('accept')}</Button>
+                {/if}
                 <Button kind="plain" size="m" disabled={busy}
                   onclick={() => void change(() => chessTournaments.decide(tournament!.code, entry.person.id, false))}>{cw('decline')}</Button>
               </div>

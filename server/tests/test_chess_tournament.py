@@ -1,11 +1,22 @@
 """Chess Larpers permissions, concurrent admissions, fixtures, tie-breaks and engine results."""
+import dataclasses
 from concurrent.futures import ThreadPoolExecutor
 
-from helpers import delete_now, env, login, set_clock, tma
-from kbtu import db
+import pytest
+from fastapi.testclient import TestClient
+
+from helpers import delete_now, env, login, set_clock, tma  # noqa: F401  (env is a fixture)
+from kbtu import app, db
 from kbtu.logic import chess, chess_tournament as tournaments, core
 
 BASE = "/api/chess/tournaments"
+
+
+@pytest.fixture
+def on(env):  # noqa: F811
+    """ENABLE_CHESS_TOURNAMENTS is off by default; these tests switch it on."""
+    cfg = dataclasses.replace(env[1], enable_chess_tournaments=True)
+    return TestClient(app.create(cfg)), cfg
 
 
 def setup(c, cfg):
@@ -89,8 +100,8 @@ def play(c, code, slot, ids, winner=None):
     return game
 
 
-def test_knockout_games_alternate_colors_and_all_count_before_advancing(env):
-    c, cfg = env
+def test_knockout_games_alternate_colors_and_all_count_before_advancing(on):
+    c, cfg = on
     ids = setup(c, cfg)
     assert create(c, legs=3).status_code == 400
     assert create(c, format="knockout", legs=11).status_code == 400
@@ -115,13 +126,13 @@ def test_knockout_games_alternate_colors_and_all_count_before_advancing(env):
     assert (final["a"], final["b"], len(final["games"])) == (first["a"], second["b"], 3)
 
 
-def test_archive_can_be_cleared_during_tournament_and_expires_after_finish(env, monkeypatch):
-    c, cfg = env
+def test_archive_can_be_cleared_during_tournament_and_expires_after_finish(on, monkeypatch):
+    c, cfg = on
     ids = setup(c, cfg)
     now = core.now()
     set_clock(monkeypatch, lambda: now)
     code = create(c, legs=2).raise_for_status().json()["code"]
-    match = start(c, code, (102, 103), ids)["matches"][0]
+    match = start(c, code, (103, 105), ids)["matches"][0]  # not organizers
     players = {uid: tg for tg, uid in ids.items()}
     first, second = match["games"]
     winner = players[match["a"]]
@@ -164,8 +175,8 @@ def test_archive_can_be_cleared_during_tournament_and_expires_after_finish(env, 
     con.close()
 
 
-def test_watch_permissions_live_updates_and_archived_moves(env):
-    c, cfg = env
+def test_watch_permissions_live_updates_and_archived_moves(on):
+    c, cfg = on
     ids = setup(c, cfg)
     code = create(c, legs=2).raise_for_status().json()["code"]
     tournament = start(c, code, (102, 103, 106), ids)
@@ -194,6 +205,7 @@ def test_watch_permissions_live_updates_and_archived_moves(env):
     spectator = c.get(url, headers=tma(101)).raise_for_status().json()
     assert spectator["spectator"] and "birthdayToday" not in spectator["white"]
     assert spectator["whiteRating"] is None and spectator["blackRating"] is None
+    assert spectator["startedAt"] == spectator["now"] == 0 and 0 < spectator["deadline"] <= 300_000  # relative clock only
     version = spectator["version"]
     move = {"version": version, "ply": 0, "move": "e2e4"}
     assert c.post(f"{url}/move", headers=tma(101), json=move).status_code == 404
@@ -216,8 +228,8 @@ def test_watch_permissions_live_updates_and_archived_moves(env):
     con.close()
 
 
-def test_tournament_roles_link_privacy_application_and_concurrent_seats(env):
-    c, cfg = env
+def test_tournament_roles_link_privacy_application_and_concurrent_seats(on):
+    c, cfg = on
     ids = setup(c, cfg)
     tournament = create(c, capacity=2, invited=[ids[103]]).raise_for_status().json()
     code = tournament["code"]
@@ -228,7 +240,7 @@ def test_tournament_roles_link_privacy_application_and_concurrent_seats(env):
     assert not c.get(BASE, headers=tma(104)).json()["canCreate"]
     share = c.post("/api/share", headers=tma(101), json={"kind": "cht", "id": tournament["id"], "link": True}).raise_for_status().json()
     assert share["link"].endswith(f"?startapp=chess_t_{code}") and "Private tournament title" not in share["text"]
-    assert c.post("/api/share", headers=tma(102), json={"kind": "cht", "id": tournament["id"], "link": True}).status_code == 403
+    assert c.post("/api/share", headers=tma(105), json={"kind": "cht", "id": tournament["id"], "link": True}).status_code == 403
     assert page(c, code, 104)["entries"] == []
     assert page(c, code, 103)["mine"] is None
     c.delete("/api/chess/player", headers=tma(103)).raise_for_status()
@@ -239,7 +251,7 @@ def test_tournament_roles_link_privacy_application_and_concurrent_seats(env):
         join(c, code, tg).raise_for_status()
     join(c, code, 103).raise_for_status()
     assert len(page(c, code)["entries"]) == 4
-    assert decide(c, code, ids[103], tg=102).status_code == 403
+    assert decide(c, code, ids[103], tg=105).status_code == 403
     decide(c, code, ids[105], False).raise_for_status()
     join(c, code, 105).raise_for_status()
     assert page(c, code, 105)["mine"] == "declined"
@@ -255,8 +267,8 @@ def test_tournament_roles_link_privacy_application_and_concurrent_seats(env):
     con.close()
 
 
-def test_knockout_color_swap_repeat_draw_idempotency_and_advancement(env):
-    c, cfg = env
+def test_knockout_color_swap_repeat_draw_idempotency_and_advancement(on):
+    c, cfg = on
     ids = setup(c, cfg)
     code = create(c, format="knockout", legs=2).raise_for_status().json()["code"]
     setup_page = start(c, code, (102, 103, 104), ids)
@@ -293,8 +305,8 @@ def test_knockout_color_swap_repeat_draw_idempotency_and_advancement(env):
     assert finished["state"] == "finished" and finished["winner"] == ids[who]
 
 
-def test_round_robin_three_way_tie_then_two_preserve_main_points(env):
-    c, cfg = env
+def test_round_robin_three_way_tie_then_two_preserve_main_points(on):
+    c, cfg = on
     ids = setup(c, cfg)
     code = create(c).raise_for_status().json()["code"]
     first = start(c, code, (102, 103, 104), ids)
@@ -323,23 +335,25 @@ def test_round_robin_three_way_tie_then_two_preserve_main_points(env):
         (ids[102], 1, 1), (ids[103], 2, 1), (ids[104], 3, 1)]
 
 
-def test_knockout_withdrawn_bye_does_not_get_seeded_into_final(env):
-    c, cfg = env
+def test_knockout_withdrawn_bye_does_not_get_seeded_into_final(on):
+    c, cfg = on
     ids = setup(c, cfg)
     code = create(c, format="knockout").raise_for_status().json()["code"]
     started = start(c, code, (102, 103, 104), ids)
     bye = next(m for m in started["matches"] if m["round"] == 1 and m["done"])
     live = next(m for m in started["matches"] if m["round"] == 1 and m["games"])
-    exiting = next(tg for tg in ids if ids[tg] == bye["winner"])
+    exiting = next(tg for tg in ids if ids[tg] == (bye["a"] or bye["b"]))
     winner = next(tg for tg in ids if ids[tg] == live["a"])
     c.delete("/api/chess/player", headers=tma(exiting)).raise_for_status()
     play(c, code, live["games"][0], ids, winner)
     state = page(c, code)
-    assert state["state"] == "finished" and state["winner"] == ids[winner]
+    final = state["matches"][-1]
+    assert ids[winner] in (final["a"], final["b"]) and ids[exiting] not in (final["a"], final["b"])
+    assert state["state"] == "finished" and state["winner"] is None  # a one-sided final names no champion
 
 
-def test_withdrawal_ends_live_tournament_board_and_releases_opponent(env):
-    c, cfg = env
+def test_withdrawal_ends_live_tournament_board_and_releases_opponent(on):
+    c, cfg = on
     ids = setup(c, cfg)
     code = create(c, format="knockout").raise_for_status().json()["code"]
     match = start(c, code, (102, 103), ids)["matches"][0]
@@ -351,11 +365,11 @@ def test_withdrawal_ends_live_tournament_board_and_releases_opponent(env):
     assert c.get(f"/api/chess/games/{gid}", headers=tma(103)).status_code == 404
     assert page(c, code, 102)["mine"] is None
     state = page(c, code)
-    assert state["state"] == "finished" and state["winner"] == ids[103]
+    assert state["state"] == "finished" and state["winner"] is None and state["matches"][0]["winner"] is None
 
 
-def test_legacy_alias_cannot_displace_the_registered_club(env):
-    c, cfg = env
+def test_legacy_alias_cannot_displace_the_registered_club(on):
+    c, cfg = on
     ids = setup(c, cfg)
     con = db.connect(cfg.db_path)
     official = con.execute("SELECT id FROM orgs WHERE slug = 'chesslarpers'").fetchone()[0]
@@ -371,8 +385,8 @@ def test_legacy_alias_cannot_displace_the_registered_club(env):
     con.close()
 
 
-def test_blocking_pauses_tie_without_awarding_points(env):
-    c, cfg = env
+def test_blocking_forfeits_the_blockers_tie_board(on):
+    c, cfg = on
     ids = setup(c, cfg)
     code = create(c, format="knockout").raise_for_status().json()["code"]
     board = start(c, code, (102, 103, 104), ids)
@@ -382,21 +396,21 @@ def test_blocking_pauses_tie_without_awarding_points(env):
     game = next(m["games"][0] for m in tie["tournament"]["matches"] if m["tie"] == tie["tie"])
     a, b = game["white"], game["black"]
     con = db.connect(cfg.db_path)
-    con.executemany("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 1)", [(a, b), (b, a)])
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 1)", (a, b))
     con.close()
-    who = next(tg for tg in ids if ids[tg] == a)
+    who = next(tg for tg in ids if ids[tg] == b)
     viewer = page(c, code, who)
     pair = next(m for m in viewer["matches"] if m["tie"] == tie["tie"])
-    assert pair["b"] is None and not pair["games"][0]["canReady"]
-    assert c.put(f"{BASE}/{code}/games/{game['id']}/ready", headers=tma(who)).status_code == 409
+    assert pair["a"] is None and not pair["games"][0]["canReady"]
+    assert c.put(f"{BASE}/{code}/games/{game['id']}/ready", headers=tma(who)).json() == {"game": None}
     state = page(c, code)
     pair = next(m for m in state["matches"] if m["tie"] == tie["tie"])
-    assert state["state"] == "running" and state["winner"] is None
-    assert not pair["done"] and pair["score"] == [0, 0]
+    assert pair["done"] and pair["winner"] == b  # the blocker forfeits; nothing stalls
+    assert next(m for m in state["matches"] if m["id"] == paired["id"])["winner"] == b
 
 
-def test_stalled_tournament_and_replays_expire(env, monkeypatch):
-    c, cfg = env
+def test_stalled_tournament_and_replays_expire(on, monkeypatch):
+    c, cfg = on
     ids = setup(c, cfg)
     now = core.now()
     set_clock(monkeypatch, lambda: now)
@@ -415,8 +429,8 @@ def test_stalled_tournament_and_replays_expire(env, monkeypatch):
     con.close()
 
 
-def test_withdrawal_and_account_deletion_remove_completed_fixture_data(env):
-    c, cfg = env
+def test_withdrawal_and_account_deletion_remove_completed_fixture_data(on):
+    c, cfg = on
     ids = setup(c, cfg)
     con = db.connect(cfg.db_path)
     for delete in (False, True):
@@ -441,8 +455,8 @@ def test_withdrawal_and_account_deletion_remove_completed_fixture_data(env):
     con.close()
 
 
-def test_blocked_overdue_board_does_not_score_and_is_erased_on_withdrawal(env, monkeypatch):
-    c, cfg = env
+def test_blocked_overdue_board_keeps_its_flag_result_and_is_erased_on_withdrawal(on, monkeypatch):
+    c, cfg = on
     ids = setup(c, cfg)
     code = create(c).raise_for_status().json()["code"]
     match = start(c, code, (102, 103), ids)["matches"][0]
@@ -453,17 +467,16 @@ def test_blocked_overdue_board_does_not_score_and_is_erased_on_withdrawal(env, m
     deadline = con.execute("SELECT deadline FROM chess_games WHERE id = ?", (gid,)).fetchone()[0]
     con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 1)", (ids[102], ids[103]))
     monkeypatch.setattr(chess, "now_ms", lambda: deadline + 100)
-    chess.round_due(con)
-    assert page(c, code)["matches"][0]["score"] == [0, 0]
-    assert not page(c, code)["matches"][0]["done"]
-    assert con.execute("SELECT result FROM chess_games WHERE id = ?", (gid,)).fetchone()[0] == "aborted"
+    chess.round_due(con)  # the clock ran out before the block: the flag result stands
+    assert con.execute("SELECT result FROM chess_games WHERE id = ?", (gid,)).fetchone()[0] == "b"
+    assert page(c, code)["matches"][0]["score"] == [0, 1]
     c.delete(f"{BASE}/{code}/application", headers=tma(102)).raise_for_status()
     assert con.execute("SELECT 1 FROM chess_games WHERE id = ?", (gid,)).fetchone() is None
     con.close()
 
 
-def test_expired_live_board_cannot_hold_players_or_extend_retention(env, monkeypatch):
-    c, cfg = env
+def test_expired_live_board_cannot_hold_players_or_extend_retention(on, monkeypatch):
+    c, cfg = on
     ids = setup(c, cfg)
     now = core.now()
     set_clock(monkeypatch, lambda: now)
@@ -487,3 +500,63 @@ def test_expired_live_board_cannot_hold_players_or_extend_retention(env, monkeyp
     chess.sweep(con)
     assert con.execute("SELECT 1 FROM chess_games WHERE id = ?", (gid,)).fetchone() is None
     con.close()
+
+
+def test_knockout_erasure_of_either_player_publishes_no_result(on):
+    c, cfg = on
+    ids = setup(c, cfg)
+    con = db.connect(cfg.db_path)
+    # (winner, loser, who goes, how): both sides, by withdrawal and by account deletion
+    for won, lost, gone, how in ((102, 103, 103, "leave"), (102, 103, 102, "leave"),
+                                 (104, 105, 105, "delete"), (102, 103, 102, "delete")):
+        code = create(c, format="knockout").raise_for_status().json()["code"]
+        match = start(c, code, (won, lost), ids)["matches"][0]
+        gid = play(c, code, match["games"][0], ids, winner=won)
+        assert page(c, code)["winner"] == ids[won]
+        if how == "delete":
+            delete_now(c, cfg, tma(gone))
+        else:
+            c.delete(f"{BASE}/{code}/application", headers=tma(gone)).raise_for_status()
+        stays = won if gone == lost else lost
+        for viewer in (101, stays):
+            after = page(c, code, viewer)
+            final = after["matches"][0]
+            assert after["winner"] is None and final["winner"] is None, (won, gone, how)
+            assert final["score"] == [0, 0] and not final["games"]
+            assert ids[gone] not in (final["a"], final["b"])
+            assert ids[gone] not in [r["person"]["id"] for r in after["standings"]] + [p["id"] for p in after["players"]]
+        assert con.execute("SELECT 1 FROM chess_games WHERE id = ?", (gid,)).fetchone() is None
+    con.close()
+
+
+def test_any_current_organizer_manages_and_can_drop_a_confirmed_entrant(on):
+    c, cfg = on
+    ids = setup(c, cfg)
+    code = create(c).raise_for_status().json()["code"]
+    join(c, code, 103).raise_for_status()
+    con = db.connect(cfg.db_path)
+    con.execute("DELETE FROM org_members WHERE user_id = ?", (ids[101],))  # the creator loses the role
+    con.close()
+    assert decide(c, code, ids[103]).status_code == 403
+    assert page(c, code, 102)["manage"] and code in [i["code"] for i in c.get(BASE, headers=tma(102)).json()["items"]]
+    decide(c, code, ids[103], tg=102).raise_for_status()
+    assert decide(c, code, ids[103], False, tg=105).status_code == 403
+    decide(c, code, ids[103], False, tg=102).raise_for_status()  # a confirmed entrant can still be dropped before start
+    assert page(c, code, 103)["mine"] == "declined" and page(c, code, 102)["confirmed"] == 0
+    assert decide(c, code, ids[103], tg=102).status_code == 404  # declined stays declined
+
+
+def test_withdrawal_after_a_finished_round_robin_offers_no_tie_break(on):
+    c, cfg = on
+    ids = setup(c, cfg)
+    code = create(c).raise_for_status().json()["code"]
+    board = start(c, code, (102, 103, 104), ids)
+    players = {uid: tg for tg, uid in ids.items()}
+    for m in board["matches"]:
+        pair = {players[m["a"]], players[m["b"]]}
+        play(c, code, m["games"][0], ids, winner=102 if 102 in pair else None)
+    state = page(c, code)
+    assert state["state"] == "finished" and state["winner"] == ids[102]
+    c.delete(f"{BASE}/{code}/application", headers=tma(102)).raise_for_status()
+    state = page(c, code)
+    assert state["state"] == "finished" and state["tieRequests"] == [] and state["winner"] is None

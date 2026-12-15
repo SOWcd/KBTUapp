@@ -3,6 +3,7 @@ import { chess, DEFAULT_CHESS_CONTROL, type ChessGame } from '../api/chess';
 import { cw } from '../i18n/chess';
 import { i18n, t } from '../i18n/index.svelte';
 import { lazy } from '../state/openers';
+import { areaOn } from '../state/session.svelte';
 import { sheets } from '../state/sheets';
 import { say } from '../state/ui.svelte';
 import { chessSound } from './chessSound';
@@ -14,7 +15,7 @@ export const openChessTournaments = (code?: string, create = false) =>
 export function openChessLink(link: string): void {
   if (link === 'chess_invites') { void openChessLobby(true); return; }
   const tournament = /^chess_t_([\w-]{20})$/.exec(link);
-  if (tournament) { void openChessTournaments(tournament[1]); return; }
+  if (tournament && areaOn('chessTournaments')) { void openChessTournaments(tournament[1]); return; }
   const game = /^chess_game_([1-9]\d*)$/.exec(link);
   if (game && Number.isSafeInteger(+game[1])) { openChessGame(+game[1]); return; }
   say(t('link.unknown'), 'thinking_face_3d');

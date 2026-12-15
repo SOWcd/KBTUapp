@@ -41,7 +41,7 @@ def test_config_defaults_and_env_overrides(monkeypatch):
 def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatch):
     c, cfg = env
     login(c, 1, "ann")
-    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True)
+    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True, enable_chess_tournaments=True)
     on = TestClient(app.create(cfg))
     headers = tma(1)
     assert on.get("/api/me/schedule", headers=headers).status_code == 200
@@ -50,13 +50,14 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
     assert on.get("/api/forum-posts", headers=headers).status_code == 200
     assert on.post("/api/ms/start", headers=headers).status_code == 200
     assert on.get("/ms.html").status_code == 200
+    assert on.get("/api/chess/tournaments", headers=headers).status_code != 404  # on: the route answers (students only)
     assert "off" not in on.get("/api/me", headers=headers).json()  # nothing switched off: the answer as it always was
 
     index = Mock(side_effect=AssertionError("disabled KRI opened the document index"))
     monkeypatch.setattr(app.docs, "Index", index)
-    off = TestClient(app.create(replace(cfg, docs="fts", **dict.fromkeys(SWITCHES, False))))
+    off = TestClient(app.create(replace(cfg, docs="fts", enable_chess_tournaments=False, **dict.fromkeys(SWITCHES, False))))
     # the app hides these areas' tabs and rows by this list
-    assert off.get("/api/me", headers=headers).json()["off"] == ["timetable", "map", "assistant", "forum", "portal"]
+    assert off.get("/api/me", headers=headers).json()["off"] == ["timetable", "map", "assistant", "forum", "portal", "chessTournaments"]
     for method, path in (
         ("GET", "/api/me/schedule"), ("DELETE", "/api/me/schedule"),
         ("GET", "/api/map/graph"), ("GET", "/api/map/rooms"), ("GET", "/api/map/flaws/mine"),
@@ -69,6 +70,7 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
         ("POST", "/api/ms/start"), ("GET", "/api/ms/verifier"), ("POST", "/api/ms/finish"),
         ("POST", "/api/ms/release"), ("POST", "/api/ms/claim"), ("POST", "/api/kbtu/manual"),
         ("GET", "/ms/go"), ("GET", "/ms.html"),
+        ("GET", "/api/chess/tournaments"), ("POST", "/api/chess/tournaments/start"),
     ):
         r = off.request(method, path, headers={"Content-Type": "application/json"}, content="{")
         assert r.status_code == 404, (method, path, r.text)

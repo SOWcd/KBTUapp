@@ -607,9 +607,9 @@ def test_ratings_and_standings_are_separate_by_mode(env):
     assert c.get("/api/chess/standings?mode=other", headers=tma(101)).status_code == 400
     c.delete("/api/chess/player", headers=tma(102)).raise_for_status()
     assert [row["rating"] for row in standings("bullet")["rows"]] == [831]
-    _join(c, 102)  # withdrawal keeps ratings: re-enrolling resumes them, not 800
-    assert c.get("/api/chess", headers=tma(102)).json()["ratings"]["bullet"] == {"rating": 769, "played": 2}
-    assert [row["rating"] for row in standings("bullet")["rows"]] == [831, 769]
+    _join(c, 102)  # withdrawal erases ratings: re-enrolling starts again from 800
+    assert c.get("/api/chess", headers=tma(102)).json()["ratings"]["bullet"] == {"rating": 800, "played": 0}
+    assert [row["rating"] for row in standings("bullet")["rows"]] == [831]  # the opponent keeps the Elo already won
 
 
 def test_migration_recovers_mode_ratings_from_retained_games(tmp_path, monkeypatch):
@@ -789,14 +789,17 @@ def test_pair_plays_three_rated_games_a_day_and_elo_has_no_floor(env, con):
     assert chess._elo_delta({"white_rating": 800, "black_rating": 1600}, "b") == 0
 
 
-def test_withdrawal_keeps_opponents_games(env, con):
+def test_withdrawal_erases_games_from_opponents_history(env, con):
     c, _ = env
     gid, g, (white, black) = _game_between(c)
     g = _play(c, gid, g, (white, black), "f2f3 e7e5 g2g4 d8h4")
+    assert c.get("/api/chess/history", headers=tma(white)).json()["games"][0]["id"] == gid
     c.delete("/api/chess/player", headers=tma(black)).raise_for_status()
-    assert _position(c, gid, white)["result"] == "b"
-    assert c.get("/api/chess", headers=tma(white)).json()["latest"] == gid
+    assert c.get(f"/api/chess/games/{gid}", headers=tma(white)).status_code == 404
+    assert c.get("/api/chess", headers=tma(white)).json()["latest"] is None
+    assert c.get("/api/chess/history", headers=tma(white)).json()["games"] == []  # no trace of the withdrawn player
     assert not c.get("/api/chess", headers=tma(black)).json()["enrolled"]
+    assert con.execute("SELECT 1 FROM chess_moves WHERE game_id = ?", (gid,)).fetchone() is None
 
 
 def test_chess_game_alerts_are_opt_in_bounded_and_skip_aborts(env):
