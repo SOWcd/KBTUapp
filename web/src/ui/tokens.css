@@ -359,6 +359,14 @@
   --chess-premove: #a64236;
   --chess-black-edge: #101617;
   --chess-frame: #778a7e;
+  --chess-review-green: #287344;
+  --chess-review-teal: #167578;
+  --chess-review-gray: #626c78;
+  --chess-review-yellow: #ffdc00;
+  --chess-review-orange: #b95116;
+  --chess-review-red: #d93238;
+  --chess-review-symbol: #fff;
+  --chess-review-symbol-edge: #242424;
   --chess-cover: #233a34;
   --chess-cover-text: #fff9eb;
   --chess-cover-muted: #c8d6c9;

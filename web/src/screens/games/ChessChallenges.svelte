@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export { openChessLobby } from '../../lib/games/chess';
+  export { openChessLink } from '../../lib/games/chess';
 </script>
 
 <script lang="ts">
