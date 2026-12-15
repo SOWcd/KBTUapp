@@ -4,8 +4,9 @@
   // teachers' reviews first. A review in the feed wears its subject as a chip that opens the subject's card.
   // Under it each post is a card: the face (an accent dot on it: new since my last visit), the name over the time, the
   // words, then one row: the app's heart, Telegram's reactions as bare counts (read-only: they are Telegram's), who
-  // replied, Share, and the one way to the comments, which live in Telegram (a grey button with its mark and the
-  // count). The post itself opens nothing. My own posts are marked (on their way, under review, removed).
+  // replied, Share, and the comments (a grey button with the count): they open in the app (ChannelThread: the app's and
+  // the Telegram group's, written here and posted there by the bot); the words stay selectable and open nothing. Telegram
+  // only from the thread's own quiet "Open in Telegram". My own posts are marked (on their way, under review, removed).
   // Nothing jumps: the 30 s refresh never puts posts above the one I'm reading; they wait behind an "N new" pill.
   // Under the 50th, "Show earlier" brings the next 50. A signed post shows its author as the app does (his profile on
   // a tap); an anonymous one a mask, nobody behind it (the API sends no one). Every tap answers at once (a new post
@@ -24,6 +25,7 @@
   import Heart from '@lucide/svelte/icons/heart';
   import Flag from '@lucide/svelte/icons/flag';
   import MessageCircleReply from '@lucide/svelte/icons/message-circle-reply';
+  import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Share from '@lucide/svelte/icons/share';
   import { menu } from '../../ui/menu';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
@@ -44,7 +46,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { i18n, t, tn } from '../../lib/i18n/index.svelte';
   import { nickName } from '../../lib/i18n/nicks';
-  import { haptic, on, openLink, shareCard } from '../../lib/tg';
+  import { haptic, on, shareCard } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { phrase, loadResearch } from '../../lib/state/data.svelte';
   import { subj } from '../../lib/state/subjects.svelte';
@@ -54,7 +56,6 @@
   import EmptyState from '../../ui/EmptyState.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Button from '../../ui/Button.svelte';
-  import TelegramMark from '../../ui/TelegramMark.svelte';
   import Marked from './Marked.svelte';
   import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
   const TOP = $derived(ui.pills ? 0 : PULL); // the pull-down search field above the feed: not where the bar has the search (PullSearch)
@@ -299,11 +300,10 @@
       .catch(() => { haptic.error(); say(t('common.error'), 'warning_3d'); });
   };
 
-  // the comments, in Telegram: its button alone opens them
+  // the comments, in the app (its button or a tap on the words); Telegram's own thread a tap further, inside
   const talk = (p: ChannelFeedPost) => {
     haptic.tap();
-    if (session.me?.demo) sheets.channelThread({ id: p.id, body: p.body, mine: p.mine, anon: p.anon, link: '' });
-    else openLink(comments(p));
+    sheets.channelThread({ id: p.id, body: p.body, mine: p.mine, anon: p.anon, link: session.me?.demo ? '' : comments(p) });
   };
 </script>
 
@@ -363,7 +363,9 @@
           {#if p.help}<p class="flag"><LifeBuoy size={14} strokeWidth={2.4} aria-hidden="true" />{t('fc.help')} · {left(p.help.until)}</p>{/if}
           <!-- a review: its subject over the words, the way to that subject's card and its other reviews -->
           {#if sid}<button class="subj" onclick={() => { haptic.tap(); sheets.subject(sid); }}><BookOpen size={14} strokeWidth={2.2} aria-hidden="true" /><span class="ellipsis">{subjectName(sid, p.body)}</span></button>{/if}
-          <p class="tx" class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
+          <!-- Threads-style: a tap on the words opens the comments; a link, a selection (long press) or a closed post stays put; the button is the keyboard way -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+          <p class="tx" class:open={open[p.id]} onclick={(e) => { if (live && !(e.target as Element).closest('a, button') && !getSelection()?.toString()) talk(p); }} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
           <!-- right under the words it opens, above the photos -->
           {#if long[p.id] && !open[p.id]}<span class="more"><Button kind="plain" size="s" onclick={() => { open[p.id] = true; }}>{t('common.more')}</Button></span>{/if}
           <!-- the photos (up to 4, the channel's album): a tap shows them whole -->
@@ -415,7 +417,7 @@
                 {#if p.faces.length}<span class="faces" aria-hidden="true">{#each p.faces as f, i (i)}<span class="f" style:z-index={p.faces.length - i}><Avatar person={{ ...f, id: f.name.charCodeAt(0) }} size={20} tappable={false} /></span>{/each}</span>{/if}
                 {#if !session.me?.demo}<IconButton kind="plain" size="s" icon={Share} label={t('event.share')} onclick={() => share(p)} />{/if}
                 <Button kind="plain" size="s" label="{t('fc.discuss')}{p.comments ? ` ${compact(p.comments)}` : ''} · {t('fc.comments')}" onclick={() => talk(p)}>
-                  {#snippet icon()}<TelegramMark size={16} />{/snippet}{t('fc.discuss')}{#if p.comments}<span class="n">{' '}{compact(p.comments)}</span>{/if}
+                  {#snippet icon()}<MessageCircle size={16} strokeWidth={2.2} />{/snippet}{t('fc.discuss')}{#if p.comments}<span class="n">{' '}{compact(p.comments)}</span>{/if}
                 </Button>
               </span>
             </div>

@@ -795,7 +795,7 @@ CREATE TABLE fchan_comments (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at      INTEGER NOT NULL,
       gone    INTEGER NOT NULL DEFAULT 0
-    ) STRICT;
+    , body TEXT, name TEXT) STRICT;
 CREATE TABLE fchan_edits (
       id         INTEGER PRIMARY KEY,
       post_id    INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -865,7 +865,7 @@ CREATE TABLE fchan_reply_reports (
 CREATE TABLE fchan_signed (
       reply_id INTEGER PRIMARY KEY REFERENCES fchan_replies(id) ON DELETE CASCADE,
       user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
-    ) STRICT;
+    , anon INTEGER NOT NULL DEFAULT 0 CHECK (anon IN (0, 1)), nick_a INTEGER, nick_n INTEGER) STRICT;
 CREATE TABLE fchan_tally (
       post_id INTEGER NOT NULL REFERENCES fchan_polls(post_id) ON DELETE CASCADE,
       choice  INTEGER NOT NULL CHECK (choice BETWEEN 0 AND 5),

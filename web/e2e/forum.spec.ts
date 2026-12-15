@@ -1,4 +1,4 @@
-// The Forum tab (FORUM_CHANNEL on in qa.py): writing a post, the way to a post's comments (they live in Telegram), the
+// The Forum tab (FORUM_CHANNEL on in qa.py): writing a post, a post's comments (read and written in the app), the
 // app's own heart. In qa there is no AI model (no --fake-ai) and the bot's sends are off: a new post is held for a
 // moderator, and nothing about Telegram may show as an error to the person.
 import { test, expect, type Phone, type Qa, reload } from './fixtures';
@@ -89,22 +89,40 @@ test('a new post is held for a moderator and says so, with no error', async ({ p
 // A held post the AI never answered about reads "Waiting for a moderator" to its author once the look is over (60 s,
 // fchannel.CHECK_OVER): the server test test_fchannel.py covers it with a moved clock, which a browser can't.
 
-test("a post's comments open in Telegram", async ({ page, qa, open }) => {
+test("a post's comments open in the app: read the talk, write a comment, see it there", async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open);
   const p = await forum(ali);
   const post = p.locator('article', { hasText: 'Who wants to team up for the hackathon' });
-  // who commented (faces), Telegram's reactions read-only, then the one button to the talk with its count
+  // who commented (faces), Telegram's reactions read-only, then the button to the talk with its count
   await expect(post.getByRole('img', { name: new RegExp(`^${s('fc.reactions')}: .*7`) })).toBeVisible();
   const talk = post.getByRole('button', { name: `${s('fc.discuss')} 4 · ${s('fc.comments')}` }); // what it shows, then what it is
   await talk.scrollIntoViewIfNeeded();
   await ali.look('post with comments');
-  const url = p.url();
   await talk.click();
-  // Telegram opens the channel post's thread (the qa post is message 101); the app itself stays where it was
-  await expect.poll(() => asked(p, 'web_app_open_tg_link')).toEqual([{ path_full: expect.stringMatching(/^\/KBTUappForum\/101(\?comment=\d+)?$/) }]);
-  expect(p.url()).toBe(url);
-  await expect(post).toBeVisible();
+  // the thread opens in the app, Telegram's comments in it with their Telegram names; no jump to Telegram
+  const thread = p.getByRole('dialog', { name: s('fct.title') });
+  await expect(thread).toBeVisible();
+  await expect(thread.getByText('I can do the design, count me in')).toBeVisible();
+  await expect(thread.getByText('Bota A.')).toBeVisible();
+  expect(await asked(p, 'web_app_open_tg_link')).toEqual([]);
+  await ali.look('post thread');
+  // write one: it stands at the end at once, mine, and stays there once the server has it
+  const text = 'Count me in for the backend, I know FastAPI';
+  await thread.getByRole('textbox').fill(text);
+  await thread.getByRole('button', { name: s('cm.send') }).click();
+  const mine = thread.getByText(text);
+  await expect(mine).toBeVisible();
+  await expect(thread.getByRole('textbox')).toHaveValue('');
   await expect(p.getByText(s('common.error'))).toHaveCount(0);
+  // the server kept it: closed and opened again, it is still in the thread
+  await ali.back.press();
+  await expect(thread).toBeHidden();
+  // Threads-style: a tap on the words opens the thread again
+  await post.locator('.tx').click();
+  await expect(p.getByRole('dialog', { name: s('fct.title') }).getByText(text)).toBeVisible();
+  // Telegram stays one quiet tap away
+  await p.getByRole('dialog', { name: s('fct.title') }).getByRole('button', { name: s('fct.tg') }).click();
+  await expect.poll(() => asked(p, 'web_app_open_tg_link')).toEqual([{ path_full: expect.stringMatching(/^\/KBTUappForum\/101(\?comment=\d+)?$/) }]);
 });
 
 test('a heart on a post answers at once and the server keeps it', async ({ page, qa, open }) => {

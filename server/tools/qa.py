@@ -136,8 +136,11 @@ def seed(path: str, admissions: bool = False) -> None:
             VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (pid, uid, body, anon, 100 + pid, now - ago, None if anon else PEOPLE[uid - 1][2],
                                                                   comments, 500 + pid, 100 + pid, rx, 3 if anon else None, 7 if anon else None))
         con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"fchcopy:{100 + pid}", str(400 + pid)))
-    for mid, pid, uid in ((601, 1, 1), (602, 1, 3), (603, 2, 2), (604, 2, 3)):
-        con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (?, ?, ?, ?)", (mid, pid, uid, now - 1800))
+    # comments written in the group: their words and Telegram display names, as the bot keeps them for the app's thread
+    for mid, pid, uid, body in ((601, 1, 1, "I can do the design, count me in"), (602, 1, 3, "Is there a team chat already?"),
+                                (603, 2, 2, "It was open last Sunday till six"), (604, 2, 3, "Same question here")):
+        con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (?, ?, ?, ?, ?, ?)",
+                    (mid, pid, uid, now - 1800 + mid % 10, body, f"{PEOPLE[uid - 1][2]} {PEOPLE[uid - 1][3][0]}."))
     # Admin's forum queue (Bota moderates): Ali's named post the AI held for naming a person, with its reason; Dana's
     # anonymous one the AI refused and she appealed; her anonymous reply the AI held
     con.execute("UPDATE users SET role = 'moderator' WHERE id = 3")

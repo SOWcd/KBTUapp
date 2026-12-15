@@ -680,9 +680,11 @@ export const server = {
   channelModRepublish: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/republish`), // a live post sent anew (its message lost in Telegram)
   channelReplies: (post: Id): Promise<import('./types').ChannelReply[]> => call('GET', `/forum-posts/${post}/replies`), // my replies under my anonymous post
   newChannelReply: (post: Id, body: string, link: string): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/replies`, { body, link }), // the AI first; the bot sends it seconds later
-  channelThread: (post: Id): Promise<import('./types').ChannelComment[]> => call('GET', `/forum-posts/${post}/thread`), // the comments written in the app
-  newChannelComment: (post: Id, body: string): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/thread`, { body }), // signed with my name; the AI first, the bot sends it seconds later
+  channelThread: (post: Id): Promise<import('./types').ChannelComment[]> => call('GET', `/forum-posts/${post}/thread`), // the post's comments, the app's and Telegram's
+  newChannelComment: (post: Id, body: string, anon = false): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/thread`, { body, anon }), // my name or a mask; the AI first, the bot sends it seconds later
+  reportChannelComment: (post: Id, c: { id: Id; tg: boolean }): Promise<void> => call('POST', c.tg ? `/forum-posts/${post}/tg/${c.id}/report` : `/forum-replies/${c.id}/report`), // as a /report in the group
   deleteChannelReply: (id: Id): Promise<void> => call('DELETE', `/forum-replies/${id}`), // mine: out of the group
+  deleteChannelComment: (post: Id, c: { id: Id; tg: boolean }): Promise<void> => call('DELETE', c.tg ? `/forum-posts/${post}/tg/${c.id}` : `/forum-replies/${c.id}`), // mine, from the thread: out of the group
   channelReplyMod: (id: Id, ok: boolean, again: boolean = false): Promise<void> => call('POST', `/forum-replies/${id}/mod`, { ok, again }), // held: out or removed; live: kept or taken down; again: a lost send, re-sent
   channelReplyRestore: (id: Id): Promise<void> => call('POST', `/forum-replies/${id}/restore`), // a take-down undone
   mapFlaw: (f: { ver: string; floor: number; u: number; v: number; px: number; py: number; body: string }): Promise<void> => call('POST', '/map/flaws', f), // a long press on the map

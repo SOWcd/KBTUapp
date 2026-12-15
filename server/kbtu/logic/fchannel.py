@@ -184,6 +184,7 @@ from .fchannel_edits import _edit_pics, edit_mod_queue, edit_mod_decide, edits_d
 from .fchannel_replies import REPLY_GAP, REPLIES_MORE, COMMENT_LINK, _my_anon_post, _reply_shape  # noqa: E402,F401
 from .fchannel_replies import replies, reply_reserve, reply_cap, COMMENTS_DAY, comment_reserve, thread  # noqa: E402,F401
 from .fchannel_replies import reply_settle, _drop, reply_delete, _post_off, REPLY_HIDE_AT  # noqa: E402,F401
+from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick, TG_KEEP, tg_comment_delete, tg_words_forget  # noqa: E402,F401
 from .fchannel_replies import reply_reported, replies_to_send, reply_sending, reply_sent, reply_unsend  # noqa: E402,F401
 from .fchannel_replies import reply_missing, replies_lost, reply_drops, reply_dropped, reply_drop_later  # noqa: E402,F401
 from .fchannel_mod import revealed, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
@@ -191,7 +192,7 @@ from .fchannel_mod import reveal, _reply_mod_shape, reply_mod_queue, _mod_reply,
 from .fchannel_mod import reply_mod_restore  # noqa: E402,F401
 from .fchannel_bot import to_send, anon_sign, _marks, anon_mark, _anon_sign, _sign, sending, sent  # noqa: E402,F401
 from .fchannel_bot import edit_refused, refused_send, unsend, lost, found, RULES_LATE, rules_due, copied  # noqa: E402,F401
-from .fchannel_bot import RULES_TRIES, rules_retry, rules_claim, rules_unclaim, rules_sent, commented  # noqa: E402,F401
+from .fchannel_bot import RULES_TRIES, rules_retry, rules_claim, rules_unclaim, rules_sent, commented, comment_edited  # noqa: E402,F401
 from .fchannel_bot import _comment_note, reacted, sweep, unposts, unpost_later, copy_gone, copies  # noqa: E402,F401
 from .fchannel_bot import copy_done, unposted  # noqa: E402,F401
 from .fchannel_post import _next_id, reserve, _pics, _attach, next_post, NICK_FRESH, pick_nick  # noqa: E402,F401

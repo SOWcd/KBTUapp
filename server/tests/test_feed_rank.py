@@ -75,7 +75,7 @@ def test_activist_counts_live_days_and_checkins_and_keeps_progress_private(env, 
             (3, author, "hidden", 3, published - day), (4, author, "live", None, published - day),
             (5, author, "held", None, published - day), (6, author, "live", 6, None),
         ])
-    con.execute("INSERT INTO fchan_comments VALUES (20, 1, ?, ?, 0)", (author, now))
+    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, gone) VALUES (20, 1, ?, ?, 0)", (author, now))
 
     def medal(who=1):
         profile = c.get(f"/api/users/{author}", headers=tma(who)).json()

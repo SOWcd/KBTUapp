@@ -131,15 +131,16 @@ def reveal(con, actor: int, pid: int, reason: str):
 
 def _reply_mod_shape(r) -> dict:
     signed = r["who"] is not None  # a signed comment: not an anonymous author's, whatever its post is
-    return {"id": r["id"], "body": r["body"], "post": r["post_id"], "postBody": r["pbody"], "why": r["why"], "reports": r["reports"], "anon": bool(r["anon"]) and not signed,
-            "nick": None if signed else _nick(r),
-            "aiWhy": r["ai_reason"], "at": _mod_at(r["anon"] and not signed, r["created_at"]), "undo": bool(r["tg_msg"]) and (r["drop_at"] or 0) > core.now()}
+    masked = bool(r["masked"])  # an anonymous comment: its own nick, its time blurred as an anonymous post's
+    return {"id": r["id"], "body": r["body"], "post": r["post_id"], "postBody": r["pbody"], "why": r["why"], "reports": r["reports"],
+            "anon": bool(r["anon"]) and not signed or masked, "nick": [r["ca"], r["cn"]] if masked else None if signed else _nick(r),
+            "aiWhy": r["ai_reason"], "at": _mod_at(r["anon"] and not signed or masked, r["created_at"]), "undo": bool(r["tg_msg"]) and (r["drop_at"] or 0) > core.now()}
 
 
 def reply_mod_queue(con) -> dict:
     """Shown as anonymous posts are: the words and the post they answer, never whose (the author is the post's)."""
-    q = """SELECT r.*, p.body AS pbody, p.anon, p.nick_a, p.nick_n, (SELECT user_id FROM fchan_signed s WHERE s.reply_id = r.id) AS who, (SELECT COUNT(*) FROM fchan_reply_reports x WHERE x.reply_id = r.id) AS reports
-        FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE p.status != 'gone' AND """
+    q = """SELECT r.*, p.body AS pbody, p.anon, p.nick_a, p.nick_n, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, (SELECT COUNT(*) FROM fchan_reply_reports x WHERE x.reply_id = r.id) AS reports
+        FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE p.status != 'gone' AND """
     held = rows(con, q + "r.status = 'held' AND (r.why != 'check' OR r.created_at < ?) ORDER BY r.id", core.now() - 60)
     # reported ones whatever their age (a report must reach someone), first; then this week's
     live = rows(con, q + """r.status = 'live' AND p.status = 'live' AND (r.created_at > ? OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))
