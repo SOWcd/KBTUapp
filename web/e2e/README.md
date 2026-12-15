@@ -85,11 +85,14 @@ npx playwright test e2e/a11y.spec.ts --project=snap-dark --project=snap-light   
 
 ## CI
 
-`standalone-*` projects run `standalone-launch.spec.ts` in WebKit at 375 and 320 px, both themes, with motion enabled.
-They sign in through qa.py's demo cookie and measure the root and top bar on every frame of the real splash handoff
-and afterward, including stale launch `innerHeight` and zero/nonzero safe-area fixtures. A transient upward fault
-also verifies the anonymous counter. Linux WebKit has no SpringBoard or real notch: these are standalone-like
-regression checks, supplemented on-device by a 1.2-second root check whose boolean totals appear in `admin stats-layout`.
+`standalone-*` projects run `standalone-launch.spec.ts` in Chromium with an iPhone user agent at 375 and 320 px,
+both themes, with motion enabled. Fresh entrance and signed-in launches must fill the configured viewport on every
+handoff frame: root, page surface, splash background, bottom hit targets and document scroll are checked. The fixture
+holds `innerHeight` 140 px short past the keyboard height settlement, then restores it. Signed-in tests use qa.py's
+demo cookie; a transient upward fault also verifies the anonymous counter. The standalone APIs and safe-area tokens
+are fixtures: desktop browsers have no SpringBoard or real notch and cannot detect an OS window smaller than the
+physical screen. These checks still require a fresh Home Screen install on an iPhone; the on-device 1.2-second root
+counter in `admin stats-layout` compares against another fixed box and cannot detect that OS-level gap either.
 
 `.github/workflows/ci.yml`, job `e2e`, on every PR that touches `web/` or `server/`: the flows in Chromium 375 dark in
 two shards, and the snapshots and the a11y check beside them, and Telegram on Android (`android` project,
