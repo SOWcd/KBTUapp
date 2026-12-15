@@ -411,6 +411,7 @@ def main() -> None:
     ap.add_argument("--clubs", action="store_true", help="a dozen real-looking clubs for the Clubs tab (clubs)")
     ap.add_argument("--now", type=int, help="the clock starts at this Unix time (stable screens for snapshots)")
     ap.add_argument("--ako", action="store_true", help="the Academy of Corporate Education takes applications (ako)")
+    ap.add_argument("--mc", action="store_true", help="SMP intake for the made-up Open Mic org")
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
     ap.add_argument("--demo", action="store_true", help=f"the stores' demo sign-in on: a plain browser opens /play-demo?k={DEMO}")
     ap.add_argument("--covers", metavar="DIR", help="each picture in DIR the cover of one more published event (covers)")
@@ -443,6 +444,8 @@ def main() -> None:
            "VOLUNTEERS": os.environ.get("VOLUNTEERS", "openmic" if a.big else ""),
            "STT_URL": os.environ.get("STT_URL", "http://127.0.0.1:9/"),  # the assistant's mic on show (nothing listens there: a recording says "busy")
            "REPORTS": "1" if a.reports else os.environ.get("REPORTS", "")}  # --big: the volunteers' door (big)
+    if a.mc:
+        env.update(ENABLE_MC_SMP="1", MC_SMP_ORG="openmic")
     if a.demo:
         env["PLAY_DEMO"] = DEMO
     subprocess.run([sys.executable, "-m", "uvicorn", "tools.qa:fake_ai_app" if a.fake_ai else "tools.qa:real_app", "--factory", "--host", "127.0.0.1", "--port", str(a.port),

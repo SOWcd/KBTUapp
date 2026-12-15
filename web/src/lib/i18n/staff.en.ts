@@ -18,6 +18,8 @@ const en: StaffDict = {
   'scr.start': "Start check-in",
   'scr.finish': "Finish",
   'scr.csv': "Download the list",
+  'mc.export': "Download CSV",
+  'mc.empty': "No applications yet",
   'scr.scan': "Point your phone camera at the QR",
   'scr.joining': "{n} more signing in with KBTU",
   'scr.done': "checked in",

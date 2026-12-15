@@ -270,6 +270,11 @@ async function receiptImage(path: string): Promise<string> {
 let graphRead: Promise<Graph> | undefined;
 
 export const server = {
+  mc: (): Promise<import('./types').McState> => call('GET', '/mc'),
+  mcSave: (nickname: string, discord: string): Promise<import('./types').McState> => call('PUT', '/mc', { nickname, discord, rules: true, consent: 'mc1' }),
+  mcWithdraw: (): Promise<import('./types').McState> => call('DELETE', '/mc'),
+  mcApps: (): Promise<import('./types').McApplicant[]> => call('GET', '/mc/apps'),
+  mcCsv: (): Promise<{ url: string; name: string }> => call('POST', '/mc/csv'),
   support: (): Promise<Support> => call('GET', '/donate'),
   sponsors: (): Promise<Sponsor[]> => call('GET', '/sponsors'),
   sponsorConsent: (show: boolean, consent: string, rev: number | null): Promise<Support> => call('PUT', '/donate/consent', { show, consent, rev }),

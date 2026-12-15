@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, Response
 
 from .. import bookings, bot, calpage, db, logic, media, receipt, texts, wallet
 from ..app import Con, Me, NoStore, _mini_app_only, _picture, board_on, forum_viewer, is_demo, log, read_upload
-from ..logic import ApiError, chess_tournament, donations
+from ..logic import ApiError, chess_tournament, donations, mc_smp
 from .shared import Setup
 
 
@@ -23,7 +23,7 @@ def add(api: APIRouter, s: Setup) -> None:
     # the areas this deployment switched off (ENABLE_*=0), as the app names them: it hides their tabs and rows
     off = [name for name, on in (("timetable", cfg.enable_timetable), ("map", cfg.enable_campus_map), ("assistant", cfg.enable_kri),
                                  ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal),
-                                 ("chessTournaments", cfg.enable_chess_tournaments)) if not on]
+                                 ("chessTournaments", cfg.enable_chess_tournaments), ("mc", cfg.enable_mc_smp)) if not on]
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
@@ -44,6 +44,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"logins": lg} if web or lg["apple"] else {}),  # the Mini App too once Apple is linked: a link from a borrowed session is seen and undone there
                                    **({"forumChannel": True} if app.state.cfg.forum_channel else {}),
                                    **({"off": off} if off else {}),
+                                   **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
                                    **({"memberList": True} if logic.memberlist.on(cfg) else {}),
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)

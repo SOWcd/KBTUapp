@@ -357,7 +357,7 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
 /** an area a deployment can switch off: `portal` is the university's own sign-in */
-export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments';
+export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc';
 export interface Me {
   demo?: boolean; // authenticated store review; writes are simulated only in this tab
   birthDate?: string | null; // full ISO date, only in my own account
@@ -380,6 +380,7 @@ export interface Me {
   board?: boolean;     // GET /api/me only: the policy's section 12 is in force for me (the assistant, the event questions; the server's BOARD switch)
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
+  mcOrg?: Id | null; // configured SMP organizer, no application data in the persisted profile
   off?: Area[];        // GET /api/me only: the areas this deployment switched off (the server's ENABLE_*=0); absent: none
   subjects?: boolean;  // GET /api/me only: the subjects' cards are on (SUBJECTS_FILE): the Forum tab's row, the timetable's way in
   teams?: { consent: boolean };   // GET /api/me only: my own consent to team events (server evteams.CONSENT)
@@ -1148,3 +1149,8 @@ export interface MemberCounts { waiting: number; confirmed: number; added?: numb
 
 /** KBTU's psychologist (server bookings.py): my appointment, or their free hours and what their form asks; slots null: their site is down */
 export interface Slots { booked: Ts | null; slots?: Ts[] | null; questions?: { id: string; text: string; options: string[] }[]; needEmail?: boolean; name?: string; phone?: string; email?: string }
+
+/** Seasonal SMP applications: memory only; the server enforces dates and ownership. */
+export interface McApplication { nickname: string; discord: string; code: string }
+export interface McState { open: boolean; eligible: boolean; closesAt: Ts; mine: McApplication | null }
+export interface McApplicant { nickname: string; discord: string; name: string; year: number }

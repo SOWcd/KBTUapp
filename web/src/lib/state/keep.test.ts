@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 const { loads, loadMe, session } = vi.hoisted(() => ({
-  loads: Object.fromEntries(['loadAfisha', 'loadAppeals', 'loadAsks', 'loadCredits', 'loadFriends', 'loadHelpq',
+  loads: Object.fromEntries(['loadMc', 'loadAfisha', 'loadAppeals', 'loadAsks', 'loadCredits', 'loadFriends', 'loadHelpq',
     'loadInbox', 'loadLibrary', 'loadMeetups', 'loadMeetupSetup', 'loadMyCard', 'loadNews', 'loadRegistry',
     'loadResearch', 'loadResearchRequests', 'loadSg', 'loadStudio', 'loadTeam', 'loadVol', 'retryRegistrationReads']
     .map((name) => [name, vi.fn()])),

@@ -828,4 +828,16 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE chess_tournament_games DROP COLUMN black_accuracy;
     ALTER TABLE chess_players ADD COLUMN game_alerts INTEGER NOT NULL DEFAULT 0 CHECK (game_alerts IN (0, 1));
     DELETE FROM bot_outbox WHERE kind IN ('chess_started', 'chess_finished');"""),
+    # One seasonal application per student; the index arbitrates simultaneous nickname claims.
+    (329, """CREATE TABLE mc_applications (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        discord TEXT NOT NULL CHECK (length(discord) BETWEEN 1 AND 80),
+        join_code TEXT NOT NULL UNIQUE,
+        consent TEXT NOT NULL,
+        consent_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );"""),
 ]
