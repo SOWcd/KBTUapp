@@ -47,7 +47,7 @@ test('a browser link survives the sign-in entrance without Telegram launch data'
   await page.bringToFront();
   await expect(page.getByLabel(en['mc.nick'], { exact: true })).toHaveCount(0);
   // The sign-in completes as qa.py's made-up verified Ali. No production token or identity is used.
-  const token = 'ab'.repeat(32), hash = createHash('sha256').update(token).digest('hex');
+  const token = 'ab'.repeat(32), hash = createHash('sha256').update(Buffer.from(token, 'hex')).digest('hex');
   qa.sql(`INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (X'${hash}', 2, 1797318000, 1797318000);`);
   await context.addCookies([{ name: '__Host-kb-session', value: token, domain: new URL(qa.url).hostname, path: '/', secure: true, httpOnly: true, sameSite: 'Lax' }]);
   await page.reload();
