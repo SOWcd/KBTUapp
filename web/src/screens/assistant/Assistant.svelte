@@ -10,6 +10,9 @@
   // when the server sees distress, its fixed help card with the helplines (nothing of
   // it is kept or sent by us; the student calls or writes themselves). When KRI didn't know, "Ask a person" (ASK): the
   // help desk's composer with the question in it, sent only on the student's tap.
+  // It reads as a chat: my question is my own message on the right, the answer plain words on the left, and while the
+  // answer is being written a small turning ball waits in its place. It opens out of its button and folds back into it
+  // (ui/door.ts through Sheet's `shut`).
   // Black and white: its one object is the folded particle ribbon (Particles), the colour stays in the content.
   import { untrack } from 'svelte';
   import Navigation from '@lucide/svelte/icons/navigation';
@@ -60,7 +63,6 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Particles from './Particles.svelte';
-  import './orb';
   import { keyboard as kbd } from '../../lib/state/keyboard.svelte';
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
 
@@ -252,14 +254,15 @@
 
 </script>
 
-<!-- The ground stays opaque and catches taps until Sheet removes this overlay, including its entrance and exit. -->
+<!-- The ground catches taps until Sheet removes this overlay, its entrance and exit included; it paints nothing: the
+     page shows round the door's disc as the screen opens out of its button and folds back into it. -->
 <div class="ground" aria-hidden="true"></div>
 <Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
   <div class="list" class:welcome={!chat.turns.length} style:--kb="{kbd.h}px" bind:this={list}>
     {#if !chat.turns.length}
       <div class="exhibit ds" class:writing={kbd.h > 0}>
         <div class="stage">
-          <div class="sculpture" data-iris-to>
+          <div class="sculpture">
             <Particles size={256} energy={rec || hearing ? 1 : draft.trim() ? 0.5 : 0} hold={covered || overlay.closing} />
           </div>
         </div>
@@ -288,7 +291,7 @@
     {/if}
     {#each chat.turns as m, i (i)}
       {#if m.role === 'user'}
-        <h2 class={['q ds selectable', { new: i >= born }]}>{m.text}</h2>
+        <p class={['q ds selectable', { new: i >= born }]}>{m.text}</p>
       {:else if m.text}
         {@const p = answer(m.text)}
         <div class={['ans', { new: i >= born, err: m.err != null }]}>
@@ -331,7 +334,7 @@
     {/each}
     {#if busy}
       <div class="think" role="status">
-        <div class="miniature"><Particles size={36} energy={1} hold={covered || overlay.closing} /></div>
+        <span class="ball" aria-hidden="true"><i></i></span>
         <span>{t('as.thinking')}</span>
       </div>
     {/if}
@@ -351,7 +354,7 @@
 </Sheet>
 
 <style>
-  .ground { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--bg); }
+  .ground { position: absolute; inset: 0; z-index: var(--z-sheet); }
   .list, .dock { width: 100%; max-width: 560px; margin-inline: auto; }
   .list { display: flex; flex-direction: column; gap: var(--s-3); min-height: 100%; padding-block: var(--s-2); }
   .welcome { height: calc(100% - var(--kb)); min-height: min-content; padding-block: 0; }
@@ -376,9 +379,13 @@
     background: var(--fill); color: var(--text-2); font: 600 var(--fs-cap)/1 var(--font-text); }
   @keyframes arrive { from { opacity: 0; transform: translateY(5px); } }
   .new, .think { animation: arrive var(--t-base) var(--ease) backwards; }
-  .q { padding-inline: var(--space-1); font: var(--type-title-2); letter-spacing: var(--tracking-title);
-    color: var(--color-text-1); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
-  .ans ~ .q, .help + .q { margin-top: var(--s-3); padding-top: var(--s-6); border-top: 1px solid var(--line-2); }
+  /* my message: a quiet bubble on my side, its corner by the field it left tighter */
+  @keyframes send { from { opacity: 0; transform: translateY(14px) scale(0.92); } }
+  .q { align-self: flex-end; max-width: 84%; padding: 9px 14px; border-radius: var(--r-l) var(--r-l) var(--r-xs) var(--r-l);
+    background: var(--color-fill-2); font: var(--type-body); color: var(--color-text-1);
+    white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; transform-origin: 100% 100%; }
+  .q.new { animation-name: send; }
+  .ans ~ .q, .help + .q { margin-top: var(--s-4); }
   .ans { display: flex; flex-direction: column; padding-inline: var(--s-1); }
   .err { color: var(--text-2); }
   .say { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -398,7 +405,16 @@
   .first:active { opacity: 0.8; }
   .think { display: flex; align-items: center; gap: var(--s-2); padding-inline: var(--s-1);
     font: var(--type-sub); color: var(--text-2); }
-  .miniature { width: 36px; height: 36px; flex: none; }
+  .think { min-height: 36px; }
+  /* the answer on its way: a small ball in the answer's place, lit from the top left, a shade turning inside it as it
+     breathes (transform alone; the shade stays inside the ball) */
+  @keyframes breathe { from { transform: scale(0.82); } to { transform: scale(1); } }
+  @keyframes turn { to { transform: rotate(1turn); } }
+  .ball { position: relative; flex: none; width: 22px; height: 22px; margin: 0 var(--s-1); border-radius: 50%; overflow: hidden; background: var(--text);
+    animation: breathe 700ms ease-in-out infinite alternate; }
+  .ball::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 32% 28%, transparent 24%, var(--bg) 130%); }
+  .ball i { position: absolute; inset: -30%; background: conic-gradient(transparent 0 52%, var(--bg) 76%, transparent); opacity: 0.6;
+    animation: turn 1400ms linear infinite; }
 
   .gem { flex: none; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4);
     background: var(--bg-raised); border: 1px solid var(--line-2); border-radius: var(--r-m); }
@@ -407,7 +423,7 @@
   .gb { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
   .note { margin: 0 0 var(--s-2); padding: 10px 14px; border-radius: var(--r-m); background: var(--bg); border: 1px solid var(--line-2); font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); }
 
-  :global(.lowfx) .new, :global(.lowfx) .think { animation: none; }
+  :global(.lowfx) .new, :global(.lowfx) .think, :global(.lowfx) .ball, :global(.lowfx) .ball i { animation: none; }
   @media (prefers-reduced-motion: reduce) {
     .list *, .gem, .note { animation: none !important; transition: none !important; }
   }
