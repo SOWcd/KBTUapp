@@ -126,23 +126,23 @@
   /* the strap and clip as on the badge (Hero.svelte) */
   /* the strap tilts with the card too, out from under the capsule */
   .strap { position: absolute; z-index: 1; top: -46px; left: 50%; margin-left: -13px; width: 26px; height: 46px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; overflow: hidden;
-    background: linear-gradient(90deg, #1B36A0, #3B6BFF 50%, #1B36A0); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+    background: var(--lanyard-strap); box-shadow: var(--lanyard-strap-shadow); }
   .strap span { writing-mode: vertical-rl; transform: rotate(180deg); font: 800 7.5px/26px var(--font-text); letter-spacing: 0.22em; color: rgba(255, 255, 255, 0.8); white-space: nowrap; }
 
   /* the badge's own material, seen from the back */
   .pass {
     position: relative; overflow: hidden; width: min(330px, calc(100vw - 40px), max(220px, calc(100dvh - 480px))); padding: 26px 0 16px; /* a band makes it taller: a short phone narrows it so the two-line hint under it stays in sight */ border-radius: 26px; color: #fff;
     background: radial-gradient(110% 70% at 0% 0%, rgba(124, 77, 255, 0.6), transparent 55%), linear-gradient(160deg, #2A4FD6, #121A3D 70%);
-    box-shadow: 0 34px 60px -22px rgba(0, 0, 0, 0.75), 0 10px 24px -12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    box-shadow: var(--pass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
   }
   .card { position: relative; touch-action: manipulation; transition: transform 160ms ease-out;
     transform: rotateX(calc(var(--gy, 0) * -7deg + var(--py, 0) * 5deg)) rotateY(calc(var(--gx, 0) * 9deg - var(--px, 0) * 5deg)) scale(var(--ps, 1)); }
   /* slid by transform on its own layer, not repainted with the pass on every tilt frame (Hero's .badge::after: same math) */
   .pass::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 260%; pointer-events: none;
-    background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.12) 46%, transparent 60%);
+    background: var(--pass-sheen);
     transform: translateX(calc(-30.769% - var(--gx, 0) * 27.692%)); will-change: transform; }
   .slot { position: absolute; z-index: 1; top: 9px; left: 50%; width: 46px; height: 8px; margin-left: -23px; border-radius: 4px;
-    background: rgba(5, 8, 20, 0.55); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.16); }
+    background: var(--lanyard-slot); box-shadow: var(--lanyard-slot-shadow); }
 
   .who { position: relative; display: flex; align-items: center; gap: 12px; margin: 0 18px; }
   .banded { padding-top: 0; width: min(330px, calc(100vw - 40px), max(220px, calc(100dvh - 520px))); } /* the art band on top (LanyardBand): ~90 px taller, so it narrows sooner and the hint under it stays in sight; not so soon that a big phone gets a thin card;
@@ -165,11 +165,11 @@
   /* each look's body and strap below its band (LanyardBand), as on the badge (Hero.svelte) */
   .cheer { --role: #FFC83D; }
   .cheer .pass { background: linear-gradient(180deg, rgb(24, 26, 52) 124px, rgb(9, 10, 20)); } /* from the band's last colour where it ends: no seam */
-  .cheer .strap { background: linear-gradient(90deg, rgb(20, 22, 44), rgb(46, 50, 88) 50%, rgb(20, 22, 44)); box-shadow: inset 1px 0 0 rgba(232, 192, 98, 0.45), inset -1px 0 0 rgba(232, 192, 98, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25); }
+  .cheer .strap { background: linear-gradient(90deg, rgb(20, 22, 44), rgb(46, 50, 88) 50%, rgb(20, 22, 44)); box-shadow: inset 1px 0 0 rgba(232, 192, 98, 0.45), inset -1px 0 0 rgba(232, 192, 98, 0.45), var(--lanyard-strap-shadow); }
   .cheer .strap span { color: rgb(255, 200, 61); }
   .knights { --role: rgb(232, 196, 120); }
   .knights .pass { background: linear-gradient(180deg, rgb(11, 29, 68) 124px, rgb(5, 14, 36)); }
-  .knights .strap { background: linear-gradient(90deg, rgb(11, 29, 68), rgb(30, 74, 158) 50%, rgb(11, 29, 68)); box-shadow: inset 1px 0 0 rgba(232, 196, 120, 0.6), inset -1px 0 0 rgba(232, 196, 120, 0.6), 0 2px 6px rgba(0, 0, 0, 0.25); }
+  .knights .strap { background: linear-gradient(90deg, rgb(11, 29, 68), rgb(30, 74, 158) 50%, rgb(11, 29, 68)); box-shadow: inset 1px 0 0 rgba(232, 196, 120, 0.6), inset -1px 0 0 rgba(232, 196, 120, 0.6), var(--lanyard-strap-shadow); }
   .knights .strap span { letter-spacing: 0.12em; color: rgb(232, 196, 120); } /* seven letters on the short strap */
   .moments { --role: #F4D9BE; }
   /* below the band the look's texture goes on: Moments' film grain and a warm leak, Faces' club lights */
@@ -181,11 +181,11 @@
   .faces { --role: #FF9BD6; }
   .faces .pass { background: radial-gradient(circle at 8% 62%, rgba(255, 79, 154, 0.3) 0 4px, transparent 9px), radial-gradient(circle at 93% 48%, rgba(110, 123, 255, 0.3) 0 3px, transparent 8px),
     radial-gradient(circle at 90% 90%, rgba(255, 164, 61, 0.28) 0 5px, transparent 10px), radial-gradient(80% 50% at 50% 100%, rgba(200, 64, 255, 0.22), transparent 70%), linear-gradient(180deg, #0E0C14, #050408); }
-  .faces .strap { background: linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 35% 65%, rgba(0, 0, 0, 0.3)), linear-gradient(180deg, #6E7BFF, #C04BFF 55%, #FF4F9A); } /* shaded round like the others */
+  .faces .strap { background: var(--lanyard-faces-strap); } /* shaded round like the others */
   .faces .strap span { color: #fff; }
   .studex { --role: rgba(255, 255, 255, 0.92); }
   .studex .pass { background: linear-gradient(180deg, #13295C, #081633); }
-  .studex .strap { background: linear-gradient(90deg, #A9271E, #CF3428 50%, #A9271E); }
+  .studex .strap { background: var(--lanyard-studex-strap); }
   /* SOWER: as on the card (Hero): black, a white stitch on the strap */
   .sower { --role: rgb(245, 245, 247); }
   .sower .pass { background: rgb(10, 10, 11); }
@@ -212,7 +212,7 @@
   .club .ph { background: var(--ring); }
 
   .hint { max-width: 300px; text-align: center; font: 550 var(--fs-sub)/1.35 var(--font-text); color: rgba(255, 255, 255, 0.66); }
-  .pill { position: relative; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 650 var(--fs-body)/1 var(--font-text); background-color: rgba(255, 255, 255, 0.1); }
+  .pill { position: relative; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 650 var(--fs-body)/1 var(--font-text); background-color: var(--pass-control-fill); }
   .pill:active { transform: scale(0.96); }
   /* Wallet's own look: black, a hairline that keeps its edge on the dark scrim */
   .wallet { display: flex; align-items: center; gap: 8px; background-color: black; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); transition: transform var(--t-fast) var(--ease); }
