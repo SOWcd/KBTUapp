@@ -120,7 +120,7 @@ test("a post's comments open in the app: read the talk, write a comment, see it 
   // the words stay selectable text: a tap on them opens nothing, the button does
   await post.locator('.tx').click();
   await expect(thread).toBeHidden();
-  await talk.click();
+  await post.getByRole('button', { name: new RegExp(`^${s('fc.discuss')} \\d+ · `) }).click(); // its count may have grown by mine
   await expect(p.getByRole('dialog', { name: s('fct.title') }).getByText(text)).toBeVisible();
   // Telegram stays one quiet tap away
   await p.getByRole('dialog', { name: s('fct.title') }).getByRole('button', { name: s('fct.tg') }).click();
