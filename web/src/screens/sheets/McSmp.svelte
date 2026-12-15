@@ -68,13 +68,13 @@
       {#if data.mcApps}
         <Group>
           {#each data.mcApps as person (person.nickname)}
-            <Row title={person.nickname} subtitle={`${person.name} · ${t('mc.year', { year: person.year })} · ${person.discord}`} whole />
+            <Row title={person.nickname} subtitle={[person.name, person.year ? t('mc.year', { year: person.year }) : '', person.discord].filter(Boolean).join(' · ')} whole />
           {/each}
         </Group>
         {#if !data.mcApps.length}<p class="fs-body">{sw('mc.empty')}</p>{/if}
       {:else if !data.mcFailed}<Skeleton kind="rows" n={3} />{/if}
     {:else if !team && data.mc}
-      {#if student}<p class="fs-sub sub">{student.firstName} {student.lastName} · {t('mc.year', { year: student.course })}</p>{/if}
+      {#if student}<p class="fs-sub sub">{student.firstName} {student.lastName}{student.course ? ` · ${t('mc.year', { year: student.course })}` : ''}</p>{/if}
       {#if mine}
         <Group><Row title={mine.nickname} subtitle={mine.discord} whole /></Group>
         <p class="fs-sub sub">{t('mc.code')}</p>
@@ -96,7 +96,7 @@
       {:else if mine && data.mc.open}
         <Button kind="secondary" onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>
       {/if}
-      {#if mine && data.mc.open}<Button kind="destructive" disabled={busy} onclick={withdraw}>{t('mc.withdraw')}</Button>{/if}
+      {#if mine}<Button kind="destructive" disabled={busy} onclick={withdraw}>{t('mc.withdraw')}</Button>{/if}
       <section id={`${id}-text`} aria-label={t('mc.rules')}><h3 class="fs-body">{t('mc.rules')}</h3><p class="fs-sub sub">{t('mc.rulesPlaceholder')}</p></section>
     {:else if !data.mcFailed}<Skeleton kind="rows" n={3} />{/if}
     {#if data.mcFailed}<Button kind="secondary" onclick={() => loadMc(team)}>{t('common.retry')}</Button>{/if}

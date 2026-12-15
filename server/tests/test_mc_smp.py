@@ -97,8 +97,10 @@ def test_dates_retention_and_deleted_account(env, monkeypatch):
     assert c.put('/api/mc', headers=tma(ALI), json=BODY).status_code == 200
     clock[0] += 1
     assert c.put('/api/mc', headers=tma(BOTA), json={**BODY, 'nickname': 'Late_Player'}).status_code == 409
-    assert c.delete('/api/mc', headers=tma(ALI)).status_code == 409
     assert c.get('/api/mc', headers=tma(ALI)).json()['mine']['code']
+    assert c.put('/api/mc', headers=tma(ALI), json=BODY).status_code == 409  # edits close on Dec 31
+    assert c.delete('/api/mc', headers=tma(ALI)).json()['mine'] is None  # consent withdrawal never closes
+    c.put('/api/mc', headers=tma(ALI), json=BODY)
     clock[0] = mc_smp.ERASE
     assert mc_smp.whitelist(con, cfg) == ''  # never wait for the nightly job to protect exports
     assert c.get('/api/mc/apps', headers=tma(PRES)).json() == []

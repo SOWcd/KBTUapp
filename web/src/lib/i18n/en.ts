@@ -706,7 +706,7 @@ const en: Dict = {
   'mc.code': "Join code",
   'mc.codeHelp': "Keep this code for your first server login. Use the nickname in your application. Keep the code private.",
   'mc.student': "Only verified KBTU students can take part.",
-  'mc.closed': "Registration, editing and withdrawal have closed.",
+  'mc.closed': "Registration and editing have closed.",
   'mc.taken': "That nickname is already taken. Choose another.",
   'common.clear': "Clear",
   'common.color': "Colour",

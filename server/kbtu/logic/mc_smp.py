@@ -83,9 +83,7 @@ def save(con, v: Viewer, cfg, body: dict) -> dict:
 
 def withdraw(con, v: Viewer, cfg) -> dict:
     with tx(con):
-        _on(con, cfg)
-        if core.now() >= CLOSE:
-            raise ApiError("closed")
+        _on(con, cfg)  # withdrawing consent stays possible after edits close, until the erase date
         con.execute("DELETE FROM mc_applications WHERE user_id = ?", (v.id,))
     return view(con, v, cfg)
 

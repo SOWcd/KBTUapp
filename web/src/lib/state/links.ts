@@ -24,7 +24,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p.startsWith('chess_')) return asStudent(() => chessChallenges().then((m) => m.openChessLink(p), () => {}), p);
   if (p === 'donate') { ui.tab = 'profile'; sheets.settings(p); return; }
   if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
-  if (p === 'mc') { if (areaOn('mc')) asStudent(() => { void sheets.mc(); }, p); return; }
+  if (p === 'mc') { if (areaOn('mc') && session.mcOrg) asStudent(() => { void sheets.mc(); }, p); return; }
   if (p === 'verify') { sheets.login(); return; }
   if (p === 'afisha') { ui.tab = 'afisha'; return; }
   if (/^ux\w+$/.test(p)) return; // the first screen's look (lib/ux.ts reads it)
