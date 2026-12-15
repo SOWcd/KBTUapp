@@ -21,7 +21,7 @@ for (const sample of cases) test(`ticket QR follows ${sample.name}`, async ({ qa
   // Made-up people and ticket codes only. A deliberately mismatched tint tests the club's override.
   qa.sql(`UPDATE events SET tint = '${sample.tint}' WHERE id = 2;
     UPDATE orgs SET slug = '${sample.slug}' WHERE id = 1;
-    UPDATE registrations SET ticket_code = 'AB23', checked_in_at = NULL WHERE event_id = 2 AND user_id = 2;`);
+    UPDATE registrations SET ticket_code = '2-AB23', checked_in_at = NULL WHERE event_id = 2 AND user_id = 2;`);
   await page.addInitScript(() => localStorage.setItem('kb-lang', 'en'));
   const phone = await open('Ali', { path: '/?startapp=tk_2' });
   await page.bringToFront();
