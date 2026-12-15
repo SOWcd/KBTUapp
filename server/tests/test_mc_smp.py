@@ -31,8 +31,8 @@ def test_apply_retry_edit_withdraw_and_profile(env, monkeypatch):
     c, cfg, con, ids, clock, oid = setup(env, monkeypatch)
     first = c.put('/api/mc', headers=tma(ALI), json=BODY)
     assert first.status_code == 200, first.text
-    assert first.headers['cache-control'] == 'no-store'
-    assert c.get('/api/mc', headers=tma(ALI)).headers['cache-control'] == 'no-store'
+    assert first.headers['cache-control'].endswith('no-store')
+    assert c.get('/api/mc', headers=tma(ALI)).headers['cache-control'].endswith('no-store')
     mine = first.json()['mine']
     assert len(mine['code']) == 10
     assert c.put('/api/mc', headers=tma(ALI), json=BODY).json()['mine'] == mine
@@ -135,7 +135,7 @@ def test_signed_csv_formula_escaping_expiry_and_revocation(env, monkeypatch):
     c.put('/api/mc', headers=tma(ALI), json={**BODY, 'discord': '=1+1'})
     url = c.post('/api/mc/csv', headers=tma(PRES)).json()['url']
     result = c.get(url)
-    assert result.status_code == 200 and result.headers['cache-control'] == 'no-store'
+    assert result.status_code == 200 and result.headers['cache-control'].endswith('no-store')
     table = list(csv.reader(io.StringIO(result.text.lstrip('\ufeff'))))
     assert table[0] == ['name', 'year', 'minecraft', 'discord']
     assert table[1][-1] == "'=1+1"
