@@ -120,7 +120,7 @@
               <IconButton icon={Copy} size="s" label={t('tgc.copy')} onclick={() => copyText(sync?.token ?? '', t('tgc.copied'))} />
             </div>
           {/if}
-          {#if sync.since}<Row tone="destructive" title={sw('mc.syncRevoke')} disabled={busy} onclick={revoke} />{/if}
+          {#if sync.since}<div class="cut"><Row tone="destructive" title={sw('mc.syncRevoke')} disabled={busy} onclick={revoke} /></div>{/if}
         </Group>
       {/if}
       {#if data.mcApps}
@@ -255,7 +255,9 @@
   .dot { display: block; width: 8px; height: 8px; margin: 0 var(--s-2); border-radius: var(--r-full); background: var(--text-3); }
   .dot.on { background: var(--success); }
   .token { position: relative; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
-  .token::before { content: ''; position: absolute; top: 0; left: var(--s-4); right: 0; height: 0.5px; background: var(--separator); }
+  /* the token is no Row, so the lines round it are drawn here */
+  .cut { position: relative; }
+  .token::before, .cut::before { content: ''; position: absolute; top: 0; left: var(--s-4); right: 0; height: 0.5px; background: var(--separator); }
   .token output { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text-2); }
   .csv { align-self: center; margin-left: auto; }
   .none { margin: 0; padding: var(--s-4); }
