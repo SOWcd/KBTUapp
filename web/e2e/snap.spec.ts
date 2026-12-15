@@ -703,22 +703,22 @@ for (const v of ['dock', 'top'] as const) {
     }
   });
 }
-// the assistant out of its button and back into it (screens/assistant/orb.ts): each look stopped at three moments of
-// the opening and three of Back, motion on for this one
-for (const v of ['spark', 'lift', 'veil'] as const) {
-  test(`the assistant opens and closes, look ${v}`, async ({ open }, info) => {
-    const p = await settled(await open('Ali', { path: `/?v=kri:${v}` }));
+// the assistant out of its button and back into it (ui/door.ts): stopped at three moments of the opening and three
+// of Back, motion on for this one
+{
+  test('the assistant opens out of its button and closes into it', async ({ open }, info) => {
+    const p = await settled(await open('Ali'));
     await p.page.emulateMedia({ reducedMotion: 'no-preference' });
     const sheet = p.page.getByRole('dialog', { name: tr('as.title') });
-    // the look's own animations alone (the sheet, the sphere, the glyph in flight): the rest play on
+    // the door's own animations alone (the sheet, the disc in flight): the rest play on
     const stills = async (name: string, at: number[]) => {
       for (const ms of at) {
         await p.page.evaluate((t) => { for (const a of document.getAnimations()) {
           const el = (a.effect as KeyframeEffect).target;
-          if (a instanceof CSSAnimation || !el?.closest('.kri-spark, [role=dialog]')) continue;
+          if (a instanceof CSSAnimation || !el?.closest('.door, [role=dialog]')) continue;
           a.pause(); a.currentTime = t;
         } }, ms);
-        if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/kri-${v}-${name}-${ms}-${info.project.name}.png` });
+        if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/kri-door-${name}-${ms}-${info.project.name}.png` });
       }
       await p.page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { /* an endless one */ } });
     };

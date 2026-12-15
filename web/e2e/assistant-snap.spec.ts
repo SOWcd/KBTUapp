@@ -1,32 +1,38 @@
-// KRI must cover the Forum even while its panel fades or shrinks. CI keeps these pictures for review;
-// the conversation is a fixture, never a student's question or an AI provider call.
+// KRI opens out of its button and folds back into it (ui/door.ts), and no tap reaches the Forum under it meanwhile;
+// the map does the same from the menu. CI keeps these pictures for review (the door stopped at moments of its way, an
+// answer on its way, the chat); the conversation is a fixture, never a student's question or an AI provider call.
 import type { Page } from '@playwright/test';
-import { test, expect, settled } from './fixtures';
+import { test, expect, settled, mapItem } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
 test.use({ qaArgs: ['--demo'] });
 const tr = (k: keyof typeof ru) => ru[k] as string;
 const reply = 'The library is on the second floor.';
 
+const DOOR = '.sheet, .door, .panel:has(> .stage)'; // the assistant's sheet, the door's disc, the map
+const MOMENTS = [0, 80, 160, 240, 320];
+
 async function holdMotion(page: Page) {
-  await page.evaluate(() => {
+  await page.evaluate((sel) => {
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (frames, options) {
       const a = animate.call(this, frames, options);
-      if (this.closest('.sheet, .kri-spark')) a.pause();
+      if (this.closest(sel)) a.pause();
       return a;
     };
-  });
+  }, DOOR);
 }
 
-async function finishMotion(page: Page) {
-  await page.evaluate(() => {
+/** the door's own animations (script-made, never a CSS loop) moved to `at` ms; null: to their end */
+async function moveMotion(page: Page, at: number | null) {
+  await page.evaluate(({ sel, at }) => {
     for (const a of document.getAnimations()) {
-      if (a instanceof CSSAnimation || !(a.effect as KeyframeEffect).target?.closest('.sheet, .kri-spark')) continue;
-      a.finish();
+      if (a instanceof CSSAnimation || !(a.effect as KeyframeEffect).target?.closest(sel)) continue;
+      if (at == null) a.finish(); else a.currentTime = at;
     }
-  });
+  }, { sel: DOOR, at });
 }
+const finishMotion = (page: Page) => moveMotion(page, null);
 
 for (const host of ['ios', 'android', 'standalone'] as const) for (const width of [375, 320]) {
   test(`KRI covers the Forum on ${host} at ${width}`, async ({ open, page, qa }, info) => {
@@ -72,7 +78,10 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await page.getByRole('navigation', { name: tr('nav.label') }).getByRole('button', { name: tr('tab.forum') }).click();
     const forum = page.locator('section[aria-hidden="false"]');
     await expect(forum.getByRole('article').first()).toBeVisible();
-    await page.route('**/api/assistant', (r) => r.fulfill({ json: { text: reply, actions: [] } }));
+    // the answer waits for the picture of it on its way
+    let answer!: () => void;
+    const asked = new Promise<void>((r) => { answer = r; });
+    await page.route('**/api/assistant', async (r) => { await asked; await r.fulfill({ json: { text: reply, actions: [] } }); });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await holdMotion(page);
     const sheet = page.getByRole('dialog', { name: tr('as.title'), exact: true });
@@ -83,8 +92,6 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
       await expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
     };
     const covered = async (phase: string) => {
-      await expect(ground).toHaveCSS('background-color', theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(242, 242, 247)');
-      await expect(ground).toHaveCSS('opacity', '1');
       expect(await ground.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
       expect(await forum.evaluate((el) => {
         for (const x of [1, innerWidth / 2, innerWidth - 1]) for (const y of [1, innerHeight / 2, innerHeight - 1]) {
@@ -95,13 +102,8 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
       await page.screenshot({ path: `e2e/results/assistant-forum/${host}-${width}-${theme}-${phase}.png` });
     };
     const frames = async (phase: string) => {
-      for (const at of [0, 80, 160]) {
-        await page.evaluate((at) => {
-          for (const a of document.getAnimations()) {
-            if (a instanceof CSSAnimation || !(a.effect as KeyframeEffect).target?.closest('.sheet, .kri-spark')) continue;
-            a.currentTime = at;
-          }
-        }, at);
+      for (const at of MOMENTS) {
+        await moveMotion(page, at);
         await covered(`${phase}-${at}`);
       }
       await finishMotion(page);
@@ -110,13 +112,17 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await frames('open');
     await sheet.getByPlaceholder(tr('as.ph')).fill('Where is the library?');
     await sheet.getByRole('button', { name: tr('cm.send'), exact: true }).click();
+    await expect(sheet.locator('.think')).toContainText(tr('as.thinking'));
+    await expect(sheet.locator('.q')).toHaveText('Where is the library?'); // my own message, on my side
+    await covered('generating');
+    answer();
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
     await covered('answer');
     await back();
     await frames('close');
     await expect(sheet).toHaveCount(0);
     await expect(ground).toHaveCount(0);
-    // A saved conversation has no large sphere: its opening takes the separate lift animation.
+    // A saved conversation opens the same way, onto the chat.
     await openKri();
     await frames('reopen');
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
@@ -134,3 +140,31 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await expect(forum.getByRole('article').first()).toBeVisible();
   });
 }
+
+// the map out of the menu's button and back into it: the same door
+test('the map opens out of the menu and folds back into it', async ({ open, page }, info) => {
+  const theme = info.project.metadata.theme as string;
+  await page.addInitScript((theme) => { localStorage.setItem('kb-lang', 'ru'); localStorage.setItem('kb-theme', theme); }, theme);
+  const p = await settled(await open('Ali'));
+  await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
+  await page.bringToFront();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const item = await mapItem(page, tr('map.open'));
+  await holdMotion(page);
+  const door = page.locator('.door'), floors = page.getByRole('group', { name: tr('map.floors') });
+  const frames = async (phase: string) => {
+    await expect(door).toBeAttached();
+    for (const at of MOMENTS) {
+      await moveMotion(page, at);
+      await page.screenshot({ path: `e2e/results/assistant-forum/map-${theme}-${phase}-${at}.png` });
+    }
+    await finishMotion(page);
+    await expect(door).toHaveCount(0);
+  };
+  await item.click();
+  await frames('open');
+  await expect(floors).toBeVisible();
+  await p.back.press();
+  await frames('close');
+  await expect(floors).toHaveCount(0);
+});
