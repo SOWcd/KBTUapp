@@ -2739,7 +2739,6 @@ const kk: Dict = {
   'gallery.note': "Өз фотоларыңды кіреберісте белгіленгеннен кейін іс-шара бетінен қоса аласың",
   'gallery.first': "Бірінші бол",
   'gallery.tooMany': "Бүгінге жетер: күніне 30 фотоға дейін",
-  'gallery.albums': "Альбомдар",
   'gallery.none': "Әзірге фото жоқ",
   'gallery.place.main': "ҚБТУ",
   'gallery.place.b2': "Екінші корпус",

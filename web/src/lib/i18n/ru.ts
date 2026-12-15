@@ -2744,7 +2744,6 @@ const ru = {
   'gallery.note': "Свои фото можно добавить на странице события после отметки на входе",
   'gallery.first': "Будь первым",
   'gallery.tooMany': "На сегодня хватит: до 30 фото в день",
-  'gallery.albums': "Альбомы",
   'gallery.none': "Фото пока нет",
   'gallery.place.main': "КБТУ",
   'gallery.place.b2': "Второй корпус",

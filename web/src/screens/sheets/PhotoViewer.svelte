@@ -99,17 +99,17 @@
   $effect(() => { if (overlay.closing) leave(); });
   $effect(() => { overlay.title = list.length > 1 ? `${at + 1} / ${list.length}` : ''; overlay.icon = Images; }); // the capsule's title
 
-  // The bottom panel, as the phone's Photos: equal thumbnails in a plain tray, nothing in it resizes and a swipe of the
-  // big photo costs it one transform at most. Three looks (the founder holds a finger on it for the next one; everyone
-  // else has the first):
-  //   still: the row stands still, the photo on show is the bright ringed one; a page of the row turns when it leaves
+  // The bottom panel, as the phone's Photos: equal thumbnails, nothing in it resizes and a swipe of the big photo costs
+  // it one transform at most. Three looks (the founder holds a finger on it for the next one; everyone else has glide):
   //   glide: one reel of thumbnails glides with the swipe under a still ring in the middle; a fling coasts
+  //   still: the row stands still in a tray, the photo on show is the bright ringed one; a page of the row turns when it leaves
   //   line:  no thumbnails: a hairline and a knob
   // A finger along it scrubs (the photo follows, a tick per photo), a tap jumps. Only the thumbnails on screen exist.
+  // The chrome's words sit on one clean shade, not a shadow each; the caption is at the left, a title and its line.
   const LOOKS = ['still', 'glide', 'line'] as const;
   const STEP = 32, PAD = 20; // px: a thumbnail's slot; the line's inset in its tray
   const kept = () => { try { return localStorage.getItem('kb-film'); } catch { return null; } };
-  let look = $state<(typeof LOOKS)[number]>(LOOKS.find((l) => l === kept()) ?? 'still');
+  let look = $state<(typeof LOOKS)[number]>(LOOKS.find((l) => l === kept()) ?? 'glide');
   let pos = $state(untrack(() => start)), fw = $state(0), scrubbing = $state(false), scrubFrom = $state(-1);
   let owned = false, near = -1, swallow = false, raf = 0, vel = 0, lastMv = { x: 0, t: 0 }, turned = 0, hold: ReturnType<typeof setTimeout> | undefined;
   let scrub: { x: number; p: number; id: number; moved: boolean } | null = null;
@@ -381,7 +381,7 @@
       </div></div>
     {/each}
   </div>
-  <div class="chrome" class:off={!shown} class:low={list.length < 2} class:slim={look === 'line'}>
+  <div class="chrome" class:off={!shown} class:low={list.length < 2} class:slim={look === 'line'} class:shade={list.length > 1 || acts} class:open={look !== 'still'}>
     {#if list.length > 1}
       <!-- solid, no live blur: the photos scroll right under it -->
       <div class="tray">
@@ -407,7 +407,7 @@
     {#if list[at]?.by || list[at]?.event}
       {@const p = list[at]}
       {@const ev = p.event}
-      <div class="by">
+      <div class="by" class:in={!ui.pills && !data.galleryPost && !p.mine}>
         <!-- the Gallery's photos come from many events: the one this is from, a tap away -->
         {#if ev}<button class="ev" onclick={() => sheets.event(ev.id)}><span class="ellipsis">{ev.title}</span><ChevronRight size={14} strokeWidth={2.4} /></button>{/if}
         <!-- a Gallery post's author opens their profile (posted under their name) -->
@@ -448,7 +448,8 @@
   .chrome > :global(*) { pointer-events: auto; }
   .chrome.off { opacity: 0; }
   .chrome.off > :global(*) { pointer-events: none; }
-  /* the bottom panel: a plain dark tray (the viewer is black in both themes) of equal thumbnails. Ours to drag
+  /* the bottom panel: equal thumbnails straight on the photo's black (the viewer is black in both themes), the still
+     row in a plain dark tray. Ours to drag
      (touch-action: none): a finger along it scrubs. Its moves are transform and opacity only */
   .chrome { --film: 52px; }
   .chrome.slim { --film: 32px; }
@@ -469,23 +470,30 @@
   .rail { position: absolute; left: 20px; right: 20px; top: calc(50% - 1.5px); height: 3px; border-radius: var(--r-full); background: currentColor; opacity: 0.22; }
   .fill { opacity: 1; transform-origin: 0 50%; will-change: transform; }
   .knob { position: absolute; left: 13px; top: calc(50% - 7px); width: 14px; height: 14px; border-radius: var(--r-full); background: currentColor; will-change: transform; }
-  /* above the filmstrip, one row: who added it in the middle, ⋯ (report, delete) at its sides, as the phone's toolbar;
+  /* above the filmstrip, one row: the event and who added it at the left, report and delete at its sides;
      a lone photo (no strip) has that row at the bottom */
   .by, .tool { --row: calc(var(--safe-bottom) + var(--film) + 28px); }
   .low > .by, .low > .tool { --row: calc(var(--safe-bottom) + 16px); }
-  .by { position: absolute; left: 76px; right: 76px; bottom: var(--row); min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; font: 600 13px/1.2 var(--font-text); color: rgba(255, 255, 255, 0.8); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
-  .ev { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 32px; font: 600 var(--fs-body)/1.2 var(--font-text); color: inherit; text-shadow: inherit; }
+  .by { position: absolute; left: 20px; right: 76px; bottom: var(--row); min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    text-align: left; font: 600 13px/1.2 var(--font-text); color: white; }
+  .by.in { left: 76px; } /* Report stands at the left there */
+  .by p { opacity: 0.7; }
+  .ev { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 32px; font: 600 var(--fs-card)/1.2 var(--font-text); letter-spacing: -0.01em; color: inherit; }
   .ev > :global(svg) { flex: none; opacity: 0.7; }
   .ev:active { opacity: 0.6; }
-  .who { display: inline; padding: 0; font: inherit; color: inherit; text-shadow: inherit; }
+  .who { display: inline; padding: 0; font: inherit; color: inherit; }
   .who:active { opacity: 0.6; }
   .tool { position: absolute; bottom: var(--row); width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-full);
     color: #fff; background-color: rgba(255, 255, 255, 0.12); }
   .tool > :global(svg) { position: relative; }
   .tool.l { left: 24px; }
-  .tool.r { right: 24px; }
+  .tool.r { right: 16px; }
   .tool:active { transform: scale(0.94); }
   .danger { color: #FF8A80; background-color: rgba(255, 69, 58, 0.16); }
+  /* one shade under the chrome, so its words need no shadow */
+  .shade::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--safe-bottom) + var(--film) + 150px);
+    background: linear-gradient(to top, black, transparent); opacity: 0.72; }
+  .shade.low::before { height: calc(var(--safe-bottom) + 120px); }
+  .open .tray { left: 0; right: 0; border-radius: 0; background: none; }
   @media (prefers-reduced-motion: reduce) { .pic, .chrome, .still .fr { transition: none; } }
 </style>
