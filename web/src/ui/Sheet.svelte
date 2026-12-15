@@ -105,24 +105,27 @@
   // tall or full one) raises the footer over the body, which is clipped there and gets as much more room to scroll.
   // One tween on the keyboard's timing, retargeted as the steps come; inline styles on three boxes per frame, no
   // layout. A body whose end sat on its bottom edge (a chat, the assistant's greeting) keeps it there, above the footer.
-  let kbNow = 0, kbFrom = 0, kbTo = 0, kbT0 = 0, kbEnd = 0, kbRaf = 0, free = 0, pinFrom = -1, pinMax = Infinity, natMax = 0, inFrom = 0, roomPx = 0;
-  const innerOf = (k: number) => Math.max(0, k - free);
+  let kbNow = 0, kbFrom = 0, kbTo = 0, kbT0 = 0, kbEnd = 0, kbRaf = 0, free = 0, pinFrom = -1, pinMax = Infinity, natMax = 0, inFrom = 0, roomPx = 0, padB = 0;
+  const innerOf = (k: number) => Math.max(0, k - free - padB); // how far the footer rides (the body's room)
   const freeAbove = () => (full ? 0 : roomAbove(panel));
   function setRoom(px: number) { if (px !== roomPx) { roomPx = px; body.style.setProperty('--kb-room', `${px}px`); } }
   function place(k: number) {
     const lift = Math.min(k, free), inner = k - lift;
     panel.style.translate = lift ? `0 ${-lift}px` : '';
-    if (foot) { foot.style.translate = inner ? `0 ${-inner}px` : ''; body.style.clipPath = inner ? `inset(0 0 ${inner}px)` : ''; }
+    // the footer's bottom padding (the home bar's safe area and its margin) lies under the keyboard: the footer's
+    // content lands right on the keyboard's top, not that far above it (the assistant's bar floated ~46 px high)
+    const up = innerOf(k);
+    if (foot) { foot.style.translate = up ? `0 ${-up}px` : ''; body.style.clipPath = inner ? `inset(0 0 ${inner}px)` : ''; }
     // pinned: rides along; else never past what the room will allow (going down, the scroll eases back instead of
     // jumping when the room goes at the end)
-    const cap = natMax + inner;
-    if (pinFrom >= 0) body.scrollTop = Math.min(pinMax, cap, pinFrom + inner - inFrom);
+    const cap = natMax + up;
+    if (pinFrom >= 0) body.scrollTop = Math.min(pinMax, cap, pinFrom + up - inFrom);
     else if (body.scrollTop > cap) body.scrollTop = cap;
   }
   function ride(k: number) {
     if (!panel || gone || k === kbTo) return;
     const rest = !kbTo && !kbNow;
-    if (rest) free = freeAbove(); // measured as it starts to rise, with the sheet at rest
+    if (rest) { free = freeAbove(); padB = foot ? parseFloat(getComputedStyle(foot).paddingBottom) || 0 : 0; } // measured as it starts to rise, with the sheet at rest
     // a step while it moves (iOS and Android may report the keyboard in parts) finishes the same motion, not a new one.
     // A rise from rest counts from a frame back: the keyboard's first frame shows with ours, ours must not show nothing
     const now = performance.now() - (rest ? 16 : 0), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : k > kbNow ? riseMs() : KB_MS;
