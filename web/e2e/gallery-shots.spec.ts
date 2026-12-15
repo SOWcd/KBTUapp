@@ -27,11 +27,11 @@ function scene(n: number, w: number, h: number): string {
     + ridge(0) + ridge(1) + ridge(2) + '</svg>';
 }
 
-for (const look of ['classic', 'library', 'mosaic', 'days']) {
+for (const look of ['library']) {
   test(`gallery ${look}`, async ({ page, open, qa }, info) => {
     test.setTimeout(180_000);
     const theme = info.project.metadata.theme as string;
-    await page.addInitScript((v) => { localStorage.setItem('kbtu.variants', v); localStorage.removeItem('kb-film'); }, `gallery:${look}`);
+    await page.addInitScript(() => localStorage.removeItem('kb-film'));
     // the feed as the server gives it, some of the one album's photos said to be two more events'
     const pics = new Map<string, { n: number; w: number; h: number }>();
     let inAlbum: Pic | undefined;
@@ -84,7 +84,7 @@ for (const look of ['classic', 'library', 'mosaic', 'days']) {
     // the event's own album, over its sheet
     await view.evaluate((el) => { el.scrollTop = 0; });
     await view.getByRole('button', { name: /Karaoke night/ }).first().click();
-    const album = page.getByRole('region', { name: look === 'classic' ? new RegExp(`^${tr('album.title')}`) : 'Karaoke night' }).last();
+    const album = page.getByRole('region', { name: 'Karaoke night' }).last();
     await expect(album.getByRole('button', { name: tile }).first()).toBeVisible();
     await shot('4-album');
   });

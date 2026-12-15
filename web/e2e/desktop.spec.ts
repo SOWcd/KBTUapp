@@ -157,11 +157,12 @@ test('wide Events page: the tabs a side rail left of the page, featured cards ab
   expect(rail!.y + rail!.height).toBeLessThan(list!.y);
 });
 
-// the photo viewer's bottom panel stands still: another photo moves the ring, never the thumbnails; the counter follows
-// and Escape (Back) leaves
+// the photo viewer's still panel (its second look) stands still: another photo moves the ring, never the thumbnails;
+// the counter follows and Escape (Back) leaves
 test("the photo viewer's panel stands still", async ({ open }) => {
   const p = await settled(await open('Ali'));
   const page = p.page;
+  await page.evaluate(() => localStorage.setItem('kb-film', 'still'));
   await gallery(p);
   // several photos share a name ("Photo 1"): the first one will do
   await page.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first().click();

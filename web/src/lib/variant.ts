@@ -11,10 +11,6 @@ const LOOKS = {
   orgs: ['groups', 'shelves', 'list'], // screens/afisha/Clubs.svelte: the directory
   set: ['tidy', 'hub'],                // screens/profile/SettingsList.svelte
   checkin: ['dock', 'top'],            // screens/club/CheckIn.svelte: QR | Scanner at the thumb, or under Guests | Team
-  // the Gallery, an album's page and the photo viewer (screens/afisha/Gallery.svelte, sheets/AlbumGrid, sheets/PhotoViewer):
-  // classic as it shipped; library one wall of squares under the albums' covers, the places as chips; mosaic the photos
-  // in their own shapes in rows, the albums as wide cards; days every event and place its own rounded block
-  gallery: ['classic', 'library', 'mosaic', 'days'],
 } as const;
 type Name = keyof typeof LOOKS;
 

@@ -2734,7 +2734,6 @@ const en: Dict = {
   'gallery.note': "Add your own photos on an event’s page once you’re checked in",
   'gallery.first': "Be the first",
   'gallery.tooMany': "That’s it for today: up to 30 photos a day",
-  'gallery.albums': "Albums",
   'gallery.none': "No photos yet",
   'gallery.place.main': "KBTU",
   'gallery.place.b2': "Building 2",
