@@ -263,6 +263,7 @@ def stats_day(con) -> None:
     # each on its own: _once has marked the day, so one sweep raising would skip every later one (the policy's
     # retention among them) until tomorrow, and every night while it keeps failing (Inkar's review, #349)
     for sweep in (notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
+                  fchannel.tg_words_forget,  # Telegram comments' words in the app: 30 days
                   stats.forget,      # the anonymous usage counters: 180 days
                   forget_opens,      # who opened whose shared link: today only (the counts stay)
                   appeals.forget,    # appeals to SG: 90 days after closing, 180 at most
@@ -414,7 +415,7 @@ from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
-from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, forms, groupev, groupfind, helpus, library, mapflaws, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
+from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, fchannel, forms, groupev, groupfind, helpus, library, mapflaws, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
 from .oversight import _owner  # noqa: E402
 from .queues import AI_TRIES, ai_state  # noqa: E402
 from .seats import notify  # noqa: E402

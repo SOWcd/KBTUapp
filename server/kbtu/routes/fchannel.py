@@ -175,6 +175,10 @@ def add(api: APIRouter, s: Setup) -> None:
         if cid:
             tgc.spawn(tgc._judge(cfg, ai_http(), cid, fresh))
 
+    @api.delete("/api/forum-posts/{pid}/tg/{mid}", status_code=204)  # my own Telegram comment: out of the app and the group
+    def fchan_tg_drop(pid: int, mid: int, con: Con, v: FChanWrite):
+        F.tg_comment_delete(con, v, pid, mid)
+
     @api.delete("/api/forum-replies/{rid}", status_code=204)
     def fchan_reply_drop(rid: int, con: Con, v: FChan):
         F.reply_delete(con, v, rid)

@@ -184,7 +184,7 @@ from .fchannel_edits import _edit_pics, edit_mod_queue, edit_mod_decide, edits_d
 from .fchannel_replies import REPLY_GAP, REPLIES_MORE, COMMENT_LINK, _my_anon_post, _reply_shape  # noqa: E402,F401
 from .fchannel_replies import replies, reply_reserve, reply_cap, COMMENTS_DAY, comment_reserve, thread  # noqa: E402,F401
 from .fchannel_replies import reply_settle, _drop, reply_delete, _post_off, REPLY_HIDE_AT  # noqa: E402,F401
-from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick  # noqa: E402,F401
+from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick, TG_KEEP, tg_comment_delete, tg_words_forget  # noqa: E402,F401
 from .fchannel_replies import reply_reported, replies_to_send, reply_sending, reply_sent, reply_unsend  # noqa: E402,F401
 from .fchannel_replies import reply_missing, replies_lost, reply_drops, reply_dropped, reply_drop_later  # noqa: E402,F401
 from .fchannel_mod import revealed, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401

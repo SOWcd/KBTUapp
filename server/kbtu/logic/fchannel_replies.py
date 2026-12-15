@@ -143,8 +143,9 @@ THREAD = 100  # comments in a thread's answer: the newest, oldest first
 def thread(con, v: Viewer, pid: int, before: int | None = None) -> list[dict]:
     """A live post's comments, oldest first, THREAD of them (before: older than that time, the "earlier" page): the ones
     written in the app and sent (signed with a name, or a mask: the post author's nick, an anonymous commenter's own;
-    the same for every viewer), my own with where each stands, and the ones written in Telegram since the bot kept their
-    words (tg: their author's Telegram display name, no account). An anonymous one never says whose (mine: to me alone)."""
+    the same for every viewer), my own with where each stands, and, to a verified student alone, the ones written in
+    Telegram since the bot kept their words (tg: their author's Telegram display name, no account; the words go after
+    TG_KEEP days, daily.stats_day). An anonymous one never says whose (mine: to me alone)."""
     p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", pid)
     if not p:
         raise ApiError("not_found")
@@ -162,7 +163,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None) -> list[dict]:
     out += [{"id": c["msg_id"], "body": c["body"], "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
              "nick": None, "name": c["name"] or "Telegram", "tg": True}
             for c in rows(con, """SELECT msg_id, body, name, at, user_id FROM fchan_comments WHERE post_id = ? AND gone = 0 AND body != ''
-                                  AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?""", pid, until, THREAD)]
+                                  AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?""", pid, until, THREAD) if v.student]
     return sorted(out, key=lambda c: (c["at"], c["tg"], c["id"]))[-THREAD:]
 
 
@@ -196,6 +197,27 @@ def reply_delete(con, v: Viewer, rid: int) -> None:
         if not r:
             raise ApiError("not_found")
         _drop(con, r, "author")
+
+
+TG_KEEP = 30  # days the app keeps a Telegram comment's words: one its author deleted there (the Bot API never says) leaves the app by then
+
+
+def tg_comment_delete(con, v: Viewer, pid: int, msg_id: int) -> None:
+    """My own comment written in Telegram, deleted from the app: out of the thread and its count now, its words wiped,
+    out of the discussion group in the bot's round (tgc.tick: the same queue as its warnings)."""
+    from .tgcomments import later_delete
+    with tx(con):
+        if not con.execute("UPDATE fchan_comments SET gone = 1, body = NULL, name = NULL WHERE msg_id = ? AND post_id = ? AND user_id = ? AND gone = 0",
+                           (msg_id, pid, v.id)).rowcount:
+            raise ApiError("not_found")
+        con.execute("UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id = ?", (pid,))
+        later_delete(con, msg_id, core.now())
+
+
+def tg_words_forget(con) -> None:
+    """Nightly (daily.stats_day): Telegram comments' words and names older than TG_KEEP days leave the app (the row
+    stays: the count and the faces)."""
+    con.execute("UPDATE fchan_comments SET body = NULL, name = NULL WHERE body IS NOT NULL AND at < ?", (core.now() - TG_KEEP * 86400,))
 
 
 def _post_off(con, pid: int, delay: int = 0) -> None:
@@ -281,8 +303,8 @@ def replies_to_send(con) -> list:
         LEFT JOIN fchan_signed s ON s.reply_id = r.id LEFT JOIN users c ON c.id = s.user_id
         JOIN meta m ON m.key = 'fchcopy:' || p.tg_msg WHERE r.status = 'live' AND r.tg_msg IS NULL AND r.send_at <= ?
         AND (s.user_id IS NULL OR s.anon = 1 OR c.banned_at IS NULL) ORDER BY r.send_at LIMIT 5""", core.now()):
-        if r["masked"]:  # an anonymous comment: its nick, never the account (the same mark as the post's: only the bot signs so)
-            sign = texts.FCH_REPLY_NICK.format(nick=texts.nick(r["ca"], r["cn"]))
+        if r["masked"]:  # an anonymous comment: its nick marked as a comment, never the account nor the post author's bare mark
+            sign = texts.FCH_COMMENT_NICK.format(nick=texts.nick(r["ca"], r["cn"]))
         elif r["who"]:  # a signed comment: the commenter's short name, as a signed post's
             who = one(con, PERSON + " WHERE u.id = ?", r["who"])
             sign = short_name(who) if who else "?"

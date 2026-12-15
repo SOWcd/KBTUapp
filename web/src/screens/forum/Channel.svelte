@@ -5,8 +5,8 @@
   // Under it each post is a card: the face (an accent dot on it: new since my last visit), the name over the time, the
   // words, then one row: the app's heart, Telegram's reactions as bare counts (read-only: they are Telegram's), who
   // replied, Share, and the comments (a grey button with the count): they open in the app (ChannelThread: the app's and
-  // the Telegram group's, written here and posted there by the bot), and so does a tap on the words. Telegram only from
-  // the thread's own quiet "Open in Telegram". My own posts are marked (on their way, under review, removed).
+  // the Telegram group's, written here and posted there by the bot); the words stay selectable and open nothing. Telegram
+  // only from the thread's own quiet "Open in Telegram". My own posts are marked (on their way, under review, removed).
   // Nothing jumps: the 30 s refresh never puts posts above the one I'm reading; they wait behind an "N new" pill.
   // Under the 50th, "Show earlier" brings the next 50. A signed post shows its author as the app does (his profile on
   // a tap); an anonymous one a mask, nobody behind it (the API sends no one). Every tap answers at once (a new post
@@ -300,7 +300,7 @@
       .catch(() => { haptic.error(); say(t('common.error'), 'warning_3d'); });
   };
 
-  // the comments, in the app (its button or a tap on the words); Telegram's own thread a tap further, inside
+  // the comments, in the app (its button alone); Telegram's own thread a tap further, inside
   const talk = (p: ChannelFeedPost) => {
     haptic.tap();
     sheets.channelThread({ id: p.id, body: p.body, mine: p.mine, anon: p.anon, link: session.me?.demo ? '' : comments(p) });
@@ -363,13 +363,7 @@
           {#if p.help}<p class="flag"><LifeBuoy size={14} strokeWidth={2.4} aria-hidden="true" />{t('fc.help')} · {left(p.help.until)}</p>{/if}
           <!-- a review: its subject over the words, the way to that subject's card and its other reviews -->
           {#if sid}<button class="subj" onclick={() => { haptic.tap(); sheets.subject(sid); }}><BookOpen size={14} strokeWidth={2.2} aria-hidden="true" /><span class="ellipsis">{subjectName(sid, p.body)}</span></button>{/if}
-          {#if live}
-            <!-- the words open the talk, as the comments button does -->
-            <p class="tx" class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id} role="button" tabindex="0"
-              onclick={() => talk(p)} onkeydown={(e) => { if (e.key === 'Enter') talk(p); }}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
-          {:else}
-            <p class="tx" class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
-          {/if}
+          <p class="tx" class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
           <!-- right under the words it opens, above the photos -->
           {#if long[p.id] && !open[p.id]}<span class="more"><Button kind="plain" size="s" onclick={() => { open[p.id] = true; }}>{t('common.more')}</Button></span>{/if}
           <!-- the photos (up to 4, the channel's album): a tap shows them whole -->

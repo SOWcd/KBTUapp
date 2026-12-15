@@ -2,7 +2,12 @@
 bot and moderators as an anonymous author's reply, signed with the commenter's short name, shown in the app's thread."""
 from __future__ import annotations
 
+import asyncio
+
+import httpx
+
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from kbtu import tgc
 from test_fchan_replies import clock, gate, group_sends, note, tick, world  # noqa: F401
 
 
@@ -139,3 +144,47 @@ def test_anonymous_comment_in_the_mod_queue(env, monkeypatch):
     held = [x for x in w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["held"] if x["id"] == r["id"]]
     assert len(held) == 1 and held[0]["anon"] is True and held[0]["nick"] and held[0]["at"] % 3600 == 0
     assert "bob" not in json.dumps(held).lower()
+
+
+def test_telegram_comments_only_to_students_deleted_by_their_author_and_forgotten(env, monkeypatch):
+    """Telegram names and words reach verified students alone; my own Telegram comment deletes from the app (gone, and
+    the bot deletes it in the group); the words leave the app after TG_KEEP days."""
+    from kbtu.logic import daily, fchannel as F
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    tg = lambda h: [c for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=h).json() if c["tg"]]  # noqa: E731
+    assert [c["id"] for c in tg(tma(1))] == [60]
+    stranger = w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(9))
+    assert stranger.status_code != 200 or not [c for c in stranger.json() if c["tg"]]  # not a student: none of Telegram's
+    assert w.c.delete(f"/api/forum-posts/{w.pid}/tg/60", headers=tma(1)).status_code == 404  # not mine
+    n = w.con.execute("SELECT comments FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0]
+    assert w.c.delete(f"/api/forum-posts/{w.pid}/tg/60", headers=tma(2)).status_code == 204
+    assert tg(tma(1)) == [] and tuple(w.con.execute("SELECT gone, body FROM fchan_comments WHERE msg_id = 60").fetchone()) == (1, None)
+    assert w.con.execute("SELECT comments FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0] == n - 1
+    assert w.c.delete(f"/api/forum-posts/{w.pid}/tg/60", headers=tma(2)).status_code == 404  # once
+    async def bot_round():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(w.tg)) as http:
+            await tgc.tick(w.cfg, http, w.con)
+    asyncio.run(bot_round())
+    assert any(60 in b.get("message_ids", []) for b in w.tg.of("deleteMessages"))  # out of the discussion group
+    gate(w.cfg, w.tg, w.con, note(62, 2, text="Still here a month on?"))
+    assert [c["id"] for c in tg(tma(1))] == [62]
+    t[0] += F.TG_KEEP * 86400 + 1
+    F.tg_words_forget(w.con)
+    assert tg(tma(1)) == [] and tuple(w.con.execute("SELECT gone, body, name FROM fchan_comments WHERE msg_id = 62").fetchone()) == (0, None, None)
+    assert F.tg_words_forget in daily.stats_day.__code__.co_names or "tg_words_forget" in daily.stats_day.__code__.co_names
+
+
+def test_anonymous_comment_mark_is_not_the_authors(env, monkeypatch):
+    """An anonymous commenter's signature is marked as a comment, never the post author's bare "🎭 nick"; a Telegram
+    user writing that mark is posing (tgc.posing)."""
+    from kbtu import texts
+    w = world(env, monkeypatch)
+    clock(monkeypatch)
+    w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "The soup was cold again", "anon": True})
+    tick(w.cfg, w.tg, w.con)
+    a, n = w.con.execute("SELECT nick_a, nick_n FROM fchan_signed").fetchone()
+    mark = texts.FCH_COMMENT_NICK.format(nick=texts.nick(a, n))
+    sent = group_sends(w.tg)[-1]["text"]
+    assert mark in sent and texts.FCH_REPLY_NICK.format(nick=texts.nick(a, n)) + "<" not in sent
+    assert tgc.posing({"first_name": "Bob"}, "hi\n" + mark) and tgc.posing({"first_name": mark})

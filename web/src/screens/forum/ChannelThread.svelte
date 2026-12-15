@@ -3,7 +3,7 @@
   // the app's and the Telegram group's (those with their Telegram display name), oldest first. Mine go to the bot, which
   // posts them under the post in the channel's discussion under my short name or a mask of their own (the composer's
   // "Send as"), after the same AI look and the same moderators as an anonymous author's reply; they say where they stand
-  // until they're out, each deletable. Anyone else's has Report (as /report in the group). One quiet row opens the talk
+  // until they're out, each deletable (my Telegram ones too: the bot deletes them in the group). Anyone else's has Report (as /report in the group). One quiet row opens the talk
   // in Telegram for whoever wants it there.
   // My own anonymous post has no composer: I answer it as the mask (ChannelReply), a signed comment would pair us.
   import { untrack } from 'svelte';
@@ -77,8 +77,8 @@
   async function drop(c: ChannelComment) {
     if (!(await sheets.ask({ title: t('fcr.deleteAsk'), text: t('fct.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true }))) return;
     const before = items;
-    items = (items ?? []).filter((x) => x.id !== c.id); haptic.ok();
-    try { await api.deleteChannelReply(c.id); } catch { items = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
+    items = (items ?? []).filter((x) => x.id !== c.id || x.tg !== c.tg); haptic.ok();
+    try { await api.deleteChannelComment(pid, c); } catch { items = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
 
   async function report(c: ChannelComment) {
@@ -103,7 +103,7 @@
           <div class="cb">
             <span class="ch">
               <b class="ellipsis">{c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}</b><i>{ago(c.at)}</i>
-              {#if c.mine && c.id > 0 && !c.tg}<span class="more"><IconButton icon={Trash2} kind="plain" size="s" label={t('fc.delete')} onclick={() => drop(c)} /></span>
+              {#if c.mine && c.id > 0}<span class="more"><IconButton icon={Trash2} kind="plain" size="s" label={t('fc.delete')} onclick={() => drop(c)} /></span>
               {:else if !c.mine && student && !session.me?.demo}<span class="more"><IconButton icon={Flag} kind="plain" size="s" label={t('cm.report')} onclick={() => report(c)} /></span>{/if}
             </span>
             <p class="selectable">{c.body}</p>
