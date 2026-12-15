@@ -31,6 +31,7 @@ test('open SMP deep link, apply, see the code, edit and withdraw', async ({ open
   await shot(page, 'form');
   await page.getByLabel(ru['mc.nick'], { exact: true }).fill('Test_Player');
   await page.getByLabel(ru['mc.discord'], { exact: true }).fill('test.player');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // the keyboard put away, as a phone's Done does: the sheet settles before the next tap
   await page.getByRole('checkbox', { name: ru['mc.readRules'] }).check();
   await page.getByRole('checkbox', { name: ru['mc.consent'] }).check();
   await page.getByRole('button', { name: ru['mc.apply'], exact: true }).click();
@@ -52,6 +53,7 @@ test('open SMP deep link, apply, see the code, edit and withdraw', async ({ open
   await page.bringToFront();
   await page.getByRole('button', { name: ru['mc.edit'], exact: true }).click();
   await page.getByLabel(ru['mc.discord'], { exact: true }).fill('test.updated');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // the keyboard put away, as a phone's Done does: the sheet settles before the next tap
   await page.getByRole('checkbox', { name: ru['mc.readRules'] }).check();
   await page.getByRole('checkbox', { name: ru['mc.consent'] }).check();
   await page.getByRole('button', { name: ru['common.save'], exact: true }).click();

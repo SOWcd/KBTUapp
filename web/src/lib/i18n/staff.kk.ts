@@ -19,6 +19,7 @@ const kk: StaffDict = {
   'scr.finish': "Аяқтау",
   'scr.csv': "Тізімді жүктеп алу",
   'mc.export': "CSV жүктеу",
+  'mc.apps': "Өтінімдер",
   'mc.empty': "Әзірге өтінім жоқ",
   'mc.sync': "Сервермен синхрондау",
   'mc.syncOn': "Токен белсенді",
