@@ -74,7 +74,7 @@
   .fb img { position: absolute; left: 8px; top: 8px; width: 60px; height: 60px; }
   .fr.on .fb { box-shadow: inset 0 0 0 2px var(--accent); }
   .fr.on b { color: var(--text); }
-  .ly { flex: none; width: 92px; display: flex; flex-direction: column; align-items: center; padding: 8px 6px 8px; border-radius: 16px; background: var(--surface);
+  .ly { flex: none; width: 92px; display: flex; flex-direction: column; align-items: center; padding: 8px 6px 8px; border-radius: var(--r-m); background: var(--surface);
     box-shadow: inset 0 0 0 2px transparent; transition: box-shadow var(--t-fast), transform var(--t-fast) var(--ease); }
   .ly:active { transform: scale(0.95); }
   .ly.on { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -92,7 +92,7 @@
   .ly .ln { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.85); }
   .ly .ln.s { width: 60%; opacity: 0.6; }
   .ly .hl { grid-column: 1 / 3; align-self: end; height: 7px; border-radius: 3px; background: linear-gradient(100deg, #FFA6DA, #B9A3FF, #86E3FF, #A6FFD6, #FFE69A); }
-  .ly b { max-width: 100%; margin-top: 7px; font: 620 12px/1.2 var(--font-text); text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }  /* whole names on two lines, never "Big City Lig..." */
+  .ly b { max-width: 100%; margin-top: 7px; font: 620 var(--fs-cap)/1.2 var(--font-text); text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }  /* whole names on two lines, never "Big City Lig..." */
   .ly .ph { z-index: 1; }
   .ly .ln, .ly .hl { position: relative; z-index: 1; }
   /* the club's real card art, the profile's (LanyardBand wide) shrunk to the swatch, still and flat: its picture */

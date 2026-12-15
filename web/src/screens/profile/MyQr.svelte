@@ -155,7 +155,7 @@
   .ph :global(.av), .ph :global(.av img), .ph :global(.ini) { border-radius: 13px; }
   .tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .nm { display: flex; align-items: center; gap: 6px; font: 780 19px/1.15 var(--font-display); letter-spacing: -0.02em; }
-  .role { font: 760 10.5px/1.25 var(--font-text); letter-spacing: 0.13em; text-transform: uppercase; color: var(--role, #A9C0FF); }
+  .role { font: 760 var(--fs-tab)/1.25 var(--font-text); letter-spacing: 0.13em; text-transform: uppercase; color: var(--role, #A9C0FF); }
 
   .plate { position: relative; z-index: 5; margin: 14px 18px 0; padding: 16px; border-radius: 22px; background: #fff;
     box-shadow: 0 16px 30px -18px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(10, 15, 36, 0.05); }
@@ -211,8 +211,8 @@
     box-shadow: inset 1px 0 0 rgba(0, 0, 0, 0.7), inset -1px 0 0 rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.35); }
   .club .ph { background: var(--ring); }
 
-  .hint { max-width: 300px; text-align: center; font: 550 13px/1.35 var(--font-text); color: rgba(255, 255, 255, 0.66); }
-  .pill { position: relative; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 650 15px/1 var(--font-text); background-color: rgba(255, 255, 255, 0.1); }
+  .hint { max-width: 300px; text-align: center; font: 550 var(--fs-sub)/1.35 var(--font-text); color: rgba(255, 255, 255, 0.66); }
+  .pill { position: relative; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 650 var(--fs-body)/1 var(--font-text); background-color: rgba(255, 255, 255, 0.1); }
   .pill:active { transform: scale(0.96); }
   /* Wallet's own look: black, a hairline that keeps its edge on the dark scrim */
   .wallet { display: flex; align-items: center; gap: 8px; background-color: black; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); transition: transform var(--t-fast) var(--ease); }
