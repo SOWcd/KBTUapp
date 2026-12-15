@@ -281,6 +281,10 @@ def save_role(con, v: Viewer, oid: int, body: dict, rid: int | None = None) -> d
             if not r["fixed"] and r["src"] is None:
                 normalize_role(con, r)
                 r = one(con, "SELECT * FROM org_roles WHERE id = ?", rid)
+        from . import chess_tournament
+        if mine != "president" and (chess_tournament.privileged_title(con, oid, name)
+                                    or r and chess_tournament.privileged_role(con, oid, r)):
+            raise ApiError("forbidden")
         if r and r["fixed"]:  # an official role keeps its name and level; its rights below the level may be tuned
             level, slots, hand, wait, fresh = r["level"], {k: r[c] for k, c in SLOT.items()}, r["hand"].split(","), r["ai_wait"], False
         else:
@@ -316,6 +320,9 @@ def delete_role(con, v: Viewer, oid: int, rid: int) -> dict:
     _may(con, v, oid, "team")
     if not r:
         raise ApiError("not_found")
+    from . import chess_tournament
+    if mine != "president" and chess_tournament.privileged_role(con, oid, r):
+        raise ApiError("forbidden")
     if RANK[r["level"]] >= RANK[mine] or r["fixed"]:
         raise ApiError("forbidden")
     # its holders fall back to the level's rights: never ones the editor hasn't (save_role's rule)
@@ -374,6 +381,11 @@ def _set_role(con, v: Viewer, oid: int, uid: int, rid: object, level: object) ->
         r = one(con, "SELECT * FROM org_roles WHERE id = ? AND org_id = ?", rid, oid) if isinstance(rid, int) and not isinstance(rid, bool) else None
         if not r:
             raise ApiError("bad_input")
+        from . import chess_tournament
+        if mine != "president" and chess_tournament.privileged_role(con, oid, r):
+            current = one(con, "SELECT role_id FROM org_members WHERE org_id = ? AND user_id = ?", oid, uid)
+            if current and current["role_id"] != rid:
+                raise ApiError("forbidden")
         role, given = r["level"], _rights_from(r["level"], r["rights"])
     else:
         role = str(level or "")
@@ -417,9 +429,12 @@ def _undo_role(con, v: Viewer, oid: int, uid: int, body: dict) -> None:
     if not mine or (RANK[role] != RANK[mine] if uid == v.id else RANK[role] >= RANK[mine]):
         raise ApiError("forbidden")
     if rid is not None:
-        r = one(con, "SELECT level, rights FROM org_roles WHERE id = ? AND org_id = ?", rid, oid)
+        r = one(con, "SELECT * FROM org_roles WHERE id = ? AND org_id = ?", rid, oid)
         if not r or r["level"] != role or not _rights_from(role, r["rights"]) <= set(previous["rights"]):
             raise ApiError("forbidden")  # the old role must not have gained rights meanwhile
+        from . import chess_tournament
+        if mine != "president" and chess_tournament.privileged_role(con, oid, r):
+            raise ApiError("forbidden")
     con.execute("UPDATE org_members SET role = ?, role_id = ? WHERE org_id = ? AND user_id = ?", (role, rid, oid, uid))
     log_action(con, v.id, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": role, "roleId": rid, "by": "team", "undo": True}))
 

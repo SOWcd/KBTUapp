@@ -79,6 +79,55 @@ def test_friend_challenge_is_private_and_unrated(env):
     assert not _position(c, gid, 101)["ranked"]
 
 
+def test_chess_lifecycle_notices_reach_both_players_once(env):
+    c, cfg = env
+    a, b, unrelated = _students(c)
+    for uid in (101, 102):
+        _join(c, uid)
+        c.put("/api/chess/player/game-alerts", headers=tma(uid), json={"enabled": True}).raise_for_status()
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 1)", (a, b))
+    con.execute("UPDATE users SET can_dm = 1, n_friends = 1, lang = 'en' WHERE id IN (?, ?)", (a, b))
+    invite = c.post(f"/api/chess/invites/{b}", headers=tma(101)).json()["invites"][0]
+    gid = c.post(f"/api/chess/invites/{invite['id']}/accept", headers=tma(102)).json()["active"]
+    def due():
+        return [m for m in outbox._due(con) if m["kind"] in chess.GAME_NOTICES]
+
+    assert len(due()) == 2
+    assert outbox._render(con, dict(due()[0], user_id=unrelated)) is None
+    sent = {101: [], 102: []}
+
+    def telegram(request):
+        assert request.url.path.endswith("/sendMessage")
+        body = json.loads(request.content)
+        assert body["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"?startapp=chess_game_{gid}")
+        sent[body["chat_id"]].append(body["text"])
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 1}})
+
+    async def deliver():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as client:
+            pending = due()
+            assert len(pending) == 2
+            assert await outbox._batch(cfg, client, con, pending)
+            assert await outbox._batch(cfg, client, con, pending)
+
+    asyncio.run(deliver())
+    for move in ("e2e4", "e7e5"):
+        game = _position(c, gid, 101)
+        owner = 101 if game["side"] == game["fen"].split()[1] else 102
+        _send(c, gid, owner, _position(c, gid, owner), move=move).raise_for_status()
+    position = _position(c, gid, 101)
+    for _ in range(2):
+        _send(c, gid, 101, position, action="resign").raise_for_status()
+    finished = due()
+    asyncio.run(deliver())
+    expected = ["\u265f\ufe0f Your chess game has started.", "\u265f\ufe0f Your chess game has ended."]
+    assert sent == {101: expected, 102: expected}
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 1)", (a, b))
+    assert outbox._render(con, finished[-1]) is None
+    con.close()
+
+
 def test_ranked_friend_challenge_keeps_terms_and_settles_elo(env):
     c, cfg = env
     a, b, _ = _students(c)
@@ -558,9 +607,9 @@ def test_ratings_and_standings_are_separate_by_mode(env):
     assert c.get("/api/chess/standings?mode=other", headers=tma(101)).status_code == 400
     c.delete("/api/chess/player", headers=tma(102)).raise_for_status()
     assert [row["rating"] for row in standings("bullet")["rows"]] == [831]
-    _join(c, 102)  # withdrawal keeps ratings: re-enrolling resumes them, not 800
-    assert c.get("/api/chess", headers=tma(102)).json()["ratings"]["bullet"] == {"rating": 769, "played": 2}
-    assert [row["rating"] for row in standings("bullet")["rows"]] == [831, 769]
+    _join(c, 102)  # withdrawal erases ratings: re-enrolling starts again from 800
+    assert c.get("/api/chess", headers=tma(102)).json()["ratings"]["bullet"] == {"rating": 800, "played": 0}
+    assert [row["rating"] for row in standings("bullet")["rows"]] == [831]  # the opponent keeps the Elo already won
 
 
 def test_migration_recovers_mode_ratings_from_retained_games(tmp_path, monkeypatch):
@@ -613,6 +662,8 @@ def test_timeout_is_authoritative_and_cleans_up_without_players(env, monkeypatch
     chess.round_due(con)
     result = con.execute("SELECT result, white_delta FROM chess_games WHERE id = ?", (gid,)).fetchone()
     assert tuple(result) == ("b", -16)
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'chess_finished' AND ref = ?",
+                       (f"cg:{gid}",)).fetchone()[0] == 0
     con.close()
     final = _send(c, gid, white, g, "g1f3").json()
     assert final["whiteMs"] == 0
@@ -738,11 +789,33 @@ def test_pair_plays_three_rated_games_a_day_and_elo_has_no_floor(env, con):
     assert chess._elo_delta({"white_rating": 800, "black_rating": 1600}, "b") == 0
 
 
-def test_withdrawal_keeps_opponents_games(env, con):
+def test_withdrawal_erases_games_from_opponents_history(env, con):
     c, _ = env
     gid, g, (white, black) = _game_between(c)
     g = _play(c, gid, g, (white, black), "f2f3 e7e5 g2g4 d8h4")
+    assert c.get("/api/chess/history", headers=tma(white)).json()["games"][0]["id"] == gid
     c.delete("/api/chess/player", headers=tma(black)).raise_for_status()
-    assert _position(c, gid, white)["result"] == "b"
-    assert c.get("/api/chess", headers=tma(white)).json()["latest"] == gid
+    assert c.get(f"/api/chess/games/{gid}", headers=tma(white)).status_code == 404
+    assert c.get("/api/chess", headers=tma(white)).json()["latest"] is None
+    assert c.get("/api/chess/history", headers=tma(white)).json()["games"] == []  # no trace of the withdrawn player
     assert not c.get("/api/chess", headers=tma(black)).json()["enrolled"]
+    assert con.execute("SELECT 1 FROM chess_moves WHERE game_id = ?", (gid,)).fetchone() is None
+
+
+def test_chess_game_alerts_are_opt_in_bounded_and_skip_aborts(env):
+    c, cfg = env
+    a, b, _ = _students(c)
+    for tg in (101, 102):
+        _join(c, tg)
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 1)", (a, b))
+    c.put("/api/chess/player/game-alerts", headers=tma(101), json={"enabled": True}).raise_for_status()
+    for _ in range(chess.GAME_NOTICE_DAILY + 2):
+        with db.tx(con):
+            gid = chess._start(con, chess._ready(con, a), chess._ready(con, b), False, chess.DEFAULT_CONTROL, friend_challenge=True)
+        _send(c, gid, 101, _position(c, gid, 101), action="resign").raise_for_status()
+    alerts = con.execute("""SELECT user_id, kind FROM bot_outbox WHERE kind IN ('chess_started', 'chess_finished')""").fetchall()
+    assert [tuple(row) for row in alerts] == [(a, "chess_started")] * chess.GAME_NOTICE_DAILY
+    c.put("/api/chess/player/game-alerts", headers=tma(101), json={"enabled": False}).raise_for_status()
+    assert all(m["kind"] not in chess.GAME_NOTICES for m in outbox._due(con))
+    con.close()
