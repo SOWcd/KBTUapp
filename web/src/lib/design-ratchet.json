@@ -206,12 +206,12 @@
  },
  "screens/profile/Hero.svelte": {
   "font": 1,
-  "radius": 6,
-  "hex": 21,
+  "radius": 5,
+  "hex": 9,
   "mix": 0,
   "weight": 4,
   "legacy": 0,
-  "rawColor": 88
+  "rawColor": 64
  },
  "screens/profile/LookPage.svelte": {
   "font": 1,
@@ -224,13 +224,13 @@
  },
  "screens/profile/MyQr.svelte": {
   "font": 2,
-  "radius": 6,
-  "hex": 29,
+  "radius": 5,
+  "hex": 17,
   "mix": 0,
   "weight": 4,
   "legacy": 0,
-  "backdrop": 4,
-  "rawColor": 60
+  "backdrop": 0,
+  "rawColor": 43
  },
  "screens/profile/PhotoCrop.svelte": {
   "rawColor": 3
@@ -317,7 +317,7 @@
   "weight": 8,
   "legacy": 0,
   "backdrop": 4,
-  "rawColor": 36
+  "rawColor": 25
  },
  "screens/sheets/Unlock.svelte": {
   "font": 6,

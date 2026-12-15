@@ -348,7 +348,7 @@
   /* the word sits clear of the clip (it hid behind it at the bottom) */
   /* the strap swings with the card, from its top (it stood still while the card moved) */
   .strap { position: absolute; top: -52px; left: 50%; margin-left: -13px; width: 26px; height: 52px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; /* clear of the bail (lanyard.css) */ overflow: hidden;
-    background: linear-gradient(90deg, #1B36A0, #3B6BFF 50%, #1B36A0); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+    background: var(--lanyard-strap); box-shadow: var(--lanyard-strap-shadow); }
   .strap span { writing-mode: vertical-rl; transform: rotate(180deg); font: 800 7.5px/26px var(--font-text); letter-spacing: 0.22em; color: rgba(255, 255, 255, 0.8); white-space: nowrap; }
   /* the clip swings with the card, biting its top over the slot (ui/lanyard.css) */
   .swing { position: relative; width: min(340px, 100%); transform-origin: 50% -52px; perspective: 1100px; } /* the card's turn in depth */
@@ -390,7 +390,7 @@
     background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.13) 46%, transparent 60%);
     transform: translateX(calc(-30.769% - var(--gx, 0) * 27.692%)); will-change: transform; }
   .slot { position: absolute; z-index: 1; top: 9px; left: 50%; width: 46px; height: 8px; margin-left: -23px; border-radius: 4px;
-    background: rgba(5, 8, 20, 0.55); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.16); }
+    background: var(--lanyard-slot); box-shadow: var(--lanyard-slot-shadow); }
   /* the name and the role give way to the medallion (its 66 px corner; 52 px: bigger outweighs the photo),
      the course line has the card's width; the role and the course line wrap to two lines at most (long names fit) */
   /* the photo, the name and its lines don't move with the tilt: the light's --gx/--gy, written on the badge every frame
@@ -432,17 +432,17 @@
      LanyardHolo) */
   .role { color: var(--role, #A9C0FF); }
   .cheer { --role: #FFC83D; }
-  .cheer .strap { background: linear-gradient(90deg, rgb(20, 22, 44), rgb(46, 50, 88) 50%, rgb(20, 22, 44)); box-shadow: inset 1px 0 0 rgba(232, 192, 98, 0.45), inset -1px 0 0 rgba(232, 192, 98, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25); } /* their navy, gold stitches at the edges */
+  .cheer .strap { background: linear-gradient(90deg, rgb(20, 22, 44), rgb(46, 50, 88) 50%, rgb(20, 22, 44)); box-shadow: inset 1px 0 0 rgba(232, 192, 98, 0.45), inset -1px 0 0 rgba(232, 192, 98, 0.45), var(--lanyard-strap-shadow); } /* their navy, gold stitches at the edges */
   .cheer .strap span { color: rgb(255, 200, 61); }
   .knights { --role: rgb(232, 196, 120); } /* their navy, a knight's gold */
-  .knights .strap { background: linear-gradient(90deg, rgb(11, 29, 68), rgb(30, 74, 158) 50%, rgb(11, 29, 68)); box-shadow: inset 1px 0 0 rgba(232, 196, 120, 0.6), inset -1px 0 0 rgba(232, 196, 120, 0.6), 0 2px 6px rgba(0, 0, 0, 0.25); }
+  .knights .strap { background: linear-gradient(90deg, rgb(11, 29, 68), rgb(30, 74, 158) 50%, rgb(11, 29, 68)); box-shadow: inset 1px 0 0 rgba(232, 196, 120, 0.6), inset -1px 0 0 rgba(232, 196, 120, 0.6), var(--lanyard-strap-shadow); }
   .knights .strap span { letter-spacing: 0.12em; color: rgb(232, 196, 120); } /* seven letters on the short strap */
   .moments { --role: #F4D9BE; }
   .moments .meta { color: rgba(255, 255, 255, 0.84); } /* with the darker column behind it (LanyardBand), 4.5:1 */
   .moments .strap { background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(233, 210, 186, 0.8) 3px 6px, transparent 6px 8px) 3px 0 / 3px 100% no-repeat, repeating-linear-gradient(180deg, transparent 0 3px, rgba(233, 210, 186, 0.8) 3px 6px, transparent 6px 8px) calc(100% - 3px) 0 / 3px 100% no-repeat, rgb(27, 19, 16); } /* a strip of film */
   .moments .strap span { color: rgb(242, 179, 92); letter-spacing: 0.12em; }
   .faces { --role: #FF9BD6; }
-  .faces .strap { background: linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 35% 65%, rgba(0, 0, 0, 0.3)), linear-gradient(180deg, #6E7BFF, #C04BFF 55%, #FF4F9A); } /* shaded round like the others */
+  .faces .strap { background: var(--lanyard-faces-strap); } /* shaded round like the others */
   .faces .strap span { color: #fff; }
   /* StudEx: red, a white cut, navy, the logo's arrow a faint watermark */
   .studex { --role: rgba(255, 255, 255, 0.92); }
@@ -453,7 +453,7 @@
   .knights { --sh: 6, 16, 42; }
   .faces { --sh: 0, 0, 0; }
   .studex .meta { color: rgba(255, 255, 255, 0.8); }
-  .studex .strap { background: linear-gradient(90deg, #A9271E, #CF3428 50%, #A9271E); }
+  .studex .strap { background: var(--lanyard-studex-strap); }
   /* SOWER, the creator's alone, black and white (the standard card: size, photo and
      layout are every look's; the ground: ui/SowerArt), a white KBTU tile, no halo, one white dot before the role, the meta on one line */
   .sower .badge::after { opacity: 0.5; } /* matte: a fainter sheen */

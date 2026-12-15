@@ -155,22 +155,20 @@
     /* the text's colours: white on the colour; a lanyard's own (lookVars: dark on Shade's paper) below */
     --t1: white; --t2: rgba(255, 255, 255, 0.72); --t3: rgba(255, 255, 255, 0.86); --tsh: 0 1px 2px rgba(0, 0, 0, 0.3);
     position: relative; width: min(340px, calc(100vw - 40px)); border-radius: var(--r); color: var(--t1);
-    box-shadow: 0 34px 60px -22px rgba(0, 0, 0, 0.75), 0 10px 24px -12px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--pass-shadow);
     transform: rotateX(calc(var(--gy, 0) * -7deg + var(--py, 0) * 5deg)) rotateY(calc(var(--gx, 0) * 9deg - var(--px, 0) * 5deg)) scale(var(--ps, 1));
     transition: transform 160ms ease-out;
     touch-action: manipulation;
   }
   .main, .stub { position: relative; overflow: hidden; isolation: isolate; }
   .main { min-height: 178px; padding: 26px 18px 18px; border-radius: var(--r) var(--r) 0 0;
-    background: radial-gradient(110% 80% at 0% 0%, rgba(255, 255, 255, 0.24), transparent 55%), radial-gradient(80% 90% at 100% 100%, rgba(0, 0, 0, 0.3), transparent 65%),
-      linear-gradient(155deg, rgba(255, 255, 255, 0.16), transparent 45%, rgba(0, 0, 0, 0.36)), var(--base);
+    background: var(--ticket-main-light), var(--base);
     -webkit-mask: radial-gradient(circle at 0 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
       radial-gradient(circle at 100% 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
     mask: radial-gradient(circle at 0 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
       radial-gradient(circle at 100% 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat; }
   .stub { padding: 20px 18px 16px; border-radius: 0 0 var(--r) var(--r);
-    background: radial-gradient(90% 60% at 50% 0%, rgba(255, 255, 255, 0.08), transparent 70%),
-      linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.45)), var(--base);
+    background: var(--ticket-stub-light), var(--base);
     -webkit-mask: radial-gradient(circle at 0 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
       radial-gradient(circle at 100% 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
     mask: radial-gradient(circle at 0 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
@@ -180,7 +178,7 @@
     background: radial-gradient(circle, rgba(0, 0, 0, 0.55) 1.3px, transparent 1.6px) 0 50% / 9px 3px repeat-x; }
   /* a sheen across both parts that slides with the tilt (the badge's) */
   .main::after, .stub::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 260%; z-index: 4; pointer-events: none;
-    background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.12) 46%, transparent 60%);
+    background: var(--pass-sheen);
     transform: translateX(calc(-30.769% - var(--gx, 0) * 27.692%)); }
 
   /* a club's lanyard: its art under the text (LanyardBand), its card's colours (lookVars) */
@@ -243,7 +241,7 @@
   .off { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; padding: 3px 9px; border-radius: var(--r-full);
     background: rgba(255, 255, 255, 0.12); color: white; vertical-align: 1px; }
   .acts { display: flex; justify-content: center; gap: 10px; }
-  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 650 var(--fs-body)/1 var(--font-text); background-color: rgba(255, 255, 255, 0.1); }
+  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 650 var(--fs-body)/1 var(--font-text); background-color: var(--pass-control-fill); }
   .pill:active { transform: scale(0.96); }
   /* one row at any width: the calendar is a round icon beside the cancel (the two as words wrapped, and the cancel's
      row hid under the x, Nov 27) */
