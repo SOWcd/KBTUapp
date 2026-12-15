@@ -935,18 +935,6 @@ export interface MedalRank { person: PersonRef; levels: number }
  *  it; each card's `friends` says who). A quietly declined request of mine stays in `outgoing` for 30 days. */
 /** People you may know: both opted in; shared club and mutual friend counts, never their names (server logic/pymk.py). */
 export interface Suggestion { person: PersonRef; course: number | null; school: string | null; clubs: number; mutualFriends: number }
-export interface CareerPeople {
-  selected: string[];
-  active: boolean;
-  /** Agreed to the current consent text; false on the older programme-only one, whose next save asks again. */
-  current: boolean;
-  hasPreference: boolean;
-  eligible: boolean;
-  tracks: string[];
-  consent: string;
-  /** An empty matches list marks a suggestion from the viewer's school. */
-  people: { person: Pick<PersonRef, 'id' | 'name' | 'avatar' | 'birthdayToday'>; course: number | null; school: string | null; matches: string[] }[];
-}
 /** `suggest`: null while I haven't turned "Suggest me" on (the page offers it), else up to 5 to show. */
 export interface Friends { friends: FriendRow[]; incoming: FriendRow[]; outgoing: FriendRow[]; going: EventCard[]; suggest: Suggestion[] | null }
 export type Friendship = PersonCard['friendship'];

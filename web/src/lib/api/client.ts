@@ -23,7 +23,7 @@ const authHeaders = (webWrite = false): Record<string, string> => ({
 export const WEB_SESSION_CHANGE = 'kb-web-session-change';
 type ApplePass = { token: string; nonce: string; consent: string; lang?: string };
 
-async function changeWebSession(path: '/web/login' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
+async function changeWebSession(path: '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
   delete (window as { __kbFirst?: First }).__kbFirst; // asked as the session before this one (index.html): never this one's answers
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
@@ -280,7 +280,6 @@ export const server = {
   donationImage: (id: Id): Promise<string> => receiptImage(`/api/donate/receipts/${id}/image`),
   // the device kind rides along (the server keeps it at most once a day, for a broadcast to one platform)
   me: (withReportLog = false): Promise<Me & { reportLog?: ReportLogEntry[] }> => call('GET', `/me?platform=${tg.kind}${tg.playApp ? '&app=play' : ''}${withReportLog ? '' : '&reportLog=false'}`),
-  webLogin: (widget: unknown): Promise<void> => changeWebSession('/web/login', widget),
   webBotStart: (): Promise<{ nonce: string; url: string }> => call('POST', '/web/bot/start'),
   webBotFinish: async (nonce: string): Promise<boolean> => {
     const pending = await call<{ pending: true } | undefined>('POST', '/web/bot/finish', { nonce });
