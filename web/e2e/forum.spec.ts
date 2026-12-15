@@ -117,10 +117,8 @@ test("a post's comments open in the app: read the talk, write a comment, see it 
   // the server kept it: closed and opened again, it is still in the thread
   await ali.back.press();
   await expect(thread).toBeHidden();
-  // the words stay selectable text: a tap on them opens nothing, the button does
+  // Threads-style: a tap on the words opens the thread again
   await post.locator('.tx').click();
-  await expect(thread).toBeHidden();
-  await post.getByRole('button', { name: new RegExp(`^${s('fc.discuss')} \\d+ · `) }).click(); // its count may have grown by mine
   await expect(p.getByRole('dialog', { name: s('fct.title') }).getByText(text)).toBeVisible();
   // Telegram stays one quiet tap away
   await p.getByRole('dialog', { name: s('fct.title') }).getByRole('button', { name: s('fct.tg') }).click();

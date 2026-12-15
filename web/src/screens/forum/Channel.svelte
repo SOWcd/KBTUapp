@@ -300,7 +300,7 @@
       .catch(() => { haptic.error(); say(t('common.error'), 'warning_3d'); });
   };
 
-  // the comments, in the app (its button alone); Telegram's own thread a tap further, inside
+  // the comments, in the app (its button or a tap on the words); Telegram's own thread a tap further, inside
   const talk = (p: ChannelFeedPost) => {
     haptic.tap();
     sheets.channelThread({ id: p.id, body: p.body, mine: p.mine, anon: p.anon, link: session.me?.demo ? '' : comments(p) });
@@ -363,7 +363,9 @@
           {#if p.help}<p class="flag"><LifeBuoy size={14} strokeWidth={2.4} aria-hidden="true" />{t('fc.help')} · {left(p.help.until)}</p>{/if}
           <!-- a review: its subject over the words, the way to that subject's card and its other reviews -->
           {#if sid}<button class="subj" onclick={() => { haptic.tap(); sheets.subject(sid); }}><BookOpen size={14} strokeWidth={2.2} aria-hidden="true" /><span class="ellipsis">{subjectName(sid, p.body)}</span></button>{/if}
-          <p class="tx" class:open={open[p.id]} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
+          <!-- Threads-style: a tap on the words opens the comments; a link, a selection (long press) or a closed post stays put; the button is the keyboard way -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+          <p class="tx" class:open={open[p.id]} onclick={(e) => { if (live && !(e.target as Element).closest('a, button') && !getSelection()?.toString()) talk(p); }} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
           <!-- right under the words it opens, above the photos -->
           {#if long[p.id] && !open[p.id]}<span class="more"><Button kind="plain" size="s" onclick={() => { open[p.id] = true; }}>{t('common.more')}</Button></span>{/if}
           <!-- the photos (up to 4, the channel's album): a tap shows them whole -->
