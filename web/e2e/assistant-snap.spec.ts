@@ -9,7 +9,7 @@ test.use({ qaArgs: ['--demo'] });
 const tr = (k: keyof typeof ru) => ru[k] as string;
 const reply = 'The library is on the second floor.';
 
-const DOOR = '.sheet, .door, .panel:has(> .stage)'; // the assistant's sheet, the door's disc, the map
+const DOOR = '.sheet, .kb-door, .panel:has(> .stage)'; // the assistant's sheet, the door's disc, the map
 const MOMENTS = [0, 80, 160, 240, 320];
 
 async function holdMotion(page: Page) {
@@ -151,7 +151,7 @@ test('the map opens out of the menu and folds back into it', async ({ open, page
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const item = await mapItem(page, tr('map.open'));
   await holdMotion(page);
-  const door = page.locator('.door'), floors = page.getByRole('group', { name: tr('map.floors') });
+  const door = page.locator('.kb-door'), floors = page.getByRole('group', { name: tr('map.floors') });
   const frames = async (phase: string) => {
     await expect(door).toBeAttached();
     for (const at of MOMENTS) {

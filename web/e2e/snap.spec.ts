@@ -715,7 +715,7 @@ for (const v of ['dock', 'top'] as const) {
       for (const ms of at) {
         await p.page.evaluate((t) => { for (const a of document.getAnimations()) {
           const el = (a.effect as KeyframeEffect).target;
-          if (a instanceof CSSAnimation || !el?.closest('.door, [role=dialog]')) continue;
+          if (a instanceof CSSAnimation || !el?.closest('.kb-door, [role=dialog]')) continue;
           a.pause(); a.currentTime = t;
         } }, ms);
         if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/kri-door-${name}-${ms}-${info.project.name}.png` });

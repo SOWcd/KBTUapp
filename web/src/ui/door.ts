@@ -26,7 +26,7 @@ const play = (el: Element, frames: Keyframe[], opts: KeyframeAnimationOptions) =
 function disc(panel: HTMLElement, from: From) {
   clear();
   const w = document.createElement('div'), d = document.createElement('i'), s0 = (2 * from.r) / D;
-  w.className = 'door';
+  w.className = 'kb-door';
   const bg = getComputedStyle(panel).backgroundColor;
   if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') d.style.backgroundColor = bg;
   const svg = from.glyph ?? from.el?.querySelector('svg'), g = svg ? svg.cloneNode(true) as SVGElement : null;
