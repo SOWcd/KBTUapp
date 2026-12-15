@@ -1,5 +1,5 @@
 """SMP applications and the organizing club's private list, under ENABLE_MC_SMP."""
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, Header
 from fastapi.responses import Response
 
 from ..app import Con, Me, NoStore
@@ -32,3 +32,19 @@ def add(api: APIRouter, s: Setup) -> None:
     def mc_csv(con: Con, u: int, o: int, e: int, k: str):
         return Response(mc_smp.export(con, s.cfg, u, o, e, k), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": 'attachment; filename="kbtu-smp.csv"', "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+    @api.get("/api/mc/sync-token")
+    def mc_sync_state(con: Con, v: Me, _: NoStore):
+        return mc_smp.sync_state(con, v, s.cfg)
+
+    @api.post("/api/mc/sync-token")
+    def mc_sync_rotate(con: Con, v: Me, _: NoStore):
+        return mc_smp.sync_rotate(con, v, s.cfg)
+
+    @api.delete("/api/mc/sync-token")
+    def mc_sync_revoke(con: Con, v: Me, _: NoStore):
+        return mc_smp.sync_revoke(con, v, s.cfg)
+
+    @api.get("/api/mc/whitelist")  # the organizer's game server, with its token; no app session
+    def mc_sync_pull(con: Con, _: NoStore, authorization: str = Header("")):
+        return mc_smp.sync_pull(con, s.cfg, authorization)

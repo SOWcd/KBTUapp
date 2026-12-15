@@ -1154,6 +1154,13 @@ CREATE TABLE mc_applications (
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
     );
+CREATE TABLE mc_sync_tokens (
+        org_id INTEGER PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
+        digest BLOB NOT NULL UNIQUE,
+        created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL,
+        fetched_at INTEGER
+    );
 CREATE TABLE member_codes (  -- a row per code asked for: the day's caps count them, the newest is the one that works
       id INTEGER PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

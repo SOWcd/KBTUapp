@@ -848,4 +848,12 @@ MIGRATIONS: list[tuple[int, str]] = [
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
     );"""),
+    # The organizer's game server pulls its whitelist with one revocable token per org; only its digest is kept.
+    (331, """CREATE TABLE mc_sync_tokens (
+        org_id INTEGER PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
+        digest BLOB NOT NULL UNIQUE,
+        created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL,
+        fetched_at INTEGER
+    );"""),
 ]

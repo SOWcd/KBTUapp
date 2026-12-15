@@ -9,9 +9,11 @@ import csv
 import hashlib
 import hmac
 import io
+import json
 import re
 import secrets
 import sqlite3
+import uuid
 
 from ..db import tx
 from ..texts.exports import _cell
@@ -152,6 +154,64 @@ def whitelist(con, cfg) -> str:
     return out.getvalue()
 
 
+SYNC_GAP = 20  # seconds between two pulls of one token; the server's cron asks every few minutes
+
+
+def offline_uuid(nick: str) -> str:
+    """An offline-mode server's player id: Java's UUID.nameUUIDFromBytes("OfflinePlayer:" + name), case-sensitive."""
+    return str(uuid.UUID(bytes=hashlib.md5(f"OfflinePlayer:{nick}".encode()).digest(), version=3))
+
+
+def _sync_state(con, oid: int) -> dict:
+    r = one(con, "SELECT created_at, fetched_at FROM mc_sync_tokens WHERE org_id = ?", oid)
+    return {"since": r[0] if r else None, "fetchedAt": r[1] if r else None}
+
+
+def sync_state(con, v: Viewer, cfg) -> dict:
+    with tx(con, write=False):
+        return _sync_state(con, _team(con, v, cfg))
+
+
+def sync_rotate(con, v: Viewer, cfg) -> dict:
+    """A new token for the org's game server, shown once; the old one stops working. Only its digest is stored."""
+    token = secrets.token_urlsafe(32)
+    with tx(con):
+        oid = _team(con, v, cfg)
+        con.execute("""INSERT INTO mc_sync_tokens (org_id, digest, created_by, created_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT(org_id) DO UPDATE SET digest = excluded.digest, created_by = excluded.created_by,
+            created_at = excluded.created_at, fetched_at = NULL""", (oid, hashlib.sha256(token.encode()).digest(), v.id, core.now()))
+        log_action(con, v.id, "mc_sync_token", f"org:{oid}")
+        return {**_sync_state(con, oid), "token": token}
+
+
+def sync_revoke(con, v: Viewer, cfg) -> dict:
+    with tx(con):
+        oid = _team(con, v, cfg)
+        con.execute("DELETE FROM mc_sync_tokens WHERE org_id = ?", (oid,))
+        log_action(con, v.id, "mc_sync_revoke", f"org:{oid}")
+        return _sync_state(con, oid)
+
+
+def sync_pull(con, cfg, authorization: str) -> list[dict]:
+    """The game server's whitelist: offline uuid, nick and join code per application, nothing else about a person."""
+    m = re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})", authorization or "")
+    if not m:
+        raise ApiError("unauthorized")
+    with tx(con):
+        r = one(con, "SELECT org_id, created_by, fetched_at FROM mc_sync_tokens WHERE digest = ?", hashlib.sha256(m[1].encode()).digest())
+        # The issuer's current right, like the CSV link: a lost recruitment role, ban or org change stops the token.
+        if not r or r["org_id"] != _team(con, Viewer(r["created_by"], "user", True), cfg):
+            raise ApiError("forbidden")
+        t = core.now()
+        if r["fetched_at"] is not None and 0 <= t - r["fetched_at"] < SYNC_GAP:
+            raise ApiError("rate_limited")
+        con.execute("UPDATE mc_sync_tokens SET fetched_at = ? WHERE org_id = ?", (t, r["org_id"]))
+        out = [{"uuid": offline_uuid(a["nickname"]), "name": a["nickname"], "code": a["join_code"]} for a in _list(con, cfg)]
+        log_action(con, r["created_by"], "mc_sync", f"org:{r['org_id']}", json.dumps({"n": len(out)}))
+        return out
+
+
 def forget(con) -> None:
     if core.now() >= ERASE:
         con.execute("DELETE FROM mc_applications")
+        con.execute("DELETE FROM mc_sync_tokens")
