@@ -1143,6 +1143,17 @@ CREATE TABLE map_flaws (
       created_at INTEGER NOT NULL,
       done_at    INTEGER
     ) STRICT;
+CREATE TABLE mc_applications (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        discord TEXT NOT NULL CHECK (length(discord) BETWEEN 1 AND 80),
+        join_code TEXT NOT NULL UNIQUE,
+        consent TEXT NOT NULL,
+        consent_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
 CREATE TABLE member_codes (  -- a row per code asked for: the day's caps count them, the newest is the one that works
       id INTEGER PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -836,4 +836,16 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE fchan_signed ADD COLUMN anon INTEGER NOT NULL DEFAULT 0 CHECK (anon IN (0, 1));
     ALTER TABLE fchan_signed ADD COLUMN nick_a INTEGER;
     ALTER TABLE fchan_signed ADD COLUMN nick_n INTEGER;"""),
+    # One seasonal application per student; the index arbitrates simultaneous nickname claims.
+    (330, """CREATE TABLE mc_applications (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        discord TEXT NOT NULL CHECK (length(discord) BETWEEN 1 AND 80),
+        join_code TEXT NOT NULL UNIQUE,
+        consent TEXT NOT NULL,
+        consent_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );"""),
 ]

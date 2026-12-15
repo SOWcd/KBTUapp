@@ -18,6 +18,8 @@ const kk: StaffDict = {
   'scr.start': "Белгілеуді бастау",
   'scr.finish': "Аяқтау",
   'scr.csv': "Тізімді жүктеп алу",
+  'mc.export': "CSV жүктеу",
+  'mc.empty': "Әзірге өтінім жоқ",
   'scr.scan': "Телефон камерасын QR-ға бағытта",
   'scr.joining': "тағы {n} адам KBTU арқылы кіріп жатыр",
   'scr.done': "белгіленді",

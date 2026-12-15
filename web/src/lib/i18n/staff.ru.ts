@@ -20,6 +20,8 @@ const ru = {
   'scr.start': "Начать отметку",
   'scr.finish': "Завершить",
   'scr.csv': "Скачать список",
+  'mc.export': "Скачать CSV",
+  'mc.empty': "Заявок пока нет",
   'scr.scan': "Наведи камеру телефона на QR",
   'scr.joining': "ещё {n} входят через KBTU",
   'scr.done': "отмечено",
