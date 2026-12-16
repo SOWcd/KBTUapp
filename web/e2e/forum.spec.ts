@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import ru from '../src/lib/i18n/ru';
 
 const s = (k: keyof typeof ru) => ru[k] as string; // qa's people are Russian-speaking: the app opens in Russian
+const FACE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const POST = 'Does anyone have a spare laptop charger in the library today? Mine died before the exam.';
 
 /** Ali, qa's student, with the launch's moments out of the way: a few seconds in they open over whatever is on
@@ -90,6 +91,8 @@ test('a new post is held for a moderator and says so, with no error', async ({ p
 // fchannel.CHECK_OVER): the server test test_fchannel.py covers it with a moved clock, which a browser can't.
 
 test("a post's comments open in the app: read the talk, write a comment, see it there", async ({ page, qa, open }) => {
+  // Ali with a photo (qa's people have none): his new comment shows it at once, as the composer's "Send as" does
+  await page.route(/\/api\/me(\?|$)/, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), avatar: FACE } }); });
   const ali = await openAli(page, qa, open);
   const p = await forum(ali);
   const post = p.locator('article', { hasText: 'Who wants to team up for the hackathon' });
@@ -112,6 +115,7 @@ test("a post's comments open in the app: read the talk, write a comment, see it 
   await thread.getByRole('button', { name: s('cm.send') }).click();
   const mine = thread.getByText(text);
   await expect(mine).toBeVisible();
+  await expect(thread.locator('.c', { hasText: text }).locator('img')).toHaveAttribute('src', FACE);
   await expect(thread.getByRole('textbox')).toHaveValue('');
   await expect(p.getByText(s('common.error'))).toHaveCount(0);
   // the server kept it: closed and opened again, it is still in the thread

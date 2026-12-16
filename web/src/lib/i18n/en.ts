@@ -203,7 +203,7 @@ const en: Dict = {
   'fcr.heldSay': "A moderator will look at the reply",
   'fct.title': "Comments",
   'fct.empty': "No comments yet — be the first",
-  'fct.ph': "Your comment, under your name",
+  'fct.ph': "Comment as yourself",
   'fct.tg': "Open in Telegram",
   'fct.slow': "Too often. Wait 10 seconds between comments; at most 60 a day.",
   'fct.own': "This is your anonymous post: answer it as the mask, from the ⋯ on its card.",
