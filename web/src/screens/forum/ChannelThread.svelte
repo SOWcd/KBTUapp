@@ -3,14 +3,17 @@
   // the app's and the Telegram group's (those with their Telegram display name), oldest first. Mine go to the bot, which
   // posts them under the post in the channel's discussion under my short name or a mask of their own (the composer's
   // "Send as"), after the same AI look and the same moderators as an anonymous author's reply; they say where they stand
-  // until they're out, each deletable (my Telegram ones too: the bot deletes them in the group). Anyone else's has Report (as /report in the group). One quiet row opens the talk
-  // in Telegram for whoever wants it there.
+  // until they're out, each deletable (my Telegram ones too: the bot deletes them in the group). Anyone else's has Report (as /report in the group).
+  // It reads as the talk it mirrors: the others' on the left with their faces, mine on the right; a tap on one opens
+  // its menu (copy, delete or report), so no row carries a button nobody needs most days. The post's words lead it,
+  // quoted, with the round button that opens the talk in Telegram for whoever wants it there.
   // My own anonymous post has no composer: I answer it as the mask (ChannelReply), a signed comment would pair us.
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Flag from '@lucide/svelte/icons/flag';
+  import Copy from '@lucide/svelte/icons/copy';
   import { api, ApiErr, type ChannelComment, type Id } from '../../lib/api';
   import { session } from '../../lib/state/session.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
@@ -23,17 +26,19 @@
   import { ago, nowTs } from '../../lib/time';
   import Sheet from '../../ui/Sheet.svelte';
   import Avatar from '../../ui/Avatar.svelte';
-  import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Composer from '../../ui/Composer.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import TelegramMark from '../../ui/TelegramMark.svelte';
+  import { menu, type MenuItem } from '../../ui/menu';
+  import { copyText } from '../../ui/copy';
 
   let { overlay, post }: { overlay: Overlay; post: { id: Id; body: string; mine: boolean; anon: boolean; link: string } } = $props();
   const pid = untrack(() => post.id);
   let items = $state<ChannelComment[] | null>(null);
   let draft = $state(''), sending = $state(false), why = $state<string | null>(null), anon = $state(false);
+  let list = $state<HTMLDivElement>();
   const student = $derived(session.me?.demo || (!!session.me?.student && !session.me.student.manual));
   const mayWrite = $derived(student && !(post.mine && post.anon));
   const rule = $derived(broken(draft));
@@ -62,6 +67,7 @@
     if (text.length < 2 || rule || sending) return;
     const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon, nick: null, name: anon ? null : session.me?.name ?? null, person: anon ? null : session.me ?? null, tg: false };
     items = [...(items ?? []), temp]; draft = ''; why = null; haptic.select();
+    void tick().then(() => list?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' })); // mine, in sight above the field
     try {
       const r = await api.newChannelComment(pid, text, temp.anon);
       items = (items ?? []).map((c) => (c.id === temp.id ? { ...temp, id: r.id, state: r.state } : c));
@@ -86,42 +92,53 @@
     haptic.ok();
     try { await api.reportChannelComment(pid, c); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
+
+  // a tap on a comment: what can be done with it
+  function more(e: MouseEvent, c: ChannelComment) {
+    haptic.tap();
+    const items: MenuItem[] = [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) }];
+    if (c.mine && c.id > 0) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void drop(c) });
+    else if (!c.mine && student && !session.me?.demo) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
+    menu(e.currentTarget as Element, items, c.mine ? 'end' : 'start');
+  }
 </script>
 
 <Sheet {overlay} icon={MessageCircle} tall title={t('fct.title')}>
-  <p class="post">{post.body}</p>
+  <div class="top">
+    <div class="quote"><p class="post">{post.body}</p></div>
+    {#if !session.me?.demo}<IconButton icon={TelegramMark} size="s" label={t('fct.tg')} onclick={() => { haptic.tap(); openLink(post.link); }} />{/if}
+  </div>
   {#if items === null}
     <Skeleton kind="rows" n={2} />
   {:else if !items.length}
     <EmptyState icon={MessageCircle} title={t('fct.empty')} />
   {:else}
-    <div class="list">
+    <div class="list" bind:this={list}>
       {#each items as c (`${c.tg ? 't' : 'a'}${c.id}`)}
-        <div class="c">
-          {#if c.anon}<span class="mask" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>
-          {:else}<Avatar person={c.person ?? { id: (c.name ?? '?').charCodeAt(0), name: c.name ?? '?' }} size={34} tappable={false} />{/if}
-          <div class="cb">
-            <span class="ch">
-              <b class="ellipsis">{c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}</b><i>{ago(c.at)}</i>
-              {#if c.mine && c.id > 0}<span class="more"><IconButton icon={Trash2} kind="plain" size="s" label={t('fc.delete')} onclick={() => drop(c)} /></span>
-              {:else if !c.mine && student && !session.me?.demo}<span class="more"><IconButton icon={Flag} kind="plain" size="s" label={t('cm.report')} onclick={() => report(c)} /></span>{/if}
-            </span>
-            <p class="selectable">{c.body}</p>
-            {#if c.mine && c.state !== 'sent'}<span class="st" class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}
-          </div>
+        <div class="c" class:mine={c.mine}>
+          {#if !c.mine}
+            {#if c.anon}<span class="mask" aria-hidden="true"><VenetianMask size={16} strokeWidth={2} /></span>
+            {:else}<Avatar person={c.person ?? { id: (c.name ?? '?').charCodeAt(0), name: c.name ?? '?' }} size={32} tappable={false} />{/if}
+          {/if}
+          <button class="b" class:new={c.id < 0} class:wait={c.mine && (c.state === 'checking' || c.state === 'soon')} aria-haspopup="menu" onclick={(e) => more(e, c)}>
+            <!-- whose: the others' names; on mine only the mask, so what I sent anonymously says so -->
+            {#if !c.mine}<b class="who ellipsis">{c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}</b>
+            {:else if c.anon}<b class="who ellipsis"><VenetianMask size={13} strokeWidth={2.2} aria-hidden="true" /> {nickName(c.nick) ?? t('bd.asAnon')}</b>{/if}
+            <span class="tx">{c.body}</span><i>{ago(c.at)}</i>
+          </button>
+          {#if c.mine && c.state !== 'sent'}<span class="st" class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}
         </div>
       {/each}
     </div>
   {/if}
-  {#if !session.me?.demo}<div class="tg"><Button kind="plain" size="s" onclick={() => { haptic.tap(); openLink(post.link); }}>{#snippet icon()}<TelegramMark size={16} />{/snippet}{t('fct.tg')}</Button></div>{/if}
 
   {#snippet footer()}
     {#if mayWrite}
       <div class="compose">
         {#if why}<span class="hint" role="status">{why}</span>
         {:else if rule}<span class="hint" role="status">{t(HINT[rule])}</span>{/if}
-        <Composer bind:value={draft} placeholder={t(anon ? 'fct.phAnon' : 'fct.ph')} maxlength={1000} {sending} label={t('cm.send')} onsend={send}
-          as={session.me ? { me: session.me, anon, onchange: (v) => (anon = v) } : undefined} />
+        <div class="bar"><Composer pill bind:value={draft} placeholder={t(anon ? 'fct.phAnon' : 'fct.ph')} maxlength={1000} {sending} label={t('cm.send')} onsend={send}
+          as={session.me ? { me: session.me, anon, onchange: (v) => (anon = v) } : undefined} /></div>
       </div>
     {:else if post.mine && post.anon}
       <p class="fs-sub dim off">{t('fct.own')}</p>
@@ -130,22 +147,36 @@
 </Sheet>
 
 <style>
-  .post { margin: 0 var(--s-1) var(--s-4); font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-3); white-space: pre-line;
-    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .list { display: flex; flex-direction: column; gap: var(--s-4); padding-bottom: var(--s-2); }
-  .c { display: flex; gap: 10px; align-items: flex-start; }
-  .mask { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--surface-3); color: var(--text); }
-  .cb { flex: 1; min-width: 0; }
-  .ch { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 26px; }
-  .ch b { font: 600 var(--fs-body)/1.3 var(--font-text); min-width: 0; }
-  .ch i { flex: none; font: 450 var(--fs-cap)/1 var(--font-text); font-style: normal; color: var(--text-3); }
-  /* the 36 px button inside a 26 px line: its hit area reaches past it */
-  .more { margin: -5px -8px -5px auto; flex: none; color: var(--text-3); --plain-ink: var(--text-3); }
-  .cb p { margin-top: 3px; font: 450 var(--fs-body)/1.45 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .st { display: block; margin-top: 2px; font: 450 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); }
+  /* the post the talk is about: its words quoted beside a bar, three lines; Telegram's button at the row's end */
+  .top { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-1) 0 var(--s-5); }
+  .quote { position: relative; flex: 1; min-width: 0; padding-left: 13px; }
+  .quote::before { content: ''; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; border-radius: var(--r-full); background: var(--text-3); }
+  .post { font: 450 var(--fs-sub)/1.4 var(--font-text); color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .list { display: flex; flex-direction: column; gap: var(--s-3); padding-bottom: var(--s-2); }
+  /* the others': the face at the bubble's foot, the corner beside it tight; mine: on my side, what stands with it under it */
+  .c { display: flex; align-items: flex-end; gap: var(--s-2); }
+  .c.mine { flex-direction: column; gap: var(--s-1); }
+  .mask { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill-2); color: var(--text); }
+  .b { min-width: 0; max-width: 84%; padding: 8px 13px 9px; border-radius: var(--r-l) var(--r-l) var(--r-l) var(--r-xs); background: var(--surface); text-align: left;
+    font: var(--type-body); letter-spacing: var(--track-body); color: var(--text); transition: transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
+  .b:active { transform: scale(0.98); opacity: 0.85; }
+  .mine .b { border-radius: var(--r-l) var(--r-l) var(--r-xs) var(--r-l); background: var(--fill-2); transform-origin: 100% 100%; }
+  /* on its way (the AI's look, the bot's send): paler until it is out */
+  .b.wait { opacity: 0.6; }
+  .b.new { animation: send var(--t-base) var(--ease) backwards; }
+  @keyframes send { from { opacity: 0; transform: translateY(14px) scale(0.92); } }
+  .who { display: block; margin-bottom: 1px; font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
+  .who :global(svg) { vertical-align: -2px; }
+  .tx { white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* when: at the end of the last line when it fits there, else under it, at the right */
+  .b i { float: right; margin: 5px 0 -1px var(--s-3); font: 450 var(--fs-micro)/1.3 var(--font-text); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .st { margin-right: var(--s-1); font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); }
   .st.warn { color: var(--warning-text); }
-  .tg { display: flex; justify-content: center; margin-top: var(--s-4); }
   .compose { display: flex; flex-direction: column; gap: var(--s-2); width: 100%; }
-  .hint { font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--danger-text); }
+  /* the field's translucent ground on the sheet's own colour: what scrolls under the footer never shows through it */
+  .bar { border-radius: var(--r-xl); background: var(--sheet); }
+  .hint { padding: 0 var(--s-3); font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--danger-text); }
   .off { width: 100%; padding: var(--s-3); text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .b.new { animation: none; } .b:active { transform: none; } }
 </style>

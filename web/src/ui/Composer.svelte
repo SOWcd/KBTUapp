@@ -4,7 +4,8 @@
   // placeholder says which one is on (the caller's words), never a silent toggle.
   //   value (bindable), placeholder, onsend, sending (the button spins), maxlength, label (the send button's name)
   //   as  { me, anon, onchange }: me as the first choice, anonymous (the mask) as the second
-  //   pill  one rounded field with the send button inside its right end (the AI apps' bar: the assistant)
+  //   pill  one rounded field with the send button inside its right end (the AI apps' bar: the assistant; with `as`,
+  //     my face inside its left end: the forum's comments)
   //   glass  the pill as the screen's floating glass bar (the assistant, a whole-screen page: never inside a sheet's
   //     own surface); lead: a control before the field, tools: more before the send button (a mic)
   //   focus  takes the focus as it mounts (a stand-in field may hold it till then: App's assistant); its words count as unsent;
@@ -62,6 +63,10 @@
   /* the pill: the field's ground on the whole bar, the button 4 px in from its right end; a pill on one line (28 px past its half height), a rounded block as it grows */
   .pill { gap: 0; padding: 4px; border-radius: var(--r-xl); background: var(--fill); }
   .pill textarea { min-height: var(--ctl-s); padding: 7px var(--s-2) 7px var(--s-4); background: none; border-radius: 0; }
+  /* "send as" inside the pill: the send button's size at the other end, its hit area still 44 */
+  .pill .as { position: relative; width: var(--ctl-s); height: var(--ctl-s); }
+  .pill .as::after { content: ''; position: absolute; inset: -4px; }
+  .pill .as + textarea { padding-left: var(--s-2); }
   /* the glass bar: taller, its round controls 6 px in; a lead control takes the field's own inset */
   .bar { padding: 6px; border-radius: var(--r-l); background-color: var(--glass-regular); --plain-ink: var(--text-2); }
   .led textarea { padding-left: var(--s-1); }
