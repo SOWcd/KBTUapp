@@ -329,6 +329,9 @@ def _broadcast(con, name: str, url: str, target: str | None = None, platform: st
         sys.exit("broadcast: expected an https://t.me/ URL")
     if not all(texts.broadcast_message(lang, name) for lang in texts.BOT):
         sys.exit("broadcast: expected a translated bot template with a button and no required fields")
+    from .outbox import CAPTION, picture
+    if picture(name) and any(len(texts.broadcast_message(lang, name)[0]) > CAPTION for lang in texts.BOT):
+        sys.exit(f"broadcast: a template with a picture is a caption of at most {CAPTION} characters")
     dry = target == "--dry"
     with db.tx(con, write=not dry):
         if not one(con, "SELECT 1 FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0"):
