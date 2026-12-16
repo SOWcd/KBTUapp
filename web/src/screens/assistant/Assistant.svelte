@@ -11,8 +11,7 @@
   // it is kept or sent by us; the student calls or writes themselves). When KRI didn't know, "Ask a person" (ASK): the
   // help desk's composer with the question in it, sent only on the student's tap.
   // It reads as a chat: my question is my own message on the right, the answer plain words on the left, and while the
-  // answer is being written a small turning ball waits in its place. It opens out of its button and folds back into it
-  // (ui/door.ts through Sheet's `shut`).
+  // answer is being written a small turning ball waits in its place.
   // Black and white: its one object is the folded particle ribbon (Particles), the colour stays in the content.
   import { untrack } from 'svelte';
   import Navigation from '@lucide/svelte/icons/navigation';
@@ -63,6 +62,7 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Particles from './Particles.svelte';
+  import './orb';
   import { keyboard as kbd } from '../../lib/state/keyboard.svelte';
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
 
@@ -254,15 +254,14 @@
 
 </script>
 
-<!-- The ground catches taps until Sheet removes this overlay, its entrance and exit included; it paints nothing: the
-     page shows round the screen as it grows out of its button and shrinks back into it. -->
+<!-- The ground stays opaque and catches taps until Sheet removes this overlay, including its entrance and exit. -->
 <div class="ground" aria-hidden="true"></div>
 <Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
   <div class="list" class:welcome={!chat.turns.length} style:--kb="{kbd.h}px" bind:this={list}>
     {#if !chat.turns.length}
       <div class="exhibit ds" class:writing={kbd.h > 0}>
         <div class="stage">
-          <div class="sculpture">
+          <div class="sculpture" data-iris-to>
             <Particles size={256} energy={rec || hearing ? 1 : draft.trim() ? 0.5 : 0} hold={covered || overlay.closing} />
           </div>
         </div>
@@ -354,7 +353,7 @@
 </Sheet>
 
 <style>
-  .ground { position: absolute; inset: 0; z-index: var(--z-sheet); }
+  .ground { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--bg); }
   .list, .dock { width: 100%; max-width: 560px; margin-inline: auto; }
   .list { display: flex; flex-direction: column; gap: var(--s-3); min-height: 100%; padding-block: var(--s-2); }
   .welcome { height: calc(100% - var(--kb)); min-height: min-content; padding-block: 0; }
