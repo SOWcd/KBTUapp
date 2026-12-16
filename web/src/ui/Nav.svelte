@@ -61,7 +61,7 @@
     if (d?.on && preview != null) { const i = preview; preview = null; goTab(tabs[i]); }
     else preview = null;
   }
-  // the button, swollen under the finger (--swell), gives as it is let go and springs back as the map or KRI opens out of it (ui/door.ts)
+  // the button, swollen under the finger (--swell), gives as it is let go and springs back as the map (CampusMap's iris) or KRI grows out of it
   const give = (b: HTMLElement) => b.animate([{ transform: 'scale(1.06)' }, { transform: 'scale(0.9)', offset: 0.35 }, { transform: 'scale(1.06)', offset: 0.75 }, { transform: 'scale(1)' }], { duration: motion().slow, easing: 'ease-out' });
   function openMap(e: MouseEvent) { give(e.currentTarget as HTMLElement); openMapFrom(e); }
   // the chunk on the press, not the click: by the release it has been loading for the whole press
@@ -97,7 +97,7 @@
     if (held) { held = false; return; }
     if (!kri) return openMap(e);
     if (!calm()) {
-      irisFrom(e);
+      irisFrom(e, true);
       give(e.currentTarget as HTMLElement);
     }
     sheets.assistant();

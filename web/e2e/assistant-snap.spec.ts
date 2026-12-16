@@ -1,6 +1,6 @@
-// KRI opens out of its button and folds back into it (ui/door.ts), and no tap reaches the Forum under it meanwhile;
-// the map does the same from the menu. CI keeps these pictures for review (the door stopped at moments of its way, an
-// answer on its way, the chat); the conversation is a fixture, never a student's question or an AI provider call.
+// KRI must cover the Forum even while its panel fades or shrinks; the map opens from the menu. CI keeps these pictures
+// for review (the motion stopped at moments of its way, an answer on its way, the chat); the conversation is a fixture,
+// never a student's question or an AI provider call.
 import type { Page } from '@playwright/test';
 import { test, expect, settled, mapItem } from './fixtures';
 import ru from '../src/lib/i18n/ru';
@@ -9,7 +9,7 @@ test.use({ qaArgs: ['--demo'] });
 const tr = (k: keyof typeof ru) => ru[k] as string;
 const reply = 'The library is on the second floor.';
 
-const DOOR = '.sheet, .panel:has(> .stage)'; // the assistant's sheet, the map
+const DOOR = '.sheet, .kri-spark, .panel:has(> .stage)'; // the assistant's sheet and its glyph in flight, the map
 const MOMENTS = [0, 50, 100, 160, 240]; // five at most: a close held longer than 2 s is swept (ui.svelte.ts sweep)
 
 async function holdMotion(page: Page) {
@@ -23,7 +23,7 @@ async function holdMotion(page: Page) {
   }, DOOR);
 }
 
-/** the door's own animations (script-made, never a CSS loop) moved to `at` ms; null: to their end */
+/** the opening's own animations (script-made, never a CSS loop) moved to `at` ms; null: to their end */
 async function moveMotion(page: Page, at: number | null) {
   await page.evaluate(({ sel, at }) => {
     for (const a of document.getAnimations()) {
@@ -92,6 +92,8 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
       await expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
     };
     const covered = async (phase: string) => {
+      await expect(ground).toHaveCSS('background-color', theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(242, 242, 247)');
+      await expect(ground).toHaveCSS('opacity', '1');
       expect(await ground.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
       expect(await forum.evaluate((el) => {
         for (const x of [1, innerWidth / 2, innerWidth - 1]) for (const y of [1, innerHeight / 2, innerHeight - 1]) {
@@ -122,7 +124,7 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await frames('close');
     await expect(sheet).toHaveCount(0);
     await expect(ground).toHaveCount(0);
-    // A saved conversation opens the same way, onto the chat.
+    // A saved conversation has no large sphere: its opening takes the separate lift animation.
     await openKri();
     await frames('reopen');
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
@@ -141,8 +143,8 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
   });
 }
 
-// the map out of the menu's button and back into it: the same door
-test('the map opens out of the menu and folds back into it', async ({ open, page }, info) => {
+// the map's opening and closing from the menu, stopped at moments of its way
+test('the map opens from the menu and closes', async ({ open, page }, info) => {
   const theme = info.project.metadata.theme as string;
   await page.addInitScript((theme) => { localStorage.setItem('kb-lang', 'ru'); localStorage.setItem('kb-theme', theme); }, theme);
   const p = await settled(await open('Ali'));

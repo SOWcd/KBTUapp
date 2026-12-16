@@ -1,13 +1,11 @@
 // Openers for the sheets that are reachable from anywhere (any avatar opens the profile card, any
 // event row opens the event). Each is written once, in openers.ts (it fills `sheets` as it loads; App imports it), or
 // for the few that need App's state or its components, in App.svelte; components call these, so no import cycles.
-// This module imports types only (and the door, which touches the window only when called): ui.svelte.ts imports it,
-// and so do the unit tests that run without a window.
+// This module imports types only: ui.svelte.ts imports it, and so do the unit tests that run without a window.
 import type { EventCard, Id, LinkCard } from '../api';
 import type { AskCtx } from './assistant.svelte';
 import type { openers } from './openers';
 import type { Overlay } from './ui.svelte';
-import { doorOpen, doorShut, type From } from '../../ui/door';
 
 export type SheetKey = number | string;
 
@@ -23,26 +21,43 @@ export function returnToSheet(stack: Overlay[], component: Overlay['component'],
 export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean; drop?: { label: string; go: () => void } };
 export type InviteLanding = { code: string; card: LinkCard; alreadyRegistered: boolean };
 
-/** where the map was opened from (the control): it opens out of there and goes back into it (mapDoor.ts) */
-export const mapFrom: { at: From | null } = { at: null };
-/** The iris: a screen opens out of the round button that was pressed (ui/door.ts).
- *  The opener marks its place on the click; whichever Sheet, Pane or Feed mounts next takes it, once, if still fresh. */
-export type Iris = From;
-const place = (e: MouseEvent): From => {
-  const el = e.currentTarget as HTMLElement, r = el.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.min(r.width, r.height, 54) / 2, el };
-};
+/** where the map was opened from (the control's middle): it grows out of there and goes back towards it (mapDoor.ts) */
+export const mapFrom: { at: { x: number; y: number } | null } = { at: null };
+/** The iris: a screen opens out of the round button that was pressed (the map's opening, more often).
+ *  The opener marks its place on the click; whichever Sheet, Pane or Feed mounts next takes it, once, if still fresh.
+ *  fly (the assistant's button): the assistant's own opening and Back instead (screens/assistant/orb.ts, `kri`). */
+export type Iris = { x: number; y: number; r: number; el?: HTMLElement; fly?: boolean };
 let irisAt: (Iris & { t: number }) | null = null;
-export function irisFrom(e: MouseEvent) { irisAt = { ...place(e), t: performance.now() }; }
+export function irisFrom(e: MouseEvent, fly = false) {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  irisAt = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.min(r.width, r.height) / 2, el: e.currentTarget as HTMLElement, fly, t: performance.now() };
+}
+const peekIris = (): Iris | null =>
+  irisAt && performance.now() - irisAt.t < 1500 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? irisAt : null;
 export function takeIris(): Iris | null {
-  const i = irisAt && performance.now() - irisAt.t < 1500 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? irisAt : null;
-  irisAt = null;
+  const i = peekIris(); irisAt = null;
   return i;
 }
-export { doorOpen as irisOpen, doorShut as irisShut };
+const OUT = 'cubic-bezier(.32, .8, .3, 1)', BACK = 'cubic-bezier(.45, 0, .2, 1)';
+/** the assistant's opening and its Back (screens/assistant/orb.ts sets them as its chunk loads: out of the start chunk) */
+export const kri: { open?: (el: HTMLElement, i: Iris) => Animation; shut?: (el: HTMLElement, i: Iris) => Animation } = {};
+/** the circle opening over `el`, already in its place; clip-path only, the screen under it is painted once */
+export function irisOpen(el: HTMLElement, i: Iris): Animation {
+  if (i.fly && kri.open) return kri.open(el, i);
+  const b = el.getBoundingClientRect(), x = i.x - b.left, y = i.y - b.top;
+  return el.animate({ clipPath: [`circle(${i.r}px at ${x}px ${y}px)`, `circle(${Math.hypot(Math.max(x, b.width - x), Math.max(y, b.height - y))}px at ${x}px ${y}px)`] }, { duration: 520, easing: OUT });
+}
+/** ...and closing back into the place it opened from (Sheet `shut`): the same circle the other way, eased out at its end
+ *  as the map's (an ease-in close "hit like a hammer"), gone in its last third */
+export function irisShut(el: HTMLElement, i: Iris): Animation {
+  if (i.fly && kri.shut) return kri.shut(el, i);
+  const b = el.getBoundingClientRect(), x = i.x - b.left, y = i.y - b.top;
+  return el.animate({ clipPath: [`circle(${Math.hypot(Math.max(x, b.width - x), Math.max(y, b.height - y))}px at ${x}px ${y}px)`, `circle(${i.r}px at ${x}px ${y}px)`], opacity: [1, 1, 0] }, { duration: 440, easing: BACK, fill: 'forwards' });
+}
 /** open the map out of the control that was pressed, wherever that control lives */
 export function openMapFrom(e: MouseEvent) {
-  mapFrom.at = place(e);
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  mapFrom.at = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   sheets.map();
 }
 

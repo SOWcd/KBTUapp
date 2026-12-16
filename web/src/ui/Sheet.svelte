@@ -23,7 +23,7 @@
   // Without one, text typed here and not sent asks before a hand closes it (a pull lost a club's application).
   // see: the page stays bright above it and the sheet takes at most the lower part, so what it changes shows live above
   // (my lanyard while I dress it)
-  // shut: opened out of a round button (the iris), it closes back into that place, the same flight the other way; a
+  // shut: opened out of a round button (the iris), it closes back into that place, the same circle the other way; a
   // pull closes as a pull does, down from under the finger
   // bleed: its content starts with a picture that takes the sheet's top edge to edge; the grip lies on it
   // glassfoot: the footer is a glass bar; the body shows through it instead of dissolving above it.
@@ -172,7 +172,7 @@
     const dim = getComputedStyle(scrim).opacity;
     lift.cancel();
     if (shut && iris && !fromY && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      chrome(); chrome = () => {}; // the bar comes back now, its button under the shrinking screen
+      chrome(); chrome = () => {}; // the bar comes back now, its button under the closing circle
       const c = irisShut(panel, iris), ms = c.effect!.getComputedTiming().duration as number;
       scrim.animate([{ opacity: dim }, { opacity: 0 }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
       c.onfinish = () => removeOverlay(overlay.id);

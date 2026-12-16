@@ -65,8 +65,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +100 for the Today card's three looks (158,323 measured): lib/ux.ts, the start, reads which one this device shows.
  *  +200 for the iPhone's own back swipe (+200 measured): lib/tg.ts ends what our Back animates after it.
  *  +500 for the assistant button's flight (+448 measured, when its path and the looks switch were the start; its path
- *  then lived in the assistant's chunk; since Dec 15 every such opening is ui/door.ts, the start's again, and the
- *  looks switch is gone).
+ *  now lives in the assistant's chunk, screens/assistant/orb.ts: lower this by what the next measure gives back).
  *  +400 for @lucide/svelte 1.51 -> 1.87 (PR 982: +386 measured): its icons' shared code grew, nothing of ours did. */
 const MAX_START_GZIP = 159_500;
 

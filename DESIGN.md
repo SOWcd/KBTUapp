@@ -69,7 +69,6 @@ Nested radius = outer radius − padding (min 8).
 - **Easing:** `--ease-standard` by default, `--ease-out` for entrances, `--ease-in` for exits.
 - **Sheet:** Svelte `spring({ stiffness: 0.14, damping: 0.82 })`, interruptible, follows the finger.
 - **Press:** scale `.97` and opacity `.85`. Animate only `transform` and `opacity`.
-- **Door** (`web/src/ui/door.ts`): a screen opened from a round control (the assistant, the map, the Feed, the Gallery, the News) comes out of it: the screen itself, its content in it, grows from the control's place and size to the edges (320ms, sharp start, no bounce); Back shrinks it home into the control (260ms). One box, transform and opacity; never a clip-path, never a stand-in disc. Reduced motion: the plain fade or rise.
 - **Shimmer:** `--shimmer-gradient` sweeping 1.6s linear, clipped by the object's own radius. Allowed in Skeleton, loading covers and assistant answer placeholders. Never on page backgrounds, never full-screen.
 - **Particles** (`ParticleField` primitive):
   - Monochrome points in `--particle-color` on `bg`, slow drift with gyro or pointer parallax.

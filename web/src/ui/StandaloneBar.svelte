@@ -24,12 +24,9 @@
 
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
   let launching = $state(false), grid = $state<HTMLDivElement>();
-  // a tile's place opens out of the menu's pill (the shelf folds away under the finger) and goes back into it (ui/door.ts)
-  let pill = $state<HTMLButtonElement>();
-  const out = () => ({ currentTarget: pill }) as unknown as MouseEvent;
-  const iris = (page: 'feed' | 'gallery' | 'news') => () => { irisFrom(out()); sheets[page](); };
+  const iris = (page: 'feed' | 'gallery' | 'news') => (e: MouseEvent) => { irisFrom(e); sheets[page](); };
   const tiles = $derived([
-    ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: () => openMapFrom(out()), off: false }] : []),
+    ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: openMapFrom, off: false }] : []),
     { icon: Play, label: t('page.feed'), go: iris('feed'), off: !data.events.some((e) => e.status !== 'cancelled') },
     { icon: Images, label: t('gallery.title'), go: iris('gallery') },
     { icon: Newspaper, label: t('page.news'), go: iris('news') },
@@ -111,13 +108,13 @@
   <div class="glass glass-pill shelf" class:open={launching} class:tinted={!!tint} class:flat={onAndroid} aria-hidden="true"><span class="tone-base"></span></div>
   <button class="glass glass-pill side more" class:open={launching} class:away={shown} class:tinted={!!tint} class:flat={onAndroid} type="button" inert={shown}
     aria-label={act?.label ?? t('web.menu')} aria-haspopup={act ? undefined : 'menu'} aria-expanded={act ? undefined : launching}
-    onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }} bind:this={pill}>
+    onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span><X size={17} strokeWidth={2.4} />
     {#if act}{#key act.icon}<span class="act" aria-hidden="true" in:turn|global out:turn|global={{ out: true }}><act.icon size={17} strokeWidth={2.4} /></span>{/key}{/if}
   </button>
   <div class="grid" class:open={launching} class:away={shown} class:hid={!!act} role="menu" tabindex="-1" inert={!launching} bind:this={grid} onkeydown={esc}>
     {#each tiles as x, i (i)}
-      <button class="tile" type="button" role="menuitem" disabled={x.off} style:--i={i} onclick={() => { launching = false; x.go(); }}>
+      <button class="tile" type="button" role="menuitem" disabled={x.off} style:--i={i} onclick={(e) => { launching = false; x.go(e); }}>
         <span class="chip"><x.icon size={20} strokeWidth={2} /></span>
         <span class="lb">{x.label}</span>
       </button>
