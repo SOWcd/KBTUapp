@@ -466,7 +466,7 @@
   .still .fr.on { transform: scale(1.06); outline: 2px solid currentColor; outline-offset: -2px; }
   /* glide: the reel fades out at the tray's ends, the ring stands in the middle */
   .glide { -webkit-mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); }
-  .ring { position: absolute; left: calc(50% - 20px); top: 0; width: 40px; height: 52px; border: 2px solid currentColor; border-radius: 10px; pointer-events: none; }
+  .ring { position: absolute; left: calc(50% - 20px); top: 0; width: 40px; height: 52px; border: 2px solid currentColor; border-radius: var(--r-s); pointer-events: none; }
   /* line: a hairline that fills, a knob on it */
   .rail { position: absolute; left: 20px; right: 20px; top: calc(50% - 1.5px); height: 3px; border-radius: var(--r-full); background: currentColor; opacity: 0.22; }
   .fill { opacity: 1; transform-origin: 0 50%; will-change: transform; }

@@ -175,7 +175,7 @@
   .al::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 0.5px var(--line-2); pointer-events: none; }
   .al img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .new { position: absolute; top: var(--s-3); left: var(--s-3); }
-  .foot { position: absolute; inset: auto 0 0; padding: 96px var(--s-5) var(--s-4); color: #fff; background: var(--media-scrim); }
+  .foot { position: absolute; inset: auto 0 0; padding: 96px var(--s-5) var(--s-4); color: white; background: var(--media-scrim); }
   .foot b { font: 700 var(--fs-sec)/1.15 var(--font-display); letter-spacing: -0.025em; overflow-wrap: break-word;
     display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .foot em { margin-top: var(--s-1); font: 450 var(--fs-sub)/1.3 var(--font-text); color: rgba(255, 255, 255, 0.78); }
