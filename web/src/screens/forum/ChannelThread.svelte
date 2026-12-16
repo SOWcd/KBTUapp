@@ -60,7 +60,7 @@
   async function send() {
     const text = draft.trim();
     if (text.length < 2 || rule || sending) return;
-    const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon, nick: null, name: anon ? null : session.me?.name ?? null, person: null, tg: false };
+    const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon, nick: null, name: anon ? null : session.me?.name ?? null, person: anon ? null : session.me ?? null, tg: false };
     items = [...(items ?? []), temp]; draft = ''; why = null; haptic.select();
     try {
       const r = await api.newChannelComment(pid, text, temp.anon);

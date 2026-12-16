@@ -1,15 +1,23 @@
-// The on-screen keyboard in a sheet's footer (the assistant's composer): it lands right on the keyboard's top, no gap,
+// The on-screen keyboard in a sheet's footer (the assistant's composer, a forum post's comments): it lands right on the keyboard's top, no gap,
 // and comes back down when the keyboard goes. No browser here has an on-screen keyboard, so one is simulated the way a
 // phone reports it: the visual viewport's height shrinks by it (lib/state/keyboard reads that), with a home bar's
 // safe area of 34 px (an iPhone's) under the footer.
 import { test, expect, settled } from './fixtures';
+import type { Page } from '@playwright/test';
 import ru from '../src/lib/i18n/ru';
 
 const tr = (k: keyof typeof ru) => ru[k] as string;
 const KB = 300; // a keyboard that is not iOS's first-run guess (336), so the real report has to win
 
-for (const platform of ['ios', 'android'] as const) {
-  test(`the assistant's composer sits on the keyboard (${platform})`, async ({ open, page }, info) => {
+// a whole-screen sheet (the assistant) and a tall one (a post's comments, its "Send as" avatar beside the field)
+const SHEETS = [
+  { name: 'assistant', title: tr('as.title'), ph: tr('as.ph'), open: (p: Page) => p.getByRole('button', { name: tr('as.askAi'), exact: true }).click() },
+  { name: 'post comments', title: tr('fct.title'), ph: tr('fct.ph'), open: (p: Page) => p.locator('article', { hasText: 'Who wants to team up for the hackathon' })
+    .getByRole('button', { name: new RegExp(`^${tr('fc.discuss')} \\d+`) }).click() },
+];
+
+for (const platform of ['ios', 'android'] as const) for (const sh of SHEETS) {
+  test(`the ${sh.name} composer sits on the keyboard (${platform})`, async ({ open, page }, info) => {
     await page.addInitScript(() => {
       const real = window.visualViewport!, ev = new EventTarget(), w = window as unknown as { __kb: (px: number) => void };
       let kb = 0;
@@ -25,9 +33,9 @@ for (const platform of ['ios', 'android'] as const) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.evaluate(() => document.documentElement.style.setProperty('--tg-safe-area-inset-bottom', '34px'));
     await page.getByRole('navigation', { name: tr('nav.label') }).getByRole('button', { name: tr('tab.forum') }).click();
-    await page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
-    const sheet = page.getByRole('dialog', { name: tr('as.title'), exact: true });
-    const field = sheet.getByPlaceholder(tr('as.ph'));
+    await sh.open(page);
+    const sheet = page.getByRole('dialog', { name: sh.title, exact: true });
+    const field = sheet.getByPlaceholder(sh.ph);
     await expect(field).toBeVisible();
     const bar = sheet.locator('.cmp');
     const read = () => page.evaluate(() => {
@@ -41,12 +49,15 @@ for (const platform of ['ios', 'android'] as const) {
     await page.evaluate((px) => (window as unknown as { __kb: (px: number) => void }).__kb(px), KB);
     await expect.poll(async () => { const m = await read(); return m.composerBottom - m.vvBottom; }, { timeout: 5000 }).toBe(0);
     const up = await read();
+    // the whole bar shows: the field's box and its send button, not under the keyboard
+    const send = await sheet.getByRole('button', { name: tr('cm.send') }).boundingBox();
+    expect(send!.y + send!.height).toBeLessThanOrEqual(up.vvBottom);
 
     await field.blur();
     await page.evaluate(() => (window as unknown as { __kb: (px: number) => void }).__kb(0));
     await expect.poll(async () => (await read()).composerBottom, { timeout: 5000 }).toBe(rest.composerBottom);
     const down = await read();
-    info.annotations.push({ type: 'keyboard', description: JSON.stringify({ platform, rest, up, down }) });
-    console.log(`keyboard ${platform}`, JSON.stringify({ rest, up, down }));
+    info.annotations.push({ type: 'keyboard', description: JSON.stringify({ platform, sheet: sh.name, rest, up, down }) });
+    console.log(`keyboard ${platform} ${sh.name}`, JSON.stringify({ rest, up, down }));
   });
 }

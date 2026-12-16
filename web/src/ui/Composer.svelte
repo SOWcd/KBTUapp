@@ -57,7 +57,8 @@
   .mask { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--surface-3); color: var(--text); }
   textarea { flex: 1; min-width: 0; min-height: var(--ctl-m); padding: 11px var(--s-4); border-radius: var(--r-l); resize: none;
     background: var(--fill); color: var(--text); font: 450 var(--fs-row)/1.3 var(--font-text); letter-spacing: -0.012em; }
-  textarea::placeholder { color: var(--text-3); }
+  /* the placeholder stays one line (a wrapped one grew the empty field to two) */
+  textarea::placeholder { color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* the pill: the field's ground on the whole bar, the button 4 px in from its right end; a pill on one line (28 px past its half height), a rounded block as it grows */
   .pill { gap: 0; padding: 4px; border-radius: var(--r-xl); background: var(--fill); }
   .pill textarea { min-height: var(--ctl-s); padding: 7px var(--s-2) 7px var(--s-4); background: none; border-radius: 0; }
