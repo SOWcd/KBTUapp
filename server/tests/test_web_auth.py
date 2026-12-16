@@ -529,7 +529,7 @@ def test_bot_collection_waits_for_notice_delivery(browser, monkeypatch, failure)
     reply = bot_reply(cfg, nonce)
     assert bot_finish(c, nonce).json() == {"pending": True}
 
-    async def send(_cfg, _http, method, body):
+    async def send(_cfg, _http, method, body, files=None):
         assert method == "sendMessage" and body == {k: v for k, v in reply.items() if k != "_login_digest"}
         assert "reply_markup" not in body and nonce not in str(body)
         if failure == "network":

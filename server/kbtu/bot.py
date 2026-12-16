@@ -129,7 +129,9 @@ async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, fil
     fancy = {**body, key: premium(body[key])} if body.get(key) and body.get("parse_mode") == "HTML" else body
 
     async def post(b: dict) -> httpx.Response:
-        return await (http.post(url, data=b, files=files) if files else http.post(url, json=b))
+        if files:  # a form: its keyboard goes as JSON text
+            return await http.post(url, data={k: json.dumps(v) if isinstance(v, (dict, list)) else v for k, v in b.items()}, files=files)
+        return await http.post(url, json=b)
     r = await post(fancy)
     if fancy is not body and fancy[key] != body[key] and r.status_code == 400 and re.search(r"emoji|entit", why := str(r.json().get("description")), re.I):
         r = await post(body)
@@ -139,11 +141,11 @@ async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, fil
     return r
 
 
-async def _send(cfg: Config, http: httpx.AsyncClient, body: dict) -> httpx.Response:
+async def _send(cfg: Config, http: httpx.AsyncClient, body: dict, files: dict | None = None) -> httpx.Response:
     # A nonce hash ties delivery to this attempt, but never goes to Telegram or grants a browser session.
     body = dict(body)
     login_digest = body.pop("_login_digest", None)
-    r = await _tg(cfg, http, "sendPhoto" if "photo" in body else "sendMessage", body)  # a photo: an event's share card (_share_start)
+    r = await _tg(cfg, http, "sendPhoto" if "photo" in body else "sendMessage", body, files)  # a photo: an event's share card (_share_start), a broadcast's picture
     if login_digest and r.status_code == 200 and r.json().get("ok") is True:
         def delivered():
             from .logic import web_auth

@@ -14,6 +14,7 @@ import secrets
 import sqlite3
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 import anyio.to_thread
 import httpx
@@ -39,6 +40,11 @@ QUIET = frozenset({"fch_hot", "fch_reactions", "fch_comments", "forum_week", "fr
                    "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
                    "chat_suggested", "memo_ready", "penpal_invite"})
 AFTER_BROADCAST = 3600
+# a broadcast template's picture (admin broadcast): texts/images/<template>.png, sent as a photo with the text as its
+# caption; uploaded once per process, then its Telegram file_id (a deploy that changes the file restarts the process)
+PICTURES = Path(texts.__file__).parent / "images"
+CAPTION = 1024              # Telegram's caption limit; a longer text goes without its picture (admin broadcast refuses it)
+_photo_ids: dict[Path, str] = {}
 MARK_AGAIN = (1, 3)         # a delivered message's mark waits out a busy database this many more times (each up to BUSY_MS): unmarked, it goes again after LEASE
 
 
@@ -49,6 +55,22 @@ def _appeal_kind(n: int) -> str:
     if n % 10 == 1 and n % 100 != 11:
         return "fch_appeal_one"
     return "fch_appeal_few" if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else "fch_appeal_many"
+
+
+def picture(name: str) -> Path | None:
+    p = PICTURES / f"{name}.png"
+    return p if p.is_file() else None
+
+
+async def _photo(send: Callable, upload: asyncio.Lock, body: dict, m, pic: Path) -> httpx.Response | None:
+    """body as a photo message: the cached file_id, or the file uploaded once while the other chats wait for its id."""
+    async with upload:
+        if pic not in _photo_ids:
+            r = await send({**body, "photo": "attach://picture"}, m, {"picture": (pic.name, pic.read_bytes(), "image/png")})
+            if r is not None and r.status_code == 200 and (sizes := r.json().get("result", {}).get("photo")):
+                _photo_ids[pic] = sizes[-1]["file_id"]
+            return r
+    return await send({**body, "photo": _photo_ids[pic]}, m)
 
 
 def _render(con, m) -> tuple[str, str | None, str | list] | None:
@@ -798,7 +820,7 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
 async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
     """One batch side by side: up to SENDERS chats at once, one message per chat at a time and in the queue's order,
     the sends started GAP apart overall. False: stop the round (stop(), the network or a 429)."""
-    lock, gate, halt = asyncio.Lock(), asyncio.Semaphore(SENDERS), asyncio.Event()
+    lock, gate, halt, upload = asyncio.Lock(), asyncio.Semaphore(SENDERS), asyncio.Event(), asyncio.Lock()
     nxt = time.monotonic()
     telegram_gate, next_telegram = asyncio.Lock(), nxt
 
@@ -809,7 +831,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
         await asyncio.sleep(at - time.monotonic())
         return not (halt.is_set() or _stopping())  # between messages: one cut mid-send would go again after its LEASE, maybe twice
 
-    async def send(body: dict, m) -> httpx.Response | None:
+    async def send(body: dict, m, files: dict | None = None) -> httpx.Response | None:
         # Concurrent push failures can reach Telegram together, after their original slots.
         nonlocal next_telegram
         async with telegram_gate:
@@ -839,7 +861,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                             return None
                         con.execute("UPDATE bot_outbox SET payload = json_set(payload, '$.notice_at', ?) WHERE id = ?", (now(), m["id"]))
             next_telegram = time.monotonic() + GAP
-        return await _send(cfg, http, body)
+        return await _send(cfg, http, body, files)
 
     async def chat(ms: list) -> None:
         async with gate:
@@ -847,7 +869,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                 if not await turn():
                     return
                 try:
-                    await _deliver(cfg, http, con, m, lock, halt, send)
+                    await _deliver(cfg, http, con, m, lock, halt, send, upload)
                 except Exception:  # noqa: BLE001 - one message's failure ends its own chat's turn, never its neighbours' sends
                     # (a cancelled send may have reached Telegram: unmarked, it would go again after its LEASE)
                     log.exception("postman: row %s kind %s", m["id"], m["kind"])
@@ -863,7 +885,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
 
 
 async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.Lock, halt: asyncio.Event,
-                   send: Callable[[dict, sqlite3.Row], Awaitable[httpx.Response | None]]) -> None:
+                   send: Callable[..., Awaitable[httpx.Response | None]], upload: asyncio.Lock) -> None:
     """One queued message taken, sent and marked. The connection serves one thread at a time (lock), the sends run
     side by side; the network down or a 429 sets halt."""
     async with lock:
@@ -909,6 +931,9 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             if m["kind"] in MUTE_ROW:
                 body.setdefault("reply_markup", {"inline_keyboard": []})["inline_keyboard"].append(
                     _feedback_buttons(cfg, to, m["lang"], category))
+        pic = m["kind"] == "app_broadcast" and len(text) <= CAPTION and picture(m["ref"])
+        if pic:
+            body = {k: v for k, v in body.items() if k not in ("text", "link_preview_options")} | {"caption": text}
     try:
         async with lock:  # it reads the connection first (and returns at once for any other kind)
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
@@ -921,7 +946,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
                 return
             r = await tgc.edit_first(cfg, http, con, m, body)  # a comment's verdict: its first message edited
         if r is None:
-            r = await send(body, m)
+            r = await (_photo(send, upload, body, m, pic) if pic else send(body, m))
         if r is None:
             return
         answer = r.json()
