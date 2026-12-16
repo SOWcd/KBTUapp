@@ -60,7 +60,7 @@
   async function send() {
     const text = draft.trim();
     if (text.length < 2 || rule || sending) return;
-    const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon, nick: null, name: anon ? null : session.me?.name ?? null, tg: false };
+    const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon, nick: null, name: anon ? null : session.me?.name ?? null, person: null, tg: false };
     items = [...(items ?? []), temp]; draft = ''; why = null; haptic.select();
     try {
       const r = await api.newChannelComment(pid, text, temp.anon);
@@ -99,7 +99,7 @@
       {#each items as c (`${c.tg ? 't' : 'a'}${c.id}`)}
         <div class="c">
           {#if c.anon}<span class="mask" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>
-          {:else}<Avatar person={{ id: (c.name ?? '?').charCodeAt(0), name: c.name ?? '?' }} size={34} tappable={false} />{/if}
+          {:else}<Avatar person={c.person ?? { id: (c.name ?? '?').charCodeAt(0), name: c.name ?? '?' }} size={34} tappable={false} />{/if}
           <div class="cb">
             <span class="ch">
               <b class="ellipsis">{c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}</b><i>{ago(c.at)}</i>
