@@ -1,12 +1,15 @@
 <script lang="ts">
-  // Photos as a wall, as the phone's Photos (the Gallery and an event's album): squares edge to edge, three a row (four
-  // on a wide screen); two or four photos stand two a row (no row ends in a gap), one alone wide. A tap calls `onopen`; `over` draws a
-  // caller's controls on a tile (a failed upload's Retry and Remove). Mine still uploading turns a ring in its corner.
+  // Photos edge to edge, in two looks. An album's mosaic (the default): three a row, and of every nine the first and
+  // the seventh stand large (two by two, the seventh at the right), so the page has a rhythm; four photos stand two a
+  // row, two lie wide one over the other, one alone is the whole width. `wall`: the Gallery's months, plain squares
+  // four a row (six on a wide screen). A tap calls `onopen`; `over` draws a caller's controls on a tile (a failed
+  // upload's Retry and Remove); `from`: the first photo's number, where the wall is cut in months. Mine still
+  // uploading turns a ring in its corner.
   import type { Snippet } from 'svelte';
   import type { AlbumPhoto } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
 
-  let { photos, onopen, over }: { photos: AlbumPhoto[]; onopen: (p: AlbumPhoto) => void; over?: Snippet<[AlbumPhoto]> } = $props();
+  let { photos, onopen, over, wall = false, from = 0 }: { photos: AlbumPhoto[]; onopen: (p: AlbumPhoto) => void; over?: Snippet<[AlbumPhoto]>; wall?: boolean; from?: number } = $props();
 
   // a thumbnail fades in once it's decoded (a cached one too: its load may have fired before we listened)
   function fade(img: HTMLImageElement) {
@@ -16,9 +19,9 @@
 </script>
 
 <!-- div[role=button], not button: Pane's swipe from the left edge starts anywhere but on a button -->
-<div class="sq" class:two={photos.length === 2 || photos.length === 4} class:one={photos.length === 1}>
+<div class="sq" class:wall class:four={!wall && photos.length === 4} class:two={!wall && photos.length === 2} class:one={!wall && photos.length === 1}>
   {#each photos as p, i (p.key ?? p.id)}
-    <div class="c" class:wait={p.pending} class:mine={p.key != null} role="button" tabindex="0" aria-label={`${t('fc.photo')} ${i + 1}`} aria-busy={p.pending} data-id={p.id}
+    <div class="c" class:wait={p.pending} class:mine={p.key != null} role="button" tabindex="0" aria-label={`${t('fc.photo')} ${from + i + 1}`} aria-busy={p.pending} data-id={p.id}
       style:background-color={p.color ?? 'var(--surface-2)'} onclick={() => onopen(p)}
       onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onopen(p); } }}>
       <img src={p.thumb} alt="" loading="lazy" decoding="async" draggable="false" use:fade />
@@ -35,12 +38,23 @@
   .c:active img { opacity: 0.72; transition-duration: 0ms; }
   .c:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
 
-  /* minmax(0, 1fr): a column never widens for its content, so every cell is the same square */
-  .sq { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; margin: 0 calc(-1 * var(--gutter)); }
-  .sq.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sq.one { grid-template-columns: minmax(0, 1fr); }
-  @media (min-width: 600px) { .sq:not(.two, .one) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  .sq.one .c { aspect-ratio: 4 / 3; }
+  /* minmax(0, 1fr): a column never widens for its content, so every cell is the same square; dense: the two small
+     ones beside a large tile take the column it leaves */
+  .sq { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; gap: 2px; margin: 0 calc(-1 * var(--gutter)); }
+  .sq.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sq.one .c, .sq.two .c { grid-column: 1 / -1; }
+  .sq.two .c { aspect-ratio: 3 / 2; }
+  .sq.wall { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* the large tiles, on a phone: only where two more photos follow to stand beside one */
+  @media (max-width: 599px) {
+    .sq:not(.wall, .four, .two, .one) .c:nth-child(9n + 1):not(:nth-last-child(-n + 2)) { grid-column: span 2; grid-row: span 2; }
+    .sq:not(.wall, .four, .two, .one) .c:nth-child(9n + 7):not(:nth-last-child(-n + 2)) { grid-column: 2 / span 2; grid-row: span 2; }
+  }
+  @media (min-width: 600px) {
+    .sq:not(.wall, .four, .two, .one) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .sq.wall { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .sq.one .c { aspect-ratio: 4 / 3; }
+  }
 
   /* mine: it arrives (once), and while it uploads a ring turns in its corner, the photo itself at full strength */
   .mine.wait { animation: g-land 320ms var(--ease-spring) backwards; }
