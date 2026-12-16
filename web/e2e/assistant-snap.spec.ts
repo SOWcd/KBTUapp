@@ -10,7 +10,7 @@ const tr = (k: keyof typeof ru) => ru[k] as string;
 const reply = 'The library is on the second floor.';
 
 const DOOR = '.sheet, .panel:has(> .stage)'; // the assistant's sheet, the map
-const MOMENTS = [0, 40, 80, 130, 190, 250];
+const MOMENTS = [0, 50, 100, 160, 240]; // five at most: a close held longer than 2 s is swept (ui.svelte.ts sweep)
 
 async function holdMotion(page: Page) {
   await page.evaluate((sel) => {
