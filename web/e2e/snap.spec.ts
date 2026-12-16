@@ -710,12 +710,12 @@ for (const v of ['dock', 'top'] as const) {
     const p = await settled(await open('Ali'));
     await p.page.emulateMedia({ reducedMotion: 'no-preference' });
     const sheet = p.page.getByRole('dialog', { name: tr('as.title') });
-    // the door's own animations alone (the sheet, the disc in flight): the rest play on
+    // the door's own animations alone (the sheet in flight): the rest play on
     const stills = async (name: string, at: number[]) => {
       for (const ms of at) {
         await p.page.evaluate((t) => { for (const a of document.getAnimations()) {
           const el = (a.effect as KeyframeEffect).target;
-          if (a instanceof CSSAnimation || !el?.closest('.kb-door, [role=dialog]')) continue;
+          if (a instanceof CSSAnimation || !el?.closest('[role=dialog]')) continue;
           a.pause(); a.currentTime = t;
         } }, ms);
         if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/kri-door-${name}-${ms}-${info.project.name}.png` });
@@ -724,10 +724,10 @@ for (const v of ['dock', 'top'] as const) {
     };
     await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
     await sheet.waitFor({ state: 'attached' });
-    await stills('open', [120, 240, 380]);
+    await stills('open', [60, 140, 340]);
     await expect(sheet).toBeVisible();
     await p.page.keyboard.press('Escape');
-    await stills('back', [80, 200, 320]);
+    await stills('back', [80, 180, 280]);
     await expect(sheet).toHaveCount(0);
     await expect(p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).locator('svg')).toBeVisible(); // its glyph is home
   });

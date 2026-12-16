@@ -1,5 +1,5 @@
 // How the campus map (CampusMap.svelte) comes and goes: out of the control it was opened from and back into it, the
-// app's door (ui/door.ts: that control's disc flies to the middle and bursts open; transform and opacity only, the
+// app's door (ui/door.ts: the map itself grows out of that control and shrinks back; transform and opacity only, the
 // compositor's own work). Opened by no control (a link, the assistant's answer): out of the middle of the screen.
 // Reduced motion or power saving: a plain fade. CampusMap makes the door as the map is made, appear() as it mounts,
 // leave() as it closes, stop() as it unmounts.

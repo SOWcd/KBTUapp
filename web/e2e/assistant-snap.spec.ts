@@ -9,8 +9,8 @@ test.use({ qaArgs: ['--demo'] });
 const tr = (k: keyof typeof ru) => ru[k] as string;
 const reply = 'The library is on the second floor.';
 
-const DOOR = '.sheet, .kb-door, .panel:has(> .stage)'; // the assistant's sheet, the door's disc, the map
-const MOMENTS = [0, 80, 160, 240, 320];
+const DOOR = '.sheet, .panel:has(> .stage)'; // the assistant's sheet, the map
+const MOMENTS = [0, 50, 100, 160, 240]; // five at most: a close held longer than 2 s is swept (ui.svelte.ts sweep)
 
 async function holdMotion(page: Page) {
   await page.evaluate((sel) => {
@@ -151,15 +151,13 @@ test('the map opens out of the menu and folds back into it', async ({ open, page
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const item = await mapItem(page, tr('map.open'));
   await holdMotion(page);
-  const door = page.locator('.kb-door'), floors = page.getByRole('group', { name: tr('map.floors') });
+  const floors = page.getByRole('group', { name: tr('map.floors') });
   const frames = async (phase: string) => {
-    await expect(door).toBeAttached();
     for (const at of MOMENTS) {
       await moveMotion(page, at);
       await page.screenshot({ path: `e2e/results/assistant-forum/map-${theme}-${phase}-${at}.png` });
     }
     await finishMotion(page);
-    await expect(door).toHaveCount(0);
   };
   await item.click();
   await frames('open');
