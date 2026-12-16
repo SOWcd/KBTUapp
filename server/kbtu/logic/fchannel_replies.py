@@ -6,7 +6,7 @@ import secrets
 
 from .. import texts
 from ..db import tx
-from .core import ApiError, PERSON, Viewer, log_action, need_student, one, rows, short_name
+from .core import ApiError, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name
 from .fchannel import UNDO_WINDOW, _clean, _meaningful, _nick
 
 
@@ -144,8 +144,9 @@ def thread(con, v: Viewer, pid: int, before: int | None = None) -> list[dict]:
     """A live post's comments, oldest first, THREAD of them (before: older than that time, the "earlier" page): the ones
     written in the app and sent (signed with a name, or a mask: the post author's nick, an anonymous commenter's own;
     the same for every viewer), my own with where each stands, and, to a verified student alone, the ones written in
-    Telegram since the bot kept their words (tg: their author's Telegram display name, no account; the words go after
-    TG_KEEP days, daily.stats_day). An anonymous one never says whose (mine: to me alone)."""
+    Telegram since the bot kept their words (tg; the words go after TG_KEEP days, daily.stats_day). A signed one, from
+    the app or Telegram, carries its person (person_ref: the name and photo the app shows elsewhere). An anonymous one
+    never says whose (mine: to me alone)."""
     p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", pid)
     if not p:
         raise ApiError("not_found")
@@ -154,16 +155,19 @@ def thread(con, v: Viewer, pid: int, before: int | None = None) -> list[dict]:
                       LEFT JOIN fchan_signed s ON s.reply_id = r.id
                       WHERE r.post_id = ? AND r.created_at < ? AND (r.status = 'live' AND r.tg_msg > 0 OR s.user_id = ? AND r.status IN ('held', 'live'))
                       ORDER BY r.created_at DESC, r.id DESC LIMIT ?""", pid, until, v.id, THREAD)
-    ids = sorted({r["who"] for r in rs if r["who"] and not r["masked"]})
-    names = {x["id"]: x for x in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
+    tgs = rows(con, """SELECT msg_id, body, at, user_id FROM fchan_comments WHERE post_id = ? AND gone = 0 AND body != ''
+                       AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?""", pid, until, THREAD) if v.student else []
+    # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
+    # anyone else's message, commented() keeps only a known account's); a mask has none
+    ids = sorted({r["who"] for r in rs if r["who"] and not r["masked"]} | {c["user_id"] for c in tgs})
+    people = {x["id"]: x for x in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     out = [{"id": r["id"], "body": r["body"], "at": r["created_at"], "state": _reply_shape(r)["state"] if r["who"] == v.id else "sent",
             "mine": r["who"] == v.id, "anon": r["who"] is None or bool(r["masked"]),
             "nick": _nick(p) if r["who"] is None else [r["ca"], r["cn"]] if r["masked"] else None,
-            "name": short_name(names[r["who"]]) if r["who"] in names else None, "tg": False} for r in rs]
+            "name": short_name(people[r["who"]]) if r["who"] in people and not r["masked"] else None,
+            "person": person_ref(people[r["who"]]) if r["who"] in people and not r["masked"] else None, "tg": False} for r in rs]
     out += [{"id": c["msg_id"], "body": c["body"], "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
-             "nick": None, "name": c["name"] or "Telegram", "tg": True}
-            for c in rows(con, """SELECT msg_id, body, name, at, user_id FROM fchan_comments WHERE post_id = ? AND gone = 0 AND body != ''
-                                  AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?""", pid, until, THREAD) if v.student]
+             "nick": None, "name": short_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True} for c in tgs]
     return sorted(out, key=lambda c: (c["at"], c["tg"], c["id"]))[-THREAD:]
 
 

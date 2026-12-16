@@ -99,11 +99,11 @@ test("a post's comments open in the app: read the talk, write a comment, see it 
   await talk.scrollIntoViewIfNeeded();
   await ali.look('post with comments');
   await talk.click();
-  // the thread opens in the app, Telegram's comments in it with their Telegram names; no jump to Telegram
+  // the thread opens in the app, Telegram's comments in it under their app names; no jump to Telegram
   const thread = p.getByRole('dialog', { name: s('fct.title') });
   await expect(thread).toBeVisible();
   await expect(thread.getByText('I can do the design, count me in')).toBeVisible();
-  await expect(thread.getByText('Bota A.')).toBeVisible();
+  await expect(thread.getByText('Bota A', { exact: true })).toBeVisible();
   expect(await asked(p, 'web_app_open_tg_link')).toEqual([]);
   await ali.look('post thread');
   // write one: it stands at the end at once, mine, and stays there once the server has it

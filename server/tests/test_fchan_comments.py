@@ -30,7 +30,8 @@ def test_signed_comment_flow(env, monkeypatch):
     mine = app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)))
     assert [(c["body"], c["mine"], c["anon"], c["state"]) for c in mine] == [("The soup was fine today", True, False, "sent")]
     other = app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)))   # the post's author sees it, not as theirs
-    assert other[0]["mine"] is False and other[0]["name"]
+    bob = w.con.execute("SELECT id FROM users WHERE tg_id = 2").fetchone()[0]
+    assert other[0]["mine"] is False and other[0]["name"] == "Bob T" and (other[0]["person"]["id"], other[0]["person"]["name"]) == (bob, "Bob T")
     assert w.con.execute("SELECT comments FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0] >= 1
 
 
@@ -93,7 +94,7 @@ def test_anonymous_comment_never_says_whose(env, monkeypatch):
     assert len(sends) == 2 and all(texts.nick(a, n) in s["text"] for s in sends)    # one voice in the thread
     assert all("bob" not in s["text"].lower() for s in sends)
     seen = app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(3)))
-    assert [(c["anon"], c["nick"], c["name"], c["mine"]) for c in seen] == [(True, [a, n], None, False)] * 2
+    assert [(c["anon"], c["nick"], c["name"], c["person"], c["mine"]) for c in seen] == [(True, [a, n], None, None, False)] * 2  # faceless
     assert "2" not in {str(v) for c in seen for k, v in c.items() if k not in ("id", "at", "body", "nick")}
     mine = app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)))
     assert [c["mine"] for c in mine] == [True, True]                                # mine: to me alone, deletable
@@ -101,14 +102,18 @@ def test_anonymous_comment_never_says_whose(env, monkeypatch):
 
 
 def test_telegram_comments_in_the_thread(env, monkeypatch):
-    """A comment written in the group shows in the app with its Telegram display name, no account; an edit follows;
-    one taken down by reports leaves."""
+    """A comment written in the group shows in the app with its author as the app shows them (name, photo); a stranger's
+    never reaches the thread; an edit follows; one taken down by reports leaves."""
     w = world(env, monkeypatch)
     clock(monkeypatch)
-    gate(w.cfg, w.tg, w.con, note(61, 2, text="Is the canteen open late?", first_name="Bob", last_name="B."))
+    w.con.execute("UPDATE users SET tg_photo_url = 'https://t.me/i/userpic/320/bob.jpg' WHERE tg_id = 2")
+    gate(w.cfg, w.tg, w.con, note(61, 2, text="Is the canteen open late?", first_name="bobby", last_name="b."))
+    gate(w.cfg, w.tg, w.con, note(63, 4242, text="Not in the app", first_name="Stranger"))  # tgc.gate deletes it
     tgs = [c for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json() if c["tg"]]
-    assert [(c["id"], c["body"], c["name"], c["anon"], c["mine"]) for c in tgs][-1] == (61, "Is the canteen open late?", "Bob B.", False, False)
-    assert set(tgs[-1]) == {"id", "body", "at", "state", "mine", "anon", "nick", "name", "tg"}  # no account, no link
+    assert [(c["id"], c["body"], c["name"], c["anon"], c["mine"]) for c in tgs][-1] == (61, "Is the canteen open late?", "Bob T", False, False)
+    bob = w.con.execute("SELECT id FROM users WHERE tg_id = 2").fetchone()[0]
+    assert (tgs[-1]["person"]["id"], tgs[-1]["person"]["name"], tgs[-1]["person"]["avatar"]) == (bob, "Bob T", "https://t.me/i/userpic/320/bob.jpg")
+    assert all(c["id"] != 63 for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json())
     edit = note(61, 2, text="Is the canteen open late on Friday?")
     edit["edited_message"] = edit.pop("message")
     gate(w.cfg, w.tg, w.con, edit)
