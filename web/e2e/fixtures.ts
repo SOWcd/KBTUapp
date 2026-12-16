@@ -94,7 +94,7 @@ export type Phone = {
 };
 
 /** path: open another page; moments: keep the launch's award and home-screen offer (see openPhone) */
-export type OpenOpts = { path?: string; moments?: boolean; platform?: 'ios' | 'android' };
+export type OpenOpts = { path?: string; moments?: boolean; platform?: 'ios' | 'android' | 'tdesktop' };
 
 const theme = (info: TestInfo) => (info.project.metadata?.theme as 'dark' | 'light') ?? 'dark';
 /** a project's fixed clock (Unix seconds; the snapshot projects): the server's and the browser's, so every screen says

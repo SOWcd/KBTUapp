@@ -172,6 +172,7 @@
   .al { position: relative; flex: none; width: min(296px, 78vw); aspect-ratio: 37 / 40; border-radius: var(--r-l); overflow: hidden; text-align: left; scroll-snap-align: start;
     transition: transform var(--t-fast) var(--ease); }
   .al:active { transform: scale(0.98); }
+  .al:only-child { width: 100%; aspect-ratio: 5 / 4; } /* a lone album: the whole row, nothing to swipe to */
   .al::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 0.5px var(--line-2); pointer-events: none; }
   .al img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .new { position: absolute; top: var(--s-3); left: var(--s-3); }
