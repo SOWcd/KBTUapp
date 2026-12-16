@@ -67,6 +67,7 @@
   .pill .as { position: relative; width: var(--ctl-s); height: var(--ctl-s); }
   .pill .as::after { content: ''; position: absolute; inset: -4px; }
   .pill .as + textarea { padding-left: var(--s-2); }
+  .pill .mask { background: var(--text); color: var(--sheet); } /* anonymous is on: the mask in ink, plain to see on the field's ground */
   /* the glass bar: taller, its round controls 6 px in; a lead control takes the field's own inset */
   .bar { padding: 6px; border-radius: var(--r-l); background-color: var(--glass-regular); --plain-ink: var(--text-2); }
   .led textarea { padding-left: var(--s-1); }

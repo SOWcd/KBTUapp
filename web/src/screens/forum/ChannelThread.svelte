@@ -121,12 +121,13 @@
             {:else}<Avatar person={c.person ?? { id: (c.name ?? '?').charCodeAt(0), name: c.name ?? '?' }} size={32} tappable={false} />{/if}
           {/if}
           <button class="b" class:new={c.id < 0} class:wait={c.mine && (c.state === 'checking' || c.state === 'soon')} aria-haspopup="menu" onclick={(e) => more(e, c)}>
-            <!-- whose: the others' names; on mine only the mask, so what I sent anonymously says so -->
-            {#if !c.mine}<b class="who ellipsis">{c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}</b>
-            {:else if c.anon}<b class="who ellipsis"><VenetianMask size={13} strokeWidth={2.2} aria-hidden="true" /> {nickName(c.nick) ?? t('bd.asAnon')}</b>{/if}
-            <span class="tx">{c.body}</span><i>{ago(c.at)}</i>
+            <!-- whose and when: the others' names; on mine only the mask, so what I sent anonymously says so -->
+            {#if !c.mine}<span class="who"><b class="ellipsis">{c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}</b><i>{ago(c.at)}</i></span>
+            {:else if c.anon}<span class="who"><b class="ellipsis"><VenetianMask size={13} strokeWidth={2.2} aria-hidden="true" /> {nickName(c.nick) ?? t('bd.asAnon')}</b></span>{/if}
+            <span class="tx">{c.body}</span>
           </button>
-          {#if c.mine && c.state !== 'sent'}<span class="st" class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}
+          <!-- mine: when, and where it stands until it is out -->
+          {#if c.mine}<span class="st">{ago(c.at)}{#if c.state !== 'sent'} · <span class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}</span>{/if}
         </div>
       {/each}
     </div>
@@ -158,7 +159,7 @@
   .c { display: flex; align-items: flex-end; gap: var(--s-2); }
   .c.mine { flex-direction: column; gap: var(--s-1); }
   .mask { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill-2); color: var(--text); }
-  .b { min-width: 0; max-width: 84%; padding: 8px 13px 9px; border-radius: var(--r-l) var(--r-l) var(--r-l) var(--r-xs); background: var(--surface); text-align: left;
+  .b { min-width: 0; max-width: 84%; padding: 8px 14px 9px; border-radius: var(--r-l) var(--r-l) var(--r-l) var(--r-xs); background: var(--surface); text-align: left;
     font: var(--type-body); letter-spacing: var(--track-body); color: var(--text); transition: transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
   .b:active { transform: scale(0.98); opacity: 0.85; }
   .mine .b { border-radius: var(--r-l) var(--r-l) var(--r-xs) var(--r-l); background: var(--fill-2); transform-origin: 100% 100%; }
@@ -166,13 +167,13 @@
   .b.wait { opacity: 0.6; }
   .b.new { animation: send var(--t-base) var(--ease) backwards; }
   @keyframes send { from { opacity: 0; transform: translateY(14px) scale(0.92); } }
-  .who { display: block; margin-bottom: 1px; font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
+  .who { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin-bottom: 1px; color: var(--text-2); }
+  .who b { min-width: 0; font: 600 var(--fs-sub)/1.3 var(--font-text); }
+  .who i { flex: none; font: 450 var(--fs-micro)/1.3 var(--font-text); color: var(--text-3); }
   .who :global(svg) { vertical-align: -2px; }
-  .tx { white-space: pre-wrap; overflow-wrap: anywhere; }
-  /* when: at the end of the last line when it fits there, else under it, at the right */
-  .b i { float: right; margin: 5px 0 -1px var(--s-3); font: 450 var(--fs-micro)/1.3 var(--font-text); color: var(--text-3); font-variant-numeric: tabular-nums; }
-  .st { margin-right: var(--s-1); font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); }
-  .st.warn { color: var(--warning-text); }
+  .tx { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .st { margin-right: var(--s-1); font: 450 var(--fs-micro)/1.3 var(--font-text); color: var(--text-3); }
+  .warn { color: var(--warning-text); }
   .compose { display: flex; flex-direction: column; gap: var(--s-2); width: 100%; }
   /* the field's translucent ground on the sheet's own colour: what scrolls under the footer never shows through it */
   .bar { border-radius: var(--r-xl); background: var(--sheet); }
