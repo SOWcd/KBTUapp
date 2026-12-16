@@ -117,7 +117,7 @@
   </button>
   <div class="grid" class:open={launching} class:away={shown} class:hid={!!act} role="menu" tabindex="-1" inert={!launching} bind:this={grid} onkeydown={esc}>
     {#each tiles as x, i (i)}
-      <button class="tile" type="button" role="menuitem" disabled={x.off} style:--i={i} onclick={(e) => { launching = false; x.go(e); }}>
+      <button class="tile" type="button" role="menuitem" disabled={x.off} style:--i={i} onclick={() => { launching = false; x.go(); }}>
         <span class="chip"><x.icon size={20} strokeWidth={2} /></span>
         <span class="lb">{x.label}</span>
       </button>
