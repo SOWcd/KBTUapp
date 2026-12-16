@@ -407,6 +407,21 @@ test('Forum, narrow, and writing', async ({ open, page }) => {
   await shot(p, 'forum-write');
 });
 
+// a forum post's comments, in the app: as they open (mine among them), the field with words in it, and sending as a mask
+test("Forum, a post's comments", async ({ open }) => {
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
+  await p.page.locator('article', { hasText: 'Is the library open on Sunday' }).locator('.tx').click();
+  const thread = p.page.getByRole('dialog', { name: tr('fct.title') });
+  await expect(thread.getByText('Same question here')).toBeVisible();
+  await shot(p, 'forum-thread');
+  await thread.getByRole('textbox').fill('The reading room on the third floor is open till eight');
+  await shot(p, 'forum-thread-write');
+  await thread.locator('.as').click();
+  await p.page.getByRole('menuitemradio', { name: tr('bd.asAnon') }).click();
+  await shot(p, 'forum-thread-anon');
+});
+
 // The creator's lanyard in its three looks (ui/SowerArt), for the owner to pick from: saved beside the baselines
 // (e2e/snapshots/ux: looked at, never compared, never committed). Goes with the two looks he doesn't pick.
 for (const v of ['seed', 'orbit', 'horizon'] as const) test(`SOWER, look ${v}`, async ({ open, qa }, info) => {
