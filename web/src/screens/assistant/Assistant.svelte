@@ -255,7 +255,7 @@
 </script>
 
 <!-- The ground catches taps until Sheet removes this overlay, its entrance and exit included; it paints nothing: the
-     page shows round the door's disc as the screen opens out of its button and folds back into it. -->
+     page shows round the screen as it grows out of its button and shrinks back into it. -->
 <div class="ground" aria-hidden="true"></div>
 <Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
   <div class="list" class:welcome={!chat.turns.length} style:--kb="{kbd.h}px" bind:this={list}>

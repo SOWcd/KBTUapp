@@ -28,12 +28,12 @@ export const mapFrom: { at: From | null } = { at: null };
 /** The iris: a screen opens out of the round button that was pressed (ui/door.ts).
  *  The opener marks its place on the click; whichever Sheet, Pane or Feed mounts next takes it, once, if still fresh. */
 export type Iris = From;
-const place = (e: MouseEvent, glyph?: Element | null): From => {
+const place = (e: MouseEvent): From => {
   const el = e.currentTarget as HTMLElement, r = el.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.min(r.width, r.height, 54) / 2, el, glyph };
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.min(r.width, r.height, 54) / 2, el };
 };
 let irisAt: (Iris & { t: number }) | null = null;
-export function irisFrom(e: MouseEvent, glyph?: Element | null) { irisAt = { ...place(e, glyph), t: performance.now() }; }
+export function irisFrom(e: MouseEvent) { irisAt = { ...place(e), t: performance.now() }; }
 export function takeIris(): Iris | null {
   const i = irisAt && performance.now() - irisAt.t < 1500 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? irisAt : null;
   irisAt = null;
@@ -41,8 +41,8 @@ export function takeIris(): Iris | null {
 }
 export { doorOpen as irisOpen, doorShut as irisShut };
 /** open the map out of the control that was pressed, wherever that control lives */
-export function openMapFrom(e: MouseEvent, glyph?: Element | null) {
-  mapFrom.at = place(e, glyph);
+export function openMapFrom(e: MouseEvent) {
+  mapFrom.at = place(e);
   sheets.map();
 }
 

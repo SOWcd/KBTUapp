@@ -24,13 +24,12 @@
 
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
   let launching = $state(false), grid = $state<HTMLDivElement>();
-  // a tile's place opens out of the menu's pill (the shelf folds away under the finger) and goes back into it, the
-  // tile's icon in the disc (ui/door.ts)
+  // a tile's place opens out of the menu's pill (the shelf folds away under the finger) and goes back into it (ui/door.ts)
   let pill = $state<HTMLButtonElement>();
-  const out = (e: MouseEvent) => [{ currentTarget: pill } as unknown as MouseEvent, (e.currentTarget as Element).querySelector('svg')] as const;
-  const iris = (page: 'feed' | 'gallery' | 'news') => (e: MouseEvent) => { irisFrom(...out(e)); sheets[page](); };
+  const out = () => ({ currentTarget: pill }) as unknown as MouseEvent;
+  const iris = (page: 'feed' | 'gallery' | 'news') => () => { irisFrom(out()); sheets[page](); };
   const tiles = $derived([
-    ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: (e: MouseEvent) => openMapFrom(...out(e)), off: false }] : []),
+    ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: () => openMapFrom(out()), off: false }] : []),
     { icon: Play, label: t('page.feed'), go: iris('feed'), off: !data.events.some((e) => e.status !== 'cancelled') },
     { icon: Images, label: t('gallery.title'), go: iris('gallery') },
     { icon: Newspaper, label: t('page.news'), go: iris('news') },
