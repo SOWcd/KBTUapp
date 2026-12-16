@@ -125,7 +125,9 @@
   function ride(k: number) {
     if (!panel || gone || k === kbTo) return;
     const rest = !kbTo && !kbNow;
-    if (rest) { free = freeAbove(); padB = foot ? parseFloat(getComputedStyle(foot).paddingBottom) || 0 : 0; } // measured as it starts to rise, with the sheet at rest
+    // measured as it starts to rise, with the sheet at rest; the footer's padding then holds still: Telegram iOS
+    // reports a bottom safe area of 0 once its webview stops above the keyboard, and the bar sank by the home bar's 34 px
+    if (rest) { free = freeAbove(); padB = foot ? parseFloat(getComputedStyle(foot).paddingBottom) || 0 : 0; if (foot) foot.style.paddingBottom = `${padB}px`; }
     // a step while it moves (iOS and Android may report the keyboard in parts) finishes the same motion, not a new one.
     // A rise from rest counts from a frame back: the keyboard's first frame shows with ours, ours must not show nothing
     const now = performance.now() - (rest ? 16 : 0), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : k > kbNow ? riseMs() : KB_MS;
@@ -146,7 +148,7 @@
       const x = Math.min(1, Math.max(0, (now - kbT0) / (kbEnd - kbT0))); // a frame's time can be from before the call
       place((kbNow = kbFrom + (kbTo - kbFrom) * kbEase(x)));
       if (x < 1) kbRaf = requestAnimationFrame(step);
-      else { setRoom(innerOf(kbTo)); pinFrom = -1; }
+      else { setRoom(innerOf(kbTo)); pinFrom = -1; if (!kbTo && foot) foot.style.paddingBottom = ''; }
     };
     kbRaf = requestAnimationFrame(step);
   }

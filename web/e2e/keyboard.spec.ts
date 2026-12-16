@@ -47,6 +47,8 @@ for (const platform of ['ios', 'android'] as const) for (const sh of SHEETS) {
 
     await field.click();
     await page.evaluate((px) => (window as unknown as { __kb: (px: number) => void }).__kb(px), KB);
+    // Telegram iOS: its webview now stops above the keyboard, so it reports no bottom safe area (the bar sank by it)
+    if (platform === 'ios') await page.evaluate(() => document.documentElement.style.setProperty('--tg-safe-area-inset-bottom', '0px'));
     await expect.poll(async () => { const m = await read(); return m.composerBottom - m.vvBottom; }, { timeout: 5000 }).toBe(0);
     const up = await read();
     // the whole bar shows: the field's box and its send button, not under the keyboard
@@ -55,6 +57,7 @@ for (const platform of ['ios', 'android'] as const) for (const sh of SHEETS) {
 
     await field.blur();
     await page.evaluate(() => (window as unknown as { __kb: (px: number) => void }).__kb(0));
+    if (platform === 'ios') await page.evaluate(() => document.documentElement.style.setProperty('--tg-safe-area-inset-bottom', '34px'));
     await expect.poll(async () => (await read()).composerBottom, { timeout: 5000 }).toBe(rest.composerBottom);
     const down = await read();
     info.annotations.push({ type: 'keyboard', description: JSON.stringify({ platform, sheet: sh.name, rest, up, down }) });
