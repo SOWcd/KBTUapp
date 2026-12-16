@@ -1,10 +1,25 @@
 // Made-up identities only. The normal matrix covers 320/375 px, both themes and both browser engines.
 import { createHash } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import staff from '../src/lib/i18n/staff.ru';
 import en from '../src/lib/i18n/en';
 import ru from '../src/lib/i18n/ru';
 
 test.use({ qaArgs: ['--mc', '--now', '1797318000'] }); // December 15, 2026, Almaty
+
+// The sheet's states as pictures for a person to look at, both themes (e2e/results/mc, CI's artifact `mc-<n>`): nothing compared
+const OUT = 'e2e/results/mc';
+async function shot(page: Page, name: string) {
+  mkdirSync(OUT, { recursive: true });
+  const was = await page.evaluate(() => document.documentElement.dataset.theme!);
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((x) => { document.documentElement.dataset.theme = x; }, theme);
+    await page.screenshot({ path: `${OUT}/${name}-${theme}.png`, animations: 'disabled' });
+  }
+  await page.evaluate((x) => { document.documentElement.dataset.theme = x; }, was);
+}
 
 // qa.py's people speak Russian in Telegram
 test('open SMP deep link, apply, see the code, edit and withdraw', async ({ open }) => {
@@ -13,8 +28,10 @@ test('open SMP deep link, apply, see the code, edit and withdraw', async ({ open
   await page.bringToFront(); // animations and requestAnimationFrame need a visible page
   await expect(page.getByLabel(ru['mc.nick'], { exact: true })).toBeVisible();
   await phone.look('SMP form');
+  await shot(page, 'form');
   await page.getByLabel(ru['mc.nick'], { exact: true }).fill('Test_Player');
   await page.getByLabel(ru['mc.discord'], { exact: true }).fill('test.player');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // the keyboard put away, as a phone's Done does: the sheet settles before the next tap
   await page.getByRole('checkbox', { name: ru['mc.readRules'] }).check();
   await page.getByRole('checkbox', { name: ru['mc.consent'] }).check();
   await page.getByRole('button', { name: ru['mc.apply'], exact: true }).click();
@@ -22,8 +39,21 @@ test('open SMP deep link, apply, see the code, edit and withdraw', async ({ open
   await expect(code).toHaveText(/^[A-Z2-9]{10}$/);
   const original = await code.textContent();
   await phone.look('SMP join code');
+  await shot(page, 'submitted');
+  // the organizer's side: Dana runs the club that hosts the server
+  const dana = await open('Dana');
+  await dana.page.bringToFront();
+  await dana.page.getByRole('navigation', { name: ru['nav.label'] }).getByRole('button', { name: ru['page.clubs'] }).click();
+  await dana.page.getByRole('button', { name: /^Open Mic Club\b/ }).first().click();
+  await dana.page.getByRole('button', { name: 'KBTU SMP' }).click();
+  await expect(dana.page.getByText('Test_Player')).toBeVisible();
+  await dana.page.getByRole('button', { name: staff['mc.syncNew'], exact: true }).click();
+  await expect(dana.page.getByText(staff['mc.syncOnce'])).toBeVisible();
+  await shot(dana.page, 'organizer');
+  await page.bringToFront();
   await page.getByRole('button', { name: ru['mc.edit'], exact: true }).click();
   await page.getByLabel(ru['mc.discord'], { exact: true }).fill('test.updated');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // the keyboard put away, as a phone's Done does: the sheet settles before the next tap
   await page.getByRole('checkbox', { name: ru['mc.readRules'] }).check();
   await page.getByRole('checkbox', { name: ru['mc.consent'] }).check();
   await page.getByRole('button', { name: ru['common.save'], exact: true }).click();

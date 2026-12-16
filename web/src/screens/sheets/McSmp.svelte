@@ -1,6 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+  import CalendarDays from '@lucide/svelte/icons/calendar-days';
+  import Hourglass from '@lucide/svelte/icons/hourglass';
+  import ScrollText from '@lucide/svelte/icons/scroll-text';
+  import GraduationCap from '@lucide/svelte/icons/graduation-cap';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Check from '@lucide/svelte/icons/check';
+  import Download from '@lucide/svelte/icons/download';
   import { api, ApiErr } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
@@ -18,23 +25,33 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
+  import IconButton from '../../ui/IconButton.svelte';
+  import Notice from '../../ui/Notice.svelte';
+  import { copyText } from '../../ui/copy';
 
   let { overlay, team = false }: { overlay: Overlay; team?: boolean } = $props();
   let nickname = $state(untrack(() => data.mc?.mine?.nickname ?? ''));
   let discord = $state(untrack(() => data.mc?.mine?.discord ?? ''));
   let editing = $state(false);
-  let rules = $state(false), consent = $state(false), busy = $state(false), error = $state('');
+  let rules = $state(false), consent = $state(false), busy = $state(false), error = $state(''), taken = $state(false);
   let dirty = $state(false);
   const mine = $derived(data.mc?.mine);
   const student = $derived(session.me?.student);
   const form = $derived(!team && data.mc?.eligible && data.mc.open && (!mine || editing));
   const valid = $derived(/^[A-Za-z0-9_]{3,16}$/.test(nickname) && discord.trim().length > 0 && discord.trim().length <= 80 && rules && consent);
+  // "the season · the deadline" in every language: one fact a line
+  const facts = $derived(t('mc.dates').split(' · '));
+  const holder = $derived(student ? `${student.firstName} ${student.lastName}` : '');
+  const year = $derived(student?.course ? t('mc.year', { year: student.course }) : '');
+  // the server's block, top-down: grass, the jagged edge, earth (a strong, b mid, c faint)
+  const BLOCK = [...'aabaabaabcbccccc'];
   const id = $props.id();
   $effect(() => { if (!dirty && data.mc) { nickname = data.mc.mine?.nickname ?? ''; discord = data.mc.mine?.discord ?? ''; } });
   $effect(() => { untrack(() => { void loadMc(team); }); });
 
   function failed(e: unknown) {
-    error = t(e instanceof ApiErr && e.code === 'conflict' ? 'mc.taken' : e instanceof ApiErr && e.code === 'closed' ? 'mc.closed' : 'common.error');
+    taken = e instanceof ApiErr && e.code === 'conflict';
+    error = t(taken ? 'mc.taken' : e instanceof ApiErr && e.code === 'closed' ? 'mc.closed' : 'common.error');
     haptic.error();
   }
   async function save() {
@@ -78,68 +95,171 @@
   }
 </script>
 
-<Sheet {overlay} title="KBTU SMP" icon={Gamepad2}>
+<Sheet {overlay} heading="KBTU SMP" icon={Gamepad2} tall footer={form ? action : undefined}>
   <div class="mc">
-    <p class="fs-body">{t('mc.dates')}</p>
-    <p class="fs-sub sub">{t('mc.about')}</p>
+    <header class="lead">
+      <ul class="facts fs-body">
+        {#each facts as fact, i (fact)}
+          {@const Mark = i ? Hourglass : CalendarDays}
+          <li><Mark size={16} strokeWidth={2} aria-hidden="true" />{fact}</li>
+        {/each}
+      </ul>
+      {#if !team}<p class="fs-body dim">{t('mc.about')}</p>{/if}
+    </header>
     {#if team && mcTeamAllowed()}
-      <Button kind="secondary" loading={busy} onclick={exportCsv}>{sw('mc.export')}</Button>
       {#if sync}
         <!-- the organizer's game server pulls the whitelist with this token (tools/mc-sync in the repo) -->
-        <Group><Row title={sw('mc.sync')} subtitle={sync.since ? sw('mc.syncOn') + (sync.fetchedAt ? ` · ${ago(sync.fetchedAt)}` : '') : sw('mc.syncOff')} whole /></Group>
-        {#if sync.token}
-          <output class="fs-sub token selectable" aria-label={sw('mc.sync')}>{sync.token}</output>
-          <p class="fs-sub sub">{sw('mc.syncOnce')}</p>
-        {/if}
-        <Button kind="secondary" disabled={busy} onclick={rotate}>{sw(sync.since ? 'mc.syncRotate' : 'mc.syncNew')}</Button>
-        {#if sync.since}<Button kind="destructive" disabled={busy} onclick={revoke}>{sw('mc.syncRevoke')}</Button>{/if}
+        <Group caption={sw('mc.sync')} footnote={sync.token ? sw('mc.syncOnce') : undefined}>
+          <Row title={sw(sync.since ? 'mc.syncOn' : 'mc.syncOff')} subtitle={sync.since && sync.fetchedAt ? ago(sync.fetchedAt) : undefined}>
+            {#snippet lead()}<i class="dot" class:on={!!sync?.since}></i>{/snippet}
+            {#snippet trailing()}<Button kind="gray" size="s" disabled={busy} onclick={rotate}>{sw(sync?.since ? 'mc.syncRotate' : 'mc.syncNew')}</Button>{/snippet}
+          </Row>
+          {#if sync.token}
+            <div class="token">
+              <output class="fs-sub selectable" aria-label={sw('mc.sync')}>{sync.token}</output>
+              <IconButton icon={Copy} size="s" label={t('tgc.copy')} onclick={() => copyText(sync?.token ?? '', t('tgc.copied'))} />
+            </div>
+          {/if}
+          {#if sync.since}<div class="cut"><Row tone="destructive" title={sw('mc.syncRevoke')} disabled={busy} onclick={revoke} /></div>{/if}
+        </Group>
       {/if}
       {#if data.mcApps}
-        <Group>
+        <Group caption={sw('mc.apps')} note={data.mcApps.length ? String(data.mcApps.length) : undefined}>
+          {#snippet aside()}
+            <span class="csv"><Button kind="gray" size="s" loading={busy} onclick={exportCsv}>{#snippet icon()}<Download size={16} strokeWidth={2} />{/snippet}{sw('mc.export')}</Button></span>
+          {/snippet}
           {#each data.mcApps as person (person.nickname)}
-            <Row title={person.nickname} subtitle={[person.name, person.year ? t('mc.year', { year: person.year }) : '', person.discord].filter(Boolean).join(' · ')} whole />
+            <Row dense title={person.nickname} subtitle={[person.name, person.year ? t('mc.year', { year: person.year }) : '', person.discord].filter(Boolean).join(' · ')} whole />
+          {:else}
+            <p class="none fs-body dim">{sw('mc.empty')}</p>
           {/each}
         </Group>
-        {#if !data.mcApps.length}<p class="fs-body">{sw('mc.empty')}</p>{/if}
       {:else if !data.mcFailed}<Skeleton kind="rows" n={3} />{/if}
     {:else if !team && data.mc}
-      {#if student}<p class="fs-sub sub">{student.firstName} {student.lastName}{student.course ? ` · ${t('mc.year', { year: student.course })}` : ''}</p>{/if}
-      {#if mine}
-        <Group><Row title={mine.nickname} subtitle={mine.discord} whole /></Group>
-        <p class="fs-sub sub">{t('mc.code')}</p>
-        <output class="code selectable" aria-label={t('mc.code')}>{mine.code}</output>
-        <p class="fs-sub sub">{t('mc.codeHelp')}</p>
+      {#if mine && !editing}
+        <!-- the application as a pass: who plays under which names, and under the tear the code for the first login -->
+        <section class="pass">
+          <div class="main">
+            <span class="block" aria-hidden="true">{#each BLOCK as c, i (i)}<i class={c}></i>{/each}</span>
+            {#if holder}<p class="who fs-sub dim">{holder}{year ? ` · ${year}` : ''}</p>{/if}
+            <p class="lbl">{t('mc.nick')}</p>
+            <p class="nick selectable">{mine.nickname}</p>
+            <p class="lbl">{t('mc.discord')}</p>
+            <p class="disc fs-row selectable">{mine.discord}</p>
+          </div>
+          <div class="stub">
+            <i class="perf" aria-hidden="true"></i>
+            <p class="lbl">{t('mc.code')}</p>
+            <div class="coderow">
+              <output class="code selectable" aria-label={t('mc.code')}><span>{mine.code.slice(0, 5)}</span><span>{mine.code.slice(5)}</span></output>
+              <IconButton icon={Copy} size="s" label={t('tgc.copy')} onclick={() => copyText(mine?.code ?? '', t('tgc.copied'))} />
+            </div>
+          </div>
+        </section>
+        <p class="help fs-sub faint">{t('mc.codeHelp')}</p>
       {/if}
-      {#if !data.mc.eligible}<p class="fs-body">{t('mc.student')}</p>{/if}
-      {#if !data.mc.open}<p class="fs-body">{t('mc.closed')}</p>{/if}
+      {#if !data.mc.eligible}<Notice text={t('mc.student')} />{/if}
+      {#if !data.mc.open}<Notice icon={Hourglass} text={t('mc.closed')} />{/if}
       {#if form}
-        <form onsubmit={(e) => { e.preventDefault(); void save(); }} oninput={() => { dirty = true; }}>
-          <Field label={t('mc.nick')} bind:value={nickname} maxlength={16} autocomplete="off" enterkeyhint="next" />
-          <p class="fs-sub sub">{t('mc.nickHelp')}</p>
+        <form onsubmit={(e) => { e.preventDefault(); void save(); }} oninput={() => { dirty = true; taken = false; error = ''; }}>
+          <div class="nickf">
+            <Field label={t('mc.nick')} bind:value={nickname} maxlength={16} autocomplete="off" enterkeyhint="next" error={taken ? error : undefined} />
+            {#if !taken}<p class="hint fs-sub faint">{t('mc.nickHelp')}</p>{/if}
+          </div>
           <Field label={t('mc.discord')} bind:value={discord} maxlength={80} autocomplete="off" enterkeyhint="done" />
-          <!-- the organizer's (óte entertainment) regulation, a public Google Doc -->
-          <a class="rules" href={RULES} target="_blank" rel="noopener" onclick={(e) => { e.preventDefault(); openLink(RULES, true); }}>{t('mc.rules')}</a>
-          <label class="agreement" for={`${id}-rules`}><input id={`${id}-rules`} type="checkbox" bind:checked={rules} />{t('mc.readRules')}</label>
-          <label class="agreement" for={`${id}-consent`}><input id={`${id}-consent`} type="checkbox" bind:checked={consent} />{t('mc.consent')}</label>
-          <Button kind="primary" full loading={busy} disabled={!valid} onclick={save}>{t(mine ? 'common.save' : 'mc.apply')}</Button>
+          {#if holder}<Group><Row icon={GraduationCap} title={holder} subtitle={year || undefined} /></Group>{/if}
+          <Group>
+            <!-- the organizer's (óte entertainment) regulation, a public Google Doc -->
+            <Row icon={ScrollText} title={t('mc.rules')} accessory="external" onclick={() => openLink(RULES, true)} />
+            <label class="ck" for={`${id}-rules`}>
+              <input id={`${id}-rules`} type="checkbox" bind:checked={rules} /><i class="tick" aria-hidden="true"><Check size={16} strokeWidth={3} /></i>
+              <span class="fs-body">{t('mc.readRules')}</span>
+            </label>
+            <label class="ck" for={`${id}-consent`}>
+              <input id={`${id}-consent`} type="checkbox" bind:checked={consent} /><i class="tick" aria-hidden="true"><Check size={16} strokeWidth={3} /></i>
+              <span class="fs-sub dim">{t('mc.consent')}</span>
+            </label>
+          </Group>
         </form>
-      {:else if mine && data.mc.open}
-        <Button kind="secondary" onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>
+      {:else if mine}
+        <div class="acts">
+          {#if data.mc.open}<Button kind="gray" full onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>{/if}
+          <Button kind="plain" destructive disabled={busy} onclick={withdraw}>{t('mc.withdraw')}</Button>
+        </div>
       {/if}
-      {#if mine}<Button kind="destructive" disabled={busy} onclick={withdraw}>{t('mc.withdraw')}</Button>{/if}
     {:else if !data.mcFailed}<Skeleton kind="rows" n={3} />{/if}
-    {#if data.mcFailed}<Button kind="secondary" onclick={() => loadMc(team)}>{t('common.retry')}</Button>{/if}
-    {#if error}<p class="error fs-sub" role="alert">{error}</p>{/if}
+    {#if data.mcFailed}<Button kind="gray" onclick={() => loadMc(team)}>{t('common.retry')}</Button>{/if}
+    {#if error && !taken}<p class="error fs-sub" role="alert">{error}</p>{/if}
   </div>
 </Sheet>
 
+<!-- the form's one action floats over it (the sheet's footer); an edit can be left as it was -->
+{#snippet action()}
+  {#if mine}
+    <div class="btns">
+      <Button kind="gray" size="l" full disabled={busy} onclick={() => { editing = false; dirty = false; taken = false; error = ''; }}>{t('common.cancel')}</Button>
+      <Button kind="primary" size="l" full loading={busy} disabled={!valid} onclick={save}>{t('common.save')}</Button>
+    </div>
+  {:else}
+    <Button kind="primary" size="l" full loading={busy} disabled={!valid} onclick={save}>{t('mc.apply')}</Button>
+  {/if}
+{/snippet}
+
 <style>
-  .mc, form { display: flex; flex-direction: column; gap: var(--s-4); }
-  .token { overflow-wrap: anywhere; }
-  .code { font: 700 var(--fs-t1)/1.2 var(--font-display); letter-spacing: var(--s-1); overflow-wrap: anywhere; }
-  .agreement { display: flex; align-items: center; gap: var(--s-3); min-height: var(--ctl-m); font: 450 var(--fs-body)/1.4 var(--font-text); }
-  input { flex: none; width: var(--s-5); height: var(--s-5); accent-color: var(--text); }
-  .rules { display: flex; align-items: center; min-height: var(--ctl-m); text-decoration: underline; }
-  section { padding-top: var(--s-4); border-top: 1px solid var(--line); }
-  .error { color: var(--danger-text); }
+  .mc { display: flex; flex-direction: column; gap: var(--gap-group); }
+  .lead, form { display: flex; flex-direction: column; gap: var(--s-4); }
+  .facts { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin: 0; padding: 0; list-style: none; }
+  .facts li { display: flex; align-items: center; gap: var(--s-2); font-weight: 600; }
+  .facts :global(svg) { flex: none; color: var(--text-3); }
+
+  /* the pass: one card torn in two at the notches, the code on its stub. Each half is cut by its own mask */
+  .pass { --notch: 10px; display: flex; flex-direction: column; }
+  .main, .stub { position: relative; display: flex; flex-direction: column; padding: var(--s-5); background: var(--surface); }
+  .main { border-radius: var(--r-l) var(--r-l) 0 0; padding-bottom: var(--s-6);
+    -webkit-mask: radial-gradient(circle at 0 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
+      radial-gradient(circle at 100% 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
+    mask: radial-gradient(circle at 0 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
+      radial-gradient(circle at 100% 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat; }
+  .stub { border-radius: 0 0 var(--r-l) var(--r-l); padding-top: var(--s-6);
+    -webkit-mask: radial-gradient(circle at 0 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
+      radial-gradient(circle at 100% 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
+    mask: radial-gradient(circle at 0 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
+      radial-gradient(circle at 100% 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat; }
+  .perf { position: absolute; top: -1px; left: calc(var(--notch) + var(--s-2)); right: calc(var(--notch) + var(--s-2)); border-top: 2px dashed var(--line-2); }
+  .block { position: absolute; top: var(--s-5); right: var(--s-5); display: grid; grid-template-columns: repeat(4, 7px); gap: 2px; }
+  .block i { width: 7px; height: 7px; background: var(--fill-2); }
+  .block .a { background: var(--text); }
+  .block .b { background: var(--text-3); }
+  .who { margin: 0 var(--s-10) var(--s-4) 0; }
+  .lbl { margin: 0 0 var(--s-1); font: var(--type-cap); color: var(--text-3); }
+  .nick { margin: 0 0 var(--s-4); font: var(--type-title); letter-spacing: var(--track-title); overflow-wrap: anywhere; }
+  .disc { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .coderow { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+  .code { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); font: var(--type-title); letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+  .help { margin: calc(var(--s-3) - var(--gap-group)) var(--s-4) 0; }
+  .acts { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
+
+  .nickf { display: flex; flex-direction: column; gap: 6px; }
+  .hint { margin: 0; padding: 0 var(--s-4); }
+  /* an agreement: the whole row is its checkbox (the input lies over it, unseen), a round tick at the start */
+  .ck { position: relative; display: flex; align-items: flex-start; gap: var(--s-3); min-height: var(--row-h); padding: 13px var(--s-4); }
+  .ck::before { content: ''; position: absolute; top: 0; left: calc(var(--s-4) + 24px + var(--s-3)); right: 0; height: 0.5px; background: var(--separator); }
+  .ck input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .tick { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-full); box-shadow: inset 0 0 0 1.5px var(--text-3);
+    color: transparent; transition: background-color var(--t-fast); }
+  .ck input:checked + .tick { background: var(--text); box-shadow: none; color: var(--bg); }
+  .ck input:focus-visible + .tick { outline: 2px solid var(--text); outline-offset: 2px; }
+  .ck span { align-self: center; min-width: 0; }
+
+  /* the organizer's side */
+  .dot { display: block; width: 8px; height: 8px; margin: 0 var(--s-2); border-radius: var(--r-full); background: var(--text-3); }
+  .dot.on { background: var(--success); }
+  .token { position: relative; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
+  /* the token is no Row, so the lines round it are drawn here */
+  .cut { position: relative; }
+  .token::before, .cut::before { content: ''; position: absolute; top: 0; left: var(--s-4); right: 0; height: 0.5px; background: var(--separator); }
+  .token output { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text-2); }
+  .csv { align-self: center; margin-left: auto; }
+  .none { margin: 0; padding: var(--s-4); }
+  .error { margin: 0; text-align: center; color: var(--danger-text); }
 </style>

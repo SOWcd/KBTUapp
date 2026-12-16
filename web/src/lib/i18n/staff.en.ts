@@ -19,6 +19,7 @@ const en: StaffDict = {
   'scr.finish': "Finish",
   'scr.csv': "Download the list",
   'mc.export': "Download CSV",
+  'mc.apps': "Applications",
   'mc.empty': "No applications yet",
   'mc.sync': "Server sync",
   'mc.syncOn': "Token active",
