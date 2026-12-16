@@ -4,7 +4,7 @@
   // posts them under the post in the channel's discussion under my short name or a mask of their own (the composer's
   // "Send as"), after the same AI look and the same moderators as an anonymous author's reply; they say where they stand
   // until they're out, each deletable (my Telegram ones too: the bot deletes them in the group). Anyone else's has Report (as /report in the group).
-  // It reads as the talk it mirrors: the others' on the left with their faces, mine on the right; a tap on one opens
+  // It reads as the talk it mirrors: the others' on the left, mine on the right, each by its face or mask; a tap on one opens
   // its menu (copy, delete or report), so no row carries a button nobody needs most days. The post's words lead it,
   // quoted, with the round button that opens the talk in Telegram for whoever wants it there.
   // My own anonymous post has no composer: I answer it as the mask (ChannelReply), a signed comment would pair us.
@@ -115,19 +115,18 @@
   {:else}
     <div class="list" bind:this={list}>
       {#each items as c (`${c.tg ? 't' : 'a'}${c.id}`)}
+        {@const who = c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}
         <div class="c" class:mine={c.mine}>
-          {#if !c.mine}
-            {#if c.anon}<span class="mask" aria-hidden="true"><VenetianMask size={16} strokeWidth={2} /></span>
-            {:else}<Avatar person={c.person ?? { id: (c.name ?? '?').charCodeAt(0), name: c.name ?? '?' }} size={32} tappable={false} />{/if}
-          {/if}
-          <button class="b" class:new={c.id < 0} class:wait={c.mine && (c.state === 'checking' || c.state === 'soon')} aria-haspopup="menu" onclick={(e) => more(e, c)}>
-            <!-- whose and when: the others' names; on mine only the mask, so what I sent anonymously says so -->
-            {#if !c.mine}<span class="who"><b class="ellipsis">{c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}</b><i>{ago(c.at)}</i></span>
-            {:else if c.anon}<span class="who"><b class="ellipsis"><VenetianMask size={13} strokeWidth={2.2} aria-hidden="true" /> {nickName(c.nick) ?? t('bd.asAnon')}</b></span>{/if}
-            <span class="tx">{c.body}</span>
-          </button>
-          <!-- mine: when, and where it stands until it is out -->
-          {#if c.mine}<span class="st">{ago(c.at)}{#if c.state !== 'sent'} · <span class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}</span>{/if}
+          {#if c.anon}<span class="mask" aria-hidden="true"><VenetianMask size={16} strokeWidth={2} /></span>
+          {:else}<Avatar person={c.person ?? { id: (c.name ?? '?').charCodeAt(0), name: c.name ?? '?' }} size={32} tappable={false} />{/if}
+          <div class="col">
+            <button class="b" class:new={c.id < 0} class:wait={c.mine && (c.state === 'checking' || c.state === 'soon')} aria-haspopup="menu" onclick={(e) => more(e, c)}>
+              {#if !c.mine}<span class="who"><b class="ellipsis">{who}</b><i>{ago(c.at)}</i></span>{/if}
+              <span class="tx">{c.body}</span>
+            </button>
+            <!-- mine: the mask's name, when, and where it stands until it is out -->
+            {#if c.mine}<span class="st">{#if c.anon}{who} · {/if}{ago(c.at)}{#if c.state !== 'sent'} · <span class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}</span>{/if}
+          </div>
         </div>
       {/each}
     </div>
@@ -155,14 +154,16 @@
   .post { font: 450 var(--fs-sub)/1.4 var(--font-text); color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .list { display: flex; flex-direction: column; gap: var(--s-3); padding-bottom: var(--s-2); }
-  /* the others': the face at the bubble's foot, the corner beside it tight; mine: on my side, what stands with it under it */
-  .c { display: flex; align-items: flex-end; gap: var(--s-2); }
-  .c.mine { flex-direction: column; gap: var(--s-1); }
+  /* the face at the bubble's foot, the corner beside it tight; mine mirrored on my side, what stands with it under it */
+  .c { display: flex; align-items: flex-start; gap: var(--s-2); }
+  .c.mine { flex-direction: row-reverse; }
+  .col { min-width: 0; max-width: 80%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); }
+  .mine .col { align-items: flex-end; }
   .mask { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill-2); color: var(--text); }
-  .b { min-width: 0; max-width: 84%; padding: 8px 14px 9px; border-radius: var(--r-l) var(--r-l) var(--r-l) var(--r-xs); background: var(--surface); text-align: left;
+  .b { min-width: 0; max-width: 100%; padding: 8px 14px 9px; border-radius: var(--r-xs) var(--r-l) var(--r-l) var(--r-l); background: var(--surface); text-align: left;
     font: var(--type-body); letter-spacing: var(--track-body); color: var(--text); transition: transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
   .b:active { transform: scale(0.98); opacity: 0.85; }
-  .mine .b { border-radius: var(--r-l) var(--r-l) var(--r-xs) var(--r-l); background: var(--fill-2); transform-origin: 100% 100%; }
+  .mine .b { border-radius: var(--r-l) var(--r-xs) var(--r-l) var(--r-l); background: var(--fill-2); transform-origin: 100% 0; }
   /* on its way (the AI's look, the bot's send): paler until it is out */
   .b.wait { opacity: 0.6; }
   .b.new { animation: send var(--t-base) var(--ease) backwards; }
@@ -170,7 +171,6 @@
   .who { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin-bottom: 1px; color: var(--text-2); }
   .who b { min-width: 0; font: 600 var(--fs-sub)/1.3 var(--font-text); }
   .who i { flex: none; font: 450 var(--fs-micro)/1.3 var(--font-text); color: var(--text-3); }
-  .who :global(svg) { vertical-align: -2px; }
   .tx { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
   .st { margin-right: var(--s-1); font: 450 var(--fs-micro)/1.3 var(--font-text); color: var(--text-3); }
   .warn { color: var(--warning-text); }
