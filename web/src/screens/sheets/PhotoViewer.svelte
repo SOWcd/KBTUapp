@@ -325,10 +325,6 @@
   // anything to say or do under the photo (an album's); a person's photo has none
   const acts = $derived(!!list[at] && (!!list[at].by || !!list[at].event || !list[at].mine || (!!onremove && list[at].canDelete)));
   const shown = $derived(chrome && !dy && z === 1);
-  // the island: the photo's words (its event, who added it, when) and, where the top corner isn't ours, its actions
-  const said = $derived(!!list[at] && (!!list[at].by || !!list[at].event));
-  const tools = $derived(ui.pills ? [] : moreActs);
-  const island = $derived(said || tools.length > 0);
 
   const remove = singleAction(async () => {
     const p = list[at];
@@ -347,6 +343,10 @@
     ...(!list[at].mine ? [{ label: t('cm.report'), icon: Flag, onselect: report }] : []),
     ...(onremove && list[at].canDelete ? [{ label: t(data.galleryPost ? 'gallery.delete' : 'album.remove'), icon: Trash, destructive: true, onselect: remove }] : []),
   ] : []);
+  // the island: the photo's words (its event, who added it, when) and, where the top corner isn't ours, its actions
+  const said = $derived(!!list[at] && (!!list[at].by || !!list[at].event));
+  const tools = $derived(ui.pills ? [] : moreActs);
+  const island = $derived(said || tools.length > 0);
   // with the side pills (ui.pills): the top pill is ⋯ with the photo's actions under their names, even a lone one: a
   // rare or red action (Report, Delete) is never one blind tap where the app's menu stood a moment ago
   $effect(() => {
