@@ -9,5 +9,6 @@ server/.venv
 server/tests
 web/node_modules
 web/dist
+web/e2e/
 tmp-serve
 **/*cookies*.txt
