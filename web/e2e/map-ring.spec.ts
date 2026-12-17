@@ -15,7 +15,7 @@ const seek = (page: Page, ms: number) => page.evaluate(async (t) => {
 }, ms);
 // (never held at its very end: play() would start it over)
 const release = (page: Page) => page.evaluate(() => {
-  for (const a of document.querySelector('.map-shell')!.getAnimations({ subtree: true })) a.play();
+  for (const a of document.querySelector('.map-shell')?.getAnimations({ subtree: true }) ?? []) a.play(); // a held closing may have been swept meanwhile
 });
 const rims = (page: Page) => page.locator('.map-shell > .map-rim');
 
@@ -33,7 +33,7 @@ test('the campus map opens in a ring out of its button and closes back into it',
     new MutationObserver(() => {
       const shell = document.querySelector<HTMLElement>('.map-shell');
       if (!shell?.querySelector('.map-rim')) { delete shell?.dataset.held; return; }
-      if (shell.dataset.held) return;
+      if (shell.dataset.held || document.documentElement.dataset.free) return;
       shell.dataset.held = '1';
       for (const a of shell.getAnimations({ subtree: true })) a.pause();
     }).observe(document.body, { childList: true, subtree: true });
@@ -54,23 +54,25 @@ test('the campus map opens in a ring out of its button and closes back into it',
   expect(await page.locator('.map-shell > .panel').evaluate((p) => getComputedStyle(p).clipPath)).toBe('none'); // settled: nothing clipped
   await shot('open-7-settled');
 
-  // a closing overlay is swept away after 2 s (ui.svelte.ts close): one held frame a closing
-  const CLOSE = [0, 120, 240, 340, 400, 430];
-  for (const [i, ms] of CLOSE.entries()) {
-    await phone.back.press();
-    await expect(rims(page)).toHaveCount(3);
-    await seek(page, ms); await shot(`close-${i + 1}-${ms}ms`);
-    await release(page);
-    if (i === CLOSE.length - 1) {
-      await expect(page.locator('.map-ripple')).toHaveCount(1); // the button catches the ring
-      await shot('close-7-landing');
-    }
-    await expect(page.locator('.map-shell, .map-ripple, .map-glow')).toHaveCount(0);
-    if (i === CLOSE.length - 1) break;
+  // a closing overlay is swept away after 2 s (ui.svelte.ts close): one held frame a closing, then one left to run
+  const reopen = async () => {
+    await expect(page.locator('.map-shell')).toHaveCount(0);
     await (await mapItem(page, ru['map.open'] as string)).click();
     await expect(rims(page)).toHaveCount(3);
     await release(page);
     await expect(rims(page)).toHaveCount(0);
+  };
+  for (const [i, ms] of [0, 120, 240, 340, 400, 430].entries()) {
+    await phone.back.press();
+    await expect(rims(page)).toHaveCount(3);
+    await seek(page, ms); await shot(`close-${i + 1}-${ms}ms`);
+    await release(page);
+    await reopen();
   }
+  await page.evaluate(() => { document.documentElement.dataset.free = '1'; });
+  await phone.back.press();
+  await expect(page.locator('.map-ripple')).toHaveCount(1); // the button catches the ring
+  await shot('close-7-landing');
+  await expect(page.locator('.map-shell, .map-ripple, .map-glow')).toHaveCount(0);
   await shot('close-8-home');
 });
