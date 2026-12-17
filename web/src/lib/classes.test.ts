@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest';
 // who is looking comes from the app's state, which needs a page: a guest here (the bachelor's calendar)
 vi.mock('./short', () => ({ schoolOf: () => undefined }));
 vi.mock('./state/session.svelte', () => ({ session: { me: null } }));
-import { byStart, classesLeft, classesOn, joinClasses } from './classes';
+import { byStart, classDays, classesLeft, classesOn, joinClasses } from './classes';
 import { at, dayNo } from './time';
 
 const c = (weekday: number, begins: string, ends: string, subject = 'Algorithms', room: string | null = '388') =>
@@ -43,4 +43,12 @@ test('no classes after the last teaching day: none in week 16', () => {
   expect(classesOn(week, dayNo(at(2026, 11, 12, 9, 0)))).toHaveLength(1); // Sat, Dec 12: the last day of week 15
   for (const d of [14, 15, 25]) expect(classesOn(week, dayNo(at(2026, 11, d, 9, 0)))).toEqual([]);
   expect(classesOn(week, dayNo(at(2027, 0, 19, 9, 0)))).toHaveLength(1);  // spring's rows start it again
+});
+
+test('the Afisha\'s classes switch: on through week 15, gone in the exams and with no timetable', () => {
+  const fri = [c(5, '09:00', '10:00')];
+  expect(classDays(fri, dayNo(at(2026, 11, 7, 9, 0)))).toEqual([dayNo(at(2026, 11, 11))]); // Mon, Dec 7: week 15, Friday's class
+  expect(classDays(fri, dayNo(at(2026, 11, 12, 9, 0)))).toEqual([]);                      // Sat, Dec 12: the last day of classes
+  expect(classDays(fri, dayNo(at(2026, 11, 17, 9, 0)))).toEqual([]);                      // Thu, Dec 17: the exams
+  expect(classDays([], dayNo(at(2026, 10, 2, 9, 0)))).toEqual([]);                        // mid-term, nothing in the timetable
 });
