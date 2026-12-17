@@ -1,6 +1,6 @@
 // The map's words as data: the app's map (MapLibre) draws the plans as pictures
 // without their <text> and the words as its own labels, at a size one can read at any zoom, never one over another.
-// `node tools/map/labels.mjs` writes src/assets/map/labels.json from the SVGs; map.test.ts fails while it is stale.
+// `node tools/map/labels.mjs` writes src/assets/map/labels.json from the floors' SVGs (build.mjs); map.test.ts fails while it is stale.
 // A label: [u, v, text, key, size, turn, anchor, tier, fill, darkFill, halo, darkHalo, spacing, opacity]
 //   u, v: its middle (anchor 0) or its left end (1) as fractions of the frame; size: in the plan's units of a
 //   1000-wide frame; turn: degrees clockwise; key: its kmap.* word in the i18n files ('' when the text is as is);
@@ -50,7 +50,7 @@ export function labelsOf(svg, box, dark = null) {
 /** The frame, in the SVGs' units */
 export const BOX = [120, 130, 1000];
 
-/** The labels by floor, from the SVGs' text: read(name) gives a file of src/assets/map */
+/** The labels by floor, from the SVGs' text: read(name) gives kbtu-N.svg or kbtu-N-dark.svg (build.mjs floorSvg) */
 export function allLabels(read) {
   const out = {};
   for (let n = 0; n <= 5; n++) {
@@ -61,7 +61,8 @@ export function allLabels(read) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const fs = await import('node:fs'), dir = new URL('../../src/assets/map/', import.meta.url);
+  const { floorFiles } = await import('./build.mjs');
   // plain ASCII (the plans' own letters as escapes): the repo keeps Cyrillic to the UI strings
-  const json = JSON.stringify(allLabels((f) => fs.readFileSync(new URL(f, dir), 'utf8'))).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  const json = JSON.stringify(allLabels(await floorFiles())).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
   fs.writeFileSync(new URL('labels.json', dir), json + '\n');
 }

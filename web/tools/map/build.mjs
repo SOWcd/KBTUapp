@@ -1,6 +1,5 @@
-// Our map's floors: geometry (floor-N.svg, one tag a line, $tokens for the look) + style.mjs -> the two SVGs the app
-// loads, src/assets/map/kbtu-N.svg and kbtu-N-dark.svg. Run `node tools/map/build.mjs` after editing either; map.test.ts
-// fails while the SVGs are stale. The output is plain attributes only: no CSS, no variables, no <use>, nothing iOS
+// Our map's floors: geometry (floor-N.svg, one tag a line, $tokens for the look) + style.mjs -> each floor's light and
+// dark SVG (kbtu-N.svg, kbtu-N-dark.svg), made in memory by the tools that draw tiles, labels and boxes; never kept. The output is plain attributes only: no CSS, no variables, no <use>, nothing iOS
 // WebKit hasn't drawn since the first version (the reverted perf pass, 341f0f57).
 import { STYLE } from './style.mjs';
 
@@ -42,14 +41,14 @@ export function render(geo, dark, style = STYLE) {
   return out.join('').replace(/\$([A-Za-z]\w*)/g, (_, k) => val(k));
 }
 
-// node tools/map/build.mjs: write every floor
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const { readFileSync, writeFileSync, readdirSync } = await import('node:fs');
-  const here = new URL('.', import.meta.url);
-  for (const f of readdirSync(here)) {
-    const n = /^floor-(\d)\.svg$/.exec(f)?.[1];
-    if (!n) continue;
-    const geo = readFileSync(new URL(f, here), 'utf8');
-    for (const dark of [0, 1]) writeFileSync(new URL(`../../src/assets/map/kbtu-${n}${dark ? '-dark' : ''}.svg`, here), render(geo, dark));
-  }
+/** read(name) of the floor SVGs: name is kbtu-N.svg or kbtu-N-dark.svg, made from floor(file) (floor-N.svg's text) */
+export const floorSvg = (floor) => (name) => {
+  const [, n, dark] = /^kbtu-(\d)(-dark)?\.svg$/.exec(name);
+  return render(floor(`floor-${n}.svg`), dark ? 1 : 0);
+};
+
+/** floorSvg over tools/map's own files, for the node scripts */
+export async function floorFiles() {
+  const { readFileSync } = await import('node:fs');
+  return floorSvg((f) => readFileSync(new URL(f, import.meta.url), 'utf8'));
 }

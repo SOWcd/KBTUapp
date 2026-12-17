@@ -143,17 +143,13 @@ it('opens the campus map or 2GIS for known event venues', () => {
   for (const p of ['Atrium', '\u0410\u043a\u0442\u043e\u0432\u044b\u0439 \u0437\u0430\u043b', 'KBTU Atrium', 'Main Hall']) expect(eventPlace(p)).toEqual({ kind: 'campus' });
 });
 
-// Our map's SVGs are made from a floor's geometry and one style (tools/map): an edit to either without building
-// again would leave the old picture in the app.
-it("our map's SVGs are built from the geometry and the style as they are now", async () => {
-  const { render } = await import('../../tools/map/build.mjs' as string);
+// Our map's words on the floors (tools/map/floor-N.svg: data-t) are kmap.* words of the i18n files.
+it("our map's floor words are in the i18n files", () => {
   const geo = import.meta.glob('/tools/map/floor-*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-  const made = import.meta.glob('/src/assets/map/kbtu-*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
   expect(Object.keys(geo).length).toBeGreaterThan(0);
   for (const [path, src] of Object.entries(geo)) {
     const n = /floor-(\d)/.exec(path)![1];
     for (const k of src.match(/data-t="\w+"/g) ?? []) expect(ru, `floor ${n}: no ${k} in the i18n files`).toHaveProperty([`kmap.${k.slice(8, -1)}`]);
-    for (const dark of [0, 1]) expect(made[`/src/assets/map/kbtu-${n}${dark ? '-dark' : ''}.svg`] === render(src, dark), `floor ${n}: run node tools/map/build.mjs`).toBe(true);
   }
 });
 
@@ -180,9 +176,10 @@ describe('the map frame', () => {
   });
   it("the map's labels are its SVGs' words as they are now", async () => {
     const { allLabels } = await import('../../tools/map/labels.mjs' as string);
-    const svgs = import.meta.glob('/src/assets/map/*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const { floorSvg } = await import('../../tools/map/build.mjs' as string);
+    const geo = import.meta.glob('/tools/map/floor-*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
     const made = (await import('../assets/map/labels.json')).default;
-    expect(JSON.stringify(made) === JSON.stringify(allLabels((f: string) => svgs[`/src/assets/map/${f}`])), 'run node tools/map/labels.mjs').toBe(true);
+    expect(JSON.stringify(made) === JSON.stringify(allLabels(floorSvg((f: string) => geo[`/tools/map/${f}`]))), 'run node tools/map/labels.mjs').toBe(true);
   });
   it("the room outlines are the floor files' rooms as they are now; the library is all its halls", async () => {
     const { allAreas } = await import('../../tools/map/areas.mjs' as string);
