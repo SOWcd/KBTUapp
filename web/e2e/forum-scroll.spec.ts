@@ -25,7 +25,8 @@ async function drag(page: Page, cdp: CDPSession, x: number, y: number, dy: numbe
 async function scrollsBothWays(page: Page, feed: Locator, cdp?: CDPSession) {
   const top = () => feed.evaluate((el) => el.scrollTop);
   const before = await top();
-  expect(await feed.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeGreaterThan(180);
+  const room = await feed.evaluate((el) => ({ below: el.scrollHeight - el.clientHeight - el.scrollTop, height: el.scrollHeight, view: el.clientHeight }));
+  expect(room.below, `room to scroll down (${JSON.stringify(room)})`).toBeGreaterThan(180);
   const { width, height } = page.viewportSize()!;
   const x = Math.round(width / 2), y = Math.round(height * 0.6);
   if (cdp) await drag(page, cdp, x, y, -160);
@@ -38,8 +39,14 @@ async function scrollsBothWays(page: Page, feed: Locator, cdp?: CDPSession) {
 }
 
 for (const dismiss of ['Back button', 'scrim', 'swipe', 'Back during pull'] as const) {
-  test(`the forum scrolls after closing comments by ${dismiss}`, async ({ page, open, browserName }) => {
+  test(`the forum scrolls after closing comments by ${dismiss}`, async ({ page, open, qa, browserName }) => {
     test.skip(browserName !== 'chromium' && (dismiss === 'swipe' || dismiss === 'Back during pull'), 'Native touch injection requires Chromium CDP');
+    // qa.py's hackathon post is the oldest of three, the feed's last: older posts under it give the feed room both ways
+    qa.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 8)
+      INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at, posted_at, sign)
+      SELECT 3, 'An older post about the campus, long enough to wrap over a few lines of the feed. #' || i, 0, 'live', 100 - i,
+        (SELECT created_at FROM fchan_posts WHERE id = 1) - i * 3600, (SELECT posted_at FROM fchan_posts WHERE id = 1) - i * 3600, 'Bota'
+      FROM n;`);
     const ali = await open('Ali');
     await page.bringToFront();
     expect(await page.evaluate(() => document.hidden)).toBe(false);
