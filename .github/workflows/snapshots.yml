@@ -38,6 +38,13 @@ jobs:
           name: snapshots
           path: web/e2e/snapshots
           retention-days: 14
+      # upload the review pictures before the next Playwright run clears results/
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ux
+          path: web/e2e/results/ux
+          retention-days: 14
       # a computer's window at four sizes (e2e/wide.spec.ts): pictures only, never committed
       - if: always()
         run: e2e/linux.sh e2e/wide.spec.ts --project=wide

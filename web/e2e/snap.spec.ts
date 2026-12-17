@@ -98,7 +98,7 @@ test('Afisha, the forum card', async ({ open }) => {
 });
 
 // The Afisha's first screen in its three new looks (lib/ux.ts), for the owner to pick from: at 390x844, over qa.py's
-// coverless events and over a drawn poster, saved beside the baselines (e2e/snapshots/ux: looked at, never compared,
+// coverless events and over a drawn poster, saved as review artifacts (e2e/results/ux: looked at, never compared,
 // never committed). Goes with the looks once he picks.
 test.describe('the first screen, its three looks', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
@@ -111,13 +111,13 @@ test.describe('the first screen, its three looks', () => {
       await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
       await p.look(`ux-${v}-${name}`);
       expect.soft(await sticksOut(p.page), `ux-${v}-${name}: past the screen's sides`).toEqual([]);
-      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/afisha-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/afisha-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
     }
   });
 });
 
 // Telegram's floating button (ui/Assist) in its three looks, for the owner to pick from: at rest, open, and the install
-// steps it leads to, saved beside the baselines (e2e/snapshots/ux: looked at, never compared, never committed).
+// steps it leads to, saved as review artifacts (e2e/results/ux: looked at, never compared, never committed).
 test.describe('the floating button, its three looks', () => {
   const puck = (p: Phone) => p.page.getByRole('button', { name: tr('web.menu'), exact: true });
   for (const v of ['a', 'b', 'c'] as const) test(`assist ${v}`, async ({ open }, info) => {
@@ -125,7 +125,7 @@ test.describe('the floating button, its three looks', () => {
     const save = async (name: string) => {
       await p.look(name);
       expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
-      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/${name}-${info.project.name}.png`, animations: 'disabled' });
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/${name}-${info.project.name}.png`, animations: 'disabled' });
     };
     await puck(p).click();
     await expect(p.page.getByRole('menuitem', { name: tr('page.news') })).toBeVisible();
@@ -152,7 +152,7 @@ test.describe('the floating button, its three looks', () => {
 
 // KBTU's psychologist: the service's page with booking as its one filled button, then the booking sheet in its two looks
 // (screens/sheets/Psych.svelte: the strip of days, ?psy=b the days down the page) and the booked hour, for the owner to
-// pick from (e2e/snapshots/ux: looked at, never compared, never committed). The free hours are made up here: qa.py's
+// pick from (e2e/results/ux: looked at, never compared, never committed). The free hours are made up here: qa.py's
 // server would ask the service's real page.
 test.describe('booking the psychologist, its two looks', () => {
   const day = (n: number, ...hours: number[]) => hours.map((h) => Date.UTC(2026, 10, 25 + n, h - 5) / 1000); // Almaty's hours
@@ -174,7 +174,7 @@ test.describe('booking the psychologist, its two looks', () => {
     const save = async (name: string) => {
       await p.look(name);
       expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
-      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/${name}-${info.project.name}.png`, animations: 'disabled' });
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/${name}-${info.project.name}.png`, animations: 'disabled' });
     };
     await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
     await p.page.getByRole('dialog').getByRole('button', { name: /^Psychological service/ }).click();
@@ -215,7 +215,7 @@ for (const [size, viewport] of [['tall', { width: 390, height: 844 }], ['short',
       // the card, the screen's one big thing, ends above the tab bar: its action is never under it
       const bar = await nav(p.page).boundingBox(), cards = await p.page.locator('.heroes').boundingBox();
       if (bar && cards) expect.soft(cards.y + cards.height, `ux-${v}-${size}-${name}: the card ends above the bar`).toBeLessThanOrEqual(bar.y);
-      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/today${v}-${size}-${name}-${info.project.name}.png`, animations: 'disabled' });
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/today${v}-${size}-${name}-${info.project.name}.png`, animations: 'disabled' });
     }
   });
 });
@@ -268,7 +268,7 @@ test('a cancelled event', async ({ open }) => eventSheet(await covered(await ope
 // the island with a note in it (a sign-up deadline), the sheet scrolled to its end: the last row stays clear of the island
 test('an event, its end over the island', async ({ open }) => eventSheet(await changed(await open('Ali'), (e) => ({ regUntil: e.startsAt - 3600 })), 'event-end', true));
 // The event's sheet in its three looks (lib/ux eventLook), for the owner to pick from: with no cover, over a dark poster
-// and over a near-white one, saved beside the baselines (e2e/snapshots/ux: looked at, never compared, never committed).
+// and over a near-white one, saved as review artifacts (e2e/results/ux: looked at, never compared, never committed).
 // Goes with the looks once he picks.
 for (const v of ['poster', 'ticket', 'card'] as const) test(`an event, look ${v}`, async ({ open }, info) => {
   let p = await settled(await open('Ali', { path: `/?look=${v}` }));
@@ -280,7 +280,7 @@ for (const v of ['poster', 'ticket', 'card'] as const) test(`an event, look ${v}
     await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
     await p.look(`event-${v}-${name}`);
     expect.soft(await sticksOut(p.page), `event-${v}-${name}: past the screen's sides`).toEqual([]);
-    if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/event-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
+    if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/event-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
   }
 });
 
@@ -407,8 +407,8 @@ test('Forum, narrow, and writing', async ({ open, page }) => {
   await shot(p, 'forum-write');
 });
 
-// The creator's lanyard in its three looks (ui/SowerArt), for the owner to pick from: saved beside the baselines
-// (e2e/snapshots/ux: looked at, never compared, never committed). Goes with the two looks he doesn't pick.
+// The creator's lanyard in its three looks (ui/SowerArt), for the owner to pick from: saved as review artifacts
+// (e2e/results/ux: looked at, never compared, never committed). Goes with the two looks he doesn't pick.
 for (const v of ['seed', 'orbit', 'horizon'] as const) test(`SOWER, look ${v}`, async ({ open, qa }, info) => {
   qa.sql('UPDATE users SET is_founder = 1');
   const p = await settled(await open('Ali', { path: `/?sower=${v}` }));
@@ -416,7 +416,7 @@ for (const v of ['seed', 'orbit', 'horizon'] as const) test(`SOWER, look ${v}`, 
   await expect(p.page.locator(`.hang.sower .badge .sa.${v}`)).toBeVisible();
   await p.page.clock.fastForward(5000);
   await p.look(`sower-${v}`);
-  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/sower-${v}-${info.project.name}.png`, animations: 'disabled' });
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/sower-${v}-${info.project.name}.png`, animations: 'disabled' });
 });
 
 test('Profile with the badge', async ({ open }) => {
@@ -594,12 +594,12 @@ test('the anthem', async ({ open }) => {
   await shot(p, 'anthem', sheet); // the sheet alone: the Profile dimmed above it settles at its own pace (a friend's face)
 });
 
-// The looks still being chosen between (src/lib/variant.ts), for the owner to pick from: saved beside the baselines
-// (e2e/snapshots/ux: looked at, never compared, never committed). Go with the losing looks once he picks.
+// The looks still being chosen between (src/lib/variant.ts), for the owner to pick from: saved as review artifacts
+// (e2e/results/ux: looked at, never compared, never committed). Go with the losing looks once he picks.
 const looked = async (p: Phone, name: string, info: TestInfo) => {
   await p.look(name);
   expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
-  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/${name}-${info.project.name}.png` });
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/${name}-${info.project.name}.png` });
 };
 for (const v of ['faces', 'rows'] as const) {
   test(`Friends, look ${v}`, async ({ open }, info) => {
@@ -718,7 +718,7 @@ for (const v of ['spark', 'lift', 'veil'] as const) {
           if (a instanceof CSSAnimation || !el?.closest('.kri-spark, [role=dialog]')) continue;
           a.pause(); a.currentTime = t;
         } }, ms);
-        if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/kri-${v}-${name}-${ms}-${info.project.name}.png` });
+        if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/kri-${v}-${name}-${ms}-${info.project.name}.png` });
       }
       await p.page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { /* an endless one */ } });
     };
