@@ -721,7 +721,7 @@ const ru = {
   'event.myLinkSent': "Кто запишется по ней — засчитают тебе",
   'event.external': 'Регистрация на сайте',
   'event.externalTg': 'Купить билет',
-  'event.register': "Зарегистрироваться",
+  'event.register': "Зарегистри­роваться",
   'event.with': 'Партнёр: {host}',
   'event.partner': 'Партнёр',
   'event.notKbtu': 'Внешний организатор',
