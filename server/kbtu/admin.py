@@ -101,6 +101,8 @@
   .venv/bin/python -m kbtu.admin forum-digest <@who> | on | off   the Forum's Friday card (counts only): <@who> this week's
                                 card to that one person now (the owner's preview); on (after the owner's yes) every Friday
                                 at 18:00 to students with something unread; off stops it
+  .venv/bin/python -m kbtu.admin forum-answers on|off   invite a few helpers to unanswered questions; off by default.
+                                Only turn on after the owner approves fch_answer in all three languages; off cancels pending sends.
   .venv/bin/python -m kbtu.admin team add|del <@username | telegram id>   People of the app's Team (core developers), audited
   .venv/bin/python -m kbtu.admin credit add <telegram id | uid:app user id | gh:login> <idea | find | code> "<ru>" "<kk>" "<en>" [--gh <login>]   "People of the app"
                                 (logic/credits.py): a line in OUR words about what they gave (an account isn't needed;
@@ -1073,6 +1075,10 @@ def main(args: list[str]) -> None:
             with db.tx(con):
                 notify(con, _user(con, args[1])["id"], WELCOME, f"p{now()}")
             print("queued 1")
+    elif cmd == "forum-answers" and args[1:] in (["on"], ["off"]):
+        from .logic import fchannel_answers
+        fchannel_answers.set_enabled(con, args[1] == "on")
+        print(args[1])
     elif cmd == "forum-digest" and len(args) == 2:  # the Forum's Friday card (fchannel.digest_week)
         from .logic import fchannel
         with db.tx(con):
