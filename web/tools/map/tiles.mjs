@@ -11,9 +11,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { floorFiles } from './build.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname), web = path.join(here, '../..');
-const OUT = path.join(web, 'public/map'), SVG = path.join(web, 'src/assets/map');
+const OUT = path.join(web, 'public/map');
 const Z0 = 6, TOP = 4, T = 512; // the sheet is one tile at zoom Z0; TOP levels finer
 export const name = (cut, f, l, c, r) => { const o = 2 ** (Z0 + l - 1); return path.join(OUT, cut, `f${f}`, String(Z0 + l), `${o + c}_${o + r}.webp`); };
 
@@ -45,8 +46,9 @@ const save = (file, b64) => { fs.mkdirSync(path.dirname(file), { recursive: true
 
 /** the map: each level straight from the vectors */
 async function drawn(p, cut, file, q, paper) {
+  const read = await floorFiles();
   for (const f of process.argv.length > 2 ? process.argv.slice(2).map(Number) : [0, 1, 2, 3, 4, 5]) {
-    const svg = fs.readFileSync(path.join(SVG, file(f)), 'utf8');
+    const svg = read(file(f));
     for (let l = 0; l <= TOP; l++) {
       await p.evaluate(([id, src]) => window.pic(id, src), ['s', `data:image/svg+xml;base64,${Buffer.from(sized(svg, tier(l))).toString('base64')}`]);
       const n = 2 ** l, size = (T * 2 ** TOP) / n;

@@ -29,8 +29,8 @@ def anon_sign(body: str) -> str:
 
 @functools.cache
 def _marks() -> tuple[str, frozenset[str], frozenset[str]]:
-    """The reply signature's words, every nick (bare and as an anonymous comment's mark), the "Anon" signatures: as clubs._skeleton reads them."""
-    from .clubs import _skeleton
+    """The reply signature's words, every nick (bare and as an anonymous comment's mark), the "Anon" signatures: as orgnames._skeleton reads them."""
+    from .orgnames import _skeleton
     names = [texts.nick(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN))]
     return _skeleton(texts.FCH_REPLY_SIGN), frozenset(_skeleton(f(x)) for x in names for f in (str, lambda x: texts.FCH_COMMENT_NICK.format(nick=x))), \
         frozenset(_skeleton(x) for x in (anon_sign("\u0430"), anon_sign(""), "Anon"))
@@ -38,8 +38,8 @@ def _marks() -> tuple[str, frozenset[str], frozenset[str]]:
 
 def anon_mark(name: str) -> bool:
     """A name that reads as an anonymous author's mark: the bot's reply signature's words, any post's nick, or "Anon"
-    (letters only: clubs._skeleton). No app nick or Telegram name in the group may carry one (only the bot signs so)."""
-    from .clubs import _skeleton
+    (letters only: orgnames._skeleton). No app nick or Telegram name in the group may carry one (only the bot signs so)."""
+    from .orgnames import _skeleton
     sign, nicks, anon = _marks()
     s = _skeleton(name)
     return sign in s or s in anon or any(n in s for n in nicks)

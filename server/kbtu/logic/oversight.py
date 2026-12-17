@@ -433,5 +433,6 @@ def admin_set_role(con, v: Viewer, oid: int, body: dict) -> dict:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import clubs, core, santa, search  # noqa: E402
-from .clubs import UNDO_WAIT, _official, create_org, no_emoji  # noqa: E402
+from .clubs import UNDO_WAIT, _official, create_org  # noqa: E402
+from .orgnames import no_emoji  # noqa: E402
 from .seats import joined, notify  # noqa: E402

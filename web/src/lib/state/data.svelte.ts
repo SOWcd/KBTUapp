@@ -1,6 +1,6 @@
 // Shared data the screens read, kept in one place per entity so a change shows everywhere at once
 // (one home per thing). Actions update optimistically and roll back if the server says no.
-import { api, ApiErr, type ResearchAnswers, type ResearchSurvey, type ResearchRequest, type Support, type Sponsor, type AlbumPhoto, type GalleryAlbum, type GalleryPage, type AdminStats, type Inbox, type ClassItem, type Membership, type EventCard, type Chats, type Credits, type EventFull, type Friends, type Id, type Org, type PersonCard, type Post, type RegistryOrg, type ChatTree, type StaffMute, type TeamMember, type VolLedger, type Appeal, type SgQueue, type Solved, type TeamPick } from '../api';
+import { api, ApiErr, type ResearchSurvey, type ResearchRequest, type Support, type Sponsor, type AlbumPhoto, type GalleryAlbum, type GalleryPage, type AdminStats, type Inbox, type ClassItem, type Membership, type EventCard, type Chats, type Credits, type EventFull, type Friends, type Id, type Org, type PersonCard, type Post, type RegistryOrg, type ChatTree, type StaffMute, type TeamMember, type VolLedger, type Appeal, type SgQueue, type Solved, type TeamPick } from '../api';
 import type { StreakBoard } from '../api';
 import type { DonationReview, MyRegistration, SantaChats, ScreenSession, TeamSetup, LibState } from '../api';
 import { joinClasses } from '../classes';
@@ -25,6 +25,7 @@ import { clearCache } from './cache';
 import { accountRequest, DRAFT_AGE, recovery } from './recovery';
 import { castingOn } from '../posts';
 import { unreachable } from '../api/errors';
+import { researchActions } from './research';
 
 export const data = $state({
   mc: null as import('../api').McState | null,
@@ -87,6 +88,8 @@ export const data = $state({
   rev: 0,                  // bumps after a Studio change, so the Studio lists reload
   kept: 0,                 // bumps after a change inside a list (a tap), so the phone's copy is saved again (App)
 });
+
+export const { resetResearch, loadResearch, answerResearch, researchDecision, loadResearchRequests } = researchActions(data);
 
 /** Secret Santa's chat of one game: read again whenever its page or a thread opens or the app comes back (the bot's
  *  push leads there); no polling. One read at a time per game. false: there is no chat for me any more (over, retired,
@@ -981,64 +984,6 @@ export async function dropSchedule(): Promise<void> {
     data.schedule = await api.schedule().then(joinClasses).catch(() => before);
     haptic.error(); say(t('common.error'), 'warning_3d');
   } finally { scheduleDeleting = false; }
-}
-
-// Specs and my participation arrive with the app, kept only in this account's memory.
-let researchFlight: Promise<void> | null = null, researchSeq = 0, researchSends = 0;
-export function resetResearch(): void {
-  researchSeq++; researchFlight = null;
-  researchRequestsSeq++;
-  data.research = null; data.researchFailed = false;
-  data.researchRequests = null; data.researchRequestsFailed = false;
-}
-export function loadResearch(): Promise<void> {
-  const uid = session.me?.id;
-  if (!uid || session.banned || session.revoked || researchSends) return Promise.resolve();
-  if (researchFlight) return researchFlight;
-  const seq = ++researchSeq;
-  const current = () => session.me?.id === uid && !session.banned && !session.revoked && seq === researchSeq;
-  data.researchFailed = false;
-  const flight = api.research().then((r) => { if (current()) data.research = r; })
-    .catch(() => { if (current()) data.researchFailed = true; })
-    .finally(() => { if (researchFlight === flight) researchFlight = null; });
-  researchFlight = flight;
-  return flight;
-}
-
-export async function answerResearch(survey: ResearchSurvey, answers: ResearchAnswers, anonymous: boolean, consent: string): Promise<void> {
-  const uid = session.me?.id;
-  researchSeq++; researchSends++; researchFlight = null;
-  survey.answered = true; survey.answers++;
-  try { await api.answerResearch(survey.slug, answers, anonymous, consent); }
-  catch (e) {
-    // A lost response may have committed already. A repeated send confirms that it was received.
-    if (!(e instanceof ApiErr && e.code === 'conflict' && e.message === 'answered')) {
-      if (session.me?.id === uid) { survey.answered = false; survey.answers--; }
-      throw e;
-    }
-  } finally { researchSends--; void loadResearch(); }
-}
-
-let researchRequestsSeq = 0, researchDecisions = 0;
-/** Invalidate reads before a decision; refresh only when all pending decisions have settled. */
-export function researchDecision(sending: boolean): void {
-  researchRequestsSeq++;
-  researchDecisions += sending ? 1 : -1;
-  if (!researchDecisions) void loadResearchRequests();
-}
-export async function loadResearchRequests(): Promise<void> {
-  const uid = session.me?.id, still = staffStill('staff');
-  if (!uid || session.banned || session.revoked || !still()) { data.researchRequests = null; return; }
-  if (researchDecisions) return;
-  const seq = ++researchRequestsSeq;
-  const current = () => session.me?.id === uid && !session.banned && !session.revoked && still() && seq === researchRequestsSeq;
-  data.researchRequestsFailed = false;
-  try { const r = await api.researchRequests(); if (current()) data.researchRequests = r; }
-  catch (e) {
-    if (!current()) return;
-    if (e instanceof ApiErr && e.code === 'forbidden') data.researchRequests = null;
-    data.researchRequestsFailed = true;
-  }
 }
 
 let mcRead = 0, mcOwner = '', mcHadTeam = false, mcWatching = false;

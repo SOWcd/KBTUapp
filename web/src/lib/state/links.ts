@@ -40,7 +40,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'cm') return; // the bot's "register" under a deleted Telegram comment: the comment's card is a launch moment (tgComment)
   if (p === 'lib') { ui.tab = 'profile'; if (session.me?.library) sheets.library(); return; } // the bot: my seat (a report, time running out) or the one I reported
   if (p === 'anthem') { sheets.anthem(); return; } // the volunteers' chat link: the anthem over the tab as it is, guests too
-  if (p === 'android') { void lazy(() => import('../../screens/sheets/AndroidTestSheet.svelte'), {}); return; } // the bot's android_test broadcast: become a tester of the app on Google Play
+  if (p === 'android') { void lazy(() => import('../../screens/sheets/PlaySheet.svelte'), {}); return; } // a link to the app on Google Play (the bot's android_test broadcast)
   if (p === 'pp') { ui.tab = 'profile'; if (areaOn('penpal')) asStudent(() => sheets.penpal()); return; } // the bot: paired, or a new message
   if (p === 'capps') { sheets.admin(); return; }                              // the bot: a club to check
   if (p === 'achats') { sheets.adminChats(); return; }                        // the bot: suggested chats to check

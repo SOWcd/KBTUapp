@@ -19,8 +19,9 @@ type Action = 'do.signup' | 'do.follow' | 'do.forum' | 'do.casting' | 'do.qr' | 
   | 'do.cvpeople' | 'do.invite' | 'do.term' | 'do.anthem';
 // the appeals composer's funnel (server stats.APPEALS): counts only, never a word
 type Appeal = 'apl.open' | 'apl.typed' | 'apl.ai' | 'apl.sent' | 'apl.drop' | 'apl.del';
-// the Android tester sheet: shown, shown the second time, tapped; the Google Play row (Settings > About since Dec 10): drawn, tapped (server stats.ANDROID_APP)
-type Android = 'andr.sheet' | 'andr.again' | 'andr.go' | 'andr.row' | 'andr.rowgo';
+// the Google Play invite (PlaySheet): shown, tapped, closed without the tap; andr.again: the closed test's second showing
+// (until Dec 17); the Google Play row (Settings > About since Dec 10): drawn, tapped (server stats.ANDROID_APP)
+type Android = 'andr.sheet' | 'andr.go' | 'andr.later' | 'andr.row' | 'andr.rowgo';
 type Source = 'from.none' | 'from.share' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other';
 // the key flows' steps (a flow may start at a sheet's own count), then what ends one short (server stats.FUNNELS): counts only
 type Funnel = 'signup.can' | 'signup.tap' | 'signup.done' | 'signup.fail'
