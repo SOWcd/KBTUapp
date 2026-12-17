@@ -17,7 +17,7 @@ from . import ai, db, logic, media, texts
 from .config import Config
 from .logic import now, one
 from .logic import tgcomments as rules
-from .logic.clubs import _skeleton
+from .logic.orgnames import _skeleton
 
 log = logging.getLogger("kbtu.tgc")
 
@@ -174,7 +174,7 @@ def _one(cfg: Config, http: httpx.AsyncClient, con, upd: dict, doomed: list, ban
 def posing(sender: dict, text: str = "") -> bool:
     """The anonymous author's mark (texts.FCH_REPLY_SIGN's words, with or without the mask, any post's nick, an anonymous comment's mark, "Anon": fchannel.anon_mark)
     in a Telegram name, or as a line of its own in the text (the bot's signature line; a nick's line with the mask): read as letters only, NFKC, case and the common Latin and
-    Cyrillic look-alikes folded, invisible characters gone (clubs._skeleton). The mask alone in a name is fine. ponytail:
+    Cyrillic look-alikes folded, invisible characters gone (orgnames._skeleton). The mask alone in a name is fine. ponytail:
     a rename after commenting shows on old messages and the bot never hears of it; the bot's identity is the real mark"""
     mark, nicks, _ = logic.fchannel._marks()
     return logic.fchannel.anon_mark(f"{sender.get('first_name') or ''} {sender.get('last_name') or ''}") \
