@@ -69,6 +69,7 @@ Nested radius = outer radius − padding (min 8).
 - **Easing:** `--ease-standard` by default, `--ease-out` for entrances, `--ease-in` for exits.
 - **Sheet:** Svelte `spring({ stiffness: 0.14, damping: 0.82 })`, interruptible, follows the finger.
 - **Press:** scale `.97` and opacity `.85`. Animate only `transform` and `opacity`.
+- **Map ring** (`web/src/screens/map/mapDoor.ts`, the owner's pick, Dec 17): the campus map opens out of the control it was opened from behind a thin lit white-blue ring that sweeps the screen, the page still outside it (560ms), and closes back into that control, which catches the ring and glows (480ms). The one place a clip-path moves and the one blue in the chrome: circles only, nothing laid out or blurred per frame. Reduced motion: the plain fade.
 - **Shimmer:** `--shimmer-gradient` sweeping 1.6s linear, clipped by the object's own radius. Allowed in Skeleton, loading covers and assistant answer placeholders. Never on page backgrounds, never full-screen.
 - **Particles** (`ParticleField` primitive):
   - Monochrome points in `--particle-color` on `bg`, slow drift with gyro or pointer parallax.

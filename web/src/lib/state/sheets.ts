@@ -21,8 +21,8 @@ export function returnToSheet(stack: Overlay[], component: Overlay['component'],
 export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean; drop?: { label: string; go: () => void } };
 export type InviteLanding = { code: string; card: LinkCard; alreadyRegistered: boolean };
 
-/** where the map was opened from (the control's middle): it grows out of there and goes back towards it (mapDoor.ts) */
-export const mapFrom: { at: { x: number; y: number } | null } = { at: null };
+/** where the map was opened from (the control's circle, and the control): it opens out of it in a ring and closes back into it (mapDoor.ts) */
+export const mapFrom: { at: { x: number; y: number; r: number } | null; el: HTMLElement | null } = { at: null, el: null };
 /** The iris: a screen opens out of the round button that was pressed (the map's opening, more often).
  *  The opener marks its place on the click; whichever Sheet, Pane or Feed mounts next takes it, once, if still fresh.
  *  fly (the assistant's button): the assistant's own opening and Back instead (screens/assistant/orb.ts, `kri`). */
@@ -57,7 +57,8 @@ export function irisShut(el: HTMLElement, i: Iris): Animation {
 /** open the map out of the control that was pressed, wherever that control lives */
 export function openMapFrom(e: MouseEvent) {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  mapFrom.at = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  mapFrom.at = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.min(r.width, r.height) / 2 };
+  mapFrom.el = e.currentTarget as HTMLElement;
   sheets.map();
 }
 

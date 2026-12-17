@@ -311,7 +311,7 @@
     else { glided = true; say(t('map.notFound', { room: room! }), 'pleading_face_3d'); }
   });
   // the panel's coming and going: out of the button it opened from (mapDoor.ts)
-  const door = untrack(() => mapDoor({ panel: () => panel, overlay, gone: () => gone }));
+  const door = untrack(() => mapDoor({ panel: () => panel, stage: () => stage, overlay, gone: () => gone }));
 
   // MapLibre starts once the map has come in: its start (a WebGL context, shaders, glyphs, tiles) inside the opening
   // dropped its frames on a slow phone. Till then the floor's overview stands in the same place. A finger or a key starts it
@@ -377,6 +377,20 @@
 </div>
 
 <style>
+  /* the opening's ring (mapDoor.ts): flat layers under the panel, each cut to a circle a little wider than the panel's,
+     so the rim is a line of one width at any size and nothing is laid out or blurred while it moves; stepped, no blur */
+  :global(.map-ring) { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; background: rgb(255 255 255 / 0.96); }
+  :global(.map-ring.g1) { background: rgb(150 180 255 / 0.5); }
+  :global(.map-ring.g2) { background: rgb(130 165 255 / 0.22); }
+  /* on the light page a white line is lost: the rim itself is the blue */
+  :global(html[data-theme='light'] .map-ring) { background: rgb(96 132 255 / 0.9); }
+  :global(html[data-theme='light'] .map-ring.g1) { background: rgb(110 145 255 / 0.4); }
+  :global(html[data-theme='light'] .map-ring.g2) { background: rgb(110 145 255 / 0.18); }
+  /* the button catching the closing ring: two ripples off its rim and a light inside it, moved and faded only */
+  :global(.map-halo), :global(.map-glow) { position: fixed; z-index: 9999; translate: -50% -50%; border-radius: 50%; pointer-events: none; }
+  :global(.map-halo) { box-shadow: 0 0 0 2px rgb(255 255 255 / 0.9), 0 0 0 5px rgb(150 180 255 / 0.4), 0 0 0 9px rgb(130 165 255 / 0.16); }
+  :global(html[data-theme='light'] .map-halo) { box-shadow: 0 0 0 2px rgb(96 132 255 / 0.8), 0 0 0 5px rgb(110 145 255 / 0.3), 0 0 0 9px rgb(110 145 255 / 0.12); }
+  :global(.map-glow) { background: radial-gradient(circle, rgb(170 195 255 / 0.55), rgb(120 160 255 / 0.22) 45%, transparent 70%); }
   .panel { position: absolute; inset: 0; z-index: var(--z-sheet); background: #DCE0EA; overflow: hidden; } /* the plan's own ground all round */
   .panel.theme-dark { background: #0A0B10; }
   /* a route's or a search's point, wherever it is named (the cards, the keypad, the ways): A green, B blue */

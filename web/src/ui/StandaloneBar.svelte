@@ -23,10 +23,11 @@
   let { back, tint = null, theme }: { back: boolean; tint?: string | null; theme?: 'light' | 'dark' } = $props();
 
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
-  let launching = $state(false), grid = $state<HTMLDivElement>();
+  let launching = $state(false), grid = $state<HTMLDivElement>(), pill = $state<HTMLButtonElement>();
   const iris = (page: 'feed' | 'gallery' | 'news') => (e: MouseEvent) => { irisFrom(e); sheets[page](); };
   const tiles = $derived([
-    ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: openMapFrom, off: false }] : []),
+    // out of the pill, not its tile: the tile folds away with the shelf, the pill is there to close back into
+    ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: (e: MouseEvent) => openMapFrom(pill ? ({ currentTarget: pill } as unknown as MouseEvent) : e), off: false }] : []),
     { icon: Play, label: t('page.feed'), go: iris('feed'), off: !data.events.some((e) => e.status !== 'cancelled') },
     { icon: Images, label: t('gallery.title'), go: iris('gallery') },
     { icon: Newspaper, label: t('page.news'), go: iris('news') },
@@ -106,7 +107,7 @@
   </div>
   {#if launching}<div class="catch" role="presentation" onclick={() => (launching = false)}></div>{/if}
   <div class="glass glass-pill shelf" class:open={launching} class:tinted={!!tint} class:flat={onAndroid} aria-hidden="true"><span class="tone-base"></span></div>
-  <button class="glass glass-pill side more" class:open={launching} class:away={shown} class:tinted={!!tint} class:flat={onAndroid} type="button" inert={shown}
+  <button bind:this={pill} class="glass glass-pill side more" class:open={launching} class:away={shown} class:tinted={!!tint} class:flat={onAndroid} type="button" inert={shown}
     aria-label={act?.label ?? t('web.menu')} aria-haspopup={act ? undefined : 'menu'} aria-expanded={act ? undefined : launching}
     onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span><X size={17} strokeWidth={2.4} />
