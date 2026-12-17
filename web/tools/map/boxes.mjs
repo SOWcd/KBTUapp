@@ -9,10 +9,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { allLabels } from './labels.mjs';
 import { chrome, tier } from './tiles.mjs';
+import { floorFiles } from './build.mjs';
 
 export const BANDS = [3, 5, 8, 12, 18];
 const here = path.dirname(new URL(import.meta.url).pathname), SVG = path.join(here, '../../src/assets/map');
-const read = (f) => fs.readFileSync(path.join(SVG, f), 'utf8');
+const read = await floorFiles();
 const PX = 3000; // a drawn plan's picture: 3 px a unit
 const svgPic = (svg, css) => `data:image/svg+xml;base64,${Buffer.from(svg.replace(/<svg ([^>]*)>/, (_, at) => `<svg width="${PX}" height="${PX}" ${at}><style>text{display:none}</style>${css}`)).toString('base64')}`;
 
