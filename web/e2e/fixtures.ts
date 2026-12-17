@@ -93,8 +93,9 @@ export type Phone = {
   api: <T = unknown>(path: string, body?: unknown, method?: string) => Promise<T>;
 };
 
-/** path: open another page; moments: keep the launch's award and home-screen offer (see openPhone) */
-export type OpenOpts = { path?: string; moments?: boolean; platform?: 'ios' | 'android' | 'tdesktop' };
+/** path: open another page; moments: keep the launch's award and home-screen offer (see openPhone); 'offers': the
+ *  awards marked seen, the full app's offers kept */
+export type OpenOpts = { path?: string; moments?: boolean | 'offers'; platform?: 'ios' | 'android' | 'tdesktop' };
 
 const theme = (info: TestInfo) => (info.project.metadata?.theme as 'dark' | 'light') ?? 'dark';
 /** a project's fixed clock (Unix seconds; the snapshot projects): the server's and the browser's, so every screen says
@@ -106,7 +107,7 @@ const cpu = (info: TestInfo) => info.project.metadata?.cpu as number | undefined
 
 async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: Faults, opts: OpenOpts = {}): Promise<Phone> {
   const dark = theme(info) === 'dark';
-  if (!opts.moments) {
+  if (opts.moments !== true) {
     // The launch's moments (lib/moments.ts) open over whatever is on screen a few seconds in, one at a time: a new
     // award (qa.py checked Ali and Bota in yesterday) and the home-screen offer. A flow isn't about them, and their
     // timing made flows flaky, so this phone has seen them: the awards marked celebrated on the server (as the app does
@@ -116,8 +117,8 @@ async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: F
       method: body ? 'POST' : 'GET', headers: { Authorization: `tma ${init}`, 'Content-Type': 'application/json' }, data: body ? JSON.stringify(body) : undefined });
     const me = await (await call('/me')).json() as { unlocked?: { code: string; level: number }[] };
     for (const u of me.unlocked ?? []) expect((await call('/me/unlocked', u)).ok(), `award ${u.code} marked seen`).toBe(true);
-    // (and on Android, the Google Play tester sheet: lib/androidTest.ts, already opened its page)
-    await page.addInitScript(() => { try { localStorage.setItem('kb-install', '1'); localStorage.setItem('andr.asked', '1'); localStorage.setItem('andr.went', '1'); } catch { /* storage blocked */ } });
+    // (and on Android, the Google Play invite: lib/play.ts, shown just now)
+    if (!opts.moments) await page.addInitScript(() => { try { localStorage.setItem('kb-install', '1'); localStorage.setItem('play.shown', String(Date.now())); } catch { /* storage blocked */ } });
   }
   // a phone that has opened the app before: on its first launch no moment shows at all (lib/moments.ts: the budget)
   await page.addInitScript(() => { try { localStorage.setItem('kb-open', '1'); } catch { /* storage blocked */ } });
