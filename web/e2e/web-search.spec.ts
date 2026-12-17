@@ -30,9 +30,9 @@ test('on Profile the Search pill opens the bar\'s field, not the sheet', async (
   await expect(page.getByRole('dialog')).toHaveCount(0);
   // the app's global results under the field; Profile stays the tab
   await field.fill('Board games');
-  await expect(page.getByText('Board games night').first()).toBeVisible();
+  await expect(page.locator('.found').getByText('Board games night').first()).toBeVisible(); // (the Afisha's own card stays in its hidden tab)
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
-  await expect(page.getByText('Board games night')).toHaveCount(0);
+  await expect(page.locator('.found')).toHaveCount(0);
   await expect(profile).toHaveAttribute('aria-current', 'page');
 });

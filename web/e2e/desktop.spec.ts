@@ -55,7 +55,7 @@ test('the home screen', async ({ open }) => {
   await expect(field).toBeFocused();
   await expect(p.page.getByRole('dialog')).toHaveCount(0);
   await field.fill('Board games');
-  await expect(p.page.getByText('Board games night').first()).toBeVisible();
+  await expect(p.page.locator('.found').getByText('Board games night').first()).toBeVisible();
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true })).toHaveAttribute('aria-current', 'page');
 });
