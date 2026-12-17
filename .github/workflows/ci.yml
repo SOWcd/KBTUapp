@@ -111,9 +111,13 @@ jobs:
     # the built app on qa.py's seeded servers, in Chromium at 375x812 from Playwright's Linux image (web/e2e/linux.sh,
     # the same pixels as on a Mac): the flows in thirds, the screen snapshots (both themes) in quarters and Telegram on Android
     # (e2e/android.spec.ts: its numbers in the job summary) and Telegram Desktop (e2e/desktop.spec.ts) and the design system's /kit (e2e/kit.spec.ts) beside them
-    needs: [changes, build]
+    # not `needs: build`: the part installs its own tools meanwhile and then takes build's dist (a minute sooner)
+    needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read  # this run's artifacts
     strategy:
       fail-fast: false
       matrix:
@@ -141,10 +145,16 @@ jobs:
       - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
       - run: pip install --require-hashes -r ../server/requirements.txt
       - run: npm ci --no-audit --no-fund
-      - uses: actions/download-artifact@v7
-        with:
-          name: dist
-          path: web/dist
+      - run: |  # build's dist once uploaded; stops if build failed
+          for i in $(seq 200); do
+            gh run download "$GITHUB_RUN_ID" -n dist -D dist 2>/dev/null && exit 0
+            gh run view "$GITHUB_RUN_ID" --json jobs -q '.jobs[] | select(.name == "build") | .conclusion' | grep -qE 'failure|cancelled|skipped' && exit 1
+            sleep 3
+          done
+          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
       - run: e2e/linux.sh ${{ matrix.part }}
         env:
           QA_PYTHON: python
