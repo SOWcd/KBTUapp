@@ -11,6 +11,7 @@ REPORT_MAX after the report at most. The Dec 31 reveal is a later change: nothin
 from __future__ import annotations
 
 import calendar
+import hashlib
 import re
 import secrets
 import time
@@ -116,10 +117,11 @@ def invite_queue(con, only: int | None, dry: bool) -> int:
     return count
 
 
-def view(con, v: Viewer) -> dict:
+def view(con, v: Viewer, version: str | None = None) -> dict | None:
     """The pen pal as I see it: my consent, why I may not take part, pairs left; waiting (and when the batch runs) or
     my pair: the two masks, and its words while it is live, each only "mine or not"; ended: 'left' (the other side
-    left, was banned, deleted the account, or reported it) or 'reported' (I did)."""
+    left, was banned, deleted the account, or reported it) or 'reported' (I did). A live chat poll can skip an
+    unchanged snapshot using its version."""
     with tx(con, write=False):
         me = one(con, "SELECT consent, waiting_since, joins FROM penpal_people WHERE user_id = ?", v.id)
         out: dict = {"consent": bool(me and me["consent"] == CONSENT), "joinsLeft": JOINS - (me["joins"] if me else 0),
@@ -131,9 +133,16 @@ def view(con, v: Viewer) -> dict:
             s = _side(p, v.id)
             o = "b" if s == "a" else "a"
             ended = None if not p["ended_at"] else "reported" if p["reported_by"] == s else "left"
-            out["pair"] = {"me": p[f"{s}_mask"], "other": p[f"{o}_mask"], "at": p["created_at"], "ended": ended,
-                           "msgs": [] if ended else [{"id": m["id"], "mine": bool(m["from_a"]) == (s == "a"), "text": m["text"], "at": m["created_at"]}
-                                                     for m in rows(con, "SELECT id, from_a, text, created_at FROM penpal_msgs WHERE pair_id = ? ORDER BY id", p["id"])]}
+            pair = {"me": p[f"{s}_mask"], "other": p[f"{o}_mask"], "at": p["created_at"], "ended": ended}
+            if not ended:
+                # The pair/id index answers idle polls without loading the transcript. Only visible fields feed the version.
+                latest = one(con, "SELECT id FROM penpal_msgs WHERE pair_id = ? ORDER BY id DESC LIMIT 1", p["id"])
+                out["v"] = hashlib.sha256(repr((out, pair, latest[0] if latest else 0)).encode()).hexdigest()[:24]
+                if out["v"] == version:
+                    return None
+            out["pair"] = {**pair, "msgs": [] if ended else [
+                {"id": m["id"], "mine": bool(m["from_a"]) == (s == "a"), "text": m["text"], "at": m["created_at"]}
+                for m in rows(con, "SELECT id, from_a, text, created_at FROM penpal_msgs WHERE pair_id = ? ORDER BY id", p["id"])]}
         elif me and me["waiting_since"]:
             out["waiting"] = _next_batch()
         return out
