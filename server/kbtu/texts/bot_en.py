@@ -79,6 +79,7 @@ EN = {
     "app_home": ("📱 <b>KBTU App is now almost a real app!</b>", "🎬 Watch"),
     "acoustic": ("🎸 <b>Acoustic Evening</b>: live music at Tantsy bar\n📅 Nov 26, 19:30 · 18+\n🔥 <b>Today only, 20:00-22:00: tickets 1000 ₸ off</b>\nThe deal ends at 22:00, grab yours 👇", "🎟 Grab a discounted ticket"),
     "android_test": ("🤖 <b>KBTU App is coming to Google Play!</b>\nWe need testers on Android: get the app before everyone and help us launch 👇", "📲 Become a tester"),
+    "play_live": ("📲 <b>KBTU App is now on Google Play!</b>\nInstall it on Android like any other app: it opens faster and never gets lost in your chats 👇", "⬇️ Install"),
     "android_welcome": ("🎉 <b>Thanks for installing KBTU App from Google Play!</b>\n🤖 You're helping the app launch on Play for everyone 💙", "🚀 Open"),
     "vote_1": ("👍 Interesting", None), "vote_0": ("🔕 Don't send", None),
     # a notice to a list of students (admin notice): place and contact are the creator's own --param words

@@ -93,8 +93,9 @@
                                 --dry prints counts only; --preview queues it for one person first; a send prints those
                                 not reachable or not found, for a person to write to by hand
   .venv/bin/python -m kbtu.admin broadcast-android <name> [--dry | <@who>]   the template <name> (e.g. android_test) with
-                                a button to the deployment's /android.html, only to people seen on Android in the last 90 days
-                                who never opened the installed Google Play app; the same rules as broadcast
+                                a button to the deployment's /android.html (play_live: to the app's Google Play page), only to
+                                people seen on Android in the last 90 days who never opened the installed Google Play app; the
+                                same rules as broadcast
   .venv/bin/python -m kbtu.admin android-welcome <@who> | on [--dry] | off   the bot's one thanks on the installed Android
                                 app's first launch: <@who> a preview; on (after the creator's yes) also thanks whoever
                                 opened it before; off stops new ones
@@ -298,9 +299,15 @@ def _staff_undo(con, uid: int) -> int:
     return con.execute("DELETE FROM students WHERE user_id = ? AND student_id = ? AND consent_version != 'staff'", (uid, f"staff{uid}")).rowcount
 
 
+# broadcast-android's templates whose button opens the app's Google Play page instead of android.html (the referrer
+# tells the Play Console these installs came from the bot)
+PLAY_URL = "https://play.google.com/store/apps/details?id=kz.sow.kbtu&referrer=utm_source%3Dtelegram%26utm_medium%3Dbroadcast"
+TO_PLAY = frozenset({"play_live"})
+
+
 def _broadcast(con, name: str, url: str, target: str | None = None, platform: str | None = None, android: bool = False) -> None:
     """android (broadcast-android): to people seen on Android who haven't opened the installed app (android_app),
-    the button to the configured android.html page in each one's language."""
+    the button to the configured android.html page in each one's language (TO_PLAY: the Google Play page as it is)."""
     if name == "penpal_invite":
         cfg = config.load()
         if not cfg.enable_penpal or platform is not None or android or url != f"https://t.me/{cfg.bot_username}?startapp=pp":
@@ -350,7 +357,7 @@ def _broadcast(con, name: str, url: str, target: str | None = None, platform: st
         else:
             count = con.execute(f"""INSERT OR REPLACE INTO bot_outbox (user_id, kind, ref, payload, send_after)
                 SELECT u.id, 'app_broadcast', ?, json_object('url', ? || CASE WHEN ? THEN '?lang=' || u.lang ELSE '' END{p}), ?
-                {recipients} ORDER BY u.id""", (name, url, android, now(), *args)).rowcount
+                {recipients} ORDER BY u.id""", (name, url, android and url != PLAY_URL, now(), *args)).rowcount
     print(f"{'would queue' if dry else 'queued'} {count}")
 
 
@@ -850,7 +857,8 @@ def main(args: list[str]) -> None:
     elif cmd == "notice" and len(args) >= 2:
         _notice(con, args, gz)
     elif cmd == "broadcast-android" and len(args) in (2, 3) and gz is None:
-        _broadcast(con, args[1], f"https://{cfg.domain}/android.html", *args[2:], platform="android", android=True)
+        page = PLAY_URL if args[1] in TO_PLAY else f"https://{cfg.domain}/android.html"
+        _broadcast(con, args[1], page, *args[2:], platform="android", android=True)
     elif cmd == "android-welcome" and (len(args) == 2 or args[1:] == ["on", "--dry"]):
         from .logic.account import WELCOME
         if args[1] == "off":
