@@ -1,12 +1,11 @@
-// The event page's "Links and documents" group: the addresses its description carries (a form, the rules on a site),
-// each once, its host in sight. An event has no link list of its own: the organizers type them into the description.
+// The event page's link buttons come from the addresses organizers type in the description.
 import { linked } from './social';
 
-interface EventLink { url: string; host: string; rest: string }
+interface EventLink { url: string; host: string }
 
 const MAX = 6; // a description that is mostly links still gives a short group
 
-/** `skip`: addresses the page already shows in a row of their own (the meeting, the sign-up outside, the chat) */
+/** `skip`: addresses the page already shows in an action of their own (the meeting, the sign-up, the chat). */
 export function eventLinks(description: string | null | undefined, skip: (string | null | undefined)[] = []): EventLink[] {
   const shown = new Set(skip.filter((s): s is string => !!s).map(key));
   const out: EventLink[] = [];
@@ -19,17 +18,20 @@ export function eventLinks(description: string | null | undefined, skip: (string
     const k = key(p.url);
     if (shown.has(k)) continue;
     shown.add(k);
-    out.push({ url: p.url, host: u.hostname.replace(/^www\./, ''), rest: path(u) }); // the page cuts it to one line
+    out.push({ url: p.url, host: u.hostname.replace(/^www\./, '') });
   }
   return out;
+}
+
+/** Keep the prose and any links that have no dedicated button. */
+export function eventDescription(text: string, buttons: readonly string[]): string {
+  if (!buttons.length) return text;
+  const shown = new Set(buttons.map(key));
+  return linked(text).map((p) => p.url && shown.has(key(p.url)) ? '' : p.s).join('')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 // the same address however typed: no scheme, www or trailing slash, the host in lower case
 function key(url: string): string {
   return url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '').replace(/^[^/?#]+/, (h) => h.toLowerCase());
-}
-
-function path(u: URL): string {
-  const s = (u.pathname === '/' ? '' : u.pathname) + u.search;
-  try { return decodeURI(s); } catch { return s; }
 }

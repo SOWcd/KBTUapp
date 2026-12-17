@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import qrcode from 'qrcode-generator';
 import { publicPageLinks } from '../../tools/public-links';
 import { deploymentLinks } from './brand';
-import { botUrl, publicBaseUrl, publicHost, telegramAppLink, telegramAppParam } from './links';
+import { appStartParam, botUrl, publicBaseUrl, publicHost, telegramAppLink, telegramAppParam } from './links';
 
 const client = { botUsername: 'ExampleClientBot', publicBaseUrl: 'https://client.example' };
 const publicDir = new URL('../../public/', import.meta.url);
@@ -44,6 +44,15 @@ describe('deployment links', () => {
       'tk_123', 'ev_123', 'r_code', 'g_code', 'et_token', 'vh_token']) {
       expect(telegramAppLink(param)).toBe(`${botUrl}?startapp=${param}`);
       expect(telegramAppParam(telegramAppLink(param))).toBe(param);
+    }
+  });
+
+  it('routes registrations only from this app origin and bot', () => {
+    expect(appStartParam(`${publicBaseUrl}/?startapp=mc`)).toBe('mc');
+    expect(appStartParam(`https://t.me/${__BOT_USERNAME__.toUpperCase()}?startapp=mc`)).toBe('mc');
+    for (const url of [`${botUrl}_other?startapp=mc`, `${publicBaseUrl}/install?startapp=mc`, `${publicBaseUrl}/?startapp=mc&startapp=me`,
+      `https://${publicHost}.example/?startapp=mc`, `https://${publicHost}@other.example/?startapp=mc`, `${publicBaseUrl}/?startapp=a%20b`]) {
+      expect(appStartParam(url)).toBeUndefined();
     }
   });
 
