@@ -159,6 +159,7 @@
   function leave(fromY = 0) {
     if (gone) return;
     gone = true;
+    stop(); // Back can dismiss while a finger is still down; the leaving sheet must release its blocking move listener.
     // Back before layout, or a full-screen flight with reduced motion, completes immediately.
     if (!lift || (full && shut && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
       removeOverlay(overlay.id);
@@ -207,7 +208,7 @@
   let startX = 0, startY = 0, currentY = 0, dragging = false, decided = false, lastY = 0, lastT = 0, v = 0;
   function onStart(e: TouchEvent) {
     stop(); // a pull whose end never came (the app left mid-pull) would hold this swipe
-    if (full || e.touches.length !== 1) return;
+    if (gone || full || e.touches.length !== 1) return;
     const inBody = body.contains(e.target as Node);
     if (inBody && body.scrollTop > innerOf(kbNow)) return; // the list scrolls first (what the keyboard's room added is no scroll)
     if ((e.target as Element).closest?.('textarea, [role=slider]')) return; // a long text scrolls itself (dragging it closed the memo); a slider drags its own way
@@ -260,7 +261,14 @@
     panel.addEventListener('touchcancel', onEnd);
     panel.addEventListener('focusin', guard.focusin);
     chrome = hideChrome();
-    return () => { ro.disconnect(); cancelAnimationFrame(kbRaf); chrome(); back(); };
+    return () => {
+      stop();
+      panel.removeEventListener('touchstart', onStart);
+      panel.removeEventListener('touchend', onEnd);
+      panel.removeEventListener('touchcancel', onEnd);
+      panel.removeEventListener('focusin', guard.focusin);
+      ro.disconnect(); cancelAnimationFrame(kbRaf); chrome(); back();
+    };
   });
 </script>
 
