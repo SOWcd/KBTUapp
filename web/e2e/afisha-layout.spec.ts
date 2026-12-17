@@ -203,7 +203,8 @@ test('Classes switch hides and restores classes independently of event filters',
     // the links differ only after '#': a fresh document each time, or the app stays signed in as the last person
     await page.goto('about:blank');
     await page.goto(qa.link('Bota'));
-    await expect(toggle).toBeChecked();
+    await expect(page.getByRole('heading', { name: ru['list.title'], exact: true })).toBeVisible();
+    await expect(toggle).toHaveCount(0); // no timetable of hers in the seed: no classes switch at all
     await page.goto('about:blank');
     await page.goto(qa.link('Ali'));
     await expect(toggle).not.toBeChecked();
