@@ -14,7 +14,7 @@ import { burst } from '../../ui/burst';
 import { channel } from './channel.svelte';
 import { data, eventDetails, keepRef, loadAfisha, loadMyCard, loadResearch, loadResearchRequests } from './data.svelte';
 import { asStudent, loadMe, runningCheckin, session } from './session.svelte';
-import { sheets, type InviteLanding, type SheetKey } from './sheets';
+import { sheets, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
 import { loadSubjects } from './subjects.svelte';
 import { close, coming, open, overlays, say, ui } from './ui.svelte';
 
@@ -60,6 +60,7 @@ export const chunks = {
   photos: () => import('../../screens/sheets/PhotoViewer.svelte'),
   album: () => import('../../screens/sheets/AlbumGrid.svelte'),
   gallery: () => import('../../screens/afisha/Gallery.svelte'),
+  map: () => import('../../screens/map/CampusMap.svelte'),
   // a club's Studio is for its members only: its page and views are their own chunks
   studio: () => import('../../screens/club/StudioPane.svelte'),
   team: () => import('../../screens/club/Team.svelte'),
@@ -249,7 +250,7 @@ export const openers = {
   admin: () => lazy(chunks.admin, {}),
   /** the campus map, on a floor (step 1: the 2023 plans) */
   // exit: "Help me get out" (the startapp=exit link); a place with a room ("Aud. 305", a class's "251"): its floor, the room circled
-  map: (place?: string, exit?: boolean, freeNow?: boolean) => { warmMap(); return onePlace(lazy(() => import('../../screens/map/CampusMap.svelte'), { place, exit, freeNow }, 'sheet.map')); },
+  map: (place?: string, exit?: boolean, freeNow?: boolean, origin?: MapOrigin) => { warmMap(); return onePlace(lazy(chunks.map, { place, exit, freeNow, origin }, 'sheet.map')); },
   /** delete account: what goes, then the KBTU password again */
   deleteAccount: (lost: { awards: number; tickets: number; clubs: number }) => lazy(() => import('../../screens/profile/DeleteSheet.svelte'), { lost }),
   /** news as stories (Afisha's List, a club's page): the clubs' posts full screen, from club `start` */

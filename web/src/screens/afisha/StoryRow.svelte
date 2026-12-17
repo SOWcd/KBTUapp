@@ -57,7 +57,7 @@
   export function openMore(ev: MouseEvent) {
     haptic.select();
     const from = { currentTarget: ev.currentTarget } as MouseEvent; // the menu's pick has no event of its own: the circle is where it opens from
-    menu(ev.currentTarget as Element, more.map((m) => ({ label: m.label, icon: m.icon, onselect: () => m.go(from) })), 'end');
+    menu(ev.currentTarget as Element, more.map((m) => ({ label: m.label, icon: m.icon, instant: m.go === openMapFrom, onselect: () => m.go(from) })), 'end');
   }
 </script>
 

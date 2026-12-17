@@ -9,9 +9,9 @@ import { areaOn } from '../lib/state/session.svelte';
 import { data } from '../lib/state/data.svelte';
 import { sheets, openMapFrom, irisFrom } from '../lib/state/sheets';
 import { finder } from '../lib/state/ui.svelte';
-import { menu } from './menu';
+import { menu, type MenuItem } from './menu';
 
-export type Place = { label: string; icon: Component<any>; onselect: () => void };
+export type Place = Pick<MenuItem, 'label' | 'onselect' | 'instant'> & { icon: Component<any> };
 
 /** The app's places, each opening out of the button `b` (the iris): the web bar's menu, for where that bar isn't. */
 export function places(b: HTMLElement, withSearch = true): Place[] {
@@ -19,7 +19,7 @@ export function places(b: HTMLElement, withSearch = true): Place[] {
   const iris = (open: () => void) => () => { irisFrom(at); open(); };
   return [
     ...(withSearch ? [{ label: t('web.search'), icon: Search, onselect: finder.open ?? sheets.search }] : []), // in place, never another tab
-    ...(areaOn('map') ? [{ label: t('map.open'), icon: MapIcon, onselect: () => openMapFrom(at) }] : []),
+    ...(areaOn('map') ? [{ label: t('map.open'), icon: MapIcon, instant: true, onselect: () => openMapFrom(b) }] : []),
     ...(data.events.some((x) => x.status !== 'cancelled') ? [{ label: t('page.feed'), icon: Play, onselect: iris(sheets.feed) }] : []),
     { label: t('gallery.title'), icon: Images, onselect: iris(sheets.gallery) },
     { label: t('page.news'), icon: Newspaper, onselect: iris(sheets.news) },
