@@ -64,7 +64,8 @@ test.beforeEach(async ({ page, qa, open }, info) => {
   const theme = info.project.metadata.theme as string;
   qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
     SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', ${NOW} - id * 60
-    FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 2;`);
+    FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 2;
+    INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) SELECT 2, org_id, ${NOW} FROM posts;`); // Ali's circles: clubs he follows
   await page.addInitScript(({ standalone, theme }) => {
     for (const key of ['kb-install', 'kb-open', 'kb-push-offered']) localStorage.setItem(key, '1');
     localStorage.setItem('kb-theme', theme);
@@ -109,7 +110,7 @@ test.beforeEach(async ({ page, qa, open }, info) => {
     expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
     // The demo guest has no timetable. Point this test's cookie session at QA's made-up student Ali.
     qa.sql(`UPDATE web_sessions SET user_id = 2 WHERE user_id IN (SELECT id FROM users WHERE tg_id = ${2 ** 52})`);
-    expect((await page.request.get(`${qa.url}/api/me`)).ok()).toBe(true);
+    expect((await page.request.get(`${qa.url}/api/me`, { headers: { 'X-KBTU': '1' } })).ok()).toBe(true);
     qa.sql('UPDATE achievement_levels SET seen = level WHERE user_id = 2');
     await page.goto(qa.url);
   } else {

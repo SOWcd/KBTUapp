@@ -9,11 +9,11 @@ const tr = (k: Key) => ru[k] as string;
 // the bar's header (its glass pills), not a screen's own header (Today's)
 const pill = (p: Phone, k: Key) => p.page.locator('header').filter({ has: p.page.locator('.glass-pill') }).getByRole('button', { name: tr(k), exact: true });
 
-// the Gallery is a tile of the right pill's shelf; without the bar, Today's "More" menu
+// the Gallery is a tile of the right pill's shelf; without the bar, KRI's places menu (a right click)
 async function gallery(p: Phone) {
   const shelf = p.page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true });
   if (await shelf.isVisible()) await shelf.click();
-  else await p.page.locator('[data-more]:visible').first().click();
+  else await p.page.locator('.mapb').click({ button: 'right' });
   await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
   return p.page.getByRole('region', { name: tr('gallery.title'), exact: true });
 }
