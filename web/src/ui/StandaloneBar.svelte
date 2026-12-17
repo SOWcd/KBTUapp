@@ -51,23 +51,28 @@
     }
   }
 
-  // Search stretches across the bar, borrowing the tab's PullSearch (on Profile: the global search's sheet, lib/state/openers).
+  // Where this bar is, Search is always its field (where it isn't, the phone's mini app, places.ts opens the sheet): the
+  // field borrows the tab's PullSearch, or on a tab without one (Profile) is the app's global search, its results under it.
   // An overlay temporarily replaces the field with Back, preserving the search underneath.
   let field = $state(false), active = $state.raw<TabSearch | null>(null), tabAt = $state(ui.tab);
   let input = $state<HTMLInputElement>();
   const shown = $derived(field && !back);
-  // Only the shown tab, or a search outside the tabs (App.svelte).
-  const mine = () => [...tabSearches].find((s) => s.node?.closest('.tab')?.classList.contains('on') ?? true) ?? null;
+  // Only the shown tab, or a search outside the tabs (App.svelte); Profile's tab has none, never another tab's.
+  const mine = () => ui.tab === 'profile' ? null : [...tabSearches].find((s) => s.node?.closest('.tab')?.classList.contains('on') ?? true) ?? null;
+  let q = $state('');
+  const everywhere: TabSearch = { node: null, get placeholder() { return t('list.search'); }, get value() { return q; }, set value(v) { q = v; } };
+  let Everything = $state<typeof import('../screens/afisha/Everything.svelte').default>();
+  const events = $derived(data.events.filter((e) => e.status !== 'cancelled'));
 
   async function search() {
-    if (ui.tab === 'profile' || !mine()) return sheets.search(); // a tab with no search of its own: the global one over it, never another tab
     tabAt = ui.tab;
-    flushSync(() => { field = true; });
+    const own = mine();
+    if (!own) void import('../screens/afisha/Everything.svelte').then((m) => { Everything = m.default; }, () => {});
+    flushSync(() => { field = true; active = own ?? everywhere; });
     input?.focus({ preventScroll: true }); // inside the tap, or iOS shows no keyboard
     await tick();
-    active = mine();
-    if (!active) { field = false; return; }
-    active.node?.closest('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+    if (own) active = mine() ?? everywhere;
+    active?.node?.closest('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   $effect(() => { finder.open = () => void search(); return () => { finder.open = null; }; });
@@ -90,6 +95,9 @@
     return () => document.documentElement.removeAttribute('data-search');
   });
 </script>
+
+<!-- the global search's results, once typed: over the page, under the bar and the tabs; a result's sheet puts Back in the field, and they step aside -->
+{#if shown && active === everywhere && q.trim() && Everything}<div class="found scroll"><Everything {q} {events} /></div>{/if}
 
 <header class={['bar', theme && `theme-${theme}`]} class:handingOff style:--chrome-tint={tint}>
   <!-- Search and Back slide past each other, the word following its icon; the pill can expand into the field. -->
@@ -128,6 +136,8 @@
 
 <style>
   /* Centre the 34 px pills on the 38 px capsule, with 10 px clearance on each side. */
+  .found { position: fixed; inset: 0; z-index: calc(var(--z-nav) - 1); background: var(--bg);
+    padding: var(--page-top) var(--gutter) var(--bottom); }
   .bar { position: absolute; inset: max(8px, calc(var(--safe-top) + (var(--tg-head) - 38px) / 2)) 0 auto; height: 38px;
     z-index: calc(var(--z-sheet) + 7); padding-inline: 12px; display: flex; align-items: center; pointer-events: none; }
   .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);

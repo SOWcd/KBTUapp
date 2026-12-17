@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The app's one search over whatever tab I am on (the web bar's Search on Profile, KRI's long press away from Today):
+  // The app's one search over whatever tab I am on, where the web bar isn't (Telegram on a phone: KRI's long press away from Today);
   // the Afisha's global results (screens/afisha/Everything) in a sheet. Back closes it and the tab stays where it was.
   import { onMount } from 'svelte';
   import SearchIcon from '@lucide/svelte/icons/search';
