@@ -166,6 +166,14 @@ jobs:
           path: web/e2e/results/mc
           retention-days: 14
           if-no-files-found: ignore
+      # the campus map's opening and closing ring, frame by frame (e2e/map-ring.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=chromium-375-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: mapring-${{ strategy.job-index }}
+          path: web/e2e/results/mapring
+          retention-days: 14
+          if-no-files-found: ignore
       # the app's one question and the Google Play invite on Telegram for Android (e2e/android.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=android')
         uses: actions/upload-artifact@v7

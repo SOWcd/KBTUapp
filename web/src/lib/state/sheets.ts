@@ -21,8 +21,6 @@ export function returnToSheet(stack: Overlay[], component: Overlay['component'],
 export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean; drop?: { label: string; go: () => void } };
 export type InviteLanding = { code: string; card: LinkCard; alreadyRegistered: boolean };
 
-/** where the map was opened from (the control's middle): it grows out of there and goes back towards it (mapDoor.ts) */
-export const mapFrom: { at: { x: number; y: number } | null } = { at: null };
 /** The iris: a screen opens out of the round button that was pressed (the map's opening, more often).
  *  The opener marks its place on the click; whichever Sheet, Pane or Feed mounts next takes it, once, if still fresh.
  *  fly (the assistant's button): the assistant's own opening and Back instead (screens/assistant/orb.ts, `kri`). */
@@ -54,11 +52,12 @@ export function irisShut(el: HTMLElement, i: Iris): Animation {
   const b = el.getBoundingClientRect(), x = i.x - b.left, y = i.y - b.top;
   return el.animate({ clipPath: [`circle(${Math.hypot(Math.max(x, b.width - x), Math.max(y, b.height - y))}px at ${x}px ${y}px)`, `circle(${i.r}px at ${x}px ${y}px)`], opacity: [1, 1, 0] }, { duration: 440, easing: BACK, fill: 'forwards' });
 }
-/** open the map out of the control that was pressed, wherever that control lives */
-export function openMapFrom(e: MouseEvent) {
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  mapFrom.at = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  sheets.map();
+export type MapOrigin = Pick<Iris, 'x' | 'y' | 'r'> & { el: HTMLElement };
+/** Keep the origin with this opening, including while the map chunk is loading. */
+export function openMapFrom(trigger: MouseEvent | HTMLElement) {
+  const el = trigger instanceof HTMLElement ? trigger : trigger.currentTarget as HTMLElement;
+  const box = el.getBoundingClientRect();
+  sheets.map(undefined, undefined, undefined, { el, x: box.left + box.width / 2, y: box.top + box.height / 2, r: Math.min(box.width, box.height) / 2 });
 }
 
 /** An event's Check-in (CheckIn.svelte) with its door: the ticket scanner, the QR and the guest lists, a switch apart.

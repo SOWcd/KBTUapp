@@ -23,10 +23,11 @@
   let { back, tint = null, theme }: { back: boolean; tint?: string | null; theme?: 'light' | 'dark' } = $props();
 
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
-  let launching = $state(false), grid = $state<HTMLDivElement>();
+  let launching = $state(false), handingOff = $state(false), grid = $state<HTMLDivElement>();
+  let trigger: HTMLButtonElement;
   const iris = (page: 'feed' | 'gallery' | 'news') => (e: MouseEvent) => { irisFrom(e); sheets[page](); };
   const tiles = $derived([
-    ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: openMapFrom, off: false }] : []),
+    ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: () => { handingOff = true; openMapFrom(trigger); }, off: false }] : []),
     { icon: Play, label: t('page.feed'), go: iris('feed'), off: !data.events.some((e) => e.status !== 'cancelled') },
     { icon: Images, label: t('gallery.title'), go: iris('gallery') },
     { icon: Newspaper, label: t('page.news'), go: iris('news') },
@@ -44,6 +45,7 @@
     if (act) act.run(e);
     else if (launching) launching = false;
     else {
+      handingOff = false;
       flushSync(() => { launching = true; });
       grid?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
     }
@@ -89,7 +91,7 @@
   });
 </script>
 
-<header class={['bar', theme && `theme-${theme}`]} style:--chrome-tint={tint}>
+<header class={['bar', theme && `theme-${theme}`]} class:handingOff style:--chrome-tint={tint}>
   <!-- Search and Back slide past each other, the word following its icon; the pill can expand into the field. -->
   <div class="glass glass-pill side left" class:back class:field={shown} class:tinted={!!tint} class:flat={onAndroid} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span>
@@ -106,7 +108,7 @@
   </div>
   {#if launching}<div class="catch" role="presentation" onclick={() => (launching = false)}></div>{/if}
   <div class="glass glass-pill shelf" class:open={launching} class:tinted={!!tint} class:flat={onAndroid} aria-hidden="true"><span class="tone-base"></span></div>
-  <button class="glass glass-pill side more" class:open={launching} class:away={shown} class:tinted={!!tint} class:flat={onAndroid} type="button" inert={shown}
+  <button class="glass glass-pill side more" bind:this={trigger} class:open={launching} class:away={shown} class:tinted={!!tint} class:flat={onAndroid} type="button" inert={shown}
     disabled={act?.disabled} aria-label={act?.label ?? t('web.menu')} aria-haspopup={act ? act.haspopup : 'menu'} aria-expanded={act ? undefined : launching}
     onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span><X size={17} strokeWidth={2.4} />
@@ -175,6 +177,7 @@
     --x: calc(136.5px - var(--pill) / 2); --y: -65.5px; transition: transform 420ms var(--ease-spring) calc((3 - var(--i)) * 12ms); }
   .tile:nth-child(even) { left: 98px; --x: calc(55.5px - var(--pill) / 2); }
   .tile:nth-child(n + 3) { top: 88px; --y: -136.5px; }
+  .handingOff :is(.shelf, .tile) { transition: none; }
   /* three tiles (no map here): the third under the middle of the two, its dot too */
   .tile:nth-child(3):last-child { left: 53px; --x: calc(96px - var(--pill) / 2); }
   .open .tile { transform: none; transition: transform 560ms var(--spring) calc(var(--i) * 30ms); }

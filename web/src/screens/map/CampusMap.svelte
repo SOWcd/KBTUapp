@@ -36,6 +36,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { theme, reveal, paintFor, type Theme } from '../../lib/state/theme.svelte';
   import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
+  import type { MapOrigin } from '../../lib/state/sheets';
   import { menuAction } from '../../ui/menu';
   import Sun from '@lucide/svelte/icons/sun';
   import Moon from '@lucide/svelte/icons/moon';
@@ -69,7 +70,7 @@
   import { freeTints, roomLine as roomLineOf } from './freeRooms';
   import { nowTs } from '../../lib/time';
 
-  let { overlay, place, exit = false, freeNow = false }: { overlay: Overlay; place?: string; exit?: boolean; freeNow?: boolean } = $props(); // freeNow: opened on "free rooms now"
+  let { overlay, place, exit = false, freeNow = false, origin }: { overlay: Overlay; place?: string; exit?: boolean; freeNow?: boolean; origin?: MapOrigin } = $props(); // freeNow: opened on "free rooms now"
   const ROOMS = uniqRooms as unknown as Record<string, number[][]>[]; // by floor: room → where its number is, on the routes' sheet (planUnits.ts)
   const campus = untrack(() => campusPlace(place));
   const opening = campus && campusPoint(campus, ROOMS);
@@ -307,7 +308,7 @@
     else { glided = true; say(t('map.notFound', { room: room! }), 'pleading_face_3d'); }
   });
   // the panel's coming and going: out of the button it opened from (mapDoor.ts)
-  const door = untrack(() => mapDoor({ panel: () => panel, overlay, gone: () => gone }));
+  const door = untrack(() => mapDoor({ panel: () => panel, overlay, gone: () => gone, origin }));
 
   // MapLibre starts once the map has come in: its start (a WebGL context, shaders, glyphs, tiles) inside the opening
   // dropped its frames on a slow phone. Till then the floor's overview stands in the same place. A finger or a key starts it
@@ -336,7 +337,7 @@
     if (leaving) void openRoute(); else void loadGraph();
     const clockT = setInterval(() => (clock = nowTs()), 60_000); // "free now" moves on with the hour
     return () => {
-      gone = true; cancelHold(); clearTimeout(reframeT); flaws.stop(); door.stop(); // closed without leave(): the page under unscaled
+      gone = true; cancelHold(); clearTimeout(reframeT); flaws.stop(); door.stop();
       clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); previews.clear(); map?.remove(); if (own) paintFor(theme.current); };
   });
 
@@ -348,33 +349,45 @@
   $effect(() => { if (overlay.closing) leave(); });
 </script>
 
-<div class="panel theme-{look}" bind:this={panel}>
-  <div class="stage" bind:this={stage} role="img" aria-label={title} use:gestures>
-    <div class="first" bind:this={first}>{#if ghost}{#key ghost}<img class="ghost" bind:this={ghostEl} src={ghost} alt="" draggable="false" />{/key}{/if}{#key cur}<img src={overview(look === 'dark', cur)} alt="" draggable="false" />{/key}{#if sharp && cur === 1}{#each quarters(look === 'dark') as q (q.src)}<img class="q" style:left="{q.x * 50}%" style:top="{q.y * 50}%" src={q.src} alt="" draggable="false" />{/each}{/if}</div>
-    <div class="gl" bind:this={gl}></div>
-    <div class="plan" bind:this={plan} style:aspect-ratio="1 / {AR}">
-      <!-- what stands on the plan: the room found, the way, the tints, my flaws' marks -->
-      <MapMarks rt={shown} {cur} ar={AR} {routing} spots={lit.length ? [] : spots} {near} {card} {cardTitle} {freeHere} flawsHere={flaws.here} okId={flaws.okId} seen={flaws.seen} draft={flaws.draft} />
+<div class="map-shell">
+  <div class="panel theme-{look}" bind:this={panel}>
+    <div class="stage" bind:this={stage} role="img" aria-label={title} use:gestures>
+      <div class="first" bind:this={first}>{#if ghost}{#key ghost}<img class="ghost" bind:this={ghostEl} src={ghost} alt="" draggable="false" />{/key}{/if}{#key cur}<img src={overview(look === 'dark', cur)} alt="" draggable="false" />{/key}{#if sharp && cur === 1}{#each quarters(look === 'dark') as q (q.src)}<img class="q" style:left="{q.x * 50}%" style:top="{q.y * 50}%" src={q.src} alt="" draggable="false" />{/each}{/if}</div>
+      <div class="gl" bind:this={gl}></div>
+      <div class="plan" bind:this={plan} style:aspect-ratio="1 / {AR}">
+        <!-- what stands on the plan: the room found, the way, the tints, my flaws' marks -->
+        <MapMarks rt={shown} {cur} ar={AR} {routing} spots={lit.length ? [] : spots} {near} {card} {cardTitle} {freeHere} flawsHere={flaws.here} okId={flaws.okId} seen={flaws.seen} draft={flaws.draft} />
+      </div>
     </div>
+    <!-- the top: the floors, and the "more" button where the web app's pill doesn't carry it -->
+    <MapTopRow bind:knob onWay={!!rt.route} floors={FLOORS} {routeFloors} {cur} {kp} {dragging} {swipeable} swiped={railSwiped} onpick={goTo} more={ui.pills ? null : more} />
+    <!-- the credit under the map, and the search -->
+    <MapDock away={pad || card || routing} note={t(cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
+    {#if card}
+      <RoomCard title={cardTitle} floor={floorName(at ? at.f : (roomFloor ?? 0))} line={roomLine} busy={openingRoute}
+        onfind={openPad} onclose={clearFound} onroute={() => { leaving = false; void openRoute(); }} />
+    {/if}
+    {#if pad}<MapPad title={t('pad.findTitle')} go={t('pad.find')} point="b" placeTab={t('pad.entranceOrPlace')} groups={[{ title: t('pad.entrances'), tiles: exitTiles(rt.graph) }, ...placeGroups()]} check={checkFind} onsubmit={found} onclose={() => (pad = false)}
+      exit={() => { pad = false; leaving = true; void openRoute(); }} />{/if}
+    {#if routing}
+      <RouteUI bind:this={routeUI} {rt} {cur} pick={goTo} ar={SHEET_AR} rooms={ROOMS} to={dest} {go} out={leaving} onclose={() => { routing = false; leaving = false; rt.route = null; }} />
+    {/if}
   </div>
-  <!-- the top: the floors, and the "more" button where the web app's pill doesn't carry it -->
-  <MapTopRow bind:knob onWay={!!rt.route} floors={FLOORS} {routeFloors} {cur} {kp} {dragging} {swipeable} swiped={railSwiped} onpick={goTo} more={ui.pills ? null : more} />
-  <!-- the credit under the map, and the search -->
-  <MapDock away={pad || card || routing} note={t(cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
-  {#if card}
-    <RoomCard title={cardTitle} floor={floorName(at ? at.f : (roomFloor ?? 0))} line={roomLine} busy={openingRoute}
-      onfind={openPad} onclose={clearFound} onroute={() => { leaving = false; void openRoute(); }} />
-  {/if}
-  {#if pad}<MapPad title={t('pad.findTitle')} go={t('pad.find')} point="b" placeTab={t('pad.entranceOrPlace')} groups={[{ title: t('pad.entrances'), tiles: exitTiles(rt.graph) }, ...placeGroups()]} check={checkFind} onsubmit={found} onclose={() => (pad = false)}
-    exit={() => { pad = false; leaving = true; void openRoute(); }} />{/if}
-  {#if routing}
-    <RouteUI bind:this={routeUI} {rt} {cur} pick={goTo} ar={SHEET_AR} rooms={ROOMS} to={dest} {go} out={leaving} onclose={() => { routing = false; leaving = false; rt.route = null; }} />
-  {/if}
 </div>
 
 <style>
-  .panel { position: absolute; inset: 0; z-index: var(--z-sheet); background: #DCE0EA; overflow: hidden; } /* the plan's own ground all round */
+  .map-shell { position: absolute; inset: 0; z-index: var(--z-sheet); }
+  .panel { position: absolute; inset: 0; background: #DCE0EA; overflow: hidden; } /* the plan's own ground all round */
   .panel.theme-dark { background: #0A0B10; }
+  /* the opening's circle (mapDoor.ts): the panel and the ring's three flat layers under it, clipped on one curve */
+  :global(.map-iris-moving) .panel, :global(.map-rim) { will-change: clip-path; }
+  :global(.map-rim) { position: absolute; inset: 0; pointer-events: none; }
+  /* The iris itself covers the capsule, along with the page. */
+  :global(.app:has(> .map-iris-moving) > .cap-theme .cap) { z-index: var(--z-capsule); }
+  /* the ring landing on its button as the map closes: a ripple off the rim, a glow inside */
+  :global(.map-ripple), :global(.map-glow) { position: absolute; z-index: calc(var(--z-sheet) + 8); pointer-events: none; border-radius: 50%; }
+  :global(.map-ripple) { box-sizing: border-box; border: 1.5px solid var(--map-ring); outline: 3px solid var(--map-ring-far); }
+  :global(.map-glow) { background: var(--map-ring-near); }
   /* a route's or a search's point, wherever it is named (the cards, the keypad, the ways): A green, B blue */
   .panel :global(.pt) { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent);
     font: 700 var(--fs-sub)/1 var(--font-display); }

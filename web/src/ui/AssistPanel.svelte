@@ -3,7 +3,7 @@
   // into it. The full app's row first (the one filled control), the places under it; `grid`: every one a tile, the
   // install tile the last. An overlay in the stack, as the pull-down (ui/Menu): a tap outside, Escape and Telegram's
   // Back close it. Glass, as the pull-down is: the page under it stands still while it is open.
-  import { onMount } from 'svelte';
+  import { flushSync, onMount } from 'svelte';
   import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
   import { t } from '../lib/i18n/index.svelte';
   import { close, removeOverlay, type Overlay } from '../lib/state/ui.svelte';
@@ -36,23 +36,25 @@
     panel.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   });
 
+  function finish() {
+    const f = document.activeElement;
+    if ((!f || f === document.body || layer.contains(f)) && anchor.isConnected) anchor.focus({ preventScroll: true });
+    removeOverlay(overlay.id);
+  }
+
   function leave() {
     if (gone) return;
     gone = true;
-    const done = () => {
-      const f = document.activeElement;
-      if ((!f || f === document.body || layer.contains(f)) && anchor.isConnected) anchor.focus({ preventScroll: true });
-      removeOverlay(overlay.id);
-    };
-    if (calm()) return done();
-    panel.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: small }], { duration: motion().base, easing: motion().easeIn, fill: 'forwards' }).onfinish = done;
+    if (calm()) return finish();
+    panel.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: small }], { duration: motion().base, easing: motion().easeIn, fill: 'forwards' }).onfinish = finish;
   }
   $effect(() => { if (overlay.closing) leave(); });
 
-  function pick(go: () => void) {
+  function pick(go: () => void, instant = false) {
     if (gone) return;
     haptic.select();
-    close(overlay.id, false);
+    if (instant) { gone = true; finish(); flushSync(); }
+    else close(overlay.id, false);
     go();
   }
 </script>
@@ -70,7 +72,7 @@
     {/if}
     <div class="tiles">
       {#each items as it, i (i)}
-        <button class="tile" type="button" role="menuitem" onclick={() => pick(it.onselect)}>
+        <button class="tile" type="button" role="menuitem" onclick={() => pick(it.onselect, it.instant)}>
           <span class="chip"><it.icon size={20} strokeWidth={2} /></span><span class="lb">{it.label}</span>
         </button>
       {/each}
