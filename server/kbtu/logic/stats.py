@@ -215,7 +215,7 @@ def bump(con, key: str, cap: int | None = None) -> bool:
 def kri_unavailable(con, reason: str) -> None:
     """Count a KRI 503 by its server-assigned cause, with no request or student data."""
     with suppress(sqlite3.Error):
-        maybe(con, bump, f"kri.unavailable.{reason}")
+        maybe(con, bump, con, f"kri.unavailable.{reason}")
 
 
 def forget(con) -> None:
