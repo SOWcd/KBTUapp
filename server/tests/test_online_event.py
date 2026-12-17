@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, llm
-from kbtu.logic import assistant, core
+from kbtu.logic import core, eventfill
 from test_core import _board_on, _club_runs, env, login, tma  # noqa: F401  (env: the fixture)
 
 MEET = "https://meet.google.com/abc-defg-hij"
@@ -51,8 +51,8 @@ def test_finder_on_a_russian_announcement():
     assert core.meet_link("mail me: x@meet.google.com/abc, or see https://notmeet.google.com.evil.io/x") is None
     assert core.meet_link("https://example.org/meet") is None and core.meet_link("") is None
     # the fill takes it beside the model's form; the model's own words never make a link
-    assert assistant.filled(json.dumps({"title": "Talk", "description": f"See {MEET}"}), text) == {"onlineUrl": MEET, "title": "Talk", "description": f"See {MEET}"}
-    assert "onlineUrl" not in assistant.filled(json.dumps({"title": "Talk", "online_url": "https://evil.io/x"}), "no link here")
+    assert eventfill.filled(json.dumps({"title": "Talk", "description": f"See {MEET}"}), text) == {"onlineUrl": MEET, "title": "Talk", "description": f"See {MEET}"}
+    assert "onlineUrl" not in eventfill.filled(json.dumps({"title": "Talk", "online_url": "https://evil.io/x"}), "no link here")
 
 
 def test_fill_route_finds_the_link(env, con, monkeypatch):

@@ -10,7 +10,7 @@ publishes it, the sender hears; only the club's people publish). Rights are look
 
 Each post once per club (fwd_events.key: the channel's message, else the text's hash; a channel post the mirror already made
 a draft of is that draft), FWD_MAX forwards a person a day and PENDING_MAX suggestions waiting per club, both counted
-before the model is asked. The text goes to the model without its Kaspi phones and payees (assistant._fill_contacts)
+before the model is asked. The text goes to the model without its Kaspi phones and payees (eventfill._fill_contacts)
 and is never kept or logged; the bot's answer is a template naming the club, never the sender's words.
 
 ponytail: the forward's photo doesn't become the cover (the person adds one in the editor), and a suggestion nobody
@@ -172,10 +172,10 @@ async def take(con, cfg, http: httpx.AsyncClient | None, tg_id: int, msg: dict, 
         if not staff and _pending_full(con, org):
             return "full", {"org": org}
         claim = con.execute("INSERT INTO fwd_events (key, user_id, org_id, at) VALUES (?, ?, ?, ?)", (key, uid, org, now())).lastrowid
-    clean = assistant._fill_contacts(assistant._paras(text, assistant._one_line).strip(), "event")[0][:assistant.FILL_MAX]
+    clean = eventfill._fill_contacts(eventfill._paras(text, assistant._one_line).strip(), "event")[0][:eventfill.FILL_MAX]
     posted = int((msg.get("forward_origin") or {}).get("date") or msg.get("date") or now())
     day = time.gmtime(posted + TZ)  # "tomorrow" is the post's tomorrow
-    system = assistant.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + autoev.NOT_ONE
+    system = eventfill.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + autoev.NOT_ONE
     system += "\nKeep any stated entry fee in the description. Leave out payment instructions and contact details."
     answer = None
     if llm.available(cfg):
@@ -224,6 +224,6 @@ async def take(con, cfg, http: httpx.AsyncClient | None, tg_id: int, msg: dict, 
     return "suggested", {"org": org, "event": eid}
 
 
-from . import assistant, autoev, search  # noqa: E402  (they import the other domains last too)
+from . import assistant, autoev, eventfill, search  # noqa: E402  (they import the other domains last too)
 from .account.consents import accepted, ai_on  # noqa: E402
 from .seats import _visible, notify  # noqa: E402
