@@ -311,7 +311,7 @@ def _school_only(org: sqlite3.Row, on: object) -> str | None:
 
 
 def _own_tr(body: dict, f: dict) -> dict:
-    """The announcement came in all three languages (the fill's `tr`, assistant.filled): the club's own texts are kept
+    """The announcement came in all three languages (the fill's `tr`, eventfill.filled): the club's own texts are kept
     as the event's translations, so the AI never translates it. Only all three and only for the very text being saved
     (the editor drops `tr` once the title or description is retyped); anything else: nothing, the AI's turn as ever."""
     tr, langs = body.get("tr"), ("ru", "kk", "en")

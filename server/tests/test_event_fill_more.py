@@ -47,7 +47,7 @@ def test_add_more_sends_the_form_as_bounded_data(env, con, monkeypatch):
 
 def test_chat_accepts_short_replies_with_only_event_context(env, con, monkeypatch):
     from kbtu import ai
-    from kbtu.logic import assistant
+    from kbtu.logic import eventfill
     c, cfg = env
     org = _club_runs(c, con, 9, "dana")
     _board_on(c, cfg)
@@ -67,14 +67,14 @@ def test_chat_accepts_short_replies_with_only_event_context(env, con, monkeypatc
     assert "answering: teams" in seen[0][0]["content"] and "Hidden" not in str(seen)
     assert '"seats": 20' in seen[0][1]["content"] and seen[0][1]["content"].endswith("\nno")
     assert c.post(url, headers=tma(9), json={**body, "question": "unknown"}).status_code == 400
-    assert not assistant.fill_answered('{"teams":false}')
-    assert assistant.filled('{"regDate":"2026-02-31","regTime":"26:00","payTo":"Invented","payPhone":"+77000000000",'
+    assert not eventfill.fill_answered('{"teams":false}')
+    assert eventfill.filled('{"regDate":"2026-02-31","regTime":"26:00","payTo":"Invented","payPhone":"+77000000000",'
                             '"seats":true,"teamMin":1,"teamCap":1,"price":1000001,"memo":{"print":{"items":[null]}}}', "paid", True) == {"memo": {"print": {"items": []}}}
-    assert not assistant.fill_answered('{"teams":null}', chat=True)
+    assert not eventfill.fill_answered('{"teams":null}', chat=True)
     text = "500 tenge at https://2gis.kz/almaty/geo/123"
     result = {"paid": True, "price": 500, "placeUrl": "https://2gis.kz/almaty/geo/123",
               "teamMin": 2, "teamMax": 4, "teamCap": 8, "regDate": "2027-03-01", "regTime": "17:30"}
-    assert assistant.filled(json.dumps(result), text, True) == result
+    assert eventfill.filled(json.dumps(result), text, True) == result
     con.close()
 
 
@@ -106,9 +106,9 @@ def test_chat_keeps_kaspi_contacts_inside_the_app(env, con, monkeypatch):
 
 
 def test_a_long_title_with_line_breaks_is_cut_as_one_line():
-    from kbtu.logic import assistant
+    from kbtu.logic import eventfill
     words = "Hackathon  day\none " + "word " * 20
-    out = assistant.filled(json.dumps({"title": words}))
+    out = eventfill.filled(json.dumps({"title": words}))
     assert "\n" not in out["title"] and "  " not in out["title"] and len(out["title"]) <= 80 and out["title"].endswith("…")
     assert out["description"].startswith(" ".join(words.split()))
-    assert assistant.filled(json.dumps({"title": "Short\n  title"}))["title"] == "Short title"
+    assert eventfill.filled(json.dumps({"title": "Short\n  title"}))["title"] == "Short title"

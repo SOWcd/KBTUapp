@@ -1,7 +1,7 @@
 """Events found in a club's channel (clubs announce in Telegram and rarely add the event to Afisha).
 A NEW post the mirror takes (mirror.take, from userbot.Mirror.post; never an edit, no sweep) that reads like an
 announcement (`worth`: long enough, a date or a time in it, no model) gets ONE model call: the event form's own fill
-prompt (assistant.FILL, "today" being the post's day), which may also say it's no event. A future date and time: a DRAFT
+prompt (eventfill.FILL, "today" being the post's day), which may also say it's no event. A future date and time: a DRAFT
 of that club, never published by itself (a wrong date in Afisha is worse than none), with the post as its source. Except: an org
 nobody in the app can publish for (no President, Vice or Head) gets it PUBLISHED at once, and a led org's draft nobody
 touched for LATE goes out too (`publish_due`, hourly); the same announcement posted again in another language is `dup`.
@@ -93,7 +93,7 @@ tr above say how to fill it)."""
 def answered(text: str) -> bool:
     """The model filled the form, or said it's no event."""
     x = assistant._parse(text)
-    return x is not None and (x.get("event") is False or assistant.fill_answered(text))
+    return x is not None and (x.get("event") is False or eventfill.fill_answered(text))
 
 
 def claim(con, pid: int, text: str, posted: int) -> list[dict] | None:
@@ -106,8 +106,8 @@ def claim(con, pid: int, text: str, posted: int) -> list[dict] | None:
             return None
         con.execute("INSERT INTO auto_events (post_id, org_id, at) VALUES (?, ?, ?)", (pid, p["org_id"], now()))
     day = time.gmtime(posted + TZ)  # "tomorrow" is the post's tomorrow (a first link takes posts of the last month)
-    system = assistant.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + NOT_ONE
-    return [{"role": "system", "content": system}, {"role": "user", "content": text.strip()[:assistant.FILL_MAX]}]
+    system = eventfill.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + NOT_ONE
+    return [{"role": "system", "content": system}, {"role": "user", "content": text.strip()[:eventfill.FILL_MAX]}]
 
 
 def _similar(a: str, b: str) -> bool:
@@ -144,7 +144,7 @@ def made(con, pid: int, answer: str, text: str = "", posted: int | None = None) 
 def form(answer: str, text: str = "", *, redact_contacts: bool = False) -> dict | None:
     """The model's filled form with a future day and time (the post's meeting link: an online event); None: no event."""
     x = assistant._parse(answer) or {}
-    f = assistant.filled(answer, text, redact_contacts=redact_contacts)
+    f = eventfill.filled(answer, text, redact_contacts=redact_contacts)
     if x.get("event") is False or not {"title", "date", "start"} <= f.keys() or at(f["date"], f["start"]) <= now():
         return None
     return f
@@ -320,7 +320,7 @@ def queue(con) -> list[dict]:
              "org": org_ref(con, r), "cover": _event_cover(con, r, by=[]), "emoji": r["ev_emoji"], "color": r["ev_color"], "tint": r["ev_tint"]} for r in found]
 
 
-from . import assistant, groupfind, organizing  # noqa: E402  (they import the other domains last too)
+from . import assistant, eventfill, groupfind, organizing  # noqa: E402  (they import the other domains last too)
 from .account.consents import ai_on  # noqa: E402
 from .account.settings import _drop_unused  # noqa: E402
 from .seats import notify  # noqa: E402

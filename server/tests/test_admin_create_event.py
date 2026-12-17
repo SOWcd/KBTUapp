@@ -364,3 +364,36 @@ def test_admin_event_edit_changes_only_the_given_fields(env, monkeypatch, capsys
         admin.main(["event", "edit", "999", "--json", str(path)])
     assert con.execute("SELECT title, seats FROM events WHERE id = ?", (eid,)).fetchone()[:] == ("History quiz", 100)
     assert len(_lines(con, "staff_event")) == n
+
+
+@pytest.mark.parametrize("command", ["event-new", "new", "edit"])
+def test_event_command_audit_failure_rolls_back_cover_and_event(env, monkeypatch, command):
+    from kbtu import admin_events
+
+    _, con, _ = _setup(env)
+    monkeypatch.setattr(config, "load", lambda: env[1])
+    con.execute("UPDATE users SET is_founder = 1 WHERE tg_id = 60")
+    cover = base64.b64encode(_shot(color=(10, 200, 10))).decode()
+    if command == "event-new":
+        body = {"title": "Guest night", "description": "", "place": "Hall 1",
+                "starts_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+                "guest_list": True, "age_check": True, "poster_b64": cover}
+        args = ["event-new", "it"]
+    elif command == "new":
+        body, args = _body(cover=cover), ["event", "new", "it"]
+    else:
+        body, args = {"title": "Changed", "cover": cover}, ["event", "edit", "1"]
+    tables = ("events", "files", "audit_log", "bot_outbox", "meta")
+    before = {table: con.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall() for table in tables}
+    root = Path(env[1].db_path).parent
+    paths = set(root.rglob("*"))
+
+    def fail(*_):
+        raise RuntimeError("audit failed")
+
+    monkeypatch.setattr(admin_events, "log_action", fail)
+    packed = base64.b64encode(gzip.compress(json.dumps(body).encode())).decode()
+    with pytest.raises(RuntimeError, match="audit failed"):
+        admin.main([*args, "--gz", packed])
+    assert {table: con.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall() for table in tables} == before
+    assert set(root.rglob("*")) == paths  # no public cover or temporary staging directory remains
