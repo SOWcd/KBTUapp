@@ -79,6 +79,7 @@ KK = {
     "app_home": ("📱 <b>KBTU App енді жеке қосымшаға ұқсас!</b>", "🎬 Көру"),
     "acoustic": ("🎸 <b>Acoustic Evening</b>: «Танцы» барында тірі музыка\n📅 26 қараша, 19:30 · 18+\n🔥 <b>Тек бүгін 20:00–22:00 билеттер 1000 ₸ арзан</b>\n22:00-де жеңілдік бітеді, үлгеріп қал 👇", "🎟 Жеңілдікпен алу"),
     "android_test": ("🤖 <b>KBTU App Google Play-ге шығады!</b>\nAndroid телефоны бар тестерлер керек: қосымшаны бәрінен бұрын орнатып, іске қосуға көмектес 👇", "📲 Тестер болу"),
+    "play_live": ("📲 <b>KBTU App енді Google Play-де!</b>\nAndroid телефонға кәдімгі қосымшадай орнат: тезірек ашылады және чаттарда жоғалмайды 👇", "⬇️ Орнату"),
     "android_welcome": ("🎉 <b>KBTU App-ты Google Play-ден орнатқаның үшін рақмет!</b>\n🤖 Сен қосымшаның Play-де бәріне ашылуына көмектесесің 💙", "🚀 Ашу"),
     "vote_1": ("👍 Қызық", None), "vote_0": ("🔕 Жібермеу", None),
     # a notice to a list of students (admin notice): place and contact are the creator's own --param words

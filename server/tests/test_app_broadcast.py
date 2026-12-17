@@ -151,6 +151,21 @@ def test_broadcast_android(audience, capsys, monkeypatch, domain):
         admin.main(["broadcast-android", "no_such_template"])
 
 
+def test_broadcast_android_play_live(audience, capsys):
+    """play_live: the same Android audience, the button to the app's Google Play page as it is (no ?lang)."""
+    con, _ = audience
+    con.execute("INSERT INTO user_platforms (user_id, kind, seen_at) SELECT id, 'android', 0 FROM users WHERE tg_id IN (11, 12)")
+    con.execute("INSERT INTO android_app (user_id, seen_at) SELECT id, 0 FROM users WHERE tg_id = 12")  # already has the app
+    cmd = ["broadcast-android", "play_live"]
+    admin.main([*cmd, "--dry"])
+    assert capsys.readouterr().out.strip() == "would queue 1"
+    admin.main(cmd)
+    assert capsys.readouterr().out.strip() == "queued 1"
+    urls = {r[0]: json.loads(r[1])["url"] for r in con.execute("SELECT u.tg_id, b.payload FROM bot_outbox b JOIN users u ON u.id = b.user_id")}
+    assert urls == {11: admin.PLAY_URL}
+    assert admin.PLAY_URL.startswith("https://play.google.com/store/apps/details?id=kz.sow.kbtu&")
+
+
 def test_a_failed_preview_can_go_again(audience, capsys):
     con, _ = audience
     admin.main(["broadcast", NAME, URL, "@reader"])
