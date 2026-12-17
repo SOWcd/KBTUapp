@@ -7,7 +7,7 @@
   import Images from '@lucide/svelte/icons/images';
   import Newspaper from '@lucide/svelte/icons/newspaper';
   import { t } from '../lib/i18n/index.svelte';
-  import { flushSync, tick, untrack } from 'svelte';
+  import { flushSync, tick, untrack, type Component } from 'svelte';
   import { data } from '../lib/state/data.svelte';
   import { irisFrom, openMapFrom, sheets } from '../lib/state/sheets';
   import { areaOn } from '../lib/state/session.svelte';
@@ -30,7 +30,7 @@
   // tiles (the map's) is this same shelf with its tiles, a lit one for a switch that is on.
   const act = $derived(topAction());
   const one = $derived(act?.tiles ? null : act);
-  const tiles = $derived<{ icon?: typeof MapIcon; label: string; go: (e: MouseEvent) => void; off?: boolean; on?: boolean }[]>(act?.tiles
+  const tiles = $derived<{ icon?: Component<any>; label: string; go: (e: MouseEvent) => void; off?: boolean; on?: boolean }[]>(act?.tiles
     ? act.tiles.map((x) => ({ icon: x.icon, label: x.label, off: x.disabled, on: x.checked, go: () => { haptic.select(); x.onselect(trigger); } }))
     : [
       ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: () => { handingOff = true; openMapFrom(trigger); } }] : []),
