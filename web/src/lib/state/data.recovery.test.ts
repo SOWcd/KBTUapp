@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { AlbumPhoto, ClassItem } from '../api';
+import type { AlbumPhoto, ClassItem, ResearchSurvey } from '../api';
 import { dayNo, nowTs } from '../time';
 
-const { postGalleryPhoto, galleryJpeg, deleteSchedule, ask, choose, session } = vi.hoisted(() => ({
-  postGalleryPhoto: vi.fn(), galleryJpeg: vi.fn(), deleteSchedule: vi.fn(), ask: vi.fn(), choose: vi.fn(),
+const { research, postGalleryPhoto, galleryJpeg, deleteSchedule, ask, choose, session } = vi.hoisted(() => ({
+  research: vi.fn(), postGalleryPhoto: vi.fn(), galleryJpeg: vi.fn(), deleteSchedule: vi.fn(), ask: vi.fn(), choose: vi.fn(),
   session: { me: { id: 1, tg: { id: 101 }, student: {}, memberships: [] }, verified: true, revoked: false, banned: null },
 }));
-vi.mock('../api', async () => ({ api: { postGalleryPhoto, deleteSchedule }, ApiErr: (await import('../api/errors')).ApiErr }));
+vi.mock('../api', async () => ({ api: { research, postGalleryPhoto, deleteSchedule }, ApiErr: (await import('../api/errors')).ApiErr }));
 vi.mock('./session.svelte', () => ({ session, asStudent: vi.fn(), loadMe: vi.fn(), areaOn: () => true }));
 vi.mock('./ui.svelte', () => ({ close: vi.fn(), overlays: [], say: vi.fn() }));
 vi.mock('./sheets', () => ({ sheets: { ask, choose } }));
@@ -180,4 +180,20 @@ it('still skips classes in memory when storage is blocked', async () => {
   expect(app.state.skipped.has(key)).toBe(true);
   await app.state.skipClass(key, lesson);
   expect(app.state.skipped.has(key)).toBe(false);
+});
+
+it('keeps research in the shared data owner and drops a late response after the account changes', async () => {
+  const { state } = await reopen();
+  let finish!: (surveys: ResearchSurvey[]) => void;
+  research.mockReturnValueOnce(new Promise<ResearchSurvey[]>((resolve) => { finish = resolve; }));
+  const old = state.loadResearch();
+  session.me.id = 2;
+  state.resetResearch();
+  research.mockResolvedValueOnce([]);
+  await state.loadResearch();
+  finish([{ slug: 'old-account' } as ResearchSurvey]); await old;
+  expect(state.data.research).toEqual([]);
+  expect(state.data.researchFailed).toBe(false);
+  state.resetResearch();
+  expect(state.data.research).toBeNull();
 });
