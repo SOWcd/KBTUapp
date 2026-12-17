@@ -26,7 +26,7 @@
   import EventPlace from '../../ui/EventPlace.svelte';
   import { lessonKind } from '../../lib/i18n/subjects';
   import { dayNo, nowTs, parts, weekday, dayMonth, dayMonthShort, OFFSET, soon, time, dateInput, multiDay, daySpan } from '../../lib/time';
-  import { byStart, classesOn, classesLeft, inTerm } from '../../lib/classes';
+  import { byStart, classDays, classesOn, classesLeft, inTerm } from '../../lib/classes';
   import { examSeason, noClasses, whenOf } from '../../lib/academic';
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import DoorOpen from '@lucide/svelte/icons/door-open';
@@ -99,6 +99,8 @@
   const overSet = $derived(new Set(overIds.split(',')));
   const liveSet = $derived(new Set(liveIds.split(',')));
   const today = $derived(dayNo(now));
+  // the switch is there only while classes are: none in the coming week (past week 15, between terms), no switch
+  const classWeek = $derived(classDays(data.schedule, today));
   const dayTs = (d: number) => d * 86400 - OFFSET; // start of local day d as a UTC timestamp
 
   const featured = $derived(data.posts.find((p) => p.featured));
@@ -137,7 +139,7 @@
     for (const p of data.castings) { if (filtering || inside.has(p.id) || !p.casting || !castingOn(p.casting, nowTs())) continue; const d = Math.max(dayNo(p.casting.from), today); if (!by.has(d)) by.set(d, []); by.get(d)!.push({ key: 'p' + p.id, at: p.casting.from, p }); }
     // the coming week's class days too (so a class day isn't missed), later only event days; today's classes stay
     // here too: their rows are where "I won't go" is tapped (and taken back)
-    const week = !showClasses ? [] : Array.from({ length: 7 }, (_, i) => today + i).filter((d) => d === today || classesOn(data.schedule, d).length);
+    const week = !showClasses || !classWeek.length ? [] : [...new Set([today, ...classWeek])];
     const wanted = [...new Set([...week, ...by.keys()])].sort((a, b) => a - b);
     // one card, one timeline: classes and events by start time; an event still running from an earlier
     // day starts before today, so it leads
@@ -582,7 +584,7 @@
   <!-- Classes are a direct choice beside the heading; event filters keep their own button. -->
   <div class="fwrap"><Filter groups={fGroups} picked={fPicked} clear={clearFilter}>
     <div class="event-heading"><h2 class="sec events">{t('list.title')}</h2>
-      {#if areaOn('timetable')}<span class="ds"><ListRow inline title={t('list.classes')} bind:toggle={() => showClasses, toggleClasses} /></span>{/if}
+      {#if areaOn('timetable') && classWeek.length}<span class="ds"><ListRow inline title={t('list.classes')} bind:toggle={() => showClasses, toggleClasses} /></span>{/if}
     </div>
   </Filter></div>
   {#if filtering && !matched}

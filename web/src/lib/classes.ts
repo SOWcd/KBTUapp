@@ -37,6 +37,12 @@ export function classesOn(schedule: ClassItem[], d: number): Slot[] {
   return schedule.filter((c) => c.weekday === (p.wd || 7)) // 1 = Monday … 7 = Sunday
     .map((c) => ({ c, b: on(c.begins), e: on(c.ends) })).sort((a, b) => a.b - b.b);
 }
+/** The days of the coming week (today and six more) with classes by my calendar. Empty past the last teaching week
+ *  (week 15) and between terms: the Afisha then has no classes switch, never one on with nothing behind it.
+ *  ponytail: no exams switch in its place, the portal has no exam timetable (only the session's dates); add one
+ *  here when a source of the student's own exams exists. */
+export const classDays = (schedule: ClassItem[], today: number): number[] =>
+  Array.from({ length: 7 }, (_, i) => today + i).filter((d) => classesOn(schedule, d).length);
 /** What's left of today: the class on now (if any) first, then the rest. */
 export const classesLeft = (schedule: ClassItem[], now: number): Slot[] => classesOn(schedule, dayNo(now)).filter((x) => x.e > now);
 /** A day's one timeline: classes and events by start time; at the same minute the class first (a club's event after
