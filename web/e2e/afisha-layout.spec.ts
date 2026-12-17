@@ -112,6 +112,8 @@ test.beforeEach(async ({ page, qa, open }, info) => {
     qa.sql(`UPDATE web_sessions SET user_id = 2 WHERE user_id IN (SELECT id FROM users WHERE tg_id = ${2 ** 52})`);
     expect((await page.request.get(`${qa.url}/api/me`, { headers: { 'X-KBTU': '1' } })).ok()).toBe(true);
     qa.sql('UPDATE achievement_levels SET seen = level WHERE user_id = 2');
+    // A web session asks for Microsoft confirmation once (App: LoginSheet); Ali has done it, so no sheet covers the page.
+    qa.sql("UPDATE students SET ms_oid = 'qa-ali' WHERE user_id = 2");
     await page.goto(qa.url);
   } else {
     await open('Ali', { platform: 'ios' });
@@ -197,8 +199,11 @@ test('Classes switch hides and restores classes independently of event filters',
   await expect(toggle).not.toBeChecked();
   await expect(rows).toHaveCount(0);
   if (!info.project.name.startsWith('standalone-')) {
+    // the links differ only after '#': a fresh document each time, or the app stays signed in as the last person
+    await page.goto('about:blank');
     await page.goto(qa.link('Bota'));
     await expect(toggle).toBeChecked();
+    await page.goto('about:blank');
     await page.goto(qa.link('Ali'));
     await expect(toggle).not.toBeChecked();
   }
