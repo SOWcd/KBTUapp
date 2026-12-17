@@ -49,8 +49,6 @@
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import FileText from '@lucide/svelte/icons/file-text';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
-  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-  import ImageIcon from '@lucide/svelte/icons/image';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import Segmented from '../../ui/Segmented.svelte';
   import Group from '../../ui/Group.svelte';
@@ -62,7 +60,7 @@
   import Composer from '../../ui/Composer.svelte';
   import { menu, type MenuItem } from '../../ui/menu';
   import { check, type Finding } from '../../lib/eventCheck';
-  import { api, ApiErr, original, staffEvents, staffOrg, type CoverFormat, type EventFull, type EventInput, type Id, type Media, type MemoAsks, type OrgRef, type OwnTr, type ReviewReason, type Video } from '../../lib/api';
+  import { api, ApiErr, original, staffEvents, staffOrg, type CoverFormat, type EventFull, type EventInput, type Id, type Media, type MemoAsks, type OrgRef, type OwnTr, type ReviewReason } from '../../lib/api';
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import SearchField from '../../ui/SearchField.svelte';
   import { nameOf } from '../../lib/short';
@@ -76,19 +74,18 @@
   import { sw, swn } from '../../lib/i18n/staff';
   import { campusPlace } from '../../lib/campusPlace';
   import PlaceFields from './PlaceFields.svelte';
+  import EventMediaFields from './EventMediaFields.svelte';
+  import { BRAND, COLORS, FORMATS, FMT_NAME, createEventMedia, picked } from './eventMedia.svelte';
   import { placeError, placeTextOf, splitGis, type PlaceChoice } from '../../lib/placeForm';
   import { hit } from '../../lib/clubs';
   import { nowTs, time, relDay, dateInput, fromInputs, weekdayShort, dayMonthShort, multiDay, endTime } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import { scale } from 'svelte/transition';
   import { backOut } from 'svelte/easing';
-  import { autoFocus, coverFor, shrink } from '../../lib/photo';
-  import { shade, coverColor } from '../../lib/color';
+  import { shade } from '../../lib/color';
   import { burst } from '../../ui/burst';
   import Poster from '../../ui/Poster.svelte';
-  import CoverCrop from './CoverCrop.svelte';
   import { PICK_EMOJI } from '../../lib/emoji';
-  import LookPick from '../../ui/LookPick.svelte';
   import Button from '../../ui/Button.svelte';
   import { may, RANK } from '../../lib/perms';
   import { marked, missing, nextQuestion, updateDraft, type ChatFill, type Differs, type Marked } from '../../lib/eventFill';
@@ -113,12 +110,6 @@
   const GUEST_BANNED = /kbtu|\u043a\u0431\u0442\u0443|dmp|\u0434\u043c\u043f|council|\u0441\u043e\u0432\u0435\u0442|school/i; // the server's own rule
   // the name Kaspi prints for the recipient ("Alikhan S.", my short name): mine, as the one setting it up usually takes the money
   const myKaspiName = session.me?.student && !untrack(() => asStaff) ? session.me.name : ''; // staff from Admin type the club's own
-
-  // eleven around the colour wheel and night (10-12, no RGB picker); BRAND when nothing else is set
-  const COLORS = ['#F2542D', '#FF8A3D', '#FFB23D', '#7CB518', '#2FBF71', '#14B8A6', '#18A9DB', '#3B6BFF', '#7C4DFF', '#AF52DE', '#FF4FA3', '#2A2340'];
-  const BRAND = '#3B6BFF';
-  const FORMATS = ['feed', 'card', 'list'] as const;
-  const FMT_NAME = { feed: 'ed.inFeed', card: 'ed.inCard', list: 'ed.inList' } as const;
 
   let saved = $state<EventFull | null>(null); // the server's copy when editing
   // the creator alone gets its President's editor here (server core.can, lent_full): a new event, or any club's he opens
@@ -235,96 +226,7 @@
   // the Kaspi number written as the phone shows it, as it's typed
   $effect(() => { const v = fmtPhone(f.payPhone); if (v !== f.payPhone) f.payPhone = v; });
 
-  // ---- the cover: one photo, shrunk on the phone and re-encoded by the server, aimed at its subject by itself; the emoji
-  // and colour stay as the fallback. A format's own crop or own photo lives in f.formats (as the server gives it)
-  let uploading = $state<'' | 'cover' | CoverFormat>('');
-  let photoIn = $state<HTMLInputElement>(), ownIn = $state<HTMLInputElement>();
-  // the files an input was given, the input emptied so the same file can be picked again
-  function picked(ev: Event) { const el = ev.currentTarget as HTMLInputElement, files = [...(el.files ?? [])]; el.value = ''; return files; }
-  async function sendPhoto(file: File): Promise<Media | null> {
-    if (file.size > 30 * 1024 * 1024) { say(t('ed.photoBig'), 'pleading_face_3d'); return null; }
-    try { return await api.uploadPhoto(await shrink(file)); }
-    catch { haptic.error(); say(t('ed.photoBad'), 'pleading_face_3d'); return null; }
-  }
-  async function upload(ev: Event, k: 'cover' | CoverFormat): Promise<Media | null> {
-    const [file] = picked(ev);
-    if (!file) return null;
-    uploading = k;
-    const p = await sendPhoto(file);
-    try { return p && { ...p, focus: await autoFocus(p.thumb) }; } finally { uploading = ''; }
-  }
-  async function pickPhoto(ev: Event) {
-    const p = await upload(ev, 'cover');
-    if (!p) return;
-    f.cover = p;
-    // the crops made for the old photo mean nothing on this one; a format's own photo stays
-    f.formats = Object.fromEntries(Object.entries(f.formats).filter(([, o]) => o.id));
-    haptic.ok();
-    const c = await readColor(p);
-    if (c) f.color = c;
-  }
-  async function pickOwn(ev: Event, k: CoverFormat) {
-    const p = await upload(ev, k);
-    if (!p) return;
-    if (p.id === f.cover?.id) { say(sw('ed.fmtSame'), 'thinking_face_3d'); return; } // the cover itself: its crop is one drag away
-    f.formats = { ...f.formats, [k]: p }; haptic.ok();
-  }
-  const setCrop = (k: CoverFormat, focus: [number, number]) => { const o = f.formats[k]; f.formats = { ...f.formats, [k]: o?.id ? { ...o, focus } : { focus } }; };
-  function resetFormat(k: CoverFormat) { haptic.soft(); f.formats = Object.fromEntries(Object.entries(f.formats).filter(([x]) => x !== k)); }
-  // the event's picture as every Poster takes it: the cover with its formats
-  const art = $derived({ cover: f.cover ? { ...f.cover, formats: f.formats } : null, emoji: f.emoji, color: f.color });
-  const fmtTag = (k: CoverFormat) => (f.formats[k]?.id ? sw('ed.fmtPhoto') : f.formats[k] ? sw('ed.fmtCrop') : '');
-
-  // the photo's own colour (around its focus) is the first dot and gets picked with a new photo
-  let photoColor = $state<string | null>(null);
-  async function readColor(cover: Media) {
-    const c = await coverColor(cover);
-    if (gone || f.cover?.id !== cover.id) return; // another photo came meanwhile: this colour is stale
-    return (photoColor = c);
-  }
-  function dropPhoto() {
-    if (f.color === photoColor) f.color = BRAND;
-    f.cover = null; f.formats = {}; photoColor = null;
-  }
-
-  // the event's videos (server video.py): the vertical one plays in the Feed, the horizontal one behind the event's
-  // sheet. Sent in pieces with a progress bar, then compressed on the server while the form stays usable;
-  // their status lives beside the form (f has only the ids), so the polling doesn't make it dirty
-  type Slot = 'tall' | 'wide';
-  const KEY = { tall: 'videoId', wide: 'wideVideoId' } as const;
-  let vids = $state<Record<Slot, Video | null>>({ tall: null, wide: null });
-  let vUp = $state<Record<Slot, number>>({ tall: -1, wide: -1 }); // the upload's share done, -1 when none is running
-  const stop = new AbortController(); // the editor closed: a running upload stops
-  async function pickVideo(ev: Event, slot: Slot) {
-    const [file] = picked(ev);
-    if (!file) return;
-    if (file.size > 500 * 1024 * 1024) { say(sw('ed.videoBig'), 'pleading_face_3d'); return; }
-    if (slot === 'tall' && (await seconds(file)) > 60.5) { haptic.error(); say(sw('ed.videoLong'), 'pleading_face_3d'); return; }
-    vUp[slot] = 0;
-    try { const x = await api.uploadVideo(file, (d) => (vUp[slot] = d), slot === 'wide', stop.signal); vids[slot] = x; f[KEY[slot]] = x.id; haptic.ok(); }
-    catch { if (!stop.signal.aborted) { haptic.error(); say(sw('ed.videoBad'), 'pleading_face_3d'); } }
-    finally { vUp[slot] = -1; }
-  }
-  // the length before sending hundreds of megabytes (0 when the webview can't read it: the server checks again)
-  function seconds(file: Blob): Promise<number> {
-    const v = document.createElement('video'), url = URL.createObjectURL(file);
-    return new Promise<number>((done) => {
-      v.onloadedmetadata = () => done(Number.isFinite(v.duration) ? v.duration : 0);
-      v.onerror = () => done(0);
-      setTimeout(() => done(0), 4000);
-      v.preload = 'metadata'; v.src = url;
-    }).finally(() => URL.revokeObjectURL(url));
-  }
-  for (const slot of ['tall', 'wide'] as const) {
-    $effect(() => {
-      const x = vids[slot];
-      if (!x || !['queued', 'working', 'uploading'].includes(x.status)) return;
-      const id = x.id, timer = setInterval(() => api.video(id).then((y) => { if (vids[slot]?.id === id) vids[slot] = y; }).catch(() => {}), 3000);
-      return () => clearInterval(timer);
-    });
-    $effect(() => { const x = vids[slot]; if (x?.status === 'failed') { say(sw(x.error === 'too_long' ? 'ed.videoLong' : 'ed.videoBad'), 'pleading_face_3d'); dropVideo(slot); } });
-  }
-  function dropVideo(slot: Slot) { vids[slot] = null; f[KEY[slot]] = null; }
+  const media = createEventMedia(() => f, () => gone);
 
   // the event's rules (a PDF, an organizer's ask): put at once, not on Save; the server keeps only its pages as
   // pictures (organizing.put_doc), the event's page opens them in the photo viewer
@@ -348,25 +250,7 @@
     try { await api.dropEventDoc(saved.id); haptic.soft(); } catch { if (saved) saved = { ...saved, doc: was }; haptic.error(); }
   }
 
-  // more photos after the cover, swiped sideways in the Feed and the sheet: nine at most, in the order picked
-  const SLIDES = 9;
-  let slidesUp = $state(0); // how many are being sent
-  // an upload still running is something to lose too: Back asks instead of dropping it unseen
-  const uploads = $derived(vUp.tall >= 0 || vUp.wide >= 0 || slidesUp > 0 || !!uploading);
-  const dirty = $derived(uploads || !!said.trim() || touched && JSON.stringify(f) !== base);
-  async function pickSlides(ev: Event) {
-    const files = picked(ev).slice(0, SLIDES - f.slides.length);
-    if (!files.length) return;
-    slidesUp = files.length;
-    for (const file of files) {
-      const p = await sendPhoto(file);
-      // the same picture twice is the same upload: kept once, and never the cover again
-      if (p && p.id !== f.cover?.id && !f.slides.some((x) => x.id === p.id)) f.slides = [...f.slides, p];
-      slidesUp--;
-    }
-    haptic.ok();
-  }
-  const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  const dirty = $derived(media.uploads || !!said.trim() || touched && JSON.stringify(f) !== base);
 
   let panel: HTMLDivElement;
   let gone = false;
@@ -377,7 +261,7 @@
       api.event(id).then(async (got) => {
         const e = original(got); // the text as typed, never a translation
         saved = e;
-        vids = { tall: e.video ?? null, wide: e.wideVideo ?? null };
+        media.vids = { tall: e.video ?? null, wide: e.wideVideo ?? null };
         f = { emoji: e.emoji ?? PICK_EMOJI[0], color: e.color ?? BRAND, cover: e.cover, formats: e.cover?.formats ?? {}, slides: e.slides ?? [], videoId: e.video?.id ?? null, wideVideoId: e.wideVideo?.id ?? null, title: e.title, date: dateInput(e.startsAt), start: time(e.startsAt),
           end: endTime(e.startsAt, e.endsAt), endDate: multiDay(e.startsAt, e.endsAt) ? dateInput(e.endsAt) : '', place: e.place, placeUrl: e.placeUrl ?? '', online: !!e.online, onlineUrl: e.onlineUrl ?? '', description: e.description,
           cap: e.seats ? 'limited' : 'unlimited', seats: e.seats ? String(e.seats) : '', firstYear: e.firstYear, needsPhone: !!e.needsPhone, santa: !!e.santa, vol: !!e.volunteers, volN: String(e.volunteers?.need ?? 5), volSenior: !!e.volunteers?.senior,
@@ -394,12 +278,12 @@
         restoreText();
         // a cover's tint used to be the photo's average colour: such an event starts on the photo's dot (unless changed meanwhile)
         if (!e.cover) return;
-        const c = await readColor(e.cover);
+        const c = await media.readColor(e.cover);
         if (c && e.tint !== shade(f.color)) { const same = base === JSON.stringify(f); f.color = c; if (same) base = JSON.stringify(f); }
       }).catch(() => { say(t('common.error'), 'warning_3d'); base = JSON.stringify(f); close(overlay.id); });
     } else restoreText();
     const chrome = hideChrome();
-    return () => { stop.abort(); chrome(); };
+    return () => { media.stop.abort(); chrome(); };
   });
 
   function leave() {
@@ -453,7 +337,7 @@
     sheets.preview({
       ...i, santa: i.santa ? { drawn: false } : undefined, teamMin: i.teamMin ?? undefined, teamMax: i.teamMax ?? undefined, volunteers: i.volunteers ? { need: i.volunteers, senior: !!i.volunteersSenior, taken: 0, mine: null } : null, id: saved?.id ?? 0, guestList: !!saved?.guestList, ageCheck: !!saved?.ageCheck, org: mine?.org ?? club!, status: 'published', title: i.title || '—', online: !!i.online, onlineUrl: i.onlineUrl ?? null,
       startsAt: Number.isFinite(startTs) ? startTs : nowTs() + 7 * 86400, seats: Number.isInteger(i.seats) && i.seats! > 0 ? i.seats : null,
-      cover: art.cover, slides: f.cover ? f.slides : [], tint: shade(f.color), taken: saved?.taken ?? 0, freeLeft: i.freeFirst ?? null, externalUrl: i.externalUrl !== undefined ? i.externalUrl : saved?.externalUrl ?? null, guestHost: i.guestHost !== undefined ? i.guestHost : saved?.guestHost ?? null, price: i.price === undefined ? saved?.price ?? null : i.price,
+      cover: media.art.cover, slides: f.cover ? f.slides : [], tint: shade(f.color), taken: saved?.taken ?? 0, freeLeft: i.freeFirst ?? null, externalUrl: i.externalUrl !== undefined ? i.externalUrl : saved?.externalUrl ?? null, guestHost: i.guestHost !== undefined ? i.guestHost : saved?.guestHost ?? null, price: i.price === undefined ? saved?.price ?? null : i.price,
       coHost: saved?.coHost ?? null, my: null, saved: false, friends: [], payToName: null, payPhone: null, badgeName: saved?.badgeName ?? null, photos: [], canAddPhotos: false, comments: 0, commentsOn: true, discuss: null, updates: [], myRating: null, canRate: false, ratings: null,
     });
   }
@@ -467,7 +351,7 @@
     if (id && !saved || filling) return; // the edit not read yet (a second event), or KRI still filling the card
     tried = true;
     if (Object.values(err).some(Boolean)) { haptic.error(); return; }
-    if (uploads) { haptic.error(); say(sw('ed.videoWait'), 'pleading_face_3d'); return; }
+    if (media.uploads) { haptic.error(); say(sw('ed.videoWait'), 'pleading_face_3d'); return; }
     if (busy) return;
     const sentAt = textDraft.stamp();
     busy = kind;
@@ -749,7 +633,7 @@
   const LEAD = { president: 'ed.leadPres', vice: 'ed.leadVice', head: 'ed.leadHead' } as const;
   const memoN = $derived(Object.keys(f.memo).length);
   const priceBad = $derived(!!(err.price || err.payTo || err.payPhone || err.freeFirst));
-  const vidN = $derived([vids.tall, vids.wide].filter(Boolean).length);
+  const vidN = $derived([media.vids.tall, media.vids.wide].filter(Boolean).length);
   // the card's own line, as the Afisha writes it: the day, the time, the place
   const placeVal = $derived(f.online ? t('event.online') : f.tba ? sw('ed.tba') : placeText && placeOf(placeText));
   const cardLine = $derived([dayText, f.start, placeVal].filter(Boolean).join(' · '));
@@ -851,7 +735,6 @@
   const aboutLine = $derived.by(() => { const d = f.description.trim().replace(/\s+/g, ' '); return d.length > 90 ? d.slice(0, 88).trimEnd() + '…' : d; });
 </script>
 
-{#snippet tintPhoto()}<button class="tp" class:on={f.color === photoColor} style="--c:{photoColor}" onclick={() => (f.color = photoColor!)} aria-label={sw('ed.tintPhoto')}><ImageIcon size={15} strokeWidth={2.4} /></button>{/snippet}
 <!-- KRI filled this row: a quiet monochrome mark until the organiser touches it -->
 {#snippet aiMark(k: Marked)}{#if ai.includes(k)}<span class="aim"><Sparkles size={14} strokeWidth={2.2} /></span>{/if}{/snippet}
 <!-- a day on its chip: the weekday gives way on a narrow phone, the date never does -->
@@ -903,8 +786,8 @@
 
     <!-- the event as the Afisha shows it: the cover, the name typed on it, its line under the name; two round glass
          controls float over the picture (the preview, the cover's page) -->
-    <div class="card" class:bad={tried && err.title} class:marked={ai.includes('title')} class:busy={uploading === 'cover'} style:--c={tint}>
-      <button class="art" onclick={() => open('cover')} aria-label={sw('ed.cover')}><Poster item={art} big radius={0} fmt="card" /></button>
+    <div class="card" class:bad={tried && err.title} class:marked={ai.includes('title')} class:busy={media.uploading === 'cover'} style:--c={tint}>
+      <button class="art" onclick={() => open('cover')} aria-label={sw('ed.cover')}><Poster item={media.art} big radius={0} fmt="card" /></button>
       <i class="veil" aria-hidden="true"></i>
       <div class="tools">
         <button class="tool glass glass-pill" onclick={showPreview} aria-label={t('ed.preview')}><Eye size={18} /></button>
@@ -979,49 +862,8 @@
     {#key pick}
     <div class="page">
       <div class="pg scroll">
-        {#if pick === 'cover'}
-          <!-- one photo, three formats: each as it will look, each a tap from its own crop or its own photo -->
-          <div class="fmts">
-            {#each FORMATS as k (k)}
-              <button class="fm f-{k}" onclick={() => (f.cover ? open(`cover.${k}`) : photoIn?.click())}>
-                <span class="fr"><Poster item={art} big radius={0} fmt={k} /></span>
-                <b>{sw(FMT_NAME[k])}</b>
-                <i class:set={!!fmtTag(k)}>{fmtTag(k) || ' '}</i>
-              </button>
-            {/each}
-          </div>
-          <p class="hint">{sw(f.cover ? 'ed.fmtTip' : 'ed.coverTip')}</p>
-          <div class="btns">
-            <Button kind="tinted" full loading={uploading === 'cover'} onclick={() => photoIn?.click()}>{#snippet icon()}<ImagePlus size={18} />{/snippet}{f.cover ? sw('ed.photoChange') : sw('ed.photo')}</Button>
-            {#if f.cover}<Button kind="gray" onclick={dropPhoto}>{#snippet icon()}<X size={16} />{/snippet}{sw('ed.photoRemove')}</Button>{/if}
-          </div>
-          {#if f.cover}
-            <div class="slides">
-              {#each f.slides as p, k (p.id)}
-                <!-- engine: IconButton xs, a remove mark on a thumbnail -->
-                <span class="sl"><img draggable="false" src={p.thumb} alt="" /><button class="rmx" onclick={() => (f.slides = f.slides.filter((_, n) => n !== k))} aria-label={sw('ed.photoRemove')}><X size={14} strokeWidth={2.6} /></button></span>
-              {/each}
-              {#each { length: slidesUp } as _, k (k)}<span class="sl wait"></span>{/each}
-              {#if f.slides.length + slidesUp < SLIDES}
-                <label class="sl add" aria-label={sw('ed.slidesAdd')}><ImagePlus size={20} /><input type="file" accept="image/*" multiple aria-label={sw('ed.slidesAdd')} onchange={pickSlides} disabled={slidesUp > 0} /></label>
-              {/if}
-            </div>
-            <p class="hint">{sw('ed.slidesHint')}</p>
-            <LookPick bind:color={f.color} colors={COLORS} lead={photoColor ? tintPhoto : undefined} />
-            <p class="hint">{sw('ed.tint')}</p>
-          {:else}
-            <LookPick bind:emoji={f.emoji} bind:color={f.color} colors={COLORS} />
-          {/if}
-
-        {:else if fmt && f.cover}
-          <!-- one format at its real shape: drag the photo, or give this format a photo of its own -->
-          {@const k = fmt}
-          <CoverCrop photo={coverFor(art.cover, k) as Media} fmt={k} onpick={(p) => setCrop(k, p)} />
-          <Group>
-            <Row icon={ImagePlus} title={sw(uploading === k ? 'ed.docUp' : 'ed.fmtOwn')} accessory="chevron" onclick={() => ownIn?.click()} />
-            {#if f.formats[k]}<Row icon={RotateCcw} title={sw('ed.fmtReset')} onclick={() => resetFormat(k)} />{/if}
-          </Group>
-          <input bind:this={ownIn} type="file" accept="image/*" onchange={(ev) => pickOwn(ev, k)} hidden />
+        {#if pick === 'cover' || fmt && f.cover}
+          <EventMediaFields bind:f {media} page={fmt ?? 'cover'} {open} />
 
         {:else if pick === 'place'}
           <PlaceFields bind:f bind:choice={placeChoice} error={tried ? err.place : ''} tbaHint={sw('ed.tbaHint')} />
@@ -1123,26 +965,7 @@
           </Group>
 
         {:else if pick === 'video'}
-          <!-- two real tiles shaped like their videos -->
-          <div class="vslots">
-            {#each ['tall', 'wide'] as const as slot (slot)}
-              {@const x = vids[slot]}
-              <div class="vslot {slot}">
-                {#if x}
-                  <span class="vframe">{#if x.poster}<img draggable="false" src={x.poster.thumb} alt="" />{:else}<Clapperboard size={22} />{/if}
-                    <!-- engine: IconButton xs over a picture -->
-                    <button class="rmx vx" onclick={() => dropVideo(slot)} aria-label={sw('ed.photoRemove')}><X size={16} strokeWidth={2.6} /></button></span>
-                  <b>{x.status === 'ready' ? sw('ed.videoReady') : sw('ed.videoWork')}{#if x.duration} · {mmss(x.duration)}{/if}</b>
-                {:else}
-                  <label class="vframe add" class:busy={vUp[slot] >= 0}><Clapperboard size={22} />
-                    {#if vUp[slot] >= 0}<i class="prog" style:width="{vUp[slot] * 100}%"></i>{/if}
-                    <input type="file" accept="video/*" aria-label={sw(slot === 'tall' ? 'ed.videoTall' : 'ed.videoWide')} onchange={(ev) => pickVideo(ev, slot)} disabled={vUp[slot] >= 0} /></label>
-                  <b>{vUp[slot] >= 0 ? sw('ed.videoUp', { n: Math.round(vUp[slot] * 100) }) : sw(slot === 'tall' ? 'ed.videoTall' : 'ed.videoWide')}</b>
-                {/if}
-                <i class="hint">{sw(slot === 'tall' ? 'ed.videoHint' : 'ed.videoWideHint')}</i>
-              </div>
-            {/each}
-          </div>
+          <EventMediaFields bind:f {media} page="video" {open} />
 
         {:else if pick === 'form'}
           <!-- what a participant is asked, in one place: the phone first, a ready-made one; then the event's
@@ -1253,7 +1076,6 @@
     </div>
     {/key}
   {/if}
-  <input bind:this={photoIn} type="file" accept="image/*" onchange={pickPhoto} hidden />
 </div>
 
 <style>
@@ -1339,47 +1161,10 @@
     font: 450 var(--fs-row)/1.35 var(--font-text); }
   .fl.bad > input { box-shadow: inset 0 0 0 1.5px var(--danger); }
 
-  /* the cover's three formats, each at its own shape and all on one baseline */
-  .fmts { display: flex; align-items: flex-end; justify-content: center; gap: var(--s-3); padding: var(--s-2) 0; }
-  .fm { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-  .fm:active .fr { transform: scale(0.96); }
-  .fr { position: relative; display: block; overflow: hidden; border-radius: var(--r-s); background: var(--surface-2); box-shadow: var(--shadow-card), var(--card-rim); transition: transform var(--t-fast) var(--ease); }
-  .f-feed .fr { width: 84px; aspect-ratio: 9 / 16; }
-  .f-card .fr { width: 148px; aspect-ratio: 16 / 10; }
-  .f-list .fr { width: 64px; aspect-ratio: 1; }
-  .fm b { font: 600 var(--fs-sub)/1 var(--font-text); color: var(--text); }
-  .fm i { font: 500 var(--fs-cap)/1 var(--font-text); font-style: normal; color: var(--text-3); }
-  .fm i.set { color: var(--accent-text); }
-
   /* the pages' own pieces: the pictures, the questions */
   .btns { display: flex; gap: var(--s-2); }
   .qc { display: flex; flex-direction: column; gap: var(--s-2); padding-bottom: var(--s-3); border-bottom: 0.5px solid var(--separator); }
   .qrow { display: flex; align-items: flex-end; gap: var(--s-1); }
   .qrow > :global(:first-child) { flex: 1; min-width: 0; }
   .qrow > :global(:last-child) { margin-bottom: 7px; }
-  .slides { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-  .sl { position: relative; width: 58px; height: 58px; border-radius: var(--r-s); overflow: hidden; background: var(--fill); flex: none; }
-  .sl img { width: 100%; height: 100%; object-fit: cover; }
-  .sl.add input, .vframe input { position: absolute; inset: 0; opacity: 0; }
-  .rmx { position: absolute; right: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    background: rgba(20, 22, 32, 0.6); color: var(--on-accent); }
-  .rmx::after { content: ''; position: absolute; inset: -11px; } /* 44 to the finger */
-  .sl.add { display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-text); }
-  .sl.wait { animation: pulse 1.1s ease-in-out infinite; }
-  .tp { display: flex; align-items: center; justify-content: center; color: var(--on-accent); animation: dot 420ms cubic-bezier(.2, 1.4, .4, 1) backwards; }
-  @keyframes dot { from { transform: scale(0.3); opacity: 0; } }
-  .vslots { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; align-items: end; }
-  .vslot { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .vslot b { font: 600 var(--fs-sub)/1.2 var(--font-text); }
-  .vslot .hint { margin: 0; line-height: 1.3; }
-  .vframe { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; border-radius: var(--r-m);
-    background: var(--accent-soft); color: var(--accent-text); transition: transform var(--t-fast) var(--ease); }
-  .tall .vframe { aspect-ratio: 9 / 14; }
-  .wide .vframe { aspect-ratio: 16 / 10; }
-  .vframe.add:active { transform: scale(0.97); }
-  .vframe.busy { opacity: 0.7; }
-  .vframe img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .prog { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); transition: width 300ms linear; }
-  .vx { right: 6px; top: 6px; width: 28px; height: 28px; }
-  .vx::after { inset: -8px; }
 </style>

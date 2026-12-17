@@ -1,0 +1,106 @@
+"""A quiet invitation to answer an unanswered question; off until the owner approves the templates.
+
+Only public participation selects helpers. Never use an anonymous author's school, identity or a masked
+commenter's history for matching. No new profile or text copy: the existing outbox holds a post id alone.
+"""
+from __future__ import annotations
+
+from .. import texts
+from ..db import tx
+from . import core, fchannel_hot
+from .core import one
+
+FLAG = "forum_answers"  # meta: exactly 'on', only after the owner's preview
+KIND = "fch_answer"
+WAIT, AGE, HISTORY = 4 * 3600, 2 * 86400, 30 * 86400
+READERS, DAILY = 3, 6  # lifetime recipients per post; reservations across the whole forum in a rolling day
+
+_QUESTION = """p.status = 'live' AND p.tg_msg > 0 AND instr(p.body, '?') > 0
+    AND EXISTS (SELECT 1 FROM meta m WHERE m.key = 'fchcopy:' || p.tg_msg)
+    AND p.posted_at <= :old AND p.posted_at > :since AND COALESCE(p.help_until, :future) > :now
+    AND p.comments = 0 AND NOT EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id)
+    AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0)
+    AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = p.id AND r.status IN ('held', 'live'))"""
+_READER = """u.n_forum_hot = 1 AND u.can_dm = 1 AND u.tg_id > 0 AND u.banned_at IS NULL
+    AND u.delete_at IS NULL AND s.manual = 0 AND u.seen_at > :active AND u.id != :author"""
+# Public comments on question threads, grouped once per round. Anonymous app comments are never consulted.
+_HISTORY = """WITH public_answers AS (
+    SELECT c.user_id, c.post_id, c.at FROM fchan_comments c WHERE c.gone = 0 AND c.at > :history
+    UNION ALL SELECT s.user_id, r.post_id, r.created_at FROM fchan_replies r
+        JOIN fchan_signed s ON s.reply_id = r.id AND s.anon = 0
+        WHERE r.status = 'live' AND r.tg_msg > 0 AND r.created_at > :history
+    ) SELECT a.user_id, p.topic, MAX(a.at) AS recent FROM public_answers a
+    JOIN fchan_posts p ON p.id = a.post_id AND p.status = 'live' AND p.tg_msg > 0
+    WHERE instr(p.body, '?') > 0 GROUP BY a.user_id, p.topic"""
+
+
+def enabled(con) -> bool:
+    return one(con, "SELECT 1 FROM meta WHERE key = ? AND value = 'on'", FLAG) is not None
+
+
+def set_enabled(con, on: bool) -> None:
+    with tx(con):
+        if on:
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'on')", (FLAG,))
+        else:
+            con.execute("DELETE FROM meta WHERE key = ?", (FLAG,))
+            # Turning it back on must not resurrect invitations left over from an earlier trial.
+            con.execute("UPDATE bot_outbox SET error = 'disabled' WHERE kind = ? AND sent_at IS NULL AND error IS NULL", (KIND,))
+
+
+def _times(t: int) -> dict:
+    return {"now": t, "old": t - WAIT, "since": t - AGE, "future": t + 1,
+            "active": t - fchannel_hot.ACTIVE, "history": t - HISTORY}
+
+
+def round_due(con) -> None:
+    """Every five minutes, under the same write lock as the caps; no audience expansion if no helper matches."""
+    t = core.now()
+    with tx(con):
+        if not enabled(con) or core.night(t) or not core._once(con, KIND, str(t // 300)):
+            return
+        left = DAILY - one(con, "SELECT COUNT(*) FROM bot_outbox WHERE kind = ? AND send_after > ?", KIND, t - 86400)[0]
+        if left <= 0:
+            return
+        times = _times(t)
+        helpers = list(con.execute(_HISTORY, times))
+        for p in con.execute(f"SELECT p.id, p.user_id, p.topic FROM fchan_posts p WHERE {_QUESTION} ORDER BY p.posted_at, p.id", times).fetchall():
+            ref = f"fa:{p['id']}"
+            room = READERS - one(con, "SELECT COUNT(*) FROM bot_outbox WHERE kind = ? AND ref = ?", KIND, ref)[0]
+            if room <= 0:
+                continue
+            candidates = {r["id"] for r in con.execute(f"""SELECT u.id FROM users u JOIN students s ON s.user_id = u.id
+                WHERE {_READER} AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id
+                    AND b.kind IN {fchannel_hot.KINDS} AND b.send_after > :day)
+                AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind = :kind AND b.ref = :ref)
+                AND NOT EXISTS (SELECT 1 FROM fchan_hearts h WHERE h.user_id = u.id AND h.post_id = :pid)""",
+                times | {"author": p["user_id"], "day": t - 86400, "kind": KIND, "ref": ref, "pid": p["id"]})}
+            matched = sorted((h for h in helpers if h["topic"] == p["topic"] and h["user_id"] in candidates),
+                             key=lambda h: (-h["recent"], h["user_id"]))[:min(room, left)]
+            for h in matched:
+                con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, ?, ?, ?)",
+                            (h["user_id"], KIND, ref, t))
+            left -= len(matched)
+            if not left:
+                break
+
+
+def render(con, m) -> tuple[str, str | None, str] | None:
+    """Recheck at delivery and again at the Telegram send slot: off, answered or no longer eligible means silence."""
+    if not enabled(con):
+        return None
+    pid, t = int(m["ref"].split(":")[1]), core.now()
+    p = con.execute(f"SELECT p.user_id FROM fchan_posts p WHERE p.id = :pid AND {_QUESTION}", _times(t) | {"pid": pid}).fetchone()
+    if not p:
+        return None
+    u = con.execute(f"""SELECT 1 FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = :uid
+        AND u.tg_id = :tg AND {_READER} AND NOT EXISTS
+        (SELECT 1 FROM fchan_hearts h WHERE h.user_id = u.id AND h.post_id = :pid)""",
+        _times(t) | {"author": p["user_id"], "uid": m["user_id"], "tg": m["tg_id"], "pid": pid}).fetchone()
+    return (*texts.bot_message(m["lang"], KIND), f"fp_{pid}") if u else None
+
+
+def delivery_room(con, mid: int) -> bool:
+    """Delayed queues must also respect the forum-wide daily ceiling when actually attempted."""
+    return one(con, """SELECT COUNT(*) FROM bot_outbox WHERE kind = ? AND id != ?
+        AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", KIND, mid, core.now() - 86400)[0] < DAILY

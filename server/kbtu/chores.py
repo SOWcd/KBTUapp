@@ -17,7 +17,7 @@ import httpx
 from . import casting, db, download, logic, media, offsite
 from .bot import _tg
 from .config import Config
-from .logic import birthdays, chess, now, one, rows
+from .logic import birthdays, chess, fchannel_answers, now, one, rows
 
 log = logging.getLogger("kbtu.bot")
 
@@ -347,3 +347,5 @@ def _chores(cfg: Config, con) -> None:
     if cfg.forum_channel:
         logic.fchannel.digest_week(con)  # Friday evening: the Forum's week, counts only (off until the owner's yes)
         logic.fchannel.hot_round(con)  # every 5 minutes: a hot post to who missed it, reactions to its author
+        if cfg.enable_forum:
+            fchannel_answers.round_due(con)  # off until approved; a few helpers for an unanswered question
