@@ -8,9 +8,10 @@ import ru from '../src/lib/i18n/ru';
 
 const OUT = 'e2e/results/mapring';
 
-/** the circle's animations, held at `ms` (the page's watcher below paused them as they were made) */
-const seek = (page: Page, ms: number) => page.evaluate((t) => {
+/** the circle's animations, held at `ms` (the page's watcher below paused them as they were made), and painted */
+const seek = (page: Page, ms: number) => page.evaluate(async (t) => {
   for (const a of document.querySelector('.map-shell')!.getAnimations({ subtree: true })) a.currentTime = t;
+  for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
 }, ms);
 // (never held at its very end: play() would start it over)
 const release = (page: Page) => page.evaluate(() => {
@@ -53,12 +54,23 @@ test('the campus map opens in a ring out of its button and closes back into it',
   expect(await page.locator('.map-shell > .panel').evaluate((p) => getComputedStyle(p).clipPath)).toBe('none'); // settled: nothing clipped
   await shot('open-7-settled');
 
-  await phone.back.press();
-  await expect(rims(page)).toHaveCount(3);
-  for (const [i, ms] of [0, 120, 240, 340, 400, 430].entries()) { await seek(page, ms); await shot(`close-${i + 1}-${ms}ms`); }
-  await release(page);
-  await expect(page.locator('.map-ripple')).toHaveCount(1); // the button catches the ring
-  await shot('close-7-landing');
-  await expect(page.locator('.map-shell, .map-ripple, .map-glow')).toHaveCount(0);
+  // a closing overlay is swept away after 2 s (ui.svelte.ts close): one held frame a closing
+  const CLOSE = [0, 120, 240, 340, 400, 430];
+  for (const [i, ms] of CLOSE.entries()) {
+    await phone.back.press();
+    await expect(rims(page)).toHaveCount(3);
+    await seek(page, ms); await shot(`close-${i + 1}-${ms}ms`);
+    await release(page);
+    if (i === CLOSE.length - 1) {
+      await expect(page.locator('.map-ripple')).toHaveCount(1); // the button catches the ring
+      await shot('close-7-landing');
+    }
+    await expect(page.locator('.map-shell, .map-ripple, .map-glow')).toHaveCount(0);
+    if (i === CLOSE.length - 1) break;
+    await (await mapItem(page, ru['map.open'] as string)).click();
+    await expect(rims(page)).toHaveCount(3);
+    await release(page);
+    await expect(rims(page)).toHaveCount(0);
+  }
   await shot('close-8-home');
 });
