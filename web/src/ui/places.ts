@@ -9,9 +9,9 @@ import { areaOn } from '../lib/state/session.svelte';
 import { data } from '../lib/state/data.svelte';
 import { sheets, openMapFrom, irisFrom } from '../lib/state/sheets';
 import { finder } from '../lib/state/ui.svelte';
-import { menu, type MenuItem } from './menu';
+import { menu } from './menu';
 
-export type Place = Pick<MenuItem, 'label' | 'onselect' | 'instant'> & { icon: Component<any> };
+export type Place = { label: string; icon: Component<any>; instant?: boolean; onselect: () => void };
 
 /** The app's places, each opening out of the button `b` (the iris): the web bar's menu, for where that bar isn't. */
 export function places(b: HTMLElement, withSearch = true): Place[] {
