@@ -800,7 +800,7 @@ def test_form_events(env, con, monkeypatch):
     assert c.post(f"/api/events/{eid}/publish", headers=tma(20)).status_code == 200
     assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).status_code == 400   # no ticket here
     assert not con.execute("SELECT 1 FROM registrations WHERE event_id = ?", (eid,)).fetchone()
-    card = next(e for e in c.get("/api/events", headers=tma(10)).json() if e["id"] == eid)
+    card = c.get(f"/api/events/{eid}", headers=tma(10)).json()
     assert (card["externalUrl"], card["my"]) == (form, None)                                         # the button's payload
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "title": "SMP 2"}).json()["externalUrl"] == form  # absent keeps it
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "formUrl": None}).json()["externalUrl"] is None  # off: sign-up here again

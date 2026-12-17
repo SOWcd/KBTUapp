@@ -200,6 +200,8 @@
   });
   const regTs = $derived(fromInputs(f.regDate, f.regTime));
   // "Until the end" (late sign-up): free, uncapped, public, ours only (the server checks the same)
+  // a sign-up form elsewhere: the link instead of tickets, seats and the questions
+  const outOn = $derived(f.out && !isMeeting && !f.partner);
   const lateOk = $derived(!f.paid && f.cap !== 'limited' && !f.teamOnly && !f.leaders && !f.partner && !f.teams && !f.out);
   const regMode = $derived(f.late && lateOk ? 'end' : f.deadline ? 'date' : 'start');
   // a team event (server evteams.py): ours, not open until the end; paid too (each player pays their own ticket)
@@ -738,8 +740,6 @@
 
   // the rows' values
   const money = (n: number) => t('ex.tenge', { n: n.toLocaleString('ru-RU') });
-  // a sign-up form elsewhere: the link instead of tickets, seats and the questions
-  const outOn = $derived(f.out && !isMeeting && !f.partner);
   const tickets = $derived(!isMeeting && !f.partner && !outOn);
   // "Questions at sign-up": "Phone, 2 questions" / "Phone" / "No"
   const askVal = $derived([f.needsPhone ? sw('ed.formPhone') : '', f.santa ? t('santa.title') : '', f.form.length ? swn('ed.formN', f.form.length) : ''].filter(Boolean).join(', ') || t('ex.no'));
