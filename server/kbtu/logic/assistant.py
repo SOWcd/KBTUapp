@@ -23,17 +23,20 @@ import time
 import unicodedata
 from datetime import date, timedelta
 from collections.abc import Callable
-from contextlib import closing
+from contextlib import closing, suppress
 from functools import cache
 from pathlib import Path
+from threading import Lock
 
-from ..db import tx
+from ..db import maybe, tx
 from .core import PERSON, RANK, TZ, ApiError, Viewer, _qs, academic_year, at_least, can, club_rights, meet_link, need_student, now, one, person_ref, role_in, rows
 from .clubs import SCHOOLS, shown_links
 from .oversight import _mod
 
 A_DAY = 30
 GLOBAL_A_DAY = 1000       # all students and event fills together, per UTC day; keys may be billed
+_SPEND_LOCK = Lock()
+log = logging.getLogger("kbtu.assistant")
 TURNS = 6                 # the last turns sent along (a follow-up "and where is it?" needs the one before)
 Q_MAX = 300
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -357,25 +360,48 @@ def club_page(con, oid: int) -> tuple[str, str] | None:
 
 def _spend(con, v: Viewer) -> None:
     """One of the day's AI uses (the questions and the event fills together), counted before the model is asked."""
-    try:
-        with tx(con):  # both allowances reserved atomically across workers, even for failed calls
-            t = now()
-            day = t // 86400
-            if one(con, "SELECT COUNT(*) FROM assist_uses WHERE user_id = ? AND at > ?", v.id, t - 86400)[0] >= A_DAY:
-                raise ApiError("rate_limited", "assistant")
-            row = one(con, "SELECT value FROM meta WHERE key = 'assist_calls'")
+    def allowance(t: int) -> int:
+        day = t // 86400
+        if one(con, "SELECT COUNT(*) FROM assist_uses WHERE user_id = ? AND at > ?", v.id, t - 86400)[0] >= A_DAY:
+            raise ApiError("rate_limited", "assistant")
+        row = one(con, "SELECT value FROM meta WHERE key = 'assist_calls'")
+        try:
             use = json.loads(row[0]) if row else {"day": day, "n": 0}
-            if not isinstance(use, dict) or type(use.get("day")) is not int or type(use.get("n")) is not int \
-                    or not 0 <= use["day"] <= day or use["n"] < 0:
-                raise ApiError("unavailable", "assistant")
+        except (ValueError, TypeError, RecursionError):
+            use = None
+        if isinstance(use, dict) and type(use.get("day")) is int and type(use.get("n")) is int \
+                and 0 <= use["day"] <= day and use["n"] >= 0:
             n = use["n"] if use["day"] == day else 0
-            if n >= GLOBAL_A_DAY:
-                raise ApiError("rate_limited", "assistant")
-            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('assist_calls', ?)",
-                        (json.dumps({"day": day, "n": n + 1}),))
-            con.execute("INSERT INTO assist_uses (user_id, at) VALUES (?, ?)", (v.id, t))
-    except (sqlite3.Error, ValueError, TypeError):  # no reliable reservation: never send a potentially billed request
-        raise ApiError("unavailable", "assistant") from None
+        else:
+            # Repair an unusable counter from today's surviving reservations.
+            log.warning("assistant quota counter malformed")
+            n = one(con, "SELECT COUNT(*) FROM assist_uses WHERE at >= ?", day * 86400)[0]
+        if n >= GLOBAL_A_DAY:
+            raise ApiError("rate_limited", "assistant")
+        return n
+
+    def reserve() -> bool:
+        t = now()
+        n = allowance(t)
+        con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('assist_calls', ?)",
+                    (json.dumps({"day": t // 86400, "n": n + 1}),))
+        con.execute("INSERT INTO assist_uses (user_id, at) VALUES (?, ?)", (v.id, t))
+        return True
+
+    try:
+        if maybe(con, reserve):  # a short wait; both allowances are reserved atomically across workers
+            return
+    except sqlite3.Error:
+        if con.in_transaction:  # a failed COMMIT may leave the transaction open
+            with suppress(sqlite3.Error):
+                con.rollback()
+    log.warning("assistant quota reservation not saved")
+    with suppress(sqlite3.Error):
+        allowance(now())  # a busy writer can still leave the caps readable in WAL
+    # Keep short database stalls from stopping KRI while bounding unreserved, potentially billed calls.
+    with _SPEND_LOCK:
+        if not _burst(("quota",), 10, 86400):
+            raise ApiError("rate_limited", "assistant")
 
 
 # The map's own room list (Uni-Q's plans, by floor 0-5: what the map searches, web CampusMap ROOMS); the image copies it to
@@ -626,7 +652,7 @@ def _parse(text: str) -> dict | None:
     m = re.search(r"\{.*\}", text, re.S)
     try:
         x = json.loads(m.group(0)) if m else None
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     return x if isinstance(x, dict) else None
 
@@ -637,8 +663,10 @@ def _json(text: str) -> dict | None:
         x.get(k) is True for k in ("care", "support", "psychologist"))) else None
 
 
-def usable(text: str) -> bool:
-    return _json(text) is not None
+def usable(text: str, facts: str | None = None) -> bool:
+    x = _json(text)
+    return bool(x and (facts is None or any(x.get(k) is True for k in ("care", "support", "psychologist"))
+                       or _answer_text(x["text"], facts)))
 
 
 def _answer_text(text: str, facts: str) -> str:
@@ -677,6 +705,8 @@ def answer(text: str, ok: dict) -> dict:
     acts: list[dict] = []
     for a in x["actions"] if isinstance(x.get("actions"), list) else []:  # a model told otherwise may send anything
         k = a.get("type") if isinstance(a, dict) else None
+        if not isinstance(k, str):
+            continue
         if k == "timetable" and not ok.get("timetable", True) or k in ("map", "route") and not ok.get("campus_map", True):
             continue
         if k == "map" and a.get("room") in (None, ""):  # the map as a whole
@@ -692,7 +722,7 @@ def answer(text: str, ok: dict) -> dict:
             b = {"type": k, "kind": a["kind"]}
         elif k == "ask" and ok.get("ask") and x.get("known") is False:
             b = {"type": k}
-        elif isinstance(k, str) and (k in BARE or k in OPT and k in ok.get("opt", ())):
+        elif k in BARE or k in OPT and k in ok.get("opt", ()):
             b = {"type": k}
         else:
             continue
