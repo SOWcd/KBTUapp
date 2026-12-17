@@ -4,8 +4,8 @@ Copyright (c) 2026 Nurmatov Sukhrab Rustamzhanovich. Licensed under the Business
 Third-party materials in this repository are not covered by LICENSE and keep their own terms:
 
 - Campus floor plans by UNI-Q (https://uni-q.almv.kz), used with credit:
-  web/src/assets/map/uniq-tiles.json, web/src/assets/map/uniq-rooms.json, and the basement in
-  web/tools/map/floor-0.svg, drawn after their plan.
+  web/public/map/u2/, web/src/assets/map/uniq-tiles.json, web/src/assets/map/uniq-rooms.json, the Uni-Q part of
+  web/src/assets/map/versions.json, and the basement in web/tools/map/floor-0.svg, drawn after their plan.
 - Microsoft Fluent Emoji 3D (MIT License, Copyright (c) Microsoft Corporation):
   web/public/emoji/ and the emoji images elsewhere in web/.
 - Standard chess pieces by Cburnett and Wikimedia Commons contributors (BSD 3-Clause):

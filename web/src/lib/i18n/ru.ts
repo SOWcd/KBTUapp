@@ -817,6 +817,11 @@ const ru = {
   'map.roomTitle': "Аудитория {room}",
   'map.noteKbtu': "Карта KBTU App",
   'map.bShort': "0",
+  'map.ver.main': "Uni-Q",
+  'map.ver.old': "План 2023",
+  'map.noteMain': "Карта от Uni-Q",
+  'map.note': "План 2023 года — что-то могло поменяться",
+  'map.noRoom': "Аудитории {room} нет на плане 2023 года",
   // our map's words, drawn on the plan itself (tools/map/floor-N.svg: data-t)
   'kmap.stKazybek': "КАЗЫБЕК БИ",
   'kmap.stToleBi': "ТОЛЕ БИ",

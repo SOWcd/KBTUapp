@@ -36,6 +36,7 @@ export function menuAction(items: MenuItem[], { label, align, look }: TriggerOpt
     icon: single ? single.icon : Ellipsis,
     disabled: single?.disabled,
     haspopup: single ? undefined : 'menu' as const,
+    tiles: !single && look === 'tiles' ? items : undefined, // the web app's pill opens these as its own shelf (ui/StandaloneBar)
     run: (e: MouseEvent) => {
       if (single) {
         if (!single.disabled) single.onselect(e.currentTarget as Element);
