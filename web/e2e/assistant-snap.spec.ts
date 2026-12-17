@@ -104,8 +104,9 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
       await page.screenshot({ path: `e2e/results/assistant-forum/${host}-${width}-${theme}-${phase}.png` });
     };
     // The held exit never fires its onfinish, so the overlay's 2-s safety sweep (ui.svelte.ts) would take the layer away
-    // mid-check on a slow runner: the page's timers stand still while the close frames are looked at
-    const holdTimers = async () => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1);
+    // mid-check on a slow runner: the page's timers stand still while the close frames are looked at (the clock runs
+    // on during the round trip, so the pause lands 250 ms ahead, well inside the sweep's first second)
+    const holdTimers = async () => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 250);
     const frames = async (phase: string) => {
       for (const at of MOMENTS) {
         await moveMotion(page, at);
