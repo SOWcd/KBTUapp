@@ -67,6 +67,7 @@ test.beforeEach(async ({ page, qa, open }, info) => {
     FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 2;
     INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) SELECT 2, org_id, ${NOW} FROM posts;`); // Ali's circles: clubs he follows
   await page.addInitScript(({ standalone, theme }) => {
+    if (location.protocol === 'about:') return; // about:blank between sign-ins has no storage: reading it logs an error
     for (const key of ['kb-install', 'kb-open', 'kb-push-offered']) localStorage.setItem(key, '1');
     localStorage.setItem('kb-theme', theme);
     localStorage.setItem('kb-lang', 'ru');
