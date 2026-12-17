@@ -16,7 +16,7 @@ const seek = async (page: Page, ms: number, frames = true) => {
     for (const a of document.querySelector('.map-shell')!.getAnimations({ subtree: true })) a.currentTime = t;
     if (f) for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
   }, [ms, frames] as const);
-  if (!frames) await page.waitForTimeout(100);
+  if (!frames) await page.waitForTimeout(600); // the page under the map was hidden while it was open: its tiles take a while to draw on a slow runner
 };
 // (never held at its very end: play() would start it over)
 const release = (page: Page) => page.evaluate(() => {
