@@ -3,8 +3,8 @@ language with a button into the app; only to users who let the bot write (can_dm
 can_dm until Telegram says otherwise. bot.py's _postman runs send_due every POLL seconds, in the worker that leads.
 Transport errors after the request went out leave contact_ask and tgc_* lost: Telegram may already have accepted them. Other kinds use
 at-least-once delivery after the lease expires, so a lost response can mean a duplicate. A worker crash also
-leaves its leases available for retry. The one-time penpal_invite is consumed before the network call: even a crash
-or a refused request never retries it."""
+leaves its leases available for retry. Pen pal and answer invitations are consumed before the network call:
+even a crash or a refused request never retries them."""
 from __future__ import annotations
 
 import asyncio
@@ -24,7 +24,7 @@ from .bot import _locked, _send, _stopping, _tg
 from .bot_dm import MUTE_ROW, _feedback_buttons
 from .chores import _chores, _userpics, offsite_round, post_channel, refresh_chats
 from .config import Config
-from .logic import birthdays, chess, fchannel_hot, notifications, now, one, rows
+from .logic import birthdays, chess, fchannel_answers, fchannel_hot, notifications, now, one, rows
 from .logic.core import evdel, night
 
 log = logging.getLogger("kbtu.bot")
@@ -36,7 +36,7 @@ LEASE = 60                  # a taken message is free again after this, if its p
 # automatic, non-urgent notices: held through the night (logic.core.night) and for an hour after an owner's broadcast
 # reached the person (owner, Dec 9: 443 fch_hot at 23:35 right after a broadcast). Every other kind goes on time:
 # reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
-QUIET = frozenset({"fch_hot", "fch_reactions", "fch_comments", "forum_week", "friend_new", "friend_request", "friend_invite",
+QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "forum_week", "friend_new", "friend_request", "friend_invite",
                    "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
                    "chat_suggested", "memo_ready", "penpal_invite"})
 AFTER_BROADCAST = 3600
@@ -119,6 +119,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
             int(ref[1]), m["user_id"], m["tg_id"])
         template = "fch_reply_answer" if json.loads(m["payload"]).get("answer") else kind
         return (*texts.bot_message(lang, template), f"fp_{post['id']}") if post else None
+    if kind == "fch_answer":
+        return fchannel_answers.render(con, m)
     if kind in ("fch_hot", "fch_reactions"):  # fh:<post> to a reader who missed it, fr:<post> to its author: a template and a count
         return logic.fchannel.hot_render(con, m)
     if kind == "forum_week":  # fw:<Friday> (or fw:p<time>, a preview): the Forum's week in counts, into the Forum
@@ -616,7 +618,7 @@ def _pushes(cfg: Config, m, start) -> bool:
     """This message goes to the app instead of Telegram (push.py): a template with one way into the app (never a
     keyboard of votes or links, a forum comment's edits, or the credits' ask, which follow Telegram's own account)."""
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
-        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "penpal_invite", *chess.GAME_NOTICES)
+        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "penpal_invite", "fch_answer", *chess.GAME_NOTICES)
 
 
 def _mark(con, m, sent: bool, error: str | None = None) -> None:
@@ -651,7 +653,7 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool):
     if m["banned_at"]:  # banned: the bot stops writing
         return _mark(con, m, False, "banned")
     if (category := notifications.CATEGORY_OF.get(m["kind"])) and not notifications.allowed(con, category, m["user_id"], m["tg_id"]) \
-            or m["kind"] in ("fch_comments", "forum_week", "fch_hot", "fch_reactions") and not forum_channel:
+            or m["kind"] in ("fch_comments", "forum_week", "fch_hot", "fch_reactions", "fch_answer") and not forum_channel:
         return _mark(con, m, False, "gone")
     try:
         after = _hold(con, m, t)
@@ -700,15 +702,17 @@ def _hold(con, m, t: int) -> int:
 
 
 def _invite_attempt(con, m) -> bool:
-    """At the Telegram send slot, recheck and consume this invitation atomically before any network call.
+    """At the Telegram send slot, recheck and consume a pen pal or answer invitation before any network call.
     A lost response or worker crash may lose the invitation, but can never send a duplicate."""
     with db.tx(con):
-        current = one(con, """SELECT 1 FROM bot_outbox WHERE id = ? AND user_id = ? AND kind = 'penpal_invite'
+        current = one(con, """SELECT 1 FROM bot_outbox WHERE id = ? AND user_id = ? AND kind = ?
             AND ref = ? AND error IS NULL AND sent_at IS NULL AND send_after <= ?""",
-            m["id"], m["user_id"], m["ref"], now() + LEASE)
+            m["id"], m["user_id"], m["kind"], m["ref"], now() + LEASE)
         if not current:
             return False  # another worker consumed or deferred it while this worker waited
-        if not logic.penpal.invite_ok(con, m["user_id"], m["tg_id"]):
+        eligible = (fchannel_answers.render(con, m) is not None and fchannel_answers.delivery_room(con, m["id"])) \
+            if m["kind"] == "fch_answer" else logic.penpal.invite_ok(con, m["user_id"], m["tg_id"])
+        if not eligible:
             _mark(con, m, False, "gone")
             return False
         if after := _hold(con, m, now()):
@@ -852,7 +856,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                             or not chess.game_notice_allowed(con, m["user_id"], int(m["ref"].split(":")[1]), m["kind"])):
                         _mark(con, m, False, "gone")
                         return None
-                if m["kind"] == "penpal_invite" and not _invite_attempt(con, m):
+                if m["kind"] in ("penpal_invite", "fch_answer") and not _invite_attempt(con, m):
                     return None
                 if m["kind"] in ("fch_hot", "fch_reactions"):
                     with db.tx(con):
