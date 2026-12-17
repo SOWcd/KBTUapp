@@ -812,6 +812,12 @@ CREATE TABLE fchan_feed_pages (
       expires_at INTEGER NOT NULL,
       post_ids BLOB NOT NULL
     ) STRICT;
+CREATE TABLE fchan_guarantee (
+        post_id INTEGER PRIMARY KEY REFERENCES fchan_posts(id) ON DELETE CASCADE,
+        started_at INTEGER NOT NULL,
+        finished_at INTEGER,
+        body TEXT
+    ) STRICT;
 CREATE TABLE fchan_hearts (
       post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, emoji TEXT NOT NULL DEFAULT '❤️',
@@ -843,7 +849,19 @@ CREATE TABLE fchan_posts (
       why        TEXT,                                  -- held: 'check' (no AI answer yet), 'ai', 'person', 'busy'; hidden: 'moderator'
       tg_msg     INTEGER,                               -- the channel message, once sent
       created_at INTEGER NOT NULL
-    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT) STRICT;
+    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1))) STRICT;
+CREATE TABLE fchan_private (
+        id INTEGER PRIMARY KEY,
+        post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body TEXT NOT NULL,
+        anon INTEGER NOT NULL CHECK (anon IN (0, 1)),
+        nick_a INTEGER,
+        nick_n INTEGER,
+        created_at INTEGER NOT NULL,
+        consent TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
+    ) STRICT;
 CREATE TABLE fchan_replies (
       id          INTEGER PRIMARY KEY,
       post_id     INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -2237,8 +2255,11 @@ CREATE INDEX fchan_posts_by_status ON fchan_posts(status, id);
 CREATE INDEX fchan_posts_by_tg ON fchan_posts(tg_msg);
 CREATE INDEX fchan_posts_by_user ON fchan_posts(user_id, created_at);
 CREATE INDEX fchan_posts_edit_sync ON fchan_posts(edit_sync) WHERE edit_sync IS NOT NULL;
+CREATE INDEX fchan_posts_guarantee ON fchan_posts(posted_at) WHERE answer_guarantee = 1 AND status = 'live';
 CREATE INDEX fchan_posts_help ON fchan_posts(help_until) WHERE help_until IS NOT NULL;
 CREATE INDEX fchan_posts_topic ON fchan_posts(topic) WHERE topic IS NOT NULL;
+CREATE INDEX fchan_private_post ON fchan_private(post_id, created_at);
+CREATE INDEX fchan_private_user ON fchan_private(user_id, created_at);
 CREATE INDEX fchan_replies_by_msg ON fchan_replies(tg_msg) WHERE tg_msg > 0;
 CREATE INDEX fchan_replies_by_post ON fchan_replies(post_id, created_at);
 CREATE INDEX fchan_replies_by_status ON fchan_replies(status);

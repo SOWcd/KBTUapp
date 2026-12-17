@@ -39,6 +39,11 @@ CHANNEL_RULES = ("💬 Без хамства, спама и рекламы.\n"
 # Use the same rules in both channel discussion groups so students see one standard.
 FORUM_RULES = CHANNEL_RULES
 FORUM_BUTTON = "📱 Открыть · Ашу · Open"  # as CHANNEL_BUTTON: ru · kk · en
+FORUM_PLUS_FALLBACK = {
+    "ru": "Не могу подтвердить точный ответ. Если вопрос об учёбе, начни с описания курса или задания и уточни у преподавателя, какой шаг вызывает затруднение. Если ищешь вещь или людей, укажи место, время и что уже пробовал. Личные данные лучше оставить при себе.",
+    "kk": "Нақты жауапты растай алмаймын. Оқу туралы сұрақ болса, курс не тапсырма сипаттамасын қарап, қай қадам қиын екенін оқытушыдан нақтыла. Зат не адамдар іздесең, орнын, уақытын және не істеп көргеніңді жаз. Жеке деректерді жарияламаған дұрыс.",
+    "en": "I can’t verify a specific answer. For a study question, check the course or assignment instructions and ask the instructor about the step you’re stuck on. If you’re looking for an item or people, add the place, time and what you’ve already tried. Keep personal details private.",
+}
 FCH_REPLY_SIGN = "🎭 Автор поста"  # the anonymous author's replies in the group (tgc._replies); a Telegram name with it is deleted (tgc.posing)
 FCH_REPLY_NICK = "🎭 {nick}"  # Reuse the post's nickname so readers can identify its anonymous author in the thread.
 FCH_COMMENT_NICK = "🎭 {nick} · комментарий"  # an anonymous commenter from the app: never the post author's bare mark (tgc.posing)

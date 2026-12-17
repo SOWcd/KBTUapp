@@ -116,6 +116,23 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   the forum per rolling day and one per person, shared with hot/reaction notices and pen pal invitations. Existing
   Forum activity settings and the message's off button apply; quiet hours and the broadcast cooldown apply too.
   Telegram only, one attempt, with eligibility checked again at the send slot. The approval flag stays off at deploy.
+- `FORUM_PLUS=1`: private answers and the answer guarantee; **off by default**. Private answers stay in the app,
+  visible only to the post author and writer. They use the same named and anonymous choices and shared comment
+  limits. Private masks have their own names inside each thread. Sending records consent for that private answer.
+  The author gets the existing template-only new-comment notification. Deleting the answer or post wipes its words
+  immediately; deleting either account erases the private rows.
+  Under the author's thread controls, "Sensitive or mental-health topic" disables both guarantee steps.
+  After three hours without an answer, up to five recent public same-topic responders can be invited using the existing
+  `fch_answer` queue: six invitations across the forum per rolling day, one per person shared with other forum notices,
+  existing preferences, quiet hours and broadcast cooldown. Helpers are selected from named public participation
+  in the last 30 days. The old `forum_answers` meta switch continues to control its original mode.
+  The guarantee applies to posts created with the flag on. At six hours, an unanswered post gets one clearly labelled,
+  app-only assistant answer. A durable per-post reservation
+  and final eligibility check prevent duplicate answers and discard drafts after a human answer, an edit, a deletion
+  or a sensitive mark. Only the public post text goes to the EU provider, and generated drafts pass the forum reply
+  check there. If the provider is unavailable or the draft fails the reply check, the app posts localized next steps.
+  Sensitive posts, distress posts, polls and expired help requests skip the guarantee. The assistant runs alongside
+  the postman with its own database connection. The PR lists the ru/kk/en texts for the owner's review before enabling.
 - `DOCS=1`: the assistant answers from the university's documents (`kbtu/docs.py`, a separate file at `DOCS_DB`, default
   next to the database; built by hand, README). Word search runs locally on the server.
 - `TIKTOK=1` enables captionless group replies to TikTok, YouTube Shorts, youtu.be videos under three minutes, and Instagram reels and posts (`kbtu/tiktok.py`). A post of photos, or a carousel of photos and videos, goes as one album of its first 10 items: an item that fails is left out, and its files together stay within one 50 MB upload. Instagram stories only with `INSTAGRAM_COOKIES` (below). Tikwm resolves TikTok videos and photo albums. yt-dlp resolves YouTube and Instagram. Videos use the highest compatible H.264/AAC resolution within 50 MB. Each worker caches Telegram file IDs and tries direct HTTPS files up to 20 MB before uploading. Failures are silent. All sources share `CHAT_CAP` per chat per minute and skip bots, stale messages, banned users and the forum discussion group.

@@ -29,7 +29,7 @@ def with_head(head: str | None, text: str, pics: list) -> str:
     return full
 
 
-def reserve(con, v: Viewer, body: dict, head: str | None = None) -> tuple[int, str]:
+def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool = False) -> tuple[int, str]:
     """A new post, held ('check') before the AI is asked, the pace counted in the same transaction (posts
     sent at the same moment can't all pass it, nor all cost the AI a look). settle() puts the verdict on it."""
     need_student(v)
@@ -63,8 +63,9 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None) -> tuple[int, s
         sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
         pid = _next_id(con, "fchan_posts")
-        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, why, created_at, sign, nick_a, nick_n, help_until, topic) VALUES (?, ?, ?, ?, 'held', 'check', ?, ?, ?, ?, ?, ?)",
-                    (pid, v.id, text, int(anon), core.now(), sign, a, n, core.now() + hours * 3600 if hours else None, topic))
+        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, why, created_at, sign, nick_a, nick_n, help_until, topic, answer_guarantee)
+            VALUES (?, ?, ?, ?, 'held', 'check', ?, ?, ?, ?, ?, ?, ?)""",
+                    (pid, v.id, text, int(anon), core.now(), sign, a, n, core.now() + hours * 3600 if hours else None, topic, int(plus)))
         _attach(con, v.id, pid, pics)
         if poll:
             con.execute("INSERT INTO fchan_polls (post_id, options, days) VALUES (?, ?, ?)", (pid, json.dumps(poll[0], ensure_ascii=False), poll[1]))
@@ -178,6 +179,8 @@ def _wipe(con, p) -> None:
     con.execute("DELETE FROM fchan_hearts WHERE post_id = ?", (pid,))
     con.execute("DELETE FROM fchan_coming WHERE post_id = ?", (pid,))
     _poll_off(con, pid)
+    con.execute("UPDATE fchan_private SET body = '', deleted = 1 WHERE post_id = ?", (pid,))
+    con.execute("UPDATE fchan_guarantee SET body = NULL WHERE post_id = ?", (pid,))
     _unpost(con, p, "author")
     con.execute("""UPDATE fchan_replies SET status = 'gone', why = 'author', body = '', ai_reason = NULL,
         drop_at = CASE WHEN tg_msg >= 0 THEN ? END WHERE post_id = ?""", (core.now(), pid))

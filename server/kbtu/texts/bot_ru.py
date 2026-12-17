@@ -264,6 +264,7 @@ RU = {
     # an anonymous post's author replying in its comments (fchannel.reply_*, tgc._replies): to the author; the group's template
     "fch_reply_answer": ("💬 Тебе ответили на твой анонимный ответ в комментариях.", "Открыть пост"),
     "fch_comments": ("💬 Под твоим постом появились новые комментарии.", "Открыть форум"),
+    "fch_plus_answer": ("💬 На форуме есть пост без ответа. Возможно, ты сможешь помочь?", "Посмотреть пост"),
     "fch_answer": ("💬 На форуме есть вопрос без ответа. Возможно, ты сможешь помочь?", "Посмотреть вопрос"),
     # forum activity (fchannel_hot.py): a template and a count, never anyone's words or names
     "fch_hot": ("🔥 На форуме сейчас горячо обсуждают один пост — загляни.", "Открыть пост"),

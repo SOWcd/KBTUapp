@@ -112,6 +112,7 @@ def drain_deleted_files(con) -> None:
 # (tests/test_core.py checks the lists cover the schema). The nullable rest just lose the link.
 _DEL_KEEP = {("org_bans", "user_id")}  # a club's ban stays on the Telegram account
 _DEL_GONE = {
+    ("fchan_private", "user_id"),
     ("donations", "user_id"), ("sponsor_consents", "user_id"),
     ("fchan_feed_pages", "user_id"), ("broadcast_votes", "user_id"), ("user_platforms", "user_id"), ("android_app", "user_id"),
     ("web_sessions", "user_id"), ("member_codes", "user_id"), ("look_grants", "user_id"),
@@ -241,6 +242,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute(f"UPDATE round_apps SET user_id = :p, answers = '{{}}', source = NULL WHERE user_id = :u AND round_id IN ({done})", me_)
         con.execute(f"""UPDATE round_votes SET user_id = :p, note = '' WHERE user_id = :u
             AND app_id IN (SELECT id FROM round_apps WHERE round_id IN ({done}))""", me_)
+        # Private answers leave before live posts are transferred to a nameless account.
+        con.execute("DELETE FROM fchan_private WHERE user_id = ? OR post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id, v.id))
         # what I wrote stays, the person goes (as Telegram and Reddit): comments and the forum channel's live
         # posts move to the nameless placeholder, shown as a deleted account; a named post's signature in the channel
         # is rewritten (fch_resign), an anonymous one stays as it was, so nothing tells which posts were one person's

@@ -93,16 +93,32 @@ def reply_cap(con, p) -> int:
 COMMENTS_DAY = 60  # a person's signed comments a day, all posts (their own rows counted: deleting one buys nothing back)
 
 
-def _comment_nick(con, p, uid: int) -> tuple[int, int]:
+def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]:
     """An anonymous commenter's nick under this post: the one they had here before (their talk reads as one voice), else
     a fresh one no other mask in this thread wears (the post's own nick, other commenters'). Nothing of the person goes in."""
-    had = one(con, """SELECT s.nick_a, s.nick_n FROM fchan_signed s JOIN fchan_replies r ON r.id = s.reply_id
-                      WHERE r.post_id = ? AND s.user_id = ? AND s.anon = 1 ORDER BY r.id DESC LIMIT 1""", p["id"], uid)
+    if private:
+        had = one(con, """SELECT nick_a, nick_n FROM fchan_private WHERE post_id = ? AND user_id = ? AND anon = 1
+            ORDER BY created_at DESC LIMIT 1""", p["id"], uid)
+    else:
+        had = one(con, """SELECT s.nick_a, s.nick_n FROM fchan_signed s JOIN fchan_replies r ON r.id = s.reply_id
+            WHERE r.post_id = ? AND s.user_id = ? AND s.anon = 1 ORDER BY r.id DESC LIMIT 1""", p["id"], uid)
     if had:
         return had["nick_a"], had["nick_n"]
     taken = {(r[0], r[1]) for r in rows(con, """SELECT s.nick_a, s.nick_n FROM fchan_signed s JOIN fchan_replies r ON r.id = s.reply_id
-                                               WHERE r.post_id = ? AND s.anon = 1""", p["id"])} | {(p["nick_a"], p["nick_n"])}
+                                               WHERE r.post_id = ? AND s.anon = 1
+        UNION SELECT nick_a, nick_n FROM fchan_private WHERE post_id = ? AND anon = 1""", p["id"], p["id"])} | {(p["nick_a"], p["nick_n"])}
     return secrets.choice([(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken])
+
+
+def comment_room(con, uid: int, now: int) -> None:
+    """Both reply modes spend the same gap and rolling daily budget, including deleted replies."""
+    last, count = con.execute("""SELECT MAX(created_at), COUNT(*) FROM (
+        SELECT r.created_at FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
+            WHERE s.user_id = :uid AND r.created_at > :day
+        UNION ALL SELECT created_at FROM fchan_private WHERE user_id = :uid AND created_at > :day
+        )""", {"uid": uid, "day": now - 86400}).fetchone()
+    if (last is not None and last > now - REPLY_GAP) or count >= COMMENTS_DAY:
+        raise ApiError("rate_limited", "comments")
 
 
 def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
@@ -124,12 +140,7 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             raise ApiError("not_found", "copy")
         if p["anon"] and p["user_id"] == v.id:
             raise ApiError("conflict", "own")
-        mine = "FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE s.user_id = ?"
-        last = one(con, "SELECT MAX(r.created_at) " + mine, v.id)[0]
-        if last and last > core.now() - REPLY_GAP:
-            raise ApiError("rate_limited", "comments")
-        if one(con, "SELECT COUNT(*) " + mine + " AND r.created_at > ?", v.id, core.now() - 86400)[0] >= COMMENTS_DAY:
-            raise ApiError("rate_limited", "comments")
+        comment_room(con, v.id, core.now())
         nick = _comment_nick(con, p, v.id) if anon else (None, None)
         rid = _next_id(con, "fchan_replies")
         con.execute("INSERT INTO fchan_replies (id, post_id, body, status, why, created_at) VALUES (?, ?, ?, 'held', 'check', ?)", (rid, pid, text, core.now()))
@@ -140,7 +151,7 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
 THREAD = 100  # comments in a thread's answer: the newest, oldest first
 
 
-def thread(con, v: Viewer, pid: int, before: int | None = None) -> list[dict]:
+def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = False) -> list[dict]:
     """A live post's comments, oldest first, THREAD of them (before: older than that time, the "earlier" page): the ones
     written in the app and sent (signed with a name, or a mask: the post author's nick, an anonymous commenter's own;
     the same for every viewer), my own with where each stands, and, to a verified student alone, the ones written in
@@ -168,6 +179,9 @@ def thread(con, v: Viewer, pid: int, before: int | None = None) -> list[dict]:
             "person": person_ref(people[r["who"]]) if r["who"] in people and not r["masked"] else None, "tg": False} for r in rs]
     out += [{"id": c["msg_id"], "body": c["body"], "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
              "nick": None, "name": short_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True} for c in tgs]
+    if plus:
+        from . import fchannel_plus
+        out += fchannel_plus.thread(con, v, p, until)
     return sorted(out, key=lambda c: (c["at"], c["tg"], c["id"]))[-THREAD:]
 
 

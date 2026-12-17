@@ -13,8 +13,12 @@
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Flag from '@lucide/svelte/icons/flag';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import Row from '../../ui/Row.svelte';
+  import Group from '../../ui/Group.svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import { api, ApiErr, type ChannelComment, type Id } from '../../lib/api';
+  import { touched, updateChannelPosts } from '../../lib/state/channel.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -34,25 +38,30 @@
   import { menuAction, type MenuItem } from '../../ui/menu';
   import { copyText } from '../../ui/copy';
 
-  let { overlay, post }: { overlay: Overlay; post: { id: Id; body: string; mine: boolean; anon: boolean; link: string } } = $props();
+  let { overlay, post }: { overlay: Overlay; post: { id: Id; body: string; mine: boolean; anon: boolean; link: string; sensitive?: boolean } } = $props();
   const pid = untrack(() => post.id);
   let items = $state<ChannelComment[] | null>(null);
   let draft = $state(''), sending = $state(false), why = $state<string | null>(null), anon = $state(false);
+  let savingSensitive = $state(false);
+  let privately = $state(false), sensitive = $state(untrack(() => post.sensitive ?? false));
   let list = $state<HTMLDivElement>();
   const student = $derived(session.me?.demo || (!!session.me?.student && !session.me.student.manual));
-  const mayWrite = $derived(student && !(post.mine && post.anon));
+  const postMask = $derived(post.mine && post.anon);
+  const mayWrite = $derived(student && (!postMask || !!session.me?.forumPlus || privately));
+  const shown = $derived(sensitive ? items?.filter((c) => !c.assistant) ?? null : items);
   const rule = $derived(broken(draft));
   const HINT: Record<Rule, Key> = { link: 'fc.noLink', mention: 'fc.noMention', phone: 'fc.noPhone', signature: 'fc.signature' };
 
   // "goes out in a few seconds": looked at again until none of mine is on its way
-  let again: ReturnType<typeof setTimeout> | undefined, closed = false;
+  let again: ReturnType<typeof setTimeout> | undefined, closed = false, loadTurn = 0;
   function load() {
+    const turn = ++loadTurn;
     api.channelThread(pid).then((l) => {
+      if (closed || turn !== loadTurn) return;
       items = [...l, ...(items ?? []).filter((c) => c.id < 0)];
       clearTimeout(again);
-      if (closed) return; // an answer after the sheet closed: no new timer
       if (l.some((c) => c.mine && (c.state === 'soon' || c.state === 'checking'))) again = setTimeout(load, 12_000);
-    }).catch(() => (items ??= []));
+    }).catch(() => { if (!closed && turn === loadTurn) items ??= []; });
   }
   $effect(() => { untrack(load); return () => { closed = true; clearTimeout(again); }; });
 
@@ -64,27 +73,37 @@
 
   async function send() {
     const text = draft.trim();
-    if (text.length < 2 || rule || sending) return;
-    const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon, nick: null, name: anon ? null : session.me?.name ?? null, person: anon ? null : session.me ?? null, tg: false };
+    if (text.length < 2 || rule || sending || (privately ? !session.me?.forumPlus : postMask)) return;
+    const masked = anon || postMask;
+    const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon: masked, nick: null, name: masked ? null : session.me?.name ?? null, person: masked ? null : session.me ?? null, tg: false, private: privately || undefined };
+    sending = true;
     items = [...(items ?? []), temp]; draft = ''; why = null; haptic.select();
     void tick().then(() => list?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' })); // mine, in sight above the field
     try {
-      const r = await api.newChannelComment(pid, text, temp.anon);
-      items = (items ?? []).map((c) => (c.id === temp.id ? { ...temp, id: r.id, state: r.state } : c));
+      const r = temp.private ? await api.newPrivateChannelAnswer(pid, text, temp.anon) : await api.newChannelComment(pid, text, temp.anon);
+      const placed = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, nick: r.nick ?? null };
+      items = (items ?? []).filter((c) => c.id !== r.id || c.private !== placed.private || c.tg || c.assistant)
+        .map((c) => c.id === temp.id ? placed : c);
       haptic.ok(); count('do.comment');
       if (r.state === 'held') say(t('fcr.heldSay'), 'thinking_face_3d');
-      else if (!closed) { clearTimeout(again); again = setTimeout(load, 22_000); } // one timer, cleared as the sheet closes
+      else if (temp.private && !closed) load();
+      else if (!temp.private && !closed) { clearTimeout(again); again = setTimeout(load, 22_000); } // one timer, cleared as the sheet closes
     } catch (e) {
       items = (items ?? []).filter((c) => c.id !== temp.id);
-      draft = text; why = reason(e); haptic.error();
+      draft ||= text; why = reason(e); haptic.error();
+    } finally {
+      sending = false;
     }
   }
 
   async function drop(c: ChannelComment) {
-    if (!(await sheets.ask({ title: t('fcr.deleteAsk'), text: t('fct.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true }))) return;
+    if (!(await sheets.ask({ title: t('fcr.deleteAsk'), text: t(c.private ? 'fplus.deletePrivate' : 'fct.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true }))) return;
     const before = items;
-    items = (items ?? []).filter((x) => x.id !== c.id || x.tg !== c.tg); haptic.ok();
-    try { await api.deleteChannelComment(pid, c); } catch { items = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
+    items = (items ?? []).filter((x) => x.id !== c.id || x.tg !== c.tg || x.private !== c.private || x.assistant !== c.assistant); haptic.ok();
+    try {
+      await api.deleteChannelComment(pid, c);
+      if (c.private && !closed) load();
+    } catch { items = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
 
   async function report(c: ChannelComment) {
@@ -93,11 +112,24 @@
     try { await api.reportChannelComment(pid, c); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
 
+  async function markSensitive(value: boolean) {
+    if (savingSensitive) return;
+    const before = sensitive;
+    const show = (value: boolean) => { sensitive = value; touched(); updateChannelPosts((posts) => posts.map((p) => p.id === pid ? { ...p, sensitive: value } : p)); };
+    savingSensitive = true; show(value); haptic.select();
+    try {
+      await api.setChannelSensitive(pid, value);
+      if (!closed) load();
+    }
+    catch { show(before); haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
+    finally { savingSensitive = false; }
+  }
+
   // a tap on a comment: what can be done with it
   function more(c: ChannelComment) {
     const items: MenuItem[] = [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) }];
     if (c.mine && c.id > 0) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void drop(c) });
-    else if (!c.mine && student && !session.me?.demo) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
+    else if (!c.mine && !c.private && !c.assistant && student && !session.me?.demo) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
     return menuAction(items, { align: c.mine ? 'end' : 'start' })!;
   }
 </script>
@@ -107,24 +139,29 @@
     <div class="quote"><p class="post">{post.body}</p></div>
     {#if !session.me?.demo}<IconButton icon={TelegramMark} size="s" label={t('fct.tg')} onclick={() => { haptic.tap(); openLink(post.link); }} />{/if}
   </div>
-  {#if items === null}
+  {#if session.me?.forumPlus && post.mine}
+    <Group footnote={t('fplus.sensitiveHint')}><Row title={t('fplus.sensitive')} accessory="switch" checked={sensitive} disabled={savingSensitive} onchange={markSensitive} /></Group>
+  {/if}
+  {#if shown === null}
     <Skeleton kind="rows" n={2} />
-  {:else if !items.length}
+  {:else if !shown.length}
     <EmptyState icon={MessageCircle} title={t('fct.empty')} />
   {:else}
     <div class="list" bind:this={list}>
-      {#each items as c (`${c.tg ? 't' : 'a'}${c.id}`)}
+      {#each shown as c (`${c.private ? 'p' : c.assistant ? 's' : c.tg ? 't' : 'a'}${c.id}`)}
         {@const action = more(c)}
-        {@const who = c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}
+        {@const who = c.assistant ? t('fplus.assistant') : c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}
         <div class="c" class:mine={c.mine}>
-          {#if c.anon}<span class="mask" aria-hidden="true"><VenetianMask size={16} strokeWidth={2} /></span>
+          {#if c.assistant}<span class="mask" aria-hidden="true"><Sparkles size={16} strokeWidth={2} /></span>
+          {:else if c.anon}<span class="mask" aria-hidden="true"><VenetianMask size={16} strokeWidth={2} /></span>
           {:else}<Avatar person={c.person ?? { id: (c.name ?? '?').charCodeAt(0), name: c.name ?? '?' }} size={32} tappable={false} />{/if}
           <div class="col">
-            <button class="b" class:new={c.id < 0} class:wait={c.mine && (c.state === 'checking' || c.state === 'soon')} aria-haspopup={action.haspopup} aria-label={action.haspopup ? undefined : `${action.label} · ${c.body}`}
+            <button class="b" class:new={c.id < 0} class:wait={c.mine && (c.state === 'checking' || c.state === 'soon')} aria-haspopup={action.haspopup} aria-label={action.haspopup ? undefined : [action.label, who, c.body].filter(Boolean).join(' · ')}
               onclick={(e) => { haptic.tap(); action.run(e); }}>
               {#if !c.mine}<span class="who"><b class="ellipsis">{who}</b><i>{ago(c.at)}</i></span>{/if}
               <span class="tx">{c.body}{#if !action.haspopup}<Copy size={14} aria-hidden="true" />{/if}</span>
             </button>
+            {#if c.private}<span class="st">{t('fplus.privateLabel')}</span>{/if}
             <!-- mine: the mask's name, when, and where it stands until it is out -->
             {#if c.mine}<span class="st">{#if c.anon}{who} · {/if}{ago(c.at)}{#if c.state !== 'sent'} · <span class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}</span>{/if}
           </div>
@@ -136,10 +173,19 @@
   {#snippet footer()}
     {#if mayWrite}
       <div class="compose">
+        {#if session.me?.forumPlus || privately}
+          <Group footnote={privately ? t('fplus.privateHint') : undefined}>
+            <Row title={t('fplus.replyPrivate')} accessory="switch" checked={privately} disabled={sending} onchange={(value) => { privately = value; haptic.select(); }} />
+          </Group>
+        {/if}
         {#if why}<span class="hint" role="status">{why}</span>
         {:else if rule}<span class="hint" role="status">{t(HINT[rule])}</span>{/if}
-        <div class="bar"><Composer pill bind:value={draft} placeholder={t(anon ? 'fct.phAnon' : 'fct.ph')} maxlength={1000} {sending} label={t('cm.send')} onsend={send}
-          as={session.me ? { me: session.me, anon, onchange: (v) => (anon = v) } : undefined} /></div>
+        {#if !postMask || privately}
+          <div class="bar"><Composer pill bind:value={draft} placeholder={t(anon || postMask ? 'fct.phAnon' : 'fct.ph')} maxlength={1000} {sending} label={t(privately ? 'fplus.replyPrivate' : 'cm.send')} onsend={send}
+            as={session.me && !postMask ? { me: session.me, anon, onchange: (v) => (anon = v) } : undefined} /></div>
+        {:else}
+          <p class="fs-sub dim off">{t('fct.own')}</p>
+        {/if}
       </div>
     {:else if post.mine && post.anon}
       <p class="fs-sub dim off">{t('fct.own')}</p>

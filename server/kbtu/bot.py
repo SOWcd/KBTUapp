@@ -822,6 +822,8 @@ async def run(cfg: Config) -> None:
 
 
 async def _lead(cfg: Config) -> None:
+    from .logic import fchannel_plus
+
     with open(f"{cfg.db_path}.bot.lock", "w") as lock:
         while True:
             try:
@@ -845,6 +847,8 @@ async def _lead(cfg: Config) -> None:
                             calm = [tg.create_task(_postman(cfg, http)), tg.create_task(_ears(cfg, http))]
                             rest = [tg.create_task(job) for job in (_videos(cfg), _translator(cfg), _userbot(cfg),
                                                                     *([_chat_sync(cfg, http)] if cfg.chat_sync else []))]
+                            if cfg.forum_plus and cfg.forum_channel:
+                                rest.append(tg.create_task(fchannel_plus.run(cfg, http)))
                             tg.create_task(_wind_down(calm, rest))
                     except Exception:  # noqa: BLE001 - restarted under the same lock; a cancel (shutdown) goes through
                         log.exception("bot children")

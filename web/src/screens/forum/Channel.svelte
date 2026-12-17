@@ -306,7 +306,7 @@
   // the comments, in the app (its button or a tap on the words); Telegram's own thread a tap further, inside
   const talk = (p: ChannelFeedPost) => {
     haptic.tap();
-    sheets.channelThread({ id: p.id, body: p.body, mine: p.mine, anon: p.anon, link: session.me?.demo ? '' : comments(p) });
+    sheets.channelThread({ id: p.id, body: p.body, mine: p.mine, anon: p.anon, sensitive: p.sensitive, link: session.me?.demo ? '' : comments(p) });
   };
 </script>
 

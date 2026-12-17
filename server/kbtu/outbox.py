@@ -73,7 +73,7 @@ async def _photo(send: Callable, upload: asyncio.Lock, body: dict, m, pic: Path)
     return await send({**body, "photo": _photo_ids[pic]}, m)
 
 
-def _render(con, m) -> tuple[str, str | None, str | list] | None:
+def _render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | None:
     """(text, button, startapp) for one outbox row, or None when what it was about is gone. A list in place of startapp
     is the whole keyboard (rows of buttons: "start" opens the app there, "url" a link, "callback_data" a tap)."""
     kind, ref, lang = m["kind"], m["ref"].split(":"), m["lang"]
@@ -120,7 +120,7 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         template = "fch_reply_answer" if json.loads(m["payload"]).get("answer") else kind
         return (*texts.bot_message(lang, template), f"fp_{post['id']}") if post else None
     if kind == "fch_answer":
-        return fchannel_answers.render(con, m)
+        return fchannel_answers.render(con, m, plus)
     if kind in ("fch_hot", "fch_reactions"):  # fh:<post> to a reader who missed it, fr:<post> to its author: a template and a count
         return logic.fchannel.hot_render(con, m)
     if kind == "forum_week":  # fw:<Friday> (or fw:p<time>, a preview): the Forum's week in counts, into the Forum
@@ -627,15 +627,15 @@ def _mark(con, m, sent: bool, error: str | None = None) -> None:
                 (now() if sent else None, error, m["id"], m["user_id"], m["kind"], m["ref"]))
 
 
-def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = True):
+def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = True, plus: bool = False):
     # The shared daily notice reservation and lease must be atomic across overlapping deploy workers.
     if m["kind"] in fchannel_hot.KINDS:
         with db.tx(con):
-            return _take_tx(con, m, forum_channel, pushable, enabled)
-    return _take_tx(con, m, forum_channel, pushable, enabled)
+            return _take_tx(con, m, forum_channel, pushable, enabled, plus)
+    return _take_tx(con, m, forum_channel, pushable, enabled, plus)
 
 
-def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool):
+def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: bool):
     """One queued message taken and rendered, or None (the other postman has it, or it can't go: marked why).
     pushable: the app may get it (push.on and a live device), so no Telegram is no reason to drop it yet."""
     # take it first: during a deploy the old and the new container run side by side for a few seconds, and
@@ -667,7 +667,7 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool):
                         AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
                         (after, m["id"], m["user_id"], m["kind"], m["ref"], t + lease))
             return None
-        msg = _render(con, m)
+        msg = _render(con, m, plus)
     except sqlite3.OperationalError as exc:  # busy or locked: passing, so it stays taken and goes again after its lease
         log.warning("postman: row %s kind %s render: %s", m["id"], m["kind"], type(exc).__name__)
         return None
@@ -701,7 +701,7 @@ def _hold(con, m, t: int) -> int:
     return b + AFTER_BROADCAST if b else 0
 
 
-def _invite_attempt(con, m) -> bool:
+def _invite_attempt(con, m, plus: bool = False) -> bool:
     """At the Telegram send slot, recheck and consume a pen pal or answer invitation before any network call.
     A lost response or worker crash may lose the invitation, but can never send a duplicate."""
     with db.tx(con):
@@ -710,7 +710,7 @@ def _invite_attempt(con, m) -> bool:
             m["id"], m["user_id"], m["kind"], m["ref"], now() + LEASE)
         if not current:
             return False  # another worker consumed or deferred it while this worker waited
-        eligible = (fchannel_answers.render(con, m) is not None and fchannel_answers.delivery_room(con, m["id"])) \
+        eligible = (fchannel_answers.render(con, m, plus) is not None and fchannel_answers.delivery_room(con, m["id"])) \
             if m["kind"] == "fch_answer" else logic.penpal.invite_ok(con, m["user_id"], m["tg_id"])
         if not eligible:
             _mark(con, m, False, "gone")
@@ -856,7 +856,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                             or not chess.game_notice_allowed(con, m["user_id"], int(m["ref"].split(":")[1]), m["kind"])):
                         _mark(con, m, False, "gone")
                         return None
-                if m["kind"] in ("penpal_invite", "fch_answer") and not _invite_attempt(con, m):
+                if m["kind"] in ("penpal_invite", "fch_answer") and not _invite_attempt(con, m, cfg.forum_plus):
                     return None
                 if m["kind"] in ("fch_hot", "fch_reactions"):
                     with db.tx(con):
@@ -902,7 +902,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             or not (cfg.enable_timetable and cfg.enable_kbtu_signin) and kind == "sid_page_clash"
             or not cfg.enable_penpal and kind == "penpal_invite"
         )
-        msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled)
+        msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled, cfg.forum_plus)
         if msg is None:
             return
         text, button, start = msg
