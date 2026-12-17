@@ -9,7 +9,7 @@ vi.mock('../lib/i18n/index.svelte', () => ({ t: () => 'More' }));
 vi.mock('./Menu.svelte', () => ({ default: vi.fn() }));
 
 const anchor = { isConnected: true } as Element;
-const click = { currentTarget: anchor } as MouseEvent;
+const click = { currentTarget: anchor } as unknown as MouseEvent;
 const report = { label: 'Report', icon: Flag, onselect: vi.fn() };
 const remove = { label: 'Remove', onselect: vi.fn() };
 

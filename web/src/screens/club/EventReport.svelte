@@ -5,6 +5,7 @@
   import { onMount } from 'svelte';
   import { api, ApiErr, type EventReport, type Id, type ReportMark, type ReportMarkPatch, type ReportPerson } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { sheets } from '../../lib/state/sheets';
   import { withReportConsent } from '../../lib/reports';
   import { eventById } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';

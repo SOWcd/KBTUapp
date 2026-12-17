@@ -53,7 +53,7 @@
     { icon: Newspaper, label: t('page.news'), go: (e: MouseEvent) => { irisFrom(e); sheets.news(); } },
   ]);
   const action = $derived(menuAction(more.map((m) => ({
-    label: m.label, icon: m.icon, onselect: (anchor) => m.go({ currentTarget: anchor } as MouseEvent),
+    label: m.label, icon: m.icon, onselect: (anchor) => m.go({ currentTarget: anchor } as unknown as MouseEvent),
   })), { align: 'end' }));
   function openMore(e: MouseEvent) { haptic.select(); action?.run(e); }
   export const soloAction = () => !groups.length && action ? { ...action, run: openMore } : null;

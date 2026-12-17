@@ -57,6 +57,7 @@
   let hitTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => () => clearTimeout(hitTimer));
   const seen = new Map<string, number>(); // a card left in view isn't "already has it" over and over: QR text -> grant id
+  let undoing = $state(false);
   // the camera rests while a grant runs and while anything (a menu, a confirm) covers this page
   const paused = $derived(mode !== 'scan' || granting || undoing || overlays[overlays.length - 1]?.id !== overlay.id);
   function scanned(text: string) {
@@ -82,7 +83,6 @@
   }
   $effect(() => { if (live === 'failed' && mode === 'scan') { mode = null; popup(); } });
   function stop() { haptic.tap(); mode = null; if (ran.length) changed(); }
-  let undoing = $state(false);
   async function unscan(g: GrantItem) {
     if (undoing) return;
     undoing = true;
