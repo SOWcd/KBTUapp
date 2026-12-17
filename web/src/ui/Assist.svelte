@@ -10,7 +10,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { lazy } from '../lib/state/openers';
   import { open, overlays } from '../lib/state/ui.svelte';
-  import { haptic, tg } from '../lib/tg';
+  import { haptic, onAndroid, tg } from '../lib/tg';
   import AssistPanel from './AssistPanel.svelte';
   import { calm } from './fold';
   import { menu } from './menu';
@@ -70,7 +70,8 @@
   const away = $derived(overlays.some((o) => o.id === panel));
   function tap() {
     if (dropped) { dropped = false; return; }
-    const install = () => void lazy(() => import('../screens/sheets/InstallSheet.svelte'), { asked: true });
+    // Android: the Google Play app (PlaySheet); an iPhone: the home-screen app's steps
+    const install = () => void (onAndroid ? lazy(() => import('../screens/sheets/PlaySheet.svelte'), {}) : lazy(() => import('../screens/sheets/InstallSheet.svelte'), { asked: true }));
     if (look === 'b') menu(el, [...places(el), { label: t('assist.app'), icon: ArrowDownToLine, line: true, onselect: install }]);
     else panel = open(AssistPanel, { anchor: el, items: places(el), install, grid: look === 'a' });
   }

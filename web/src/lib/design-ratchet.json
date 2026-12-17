@@ -121,11 +121,14 @@
  "screens/club/EventEditor.svelte": {
   "font": 0,
   "radius": 0,
-  "hex": 13,
+  "hex": 0,
   "mix": 0,
   "weight": 0,
   "legacy": 0,
-  "rawColor": 7
+  "rawColor": 6
+ },
+ "screens/club/EventMediaFields.svelte": {
+  "rawColor": 1
  },
  "screens/club/EventQr.svelte": {
   "rawColor": 5

@@ -381,7 +381,7 @@ def test_club_abbr(env, con):
     logic.fill_abbrs(con)
     logic.fill_abbrs(con)   # every start: nothing left to fill
     assert [r[0] for r in con.execute("SELECT abbr FROM orgs WHERE id IN (1, 2, 3) ORDER BY id")] == ["OMC", "\u041a\u041a\u0422", "Baduk"]
-    assert logic.clubs.initials("Studex") == "STUDEX" and logic.clubs.initials("The Club") == "CLUB"
+    assert logic.orgnames.initials("Studex") == "STUDEX" and logic.orgnames.initials("The Club") == "CLUB"
     assert con.execute("SELECT abbr FROM orgs WHERE id = ?", (logic.create_org(con, None, "Robotics and AI Society", "R", "laptop_3d", False),)).fetchone()[0] == "RAS"
 
     patch = lambda uid, body: c.patch("/api/orgs/1", headers=tma(uid), json=body)  # noqa: E731
@@ -441,7 +441,7 @@ def test_org_names(env):
                               ("\u041a\u043b\u0443\u0431 \u00ab\u0414\u0435\u0431\u0430\u0442\u044b\u00bb", "\u0414\u0435\u0431\u0430\u0442\u044b", "\u041a\u0414"), ("Club", "Club", "CLUB"),
                               ("3D Printing (KBTU)", "3D Printing", "3P"), ("KBTU", "KBTU", "KBTU"),
                               ("\u041a\u0411\u0422\u0423 \u0414\u0435\u0431\u0430\u0442\u044b", "\u0414\u0435\u0431\u0430\u0442\u044b", "\u0414\u0415\u0411\u0410\u0422\u042b")]:
-        assert (logic.org_name(typed)[0], logic.clubs.guess_abbr(typed)) == (name, abbr), typed
+        assert (logic.org_name(typed)[0], logic.orgnames.guess_abbr(typed)) == (name, abbr), typed
     _, cfg = env
     c = TestClient(server.create(dataclasses.replace(cfg, admins=frozenset({20}))))
     A = tma(20)

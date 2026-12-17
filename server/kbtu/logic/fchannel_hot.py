@@ -14,7 +14,7 @@ from .core import one, rows
 HOT_PEOPLE = 3        # prod, Nov 9-Dec 9: 13 of 125 posts reached it within some hour (2: 51, 4: 3)
 ACTIVE = 3 * 86400
 REACTIONS_FIRST = 5   # prod: 29 of 125 posts reached 5 in the same 30 days
-KINDS = ("fch_hot", "fch_reactions", "penpal_invite")  # the explicit pen pal invitation spends the same daily allowance
+KINDS = ("fch_hot", "fch_reactions", "penpal_invite", "fch_answer")  # invitations to answer share the daily allowance
 # a person had one of these in the last day (the postman's take moves send_after to the send)
 _CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind IN {KINDS} AND b.send_after > ?)"
 _TOTAL = """(SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id)

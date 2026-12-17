@@ -21,7 +21,6 @@
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import Plus from '@lucide/svelte/icons/plus';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Search from '@lucide/svelte/icons/search';
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -67,10 +66,10 @@
     try { await navigator.clipboard.writeText(`${location.origin}/ako${slug === 'ako' ? '' : `/o/${slug}`}`); haptic.ok(); say(aw('akd.copied')); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
-  const more = (e: MouseEvent) => menu(e.currentTarget as Element, [
+  const more = $derived([
     { label: aw('akd.publicLink'), icon: Link, onselect: copyPublic },
     { label: aw('akd.addDay'), icon: CalendarPlus, onselect: addDay },
-  ], 'end');
+  ]);
 
   // ---- applicants ----
   const FILTERS = ['all', 'sent', 'review', 'draft', 'done'] as const;
@@ -184,7 +183,7 @@
           label={t('studio.ako')} onchange={() => { haptic.select(); ed = null; }} />
       </div>
       {#if manage}
-        <Button kind="secondary" size="s" round label={aw('akd.more')} onclick={more}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button>
+        <Button kind="secondary" size="s" round label={aw('akd.more')} menu={more} />
         <Button size="s" round label={aw('akd.new')} onclick={newApp}>{#snippet icon()}<Plus size={18} strokeWidth={2.4} />{/snippet}</Button>
       {/if}
     </div>

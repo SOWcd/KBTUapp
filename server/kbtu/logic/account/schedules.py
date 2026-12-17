@@ -157,4 +157,4 @@ def drop_my_schedule(con, v: Viewer) -> None:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, deletion, journal, me_page, prefill, settings, signin  # noqa: E402,F401
-from ..clubs import TRANSLIT  # noqa: E402
+from ..orgnames import TRANSLIT  # noqa: E402

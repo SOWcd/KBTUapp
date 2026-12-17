@@ -24,7 +24,7 @@
   import { nameOf } from './lib/short';
   import { sheets } from './lib/state/sheets';
   import { i18n } from './lib/i18n/index.svelte';
-  import { backButton, haptic, inTelegram, on, onAndroid, onComputer, tg } from './lib/tg';
+  import { backButton, haptic, inTelegram, on, onComputer, tg } from './lib/tg';
   import { deskRegistry } from './lib/desk';
   import { api, localize, onFail } from './lib/api';
   import { dayNo, nowTs, time } from './lib/time';
@@ -49,7 +49,6 @@
   import { idle, tabShell } from './lib/state/tabs.svelte';
   import { askSheet, loginSheet, registryWasOpened, setShellSheets } from './lib/state/shellSheets';
   import { CALLS, count, crashed, launchedFrom, painted } from './lib/stats';
-  import { offerDue } from './lib/androidTest';
   // Telegram's own controls hold the top corners: the floating button has what the side pills have (ui/Assist), a chunk
   // of its own fetched once the first screen is in, never where the pills are
   let Assist = $state.raw<Component>();
@@ -323,12 +322,6 @@
         // marked asked as it shows, not as it queues: one the launch's budget dropped comes next launch
         moment(() => { try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; } sheets.creditAsk(); });
       });
-      // the owner: Android people are offered the Google Play closed test on entry (no broadcast), once more 3 days on
-      // if they closed it (lib/androidTest.ts); never once they've opened the installed app. Profile's row stays.
-      if (onAndroid && inTelegram && !ui.gate && !session.me?.androidApp) {
-        // (offerDue marks it offered: asked as it shows, so one the launch's budget dropped comes next launch)
-        moment(() => { const due = offerDue(); if (due === 'again') count('andr.again'); if (due) return lazy(() => import('./screens/sheets/AndroidTestSheet.svelte'), {}); });
-      }
       setTimeout(chunks.ticket, 1500); setTimeout(warmPages, 3000); setTimeout(warmChannel, 1800); setTimeout(warmSubjects, 3500); setTimeout(prebuild, 2500);
       setTimeout(() => void import('./lib/unstick').then((m) => m.unstick(), () => {}), 1200);
       if (!inTelegram && session.me && !session.me.student?.ms) sheets.login();

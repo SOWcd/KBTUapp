@@ -52,8 +52,8 @@ export function linkDraft(url: string): LinkDraft {
 }
 
 // Addresses inside a text (a club's post: "our new TikTok: tiktok.com/@club/video/1"), for tapping. A bare
-// t.me/instagram/tiktok/youtube address counts too; a trailing dot or bracket stays text.
-const IN_TEXT = /(?:https?:\/\/|(?:www\.)?(?:t\.me|instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\/)[^\s<>"«»]+/gi;
+// common social and document addresses count without a scheme; a trailing dot or bracket stays text.
+const IN_TEXT = /(?:https?:\/\/|(?:www\.)?(?:t\.me|instagram\.com|tiktok\.com|youtube\.com|youtu\.be|discord\.gg|discord\.com|docs\.google\.com)\/)[^\s<>"«»]+/gi;
 export function linked(text: string): { s: string; url?: string }[] {
   const out: { s: string; url?: string }[] = [];
   let i = 0;

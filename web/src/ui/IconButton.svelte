@@ -8,18 +8,21 @@
   import type { Component } from 'svelte';
   import Button, { type Kind, type OldKind } from './Button.svelte';
   import Badge from './Badge.svelte';
+  import type { MenuItem } from './menu';
 
   type Props = { icon: Component<any>; label: string; kind?: Kind | OldKind; size?: 'l' | 'm' | 's'; badge?: number; on?: boolean; disabled?: boolean;
-    loading?: boolean; destructive?: boolean; onclick?: (e: MouseEvent) => void };
-  let { icon: Icon, label, kind = 'gray', size = 'm', badge = 0, on = false, disabled = false, loading = false, destructive = false, onclick }: Props = $props();
+    loading?: boolean; destructive?: boolean; onclick?: (e: MouseEvent) => void; menu?: MenuItem[] };
+  let { icon: Icon, label, kind = 'gray', size = 'm', badge = 0, on = false, disabled = false, loading = false, destructive = false, onclick, menu }: Props = $props();
 </script>
 
+{#if !menu || menu.length}
 <span class="ib">
-  <Button {kind} {size} round {label} {on} {disabled} {loading} {destructive} {onclick}>
+  <Button {kind} {size} round {label} {on} {disabled} {loading} {destructive} {onclick} {menu}>
     {#snippet icon()}<Icon size={size === 'l' ? 24 : size === 's' ? 18 : 20} strokeWidth={2} />{/snippet}
   </Button>
   {#if badge > 0}<span class="bd"><Badge n={badge} /></span>{/if}
 </span>
+{/if}
 
 <style>
   .ib { position: relative; display: inline-flex; flex: none; }

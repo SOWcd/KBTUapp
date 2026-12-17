@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import math
 import re
+import sqlite3
 import time
+from contextlib import suppress
 
 from ..db import maybe
 from . import core
@@ -43,9 +45,10 @@ HERO_KINDS = ("ticket", "friends", "club", "news", "forum", "class", "next", "to
 HERO = tuple(f"hero.{a}.{k}" for a in ("show", "tap") for k in HERO_KINDS)
 # the Android tester's funnel: the sheet in the app (shown, tapped), then kbtu.sow.kz/android.html in the phone's
 # browser (opened, each Google step's button, the "Item not found" retry); the page has no sign-in, so `page_hit`.
-# Beside the chain: andr.again, the sheet's one second showing (3 days on, dismissed); andr.row / andr.rowgo, Profile's
-# lasting row drawn (once a launch) and tapped
-ANDROID_MORE = ("andr.again", "andr.row", "andr.rowgo")
+# Beside the chain: andr.later, the sheet closed without its button (the Google Play invite, since Dec 17);
+# andr.again, the closed test's one second showing (until Dec 17); andr.row / andr.rowgo, Profile's lasting row drawn
+# (once a launch) and tapped
+ANDROID_MORE = ("andr.later", "andr.again", "andr.row", "andr.rowgo")
 ANDROID_APP = ("andr.sheet", "andr.go", *ANDROID_MORE)
 ANDROID_PAGE = ("page", "join", "optin", "play", "retry")
 ANDROID = ("andr.sheet", "andr.go", *(f"andr.{k}" for k in ANDROID_PAGE))
@@ -210,6 +213,12 @@ def bump(con, key: str, cap: int | None = None) -> bool:
         ON CONFLICT (day, key) DO UPDATE SET n = n + 1 WHERE ? IS NULL OR n < ?""", (_today(), key, cap, cap)).rowcount > 0
 
 
+def kri_unavailable(con, reason: str) -> None:
+    """Count a KRI 503 by its server-assigned cause, with no request or student data."""
+    with suppress(sqlite3.Error):
+        maybe(con, bump, con, f"kri.unavailable.{reason}")
+
+
 def forget(con) -> None:
     con.execute("DELETE FROM usage_days WHERE day < ?", (_today() - KEEP_DAYS,))
 
@@ -271,11 +280,13 @@ def fields(con, days: int, upto: int | None = None) -> dict:
         WHERE day >= ? AND day < ? AND key GLOB 'uniq.*' GROUP BY key""", seen, upto))
     used = {k: totals.get(f"uniq.{k}", 0) for k in USES}
     uses = "\n".join(f"{k} {_pct(used[k], active_days)}" for k in sorted(USES, key=lambda k: -used[k])) if active_days else "—"
+    errors = sorted((f"err.{s}" for s in SCREENS if got.get(f"err.{s}")), key=lambda k: -got[k])
+    kri = [k for k in got if k.startswith("kri.unavailable.") and got[k]]
     return {**_retention(con, upto), "sessions": spread("sess", SESSIONS), "day_times": spread("time", DAY_TIMES), "uses": uses,
             "days": days, "active": _active(con, upto - days, upto),
             "top": lines(most[:10]), "bottom": lines(most[:-11:-1]), "actions": lines(ACTIONS, 3),
             "sources": lines(sorted(SOURCES, key=lambda k: -got.get(k, 0)), 5),
-            "errors": lines(sorted((f"err.{s}" for s in SCREENS if got.get(f"err.{s}")), key=lambda k: -got[k]), 4),
+            "errors": "\n".join(f"{k.removeprefix('err.')} {got[k]}" for k in errors + sorted(kri)) or "—",
             "hero": "\n".join(f"{k} {got.get(f'hero.tap.{k}', 0)}/{got.get(f'hero.show.{k}', 0)}" for k in HERO_KINDS),
             "android": " → ".join(f"{k[5:]} {got.get(k, 0)}" for k in ANDROID) + "".join(f" · {k[5:]} {got.get(k, 0)}" for k in ANDROID_MORE),
             "opens": "\n".join(opens) or "—"}
