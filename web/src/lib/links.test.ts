@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import qrcode from 'qrcode-generator';
 import { publicPageLinks } from '../../tools/public-links';
 import { deploymentLinks } from './brand';
-import { botUrl, publicBaseUrl, publicHost, telegramAppLink, telegramAppParam } from './links';
+import { appParam, botUrl, publicBaseUrl, publicHost, telegramAppLink, telegramAppParam } from './links';
 
 const client = { botUsername: 'ExampleClientBot', publicBaseUrl: 'https://client.example' };
 const publicDir = new URL('../../public/', import.meta.url);
@@ -88,5 +88,15 @@ describe('deployment links', () => {
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       expect(dark.has(`M${x} ${y}h1v1h-1z`), `QR module ${x},${y}`).toBe(qr.isDark(y, x));
     }
+  });
+});
+
+describe('event sign-up links into the app', () => {
+  it('opens our own startapp links inside, any other link outside', () => {
+    expect(appParam(`${botUrl}?startapp=mc`)).toBe('mc');
+    expect(appParam(`${publicBaseUrl}/?startapp=mc`)).toBe('mc');
+    expect(appParam(`${publicBaseUrl}?startapp=mc`)).toBe('mc');
+    for (const out of ['https://forms.gle/abc', `https://evil.example/?startapp=mc`, `https://${publicHost}.evil.example/?startapp=mc`,
+      `${publicBaseUrl}/x?startapp=mc`, `${botUrl}?startapp=mc&x=1`, `http://${publicHost}/?startapp=mc`]) expect(appParam(out)).toBeUndefined();
   });
 });

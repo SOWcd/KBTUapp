@@ -287,6 +287,20 @@ def _partner(con, v: Viewer, body: dict, org: sqlite3.Row, e: sqlite3.Row | None
     return new
 
 
+def _form(con, body: dict, f: dict, e: sqlite3.Row | None = None) -> dict:
+    """A sign-up form elsewhere (formUrl: external_url without a guest host): no ticket or seat here, the event's
+    button opens the link (the app's own startapp link inside the app). Ignored on a partner's event (its link is
+    externalUrl), and not once people have signed up here. Absent keeps it."""
+    if "formUrl" not in body or (f["guest_host"] if "guest_host" in f else e and e["guest_host"]):
+        return {}
+    url = str(body.get("formUrl") or "").strip() or None
+    if url and not (len(url) <= 500 and HTTPS.fullmatch(url)):
+        raise ApiError("bad_input", "form")
+    if url and e and url != e["external_url"] and one(con, "SELECT 1 FROM registrations WHERE event_id = ?", e["id"]):
+        raise ApiError("conflict", "form_taken")
+    return {"external_url": url}
+
+
 def _partner_ok(f: dict, e: sqlite3.Row | None = None) -> None:
     """A partner's event has no tickets: no price, public, not a meeting (the link out is the only way in). Late sign-up
     likewise: free, uncapped, public, ours (no receipt judged at the door, no waitlist nobody leaves)."""

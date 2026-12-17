@@ -715,6 +715,7 @@ export interface EventInput {
   meetingTag?: Id | null; forBoard?: boolean;
   guestHost?: string | null;   // a partner's event: the outside host; null turns it off, left out keeps it
   externalUrl?: string | null; // with guestHost: where people sign up (https)
+  formUrl?: string | null; // no guestHost: a sign-up form elsewhere, no ticket here (https; our own startapp link opens inside)
   leadersFrom?: 'president' | 'vice' | 'head';
   /** A photo from uploadPhoto; null removes the photo; left out keeps whatever the event has. */
   coverId?: Id | null;

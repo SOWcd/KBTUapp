@@ -117,7 +117,7 @@ def test_move_signs_out_both_telegrams(cli):
 @pytest.mark.parametrize("bad", [str(2**63), "\u0661", "\u00b2"])
 def test_invalid_cli_ids(cli, bad):
     date = "2030-01-01 12:00"
-    for args in (["reg-until", bad, "2030-01-01T12:00:00+05:00"], ["event-link", bad, "https://example.org"],
+    for args in (["reg-until", bad, "2030-01-01T12:00:00+05:00"], ["event-form", bad, "https://example.org"],
                  ["came", "1", bad], ["seat", "1", bad], ["unseat", "1", bad],
                  ["photo-call", bad], ["checkin", "expect", bad, _packed(b"[]")], ["grant", "session", bad, "init26"],
                  ["casting", "from-event", bad, date], ["meeting", "new", "Meeting", date, bad, "Hall", "Agenda"]):

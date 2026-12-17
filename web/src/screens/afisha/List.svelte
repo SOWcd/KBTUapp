@@ -417,7 +417,7 @@
        it is and where, the one action at its end). The same card for every kind -->
   {#if 'e' in c}
     {@const e = c.e}
-    {@const mine = e.my?.status === 'going'}
+    {@const mine = e.my?.status === 'going' && !e.externalUrl}
     <!-- the card is a portrait: the organizer's tall framing (the Feed's), not the wide card's, which lost half its width here -->
     {@const art = backOf(c).pic}
     <section class="hero theme-dark" class:tix={mine && i === 0} class:nopic={!art} onclickcapture={() => tap(c)}>

@@ -21,7 +21,7 @@ def create_event(con, v: Viewer, oid: int, body: dict, *, guest_list: bool = Fal
         raise ApiError("forbidden")
     org = _org(con, oid)
     f = {**clean_event(body, bool(org["can_oversee"])), **_pay(con, v, body, org), **_partner(con, v, body, org), **evteams.settings(body)}
-    f |= online_fields(body, None)
+    f |= online_fields(body, None) | _form(con, body, f)
     if body.get("schoolOnly"):
         f["school"] = _school_only(org, True)
     _partner_ok(f)
@@ -107,6 +107,7 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
         if e["status"] == "cancelled":
             raise ApiError("closed")
         f |= _pay(con, v, body, org, e) | _partner(con, v, body, org, e) | evteams.settings(body) | online_fields(body, e["online"])
+        f |= _form(con, body, f, e)
         if "schoolOnly" in body:
             f["school"] = _school_only(org, body["schoolOnly"])
         _partner_ok(f, e)
@@ -324,5 +325,5 @@ from .seats import _remind, end_of, notify, promote, sees_school  # noqa: E402
 from .daily import _memo  # noqa: E402
 from .queues import _video  # noqa: E402
 from .organizing import _staff_event, _draft_event, shade, _invited_leaders, _expected  # noqa: E402
-from .evfields import (campus_place, clean_event, online_fields, _meeting_ok, _cover, _focus, _cover_by, _pay, _partner, _partner_ok,  # noqa: E402
+from .evfields import (campus_place, clean_event, online_fields, _meeting_ok, _cover, _focus, _cover_by, _pay, _partner, _partner_ok, _form,  # noqa: E402
     _school_only, _own_tr)

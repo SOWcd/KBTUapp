@@ -42,6 +42,7 @@
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import HandHeart from '@lucide/svelte/icons/hand-heart';
   import Handshake from '@lucide/svelte/icons/handshake';
+  import LinkIcon from '@lucide/svelte/icons/link';
   import Blend from '@lucide/svelte/icons/blend';
   import Mail from '@lucide/svelte/icons/mail';
   import Plus from '@lucide/svelte/icons/plus';
@@ -111,6 +112,7 @@
   // a choice question's options, typed with commas: "S, M, L"
   const opts = (s: string) => [...new Set(s.split(',').map((o) => o.trim()).filter(Boolean))];
   const GUEST_BANNED = /kbtu|\u043a\u0431\u0442\u0443|dmp|\u0434\u043c\u043f|council|\u0441\u043e\u0432\u0435\u0442|school/i; // the server's own rule
+  const HTTPS_URL = /^https:\/\/[^\s/?#]+\.[^\s/?#]+(?:[/?#]\S*)?$/; // the server's HTTPS
   // the name Kaspi prints for the recipient ("Alikhan S.", my short name): mine, as the one setting it up usually takes the money
   const myKaspiName = session.me?.student && !untrack(() => asStaff) ? session.me.name : ''; // staff from Admin type the club's own
 
@@ -140,6 +142,7 @@
     end: '', endDate: '', place: '', placeUrl: '', online: false, onlineUrl: '', description: '', cap: '' as '' | 'limited' | 'unlimited', seats: '', firstYear: false, needsPhone: false, santa: false, vol: false, volN: '5', volSenior: false, teams: false, teamMin: '2', teamMax: '5', teamCap: '', teamOnly: false, leaders: false, leadersFrom: 'president' as 'president' | 'vice' | 'head',
     meeting: false, meetingTag: null as Id | null, forBoard: false,
     partner: false, host: '', link: '',
+    out: false, outLink: '', // a sign-up form elsewhere: no ticket or seat here (server evfields._form)
     form: [] as { label: string; kind: 'text' | 'choice'; opts: string; required: boolean }[], // the questions at sign-up
     paid: false, price: '', payTo: myKaspiName, payPhone: '', freeFirst: '', deadline: false, late: false, regDate: '', regTime: '18:00',
     tba: false, memo: { room: { any: true, projector: false, capacity: null } } as MemoAsks };
@@ -197,10 +200,10 @@
   });
   const regTs = $derived(fromInputs(f.regDate, f.regTime));
   // "Until the end" (late sign-up): free, uncapped, public, ours only (the server checks the same)
-  const lateOk = $derived(!f.paid && f.cap !== 'limited' && !f.teamOnly && !f.leaders && !f.partner && !f.teams);
+  const lateOk = $derived(!f.paid && f.cap !== 'limited' && !f.teamOnly && !f.leaders && !f.partner && !f.teams && !f.out);
   const regMode = $derived(f.late && lateOk ? 'end' : f.deadline ? 'date' : 'start');
   // a team event (server evteams.py): ours, not open until the end; paid too (each player pays their own ticket)
-  const teamsOk = $derived(!isMeeting && !f.partner && regMode !== 'end');
+  const teamsOk = $derived(!isMeeting && !f.partner && !f.out && regMode !== 'end');
   // a paid one with a cap on teams holds at most cap x max seats: nobody pays for a place no team can take
   const capSeats = $derived(f.paid && f.teams && teamsOk && +f.teamCap > 0 ? +f.teamCap * +f.teamMax : null);
   const own = $derived(f.cap === 'limited' && +f.seats > 0 ? +f.seats : null);
@@ -217,13 +220,14 @@
     when: !Number.isFinite(startTs) || f.endDate && endTs == null ? t('ed.need') : !live && startTs <= nowTs() ? sw('ed.past') : endTs != null && endTs <= startTs ? sw('ed.endEarly') : '',
     place: placeError(f, placeChoice),
     // capacity is a choice, never a default (the server refuses an event without it): a number, or no limit
-    seats: isMeeting || f.partner || capSeats ? '' : !f.cap ? sw('ed.capNeed') : f.cap === 'unlimited' || Number.isInteger(+f.seats) && +f.seats > 0 ? '' : t('ed.need'),
+    seats: isMeeting || f.partner || f.out || capSeats ? '' : !f.cap ? sw('ed.capNeed') : f.cap === 'unlimited' || Number.isInteger(+f.seats) && +f.seats > 0 ? '' : t('ed.need'),
     price: !f.paid || (Number.isInteger(+f.price) && +f.price >= 1 && +f.price <= 1_000_000) ? '' : t('ed.need'),
     payTo: !f.paid || f.payTo.trim().length >= 2 ? '' : t('ed.need'),
     payPhone: !f.paid || /^(\+?7|8)?7\d{9}$/.test(f.payPhone.replace(/[\s()-]/g, '')) ? '' : sw('ed.phoneBad'),
     freeFirst: !f.paid || !f.freeFirst || (Number.isInteger(+f.freeFirst) && +f.freeFirst >= 0 && +f.freeFirst <= 5000) ? '' : t('ed.need'),
     host: !f.partner ? '' : !f.host.trim() || f.host.trim().length > 60 ? t('ed.need') : GUEST_BANNED.test(f.host) ? sw('ed.partnerOwn') : '',
-    link: !f.partner || /^https:\/\/[^\s/?#]+\.[^\s/?#]+(?:[/?#]\S*)?$/.test(f.link.trim()) ? '' : sw('ed.partnerLinkBad'),
+    link: !f.partner || HTTPS_URL.test(f.link.trim()) ? '' : sw('ed.partnerLinkBad'),
+    outLink: !outOn || HTTPS_URL.test(f.outLink.trim()) && f.outLink.trim().length <= 500 ? '' : sw('ed.partnerLinkBad'),
     form: f.form.some((q) => q.label.trim().length < 2 || q.kind === 'choice' && opts(q.opts).length < 2) ? sw('ed.formBad') : '',
     teams: !f.teams || !teamsOk || (Number.isInteger(+f.teamMin) && Number.isInteger(+f.teamMax) && +f.teamMin >= 2 && +f.teamMax <= 10 && +f.teamMin <= +f.teamMax) ? '' : sw('ed.teamsBad'),
     teamCap: !f.teams || !teamsOk || f.teamCap === '' || (Number.isInteger(+f.teamCap) && +f.teamCap >= 2 && +f.teamCap <= 500) ? '' : sw('ed.teamCapBad'),
@@ -384,6 +388,7 @@
           teams: !!e.teamMax, teamMin: String(e.teamMin ?? 2), teamMax: String(e.teamMax ?? 5), teamCap: e.teamCap ? String(e.teamCap) : '', teamOnly: e.visibility === 'members', leaders: e.visibility === 'leaders', leadersFrom: e.leadersFrom ?? 'president',
           meeting: !!e.meeting, meetingTag: e.meetingTag ?? null, forBoard: !!e.forBoard,
           partner: !!e.guestHost, host: e.guestHost ?? '', link: e.guestHost ? e.externalUrl ?? '' : '',
+          out: !e.guestHost && !!e.externalUrl, outLink: e.guestHost ? '' : e.externalUrl ?? '',
           form: (e.form ?? []).map((q) => ({ label: q.label, kind: q.kind, opts: (q.options ?? []).join(', '), required: q.required })),
           paid: !!e.price, price: e.price ? String(e.price) : '', payTo: e.payToName ?? myKaspiName, payPhone: fmtPhone(e.payPhone ?? ''), freeFirst: e.freeFirst ? String(e.freeFirst) : '',
           deadline: !!e.regUntil, late: !!e.lateSignup, regDate: e.regUntil ? dateInput(e.regUntil) : '', regTime: e.regUntil ? time(e.regUntil) : '18:00',
@@ -430,11 +435,12 @@
     ...(schoolOnly === undefined ? {} : { schoolOnly }),
     title: f.title.trim(), description: f.description.trim(), startsAt: startTs, endsAt: endTs, place: f.tba || f.online ? '' : placeText,
     ...(asStaff && !lent || member ? {} : { memo: full && Object.keys(f.memo).length ? $state.snapshot(f.memo) : null }), // a memo to DMP: a recognised club's organizers' alone, never the admin's from Admin
-    placeUrl: f.online || f.tba ? null : f.placeUrl.trim() || null, online: f.online, onlineUrl: f.online ? f.onlineUrl.trim() || null : null, emoji: f.emoji, color: f.color, seats: !isMeeting ? seatsN : null, regUntil: regMode === 'date' && !isMeeting && Number.isFinite(regTs) ? regTs : null, lateSignup: regMode === 'end',
+    placeUrl: f.online || f.tba ? null : f.placeUrl.trim() || null, online: f.online, onlineUrl: f.online ? f.onlineUrl.trim() || null : null, emoji: f.emoji, color: f.color, seats: !isMeeting && !outOn ? seatsN : null, regUntil: regMode === 'date' && !isMeeting && !outOn && Number.isFinite(regTs) ? regTs : null, lateSignup: regMode === 'end',
     firstYear: f.firstYear && !isMeeting, needsPhone: f.needsPhone && !isMeeting, santa: f.santa && !isMeeting && !f.partner, volunteers: f.vol && !isMeeting && +f.volN > 0 ? Math.min(500, Math.round(+f.volN)) : null, volunteersSenior: f.volSenior, ...(f.teams && teamsOk ? { teamMin: +f.teamMin, teamMax: +f.teamMax, teamCap: +f.teamCap > 0 ? +f.teamCap : null } : { teamMin: null, teamMax: null, teamCap: null }), visibility: f.partner ? 'public' : f.leaders ? 'leaders' : f.teamOnly ? 'members' : 'public', ...(f.leaders ? { leadersFrom: f.leadersFrom } : {}),
     meeting: isMeeting && !f.partner, meetingTag: f.teamOnly && !f.partner && !f.forBoard ? f.meetingTag : null, forBoard: f.teamOnly && !f.partner && f.forBoard,
     form: isMeeting || f.partner ? [] : f.form.map((q) => ({ label: q.label.trim(), kind: q.kind, ...(q.kind === 'choice' ? { options: opts(q.opts) } : {}), required: q.required })),
     ...(canPartner ? { guestHost: f.partner ? f.host.trim() : null, externalUrl: f.partner ? f.link.trim() : null } : {}),
+    ...(f.partner ? {} : { formUrl: outOn ? f.outLink.trim() : null }),
     // only a changed photo, crop or format is sent: left out, the server keeps what the event has
     ...(f.cover?.id !== saved?.cover?.id || !f.cover !== !saved?.cover ? { coverId: f.cover?.id ?? null } : {}),
     ...(String(f.cover?.focus ?? '') !== String(saved?.cover?.focus ?? '') ? { coverFocus: f.cover?.focus ?? null } : {}),
@@ -453,13 +459,13 @@
     sheets.preview({
       ...i, santa: i.santa ? { drawn: false } : undefined, teamMin: i.teamMin ?? undefined, teamMax: i.teamMax ?? undefined, volunteers: i.volunteers ? { need: i.volunteers, senior: !!i.volunteersSenior, taken: 0, mine: null } : null, id: saved?.id ?? 0, guestList: !!saved?.guestList, ageCheck: !!saved?.ageCheck, org: mine?.org ?? club!, status: 'published', title: i.title || '—', online: !!i.online, onlineUrl: i.onlineUrl ?? null,
       startsAt: Number.isFinite(startTs) ? startTs : nowTs() + 7 * 86400, seats: Number.isInteger(i.seats) && i.seats! > 0 ? i.seats : null,
-      cover: art.cover, slides: f.cover ? f.slides : [], tint: shade(f.color), taken: saved?.taken ?? 0, freeLeft: i.freeFirst ?? null, externalUrl: i.externalUrl !== undefined ? i.externalUrl : saved?.externalUrl ?? null, guestHost: i.guestHost !== undefined ? i.guestHost : saved?.guestHost ?? null, price: i.price === undefined ? saved?.price ?? null : i.price,
+      cover: art.cover, slides: f.cover ? f.slides : [], tint: shade(f.color), taken: saved?.taken ?? 0, freeLeft: i.freeFirst ?? null, externalUrl: i.formUrl !== undefined ? i.formUrl : i.externalUrl !== undefined ? i.externalUrl : saved?.externalUrl ?? null, guestHost: i.guestHost !== undefined ? i.guestHost : saved?.guestHost ?? null, price: i.price === undefined ? saved?.price ?? null : i.price,
       coHost: saved?.coHost ?? null, my: null, saved: false, friends: [], payToName: null, payPhone: null, badgeName: saved?.badgeName ?? null, photos: [], canAddPhotos: false, comments: 0, commentsOn: true, discuss: null, updates: [], myRating: null, canRate: false, ratings: null,
     });
   }
 
   // the server's refusals of a save, by its message
-  const SAVE_ERR: Partial<Record<string, () => string>> = { partner: () => sw('ed.partnerBad'), taken: () => sw('ed.partnerTaken'), paid: () => t('ed.paidLocked'),
+  const SAVE_ERR: Partial<Record<string, () => string>> = { partner: () => sw('ed.partnerBad'), taken: () => sw('ed.partnerTaken'), form: () => sw('ed.partnerLinkBad'), form_taken: () => sw('ed.outTaken'), paid: () => t('ed.paidLocked'),
     price: () => sw('ed.paidOfficial'), drafts: () => t('rv.limit'), cohost: () => t('co.bad'), needs_phone: () => sw('ed.phoneLocked'),
     santa_signed: () => t('santa.locked'), santa_until: () => t('santa.badUntil'), santa_audience: () => t('santa.audience') };
   // publish: out now (a member's draft I answer: my yes); send: a member's own to the club's President and Vices
@@ -717,7 +723,7 @@
   }
 
   // ---- the pages: the main one, and a stack pushed over it ('more' and 'cover' push a second level)
-  type Page = 'cover' | `cover.${CoverFormat}` | 'place' | 'about' | 'price' | 'seats' | 'reg' | 'who' | 'more' | 'video' | 'form' | 'vol' | 'teams' | 'partner' | 'cohost' | 'memo' | 'check';
+  type Page = 'cover' | `cover.${CoverFormat}` | 'place' | 'about' | 'price' | 'seats' | 'reg' | 'who' | 'more' | 'video' | 'form' | 'vol' | 'teams' | 'partner' | 'out' | 'cohost' | 'memo' | 'check';
   let stack = $state<Page[]>([]);
   const pick = $derived<Page | ''>(stack.at(-1) ?? '');
   const fmt = $derived(pick.startsWith('cover.') ? pick.slice(6) as CoverFormat : null);
@@ -725,14 +731,16 @@
   const back = () => { stack = stack.slice(0, -1); };
   const only = (p?: Page) => { stack = p ? [p] : []; };
   const PAGE: Record<Exclude<Page, `cover.${CoverFormat}`>, string> = { cover: 'ed.cover', place: 'ed.place', about: 'ed.about', price: 'ex.price', seats: 'ed.seats',
-    reg: 'ex.regUntil', who: 'ex.who', more: 'ex.more', video: 'ed.video', form: 'ed.form', vol: 'ed.vol', teams: 'ed.teams', partner: 'ed.partner', cohost: 'co.invite', memo: 'studio.memoShort', check: 'ex.checkTitle' };
+    reg: 'ex.regUntil', who: 'ex.who', more: 'ex.more', video: 'ed.video', form: 'ed.form', vol: 'ed.vol', teams: 'ed.teams', partner: 'ed.partner', out: 'ed.out', cohost: 'co.invite', memo: 'studio.memoShort', check: 'ex.checkTitle' };
   const pageTitle = $derived(!pick ? '' : fmt ? sw(FMT_NAME[fmt]) : sw(PAGE[pick as keyof typeof PAGE] as 'ed.cover'));
   // the capsule's title, between Telegram's Back and ⋯: the event, or the page that is open
   $effect(() => { overlay.title = pageTitle || (live ? sw('ed.edit') : sw('ed.new')); overlay.icon = live ? PencilLine : CalendarPlus; });
 
   // the rows' values
   const money = (n: number) => t('ex.tenge', { n: n.toLocaleString('ru-RU') });
-  const tickets = $derived(!isMeeting && !f.partner);
+  // a sign-up form elsewhere: the link instead of tickets, seats and the questions
+  const outOn = $derived(f.out && !isMeeting && !f.partner);
+  const tickets = $derived(!isMeeting && !f.partner && !outOn);
   // "Questions at sign-up": "Phone, 2 questions" / "Phone" / "No"
   const askVal = $derived([f.needsPhone ? sw('ed.formPhone') : '', f.santa ? t('santa.title') : '', f.form.length ? swn('ed.formN', f.form.length) : ''].filter(Boolean).join(', ') || t('ex.no'));
   const seatsVal = $derived(seatsN ? String(seatsN) : f.cap === 'unlimited' ? t('ex.unlimited') : sw('ed.capPick'));
@@ -808,7 +816,7 @@
       // the first row that stops it comes into sight, or its page opens
       if (err.title) panel.querySelector<HTMLElement>('.name')?.focus();
       else if (err.place) only('place'); else if (err.seats) only('seats'); else if (priceBad) only('price'); else if (err.reg) only('reg');
-      else if (err.form) only('form'); else if (err.teams || err.teamCap) only('teams'); else if (err.host || err.link) only('partner');
+      else if (err.form) only('form'); else if (err.teams || err.teamCap) only('teams'); else if (err.host || err.link) only('partner'); else if (err.outLink) only('out');
       return;
     }
     if (goKind !== 'save' && (found.length || fromChat) || goKind === 'save' && found.length) { only('check'); return; }
@@ -936,8 +944,11 @@
     </div>
     {#if tried && err.when}<p class="err">{err.when}</p>{/if}
 
-    {#if tickets}
+    {#if outOn}
+      <Group caption={t('ex.tickets')}><Row icon={LinkIcon} title={sw('ed.out')} value={tried && err.outLink ? '' : f.outLink.trim() || t('ed.need')} invalid={tried && !!err.outLink} accessory="chevron" onclick={() => open('out')} /></Group>
+    {:else if tickets}
       <Group caption={t('ex.tickets')} footnote={!canPrice && !isMeeting && !member ? (full ? sw('ed.paidRight') : sw('ed.paidOfficial')) : undefined}>
+        <Row icon={LinkIcon} title={sw('ed.out')} value={t('ex.no')} accessory="chevron" onclick={() => open('out')} />
         {#if canPrice}<Row icon={Ticket} title={t('ex.price')} value={tried && priceBad ? '' : priceVal} invalid={tried && priceBad} accessory="chevron" onclick={() => open('price')} />
         {:else}<Row icon={Ticket} title={t('ex.price')} value={t('ex.free')} />{/if}
         <Row icon={Users} title={sw('ed.seats')} value={tried && err.seats ? '' : seatsVal} invalid={tried && !!err.seats} accessory="chevron" onclick={() => open('seats')} />
@@ -1186,6 +1197,12 @@
             <Field label={sw('ed.teamCap')} bind:value={f.teamCap} type="number" inputmode="numeric" placeholder={t('ex.unlimited')}
               error={err.teamCap || undefined} />
             {#if capSeats}<p class="t-foot capn">{sw('ed.teamCapSeats', { n: capSeats })}</p>{/if}
+          {/if}
+
+        {:else if pick === 'out'}
+          <Group footnote={sw('ed.outHint')}><Row title={sw('ed.out')} accessory="switch" checked={f.out} onchange={(v) => (f.out = v)} /></Group>
+          {#if f.out}
+            <Field label={sw('ed.partnerLink')} bind:value={f.outLink} type="url" inputmode="url" maxlength={500} placeholder="https://" error={tried && err.outLink ? err.outLink : undefined} />
           {/if}
 
         {:else if pick === 'partner'}

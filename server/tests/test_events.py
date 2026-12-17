@@ -779,6 +779,49 @@ def test_partner_events(env, con):
     assert c.patch(f"/api/events/{eid}", headers=tma(21), json={**body, "guestHost": None}).json()["externalUrl"] is None  # off: the link goes too
 
 
+def test_form_events(env, con, monkeypatch):
+    """Dec 17: an event signed up for by a form elsewhere (SMP's): no ticket or seat in the app, its button's link is
+    externalUrl; any organizer sets it (https, <= 500), not with a price, not once people signed up here; the admin
+    sets or clears it with event-form; a partner's event keeps its own link."""
+    from kbtu import admin, config
+    c, cfg = env
+    login(c, 20, "pres")
+    login(c, 10, "ali")
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'smp', 'club', 'SMP', 'SM', 'laptop_3d', 0)")
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, (SELECT id FROM users WHERE tg_id = 20), 'president', 0)")
+    start = int(time.time()) + 86400
+    body = {"seats": None, "title": "SMP", "place": "Hall", "startsAt": start, "emoji": "laptop_3d", "color": "#3B6BFF"}
+    form = "https://t.me/KBTUappBot?startapp=mc"
+    for url in ("http://forms.gle/x", "https://forms", "javascript:alert(1)", "https://f.kz/" + "x" * 500):
+        assert c.post("/api/orgs/1/events", headers=tma(20), json={**body, "formUrl": url}).json()["message"] == "form"
+    ev = c.post("/api/orgs/1/events", headers=tma(20), json={**body, "formUrl": form}).json()
+    assert (ev["externalUrl"], ev["guestHost"]) == (form, None)
+    eid = ev["id"]
+    assert c.post(f"/api/events/{eid}/publish", headers=tma(20)).status_code == 200
+    assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).status_code == 400   # no ticket here
+    assert not con.execute("SELECT 1 FROM registrations WHERE event_id = ?", (eid,)).fetchone()
+    card = next(e for e in c.get("/api/events", headers=tma(10)).json() if e["id"] == eid)
+    assert (card["externalUrl"], card["my"]) == (form, None)                                         # the button's payload
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "title": "SMP 2"}).json()["externalUrl"] == form  # absent keeps it
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "formUrl": None}).json()["externalUrl"] is None  # off: sign-up here again
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "formUrl": form}).json()["message"] == "form_taken"
+    # the admin: set, audited, off; never on a partner's event
+    monkeypatch.setattr(config, "load", lambda: cfg)
+    admin.main(["event-form", str(eid), form])
+    assert con.execute("SELECT external_url FROM events WHERE id = ?", (eid,)).fetchone()[0] == form
+    assert con.execute("SELECT 1 FROM audit_log WHERE action = 'event_form' AND target = ?", (f"event:{eid}",)).fetchone()
+    admin.main(["event-form", str(eid), "off"])
+    assert con.execute("SELECT external_url FROM events WHERE id = ?", (eid,)).fetchone()[0] is None
+    with pytest.raises(SystemExit):
+        admin.main(["event-form", str(eid), "http://x.kz"])
+    con.execute("UPDATE orgs SET official = 1 WHERE id = 1")
+    party = c.post("/api/orgs/1/events", headers=tma(20), json={**body, "guestHost": "Owls", "externalUrl": "https://owls.kz", "formUrl": form}).json()
+    assert (party["guestHost"], party["externalUrl"]) == ("Owls", "https://owls.kz")                 # the partner's own link wins
+    with pytest.raises(SystemExit):
+        admin.main(["event-form", str(party["id"]), form])
+
+
 def test_cancelled_event_leaves_the_afisha_after_a_day(env, con, monkeypatch):
     """A cancelled event shows on the Afisha, struck through, for a day; then it is gone."""
     c, cfg = env

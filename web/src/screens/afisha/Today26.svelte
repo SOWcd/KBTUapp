@@ -75,7 +75,7 @@
     const i = b ? Math.round(el.scrollLeft / (b.offsetLeft - a.offsetLeft)) : 0; // one card's step
     if (i !== at) seen((at = i));
   }
-  const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
+  const acts = (e: EventCard) => !e.externalUrl && (e.my?.status === 'going' || e.my?.status === 'hold') || canGo(e); // signed up for elsewhere: no ticket here
   const live = $derived(events.filter((e) => e.startsAt <= now && e.id !== leadId).slice(0, 3));
   // "Soon" in two looks (lib/variant.ts `soon`): `clean` the poster untouched with its words under it (a poster has its
   // own lettering: a title laid over it read as noise), `poster` the words on the poster's scrim

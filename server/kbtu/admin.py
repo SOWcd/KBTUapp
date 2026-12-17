@@ -155,8 +155,9 @@
   .venv/bin/python -m kbtu.admin claims-forget < who.txt   a person asked: the lists' unanswered rows with that @username,
                                 phone, student ID or Telegram id (on stdin, or --gz: never in the arguments) deleted
   .venv/bin/python -m kbtu.admin reg-until <event id> <ISO time with offset>   close an event's sign-up at that time (an organizer's ask)
-  .venv/bin/python -m kbtu.admin event-link <event id> <https url>   set or change an event's "register elsewhere" link (an organizer's ask:
-                                tickets sold in a Telegram DM, say); its sign-up in the app closes
+  .venv/bin/python -m kbtu.admin event-form <event id> <https url|off>   an event's sign-up form elsewhere (an organizer's ask: a
+                                form, tickets sold in a Telegram DM): no ticket in the app, its button opens the link (our own
+                                startapp link inside the app); off brings the app's sign-up back. Not a partner's event
   .venv/bin/python -m kbtu.admin play-demo [revoke]   the store reviewers' link to the made-up demo account (PLAY_DEMO on;
                                 android/README.md); revoke signs every demo session out (after changing PLAY_DEMO)
   .venv/bin/python -m kbtu.admin play-demo seed <event id>...   a demo ticket with its QR to each coming free event
@@ -266,6 +267,7 @@ from .logic.account.me_page import PLATFORMS
 from .logic.account.signin import staff_row
 from .logic import credits, guests
 from .logic.core import NO_END, TZ, is_staff, staff_sql
+from .logic.evfields import HTTPS
 from .logic import ARCHIVE, RANK, STUDENT_ID, ApiError, Viewer, fix_identity, log_action, _slug_free, create_org, replay_deletions, find_user, notify, now, one, rows, set_role
 
 # names and notes are users' words: no control or bidi characters reach the admin's terminal (escape codes, a title,
@@ -940,12 +942,14 @@ def main(args: list[str]) -> None:
             if not con.execute("UPDATE events SET reg_until = ?, late_signup = 0 WHERE id = ? AND starts_at > ?", (at, int(args[1]), at)).rowcount:
                 sys.exit("no such event, or it starts before that time")
         print("sign-up closes", args[2])
-    elif cmd == "event-link" and len(args) == 3 and CLI_ID.fullmatch(args[1]) and re.fullmatch(r"https://\S{1,300}", args[2]):
-        with db.tx(con):  # the "register elsewhere" button's link (an organizer's ask), in the audit log
-            if not con.execute("UPDATE events SET external_url = ? WHERE id = ?", (args[2], int(args[1]))).rowcount:
-                sys.exit("no such event")
-            log_action(con, None, "event_link", f"event:{args[1]}", json.dumps({"url": args[2]}))
-        print("link", args[2])
+    elif cmd == "event-form" and len(args) == 3 and CLI_ID.fullmatch(args[1]) and (args[2] == "off" or len(args[2]) <= 500 and HTTPS.fullmatch(args[2])):
+        url = None if args[2] == "off" else args[2]
+        with db.tx(con):  # audited like every admin edit
+            if not con.execute("UPDATE events SET external_url = ? WHERE id = ? AND guest_host IS NULL", (url, int(args[1]))).rowcount:
+                sys.exit("no such event, or it is a partner's (its link is in the editor)")
+            log_action(con, None, "event_form", f"event:{args[1]}", json.dumps({"url": url}))
+            held = con.execute("SELECT COUNT(*) FROM registrations WHERE event_id = ? AND status IN ('going', 'hold', 'waitlist')", (int(args[1]),)).fetchone()[0]
+        print("form", args[2], f"(note: {held} already signed up in the app)" if held and url else "")
     elif cmd == "play-demo" and args[1:] in ([], ["revoke"]):
         from .logic import web_auth
         if not args[1:] and not cfg.play_demo:

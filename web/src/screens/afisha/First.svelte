@@ -56,7 +56,7 @@
     const x = look(c);
     return { c, e: null, ...k, emoji: x.item.emoji, eye: [x.lead, x.line].filter(Boolean).join(' · '), title: x.title, by: x.by, room: x.room, open: (_: From) => x.open() };
   }));
-  const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
+  const acts = (e: EventCard) => !e.externalUrl && (e.my?.status === 'going' || e.my?.status === 'hold') || canGo(e); // signed up for elsewhere: no ticket here
 
   let at = $state(0); // the card in view (a, b)
   function slid(ev: Event) {

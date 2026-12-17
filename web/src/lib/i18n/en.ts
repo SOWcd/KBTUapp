@@ -3140,6 +3140,7 @@ const en: Dict = {
   'age.nobody': "No one to message: no one under 18 came in",
   'age.tooOften': "Sent a moment ago. Try again in 10 minutes",
   'event.guestList': "Tickets were sold by the organizers. Yours appears here once you sign in with KBTU.",
+  'event.form': "Register",
   'mk.guests': "Guests {n}",
   'mk.notCame': "Not here",
   'mk.came': "Here",

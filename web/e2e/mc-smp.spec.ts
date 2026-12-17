@@ -6,6 +6,7 @@ import { test, expect } from './fixtures';
 import staff from '../src/lib/i18n/staff.ru';
 import en from '../src/lib/i18n/en';
 import ru from '../src/lib/i18n/ru';
+import { deploymentLinks } from '../src/lib/brand';
 
 test.use({ qaArgs: ['--mc', '--now', '1797318000'] }); // December 15, 2026, Almaty
 
@@ -65,6 +66,23 @@ test('open SMP deep link, apply, see the code, edit and withdraw', async ({ open
   await expect(page.getByLabel(ru['mc.nick'], { exact: true })).toBeVisible();
 });
 
+
+// Dec 17: an event signed up for by a form: no ticket, no Going; its button is our own startapp link, opened inside
+test('a form event: Register opens the SMP form inside the app, no ticket', async ({ open, qa }) => {
+  const { botUsername } = deploymentLinks(null, process.env as Record<string, string>); // the build's own, as vite.config reads it
+  qa.sql(`UPDATE events SET external_url = 'https://t.me/${botUsername}?startapp=mc', price = NULL, pay_to_name = NULL, pay_phone = NULL WHERE id = 1`);
+  const phone = await open('Ali', { path: '/?startapp=ev_1' });
+  const { page } = phone;
+  await page.bringToFront();
+  const register = page.getByRole('button', { name: ru['event.form'], exact: true }).last();
+  await expect(register).toBeVisible();
+  await expect(page.getByRole('button', { name: ru['event.go'], exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: ru['event.ticket'], exact: true })).toHaveCount(0);
+  await phone.look('form event');
+  await shot(page, 'event-form');
+  await register.click();
+  await expect(page.getByLabel(ru['mc.nick'], { exact: true })).toBeVisible();
+});
 
 test('a browser link goes to the Telegram mini app signed out, and opens the form signed in', async ({ page, context, qa, browserName }, info) => {
   test.skip(browserName === 'webkit', 'WebKit refuses __Host- cookies on the plain HTTP QA origin');

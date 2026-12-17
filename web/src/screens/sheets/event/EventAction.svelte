@@ -15,6 +15,7 @@
   import { t, money } from '../../../lib/i18n/index.svelte';
   import { relDay, time, nowTs } from '../../../lib/time';
   import { openLink } from '../../../lib/tg';
+  import { appParam, signUpKey } from '../../../lib/links';
   import { sheets } from '../../../lib/state/sheets';
 
   type Props = { id: Id; e: EventCard; detail: EventFull | null; preview: boolean; crew: boolean; going: boolean; inLine: boolean; full: boolean;
@@ -38,6 +39,7 @@
   }
 </script>
 
+{#snippet outIcon()}<ExternalLink size={18} />{/snippet}
 <div class="island glass glass-pill" inert={preview}>
 {#if noGuest}<p class="tnote">{t('ta.cant')}</p>
 {:else if regNote}<p class="tnote">{t('event.regUntil', { when: relDay(e.regUntil!) + ', ' + time(e.regUntil!) })}</p>{/if}<!-- the deadline where the decision is made -->
@@ -60,7 +62,9 @@
   {:else if over}
     <Button kind="neutral" size="l" full disabled>{t('event.over')}</Button>
   {:else if e.externalUrl}
-    <Button kind="primary" size="l" full onclick={() => openLink(e.externalUrl!)}>{#snippet icon()}<ExternalLink size={18} />{/snippet}{t(e.externalUrl.startsWith('https://t.me/') ? 'event.externalTg' : 'event.external')}</Button>
+    <!-- signed up for elsewhere, no ticket here: our own startapp link (a form inside the app) opens like a deep link -->
+    {@const inApp = appParam(e.externalUrl)}
+    <Button kind="primary" size="l" full icon={inApp ? undefined : outIcon} onclick={() => (inApp ? sheets.deepLink(inApp) : openLink(e.externalUrl!))}>{t(signUpKey(e.externalUrl, !!e.guestHost))}</Button>
   {:else if teamOnly}
     <Button kind="neutral" size="l" full disabled>{#snippet icon()}<UsersRound size={18} />{/snippet}{t('event.team')}</Button>
   {:else if going && inner(e)}
