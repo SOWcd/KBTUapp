@@ -64,15 +64,16 @@
   import { coverFor, focusPos } from '../../lib/photo';
   import GalleryCard from './GalleryCard.svelte';
   import Filter, { type FilterGroup } from '../../ui/Filter.svelte';
-  import { afishaFilter, filterEvents, choices, active, pick, clearFilter } from '../../lib/state/afisha.svelte';
+  import ListRow from '../../ds/ListRow.svelte';
+  import { afishaFilter, filterEvents, choices, active, pick, clearFilter, classesVisible, saveClassesVisible } from '../../lib/state/afisha.svelte';
   import { schoolName } from '../../lib/short';
 
-  const TIMETABLE = 'kbtu.afisha.classes';
-  let showClasses = $state((() => { try { return localStorage.getItem(TIMETABLE) !== 'hidden'; } catch { return true; } })());
-  const hasCls = $derived(data.schedule.length > 0 || !showClasses);
-  function toggleClasses() {
-    showClasses = !showClasses;
-    try { localStorage.setItem(TIMETABLE, showClasses ? 'shown' : 'hidden'); } catch { /* blocked */ }
+  let classChoices = $state<Record<number, boolean>>({});
+  const showClasses = $derived(classChoices[session.me?.id ?? 0] ?? classesVisible(session.me?.id));
+  function toggleClasses(shown: boolean) {
+    classChoices[session.me?.id ?? 0] = shown;
+    saveClassesVisible(session.me?.id, shown);
+    haptic.select();
   }
 
   let openPost = $state(false);
@@ -185,10 +186,9 @@
   // the filters (a school, a type) narrow the days below only, on the list held: the chips are what it has
   const chips = $derived(choices(coming, afishaFilter));
   const matched = $derived(filtering ? filterEvents(coming, afishaFilter).length : coming.length);
-  // the one filter (ui/Filter): the timetable's rows, an event's type, a school; a group only when it has a choice
+  // Event filters only: classes have their own switch beside the heading.
   const fGroups = $derived.by(() => {
     const g: FilterGroup[] = [];
-    if (hasCls) g.push({ options: [{ key: 'classes', label: t('list.classes'), on: showClasses }], pick: toggleClasses });
     if (!filtering && coming.length < 2) return g;
     if (chips.types.length) g.push({ label: t('list.f.type'), options: chips.types.map((k) => ({ key: k, label: t(`list.f.${k}`), on: afishaFilter.type === k })),
       pick: (k) => { count('do.filter'); pick('type', k as (typeof chips.types)[number]); } });
@@ -476,7 +476,7 @@
   {#if showClasses && offToday}<p class="off t-foot">{t('list.dayOff')}</p>{/if}
 {/snippet}
 
-<div class="page scroll stagger" onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
+<div class="page scroll" onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
   {#if ui.pills || fresh === 'b' || fresh === '26'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
   {#if fresh === '26'}
     {#await import('./Today26.svelte') then m}
@@ -578,8 +578,12 @@
 
   </div>
   <div class="agenda stagger">
-  <!-- the section's heading with the one filter button at its end (ui/Filter): no strip of chips in the page -->
-  <div class="fwrap"><Filter groups={fGroups} picked={fPicked} clear={clearFilter}><h2 class="sec events">{t('list.title')}</h2></Filter></div>
+  <!-- Classes are a direct choice beside the heading; event filters keep their own button. -->
+  <div class="fwrap"><Filter groups={fGroups} picked={fPicked} clear={clearFilter}>
+    <div class="event-heading"><h2 class="sec events">{t('list.title')}</h2>
+      {#if areaOn('timetable')}<span class="ds"><ListRow inline title={t('list.classes')} bind:toggle={() => showClasses, toggleClasses} /></span>{/if}
+    </div>
+  </Filter></div>
   {#if filtering && !matched}
     <div class="none"><EmptyState title={t('list.f.none')} action={{ label: t('list.f.all'), onclick: () => { haptic.select(); clearFilter(); } }} /></div>
   {/if}
@@ -651,7 +655,6 @@
   </div>
   </div>
   {/if}
-  <div class="tail"></div>
 </div>
 
 <style>
@@ -688,6 +691,8 @@
   .sec { margin: var(--s-7) var(--s-1) var(--s-3); font: 700 var(--fs-sec)/1.15 var(--font-display); letter-spacing: -0.03em; } /* the hero title's own voice, a step smaller */
   .fwrap { margin: var(--s-5) 0 var(--s-3); padding-top: var(--s-5); box-shadow: inset 0 0.5px 0 var(--separator); } /* a hairline, then the section's title and its filter */
   .sec.events { margin-block: 0; }
+  .event-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+  .event-heading > .ds { display: flex; flex: none; }
   .none { margin-top: var(--s-4); }
   /* a day: skipped while off screen (its size remembered once seen); a paint box, so it spans the gutters too (a row's
      press and shadow are never clipped) and takes the heading's top margin itself (inside, it would no longer collapse
@@ -845,7 +850,6 @@
   .cl-r.on :global(.btn) { max-width: 100%; padding: 0 var(--s-3); } /* a little tighter: the subject's room */
 
   .ask { margin-top: var(--s-4); }
-  .tail { height: calc(var(--bottom) + 24px); }
   .home-layout, .overview, .agenda { display: contents; }
   @media (min-width: 800px) {
     .page { --gutter: var(--s-6); }

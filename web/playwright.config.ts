@@ -56,7 +56,7 @@ export default defineConfig({
   // Chromium: WebKit drops the __Host- session cookie on plain-http 127.0.0.1, so it never gets past the entrance.
   ...themes.flatMap((theme) => phones.map((phone) => ({
     name: `standalone-${phone.name}-${theme}`,
-    testMatch: /standalone-launch\.spec\.ts$/,
+    testMatch: /(standalone-launch|afisha-layout)\.spec\.ts$/,
     use: { ...devices['iPhone 13'], browserName: 'chromium' as const, isMobile: false,
       viewport: phone.viewport, colorScheme: theme, hasTouch: true },
     metadata: { theme },

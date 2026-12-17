@@ -134,14 +134,11 @@
 
 <style>
   .dock {
-    position: absolute; left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + 10px); z-index: var(--z-nav);
+    position: absolute; left: 16px; right: 16px; bottom: var(--nav-bottom); z-index: var(--z-nav);
     display: flex; justify-content: center; align-items: center; gap: 8px; pointer-events: none;
     transition: transform var(--t-slow) var(--ease-spring), visibility 0s;
   }
   .dock > * { pointer-events: auto; }
-  /* the home-screen app: iOS's full home-indicator inset (34 pt) sat the bar ~14 pt above where Telegram puts it (its
-     inset is smaller); the same spot in both, still clear of the home indicator (owner's two screenshots, Nov 23) */
-  :global(html[data-web]) .dock { bottom: calc(max(0px, var(--safe-bottom) - 14px) + 10px); }
   /* the iPhone app draws the tabs natively (lib/native.ts 'tabs'): the corner button alone, at the right above that bar */
   :global(html[data-ntabs]) .nav { display: none; }
   :global(html[data-ntabs]) .dock { justify-content: flex-end; bottom: calc(var(--safe-bottom) + var(--nav-h) + 10px); }
@@ -150,11 +147,11 @@
   :global(html[data-sheet]) .dock { transform: translateY(calc(100% + 40px)); visibility: hidden;
     transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
   .nav, .mapb {
-    position: relative; flex: none; height: 54px; border-radius: var(--r-full); touch-action: none; overflow: hidden;
+    position: relative; flex: none; height: var(--nav-size); border-radius: var(--r-full); touch-action: none; overflow: hidden;
     background: none; /* the body is .tone-base (it glides to solid and back: base.css glass-wake) */
   }
   .nav { width: min(250px, calc(100% - 70px)); padding: 4px; display: flex; } /* 70: the corner button, the gap and a hair; at 320 px each tab still holds its name */
-  .mapb { width: 54px; display: grid; place-items: center; color: var(--text); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .mapb { width: var(--nav-size); display: grid; place-items: center; color: var(--text); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .mapb > :global(svg) { position: relative; }
   .mapb:active { transform: scale(var(--swell)); opacity: 1; }
   .nav > .tone-base, .mapb > .tone-base { background: var(--glass-bar); }

@@ -448,6 +448,10 @@
   /* clip, not just hidden: a hidden box can still be scrolled by code, and a sheet's scrollIntoView (the club's chats)
      scrolled the whole app 80 px up, the tab bar back into view over the sheet; hidden stays for older webviews */
   .app { position: absolute; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); isolation: isolate; }
+  /* Reserve the dock's height, offset and safe area on every scrolling tab, including short pages.
+     Legacy tail spacers yield to this padding so the clearance is counted exactly once. */
+  .tab > :global(.page.scroll) { padding-bottom: var(--bottom); }
+  .tab > :global(.page.scroll > .tail) { display: none; }
   /* one palette on every tab: a hue swap per tab looked childish; the lights wander wide instead of
      breathing in place ("they look sealed, they should float") */
   /* a tab away sits under the one shown (same box), so it never takes a tap: `pointer-events` is inherited, and

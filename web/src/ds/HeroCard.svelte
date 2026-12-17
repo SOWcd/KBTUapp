@@ -48,9 +48,9 @@
 </div>
 
 <style>
-  /* no overflow here: a clipped box loses its content's minimum height, and on a short phone the words must win over the ratio */
+  /* The words paint with the card, independent of its image. Art yields to them within half a screen. */
   .hc { position: relative; display: flex; flex-direction: column; width: 100%; aspect-ratio: var(--ratio-today); border-radius: var(--radius-lg);
-    color: var(--color-on-media); transition: transform var(--dur-instant) var(--ease-standard); }
+    max-height: calc(var(--app-height) * 0.55); color: var(--color-on-media); transition: transform var(--dur-instant) var(--ease-standard); }
   .hc:has(.hit:active) { transform: scale(var(--press-scale-card)); }
   .back { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; background: var(--color-surface-1); }
   .back::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border: var(--hairline) solid var(--color-separator); }
@@ -59,14 +59,14 @@
   .hit { position: absolute; inset: 0; z-index: var(--z-sticky); border: 0; margin: 0; padding: 0; border-radius: inherit; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .hit:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   /* the poster's room: what the words leave */
-  .top { position: relative; flex: 1; min-height: var(--today-art-min); display: flex; pointer-events: none; }
+  .top { position: relative; flex: 1; min-height: 0; display: flex; pointer-events: none; }
   .flag { position: absolute; z-index: var(--z-base); top: var(--space-5); left: var(--space-5); display: flex; }
   /* the mark fills the room the words leave, so it never runs under them */
   .mark { position: relative; flex: 1; margin: var(--space-6) var(--space-8) var(--space-1); }
   .mark :global(.emoji) { position: absolute; inset: 0; width: 100%; height: 100%; }
   /* the words on glass: a plate lit from above, its nested radius. Under it the picture is frosted already (fit: the
      whole card's backdrop; bleed: the plate's own lens), dim enough for white words on a white poster */
-  .words { position: relative; z-index: var(--z-island); display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin: 0 var(--space-2) var(--space-2);
+  .words { position: relative; z-index: var(--z-island); display: flex; flex: none; flex-direction: column; gap: var(--space-1); min-width: 0; margin: 0 var(--space-2) var(--space-2);
     padding: var(--space-3) var(--space-4) var(--space-4); border-radius: var(--radius-md); pointer-events: none;
     background: var(--glass-plate-bg); border: var(--hairline) solid var(--glass-border); box-shadow: var(--glass-highlight); }
   /* the plate is its own layer over the card's button (taps fall through it; its action takes its own) */

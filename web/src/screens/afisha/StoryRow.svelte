@@ -24,8 +24,7 @@
 
   // feed: there are events to show in a row; bar: the Afisha's top row has, with no circles, "More"
   // (List.svelte asks `solo` and calls `openMore`), so it is not drawn here; top: the row leads Today (owner, Dec 10:
-  // the organisations' circles up there, big), so the circles are large with a black-and-white ring. Today has no header:
-  // where there are no side pills (Telegram on a phone) "More" is the last circle, with the map in it
+  // the organisations' circles up there, big), so the circles are large with a black-and-white ring, with no More circle.
   let { feed = false, bar = false, top = false }: { feed?: boolean; bar?: boolean; top?: boolean } = $props();
 
   // fresh each time List comes into view, quietly (the last copy shows meanwhile)
@@ -61,7 +60,7 @@
   }
 </script>
 
-{#if !groups.length && !(top && !ui.pills)}{#if !bar}
+{#if !groups.length}{#if !bar && !top}
   <!-- no circles: "More" is no chip alone in a row, it is one quiet round button at the right -->
   <div class="solo"><button class="dot" data-more aria-haspopup="menu" aria-label={t('common.more')} onclick={openMore}><Ellipsis size={18} /></button></div>
 {/if}{:else}
@@ -77,10 +76,6 @@
       <b class="ellipsis" use:fit={g.org}>{!few && tight.has(g.org.id) ? g.org.abbr : nameOf(g.org)}</b>
     </button>
   {/each}
-  {#if top && !ui.pills}<button class="s more" data-more aria-haspopup="menu" onclick={openMore}>
-    <span class="ring"><span class="in"><Ellipsis size={24} /></span></span>
-    <b class="ellipsis">{t('common.more')}</b>
-  </button>{/if}
 </div>
 {/if}
 
