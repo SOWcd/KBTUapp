@@ -58,7 +58,6 @@
   import StoryRow from './StoryRow.svelte';
   import PullSearch from '../../ui/PullSearch.svelte';
   import SearchField from '../../ui/SearchField.svelte';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { ux } from '../../lib/ux';
   import HeroArt from './HeroArt.svelte';
   import { coverFor, focusPos } from '../../lib/photo';
@@ -329,6 +328,7 @@
   // (the Today preview, '26', also where the side pills are: the bar's search stays the search there)
   const fresh = $derived(ui.pills && ux !== '26' ? null : ux);
   let stories = $state<ReturnType<typeof StoryRow>>();
+  const storyAction = $derived(stories?.soloAction() ?? null);
   // a guest's corner of the tab bar is the map already; where the side pills are, the right one is (ui/StandaloneBar)
   const mapHere = $derived(kriCorner() && areaOn('map'));
   function toSearch(e: MouseEvent) {
@@ -487,7 +487,7 @@
     {@const v = fresh}
     {#await import('./First.svelte') then m}
       <m.default {v} bind:q {searching} {cards} {now} {today} {days} {look} {backOf} {canGo} {tap} {status} head={intro} {circles} seen={(i) => (at = i)}
-        map={mapHere} find={toSearch} more={stories?.solo() ? (e) => stories?.openMore(e) : null} />
+        map={mapHere} find={toSearch} more={storyAction} />
     {/await}
   {:else if !ui.pills}
     <div class="top">
@@ -495,7 +495,8 @@
       {#if !searching}
         <span class="tools">
           {#if mapHere}<span data-map><Button kind="gray" round label={t('map.open')} onclick={openMapFrom}>{#snippet icon()}<MapIcon size={18} />{/snippet}</Button></span>{/if}
-          {#if stories?.solo()}<span data-more><Button kind="gray" round label={t('common.more')} onclick={(e) => stories?.openMore(e)}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button></span>{/if}
+          {#if storyAction}<span data-more><Button kind="gray" round label={storyAction.label} haspopup={storyAction.haspopup} onclick={storyAction.run}>
+            {#snippet icon()}{#if storyAction.icon}<storyAction.icon size={18} />{/if}{/snippet}</Button></span>{/if}
         </span>
       {/if}
     </div>

@@ -11,6 +11,8 @@
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Pin from '@lucide/svelte/icons/pin';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Flag from '@lucide/svelte/icons/flag';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
   import Eye from '@lucide/svelte/icons/eye';
   import Play from '@lucide/svelte/icons/play';
   import TelegramMark from '../../ui/TelegramMark.svelte';
@@ -38,7 +40,7 @@
   import Section from '../../ui/Section.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
-  import { menu } from '../../ui/menu';
+  import type { MenuItem } from '../../ui/menu';
   import Emoji from '../../ui/Emoji.svelte';
   import { nameOf } from '../../lib/short';
   import { theme } from '../../lib/state/theme.svelte';
@@ -117,16 +119,14 @@
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
   // the ⋯ menu on a post, the shared one at the button (featuring one on top of List is in Admin)
-  function more(e: MouseEvent, p: Post) {
-    menu(e.currentTarget as Element, [
+  const more = (p: Post): MenuItem[] => [
       ...(p.canEdit ? [{ label: t('news.edit'), onselect: () => sheets.composer(p.org.id, p) },
         { label: p.pinned ? t('news.unpin') : t('news.pin'), onselect: () => void pin(p) }] : []),
       ...(p.canEdit && p.casting && castingOn(p.casting) ? [{ label: t('casting.cancel'), destructive: true, onselect: () => void cancelCasting(p) }] : []),
       // anyone but its own club's writers: the one report sheet
-      ...(!p.canEdit && session.me?.student ? [{ label: t('cm.report'), onselect: () => sheets.report('post', p.id, p.title) }] : []),
-      ...(p.canDelete ? [{ label: t('news.hide'), destructive: true, onselect: () => void takeDown(p) }] : []),
-    ], 'end');
-  }
+      ...(!p.canEdit && session.me?.student ? [{ label: t('cm.report'), icon: Flag, onselect: () => sheets.report('post', p.id, p.title) }] : []),
+      ...(p.canDelete ? [{ label: t('news.hide'), icon: EyeOff, destructive: true, onselect: () => void takeDown(p) }] : []),
+  ];
   // the club's Head+: one pinned post per club, on top of its news; the lists reload in the server's order
   async function pin(p: Post) {
     try { await api.updatePost(p.id, { pinned: !p.pinned }); haptic.ok(); say(phrase(p.pinned ? 'news.unpinSay' : 'news.pinSay'), 'sparkles_3d'); void loadNews(); void loadPublicPosts(); }
@@ -155,7 +155,7 @@
       <span class="who"><b class="ellipsis">{nameOf(p.org)}</b><i><span class="when">{#if !cast}{why(p)}{/if}{ago(p.createdAt)}{#if p.editedAt}{' · ' + t('news.edited')}{/if}</span>{#if p.pinned}<span class="pinned"><Pin size={12} />{t('news.pinned')}</span>{/if}</i></span>
       {#if cast && !p.read}<Tag tone="accent">{t('news.new')}</Tag>{/if}
       {#if p.tag}<Tag tone={p.tag === 'important' ? 'warning' : 'accent'}>{tagName(p.tag)}</Tag>{/if}
-      {#if p.canEdit || p.canDelete || session.me?.student}<span class="more"><IconButton icon={Ellipsis} kind="plain" size="s" label={t('common.more')} onclick={(e) => more(e, p)} /></span>{/if}
+      {#if p.canEdit || p.canDelete || session.me?.student}<span class="more"><IconButton icon={Ellipsis} kind="plain" size="s" label={t('common.more')} menu={more(p)} /></span>{/if}
     </header>
     {#if p.casting}<CastingBlock casting={p.casting} />{/if}
     <!-- the card crops it: a tap shows it whole -->

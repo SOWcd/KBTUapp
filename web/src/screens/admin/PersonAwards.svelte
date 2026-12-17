@@ -15,7 +15,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
   import { haptic } from '../../lib/tg';
-  import { menu } from '../../ui/menu';
+  import type { MenuItem } from '../../ui/menu';
   import Chip from '../../ui/Chip.svelte';
   import Field from '../../ui/Field.svelte';
   import Button from '../../ui/Button.svelte';
@@ -69,31 +69,28 @@
       haptic.error(); say(t('common.error'), 'warning_3d');
     } finally { busy = false; }
   }
-  function tap(a: Manual, e: MouseEvent) {
-    if (a.variants) {
-      // a badge: each variant, held ones checked (a tap on one takes it back, behind the confirm)
-      menu(e.currentTarget as Element, a.variants.map((v) => ({ label: manualName(v.code, true), checked: !!held?.includes(v.code),
-        onselect: () => (held?.includes(v.code) ? take(v.code) : give(v.code)) })));
-      return;
-    }
+  const clubs = $derived([...data.orgs, ...data.small].filter((o) => o.kind === 'club' && (o.official || o.top)).sort((x, y) => x.name.localeCompare(y.name)));
+  function choices(a: Manual): MenuItem[] | undefined {
+    if (!held) return;
+    if (a.variants) return a.variants.map((v) => ({ label: manualName(v.code, true), checked: held?.includes(v.code),
+      onselect: () => (held?.includes(v.code) ? take(v.code) : give(v.code)) }));
     const code = a.code as Code;
-    if (code === 'honor' && !held?.includes(code)) {
-      writing = !writing;
-      return;
+    if (code === 'club_founder' && !held.includes(code) && clubs.length) {
+      return clubs.map((o) => ({ label: o.name, onselect: () => give(code, o.id) }));
     }
-    if (code === 'club_founder' && !held?.includes(code)) {
-      // its club first: an official one or one at the Ascent's top (the server checks the same)
-      const clubs = [...data.orgs, ...data.small].filter((o) => o.kind === 'club' && (o.official || o.top)).sort((x, y) => x.name.localeCompare(y.name));
-      if (!clubs.length) { say(t('aw.noClub'), 'pleading_face_3d'); return; }
-      menu(e.currentTarget as Element, clubs.map((o) => ({ label: o.name, onselect: () => give(code, o.id) })));
-      return;
-    }
-    if (!held?.includes(code)) give(code);
-    else if (addsUp(code)) menu(e.currentTarget as Element, [
+    if (held.includes(code) && addsUp(code)) return [
       { label: t('aw.oneMore'), onselect: () => give(code) },
       { label: sw('adm.takeBack'), destructive: true, onselect: () => take(code) },
-    ]);
-    else take(code);
+    ];
+  }
+
+  function tap(a: Manual) {
+    if (!held || busy) return;
+    const code = a.code as Code;
+    if (held.includes(code)) void take(code);
+    else if (code === 'honor') writing = !writing;
+    else if (code === 'club_founder') say(t('aw.noClub'), 'pleading_face_3d');
+    else void give(code);
   }
 </script>
 
@@ -101,7 +98,7 @@
   {#each shown as a (a.code)}
     {@const mineV = codesOf(a).filter((c) => held?.includes(c))}
     {@const on = mineV.length > 0}
-    <Chip selected={on} onclick={(e) => held && !busy && tap(a, e)}>
+    <Chip selected={on} menu={choices(a)} disabled={!held || busy} onclick={() => tap(a)}>
       <span class="md"><Medal a={manualMedal(a.code, a.variants?.find((v) => v.code === mineV[0])?.emoji ?? a.emoji, on)} size={24} /></span>
       {manualTitle(a)}{#if a.variants && on}<span class="v">{mineV.map((c) => manualName(c, true)).join(', ')}</span>{/if}
     </Chip>

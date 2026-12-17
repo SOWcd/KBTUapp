@@ -3,21 +3,24 @@
   // Telegram's Back and its menu (or the web app's side pills), where our capsule stands on the other screens: no empty
   // strip under that row. At the right, one "more" button for everything else of the map's (CampusMap's menu): in the
   // row itself, or right under Telegram's own buttons where they hold that corner (fullscreen). The web app's pill is
-  // that button there (no `onmore`). The camera rests the plan below .side (mapCamera.ts).
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  // that button there (no local action). The camera rests the plan below .side (mapCamera.ts).
+  import type { menuAction } from '../../ui/menu';
   import Button from '../../ui/Button.svelte';
-  import { t } from '../../lib/i18n/index.svelte';
   import FloorRail from './FloorRail.svelte';
 
-  let { knob = $bindable(), onWay, floors, routeFloors, cur, kp, dragging, swipeable, swiped, onpick, onmore }: {
+  let { knob = $bindable(), onWay, floors, routeFloors, cur, kp, dragging, swipeable, swiped, onpick, more }: {
     knob: HTMLSpanElement | undefined; onWay: boolean; floors: number[]; routeFloors: Set<number>; cur: number; kp: number; dragging: boolean;
-    swipeable: (el: HTMLElement) => { destroy: () => void }; swiped: () => boolean; onpick: (n: number) => void; onmore?: (e: MouseEvent) => void;
+    swipeable: (el: HTMLElement) => { destroy: () => void }; swiped: () => boolean; onpick: (n: number) => void; more: ReturnType<typeof menuAction>;
   } = $props();
 </script>
 
 <!-- on the way the floors move into the step card -->
 <div class="side" class:away={onWay} inert={onWay}><FloorRail head bind:knob {floors} {routeFloors} {cur} {kp} {dragging} {swipeable} {swiped} {onpick} /></div>
-{#if onmore}<span class="more"><Button kind="glass" size="s" round label={t('common.more')} onclick={onmore}>{#snippet icon()}<Ellipsis size={20} />{/snippet}</Button></span>{/if}
+{#if more}
+  <span class="more"><Button kind="glass" size="s" round label={more.label} haspopup={more.haspopup} onclick={more.run}>
+    {#snippet icon()}{#if more?.icon}<more.icon size={20} />{/if}{/snippet}
+  </Button></span>
+{/if}
 
 <style>
   /* the header's row: the capsule's place (ui/Capsule .cap) at the side pills' height (34 in its 38), 99 px a side left to Telegram's buttons */

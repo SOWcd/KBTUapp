@@ -149,6 +149,7 @@ Shared states: pressed (§7), disabled = opacity .4 and no pointer events, focus
     - Dismiss by dragging >30% or by velocity, by scrim tap, Esc, or the Telegram BackButton.
     - `role="dialog"`, focus trap, focus restored on close.
 12. **Menu** (G3)
+    - A context menu requires at least two items. One item uses the same trigger as a direct action, with its own icon and accessible name. Zero items hide the trigger.
     - Popover 8 from its trigger, radius md, width 220–280.
     - Rows 44h, pad-x 16: body label with a trailing check or icon 20. Section label is micro, text-3. Hairline dividers. Destructive rows use danger text.
     - Opens with scale .9→1 and fade from the trigger origin in 200ms. More than 7 items → use a Sheet.

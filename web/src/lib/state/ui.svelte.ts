@@ -45,13 +45,12 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
   tint?: string | null;
   /** the screen's one action in the web app's top-right pill (ui/StandaloneBar), as the capsule shows its name; null:
    *  it has none (the app menu shows); unset: the one below decides. On a phone inside Telegram that corner is Telegram's, so
-   *  the screen keeps its own button there (`ui.pills`: the pill has it). A direct action only when it is the screen's main,
-   *  harmless one (an event's Share); anything rare or destructive (Report, Delete) goes under ⋯ with its name */
+   *  the screen keeps its own button there (`ui.pills`: the pill has it). Context actions use menuAction from ui/menu. */
   action?: TopAction | null;
   /** what the anonymous counters call it (lib/stats.ts); a generic error toast is counted against the top one that has it */
   stat?: Screen }
 /** run gets the pill's tap, so a menu opens at the pill (ui/menu) */
-interface TopAction { icon: Component<any>; label: string; run: (e: MouseEvent) => void }
+interface TopAction { icon?: Component<any>; label: string; disabled?: boolean; haspopup?: 'menu'; run: (e: MouseEvent) => void }
 export const overlays: Overlay[] = $state([]);
 /** the top-right pill's action: the top overlay that speaks (a titled one, or one that set action) decides, so a
  *  menu or a quiet helper over a screen leaves that screen's action in place */

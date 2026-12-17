@@ -5,6 +5,8 @@
   import Circle from '@lucide/svelte/icons/circle';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import { menu } from '../../ui/menu';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
+  import { SvelteMap } from 'svelte/reactivity';
   import { api, ApiErr, type Id, type ListGuest } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -24,6 +26,7 @@
   import Tag from '../../ui/Tag.svelte';
   import Field from '../../ui/Field.svelte';
   import Button from '../../ui/Button.svelte';
+  import IconButton from '../../ui/IconButton.svelte';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import { checkinMessages } from './checkinMessages';
   import SortChip from '../../ui/SortChip.svelte';
@@ -77,12 +80,22 @@
 
   const err = (e: unknown) => { haptic.error(); say(e instanceof ApiErr && e.code === 'closed' ? t('mk.closed') : errorText(e), 'warning_3d'); };
   const guest = (x: Item) => x.pend ? pend.find((y) => y.key === x.pend) : guestsRead.value?.find((y) => y.person.id === x.uid);
-  async function mark(x: Item, came = true, admit = false) {
+  const marking = new SvelteMap<string, Promise<void>>();
+  function mark(x: Item, came = true) {
+    if (marking.has(x.key)) return;
+    const save = writeMark(x, came).finally(() => marking.delete(x.key));
+    marking.set(x.key, save);
+  }
+  async function writeMark(x: Item, came: boolean, admit = false) {
     if (came) haptic.ok();
     if (!stay.includes(x.key)) stay.push(x.key);
     const was = { at: x.at, manual: x.manual };
     set(x, came ? nowTs() : null, came); // at once; back if the server says no
-    if (came) say(t('mk.marked', { name: x.name.split(' ').slice(0, 2).join(' ') }), 'sparkles_3d', () => void mark(x, false), undefined, true);
+    if (came) say(t('mk.marked', { name: x.name.split(' ').slice(0, 2).join(' ') }), 'sparkles_3d', async () => {
+      await marking.get(x.key);
+      const current = items.find((row) => row.key === x.key);
+      if (current?.at && current.manual) mark(current, false);
+    }, undefined, true);
     try {
       if (x.pend) { await api.tickPending(id, x.pend, came); if (came) { const p = pend.find((y) => y.key === x.pend); if (p) p.came = true; } }
       else if (!came) await api.undoCheckin(id, x.uid!); // not a pending row: a guest going, uid set
@@ -91,7 +104,7 @@
         if (r.result === 'flagged' || r.result === 'ask_org') { // a receipt nobody checked: nothing recorded (server organizing._held)
           set(x, was.at, was.manual);
           if (r.result === 'ask_org') { haptic.error(); say(t('mk.askOrg'), 'warning_3d'); }
-          else if (!admit && await sheets.ask({ title: t('mk.admitAsk'), ok: t('mk.admit'), cancel: t('common.cancel') })) void mark(x, true, true);
+          else if (!admit && await sheets.ask({ title: t('mk.admitAsk'), ok: t('mk.admit'), cancel: t('common.cancel') })) await writeMark(x, true, true);
           return;
         }
         if (!('at' in r)) { set(x, was.at, was.manual); haptic.error(); say(t(checkinMessages[r.result]), 'warning_3d'); return; }
@@ -119,11 +132,10 @@
     try { if (x.pend) await api.tickPending(id, x.pend, true, adult); else await api.markAge(id, x.uid!, adult); }
     catch (e) { put(was); err(e); }
   }
-  function tap(x: Item, ev: MouseEvent) {
-    const el = ev.currentTarget as Element;
-    if (!x.at) { void mark(x); if (ageItems(x).length) menu(el, ageItems(x)); return; }
-    const items = [...ageItems(x), ...(x.manual ? [{ label: t('mk.unmark'), destructive: true, onselect: () => void mark(x, false) }] : [])];
-    if (items.length) { haptic.tap(); menu(el, items); }
+  function checkIn(x: Item, ev: MouseEvent) {
+    const choices = ageItems(x);
+    void mark(x);
+    if (choices.length) menu(ev.currentTarget as Element, choices);
   }
   const sub = (x: Item) => (x.at ? [time(x.at), x.walk ? t('gl.walkTag') : x.manual && t('mk.byHand')] : [!x.app && t('mk.noApp')]).filter(Boolean).join(' · ') || undefined;
 
@@ -184,9 +196,12 @@
             <Row dense title={t('mk.markTeam', { n: rest.length })} accessory="chevron" onclick={() => { for (const x of rest) void mark(x); }} />
           {/if}
           {#each g.rows.slice(0, drawn[i]) as x (x.key)}
-            <Row dense title={x.name} subtitle={sub(x)} onclick={x.at && !x.manual ? undefined : (ev) => tap(x, ev)}>
+            {@const undo = { label: t('mk.unmark'), icon: Undo2, destructive: true, disabled: marking.has(x.key), onselect: () => void mark(x, false) }}
+            <Row dense title={x.name} subtitle={sub(x)} menu={x.at && x.manual && ages ? [...ageItems(x), undo] : undefined}
+              onclick={x.at ? undefined : (ev) => checkIn(x, ev)} trailing={x.at && x.manual && !ages ? undoButton : undefined}>
               {#snippet detail()}{#if x.adult != null}<span class="tg"><Tag tone={x.adult ? 'neutral' : 'warning'}>{t(x.adult ? 'age.adult' : 'age.u18')}</Tag></span>{/if}<span class="ck" class:on={!!x.at}>{#if x.at}<CircleCheck size={24} />{:else}<Circle size={24} />{/if}</span>{/snippet}
             </Row>
+            {#snippet undoButton()}<IconButton size="s" kind="plain" icon={Undo2} label={undo.label} menu={[undo]} />{/snippet}
           {/each}
         </Group>
       {/if}{/each}
