@@ -178,9 +178,9 @@ async def propose(con, cfg, http: httpx.AsyncClient, org: int | None, url: str |
     if not llm.available(cfg) or not stats.bump(con, "grp.look", DAY_MAX):
         _seen.pop(_key(text), None)
         return
-    clean = assistant._fill_contacts(assistant._paras(text, assistant._one_line).strip(), "event")[0][:assistant.FILL_MAX]
+    clean = eventfill._fill_contacts(eventfill._paras(text, assistant._one_line).strip(), "event")[0][:eventfill.FILL_MAX]
     day = time.gmtime(posted + TZ)  # "tomorrow" is the message's tomorrow
-    system = assistant.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + ONE
+    system = eventfill.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + ONE
     try:
         answer, _ = await llm.chat(cfg, http, [{"role": "system", "content": system}, {"role": "user", "content": clean}], con=con,
                                    only=ai.EU_ONLY, chain=ai.chain(cfg), max_tokens=3500, temperature=0.1, check=autoev.answered,
@@ -291,4 +291,4 @@ def sweep(con) -> None:
     con.execute("DELETE FROM group_found WHERE starts_at <= ?", (now(),))
 
 
-from . import assistant, autoev, evgone, fwdev, groupev, search, stats  # noqa: E402  (they import the other domains last too)
+from . import assistant, autoev, eventfill, evgone, fwdev, groupev, search, stats  # noqa: E402  (they import the other domains last too)
