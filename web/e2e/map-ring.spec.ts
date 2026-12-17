@@ -3,16 +3,21 @@
 // CI's artifact `mapring-<n>`): nothing compared.
 import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { test, expect, mapItem } from './fixtures';
+import { test, expect, mapItem, reload } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
 const OUT = 'e2e/results/mapring';
 
-/** the circle's animations, held at `ms` (the page's watcher below paused them as they were made), and painted */
-const seek = (page: Page, ms: number) => page.evaluate(async (t) => {
-  for (const a of document.querySelector('.map-shell')!.getAnimations({ subtree: true })) a.currentTime = t;
-  for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
-}, ms);
+/** the circle's animations, held at `ms` (the page's watcher below paused them as they were made), and painted.
+ *  `frames`: paint with the page's frames; false while the page's clock stands still (its frames stand still with it):
+ *  the browser still paints, so a real moment passes instead */
+const seek = async (page: Page, ms: number, frames = true) => {
+  await page.evaluate(async ([t, f]) => {
+    for (const a of document.querySelector('.map-shell')!.getAnimations({ subtree: true })) a.currentTime = t;
+    if (f) for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+  }, [ms, frames] as const);
+  if (!frames) await page.waitForTimeout(100);
+};
 // (never held at its very end: play() would start it over)
 const release = (page: Page) => page.evaluate(() => {
   for (const a of document.querySelector('.map-shell')?.getAnimations({ subtree: true }) ?? []) a.play(); // a held closing may have been swept meanwhile
@@ -25,6 +30,10 @@ test('the campus map opens in a ring out of its button and closes back into it',
   phone.allow(/\/api\/map\/rooms 404$/);
   phone.allow(/status of 404 \(Not Found\)$/);
   await page.bringToFront(); // animations need a visible page
+  // a held closing never ends, so the overlay's 2-s sweep (ui.svelte.ts close) would take the map away under a slow
+  // shot: the page's timers run on a clock the closing frames stop (it runs on from now till then)
+  await page.clock.install();
+  await reload(page);
   mkdirSync(OUT, { recursive: true });
   const shot = (name: string) => page.screenshot({ path: `${OUT}/${info.project.name}-${name}.png` });
 
@@ -54,7 +63,7 @@ test('the campus map opens in a ring out of its button and closes back into it',
   expect(await page.locator('.map-shell > .panel').evaluate((p) => getComputedStyle(p).clipPath)).toBe('none'); // settled: nothing clipped
   await shot('open-7-settled');
 
-  // a closing overlay is swept away after 2 s (ui.svelte.ts close): one held frame a closing, then one left to run
+  // one held frame a closing, then one left to run
   const reopen = async () => {
     await expect(page.locator('.map-shell')).toHaveCount(0);
     await (await mapItem(page, ru['map.open'] as string)).click();
@@ -64,8 +73,11 @@ test('the campus map opens in a ring out of its button and closes back into it',
   };
   for (const [i, ms] of [0, 120, 240, 340, 400, 430].entries()) {
     await phone.back.press();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 250); // the clock runs on during the round trip
     await expect(rims(page)).toHaveCount(3);
-    await seek(page, ms); await shot(`close-${i + 1}-${ms}ms`);
+    await seek(page, ms, false); await shot(`close-${i + 1}-${ms}ms`);
+    await expect(rims(page), 'the closing was still on the page when its frame was taken').toHaveCount(3);
+    await page.clock.resume();
     await release(page);
     await reopen();
   }
