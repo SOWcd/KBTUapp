@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { Component } from 'svelte';
-  /** onclick gets the tap: a ⋯ opens its Menu at e.currentTarget */
-  type Tool = { icon: Component<any>; label: string; onclick: (e: MouseEvent) => void; badge?: number; on?: boolean };
+  import type { MenuItem } from './menu';
+  type Tool = { icon: Component<any>; label: string; onclick?: (e: MouseEvent) => void; menu?: MenuItem[]; badge?: number; on?: boolean };
 </script>
 
 <script lang="ts">
@@ -16,7 +16,7 @@
 
 <div class="bar" class:glass class:glass-pill={glass} role="toolbar">
   {#each items as it (it.label)}
-    <IconButton kind="plain" icon={it.icon} label={it.label} onclick={it.onclick} badge={it.badge} on={it.on} />
+    <IconButton kind="plain" icon={it.icon} label={it.label} onclick={it.onclick} menu={it.menu} badge={it.badge} on={it.on} />
   {/each}
 </div>
 

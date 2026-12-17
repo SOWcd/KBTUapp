@@ -7,14 +7,25 @@
   //   full     the whole width of its cell, the words centred: a grid of choices (the forum composer's topics)
   // Put a row of them in a scroller with 4 px of block padding, or the 44 px hit areas get clipped.
   import type { Component, Snippet } from 'svelte';
+  import { menuAction, type MenuItem } from './menu';
 
-  type Props = { selected?: boolean; quiet?: boolean; icon?: Component<any>; full?: boolean; onclick?: (e: MouseEvent) => void; children: Snippet };
-  let { selected, quiet = false, icon: Icon, full = false, onclick, children }: Props = $props();
+  type Props = { selected?: boolean; quiet?: boolean; icon?: Component<any>; full?: boolean; onclick?: (e: MouseEvent) => void; children: Snippet;
+    menu?: MenuItem[]; disabled?: boolean };
+  let { selected, quiet = false, icon: Icon, full = false, onclick, children, menu, disabled }: Props = $props();
+  const action = $derived(menu && menuAction(menu));
+  const single = $derived(action && !action.haspopup ? action : null);
 </script>
 
-<button class="fc" class:on={selected} class:full class:quiet aria-pressed={selected} {onclick}>
-  {#if Icon}<span class="ic"><Icon size={16} strokeWidth={2} /></span>{/if}{@render children()}
+{#if !menu || action}
+<button class="fc" class:on={selected} class:full class:quiet aria-pressed={selected} aria-haspopup={action?.haspopup}
+  disabled={disabled || single?.disabled} onclick={action?.run ?? onclick}>
+  {#if single}
+    {#if single.icon}<span class="ic"><single.icon size={16} strokeWidth={2} /></span>{/if}{single.label}
+  {:else}
+    {#if Icon}<span class="ic"><Icon size={16} strokeWidth={2} /></span>{/if}{@render children()}
+  {/if}
 </button>
+{/if}
 
 <style>
   /* quiet fill (the materials' third tier): a flat --fill body on solid ground, no rim, no fringe, no shadow. Glass is

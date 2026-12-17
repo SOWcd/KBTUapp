@@ -7,16 +7,20 @@
   import { orderOf, setOrder, type Order } from '../lib/sort.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { haptic } from '../lib/tg';
-  import { menu } from './menu';
+  import { menuAction } from './menu';
 
   let { list, orders }: { list: string; orders: Order<T>[] } = $props();
   const now = $derived(orderOf(list, orders));
+  const action = $derived(menuAction(orders.map((o) => ({
+    label: t(o.label), checked: o.id === now.id, onselect: () => setOrder(list, o.id),
+  })), { label: `${t('sort.label')}: ${now ? t(now.label) : ''}`, align: 'end' }));
 </script>
 
-<button class="sort" aria-label="{t('sort.label')}: {t(now.label)}" aria-haspopup="menu" onclick={(e) => { haptic.tap();
-  menu(e.currentTarget, orders.map((o) => ({ label: t(o.label), checked: o.id === now.id, onselect: () => setOrder(list, o.id) })), 'end'); }}>
+{#if action}
+<button class="sort" aria-label={action.label} aria-haspopup={action.haspopup} onclick={(e) => { haptic.tap(); action.run(e); }}>
   <ArrowDownUp size={14} strokeWidth={2.2} />{t(now.label)}
 </button>
+{/if}
 
 <style>
   .sort { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 0 var(--s-1);

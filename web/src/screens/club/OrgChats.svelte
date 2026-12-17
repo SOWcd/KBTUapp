@@ -3,6 +3,8 @@
   // invite link, pick the main channel (the page's Subscribe button) and add our bot, which keeps each card current.
   // Saved here at once, not with the profile's Save, like the short links.
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Unlink from '@lucide/svelte/icons/unlink';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import { api, ApiErr, type ChatRoles, type Id, type StudioChat, type SwearRow, type WaitingChat } from '../../lib/api';
   import { say, open, ui } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
@@ -20,7 +22,7 @@
   import Field from '../../ui/Field.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
-  import { menu, type MenuItem } from '../../ui/menu';
+  import type { MenuItem } from '../../ui/menu';
   import ChatTree from './ChatTree.svelte';
   import { moved } from '../../lib/chattree';
   import type { ChatTree as Tree, TreeChat } from '../../lib/api';
@@ -72,11 +74,11 @@
     catch (e) { haptic.error(); say(t(e instanceof ApiErr && e.message === 'rights' ? 'oc.why.rights' : e instanceof ApiErr && e.message === 'taken' ? 'oc.why.taken' : 'common.error'), 'warning_3d'); }
     finally { placing = false; }
   }
-  function placeMenu(c: TreeChat, at: Element) {
-    if (!tree || c.id == null || placing) return;
+  function placeMenu(c: TreeChat): MenuItem[] {
+    if (!tree || c.id == null || placing) return [];
     if (c.by === 'sync') {
-      menu(at, [...(c.sync === 'paused' ? [{ label: t('ct.follow'), onselect: () => follow(c, true) }] : []), { label: t('ct.followOff'), onselect: () => follow(c, false) }]);
-      return;
+      return [...(c.sync === 'paused' ? [{ label: t('ct.follow'), onselect: () => follow(c, true) }] : []),
+        { label: t('ct.followOff'), icon: Unlink, onselect: () => follow(c, false) }];
     }
     const g = c.guess;
     const pick = (label: string, place: 'main' | 'dept' | 'other', tag?: Id) => ({ label, place, tag, likely: g?.place === place && (place !== 'dept' || g.tag === tag) });
@@ -86,7 +88,7 @@
       onselect: () => setPlace(c, o.place, o.tag) }));
     if (c.bot && tree.main?.sync !== 'on') items.push({ label: t('ct.follow'), onselect: () => follow(c, true) });
     if (c.by === 'hand') items.push({ label: t('ct.unplace'), onselect: () => setPlace(c, null) });
-    menu(at, items);
+    return items;
   }
   // back from Telegram's picker: the chat our bot was just added to shows up (the bot links it)
   $effect(() => {
@@ -179,10 +181,10 @@
   const count = (c: StudioChat) => (c.members ? tn(c.kind === 'channel' ? 'clubs.subscribers' : 'chats.members', c.members).replace(String(c.members), compact(c.members)) : '');
   const line = (c: StudioChat) => [c.main ? t('oc.main') : t(`chats.${c.kind}`), count(c), c.closed && t('oc.closed'), c.bot && t('oc.bot')].filter(Boolean).join(' · ');
   const mainOne = $derived(chats.find((c) => c.main));
-  const more = (e: MouseEvent, c: StudioChat) => menu(e.currentTarget as Element, [
+  const more = (c: StudioChat): MenuItem[] => [
     ...(c.kind === 'channel' && !c.closed && !c.main ? [{ label: t('oc.makeMain'), onselect: () => main(c) }] : []),
-    { label: t('oc.drop'), destructive: true, onselect: () => drop(c) },
-  ]);
+    { label: t('oc.drop'), icon: Trash2, destructive: true, onselect: () => drop(c) },
+  ];
 </script>
 
 <div class="oc">
@@ -205,7 +207,7 @@
         {#snippet lead()}<ChatAvatar title={c.title} photo={c.photo} kind={c.kind} size={36} />{/snippet}
         {#snippet trailing()}
           {#if !c.bot}<Button kind="tinted" size="s" onclick={() => openLink(addBotLink(c))}>{t('oc.addBot')}</Button>{/if}
-          <IconButton icon={Ellipsis} label={t('common.more')} kind="plain" size="s" onclick={(e) => more(e, c)} />
+          <IconButton icon={Ellipsis} label={t('common.more')} kind="plain" size="s" menu={more(c)} />
         {/snippet}
       </Row>
     {/each}

@@ -23,7 +23,9 @@
   import { keepAwake } from '../../lib/wake';
   import { QR_TONE } from '../../lib/awards';
   import { readSheet, SheetError } from '../../lib/sheet';
-  import { menu } from '../../ui/menu';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
+  import Unlink from '@lucide/svelte/icons/unlink';
+  import IconButton from '../../ui/IconButton.svelte';
   import '../../lib/qrnow'; // the code in the first frame (lib/qr.svelte.ts)
   import Pane from '../../ui/Pane.svelte';
   import Qr from '../../ui/Qr.svelte';
@@ -121,19 +123,23 @@
   });
 
   /** an action: what it will look like at once, then the server's board; refused: back as it was, and said why */
+  let writing = $state(0);
   async function act(next: RollBoard, send: () => Promise<RollBoard>, why?: (e: unknown) => string | undefined) {
     const was = b!;
+    writing++;
     epoch++; clearTimeout(timer); b = next;
     try { const r = await send(); epoch++; got(r); }
     catch (e) { b = was; haptic.error(); say(why?.(e) ?? t('common.error'), 'warning_3d'); plan(); }
+    finally { writing--; }
   }
   const patch = (key: string, to: Partial<RollRow>): RollRow[] => b!.rows.map((x) => (x.key === key ? { ...x, ...to } : x));
 
-  function hand(r: RollRow, on: boolean) {
+  async function hand(r: RollRow, on: boolean) {
     haptic.tap();
     const id = b!.session;
-    void act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => roll(id, 'hand', { row: r.key, on }));
-    if (on) say(sw('roll.handed', { name: r.name }), 'sparkles_3d', () => hand(r, false));
+    const save = act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => roll(id, 'hand', { row: r.key, on }));
+    if (on) say(sw('roll.handed', { name: r.name }), 'sparkles_3d', () => void save.then(() => undoRow(r, 'hand')));
+    await save;
   }
   function link(o: RollOther, r: RollRow) {
     haptic.ok(); linking = null; tab = 'came';
@@ -144,15 +150,20 @@
   function unlink(r: RollRow) {
     haptic.tap();
     const id = b!.session, user = r.user!;
-    void act({ ...b!, rows: patch(r.key, { how: null, at: null, user: null }), other: [{ user, name: r.name, note: null, at: r.at ?? nowTs(), student: true }, ...b!.other] },
+    return act({ ...b!, rows: patch(r.key, { how: null, at: null, user: null }), other: [{ user, name: r.name, note: null, at: r.at ?? nowTs(), student: true }, ...b!.other] },
       () => roll(id, 'link', { user, row: null }));
   }
-  function tapped(ev: MouseEvent, r: RollRow | RollOther) {
-    if ('key' in r) {
-      if (!r.how) { if (linking) link(linking, r); else hand(r, true); return; }
-      haptic.tap();
-      menu(ev.currentTarget as Element, [r.how === 'hand' ? { label: sw('roll.unhand'), onselect: () => hand(r, false) } : { label: sw('roll.unlink'), onselect: () => unlink(r) }], 'end');
-    } else if (absent.length) { haptic.tap(); linking = r; tab = 'absent'; find = ''; }
+  let undoing = $state<string | null>(null);
+  async function undoRow(r: RollRow, how: RollRow['how']) {
+    if (!how || writing || busy || !b?.rows.some((x) => x.key === r.key && x.how === how && x.user === r.user)) return;
+    undoing = r.key;
+    try { if (how === 'hand') await hand(r, false); else await unlink(r); }
+    finally { undoing = null; }
+  }
+  function tapped(r: RollRow | RollOther) {
+    if (undoing !== null) return;
+    if ('key' in r) { if (linking) link(linking, r); else void hand(r, true); }
+    else if (absent.length) { haptic.tap(); linking = r; tab = 'absent'; find = ''; }
   }
 
   // ---- the list: pasted, or a file read here into the same lines
@@ -164,7 +175,7 @@
     catch (e) { haptic.error(); say(t(e instanceof SheetError && e.message === 'big' ? 'gl.err.big' : e instanceof SheetError && e.message === 'xls' ? 'gl.err.xls' : 'gl.err.read'), 'warning_3d'); }
   }
   async function addList() {
-    if (busy || !b) return;
+    if (busy || undoing !== null || !b) return;
     busy = 'list'; epoch++; clearTimeout(timer);
     try { const r = await roll(b.session, 'list', { text }); epoch++; got(r); text = ''; editing = false; tab = 'absent'; haptic.ok(); }
     catch (e) {
@@ -174,7 +185,7 @@
     } finally { busy = ''; }
   }
   async function clearList() {
-    if (!b || !(await sheets.ask({ title: sw('roll.clear') + '?', text: sw('roll.clearText'), ok: sw('roll.clear'), cancel: t('common.cancel'), danger: true }))) return;
+    if (!b || !(await sheets.ask({ title: sw('roll.clear') + '?', text: sw('roll.clearText'), ok: sw('roll.clear'), cancel: t('common.cancel'), danger: true })) || undoing !== null) return;
     const id = b.session;
     linking = null;
     void act({ ...b, rows: [], other: [...b.rows.filter((r) => r.how === 'scan' && r.user).map((r) => ({ user: r.user!, name: r.name, note: null, at: r.at!, student: true })), ...b.other] }, () => roll(id, 'list', undefined, 'DELETE'));
@@ -264,9 +275,14 @@
               {@const row = 'key' in r ? r : null}
               <Row dense title={r.name} subtitle={(row ? r.note : r.note ?? (!(r as RollOther).student ? sw('roll.guest') : null)) ?? undefined}
                 value={row && !row.how ? undefined : row?.how === 'hand' ? sw('roll.byHand') : r.at ? time(r.at) : undefined}
-                onclick={row || absent.length ? (ev) => tapped(ev, r) : undefined}>
+                trailing={row?.how ? undo : undefined} disabled={undoing !== null} onclick={row && !row.how || !row && absent.length ? () => tapped(r) : undefined}>
                 {#snippet lead()}<span class="st" class:ok={!!row?.how}>{#if row?.how}<CircleCheck size={22} />{:else if row}<Circle size={22} />{:else}<CircleDashed size={22} />{/if}</span>{/snippet}
               </Row>
+              {#snippet undo()}
+                {#if row}<IconButton kind="plain" size="s" disabled={writing > 0}
+                  icon={row.how === 'hand' ? Undo2 : Unlink} label={sw(row.how === 'hand' ? 'roll.unhand' : 'roll.unlink')}
+                  onclick={() => undoRow(row, row.how)} />{/if}
+              {/snippet}
             {/each}
           </Group></div>
         {:else}

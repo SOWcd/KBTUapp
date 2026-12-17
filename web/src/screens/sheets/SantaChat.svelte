@@ -20,7 +20,8 @@
   import Composer from '../../ui/Composer.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
-  import { menu } from '../../ui/menu';
+  import Flag from '@lucide/svelte/icons/flag';
+  import { singleAction } from '../../ui/guard';
 
   let { overlay, event, side, name = '' }: { overlay: Overlay; event: Id; side: 'to' | 'from'; name?: string } = $props();
   const th = $derived(data.santaChat[event]?.[side]);
@@ -57,7 +58,7 @@
       }
     });
   }
-  async function report() {
+  const report = singleAction(async () => {
     if (!(await sheets.ask({ title: t('santa.chatReportAsk'), text: t('santa.chatReportText'), ok: t('santa.chatReportGo'), cancel: t('common.cancel'), danger: true }))) return;
     await changeSantaChat(event, async () => {
       try {
@@ -67,8 +68,7 @@
         haptic.soft(); say(t('santa.chatClosed'), 'locked_3d');
       } catch (e) { if (e instanceof ApiErr && e.code === 'not_found') return gone(); haptic.error(); say(t('common.error'), 'warning_3d'); }
     });
-  }
-  const more = (e: MouseEvent) => menu(e.currentTarget as Element, [{ label: t('cm.report'), destructive: true, onselect: report }], 'start');
+  });
 </script>
 
 <Sheet {overlay} title={t('santa.title')} icon={MessageCircle} tall heading={side === 'to' ? name : t('santa.title')}>
@@ -83,7 +83,7 @@
     <div class="list" bind:this={list} role="log">
       {#each th.msgs as m (m.id)}
         {#if m.mine}<p class="b mine selectable">{m.text}</p>
-        {:else}<button class="b" aria-haspopup="menu" onclick={more}>{m.text}</button>{/if}
+        {:else}<button class="b" aria-label={`${t('cm.report')} · ${m.text}`} onclick={report}>{m.text} <Flag size={14} aria-hidden="true" /></button>{/if}
       {/each}
     </div>
   {/if}

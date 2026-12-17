@@ -31,7 +31,7 @@
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import TelegramMark from '../../ui/TelegramMark.svelte';
-  import { menu, type MenuItem } from '../../ui/menu';
+  import { menuAction, type MenuItem } from '../../ui/menu';
   import { copyText } from '../../ui/copy';
 
   let { overlay, post }: { overlay: Overlay; post: { id: Id; body: string; mine: boolean; anon: boolean; link: string } } = $props();
@@ -94,12 +94,11 @@
   }
 
   // a tap on a comment: what can be done with it
-  function more(e: MouseEvent, c: ChannelComment) {
-    haptic.tap();
+  function more(c: ChannelComment) {
     const items: MenuItem[] = [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) }];
     if (c.mine && c.id > 0) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void drop(c) });
     else if (!c.mine && student && !session.me?.demo) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
-    menu(e.currentTarget as Element, items, c.mine ? 'end' : 'start');
+    return menuAction(items, { align: c.mine ? 'end' : 'start' })!;
   }
 </script>
 
@@ -115,14 +114,16 @@
   {:else}
     <div class="list" bind:this={list}>
       {#each items as c (`${c.tg ? 't' : 'a'}${c.id}`)}
+        {@const action = more(c)}
         {@const who = c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}
         <div class="c" class:mine={c.mine}>
           {#if c.anon}<span class="mask" aria-hidden="true"><VenetianMask size={16} strokeWidth={2} /></span>
           {:else}<Avatar person={c.person ?? { id: (c.name ?? '?').charCodeAt(0), name: c.name ?? '?' }} size={32} tappable={false} />{/if}
           <div class="col">
-            <button class="b" class:new={c.id < 0} class:wait={c.mine && (c.state === 'checking' || c.state === 'soon')} aria-haspopup="menu" onclick={(e) => more(e, c)}>
+            <button class="b" class:new={c.id < 0} class:wait={c.mine && (c.state === 'checking' || c.state === 'soon')} aria-haspopup={action.haspopup} aria-label={action.haspopup ? undefined : `${action.label} · ${c.body}`}
+              onclick={(e) => { haptic.tap(); action.run(e); }}>
               {#if !c.mine}<span class="who"><b class="ellipsis">{who}</b><i>{ago(c.at)}</i></span>{/if}
-              <span class="tx">{c.body}</span>
+              <span class="tx">{c.body}{#if !action.haspopup}<Copy size={14} aria-hidden="true" />{/if}</span>
             </button>
             <!-- mine: the mask's name, when, and where it stands until it is out -->
             {#if c.mine}<span class="st">{#if c.anon}{who} · {/if}{ago(c.at)}{#if c.state !== 'sent'} · <span class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}</span>{/if}
