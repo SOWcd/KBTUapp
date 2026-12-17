@@ -5,9 +5,9 @@
   import Icon, { type IconName } from './Icon.svelte';
 
   // One row (DESIGN.md §10.9). Pressable when it has href/onclick; with `toggle` the whole row is the Switch.
-  let { title, subtitle, icon, avatar, thumb, value, chevron = false, toggle = $bindable(), danger = false, disabled = false, href, onclick, trailing }: {
+  let { title, subtitle, icon, avatar, thumb, value, chevron = false, toggle = $bindable(), inline = false, danger = false, disabled = false, href, onclick, trailing }: {
     title: string; subtitle?: string; icon?: IconName; avatar?: { name: string; src?: string }; thumb?: { src?: string; alt: string; monogram?: string };
-    value?: string; chevron?: boolean; toggle?: boolean; danger?: boolean; disabled?: boolean; href?: string; onclick?: () => void; trailing?: Snippet;
+    value?: string; chevron?: boolean; toggle?: boolean; inline?: boolean; danger?: boolean; disabled?: boolean; href?: string; onclick?: () => void; trailing?: Snippet;
   } = $props();
   const lead = $derived(icon ? 'icon' : avatar ? 'avatar' : thumb ? 'thumb' : 'none');
 </script>
@@ -29,7 +29,7 @@
 {/snippet}
 
 {#if toggle !== undefined}
-  <label class="row lead-{lead}" class:tall={!!subtitle} class:danger class:disabled>{@render body()}</label>
+  <label class="row lead-{lead}" class:tall={!!subtitle} class:inline class:danger class:disabled>{@render body()}</label>
 {:else if href && !disabled}
   <a class="row tap lead-{lead}" class:tall={!!subtitle} class:danger {href}>{@render body()}</a>
 {:else if onclick}
@@ -46,6 +46,8 @@
     -webkit-tap-highlight-color: transparent; transition: background-color var(--dur-instant) var(--ease-standard);
   }
   .tall { min-height: var(--row-h-lg); }
+  .inline { display: inline-flex; width: auto; min-height: var(--size-hit); padding: 0; gap: var(--space-2); font: var(--type-caption); }
+  .inline .mid { flex: none; }
   .lead-icon { --inset: calc(var(--space-4) + var(--icon-l) + var(--space-3)); }
   .lead-avatar { --inset: calc(var(--space-4) + var(--avatar-m) + var(--space-3)); }
   .lead-thumb { --inset: calc(var(--space-4) + var(--thumb) + var(--space-3)); }

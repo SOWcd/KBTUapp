@@ -167,6 +167,9 @@
 
     <section>
       <h2>9 ListRow</h2>
+      <ListRow inline title="Classes" bind:toggle={on} />
+      <ListRow inline title="Classes off" bind:toggle={off} />
+      <ListRow inline title="Classes unavailable" toggle={false} disabled />
       <ListGroup>
         <ListRow icon="calendar" title="My events" chevron onclick={nop} />
         <ListRow icon="users" title="My clubs" value="4" chevron onclick={nop} />

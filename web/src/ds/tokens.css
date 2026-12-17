@@ -215,7 +215,6 @@
   --ratio-compact: 1 / 1;
   --ratio-header: 16 / 9;
   --ratio-today: 4 / 5;                                          /* a Today card, whole: taller with the screen (below) */
-  --today-art-min: 120px;                                        /* the least room its poster keeps over long words */
   --card-compact-w: 160px;
 
   /* ---- Safe areas (Telegram first, env() fallback) ---- */

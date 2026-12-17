@@ -23,8 +23,7 @@
 
   // feed: there are events to show in a row; bar: the Afisha's top row has, with no circles, "More"
   // (List.svelte asks `solo` and calls `openMore`), so it is not drawn here; top: the row leads Today (owner, Dec 10:
-  // the organisations' circles up there, big), so the circles are large with a black-and-white ring. Today has no header:
-  // where there are no side pills (Telegram on a phone) "More" is the last circle, with the map in it
+  // the organisations' circles up there, big), so the circles are large with a black-and-white ring, with no More circle.
   let { feed = false, bar = false, top = false }: { feed?: boolean; bar?: boolean; top?: boolean } = $props();
 
   // fresh each time List comes into view, quietly (the last copy shows meanwhile)
@@ -59,7 +58,7 @@
   export const soloAction = () => !groups.length && action ? { ...action, run: openMore } : null;
 </script>
 
-{#if !groups.length && !(top && !ui.pills)}{#if !bar}
+{#if !groups.length}{#if !bar && !top}
   <!-- no circles: "More" is no chip alone in a row, it is one quiet round button at the right -->
   {#if action}<div class="solo"><button class="dot" data-more aria-haspopup={action.haspopup} aria-label={action.label} onclick={openMore}>{#if action.icon}<action.icon size={18} />{/if}</button></div>{/if}
 {/if}{:else}
@@ -75,10 +74,6 @@
       <b class="ellipsis" use:fit={g.org}>{!few && tight.has(g.org.id) ? g.org.abbr : nameOf(g.org)}</b>
     </button>
   {/each}
-  {#if top && !ui.pills && action}<button class="s more" data-more aria-haspopup={action.haspopup} onclick={openMore}>
-    <span class="ring"><span class="in">{#if action.icon}<action.icon size={24} />{/if}</span></span>
-    <b class="ellipsis">{action.label}</b>
-  </button>{/if}
 </div>
 {/if}
 
