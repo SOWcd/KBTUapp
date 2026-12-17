@@ -9,7 +9,7 @@ const DEMO = 'qa-demo-code-for-a-plain-browser-0123456789'; // server/tools/qa.p
 
 test('a reviewer signs in with username and password on the entrance', async ({ page, qa }) => {
   await page.addInitScript(() => {
-    try { for (const k of ['kb-install', 'kb-open', 'andr.asked', 'andr.went']) localStorage.setItem(k, '1'); localStorage.setItem('kb-lang', 'en'); } catch { /* no storage */ }
+    try { for (const k of ['kb-install', 'kb-open']) localStorage.setItem(k, '1'); localStorage.setItem('kb-lang', 'en'); } catch { /* no storage */ }
   });
   // qa's DOMAIN is the production host, so a POST from 127.0.0.1 fails the origin check: the same code opens the session
   // through the GET link (server tests cover POST /api/web/demo); this checks the form sends the typed password

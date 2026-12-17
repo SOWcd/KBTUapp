@@ -41,7 +41,7 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await page.addInitScript(({ theme, standalone }) => {
       localStorage.setItem('kb-lang', 'ru');
       localStorage.setItem('kb-theme', theme);
-      for (const k of ['kb-install', 'kb-open', 'andr.asked', 'andr.went']) localStorage.setItem(k, '1');
+      for (const k of ['kb-install', 'kb-open']) localStorage.setItem(k, '1');
       if (standalone) Object.defineProperty(navigator, 'standalone', { value: true });
     }, { theme, standalone: host === 'standalone' });
 
