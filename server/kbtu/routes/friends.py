@@ -1,7 +1,7 @@
 """Friends, people you may know, the invite link, a person's page (logic/profiles.py, logic/friends.py)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, Query, Response
 
 from .. import logic
 from ..app import Con, Me, NoStore
@@ -92,8 +92,9 @@ def add(api: APIRouter, s: Setup) -> None:
     # ---- the anonymous New Year pen pal (logic/penpal.py) (ENABLE_PENPAL off: app._DisabledAreas answers 404) ----
 
     @api.get("/api/penpal")  # my consent, the queue or my pair (masks and words), why I may not take part
-    def penpal(con: Con, v: Me, _: NoStore):
-        return logic.penpal.view(con, v)
+    def penpal(con: Con, v: Me, _: NoStore, version: str | None = Query(None, alias="v", max_length=24)):
+        state = logic.penpal.view(con, v, version)
+        return Response(status_code=204, headers={"Cache-Control": "private, no-store"}) if state is None else state
 
     @api.post("/api/penpal/join")  # the rules' box and "I am 18" ticked: into the day's batch
     def penpal_join(con: Con, v: Me, body: dict = Body(...)):

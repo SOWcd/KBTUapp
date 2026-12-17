@@ -367,7 +367,7 @@ export const server = {
   santaReport: (id: Id, side: 'to' | 'from'): Promise<void> => call('POST', `/events/${id}/santa/chat/report`, { side }), // the thread is closed for both and goes to the app's staff
   santaReports: (): Promise<SantaReport[]> => call('GET', '/admin/santa-reports'), // the staff: reported threads, whole
   santaReportDone: (id: Id): Promise<void> => call('POST', `/admin/santa-reports/${id}/done`),
-  penpal: (): Promise<Penpal> => call('GET', '/penpal'), // the New Year pen pal (404 while ENABLE_PENPAL is off)
+  penpal: (version?: string): Promise<Penpal | undefined> => call('GET', version ? `/penpal?v=${version}` : '/penpal'),
   penpalJoin: (consent: string): Promise<Penpal> => call('POST', '/penpal/join', { consent, adult: true }), // errors forbidden <why>, conflict paired, rate_limited penpal_joins, closed
   penpalLeave: (): Promise<Penpal> => call('POST', '/penpal/leave'), // out of the queue or the pair, or done with an ended one
   penpalWrite: (text: string): Promise<SantaMsg> => call('POST', '/penpal/msgs', { text }), // the server cuts links, handles and phone numbers; errors rate_limited, closed

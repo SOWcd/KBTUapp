@@ -1030,7 +1030,7 @@ export interface SantaChats { to: SantaThread | null; from: SantaThread | null }
 /** The New Year pen pal as I see it (server logic/penpal.py view). why: I may not take part (need_student, staff,
  *  banned, young); waiting: when the day's batch runs; pair: two masks (indexes the app names, pp.mask0..15), never
  *  a person; ended: 'left' (the other side left, was banned or reported it) or 'reported' (I did), its words gone */
-export interface Penpal { consent: boolean; joinsLeft: number; open: boolean; why?: 'need_student' | 'staff' | 'banned' | 'young'; waiting?: Ts;
+export interface Penpal { consent: boolean; joinsLeft: number; open: boolean; why?: 'need_student' | 'staff' | 'banned' | 'young'; waiting?: Ts; v?: string;
   pair?: { me: number; other: number; at: Ts; ended: null | 'left' | 'reported'; msgs: SantaMsg[] } }
 type PenpalSide = { person: PersonRef | null; mask: number; banned: boolean }
 /** a reported pen pal thread, for the app's staff alone: both people and masks, by: the side that reported it */
