@@ -131,13 +131,13 @@ def test_three_languages_are_kept():
     """An announcement in ru, kk and en: the fill gives the other two as written, and the save keeps them as the
     event's translations (lang set: the AI translator skips it); two languages or a bad shape: nothing."""
     import json
-    from kbtu.logic import assistant, organizing
+    from kbtu.logic import eventfill, organizing
     got = {"title": "Stretching", "description": "Come", "lang": "en",
            "tr": {"kk": {"title": "\u0421\u0442\u0440\u0435\u0442\u0447\u0438\u043d\u0433", "description": "a\n\n\n\nb"}, "ru": {"title": "\u0420\u0430\u0441\u0442\u044f\u0436\u043a\u0430", "description": "c"}}}
-    out = assistant.filled(json.dumps(got))
+    out = eventfill.filled(json.dumps(got))
     assert out["tr"]["lang"] == "en" and out["tr"]["kk"]["description"] == "a\n\nb" and set(out["tr"]) == {"lang", "kk", "ru"}
-    assert "tr" not in assistant.filled(json.dumps({**got, "tr": {"kk": got["tr"]["kk"]}}))
-    assert "tr" not in assistant.filled(json.dumps({**got, "lang": None}))
+    assert "tr" not in eventfill.filled(json.dumps({**got, "tr": {"kk": got["tr"]["kk"]}}))
+    assert "tr" not in eventfill.filled(json.dumps({**got, "lang": None}))
     f = organizing._own_tr({"tr": out["tr"]}, {"description": "Come"})
     assert f["lang"] == "en" and set(json.loads(f["i18n"])) == {"kk", "ru"}
     assert organizing._own_tr({"tr": {"lang": "en", "kk": {"title": "x", "description": ""}}}, {"description": ""}) == {}

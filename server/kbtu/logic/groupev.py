@@ -1,7 +1,7 @@
 """Plans found in a club's own group chat (owner, Nov 30: "the bot parses everything, a person only confirms publishing").
 A NEW message in a group linked to an org (its chat card or its chat sync, never an event's group or a chat no org
 holds; bot_groups._plan) that looks like a plan (`worth`: a date or time cue and enough words, no model) gets ONE model
-call: the event form's fill prompt (assistant.FILL) with GROUP below, which may say it's no plan. A plan with a future
+call: the event form's fill prompt (eventfill.FILL) with GROUP below, which may say it's no plan. A plan with a future
 day and time becomes a DRAFT of that org, never published by itself (orgs.auto_publish is for channel posts only,
 autoev.py): an event open to students as an event draft, the club's own gathering ("teambuilding tomorrow at 6, I'll
 order pizza") as a members-only meeting draft, as Studio makes them. Its leaders see it on top of Studio (and the app's
@@ -67,15 +67,15 @@ def claim(con, oid: int, text: str, posted: int) -> list[dict] | None:
             return None
         con.execute("INSERT INTO group_looks (org_id, at) VALUES (?, ?)", (oid, now()))
     day = time.gmtime(posted + TZ)
-    system = assistant.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + GROUP
-    return [{"role": "system", "content": system}, {"role": "user", "content": text.strip()[:assistant.FILL_MAX]}]
+    system = eventfill.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + GROUP
+    return [{"role": "system", "content": system}, {"role": "user", "content": text.strip()[:eventfill.FILL_MAX]}]
 
 
 def made(con, oid: int, answer: str, url: str | None) -> int | None:
     """The model's answer as the org's draft: its id; the same plan's draft its description grew in; None when it's no
     plan, has no future day and time, or the org has that event already."""
     x = assistant._parse(answer) or {}
-    f = assistant.filled(answer)
+    f = eventfill.filled(answer)
     if x.get("event") is False or not {"title", "date", "start"} <= f.keys():
         return None
     starts = at(f["date"], f["start"])
@@ -150,5 +150,5 @@ def sweep(con) -> None:
         con.execute("DELETE FROM group_looks WHERE at <= ?", (now() - 86400,))
 
 
-from . import assistant, autoev, evgone, groupfind, organizing  # noqa: E402  (they import the other domains last too)
+from . import assistant, autoev, eventfill, evgone, groupfind, organizing  # noqa: E402  (they import the other domains last too)
 from .seats import notify  # noqa: E402

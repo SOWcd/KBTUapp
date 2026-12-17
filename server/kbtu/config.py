@@ -36,6 +36,7 @@ class Config:
     # logic/tgcomments.py); 0: all of it off. Never the events channel's group: the bot would take its post copies as
     # this group's and never comment under them
     tgc_chat: int = 0
+    forum_group: int = 0        # FORUM_GROUP: the same discussion group; tgc_chat is the existing bot setting
     # the forum channel itself (@KBTUappForum's chat id, -100...): students post from the app, the bot publishes after
     # the AI's or a moderator's yes (logic/fchannel.py); 0: off
     forum_channel: int = 0
@@ -146,7 +147,7 @@ class Config:
     def __post_init__(self) -> None:
         if not self.enable_forum:
             for name, off in (("forum", False), ("forum_founder", False), ("forum_channel", 0),
-                              ("tgc_chat", 0), ("subjects_file", "")):
+                              ("tgc_chat", 0), ("forum_group", 0), ("subjects_file", "")):
                 object.__setattr__(self, name, off)
 
 
@@ -216,6 +217,7 @@ def load() -> Config:
     # open leaves an empty folder; a fresh database there would look like a working app with nobody in it
     if env.get("DB_MUST_EXIST") == "1" and not Path(db_path).is_file():
         raise SystemExit(f"{db_path} is missing (vault locked?). A brand-new install sets DB_MUST_EXIST=0 once")
+    forum_group = int((env.get("FORUM_GROUP") or env.get("TG_COMMENTS_CHAT") or "").strip() or 0)
     return Config(
         bot_token=token,
         token_key=key,
@@ -240,7 +242,8 @@ def load() -> Config:
         **{f"wallet_{k}": s(f"WALLET_PASS_{k.upper()}") for k in ("cert", "key", "type_id")},
         forum=env.get("FORUM", "0") == "1",
         forum_founder=env.get("FORUM", "0") == "founder",
-        tgc_chat=int((env.get("FORUM_GROUP") or env.get("TG_COMMENTS_CHAT") or "").strip() or 0),  # Accept TG_COMMENTS_CHAT so existing deployments can keep their configuration.
+        tgc_chat=forum_group,  # Accept TG_COMMENTS_CHAT so existing deployments can keep their configuration.
+        forum_group=forum_group,
         forum_channel=int(s("FORUM_CHANNEL") or 0),
         ms_age_cutoff=_month_day(s("MS_AGE_CUTOFF")),
         munito_keys=tuple(k for k in (s(f"MUNITO_API_KEY{n}") for n in ("", *map(str, range(2, 10)))) if k),  # KEY, KEY2..KEY9

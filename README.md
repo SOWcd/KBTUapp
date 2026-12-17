@@ -109,6 +109,13 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 - `NEWS_CHANNEL`: the news channel (default `@KBTUevents`; the old name `EVENTS_CHANNEL` still read).
 - `FORUM_CHANNEL=<chat id>`: the forum channel: students post from the app, the bot publishes (`logic/fchannel.py`).
   `FORUM_GROUP`: its discussion group.
+- `forum_answers` in `meta`: off unless exactly `on`. After approving `fch_answer` in ru/kk/en, the owner can run
+  `python -m kbtu.admin forum-answers on`; `off` cancels pending invitations. Questions with `?`, no comments or
+  pending replies, and no poll wait four hours and expire after 48 hours. Up to three recent public participants in
+  question threads with the same topic are invited (no school or anonymous-comment matching), at most six across
+  the forum per rolling day and one per person, shared with hot/reaction notices and pen pal invitations. Existing
+  Forum activity settings and the message's off button apply; quiet hours and the broadcast cooldown apply too.
+  Telegram only, one attempt, with eligibility checked again at the send slot. The approval flag stays off at deploy.
 - `DOCS=1`: the assistant answers from the university's documents (`kbtu/docs.py`, a separate file at `DOCS_DB`, default
   next to the database; built by hand, README). Word search runs locally on the server.
 - `TIKTOK=1` enables captionless group replies to TikTok, YouTube Shorts, youtu.be videos under three minutes, and Instagram reels and posts (`kbtu/tiktok.py`). A post of photos, or a carousel of photos and videos, goes as one album of its first 10 items: an item that fails is left out, and its files together stay within one 50 MB upload. Instagram stories only with `INSTAGRAM_COOKIES` (below). Tikwm resolves TikTok videos and photo albums. yt-dlp resolves YouTube and Instagram. Videos use the highest compatible H.264/AAC resolution within 50 MB. Each worker caches Telegram file IDs and tries direct HTTPS files up to 20 MB before uploading. Failures are silent. All sources share `CHAT_CAP` per chat per minute and skip bots, stale messages, banned users and the forum discussion group.
