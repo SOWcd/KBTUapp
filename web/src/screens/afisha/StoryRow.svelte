@@ -15,8 +15,7 @@
   import Play from '@lucide/svelte/icons/play';
   import Images from '@lucide/svelte/icons/images';
   import Newspaper from '@lucide/svelte/icons/newspaper';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import { menu } from '../../ui/menu';
+  import { menuAction } from '../../ui/menu';
   import { irisFrom } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
@@ -53,23 +52,22 @@
     { icon: Images, label: t('gallery.title'), go: (e: MouseEvent) => { irisFrom(e); sheets.gallery(); } },
     { icon: Newspaper, label: t('page.news'), go: (e: MouseEvent) => { irisFrom(e); sheets.news(); } },
   ]);
-  export const solo = (): boolean => !groups.length;
-  export function openMore(ev: MouseEvent) {
-    haptic.select();
-    const from = { currentTarget: ev.currentTarget } as MouseEvent; // the menu's pick has no event of its own: the circle is where it opens from
-    menu(ev.currentTarget as Element, more.map((m) => ({ label: m.label, icon: m.icon, onselect: () => m.go(from) })), 'end');
-  }
+  const action = $derived(menuAction(more.map((m) => ({
+    label: m.label, icon: m.icon, onselect: (anchor) => m.go({ currentTarget: anchor } as unknown as MouseEvent),
+  })), { align: 'end' }));
+  function openMore(e: MouseEvent) { haptic.select(); action?.run(e); }
+  export const soloAction = () => !groups.length && action ? { ...action, run: openMore } : null;
 </script>
 
 {#if !groups.length && !(top && !ui.pills)}{#if !bar}
   <!-- no circles: "More" is no chip alone in a row, it is one quiet round button at the right -->
-  <div class="solo"><button class="dot" data-more aria-haspopup="menu" aria-label={t('common.more')} onclick={openMore}><Ellipsis size={18} /></button></div>
+  {#if action}<div class="solo"><button class="dot" data-more aria-haspopup={action.haspopup} aria-label={action.label} onclick={openMore}>{#if action.icon}<action.icon size={18} />{/if}</button></div>{/if}
 {/if}{:else}
 <div class={['row hscroll', { few, top }]}>
   <!-- first, before the clubs: at the row's end it was off the screen once three clubs had stories -->
-  {#if !top}<button class="s more" data-more aria-haspopup="menu" onclick={openMore}>
-    <span class="ring"><span class="in">{#if few}<Ellipsis size={18} />{:else}<span class="four" class:three={more.length === 3}>{#each more as m (m.label)}<m.icon size={15} strokeWidth={2} />{/each}</span>{/if}</span></span>
-    <b class="ellipsis">{t('common.more')}</b>
+  {#if !top && action}<button class="s more" data-more aria-haspopup={action.haspopup} onclick={openMore}>
+    <span class="ring"><span class="in">{#if (few || !action.haspopup) && action.icon}<action.icon size={18} />{:else}<span class="four" class:three={more.length === 3}>{#each more as m (m.label)}<m.icon size={15} strokeWidth={2} />{/each}</span>{/if}</span></span>
+    <b class="ellipsis">{action.label}</b>
   </button>{/if}
   {#each groups as g, i (g.org.id)}
     <button class="s" class:new={g.unread} onclick={() => sheets.stories(groups, i)}>
@@ -77,9 +75,9 @@
       <b class="ellipsis" use:fit={g.org}>{!few && tight.has(g.org.id) ? g.org.abbr : nameOf(g.org)}</b>
     </button>
   {/each}
-  {#if top && !ui.pills}<button class="s more" data-more aria-haspopup="menu" onclick={openMore}>
-    <span class="ring"><span class="in"><Ellipsis size={24} /></span></span>
-    <b class="ellipsis">{t('common.more')}</b>
+  {#if top && !ui.pills && action}<button class="s more" data-more aria-haspopup={action.haspopup} onclick={openMore}>
+    <span class="ring"><span class="in">{#if action.icon}<action.icon size={24} />{/if}</span></span>
+    <b class="ellipsis">{action.label}</b>
   </button>{/if}
 </div>
 {/if}

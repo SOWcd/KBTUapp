@@ -36,8 +36,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { theme, reveal, paintFor, type Theme } from '../../lib/state/theme.svelte';
   import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
-  import { menu } from '../../ui/menu';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import { menuAction } from '../../ui/menu';
   import Sun from '@lucide/svelte/icons/sun';
   import Moon from '@lucide/svelte/icons/moon';
   import Armchair from '@lucide/svelte/icons/armchair';
@@ -193,15 +192,12 @@
 
   // the one button at the top right: the map's other look (named, with its sun or moon), then "free now"; on the way
   // only the look. Tiles, as the app's own menu at that corner (ui/StandaloneBar)
-  function more(e: MouseEvent) {
-    const from = e.currentTarget as Element, onWay = !!rt.route;
-    menu(from, [
-      { label: t(look === 'dark' ? 'theme.light' : 'theme.dark'), icon: look === 'dark' ? Sun : Moon, instant: true, onselect: () => flip(from) },
-      ...(week && !onWay ? [{ label: t('map.freeNow'), icon: Armchair, checked: freeOn, onselect: toggleFree }] : []),
-    ], 'end', 'tiles');
-  }
+  const more = $derived(menuAction([
+    { label: t(look === 'dark' ? 'theme.light' : 'theme.dark'), icon: look === 'dark' ? Sun : Moon, instant: true, onselect: flip },
+    ...(week && !rt.route ? [{ label: t('map.freeNow'), icon: Armchair, checked: freeOn, onselect: toggleFree }] : []),
+  ], { align: 'end', look: 'tiles' }));
   // the web app's top-right pill is that button (ui/StandaloneBar); inside Telegram on a phone the map draws its own (MapTopRow)
-  $effect(() => { overlay.action = ui.pills ? { icon: Ellipsis, label: t('common.more'), run: more } : undefined; });
+  $effect(() => { overlay.action = ui.pills ? more : undefined; });
 
   // ---- floors: a tap on the rail, a drag along it, or a sideways swipe on the map while it's zoomed out. The floors
   // share one frame, so another floor keeps the view and only the tiles change; the knob springs over with the jelly
@@ -362,7 +358,7 @@
     </div>
   </div>
   <!-- the top: the floors, and the "more" button where the web app's pill doesn't carry it -->
-  <MapTopRow bind:knob onWay={!!rt.route} floors={FLOORS} {routeFloors} {cur} {kp} {dragging} {swipeable} swiped={railSwiped} onpick={goTo} onmore={ui.pills ? undefined : more} />
+  <MapTopRow bind:knob onWay={!!rt.route} floors={FLOORS} {routeFloors} {cur} {kp} {dragging} {swipeable} swiped={railSwiped} onpick={goTo} more={ui.pills ? null : more} />
   <!-- the credit under the map, and the search -->
   <MapDock away={pad || card || routing} note={t(cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
   {#if card}

@@ -27,10 +27,11 @@
   import { coverFor, focusPos } from '../../../lib/photo';
   import { shortOf } from '../../../lib/short';
   import { service } from '../../../lib/clubs';
+  import type { eventPlace } from '../../../lib/map';
 
-  // from: the poster that was tapped; ours: the place is on our map (its icon, not the pin); view: pictures in the photo viewer
-  let { overlay, id, e, from, preview, ours, view, share }: { overlay: Overlay; id: Id; e: EventCard; from?: Element | null; preview: boolean;
-    ours: boolean; view: (list: Media[], i: number) => void; share: () => void } = $props();
+  // from: the poster that was tapped; route: the kind of place; view: pictures in the photo viewer
+  let { overlay, id, e, from, preview, route, view, share }: { overlay: Overlay; id: Id; e: EventCard; from?: Element | null; preview: boolean;
+    route?: NonNullable<ReturnType<typeof eventPlace>>['kind']; view: (list: Media[], i: number) => void; share: () => void } = $props();
 
   const cancelled = $derived(e.status === 'cancelled');
   const look = $derived(preview ? 'card' : eventLook);
@@ -62,7 +63,7 @@
     {#if cancelled}<p class="cancel">{t('event.cancelledLong')}</p>{/if}
     <p class="when">{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : relDay(e.startsAt)}, {time(e.startsAt)}{endTime(e.startsAt, e.endsAt) ? ' – ' + endTime(e.startsAt, e.endsAt) : ''}</p>
     <!-- words only (the slab takes no taps): the row below is the way there -->
-    {#if e.place.trim() || e.online || (!e.santa && !e.placeUrl)}<p class="where">{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if ours}<MapIcon size={14} strokeWidth={1.75} />{:else}<MapPin size={14} strokeWidth={1.75} />{/if}<span>{placeOf(e.place, e.online)}</span></p>{/if}
+    {#if e.place.trim() || e.online || (!e.santa && !e.placeUrl)}<p class="where">{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if route === 'room'}<MapIcon size={14} strokeWidth={1.75} />{:else if route || !e.place.trim()}<MapPin size={14} strokeWidth={1.75} />{/if}<span>{placeOf(e.place, e.online)}</span></p>{/if}
     {#if e.guestHost}<p class="where">{t('event.with', { host: e.guestHost })} · {t('event.notKbtu')}</p>{/if}
   </div>
 {/snippet}

@@ -13,7 +13,7 @@
   import Flag from '@lucide/svelte/icons/flag';
   import Lock from '@lucide/svelte/icons/lock';
   import IconButton from '../../ui/IconButton.svelte';
-  import { menu, type MenuItem } from '../../ui/menu';
+  import type { MenuItem } from '../../ui/menu';
   import Hero from '../profile/Hero.svelte';
   import PersonCv from '../profile/PersonCv.svelte';
   import Streak from '../profile/Streak.svelte';
@@ -201,14 +201,14 @@
       on ? 'none' : shown.friendship, true)) p = before;
   }
   // the ⋯: a nick, an own photo or "about me" that shouldn't be there goes to the admin's queue; the red ones ask first
-  function more(e: MouseEvent) {
-    if (!shown) return;
+  const more = $derived.by((): MenuItem[] => {
+    if (!shown) return [];
     const name = shown.name, items: MenuItem[] = [{ label: t('person.report'), icon: Flag, onselect: () => sheets.report('user', id, name) }];
     if (shown.blocked) items.push({ label: t('person.unblock'), onselect: () => void block(false) });
     if (shown.friendship === 'friends') items.push({ label: t('fr.remove'), destructive: true, onselect: () => void unfriend() });
     if (!shown.blocked) items.push({ label: t('person.block'), destructive: true, onselect: () => void block(true) });
-    menu(e.currentTarget as Element, items, 'end');
-  }
+    return items;
+  });
   const tg = () => openLink(`https://t.me/${encodeURIComponent(shown!.username!)}`);
 </script>
 
@@ -216,7 +216,7 @@
   {#if shown}
     <div class="top">
       <!-- in the gap beside the strap, where Profile keeps its gear -->
-      {#if p && !me && session.me?.student}<span class="more"><IconButton icon={Ellipsis} size="s" label={t('common.more')} onclick={more} /></span>{/if}
+      {#if p && !me && session.me?.student}<span class="more"><IconButton icon={Ellipsis} size="s" label={t('common.more')} menu={more} /></span>{/if}
       <!-- no award shelf on the card here: the sheet lists every award below it, the showcase first ("Awards"
            showed twice) -->
       <Hero p={shown} shelf={false} />

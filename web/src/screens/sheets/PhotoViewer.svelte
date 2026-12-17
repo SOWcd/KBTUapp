@@ -12,11 +12,10 @@
   import { calm } from '../../ui/fold';
   import Images from '@lucide/svelte/icons/images';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Flag from '@lucide/svelte/icons/flag';
   import Trash from '@lucide/svelte/icons/trash-2';
   import { onMount, tick, untrack } from 'svelte';
-  import { menu } from '../../ui/menu';
+  import { menuAction } from '../../ui/menu';
   import { singleAction } from '../../ui/guard';
   import { dayMonth, nowTs, parts } from '../../lib/time';
   import type { AlbumPhoto } from '../../lib/api';
@@ -338,7 +337,7 @@
     await tick();
     if (!overlay.closing) strip.scrollLeft = at * strip.clientWidth;
   });
-  // report another's photo, delete mine (or any, for the club's Head+ in its album): the island's buttons, the top pill's ⋯ menu
+  // Report another's photo or remove one I can manage: the island's buttons or the top pill's actions.
   const moreActs = $derived(list[at] ? [
     ...(!list[at].mine ? [{ label: t('cm.report'), icon: Flag, onselect: report }] : []),
     ...(onremove && list[at].canDelete ? [{ label: t(data.galleryPost ? 'gallery.delete' : 'album.remove'), icon: Trash, destructive: true, onselect: remove }] : []),
@@ -347,10 +346,8 @@
   const said = $derived(!!list[at] && (!!list[at].by || !!list[at].event));
   const tools = $derived(ui.pills ? [] : moreActs);
   const island = $derived(said || tools.length > 0);
-  // with the side pills (ui.pills): the top pill is ⋯ with the photo's actions under their names, even a lone one: a
-  // rare or red action (Report, Delete) is never one blind tap where the app's menu stood a moment ago
   $effect(() => {
-    overlay.action = !ui.pills ? undefined : moreActs.length ? { icon: Ellipsis, label: t('common.more'), run: (e) => menu(e.currentTarget as Element, moreActs, 'end') } : null;
+    overlay.action = ui.pills ? menuAction(moreActs, { align: 'end' }) : undefined;
   });
   // the day it was taken; the year too when it isn't this one
   const when = (ts: number) => dayMonth(ts) + (parts(ts).y !== parts(nowTs()).y ? ` ${parts(ts).y}` : '');

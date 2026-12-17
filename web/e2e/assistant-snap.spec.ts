@@ -103,6 +103,10 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
       }), 'no tap reaches the Forum').toBe(false);
       await page.screenshot({ path: `e2e/results/assistant-forum/${host}-${width}-${theme}-${phase}.png` });
     };
+    // The held exit never fires its onfinish, so the overlay's 2-s safety sweep (ui.svelte.ts) would take the layer away
+    // mid-check on a slow runner: the page's timers stand still while the close frames are looked at (the clock runs
+    // on during the round trip, so the pause lands 250 ms ahead, well inside the sweep's first second)
+    const holdTimers = async () => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 250);
     const frames = async (phase: string) => {
       for (const at of MOMENTS) {
         await moveMotion(page, at);
@@ -121,7 +125,9 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
     await covered('answer');
     await back();
+    await holdTimers();
     await frames('close');
+    await page.clock.resume();
     await expect(sheet).toHaveCount(0);
     await expect(ground).toHaveCount(0);
     // A saved conversation has no large sphere: its opening takes the separate lift animation.
@@ -129,7 +135,9 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await frames('reopen');
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
     await back();
+    await holdTimers();
     await frames('close-saved');
+    await page.clock.resume();
     await expect(sheet).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openKri();

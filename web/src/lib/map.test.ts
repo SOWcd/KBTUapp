@@ -123,7 +123,7 @@ it('the institutes off campus', () => {
   expect(awayOf('314')).toBe(null);
 });
 
-it('opens the campus map or 2GIS for every event venue', () => {
+it('opens the campus map or 2GIS for known event venues', () => {
   const link = 'https://2gis.kz/almaty/geo/1';
   expect(eventPlace('Room 412', link)).toEqual({ kind: 'room', floor: 4 });
   expect(eventPlace('45')).toEqual({ kind: 'room', floor: 0 });
@@ -134,6 +134,9 @@ it('opens the campus map or 2GIS for every event venue', () => {
   expect(eventPlace('\u0410\u0431\u0430\u044f 157/3 #2')?.url).toBe('https://2gis.kz/almaty/search/%D0%90%D0%B1%D0%B0%D1%8F%20157%2F3%20%232');
   expect(eventPlace('PlatformA', 'https://2gis.kz.example.org/path')?.url).toBe('https://2gis.kz/almaty/search/PlatformA');
   expect(eventPlace('PlatformA', link)?.url).toBe(link);
+  expect(eventPlace('Halyk Arena')?.url).toBe('https://2gis.kz/almaty/search/Halyk%20Arena');
+  expect(eventPlace('Minecraft')).toBeNull();
+  expect(eventPlace('Minecraft', 'https://2gis.kz.example.org/path')).toBeNull();
   expect(eventPlace('', link)?.url).toBe(link);
   expect(eventPlace(' ')).toBeNull();
   // the campus's own places the map can't point at stay plain, never a search across Almaty

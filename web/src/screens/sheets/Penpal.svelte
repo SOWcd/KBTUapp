@@ -14,7 +14,6 @@
   // As tall as what it says (a long chat scrolls inside): Profile and my badge stay in sight above it.
   import { tick } from 'svelte';
   import Mail from '@lucide/svelte/icons/mail';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { api, ApiErr, type SantaMsg } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -28,7 +27,6 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
-  import { menu } from '../../ui/menu';
 
   let { overlay }: { overlay: Overlay } = $props();
   const mask = (n: number) => t(`pp.mask${n}` as 'pp.mask0');
@@ -82,17 +80,17 @@
   async function stopWaiting() {
     try { last = await api.penpalLeave(); haptic.soft(); } catch (e) { fail(e); }
   }
-  const more = (e: MouseEvent) => menu(e.currentTarget as Element, [
+  const more = $derived([
     { label: t('cm.report'), onselect: report },
     { label: t('pp.leave'), destructive: true, onselect: leave },
-  ], 'end');
+  ]);
   const at = $derived(last?.waiting ? time(last.waiting) : '');
   const today = $derived(!!last?.waiting && dayNo(last.waiting) === dayNo(nowTs()));
 </script>
 
 <Sheet {overlay} title={t('pp.title')} icon={Mail} heading={live && pair ? mask(pair.other) : t('pp.title')}>
   {#snippet actions()}
-    {#if live}<Button kind="secondary" size="s" round label={t('pp.more')} onclick={more}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button>{/if}
+    {#if live}<Button kind="secondary" size="s" round label={t('pp.more')} menu={more} />{/if}
   {/snippet}
 
   {#if !last}

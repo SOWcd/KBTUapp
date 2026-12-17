@@ -69,7 +69,7 @@
     haptic.select();
     if (it.instant) { gone = true; refocus(); removeOverlay(overlay.id); flushSync(); }
     else close(overlay.id, false);
-    it.onselect();
+    it.onselect(anchor);
   }
 
   function key(e: KeyboardEvent) {

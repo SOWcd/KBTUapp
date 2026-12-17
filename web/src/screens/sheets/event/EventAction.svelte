@@ -14,6 +14,7 @@
   import { inner } from '../../../lib/perms';
   import { t, money } from '../../../lib/i18n/index.svelte';
   import { relDay, time, nowTs } from '../../../lib/time';
+  import { appStartParam } from '../../../lib/links';
   import { openLink } from '../../../lib/tg';
   import { sheets } from '../../../lib/state/sheets';
 
@@ -23,6 +24,7 @@
   let { id, e, detail, preview, crew, going, inLine, full, cancelled, started, over, shut, regShut, teamOnly, asked, adding, pick, all }: Props = $props();
 
   const st = $derived(e.my?.status);
+  const signup = $derived(e.externalUrl ? appStartParam(e.externalUrl) : undefined);
   // ponytail: asking to come as a guest is off (owner, Nov 14, people lost at the Talent Show door): the club's own people
   // read a plain no; the ask flow (server seats.team_ask) stays for when it comes back, its button here in git history
   const noGuest = $derived(teamOnly && !cancelled && !over && !e.externalUrl);
@@ -59,6 +61,8 @@
     <Button kind="secondary" size="l" full onclick={all}>{#snippet icon()}<Images size={18} />{/snippet}{t('album.see')}</Button>
   {:else if over}
     <Button kind="neutral" size="l" full disabled>{t('event.over')}</Button>
+  {:else if signup}
+    <Button kind="primary" size="l" full onclick={() => sheets.deepLink(signup)}>{t('event.register')}</Button>
   {:else if e.externalUrl}
     <Button kind="primary" size="l" full onclick={() => openLink(e.externalUrl!)}>{#snippet icon()}<ExternalLink size={18} />{/snippet}{t(e.externalUrl.startsWith('https://t.me/') ? 'event.externalTg' : 'event.external')}</Button>
   {:else if teamOnly}

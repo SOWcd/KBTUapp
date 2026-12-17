@@ -21,6 +21,7 @@
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Link from '@lucide/svelte/icons/link';
+  import Send from '@lucide/svelte/icons/send';
   import FileText from '@lucide/svelte/icons/file-text';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -30,6 +31,7 @@
   import IconButton from '../../ui/IconButton.svelte';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
+  import DiscordMark from '../../ui/DiscordMark.svelte';
   import Santa from './Santa.svelte';
   import Tag from '../../ui/Tag.svelte';
   import Avatar from '../../ui/Avatar.svelte';
@@ -51,7 +53,7 @@
   import EventAction from './event/EventAction.svelte';
   import { eventPlace } from '../../lib/map';
   import { meetHost } from '../../lib/meet';
-  import { eventLinks } from '../../lib/eventLinks';
+  import { eventDescription, eventLinks } from '../../lib/eventLinks';
   import { endOf } from '../../lib/eventTime';
   import { api, ApiErr, translated, type EventCard, type EventFull, type EventUpdate, type Id, type Media } from '../../lib/api';
   import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
@@ -112,12 +114,13 @@
   // the tap was a touch): the header first, the first screen next, then what is below it
   const after = (fn: () => void) => { let k = 0; const f = requestAnimationFrame(() => (k = setTimeout(fn) as unknown as number)); return () => { cancelAnimationFrame(f); clearTimeout(k); }; };
   onMount(() => { let stop = after(() => { soon = true; stop = after(() => (later = true)); }); return () => stop(); });
-  const about = $derived(preview ? preview.description : detail?.description);
   let raw = $state(false); // the description as typed, not the AI's translation
   const aiAbout = $derived(!preview && !!detail && translated(detail, 'description'));
-  // the description's addresses as typed (a translation may mangle one), less those with a row of their own
+  // The description's original addresses keep their destinations even when the prose is translated.
   const links = $derived(eventLinks(preview ? preview.description : detail?.orig?.description ?? detail?.description,
     [meetUrl, e?.externalUrl, detail?.chat, detail?.discuss]));
+  const about = $derived(eventDescription((preview?.description ?? (aiAbout && raw ? detail?.orig?.description : detail?.description)) ?? '',
+    links.map((link) => link.url)));
   const st = $derived(e?.my?.status);
   // a team event: my team follows my sign-up (made or joined with the same tap, server evteams.signup)
   let seenSt: string | null = null;
@@ -137,7 +140,6 @@
   // a place that leads somewhere has a row (our map for a room or a campus spot, 2GIS, the meeting's link); the picture says it in words
   const found = $derived(e && !e.online ? onMap(eventPlace(e.place, e.placeUrl)) : null);
   const leads = $derived(!e ? false : e.online ? !!(meetUrl && meetAt) : !!found);
-  const ours = $derived(found?.kind === 'room'); // on our map: its icon, not the pin
   const started = $derived(!!e && e.startsAt <= nowTs());
   // the registration deadline closes "Going" for those not in yet
   const inLine = $derived(st === 'going' || st === 'hold' || st === 'waitlist');
@@ -202,7 +204,7 @@
 <Sheet {overlay} icon={CalendarHeart} title={preview ? t('ed.preview') : t('cap.event')} tall bleed={bleed && !!e}>
   {#if e}
     {#if preview}<p class="pv"><Tag tone="accent"><Eye size={15} />{t('event.preview')}</Tag></p>{/if}
-    <EventHero {overlay} {id} {e} {from} preview={!!preview} {ours} view={viewPics} share={() => share()} />
+    <EventHero {overlay} {id} {e} {from} preview={!!preview} route={found?.kind} view={viewPics} share={() => share()} />
 
     <!-- the rest of the first screen and the bar a frame later: in the tap's frame the sheet is still below the screen
          (its rise starts there), only the header shows, flying in from the poster -->
@@ -258,7 +260,7 @@
       {#if leads}
         <!-- online: the meeting opens outside, the server checked the link (core.online_url) -->
         {#if e.online}<Row icon={VideoCall} title={placeOf(e.place, true)} subtitle={meetAt ?? undefined} accessory="external" onclick={() => openLink(meetUrl!, true)} />
-        {:else}<EventPlaceRow {e} />{/if}
+        {:else if found}<EventPlaceRow place={e.place} {found} />{/if}
       {/if}
       {#if !cancelled && e.friends.length}
         <Row title={friendsLine(e.friends.map((f) => f.name), over)}>
@@ -293,20 +295,33 @@
 
     {#if !cancelled && !over}<EventDay {e} />{/if}
 
-    {#if about}
+    {#if about || links.length}
       <Section title={t('event.about')}>
-        <p class="fs-body desc selectable"><Linked text={(aiAbout && raw ? detail?.orig?.description : about) ?? ''} /></p><!-- addresses tappable: a tournament's rules, a form -->
+        {#if about}<p class="fs-body desc selectable"><Linked text={about} /></p>{/if}
         {#if aiAbout}<span class="lnk trn"><Button kind="plain" size="s" onclick={() => (raw = !raw)}>{#snippet icon()}<AiBadge />{/snippet}{raw ? t('ai.showTr') : t('ai.showOrig')}</Button></span>{/if}
+        {#if links.length}
+          <div class="resources">
+            {#each links as l (l.url)}
+              {@const discord = l.host === 'discord.gg' || l.host === 'discord.com'}
+              {@const telegram = l.host === 't.me' || l.host === 'telegram.me'}
+              {@const docs = l.host === 'docs.google.com'}
+              <Button kind="neutral" onclick={() => openLink(l.url)}>
+                {#snippet icon()}
+                  {#if discord}<DiscordMark />{:else if docs}<FileText size={20} />{:else if telegram}<Send size={20} />{:else}<Link size={20} />{/if}
+                {/snippet}
+                {discord ? t('event.discordServer') : docs ? t('event.doc') : telegram ? 'Telegram' : l.host}
+              </Button>
+            {/each}
+          </div>
+        {/if}
       </Section>
     {/if}
 
-    <!-- links and documents: its rules (a PDF the club attached, the pages as pictures in the photo viewer) and the
-         description's addresses, each with its host; nothing when it has neither -->
-    {#if detail?.doc || links.length}
-      <div class="links"><Group caption={t('event.links')}>
-        {#if detail?.doc}{@const d = detail.doc}<Row icon={FileText} title={d.title ?? t('event.doc')} subtitle={tn('ed.docPages', d.pages.length)} accessory="chevron" onclick={() => viewPics(d.pages, 0)} />{/if}
-        {#each links as l (l.url)}<Row icon={Link} title={l.host} subtitle={l.rest || undefined} accessory="external" onclick={() => openLink(l.url)} />{/each}
-      </Group></div>
+    {#if detail?.doc}
+      {@const d = detail.doc}
+      <Group caption={t('event.links')}>
+        <Row icon={FileText} title={d.title ?? t('event.doc')} subtitle={tn('ed.docPages', d.pages.length)} accessory="chevron" onclick={() => viewPics(d.pages, 0)} />
+      </Group>
     {/if}
 
     {#if detail?.volunteers && !preview && !cancelled && !started}<EventVolunteers {id} vo={detail.volunteers} {crew} {head} onchange={setDetail} />{/if}
@@ -357,7 +372,8 @@
 </Sheet>
 
 <style>
-  .links :global(.st) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* an address's path: one line, never past the screen */
+  .resources { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+  .resources :global(.btn) { max-width: 100%; }
   /* the stack under the header: one gap between blocks, Groups like Settings */
   .page { display: flex; flex-direction: column; gap: var(--s-5); }
   .pv { display: flex; justify-content: center; margin: 0 0 10px; }

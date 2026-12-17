@@ -32,7 +32,7 @@ Compare the five samples' median and p75 on the same machine; production's histo
 ## Screen snapshots
 
 `snap.spec.ts` takes the key screens at 375x812 in both themes (projects `snap-dark`, `snap-light`): the Afisha, an
-event (with no cover, over a dark and a near-white poster, cancelled, and its end over the island; its three looks, `?look=`, as pictures only in `snapshots/ux`), a club's sheet (its footer in place before its page lands; one on its own badge; applying to its round and the sent application), Clubs (its top, its list, its end, and with clubs of my own), the Forum (also at 320 px, and its writing window), Profile (with the badge, its cards, its end, and a guest's), someone else's profile (a stranger with its ⋯ menu, a friend, and at 320 px), the anthem sheet, the creator's AI accounts (qa.py `--owner`), the
+event (with no cover, over a dark and a near-white poster, cancelled, and its end over the island; its three looks, `?look=`, as pictures only in `results/ux`), a club's sheet (its footer in place before its page lands; one on its own badge; applying to its round and the sent application), Clubs (its top, its list, its end, and with clubs of my own), the Forum (also at 320 px, and its writing window), Profile (with the badge, its cards, its end, and a guest's), someone else's profile (a stranger with its ⋯ menu, a friend, and at 320 px), the anthem sheet, the creator's AI accounts (qa.py `--owner`), the
 assistant's welcome, the campus map (its search and its menu open too), a club's Studio, the Afisha once more at 320x568, the Games picker, Alias's and Mafia's setups and Spy's states (from a made-up
 room, its clock stopped). The clock is fixed
 (Wednesday 25 Nov 2026, 10:00 in Almaty: `qa.py --now` and Playwright's clock), motion is reduced, and a picture may
@@ -51,6 +51,10 @@ cd web && npm run build && npm run e2e:snap -- --update-snapshots
 
 Without Docker (a low-memory laptop): `gh workflow run snapshots.yml --ref <branch>` retakes them all in CI;
 `gh run download <run> -n snapshots -D web/e2e/snapshots` brings them back to commit.
+
+Review-only UX pictures are written under ignored `web/e2e/results/ux` when `PW_WS` is set; they are never compared
+or committed. The snapshots workflow uploads them separately as `ux`, before the wide-screen run clears results.
+Download them with `gh run download <run> -n ux -D web/e2e/results/ux`. The `snapshots` artifact keeps the baselines.
 
 Look at the new pictures before committing them. A new screen: a `test` in `snap.spec.ts` that calls `shot()`.
 
@@ -100,3 +104,4 @@ two shards, and the snapshots and the a11y check beside them, and Telegram on An
 LOW phone's light look, a 100-post News's tap-to-frame and main-thread numbers in the job summary), all through `linux.sh`. When it fails, the run's artifact `e2e-<n>` has
 `results/` (for a snapshot: `*-expected.png`, `*-actual.png`, `*-diff.png`; a trace per failed test) and the HTML
 report.
+Snapshot shards also upload review-only pictures as `ux-<n>` on success or failure, when any were produced.
