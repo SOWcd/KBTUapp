@@ -205,7 +205,7 @@ def test_club_short_links(env, con):
     r = c.get("/Chess", follow_redirects=False)
     assert r.status_code == 302 and r.headers["location"].endswith(f"?startapp=cl_{a}")
     assert c.get("/shahmatnyiklub", follow_redirects=False).headers["location"].endswith(f"cl_{a}")  # the old bio still works
-    assert logic.clubs.slug_for(con, "Shahmatnyi klub") == "shahmatnyiklub3"                 # and nobody else takes it
+    assert logic.orgnames.slug_for(con, "Shahmatnyi klub") == "shahmatnyiklub3"                 # and nobody else takes it
     assert c.get("/nosuchclub", follow_redirects=False).status_code == 200                              # the app itself
     assert c.get("/exit", follow_redirects=False).headers["location"].endswith("startapp=exit")
 
@@ -245,7 +245,7 @@ def test_custom_short_links(env, con):
     assert add("other", {"slug": "join-it", "kind": "club"}, 2).json()["message"] == "taken"   # first come, first served
     assert c.patch("/api/orgs/2", headers=H["other"], json={"slug": "hacknight"}).status_code == 200
     assert add("vice", {"slug": "hacknight", "kind": "club"}).json()["message"] == "taken"      # nor a club's slug
-    assert logic.clubs.slug_for(con, "Join") == "join" and not logic._slug_free(con, "join-it", None)
+    assert logic.orgnames.slug_for(con, "Join") == "join" and not logic._slug_free(con, "join-it", None)
     assert c.get("/api/orgs/1/links", headers=H["head"]).status_code == 403
     go = lambda p: c.get(p, follow_redirects=False).headers.get("location", "")  # noqa: E731
     assert go("/join-it").endswith("?startapp=cl_1") and go("/HACK-NIGHT").endswith(f"?startapp=ev_{ev['id']}") and go("/it-casting").endswith("?startapp=rc_1")
