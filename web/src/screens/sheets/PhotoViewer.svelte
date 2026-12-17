@@ -3,10 +3,11 @@
   // tapped in and shrinks back into the one it is on when it closes; a swipe goes to the next (the browser's own
   // scroll, its momentum and snapping), a pull down (the iOS gesture) drags the photo away (it shrinks, the black fades; far or fast
   // enough it closes into its square, else springs back); pinch or a double tap zooms at the fingers, a zoomed photo
-  // pans with a rubber edge. A tap hides and shows the chrome: "3 / 12" in the capsule, the bottom panel of thumbnails (a still
-  // row: a finger along it scrubs, a tap jumps), who added it and when, and ⋯: report (another's: gone for me at once, the admin decides) and
+  // pans with a rubber edge. A tap hides and shows the chrome: "3 / 12" in the capsule, the bottom panel of thumbnails (a
+  // finger along it scrubs, a tap jumps) and under it one glass island: the event and who added it and when at its left, the
+  // photo's actions at its right: report (another's: gone for me at once, the admin decides) and
   // delete (mine, or any for the club's Head+): in the web app they are under the top-right pill's ⋯ (Overlay.action),
-  // inside Telegram they stay at the bottom. Telegram's Back (or the app's own Back) or the pull down leaves. A person's lone photo
+  // inside Telegram they are the island's. Telegram's Back (or the app's own Back) or the pull down leaves. A person's lone photo
   // opens here too: a tap closes it. Every move is transform and opacity (clip-path in the flight).
   import { calm } from '../../ui/fold';
   import Images from '@lucide/svelte/icons/images';
@@ -107,7 +108,7 @@
   // A finger along it scrubs (the photo follows, a tick per photo), a tap jumps. Only the thumbnails on screen exist.
   // The chrome's words sit on one clean shade, not a shadow each; the caption is at the left, a title and its line.
   const LOOKS = ['still', 'glide', 'line'] as const;
-  const STEP = 32, PAD = 20; // px: a thumbnail's slot; the line's inset in its tray
+  const STEP = 40, PAD = 20; // px: a thumbnail's slot; the line's inset in its tray
   const kept = () => { try { return localStorage.getItem('kb-film'); } catch { return null; } };
   let look = $state<(typeof LOOKS)[number]>(LOOKS.find((l) => l === kept()) ?? 'glide');
   let pos = $state(untrack(() => start)), fw = $state(0), scrubbing = $state(false), scrubFrom = $state(-1);
@@ -116,7 +117,7 @@
   const sel = $derived(scrubbing ? Math.round(pos) : at);
   const per = $derived(Math.max(1, Math.floor((fw - 12) / STEP))); // thumbnails in a still row
   const first = $derived(Math.floor(sel / per) * per); // the still row's page
-  const off = $derived((fw - Math.min(list.length, per) * STEP) / 2 + 1); // the still row is centred
+  const off = $derived((fw - Math.min(list.length, per) * STEP) / 2 + 2); // the still row is centred
   // the thumbnails that exist: the still row's page, or a screen of the reel either side (a tap's glide never shows its end)
   const frames = $derived.by(() => {
     const far = Math.ceil(fw / STEP) + 1, [a, b] = look === 'still' ? [first, first + per - 1] : [sel - far, sel + far];
@@ -337,15 +338,15 @@
     await tick();
     if (!overlay.closing) strip.scrollLeft = at * strip.clientWidth;
   });
-  // ⋯: report another's photo, delete mine (or any, for the club's Head+ in its album); a single one is its own button
+  // report another's photo, delete mine (or any, for the club's Head+ in its album): the island's buttons, the top pill's ⋯ menu
   const moreActs = $derived(list[at] ? [
     ...(!list[at].mine ? [{ label: t('cm.report'), icon: Flag, onselect: report }] : []),
     ...(onremove && list[at].canDelete ? [{ label: t(data.galleryPost ? 'gallery.delete' : 'album.remove'), icon: Trash, destructive: true, onselect: remove }] : []),
   ] : []);
-  function more(e: MouseEvent) {
-    if (moreActs.length === 1) moreActs[0].onselect();
-    else menu(e.currentTarget as Element, moreActs, 'end');
-  }
+  // the island: the photo's words (its event, who added it, when) and, where the top corner isn't ours, its actions
+  const said = $derived(!!list[at] && (!!list[at].by || !!list[at].event));
+  const tools = $derived(ui.pills ? [] : moreActs);
+  const island = $derived(said || tools.length > 0);
   // with the side pills (ui.pills): the top pill is ⋯ with the photo's actions under their names, even a lone one: a
   // rare or red action (Report, Delete) is never one blind tap where the app's menu stood a moment ago
   $effect(() => {
@@ -381,7 +382,7 @@
       </div></div>
     {/each}
   </div>
-  <div class="chrome" class:off={!shown} class:low={list.length < 2} class:slim={look === 'line'} class:shade={list.length > 1 || acts} class:open={look !== 'still'}>
+  <div class="chrome" class:off={!shown} class:low={list.length < 2} class:slim={look === 'line'} class:shade={list.length > 1 || acts} class:open={look !== 'still'} class:bare={!island}>
     {#if list.length > 1}
       <!-- solid, no live blur: the photos scroll right under it -->
       <div class="tray">
@@ -395,7 +396,7 @@
             <div class="reel" style:transform={look === 'glide' ? `translate3d(${fw / 2 - pos * STEP - STEP / 2}px, 0, 0)` : null}>
               {#each frames as i (list[i].id)}
                 <button class="fr" class:on={i === sel} role="tab" aria-selected={i === sel} aria-label="{i + 1} / {list.length}" onclick={() => jump(i)}
-                  style:left="{look === 'still' ? off + (i - first) * STEP : i * STEP + 1}px">
+                  style:left="{look === 'still' ? off + (i - first) * STEP : i * STEP + 2}px">
                   <img src={list[i].thumb} alt="" decoding="async" draggable="false" style:background-color={list[i].color ?? null} /></button>
               {/each}
             </div>
@@ -404,27 +405,25 @@
         </div>
       </div>
     {/if}
-    {#if list[at]?.by || list[at]?.event}
+    {#if island}
       {@const p = list[at]}
       {@const ev = p.event}
-      <div class="by" class:in={!ui.pills && !data.galleryPost && !p.mine}>
-        <!-- the Gallery's photos come from many events: the one this is from, a tap away -->
-        {#if ev}<button class="ev" onclick={() => sheets.event(ev.id)}><span class="ellipsis">{ev.title}</span><ChevronRight size={14} strokeWidth={2.4} /></button>{/if}
-        <!-- a Gallery post's author opens their profile (posted under their name) -->
-        {#if p.by || p.at}<p>{#if p.by && p.uid}{@const uid = p.uid}<button class="who" onclick={() => sheets.person(uid)}>{p.by}</button>{:else if p.by}{p.by}{/if}{#if p.by && p.at}{' · '}{/if}{#if p.at}{when(p.at)}{/if}</p>{/if}
+      <!-- one island under the film, the tab bar's glass: the words at its left, the actions at its right -->
+      <div class="isl glass glass-pill" class:said={said} use:glass>
+        {#if said}
+          <div class="by">
+            <!-- the Gallery's photos come from many events: the one this is from, a tap away -->
+            {#if ev}<button class="ev" onclick={() => sheets.event(ev.id)}><span class="ellipsis">{ev.title}</span><ChevronRight size={14} strokeWidth={2.4} /></button>{/if}
+            <!-- a Gallery post's author opens their profile (posted under their name) -->
+            {#if p.by || p.at}<p class="ellipsis">{#if p.by && p.uid}{@const uid = p.uid}<button class="who" onclick={() => sheets.person(uid)}>{p.by}</button>{:else if p.by}{p.by}{/if}{#if p.by && p.at}{' · '}{/if}{#if p.at}{when(p.at)}{/if}</p>{/if}
+          </div>
+        {/if}
+        <!-- with the side pills, report and delete are the top pill's (above) -->
+        {#each tools as act (act.label)}
+          {@const Icon = act.icon}
+          <button class="tool" class:danger={'destructive' in act} aria-label={act.label} onclick={act.onselect}><Icon size={22} strokeWidth={1.9} /></button>
+        {/each}
       </div>
-    {/if}
-    {#if ui.pills}
-      <!-- report and delete are the top pill's (above) -->
-    {:else if data.galleryPost}
-      {#if moreActs.length}
-        {@const Icon = moreActs.length === 1 ? moreActs[0].icon : Ellipsis}
-        <button class="tool r glass glass-pill" use:glass aria-label={moreActs.length === 1 ? moreActs[0].label : t('common.more')} onclick={more}><Icon size={moreActs.length === 1 ? 20 : 22} /></button>
-      {/if}
-    {:else}
-      <!-- the Gallery off (GALLERY): report and remove at the caption's sides -->
-      {#if list[at] && !list[at].mine}<button class="tool l glass glass-pill" use:glass aria-label={t('cm.report')} onclick={report}><Flag size={20} /></button>{/if}
-      {#if onremove && list[at]?.canDelete}<button class="tool r glass glass-pill danger" use:glass aria-label={t('album.remove')} onclick={remove}><Trash size={20} /></button>{/if}
     {/if}
   </div>
 </div>
@@ -451,49 +450,51 @@
   /* the bottom panel: equal thumbnails straight on the photo's black (the viewer is black in both themes), the still
      row in a plain dark tray. Ours to drag
      (touch-action: none): a finger along it scrubs. Its moves are transform and opacity only */
-  .chrome { --film: 52px; }
+  .chrome { --film: 52px; --isl: 68px; }
   .chrome.slim { --film: 32px; }
-  .tray { position: absolute; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 16px); height: var(--film); border-radius: var(--r-s);
+  .chrome.bare { --isl: 0px; }
+  .tray { position: absolute; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 16px + var(--isl)); height: var(--film); border-radius: var(--r-s);
     background-color: rgba(30, 30, 32, 0.78); }
   .film { position: absolute; inset: 0; overflow: hidden; touch-action: none; border-radius: inherit; }
   .reel { position: absolute; inset: 0; will-change: transform; }
-  .fr { position: absolute; top: 6px; width: 30px; height: 40px; padding: 0; overflow: hidden; border-radius: calc(var(--r-xs) / 2); background: rgba(255, 255, 255, 0.12);
-    contain: strict; -webkit-tap-highlight-color: transparent; }
+  /* the rest stand back at half strength, the one on show is bright */
+  .fr { position: absolute; top: 2px; width: 36px; height: 48px; padding: 0; overflow: hidden; border-radius: var(--r-xs); background: rgba(255, 255, 255, 0.12);
+    opacity: 0.5; transition: opacity 160ms ease-out, transform 160ms ease-out; contain: strict; -webkit-tap-highlight-color: transparent; }
+  .fr.on { opacity: 1; }
   .fr img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; pointer-events: none; }
-  /* still: the rest stand back, the one on show is bright, a touch larger, ringed */
-  .still .fr { opacity: 0.45; transition: opacity 160ms ease-out, transform 160ms ease-out; }
-  .still .fr.on { opacity: 1; transform: scale(1.1); outline: 2px solid currentColor; outline-offset: -2px; }
+  /* still: the one on show is ringed in place */
+  .still .fr.on { transform: scale(1.06); outline: 2px solid currentColor; outline-offset: -2px; }
   /* glide: the reel fades out at the tray's ends, the ring stands in the middle */
   .glide { -webkit-mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); }
-  .ring { position: absolute; left: calc(50% - 18px); top: 3px; width: 36px; height: 46px; border: 2px solid currentColor; border-radius: var(--r-xs); pointer-events: none; }
+  .ring { position: absolute; left: calc(50% - 20px); top: 0; width: 40px; height: 52px; border: 2px solid currentColor; border-radius: var(--r-s); pointer-events: none; }
   /* line: a hairline that fills, a knob on it */
   .rail { position: absolute; left: 20px; right: 20px; top: calc(50% - 1.5px); height: 3px; border-radius: var(--r-full); background: currentColor; opacity: 0.22; }
   .fill { opacity: 1; transform-origin: 0 50%; will-change: transform; }
   .knob { position: absolute; left: 13px; top: calc(50% - 7px); width: 14px; height: 14px; border-radius: var(--r-full); background: currentColor; will-change: transform; }
-  /* above the filmstrip, one row: the event and who added it at the left, report and delete at its sides;
-     a lone photo (no strip) has that row at the bottom */
-  .by, .tool { --row: calc(var(--safe-bottom) + var(--film) + 28px); }
-  .low > .by, .low > .tool { --row: calc(var(--safe-bottom) + 16px); }
-  .by { position: absolute; left: 20px; right: 76px; bottom: var(--row); min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
-    text-align: left; font: 600 13px/1.2 var(--font-text); color: white; }
-  .by.in { left: 76px; } /* Report stands at the left there */
-  .by p { opacity: 0.7; }
-  .ev { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 32px; font: 600 var(--fs-card)/1.2 var(--font-text); letter-spacing: -0.01em; color: inherit; }
+  /* the island: one glass capsule at the bottom, as wide as what it holds; the viewer is black in both themes, so its
+     ink is white and its body the dark glass */
+  .isl { position: absolute; left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + 16px); width: fit-content; max-width: calc(100% - 32px); min-height: 56px; margin: 0 auto;
+    display: flex; align-items: center; gap: 2px; padding: 0 6px; border-radius: var(--r-full); color: #fff; background-color: rgba(44, 44, 48, 0.55); }
+  .isl.said { padding-left: 22px; }
+  .isl > :global(*) { position: relative; }
+  .by { min-width: 0; margin-right: 10px; padding: 8px 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    text-align: left; font: 500 var(--fs-cap)/1.25 var(--font-text); }
+  .said > .by:last-child { margin-right: 16px; }
+  .by p { max-width: 100%; color: rgba(255, 255, 255, 0.7); }
+  .ev { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 22px; font: 600 var(--fs-body)/1.2 var(--font-text); letter-spacing: -0.01em; color: inherit; }
+  .ev::after { content: ''; position: absolute; inset: 0 0 50% 0; } /* the island's upper half, to the finger */
   .ev > :global(svg) { flex: none; opacity: 0.7; }
   .ev:active { opacity: 0.6; }
-  .who { display: inline; padding: 0; font: inherit; color: inherit; }
+  .who { position: relative; display: inline; padding: 0; font: inherit; color: inherit; }
+  .who::after { content: ''; position: absolute; inset: -6px -8px -14px; }
   .who:active { opacity: 0.6; }
-  .tool { position: absolute; bottom: var(--row); width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-full);
-    color: #fff; background-color: rgba(255, 255, 255, 0.12); }
-  .tool > :global(svg) { position: relative; }
-  .tool.l { left: 24px; }
-  .tool.r { right: 16px; }
-  .tool:active { transform: scale(0.94); }
-  .danger { color: #FF8A80; background-color: rgba(255, 69, 58, 0.16); }
+  .tool { flex: none; width: 48px; height: 44px; display: grid; place-items: center; border-radius: var(--r-full); color: inherit; transition: transform var(--t-fast) var(--ease); }
+  .tool:active { transform: scale(0.9); opacity: 0.7; }
+  .danger { color: #FF8A80; }
   /* one shade under the chrome, so its words need no shadow */
-  .shade::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--safe-bottom) + var(--film) + 150px);
+  .shade::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--safe-bottom) + var(--film) + var(--isl) + 110px);
     background: linear-gradient(to top, black, transparent); opacity: 0.72; }
-  .shade.low::before { height: calc(var(--safe-bottom) + 120px); }
+  .shade.low::before { height: calc(var(--safe-bottom) + var(--isl) + 80px); }
   .open .tray { left: 0; right: 0; border-radius: 0; background: none; }
-  @media (prefers-reduced-motion: reduce) { .pic, .chrome, .still .fr { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .pic, .chrome, .fr, .tool { transition: none; } }
 </style>
