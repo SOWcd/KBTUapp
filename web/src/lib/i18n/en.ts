@@ -381,7 +381,7 @@ const en: Dict = {
   'kri.dNo': "Only rate",
   'kri.dRow': "Send answers I 👎",
   'as.limit': "No more questions today — try again tomorrow",
-  'as.busy': "KRI is busy, try again in a minute",
+  'as.busy': "That didn’t work this time. Try again in a bit.",
   'as.consent': "Accept the updated policy first",
   'as.good': "Good answer",
   'as.bad': "Bad answer",

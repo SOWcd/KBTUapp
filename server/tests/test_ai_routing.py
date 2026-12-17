@@ -6,7 +6,9 @@ import dataclasses
 import json
 import os
 import time
+from contextlib import closing
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -107,6 +109,55 @@ def test_staff_only_ai_stays_on_the_eu_host(env, monkeypatch):
         assert x.post("/api/assistant", headers=tma(1), json={"q": "where is the dean's office?"}).status_code == 200
         assert seen == [want]
         con.close()
+
+
+def test_kri_exhausts_eligible_keys_and_counts_each_unavailable(env, monkeypatch):
+    from kbtu import llm
+    from kbtu.routes import help
+    c, cfg = env
+    login(c, 1, "ann")
+    cfg = dataclasses.replace(cfg, board="all", ai_chain="munito:flash,groq:backup,cf:last", munito_keys=("m1", "m2", "m3"),
+                              groq_key="g", cf_account_id="acc", cf_ai_token="c", apinex_key="a", openrouter_key="o")
+    x = TestClient(server.create(cfg))
+    x.app.state.policy = "1"
+    monkeypatch.setattr(llm, "_rest", {"groq:backup": time.time() + 60})
+    monkeypatch.setattr(llm, "_states", lambda _: {"munito3:flash": "dead"})
+    monkeypatch.setattr(llm, "HEDGE", 0.01)
+    monkeypatch.setattr(help, "KRI_TRY", 0.1)
+    asked = set()
+    cloudflare_works = False
+
+    async def respond(req):
+        host, model = req.url.host, json.loads(req.content)["model"]
+        asked.add((host, model, req.headers["authorization"]))
+        if host == "api.eu.munito.ai":
+            await asyncio.sleep(10)  # MockTransport ignores httpx's timeout
+        if host == "api.cloudflare.com":
+            if not cloudflare_works:
+                return httpx.Response(429)
+            text = json.dumps({"text": "Room 180."})
+        else:
+            text = json.dumps({"text": "@invented_contact"})  # invalid after filtering, even though the JSON is valid
+        return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+
+    x.app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    ask = lambda: x.post("/api/assistant", headers=tma(1), json={"q": "where is the office?"})  # noqa: E731
+    assert ask().status_code == 503
+    expected = [link for link in llm.links(cfg, ai.chain(cfg, assistant=True))
+                if link.provider in ai.ASSIST_PROVIDERS and link.provider != "groq"]
+    assert asked == {(httpx.URL(link.url).host, link.model, f"Bearer {link.token}") for link in expected}
+
+    asked.clear()
+    for link in expected:
+        llm._rest[link.name] = time.time() + 60
+    assert ask().status_code == 503 and not asked
+    llm._rest.pop("cf:last")
+    cloudflare_works = True
+    assert ask().json()["text"] == "Room 180."
+    with closing(db.connect(cfg.db_path)) as con:
+        assert dict(con.execute("SELECT key, n FROM usage_days WHERE key GLOB 'kri.unavailable.*'")) == {
+            "kri.unavailable.mixed": 1, "kri.unavailable.cooldown": 1,
+        }
 
 
 def test_assistant(env, con, monkeypatch):

@@ -113,10 +113,18 @@ DEAD = {"munitoeu:zai-org/glm-5.3-flash", "munitoeu:qwen/qwen3.8-27b", "munito:z
 WORD_TOKENS = 300
 
 
-def chain(cfg) -> str:
+def chain(cfg, *, assistant: bool = False) -> str:
     """The EU host's links, then the main chain's (AI_CHAIN or llm.CHAIN): chat()'s only= keeps the allowed providers
     and puts them in its order."""
     links = dict.fromkeys(x.strip() for x in f"{EU_CHAIN},{cfg.ai_chain or llm.CHAIN}".split(","))  # each link once
+    if assistant:
+        # Keep model overrides and use the defaults for providers the override leaves out.
+        providers = {x.partition(":")[0] for x in links}
+        for x in llm.CHAIN.split(","):
+            provider = x.partition(":")[0]
+            if provider in ASSIST_PROVIDERS and provider not in providers:
+                links[x] = None
+        return ",".join(links)
     return ",".join(x for x in links if x not in DEAD)
 
 
