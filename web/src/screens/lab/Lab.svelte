@@ -111,7 +111,7 @@
   <p class="lead">Content-height sheet: one decision. The footer holds the one filled L button.</p>
   <Group><Row title={t('event.ticket')} value="18:30" dense /><Row title={t('pd.city')} value="Almaty" dense /></Group>
 {/snippet}
-{#snippet sheetTools()}<IconButton icon={Ellipsis} label="More" onclick={(e) => menu(e.currentTarget as Element, postItems)} />{/snippet}
+{#snippet sheetTools()}<IconButton icon={Ellipsis} label="More" menu={postItems} />{/snippet}
 {#snippet sheetFoot()}
   <div class="btns pair"><Button kind="gray" size="l" full onclick={() => close()}>{t('common.cancel')}</Button><Button size="l" full onclick={() => close()}>{t('common.save')}</Button></div>
 {/snippet}
@@ -208,17 +208,17 @@
   <h2 class="lh">Toolbar</h2>
   <i class="k">1 · 2 · 3 tools (gray); glass when pinned over content; ⋯ opens a Menu</i>
   <div class="wrap">
-    <Toolbar items={[{ icon: Ellipsis, label: 'More', onclick: (e) => menu(e.currentTarget as Element, postItems) }]} />
-    <Toolbar items={[{ icon: Share, label: 'Share', onclick: () => {} }, { icon: Ellipsis, label: 'More', onclick: (e) => menu(e.currentTarget as Element, postItems) }]} />
-    <Toolbar items={[{ icon: Search, label: 'Search', onclick: () => {} }, { icon: Bell, label: 'Bell', onclick: () => {}, badge: 2 }, { icon: Ellipsis, label: 'More', onclick: (e) => menu(e.currentTarget as Element, postItems) }]} />
+    <Toolbar items={[{ icon: Ellipsis, label: 'More', menu: postItems }]} />
+    <Toolbar items={[{ icon: Share, label: 'Share', onclick: () => {} }, { icon: Ellipsis, label: 'More', menu: postItems }]} />
+    <Toolbar items={[{ icon: Search, label: 'Search', onclick: () => {} }, { icon: Bell, label: 'Bell', onclick: () => {}, badge: 2 }, { icon: Ellipsis, label: 'More', menu: postItems }]} />
   </div>
-  <div class="poster short"><Toolbar glass items={[{ icon: Share, label: 'Share', onclick: () => {} }, { icon: Ellipsis, label: 'More', onclick: (e) => menu(e.currentTarget as Element, postItems) }]} /></div>
+  <div class="poster short"><Toolbar glass items={[{ icon: Share, label: 'Share', onclick: () => {} }, { icon: Ellipsis, label: 'More', menu: postItems }]} /></div>
 
   <h2 class="lh">Menu</h2>
   <i class="k">picks with a check (instant: view transitions) · actions with icons, destructive last</i>
   <div class="wrap">
     <span id="lab-menu-lang"><Button kind="gray" onclick={(e) => menu(e.currentTarget as Element, langItems(), 'start')}>{LANG_FULL[i18n.lang]}</Button></span>
-    <span id="lab-menu-post"><IconButton icon={Ellipsis} label="More" onclick={(e) => menu(e.currentTarget as Element, postItems)} /></span>
+    <span id="lab-menu-post"><IconButton icon={Ellipsis} label="More" menu={postItems} /></span>
   </div>
 
   <!-- ---- lists ---- -->

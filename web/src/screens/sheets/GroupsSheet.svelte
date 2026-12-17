@@ -12,7 +12,8 @@
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
-  import { menu } from '../../ui/menu';
+  import { menuAction } from '../../ui/menu';
+  import ArrowRightLeft from '@lucide/svelte/icons/arrow-right-left';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
   import Group from '../../ui/Group.svelte';
@@ -50,19 +51,19 @@
   }
 
   // a team to another group: its row moves at once, its old matches go; the server makes both groups' fixtures again
-  function pickGroup(e: MouseEvent, s: EventStanding, from: EventGroup) {
-    if (!b || scored) return;
-    const to = b.groups.filter((g) => g.id !== from.id);
-    if (!to.length) return;
-    menu(e.currentTarget as Element, to.map((g) => ({ label: t('gr.toGroup', { name: g.name }), onselect: () => void move(s, from, g) })));
-  }
+  const groupAction = (s: EventStanding, from: EventGroup) => menuAction((b?.groups ?? [])
+    .filter((g) => g.id !== from.id)
+    .map((g) => ({ label: t('gr.toGroup', { name: g.name }), icon: ArrowRightLeft, onselect: () => void move(s, from, g) })));
+  let moving = $state(false);
   async function move(s: EventStanding, from: EventGroup, to: EventGroup) {
-    if (!b) return;
+    if (!b || moving || scored) return;
+    moving = true;
     const was = b, ids = [...to.standings.map((x) => x.team_id), s.team_id];
     b = { groups: b.groups.map((g) => g.id === from.id ? { ...g, standings: g.standings.filter((x) => x.team_id !== s.team_id), matches: g.matches.filter((m) => m.home !== s.team_id && m.away !== s.team_id) }
       : g.id === to.id ? { ...g, standings: [...g.standings, { ...s, advance: false }] } : g) };
     haptic.tap();
     try { put(await api.moveGroupTeams(id, to.id, ids)); haptic.ok(); } catch (e) { b = was; fail(e); }
+    finally { moving = false; }
   }
 
   // a score: two fields in the match's row; Enter or Save keeps it, the table follows from the server
@@ -106,14 +107,18 @@
               <span>{t('gr.l')}</span><span>±</span><span class="pts">{t('gr.pts')}</span>
             </div>
             {#each g.standings as s, i (s.team_id)}
+              {@const action = manage && !scored ? groupAction(s, g) : null}
               {#snippet cells()}
                 <span class="pos" class:up={live && s.advance}>{i + 1}</span>
-                <span class="nm">{s.name}</span>
+                <span class="nm">{#if action && !action.haspopup}<ArrowRightLeft size={14} aria-hidden="true" /> {/if}{s.name}</span>
                 <span>{s.played}</span><span>{s.won}</span><span>{s.drawn}</span><span>{s.lost}</span>
                 <span>{s.diff > 0 ? '+' + s.diff : s.diff < 0 ? '−' + -s.diff : 0}</span><span class="pts">{s.points}</span>
               {/snippet}
-              {#if manage && !scored && b.groups.length > 1}
-                <button type="button" class="tr tap" onclick={(e) => pickGroup(e, s, g)}>{@render cells()}</button>
+              {#if action}
+                <button type="button" class="tr tap" aria-haspopup={action.haspopup} disabled={moving}
+                  aria-label={action.haspopup ? undefined : `${s.name} · ${action.label}`} onclick={action.run}>
+                  {@render cells()}
+                </button>
               {:else}
                 <div class="tr">{@render cells()}</div>
               {/if}

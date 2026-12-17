@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import Glass from './Glass.svelte';
   import Icon, { type IconName } from './Icon.svelte';
+  import GlassPill from './GlassPill.svelte';
 
   // A popover menu (G3, DESIGN.md §10.12), 8 below its trigger; more than 7 items belongs in a Sheet.
   // shortcut: placed in the flow under the trigger (absolute), so an ancestor with overflow: hidden clips it; move it to a
@@ -13,9 +14,11 @@
   } = $props();
   let root = $state<HTMLElement>();
   let list = $state<HTMLElement>();
+  const choices = $derived(sections.flatMap((s) => s.items));
   const items = () => [...(list?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
   const close = () => { open = false; root?.querySelector<HTMLElement>('[aria-haspopup]')?.focus(); };
   $effect(() => {
+    if (choices.length < 2) { if (open) open = false; return; }
     if (!open) return;
     items()[0]?.focus({ preventScroll: true });
     const away = (e: PointerEvent) => { if (!root?.contains(e.target as Node)) open = false; };
@@ -31,6 +34,9 @@
   }
 </script>
 
+{#if choices.length === 1}
+  <GlassPill label={choices[0].label} icon={choices[0].icon} onclick={choices[0].onselect} />
+{:else if choices.length > 1}
 <span class="anchor" bind:this={root}>
   <span aria-haspopup="menu" class="trigger">{@render trigger({ toggle: () => (open = !open), open })}</span>
   {#if open}
@@ -49,6 +55,7 @@
     </div>
   {/if}
 </span>
+{/if}
 
 <style>
   .anchor { position: relative; display: inline-flex; }

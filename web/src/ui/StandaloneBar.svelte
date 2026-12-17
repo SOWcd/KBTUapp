@@ -107,10 +107,12 @@
   {#if launching}<div class="catch" role="presentation" onclick={() => (launching = false)}></div>{/if}
   <div class="glass glass-pill shelf" class:open={launching} class:tinted={!!tint} class:flat={onAndroid} aria-hidden="true"><span class="tone-base"></span></div>
   <button class="glass glass-pill side more" class:open={launching} class:away={shown} class:tinted={!!tint} class:flat={onAndroid} type="button" inert={shown}
-    aria-label={act?.label ?? t('web.menu')} aria-haspopup={act ? undefined : 'menu'} aria-expanded={act ? undefined : launching}
+    disabled={act?.disabled} aria-label={act?.label ?? t('web.menu')} aria-haspopup={act ? act.haspopup : 'menu'} aria-expanded={act ? undefined : launching}
     onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span><X size={17} strokeWidth={2.4} />
-    {#if act}{#key act.icon}<span class="act" aria-hidden="true" in:turn|global out:turn|global={{ out: true }}><act.icon size={17} strokeWidth={2.4} /></span>{/key}{/if}
+    {#if act}{#key act.icon}<span class="act" aria-hidden="true" in:turn|global out:turn|global={{ out: true }}>
+      {#if act.icon}<act.icon size={17} strokeWidth={2.4} />{:else}{act.label}{/if}
+    </span>{/key}{/if}
   </button>
   <div class="grid" class:open={launching} class:away={shown} class:hid={!!act} role="menu" tabindex="-1" inert={!launching} bind:this={grid} onkeydown={esc}>
     {#each tiles as x, i (i)}

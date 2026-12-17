@@ -44,7 +44,7 @@
   import Mail from '@lucide/svelte/icons/mail';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
-  import { menu, type MenuItem } from '../../ui/menu';
+  import { menu, menuAction, type MenuItem } from '../../ui/menu';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Segmented from '../../ui/Segmented.svelte';
@@ -116,9 +116,9 @@
   follow(() => staff && !m?.org.official, api.officialPath, (x) => (path = x));
   // the creator from Admin (lib/state/creator): "view as" any role of the club's model; the server enforces it too
   const asCreator = $derived(!!m && creator.org === m.org.id);
-  const viewAs = (ev: MouseEvent) => menu(ev.currentTarget as Element, creator.roles.map((r) => ({
+  const viewAs = $derived(menuAction(creator.roles.map((r) => ({
     label: roleName(r.level, titleOf(r)), checked: r.key === creator.role, onselect: () => { haptic.tap(); pickRole(r.key); seg = 0; },
-  })));
+  }))));
   const presVice = $derived(m?.role === 'president' || m?.role === 'vice');
   // the volunteers ledger's club (server logic/vol.py): the list for its President and whom she grants, my own hours for each volunteer
   const vol = $derived(session.me?.vol && session.me.vol.org === m?.org.id ? session.me.vol : null);
@@ -274,7 +274,9 @@
         <OrgLogo org={m.org} size={52} />
         <span class="name"><span class="h"><h1 class="ellipsis" use:fitTitle use:largeTitle={onTitle ?? 'club'}>{nameOf(m.org)}</h1>{#if multi}<ChevronDown size={20} strokeWidth={2.6} class="chev" />{/if}</span>
           {#if asCreator}
-            <button class="role as" onclick={viewAs} disabled={!creator.roles.length}>{t('studio.asCreator')} · {roleLabel(m)}<ChevronDown size={14} strokeWidth={2.6} /></button>
+            <button class="role as" onclick={viewAs?.run} disabled={!viewAs} aria-haspopup={viewAs?.haspopup}>{t('studio.asCreator')} ·
+              {viewAs && !viewAs.haspopup ? viewAs.label : roleLabel(m)}{#if viewAs?.haspopup}<ChevronDown size={14} strokeWidth={2.6} />{/if}
+            </button>
           {:else}
             <span class="role">{#if m.role === 'president'}<Crown size={14} strokeWidth={2.4} />{/if}{roleLabel(m)}{members ? ' · ' + tn('studio.members', members) : ''}</span>
           {/if}</span>

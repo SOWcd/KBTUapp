@@ -11,6 +11,8 @@
   // decision first says who. Nothing waiting: one quiet line. Below, "Done": who did what lately, the Undo there too.
   import { untrack, type Snippet } from 'svelte';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
+  import MessageCircle from '@lucide/svelte/icons/message-circle';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import { api, ApiErr, staffEvents, type AutoEvent, type ChannelModPost, type DoneRow, type InboxItem, type ReportItem, type TgcRule } from '../../lib/api';
   import { data, loadAfisha, loadInbox } from '../../lib/state/data.svelte';
@@ -27,7 +29,7 @@
   import { nameOf, schoolShort } from '../../lib/short';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-  import { menu, type MenuItem } from '../../ui/menu';
+  import type { MenuItem } from '../../ui/menu';
   import { fold } from '../../ui/fold';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
@@ -189,8 +191,8 @@
         } },
       ];
     }
-    if (it.kind === 'autoev') { const u = it.data.url; return u ? [{ label: sw('adm.autoevPost'), onselect: () => openLink(u) }] : []; }
-    if (it.kind === 'capp' && it.data.applicant?.username) { const u = it.data.applicant.username; return [{ label: sw('adm.cappWrite'), onselect: () => openLink('https://t.me/' + u) }]; }
+    if (it.kind === 'autoev') { const u = it.data.url; return u ? [{ label: sw('adm.autoevPost'), icon: ExternalLink, onselect: () => openLink(u) }] : []; }
+    if (it.kind === 'capp' && it.data.applicant?.username) { const u = it.data.applicant.username; return [{ label: sw('adm.cappWrite'), icon: MessageCircle, onselect: () => openLink('https://t.me/' + u) }]; }
     return [];
   }
 </script>
@@ -201,7 +203,7 @@
     <!-- already hidden: the kind in red with the card's red edge (one tag, so the kind reads whole at 375) -->
     <span class="kt" title={it.hidden ? sw('adm.k.hidden') : undefined}><Tag tone={it.hidden ? 'danger' : 'neutral'}>{tagOf(it)}</Tag></span>
     <span class="age">{it.at ? ago(it.at) : ''}</span>
-    {#if items.length}<IconButton icon={Ellipsis} label={t('common.more')} kind="plain" size="s" onclick={(e) => menu(e.currentTarget as Element, items)} />{/if}
+    {#if items.length}<IconButton icon={Ellipsis} label={t('common.more')} kind="plain" size="s" menu={items} />{/if}
   </div>
 {/snippet}
 

@@ -10,7 +10,7 @@
   import MapIcon from '@lucide/svelte/icons/map';
   import QrCode from '@lucide/svelte/icons/qr-code';
   import Search from '@lucide/svelte/icons/search';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import type { menuAction } from '../../ui/menu';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import type { Snippet } from 'svelte';
   import type { ChannelFeedPost, ClassItem, EventCard, Media, Post } from '../../lib/api';
@@ -40,7 +40,7 @@
     look: (c: Exclude<Card, { e: EventCard }>) => Look; backOf: (c: Card) => { pic: Pic | null; color: string };
     canGo: (e: EventCard) => boolean; tap: (c: Card) => void; seen: (i: number) => void;
     status: Snippet<[EventCard]>; head: Snippet; circles: Snippet;
-    map: boolean; find: (e: MouseEvent) => void; more: ((e: MouseEvent) => void) | null;
+    map: boolean; find: (e: MouseEvent) => void; more: ReturnType<typeof menuAction>;
   };
   let { v, q = $bindable(), searching, cards, now, today, days, look, backOf, canGo, tap, seen, status, head, circles, map, find, more }: Props = $props();
 
@@ -88,7 +88,6 @@
     return () => { io.disconnect(); tab.style.removeProperty('--edge-mask'); };
   }
   const openMap = (e: MouseEvent) => { haptic.tap(); openMapFrom(e); };
-  const openMore = (e: MouseEvent) => more?.(e);
 </script>
 
 <!-- the one action under the thumb: my ticket, the payment, or the one tap to sign up -->
@@ -107,7 +106,7 @@
     <span class="a-find glass glass-pill"><SearchField bind:value={q} placeholder={t('list.search')} /></span>
     {#if !searching}
       {#if map}<span class="tw" data-map><Button kind="glass" round label={t('map.open')} onclick={openMapFrom}>{#snippet icon()}<MapIcon size={18} />{/snippet}</Button></span>{/if}
-      {#if more}<span class="tw" data-more><Button kind="glass" round label={t('common.more')} onclick={openMore}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button></span>{/if}
+      {#if more}<span class="tw" data-more><Button kind="glass" round label={more.label} haspopup={more.haspopup} onclick={more.run}>{#snippet icon()}{#if more?.icon}<more.icon size={18} />{/if}{/snippet}</Button></span>{/if}
     {/if}
   </div>
   {#if !searching && picks.length}
@@ -152,7 +151,7 @@
       <span class="group">
         <button class="tb" aria-label={t('list.search')} onclick={find}><Search size={19} /></button>
         {#if map}<span class="tw" data-map><button class="tb" aria-label={t('map.open')} onclick={openMap}><MapIcon size={19} /></button></span>{/if}
-        {#if more}<span class="tw" data-more><button class="tb" aria-haspopup="menu" aria-label={t('common.more')} onclick={openMore}><Ellipsis size={19} /></button></span>{/if}
+        {#if more}<span class="tw" data-more><button class="tb" aria-haspopup={more.haspopup} aria-label={more.label} onclick={more.run}>{#if more.icon}<more.icon size={19} />{/if}</button></span>{/if}
       </span>
     </div>
     <div class="b-week" role="group" aria-label={t('list.title')}>
@@ -203,7 +202,7 @@
     {#if !searching && (map || more)}
       <i class="sep" aria-hidden="true"></i>
       {#if map}<span class="tw" data-map><button class="tb" aria-label={t('map.open')} onclick={openMap}><MapIcon size={19} /></button></span>{/if}
-      {#if more}<span class="tw" data-more><button class="tb" aria-haspopup="menu" aria-label={t('common.more')} onclick={openMore}><Ellipsis size={19} /></button></span>{/if}
+      {#if more}<span class="tw" data-more><button class="tb" aria-haspopup={more.haspopup} aria-label={more.label} onclick={more.run}>{#if more.icon}<more.icon size={19} />{/if}</button></span>{/if}
     {/if}
   </div>
   {@render head()}

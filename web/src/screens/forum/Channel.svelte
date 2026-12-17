@@ -27,7 +27,9 @@
   import MessageCircleReply from '@lucide/svelte/icons/message-circle-reply';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Share from '@lucide/svelte/icons/share';
-  import { menu } from '../../ui/menu';
+  import Copy from '@lucide/svelte/icons/copy';
+  import { copyText } from '../../ui/copy';
+  import type { MenuItem } from '../../ui/menu';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import UsersRound from '@lucide/svelte/icons/users-round';
@@ -282,15 +284,16 @@
       edit: { id: p.id, sign: p.anon ? nickName(p.nick) ?? p.sign : p.sign, was: words, ids: p.photos.map((x) => x.id ?? 0), head: p.body.slice(0, p.body.length - words.length) } });
   }
 
-  // every post in the channel: ⋯, the same on every card. Someone else's: Report (into the admin's queue, whose it is
-  // stays hidden); mine: answer as the mask (an anonymous one) and Delete, inside it, so nothing on the card says whose
-  function more(e: MouseEvent, p: ChannelFeedPost) {
-    menu(e.currentTarget as Element, p.mine ? [
+  // Reports go to the admin queue. Authors can edit, delete and answer anonymous posts under their mask.
+  const more = (p: ChannelFeedPost): MenuItem[] => [
+    // All anonymous posts have the same trigger so the icon cannot reveal which were mine.
+    ...(p.anon ? [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(p.body, t('tgc.copied')) }] : []),
+    ...(p.mine ? [
       ...(p.anon ? [{ label: t('fcr.entry'), icon: MessageCircleReply, onselect: () => sheets.channelReply({ id: p.id, body: p.body }) }] : []),
       { label: t('fc.editPost'), icon: Pencil, onselect: () => edit(p) },
       { label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => drop(p) },
-    ] : [{ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => sheets.report('fpost', p.id, p.body.slice(0, 120)) }], 'end');
-  }
+    ] : [{ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => sheets.report('fpost', p.id, p.body.slice(0, 120)) }]),
+  ];
 
   // pass a post on: our bot's card (its opening words, a button into it by id only: never whose), as an event's
   const share = (p: ChannelFeedPost) => {
@@ -322,7 +325,7 @@
       {#if me}<Avatar person={me} size={36} tappable={false} />{:else}<span class="av anon" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>{/if}
       <span class="prompt ellipsis">{t('fc.share')}</span>
     </button>
-    <span class="places"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('fc.places')} onclick={(e) => { haptic.tap(); menu(e.currentTarget as Element, places, 'end'); }} /></span>
+    <span class="places"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('fc.places')} menu={places} /></span>
   </div>
 
   {#if feed.length}
@@ -356,7 +359,7 @@
                 {#if m}<span class="mk {m.tone}">{t(m.key)}</span>
                 {:else if p.hot && live}<span class="mk hot">{t('fc.hot')}</span>{/if}</span>
             </span>
-            {#if live}<span class="end"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('common.more')} onclick={(e) => more(e, p)} /></span>
+            {#if live}<span class="end"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('common.more')} menu={more(p)} /></span>
             {:else if p.mine && p.id > 0}<span class="end"><IconButton kind="plain" size="s" icon={Trash2} label={t('fc.delete')} onclick={() => drop(p)} /></span>{/if}
           </div>
           <!-- an ask for help: a tinted line over the words (what it is, how long it stays); the one primary "I'm coming" under them -->

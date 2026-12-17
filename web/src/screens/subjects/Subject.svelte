@@ -7,7 +7,6 @@
   // one opens the Forum's composer with the subject as its topic.
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Heart from '@lucide/svelte/icons/heart';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Flag from '@lucide/svelte/icons/flag';
   import { ApiErr, api, type ChannelFeedPost, type Id, type SubjectCard, type SubjectPerson } from '../../lib/api';
   import { compose } from '../forum/ChannelCompose.svelte';
@@ -22,7 +21,6 @@
   import { schoolShort } from '../../lib/short';
   import { dayMonth } from '../../lib/time';
   import { haptic, openLink } from '../../lib/tg';
-  import { menu } from '../../ui/menu';
   import Sheet from '../../ui/Sheet.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
@@ -123,8 +121,6 @@
       else fail(e);
     } finally { delete withdrawing[p.ask]; }
   }
-  const more = (e: MouseEvent, p: SubjectPerson) => menu(e.currentTarget as Element,
-    [{ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => sheets.report('ask', p.ask, p.note ?? p.name) }], 'end');
   const status = $derived(mine?.status === 'held' ? t('sj.held') : mine?.status === 'hidden' ? t('sj.hidden') : card?.restricted ? t('sj.restricted') : null);
 </script>
 
@@ -171,7 +167,7 @@
               <b class="ellipsis">{p.name}</b>
               <span class="meta ellipsis">{[p.course ? t('fo.course', { n: p.course }) : '', schoolShort(p.school)].filter(Boolean).join(' · ')}</span>
             </span>
-            <IconButton kind="plain" size="s" icon={Ellipsis} label={t('common.more')} onclick={(e) => more(e, p)} />
+            <IconButton kind="plain" size="s" icon={Flag} label={t('cm.report')} onclick={() => sheets.report('ask', p.ask, p.note ?? p.name)} />
             <!-- their note, then the one way to them: under the name, the whole width (a 320 px phone keeps the name) -->
             {#if p.note}<p class="nt">{p.note}</p>{/if}
             <span class="act">

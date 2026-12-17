@@ -14,14 +14,14 @@
   import { relDay, time } from '../../lib/time';
   import Sheet from '../../ui/Sheet.svelte';
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Eraser from '@lucide/svelte/icons/eraser';
   import Avatar from '../../ui/Avatar.svelte';
   import Button from '../../ui/Button.svelte';
   import Field from '../../ui/Field.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import SearchField from '../../ui/SearchField.svelte';
-  import { menu } from '../../ui/menu';
+  import { menuAction } from '../../ui/menu';
 
   // org: the co-host's own report (the host's without it); on a co-hosted event the subtitle names whose it is
   let { overlay, id, org }: { overlay: Overlay; id: Id; org?: Id } = $props();
@@ -93,7 +93,11 @@
   }
   const markMenu = (p: ReportPerson) => [
     ...(p.team && p.consent ? MARKS : []).map((s) => ({ label: label(s), checked: p.status === s, onselect: () => { if (p.status !== s) void savePerson(p, s); } })),
-    ...(p.status ? [{ label: t('evr.clear'), destructive: true, onselect: () => void savePerson(p, null) }] : []),
+    ...(p.status ? [{ label: t('evr.clear'), icon: Eraser, destructive: true, onselect: async () => {
+      if (p.team && p.consent || await sheets.ask({ title: t('evr.clear'), text: p.fullName, ok: t('evr.clear'), cancel: t('common.cancel'), danger: true })) {
+        void savePerson(p, null);
+      }
+    } }] : []),
   ];
 
   function editComment(uid: Id, field: HTMLTextAreaElement) {
@@ -140,6 +144,7 @@
 
       <Group caption={t('evr.team')} footnote={list.some((p) => p.team && p.consent) ? t('evr.tapPresent') : undefined}>
         {#each list as p (p.person.id)}
+          {@const action = menuAction(markMenu(p), { label: t('evr.markFor', { who: p.fullName }), align: 'end' })}
           <div class="member">
             <div class={['member-mark', { present: p.status === 'present' }]}>
               <div class="member-name">
@@ -149,10 +154,8 @@
                   {#snippet lead()}<Avatar person={p.person} size={30} tappable={false} />{/snippet}
                 </Row>
               </div>
-              {#if p.team && p.consent || p.status}
-                <button type="button" class="options" aria-haspopup="menu" aria-label={t('evr.markFor', { who: p.fullName })}
-                  onclick={(event) => menu(event.currentTarget, markMenu(p), 'end')}><Ellipsis size={20} /></button>
-              {/if}
+              {#if action}<button type="button" class="options" aria-haspopup={action.haspopup}
+                aria-label={action.haspopup ? action.label : `${action.label} · ${p.fullName}`} onclick={action.run}>{#if action.icon}<action.icon size={20} />{/if}</button>{/if}
             </div>
             {#if p.team && p.status && p.consent}
               <div class="comment">

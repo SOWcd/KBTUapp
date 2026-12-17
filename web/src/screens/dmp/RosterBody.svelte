@@ -25,14 +25,17 @@
   import Skeleton from '../../ui/Skeleton.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Contact from '@lucide/svelte/icons/contact';
-  import { menu, type MenuItem } from '../../ui/menu';
+  import Send from '@lucide/svelte/icons/send';
+  import Mail from '@lucide/svelte/icons/mail';
+  import Phone from '@lucide/svelte/icons/phone';
+  import type { MenuItem } from '../../ui/menu';
   import { screenful } from '../../lib/screenful.svelte';
 
   // the President's and Vices' contacts, a tap away (a small menu at their row)
   const contacts = (m: RosterMember): MenuItem[] => [
-    ...(m.username ? [{ label: '@' + m.username, onselect: () => openLink('https://t.me/' + m.username) }] : []),
-    ...(m.email ? [{ label: m.email, onselect: () => openLink('mailto:' + m.email) }] : []),
-    ...(m.phone ? [{ label: kzPhone(m.phone) ? fmtPhone(m.phone) : m.phone, onselect: () => openLink('tel:' + m.phone) }] : []),
+    ...(m.username ? [{ label: '@' + m.username, icon: Send, onselect: () => openLink('https://t.me/' + m.username) }] : []),
+    ...(m.email ? [{ label: m.email, icon: Mail, onselect: () => openLink('mailto:' + m.email) }] : []),
+    ...(m.phone ? [{ label: kzPhone(m.phone) ? fmtPhone(m.phone) : m.phone, icon: Phone, onselect: () => openLink('tel:' + m.phone) }] : []),
   ];
 
   let { org, onofficial }: { org: OrgRef; onofficial?: (on: boolean) => void } = $props();
@@ -85,7 +88,7 @@
     <Group>
       {#each list.slice(0, draw.n) as m (m.person.id)}
         {@const c = contacts(m)}
-        {#snippet reach()}<IconButton icon={Contact} label={t('reg.contacts')} kind="plain" size="s" onclick={(e) => menu(e.currentTarget as Element, c)} />{/snippet}
+        {#snippet reach()}<IconButton icon={Contact} label={t('reg.contacts')} kind="plain" size="s" menu={c} />{/snippet}
         <Row dense title={withNick(m.fullName, m.person)} trailing={c.length ? reach : undefined}
           subtitle={[m.studentId, m.course && t('person.year', { n: m.course }), m.school && schoolShort(m.school), t('reg.since', { date: dayMonth(m.joinedAt) })].filter(Boolean).join(' · ')}>
           {#snippet lead()}<Avatar person={m.person} size={36} />{/snippet}
