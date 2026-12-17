@@ -45,9 +45,10 @@ HERO_KINDS = ("ticket", "friends", "club", "news", "forum", "class", "next", "to
 HERO = tuple(f"hero.{a}.{k}" for a in ("show", "tap") for k in HERO_KINDS)
 # the Android tester's funnel: the sheet in the app (shown, tapped), then kbtu.sow.kz/android.html in the phone's
 # browser (opened, each Google step's button, the "Item not found" retry); the page has no sign-in, so `page_hit`.
-# Beside the chain: andr.again, the sheet's one second showing (3 days on, dismissed); andr.row / andr.rowgo, Profile's
-# lasting row drawn (once a launch) and tapped
-ANDROID_MORE = ("andr.again", "andr.row", "andr.rowgo")
+# Beside the chain: andr.later, the sheet closed without its button (the Google Play invite, since Dec 17);
+# andr.again, the closed test's one second showing (until Dec 17); andr.row / andr.rowgo, Profile's lasting row drawn
+# (once a launch) and tapped
+ANDROID_MORE = ("andr.later", "andr.again", "andr.row", "andr.rowgo")
 ANDROID_APP = ("andr.sheet", "andr.go", *ANDROID_MORE)
 ANDROID_PAGE = ("page", "join", "optin", "play", "retry")
 ANDROID = ("andr.sheet", "andr.go", *(f"andr.{k}" for k in ANDROID_PAGE))

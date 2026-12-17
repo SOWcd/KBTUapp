@@ -1,7 +1,7 @@
 <script lang="ts">
   // The app's own card, in Settings > About (it left Profile, Dec 10; Profile keeps one Feedback row; GitHub is About's
   // own row), its name the card's own head: its channel, the bugs-and-ideas group (the people who made it: MadeRow, at Profile's bottom). Rows like every other on the page: a label, a grey value, an arrow out; what a row is for, too long for a value, is its second line, whole.
-  // On Android, first: the Google Play app's row until the person has opened it (the tester steps' page).
+  // On Android, first: the Google Play app's row until the person has opened it (the Play Store's page).
   // Helping (an offer) and supporting (the donate page) are one row, HelpSheet (the sponsors are on Made together); the main admin is not here, Admin knows him.
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import Megaphone from '@lucide/svelte/icons/megaphone';
@@ -11,8 +11,7 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { openPlayPage } from '../../lib/androidTest';
-  import { haptic, inPlayApp, onAndroid, openLink } from '../../lib/tg';
+  import { haptic, inPlayApp, onAndroid, openLink, openPlayStore } from '../../lib/tg';
   import { TALK } from '../../lib/feedback';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -21,11 +20,11 @@
   const TG_NEWS = 'https://t.me/KBTUappNews';
   const go = (url: string) => { haptic.tap(); openLink(url); };
   const helpRow = () => { haptic.tap(); if (session.me?.student || !session.donate) sheets.helpUs(); else sheets.settings('donate'); };
-  // the Android app's lasting way in (the entry sheet comes at most twice): on Android, until the person has opened
+  // the Android app's lasting way in (the entry sheet comes once in three weeks): on Android, until the person has opened
   // the installed app (here: inPlayApp; in Telegram: the account's androidApp); counted drawn once a launch, and tapped
   const play = $derived(onAndroid && !inPlayApp && !!session.me && !session.me.androidApp);
   $effect(() => { if (play && !drawn) { drawn = true; count('andr.row'); } });
-  const playRow = () => { haptic.tap(); openPlayPage('andr.rowgo'); };
+  const playRow = () => { haptic.tap(); count('andr.rowgo'); openPlayStore('row'); };
 </script>
 
 <script module lang="ts">

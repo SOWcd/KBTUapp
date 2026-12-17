@@ -5,15 +5,13 @@
   // the install guide in the phone's browser. For its first 5 s it can't be closed (Back, the scrim and a pull spring
   // back: Sheet `hold`), so it is read first: the ring by "Not now" fills meanwhile (the owner's ask, Nov 22).
   // `asked`: opened by the person (the floating button, ui/Assist): no wait and no "Not now"; the phone's own steps
-  // instead of the pitch (iOS: Safari, Share, Add to Home Screen; Android: the browser's install, and Google Play's
-  // test until the app is public there).
+  // instead of the pitch (iOS: Safari, Share, Add to Home Screen; elsewhere the browser's install). Android phones get
+  // the Google Play app instead (PlaySheet).
   import { onMount } from 'svelte';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { once } from '../../lib/greet';
-  import { onAndroid, onIos, openInstallGuide } from '../../lib/tg';
-  import { openPlayPage } from '../../lib/androidTest';
-  import { session } from '../../lib/state/session.svelte';
+  import { onIos, openInstallGuide } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
   import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -21,8 +19,7 @@
   import poster from '../../assets/install/open.webp';
 
   let { overlay, asked = false }: { overlay: Overlay; asked?: boolean } = $props();
-  const steps = onIos ? (['inst.i1', 'inst.i2', 'inst.i3'] as const) : (['inst.a1', 'inst.a2', 'inst.a3'] as const);
-  const play = onAndroid && !session.me?.androidApp;
+  const steps = onIos ? (['inst.i1', 'inst.i2', 'inst.i3'] as const) : (['inst.a1', 'inst.a2'] as const);
   const WAIT = 5;
   let left = $state(WAIT), started = $state(false);
   // reduced motion: the poster (the home screen with our icon) stands still
@@ -74,7 +71,6 @@
     <div class="acts">
       {#if asked}
         <Button size="l" full lit onclick={add}>{t(onIos ? 'inst.safari' : 'inst.browser')}</Button>
-        {#if play}<Button kind="plain" full onclick={() => { openPlayPage('andr.rowgo'); close(overlay.id); }}>{t('andr.row')}</Button>{/if}
       {:else}
         <Button size="l" full lit onclick={add}>{t(onIos ? 'web.install' : 'inst.add')}</Button>
         <Button kind="plain" full disabled={left > 0} icon={left > 0 ? ring : undefined} onclick={() => close(overlay.id)}>{t('inst.later')}</Button>

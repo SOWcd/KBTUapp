@@ -4,6 +4,7 @@
 
 import { publicBaseUrl } from './links';
 import { inApp, native, scan as nativeScan, scanClose } from './native';
+import { PLAY_URL } from './play';
 
 export { telegramAppLink } from './links';
 
@@ -261,6 +262,12 @@ export function openLink(url: string, web = false): void {
 
 export function openInstallGuide(): void {
   openLink(publicBaseUrl + '/install', true);
+}
+
+/** The app's Google Play page (lib/play.ts), outside Telegram: Android hands it to the Play Store app. The referrer
+ *  tells Play Console's acquisition report where the install came from (`from`: the invite, Profile's row). */
+export function openPlayStore(from: 'invite' | 'row'): void {
+  openLink(`${PLAY_URL}&referrer=${encodeURIComponent(`utm_source=telegram&utm_medium=${from}`)}`, true);
 }
 
 /** QR scanner (phones only): the iPhone app's own, else Telegram's popup. `onText` returns true to close it.

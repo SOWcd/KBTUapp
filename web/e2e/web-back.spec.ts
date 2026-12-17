@@ -15,7 +15,7 @@ const pill = (page: Page) => page.getByRole('button', { name: en['web.back'] as 
 
 test('the phone\'s Back closes the open sheet, our Back pill leaves no history behind', async ({ page, qa }) => {
   await page.addInitScript(() => {
-    try { for (const k of ['kb-install', 'kb-open', 'andr.asked', 'andr.went']) localStorage.setItem(k, '1'); localStorage.setItem('kb-lang', 'en'); } catch { /* no storage */ }
+    try { for (const k of ['kb-install', 'kb-open']) localStorage.setItem(k, '1'); localStorage.setItem('kb-lang', 'en'); } catch { /* no storage */ }
   });
   // signed in (the cookie is the browser's), and the bot can write to the demo: no "notifications are off" moment
   expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
