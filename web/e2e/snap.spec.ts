@@ -776,6 +776,21 @@ test('the campus map', async ({ open }) => {
   await shot(p, 'map-menu');
 });
 
+// BEFORE pictures only (a throwaway branch): the map's menu in the web app's bar, as main draws it
+test('the campus map: its menu in the web app\'s shelf', async ({ open }) => {
+  const p = await settled(await open('Ali', { platform: 'tdesktop' }));
+  await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
+  const bar = p.page.locator('header').filter({ has: p.page.locator('.glass-pill') });
+  await bar.getByRole('button', { name: tr('web.menu'), exact: true }).click();
+  await shot(p, 'web-menu');
+  await bar.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
+  await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
+  await bar.getByRole('button', { name: tr('common.more'), exact: true }).click();
+  const look = new RegExp(`^(${tr('theme.light')}|${tr('theme.dark')})$`);
+  await expect(p.page.getByRole('menuitem', { name: look })).toBeVisible();
+  await shot(p, 'map-web-menu');
+});
+
 /** a double tap on the plan's north-east wing: 2.5 times closer, the numbers that had no room yet come in */
 async function closer(p: Phone) {
   const { width, height } = p.page.viewportSize()!;
