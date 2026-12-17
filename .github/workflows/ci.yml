@@ -2,7 +2,7 @@
 # and the e2e suite (web/e2e: the flows and the screen snapshots).
 # A PR skips the server tests when it changes only web/, *.md or issue templates, the web checks when it changes only
 # server/ or docs, and the e2e tests when it changes nothing but server/ (except qa.py, their seeded server) or docs.
-# A push to main runs everything. `ci` is the one required check: shards can change without touching branch protection.
+# The app is built once (`build`) and e2e runs on that dist. A push to main runs everything. `ci` is the one required check: shards can change without touching branch protection.
 name: CI
 on:
   push:
@@ -83,13 +83,35 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: npm test
-      - run: npm run build  # incl. the old-iOS regex check
+  build:
+    # the app built once for this commit (incl. the old-iOS regex check and the size budget); every e2e part downloads it
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: web/dist
+          include-hidden-files: true  # dist/.vite/manifest.json
+          retention-days: 1
       - run: npm run size  # the first screen's gzipped JS and CSS against size-budget.json; the table goes to the job summary
   e2e:
     # the built app on qa.py's seeded servers, in Chromium at 375x812 from Playwright's Linux image (web/e2e/linux.sh,
     # the same pixels as on a Mac): the flows in thirds, the screen snapshots (both themes) in quarters and Telegram on Android
     # (e2e/android.spec.ts: its numbers in the job summary) and Telegram Desktop (e2e/desktop.spec.ts) and the design system's /kit (e2e/kit.spec.ts) beside them
-    needs: changes
+    needs: [changes, build]
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     strategy:
@@ -119,7 +141,10 @@ jobs:
       - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
       - run: pip install --require-hashes -r ../server/requirements.txt
       - run: npm ci --no-audit --no-fund
-      - run: npm run build
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: web/dist
       - run: e2e/linux.sh ${{ matrix.part }}
         env:
           QA_PYTHON: python
@@ -181,7 +206,7 @@ jobs:
           chmod +x osv && ./osv scan source -L web/package-lock.json -L server/requirements.txt -L server/requirements-dev.txt
   ci:
     # the one required check: green when every job above passed or was skipped as not needed for this change
-    needs: [english, changes, server, web, e2e, osv]
+    needs: [english, changes, server, web, build, e2e, osv]
     if: always()
     runs-on: ubuntu-latest
     steps:
