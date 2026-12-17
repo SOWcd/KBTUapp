@@ -383,27 +383,15 @@
   .map-shell { position: absolute; inset: 0; z-index: var(--z-sheet); }
   .panel { position: absolute; inset: 0; background: #DCE0EA; overflow: hidden; } /* the plan's own ground all round */
   .panel.theme-dark { background: #0A0B10; }
-  :global(.map-iris-moving) .panel { will-change: clip-path; }
+  /* the opening's circle (mapDoor.ts): the panel and the ring's three flat layers under it, clipped on one curve */
+  :global(.map-iris-moving) .panel, :global(.map-rim) { will-change: clip-path; }
+  :global(.map-rim) { position: absolute; inset: 0; pointer-events: none; }
   /* The iris itself covers the capsule, along with the page. */
   :global(.app:has(> .map-iris-moving) > .cap-theme .cap) { z-index: var(--z-capsule); }
-  :global(.map-halo), :global(.map-landing) {
-    position: absolute; z-index: calc(var(--z-sheet) + 8); pointer-events: none;
-    translate: -50% -50%; aspect-ratio: 1; border-radius: 50%;
-  }
-  :global(.map-halo) {
-    --rim: var(--map-light-radius);
-    width: calc(2 * var(--rim) + 8px);
-    background: radial-gradient(circle, transparent calc(var(--rim) - 3px),
-      rgb(157 195 255 / .46) calc(var(--rim) - 1.5px),
-      rgb(255 255 255 / .98) calc(var(--rim) - .55px) calc(var(--rim) + .55px),
-      rgb(103 144 220 / .68) calc(var(--rim) + 1.5px), transparent calc(var(--rim) + 4px));
-  }
-  :global(.map-landing) {
-    width: calc(2 * var(--map-light-radius) + 8px);
-    background: radial-gradient(circle, rgb(175 206 255 / .34), rgb(165 200 255 / .18) 62%,
-      rgb(255 255 255 / .82) calc(var(--map-light-radius) - .6px),
-      rgb(103 144 220 / .48) calc(var(--map-light-radius) + 1px), transparent calc(var(--map-light-radius) + 4px));
-  }
+  /* the ring landing on its button as the map closes: a ripple off the rim, a glow inside */
+  :global(.map-ripple), :global(.map-glow) { position: absolute; z-index: calc(var(--z-sheet) + 8); pointer-events: none; border-radius: 50%; }
+  :global(.map-ripple) { box-sizing: border-box; border: 1.5px solid var(--map-ring); outline: 3px solid var(--map-ring-far); }
+  :global(.map-glow) { background: var(--map-ring-near); }
   /* a route's or a search's point, wherever it is named (the cards, the keypad, the ways): A green, B blue */
   .panel :global(.pt) { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent);
     font: 700 var(--fs-sub)/1 var(--font-display); }

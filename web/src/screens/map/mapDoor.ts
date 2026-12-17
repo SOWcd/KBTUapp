@@ -1,12 +1,22 @@
-// The map's circular reveal: the panel stays in place and only the clip and its lit edge move.
+// How the campus map (CampusMap.svelte) comes and goes: a circle grows out of the button it was opened from and
+// shrinks back into it, its edge a thin lit ring (the opening the app had before Dec 10, mapIris.ts). The ring is
+// three flat layers under the panel, each clipped a little wider than the map: every clip moves on one curve, so the
+// line keeps its width at any size (a scaled ring thickened), and nothing is laid out or blurred per frame.
+// No button to grow from, reduced motion or power saving: a plain fade.
 import type { MapOrigin } from '../../lib/state/sheets';
+import { haptic } from '../../lib/tg';
 import { hideChrome, removeOverlay, type Overlay } from '../../lib/state/ui.svelte';
 import { calm } from '../../ui/fold';
 
-const OPEN = { duration: 500, easing: 'cubic-bezier(.32, .8, .3, 1)', fill: 'both' } as const;
-const CLOSE = { duration: 420, easing: 'cubic-bezier(.45, 0, .2, 1)', fill: 'both' } as const;
+const OPEN = { duration: 540, easing: 'cubic-bezier(.32, .8, .3, 1)', fill: 'both' } as const;
+// eases out into the button: an ease-in close is fastest at its last frame and hits like a hammer
+const CLOSE = { duration: 440, easing: 'cubic-bezier(.45, 0, .2, 1)', fill: 'both' } as const;
+// the ring, outermost first: how far past the map's edge each layer reaches, and its paint (ui/tokens.css)
+const RING = [[11, 'var(--map-ring-far)'], [5, 'var(--map-ring-near)'], [1.5, 'var(--map-ring)']] as const;
+const BREATH = 1.05; // the plan a touch larger while the circle is small: it settles as it opens
 type Point = Pick<MapOrigin, 'x' | 'y' | 'r'>;
 
+/** where the button is now (the bar it sits in may have moved since the opening); gone from the page: where it was */
 function returnPoint(origin: MapOrigin): Point {
   if (!origin.el.isConnected) return origin;
   const box = origin.el.getBoundingClientRect();
@@ -18,43 +28,45 @@ function returnPoint(origin: MapOrigin): Point {
   return { x: box.left + box.width / 2 - (offset?.e ?? 0), y: box.top + box.height / 2 - (offset?.f ?? 0), r: Math.min(box.width, box.height) / 2 };
 }
 
-function light(parent: HTMLElement, name: string, { x, y }: Point, radius: number) {
-  const el = document.createElement('i');
-  el.className = name;
-  el.setAttribute('aria-hidden', 'true');
-  el.style.left = x + 'px';
-  el.style.top = y + 'px';
-  el.style.setProperty('--map-light-radius', radius + 'px');
-  parent.append(el);
-  return el;
-}
-
-function sweep(panel: HTMLElement, shell: HTMLElement, origin: Point, closing: boolean) {
-  const box = panel.getBoundingClientRect();
+function sweep(panel: HTMLElement, origin: Point, closing: boolean) {
+  const shell = panel.parentElement!, box = panel.getBoundingClientRect();
   const x = Math.max(0, Math.min(box.width, origin.x - box.left));
   const y = Math.max(0, Math.min(box.height, origin.y - box.top));
-  const far = Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y)) + 16;
+  const far = Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y)) + 12; // the ring too leaves the screen
   const near = Math.min(origin.r, far);
-  const circle = (r: number) => `circle(${r}px at ${x}px ${y}px)`;
-  const radii = closing ? [far, near] : [near, far];
   const timing = closing ? CLOSE : OPEN;
+  const clip = (el: HTMLElement, more: number) =>
+    el.animate({ clipPath: (closing ? [far, near] : [near, far]).map((r) => `circle(${r + more}px at ${x}px ${y}px)`) }, timing);
 
-  // The halo is painted at a fixed size. Its centre and scale follow the clip on the same curve.
-  const base = far / 2;
-  const halo = light(shell.parentElement!, 'map-halo', { x, y, r: near }, base);
-  const edge = halo.animate({ transform: radii.map((r) => `scale(${r / base})`) }, timing);
-  const clip = panel.animate({ clipPath: radii.map(circle) }, timing);
+  const rims = RING.map(([, paint]) => {
+    const el = document.createElement('i');
+    el.className = 'map-rim'; el.setAttribute('aria-hidden', 'true'); el.style.background = paint;
+    return el;
+  });
+  shell.prepend(...rims);
+  const stage = panel.querySelector<HTMLElement>('.stage');
+  const runs = [
+    clip(panel, 0), ...rims.map((el, i) => clip(el, RING[i][0])),
+    ...(stage ? [stage.animate({ transform: closing ? ['none', `scale(${BREATH})`] : [`scale(${BREATH})`, 'none'], transformOrigin: [`${x}px ${y}px`, `${x}px ${y}px`] }, timing)] : []),
+  ];
   shell.classList.add('map-iris-moving');
-  return { clip, edge, halo, shell, point: { x, y, r: near } };
+  return { runs, rims, shell, point: { x, y, r: near } };
 }
 
-function glow(parent: HTMLElement, point: Point) {
-  const el = light(parent, 'map-landing', point, point.r);
-  const run = el.animate([
-    { opacity: .85, transform: 'scale(1)' },
-    { opacity: 0, transform: 'scale(1.25)' },
-  ], { duration: 240, easing: 'ease-out', fill: 'both' });
-  void run.finished.then(() => el.remove(), () => el.remove());
+/** the button catches the ring: one ripple goes on out from its rim, a glow fades inside it, the button gives and springs back */
+function land(parent: HTMLElement, point: Point, button: HTMLElement | null) {
+  haptic.tap();
+  for (const [name, to, duration] of [['map-ripple', 1.7, 560], ['map-glow', 1.2, 420]] as const) {
+    const el = document.createElement('i');
+    el.className = name; el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = `left:${point.x}px;top:${point.y}px;width:${point.r * 2}px;height:${point.r * 2}px`;
+    parent.append(el);
+    const run = el.animate({ transform: ['translate(-50%, -50%)', `translate(-50%, -50%) scale(${to})`], opacity: [1, 0] },
+      { duration, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'both' });
+    void run.finished.then(() => el.remove(), () => el.remove());
+  }
+  button?.animate({ transform: ['scale(1)', 'scale(.92)', 'scale(1.04)', 'scale(1)'], offset: [0, .25, .6, 1] },
+    { duration: 480, easing: 'cubic-bezier(.3, .7, .4, 1)' });
 }
 
 export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: () => boolean; origin?: MapOrigin }) {
@@ -64,6 +76,8 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
   let iris: ReturnType<typeof sweep> | undefined;
   let fade: Animation | undefined, capFade: Animation | undefined;
   let covered: HTMLElement[] = [];
+  const cap = () => document.querySelector<HTMLElement>('.cap');
+  const faded = (quiet: boolean): Keyframe => (quiet ? { opacity: 0 } : { opacity: 0, transform: 'scale(.94)' });
 
   // On a settled map, stop drawing the pages below. Keep the web app's side pills above it.
   function cover(shell: HTMLElement) {
@@ -76,60 +90,59 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
   function uncover() { for (const el of covered) el.style.removeProperty('visibility'); covered = []; }
   function clearIris() {
     if (!iris) return;
-    iris.clip.cancel(); iris.edge.cancel(); iris.halo.remove();
+    for (const run of iris.runs) run.cancel();
+    for (const el of iris.rims) el.remove();
     iris.shell.classList.remove('map-iris-moving');
     iris = undefined;
   }
 
   return {
+    /** when it showed (performance.now()), 0: not yet */
     shownAt: () => shownAt,
+    /** done: it has come in, its opening over */
     appear(done: () => void) {
       if (shownAt || gone()) return;
       const panel = o.panel(), shell = panel.parentElement!;
       const quiet = calm();
       shownAt = performance.now(); undoChrome = hideChrome();
       if (origin?.r && !quiet && CSS.supports('clip-path', 'circle(1px)')) {
-        iris = sweep(panel, shell, origin, false);
+        iris = sweep(panel, origin, false); // the circle passes over our capsule too (CampusMap's .map-iris-moving)
         usedIris = true;
       }
       else {
-        fade = panel.animate(quiet ? { opacity: [0, 1] } : { opacity: [0, 1], transform: ['scale(.94)', 'none'] },
-          { duration: quiet ? 120 : 280, easing: 'ease-out' });
-        capFade = document.querySelector<HTMLElement>('.cap')?.animate({ opacity: [1, 0] },
-          { duration: quiet ? 120 : 160, easing: 'ease-out', fill: 'forwards' });
+        fade = panel.animate([faded(quiet), { opacity: 1, transform: 'none' }], { duration: quiet ? 120 : 280, easing: 'ease-out' });
+        capFade = cap()?.animate({ opacity: [1, 0] }, { duration: quiet ? 120 : 160, easing: 'ease-out', fill: 'forwards' });
       }
-      const opening = iris?.clip ?? fade!;
-      void opening.finished.then(() => {
+      void (iris?.runs[0] ?? fade!).finished.then(() => {
         if (gone()) return;
-        overlay.bare = true;
+        overlay.bare = true; // our capsule steps aside; it lets go with closing
         clearIris(); capFade?.cancel(); cover(shell); done();
       }, () => {});
     },
     leave() {
       uncover();
-      if (!shownAt) { removeOverlay(overlay.id); return; }
-      const panel = o.panel(), shell = panel.parentElement!, parent = shell.parentElement!;
+      if (!shownAt) { removeOverlay(overlay.id); return; } // closed before it showed
+      const panel = o.panel(), parent = panel.parentElement!.parentElement!;
       const quiet = calm();
       undoChrome(); undoChrome = () => {};
       if (origin && usedIris && !quiet) {
         if (iris) {
           // Back during the opening reverses the exact frame already on screen.
-          if (!iris.clip.currentTime) { removeOverlay(overlay.id); return; }
-          iris.clip.reverse(); iris.edge.reverse();
-        } else iris = sweep(panel, shell, returnPoint(origin), true);
-        const { clip, point } = iris;
-        clip.onfinish = () => { if (!calm()) glow(parent, point); removeOverlay(overlay.id); };
+          if (!iris.runs[0].currentTime) { removeOverlay(overlay.id); return; }
+          for (const run of iris.runs) run.reverse();
+        } else iris = sweep(panel, returnPoint(origin), true);
+        const { point } = iris;
+        iris.runs[0].onfinish = () => { land(parent, point, origin.el.isConnected ? origin.el : null); removeOverlay(overlay.id); };
         return;
       }
 
       const opacity = getComputedStyle(panel).opacity;
-      if (iris) panel.style.clipPath = getComputedStyle(panel).clipPath;
       clearIris(); fade?.cancel(); capFade?.cancel();
-      document.querySelector<HTMLElement>('.cap')?.animate({ opacity: [0, 1] }, { duration: quiet ? 120 : 200, easing: 'ease-out' });
-      fade = panel.animate(quiet ? { opacity: [opacity, 0] } : { opacity: [opacity, 0], transform: ['none', 'scale(.94)'] },
-        { duration: quiet ? 120 : 200, easing: 'ease-in', fill: 'forwards' });
+      cap()?.animate({ opacity: [0, 1] }, { duration: quiet ? 120 : 200, easing: 'ease-out' });
+      fade = panel.animate([{ opacity, transform: 'none' }, faded(quiet)], { duration: quiet ? 120 : 200, easing: 'ease-in', fill: 'forwards' });
       fade.onfinish = () => removeOverlay(overlay.id);
     },
+    /** unmounted: closed without leave(), what lay under shown, the chrome back */
     stop() { clearIris(); fade?.cancel(); capFade?.cancel(); uncover(); undoChrome(); },
   };
 }

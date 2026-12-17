@@ -1,0 +1,64 @@
+// The campus map's opening and closing circle (screens/map/mapDoor.ts): it runs, cleans up after itself and lands
+// back on its button. Its frames are held still and saved as pictures for a person to look at (e2e/results/mapring,
+// CI's artifact `mapring-<n>`): nothing compared.
+import { mkdirSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+import { test, expect, mapItem } from './fixtures';
+import ru from '../src/lib/i18n/ru';
+
+const OUT = 'e2e/results/mapring';
+
+/** the circle's animations, held at `ms` (the page's watcher below paused them as they were made) */
+const seek = (page: Page, ms: number) => page.evaluate((t) => {
+  for (const a of document.querySelector('.map-shell')!.getAnimations({ subtree: true })) a.currentTime = t;
+}, ms);
+// (never held at its very end: play() would start it over)
+const release = (page: Page) => page.evaluate(() => {
+  for (const a of document.querySelector('.map-shell')!.getAnimations({ subtree: true })) a.play();
+});
+const rims = (page: Page) => page.locator('.map-shell > .map-rim');
+
+test('the campus map opens in a ring out of its button and closes back into it', async ({ open }, info) => {
+  const phone = await open('Dana');
+  const { page } = phone;
+  phone.allow(/\/api\/map\/rooms 404$/);
+  phone.allow(/status of 404 \(Not Found\)$/);
+  await page.bringToFront(); // animations need a visible page
+  mkdirSync(OUT, { recursive: true });
+  const shot = (name: string) => page.screenshot({ path: `${OUT}/${info.project.name}-${name}.png` });
+
+  // every circle is paused in the task that made it, before its first frame
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      const shell = document.querySelector<HTMLElement>('.map-shell');
+      if (!shell?.querySelector('.map-rim')) { delete shell?.dataset.held; return; }
+      if (shell.dataset.held) return;
+      shell.dataset.held = '1';
+      for (const a of shell.getAnimations({ subtree: true })) a.pause();
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+
+  await (await mapItem(page, ru['map.open'] as string)).click();
+  await expect(rims(page)).toHaveCount(3); // the line and its glow's two steps
+  for (const [i, ms] of [0, 60, 140, 240, 360, 520].entries()) { await seek(page, ms); await shot(`open-${i + 1}-${ms}ms`); }
+  // the same ring on a light page
+  await seek(page, 240);
+  const was = await page.evaluate(() => document.documentElement.dataset.theme ?? '');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await shot('open-light-240ms');
+  await page.evaluate((x) => { if (x) document.documentElement.dataset.theme = x; else delete document.documentElement.dataset.theme; }, was);
+  await release(page);
+  await expect(rims(page)).toHaveCount(0);
+  await expect(page.getByRole('group', { name: ru['map.floors'] as string })).toBeVisible();
+  expect(await page.locator('.map-shell > .panel').evaluate((p) => getComputedStyle(p).clipPath)).toBe('none'); // settled: nothing clipped
+  await shot('open-7-settled');
+
+  await phone.back.press();
+  await expect(rims(page)).toHaveCount(3);
+  for (const [i, ms] of [0, 120, 240, 340, 400, 430].entries()) { await seek(page, ms); await shot(`close-${i + 1}-${ms}ms`); }
+  await release(page);
+  await expect(page.locator('.map-ripple')).toHaveCount(1); // the button catches the ring
+  await shot('close-7-landing');
+  await expect(page.locator('.map-shell, .map-ripple, .map-glow')).toHaveCount(0);
+  await shot('close-8-home');
+});
