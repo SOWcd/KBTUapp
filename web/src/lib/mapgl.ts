@@ -7,6 +7,7 @@ import labels from '../assets/map/labels.json';
 import boxes from '../assets/map/boxes.json';
 import zones from '../assets/map/zones.json';
 import areas from '../assets/map/areas.json';
+import uniq from '../assets/map/uniq-tiles.json';
 import { SPOTS, normRoom } from './map';
 
 export const Z0 = 6, LEVELS = 4, SHEET = 8192;
@@ -14,6 +15,11 @@ export type Frame = { fx: number; ar: number };
 export const FRAME: Frame = { fx: 1, ar: 1 };
 /** the floors: 0 is the basement and the yard */
 export const FLOORS = [0, 1, 2, 3, 4, 5];
+/** the map's versions (its menu): ours, the default; Uni-Q's plans (main); our redraw of the 2023 plans (old, no basement).
+ *  Uni-Q's sheet is wider than tall: its frame is the part of the square it fills */
+export type Ver = 'kbtu' | 'main' | 'old';
+export const FRAMES: Record<Ver, Frame> = { kbtu: FRAME, main: { fx: uniq.w / SHEET, ar: uniq.h / uniq.w }, old: FRAME };
+export const HAS: Record<Ver, number[]> = { kbtu: FLOORS, main: FLOORS, old: [1, 2, 3, 4, 5] };
 
 const K = 2 ** -Z0;
 /** a plan's point as MapLibre's [lng, lat] */
@@ -30,18 +36,20 @@ export function uvOf(f: Frame, lng: number, lat: number): [number, number] {
 export const zoomFor = (f: Frame, px: number): number => Z0 + Math.log2(px / (512 * f.fx));
 export const widthAt = (f: Frame, zoom: number): number => 512 * f.fx * 2 ** (zoom - Z0);
 
-/** the tiles: public/map, next to index.html; a cut's folder, light or dark */
+/** the tiles: public/map, next to index.html; a cut's folder: ours light or dark, the others black on white (the dark
+ *  look inverts them: mapLayers.ts) */
 const MAPS = `${import.meta.env.BASE_URL}map/`;
-export const tilesOf = (dark: boolean, floor: number): string => `${MAPS}${dark ? 'k6d' : 'k6'}/f${floor}/{z}/{x}_{y}.webp`;
+const cutOf = (ver: Ver, dark: boolean): string => (ver === 'main' ? 'u2' : ver === 'old' ? 'o2' : dark ? 'k6d' : 'k6');
+export const tilesOf = (dark: boolean, floor: number, ver: Ver = 'kbtu'): string => `${MAPS}${cutOf(ver, dark)}/f${floor}/{z}/{x}_{y}.webp`;
 /** a floor's whole sheet in one small picture (its coarsest tile): what shows the moment the map opens */
-export const overview = (dark: boolean, floor: number): string =>
-  tilesOf(dark, floor).replace('{z}', String(Z0)).replace('{x}_{y}', `${2 ** (Z0 - 1)}_${2 ** (Z0 - 1)}`);
+export const overview = (dark: boolean, floor: number, ver: Ver = 'kbtu'): string =>
+  tilesOf(dark, floor, ver).replace('{z}', String(Z0)).replace('{x}_{y}', `${2 ** (Z0 - 1)}_${2 ** (Z0 - 1)}`);
 /** a tile's side on screen: 512 px tiles shown small enough for the screen's density (a level may stretch 1.4 times,
  *  as the map before MapLibre let it) */
 export const tileSize = (dpr: number): number => Math.round((512 * 1.4) / Math.min(3, Math.max(1, dpr)));
 
 // ---- the words ----
-type Row = [number, number, string, string, number, number, number, number, string, string, string, string, number, number];
+export type Row = [number, number, string, string, number, number, number, number, string, string, string, string, number, number];
 const DRAWN = labels as unknown as Record<string, Row[]>;
 // a letter after the number, Latin or Cyrillic (as escapes); one digit is a room in the basement, a stair's floor elsewhere
 const isRoom = (r: Row, floor: number) => /^r\d/.test(r[3]) || (floor === 0 ? /^\d{1,3}[a-z\u0430-\u0433]?$/i : /^\d{2,3}[a-z\u0430-\u0433]?$/i).test(r[2]);
@@ -50,11 +58,11 @@ const roomName = (r: Row) => normRoom(r[3] ? r[3].slice(1) : r[2]);
 const BIG: Record<string, number> = {};
 for (const [f, rows] of Object.entries(DRAWN)) for (const r of rows) if (isRoom(r, +f)) BIG[roomName(r)] = r[4];
 const HALL = new Set(SPOTS.filter((s) => s.room).map((s) => s.room!));
-const rankOf = (room: string) => (HALL.has(room) ? 0 : 20 - (BIG[room] ?? 9));
+export const rankOf = (room: string) => (HALL.has(room) ? 0 : 20 - (BIG[room] ?? 9));
 
 /** where a room's number stands on a floor: [[u, v]] (none: the plan doesn't number it) */
-export function roomAt(floor: number, room: string): number[][] {
-  return (DRAWN[floor] ?? []).filter((r) => isRoom(r, floor) && roomName(r) === room).map((r) => [r[0], r[1]]);
+export function roomAt(floor: number, room: string, rows: Record<string, Row[]> = DRAWN): number[][] {
+  return (rows[floor] ?? []).filter((r) => isRoom(r, floor) && roomName(r) === room).map((r) => [r[0], r[1]]);
 }
 
 /** A found room's whole floor, as outlines [u, v, u, v, ...] (tools/map/areas.mjs): the room's own, or every hall of
@@ -72,8 +80,9 @@ export const inArea = (l: number[], u: number, v: number): boolean => {
   return odd;
 };
 
-type Label = { u: number; v: number; t: string; s: number; turn: number; left: boolean; tier: number; color: string; halo: string; space: number; alpha: number; rank: number };
-const INK = ['#1c1c1e', '#e5e5ea'];
+/** plate: on a plate of the paper's colour (Uni-Q's numbers over their tiny printed ones: screens/map/versions.ts) */
+export type Label = { u: number; v: number; t: string; s: number; turn: number; left: boolean; tier: number; color: string; halo: string; space: number; alpha: number; rank: number; plate?: boolean };
+export const INK = ['#1c1c1e', '#e5e5ea'];
 
 // ---- a room number of our maps: one size for every room, a quiet ink, drawn only once it stands inside its room ----
 /** its size on screen (px) by the plan's width (px): NUM[0] on the smallest phone's opening view (a plan NUM_W[0] wide),
@@ -103,7 +112,7 @@ const inBox = (b: number[], u: number, v: number) => u >= b[0] && u <= b[2] && v
 export const shutOf = (floor: number, dark: boolean) => zonesOn(floor).map((z) => ({ box: z.box, fill: dark ? '#0a0b10' : '#dce0ea' }));
 
 // ---- a label printed inside its own room (labels "pasted on top" ran over walls) ----
-type Box = number[]; // tools/map/boxes.mjs: [l, r] free along the words for each band of half-height BANDS[i]
+export type Box = number[]; // tools/map/boxes.mjs: [l, r] free along the words for each band of half-height BANDS[i]
 const BOXES = boxes as unknown as Record<string, Box[]>;
 const BANDS = [3, 5, 8, 12, 18];
 /** a text's width in em, Inter Semibold near enough (no font to measure in the tests): a margin covers the rest */
@@ -114,47 +123,52 @@ export function ems(t: string, space = 0): number {
   return w + space * [...t].length;
 }
 /** the biggest size (in units of a 1000-wide plan) the words take inside their box, and the words as they stand: on
- *  one line, or two when that makes them much bigger. 0: they fit nowhere */
-export function fit(t: string, box: Box, left: boolean, space = 0): [number, string] {
+ *  one line, or two when that makes them much bigger. low: only the length counts (Uni-Q's plate covers the printed
+ *  number round it). 0: they fit nowhere */
+export function fit(t: string, box: Box, left: boolean, space = 0, low = false): [number, string] {
   const size = (lines: string[]) => {
     const w = Math.max(...lines.map((l) => ems(l, space))) * 1.1, half = 0.5 + 0.6 * (lines.length - 1);
     let best = 0;
     BANDS.forEach((h, i) => {
       const room = left ? box[i * 2 + 1] : 2 * Math.min(box[i * 2], box[i * 2 + 1]);
-      best = Math.max(best, Math.min(h / half, room / w));
+      best = Math.max(best, Math.min(low ? Infinity : h / half, room / w));
     });
     return best;
   };
   const one = size([t]), cut = t.lastIndexOf(' ', t.length / 2) + 1 || t.indexOf(' ') + 1;
-  if (!cut) return [one, t];
+  if (!cut || low) return [one, t];
   const two = [t.slice(0, cut - 1), t.slice(cut)], s2 = size(two);
   return s2 > one * 1.15 ? [s2, two.join('\n')] : [one, t];
 }
 /** a label's size: as big as its room lets it, never more than CAP times its print; a box that read nothing (the
  *  point on a piece of furniture) leaves the print as drawn */
 const CAP = 2.5, MAXS = 30;
-function sized(t: string, box: Box | undefined, print: number, left: boolean, space: number): [number, string] {
+export function sized(t: string, box: Box | undefined, print: number, left: boolean, space: number, low = false): [number, string] {
   if (!box || box.every((n) => !n)) return [print, t];
-  const [s, words] = fit(t, box, left, space);
+  const [s, words] = fit(t, box, left, space, low);
   return [Math.min(s, CAP * print, MAXS), words];
 }
 
+/** a drawn map's words: its rows and boxes by floor; paper: a plan printed black on white (the 2023 redraw): no staff
+ *  zones, and a word without a halo of its own gets the paper's [light, dark] round it */
+export type Drawn = { rows: Record<string, Row[]>; boxes: Record<string, Box[]>; paper?: [string, string] };
+const OURS: Drawn = { rows: DRAWN, boxes: BOXES };
 /** A floor's labels, printed on the plan: each in its own room at the biggest size the room takes,
  *  growing and shrinking with the plan as one zooms, gone while too small to read (CampusMap's layers). The collision
  *  of labels still decides between two that meet, halls and bigger rooms first. Room numbers and names always; the
  *  small print of our map (a legend, a two-line name) from mid zoom. word: a kmap.* key in the UI's language;
  *  sought: the room looked for, placed first and always drawn. A room number is one size for all rooms
  *  and comes in at the step it fits its room from (stepOf); a staff zone has its name and no numbers */
-export function labelsOf(floor: number, dark: boolean, word: (key: string) => string, sought = ''): Label[] {
+export function labelsOf(floor: number, dark: boolean, word: (key: string) => string, sought = '', drawn: Drawn = OURS): Label[] {
   const d = dark ? 1 : 0, rank = (room: string) => (room === sought ? -1 : rankOf(room));
-  const bx = BOXES[floor] ?? [], shut = zonesOn(floor);
+  const bx = drawn.boxes[floor] ?? [], shut = drawn.paper ? [] : zonesOn(floor);
   const names: Label[] = shut.map(({ key, box: [u0, v0, u1, v1] }) => {
     // a zone's name spans its block, along the longer side
     const t = word(key), w = (u1 - u0) * 1000, h = (v1 - v0) * 1000, tall = h > w, space = 0.3;
     return { u: (u0 + u1) / 2, v: (v0 + v1) / 2, t, s: Math.min((0.8 * Math.max(w, h)) / ems(t, space), 0.6 * Math.min(w, h)), turn: tall ? -90 : 0, left: false, tier: 3,
       color: NUM_INK[d], halo: '', space, alpha: 0.6, rank: 50 };
   });
-  return [...names, ...(DRAWN[floor] ?? []).flatMap((r, i): Label[] => {
+  return [...names, ...(drawn.rows[floor] ?? []).flatMap((r, i): Label[] => {
     if (r[7] === 3) return []; // an area's name printed on the plan: the zones name their blocks now
     const room = isRoom(r, floor), street = r[4] >= 30 || r[12] > 0.2, small = !room && !street && (r[4] < 9 || /^(level0|staff)$/.test(r[3]));
     const [s, t] = sized(r[3] ? word(r[3]) : r[2].replace(/ street$/i, ''), bx[i], r[4], r[6] === 1, r[12]); // a street is its name alone, as the kmap.st* words are
@@ -163,7 +177,7 @@ export function labelsOf(floor: number, dark: boolean, word: (key: string) => st
     const step = room && !mine ? stepOf(s) : 0;
     if (step < 0) return [];
     return [{ u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? NUM_TIER + step : small ? Math.max(1, r[7]) : r[7],
-      color: room ? NUM_INK[d] : (r[8 + d] as string) || INK[d], halo: r[10 + d] as string,
+      color: room ? NUM_INK[d] : (r[8 + d] as string) || INK[d], halo: (r[10 + d] as string) || drawn.paper?.[d] || '',
       space: r[12], alpha: r[13], rank: room ? rank(roomName(r)) : street ? 40 : small ? 30 : 1 }];
   })];
 }

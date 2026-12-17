@@ -1,19 +1,28 @@
 // What MapLibre draws for the campus map (CampusMap.svelte): the floor's tiles, the labels, the pins' places. Plain
-// builders of MapLibre's sources, layers and paint, from the map's frame and look; CampusMap gives them to
+// builders of MapLibre's sources, layers and paint, from the map's version, frame and look; CampusMap gives them to
 // the map and gives them again when one of those changes.
 import { Map as GLMap, type GeoJSONSource, type MapMouseEvent, type LayerSpecification, type LngLat, type SourceSpecification, type StyleSpecification } from 'maplibre-gl';
-import { Z0, LEVELS, NUM, NUM_W, NUM_TIER, STEPS, lngLat, zoomFor, widthAt, tilesOf, tileSize, type Frame } from '../../lib/mapgl';
+import { FRAMES, Z0, LEVELS, NUM, NUM_W, NUM_TIER, STEPS, lngLat, zoomFor, widthAt, tilesOf, tileSize, type Frame, type Ver } from '../../lib/mapgl';
+
+type RasterPaint = 'raster-brightness-min' | 'raster-brightness-max' | 'raster-hue-rotate';
+const INVERT: Record<RasterPaint, number> = { 'raster-brightness-min': 0.95, 'raster-brightness-max': 0.05, 'raster-hue-rotate': 180 }; // as CSS invert(0.95) hue-rotate(180deg): the colours keep their hue
+const PLAIN: Record<RasterPaint, number> = { 'raster-brightness-min': 0, 'raster-brightness-max': 1, 'raster-hue-rotate': 0 };
+/** Uni-Q's plans and the 2023 one are black on white paper: the dark look inverts them; ours is drawn twice */
+const inkOf = (ver: Ver, dark: boolean) => (ver !== 'kbtu' && dark ? INVERT : PLAIN);
 
 /** the floor's tiles, inside the plan's bounds */
-function planSource(fr: Frame, dark: boolean, floor: number): SourceSpecification {
+function planSource(fr: Frame, ver: Ver, dark: boolean, floor: number): SourceSpecification {
   const [w, n] = lngLat(fr, 0, 0), [e, s] = lngLat(fr, 1, 1);
-  return { type: 'raster', tiles: [tilesOf(dark, floor)], tileSize: tileSize(devicePixelRatio || 1), minzoom: Z0, maxzoom: Z0 + LEVELS, bounds: [w, s, e, n] };
+  return { type: 'raster', tiles: [tilesOf(dark, floor, ver)], tileSize: tileSize(devicePixelRatio || 1), minzoom: Z0, maxzoom: Z0 + LEVELS, bounds: [w, s, e, n] };
 }
-const planLayer: LayerSpecification = { id: 'plan', type: 'raster', source: 'plan', paint: { 'raster-fade-duration': 300 } };
+const planLayer = (ink: Record<RasterPaint, number>): LayerSpecification => ({ id: 'plan', type: 'raster', source: 'plan', paint: { ...ink, 'raster-fade-duration': 300 } });
 
 /** the labels: one layer a tier (always; from mid zoom; up close: far off the small ones were specks).
  *  Each is printed on the plan: its size (lib/mapgl.ts, in units of a 1000-wide plan) grows with the
- *  plan, and it fades in as it gets big enough to read */
+ *  plan, and it fades in as it gets big enough to read. Uni-Q's numbers stand on a plate of the paper's colour over the
+ *  tiny printed ones, and fade away as those get big enough to read (the plan 720 to 920 px wide: printed digits 5 to
+ *  6.5 px tall, still under the plate), so a number is never seen twice. MapLibre reads a value of both the zoom and a
+ *  label's own data at whole zooms only (between them it blends): Uni-Q's hand-over is by zoom alone */
 const ZS = [-1, 0, 1, 2, 3, 4].map((n) => Z0 + n);
 // a number never leaves its room's walls and never swells into a giant: the plan's own size (fitted to
 // the room, lib/mapgl.ts) up to a reading size and no further; one too small to read yet waits for the pinch
@@ -30,13 +39,16 @@ function wordSize(fr: Frame) {
   const h = at(HOME), f = at(FAR);
   return ['interpolate', ['exponential', 2], ['zoom'], zoomFor(fr, LO), ['max', 0.5, ['-', h, ['*', (HOME - LO) / (FAR - HOME), ['-', f, h]]]], zoomFor(fr, FAR), f];
 }
-function wordFade(fr: Frame) {
-  // gone under 6 px, whole from 8 px (blended between the stops)
+function wordFade(fr: Frame, ver: Ver): { 'text-opacity': unknown; 'icon-opacity': unknown } {
+  // gone under 6 px, whole from 8 px (blended between the stops); Uni-Q's also hand over to the printed digits
   const seen = (z: number) => ['*', ['get', 'alpha'], ['max', 0, ['min', 1, ['/', ['-', px(fr, z), 6], 2]]]];
-  return { 'text-opacity': ['interpolate', ['linear'], ['zoom'], ...ZS.flatMap((z) => [z, seen(z)])] };
+  if (ver !== 'main') return { 'text-opacity': ['interpolate', ['linear'], ['zoom'], ...ZS.flatMap((z) => [z, seen(z)])], 'icon-opacity': 0 };
+  const a = zoomFor(FRAMES.main, 720), b = zoomFor(FRAMES.main, 920), zs = [...ZS.filter((z) => z < a), a, b, ...ZS.filter((z) => z > b)];
+  const by = (top: number) => ['interpolate', ['linear'], ['zoom'], ...zs.flatMap((z) => [z, z >= b ? 0 : ['*', top, seen(z)]])];
+  return { 'text-opacity': by(1), 'icon-opacity': by(0.92) };
 }
 /** a zone's name: on its block at every zoom (no numbers under it to give way to) */
-const fadeOf = (fr: Frame, tier: number) => (tier === 3 ? { 'text-opacity': ['get', 'alpha'] } : wordFade(fr));
+const fadeOf = (fr: Frame, ver: Ver, tier: number) => (tier === 3 ? { 'text-opacity': ['get', 'alpha'], 'icon-opacity': 0 } : wordFade(fr, ver));
 const TIERS = [3, 0, 1, 2]; // a zone's name under the rest, in no one's way
 // what every label layer shares; the font's first name is the weight, the second the family: the glyphs are drawn from the page's own fonts
 const layout = (weight: string) => ({
@@ -44,16 +56,18 @@ const layout = (weight: string) => ({
   'text-line-height': 1.1, 'text-letter-spacing': ['get', 'space'], 'text-max-width': 60, 'symbol-sort-key': ['get', 'rank'],
 });
 const paint = { 'text-color': ['get', 'color'], 'text-halo-color': ['case', ['==', ['get', 'halo'], ''], 'rgba(0,0,0,0)', ['to-color', ['get', 'halo']]], 'text-halo-width': 1.3 };
-function wordLayers(f: Frame): LayerSpecification[] {
+function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
+  const f = FRAMES.kbtu; // the drawn maps (ours, the 2023 redraw) share it: their numbers' steps are by its width
   const words = (tier: number) => ({
     id: `words${tier}`, type: 'symbol', source: 'words', filter: ['==', ['get', 'tier'], tier], minzoom: tier === 1 ? zoomFor(f, 700) : tier === 2 ? zoomFor(f, 1100) : 0,
     layout: {
       ...(tier === 3 ? { 'text-allow-overlap': true, 'text-ignore-placement': true } : {}),
-      ...layout('Semibold'), 'text-size': wordSize(f), 'text-padding': 1,
+      ...layout('Semibold'), 'text-size': wordSize(fr), 'text-padding': 1,
+      'icon-image': ['case', ['to-boolean', ['get', 'plate']], 'plate', ''], 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 3, 1, 3],
     },
-    paint: { ...paint, ...fadeOf(f, tier) },
+    paint: { ...paint, 'icon-color': ['get', 'halo'], ...fadeOf(fr, ver, tier) },
   });
-  // the room numbers: a layer a step, each there from the plan's width its
+  // the drawn maps' room numbers: a layer a step, each there from the plan's width its
   // numbers fit their rooms at (lib/mapgl.ts stepOf), so none crosses a wall and none waits unseen in a neighbour's
   // way; one size for all, by two stops as the words'. Under the names, the ones seen from further out first
   const nums = STEPS.map((w, i) => {
@@ -106,18 +120,26 @@ const foundLayers = [
 ] as unknown as LayerSpecification[];
 
 /** what the map should show now; `wk` keys the labels' data */
-type Want = { cur: number; dark: boolean; fr: Frame; wk: string; words: () => Parameters<GeoJSONSource['setData']>[0] };
+type Want = { ver: Ver; cur: number; dark: boolean; fr: Frame; wk: string; words: () => Parameters<GeoJSONSource['setData']>[0] };
 
-/** the state the map was last given; whatever changed since (the floor, the look, the language) is given again: the
- *  source anew for other tiles, the labels' data */
+/** the state the map was last given; whatever changed since (the floor, the version, the look, the language) is given
+ *  again: the source anew for other tiles, paint for the look, the words' fades and sizes for another frame, the labels' data */
 export function styleSync(map: () => GLMap) {
-  let planKey = '', wordsKey = '';
-  const keyOf = (w: Pick<Want, 'cur' | 'dark'>) => `${w.cur}|${w.dark}`;
+  let planKey = '', inkKey = '', wordsKey = '', fadeVer = '';
+  const keys = (w: Pick<Want, 'ver' | 'cur' | 'dark'>) => [`${w.ver}|${w.cur}|${w.ver === 'kbtu' && w.dark}`, `${w.ver}|${w.dark}`];
   /** the map was just made from this state */
-  function seed(w: Pick<Want, 'cur' | 'dark' | 'wk'>) { planKey = keyOf(w); wordsKey = w.wk; }
+  function seed(w: Pick<Want, 'ver' | 'cur' | 'dark' | 'wk'>) { [planKey, inkKey] = keys(w); wordsKey = w.wk; fadeVer = w.ver; }
   function sync(w: Want) {
-    const m = map(), pk = keyOf(w);
-    if (pk !== planKey) { planKey = pk; m.removeLayer('plan'); m.removeSource('plan'); m.addSource('plan', planSource(w.fr, w.dark, w.cur)); m.addLayer(planLayer, 'shut'); }
+    const m = map(), { ver, fr } = w, [pk, ik] = keys(w), ink = inkOf(ver, w.dark);
+    if (pk !== planKey) { planKey = pk; inkKey = ik; m.removeLayer('plan'); m.removeSource('plan'); m.addSource('plan', planSource(fr, ver, w.dark, w.cur)); m.addLayer(planLayer(ink), 'shut'); }
+    else if (ik !== inkKey) { inkKey = ik; for (const [k, v] of Object.entries(ink)) m.setPaintProperty('plan', k as RasterPaint, v); }
+    if (ver !== fadeVer) {
+      fadeVer = ver;
+      for (const tier of TIERS) {
+        for (const [k, v] of Object.entries(fadeOf(fr, ver, tier))) m.setPaintProperty(`words${tier}`, k as 'text-opacity', v as number);
+        m.setLayoutProperty(`words${tier}`, 'text-size', wordSize(fr) as unknown as number);
+      }
+    }
     if (w.wk !== wordsKey) { wordsKey = w.wk; (m.getSource('words') as GeoJSONSource).setData(w.words()); }
   }
   return { seed, sync };
@@ -127,9 +149,9 @@ export function styleSync(map: () => GLMap) {
  *  keyboard or box zoom; the double tap is ours), the plan, the labels and the pins' places as its style */
 export function makeMap(o: {
   container: HTMLElement; view: { center: LngLat | [number, number]; zoom: number }; constrain: (at: LngLat, zoom: number) => { center: LngLat; zoom: number };
-  fr: Frame; dark: boolean; cur: number; words: Parameters<GeoJSONSource['setData']>[0]; pins: ReturnType<typeof pinData>; found: ReturnType<typeof foundData>;
+  fr: Frame; ver: Ver; dark: boolean; cur: number; words: Parameters<GeoJSONSource['setData']>[0]; pins: ReturnType<typeof pinData>; found: ReturnType<typeof foundData>;
 }): GLMap {
-  const [shut, ...words] = wordLayers(o.fr); // the found room's light: over a staff zone's block, under every word
+  const [shut, ...words] = wordLayers(o.fr, o.ver); // the found room's light: over a staff zone's block, under every word
   const map = new GLMap({
     container: o.container, ...o.view, attributionControl: false, renderWorldCopies: false, fadeDuration: 250,
     dragRotate: false, pitchWithRotate: false, touchPitch: false, keyboard: false, boxZoom: false, doubleClickZoom: false,
@@ -139,10 +161,12 @@ export function makeMap(o: {
     // One scrolled back to comes from the browser's cache under its coarser parent, as on the first visit
     maxTileCacheZoomLevels: 2,
     validateStyle: false, // the style is ours: checking it took ~80 ms of the start at 4x CPU
-    style: { version: 8, sources: { plan: planSource(o.fr, o.dark, o.cur), words: { type: 'geojson', data: o.words }, pins: { type: 'geojson', data: o.pins }, found: { type: 'geojson', data: o.found } }, layers: [planLayer, shut, ...foundLayers, ...words, pinLayer] } as StyleSpecification,
+    style: { version: 8, sources: { plan: planSource(o.fr, o.ver, o.dark, o.cur), words: { type: 'geojson', data: o.words }, pins: { type: 'geojson', data: o.pins }, found: { type: 'geojson', data: o.found } }, layers: [planLayer(inkOf(o.ver, o.dark)), shut, ...foundLayers, ...words, pinLayer] } as StyleSpecification,
   });
   map.touchZoomRotate.disableRotation();
   map.once('style.load', () => {
+    // a label's plate (Uni-Q's numbers cover the tiny printed ones): one flat square, coloured and stretched by the layer
+    map.addImage('plate', { width: 4, height: 4, data: new Uint8Array(64).fill(255) }, { sdf: true });
     map.addImage('pin', { width: 24, height: 24, data: new Uint8Array(24 * 24 * 4) }); // a pin's place, drawn by the overlay
   });
   return map;

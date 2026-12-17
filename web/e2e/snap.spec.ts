@@ -776,6 +776,29 @@ test('the campus map', async ({ open }) => {
   await shot(p, 'map-menu');
 });
 
+// the map's menu in the web app's bar (the Home Screen app's, and Telegram's on a computer): the right pill opens the
+// same shelf as the app menu over the Afisha, with the map's tiles (the other look, "free now", Uni-Q's plan, the 2023
+// plan); then Uni-Q's plan picked: its tile lit, the plan inverted in the dark look, Uni-Q's credit under it
+test('the campus map: its menu in the web app\'s shelf', async ({ open }) => {
+  const p = await settled(await open('Ali', { platform: 'tdesktop' }));
+  await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
+  const bar = p.page.locator('header').filter({ has: p.page.locator('.glass-pill') });
+  await bar.getByRole('button', { name: tr('web.menu'), exact: true }).click();
+  await shot(p, 'web-menu');
+  await bar.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
+  await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
+  await bar.getByRole('button', { name: tr('common.more'), exact: true }).click();
+  const look = new RegExp(`^(${tr('theme.light')}|${tr('theme.dark')})$`);
+  await expect(p.page.getByRole('menuitem', { name: look })).toBeVisible();
+  await shot(p, 'map-web-menu');
+  await bar.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true }).click();
+  await expect(p.page.getByText(tr('map.noteMain'), { exact: true })).toBeVisible();
+  await shot(p, 'map-web-uniq');
+  await bar.getByRole('button', { name: tr('common.more'), exact: true }).click();
+  await expect(bar.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
+  await shot(p, 'map-web-uniq-menu');
+});
+
 /** a double tap on the plan's north-east wing: 2.5 times closer, the numbers that had no room yet come in */
 async function closer(p: Phone) {
   const { width, height } = p.page.viewportSize()!;

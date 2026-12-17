@@ -16,7 +16,7 @@ it('fades detail labels to zero before removing them from collision placement', 
   vi.stubGlobal('devicePixelRatio', 1);
   try {
     const fr = FRAME, view = { center: [0, 0] as [number, number], zoom: zoomFor(fr, 320) };
-    makeMap({ container: {} as HTMLElement, fr, dark: false, cur: 1, view,
+    makeMap({ container: {} as HTMLElement, fr, ver: 'kbtu', dark: false, cur: 1, view,
       constrain: (center, zoom) => ({ center, zoom }), words: { type: 'FeatureCollection', features: [] }, pins: pinData(fr, []), found: { type: 'FeatureCollection', features: [] } });
     const { layers } = style.mock.calls[0][0] as StyleSpecification;
     // a found room's light lies over the plan and under every word
