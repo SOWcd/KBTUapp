@@ -9,6 +9,47 @@ import ru from '../src/lib/i18n/ru';
 
 test.use({ qaArgs: ['--mc', '--now', '1797318000'] }); // December 15, 2026, Almaty
 
+test('the SMP event sheet opens registration in the app and shows its resource buttons', async ({ page, open, qa }) => {
+  qa.sql(`UPDATE events SET title = 'KBTU SMP event', place = 'Minecraft', place_url = NULL,
+    external_url = 'https://kbtu.sow.kz/?startapp=mc',
+    description = 'Play survival together.' || char(10) || 'https://discord.gg/example' || char(10) || 'https://docs.google.com/document/d/example'
+    WHERE id = 1;`);
+  await page.clock.setFixedTime(new Date(1797318000 * 1000));
+  const phone = await open('Ali', { path: '/?startapp=ev_1' });
+  await page.bringToFront();
+  const register = page.getByRole('button', { name: ru['event.register'], exact: true });
+  const discord = page.getByRole('button', { name: ru['event.discordServer'], exact: true });
+  await expect(register).toBeVisible();
+  await expect(discord).toBeVisible();
+  await expect(page.getByRole('button', { name: ru['event.doc'], exact: true })).toBeVisible();
+  await expect(page.getByText(ru['event.route'], { exact: true })).toHaveCount(0);
+  await discord.scrollIntoViewIfNeeded();
+  await phone.look('SMP event card');
+  const url = page.url();
+  await register.click();
+  await expect(page.getByLabel(ru['mc.nick'], { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(url);
+  await expectNoExternalOpen(page);
+});
+
+test('the Afisha feed opens the same SMP form from the app bot link', async ({ page, open, qa }) => {
+  qa.sql(`UPDATE events SET title = 'KBTU SMP event', place = 'Minecraft', place_url = NULL,
+    external_url = 'https://t.me/KBTUappBot?startapp=mc' WHERE id = 1;`);
+  await page.clock.setFixedTime(new Date(1797318000 * 1000));
+  await open('Ali', { path: '/?startapp=feed' });
+  await page.bringToFront();
+  const feed = page.getByRole('dialog', { name: ru['page.feed'] });
+  await feed.getByRole('button', { name: ru['event.register'], exact: true }).click();
+  await expect(page.getByLabel(ru['mc.nick'], { exact: true })).toBeVisible();
+  await expectNoExternalOpen(page);
+});
+
+async function expectNoExternalOpen(page: Page) {
+  const opened = await page.evaluate(() => (window as unknown as { __tg: { events: [string, unknown][] } }).__tg.events
+    .filter(([type]) => type === 'web_app_open_link' || type === 'web_app_open_tg_link'));
+  expect(opened).toEqual([]);
+}
+
 // The sheet's states as pictures for a person to look at, both themes (e2e/results/mc, CI's artifact `mc-<n>`): nothing compared
 const OUT = 'e2e/results/mc';
 async function shot(page: Page, name: string) {

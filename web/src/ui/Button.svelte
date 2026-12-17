@@ -39,6 +39,7 @@
   import Check from '@lucide/svelte/icons/check';
   import { haptic } from '../lib/tg';
   import { bloomAt, glass } from './glass';
+  import { menuAction, type MenuItem } from './menu';
 
   type Props = {
     kind?: Kind | OldKind;
@@ -53,13 +54,20 @@
     done?: boolean;
     lit?: boolean;
     label?: string;
+    haspopup?: 'menu';
     type?: 'button' | 'submit';
     onclick?: (e: MouseEvent) => void;
     icon?: Snippet;
     children?: Snippet;
+    menu?: MenuItem[];
   };
   let { kind = 'primary', size = 'm', destructive = false, onmedia = false, on = false, full = false, round = false, disabled = false, loading = false,
-    done = false, lit = false, label, type = 'button', onclick, icon, children }: Props = $props();
+    done = false, lit = false, label, haspopup, type = 'button', onclick, icon, children, menu }: Props = $props();
+
+  const action = $derived(menu && menuAction(menu, { label }));
+  const single = $derived(action && !action.haspopup ? action : null);
+  const off = $derived(disabled || !!single?.disabled);
+  const circular = $derived(round && (!single || !!single.icon));
 
   const base = $derived(KIND[kind] ?? KIND.primary);
   const look = $derived(on ? 'secondary' : base[0] === 'destructive' ? 'secondary' : base[0]); // "on": the calm look of a thing already done
@@ -68,26 +76,31 @@
   // a lit one joins glass.ts's tilt light (it writes --gx on it)
   const light = (node: HTMLElement) => (lit ? glass(node).destroy : undefined);
   function tap(e: MouseEvent) {
-    if (disabled || loading) return;
+    if (off || loading) return;
     haptic.tap();
-    onclick?.(e);
+    (action?.run ?? onclick)?.(e);
   }
   // the touch bloom (glass.ts): compositor-only, clipped to the button by .fx
   function down(e: PointerEvent) {
     const fx = (e.currentTarget as HTMLElement).firstElementChild as HTMLElement;
-    if (!disabled && !loading && look !== 'plain') bloomAt(fx, e);
+    if (!off && !loading && look !== 'plain') bloomAt(fx, e);
   }
 </script>
 
 <!-- the caller's own name stays a class (old overrides); a glass one wears base.css's recipe itself (.glass .glass-pill) -->
-<button {type} class="btn k-{look} {size} {kind === 'glass' ? '' : kind} {look === 'glass' ? 'glass glass-pill' : ''}" class:red class:ink class:onmedia class:full class:round class:loading class:done
-  {disabled} aria-busy={loading} aria-label={label} aria-pressed={on || undefined} onclick={tap} onpointerdown={down} {@attach light}>
+{#if !menu || action}
+<button {type} class="btn k-{look} {size} {kind === 'glass' ? '' : kind} {look === 'glass' ? 'glass glass-pill' : ''}" class:red class:ink class:onmedia class:full class:round={circular} class:loading class:done
+  disabled={off} aria-busy={loading} aria-label={action?.label ?? label} aria-haspopup={menu ? action?.haspopup : haspopup} aria-pressed={on || undefined} onclick={tap} onpointerdown={down} {@attach light}>
   <span class="fx"></span>
   {#if done}<span class="ic"><Check size={size === 's' ? 16 : 20} strokeWidth={2.4} /></span>
-  {:else if icon}<span class="ic">{@render icon()}</span>{/if}
-  {#if children && !round}<span class="lbl">{@render children()}</span>{/if}
+  {:else if single?.icon}<span class="ic"><single.icon size={size === 's' ? 18 : size === 'l' ? 24 : 20} strokeWidth={2} /></span>
+  {:else if !single && icon}<span class="ic">{@render icon()}</span>
+  {:else if !single && circular && action?.icon}<span class="ic"><action.icon size={size === 's' ? 18 : size === 'l' ? 24 : 20} strokeWidth={2} /></span>{/if}
+  {#if single && !circular}<span class="lbl">{single.label}</span>
+  {:else if children && !circular}<span class="lbl">{@render children()}</span>{/if}
   {#if loading}<span class="spin" aria-hidden="true"></span>{/if}
 </button>
+{/if}
 
 <style>
   .btn {

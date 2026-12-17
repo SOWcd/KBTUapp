@@ -13,7 +13,7 @@ export type PlaceForm = { place: string; placeUrl: string; online: boolean; onli
 /** the kind the typed place is; a campus spot without a room ("Atrium") is the main building's */
 export function placeKindOf(f: PlaceForm): PlaceChoice | undefined {
   const k = eventPlace(f.place, f.placeUrl)?.kind;
-  return k === 'campus' ? 'room' : k;
+  return k === 'campus' ? 'room' : k ?? (f.place.trim() ? 'elsewhere' : undefined);
 }
 export const placeTextOf = (f: PlaceForm): string => f.place.trim() || (f.placeUrl.trim() ? '2GIS' : '');
 export const badGisOf = (f: PlaceForm): boolean => !!f.placeUrl.trim() && (f.placeUrl.trim().length > 500 || !isGisLink(f.placeUrl.trim()));

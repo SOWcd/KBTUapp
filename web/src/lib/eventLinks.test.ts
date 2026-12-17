@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventLinks } from './eventLinks';
+import { eventDescription, eventLinks } from './eventLinks';
 
 describe('eventLinks', () => {
   it('gives nothing for a description without addresses', () => {
@@ -11,8 +11,8 @@ describe('eventLinks', () => {
   it('lists each address once with its host, in the order typed', () => {
     const r = eventLinks('Form: https://forms.gle/abc. Rules: https://www.example.org/rules/ and again https://forms.gle/abc');
     expect(r).toEqual([
-      { url: 'https://forms.gle/abc', host: 'forms.gle', rest: '/abc' },
-      { url: 'https://www.example.org/rules/', host: 'example.org', rest: '/rules/' },
+      { url: 'https://forms.gle/abc', host: 'forms.gle' },
+      { url: 'https://www.example.org/rules/', host: 'example.org' },
     ]);
   });
 
@@ -27,10 +27,16 @@ describe('eventLinks', () => {
     expect(r).toEqual([]);
   });
 
-  it('shows the host alone for a bare site, the path and query apart from it', () => {
+  it('keeps the full destination when showing only the host', () => {
     const [site, doc] = eventLinks('https://kbtu.kz https://docs.google.com/document/d/abc/edit?usp=sharing');
-    expect(site).toEqual({ url: 'https://kbtu.kz', host: 'kbtu.kz', rest: '' });
-    expect(doc).toEqual({ url: 'https://docs.google.com/document/d/abc/edit?usp=sharing', host: 'docs.google.com', rest: '/document/d/abc/edit?usp=sharing' });
+    expect(site).toEqual({ url: 'https://kbtu.kz', host: 'kbtu.kz' });
+    expect(doc).toEqual({ url: 'https://docs.google.com/document/d/abc/edit?usp=sharing', host: 'docs.google.com' });
+  });
+
+  it('takes promoted addresses out of the description and leaves other addresses tappable', () => {
+    const description = 'Play together!\ndiscord.gg/example\nhttps://docs.google.com/document/d/example\n\nSee https://example.org for updates.';
+    expect(eventDescription(description, ['https://discord.gg/example', 'https://docs.google.com/document/d/example']))
+      .toBe('Play together!\n\nSee https://example.org for updates.');
   });
 
   it('never shows a host a user:pass prefix would hide', () => {

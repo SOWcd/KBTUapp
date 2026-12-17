@@ -241,31 +241,38 @@ def test_concurrent_requests_cannot_overspend_global_quota(budget_db, monkeypatc
 
 @pytest.mark.parametrize("value", ["invalid", "null", "[]", '{"day": 0}', '{"day": 0, "n": -1}',
                                   '{"day": 0, "n": true}', '{"day": 0, "n": "0"}', '{"day": 99999999, "n": 0}'])
-def test_corrupt_quota_fails_closed(budget_db, value):
+def test_corrupt_quota_recovers_from_existing_uses(budget_db, value):
     with closing(db.connect(budget_db)) as con:
+        con.execute("INSERT INTO assist_uses VALUES (1, ?)", (assistant.now(),))
         con.execute("INSERT INTO meta VALUES ('assist_calls', ?)", (value,))
-        with pytest.raises(ApiError, match="unavailable"):
-            assistant._spend(con, Viewer(1, "user", True))
-        assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 0
+        assistant._spend(con, Viewer(1, "user", True))
+        assert json.loads(con.execute("SELECT value FROM meta WHERE key = 'assist_calls'").fetchone()[0])["n"] == 2
+        assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 2
         assert not con.in_transaction
 
 
-def test_failed_quota_writes_roll_back_both_allowances(budget_db):
+def test_failed_quota_writes_roll_back_both_allowances(budget_db, monkeypatch):
+    monkeypatch.setattr(assistant, "_HITS", {})
     with closing(db.connect(budget_db)) as con:
         con.execute("CREATE TRIGGER fail_use BEFORE INSERT ON assist_uses BEGIN SELECT RAISE(ABORT, 'failed'); END")
-        with pytest.raises(ApiError, match="unavailable"):
-            assistant._spend(con, Viewer(1, "user", True))
+        assistant._spend(con, Viewer(1, "user", True))
         assert con.execute("SELECT COUNT(*) FROM meta").fetchone()[0] == 0
         assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 0
 
 
-def test_locked_quota_fails_closed(budget_db):
+def test_locked_quota_allows_an_answer_but_honors_readable_caps(budget_db, monkeypatch):
+    monkeypatch.setattr(assistant, "_HITS", {})
+    monkeypatch.setattr(assistant, "GLOBAL_A_DAY", 1)
     with closing(db.connect(budget_db)) as writer, closing(db.connect(budget_db)) as caller:
         writer.execute("BEGIN IMMEDIATE")
-        caller.execute("PRAGMA busy_timeout = 1")
-        with pytest.raises(ApiError, match="unavailable"):
-            assistant._spend(caller, Viewer(1, "user", True))
+        assistant._spend(caller, Viewer(1, "user", True))
         assert caller.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 0
+        writer.rollback()
+        assistant._spend(writer, Viewer(1, "user", True))
+        writer.execute("BEGIN IMMEDIATE")
+        with pytest.raises(ApiError, match="rate_limited"):
+            assistant._spend(caller, Viewer(2, "user", True))
+        writer.rollback()
 
 
 def test_assistant_api_uses_only_server_facts_for_contacts(env, monkeypatch):
@@ -318,7 +325,7 @@ def test_global_quota_stops_model_calls_including_after_failure(env, monkeypatch
     with closing(db.connect(cfg.db_path)) as con:
         assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 2
         con.execute("UPDATE meta SET value = 'broken' WHERE key = 'assist_calls'")
-    assert c.post("/api/assistant", headers=tma(3), json={"q": "one more?"}).status_code == 503
+    assert c.post("/api/assistant", headers=tma(3), json={"q": "one more?"}).status_code == 429
     assert len(called) == 2
 
 

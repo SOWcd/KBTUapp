@@ -18,6 +18,7 @@
   import { t, fmtNum, money, friendsLine } from '../../lib/i18n/index.svelte';
   import EventPlace from '../../ui/EventPlace.svelte';
   import { whenLine } from '../../lib/time';
+  import { appStartParam } from '../../lib/links';
   import { openLink, shareCard, haptic, inTelegram } from '../../lib/tg';
   import X from '@lucide/svelte/icons/x';
   import Emoji from '../../ui/Emoji.svelte';
@@ -99,6 +100,7 @@
   {#each list as e, i (e.id)}
     {@const st = e.my?.status}
     {@const full = e.seats != null && e.taken >= e.seats && st !== 'going' && st !== 'hold'}
+    {@const signup = e.externalUrl ? appStartParam(e.externalUrl) : undefined}
     <div class="slide" class:cur={i === cur} data-i={i} style="--tint:{e.tint}" role="button" tabindex="0" aria-label={e.title}
          onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={(ev) => { if (!(ev.target as HTMLElement).closest('.side')) sheets.event(e.id); }} onkeydown={(k) => { if (k.target === k.currentTarget && (k.key === 'Enter' || k.key === ' ')) { k.preventDefault(); sheets.event(e.id); } }}>
       <div class="bg">
@@ -130,12 +132,15 @@
             {friendsLine(e.friends.map((f) => f.name))}
           </p>
         {/if}
+        {#if signup}
+          <div class="register"><Button size="l" onmedia onclick={(ev) => { ev.stopPropagation(); sheets.deepLink(signup); }}>{t('event.register')}</Button></div>
+        {/if}
       </div>
 
       <div class="side">
-        {#if e.externalUrl}
+        {#if e.externalUrl && !signup}
           <button class="act go" onclick={() => openLink(e.externalUrl!)} aria-label={t(e.externalUrl.startsWith('https://t.me/') ? 'event.externalTg' : 'event.external')}><span class="ring"><Plus size={26} strokeWidth={2.4} /></span></button>
-        {:else}
+        {:else if !e.externalUrl}
           <button class="act go" class:on={st === 'going'} class:wait={full || st === 'waitlist'} class:busy={goingBusy.has(e.id)} aria-busy={goingBusy.has(e.id)} onclick={() => toggleGoing(e.id, () => sheets.pay(e.id))}
                   aria-label={st === 'going' ? t('event.cancelReg') : full ? t('event.notify') : t('event.go')}>
             <span class="ring">
@@ -203,6 +208,7 @@
   .org { align-self: flex-start; display: flex; max-width: 100%; }
   .title { font: 800 var(--fs-t1)/1.04 var(--font-display); letter-spacing: -0.035em; text-wrap: balance; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35); }
   .meta { font: 500 var(--fs-body)/1.35 var(--font-text); color: rgba(255, 255, 255, 0.86); }
+  .register :global(.btn) { max-width: 100%; }
   .fr { display: flex; align-items: center; gap: 8px; font: 600 var(--fs-sub)/1.3 var(--font-text); }
   .stack { display: flex; }
   .stack :global(.av + .av) { margin-left: -7px; }

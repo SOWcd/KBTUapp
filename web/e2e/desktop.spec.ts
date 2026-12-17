@@ -91,7 +91,7 @@ test('an event open', async ({ open }) => {
   await expect(pill(p, 'web.menu')).toBeVisible();
 });
 
-test('a photo open: its actions are named under ⋯, never one blind tap', async ({ open }) => {
+test('a photo open: the report flag opens the report sheet directly', async ({ open }) => {
   const p = await settled(await open('Ali'));
   await gallery(p);
   // Gallery's "+" is the top-right pill, not a button floating over the photos (owner, Dec 8)
@@ -102,9 +102,30 @@ test('a photo open: its actions are named under ⋯, never one blind tap', async
   const picker = await opened;
   expect(picker.isMultiple()).toBe(true);
   expect(await picker.element().getAttribute('accept')).toBe('image/*');
-  await p.page.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first().click();
-  await pill(p, 'common.more').click();
-  await expect(p.page.getByRole('menuitem', { name: tr('cm.report'), exact: true })).toBeVisible();
+  for (const theme of ['dark', 'light']) {
+    if (theme === 'light') {
+      await p.page.evaluate(() => localStorage.setItem('kb-theme', 'light'));
+      await p.page.reload();
+      await settled(p);
+      await gallery(p);
+    }
+    await expect(p.page.locator('html')).toHaveAttribute('data-theme', theme);
+    await p.page.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first().click();
+    const report = pill(p, 'cm.report');
+    await expect(report).toBeVisible();
+    await expect(report.locator('.lucide-flag')).toHaveCount(1);
+    await expect(report).not.toHaveAttribute('aria-haspopup');
+    await expect(pill(p, 'common.more')).toHaveCount(0);
+    for (const width of [375, 320]) {
+      await p.page.setViewportSize({ width, height: width === 375 ? 812 : 568 });
+      const name = `photo-viewer-flag-${theme}-${width}`;
+      await p.look(name);
+      await p.page.screenshot({ path: `e2e/results/gallery/${name}.png`, animations: 'disabled' });
+    }
+    await report.click();
+    await expect(p.page.getByRole('dialog', { name: tr('rep.title') })).toBeVisible();
+    await expect(p.page.locator('.menu[role="menu"]')).toHaveCount(0);
+  }
 });
 
 test('Gallery waits for current posting permission even with the older permission in its launch copy', async ({ open, page }) => {

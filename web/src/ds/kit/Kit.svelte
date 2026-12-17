@@ -231,7 +231,7 @@
           </Menu>
         </div>
       </div>
-      <Menu label="Closed" bind:open={menu2} align="start" sections={[{ items: [{ label: 'Edit', onselect: nop }] }]}>
+      <Menu label="Closed" bind:open={menu2} align="start" sections={[{ items: [{ label: 'Edit', onselect: nop }, { label: 'Share', onselect: nop }] }]}>
         {#snippet trigger({ toggle, open })}<GlassPill label="Closed menu" chevron expanded={open} onclick={toggle} />{/snippet}
       </Menu>
     </section>

@@ -15,7 +15,7 @@
   import { open } from '../lib/state/ui.svelte';
   import { haptic } from '../lib/tg';
   import { variant } from '../lib/variant';
-  import { menu, type MenuItem } from './menu';
+  import { menuAction } from './menu';
 
   let { groups, picked, clear, children }: { groups: FilterGroup[]; picked: string[]; clear: () => void; children: Snippet } = $props();
   const look = variant('filter');
@@ -24,10 +24,13 @@
   const sheet = () => import('./FilterSheet.svelte');
   onMount(() => { if (look === 'sheet') void sheet().catch(() => {}); });
   const tap = (g: FilterGroup, key: string) => { haptic.select(); g.pick(key); };
+  const action = $derived(look === 'menu' ? menuAction(groups.flatMap((g, i) =>
+    g.options.map((o, j) => ({ label: o.label, checked: o.on, line: i > 0 && j === 0, onselect: () => tap(g, o.key) }))),
+    { label: t('list.f.label'), align: 'end' }) : null);
   function show(e: MouseEvent) {
     haptic.tap();
     if (look === 'menu') {
-      menu(e.currentTarget as Element, groups.flatMap((g, i) => g.options.map((o, j): MenuItem => ({ label: o.label, checked: o.on, line: i > 0 && j === 0, onselect: () => tap(g, o.key) }))), 'end');
+      action?.run(e);
       return;
     }
     void sheet().then((m) => open(m.default, { groups: () => groups, picked: () => picked, clear }, undefined, null)).catch(() => {});
@@ -36,9 +39,9 @@
 
 <div class="fh">
   {@render children()}
-  {#if look !== 'words' && groups.length}
-    <button class={['fb', { on: picked.length }]} aria-label={t('list.f.label')} aria-haspopup={look === 'menu' ? 'menu' : 'dialog'} onclick={show}>
-      <SlidersHorizontal size={18} strokeWidth={2} />{#if picked.length}<span class="num">{picked.length}</span>{/if}
+  {#if look === 'menu' ? action : look !== 'words' && groups.length}
+    <button class={['fb', { on: picked.length }]} aria-label={action?.label ?? t('list.f.label')} aria-haspopup={look === 'menu' ? action?.haspopup : 'dialog'} onclick={show}>
+      {#if action && !action.haspopup}{action.label}{:else}<SlidersHorizontal size={18} strokeWidth={2} />{/if}{#if picked.length}<span class="num">{picked.length}</span>{/if}
     </button>
   {/if}
 </div>

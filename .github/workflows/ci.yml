@@ -159,6 +159,14 @@ jobs:
           name: assistant-forum-${{ strategy.job-index }}
           path: web/e2e/results/assistant-forum
           retention-days: 14
+      # review pictures from each snapshot shard, including successful runs
+      - if: always() && contains(matrix.part, '--project=snap-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: ux-${{ strategy.job-index }}
+          path: web/e2e/results/ux
+          retention-days: 14
+          if-no-files-found: ignore
       # what changed, for the maintainer: each failing snapshot's expected, actual and diff pictures, and the traces
       - if: failure()
         uses: actions/upload-artifact@v7
