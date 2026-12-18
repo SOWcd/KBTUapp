@@ -578,7 +578,7 @@ def test_bot_receipt_waiting_during_recovery_is_discarded(env, con, monkeypatch)
     old, new, who = accounts(c, con)
     pres = login(c, 32, "pres")["id"]
     it_club(con, pres)
-    eid = ev_row(con, price=1000)
+    eid = ev_row(con, price=1000, pay_to_name="Dana S", pay_phone="+77011234567")
     con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, hold_until, created_at, updated_at)
         VALUES (?, ?, 'hold', '1-ABCD', ?, 0, 0)""", (eid, old, logic.now() + 600))
     claim(c, con, new, who)
