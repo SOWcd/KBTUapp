@@ -1,6 +1,6 @@
 """The map's flaws, marked in the app (endless small mistakes, and screenshots bloat the work): a long
 press on the plan, a line of text, and the spot lands in the admin's list with its floor and plan units. The app's staff
-mark ten a day each; students three, with the forum's switch (its policy section covers it). Fixed ones go 30 days after;
+mark 200 a day each; students three, with the forum's switch (its policy section covers it). Fixed ones go 30 days after;
 unresolved ones go 180 days after submission."""
 from __future__ import annotations
 
@@ -32,10 +32,14 @@ def report(con, v: Viewer, body: dict, student: bool = False) -> None:
             or px is not None and not (math.isfinite(px) and math.isfinite(py)):
         raise ApiError("bad_input")
     with tx(con):  # the count and the insert as one: parallel taps can't pass the day's limit
-        if one(con, "SELECT COUNT(*) FROM map_flaws WHERE user_id = ? AND created_at > ?", v.id, now() - 86400)[0] >= (A_DAY_STUDENT if student else A_DAY):
-            raise ApiError("rate_limited")
+        at, limit = now(), A_DAY_STUDENT if student else A_DAY
+        if one(con, "SELECT COUNT(*) FROM map_flaws WHERE user_id = ? AND created_at > ?", v.id, at - 86400)[0] >= limit:
+            # Enough reports must age out to leave a slot, even if a team member now has the student cap.
+            retry = one(con, """SELECT created_at FROM map_flaws WHERE user_id = ? AND created_at > ?
+                ORDER BY created_at DESC LIMIT 1 OFFSET ?""", v.id, at - 86400, limit - 1)[0] + 86400
+            raise ApiError("rate_limited", "map_flaws_daily", {"retry": retry})
         con.execute("INSERT INTO map_flaws (user_id, ver, floor, u, v, px, py, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (v.id, ver, floor, u, w, px, py, text, now()))
+                    (v.id, ver, floor, u, w, px, py, text, at))
 
 
 def listing(con, v: Viewer) -> list[dict]:
