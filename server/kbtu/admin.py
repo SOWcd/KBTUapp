@@ -1,8 +1,10 @@
 """Pilot setup by hand: the owner creates clubs and presidents himself (CONTEXT, priority 6). From server/:
 
+  .venv/bin/python -m kbtu.admin mc whitelist                        private nick,code CSV on stdout for server sync
   .venv/bin/python -m kbtu.admin users                                  who opened the app
   .venv/bin/python -m kbtu.admin orgs                                   clubs and their teams
   .venv/bin/python -m kbtu.admin rename <slug> "<name>"                 an org's name as is (its slug and lanyard stay)
+  .venv/bin/python -m kbtu.admin org-logo <slug> <https://t.me/channel> the channel's avatar as the org's logo, audited
   .venv/bin/python -m kbtu.admin logos-trim [--apply]                   every club logo's baked-in dark frame cut off, as an upload
                                 now does (media.trim_frame); without --apply only which ones would change
   .venv/bin/python -m kbtu.admin org <slug> "<name>" <short> <emoji> [--official] [--school]   a school is official, never closes
@@ -81,6 +83,9 @@
                                 creator only: queue a bot template once per reachable user. --dry counts new recipients;
                                 @username or Telegram ID queues it for one person first; --platform: only people who
                                 opened the app on that kind of device in the last 90 days (a preview goes regardless)
+                                penpal_invite: fixed pen pal button, never-joined eligible students only, all bot
+                                switches on (including project pings), once ever, shared daily notice cap and quiet
+                                hours. Even a preview follows these rules; --platform and Android mode are refused.
   .venv/bin/python -m kbtu.admin notice <template> --to <file> [--param key=value ...] [--dry | --preview <@who>]   creator only,
                                 audited: a template of texts.NOTICES (e.g. senate_note with place and contact) once per
                                 listed person the bot can write to (once a day: ref <template>:<date>). The file: @usernames,
@@ -88,14 +93,17 @@
                                 --dry prints counts only; --preview queues it for one person first; a send prints those
                                 not reachable or not found, for a person to write to by hand
   .venv/bin/python -m kbtu.admin broadcast-android <name> [--dry | <@who>]   the template <name> (e.g. android_test) with
-                                a button to the deployment's /android.html, only to people seen on Android in the last 90 days
-                                who never opened the installed Google Play app; the same rules as broadcast
+                                a button to the deployment's /android.html (play_live: to the app's Google Play page), only to
+                                people seen on Android in the last 90 days who never opened the installed Google Play app; the
+                                same rules as broadcast
   .venv/bin/python -m kbtu.admin android-welcome <@who> | on [--dry] | off   the bot's one thanks on the installed Android
                                 app's first launch: <@who> a preview; on (after the creator's yes) also thanks whoever
                                 opened it before; off stops new ones
   .venv/bin/python -m kbtu.admin forum-digest <@who> | on | off   the Forum's Friday card (counts only): <@who> this week's
                                 card to that one person now (the owner's preview); on (after the owner's yes) every Friday
                                 at 18:00 to students with something unread; off stops it
+  .venv/bin/python -m kbtu.admin forum-answers on|off   invite a few helpers to unanswered questions; off by default.
+                                Only turn on after the owner approves fch_answer in all three languages; off cancels pending sends.
   .venv/bin/python -m kbtu.admin team add|del <@username | telegram id>   People of the app's Team (core developers), audited
   .venv/bin/python -m kbtu.admin credit add <telegram id | uid:app user id | gh:login> <idea | find | code> "<ru>" "<kk>" "<en>" [--gh <login>]   "People of the app"
                                 (logic/credits.py): a line in OUR words about what they gave (an account isn't needed;
@@ -138,13 +146,17 @@
                                 After the event ends, only guests checked in at the door qualify. Counts only.
   .venv/bin/python -m kbtu.admin event-new <org slug or id> < event.json   publish a free guest-list event quietly.
                                 (guests and event-new also take `--gz <base64 gzip>` at the end instead of stdin)
-  .venv/bin/python -m kbtu.admin phone-suggest <event id> < list.csv   an organizer's guest list
-                                (student_id,username,first,last,phone,school,course; school and course optional, a
-                                username counts only without a valid ID): each row is only a suggestion, shown once in
-                                the app to the account of that ID or username whose name matches; what the profile
-                                lacks is saved on the person's own yes; gone on any answer and after 30 days.
-                                The list goes in on stdin, so no phone is in the process list or the shell's history;
-                                `--gz <base64 gzip>` at the end only where stdin can't be passed (the prod gate). A new list for the event replaces its old one. Counts only.
+  .venv/bin/python -m kbtu.admin claims-import <org slug> < list.xlsx   an organisation's list (.xlsx with one sheet, or CSV):
+                                each row asks its person "is this you?" on their Profile; nothing is saved before their
+                                yes, a row waits for good, "not me" deletes it. The first row names the columns, any of:
+                                telegram_id, username, phone, student_id, first_name, last_name, school, course (team and
+                                instagram are skipped; any other refuses the file). A row needs a Telegram id, or both
+                                names with a username, phone or student ID. 2,000 rows a file, 3 files a day per org,
+                                audited. `--gz <base64 gzip>` at the end only where stdin can't be passed (the prod gate).
+                                Prints the batch, the rows saved and the bad rows' numbers; never who has an account
+  .venv/bin/python -m kbtu.admin claims-undo <batch>   a list loaded by mistake: its rows go (what a yes saved stays)
+  .venv/bin/python -m kbtu.admin claims-forget < who.txt   a person asked: the lists' unanswered rows with that @username,
+                                phone, student ID or Telegram id (on stdin, or --gz: never in the arguments) deleted
   .venv/bin/python -m kbtu.admin reg-until <event id> <ISO time with offset>   close an event's sign-up at that time (an organizer's ask)
   .venv/bin/python -m kbtu.admin event-link <event id> <https url>   set or change an event's "register elsewhere" link (an organizer's ask:
                                 tickets sold in a Telegram DM, say); its sign-up in the app closes
@@ -200,6 +212,11 @@
                                 says: the creator's own decision), "needsPhone", "coverPath" a picture file on this machine,
                                 emoji, color and seats (no limit) have defaults; "status": "draft" keeps it a draft.
                                 Prints `published <id>` (or `draft <id>`) and the event's t.me link
+  .venv/bin/python -m kbtu.admin event edit <event id> --json <file | -> | --gz <base64 gzip json>   a draft's or a published
+                                event's given fields changed by the editor's rules (event new's fields: startsAt/endsAt ISO with
+                                an offset, "form" the sign-up questions, price/payToName/payPhone, "cover" or "coverPath"), the rest
+                                kept; a published one tells those signed up of a new time or place as Studio does. In the audit
+                                log (field names only); prints `edited <id>`
   .venv/bin/python -m kbtu.admin event list <club slug>   its events, newest first: id, status, start (Almaty), title
   .venv/bin/python -m kbtu.admin casting from-event <event id> "<YYYY-MM-DD HH:MM>"   its text, cover and place as the club's offline casting, from now to that time (Almaty); tells nobody
   .venv/bin/python -m kbtu.admin fill-categories               clubs with no category get one from the AI (name and description only)
@@ -224,18 +241,16 @@
   .venv/bin/python -m kbtu.admin chatsync link <club slug> <chat id> main | dept "<department tag>"   a club's Telegram chat
                                 mirrored into its members (CHAT_SYNC=1; the bot an admin there): main = the membership, dept =
                                 that department (logic/chatsync.py). chatsync list | chatsync unlink <chat id>
+  .venv/bin/python -m kbtu.admin chatsync auto                   the main groups linked by themselves, and those in doubt (logic/chatauto.py)
   .venv/bin/python -m kbtu.admin chatsync run <chat id> [--apply]   a sweep by the server's bot (resumes after a restart; a
                                 paused link runs again): without --apply a dry run; waits and prints counts only, never names
-  .venv/bin/python -m kbtu.admin name-share list               telegram_id<TAB>first last<TAB>phone of the students who agreed
-                                to show the creator their name (phone empty unless Telegram shared it), by their KBTU
-                                sign-in; nobody else, nothing logged (logic/nameshare.py)
   .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: replay erasures and certificate
                                 status changes. Before starting the app, put the newest surviving deletions.log and its
                                 matching deletions.salt beside the database, even for a snapshot from before the first
                                 deletion. The copy's own journal only covers changes present when that copy was taken.
 
 A role counts once the person has signed in with KBTU or is staff (only students act). Role changes go to
-the audit log. Prints Telegram names only, never the KBTU profile (name-share list: only of those who agreed)."""
+the audit log. Prints Telegram names only, never the KBTU profile."""
 from __future__ import annotations
 
 import hmac
@@ -246,7 +261,8 @@ import sqlite3
 import sys
 import time
 
-from . import config, db, texts
+from . import admin_common as cli, admin_events, config, db, texts
+from .admin_common import CLI_ID, EVENT_STDIN, print
 from pathlib import Path
 
 from .logic.account import move
@@ -255,19 +271,6 @@ from .logic.account.signin import staff_row
 from .logic import credits, guests
 from .logic.core import NO_END, TZ, is_staff, staff_sql
 from .logic import ARCHIVE, RANK, STUDENT_ID, ApiError, Viewer, fix_identity, log_action, _slug_free, create_org, replay_deletions, find_user, notify, now, one, rows, set_role
-
-# names and notes are users' words: no control or bidi characters reach the admin's terminal (escape codes, a title,
-# text that reads backwards)
-_UNSAFE, _print = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]"), print
-
-
-def print(*a, **k) -> None:  # noqa: A001
-    _print(*(_UNSAFE.sub("?", str(x)) for x in a), **k)
-
-
-EVENT_STDIN = 8 << 20  # event JSON with a base64 picture
-CLI_ID = re.compile(r"[0-9]{1,18}")  # ASCII digits that fit in a SQLite INTEGER
-
 
 def _user(con, who: str):
     try:
@@ -284,14 +287,6 @@ def _confirmed_user(con, u: sqlite3.Row) -> sqlite3.Row:
     return one(con, "SELECT * FROM users WHERE id = ? AND tg_id = ?", u["id"], u["tg_id"]) or sys.exit("account changed; retry the command")
 
 
-def _confirm(action: str, confirmed: bool) -> None:
-    try:
-        if not confirmed and input(f"{action}? [y/N] ").strip().lower() != "y":
-            sys.exit("cancelled")
-    except (EOFError, OSError):
-        sys.exit("confirmation required (use --yes)")
-
-
 def _checkin_people(raw: str | bytes) -> list[dict]:
     people = json.loads(raw)
     if not isinstance(people, list) or any(not isinstance(p, dict) for p in people):
@@ -304,15 +299,28 @@ def _staff_undo(con, uid: int) -> int:
     return con.execute("DELETE FROM students WHERE user_id = ? AND student_id = ? AND consent_version != 'staff'", (uid, f"staff{uid}")).rowcount
 
 
+# broadcast-android's templates whose button opens the app's Google Play page instead of android.html (the referrer
+# tells the Play Console these installs came from the bot)
+PLAY_URL = "https://play.google.com/store/apps/details?id=kz.sow.kbtu&referrer=utm_source%3Dtelegram%26utm_medium%3Dbroadcast"
+TO_PLAY = frozenset({"play_live"})
+
+
 def _broadcast(con, name: str, url: str, target: str | None = None, platform: str | None = None, android: bool = False) -> None:
     """android (broadcast-android): to people seen on Android who haven't opened the installed app (android_app),
-    the button to the configured android.html page in each one's language."""
+    the button to the configured android.html page in each one's language (TO_PLAY: the Google Play page as it is)."""
+    if name == "penpal_invite":
+        cfg = config.load()
+        if not cfg.enable_penpal or platform is not None or android or url != f"https://t.me/{cfg.bot_username}?startapp=pp":
+            sys.exit("broadcast: penpal_invite needs ENABLE_PENPAL and the configured bot's ?startapp=pp URL, without platform filters")
     if platform is not None and platform not in PLATFORMS:
         sys.exit(f"broadcast: --platform is one of {', '.join(PLATFORMS)}")
     if not android and not re.fullmatch(r"https://t\.me/[^\s\x00-\x1f\x7f-\x9f\\]*", url):
         sys.exit("broadcast: expected an https://t.me/ URL")
     if not all(texts.broadcast_message(lang, name) for lang in texts.BOT):
         sys.exit("broadcast: expected a translated bot template with a button and no required fields")
+    from .outbox import CAPTION, picture
+    if picture(name) and any(len(texts.broadcast_message(lang, name)[0]) > CAPTION for lang in texts.BOT):
+        sys.exit(f"broadcast: a template with a picture is a caption of at most {CAPTION} characters")
     dry = target == "--dry"
     with db.tx(con, write=not dry):
         if not one(con, "SELECT 1 FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0"):
@@ -328,6 +336,11 @@ def _broadcast(con, name: str, url: str, target: str | None = None, platform: st
             if len(matches) != 1:
                 sys.exit("broadcast: no unique preview recipient; use their Telegram ID")
             only = matches[0]["id"]
+        if name == "penpal_invite":
+            from .logic.penpal import invite_queue
+            count = invite_queue(con, only, dry)
+            print(f"{'would queue' if dry else 'queued'} {count}")
+            return
         # everyone who hasn't turned broadcasts off (Settings, or the broadcast's own button); a preview goes regardless.
         # --platform: only those who opened the app on that kind of device in the last 90 days (user_platforms); a
         # preview goes regardless of it too
@@ -344,7 +357,7 @@ def _broadcast(con, name: str, url: str, target: str | None = None, platform: st
         else:
             count = con.execute(f"""INSERT OR REPLACE INTO bot_outbox (user_id, kind, ref, payload, send_after)
                 SELECT u.id, 'app_broadcast', ?, json_object('url', ? || CASE WHEN ? THEN '?lang=' || u.lang ELSE '' END{p}), ?
-                {recipients} ORDER BY u.id""", (name, url, android, now(), *args)).rowcount
+                {recipients} ORDER BY u.id""", (name, url, android and url != PLAY_URL, now(), *args)).rowcount
     print(f"{'would queue' if dry else 'queued'} {count}")
 
 
@@ -428,38 +441,6 @@ def _notice(con, args: list[str], gz: bytes | None) -> None:
         print("not found", e)
 
 
-def _unpack_gz(encoded: str, label: str) -> bytes:
-    """At most EVENT_STDIN + 1 bytes come out (a caller sees "too big"): a small bomb never inflates in memory whole."""
-    import base64
-    import zlib
-    try:
-        d = zlib.decompressobj(wbits=31)  # gzip framing
-        out = d.decompress(base64.b64decode(encoded, validate=True), EVENT_STDIN + 1)
-        if len(out) <= EVENT_STDIN and (not d.eof or d.unused_data):  # cut short, or a second member: refused, never half
-            raise EOFError
-        return out
-    except (ValueError, OSError, EOFError, zlib.error):
-        sys.exit(f"{label}: base64 of gzip expected")
-
-
-def _gz_arg(args: list[str]) -> bytes | None:
-    """`--gz <base64 gzip>` at the end instead of stdin: the prod gate passes arguments, not stdin (ssh claude-kbtu)."""
-    if len(args) >= 2 and args[-2] == "--gz":
-        return _unpack_gz(args[-1], "--gz")
-    return None
-
-
-def _event_input(given: bytes | None = None) -> dict:
-    raw = given if given is not None else getattr(sys.stdin, "buffer", sys.stdin).read(EVENT_STDIN + 1)
-    try:
-        body = json.loads(raw) if len(raw) <= EVENT_STDIN else None
-    except (ValueError, RecursionError):
-        body = None
-    if not isinstance(body, dict):
-        sys.exit(f"stdin: one JSON object, {EVENT_STDIN >> 20} MB at most")
-    return body
-
-
 def _office(con, slug: str, short: str, emoji: str, ru: str, kk: str, en: str, channel: str) -> None:
     """A KBTU service (admin office): kind office, official, named as typed in each language (no "KBTU" cut: it is
     KBTU's own), guests private; its public channel looked up on t.me and linked as the main chat, mirror on."""
@@ -503,6 +484,32 @@ def _office(con, slug: str, short: str, emoji: str, ru: str, kk: str, en: str, c
     print(f"created office {slug} (id {oid}): {url} mirrored; auto-publish off (admin auto-publish {slug} on)")
 
 
+def _org_logo(con, slug: str, channel: str, root: Path) -> None:
+    """A public chat's avatar (its t.me page) as the org's logo, stored as an uploaded one is (dark frame cut off)."""
+    import asyncio
+    import httpx
+    from . import media
+    from .logic import chat_link
+    o = one(con, "SELECT id FROM orgs WHERE slug = ?", slug) or sys.exit(f"{slug}: no such org")
+    url = chat_link(channel) or sys.exit("the channel: @name or https://t.me/name")
+
+    async def peek() -> dict:
+        async with httpx.AsyncClient(timeout=10) as http:
+            return await media.chat_peek(http, url)
+    image = asyncio.run(peek())["image"] or sys.exit(f"{url}: no avatar there (try again later if t.me is down)")
+    try:
+        saved = media.save(image, root, logo=True)
+    except media.BadImage:
+        sys.exit(f"{url}: the avatar is not a readable picture")
+    with db.tx(con):
+        fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, created_at, color)
+            VALUES (?, 'org_logo', 'image/webp', ?, ?, ?, ?, ?, ?)""", (saved["sha256"], saved["bytes"], saved["width"],
+                          saved["height"], saved["path"], now(), saved["color"])).lastrowid
+        con.execute("UPDATE orgs SET logo_file_id = ? WHERE id = ?", (fid, o["id"]))
+        log_action(con, None, "org_logo", f"org:{o['id']}", url)
+    print(f"{slug}: logo set from {url} ({saved['width']}x{saved['height']})")
+
+
 def _logos_trim(con, root: Path, apply: bool) -> None:
     """Every club's logo through media.trim_frame, as an upload now goes: one with a dark frame gets new files (named by
     content, cached forever) on the same files row, so everything pointing at the logo shows it; the old files leave the
@@ -531,32 +538,6 @@ def _logos_trim(con, root: Path, apply: bool) -> None:
     print(f"{'trimmed' if apply else 'would trim'} {changed}")
 
 
-def _event_picture(body: dict, field: str, root: Path) -> dict | None:
-    import base64
-    from . import media
-    raw = body.pop(field, None)
-    if raw is None:
-        return None
-    try:
-        data = base64.b64decode(raw, validate=True)
-        if not data or len(data) > media.MAX_BYTES:
-            raise ValueError
-        return media.save(data, root)
-    except (TypeError, ValueError):
-        sys.exit(f"{field}: not a base64 picture")
-
-
-def _event_time(value: object, field: str) -> int:
-    from datetime import datetime
-    try:
-        at = datetime.fromisoformat(value)
-        if at.utcoffset() is not None:
-            return int(at.timestamp())
-    except (TypeError, ValueError, OverflowError):
-        pass
-    sys.exit(f"{field}: expected ISO date and time with an offset")
-
-
 def _almaty_time(value: str) -> int:
     import calendar
     from datetime import datetime
@@ -564,28 +545,6 @@ def _almaty_time(value: str) -> int:
         return calendar.timegm(datetime.strptime(value, "%Y-%m-%d %H:%M").timetuple()) - TZ
     except ValueError:
         sys.exit("date must be YYYY-MM-DD HH:MM (Almaty)")
-
-
-def _staged_event(con, cfg: config.Config, v: Viewer, org_id: int, body: dict, src: dict, field: str, then=None, **kw) -> int:
-    """A club's event made by the server, its picture (base64 in src[field]) staged beside the public media directory:
-    `then(eid)` runs in the same transaction, and only a kept event moves its picture into the public one."""
-    from tempfile import TemporaryDirectory
-    from .logic import add_photo, staff_create_event
-    photos = Path(cfg.db_path).resolve().parent / "media"
-    with TemporaryDirectory(dir=photos.parent) as staged:
-        saved = _event_picture(src, field, Path(staged))
-        with db.tx(con):
-            if saved:
-                body["coverId"] = add_photo(con, v, saved)["id"]
-            eid = staff_create_event(con, v, org_id, body, "server", **kw)["id"]
-            if then:
-                then(eid)
-            if saved:
-                src_, dst = Path(staged) / saved["path"], photos / saved["path"]
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                for variant in src_.parent.glob(f"{src_.name}.*"):
-                    variant.replace(dst.parent / variant.name)
-    return eid
 
 
 def _demo_seed(con, eids: list[int]) -> None:
@@ -609,72 +568,6 @@ def _demo_seed(con, eids: list[int]) -> None:
                         (eid, uid, seats._ticket_code(con, eid), t, t))
         log_action(con, None, "demo_seed", "demo", json.dumps({"events": eids}))
     print(len(eids), "demo tickets")
-
-
-def _event_new(con, cfg: config.Config, org_ref: str, gz: bytes | None = None) -> None:
-    from .logic import publish_event
-    boss = one(con, "SELECT id FROM users WHERE is_founder = 1")
-    if not boss:
-        sys.exit("needs the creator (`founder`)")
-    org = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", org_ref)
-    if not org and re.fullmatch(r"[0-9]{1,19}", org_ref) and int(org_ref) < 2**63:
-        org = one(con, "SELECT id FROM orgs WHERE id = ? AND status = 'active'", int(org_ref))
-    if not org:
-        sys.exit("no active organization (see `orgs`)")
-    raw = _event_input(gz)
-    if raw.get("guest_list") is not True or raw.get("age_check") is not True:
-        sys.exit("guest_list and age_check must be true")
-    fields = ("title", "description", "place")
-    if any(not isinstance(raw.get(k), str) for k in fields):
-        sys.exit("title, description and place must be strings")
-    body = {k: raw[k] for k in fields}
-    body.update(startsAt=_event_time(raw.get("starts_at"), "starts_at"), emoji="sparkles_3d", color="#3B6BFF", seats=None)  # a guest list: no cap
-    if raw.get("ends_at") is not None:
-        body["endsAt"] = _event_time(raw["ends_at"], "ends_at")
-    v = Viewer(boss[0], "admin", True, staff_org=org[0])
-
-    def publish(eid: int) -> None:
-        publish_event(con, v, eid, announce=False)
-        log_action(con, v.id, "staff_event", f"event:{eid}", json.dumps({"do": "publish", "via": "server"}))
-    try:
-        eid = _staged_event(con, cfg, v, org[0], body, raw, "poster_b64", publish, guest_list=True)
-    except ApiError as exc:
-        sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
-    print(f"published {eid}")
-    print(f"https://t.me/{cfg.bot_username}?startapp=ev_{eid}")
-
-
-def _event_new_quiet(con, cfg: config.Config, slug: str, raw: bytes) -> None:
-    """`event new`: event create's draft, by the editor's own rules, then published in the same transaction with no
-    word to anyone (silent_publish: no follower message, no channel post); a refused one leaves nothing behind."""
-    import base64
-    from .logic import publish_event
-    boss = one(con, "SELECT id FROM users WHERE is_founder = 1") or sys.exit("needs the creator (`founder`)")
-    org = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", slug) or sys.exit(f"no active club {slug!r} (see `orgs`)")
-    body = _event_input(raw)
-    status = body.pop("status", "published")
-    if status not in ("draft", "published"):
-        sys.exit("status: draft or published")
-    for k in ("startsAt", "endsAt"):
-        if isinstance(body.get(k), str):
-            body[k] = _event_time(body[k], k)
-    if (cover := body.pop("coverPath", None)) is not None:
-        try:
-            body["cover"] = base64.b64encode(Path(cover).read_bytes()).decode()
-        except (OSError, TypeError):
-            sys.exit("coverPath: no such file")
-    body = {"emoji": "sparkles_3d", "color": "#3B6BFF", "seats": None} | body
-    v = Viewer(boss[0], "admin", True, staff_org=org[0])
-
-    def publish(eid: int) -> None:
-        publish_event(con, v, eid, announce=False)
-        log_action(con, v.id, "staff_event", f"event:{eid}", json.dumps({"do": "publish", "via": "server"}))
-    try:
-        eid = _staged_event(con, cfg, v, org[0], body, body, "cover", publish if status == "published" else None)
-    except ApiError as exc:  # the code alone: its message may be a field's name, never the event's words
-        sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
-    print(f"{status} {eid}")
-    print(f"https://t.me/{cfg.bot_username}?startapp=ev_{eid}")
 
 
 def _vol_import(con, rest: list[str]) -> None:
@@ -726,6 +619,12 @@ def _chatsync(con, cfg, rest: list[str]) -> None:
         elif sub == ["link"] and len(rest) in (4, 5) and re.fullmatch(r"-?\d+", rest[2]) and (rest[3:] == ["main"] or rest[3] == "dept" and rest[4:]):
             chatsync.link(con, rest[1], int(rest[2]), rest[3], rest[4] if rest[4:] else None)
             print("linked: chatsync run", rest[2], "for a dry run")
+        elif sub == ["auto"] and len(rest) == 1:
+            from .logic import chatauto
+            got = chatauto.state(con)
+            print("linked by themselves:", len(got["linked"]), *got["linked"])
+            for g in got["ask"]:
+                print("in doubt:", one(con, "SELECT slug FROM orgs WHERE id = ?", g["org"])[0], g["chat"], g["title"], g["members"], g["why"])
         elif sub == ["unlink"] and len(rest) == 2 and ids:
             print("unlinked" if chatsync.unlink(con, ids[0]) else "no such link")
         elif sub == ["run"] and ids and rest[2:] in ([], ["--apply"]):
@@ -757,13 +656,19 @@ def main(args: list[str]) -> None:
     if cmd == "redelete":
         if len(args) != 1:
             sys.exit(__doc__)
-        _confirm("Replay account deletions and sign out all web sessions", confirmed)
+        cli._confirm("Replay account deletions and sign out all web sessions", confirmed)
         db.init(cfg.db_path)  # the restored file can predate tables that erasure now covers
     con = db.connect(cfg.db_path)
     from .logic import vol
     vol.ORG, vol.KEY = cfg.volunteers, vol.key(cfg)  # as app.create: a deletion here hashes the same
     guests.KEY = hmac.digest(cfg.token_key, b"kbtu-guest-name", "sha256")
-    gz = _gz_arg(args)
+    if cmd == "mc":
+        if args != ["mc", "whitelist"]:
+            sys.exit("usage: admin mc whitelist")
+        from .logic import mc_smp
+        sys.stdout.write(mc_smp.whitelist(con, cfg))
+        return
+    gz = cli._gz_arg(args)
     if gz is not None:
         args = args[:-2]
     if cmd == "guests" and (len(args) == 2 or (len(args) == 3 and (args[1] == "claim" and gz is None or args[1] == "came"))):
@@ -803,13 +708,25 @@ def main(args: list[str]) -> None:
                     WHERE event_id = ? AND came_at IS NULL AND walk_in = 0 AND student_id IN ({",".join("?" * len(sids))})""",
                     (eid, eid, *sids)).rowcount
             print(f"came {marked}, claimed {guests.claim_event(con, eid)}")
-    elif cmd == "phone-suggest" and len(args) == 2 and re.fullmatch(r"[0-9]{1,18}", args[1]):
-        from .logic import phonesuggest
+    elif cmd in ("claims-import", "claims-undo") and len(args) == 2 or cmd == "claims-forget" and len(args) == 1:
+        from .logic import claims
+        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0") \
+            or sys.exit("needs the active creator admin: the audit log needs who did it")
         try:
-            kept, known, bad = phonesuggest.load(con, int(args[1]), gz.decode("utf-8", "replace").splitlines(keepends=True) if gz is not None else list(sys.stdin))
-        except ApiError:
-            sys.exit("no such event")
-        print(f"kept {kept}, with an account {known}, bad rows {bad}")
+            if cmd == "claims-undo":
+                if not CLI_ID.fullmatch(args[1]):
+                    sys.exit("claims-undo: a batch number")
+                claims.undo(con, owner[0], int(args[1]))
+                print(f"batch {args[1]} undone")
+            elif cmd == "claims-forget":
+                print(f"deleted {claims.forget(con, owner[0], (gz if gz is not None else sys.stdin.buffer.read(200))[:200].decode('utf-8', 'replace'))}")
+            else:
+                batch, saved, bad = claims.load(con, owner[0], args[1], gz if gz is not None else sys.stdin.buffer.read(EVENT_STDIN + 1))
+                print(f"batch {batch}: {saved} rows saved")
+                for why in sorted({w for _, w in bad}):
+                    print(f"malformed ({why}): rows {', '.join(str(n) for n, w in bad if w == why)}")
+        except ApiError as exc:
+            sys.exit(f"refused: {exc.message or exc.code}")
     elif cmd == "docs-qa" and len(args) == 1:  # the students' Q&A set (kbtu/kbtu-qa) into the built docs file
         from . import docs
         print(docs.add_qa(Path(cfg.docs_db)))
@@ -824,7 +741,7 @@ def main(args: list[str]) -> None:
             sys.exit(f"refused: {exc.code}")
         print("groups", " ".join(f"{g['name']}:{len(g['standings'])}" for g in got["groups"]))
     elif cmd == "reg-until" and len(args) == 3 and CLI_ID.fullmatch(args[1]):
-        at = _event_time(args[2], "time")
+        at = cli._event_time(args[2], "time")
         with db.tx(con):
             if not con.execute("UPDATE events SET reg_until = ?, late_signup = 0 WHERE id = ? AND starts_at > ?", (at, int(args[1]), at)).rowcount:
                 sys.exit("no such event, or it starts before that time")
@@ -860,7 +777,7 @@ def main(args: list[str]) -> None:
             log_action(con, None, "demo_unseed", "demo", json.dumps({"tickets": n}))
         print(n, "demo tickets removed")
     elif cmd == "event-new" and len(args) == 2:
-        _event_new(con, cfg, args[1], gz)
+        admin_events._event_new(con, cfg, args[1], gz)
     elif cmd == "roster" and args[1:2] == ["load"] and (len(args) == 4 or (len(args) == 2 and gz is not None)):
         from . import roster
         try:
@@ -877,7 +794,7 @@ def main(args: list[str]) -> None:
     elif cmd == "checkin" and len(args) in (4, 5) and args[1] == "expect" and CLI_ID.fullmatch(args[2]) and args[4:] in ([], ["--only"]):
         # ponytail: a session's expected list from a base64 gzip JSON argument ([{"name", "studentId"}]), for a team
         # list wanted on the spot; no file reaches the container otherwise
-        raw = _unpack_gz("".join(args[3].split()), "people")
+        raw = cli._unpack_gz("".join(args[3].split()), "people")
         try:
             people = _checkin_people(raw)
             for p in people:
@@ -889,7 +806,7 @@ def main(args: list[str]) -> None:
             sys.exit("people: expected valid JSON and Unicode text")
         sid = int(args[2])
         if args[4:]:
-            _confirm(f"Replace the expected list for session {sid}", confirmed)
+            cli._confirm(f"Replace the expected list for session {sid}", confirmed)
         with db.tx(con):
             if not one(con, "SELECT 1 FROM qr_sessions WHERE id = ?", sid):
                 sys.exit("no such session")
@@ -940,7 +857,8 @@ def main(args: list[str]) -> None:
     elif cmd == "notice" and len(args) >= 2:
         _notice(con, args, gz)
     elif cmd == "broadcast-android" and len(args) in (2, 3) and gz is None:
-        _broadcast(con, args[1], f"https://{cfg.domain}/android.html", *args[2:], platform="android", android=True)
+        page = PLAY_URL if args[1] in TO_PLAY else f"https://{cfg.domain}/android.html"
+        _broadcast(con, args[1], page, *args[2:], platform="android", android=True)
     elif cmd == "android-welcome" and (len(args) == 2 or args[1:] == ["on", "--dry"]):
         from .logic.account import WELCOME
         if args[1] == "off":
@@ -962,6 +880,10 @@ def main(args: list[str]) -> None:
             with db.tx(con):
                 notify(con, _user(con, args[1])["id"], WELCOME, f"p{now()}")
             print("queued 1")
+    elif cmd == "forum-answers" and args[1:] in (["on"], ["off"]):
+        from .logic import fchannel_answers
+        fchannel_answers.set_enabled(con, args[1] == "on")
+        print(args[1])
     elif cmd == "forum-digest" and len(args) == 2:  # the Forum's Friday card (fchannel.digest_week)
         from .logic import fchannel
         with db.tx(con):
@@ -992,7 +914,7 @@ def main(args: list[str]) -> None:
             elif args[1] == "ship" and len(args) in (3, 4):
                 print(f"credit {int(args[2])} shipped {credits.ship(con, int(args[2]), *args[3:])}")
             elif args[1] == "del" and len(args) == 3 and CLI_ID.fullmatch(args[2]):
-                _confirm(f"Delete credit {int(args[2])}", confirmed)
+                cli._confirm(f"Delete credit {int(args[2])}", confirmed)
                 credits.delete(con, int(args[2]))
                 print(f"credit {int(args[2])} deleted")
             elif args[1] == "ask" and args[2:] in ([], ["--dry"]):
@@ -1008,10 +930,6 @@ def main(args: list[str]) -> None:
                 sys.exit(__doc__)
         except ValueError as exc:
             sys.exit(str(exc))
-    elif args == ["name-share", "list"]:  # those who agreed to show the creator their name (logic/nameshare.py); stdout only
-        from .logic import nameshare
-        for tg, first, last, phone in nameshare.listing(con):
-            print(f"{tg}\t{first} {last}\t{phone}")
     elif cmd == "team" and len(args) == 3 and args[1] in ("add", "del"):  # People of the app's Team (logic/credits.py)
         u = _user(con, args[2])
         changed = credits.team(con, u["id"], args[1] == "add")
@@ -1033,7 +951,7 @@ def main(args: list[str]) -> None:
               + ("public" if donations.public(con, u["id"]) else "hidden (their own switch on the Support page)"))
     elif cmd == "donation" and args[1:2] == ["remove"] and len(args) == 3 and CLI_ID.fullmatch(args[2]):  # a manual row typed wrong
         from .logic import donations
-        _confirm(f"Remove donation {int(args[2])}", confirmed)
+        cli._confirm(f"Remove donation {int(args[2])}", confirmed)
         try:
             uid = donations.remove_manual(con, int(args[2]))
         except ApiError as e:
@@ -1172,6 +1090,8 @@ def main(args: list[str]) -> None:
                 ON CONFLICT (org_id) DO UPDATE SET auto_publish = excluded.auto_publish""", (o["id"], int(args[2] == "on")))
             log_action(con, None, "org_auto_publish", f"org:{o['id']}", json.dumps({"on": args[2] == "on"}))
         print(f"{args[1]}: auto-publish {args[2]}")
+    elif cmd == "org-logo" and len(args) == 3:
+        _org_logo(con, args[1], args[2], Path(cfg.db_path).resolve().parent / "media")
     elif cmd == "logos-trim" and args[1:] in ([], ["--apply"]):
         _logos_trim(con, Path(cfg.db_path).resolve().parent / "media", "--apply" in args)
     elif cmd == "rename" and len(args) == 3 and args[2].strip():  # e.g. "Moments" without its sparkles
@@ -1261,7 +1181,7 @@ def main(args: list[str]) -> None:
         if len(matches) != 1:
             sys.exit("no unique match for that account; use id:<app user id> or @username")
         uid = matches[0]["id"]
-        _confirm(f"{cmd} for app user {uid}", confirmed)
+        cli._confirm(f"{cmd} for app user {uid}", confirmed)
         try:
             with db.tx(con):
                 owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0")
@@ -1279,7 +1199,7 @@ def main(args: list[str]) -> None:
             sys.exit(f"refused: {e.code} {e.message}".strip())
     elif cmd == "founder" and len(args) == 2:
         u = _user(con, args[1])
-        _confirm(f"Make Telegram {u['tg_id']} the sole Creator", confirmed)
+        cli._confirm(f"Make Telegram {u['tg_id']} the sole Creator", confirmed)
         with db.tx(con):
             u = _confirmed_user(con, u)
             con.execute("UPDATE users SET is_founder = (id = ?)", (u["id"],))  # one Creator
@@ -1306,7 +1226,7 @@ def main(args: list[str]) -> None:
         print(f"@{u['tg_username'] or u['tg_id']}: mark {args[2]}")
     elif cmd == "move" and (len(args) == 3 or args[3:] == ["--merge-credits"]):  # the owner checked both Telegrams with the student: no in-app proof to phish
         a, b = _user(con, args[1]), _user(con, args[2])
-        _confirm(f"Move the account from Telegram {a['tg_id']} to {b['tg_id']}", confirmed)
+        cli._confirm(f"Move the account from Telegram {a['tg_id']} to {b['tg_id']}", confirmed)
         with db.tx(con):
             a, b = _confirmed_user(con, a), _confirmed_user(con, b)
             try:  # the transaction rolls back on a refusal: nothing moved
@@ -1317,13 +1237,11 @@ def main(args: list[str]) -> None:
         print(f"moved: the account is on @{b['tg_username'] or b['tg_id']} now (run move again the other way to undo)")
     elif cmd == "unlink" and len(args) == 2:  # the card number stays (users.card_no): signing in again gets it back
         u = _user(con, args[1])
-        _confirm(f"Unlink the KBTU account from Telegram {u['tg_id']}", confirmed)
+        cli._confirm(f"Unlink the KBTU account from Telegram {u['tg_id']}", confirmed)
         with db.tx(con):
             u = _confirmed_user(con, u)
             n = con.execute("DELETE FROM students WHERE user_id = ?", (u["id"],)).rowcount
             con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (u["id"],))
-            from .logic import nameshare
-            nameshare.forget(con, u["id"])  # the name for the creator's contacts came from this sign-in
             # a fresh start: staff again only by staff-ok (or DMP's list, added again)
             if con.execute("DELETE FROM staff_ok WHERE user_id = ?", (u["id"],)).rowcount + con.execute(
                     "DELETE FROM dmp_list WHERE tg_id = ?", (u["tg_id"],)).rowcount:
@@ -1394,7 +1312,7 @@ def main(args: list[str]) -> None:
         print(f"@{u['tg_username'] or u['tg_id']}: " + ("confirmed" if n else "nothing typed in to confirm"))
     elif cmd == "staff" and len(args) in (4, 5):  # the student ID can't be a real one, so a KBTU sign-in is refused
         u = _user(con, args[1])
-        _confirm(f"Make Telegram {u['tg_id']} staff", confirmed)
+        cli._confirm(f"Make Telegram {u['tg_id']} staff", confirmed)
         with db.tx(con):
             u = _confirmed_user(con, u)
             if one(con, "SELECT 1 FROM students WHERE user_id = ?", u["id"]):
@@ -1403,7 +1321,7 @@ def main(args: list[str]) -> None:
         print(f"@{u['tg_username'] or u['tg_id']}: staff, acts as a student")
     elif cmd == "staff" and len(args) == 2:
         u = _user(con, args[1])
-        _confirm(f"Convert Telegram {u['tg_id']} to staff and retire their card number", confirmed)
+        cli._confirm(f"Convert Telegram {u['tg_id']} to staff and retire their card number", confirmed)
         with db.tx(con):
             u = _confirmed_user(con, u)
             s = one(con, "SELECT student_id, consent_version FROM students WHERE user_id = ?", u["id"])
@@ -1556,7 +1474,13 @@ def main(args: list[str]) -> None:
             raw = gz if gz is not None else getattr(sys.stdin, "buffer", sys.stdin).read(EVENT_STDIN + 1) if args[4] == "-" else Path(args[4]).read_bytes()
         except OSError:
             sys.exit(f"{args[4]}: can't read it")
-        _event_new_quiet(con, cfg, args[2], raw)
+        admin_events._event_new_quiet(con, cfg, args[2], raw)
+    elif cmd == "event" and args[1:2] == ["edit"] and (len(args) == 3 and gz is not None or len(args) == 5 and args[3] == "--json"):
+        try:
+            raw = gz if gz is not None else getattr(sys.stdin, "buffer", sys.stdin).read(EVENT_STDIN + 1) if args[4] == "-" else Path(args[4]).read_bytes()
+        except OSError:
+            sys.exit(f"{args[4]}: can't read it")
+        admin_events._event_edit(con, cfg, args[2], raw)
     elif cmd == "event" and len(args) == 3 and args[1] == "list":
         org = one(con, "SELECT id FROM orgs WHERE slug = ?", args[2]) or sys.exit(f"no club {args[2]!r} (see `orgs`)")
         for e in rows(con, "SELECT id, status, starts_at, title FROM events WHERE org_id = ? ORDER BY starts_at DESC", org[0]):
@@ -1579,8 +1503,8 @@ def main(args: list[str]) -> None:
             org = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", args[2])
             if not org:
                 sys.exit(f"no active club {args[2]!r} (see `orgs`)")
-            body = _event_input(gz)  # a refused event keeps no cover row or public file
-            print(f"draft {_staged_event(con, cfg, Viewer(boss[0], 'admin', True, staff_org=org[0]), org[0], body, body, 'cover')}")
+            body = cli._event_input(gz)  # a refused event keeps no cover row or public file
+            print(f"draft {admin_events._staged_event(con, cfg, Viewer(boss[0], 'admin', True, staff_org=org[0]), org[0], body, body, 'cover')}")
         except ApiError as exc:  # the code alone: its message may be a field's name, never the event's words
             sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
     elif cmd == "casting" and len(args) == 4 and args[1] == "from-event" and CLI_ID.fullmatch(args[2]):

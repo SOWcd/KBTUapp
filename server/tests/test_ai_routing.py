@@ -6,7 +6,9 @@ import dataclasses
 import json
 import os
 import time
+from contextlib import closing
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -109,16 +111,69 @@ def test_staff_only_ai_stays_on_the_eu_host(env, monkeypatch):
         con.close()
 
 
+def test_kri_exhausts_eligible_keys_and_counts_each_unavailable(env, monkeypatch):
+    from kbtu import llm
+    from kbtu.routes import help
+    c, cfg = env
+    login(c, 1, "ann")
+    cfg = dataclasses.replace(cfg, board="all", ai_chain="munito:flash,groq:backup,cf:last", munito_keys=("m1", "m2", "m3"),
+                              groq_key="g", cf_account_id="acc", cf_ai_token="c", apinex_key="a", openrouter_key="o")
+    x = TestClient(server.create(cfg))
+    x.app.state.policy = "1"
+    monkeypatch.setattr(llm, "_rest", {"groq:backup": time.time() + 60})
+    monkeypatch.setattr(llm, "_states", lambda _: {"munito3:flash": "dead"})
+    monkeypatch.setattr(llm, "HEDGE", 0.01)
+    monkeypatch.setattr(help, "KRI_TRY", 0.1)
+    asked = set()
+    cloudflare_works = False
+
+    async def respond(req):
+        host, model = req.url.host, json.loads(req.content)["model"]
+        asked.add((host, model, req.headers["authorization"]))
+        if host == "api.eu.munito.ai":
+            await asyncio.sleep(10)  # MockTransport ignores httpx's timeout
+        if host == "api.cloudflare.com":
+            if not cloudflare_works:
+                return httpx.Response(429)
+            text = json.dumps({"text": "Room 180."})
+        else:
+            text = json.dumps({"text": "@invented_contact"})  # invalid after filtering, even though the JSON is valid
+        return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+
+    x.app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    ask = lambda: x.post("/api/assistant", headers=tma(1), json={"q": "where is the office?"})  # noqa: E731
+    assert ask().status_code == 503
+    expected = [link for link in llm.links(cfg, ai.chain(cfg, assistant=True))
+                if link.provider in ai.ASSIST_PROVIDERS and link.provider != "groq"]
+    assert asked == {(httpx.URL(link.url).host, link.model, f"Bearer {link.token}") for link in expected}
+
+    asked.clear()
+    for link in expected:
+        llm._rest[link.name] = time.time() + 60
+    assert ask().status_code == 503 and not asked
+    llm._rest.pop("cf:last")
+    cloudflare_works = True
+    assert ask().json()["text"] == "Room 180."
+    with closing(db.connect(cfg.db_path)) as con:
+        assert dict(con.execute("SELECT key, n FROM usage_days WHERE key GLOB 'kri.unavailable.*'")) == {
+            "kri.unavailable.mixed": 1, "kri.unavailable.cooldown": 1,
+        }
+
+
 def test_assistant(env, con, monkeypatch):
     """The assistant: the model gets the school, year, today's and tomorrow's classes, the campus and the week's
     events, never the name or student ID; its buttons open only rooms and events from that brief; 30 questions a day;
     no answer from the model is a 503, not a 500. Behind the forum's switch."""
     from kbtu import llm
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now)  # the seeded weekday and the assistant's today cannot drift
     c, cfg = env
     ann = login(c, 1, "ann")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
     ev_row(con, 7, title="Hackathon", by=ann["id"])
-    today = time.gmtime(time.time() + 5 * 3600).tm_wday + 1
+    from kbtu.logic import assistant
+    monkeypatch.setattr(assistant, "has_classes", lambda s, day: True)  # the real clock may be past the term
+    today = time.gmtime(logic.core.day_of(logic.now()) * 86400).tm_wday + 1
     con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (ann["id"],))  # login's Monday class: on a Sunday it's tomorrow's
     con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, room) VALUES (?, ?, '10:00', '10:50', 'Physics', '256')", (ann["id"], today))
     assert c.post("/api/assistant", headers=tma(1), json={"q": "where is my dean's office?"}).status_code == 404   # BOARD off
@@ -128,11 +183,11 @@ def test_assistant(env, con, monkeypatch):
     async def fake(cfg_, http, msgs, **kw):
         seen.append(msgs)
         assert kw["only"] == ai.EU_ONLY   # created with BOARD off (as BOARD=staff): the visible policy names the EU host alone
-        return json.dumps({"text": "Room 180, floor 1.", "actions": [{"type": "map", "room": "180"}, {"type": "map", "room": "999"},
+        return json.dumps({"text": "Room 264, floor 1.", "actions": [{"type": "map", "room": "264"}, {"type": "map", "room": "999"},
                                                                      {"type": "event", "id": 7}, {"type": "event", "id": 8}]}), "x"
     monkeypatch.setattr(llm, "chat", fake)
     r = c.post("/api/assistant", headers=tma(1), json={"q": "where is my dean's office?", "history": [{"role": "user", "text": "hi"}]}).json()
-    assert r == {"text": "Room 180, floor 1.", "actions": [{"type": "map", "room": "180"}, {"type": "event", "id": 7}]}  # nothing made up
+    assert r == {"text": "Room 264, floor 1.", "actions": [{"type": "map", "room": "264"}, {"type": "event", "id": 7}]}  # nothing made up
     brief = seen[0][1]["content"]
     assert "Hackathon" not in seen[0][0]["content"] and brief.endswith("</facts>")       # the facts: data, out of the rules
     assert "SITE" in brief and "Physics" in brief and "room 256" in brief and "Hackathon" in brief and "Ann" not in brief and "24Bann" not in brief
@@ -140,7 +195,6 @@ def test_assistant(env, con, monkeypatch):
     assert "Their classes tomorrow: none" in brief                                           # today's Physics isn't tomorrow's too
     for bad in ({"q": "x"}, {"q": "y" * 301}, {"q": "ok?", "history": "nope"}):
         assert c.post("/api/assistant", headers=tma(1), json=bad).status_code == 400
-    from kbtu.logic import assistant
     assert assistant.answer('{"text": "hi", "actions": 5}', {"event": {1}}) == {"text": "hi", "actions": []}       # not a 500
     assert assistant.answer('{"text": "hi", "actions": [{"type": "event", "id": true}]}', {"event": {1}})["actions"] == []
     con.execute("UPDATE schedule_classes SET room = '256A'")                                   # the portal's capital letter

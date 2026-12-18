@@ -10,18 +10,20 @@
   import ReceiptIcon from '@lucide/svelte/icons/receipt';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import MessageCircle from '@lucide/svelte/icons/message-circle';
+  import UserMinus from '@lucide/svelte/icons/user-minus';
   import X from '@lucide/svelte/icons/x';
   import Chip from '../../ui/Chip.svelte';
-  import { menu } from '../../ui/menu';
   import { api, ApiErr, staffEvents, type Attendee, type Id } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { haptic, inTelegram, openLink } from '../../lib/tg';
-  import { eventById, studioChanged } from '../../lib/state/data.svelte';
+  import { data, eventById, mcTeamAllowed, studioChanged } from '../../lib/state/data.svelte';
   import { readState } from '../../lib/state/readState.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { may } from '../../lib/perms';
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
+  import { sw } from '../../lib/i18n/staff';
   import { hit } from '../../lib/search';
   import { time, whenLine } from '../../lib/time';
   import { endOf } from '../../lib/eventTime';
@@ -66,6 +68,7 @@
   const title = $derived(eventById(id)?.title ?? '');
   // check in by name (no QR) while the door is open: 3 h before the start until the end (or 6 h after the start)
   const ev = $derived(eventById(id));
+  const smp = $derived(ev?.org.id === session.mcOrg && mcTeamAllowed());
   const price = $derived(ev?.price ?? 0);
   // a co-host's event team reads short names only: no receipts, no file, no profiles (server cohosts.py)
   // the app's admin from Admin (staffEvents) reads it as the host's team does; not the door, not the receipts (money);
@@ -145,8 +148,8 @@
       say(!(e instanceof ApiErr) ? t('common.error') : e.code === 'rate_limited' ? t('att.writeTooMany') : e.message === 'own_username' ? t('att.ownUsername') : t('common.error'), 'warning_3d');
     }
   }
-  const more = (a: Attendee) => [...(writable(a) ? [{ label: t('person.write'), onselect: () => void write(a) }] : []),
-    ...(removable(a) ? [{ label: t('att.remove'), destructive: true, onselect: () => remove(a) }] : [])];
+  const more = (a: Attendee) => [...(writable(a) ? [{ label: t('person.write'), icon: MessageCircle, onselect: () => void write(a) }] : []),
+    ...(removable(a) ? [{ label: t('att.remove'), icon: UserMinus, destructive: true, onselect: () => remove(a) }] : [])];
 
   let sending = $state(false);
   async function exportList() {
@@ -179,7 +182,7 @@
       {:else if a.status === 'hold'}<Tag tone="warning">{t('att.hold')}</Tag>
       {:else if a.status === 'waitlist'}<Tag>{t('att.waitlist')}</Tag>{/if}
       {#if removable(a) || writable(a)}<IconButton size="s" icon={Ellipsis} kind="plain" label={t('common.more')}
-        onclick={(e) => menu(e.currentTarget as Element, more(a))} />{/if}
+        menu={more(a)} />{/if}
     {/snippet}
     {#if !staff}{#each a.previousReceipts ?? [] as old (old.id)}
       <Row dense icon={ReceiptIcon} title={t('rc.title')} subtitle={whenLine(old.at)} value={old.amount ? money(old.amount) : undefined}
@@ -192,6 +195,7 @@
 
 <Sheet {overlay} icon={ClipboardList} full title={t('studio.attendees')}>
   {#if title}<p class="t-foot ev ellipsis">{title}</p>{/if}
+  {#if smp}<Group><Row title={sw('att.mcApps', { n: data.mcApps?.length ?? '…' })} onclick={() => sheets.mc(true)} /></Group>{/if}
   {#if roster.status === 'error'}<EmptyState onretry={load} />{:else if roster.status === 'loading' && !shown.length}<Skeleton />{/if}
   {#if list}<div class="col">
     <div class="bar"><p class="stats">{t('att.stats', { going, came })}</p>

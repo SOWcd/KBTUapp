@@ -39,6 +39,32 @@ test('the tab bar sits 10 px over the bottom under any Telegram inset', async ({
   report([`**Android tab bar gap** (10 by design): ${gaps.join(' · ')}`]);
 });
 
+// the app's one question (ui/Ask) in the light theme: a solid card (it showed the club's page through itself), and its
+// answer sends the application. The picture is CI's artifact `android-alert`
+test('the apply question is solid in the light theme, and applies', async ({ page, qa, open }) => {
+  qa.sql(`DELETE FROM rounds; DELETE FROM org_members WHERE org_id = 1 AND user_id = 2; DELETE FROM join_requests WHERE user_id = 2;
+    UPDATE orgs SET recruiting = 1 WHERE id = 1;`);
+  await english(page);
+  const p = await open('Ali', { path: '/?startapp=cl_1' });
+  await tgEvent(page, 'theme_changed', { theme_params: { bg_color: '#ffffff', text_color: '#000000' } });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  const apply = page.getByRole('dialog').getByRole('button', { name: tr('join.apply'), exact: true });
+  await apply.click();
+  const ask = p.page.getByRole('alertdialog');
+  await expect(ask).toBeVisible();
+  await page.waitForTimeout(600); // the pop and the theme switch over
+  const look = await ask.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, blur: getComputedStyle(el).backdropFilter,
+    fading: el.parentElement!.getAnimations().length }));
+  expect(Number(look.bg.match(/[\d.]+/g)![3] ?? 1), `the card's body: ${look.bg}`).toBe(1);
+  expect(look.blur, 'no live blur on Android').toBe('none');
+  expect(look.fading, 'no animation on the parent of the glass').toBe(0);
+  await page.screenshot({ path: 'e2e/results/alert-android-light.png' });
+  const sent = page.waitForResponse((r) => r.url().endsWith('/api/orgs/1/join-requests') && r.request().method() === 'POST');
+  await ask.getByRole('button', { name: tr('join.apply'), exact: true }).click();
+  expect((await sent).ok(), 'the application is sent').toBe(true);
+  await expect(page.getByRole('dialog').getByRole('button', { name: tr('join.sent'), exact: true })).toBeVisible();
+});
+
 test('News with 100 posts: tap to first frame, main thread after', async ({ page, qa, open }) => {
   // a hundred club posts, as on production (the server's cap), each long enough to fold
   qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
@@ -47,7 +73,7 @@ test('News with 100 posts: tap to first frame, main thread after', async ({ page
       CAST(strftime('%s', 'now') AS INTEGER) - i * 3600 FROM n;`);
   await english(page);
   const p: Phone = await open('Ali');
-  const more = p.page.locator('[data-more]'); // News opens from the Afisha's "More" (its menu)
+  const more = p.page.locator('.mapb'); // News opens from KRI's places menu (held, or a right click)
   await expect(more).toBeVisible();
   await p.page.waitForTimeout(4000); // the News chunk warmed in an idle moment (App warmPages), as on a phone a few seconds in
   await p.page.evaluate(() => {
@@ -59,7 +85,7 @@ test('News with 100 posts: tap to first frame, main thread after', async ({ page
   // is on the screen (lib/stats.ts timed()), the long tasks in the 3 s after, the last post scrolled to, then Back
   const runs: { tti: number; max: number; tbt: number; posts: number; last: number }[] = [];
   for (let i = 0; i < 5; i++) {
-    await more.click(); // the menu first, outside the measure: the tap timed is the one on "News"
+    await more.click({ button: 'right' }); // the menu first, outside the measure: the tap timed is the one on "News"
     await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
     const { tti, t0 } = await p.page.evaluate(async (label) => {
       const b = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((x) => x.textContent?.trim() === label)!;
@@ -109,5 +135,59 @@ test.describe('a phone Telegram marks LOW', () => {
       return (s.backdropFilter && s.backdropFilter !== 'none') || ((s as unknown as Record<string, string>).webkitBackdropFilter ?? 'none') !== 'none';
     }).length);
     expect(blurred, 'elements with a live blur on a LOW phone').toBe(0);
+  });
+});
+
+// The Google Play invite (lib/play.ts, PlaySheet): on entry in Telegram for Android, once; closed, not on the next
+// launch; its counts go in the anonymous totals. Pictures at 375 px in both themes: CI's artifact `android-alert`
+test.describe('the Google Play invite', () => {
+  const stats = (page: Page) => page.waitForRequest((r) => r.url().endsWith('/api/stats') && r.method() === 'POST');
+  const flush = async (page: Page) => {
+    const sent = stats(page);
+    await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+    return JSON.parse((await sent).postData() ?? '{}') as Record<string, number>;
+  };
+
+  test('shows on entry; "Not now" closes it, counted, and the next launch has none', async ({ page, open }) => {
+    await english(page);
+    const p = await open('Ali', { moments: 'offers' });
+    const sheet = page.getByRole('dialog').filter({ hasText: tr('andr.title') });
+    await expect(sheet).toBeVisible({ timeout: 20_000 });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.waitForTimeout(1200); // the rise and the icon's lift over
+    await page.screenshot({ path: 'e2e/results/play/play-375-dark.png' });
+    await tgEvent(page, 'theme_changed', { theme_params: { bg_color: '#ffffff', text_color: '#000000' } });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: 'e2e/results/play/play-375-light.png' });
+    expect(await page.evaluate(() => Number(localStorage.getItem('play.shown'))), 'marked as it shows').toBeGreaterThan(0);
+
+    await sheet.getByRole('button', { name: tr('andr.later'), exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    const got = await flush(page);
+    expect(got['andr.sheet'], 'shown, counted').toBe(1);
+    expect(got['andr.later'], 'dismissed, counted').toBe(1);
+    expect(got['andr.go'], 'no tap').toBeUndefined();
+
+    await page.reload(); // the next launch, minutes later: not again for weeks
+    await expect(p.page.locator('nav.nav')).toBeVisible();
+    await page.waitForTimeout(8000);
+    await expect(page.getByRole('dialog').filter({ hasText: tr('andr.title') })).toHaveCount(0);
+  });
+
+  test('its button opens the app on Google Play outside Telegram, counted', async ({ page, open }) => {
+    await english(page);
+    await open('Ali', { moments: 'offers' });
+    const sheet = page.getByRole('dialog').filter({ hasText: tr('andr.title') });
+    await expect(sheet).toBeVisible({ timeout: 20_000 });
+    await sheet.getByRole('button', { name: tr('andr.go'), exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    const links = await page.evaluate(() => (window as unknown as { __tg: { events: [string, { url?: string }][] } }).__tg.events
+      .filter(([type]) => type === 'web_app_open_link').map(([, d]) => d?.url ?? ''));
+    expect(links.some((u) => u.startsWith('https://play.google.com/store/apps/details?id=kz.sow.kbtu&referrer=')), links.join(' ')).toBe(true);
+    const got = await flush(page);
+    expect(got['andr.sheet']).toBe(1);
+    expect(got['andr.go']).toBe(1);
+    expect(got['andr.later'], 'a tap is no dismiss').toBeUndefined();
   });
 });

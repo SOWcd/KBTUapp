@@ -131,24 +131,24 @@ def test_only_the_assistants_answer_leads_with_google(env, con, monkeypatch):
         assert seen == [want], (board, policy, lead, fch)
 
 
-def test_a_bad_round_never_asks_google_again(env, con, monkeypatch):
-    """Review: the assistant asks once more after unusable answers; that round goes without the lead."""
+def test_an_unusable_google_answer_falls_through(env, con):
     c, cfg = env
     me = login(c, 1, "ann")
     con.execute("INSERT INTO kri_consents (user_id, version, at) VALUES (?, 'kri-g1', 0)", (me["id"],))
     con.close()
-    x = TestClient(server.create(dataclasses.replace(cfg, board="all", assist_lead="google", gemini_key=KEY)))
+    x = TestClient(server.create(dataclasses.replace(cfg, board="all", assist_lead="google", gemini_key=KEY,
+                                                    groq_key="gq", ai_chain="groq:g/m")))
     x.app.state.policy = "1"
     seen = []
 
-    async def fake(cfg_, http, msgs, **kw):
-        seen.append(kw.get("lead"))
-        if len(seen) == 1:
-            raise llm.BadAnswers()
-        return json.dumps({"text": "Room 180.", "actions": []}), "x"
-    monkeypatch.setattr(llm, "chat", fake)
+    def respond(req):
+        seen.append(req.url.host)
+        text = "unusable" if req.url.host == GOOGLE else json.dumps({"text": "Room 180.", "actions": []})
+        return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+
+    x.app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
     assert x.post("/api/assistant", headers=tma(1), json={"q": "where is the dean's office?"}).status_code == 200
-    assert seen == [llm.GOOGLE, None]
+    assert seen == [GOOGLE, GROQ]
 
 
 def test_the_lead_has_a_wall_clock(monkeypatch):

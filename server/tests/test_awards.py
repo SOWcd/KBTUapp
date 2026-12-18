@@ -213,10 +213,9 @@ def test_course_day(env, con, monkeypatch):
     """The year of study moves on every September 1 (Almaty), once, whatever year it was written in: the portal's lag
     (a repeater) stays, the degree's last year is the top (bachelor 4, master 2; a portal 6 is not lowered), an August
     ID of the coming intake starts at 1, a missed year is caught up."""
-    import calendar
     c, cfg = env
     ids = [login(c, uid, n)["id"] for uid, n in ((10, "ann"), (11, "bob"), (12, "cat"), (13, "dan"), (14, "eve"))]
-    sept = calendar.timegm((2027, 9, 1, 0, 0, 0)) - 5 * 3600                                # Sept 1, 2027, 00:00 Almaty
+    sept = logic.core.at("2027-09-01", "00:00")
     for uid, sid, course, synced in zip(ids, ("26B000001", "24B000002", "21B000003", "27B000004", "26M000005"), (1, 2, 6, 1, 1),
                                         (sept - 300 * 86400,) * 3 + (sept - 10 * 86400, sept - 300 * 86400)):
         con.execute("UPDATE students SET student_id = ?, course = ?, synced_at = ? WHERE user_id = ?", (sid, course, synced, uid))

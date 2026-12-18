@@ -19,6 +19,11 @@ def _walk_in(con, e: sqlite3.Row, uid: int, code: str, t: int, walk: bool = True
         return "closed"
     if not one(con, "SELECT 1 FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = ? AND u.qr_code = ? AND s.manual = 0 AND u.banned_at IS NULL", uid, code):
         return "not_found"
+    return _walk_in_known(con, e, uid, t, walk)
+
+
+def _walk_in_known(con, e: sqlite3.Row, uid: int, t: int, walk: bool = True) -> sqlite3.Row | str:
+    """_walk_in's rules for a student already proven (a badge read, or their own scan of a roll call's QR)."""
     r = one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ?", e["id"], uid)
     if r and r["status"] == "going":
         return r
@@ -60,6 +65,28 @@ def _walk_in_seat(con, e: sqlite3.Row, uid: int, r: sqlite3.Row | None, t: int) 
         con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, walk_in, created_at, updated_at) VALUES (?, ?, 'going', ?, 1, ?, ?)",
                     (eid, uid, _ticket_code(con, eid), t, t))
     return one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ?", eid, uid)
+
+
+def spot_open(con, e: sqlite3.Row) -> bool:
+    """An event whose roll call may seat a walk-in by their own scan: free and plain. A paid, guest-list or 18+ event
+    needs a ticket or the door's own look; one signed up for elsewhere has no seats of ours; a team event's seat needs
+    the teams consent and a Secret Santa's its wishlist (signup.register asks both)."""
+    return not (e["price"] or e["guest_list"] or e["age_check"] or e["external_url"] or e["team_max"] is not None
+                or one(con, "SELECT 1 FROM santa_events WHERE event_id = ?", e["id"]))
+
+
+def spot_seat(con, e: sqlite3.Row, uid: int, t: int) -> sqlite3.Row | None:
+    """A roll call's QR read by someone with no seat (roll.came): a free event seats a KBTU student on the spot, by the
+    badge walk-in's rules and the sign-up's (never the host club's own people as guests), and only where spot_open.
+    The caller checked the door is open."""
+    if not spot_open(con, e):
+        return None
+    if not one(con, "SELECT 1 FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = ? AND s.manual = 0 AND u.banned_at IS NULL", uid):
+        return None
+    if e["visibility"] == "public" and team_guest(con, e, uid) is False:
+        return None
+    r = _walk_in_known(con, e, uid, t)
+    return None if isinstance(r, str) else r
 
 
 def _admission_shut(con, e: sqlite3.Row, t: int) -> str | None:
@@ -212,4 +239,5 @@ from .cohosts import co_runs, runs  # noqa: E402
 from .crew import kind as crew_kind  # noqa: E402
 from .seats import _ticket_code, _visible, for_me, notify, promote, renew_cancelled_ticket  # noqa: E402
 from .profiles import _came  # noqa: E402
+from .teamseats import team_guest  # noqa: E402
 from .organizing import _staff_event  # noqa: E402

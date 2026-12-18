@@ -3,7 +3,8 @@ language with a button into the app; only to users who let the bot write (can_dm
 can_dm until Telegram says otherwise. bot.py's _postman runs send_due every POLL seconds, in the worker that leads.
 Transport errors after the request went out leave contact_ask and tgc_* lost: Telegram may already have accepted them. Other kinds use
 at-least-once delivery after the lease expires, so a lost response can mean a duplicate. A worker crash also
-leaves its leases available for retry."""
+leaves its leases available for retry. Pen pal and answer invitations are consumed before the network call:
+even a crash or a refused request never retries them."""
 from __future__ import annotations
 
 import asyncio
@@ -13,17 +14,18 @@ import secrets
 import sqlite3
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 import anyio.to_thread
 import httpx
 
-from . import akosend, casting, db, instagram, logic, mirror, push, texts, tgc, tiktokfeed, youtube
+from . import akosend, bookings, casting, db, instagram, logic, mirror, push, texts, tgc, tiktokfeed, youtube
 from .bot import _locked, _send, _stopping, _tg
 from .bot_dm import MUTE_ROW, _feedback_buttons
 from .chores import _chores, _userpics, offsite_round, post_channel, refresh_chats
 from .config import Config
-from .logic import birthdays, chess, notifications, now, one, rows
-from .logic.core import evdel
+from .logic import birthdays, chess, fchannel_answers, fchannel_hot, notifications, now, one, rows
+from .logic.core import evdel, night
 
 log = logging.getLogger("kbtu.bot")
 
@@ -31,6 +33,18 @@ GAP = 0.04                  # the postman's sends start this far apart: ≤ 25 a
 SENDERS = 25                # chats the postman writes to at once (one message per chat at a time): its answers take a while
 BATCH = 200                 # queued messages read at once; a full batch is followed by the next in the same round
 LEASE = 60                  # a taken message is free again after this, if its postman died or the network was down
+# automatic, non-urgent notices: held through the night (logic.core.night) and for an hour after an owner's broadcast
+# reached the person (owner, Dec 9: 443 fch_hot at 23:35 right after a broadcast). Every other kind goes on time:
+# reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
+QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "forum_week", "friend_new", "friend_request", "friend_invite",
+                   "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
+                   "chat_suggested", "memo_ready", "penpal_invite"})
+AFTER_BROADCAST = 3600
+# a broadcast template's picture (admin broadcast): texts/images/<template>.png, sent as a photo with the text as its
+# caption; uploaded once per process, then its Telegram file_id (a deploy that changes the file restarts the process)
+PICTURES = Path(texts.__file__).parent / "images"
+CAPTION = 1024              # Telegram's caption limit; a longer text goes without its picture (admin broadcast refuses it)
+_photo_ids: dict[Path, str] = {}
 MARK_AGAIN = (1, 3)         # a delivered message's mark waits out a busy database this many more times (each up to BUSY_MS): unmarked, it goes again after LEASE
 
 
@@ -43,10 +57,30 @@ def _appeal_kind(n: int) -> str:
     return "fch_appeal_few" if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else "fch_appeal_many"
 
 
-def _render(con, m) -> tuple[str, str | None, str | list] | None:
+def picture(name: str) -> Path | None:
+    p = PICTURES / f"{name}.png"
+    return p if p.is_file() else None
+
+
+async def _photo(send: Callable, upload: asyncio.Lock, body: dict, m, pic: Path) -> httpx.Response | None:
+    """body as a photo message: the cached file_id, or the file uploaded once while the other chats wait for its id."""
+    async with upload:
+        if pic not in _photo_ids:
+            r = await send({**body, "photo": "attach://picture"}, m, {"picture": (pic.name, pic.read_bytes(), "image/png")})
+            if r is not None and r.status_code == 200 and (sizes := r.json().get("result", {}).get("photo")):
+                _photo_ids[pic] = sizes[-1]["file_id"]
+            return r
+    return await send({**body, "photo": _photo_ids[pic]}, m)
+
+
+def _render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | None:
     """(text, button, startapp) for one outbox row, or None when what it was about is gone. A list in place of startapp
     is the whole keyboard (rows of buttons: "start" opens the app there, "url" a link, "callback_data" a tap)."""
     kind, ref, lang = m["kind"], m["ref"].split(":"), m["lang"]
+    if kind == "penpal_invite":
+        return (*texts.bot_message(lang, kind), "pp") if logic.penpal.invite_ok(con, m["user_id"], m["tg_id"]) else None
+    if kind == "app_broadcast" and m["ref"] == "penpal_invite":
+        return None  # this template must never take the unrestricted broadcast path
     if kind == "birthday":
         return birthdays.render(con, m)
     if kind == "app_broadcast":  # the creator's CLI announcement, with a Telegram URL button
@@ -74,6 +108,8 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
         yes, no = texts.bot_message(lang, "end_ask_buttons")
         k = f"ee:{e['id']}"
         return texts.bot_message(lang, kind, title=logic.title_in(e, lang))[0], None, [[{"text": yes, "callback_data": f"{k}:y"}, {"text": no, "callback_data": f"{k}:n"}]]
+    if kind == bookings.KIND:  # sl:<hour>: an hour before my appointment, never saying with whom
+        return (*texts.bot_message(lang, kind, when=texts.when(int(ref[1]), lang)), "") if int(ref[1]) > logic.now() else None
     if kind.startswith("lib_"):  # library seats (logic/library.py): a seat's number and its table's label, never a name
         return logic.library.render(con, m, lang)
     if kind == "fch_comments":
@@ -83,6 +119,10 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
             int(ref[1]), m["user_id"], m["tg_id"])
         template = "fch_reply_answer" if json.loads(m["payload"]).get("answer") else kind
         return (*texts.bot_message(lang, template), f"fp_{post['id']}") if post else None
+    if kind == "fch_answer":
+        return fchannel_answers.render(con, m, plus)
+    if kind in ("fch_hot", "fch_reactions"):  # fh:<post> to a reader who missed it, fr:<post> to its author: a template and a count
+        return logic.fchannel.hot_render(con, m)
     if kind == "forum_week":  # fw:<Friday> (or fw:p<time>, a preview): the Forum's week in counts, into the Forum
         return logic.fchannel.digest_render(lang, m["ref"], m["payload"])
     if kind == "fch_reply_gone":  # fg:<reply>, to the post's author (through the post): its card
@@ -250,6 +290,11 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     if kind == "chess_invite":
         name = chess.invitation_sender(con, m["user_id"], int(ref[1]))
         return (*texts.bot_message(lang, kind, name=name), "chess_invites") if name else None
+    if kind in chess.GAME_NOTICES:
+        game_id = int(ref[1])
+        if chess.game_notice_allowed(con, m["user_id"], game_id, kind):
+            return (*texts.bot_message(lang, kind), f"chess_game_{game_id}")
+        return None
     if kind == "friend_request":  # fq:<asker>:<day>; gone once answered or taken back
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[1]))
         ok = p and one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", int(ref[1]), m["user_id"])
@@ -270,6 +315,12 @@ def _render(con, m) -> tuple[str, str | None, str | list] | None:
     if kind == "chat_approved":  # ca:<chat>, to each who suggested it, while it is still in the catalog: the Chats screen
         c = one(con, "SELECT title, kind, forum FROM chats WHERE id = ? AND status = 'live'", int(ref[1]))
         return (*texts.chat_approved(lang, "forum" if c["forum"] else c["kind"], c["title"]), "chats") if c else None
+    if kind == "research_request":  # rr:<id>, to the creator while it waits
+        r = one(con, "SELECT 1 FROM research_requests WHERE id = ? AND approved_at IS NULL", int(ref[1]))
+        return (*texts.bot_message(lang, kind), "capps") if r else None
+    if kind == "research_live":  # rl:<id>, to its author while their survey is open: that survey
+        f = one(con, "SELECT 1 FROM forms WHERE slug = ? AND closed_at IS NULL", f"r{ref[1]}")
+        return (*texts.bot_message(lang, kind), f"rs_r{ref[1]}") if f else None
     if kind in ("anon_feedback", "helper_offer"):  # afb:<day> | ho:<id>, to the creator: the template only, the words are read in Admin
         boss = one(con, "SELECT 1 FROM users WHERE id = ? AND is_founder = 1 AND role = 'admin'", m["user_id"])  # still the creator
         return (*texts.bot_message(lang, kind), "voices") if boss else None
@@ -567,7 +618,7 @@ def _pushes(cfg: Config, m, start) -> bool:
     """This message goes to the app instead of Telegram (push.py): a template with one way into the app (never a
     keyboard of votes or links, a forum comment's edits, or the credits' ask, which follow Telegram's own account)."""
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
-        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday")
+        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "penpal_invite", "fch_answer", *chess.GAME_NOTICES)
 
 
 def _mark(con, m, sent: bool, error: str | None = None) -> None:
@@ -576,7 +627,15 @@ def _mark(con, m, sent: bool, error: str | None = None) -> None:
                 (now() if sent else None, error, m["id"], m["user_id"], m["kind"], m["ref"]))
 
 
-def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = True):
+def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = True, plus: bool = False):
+    # The shared daily notice reservation and lease must be atomic across overlapping deploy workers.
+    if m["kind"] in fchannel_hot.KINDS:
+        with db.tx(con):
+            return _take_tx(con, m, forum_channel, pushable, enabled, plus)
+    return _take_tx(con, m, forum_channel, pushable, enabled, plus)
+
+
+def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: bool):
     """One queued message taken and rendered, or None (the other postman has it, or it can't go: marked why).
     pushable: the app may get it (push.on and a live device), so no Telegram is no reason to drop it yet."""
     # take it first: during a deploy the old and the new container run side by side for a few seconds, and
@@ -594,18 +653,21 @@ def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = T
     if m["banned_at"]:  # banned: the bot stops writing
         return _mark(con, m, False, "banned")
     if (category := notifications.CATEGORY_OF.get(m["kind"])) and not notifications.allowed(con, category, m["user_id"], m["tg_id"]) \
-            or m["kind"] in ("fch_comments", "forum_week") and not forum_channel:
+            or m["kind"] in ("fch_comments", "forum_week", "fch_hot", "fch_reactions", "fch_answer") and not forum_channel:
         return _mark(con, m, False, "gone")
     try:
+        after = _hold(con, m, t)
         if m["kind"] == "rate":  # a reminder queued with the old fallback may be due before ratings open
             e = one(con, "SELECT starts_at, ends_at FROM events WHERE id = ? AND ends_at IS NULL AND starts_at IS NOT NULL",
                     int(m["ref"].split(":")[1]))
-            if e and (after := logic.end_of(e) + 3600) > t:
-                con.execute("""UPDATE bot_outbox SET send_after = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
-                            AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
-                            (after, m["id"], m["user_id"], m["kind"], m["ref"], t + lease))
-                return None
-        msg = _render(con, m)
+            if e and logic.end_of(e) + 3600 > t:
+                after = logic.end_of(e) + 3600
+        if after:
+            con.execute("""UPDATE bot_outbox SET send_after = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
+                        AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
+                        (after, m["id"], m["user_id"], m["kind"], m["ref"], t + lease))
+            return None
+        msg = _render(con, m, plus)
     except sqlite3.OperationalError as exc:  # busy or locked: passing, so it stays taken and goes again after its lease
         log.warning("postman: row %s kind %s render: %s", m["id"], m["kind"], type(exc).__name__)
         return None
@@ -615,7 +677,50 @@ def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = T
         return _mark(con, m, False, error)
     if msg is None:
         _mark(con, m, False, "gone")
+    elif m["kind"] in fchannel_hot.KINDS:
+        # A separate reservation survives the lease moving or expiring. Workers may read rows in any order.
+        con.execute("UPDATE bot_outbox SET payload = json_set(payload, '$.notice_at', ?) WHERE id = ?", (t, m["id"]))
     return msg
+
+
+def _hold(con, m, t: int) -> int:
+    """When a QUIET message may go instead of now (0: now): the night's end, or an hour after this person's broadcast
+    went (one still queued for them counts as going now)."""
+    if m["kind"] not in QUIET:
+        return 0
+    if end := night(t):
+        return end
+    if m["kind"] in fchannel_hot.KINDS:
+        last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox
+            WHERE user_id = ? AND id != ? AND kind IN {fchannel_hot.KINDS}
+            AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", m["user_id"], m["id"], t - 86400)[0]
+        if last:
+            return last + 86400
+    b = one(con, """SELECT MAX(COALESCE(sent_at, ?)) FROM bot_outbox WHERE user_id = ? AND kind = 'app_broadcast'
+        AND error IS NULL AND (sent_at IS NULL OR sent_at > ?)""", t, m["user_id"], t - AFTER_BROADCAST)[0]
+    return b + AFTER_BROADCAST if b else 0
+
+
+def _invite_attempt(con, m, plus: bool = False) -> bool:
+    """At the Telegram send slot, recheck and consume a pen pal or answer invitation before any network call.
+    A lost response or worker crash may lose the invitation, but can never send a duplicate."""
+    with db.tx(con):
+        current = one(con, """SELECT 1 FROM bot_outbox WHERE id = ? AND user_id = ? AND kind = ?
+            AND ref = ? AND error IS NULL AND sent_at IS NULL AND send_after <= ?""",
+            m["id"], m["user_id"], m["kind"], m["ref"], now() + LEASE)
+        if not current:
+            return False  # another worker consumed or deferred it while this worker waited
+        eligible = (fchannel_answers.render(con, m, plus) is not None and fchannel_answers.delivery_room(con, m["id"])) \
+            if m["kind"] == "fch_answer" else logic.penpal.invite_ok(con, m["user_id"], m["tg_id"])
+        if not eligible:
+            _mark(con, m, False, "gone")
+            return False
+        if after := _hold(con, m, now()):
+            con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ?", (after, m["id"]))
+            return False
+        con.execute("UPDATE bot_outbox SET error = 'attempted', payload = json_set(payload, '$.notice_at', ?) WHERE id = ?",
+                    (now(), m["id"]))
+        return True
 
 
 def _pushed(con, m, at: int | None = None) -> None:
@@ -696,6 +801,8 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
             await _chore("tgc photos", lambda: tgc.drop_post_photos(cfg, con))  # orphaned files on the normal retention schedule
         await _chore("ako", akosend.tick(cfg, http, con))  # applicants' interview reminders (AKO_REMIND), once a minute
         await _chore("userpics", _userpics(cfg, http, con))  # Telegram photos copied to /media: t.me takes ~1 s on every open
+        if await _turn(con, "slots_10m", now() // 600):
+            await _chore("slots", anyio.to_thread.run_sync(bookings.sweep, con))  # past appointments' reminders
         if await _turn(con, "yt_hour", now() // 3600):
             await _chore("youtube", youtube.sweep(cfg, http, con))  # hourly: the clubs' YouTube channels' new videos as their posts
         if cfg.tiktok and await _turn(con, "tt_hour", now() // 3600):
@@ -717,7 +824,7 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
 async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
     """One batch side by side: up to SENDERS chats at once, one message per chat at a time and in the queue's order,
     the sends started GAP apart overall. False: stop the round (stop(), the network or a 429)."""
-    lock, gate, halt = asyncio.Lock(), asyncio.Semaphore(SENDERS), asyncio.Event()
+    lock, gate, halt, upload = asyncio.Lock(), asyncio.Semaphore(SENDERS), asyncio.Event(), asyncio.Lock()
     nxt = time.monotonic()
     telegram_gate, next_telegram = asyncio.Lock(), nxt
 
@@ -728,7 +835,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
         await asyncio.sleep(at - time.monotonic())
         return not (halt.is_set() or _stopping())  # between messages: one cut mid-send would go again after its LEASE, maybe twice
 
-    async def send(body: dict, m) -> httpx.Response | None:
+    async def send(body: dict, m, files: dict | None = None) -> httpx.Response | None:
         # Concurrent push failures can reach Telegram together, after their original slots.
         nonlocal next_telegram
         async with telegram_gate:
@@ -742,8 +849,23 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                 if m["kind"] == "birthday" and birthdays.render(con, m) is None:
                     _mark(con, m, False, "gone")
                     return None  # consent, friendship or the day changed while waiting for this slot
+                if m["kind"] in chess.GAME_NOTICES:
+                    if not one(con, "SELECT 1 FROM bot_outbox WHERE id = ? AND sent_at IS NULL AND error IS NULL", m["id"]):
+                        return None
+                    if (not notifications.allowed(con, "nFriends", m["user_id"], body["chat_id"])
+                            or not chess.game_notice_allowed(con, m["user_id"], int(m["ref"].split(":")[1]), m["kind"])):
+                        _mark(con, m, False, "gone")
+                        return None
+                if m["kind"] in ("penpal_invite", "fch_answer") and not _invite_attempt(con, m, cfg.forum_plus):
+                    return None
+                if m["kind"] in ("fch_hot", "fch_reactions"):
+                    with db.tx(con):
+                        if after := _hold(con, m, now()):
+                            con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ? AND sent_at IS NULL AND error IS NULL", (after, m["id"]))
+                            return None
+                        con.execute("UPDATE bot_outbox SET payload = json_set(payload, '$.notice_at', ?) WHERE id = ?", (now(), m["id"]))
             next_telegram = time.monotonic() + GAP
-        return await _send(cfg, http, body)
+        return await _send(cfg, http, body, files)
 
     async def chat(ms: list) -> None:
         async with gate:
@@ -751,7 +873,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                 if not await turn():
                     return
                 try:
-                    await _deliver(cfg, http, con, m, lock, halt, send)
+                    await _deliver(cfg, http, con, m, lock, halt, send, upload)
                 except Exception:  # noqa: BLE001 - one message's failure ends its own chat's turn, never its neighbours' sends
                     # (a cancelled send may have reached Telegram: unmarked, it would go again after its LEASE)
                     log.exception("postman: row %s kind %s", m["id"], m["kind"])
@@ -767,7 +889,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
 
 
 async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.Lock, halt: asyncio.Event,
-                   send: Callable[[dict, sqlite3.Row], Awaitable[httpx.Response | None]]) -> None:
+                   send: Callable[..., Awaitable[httpx.Response | None]], upload: asyncio.Lock) -> None:
     """One queued message taken, sent and marked. The connection serves one thread at a time (lock), the sends run
     side by side; the network down or a 429 sets halt."""
     async with lock:
@@ -778,8 +900,9 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("forum_week", "ask_match", "ask_hidden", "contact_ask", "contact_ok"))
             or not cfg.enable_kbtu_signin and kind in ("account_moved", "sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
             or not (cfg.enable_timetable and cfg.enable_kbtu_signin) and kind == "sid_page_clash"
+            or not cfg.enable_penpal and kind == "penpal_invite"
         )
-        msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled)
+        msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled, cfg.forum_plus)
         if msg is None:
             return
         text, button, start = msg
@@ -812,6 +935,9 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             if m["kind"] in MUTE_ROW:
                 body.setdefault("reply_markup", {"inline_keyboard": []})["inline_keyboard"].append(
                     _feedback_buttons(cfg, to, m["lang"], category))
+        pic = m["kind"] == "app_broadcast" and len(text) <= CAPTION and picture(m["ref"])
+        if pic:
+            body = {k: v for k, v in body.items() if k not in ("text", "link_preview_options")} | {"caption": text}
     try:
         async with lock:  # it reads the connection first (and returns at once for any other kind)
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
@@ -819,9 +945,12 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             if m["kind"] == "chess_invite" and not chess.invitation_sender(con, m["user_id"], int(m["ref"].split(":")[1])):
                 _mark(con, m, False, "gone")
                 return
+            if kind in chess.GAME_NOTICES and not chess.game_notice_allowed(con, m["user_id"], int(m["ref"].split(":")[1]), kind):
+                _mark(con, m, False, "gone")
+                return
             r = await tgc.edit_first(cfg, http, con, m, body)  # a comment's verdict: its first message edited
         if r is None:
-            r = await send(body, m)
+            r = await (_photo(send, upload, body, m, pic) if pic else send(body, m))
         if r is None:
             return
         answer = r.json()

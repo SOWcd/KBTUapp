@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { MASTER, noClasses, nextUp, semester, span, termsOf, TERMS } from './academic';
+import { examSeason, MASTER, noClasses, nextUp, semester, span, termsOf, TERMS } from './academic';
 
 test("master's calendar: picked by the ID's letter M, its own term strip, the same days off", () => {
   expect(termsOf('26MD0335')).toBe(MASTER);
@@ -34,4 +34,11 @@ test('semester strip: week of the term, midterm weeks, weeks to the exams', () =
   expect(semester('2026-12-20')).toMatchObject({ week: 15, toExams: 0, exams: true });
   expect(semester('2027-01-10')).toBeNull();                               // the break
   expect(semester('2027-01-18')).toMatchObject({ week: 1, weeks: 15 });    // spring
+});
+
+test('exam season: from the week before the exams to the last FX day', () => {
+  expect(examSeason('2026-12-06')).toBeNull();
+  expect(examSeason('2026-12-07')?.at).toBe('2026-12-14/2026-12-30');
+  expect(examSeason('2027-01-08')?.key).toBe('exams');
+  expect(examSeason('2027-01-09')).toBeNull();
 });

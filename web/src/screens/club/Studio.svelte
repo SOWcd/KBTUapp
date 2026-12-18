@@ -6,7 +6,6 @@
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import Gift from '@lucide/svelte/icons/gift';
   import QrCode from '@lucide/svelte/icons/qr-code';
-  import ScanLine from '@lucide/svelte/icons/scan-line';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import Users from '@lucide/svelte/icons/users';
   import UserPlus from '@lucide/svelte/icons/user-plus';
@@ -22,7 +21,7 @@
   import { fitTitle, largeTitle } from '../../ui/title';
   import AscentPane from './AscentPane.svelte';
   import { api, ApiErr, type CohostInvite, type EventCard, type OfficialPath, type ReviewReason, type Round } from '../../lib/api';
-  import { loadMe, session } from '../../lib/state/session.svelte';
+  import { areaOn, loadMe, session } from '../../lib/state/session.svelte';
   import { ui, say, open } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
   import { data, loadStudio, studioChanged } from '../../lib/state/data.svelte';
@@ -45,7 +44,7 @@
   import Mail from '@lucide/svelte/icons/mail';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
-  import { menu, type MenuItem } from '../../ui/menu';
+  import { menu, menuAction, type MenuItem } from '../../ui/menu';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Segmented from '../../ui/Segmented.svelte';
@@ -117,9 +116,9 @@
   follow(() => staff && !m?.org.official, api.officialPath, (x) => (path = x));
   // the creator from Admin (lib/state/creator): "view as" any role of the club's model; the server enforces it too
   const asCreator = $derived(!!m && creator.org === m.org.id);
-  const viewAs = (ev: MouseEvent) => menu(ev.currentTarget as Element, creator.roles.map((r) => ({
+  const viewAs = $derived(menuAction(creator.roles.map((r) => ({
     label: roleName(r.level, titleOf(r)), checked: r.key === creator.role, onselect: () => { haptic.tap(); pickRole(r.key); seg = 0; },
-  })));
+  }))));
   const presVice = $derived(m?.role === 'president' || m?.role === 'vice');
   // the volunteers ledger's club (server logic/vol.py): the list for its President and whom she grants, my own hours for each volunteer
   const vol = $derived(session.me?.vol && session.me.vol.org === m?.org.id ? session.me.vol : null);
@@ -275,7 +274,9 @@
         <OrgLogo org={m.org} size={52} />
         <span class="name"><span class="h"><h1 class="ellipsis" use:fitTitle use:largeTitle={onTitle ?? 'club'}>{nameOf(m.org)}</h1>{#if multi}<ChevronDown size={20} strokeWidth={2.6} class="chev" />{/if}</span>
           {#if asCreator}
-            <button class="role as" onclick={viewAs} disabled={!creator.roles.length}>{t('studio.asCreator')} · {roleLabel(m)}<ChevronDown size={14} strokeWidth={2.6} /></button>
+            <button class="role as" onclick={viewAs?.run} disabled={!viewAs} aria-haspopup={viewAs?.haspopup}>{t('studio.asCreator')} ·
+              {viewAs && !viewAs.haspopup ? viewAs.label : roleLabel(m)}{#if viewAs?.haspopup}<ChevronDown size={14} strokeWidth={2.6} />{/if}
+            </button>
           {:else}
             <span class="role">{#if m.role === 'president'}<Crown size={14} strokeWidth={2.4} />{/if}{roleLabel(m)}{members ? ' · ' + tn('studio.members', members) : ''}</span>
           {/if}</span>
@@ -298,9 +299,9 @@
           </Group>
         </div>
       {/if}
-      <!-- The roll call, the one way to mark who came (Roll.svelte): a tap and its QR is on this phone. Today's own event names
-           it and gives its list; any other day it is the club's own -->
-      {#if staff}<div class="roll"><Button kind="primary" size="l" full onclick={() => sheets.roll(today && next && ours(next) ? { event: next.id } : { org: m.org.id })}>{#snippet icon()}<QrCode size={19} />{/snippet}{sw('roll.title')}</Button></div>{/if}
+      <!-- The one Check-in: today's own event's (CheckIn.svelte: Guests | Team, QR | Scanner), under its cover below; any
+           other day the club's own roll call (Roll.svelte): a tap and its QR is on this phone -->
+      {#if staff && !(today && next && ours(next))}<div class="roll"><Button kind="primary" size="l" full onclick={() => sheets.roll({ org: m.org.id })}>{#snippet icon()}<QrCode size={19} />{/snippet}{sw('roll.title')}</Button></div>{/if}
     </header>
 
     <!-- the event of the day as the Afisha shows it (the words on its cover; a tap: its organizer's screen), the door under it -->
@@ -317,9 +318,10 @@
         </button>
         <!-- one we co-host: its people from our side (its cover opens it as a student sees it) -->
         {#if staff && !ours(next)}<Group><Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(next.id)} /></Group>{/if}
-        <!-- the door screen: the ticket scanner and the entrance's QR. One we co-host: its door is our event team's alone
-             (cohosts.py). Every member at the door: the same screen. A partner's event has no door of ours (the roll call above) -->
-        {#if !next.guestHost && (qrDay || ours(next) || staff)}<Button kind={staff ? 'gray' : 'primary'} size="l" full onclick={() => registration(next, qrDay, session.me?.vol?.org)}>{#snippet icon()}<ScanLine size={19} />{/snippet}{sw(staff ? 'roll.tickets' : 'mk.title')}</Button>{/if}
+        <!-- the event's one Check-in. Its organizers: the roll call's QR, the door and the team's. One we co-host: its
+             door is our event team's alone (cohosts.py). Every member at the door: the door alone. A partner's event has
+             no door of ours: its roll call -->
+        {#if staff && ours(next) || !next.guestHost && (qrDay || ours(next) || staff)}<Button kind="primary" size="l" full onclick={() => registration(next, qrDay, session.me?.vol?.org, staff && ours(next), !next.guestHost)}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>{/if}
       </section>
     {/if}
 
@@ -429,6 +431,7 @@
         </Row>
         {#if writes.length}<Row icon={PenLine} title={sw('studio.write')} menu={writes} />{/if}
         {#if recruitTile}<Row icon={UserPlus} title={cw('cast.card')} value={fresh ? undefined : round?.open ? cw('cast.until', { when: dayMonth(round.closesAt) }) : cw(round ? 'cast.intakeClosed' : recruiting ? 'jr.always' : 'studio.recruitClosed')} count={fresh} accessory="chevron" onclick={openRecruit} />{/if}
+        {#if areaOn('mc') && session.mcOrg === m.org.id && may(m, 'casting')}<Row icon={Users} title="KBTU SMP" accessory="chevron" onclick={() => sheets.mc(true)} />{/if}
         {#if m.ako}<Row icon={GraduationCap} title={t('studio.ako')} accessory="chevron" onclick={() => { haptic.tap(); void import('./AkoDesk.svelte').then((x) => open(x.default, { org: m.org.id, slug: m.org.slug })); }} />{/if}
         {#if may(m, 'memo')}<Row icon={Mail} title={t('studio.memoShort')} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
         <!-- the volunteers ledger's club alone keeps the old sessions page: its leaving QR and door hand-over live only there -->

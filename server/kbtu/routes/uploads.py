@@ -97,8 +97,8 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/events/{eid}/receipt")
     async def upload_receipt(eid: int, request: Request, con: Con, v: Me):
         await run_in_threadpool(logic.receipt_open, con, v, eid)  # before the body is read, not only after it
-        data = await read_upload(request)
-        try:  # Kaspi's PDF or a screenshot; read by OCR (~0.5 s) right here, no queue
+        data = await read_upload(request, receipt.MAX_UPLOAD_BYTES)
+        try:  # Kaspi's PDF or a phone image; read by OCR right here, before issuing the ticket
             saved, read = await _picture(receipt.take, data, receipts)
         except receipt.NotReceipt:
             raise ApiError("bad_input", "not_receipt") from None

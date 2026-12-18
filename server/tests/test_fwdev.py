@@ -112,14 +112,67 @@ def test_several_clubs_ask_which(env, monkeypatch):
     msg = _msg(20, chat=-100777, name="somewhere")  # not a club's channel
     body = _send(con, cfg, msg)
     assert body["text"] == _said(con, 20, "fwd_pick") and body["reply_parameters"] == {"message_id": msg["message_id"]}
-    assert [r[0]["callback_data"] for r in body["reply_markup"]["inline_keyboard"]] == ["fw:2", "fw:1"]  # by name
+    assert [r[0]["callback_data"] for r in body["reply_markup"]["inline_keyboard"]] == ["fw:2", "fw:1", "fo:0"]  # by name, then any other
     assert not con.execute("SELECT 1 FROM events").fetchone()
     assert _send(con, cfg, msg, 3)["text"] == _said(con, 20, "fwd_noclub")  # not one offered: nothing
     body = _send(con, cfg, msg, 2)
     e = con.execute("SELECT * FROM events").fetchone()
     assert (e["org_id"], e["created_by"]) == (2, ids["pres"]) and _start(body) == f"ed_2_{e['id']}"
-    # an outsider's forward from no club's channel: nobody to send it to
-    assert _send(con, cfg, _msg(40, 2, chat=-100777, name="somewhere"))["text"] == _said(con, 40, "fwd_noclub")
+    # an outsider's forward from no club's channel: any organisation, by its name
+    body = _send(con, cfg, _msg(40, 2, chat=-100777, name="somewhere"))
+    assert [r[0]["callback_data"] for r in body["reply_markup"]["inline_keyboard"]] == ["fo:0"]
+
+
+def test_another_organisation_by_its_name(env, monkeypatch):
+    c, cfg, con, ids = _setup(env)
+    _model(monkeypatch, [_form(), _form()])
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, abbr, created_at) VALUES (2, 'youth', 'office', 'Youth Policy', 'YP', 'laptop_3d', 'DMP', 0)")
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, status, created_at) VALUES (3, 'dmpold', 'club', 'DMP old', 'DO', 'laptop_3d', 'hidden', 0)")
+    con.execute("UPDATE users SET is_founder = 1, role = 'admin' WHERE tg_id = 60")
+    sent = []
+
+    def telegram(request):
+        sent.append((request.url.path.rsplit("/", 1)[1], json.loads(request.content)))
+        return httpx.Response(200, json={"ok": True, "result": {}})
+
+    async def tap(data, orig, tg):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            await bot_dm._tapped(cfg, http, con, {"id": "1", "from": {"id": tg}, "data": data, "message": {
+                "message_id": 900, "chat": orig["chat"], "reply_to_message": orig}})
+
+    msg = _msg(60, 5, chat=-100777, name="somewhere")
+    asyncio.run(tap("fo:0", msg, 40))  # someone else's tap: nothing
+    assert [m for m, _ in sent] == ["answerCallbackQuery"]
+    asyncio.run(tap("fo:0", msg, 60))
+    method, ask = sent[-1]
+    assert method == "sendMessage" and ask["reply_markup"] == {"force_reply": True} and f"?fwd={msg['message_id']}\"" in ask["text"]
+
+    def typed(text, **asked):
+        return {"message_id": 950, "date": logic.now(), "chat": msg["chat"], "from": msg["from"], "text": text, "reply_to_message": {
+            "from": {"id": 1, "is_bot": True}, "entities": [{"type": "text_link", "url": f"https://x.kz/?fwd={msg['message_id']}"}], **asked}}
+
+    assert bot_dm.fwd_asked(typed("x", entities=[])) is None and bot_dm.fwd_asked(typed("/start")) is None
+    said = typed("\u0434\u043c\u043f")  # "dmp" in Cyrillic
+    assert bot_dm.fwd_asked(said) == msg["message_id"]
+    found = bot_dm._fwd_find(con, said, msg["message_id"])
+    assert [r[0]["callback_data"] for r in found["reply_markup"]["inline_keyboard"]] == ["fw:2", "fo:0"]  # never the hidden one
+    assert found["reply_parameters"] == {"message_id": msg["message_id"]}
+    assert bot_dm._fwd_find(con, typed("zzzzzzzz"), 1)["text"] == _said(con, 60, "fwd_notfound")
+    assert _send(con, cfg, msg, 3)["text"] == _said(con, 60, "fwd_noclub")  # a hidden org: never
+    # an outsider: with nobody there to approve, nothing is made; then the President is asked and nothing is published
+    theirs = {**msg, "chat": {"id": 40, "type": "private"}, "from": {"id": 40}}
+    assert _send(con, cfg, theirs, 2)["text"] == _said(con, 40, "fwd_nobody", "Youth Policy")
+    assert not con.execute("SELECT 1 FROM events").fetchone()
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (2, ?, 'president', 0)", (ids["pres"],))
+    assert _send(con, cfg, theirs, 2)["text"] == _said(con, 40, "fwd_suggested", "Youth Policy")
+    assert [tuple(r) for r in con.execute("SELECT org_id, status FROM events")] == [(2, "draft")]
+    assert [r["user_id"] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'fwd_suggest'")] == [ids["pres"]]
+    con.execute("DELETE FROM events")
+    con.execute("DELETE FROM fwd_events")
+    # the creator: a draft there, his to publish
+    body = _send(con, cfg, msg, 2)
+    e = con.execute("SELECT * FROM events").fetchone()
+    assert (e["org_id"], e["status"], e["created_by"]) == (2, "draft", ids["boss"]) and _start(body) == f"ed_2_{e['id']}"
 
 
 def test_not_an_announcement(env, monkeypatch):
@@ -205,8 +258,8 @@ def test_private_forward_redacts_contacts_and_rechecks_club_rights(env, monkeypa
         return _form(description="Songs.\nPayee: Test Payee"), "fake"
 
     monkeypatch.setattr(llm, "chat", chat)
-    assert _send(con, cfg, msg)["text"] == _said(con, 20, "fwd_noclub")
+    assert _send(con, cfg, msg, 1)["text"] == _said(con, 20, "fwd_nobody", "Open Mic")
     assert not con.execute("SELECT 1 FROM events").fetchone()
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (ids["pres"],))
-    assert _start(_send(con, cfg, msg)).startswith("ed_1_")
+    assert _start(_send(con, cfg, msg, 1)).startswith("ed_1_")
     assert con.execute("SELECT description FROM events").fetchone()[0] == "Songs."

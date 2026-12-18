@@ -3,17 +3,18 @@
   export const CONSENT = 'pp1'; // the feature's own consent (server penpal.CONSENT): the rules' box, "I am 18" in it
   let last = $state<Penpal | null>(null); // the last answer: a reopened sheet shows it in the tap's frame, then reads again
   let tmp = 0; // pending messages can outlive the sheet that sent them
+  let pending = 0, revision = 0; // a read from before a write must never replace the result of that write
 </script>
 
 <script lang="ts">
   // The New Year pen pal (server penpal.view), one sheet for its four states: the rules with their one box (first time,
   // or after a pair ended), waiting for the day's batch, the chat, and a pair that ended. The other side is only ever a
-  // mask (pp.mask0..15); a message says only whether it is mine. Read as it opens and as the app comes back (no
-  // polling: the bot's push without words brings people back). A send shows in the same frame and is put back if it
+  // mask (pp.mask0..15); a message says only whether it is mine. Poll while the chat is open and the app is visible;
+  // the bot's push without words brings people back. A send shows in the same frame and is put back if it
   // fails; ⋯ leaves or reports (both asked first); a report shuts the thread for both and sends it to the app's staff.
-  import { tick } from 'svelte';
+  // As tall as what it says (a long chat scrolls inside): Profile and my badge stay in sight above it.
+  import { onMount, tick } from 'svelte';
   import Mail from '@lucide/svelte/icons/mail';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { api, ApiErr, type SantaMsg } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -27,8 +28,8 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
-  import { menu } from '../../ui/menu';
 
+  const POLL_MS = 750;
   let { overlay }: { overlay: Overlay } = $props();
   const mask = (n: number) => t(`pp.mask${n}` as 'pp.mask0');
   let agree = $state(false);
@@ -41,18 +42,82 @@
   let again = $state(false);
   const rules = $derived(!!last && !last.why && last.open && !last.waiting && (!pair || again) && last.joinsLeft > 0);
 
-  const read = () => { if (!document.hidden) api.penpal().then((s) => { last = s; }).catch(() => { if (!last) say(t('common.error'), 'warning_3d'); }); };
-  $effect(() => { read(); document.addEventListener('visibilitychange', read); return () => document.removeEventListener('visibilitychange', read); });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false, reading = false, full = false;
+
+  function schedule(delay: number) {
+    clearTimeout(timer);
+    if (!stopped && !overlay.closing && !document.hidden && (full || (live && !last?.why))) timer = setTimeout(poll, delay);
+  }
+
+  async function poll() {
+    clearTimeout(timer);
+    if (stopped || overlay.closing || document.hidden || reading) return;
+    if (pending) { schedule(POLL_MS); return; }
+    reading = true;
+    const started = revision;
+    const version = full ? undefined : last?.v;
+    full = false;
+    let delay = POLL_MS;
+    try {
+      const next = await api.penpal(version);
+      if (next && !stopped && !overlay.closing && started === revision) takePoll(next);
+    } catch (e) {
+      if (!stopped && started === revision) {
+        if (e instanceof ApiErr && ['forbidden', 'not_found'].includes(e.code)) last = null;
+        if (!last) say(t('common.error'), 'warning_3d');
+      }
+      delay = 3000;
+    } finally {
+      reading = false;
+      schedule(full ? 0 : delay);
+    }
+  }
+
+  function takePoll(next: Penpal) {
+    const current = last?.pair, incoming = next.pair;
+    if (current && incoming && !incoming.ended && current.at === incoming.at && current.me === incoming.me && current.other === incoming.other
+      && current.msgs.some((m) => m.id < 0)) {
+      // A write may already be in this snapshot while its acknowledgement is still on the way. Keep its optimistic bubble.
+      const known = new Set(current.msgs.map((m) => m.id));
+      incoming.msgs = [...current.msgs, ...incoming.msgs.filter((m) => !m.mine && !known.has(m.id))];
+    }
+    last = next;
+  }
+
+  function read() {
+    if (document.hidden) { clearTimeout(timer); return; }
+    full = true;
+    void poll();
+  }
+
+  onMount(() => {
+    read();
+    document.addEventListener('visibilitychange', read);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', read);
+    };
+  });
   $effect(() => { if (pair?.msgs.length) void tick().then(() => list?.lastElementChild?.scrollIntoView({ block: 'end' })); });
+
+  async function change(request: () => Promise<Penpal>) {
+    revision++;
+    pending++;
+    try { last = await request(); } finally { pending--; }
+  }
 
   const fail = (e: unknown) => {
     const code = e instanceof ApiErr ? e.code : '';
     haptic.error(); say(t(code === 'rate_limited' ? 'pp.limit' : code === 'closed' ? 'pp.closed' : 'common.error'), 'warning_3d');
+    if (code === 'closed') read(); // the other side left meanwhile: show the pp.left screen, not only the pp.closed toast
   };
   async function join() {
     if (busy || (!last?.consent && !agree)) return;
     busy = true; haptic.tap();
-    try { last = await api.penpalJoin(CONSENT); again = false; haptic.ok(); } catch (e) { fail(e); read(); } finally { busy = false; }
+    try { await change(() => api.penpalJoin(CONSENT)); again = false; haptic.ok(); if (live) schedule(POLL_MS); }
+    catch (e) { fail(e); read(); } finally { busy = false; }
   }
   function send() {
     const text = draft.split(/\s+/).filter(Boolean).join(' ');
@@ -60,10 +125,13 @@
     if (!text || !p || p.ended) return;
     const mine: SantaMsg = { id: --tmp, mine: true, text, at: nowTs() };
     p.msgs.push(mine); draft = ''; haptic.tap();
-    api.penpalWrite(text).then((m) => {
+    void api.penpalWrite(text).then((m) => {
+      revision++;
       const i = last?.pair?.msgs.findIndex((x) => x.id === mine.id) ?? -1;
       if (i >= 0) last!.pair!.msgs[i] = m; // the server's copy: links and numbers cut
+      if (last) last.v = undefined; // pick up any messages from my other devices skipped while the send was pending
     }, (e) => {
+      revision++;
       if (last?.pair) last.pair.msgs = last.pair.msgs.filter((x) => x.id !== mine.id);
       if (!draft) draft = text;
       fail(e); read();
@@ -71,26 +139,26 @@
   }
   async function leave() {
     if (!(await sheets.ask({ title: t('pp.leaveAsk'), text: t('pp.leaveText'), ok: t('pp.leave'), cancel: t('common.cancel'), danger: true }))) return;
-    try { last = await api.penpalLeave(); haptic.soft(); } catch (e) { fail(e); }
+    try { await change(api.penpalLeave); haptic.soft(); } catch (e) { fail(e); }
   }
   async function report() {
     if (!(await sheets.ask({ title: t('pp.reportAsk'), text: t('pp.reportText'), ok: t('pp.reportGo'), cancel: t('common.cancel'), danger: true }))) return;
-    try { last = await api.penpalReport(); haptic.soft(); say(t('pp.reported'), 'locked_3d'); } catch (e) { fail(e); }
+    try { await change(api.penpalReport); haptic.soft(); say(t('pp.reported'), 'locked_3d'); } catch (e) { fail(e); }
   }
   async function stopWaiting() {
-    try { last = await api.penpalLeave(); haptic.soft(); } catch (e) { fail(e); }
+    try { await change(api.penpalLeave); haptic.soft(); } catch (e) { fail(e); }
   }
-  const more = (e: MouseEvent) => menu(e.currentTarget as Element, [
+  const more = $derived([
     { label: t('cm.report'), onselect: report },
     { label: t('pp.leave'), destructive: true, onselect: leave },
-  ], 'end');
+  ]);
   const at = $derived(last?.waiting ? time(last.waiting) : '');
   const today = $derived(!!last?.waiting && dayNo(last.waiting) === dayNo(nowTs()));
 </script>
 
-<Sheet {overlay} icon={Mail} tall heading={live && pair ? mask(pair.other) : t('pp.title')}>
+<Sheet {overlay} title={t('pp.title')} icon={Mail} heading={live && pair ? mask(pair.other) : t('pp.title')}>
   {#snippet actions()}
-    {#if live}<Button kind="secondary" size="s" round label={t('pp.more')} onclick={more}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button>{/if}
+    {#if live}<Button kind="secondary" size="s" round label={t('pp.more')} menu={more} />{/if}
   {/snippet}
 
   {#if !last}

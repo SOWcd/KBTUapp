@@ -13,7 +13,7 @@ _TG = ("tg_id", "tg_username", "tg_first_name", "tg_last_name", "tg_photo_url", 
 def move(con, a, b, merge: bool = False) -> None:
     """Account `a` (a users row) onto `b`'s Telegram, inside the caller's transaction; ValueError(why) refuses it."""
     from . import deletion
-    from .. import credits, nameshare, web_auth
+    from .. import credits, web_auth
     why = ("the same person" if a["id"] == b["id"] else "staff roles move by hand" if a["role"] != "user" or a["is_founder"] or b["role"] != "user" or b["is_founder"]
            else "the source is banned" if a["banned_at"] is not None
            else "the target is banned" if b["banned_at"] is not None
@@ -39,4 +39,3 @@ def move(con, a, b, merge: bool = False) -> None:
         # signed in on the web or the iPhone under the other Telegram: out (the old Telegram's holder, maybe not the
         # student any more, keeps no way into the account; their push tokens go with the sessions)
         web_auth.revoke_all(con, uid)
-        nameshare.forget(con, uid)  # a phone Telegram confirmed for the other Telegram id: never under this one

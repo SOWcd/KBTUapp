@@ -53,17 +53,20 @@ function admin(qa: Qa, args: string[], input = ''): string {
   return r.stdout;
 }
 
-/** Studio > the event > «Ticket scanner» (the door screen) > «Scanner»; the camera is refused here, so Telegram's scanner opens. */
+/** Studio > the event > «Check-in» (it opens on Guests + QR) > «Scanner»; the camera is refused here, so Telegram's scanner opens. */
 async function openScanner(dana: Phone, title: string): Promise<void> {
   const p = dana.page;
   await p.getByRole('button', { name: T('page.clubs') }).first().click();
   await p.locator('section[aria-hidden="false"]').getByText('Open Mic Club', { exact: true }).first().click(); // the tab in view
   const studio = p.getByRole('region', { name: 'Open Mic Club' });
   await studio.getByText(title, { exact: true }).first().click();
-  const markBtn = p.getByRole('button', { name: T('roll.tickets') }).filter({ visible: true }).last(); // the organizer's door, under the roll call
+  const markBtn = p.getByRole('button', { name: T('mk.title'), exact: true }).filter({ visible: true }).last(); // the event's one Check-in
   await expect(p.getByText(T('mg.title'), { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await dana.look('event in Studio');
   await markBtn.click();
+  await expect(p.getByRole('radio', { name: T('evr.guests'), exact: true })).toBeChecked(); // Guests + QR: the roll call's code
+  await expect(p.getByRole('button', { name: T('roll.big') })).toBeEnabled();
+  await dana.look('check-in, guests by QR');
   await p.getByRole('radio', { name: T('studio.scanner') }).click();
   await expect(p.getByRole('button', { name: T('scan.open') })).toBeVisible();
   await dana.look('door scanner');
@@ -128,8 +131,12 @@ test('marking by name and undo release the next guest without reloading the rost
   const row = (name: string) => door.locator('.kb-row').filter({ hasText: name });
   const mark = (name: string) => row(name).getByRole('button', { name: T('door.mark'), exact: true });
   const count = (came: number) => expect(door.locator('..').locator('.count')).toHaveText(T('scan.came', { came, going: 2 }));
+  const byName = async () => { // the event's Check-in > «Scanner»: a club's own event is marked by name
+    await p.getByRole('button', { name: T('mk.title'), exact: true }).filter({ visible: true }).last().click();
+    await p.getByRole('radio', { name: T('studio.scanner') }).click();
+  };
   try {
-    await p.getByRole('button', { name: T('studio.marks'), exact: true }).click();
+    await byName();
     await mark('Ali').click();
     await expect(row('Ali')).toContainText(before('door.came'));
     await count(1);
@@ -157,7 +164,7 @@ test('marking by name and undo release the next guest without reloading the rost
   await dana.back.press();
   await expect(door).toBeHidden();
   await desk.api(`/api/events/${id}/checkin/3`, undefined, 'DELETE');
-  await p.getByRole('button', { name: T('studio.marks'), exact: true }).click();
+  await byName();
   await expect(mark('Bota')).toBeEnabled(); // returning picks up the other door's Undo
   expect(reads).toBe(2);
 });

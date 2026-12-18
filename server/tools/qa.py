@@ -136,8 +136,11 @@ def seed(path: str, admissions: bool = False) -> None:
             VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (pid, uid, body, anon, 100 + pid, now - ago, None if anon else PEOPLE[uid - 1][2],
                                                                   comments, 500 + pid, 100 + pid, rx, 3 if anon else None, 7 if anon else None))
         con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"fchcopy:{100 + pid}", str(400 + pid)))
-    for mid, pid, uid in ((601, 1, 1), (602, 1, 3), (603, 2, 2), (604, 2, 3)):
-        con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (?, ?, ?, ?)", (mid, pid, uid, now - 1800))
+    # comments written in the group: their words and Telegram display names, as the bot keeps them for the app's thread
+    for mid, pid, uid, body in ((601, 1, 1, "I can do the design, count me in"), (602, 1, 3, "Is there a team chat already?"),
+                                (603, 2, 2, "It was open last Sunday till six"), (604, 2, 3, "Same question here")):
+        con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (?, ?, ?, ?, ?, ?)",
+                    (mid, pid, uid, now - 1800 + mid % 10, body, f"{PEOPLE[uid - 1][2]} {PEOPLE[uid - 1][3][0]}."))
     # Admin's forum queue (Bota moderates): Ali's named post the AI held for naming a person, with its reason; Dana's
     # anonymous one the AI refused and she appealed; her anonymous reply the AI held
     con.execute("UPDATE users SET role = 'moderator' WHERE id = 3")
@@ -399,6 +402,9 @@ def fake_ai_app():
     return app.create()
 
 
+DEMO = "qa-demo-code-for-a-plain-browser-0123456789"  # --demo: PLAY_DEMO wants 32+ characters
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8790)
@@ -408,7 +414,10 @@ def main() -> None:
     ap.add_argument("--clubs", action="store_true", help="a dozen real-looking clubs for the Clubs tab (clubs)")
     ap.add_argument("--now", type=int, help="the clock starts at this Unix time (stable screens for snapshots)")
     ap.add_argument("--ako", action="store_true", help="the Academy of Corporate Education takes applications (ako)")
+    ap.add_argument("--mc", action="store_true", help="SMP intake for the made-up Open Mic org")
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
+    ap.add_argument("--penpal", action="store_true", help="enable the New Year pen pal")
+    ap.add_argument("--demo", action="store_true", help=f"the stores' demo sign-in on: a plain browser opens /play-demo?k={DEMO}")
     ap.add_argument("--covers", metavar="DIR", help="each picture in DIR the cover of one more published event (covers)")
     a = ap.parse_args()
     if a.now:
@@ -437,7 +446,14 @@ def main() -> None:
            "BOARD": os.environ.get("BOARD", "1"), "FORUM_CHANNEL": os.environ.get("FORUM_CHANNEL", "-1001"), "FORUM_GROUP": os.environ.get("FORUM_GROUP", "-1002"),
            "APPEALS": os.environ.get("APPEALS", "1"), "ASK": os.environ.get("ASK", "1"), "GALLERY": os.environ.get("GALLERY", "1"),  # the student forum on, as it will be after its policy part
            "VOLUNTEERS": os.environ.get("VOLUNTEERS", "openmic" if a.big else ""),
+           "STT_URL": os.environ.get("STT_URL", "http://127.0.0.1:9/"),  # the assistant's mic on show (nothing listens there: a recording says "busy")
            "REPORTS": "1" if a.reports else os.environ.get("REPORTS", "")}  # --big: the volunteers' door (big)
+    if a.mc:
+        env.update(ENABLE_MC_SMP="1", MC_SMP_ORG="openmic")
+    if a.penpal:
+        env["ENABLE_PENPAL"] = "1"
+    if a.demo:
+        env["PLAY_DEMO"] = DEMO
     subprocess.run([sys.executable, "-m", "uvicorn", "tools.qa:fake_ai_app" if a.fake_ai else "tools.qa:real_app", "--factory", "--host", "127.0.0.1", "--port", str(a.port),
                     "--log-level", "warning"], cwd=SERVER, env=env)
 

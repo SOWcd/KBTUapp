@@ -21,7 +21,8 @@ const WEB = fileURLToPath(new URL('../../', import.meta.url));
 const SOURCE_PATTERNS = ['{src,public,brands}/**/*.{svelte,css,html,js,mjs,cjs,ts,jsx,tsx,svg}', 'index.html', 'vite.config.ts'];
 
 function countGlass(src: string, file: string): Pick<Count, 'backdrop' | 'rawColor'> {
-  if (file.startsWith('ui/')) return { backdrop: 0, rawColor: 0 };
+  // ui/ and ds/ own the glass and the colours (ds/ holds itself to its own lint, ds/lint.test.ts)
+  if (file.startsWith('ui/') || file.startsWith('ds/')) return { backdrop: 0, rawColor: 0 };
   const backdrop = (src.match(/(?<![\w-])(?:(?:-webkit-)?backdrop-filter|(?:webkit)?backdropFilter)['"]?\s*[:=]|\bstyle:(?:-webkit-)?backdrop-filter(?:\|important)?\s*=|\bsetProperty\(\s*['"](?:-webkit-)?backdrop-filter['"]/gi) ?? []).length;
   const rawColor = (src.match(/(?<![\w-])(?:(?:rgba|hsla)\(|(?:rgb|hsl)\([^)]*\/)/gi) ?? []).length;
   return { backdrop, rawColor };

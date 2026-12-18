@@ -138,7 +138,7 @@ def test_streak_scans_only_my_weeks(env, con):
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (900, 'oo', 'club', 'O', 'O', 'x', 0)")
     uid = con.execute("SELECT id FROM users WHERE tg_id = 7").fetchone()[0]
     week = 7 * 86400
-    base = (logic.profiles._week(int(time.time())) - 20) * week - 3 * 86400 - 5 * 3600 + 86400  # a Tuesday, 20 weeks ago
+    base = logic.core.day_start((logic.profiles._week(logic.now()) - 20) * week - 2 * 86400)  # a Tuesday, 20 weeks ago
     starts = [base - 30 * week, base - week, base, base + week, base + 3 * week, base + 4 * week, base + 6 * week, base + 7 * week, base + 8 * week]
     mine = {base, base + week, base + 4 * week, base + 7 * week, base + 8 * week}
     for i, s in enumerate(starts):

@@ -63,12 +63,19 @@ def plain(text: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", text)).strip()[:1500]
 
 
+def words(text: str) -> tuple[str, str]:
+    """A notification's (title, body): the template's own (texts.push), else no title and the bot's words."""
+    title, body = getattr(text, "push", None) or ("", plain(text))
+    return title, body[:1500]
+
+
 async def send(cfg: Config, token: str, text: str, start: str) -> str:
     """'ok'; 'gone' (Apple says the token is dead); 'down' (any other failure: keep the token)."""
     global _http
     if _http is None:
         _http = httpx.AsyncClient(http2=True, timeout=15)
-    body = {"aps": {"alert": {"body": plain(text)}, "sound": "default"}, **({"start": start} if start else {})}
+    title, said = words(text)
+    body = {"aps": {"alert": {"title": title, "body": said} if title else {"body": said}, "sound": "default"}, **({"start": start} if start else {})}
     try:
         r = await _http.post(f"{HOST}/3/device/{token}", json=body, headers={
             "authorization": f"bearer {_bearer(cfg)}", "apns-topic": cfg.ios_bundle, "apns-push-type": "alert"})

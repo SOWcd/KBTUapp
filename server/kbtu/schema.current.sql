@@ -401,7 +401,7 @@ CREATE TABLE chess_games (
     , white_theme TEXT NOT NULL DEFAULT 'sage'
         CHECK (white_theme IN ('sage', 'slate', 'larpers')), black_theme TEXT NOT NULL DEFAULT 'sage'
         CHECK (black_theme IN ('sage', 'slate', 'larpers')), time_control TEXT NOT NULL DEFAULT '5+3', rating_mode TEXT NOT NULL DEFAULT 'blitz'
-      CHECK (rating_mode IN ('bullet', 'blitz', 'rapid')), w_draw_ply INTEGER, b_draw_ply INTEGER) STRICT;
+      CHECK (rating_mode IN ('bullet', 'blitz', 'rapid')), w_draw_ply INTEGER, b_draw_ply INTEGER, tournament_id INTEGER REFERENCES chess_tournaments(id) ON DELETE CASCADE) STRICT;
 CREATE TABLE chess_invite_limits (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL
@@ -433,7 +433,7 @@ CREATE TABLE chess_players (
       search_until INTEGER,
       active_game INTEGER REFERENCES chess_games(id) ON DELETE SET NULL
     , board_theme TEXT NOT NULL DEFAULT 'sage'
-        CHECK (board_theme IN ('sage', 'slate', 'larpers')), search_control TEXT NOT NULL DEFAULT '5+3') STRICT;
+        CHECK (board_theme IN ('sage', 'slate', 'larpers')), search_control TEXT NOT NULL DEFAULT '5+3', game_alerts INTEGER NOT NULL DEFAULT 0 CHECK (game_alerts IN (0, 1))) STRICT;
 CREATE TABLE chess_ratings (
       user_id INTEGER NOT NULL REFERENCES chess_players(user_id) ON DELETE CASCADE,
       mode TEXT NOT NULL CHECK (mode IN ('bullet', 'blitz', 'rapid')),
@@ -445,6 +445,59 @@ CREATE TABLE chess_search_attempts (
       viewer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL
     ) STRICT;
+CREATE TABLE chess_tournament_entries (
+      tournament_id INTEGER NOT NULL REFERENCES chess_tournaments(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      status TEXT NOT NULL CHECK (status IN ('invited', 'pending', 'confirmed', 'declined')),
+      consent_at INTEGER,
+      PRIMARY KEY (tournament_id, user_id)
+    ) STRICT;
+CREATE TABLE chess_tournament_games (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      match_id INTEGER NOT NULL REFERENCES chess_tournament_matches(id) ON DELETE CASCADE,
+      leg INTEGER NOT NULL CHECK (leg BETWEEN 1 AND 10),
+      game_id INTEGER UNIQUE REFERENCES chess_games(id) ON DELETE SET NULL,
+      a_ready INTEGER,
+      b_ready INTEGER,
+      result TEXT CHECK (result IN ('w', 'b', 'draw', 'void')),
+      a_watch INTEGER NOT NULL DEFAULT 0 CHECK (a_watch IN (0, 1)),
+      b_watch INTEGER NOT NULL DEFAULT 0 CHECK (b_watch IN (0, 1)),
+      UNIQUE (match_id, leg)
+    ) STRICT;
+CREATE TABLE chess_tournament_matches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tournament_id INTEGER NOT NULL REFERENCES chess_tournaments(id) ON DELETE CASCADE,
+      tie_id INTEGER REFERENCES chess_tournament_ties(id) ON DELETE CASCADE,
+      round INTEGER NOT NULL,
+      slot INTEGER NOT NULL,
+      a INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      b INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      winner INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+      UNIQUE (tournament_id, tie_id, round, slot)
+    ) STRICT;
+CREATE TABLE chess_tournament_ties (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tournament_id INTEGER NOT NULL REFERENCES chess_tournaments(id) ON DELETE CASCADE,
+      target INTEGER NOT NULL,
+      previous INTEGER NOT NULL,
+      control TEXT NOT NULL,
+      legs INTEGER NOT NULL CHECK (legs IN (1, 2)),
+      UNIQUE (tournament_id, target, previous)
+    ) STRICT;
+CREATE TABLE chess_tournaments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      format TEXT NOT NULL CHECK (format IN ('round_robin', 'knockout')),
+      capacity INTEGER NOT NULL CHECK (capacity BETWEEN 2 AND 32),
+      control TEXT NOT NULL,
+      legs INTEGER NOT NULL CHECK (legs IN (1, 2)),
+      state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'running', 'finished', 'cancelled')),
+      created_at INTEGER NOT NULL
+    , knockout_legs INTEGER CHECK (knockout_legs IS NULL OR (knockout_legs BETWEEN 3 AND 10 AND format = 'knockout')), finished_at INTEGER, expires_at INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE "club_applications" (
       id          INTEGER PRIMARY KEY,
       user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -742,7 +795,7 @@ CREATE TABLE fchan_comments (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at      INTEGER NOT NULL,
       gone    INTEGER NOT NULL DEFAULT 0
-    ) STRICT;
+    , body TEXT, name TEXT) STRICT;
 CREATE TABLE fchan_edits (
       id         INTEGER PRIMARY KEY,
       post_id    INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -758,6 +811,12 @@ CREATE TABLE fchan_feed_pages (
       sort TEXT NOT NULL,
       expires_at INTEGER NOT NULL,
       post_ids BLOB NOT NULL
+    ) STRICT;
+CREATE TABLE fchan_guarantee (
+        post_id INTEGER PRIMARY KEY REFERENCES fchan_posts(id) ON DELETE CASCADE,
+        started_at INTEGER NOT NULL,
+        finished_at INTEGER,
+        body TEXT
     ) STRICT;
 CREATE TABLE fchan_hearts (
       post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -790,7 +849,19 @@ CREATE TABLE fchan_posts (
       why        TEXT,                                  -- held: 'check' (no AI answer yet), 'ai', 'person', 'busy'; hidden: 'moderator'
       tg_msg     INTEGER,                               -- the channel message, once sent
       created_at INTEGER NOT NULL
-    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT) STRICT;
+    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1))) STRICT;
+CREATE TABLE fchan_private (
+        id INTEGER PRIMARY KEY,
+        post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body TEXT NOT NULL,
+        anon INTEGER NOT NULL CHECK (anon IN (0, 1)),
+        nick_a INTEGER,
+        nick_n INTEGER,
+        created_at INTEGER NOT NULL,
+        consent TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
+    ) STRICT;
 CREATE TABLE fchan_replies (
       id          INTEGER PRIMARY KEY,
       post_id     INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -812,7 +883,7 @@ CREATE TABLE fchan_reply_reports (
 CREATE TABLE fchan_signed (
       reply_id INTEGER PRIMARY KEY REFERENCES fchan_replies(id) ON DELETE CASCADE,
       user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
-    ) STRICT;
+    , anon INTEGER NOT NULL DEFAULT 0 CHECK (anon IN (0, 1)), nick_a INTEGER, nick_n INTEGER) STRICT;
 CREATE TABLE fchan_tally (
       post_id INTEGER NOT NULL REFERENCES fchan_polls(post_id) ON DELETE CASCADE,
       choice  INTEGER NOT NULL CHECK (choice BETWEEN 0 AND 5),
@@ -937,10 +1008,28 @@ CREATE TABLE group_events (
       link     TEXT,
       at       INTEGER NOT NULL
     ) STRICT;
+CREATE TABLE group_found (
+      id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      place TEXT NOT NULL,
+      starts_at INTEGER NOT NULL,
+      form TEXT NOT NULL,                             -- the model's form, JSON
+      link TEXT,
+      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+      done_at INTEGER,                                -- an org's draft now, or dismissed
+      at INTEGER NOT NULL
+    ) STRICT;
 CREATE TABLE group_looks (
       id     INTEGER PRIMARY KEY,
       org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
       at     INTEGER NOT NULL
+    ) STRICT;
+CREATE TABLE group_reads (
+      chat_id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',                  -- its public @name
+      bot INTEGER NOT NULL DEFAULT 0,                 -- our bot is in it (else only the userbot)
+      mode INTEGER CHECK (mode IN (0, 1))             -- the admin's word; NULL: groupfind.reads decides
     ) STRICT;
 CREATE TABLE help_consents (
       user_id INTEGER PRIMARY KEY REFERENCES users(id),
@@ -981,6 +1070,14 @@ CREATE TABLE ig_media (
       post_id      INTEGER REFERENCES posts(id) ON DELETE SET NULL,
       published_at INTEGER NOT NULL
     ) STRICT;
+CREATE TABLE import_batches (  -- a list loaded; holds no row's data
+      id INTEGER PRIMARY KEY,
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      sheet TEXT NOT NULL,
+      sha256 BLOB NOT NULL UNIQUE,                    -- the same file twice is refused
+      n_rows INTEGER NOT NULL,
+      created_at INTEGER NOT NULL) STRICT;
 CREATE TABLE join_requests (
   id         INTEGER PRIMARY KEY,
   org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
@@ -991,6 +1088,15 @@ CREATE TABLE join_requests (
   decided_at INTEGER
 , answers TEXT) STRICT;
 CREATE TABLE kri_consents (  -- IF NOT EXISTS: tests rewind user_version
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;
+CREATE TABLE kri_dislike (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      send INTEGER NOT NULL CHECK (send IN (0, 1)),
+      at INTEGER NOT NULL) STRICT;
+CREATE TABLE kri_voice (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       version TEXT NOT NULL,
       at INTEGER NOT NULL) STRICT;
@@ -1055,6 +1161,24 @@ CREATE TABLE map_flaws (
       created_at INTEGER NOT NULL,
       done_at    INTEGER
     ) STRICT;
+CREATE TABLE mc_applications (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        discord TEXT NOT NULL CHECK (length(discord) BETWEEN 1 AND 80),
+        join_code TEXT NOT NULL UNIQUE,
+        consent TEXT NOT NULL,
+        consent_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+CREATE TABLE mc_sync_tokens (
+        org_id INTEGER PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
+        digest BLOB NOT NULL UNIQUE,
+        created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL,
+        fetched_at INTEGER
+    );
 CREATE TABLE member_codes (  -- a row per code asked for: the day's caps count them, the newest is the one that works
       id INTEGER PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1074,12 +1198,6 @@ CREATE TABLE member_tags (
         PRIMARY KEY (tag_id, user_id)
     ) STRICT;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE name_share (  -- my answer to "show the creator my name and phone?" (logic/nameshare.py)
-      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      version TEXT NOT NULL,
-      shared  INTEGER NOT NULL CHECK (shared IN (0, 1)),  -- 0: said no or withdrew (never asked again)
-      phone   TEXT CHECK (phone IS NULL OR shared = 1),   -- from Telegram's signed requestContact only
-      at      INTEGER NOT NULL) STRICT;
 CREATE TABLE notification_days (
       day INTEGER NOT NULL,
       category TEXT NOT NULL,
@@ -1179,6 +1297,21 @@ CREATE TABLE orgs (
   created_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at       INTEGER NOT NULL
 , links TEXT NOT NULL DEFAULT '[]', recruiting INTEGER NOT NULL DEFAULT 1, memo_opened_at INTEGER, memo_opened_by INTEGER REFERENCES users(id) ON DELETE SET NULL, i18n TEXT, lang TEXT, ai_tries INTEGER NOT NULL DEFAULT 0, members_hidden INTEGER NOT NULL DEFAULT 0, abbr TEXT, join_questions TEXT, top_at INTEGER, category TEXT) STRICT;
+CREATE TABLE pending_claims (  -- a list's row, waiting (with no end date) for its person's answer
+      id INTEGER PRIMARY KEY,
+      batch_id INTEGER NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,  -- whose it is, once matched
+      tg_id INTEGER,
+      username TEXT,                                  -- lowercase, no @
+      phone TEXT,                                     -- +7XXXXXXXXXX
+      student_id TEXT,
+      first_name TEXT,                                -- the names check a match, never make one
+      last_name TEXT,
+      fields TEXT NOT NULL DEFAULT '{}',              -- JSON the card offers: phone, school, course
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),  -- answered: all of the above but user_id is cleared
+      created_at INTEGER NOT NULL,
+      answered_at INTEGER,
+      CHECK (status != 'pending' OR tg_id IS NOT NULL OR username IS NOT NULL OR phone IS NOT NULL OR student_id IS NOT NULL)) STRICT;
 CREATE TABLE penpal_bans (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL) STRICT;
@@ -1266,20 +1399,6 @@ CREATE TABLE prefill_rest (
       phone       TEXT,
       came        INTEGER NOT NULL DEFAULT 0 CHECK (came IN (0, 1))
     , loaded_at INTEGER NOT NULL DEFAULT 0) STRICT;
-CREATE TABLE profile_suggestions (  -- an organizer's guest list has these for someone: suggestions until that person says yes (logic/phonesuggest.py)
-      id INTEGER PRIMARY KEY,
-      student_id TEXT,
-      username TEXT,                                  -- Telegram's, lowercase, only without a student ID
-      first_name TEXT NOT NULL,                       -- the list's name: a row is shown only to an account of the same name
-      last_name TEXT NOT NULL,
-      phone TEXT,                                     -- +7XXXXXXXXXX
-      school TEXT,                                    -- a school org's name, as students.school keeps it
-      course INTEGER CHECK (course BETWEEN 1 AND 6),
-      event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
-      created_at INTEGER NOT NULL,
-      CHECK (student_id IS NOT NULL OR username IS NOT NULL),
-      CHECK (phone IS NOT NULL OR school IS NOT NULL OR course IS NOT NULL)
-    ) STRICT;
 CREATE TABLE profile_views (
       day       INTEGER NOT NULL,   -- Almaty day number
       viewer_id INTEGER NOT NULL,
@@ -1446,11 +1565,11 @@ CREATE TABLE research_answers (
       answers TEXT NOT NULL,
       consent TEXT NOT NULL,
       day INTEGER CHECK ((day IS NULL) = (user_id IS NULL))
-    ) STRICT, WITHOUT ROWID;
+    , released INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID;
 CREATE TABLE research_forms (
       form_id INTEGER PRIMARY KEY REFERENCES forms(id) ON DELETE CASCADE,
       about TEXT NOT NULL CHECK (length(about) BETWEEN 1 AND 200)
-    ) STRICT;
+    , owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL) STRICT;
 CREATE TABLE research_participants (
       form_id INTEGER NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1466,7 +1585,7 @@ CREATE TABLE research_requests (
       consent TEXT NOT NULL,
       created_at INTEGER NOT NULL,
       approved_at INTEGER
-    ) STRICT;
+    , spec TEXT) STRICT;
 CREATE TABLE retired_tickets (
         ticket_code TEXT PRIMARY KEY,
         event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE
@@ -1705,7 +1824,13 @@ CREATE TABLE suggestion_consents (  -- a row per yes, never rewritten
       version TEXT NOT NULL,
       event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,  -- whose guest list it was
       fields TEXT NOT NULL,                           -- JSON: which of phone, school, course the yes saved (names, not values)
-      at INTEGER NOT NULL) STRICT;
+      at INTEGER NOT NULL, batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL) STRICT;
+CREATE TABLE sunday_tries (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      consent_at INTEGER NOT NULL,
+      day INTEGER NOT NULL,
+      tries INTEGER NOT NULL) STRICT;
 CREATE TABLE swear_hits (
       id INTEGER PRIMARY KEY,
       chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -1860,7 +1985,7 @@ CREATE TABLE users (
   seen_at         INTEGER NOT NULL
 , qr_code TEXT, cal_token TEXT, card_no INTEGER, nick TEXT CHECK (nick IS NULL OR length(nick) BETWEEN 2 AND 24), avatar_tg INTEGER NOT NULL DEFAULT 1, mark TEXT, skin_org INTEGER REFERENCES orgs(id) ON DELETE SET NULL, skin_pick TEXT CHECK (skin_pick IN ('kbtu', 'org', 'sower')), delete_at INTEGER, city TEXT, city_hidden INTEGER NOT NULL DEFAULT 0, open_projects INTEGER NOT NULL DEFAULT 0, ask_pings INTEGER NOT NULL DEFAULT 0, referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL, tg_photo_path TEXT, tg_photo_src TEXT, n_forum INTEGER NOT NULL DEFAULT 1, link_code TEXT, frame TEXT, can_friend INTEGER NOT NULL DEFAULT 1, announce_ok INTEGER, tg_photo_at INTEGER, forum_seen_msg INTEGER NOT NULL DEFAULT 0, n_forum_comments INTEGER NOT NULL DEFAULT 1, n_broadcasts INTEGER NOT NULL DEFAULT 1, n_digests INTEGER NOT NULL DEFAULT 1, n_door INTEGER NOT NULL DEFAULT 1, notification_undo TEXT NOT NULL DEFAULT '{}', notify_via TEXT NOT NULL DEFAULT 'app' CHECK (notify_via IN ('app', 'telegram')), skin_look TEXT, n_forum_digest INTEGER NOT NULL DEFAULT 1, policy_version TEXT, policy_at INTEGER, show_board INTEGER NOT NULL DEFAULT 1, birth_date TEXT CHECK (birth_date IS NULL OR
       (length(birth_date) = 10 AND birth_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1)), link_opens INTEGER NOT NULL DEFAULT 0) STRICT;
+       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1)), link_opens INTEGER NOT NULL DEFAULT 0, n_forum_hot INTEGER NOT NULL DEFAULT 1) STRICT;
 CREATE TABLE videos (
       id         INTEGER PRIMARY KEY,
       owner_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -1978,8 +2103,7 @@ CREATE TABLE web_bot_logins (
       ip BLOB NOT NULL,
       created_at INTEGER NOT NULL,
       tg_id INTEGER,
-      profile TEXT
-    ) STRICT;
+      device TEXT NOT NULL DEFAULT '', session BLOB REFERENCES web_sessions(digest) ON DELETE SET NULL, notified INTEGER NOT NULL DEFAULT 0 CHECK (notified IN (0, 1)), collected_at INTEGER) STRICT;
 CREATE TABLE web_login_used (
       digest BLOB PRIMARY KEY,
       expires_at INTEGER NOT NULL
@@ -2051,6 +2175,7 @@ CREATE UNIQUE INDEX chats_main ON chats(org_id) WHERE main = 1;
 CREATE INDEX chess_games_black ON chess_games(black_id, id DESC);
 CREATE INDEX chess_games_due ON chess_games(deadline) WHERE ended_at IS NULL;
 CREATE INDEX chess_games_ended ON chess_games(ended_at);
+CREATE INDEX chess_games_tournament ON chess_games(tournament_id) WHERE tournament_id IS NOT NULL;
 CREATE INDEX chess_games_white ON chess_games(white_id, id DESC);
 CREATE INDEX chess_invite_limits_by_user ON chess_invite_limits(user_id, at);
 CREATE INDEX chess_invite_limits_expiry ON chess_invite_limits(at);
@@ -2064,6 +2189,10 @@ CREATE INDEX chess_players_active ON chess_players(active_game);
 CREATE INDEX chess_players_search ON chess_players(search_until) WHERE search_until IS NOT NULL;
 CREATE INDEX chess_ratings_standings ON chess_ratings(mode, rating DESC, played DESC, user_id) WHERE played > 0;
 CREATE INDEX chess_search_attempts_by_viewer ON chess_search_attempts(viewer_id, at);
+CREATE INDEX chess_tournament_entries_user ON chess_tournament_entries(user_id);
+CREATE INDEX chess_tournament_matches_main ON chess_tournament_matches(tournament_id, round, slot) WHERE tie_id IS NULL;
+CREATE INDEX chess_tournaments_creator ON chess_tournaments(created_by);
+CREATE INDEX chess_tournaments_expires ON chess_tournaments(expires_at);
 CREATE INDEX club_applications_by_user ON club_applications(user_id, created_at);
 CREATE INDEX club_applications_queue ON club_applications((status = 'pending') DESC, COALESCE(decided_at, created_at) DESC);
 CREATE UNIQUE INDEX one_pending_application ON club_applications(user_id) WHERE status = 'pending';
@@ -2126,8 +2255,11 @@ CREATE INDEX fchan_posts_by_status ON fchan_posts(status, id);
 CREATE INDEX fchan_posts_by_tg ON fchan_posts(tg_msg);
 CREATE INDEX fchan_posts_by_user ON fchan_posts(user_id, created_at);
 CREATE INDEX fchan_posts_edit_sync ON fchan_posts(edit_sync) WHERE edit_sync IS NOT NULL;
+CREATE INDEX fchan_posts_guarantee ON fchan_posts(posted_at) WHERE answer_guarantee = 1 AND status = 'live';
 CREATE INDEX fchan_posts_help ON fchan_posts(help_until) WHERE help_until IS NOT NULL;
 CREATE INDEX fchan_posts_topic ON fchan_posts(topic) WHERE topic IS NOT NULL;
+CREATE INDEX fchan_private_post ON fchan_private(post_id, created_at);
+CREATE INDEX fchan_private_user ON fchan_private(user_id, created_at);
 CREATE INDEX fchan_replies_by_msg ON fchan_replies(tg_msg) WHERE tg_msg > 0;
 CREATE INDEX fchan_replies_by_post ON fchan_replies(post_id, created_at);
 CREATE INDEX fchan_replies_by_status ON fchan_replies(status);
@@ -2150,9 +2282,13 @@ CREATE INDEX game_rooms_by_age ON game_rooms(updated_at);
 CREATE INDEX game_rooms_by_host ON game_rooms(host_id);
 CREATE INDEX grant_link_uses_by_user ON grant_link_uses(user_id);
 CREATE INDEX group_events_org ON group_events(org_id);
+CREATE INDEX group_found_event ON group_found(event_id);
+CREATE INDEX group_found_starts ON group_found(starts_at);
 CREATE INDEX group_looks_org ON group_looks(org_id, at);
 CREATE INDEX helper_offers_by_user ON helper_offers(user_id, created_at);
 CREATE INDEX ig_media_by_org ON ig_media(org_id, handle);
+CREATE INDEX import_batches_by_admin ON import_batches(admin_id);
+CREATE INDEX import_batches_by_org ON import_batches(org_id, created_at);
 CREATE INDEX join_requests_by_user ON join_requests(user_id);
 CREATE UNIQUE INDEX one_pending_request ON join_requests(org_id, user_id) WHERE status = 'pending';
 CREATE INDEX lib_reports_by_reporter ON lib_reports(reporter_id, created_at);
@@ -2178,6 +2314,12 @@ CREATE INDEX members_by_user ON org_members(user_id);
 CREATE UNIQUE INDEX one_president ON org_members(org_id) WHERE role = 'president';
 CREATE UNIQUE INDEX org_roles_name ON org_roles(org_id, lower(name));
 CREATE UNIQUE INDEX org_tags_name ON org_tags(org_id, lower(name));
+CREATE INDEX pending_claims_by_batch ON pending_claims(batch_id);
+CREATE INDEX pending_claims_by_phone ON pending_claims(phone);
+CREATE INDEX pending_claims_by_sid ON pending_claims(student_id);
+CREATE INDEX pending_claims_by_tg ON pending_claims(tg_id);
+CREATE INDEX pending_claims_by_user ON pending_claims(user_id);
+CREATE INDEX pending_claims_by_username ON pending_claims(username);
 CREATE INDEX penpal_msgs_pair ON penpal_msgs(pair_id, id);
 CREATE INDEX penpal_never_b ON penpal_never(b);
 CREATE INDEX penpal_pairs_a ON penpal_pairs(a);
@@ -2194,9 +2336,6 @@ CREATE INDEX posts_recent ON posts(audience, created_at);
 CREATE INDEX prefill_by_sid ON prefill(student_id);
 CREATE INDEX prefill_rest_email ON prefill_rest(email);
 CREATE INDEX prefill_rest_sid ON prefill_rest(student_id);
-CREATE INDEX profile_suggestions_by_event ON profile_suggestions(event_id);
-CREATE INDEX profile_suggestions_by_sid ON profile_suggestions(student_id);
-CREATE INDEX profile_suggestions_by_username ON profile_suggestions(username);
 CREATE INDEX push_devices_session ON push_devices(session);
 CREATE INDEX push_devices_user ON push_devices(user_id);
 CREATE INDEX pymk_other ON pymk (other_id);
@@ -2235,6 +2374,7 @@ CREATE INDEX reports_by_target ON reports (target, target_id);
 CREATE INDEX reports_open_by_target ON reports(target, target_id) WHERE status = 'open';
 CREATE INDEX research_answers_by_form ON research_answers(form_id);
 CREATE INDEX research_answers_by_user ON research_answers(user_id);
+CREATE INDEX research_forms_by_owner ON research_forms(owner_id);
 CREATE INDEX research_participants_by_user ON research_participants(user_id);
 CREATE INDEX research_requests_by_user ON research_requests(user_id, created_at);
 CREATE INDEX retired_tickets_event ON retired_tickets(event_id);
@@ -2268,6 +2408,7 @@ CREATE INDEX students_by_verified ON students(verified_at);
 CREATE UNIQUE INDEX students_ms_oid ON students(ms_oid) WHERE ms_oid IS NOT NULL;
 CREATE INDEX students_staff ON students(user_id) WHERE student_id GLOB 'staff*' OR consent_version = 'staff';
 CREATE INDEX subs_by_org ON subscriptions(org_id, created_at);
+CREATE INDEX suggestion_consents_by_batch ON suggestion_consents(batch_id);
 CREATE INDEX suggestion_consents_by_event ON suggestion_consents(event_id);
 CREATE INDEX suggestion_consents_by_user ON suggestion_consents(user_id);
 CREATE INDEX swear_hits_by_person ON swear_hits(chat_id, tg_id, at);
@@ -2303,6 +2444,7 @@ CREATE INDEX vol_shifts_by_vol ON vol_shifts(vol_id);
 CREATE INDEX vol_ties_by_user ON vol_ties(user_id);
 CREATE INDEX web_bot_logins_age ON web_bot_logins(created_at);
 CREATE INDEX web_bot_logins_ip ON web_bot_logins(ip, created_at);
+CREATE INDEX web_bot_logins_session ON web_bot_logins(session);
 CREATE INDEX web_bot_logins_tg ON web_bot_logins(tg_id);
 CREATE INDEX web_login_used_expires ON web_login_used(expires_at);
 CREATE INDEX web_sessions_last_used ON web_sessions(last_used_at);

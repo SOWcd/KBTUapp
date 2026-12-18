@@ -501,6 +501,9 @@ def _unlink(con, c: sqlite3.Row) -> str | None:
     """A chat off its org: its own row goes, a catalog row stays in the catalog, nobody's. A closed one waiting for the
     catalog only through its club goes too: nobody's, its invite link must not end up there. Its avatar, to remove if free."""
     chatmod.forget(con, c["id"])
+    if con.execute("DELETE FROM chat_sync WHERE chat_id = ? AND org_id = ? AND kind = 'main'", (c["tg_chat_id"], c["org_id"])).rowcount:
+        # its members don't follow it any more (chatsync.py), and no other starts by itself (chatauto.py)
+        log_action(con, None, "chat_sync_unlink", f"chat:{c['tg_chat_id']}", json.dumps({"org": c["org_id"], "kind": "main"}))
     if c["status"] == "org" or (c["status"] == "pending" and _closed(c)):
         con.execute("DELETE FROM chats WHERE id = ?", (c["id"],))
         return c["photo"]
@@ -776,6 +779,7 @@ def bot_left(con, tg_chat: int) -> None:
         chatmod.forget(con, cid)
     con.execute("UPDATE chats SET tg_chat_id = NULL WHERE tg_chat_id = ? AND org_id IS NOT NULL", (tg_chat,))
     con.execute("DELETE FROM chat_seen WHERE chat_id = ?", (tg_chat,))  # an event's or a sync link's chat too
+    con.execute("DELETE FROM group_reads WHERE chat_id = ? AND mode IS NOT 0", (tg_chat,))  # groupfind: a group turned off stays so
 
 
 def chat_card(con, cid: int, card: dict) -> str | None:

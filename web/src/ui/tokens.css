@@ -31,7 +31,7 @@
   --gutter: 16px; --gap-group: 22px;
 
   /* radii; --r-group: list groups and cards share 24. Nested corners are concentric: the parent's radius less its padding (ui/Menu, base.css .island) */
-  --r-xs: 8px; --r-s: 12px; --r-m: 16px; --r-l: 24px; --r-xl: 28px; --r-full: 999px;
+  --r-xs: 8px; --r-s: 12px; --r-m: 16px; --r-l: 24px; --r-xl: 28px; --r-2xl: 34px; --r-full: 999px;
   --r-group: 24px; --card-pad: var(--s-5);
 
   /* the design system's control heights: L (a sheet's pinned primary, fields), M (buttons, search, icon buttons),
@@ -66,6 +66,21 @@
   --media-line: rgba(255, 255, 255, 0.18);
   --media-lift: 0 1px 2px rgba(0, 0, 0, 0.1), 0 22px 36px -22px rgba(0, 0, 0, 0.42);
 
+  /* printed lanyards and tickets keep their paint in both themes; the pass shares the badge's strap and slot */
+  --lanyard-strap: linear-gradient(90deg, #1B36A0, #3B6BFF 50%, #1B36A0);
+  --lanyard-studex-strap: linear-gradient(90deg, #A9271E, #CF3428 50%, #A9271E);
+  --lanyard-faces-strap: linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 35% 65%, rgba(0, 0, 0, 0.3)), linear-gradient(180deg, #6E7BFF, #C04BFF 55%, #FF4F9A);
+  --lanyard-strap-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  --lanyard-slot: rgba(5, 8, 20, 0.55);
+  --lanyard-slot-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.16);
+  --pass-shadow: 0 34px 60px -22px rgba(0, 0, 0, 0.75), 0 10px 24px -12px rgba(0, 0, 0, 0.45);
+  --pass-sheen: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.12) 46%, transparent 60%);
+  --pass-control-fill: rgba(255, 255, 255, 0.1);
+  --ticket-main-light: radial-gradient(110% 80% at 0% 0%, rgba(255, 255, 255, 0.24), transparent 55%), radial-gradient(80% 90% at 100% 100%, rgba(0, 0, 0, 0.3), transparent 65%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.16), transparent 45%, rgba(0, 0, 0, 0.36));
+  --ticket-stub-light: radial-gradient(90% 60% at 50% 0%, rgba(255, 255, 255, 0.08), transparent 70%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.45));
+
   /* motion: transform and opacity only, never blur. The language is the context menu's (ui/Menu): things grow out of
      what was tapped on a spring with a small overshoot, opacity catches up fast, and they leave quicker than they came.
      Five durations, four curves; script-driven animation reads them through ui/motion.ts. */
@@ -88,6 +103,11 @@
   /* layers */
   --z-sticky: 10; --z-nav: 30; --z-capsule: 40; --z-sheet: 50; --z-toast: 60; --z-ask: 70;
 
+  /* the lit edge of the circle the campus map opens in (screens/map/mapDoor.ts): a white line, the glare's bloom on it,
+     then its glow in two steps, cold white (a saturated blue read as neon, not glass) */
+  --map-ring: rgb(255 255 255 / .96); --map-ring-bloom: rgb(255 255 255 / .3);
+  --map-ring-near: rgb(188 214 255 / .4); --map-ring-far: rgb(150 190 255 / .15);
+
   /* brand (same in both themes) */
   --accent: #3B6BFF;
   --accent-2: #7C4DFF;
@@ -104,7 +124,7 @@
   /* Safe areas. Telegram (fullscreen) sets --tg-* on <html>; env() covers a plain browser.
      --tg-content-safe-area-inset-top is the row with Telegram's own Close / ⋯ buttons. */
   --safe-top: var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px));
-  --safe-bottom: var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-bottom: calc(var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px));
   --tg-head: var(--tg-content-safe-area-inset-top, 0px);
   --top: calc(var(--safe-top) + var(--tg-head));
   /* where a tab page's content starts: right under Telegram's row (Close, our capsule, menu: Telegram's inset reaches well below them),
@@ -126,8 +146,11 @@
     rgb(0 0 0 / 0.28) calc(var(--safe-top) + 19px), rgb(0 0 0 / 0.17) calc(var(--safe-top) + 26px),
     rgb(0 0 0 / 0.09) calc(var(--safe-top) + 34px), rgb(0 0 0 / 0.04) calc(var(--safe-top) + 43px),
     rgb(0 0 0 / 0.01) calc(var(--safe-top) + 52px), transparent);
-  --nav-h: 64px;
-  --bottom: calc(var(--safe-bottom) + var(--nav-h) + 12px);
+  /* The dock and every tab's scroll padding share the same geometry in both shells. */
+  --nav-size: 54px;
+  --nav-h: var(--nav-size);
+  --nav-bottom: calc(var(--safe-bottom) + 10px);
+  --bottom: calc(var(--nav-bottom) + var(--nav-h) + var(--s-4));
 }
 
 :root[data-android] { --safe-bottom: env(safe-area-inset-bottom, 0px); }
@@ -146,10 +169,10 @@
 }
 @media (min-width: 600px) and (max-width: 799.98px) { :root[data-pills]:not([data-wide]) { --col: 480px; } }
 @media (min-width: 800px) {
-  :root:not([data-ntabs]) { --nav-h: 0px; } /* the tabs are a side rail there (ui/Nav): nothing at the bottom */
+  :root:not([data-ntabs]) { --nav-h: 0px; --nav-bottom: var(--safe-bottom); } /* the tabs are a side rail there (ui/Nav) */
 }
 /* the iPhone app's own tab bar (UITabBar, 49 pt above the home indicator) in place of Nav's: pages end above it */
-:root[data-ntabs] { --nav-h: 49px; }
+:root[data-ntabs] { --nav-h: 49px; --nav-bottom: var(--safe-bottom); }
 
 /* The look is Opal's: black first, near-black cards with a hair rim, neutral greys; light: Apple's grouped grey
    under white cards. */
@@ -202,10 +225,10 @@
         readable over a photo too) and thick (text-heavy: menus, alerts). --solid takes each to near opaque.
      2. solid surface: content. --surface cards on the ground, --sheet under a sheet's content.
      3. quiet fill: flat controls inside content (--fill, --fill-2 above): no rim, no fringe, no shadow. */
-  --glass-bar: rgb(28 28 30 / calc(0.45 + 0.51 * var(--solid)));
-  --glass-regular: rgb(28 28 30 / calc(0.6 + 0.36 * var(--solid)));
+  --glass-bar: rgb(28 28 30 / calc(0.28 + 0.68 * var(--solid)));
+  --glass-regular: rgb(28 28 30 / calc(0.4 + 0.56 * var(--solid)));
   --glass-thick: rgb(36 36 38 / calc(0.9 + 0.06 * var(--solid)));
-  --glass-filter: blur(20px) saturate(160%) brightness(1.04);
+  --glass-filter: blur(20px) saturate(180%) brightness(0.78); /* the dimming is the filter's, not a tint's: what is behind shows its colour, white words still hold on a white photo */
   --glass-filter-thick: blur(24px) saturate(190%); /* menus, alerts: large glass, near opaque (--glass-thick) */
   --glass-rim-w: 1.2px;
   --glass-rim-hi: rgba(255, 255, 255, 0.95); --glass-rim-mid: rgba(255, 255, 255, 0.35); /* the arc facing the light */
@@ -254,6 +277,7 @@
 :root[data-theme='light'],
 .theme-light {
   color-scheme: light;
+  --map-ring-bloom: rgb(40 90 220 / .3); --map-ring-near: rgb(40 90 220 / .5); --map-ring-far: rgb(40 90 220 / .18); /* on a light page the white line needs a stronger blue round it */
   --switch-on: #3B6BFF;
   --switch-knob: #FFFFFF;
   --av-1: #D3D9E4; --av-2: #D6D7EA; --av-3: #DCD5E7; --av-4: #CFDCE0; --av-5: #D8D9DE; --av-ink: #3A4050;
@@ -290,10 +314,10 @@
   /* floating glass on the pale ground: white rims vanish on white, so it shows by its shadow and a hair of neutral
      edge the bright arc breaks like glare (a dark drawn outline read as a sticker); the fringes, faint, inside the
      body. The bars' body is every island's here: dark ink on a clearer one was lost over a dark photo */
-  --glass-bar: rgb(250 251 255 / calc(0.62 + 0.35 * var(--solid)));
+  --glass-bar: rgb(250 251 255 / calc(0.46 + 0.51 * var(--solid)));
   --glass-regular: var(--glass-bar);
   --glass-thick: rgb(255 255 255 / calc(0.9 + 0.07 * var(--solid)));
-  --glass-filter: blur(8px) saturate(190%);
+  --glass-filter: blur(12px) saturate(190%) brightness(1.12);
   --glass-rim-w: 1.4px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.85);
   --glass-rim-lo: rgba(0, 0, 0, 0.16); --glass-rim-base: rgba(0, 0, 0, 0.09);
@@ -344,6 +368,14 @@
   --chess-premove: #a64236;
   --chess-black-edge: #101617;
   --chess-frame: #778a7e;
+  --chess-review-green: #287344;
+  --chess-review-teal: #167578;
+  --chess-review-gray: #626c78;
+  --chess-review-yellow: #ffdc00;
+  --chess-review-orange: #b95116;
+  --chess-review-red: #d93238;
+  --chess-review-symbol: #fff;
+  --chess-review-symbol-edge: #242424;
   --chess-cover: #233a34;
   --chess-cover-text: #fff9eb;
   --chess-cover-muted: #c8d6c9;

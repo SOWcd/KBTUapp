@@ -1,6 +1,6 @@
 // The sheets' openers, each written once (sheets.ts holds `sheets`; this fills it as it loads, App imports it first), and
 // the deep links' table. Every sheet is its own chunk: a dynamic import here, never a static one.
-import type { Component } from 'svelte';
+import { flushSync, type Component } from 'svelte';
 import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
 import { t } from '../i18n/index.svelte';
@@ -14,7 +14,7 @@ import { burst } from '../../ui/burst';
 import { channel } from './channel.svelte';
 import { data, eventDetails, keepRef, loadAfisha, loadMyCard, loadResearch, loadResearchRequests } from './data.svelte';
 import { asStudent, loadMe, runningCheckin, session } from './session.svelte';
-import { sheets, type InviteLanding, type SheetKey } from './sheets';
+import { sheets, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
 import { loadSubjects } from './subjects.svelte';
 import { close, coming, open, overlays, say, ui } from './ui.svelte';
 
@@ -52,6 +52,7 @@ export const chunks = {
   event: () => import('../../screens/sheets/EventSheet.svelte'),
   person: () => import('../../screens/sheets/PersonSheet.svelte'),
   club: () => import('../../screens/sheets/ClubSheet.svelte'),
+  myQr: () => import('../../screens/profile/MyQr.svelte'),
   ticket: () => import('../../screens/sheets/TicketView.svelte'), // the ticket brings the QR encoder: its own chunk, fetched once the app is idle
   pay: () => import('../../screens/sheets/PaySheet.svelte'),
   awards: () => import('../../screens/profile/AwardsSheet.svelte'),
@@ -59,12 +60,14 @@ export const chunks = {
   photos: () => import('../../screens/sheets/PhotoViewer.svelte'),
   album: () => import('../../screens/sheets/AlbumGrid.svelte'),
   gallery: () => import('../../screens/afisha/Gallery.svelte'),
+  map: () => import('../../screens/map/CampusMap.svelte'),
   // a club's Studio is for its members only: its page and views are their own chunks
   studio: () => import('../../screens/club/StudioPane.svelte'),
   team: () => import('../../screens/club/Team.svelte'),
   // what used to be pages beside a tab's screen: warmed ahead, so their sheets open in the tap's frame
   feed: () => import('../../screens/afisha/Feed.svelte'),
   news: () => import('../../screens/afisha/News.svelte'),
+  search: () => import('../../screens/sheets/SearchSheet.svelte'),
   friends: () => import('../../screens/profile/Friends.svelte'),
   academic: () => import('../../screens/sheets/AcademicSheet.svelte'),
   games: () => import('../../screens/games/Games.svelte'),
@@ -73,6 +76,7 @@ export const chunks = {
   research: () => import('../../screens/forum/Research.svelte'),
   researchForm: () => import('../../screens/forum/ResearchForm.svelte'),
   researchPropose: () => import('../../screens/forum/ResearchPropose.svelte'),
+  researchResults: () => import('../../screens/forum/ResearchResults.svelte'),
   help: () => import('../../screens/profile/HelpSheet.svelte'),
   feedback: () => import('../../screens/profile/FeedbackSheet.svelte'),
   voices: () => import('../../screens/admin/AdminVoices.svelte'),
@@ -123,8 +127,8 @@ export const openers = {
    *  card is for students only (server profiles.person): a guest signs in first, then it opens (u_<id> after Microsoft) */
   person: (id: Id, invite?: InviteLanding, search?: string) => invite ? lazy(chunks.person, { id, invite }, 'sheet.person', `invite:${id}:${invite.code}`)
     : asStudent(() => lazy(chunks.person, search ? { id, search } : { id }, 'sheet.person', id), `u_${id}`),
-  /** my QR full screen (the corner of my badge) */
-  myQr: (link: string, p: PersonCard) => lazy(() => import('../../screens/profile/MyQr.svelte'), { link, p }),
+  /** my QR full screen (the back of my badge); `from`: the code tapped there, which it grows out of */
+  myQr: (link: string, p: PersonCard, from?: Element | null) => lazy(chunks.myQr, { link, p, from }),
   /** Admin → Awards → Show QR: the award's rotating code full screen, for the hall's cameras */
   badgeQr: (award: Manual, code: GrantItem['code']) => lazy(() => import('../../screens/admin/BadgeQr.svelte'), { award, code }),
   /** a new photo of me (or a club logo) framed in a rounded square; the square crop, or null when cancelled */
@@ -144,16 +148,17 @@ export const openers = {
   photos: (photos: AlbumPhoto[], start: number, onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, from?: Element | ((p: AlbumPhoto) => Element | null | undefined)) =>
     lazy(chunks.photos, { photos, start, onremove, ongone, from }),
   /** every photo of an album at once, a grid as in the phone's Photos (live: `list` and `adding` are read as they change) */
-  album: (list: () => AlbumPhoto[], onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, add?: () => void, adding?: () => number) =>
-    lazy(chunks.album, { list, onremove, ongone, add, adding }),
+  album: (list: () => AlbumPhoto[], onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, add?: () => void, adding?: () => number, title?: string) =>
+    lazy(chunks.album, { list, onremove, ongone, add, adding, title }),
   /** the Gallery: the albums' strip and every photo by place, one "+" to add mine */
   gallery: () => onePlace(lazy(chunks.gallery, {})),
   // Studio (lazy chunks): the event editor (new when no id), the door scanner, the attendee list
   editor: (org: Id, id?: Id, staff?: boolean) => lazy(() => import('../../screens/club/EventEditor.svelte'), { org, id, staff }, 'sheet.editor', id == null ? null : `${org}:${id}:${!!staff}`), // staff: Admin's "an event for a club"
-  // names: a club's own event, marked by name (no tickets); qr: the door screen, its switch to the event's QR
-  scanner: (id: Id, names?: boolean, qr?: boolean, ondone?: () => void) => lazy(() => import('../../screens/club/Scanner.svelte'), { id, names, qr, ondone }, 'sheet.scanner', `${id}:${!!names}:${!!qr}`),
-  // only: a scanner-only door helper (server crew.py): tickets, no list by name (the Mark screen, no lists)
-  scannerOnly: (id: Id) => lazy(() => import('../../screens/club/Scanner.svelte'), { id, qr: true, only: true }, 'sheet.scanner', `only:${id}`),
+  /** an event's one Check-in (CheckIn.svelte): Guests | Team, QR | Scanner. roll: may run its roll calls (the QR that
+   *  checks in, and Team); scan: may work its door (default yes); names: a club's own event, marked by name (no
+   *  tickets); qr: the door screen (the lists, the entrance's QR); only: a scanner-only door helper (server crew.py) */
+  checkIn: (id: Id, o: { roll?: boolean; scan?: boolean; names?: boolean; qr?: boolean; only?: boolean; ondone?: () => void } = {}) =>
+    lazy(() => import('../../screens/club/CheckIn.svelte'), { id, ...o }, 'sheet.scanner', `${id}:${!!o.roll}:${o.scan !== false}:${!!o.names}:${!!o.qr}:${!!o.only}`),
   crew: (id: Id, onchange?: (n: number) => void) => (count('do.crew'), lazy(() => import('../../screens/club/CrewSheet.svelte'), { id, onchange })),
   /** a club's report after its event (server evreports.py, REPORTS); org: the co-host's own (the host's without it) */
   eventReport: (id: Id, org?: Id) => lazy(() => import('../../screens/club/EventReport.svelte'), { id, org }, undefined, org == null ? id : `${id}:${org}`),
@@ -182,6 +187,7 @@ export const openers = {
   /** Secret Santa's chat: one thread of my pair ('to': I am the Santa of `name`; 'from': with my own Santa) */
   santaChat: (event: Id, side: 'to' | 'from', name?: string) => lazy(() => import('../../screens/sheets/SantaChat.svelte'), { event, side, name }, undefined, `santa-${event}-${side}`),
   santaReports: () => lazy(() => import('../../screens/admin/SantaReports.svelte'), {}), // the staff: reported Secret Santa chats
+  mc: (team = false) => lazy(() => import('../../screens/sheets/McSmp.svelte'), { team }, undefined, team ? 'mc-team' : 'mc'),
   penpal: () => lazy(() => import('../../screens/sheets/Penpal.svelte'), {}, undefined, 'penpal'), // the New Year pen pal: rules, waiting or the chat
   penpalReports: () => lazy(() => import('../../screens/admin/PenpalReports.svelte'), {}), // the staff: reported pen pal chats
   mapFlaws: () => lazy(() => import('../../screens/admin/MapFlaws.svelte'), {}),         // the admin: the map's flaws marked with a long press
@@ -216,7 +222,8 @@ export const openers = {
   adminVoices: () => lazy(chunks.voices, {}),
   /** the creator's AI accounts and their limits (Profile's top left, the bot's warning) */
   research: () => { void loadResearch(); void lazy(chunks.research, {}); },
-  researchForm: (survey: ResearchSurvey) => asResearchStudent(() => void lazy(chunks.researchForm, { survey })),
+  // my own survey opens on its answers (and its Share), anyone else's on its questions
+  researchForm: (survey: ResearchSurvey) => asResearchStudent(() => void lazy(survey.mine ? chunks.researchResults : chunks.researchForm, { survey })),
   researchPropose: () => asResearchStudent(() => void lazy(chunks.researchPropose, {})),
   adminResearch: () => { void loadResearchRequests(); void lazy(() => import('../../screens/admin/AdminResearch.svelte'), {}); },
   /** Secret Santa's welcome over Studio (the bot's sn_, Studio's row): how it works and the one start */
@@ -235,7 +242,7 @@ export const openers = {
   removeMember: (org: Id, user: Id, name: string, request: boolean, ondone?: (done: boolean) => void) =>
     lazy(() => import('../../screens/club/RemoveSheet.svelte'), { org, user, name, request, ondone }),
   /** the pages pushed from the settings under my lanyard (Me): about me, notifications, my name, privacy and its pages, about */
-  settings: (kind: 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | 'last' | 'first' | 'middle' | 'sees' | 'about' | 'donate') => {
+  settings: (kind: 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | 'last' | 'first' | 'middle' | 'sees' | 'about' | 'donate' | 'account' | 'device') => {
     if (kind === 'donate') count('do.donate');
     return lazy(() => import('../../screens/profile/SettingsSheet.svelte'), { kind });
   },
@@ -243,7 +250,7 @@ export const openers = {
   admin: () => lazy(chunks.admin, {}),
   /** the campus map, on a floor (step 1: the 2023 plans) */
   // exit: "Help me get out" (the startapp=exit link); a place with a room ("Aud. 305", a class's "251"): its floor, the room circled
-  map: (place?: string, exit?: boolean) => { warmMap(); return onePlace(lazy(() => import('../../screens/map/CampusMap.svelte'), { place, exit }, 'sheet.map')); },
+  map: (place?: string, exit?: boolean, freeNow?: boolean, origin?: MapOrigin) => { warmMap(); return onePlace(lazy(chunks.map, { place, exit, freeNow, origin }, 'sheet.map')); },
   /** delete account: what goes, then the KBTU password again */
   deleteAccount: (lost: { awards: number; tickets: number; clubs: number }) => lazy(() => import('../../screens/profile/DeleteSheet.svelte'), { lost }),
   /** news as stories (Afisha's List, a club's page): the clubs' posts full screen, from club `start` */
@@ -272,6 +279,8 @@ export const openers = {
   createClub: () => lazy(() => import('../../screens/sheets/CreateClubSheet.svelte'), {}),
   /** KBTU's academic calendar: the year's dates */
   academic: () => lazy(chunks.academic, {}),
+  /** KBTU's psychologist: free hours and the booking (session.me.psych; off, the callers open the service's own site); never counted */
+  psych: () => lazy(() => import('../../screens/sheets/Psych.svelte'), {}),
   /** library seats (LIBRARY): my seat, scan a table, "nobody here"; Profile's row, startapp=lib */
   library: () => (count('do.library'), lazy(() => import('../../screens/library/Library.svelte'), {})),
   /** Admin → Library: rooms, tables, the sticker PDF, the live view and the big screen's link */
@@ -301,7 +310,8 @@ export const openers = {
   /** my whole week of classes */
   week: () => lazy(() => import('../../screens/sheets/WeekSheet.svelte'), {}, 'sheet.week'),
   /** the subjects' cards: the list with its search; one subject's card (who's looking for study partners) */
-  subjects: () => asStudent(() => { count('do.subjects'); void loadSubjects(true); return lazy(() => import('../../screens/subjects/Subjects.svelte'), {}); }),
+  // reviews: the same list as the reviews' home (the Forum's Reviews, the shared rv link)
+  subjects: (reviews = false) => asStudent(() => { count(reviews ? 'do.reviews' : 'do.subjects'); void loadSubjects(true); return lazy(() => import('../../screens/subjects/Subjects.svelte'), { reviews }); }),
   subject: (id: string) => asStudent(() => { void loadSubjects(); return lazy(() => import('../../screens/subjects/Subject.svelte'), { id }); }),
   /** the forum (F1 find people), a request opened in it */
   forum: (ask?: Id) => lazy(() => import('../../screens/forum/Forum.svelte'), { ask }),
@@ -311,8 +321,11 @@ export const openers = {
   /** my anonymous post: a reply in its comments through the bot, and how my replies stand */
   channelReply: (post: { id: Id; body: string }) => lazy(() => import('../../screens/forum/ChannelReply.svelte'), { post }),
   /** a channel post's comments, written and read in the app; link: the same thread in Telegram, for the rest */
-  channelThread: (post: { id: Id; body: string; mine: boolean; anon: boolean; link: string }) => lazy(() => import('../../screens/forum/ChannelThread.svelte'), { post }),
+  channelThread: (post: { id: Id; body: string; mine: boolean; anon: boolean; link: string; sensitive?: boolean }) => lazy(() => import('../../screens/forum/ChannelThread.svelte'), { post }),
   askPeople: (ask: Id, title: string) => lazy(() => import('../../screens/forum/AskPeople.svelte'), { ask, title }),
+  /** the app's global search over the tab I am on (never a tab switch): mounted in the tap, so its field takes the
+   *  focus there and iOS shows the keyboard (the chunk is warmed with the app) */
+  search: () => { void lazy(chunks.search, {}); flushSync(); },
   /** every chat of the directory */
   chats: (chats: Chat[]) => lazy(() => import('../../screens/sheets/ChatsSheet.svelte'), { chats }),
   /** the AI page in Admin: the translator's state and work */
@@ -468,6 +481,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
       });
     }, p), false, /^([a-z0-9][a-z0-9-]{1,39})$/],
     sj: [(id) => sheets.subject(id), false, /^([0-9a-f]{10})$/], // the bot: my listing on a subject was hidden: its card
+    rv: [() => { if (session.channel) ui.tab = 'forum'; sheets.subjects(true); }, false, /^$/], // a shared link: the subjects' reviews
     fa: [(id) => sheets.forum(Number(id)), true], // the bot's ping or "your request is hidden": the forum, that request in sight
     // someone's invite link (Nov 2: the one link): noted for them as a referral, and their card with "Add as a friend"
     // (opening adds nobody); my own: nothing

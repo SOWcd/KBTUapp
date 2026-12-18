@@ -531,4 +531,357 @@ MIGRATIONS: list[tuple[int, str]] = [
     # a forum post's topic: 'advice' (the Forum's Advice), NULL: an ordinary post
     (307, """ALTER TABLE fchan_posts ADD COLUMN topic TEXT;
     CREATE INDEX fchan_posts_topic ON fchan_posts(topic) WHERE topic IS NOT NULL;"""),
+    # Research made by students: a proposal keeps its typed questions; approval publishes them as a form its author owns
+    # (the author leaves: the survey stays, ownerless); the author sees answers only in sealed batches (research.BATCH)
+    (308, """ALTER TABLE research_requests ADD COLUMN spec TEXT;
+    ALTER TABLE research_forms ADD COLUMN owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+    CREATE INDEX research_forms_by_owner ON research_forms(owner_id);
+    ALTER TABLE research_answers ADD COLUMN released INTEGER NOT NULL DEFAULT 0;"""),
+    # the Forum's activity notices (fchannel_hot.py): their own switch, on by default
+    (309, "ALTER TABLE users ADD COLUMN n_forum_hot INTEGER NOT NULL DEFAULT 1;"),
+    # a channel's kk/ru/en announcement came with a wordless picture each (mirror.PIC_GAP): the ones already mirrored as
+    # extra posts fold into the post that holds the channel's own translations (wordless posts of one channel within 60 s)
+    (310, """CREATE TEMP VIEW bare_posts AS SELECT p.id, p.tg_channel, p.created_at, p.tr_by, p.photo_file_id, p.tg_media FROM posts p
+      WHERE p.tg_channel IS NOT NULL AND p.hidden_at IS NULL AND p.body = '' AND p.title = substr((SELECT c.title FROM chats c
+        JOIN tg_channels t ON t.id = p.tg_channel WHERE c.org_id = p.org_id AND c.main = 1
+        AND rtrim(lower(c.url), '/') = 'https://t.me/' || lower(t.username)), 1, 120);
+    CREATE TEMP TABLE fold_bare AS SELECT b.id AS bid, (SELECT t.id FROM bare_posts t WHERE t.tg_channel = b.tg_channel AND t.tr_by = 'tg'
+      AND abs(t.created_at - b.created_at) <= 60 ORDER BY t.id LIMIT 1) AS tid FROM bare_posts b WHERE b.tr_by IS NOT 'tg';
+    DELETE FROM fold_bare WHERE tid IS NULL;
+    UPDATE tg_post_msgs SET post_id = (SELECT tid FROM fold_bare WHERE bid = post_id) WHERE post_id IN (SELECT bid FROM fold_bare);
+    UPDATE posts SET
+      photo_file_id = COALESCE(photo_file_id, (SELECT b.photo_file_id FROM posts b JOIN fold_bare f ON f.bid = b.id
+        WHERE f.tid = posts.id AND b.photo_file_id IS NOT NULL ORDER BY b.id LIMIT 1)),
+      tg_media = COALESCE(tg_media, (SELECT b.tg_media FROM posts b JOIN fold_bare f ON f.bid = b.id
+        WHERE f.tid = posts.id AND b.tg_media IS NOT NULL ORDER BY b.id LIMIT 1))
+      WHERE id IN (SELECT tid FROM fold_bare);
+    DELETE FROM posts WHERE id IN (SELECT bid FROM fold_bare);
+    DROP TABLE fold_bare;
+    DROP VIEW bare_posts;"""),
+    # my yes to the assistant's voice input (assistant.VOICE_YES): the recording becomes text on our server, never kept
+    (311, """CREATE TABLE kri_voice (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;"""),
+    # the official deans' offices poster (Dec 10): every school's dean's office, upserted by code (site, energy, marine existed)
+    (312, """INSERT INTO campus_places (kind, code, name_en, name_ru, name_kk, aliases, room, location, school, verified_at, updated_at)
+      WITH v(code, name_en, name_ru, name_kk, aliases, room, location, school) AS (VALUES
+      ('energy', 'School of Energy and Petroleum Industry', '\u0428\u043a\u043e\u043b\u0430 \u044d\u043d\u0435\u0440\u0433\u0435\u0442\u0438\u043a\u0438 \u0438 \u043d\u0435\u0444\u0442\u0435\u0433\u0430\u0437\u043e\u0432\u043e\u0439 \u0438\u043d\u0434\u0443\u0441\u0442\u0440\u0438\u0438', '\u042d\u043d\u0435\u0440\u0433\u0435\u0442\u0438\u043a\u0430 \u0436\u04d9\u043d\u0435 \u043c\u04b1\u043d\u0430\u0439-\u0433\u0430\u0437 \u0438\u043d\u0434\u0443\u0441\u0442\u0440\u0438\u044f\u0441\u044b \u043c\u0435\u043a\u0442\u0435\u0431\u0456', 'SEOGI, SEPI, Energy and Petroleum, \u0428\u042d\u0438\u041d\u0413\u0418, \u042d\u041c\u0418\u041c, \u0448\u043a\u043e\u043b\u0430 \u044d\u043d\u0435\u0440\u0433\u0435\u0442\u0438\u043a\u0438 \u0438 \u043d\u0435\u0444\u0442\u0435\u0433\u0430\u0437\u043e\u0432\u043e\u0439 \u0438\u043d\u0434\u0443\u0441\u0442\u0440\u0438\u0438, \u044d\u043d\u0435\u0440\u0433\u0435\u0442\u0438\u043a\u0430 \u0436\u04d9\u043d\u0435 \u043c\u04b1\u043d\u0430\u0439-\u0433\u0430\u0437 \u0438\u043d\u0434\u0443\u0441\u0442\u0440\u0438\u044f\u0441\u044b \u043c\u0435\u043a\u0442\u0435\u0431\u0456, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '353', 'dean''s office phone +7 727 357 42 42 (ext. 321); a.ismailov@kbtu.kz, a.kulmukhanbetova@kbtu.kz; Instagram @kbtu_sepi', 'SEOGI'),
+      ('geology', 'School of Geology', '\u0428\u043a\u043e\u043b\u0430 \u0433\u0435\u043e\u043b\u043e\u0433\u0438\u0438', '\u0413\u0435\u043e\u043b\u043e\u0433\u0438\u044f \u043c\u0435\u043a\u0442\u0435\u0431\u0456', 'SG, Geology, \u0428\u0413, \u0413\u041c, \u0448\u043a\u043e\u043b\u0430 \u0433\u0435\u043e\u043b\u043e\u0433\u0438\u0438, \u0433\u0435\u043e\u043b\u043e\u0433\u0438\u044f \u043c\u0435\u043a\u0442\u0435\u0431\u0456, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '332A/341', 'dean''s office phone +7 727 357 42 42 (ext. 326); a.akhmetzhanov@kbtu.kz, g.ulkhanova@kbtu.kz; Instagram @kbtu_sg', 'GEOLOGY'),
+      ('site', 'School of Information Technology and Engineering', '\u0428\u043a\u043e\u043b\u0430 \u0438\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u043e\u043d\u043d\u044b\u0445 \u0442\u0435\u0445\u043d\u043e\u043b\u043e\u0433\u0438\u0439 \u0438 \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u0438', '\u0410\u049b\u043f\u0430\u0440\u0430\u0442\u0442\u044b\u049b \u0442\u0435\u0445\u043d\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u0430\u0440 \u0436\u04d9\u043d\u0435 \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u044f \u043c\u0435\u043a\u0442\u0435\u0431\u0456', 'SITE, IT, IT and Engineering, \u0428\u0418\u0422\u0438\u0418, \u0410\u0422\u0418\u041c, \u0448\u043a\u043e\u043b\u0430 \u0438\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u043e\u043d\u043d\u044b\u0445 \u0442\u0435\u0445\u043d\u043e\u043b\u043e\u0433\u0438\u0439 \u0438 \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u0438, \u0430\u049b\u043f\u0430\u0440\u0430\u0442\u0442\u044b\u049b \u0442\u0435\u0445\u043d\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u0430\u0440 \u0436\u04d9\u043d\u0435 \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u044f \u043c\u0435\u043a\u0442\u0435\u0431\u0456, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '264', 'first-year support desk; dean''s office phone +7 727 357 42 42 (ext. 346, 348); site_1course@kbtu.kz; Instagram @kbtu.site', 'SITE'),
+      ('sam', 'School of Applied Mathematics', '\u0428\u043a\u043e\u043b\u0430 \u043f\u0440\u0438\u043a\u043b\u0430\u0434\u043d\u043e\u0439 \u043c\u0430\u0442\u0435\u043c\u0430\u0442\u0438\u043a\u0438', '\u049a\u043e\u043b\u0434\u0430\u043d\u0431\u0430\u043b\u044b \u043c\u0430\u0442\u0435\u043c\u0430\u0442\u0438\u043a\u0430 \u043c\u0435\u043a\u0442\u0435\u0431\u0456', 'SAM, Applied Mathematics, \u0428\u041f\u041c, \u049a\u041c\u041c, \u0448\u043a\u043e\u043b\u0430 \u043f\u0440\u0438\u043a\u043b\u0430\u0434\u043d\u043e\u0439 \u043c\u0430\u0442\u0435\u043c\u0430\u0442\u0438\u043a\u0438, \u049b\u043e\u043b\u0434\u0430\u043d\u0431\u0430\u043b\u044b \u043c\u0430\u0442\u0435\u043c\u0430\u0442\u0438\u043a\u0430 \u043c\u0435\u043a\u0442\u0435\u0431\u0456, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '317', 'dean''s office phone +7 727 357 42 42 (ext. 318, 319); n.zhylkybaeva@kbtu.kz, l.shylgaubayeva@kbtu.kz; Instagram @kbtu.sam', 'SAM'),
+      ('sce', 'School of Chemical Engineering', '\u0428\u043a\u043e\u043b\u0430 \u0445\u0438\u043c\u0438\u0447\u0435\u0441\u043a\u043e\u0439 \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u0438', '\u0425\u0438\u043c\u0438\u044f\u043b\u044b\u049b \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u044f \u043c\u0435\u043a\u0442\u0435\u0431\u0456', 'SCE, Chemical Engineering, Bekturov institute, \u0428\u0425\u0418, \u0425\u0418\u041c, \u0448\u043a\u043e\u043b\u0430 \u0445\u0438\u043c\u0438\u0447\u0435\u0441\u043a\u043e\u0439 \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u0438, \u0445\u0438\u043c\u0438\u044f\u043b\u044b\u049b \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u044f \u043c\u0435\u043a\u0442\u0435\u0431\u0456, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '112 (Institute of Chemical Sciences named after Bekturov, off campus)', 'dean''s office phone +7 727 357 42 42 (ext. 496); r.beissenov@kbtu.kz, a.mashrapova@kbtu.kz; Instagram @kbtu_sce', 'SCE'),
+      ('business', 'Business School', '\u0411\u0438\u0437\u043d\u0435\u0441 \u0448\u043a\u043e\u043b\u0430', '\u0411\u0438\u0437\u043d\u0435\u0441 \u043c\u0435\u043a\u0442\u0435\u0431\u0456', 'BS, Business, \u0411\u0428, \u0411\u041c, \u0431\u0438\u0437\u043d\u0435\u0441 \u0448\u043a\u043e\u043b\u0430, \u0431\u0438\u0437\u043d\u0435\u0441 \u043c\u0435\u043a\u0442\u0435\u0431\u0456, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '440/457', 'dean''s office phone +7 727 357 42 42 (ext. 350, 358); e.mukashev@kbtu.kz, a.yerdebayeva@kbtu.kz, a.chalova@kbtu.kz; Instagram @kbtu.bs', 'BS'),
+      ('ise', 'International School of Economics', '\u041c\u0435\u0436\u0434\u0443\u043d\u0430\u0440\u043e\u0434\u043d\u0430\u044f \u0448\u043a\u043e\u043b\u0430 \u044d\u043a\u043e\u043d\u043e\u043c\u0438\u043a\u0438', '\u0425\u0430\u043b\u044b\u049b\u0430\u0440\u0430\u043b\u044b\u049b \u044d\u043a\u043e\u043d\u043e\u043c\u0438\u043a\u0430 \u043c\u0435\u043a\u0442\u0435\u0431\u0456', 'ISE, Economics, International School of Economics, \u041c\u0428\u042d, \u0425\u042d\u041c, \u043c\u0435\u0436\u0434\u0443\u043d\u0430\u0440\u043e\u0434\u043d\u0430\u044f \u0448\u043a\u043e\u043b\u0430 \u044d\u043a\u043e\u043d\u043e\u043c\u0438\u043a\u0438, \u0445\u0430\u043b\u044b\u049b\u0430\u0440\u0430\u043b\u044b\u049b \u044d\u043a\u043e\u043d\u043e\u043c\u0438\u043a\u0430 \u043c\u0435\u043a\u0442\u0435\u0431\u0456, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '400A/403', 'dean''s office phone +7 727 357 42 42 (ext. 355, 383); a.bisembaev@kbtu.kz, s.mereke@kbtu.kz; Instagram @ise.ac', 'ISE'),
+      ('smsgt', 'School of Materials Science and Green Technologies', '\u0428\u043a\u043e\u043b\u0430 \u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u043e\u0432\u0435\u0434\u0435\u043d\u0438\u044f \u0438 \u0437\u0435\u043b\u0435\u043d\u044b\u0445 \u0442\u0435\u0445\u043d\u043e\u043b\u043e\u0433\u0438\u0439', '\u041c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u0442\u0430\u043d\u0443 \u0436\u04d9\u043d\u0435 \u0436\u0430\u0441\u044b\u043b \u0442\u0435\u0445\u043d\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u0430\u0440 \u043c\u0435\u043a\u0442\u0435\u0431\u0456', 'SMSGT, Materials Science, Green Technologies, \u0428\u041c\u0438\u0417\u0422, \u041c\u0416\u0422\u041c, \u0448\u043a\u043e\u043b\u0430 \u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u043e\u0432\u0435\u0434\u0435\u043d\u0438\u044f \u0438 \u0437\u0435\u043b\u0435\u043d\u044b\u0445 \u0442\u0435\u0445\u043d\u043e\u043b\u043e\u0433\u0438\u0439, \u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u0442\u0430\u043d\u0443 \u0436\u04d9\u043d\u0435 \u0436\u0430\u0441\u044b\u043b \u0442\u0435\u0445\u043d\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u0430\u0440 \u043c\u0435\u043a\u0442\u0435\u0431\u0456, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '102/105/410A', 'dean''s office phone +7 727 357 42 42 (ext. 473, 529); n.beisenkhanov@kbtu.kz, f.kapsalamova@kbtu.kz; Instagram @smsgt_kbtu', 'SMSGT'),
+      ('marine', 'Kazakhstan Maritime Academy', '\u041a\u0430\u0437\u0430\u0445\u0441\u0442\u0430\u043d\u0441\u043a\u0430\u044f \u043c\u043e\u0440\u0441\u043a\u0430\u044f \u0430\u043a\u0430\u0434\u0435\u043c\u0438\u044f', '\u049a\u0430\u0437\u0430\u049b\u0441\u0442\u0430\u043d \u0442\u0435\u04a3\u0456\u0437 \u0430\u043a\u0430\u0434\u0435\u043c\u0438\u044f\u0441\u044b', 'KMA, Maritime Academy, \u041a\u041c\u0410, \u049a\u0422\u0410, \u043a\u0430\u0437\u0430\u0445\u0441\u0442\u0430\u043d\u0441\u043a\u0430\u044f \u043c\u043e\u0440\u0441\u043a\u0430\u044f \u0430\u043a\u0430\u0434\u0435\u043c\u0438\u044f, \u049b\u0430\u0437\u0430\u049b\u0441\u0442\u0430\u043d \u0442\u0435\u04a3\u0456\u0437 \u0430\u043a\u0430\u0434\u0435\u043c\u0438\u044f\u0441\u044b, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '255', 'dean''s office phone +7 727 357 42 42 (ext. 390, 395); r.biktashev@kbtu.kz, g.nurlaeva@kbtu.kz; Instagram @kma.kbtu', 'KMA'),
+      ('sss', 'School of Social Sciences', '\u0428\u043a\u043e\u043b\u0430 \u0441\u043e\u0446\u0438\u0430\u043b\u044c\u043d\u044b\u0445 \u043d\u0430\u0443\u043a', '\u04d8\u043b\u0435\u0443\u043c\u0435\u0442\u0442\u0456\u043a \u0493\u044b\u043b\u044b\u043c\u0434\u0430\u0440 \u043c\u0435\u043a\u0442\u0435\u0431\u0456', 'SSS, Social Sciences, \u0428\u0421\u041d, \u04d8\u0492\u041c, \u0448\u043a\u043e\u043b\u0430 \u0441\u043e\u0446\u0438\u0430\u043b\u044c\u043d\u044b\u0445 \u043d\u0430\u0443\u043a, \u04d9\u043b\u0435\u0443\u043c\u0435\u0442\u0442\u0456\u043a \u0493\u044b\u043b\u044b\u043c\u0434\u0430\u0440 \u043c\u0435\u043a\u0442\u0435\u0431\u0456, \u0434\u0435\u043a\u0430\u043d\u0430\u0442, \u0434\u0435\u043a\u0430\u043d, dean', '332/333', 'dean''s office phone +7 727 357 42 42 (ext. 400, 405); m.kusaiyn@kbtu.kz, a.kalmurza@kbtu.kz', 'SSS')
+      ) SELECT 'dean', v.*, strftime('%s', 'now'), strftime('%s', 'now') FROM v WHERE true
+      ON CONFLICT(code) DO UPDATE SET name_ru = excluded.name_ru, name_kk = excluded.name_kk,
+        aliases = excluded.aliases, room = excluded.room, location = excluded.location, school = excluded.school,
+        verified_at = excluded.verified_at, updated_at = excluded.updated_at;"""),
+    # my choice for a thumbs down in the assistant (assistant.DISLIKE_YES): send=1 keeps its question and answer, 0 only counts
+    (313, """CREATE TABLE kri_dislike (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      send INTEGER NOT NULL CHECK (send IN (0, 1)),
+      at INTEGER NOT NULL) STRICT;"""),
+    # Organisations' lists, "is this you?" (logic/claims.py), in place of profile_suggestions. Its rows were kept under
+    # the policy's "up to 30 days" and are dropped, never moved into rows that wait for good.
+    (314, """CREATE TABLE import_batches (  -- a list loaded; holds no row's data
+      id INTEGER PRIMARY KEY,
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      sheet TEXT NOT NULL,
+      sha256 BLOB NOT NULL UNIQUE,                    -- the same file twice is refused
+      n_rows INTEGER NOT NULL,
+      created_at INTEGER NOT NULL) STRICT;
+    CREATE INDEX import_batches_by_org ON import_batches(org_id, created_at);
+    CREATE INDEX import_batches_by_admin ON import_batches(admin_id);
+    CREATE TABLE pending_claims (  -- a list's row, waiting (with no end date) for its person's answer
+      id INTEGER PRIMARY KEY,
+      batch_id INTEGER NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,  -- whose it is, once matched
+      tg_id INTEGER,
+      username TEXT,                                  -- lowercase, no @
+      phone TEXT,                                     -- +7XXXXXXXXXX
+      student_id TEXT,
+      first_name TEXT,                                -- the names check a match, never make one
+      last_name TEXT,
+      fields TEXT NOT NULL DEFAULT '{}',              -- JSON the card offers: phone, school, course
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),  -- answered: all of the above but user_id is cleared
+      created_at INTEGER NOT NULL,
+      answered_at INTEGER,
+      CHECK (status != 'pending' OR tg_id IS NOT NULL OR username IS NOT NULL OR phone IS NOT NULL OR student_id IS NOT NULL)) STRICT;
+    CREATE INDEX pending_claims_by_batch ON pending_claims(batch_id);
+    CREATE INDEX pending_claims_by_user ON pending_claims(user_id);
+    CREATE INDEX pending_claims_by_tg ON pending_claims(tg_id);
+    CREATE INDEX pending_claims_by_username ON pending_claims(username);
+    CREATE INDEX pending_claims_by_phone ON pending_claims(phone);
+    CREATE INDEX pending_claims_by_sid ON pending_claims(student_id);
+    ALTER TABLE suggestion_consents ADD COLUMN batch_id INTEGER REFERENCES import_batches(id) ON DELETE SET NULL;
+    CREATE INDEX suggestion_consents_by_batch ON suggestion_consents(batch_id);
+    DROP TABLE profile_suggestions;"""),
+    # "Sunday at KBTU" (logic/sunday.py): the last yes to the location check and that day's tries; never a coordinate
+    (315, """CREATE TABLE sunday_tries (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consent TEXT NOT NULL,
+      consent_at INTEGER NOT NULL,
+      day INTEGER NOT NULL,
+      tries INTEGER NOT NULL) STRICT;"""),
+    # Wrong codes typed at a bot sign-in: an attempt dies after web_auth.BOT_TRIES.
+    (316, "ALTER TABLE web_bot_logins ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;"),
+    # Dec 11: Student services is now the Department of Youth Policy, in 729; 155 is the psychologist's office
+    (317, """UPDATE campus_places SET name_en = 'Department of Youth Policy (DMP)', name_ru = '\u0414\u0435\u043f\u0430\u0440\u0442\u0430\u043c\u0435\u043d\u0442 \u043c\u043e\u043b\u043e\u0434\u0435\u0436\u043d\u043e\u0439 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0438 (DMP)',
+        name_kk = '\u0416\u0430\u0441\u0442\u0430\u0440 \u0441\u0430\u044f\u0441\u0430\u0442\u044b \u0434\u0435\u043f\u0430\u0440\u0442\u0430\u043c\u0435\u043d\u0442\u0456', aliases = 'DMP, Student services, Student Affairs, \u0414\u041c\u041f, \u0440\u0430\u0431\u043e\u0442\u0430 \u0441\u043e \u0441\u0442\u0443\u0434\u0435\u043d\u0442\u0430\u043c\u0438, \u0441\u0442\u0443\u0434\u0435\u043d\u0442\u0442\u0435\u0440\u043c\u0435\u043d \u0436\u04b1\u043c\u044b\u0441',
+        room = '729', location = NULL, verified_at = strftime('%s', 'now'), updated_at = strftime('%s', 'now') WHERE code = 'students';
+    INSERT INTO campus_places (kind, code, name_en, name_ru, name_kk, aliases, room, verified_at, updated_at)
+      VALUES ('place', 'psychologist', 'Psychologist''s office', '\u041a\u0430\u0431\u0438\u043d\u0435\u0442 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0430', '\u041f\u0441\u0438\u0445\u043e\u043b\u043e\u0433 \u043a\u0430\u0431\u0438\u043d\u0435\u0442\u0456',
+        'psychological service, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0441\u043b\u0443\u0436\u0431\u0430, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u044b\u049b \u049b\u044b\u0437\u043c\u0435\u0442', '155', strftime('%s', 'now'), strftime('%s', 'now'))
+      ON CONFLICT(code) DO UPDATE SET room = excluded.room, updated_at = excluded.updated_at;"""),
+    # Announcements found in group chats (logic/groupfind.py): the groups and the admin's switch; the candidates
+    (318, """CREATE TABLE group_reads (
+      chat_id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',                  -- its public @name
+      bot INTEGER NOT NULL DEFAULT 0,                 -- our bot is in it (else only the userbot)
+      mode INTEGER CHECK (mode IN (0, 1))             -- the admin's word; NULL: groupfind.reads decides
+    ) STRICT;
+    CREATE TABLE group_found (
+      id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      place TEXT NOT NULL,
+      starts_at INTEGER NOT NULL,
+      form TEXT NOT NULL,                             -- the model's form, JSON
+      link TEXT,
+      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+      done_at INTEGER,                                -- an org's draft now, or dismissed
+      at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX group_found_starts ON group_found(starts_at);
+    CREATE INDEX group_found_event ON group_found(event_id);"""),
+    # "The creator may see my name and phone" is gone (owner, Dec 11): the answers, the phones and their log rows with it
+    (319, """DROP TABLE name_share;
+    DELETE FROM audit_log WHERE action = 'name_share';"""),
+    # SITE's Senate was there twice (owner, Dec 11): club 45 goes into the school's own org 5 and is hidden, its own member
+    # rows kept (the way back: the org_merge line). Anywhere else the two don't match and nothing happens.
+    (320, """CREATE TEMP TABLE mrg AS SELECT a.id AS src, b.id AS dst FROM orgs a, orgs b
+      WHERE a.id = 45 AND a.slug = 'sitesenate' AND a.status = 'active' AND b.id = 5 AND b.slug = 'site' AND b.status = 'active';
+    CREATE TEMP TABLE mrg_in AS SELECT m.user_id, CASE WHEN m.role = 'president' AND EXISTS (SELECT 1 FROM org_members
+        WHERE org_id = dst AND role = 'president') THEN 'vice' ELSE m.role END AS role FROM mrg JOIN org_members m ON m.org_id = src
+      WHERE m.user_id NOT IN (SELECT user_id FROM org_members WHERE org_id = dst)
+        AND m.user_id NOT IN (SELECT user_id FROM org_bans WHERE org_id = dst);
+    INSERT INTO audit_log (action, target, data, at) SELECT 'org_merge', 'org:' || src, json_object('into', dst,
+        'posts', (SELECT json_group_array(id) FROM posts WHERE org_id = src), 'chats', (SELECT json_group_array(id) FROM chats WHERE org_id = src),
+        'main', (SELECT id FROM chats WHERE org_id = src AND main = 1),
+        'short_links', (SELECT json_group_array(slug) FROM short_links WHERE org_id = src),
+        'subscribers', (SELECT json_group_array(user_id) FROM subscriptions WHERE org_id = src
+          AND user_id NOT IN (SELECT user_id FROM subscriptions WHERE org_id = dst)),
+        'links_before', (SELECT links FROM orgs WHERE id = dst)), unixepoch() FROM mrg;
+    INSERT INTO org_members (org_id, user_id, role, joined_at, role_id) SELECT dst, user_id, x.role, unixepoch(),
+      (SELECT id FROM org_roles WHERE org_id = dst AND fixed = 1 AND level = x.role) FROM mrg, mrg_in x;
+    INSERT INTO audit_log (action, target, data, at) SELECT 'role_change', 'user:' || user_id,
+      json_object('org', dst, 'role', role, 'by', 'merge of org ' || src), unixepoch() FROM mrg, mrg_in;
+    INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) SELECT user_id, dst, s.created_at FROM mrg JOIN subscriptions s ON s.org_id = src;
+    UPDATE posts SET org_id = dst FROM mrg WHERE org_id = src;
+    UPDATE auto_events SET org_id = dst FROM mrg WHERE org_id = src;
+    UPDATE short_links SET org_id = dst FROM mrg WHERE org_id = src;
+    -- a group's sync and its place (the old club's departments) don't come along: the school's leaders link it anew
+    INSERT INTO audit_log (action, target, data, at) SELECT 'chat_sync_unlink', 'chat:' || chat_id,
+      json_object('org', org_id, 'kind', kind, 'tag', tag_id), unixepoch() FROM mrg JOIN chat_sync ON org_id = src;
+    DELETE FROM chat_sync WHERE org_id IN (SELECT src FROM mrg);
+    DELETE FROM chat_place WHERE org_id IN (SELECT src FROM mrg);
+    UPDATE chats SET org_id = dst, main = main AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.org_id = dst AND c.main = 1) FROM mrg WHERE org_id = src;
+    UPDATE orgs SET links = (SELECT json_group_array(value) FROM (SELECT j.value, MIN(o.id = src) AS late, MIN(j.key) AS nth
+        FROM orgs o, json_each(CASE WHEN json_valid(o.links) THEN o.links ELSE '[]' END) j WHERE o.id IN (src, dst)
+        GROUP BY j.value ORDER BY late, nth LIMIT 6)) FROM mrg WHERE orgs.id = dst;
+    UPDATE orgs SET status = 'hidden' FROM mrg WHERE orgs.id = src;
+    INSERT INTO audit_log (action, target, data, at) SELECT 'org_hide', 'org:' || src, json_object('hidden', json('true'), 'by', 'merge into org ' || dst), unixepoch() FROM mrg;
+    DROP TABLE mrg_in;
+    DROP TABLE mrg;"""),
+    # Dec 12: 149 is chief psychologist Melita; 155 is the other psychologists. DMP stays in 729.
+    (321, """UPDATE campus_places SET name_en = 'Psychological service: other psychologists',
+        name_ru = '\u041f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0441\u043b\u0443\u0436\u0431\u0430: \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438', name_kk = '\u041f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u044b\u049b \u049b\u044b\u0437\u043c\u0435\u0442: \u0431\u0430\u0441\u049b\u0430 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0442\u0430\u0440',
+        room = '155', location = NULL, verified_at = unixepoch(), updated_at = unixepoch() WHERE code = 'psychologist';
+    INSERT INTO campus_places (kind, code, name_en, name_ru, name_kk, aliases, room, verified_at, updated_at)
+      VALUES ('place', 'chief_psychologist', 'Chief psychologist Melita', '\u0413\u043b\u0430\u0432\u043d\u044b\u0439 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433 \u041c\u0435\u043b\u0438\u0442\u0430', '\u0411\u0430\u0441 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433 \u041c\u0435\u043b\u0438\u0442\u0430',
+        'psychological service, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u0441\u043b\u0443\u0436\u0431\u0430, \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0438\u044f\u043b\u044b\u049b \u049b\u044b\u0437\u043c\u0435\u0442', '149', unixepoch(), unixepoch())
+      ON CONFLICT(code) DO UPDATE SET name_en = excluded.name_en, name_ru = excluded.name_ru, name_kk = excluded.name_kk,
+        room = excluded.room, location = NULL, verified_at = excluded.verified_at, updated_at = excluded.updated_at;"""),
+    # Code attempts cannot cross into the explicit Telegram approval flow.
+    (322, """DELETE FROM web_bot_logins;
+    ALTER TABLE web_bot_logins DROP COLUMN tries;
+    ALTER TABLE web_bot_logins ADD COLUMN device TEXT NOT NULL DEFAULT '';
+    ALTER TABLE web_bot_logins ADD COLUMN approval BLOB;
+    ALTER TABLE web_bot_logins ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0, 1));
+    CREATE UNIQUE INDEX web_bot_logins_approval ON web_bot_logins(approval);"""),
+    # Invalidate old approvals. A delivered session keeps its private revocation button until it ends.
+    (323, """DELETE FROM web_bot_logins;
+    DROP INDEX web_bot_logins_approval;
+    ALTER TABLE web_bot_logins DROP COLUMN approval;
+    ALTER TABLE web_bot_logins DROP COLUMN confirmed;
+    ALTER TABLE web_bot_logins DROP COLUMN profile;
+    ALTER TABLE web_bot_logins ADD COLUMN session BLOB REFERENCES web_sessions(digest) ON DELETE SET NULL;
+    ALTER TABLE web_bot_logins ADD COLUMN revocation BLOB;
+    ALTER TABLE web_bot_logins ADD COLUMN notified INTEGER NOT NULL DEFAULT 0 CHECK (notified IN (0, 1));
+    CREATE UNIQUE INDEX web_bot_logins_revocation ON web_bot_logins(revocation);
+    CREATE INDEX web_bot_logins_session ON web_bot_logins(session);"""),
+    # Recover a lost collection response without minting another session.
+    (324, "ALTER TABLE web_bot_logins ADD COLUMN collected_at INTEGER;"),
+    (325, """CREATE TABLE chess_tournaments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      format TEXT NOT NULL CHECK (format IN ('round_robin', 'knockout')),
+      capacity INTEGER NOT NULL CHECK (capacity BETWEEN 2 AND 32),
+      control TEXT NOT NULL,
+      legs INTEGER NOT NULL CHECK (legs IN (1, 2)),
+      state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'running', 'finished', 'cancelled')),
+      created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX chess_tournaments_creator ON chess_tournaments(created_by);
+    CREATE TABLE chess_tournament_entries (
+      tournament_id INTEGER NOT NULL REFERENCES chess_tournaments(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      status TEXT NOT NULL CHECK (status IN ('invited', 'pending', 'confirmed', 'declined')),
+      consent_at INTEGER,
+      PRIMARY KEY (tournament_id, user_id)
+    ) STRICT;
+    CREATE INDEX chess_tournament_entries_user ON chess_tournament_entries(user_id);
+    CREATE TABLE chess_tournament_ties (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tournament_id INTEGER NOT NULL REFERENCES chess_tournaments(id) ON DELETE CASCADE,
+      target INTEGER NOT NULL,
+      previous INTEGER NOT NULL,
+      control TEXT NOT NULL,
+      legs INTEGER NOT NULL CHECK (legs IN (1, 2)),
+      UNIQUE (tournament_id, target, previous)
+    ) STRICT;
+    CREATE TABLE chess_tournament_matches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tournament_id INTEGER NOT NULL REFERENCES chess_tournaments(id) ON DELETE CASCADE,
+      tie_id INTEGER REFERENCES chess_tournament_ties(id) ON DELETE CASCADE,
+      round INTEGER NOT NULL,
+      slot INTEGER NOT NULL,
+      a INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      b INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      winner INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+      UNIQUE (tournament_id, tie_id, round, slot)
+    ) STRICT;
+    CREATE INDEX chess_tournament_matches_main ON chess_tournament_matches(tournament_id, round, slot) WHERE tie_id IS NULL;
+    CREATE TABLE chess_tournament_games (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      match_id INTEGER NOT NULL REFERENCES chess_tournament_matches(id) ON DELETE CASCADE,
+      leg INTEGER NOT NULL CHECK (leg IN (1, 2)),
+      game_id INTEGER UNIQUE REFERENCES chess_games(id) ON DELETE SET NULL,
+      a_ready INTEGER,
+      b_ready INTEGER,
+      result TEXT CHECK (result IN ('w', 'b', 'draw', 'void')),
+      white_accuracy REAL CHECK (white_accuracy BETWEEN 0 AND 100),
+      black_accuracy REAL CHECK (black_accuracy BETWEEN 0 AND 100),
+      UNIQUE (match_id, leg)
+    ) STRICT;"""),
+    # Watching a tournament board requires both players to opt in when ready.
+    (326, """ALTER TABLE chess_tournament_games ADD COLUMN a_watch INTEGER NOT NULL DEFAULT 0 CHECK (a_watch IN (0, 1));
+    ALTER TABLE chess_tournament_games ADD COLUMN b_watch INTEGER NOT NULL DEFAULT 0 CHECK (b_watch IN (0, 1));"""),
+    # Preserve the existing parent tables and rebuild only the fixture slots, which have no referencing tables.
+    (327, """ALTER TABLE chess_tournaments ADD COLUMN knockout_legs INTEGER CHECK (knockout_legs IS NULL OR (knockout_legs BETWEEN 3 AND 10 AND format = 'knockout'));
+    ALTER TABLE chess_tournaments ADD COLUMN finished_at INTEGER;
+    UPDATE chess_tournaments SET finished_at = unixepoch() WHERE state IN ('finished', 'cancelled');
+    ALTER TABLE chess_tournament_games RENAME TO chess_tournament_games_old;
+    CREATE TABLE chess_tournament_games (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      match_id INTEGER NOT NULL REFERENCES chess_tournament_matches(id) ON DELETE CASCADE,
+      leg INTEGER NOT NULL CHECK (leg BETWEEN 1 AND 10),
+      game_id INTEGER UNIQUE REFERENCES chess_games(id) ON DELETE SET NULL,
+      a_ready INTEGER,
+      b_ready INTEGER,
+      result TEXT CHECK (result IN ('w', 'b', 'draw', 'void')),
+      white_accuracy REAL CHECK (white_accuracy BETWEEN 0 AND 100),
+      black_accuracy REAL CHECK (black_accuracy BETWEEN 0 AND 100),
+      a_watch INTEGER NOT NULL DEFAULT 0 CHECK (a_watch IN (0, 1)),
+      b_watch INTEGER NOT NULL DEFAULT 0 CHECK (b_watch IN (0, 1)),
+      UNIQUE (match_id, leg)
+    ) STRICT;
+    INSERT INTO chess_tournament_games
+      SELECT id, match_id, leg, game_id, a_ready, b_ready, result, white_accuracy, black_accuracy, a_watch, b_watch
+      FROM chess_tournament_games_old;
+    DELETE FROM sqlite_sequence WHERE name = 'chess_tournament_games';
+    UPDATE sqlite_sequence SET name = 'chess_tournament_games' WHERE name = 'chess_tournament_games_old';
+    DROP TABLE chess_tournament_games_old;"""),
+    # Expire tournament data and remove legacy invitations and unverified accuracy.
+    (328, """ALTER TABLE chess_tournaments ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE chess_games ADD COLUMN tournament_id INTEGER REFERENCES chess_tournaments(id) ON DELETE CASCADE;
+    UPDATE chess_games SET tournament_id = (SELECT m.tournament_id FROM chess_tournament_games g
+        JOIN chess_tournament_matches m ON m.id = g.match_id WHERE g.game_id = chess_games.id)
+        WHERE id IN (SELECT game_id FROM chess_tournament_games WHERE game_id IS NOT NULL);
+    CREATE INDEX chess_games_tournament ON chess_games(tournament_id) WHERE tournament_id IS NOT NULL;
+    UPDATE chess_tournaments SET expires_at = CASE WHEN finished_at IS NOT NULL THEN finished_at + 2592000
+        ELSE MIN(created_at + 7776000, MAX(created_at, COALESCE((SELECT MAX(COALESCE(g.ended_at, g.started_at / 1000))
+            FROM chess_games g WHERE g.tournament_id = chess_tournaments.id), created_at)) + 2592000) END;
+    CREATE INDEX chess_tournaments_expires ON chess_tournaments(expires_at);
+    DELETE FROM chess_tournament_entries WHERE status = 'invited' OR consent_at IS NULL;
+    ALTER TABLE chess_tournament_games DROP COLUMN white_accuracy;
+    ALTER TABLE chess_tournament_games DROP COLUMN black_accuracy;
+    ALTER TABLE chess_players ADD COLUMN game_alerts INTEGER NOT NULL DEFAULT 0 CHECK (game_alerts IN (0, 1));
+    DELETE FROM bot_outbox WHERE kind IN ('chess_started', 'chess_finished');"""),
+    # Forum comments live in the app: a Telegram comment's words and its author's Telegram display name from now on (older
+    # rows stay NULL: not imported); an app comment may be anonymous, under a nick of its own (the account stays on the row
+    # for caps, deletion and account erasure, as an anonymous post's does; never in an answer).
+    (329, """ALTER TABLE fchan_comments ADD COLUMN body TEXT;
+    ALTER TABLE fchan_comments ADD COLUMN name TEXT;
+    ALTER TABLE fchan_signed ADD COLUMN anon INTEGER NOT NULL DEFAULT 0 CHECK (anon IN (0, 1));
+    ALTER TABLE fchan_signed ADD COLUMN nick_a INTEGER;
+    ALTER TABLE fchan_signed ADD COLUMN nick_n INTEGER;"""),
+    # One seasonal application per student; the index arbitrates simultaneous nickname claims.
+    (330, """CREATE TABLE mc_applications (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        discord TEXT NOT NULL CHECK (length(discord) BETWEEN 1 AND 80),
+        join_code TEXT NOT NULL UNIQUE,
+        consent TEXT NOT NULL,
+        consent_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );"""),
+    # The organizer's game server pulls its whitelist with one revocable token per org; only its digest is kept.
+    (331, """CREATE TABLE mc_sync_tokens (
+        org_id INTEGER PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
+        digest BLOB NOT NULL UNIQUE,
+        created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL,
+        fetched_at INTEGER
+    );"""),
+    # Sign-in notices have no callback; preserve pending logins and their browser sessions.
+    (332, """DROP INDEX web_bot_logins_revocation;
+    ALTER TABLE web_bot_logins DROP COLUMN revocation;"""),
+    # Private answers never enter public reply, moderation, feed-face or Telegram queries.
+    (333, """ALTER TABLE fchan_posts ADD COLUMN sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1));
+    ALTER TABLE fchan_posts ADD COLUMN answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1));
+    CREATE INDEX fchan_posts_guarantee ON fchan_posts(posted_at) WHERE answer_guarantee = 1 AND status = 'live';
+    CREATE TABLE fchan_private (
+        id INTEGER PRIMARY KEY,
+        post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body TEXT NOT NULL,
+        anon INTEGER NOT NULL CHECK (anon IN (0, 1)),
+        nick_a INTEGER,
+        nick_n INTEGER,
+        created_at INTEGER NOT NULL,
+        consent TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
+    ) STRICT;
+    CREATE INDEX fchan_private_post ON fchan_private(post_id, created_at);
+    CREATE INDEX fchan_private_user ON fchan_private(user_id, created_at);
+    CREATE TABLE fchan_guarantee (
+        post_id INTEGER PRIMARY KEY REFERENCES fchan_posts(id) ON DELETE CASCADE,
+        started_at INTEGER NOT NULL,
+        finished_at INTEGER,
+        body TEXT
+    ) STRICT;"""),
+
 ]

@@ -292,7 +292,7 @@ def audit(con, v: Viewer) -> list[dict]:
     """The owner's log of everything done with power: the last 200."""
     if not _owner(con, v):
         raise ApiError("forbidden")
-    found = rows(con, "SELECT * FROM audit_log ORDER BY id DESC LIMIT 200")
+    found = rows(con, "SELECT * FROM audit_log WHERE action != 'web_sign_in' ORDER BY id DESC LIMIT 200")
     # the actors and the targets named, each read once for the page: one or two queries per row would be up to 400 for 200 rows
     ids = lambda k: {int(t) for a in found if (x := a["target"].partition(":"))[0] == k and (t := x[2]).isdigit()}  # noqa: E731
     uids = [*({a["actor_id"] for a in found if a["actor_id"]} | ids("user"))]
@@ -433,5 +433,6 @@ def admin_set_role(con, v: Viewer, oid: int, body: dict) -> dict:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import clubs, core, santa, search  # noqa: E402
-from .clubs import UNDO_WAIT, _official, create_org, no_emoji  # noqa: E402
+from .clubs import UNDO_WAIT, _official, create_org  # noqa: E402
+from .orgnames import no_emoji  # noqa: E402
 from .seats import joined, notify  # noqa: E402

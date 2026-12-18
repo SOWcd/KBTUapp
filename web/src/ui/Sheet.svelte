@@ -16,26 +16,28 @@
   import { unsent } from './guard';
 
   // heading: the sheet's title in its own header row, at the top, wrapping, never cut (the design system: 50 of 56 Russian
-  // titles didn't fit the capsule at 320 px); the capsule then shows the sheet's icon alone. actions: that row's
-  // buttons on the right (a Toolbar, a ⋯).
-  // title: the old way, what the capsule says while this sheet is on top; icon: a small mark before it
+  // titles didn't fit the capsule at 320 px). actions: that row's buttons on the right (a ⋯, for example).
+  // title: what the capsule says while this sheet is on top, beside the icon: the short name of the place ("Games",
+  // "My CV"), as a tab's capsule names its tab. Every sheet gives one; a heading with no title leaves the icon alone there
   // hold: while it says true, a close (Back, scrim, pull) is turned back — the sheet springs home and onhold runs (ask first).
   // Without one, text typed here and not sent asks before a hand closes it (a pull lost a club's application).
   // see: the page stays bright above it and the sheet takes at most the lower part, so what it changes shows live above
   // (my lanyard while I dress it)
   // shut: opened out of a round button (the iris), it closes back into that place, the same circle the other way; a
   // pull closes as a pull does, down from under the finger
+  // bleed: its content starts with a picture that takes the sheet's top edge to edge; the grip lies on it
+  // glassfoot: the footer is a glass bar; the body shows through it instead of dissolving above it.
   // Sizes by one rule: WORK (many steps, minutes: admin, registry, event management, forms) is `full`,
   // the whole screen under the capsule, closed by Back only (a pull must not drop work); LOOKING at one thing is `tall`,
   // up to the capsule; ONE DECISION is neither: as tall as its content. A sheet whose content arrives after it opens is
   // `tall` too: its height then never changes under the eye.
-  type Props = { overlay: Overlay; title?: string; heading?: string; actions?: Snippet; icon?: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean;
+  type Props = { overlay: Overlay; title?: string; heading?: string; actions?: Snippet; icon?: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; glassfoot?: boolean; bleed?: boolean;
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void };
-  let { overlay, title = '', heading, actions, icon, tall = false, full = false, see = false, shut = false, children, footer, opener, hold, onhold }: Props = $props();
+  let { overlay, title = '', heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
-  $effect(() => { overlay.title = heading ?? title; overlay.icon = icon; overlay.mark = heading != null; });
+  $effect(() => { overlay.title = title || heading || ''; overlay.icon = icon; overlay.mark = heading != null && !title; });
 
   let panel: HTMLDivElement;
   let scrim: HTMLDivElement;
@@ -103,24 +105,29 @@
   // tall or full one) raises the footer over the body, which is clipped there and gets as much more room to scroll.
   // One tween on the keyboard's timing, retargeted as the steps come; inline styles on three boxes per frame, no
   // layout. A body whose end sat on its bottom edge (a chat, the assistant's greeting) keeps it there, above the footer.
-  let kbNow = 0, kbFrom = 0, kbTo = 0, kbT0 = 0, kbEnd = 0, kbRaf = 0, free = 0, pinFrom = -1, pinMax = Infinity, natMax = 0, inFrom = 0, roomPx = 0;
-  const innerOf = (k: number) => Math.max(0, k - free);
+  let kbNow = 0, kbFrom = 0, kbTo = 0, kbT0 = 0, kbEnd = 0, kbRaf = 0, free = 0, pinFrom = -1, pinMax = Infinity, natMax = 0, inFrom = 0, roomPx = 0, padB = 0;
+  const innerOf = (k: number) => Math.max(0, k - free - padB); // how far the footer rides (the body's room)
   const freeAbove = () => (full ? 0 : roomAbove(panel));
   function setRoom(px: number) { if (px !== roomPx) { roomPx = px; body.style.setProperty('--kb-room', `${px}px`); } }
   function place(k: number) {
     const lift = Math.min(k, free), inner = k - lift;
     panel.style.translate = lift ? `0 ${-lift}px` : '';
-    if (foot) { foot.style.translate = inner ? `0 ${-inner}px` : ''; body.style.clipPath = inner ? `inset(0 0 ${inner}px)` : ''; }
+    // the footer's bottom padding (the home bar's safe area and its margin) lies under the keyboard: the footer's
+    // content lands right on the keyboard's top, not that far above it (the assistant's bar floated ~46 px high)
+    const up = innerOf(k);
+    if (foot) { foot.style.translate = up ? `0 ${-up}px` : ''; body.style.clipPath = inner ? `inset(0 0 ${inner}px)` : ''; }
     // pinned: rides along; else never past what the room will allow (going down, the scroll eases back instead of
     // jumping when the room goes at the end)
-    const cap = natMax + inner;
-    if (pinFrom >= 0) body.scrollTop = Math.min(pinMax, cap, pinFrom + inner - inFrom);
+    const cap = natMax + up;
+    if (pinFrom >= 0) body.scrollTop = Math.min(pinMax, cap, pinFrom + up - inFrom);
     else if (body.scrollTop > cap) body.scrollTop = cap;
   }
   function ride(k: number) {
     if (!panel || gone || k === kbTo) return;
     const rest = !kbTo && !kbNow;
-    if (rest) free = freeAbove(); // measured as it starts to rise, with the sheet at rest
+    // measured as it starts to rise, with the sheet at rest; the footer's padding then holds still: Telegram iOS
+    // reports a bottom safe area of 0 once its webview stops above the keyboard, and the bar sank by the home bar's 34 px
+    if (rest) { free = freeAbove(); padB = foot ? parseFloat(getComputedStyle(foot).paddingBottom) || 0 : 0; if (foot) foot.style.paddingBottom = `${padB}px`; }
     // a step while it moves (iOS and Android may report the keyboard in parts) finishes the same motion, not a new one.
     // A rise from rest counts from a frame back: the keyboard's first frame shows with ours, ours must not show nothing
     const now = performance.now() - (rest ? 16 : 0), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : k > kbNow ? riseMs() : KB_MS;
@@ -141,7 +148,7 @@
       const x = Math.min(1, Math.max(0, (now - kbT0) / (kbEnd - kbT0))); // a frame's time can be from before the call
       place((kbNow = kbFrom + (kbTo - kbFrom) * kbEase(x)));
       if (x < 1) kbRaf = requestAnimationFrame(step);
-      else { setRoom(innerOf(kbTo)); pinFrom = -1; }
+      else { setRoom(innerOf(kbTo)); pinFrom = -1; if (!kbTo && foot) foot.style.paddingBottom = ''; }
     };
     kbRaf = requestAnimationFrame(step);
   }
@@ -152,8 +159,12 @@
   function leave(fromY = 0) {
     if (gone) return;
     gone = true;
-    // No first layout yet, so there is nothing on screen to animate out.
-    if (!lift) { removeOverlay(overlay.id); return; }
+    stop(); // Back can dismiss while a finger is still down; the leaving sheet must release its blocking move listener.
+    // Back before layout, or a full-screen flight with reduced motion, completes immediately.
+    if (!lift || (full && shut && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      removeOverlay(overlay.id);
+      return;
+    }
     // a leaving sheet takes no taps: its buttons are swallowed here, and the scrim's close finds it gone. Was: pointer-events
     // none on the panel and the scrim (a tap went through to what is under), but on iPhone a swipe that starts on a
     // pointer-events: none layer latches the scroll to the document (WebKit bug 222654): Back, a swipe at once within the
@@ -196,7 +207,8 @@
   // ---- pull to close ----
   let startX = 0, startY = 0, currentY = 0, dragging = false, decided = false, lastY = 0, lastT = 0, v = 0;
   function onStart(e: TouchEvent) {
-    if (full || e.touches.length !== 1) return;
+    stop(); // a pull whose end never came (the app left mid-pull) would hold this swipe
+    if (gone || full || e.touches.length !== 1) return;
     const inBody = body.contains(e.target as Node);
     if (inBody && body.scrollTop > innerOf(kbNow)) return; // the list scrolls first (what the keyboard's room added is no scroll)
     if ((e.target as Element).closest?.('textarea, [role=slider]')) return; // a long text scrolls itself (dragging it closed the memo); a slider drags its own way
@@ -249,13 +261,20 @@
     panel.addEventListener('touchcancel', onEnd);
     panel.addEventListener('focusin', guard.focusin);
     chrome = hideChrome();
-    return () => { ro.disconnect(); cancelAnimationFrame(kbRaf); chrome(); back(); };
+    return () => {
+      stop();
+      panel.removeEventListener('touchstart', onStart);
+      panel.removeEventListener('touchend', onEnd);
+      panel.removeEventListener('touchcancel', onEnd);
+      panel.removeEventListener('focusin', guard.focusin);
+      ro.disconnect(); cancelAnimationFrame(kbRaf); chrome(); back();
+    };
   });
 </script>
 
 <!-- (the second tap of a double tap on what opened it lands on the new scrim: not a close) -->
 <div class="scrim" class:clear={see} bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
-<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
+<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:bleed class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
   {#if !full}<div class="grip" aria-hidden="true"></div>{/if}
   <!-- the scroll edge: what scrolls up fades out under the top (the grip, the capsule) instead of running into it -->
   <!-- (past the keyboard's room: the assistant's greeting lifted over the keyboard is not "scrolled under the top") -->
@@ -305,6 +324,9 @@
   .scrim.clear { background: transparent; }
   .see { max-height: 56%; }
   .grip { position: relative; flex: none; width: 38px; height: 5px; border-radius: var(--r-full); background: var(--line-2); margin: 8px auto 4px; }
+  /* a picture at the very top: the grip over it (white, a shadow under it: any picture), the body from the sheet's edge */
+  .bleed .grip { position: absolute; left: 50%; top: 0; z-index: 1; margin-left: -19px; background: rgba(255, 255, 255, 0.72); box-shadow: 0 0 6px rgba(0, 0, 0, 0.35); pointer-events: none; }
+  .bleed .body { padding-top: 0; }
   /* isolate: the body now runs under the footer, and a z-index inside it (a card's layers) must never rise over the islands */
   .body { position: relative; isolation: isolate; flex: 1; --pb: calc(var(--s-6) + var(--safe-bottom)); padding: 6px calc(var(--gutter) - var(--gap)) var(--pb); scroll-padding-bottom: calc(var(--kb-room, 0px) + var(--foot-h, 0px)); }
   /* (scroll-padding: a scrollIntoView to the end, the newest message, stops above the raised footer) */
@@ -322,6 +344,8 @@
   .foot::before { content: ''; position: absolute; inset: calc(var(--s-5) * -1) 0 0; z-index: -1; pointer-events: none;
     background: linear-gradient(transparent, var(--sheet) 55%); }
   .full .foot::before { background: linear-gradient(transparent, var(--bg) 55%); }
+  /* glassfoot: the footer is glass (the assistant's bar), so the words stay in sight under it and go only below it, at the screen's edge */
+  .glassfoot .foot::before { top: 50%; background: linear-gradient(transparent, var(--bg)); }
   /* a footer with nothing in it (its {#if} false: a club I'm in) is nothing at all: never an empty band over the bottom */
   .foot.bare { display: none; }
   .hasfoot .body { --pb: calc(var(--s-4) + var(--foot-h, 0px)); margin-bottom: calc(var(--foot-h, 0px) * -1); }

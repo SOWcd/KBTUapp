@@ -139,8 +139,8 @@ def me(con, v: Viewer) -> dict:
         "relink": relink and kbtu_signin,
         # signed in with Microsoft here, its KBTU account on another Telegram: "move it here?" (signin.ms_move)
         "msMove": bool(kbtu_signin and not s and not relink and ms_move_pending(con, v.id)),
-        # what an organizer's guest list has that my profile lacks: asked once, saved only on my yes (phonesuggest.py)
-        "suggested": phonesuggest.pending(con, s, u["tg_username"]) if s and not (s["phone"] and s["school"] and s["course"]) else None,
+        # what organisations' lists have about me: "is this you?", on my profile only after my yes (claims.py)
+        "claims": claims.mine(con, s, u) if s else [],
         # the creator's staff (staff_ok): Microsoft and the policy, no student ID (the welcome's sign-in, the form without it)
         **({"msOnly": True} if kbtu_signin and not s and not relink and staff_ok(con, v.id, ms) else {}),
         # students my links brought (signed in with KBTU) and my shared links' opens (signin.refer): counts, never who
@@ -228,7 +228,7 @@ def support(con) -> list[dict]:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, deletion, journal, prefill, schedules, settings, signin  # noqa: E402,F401
-from .. import ako, chatlist, chess, core, inbox, phonesuggest, profiles, rooms  # noqa: E402
+from .. import ako, chatlist, chess, claims, core, inbox, profiles, rooms  # noqa: E402
 from ..clubs import stories_open  # noqa: E402
 from ..newsfeed import unread_broadcasts  # noqa: E402
 from ..profiles import brought, first_fifty, unlocked  # noqa: E402

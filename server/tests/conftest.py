@@ -7,7 +7,7 @@ import pytest
 from fastapi import routing
 from fastapi.dependencies import models
 
-from kbtu import app as server, db
+from kbtu import app as server, db, outbox
 
 _ROUTES: dict = {}  # (path, endpoint code) -> (its defaults, annotations and route arguments, the route's FastAPI analysis)
 _NAMES: dict = {}  # an endpoint's annotations -> the global names they read
@@ -167,3 +167,9 @@ def pytest_collection_modifyitems(config, items):
         keep = items[i::n]
         config.hook.pytest_deselected(items=[x for k, x in enumerate(items) if k % n != i])
         items[:] = keep
+
+
+@pytest.fixture(autouse=True)
+def _no_quiet_hours(monkeypatch):
+    """The postman's quiet hours (outbox.QUIET) read the wall clock: off in tests, test_quiet_hours turns them on."""
+    monkeypatch.setattr(outbox, "QUIET", frozenset())

@@ -118,17 +118,17 @@
  "screens/afisha/News.svelte": {
   "rawColor": 3
  },
- "screens/assistant/Assistant.svelte": {
-  "rawColor": 4
- },
  "screens/club/EventEditor.svelte": {
   "font": 0,
   "radius": 0,
-  "hex": 13,
+  "hex": 0,
   "mix": 0,
   "weight": 0,
   "legacy": 0,
-  "rawColor": 7
+  "rawColor": 6
+ },
+ "screens/club/EventMediaFields.svelte": {
+  "rawColor": 1
  },
  "screens/club/EventQr.svelte": {
   "rawColor": 5
@@ -189,7 +189,7 @@
   "rawColor": 4
  },
  "screens/profile/Awards.svelte": {
-  "font": 12,
+  "font": 6,
   "radius": 3,
   "hex": 6,
   "mix": 1,
@@ -208,17 +208,17 @@
   "rawColor": 4
  },
  "screens/profile/Hero.svelte": {
-  "font": 6,
-  "radius": 6,
-  "hex": 21,
+  "font": 1,
+  "radius": 5,
+  "hex": 9,
   "mix": 0,
   "weight": 4,
   "legacy": 0,
-  "rawColor": 88
+  "rawColor": 64
  },
  "screens/profile/LookPage.svelte": {
-  "font": 2,
-  "radius": 6,
+  "font": 1,
+  "radius": 5,
   "hex": 35,
   "mix": 0,
   "weight": 1,
@@ -226,14 +226,14 @@
   "rawColor": 12
  },
  "screens/profile/MyQr.svelte": {
-  "font": 5,
-  "radius": 6,
-  "hex": 29,
+  "font": 2,
+  "radius": 5,
+  "hex": 17,
   "mix": 0,
   "weight": 4,
   "legacy": 0,
-  "backdrop": 4,
-  "rawColor": 60
+  "backdrop": 0,
+  "rawColor": 43
  },
  "screens/profile/PhotoCrop.svelte": {
   "rawColor": 3
@@ -313,14 +313,14 @@
   "rawColor": 13
  },
  "screens/sheets/TicketView.svelte": {
-  "font": 4,
-  "radius": 1,
+  "font": 1,
+  "radius": 0,
   "hex": 5,
   "mix": 2,
   "weight": 8,
   "legacy": 0,
   "backdrop": 4,
-  "rawColor": 36
+  "rawColor": 25
  },
  "screens/sheets/Unlock.svelte": {
   "font": 6,

@@ -108,7 +108,7 @@ def test_casting(env, con):
     votes = {a["fullName"]: a for a in c.get(f"/api/rounds/{rid}/apps", headers=tma(20)).json()}["Testov Ann"]["votes"]
     assert votes == [{"by": "Head T", "mine": False, "verdict": "next", "stars": 4, "note": "Strong reels"}]
     # interviews: slots, the shortlisted invited, a time booked (reminders queued), who came
-    day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 2 * 86400 + 5 * 3600))
+    day = time.strftime("%Y-%m-%d", time.gmtime((logic.core.day_of(logic.now()) + 2) * 86400))
     assert c.post(f"/api/rounds/{rid}/invite", headers=tma(21)).status_code == 409                          # no slots yet
     got = c.post(f"/api/rounds/{rid}/slots", headers=tma(21), json={"date": day, "from": "15:00", "to": "16:00", "minutes": 20, "place": "Room 305"}).json()
     assert len(got) == 3 and got[0]["left"] == 1

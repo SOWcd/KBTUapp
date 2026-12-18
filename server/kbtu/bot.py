@@ -86,9 +86,9 @@ def premium(text: str) -> str:
     return _custom_re.sub(lambda m: f'<tg-emoji emoji-id="{_custom[m.group(0).replace(chr(0xFE0F), "")]}">{m.group(0)}</tg-emoji>', text)
 
 
-# Buttons' colours (Bot API "style"), by the tap's data: confirming my sign-in, "it ended", accepting a contact green;
+# Buttons' colours (Bot API "style"), by the tap's data: "it ended", accepting a contact green;
 # declining a contact red. Every other tap (votes, mutes, pick lists, "still on") keeps Telegram's own look.
-_SUCCESS, _DANGER = re.compile(r"wl:|ee:\d+:y$|ct:.*:y$"), re.compile(r"ct:.*:n$")
+_SUCCESS, _DANGER = re.compile(r"ee:\d+:y$|ct:.*:y$"), re.compile(r"ct:.*:n$")
 
 
 def paint(keyboard: list) -> list:
@@ -129,7 +129,9 @@ async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, fil
     fancy = {**body, key: premium(body[key])} if body.get(key) and body.get("parse_mode") == "HTML" else body
 
     async def post(b: dict) -> httpx.Response:
-        return await (http.post(url, data=b, files=files) if files else http.post(url, json=b))
+        if files:  # a form: its keyboard goes as JSON text
+            return await http.post(url, data={k: json.dumps(v) if isinstance(v, (dict, list)) else v for k, v in b.items()}, files=files)
+        return await http.post(url, json=b)
     r = await post(fancy)
     if fancy is not body and fancy[key] != body[key] and r.status_code == 400 and re.search(r"emoji|entit", why := str(r.json().get("description")), re.I):
         r = await post(body)
@@ -139,8 +141,18 @@ async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, fil
     return r
 
 
-async def _send(cfg: Config, http: httpx.AsyncClient, body: dict) -> httpx.Response:
-    return await _tg(cfg, http, "sendPhoto" if "photo" in body else "sendMessage", body)  # a photo: an event's share card (_share_start)
+async def _send(cfg: Config, http: httpx.AsyncClient, body: dict, files: dict | None = None) -> httpx.Response:
+    # A nonce hash ties delivery to this attempt, but never goes to Telegram or grants a browser session.
+    body = dict(body)
+    login_digest = body.pop("_login_digest", None)
+    r = await _tg(cfg, http, "sendPhoto" if "photo" in body else "sendMessage", body, files)  # a photo: an event's share card (_share_start), a broadcast's picture
+    if login_digest and r.status_code == 200 and r.json().get("ok") is True:
+        def delivered():
+            from .logic import web_auth
+            with contextlib.closing(db.connect(cfg.db_path)) as con:
+                web_auth.bot_delivered(con, login_digest, body["chat_id"])
+        await asyncio.to_thread(delivered)
+    return r
 
 
 def _student(con, tg_id: int | None) -> sqlite3.Row | None:
@@ -228,9 +240,8 @@ def inline_answer(cfg: Config, con, q: dict) -> dict:
     evs = [e for e in logic.seats.events(con, logic.Viewer(0, "user", False)) if e["status"] == "published"
            and (not words or logic.search.hit(words, [e["title"], *((x or {}).get("title") for x in (e.get("i18n") or {}).values())]))]
     for e in evs[:20 if words else INLINE_EVENTS]:
-        org = " × ".join([e["org"]["name"], *([e["coHost"]["name"]] if e["coHost"] else [])])
         place = texts.where(e["place"], e["online"], lang)
-        caption, button = texts.share_event(lang, e["title"], e["startsAt"], place, org, e["price"], e["taken"])
+        caption, button = texts.share_event(lang, e["title"], e["startsAt"], place, texts.event_org(e, lang), e["price"], e["taken"])
         poster = f"https://{cfg.domain}/og/poster.jpg?c={(e['color'] or e['tint'] or '#3B6BFF').lstrip('#')}&e={e['emoji'] or 'sparkles_3d'}"
         out.append(article(f"ev-{e['id']}", e["title"], caption, button, f"ev_{e['id']}", thumbnail_url=poster,
                            description=" · ".join([texts.when(e["startsAt"], lang), *([place] if place else [])])))
@@ -375,7 +386,11 @@ def _resume(cfg: Config, con) -> tuple[int, dict | None]:
     if isinstance(vids, list):
         _video_seen.update(i for i in vids if type(i) is int)
     _replay = s["next"] if s.get("busy") else None
-    return s["next"], s["reply"] if age <= FRESH and isinstance(s.get("reply"), dict) else None
+    reply = s["reply"] if age <= FRESH and isinstance(s.get("reply"), dict) else None
+    if reply and "sealed_login" in reply:
+        # Old deploys persisted a return link and buttons; never replay that obsolete reply.
+        reply = None
+    return s["next"], reply
 
 
 async def _drain() -> None:
@@ -431,7 +446,7 @@ def _locked(exc: sqlite3.Error) -> bool:
 async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
     """One long poll: answers what came and returns the next offset (the same one when the round failed). Each update
     handled is stored (_save) before the next starts; after stop() the poll ends at once and a batch at its next update."""
-    from .bot_dm import _file, _forward, _lang, _receipt, _reply, _sched_file, _schedule, _suggest, _tapped, _welcome, announcement  # here: they import bot.py
+    from .bot_dm import _file, _forward, _fwd_find, _lang, _receipt, _reply, _sched_file, _schedule, _suggest, _tapped, _welcome, announcement, fwd_asked  # here: they import bot.py
     from .bot_groups import _discussion_bg, _event_copy, _group, _member, _seen, _swear
     global _replay
     try:
@@ -528,7 +543,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     continue  # banned: the bot neither answers nor acts for him
                 if "callback_query" in upd:
                     # cut in the middle: an offer decided, a mute's "useful" counted may have run (once is safer: a
-                    # button left untouched is tapped again); a receipt's pick runs again (losing it costs a seat)
+                    # button left untouched is tapped again); receipts safely run again
                     if cut and not str(upd["callback_query"].get("data") or "").startswith("rc:"):
                         log.warning("ears: a tap cut by the last stop, skipped")
                         continue
@@ -565,6 +580,8 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     except Exception as exc:  # an error never records the forwarded message
                         log.warning("forward: %s", type(exc).__name__)
                         body = None
+                elif fwd := fwd_asked(msg):
+                    body = _fwd_find(con, msg, fwd)
                 elif msg.get("chat_shared") or (msg.get("forward_origin") or not _file(msg)) and not _sched_file(msg) and logic.chat_links(msg):
                     try:
                         body = await _suggest(cfg, http, con, msg)
@@ -586,7 +603,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                 elif _sched_file(msg):
                     body = await _schedule(cfg, http, con, msg) if cfg.enable_timetable else None
                 else:
-                    body = _welcome(con, cfg, msg)
+                    body = await asyncio.to_thread(_welcome, con, cfg, msg)  # a sign-in writes: lock waits off the loop
                 if body:
                     con.execute("UPDATE users SET can_dm = 1 WHERE tg_id = ?", (body["chat_id"],))  # writing to the bot unblocks it
                     _save(cfg, con, offset, False, body)  # the work is done: a stop now costs at most the answer, which the next process sends
@@ -666,7 +683,10 @@ async def _chat_sync(cfg: Config, http: httpx.AsyncClient) -> None:
     con = db.connect(cfg.db_path)
     while True:
         try:
-            if not await logic.chatsync.ask_step(con, call) and not await logic.chatsync.step(con, call, bot_id):
+            if (chat := logic.chatsync.to_list(con)) and (found := await mtbot.members(cfg, chat, 5000)):
+                logic.chatsync.listed(con, chat, found.ids)
+            if not await logic.chatsync.ask_step(con, call) and not await logic.chatsync.step(con, call, bot_id) \
+                    and not await logic.chatauto.daily(con, call, bot_id, cfg.tgc_chat):
                 await asyncio.sleep(30)
         except Exception:  # noqa: BLE001 - the loop must outlive one bad round
             log.exception("chat sync")
@@ -802,6 +822,8 @@ async def run(cfg: Config) -> None:
 
 
 async def _lead(cfg: Config) -> None:
+    from .logic import fchannel_plus
+
     with open(f"{cfg.db_path}.bot.lock", "w") as lock:
         while True:
             try:
@@ -825,6 +847,8 @@ async def _lead(cfg: Config) -> None:
                             calm = [tg.create_task(_postman(cfg, http)), tg.create_task(_ears(cfg, http))]
                             rest = [tg.create_task(job) for job in (_videos(cfg), _translator(cfg), _userbot(cfg),
                                                                     *([_chat_sync(cfg, http)] if cfg.chat_sync else []))]
+                            if cfg.forum_plus and cfg.forum_channel:
+                                rest.append(tg.create_task(fchannel_plus.run(cfg, http)))
                             tg.create_task(_wind_down(calm, rest))
                     except Exception:  # noqa: BLE001 - restarted under the same lock; a cancel (shutdown) goes through
                         log.exception("bot children")

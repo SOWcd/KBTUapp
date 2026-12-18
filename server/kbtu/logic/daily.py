@@ -234,10 +234,6 @@ def stats_day(con) -> None:
     con.execute("DELETE FROM user_platforms WHERE seen_at < ?", (core.now() - 90 * 86400,))  # 90 days, as the policy says
     con.execute("DELETE FROM android_app WHERE seen_at < ?", (core.now() - 90 * 86400,))  # the same device kind, the same 90
     con.execute("DELETE FROM roster_pending WHERE created_at <= ?", (core.now() - 90 * 86400,))
-    from . import phonesuggest
-    con.execute("DELETE FROM profile_suggestions WHERE created_at <= ?", (core.now() - phonesuggest.KEEP,))  # 30 days, as the policy says
-    from . import nameshare
-    con.execute("DELETE FROM name_share WHERE version != ?", (nameshare.CONSENT,))  # reworded: old answers (and phones) go, asked again
     from .account import PREFILL_KEEP
     for table in ("prefill", "prefill_rest"):
         con.execute(f"DELETE FROM {table} WHERE loaded_at <= ?", (core.now() - PREFILL_KEEP,))
@@ -254,6 +250,7 @@ def stats_day(con) -> None:
     # the thanks may then come again if they reinstall, a fair price for the policy's 90 days
     con.execute(f"DELETE FROM bot_outbox WHERE send_after < ? AND (kind = 'android_welcome' OR {_DEVICE})", (core.now() - 90 * 86400,))
     con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'registry_search' AND at < ? AND data != '{}'", (core.now() - 30 * 86400,))
+    con.execute("DELETE FROM audit_log WHERE action = 'web_sign_in' AND at < ?", (core.now() - 90 * 86400,))  # the policy's 90 days
     con.execute("DELETE FROM bot_outbox WHERE kind = 'id_clash' AND send_after < ?", (core.now() - 30 * 86400,))  # the ref names a student ID
     con.execute("DELETE FROM end_asks WHERE asked_at < ?", (core.now() - evend.KEEP,))  # has it ended? asks: 7 days
     con.execute("DELETE FROM chat_seen WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))  # /all's memory: 180 days
@@ -270,6 +267,7 @@ def stats_day(con) -> None:
     # each on its own: _once has marked the day, so one sweep raising would skip every later one (the policy's
     # retention among them) until tomorrow, and every night while it keeps failing (Inkar's review, #349)
     for sweep in (notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
+                  fchannel.tg_words_forget,  # Telegram comments' words in the app: 30 days
                   stats.forget,      # the anonymous usage counters: 180 days
                   forget_opens,      # who opened whose shared link: today only (the counts stay)
                   appeals.forget,    # appeals to SG: 90 days after closing, 180 at most
@@ -283,8 +281,10 @@ def stats_day(con) -> None:
                   certs.sweep,       # certificates revoked 90 days ago
                   chatmod.sweep,     # swear warnings in clubs' groups: 90 days
                   groupev.sweep,     # drafts found in clubs' groups nobody saved: once their start has passed
+                  groupfind.sweep,   # announcements found in groups: once their start has passed
                   assistant.sweep,
                   santa.forget,      # its chat: 3 days after the gifts day
+                  mc_smp.forget,     # SMP applications, consents and codes: January 31, even when disabled
                   penpal.forget,     # the pen pal: send counts daily; everything on Jan 7 but open reports
                   chess.sweep,       # chess invitations, searches and completed games
                   rooms.sweep,       # game rooms: 3 hours after their last change
@@ -420,7 +420,7 @@ from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
-from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, forms, groupev, helpus, library, mapflaws, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
+from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, fchannel, forms, groupev, groupfind, helpus, library, mapflaws, mc_smp, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
 from .oversight import _owner  # noqa: E402
 from .queues import AI_TRIES, ai_state  # noqa: E402
 from .seats import notify  # noqa: E402

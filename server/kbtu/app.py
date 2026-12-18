@@ -679,7 +679,9 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         (cfg.enable_forum, ("/api/forum", "/api/forum-posts", "/api/forum-edits", "/api/forum-replies", "/api/subjects",
                             "/api/me/tg-comment")),
         (cfg.enable_kbtu_signin, ("/api/kbtu/manual", "/api/ms", "/ms/go", "/ms.html")),
+        (cfg.enable_mc_smp, ("/api/mc",)),
         (cfg.enable_penpal, ("/api/penpal",)),  # off unless ENABLE_PENPAL=1 (its staff reports stay readable)
+        (cfg.enable_chess_tournaments, ("/api/chess/tournaments",)),  # off unless ENABLE_CHESS_TOURNAMENTS=1
     ) if not enabled for path in paths)
     if disabled:
         app.add_middleware(_DisabledAreas, paths=disabled)

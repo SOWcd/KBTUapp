@@ -7,7 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from .. import logic, media, texts
 from ..app import GUEST_LIST_BYTES, MATCH_SCORE_ROUTE, Con, Me, NoStore, Reports, _img, board_on, json_body, read_upload
-from ..logic import ApiError
+from ..logic import ApiError, mc_smp
 from .shared import Setup
 
 
@@ -300,8 +300,10 @@ def add(api: APIRouter, s: Setup) -> None:
         """The bot sends the CSV to the organizer's own chat: it opens on any phone and can be forwarded (a download
         link would need the app's sign-in, which Telegram's downloader doesn't carry)."""
         e, people = await run_in_threadpool(logic.attendees_export, con, v, eid)
+        count = await run_in_threadpool(mc_smp.event_applications_count, con, v, cfg, e["org_id"])
+        smp = (count, f"https://t.me/{cfg.bot_username}?startapp=mc_apps") if count is not None else None
         u = logic.one(con, "SELECT tg_id, lang FROM users WHERE id = ?", v.id)
-        await send_file(u["tg_id"], *texts.attendees_csv(u["lang"], e["title"], people))
+        await send_file(u["tg_id"], *texts.attendees_csv(u["lang"], e["title"], people, smp=smp))
 
     @api.put("/api/events/{eid}/reg-until")
     def set_reg_until(eid: int, con: Con, v: Me, body: dict = Body(...)):

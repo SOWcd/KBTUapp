@@ -1,7 +1,7 @@
 """The AI provider chain: one OpenAI-shaped client over every free account the owner has, an ordered chain
 of (provider, model) links from the strongest to the weakest. A link that is rate-limited, busy, slow or answers
 nonsense hands over to the next and rests for its reset time; a missing key drops that provider's links; Munito runs
-on both its keys (the second when the first is limited). Which link answered is logged and counted per day (never
+on every configured key. Which link answered is logged and counted per day (never
 the prompt). The chain's model names are measured from the providers' lists on prod; AI_CHAIN overrides them
 ("provider:model,provider:model"), so a renamed model is fixed without a deploy of code."""
 from __future__ import annotations
@@ -56,7 +56,7 @@ EFFORT_OK = ("munito", "munitoeu")  # the providers known to take reasoning_effo
 # assistant.GOOGLE_YES): series 4 only, the one on the free tier. Free tier: often 503 "high demand"
 # (2 of 3 calls answered), so one quick retry, then the usual chain; both tries share LEAD_WAIT of wall clock, the most a student waits longer when Google fails.
 # ponytail: real answers took 3.1 to 6.5 s (effort low, 700 tokens), so 9 s lets them through; a failing Google
-# costs a student up to 9 s more than the chain alone, and leaves the chain 21 s of the assistant's 30 s (eu_ai's whole).
+# costs a student up to 9 s more than the chain alone.
 # Lower it once the admin's AI page shows Google's average (ms / ok)
 GOOGLE = "google:gemini-4-hydrogen"
 LEAD_WAIT = 9.0
@@ -67,12 +67,24 @@ GOOGLE_EFFORT = "low"
 RACE_MOST = 3   # race: links asked at once, at most (each a request on someone's rate limit)
 
 
-class Busy(Exception):
+class ChatFailure(Exception):
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+class Busy(ChatFailure):
     """No link answered (all resting, limited or down): try again later."""
 
+    def __init__(self, reason: str = "provider_error"):
+        super().__init__(reason)
 
-class BadAnswers(Exception):
+
+class BadAnswers(ChatFailure):
     """Links answered, but nothing the caller could use."""
+
+    def __init__(self, reason: str = "bad_answer"):
+        super().__init__(reason)
 
 
 @dataclass(frozen=True)
@@ -212,7 +224,7 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
                check: Callable[[str], bool] | None = None, con=None, only: tuple[str, ...] | None = None,
                timeout: float = TIMEOUT, chain: str | None = None, race: bool = False, effort: str | None = None,
                lead: str | None = None, lead_ok: Callable[[], bool] | None = None,
-               log_response: bool = True) -> tuple[str, str]:
+               log_response: bool = True, exhaustive: bool = False) -> tuple[str, str]:
     """(the answer's text, the link that gave it). check: is this answer usable (JSON that parses, ...)? If not, the next
     link is asked; the one that answered doesn't rest for it. only: these providers and no other, whatever AI_CHAIN says
     (what the privacy policy names for a text), asked in that order; chain: a caller's own links instead of the shared
@@ -224,10 +236,17 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
     lead: links ("provider:model,...", outside only= and chain=) asked first, each
     within LEAD_WAIT and once more after a busy failure; then everything above as without it. No key: nothing asked.
     lead_ok: asked (in a thread) right before each send to a lead; False: that lead is skipped, the chain runs (the
-    student's yes withdrawn while the question was on its way). Disable log_response for errors that may echo private text."""
+    student's yes withdrawn while the question was on its way). Disable log_response for errors that may echo private text.
+    exhaustive: try every eligible link outside cooldown, even after a sibling key timed out or returned bad text.
+    Its timeout bounds each request's wall clock."""
     answered = busy = False
+    failures: set[str] = set()
+    had_cooldown = False
     after = None  # the last busy answer's Retry-After, in seconds (inf: one we can't read)
-    path = con.execute("PRAGMA database_list").fetchone()[2] if con is not None else None  # the file, for _count's own connection
+    try:
+        path = con.execute("PRAGMA database_list").fetchone()[2] if con is not None else None  # _count's own connection
+    except sqlite3.Error:
+        path = None  # unavailable telemetry must not block requests
     pool = [x for x in links(cfg, chain) if only is None or x.provider in only]
     if only:  # stable: each provider's links keep the chain's order
         pool.sort(key=lambda x: only.index(x.provider))
@@ -235,15 +254,24 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
     pool = [x for _, g in itertools.groupby(pool, key=lambda x: (x.provider, x.model)) for g in [list(g)]
             for x in g[turn % len(g):] + g[:turn % len(g)]]
     states = await asyncio.to_thread(_states, path)
-    pool = [x for x in pool if states.get(x.name) != "dead"] or pool  # all dead: asked anyway, a guess beats "busy"
+    if not exhaustive:
+        pool = [x for x in pool if states.get(x.name) != "dead"] or pool  # all dead: asked anyway
     if race:  # a student waits: the healthy and quick first (publication gates keep the strongest first, see ai.py)
-        pool.sort(key=lambda x: states.get(x.name) in ("sick", "slow"))
-    awake = [x for x in pool if _rest.get(x.name, 0) <= time.time()]
+        pool.sort(key=lambda x: states.get(x.name) in ("dead", "sick", "slow"))
     hung: set = set()  # (provider, model) that timed out: its other keys share the host, they'd hang as long
     bad: list = []     # (company, model) that answered unusably: the same model on another key answers the same
     company = lambda x: (x.provider.removesuffix("eu"), x.model)  # noqa: E731
 
+    def cooling(x) -> bool:
+        return _rest.get(x.name, 0) > time.time()
+
     def skip(x) -> bool:
+        nonlocal had_cooldown
+        if exhaustive:
+            if cooling(x):
+                had_cooldown = True
+                return True
+            return False
         return len(bad) >= BAD_MOST or (x.provider, x.model) in hung or company(x) in bad
 
     async def ask(link, wait: float = timeout) -> str | None:
@@ -252,19 +280,24 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
         busy, after = False, None
         thought = effort if link.provider in EFFORT_OK else GOOGLE_EFFORT if link.provider == "google" else None
         try:
-            r = await http.post(link.url, headers={"Authorization": f"Bearer {link.token}"}, timeout=wait,
-                                json={"model": link.model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
-                                      **({"reasoning_effort": thought} if effort and thought else {})})
-        except httpx.HTTPError as exc:
+            async with asyncio.timeout(wait if exhaustive else None):
+                r = await http.post(link.url, headers={"Authorization": f"Bearer {link.token}"}, timeout=wait,
+                                    json={"model": link.model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
+                                          **({"reasoning_effort": thought} if effort and thought else {})})
+        except (httpx.HTTPError, TimeoutError) as exc:
             busy = True
             log.warning("ai %s: %s", link.name, type(exc).__name__)
             _rest_until(link.name, time.time() + REST)
-            if isinstance(exc, httpx.TimeoutException):
+            if isinstance(exc, (httpx.TimeoutException, TimeoutError)):
+                failures.add("timeout")
                 hung.add((link.provider, link.model))
+            else:
+                failures.add("provider_error")
             await asyncio.to_thread(_count, path, link.name, False, why=type(exc).__name__)
             return None
         if r.status_code == 429 or r.status_code >= 500:
             busy = True
+            failures.add("provider_limit" if r.status_code == 429 else "provider_error")
             if (hint := r.headers.get("retry-after")) is not None:
                 try:
                     after = float(hint)
@@ -275,6 +308,7 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
             await asyncio.to_thread(_count, path, link.name, False, why=f"http {r.status_code}")
             return None
         if r.status_code != 200:
+            failures.add("provider_limit" if r.status_code == 402 else "provider_error")
             # A bad key or missing model affects every request to this link. A request error skips one attempt.
             if r.status_code in (401, 402, 403, 404):
                 _rest_until(link.name, time.time() + REST_BROKEN)
@@ -290,12 +324,13 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
             choice = (body.get("choices") or body.get("result", {}).get("choices") or [{}])[0]
             text = (choice.get("message") or {}).get("content")
             cut = choice.get("finish_reason") == "length"
-        except (ValueError, AttributeError, TypeError, KeyError, IndexError):  # JSON of another shape ("choices": {...})
+        except (ValueError, AttributeError, TypeError, KeyError, IndexError, RecursionError):
             text, cut = None, False
         answered = True
         if not isinstance(text, str) or not text.strip() or cut or (check and not check(text)):
             why = "cut" if cut else "empty" if not isinstance(text, str) or not text.strip() else "check"
             log.warning("ai %s: unusable answer (%s)", link.name, why)
+            failures.add("bad_answer")
             bad.append(company(link))
             await asyncio.to_thread(_count, path, link.name, False, why=f"bad {why}")
             return None
@@ -313,15 +348,20 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
                 return text
             await asyncio.sleep(LEAD_BACKOFF)
 
-    for link in links(cfg, lead) if lead else ():
+    leads = links(cfg, lead) if lead else []
+    for link in leads:
         # failed both tries lately, or mostly fails (each try costs a student up to LEAD_WAIT): the chain at once
-        if _rest.get(link.name, 0) > time.time() or states.get(link.name) in ("dead", "sick"):
+        if cooling(link):
+            had_cooldown = True
+            continue
+        if not exhaustive and states.get(link.name) in ("dead", "sick"):
             continue
         try:  # the wall clock for both tries and their counting: the chain starts within LEAD_WAIT whatever happens
             text = await asyncio.wait_for(lead_try(link), LEAD_WAIT)
         except Exception as exc:  # noqa: BLE001 - out of time, or anything its answer raised: a failed lead, the chain runs
             log.warning("ai %s: lead given up (%s)", link.name, type(exc).__name__)
             _rest_until(link.name, time.time() + REST)
+            failures.add("timeout" if isinstance(exc, TimeoutError) else "provider_error")
             if isinstance(exc, TimeoutError):  # cut mid-request: ask() never counted that try
                 await asyncio.to_thread(_count, path, link.name, False, why="lead timeout")
             continue
@@ -331,7 +371,10 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
 
     # every link resting: a rest is a guess (one timeout or 429 a minute ago), so the soonest to wake is asked anyway
     # rather than "busy" for everyone (else the assistant says busy too often)
-    order = awake or sorted(pool, key=lambda x: _rest.get(x.name, 0))[:1]
+    order = [x for x in pool if not cooling(x)]
+    had_cooldown |= len(order) < len(pool)
+    if not exhaustive and not order:
+        order = sorted(pool, key=lambda x: _rest.get(x.name, 0))[:1]
     if race and len(order) > 1:
         firm = lambda x: x.provider.removesuffix("eu")  # noqa: E731  munitoeu and munito: one company's two hosts
         other = next((x for x in order[1:] if firm(x) != firm(order[0])), order[1])  # another company: its own outage
@@ -357,20 +400,23 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
         finally:
             for t in tasks:
                 t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
     for link in order:
         if skip(link):
             continue
         text = await ask(link)
         if text is not None:
             return text, link.name
-    if not answered and len(pool) == 1:
+    if not exhaustive and not answered and len(pool) == 1:
         # one provider alone may take this text (only=EU_ONLY): its single 502 or timeout would be "busy" for the student.
         # One more try after a breath; a real outage still says busy
         await asyncio.sleep(RETRY_WAIT)
         text = await ask(pool[0])
         if text is not None:
             return text, pool[0].name
-    raise BadAnswers() if answered else Busy()
+    reason = (next(iter(failures)) if len(failures) == 1 else "mixed" if failures
+              else "cooldown" if had_cooldown else "no_links")
+    raise BadAnswers(reason) if answered else Busy(reason)
 
 
 MUNITO_ADMIN = "https://api.munito.ai/admin/v1"

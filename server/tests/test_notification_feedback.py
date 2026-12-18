@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 
 import httpx
+import pytest
 
 from kbtu import bot_dm, logic, outbox, texts
 from kbtu.logic import notifications
@@ -101,6 +103,42 @@ def test_feedback_from_delivery_to_admin(env, con, monkeypatch):
     asyncio.run(send())
     assert len(messages) == 5
     assert logic.one(con, "SELECT error FROM bot_outbox WHERE kind = 'broadcast' ORDER BY id DESC")[0] == "gone"
+    con.close()
+
+
+@pytest.mark.parametrize("kind", ["fch_hot", "fch_reactions"])
+def test_forum_activity_muted_in_one_tap(env, con, monkeypatch, kind):
+    c, cfg = env
+    cfg = dataclasses.replace(cfg, forum_channel=-100555)
+    author, reader = login(c, 10, "ann")["id"], login(c, 11, "ben")["id"]
+    t = logic.now()
+    uid, tg_id, ref = (reader, 11, "fh:1") if kind == "fch_hot" else (author, 10, "fr:1")
+    con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (uid,))
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (1, ?, 'Post', 'live', 40, ?, ?)", (author, t, t))
+    for i in range(3):  # hot: three commenters in the hour
+        who = login(c, 20 + i, f"w{i}")["id"]
+        con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (?, 1, ?, ?)", (100 + i, who, t))
+    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, ?, ?)", (uid, kind, ref, json.dumps({"n": 5}), t))
+    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    calls = []
+
+    def telegram(request):
+        calls.append((request.url.path.rsplit("/", 1)[-1], json.loads(request.content)))
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 1}})
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            await outbox.send_due(cfg, http)
+            sent = next(b for m, b in calls if m == "sendMessage" and b["chat_id"] == tg_id)
+            card = {**sent, "chat": {"type": "private", "id": tg_id}, "message_id": 1, "date": t}
+            opens, (off,) = sent["reply_markup"]["inline_keyboard"]
+            assert opens[0]["url"].endswith("startapp=fp_1")
+            await bot_dm._tapped(cfg, http, con, {"id": "tap", "from": {"id": tg_id}, "message": card, "data": off["callback_data"]})
+    asyncio.run(go())
+    lang = logic.one(con, "SELECT lang FROM users WHERE id = ?", uid)[0]
+    assert next(b for m, b in calls if m == "editMessageText")["text"].endswith(texts.bot_message(lang, "feedback_disabled")[0])
+    assert not c.get("/api/me", headers=tma(tg_id)).json()["settings"]["nForumHot"]
+    assert logic.one(con, "SELECT turned_off FROM notification_days WHERE category = 'nForumHot'")[0] == 1
     con.close()
 
 

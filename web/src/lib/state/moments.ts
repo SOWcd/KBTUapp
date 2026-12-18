@@ -1,13 +1,15 @@
 // The launch's own moments (App queues them with ui.svelte.ts `moment`, one at a time once the screen is free): the
 // greeting or the team's hello, a deleted Telegram comment, a new achievement level, the home-screen app, the bot's
-// "allow messages", the guest list's suggested fields.
+// "allow messages".
 import { api } from '../api';
 import { classesOn } from '../classes';
 import { termsOf } from '../academic';
 import { hiNow, nextUp, once, seen } from '../greet';
 import { subjectOf } from '../i18n/index.svelte';
 import { classEmoji } from '../i18n/subjects';
-import { inTelegram, onComputer, tg } from '../tg';
+import { schoolOf } from '../short';
+import { inTelegram, onAndroid, onComputer, tg } from '../tg';
+import { playInvite } from '../play';
 import { dayNo, nowTs, time } from '../time';
 import { classKey, data, phrase, skipped } from './data.svelte';
 import { lazy } from './openers';
@@ -32,10 +34,11 @@ export function teamHi(then?: () => void): Promise<unknown> | false {
 export function greet() {
   const team = teamHi();
   if (team) return team;
-  const now = nowTs(), first = session.me?.student?.firstName;
+  const now = nowTs(), student = session.me?.student, first = student?.firstName;
   const today = classesOn(data.schedule, dayNo(now)).filter((x) => !skipped.has(classKey(dayNo(now), x.c)));
   const next = nextUp(now, today.filter((x) => x.e > now), data.events, (c) => subjectOf(c) + (c.room ? ' · ' + c.room : ''), classEmoji);
-  const hi = hiNow(now, first ? ', ' + first : '', next, time, today, __BRAND__ ? [] : termsOf(session.me?.student?.studentId)); // KBTU's calendar is KBTU's only
+  const terms = __BRAND__ || !student ? [] : termsOf(student.studentId); // KBTU's calendar is for its students
+  const hi = hiNow(now, first ? ', ' + first : '', next, time, today, terms, schoolOf(student?.school)?.slug);
   if (hi) say(phrase(hi.key, hi.vars), hi.emoji);
 }
 
@@ -58,9 +61,10 @@ export async function celebrate() {
   open(m.default, { a, ondone: done });
 }
 
-// the home-screen app, offered once per phone (InstallSheet marks it shown): phones in Telegram only, (for everyone later) never on this
-// phone's first launch (the welcome, the sign-in and the policy come first) nor on a launch that came for something
-// (a deep link); the last of the launch's moments
+// the full app, offered in Telegram on phones: an Android phone gets the Google Play app (lib/play.ts: once, then again
+// three weeks after it closes, until the person has opened the installed app), an iPhone the home-screen app (once per
+// phone, InstallSheet marks it shown). Never on this phone's first launch (the welcome, the sign-in and the policy come
+// first) nor on a launch that came for something (a deep link); the last of the launch's moments
 let hinted = false;
 // the bot can't write to them (they never opened its chat): on every launch until it can (owner, Nov 23: ~half the
 // users get no tickets or reminders); Telegram's own "allow messages" is one tap
@@ -68,14 +72,21 @@ let hinted = false;
 export const dmSheet = () => import('../../screens/sheets/DmSheet.svelte');
 let dmHinted = false;
 export function dmHint() {
-  if (dmHinted || !session.me || session.me.canDm || session.banned || session.revoked) return;
+  if (dmHinted || !session.me || session.me.canDm || session.me.demo || session.banned || session.revoked) return; // the store reviewer has no Telegram
   dmHinted = true;
   return lazy(dmSheet, {});
 }
-// an organizer's guest list has what my profile lacks: asked once (lib/suggested.ts, fetched only then)
-export const suggestedAsk = () => session.me?.suggested && !session.banned && !session.revoked && import('../suggested').then((m) => m.askSuggested());
 export function installHint() {
   if (hinted) return;
+  if (onAndroid) {
+    // no account yet (its answer failed) or the store's reviewer: no offer; storage blocked: never shown
+    const who = { telegram: inTelegram, android: true, deepLink: !!tg.startParam, hasApp: !!session.me?.androidApp || !session.me || !!session.me.demo };
+    let store: Storage;
+    try { store = localStorage; } catch { return; }
+    if (!playInvite(who, store)) return;
+    hinted = true;
+    return lazy(() => import('../../screens/sheets/PlaySheet.svelte'), {});
+  }
   if (!inTelegram || onComputer || tg.startParam || seen('kb-install')) return;
   hinted = true;
   return lazy(() => import('../../screens/sheets/InstallSheet.svelte'), {});

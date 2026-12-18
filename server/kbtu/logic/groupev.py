@@ -1,7 +1,7 @@
 """Plans found in a club's own group chat (owner, Nov 30: "the bot parses everything, a person only confirms publishing").
 A NEW message in a group linked to an org (its chat card or its chat sync, never an event's group or a chat no org
 holds; bot_groups._plan) that looks like a plan (`worth`: a date or time cue and enough words, no model) gets ONE model
-call: the event form's fill prompt (assistant.FILL) with GROUP below, which may say it's no plan. A plan with a future
+call: the event form's fill prompt (eventfill.FILL) with GROUP below, which may say it's no plan. A plan with a future
 day and time becomes a DRAFT of that org, never published by itself (orgs.auto_publish is for channel posts only,
 autoev.py): an event open to students as an event draft, the club's own gathering ("teambuilding tomorrow at 6, I'll
 order pizza") as a members-only meeting draft, as Studio makes them. Its leaders see it on top of Studio (and the app's
@@ -46,9 +46,10 @@ def worth(text: str) -> bool:
 
 def org_of(con, chat: int) -> int | None:
     """The one active org whose own group this is (its chat card or its chat sync); None for anything else, or a chat
-    two orgs claim."""
+    two orgs claim. A sync that linked itself (chatauto.py) isn't the club's word: its messages aren't looked at."""
     got = [r[0] for r in rows(con, """SELECT id FROM orgs WHERE status = 'active' AND id IN (
-        SELECT org_id FROM chat_sync WHERE chat_id = ?1
+        SELECT org_id FROM chat_sync WHERE chat_id = ?1 AND chat_id NOT IN (
+            SELECT j.value FROM meta m, json_each(m.value, '$.linked') j WHERE m.key = 'chat_auto')
         UNION SELECT org_id FROM chats WHERE tg_chat_id = ?1 AND kind = 'group' AND org_id IS NOT NULL AND status IN ('live', 'org'))""", chat)]
     return got[0] if len(got) == 1 else None
 
@@ -66,15 +67,15 @@ def claim(con, oid: int, text: str, posted: int) -> list[dict] | None:
             return None
         con.execute("INSERT INTO group_looks (org_id, at) VALUES (?, ?)", (oid, now()))
     day = time.gmtime(posted + TZ)
-    system = assistant.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + GROUP
-    return [{"role": "system", "content": system}, {"role": "user", "content": text.strip()[:assistant.FILL_MAX]}]
+    system = eventfill.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + GROUP
+    return [{"role": "system", "content": system}, {"role": "user", "content": text.strip()[:eventfill.FILL_MAX]}]
 
 
 def made(con, oid: int, answer: str, url: str | None) -> int | None:
     """The model's answer as the org's draft: its id; the same plan's draft its description grew in; None when it's no
     plan, has no future day and time, or the org has that event already."""
     x = assistant._parse(answer) or {}
-    f = assistant.filled(answer)
+    f = eventfill.filled(answer)
     if x.get("event") is False or not {"title", "date", "start"} <= f.keys():
         return None
     starts = at(f["date"], f["start"])
@@ -83,7 +84,8 @@ def made(con, oid: int, answer: str, url: str | None) -> int | None:
     desc = f.get("description", "")
     with tx(con):
         same = one(con, f"""SELECT e.id, e.description FROM group_events g JOIN events e ON e.id = g.event_id
-            WHERE g.org_id = ? AND e.starts_at = ? AND {autoev.UNTOUCHED} AND e.hidden_at IS NULL""", oid, starts)
+            WHERE g.org_id = ? AND e.starts_at = ? AND {autoev.UNTOUCHED} AND e.hidden_at IS NULL
+                AND e.id NOT IN (SELECT event_id FROM group_found WHERE event_id IS NOT NULL)""", oid, starts)
         if same:  # the same plan again: its words join the draft's, the draft stays untouched (its updated_at kept)
             if desc and desc not in same["description"] and len(same["description"]) + len(desc) + 2 <= DESC_MAX:
                 con.execute("UPDATE events SET description = ? WHERE id = ?", ((same["description"] + "\n\n" + desc).strip(), same["id"]))
@@ -96,6 +98,8 @@ def made(con, oid: int, answer: str, url: str | None) -> int | None:
         ends = at(f["date"], f["end"]) if f.get("end") else None
         if ends is not None and ends <= starts:
             ends += 86400  # till past midnight
+        if x.get("members") is not True and (groupfind.like(con, f) or (c := groupfind.found(con, f)) and c["event_id"]):
+            return None  # the same announcement went round other groups: one draft (groupfind.py)
         e = {"title": f["title"], "description": desc, "starts_at": starts, "ends_at": ends, "place": f.get("place", ""),
              "emoji": f.get("emoji", "party_popper_3d"), "color": f.get("color", "#3B6BFF")}
         if "onlineUrl" in f:
@@ -146,5 +150,5 @@ def sweep(con) -> None:
         con.execute("DELETE FROM group_looks WHERE at <= ?", (now() - 86400,))
 
 
-from . import assistant, autoev, evgone, organizing  # noqa: E402  (they import the other domains last too)
+from . import assistant, autoev, eventfill, evgone, groupfind, organizing  # noqa: E402  (they import the other domains last too)
 from .seats import notify  # noqa: E402

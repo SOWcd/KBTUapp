@@ -22,11 +22,14 @@ def edit_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     (or one whose look never ended) is replaced by this one; one the AI is reading now is not."""
     need_student(v)
     pics = _pics(body)
-    text = _clean(body.get("body"))
-    if pics and len(text) > CAPTION_MAX:
-        raise ApiError("bad_input", "long")
+    # a review keeps its subject line: only the words after it are the author's (checked, then the line put back)
+    was = one(con, "SELECT topic, body FROM fchan_posts WHERE id = ? AND user_id = ?", pid, v.id)
+    head = was["body"].split("\n\n", 1)[0] if was and (was["topic"] or "").startswith("sj:") else None
+    raw = str(body.get("body") or "").strip()
+    text = _clean(raw[len(head):] if head and raw.startswith(head) else raw)  # an older app sends the line back too
     if not _meaningful(text):
         raise ApiError("bad_input", "short")
+    text = with_head(head, text, pics)
     with tx(con):
         core.need_current_student(con, v)
         p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND user_id = ? AND status = 'live' AND tg_msg > 0", pid, v.id)
@@ -196,7 +199,7 @@ def edit_synced(con, pid: int, mark: int, photos: list[int]) -> None:
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
 from .oversight import _mod, _owner  # noqa: E402
-from .fchannel_photos import CAPTION_MAX, _has_photos, _photos, _pic  # noqa: E402
+from .fchannel_photos import _has_photos, _photos, _pic  # noqa: E402
 from .fchannel_polls import _expired, _is_poll  # noqa: E402
 from .fchannel_bot import _sign  # noqa: E402
-from .fchannel_post import _next_id, _pics, next_post  # noqa: E402
+from .fchannel_post import _next_id, _pics, next_post, with_head  # noqa: E402

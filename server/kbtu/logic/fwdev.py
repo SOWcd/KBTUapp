@@ -1,16 +1,16 @@
 """An announcement forwarded to the bot in a private chat (bot_dm._forward) becomes an event of a club, by the channel
 post's own one model call (autoev: `worth` first, the form's fill prompt, "today" being the post's day).
 
-Whose: the club whose linked channel or group the forward came from (chats.tg_chat_id, else its @name); none, the club
-the sender runs ("events" right), several: they pick (buttons, `pick`); the creator (founder and admin) as a President
-of the club it came from. The sender who may make the club's events gets its DRAFT, theirs to check and publish;
+Whose: the club whose linked channel or group the forward came from (chats.tg_chat_id, else its @name); none, they
+pick: the clubs they run ("events" right) as buttons, or any active org found by name (`find`); the creator (founder and
+admin) as a President of any. The sender who may make the club's events gets its DRAFT, theirs to check and publish;
 even a trusted org's forward waits for that review. Anyone else, a verified student, SUGGESTS it: the same
 draft, made by them, waiting for the club's President or Vices as a member's draft does (evlife.review_event: yes
 publishes it, the sender hears; only the club's people publish). Rights are looked at again on every forward and pick.
 
 Each post once per club (fwd_events.key: the channel's message, else the text's hash; a channel post the mirror already made
 a draft of is that draft), FWD_MAX forwards a person a day and PENDING_MAX suggestions waiting per club, both counted
-before the model is asked. The text goes to the model without its Kaspi phones and payees (assistant._fill_contacts)
+before the model is asked. The text goes to the model without its Kaspi phones and payees (eventfill._fill_contacts)
 and is never kept or logged; the bot's answer is a template naming the club, never the sender's words.
 
 ponytail: the forward's photo doesn't become the cover (the person adds one in the editor), and a suggestion nobody
@@ -89,6 +89,23 @@ def _runs(con, uid: int) -> list[dict]:
         WHERE m.user_id = ? ORDER BY o.name""", uid) if "events" in rights_of(con, uid, r["id"])]
 
 
+def _active(con, org: int) -> bool:
+    return one(con, "SELECT 1 FROM orgs WHERE id = ? AND status = 'active'", org) is not None
+
+
+def _reviewers(con, org: int) -> list[int]:
+    """Who may answer a suggestion to this club (evlife.review_event)."""
+    return [to for (to,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice')", org)
+            if "events" in rights_of(con, to, org)]
+
+
+def find(con, words: str) -> list[dict]:
+    """The active orgs these typed words name, the best match first."""
+    q = search._Search(words[:64])
+    got = [(q.score(search.names(o, "name", "abbr", "slug")), o) for o in rows(con, "SELECT id, name, abbr, slug, i18n FROM orgs WHERE status = 'active' ORDER BY name")]
+    return [{"id": o["id"], "name": o["name"]} for n, o in sorted(got, key=lambda x: -x[0]) if n][:PICK_MAX]
+
+
 def _sender(con, tg_id: int):
     return one(con, """SELECT u.id, u.is_founder AND u.role = 'admin' AS creator, s.user_id IS NOT NULL AS student FROM users u
         LEFT JOIN students s ON s.user_id = u.id AND s.manual = 0 WHERE u.tg_id = ? AND u.banned_at IS NULL
@@ -123,7 +140,7 @@ def _retry(con, key: str, claim: int) -> None:
 
 
 async def take(con, cfg, http: httpx.AsyncClient | None, tg_id: int, msg: dict, pick: int | None = None) -> tuple[str, dict]:
-    """The forward's outcome and what the answer names: signin, noclub, pick (orgs: [{id, name}]), limit, full (org),
+    """The forward's outcome and what the answer names: signin, noclub, pick (orgs: [{id, name}]), limit, full (org), nobody (org: no one there to approve it),
     later (the model didn't answer: may be sent again), not (no upcoming event in it), draft / suggested / published
     (org, event)."""
     text = text_of(msg)
@@ -133,18 +150,14 @@ async def take(con, cfg, http: httpx.AsyncClient | None, tg_id: int, msg: dict, 
     uid = u["id"]
     mine = _runs(con, uid) if u["student"] else []
     runs, src = {o["id"] for o in mine}, _source(con, msg)
-    if pick is not None:  # a button under the question: an unlinked announcement, still their club
-        if src or pick not in runs:
+    if pick is not None:  # a button under the question: an unlinked announcement, an active org
+        if src or not _active(con, pick):
             return "noclub", {}
         org = pick
     elif src:
         org = src
-    elif len(mine) == 1:
-        org = mine[0]["id"]
-    elif mine:
-        return "pick", {"orgs": mine[:PICK_MAX]}
     else:
-        return "noclub", {}
+        return "pick", {"orgs": mine[:PICK_MAX]}
     staff = bool(u["creator"]) or org in runs
     legacy_key = _key(msg, text)
     key = f"{org}:{legacy_key}"
@@ -154,13 +167,15 @@ async def take(con, cfg, http: httpx.AsyncClient | None, tg_id: int, msg: dict, 
             return _answer(con, u, org, staff, seen["event_id"] if seen else mirrored)
         if one(con, "SELECT COUNT(*) FROM fwd_events WHERE user_id = ? AND at > ?", uid, now() - 86400)[0] >= FWD_MAX:
             return "limit", {}
+        if not staff and not _reviewers(con, org):
+            return "nobody", {"org": org}
         if not staff and _pending_full(con, org):
             return "full", {"org": org}
         claim = con.execute("INSERT INTO fwd_events (key, user_id, org_id, at) VALUES (?, ?, ?, ?)", (key, uid, org, now())).lastrowid
-    clean = assistant._fill_contacts(assistant._paras(text, assistant._one_line).strip(), "event")[0][:assistant.FILL_MAX]
+    clean = eventfill._fill_contacts(eventfill._paras(text, assistant._one_line).strip(), "event")[0][:eventfill.FILL_MAX]
     posted = int((msg.get("forward_origin") or {}).get("date") or msg.get("date") or now())
     day = time.gmtime(posted + TZ)  # "tomorrow" is the post's tomorrow
-    system = assistant.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + autoev.NOT_ONE
+    system = eventfill.FILL.format(today=f"{assistant.WEEKDAYS[day.tm_wday]}, {time.strftime('%Y-%m-%d', day)}") + autoev.NOT_ONE
     system += "\nKeep any stated entry fee in the description. Leave out payment instructions and contact details."
     answer = None
     if llm.available(cfg):
@@ -186,9 +201,12 @@ async def take(con, cfg, http: httpx.AsyncClient | None, tg_id: int, msg: dict, 
             return "signin", {}
         runs = {o["id"] for o in _runs(con, uid)} if u["student"] else set()
         staff = bool(u["creator"]) or org in runs
-        if _source(con, msg) != src or (src is None and org not in runs):
+        if _source(con, msg) != src or not _active(con, org):
             _retry(con, key, claim)
             return "noclub", {}
+        if not staff and not _reviewers(con, org):
+            _retry(con, key, claim)
+            return "nobody", {"org": org}
         if not staff and _pending_full(con, org):
             _retry(con, key, claim)
             return "full", {"org": org}
@@ -201,12 +219,11 @@ async def take(con, cfg, http: httpx.AsyncClient | None, tg_id: int, msg: dict, 
         if staff:
             return "draft", {"org": org, "event": eid}
         con.execute("INSERT INTO event_reviews (event_id, asked_at) VALUES (?, ?)", (eid, now()))
-        for (to,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice') AND user_id != ?", org, uid):
-            if "events" in rights_of(con, to, org):  # only who may answer it (evlife.review_event)
-                notify(con, to, "fwd_suggest", f"fs:{org}:{now() // 86400}")  # one a day per club, however many came
+        for to in _reviewers(con, org):
+            notify(con, to, "fwd_suggest", f"fs:{org}:{now() // 86400}")  # one a day per club, however many came
     return "suggested", {"org": org, "event": eid}
 
 
-from . import assistant, autoev  # noqa: E402  (they import the other domains last too)
+from . import assistant, autoev, eventfill, search  # noqa: E402  (they import the other domains last too)
 from .account.consents import accepted, ai_on  # noqa: E402
 from .seats import _visible, notify  # noqa: E402

@@ -4,6 +4,7 @@
 
 import { publicBaseUrl } from './links';
 import { inApp, native, scan as nativeScan, scanClose } from './native';
+import { PLAY_URL } from './play';
 
 export { telegramAppLink } from './links';
 
@@ -47,11 +48,12 @@ interface WebApp {
   openInvoice?(url: string, cb?: (status: InvoiceStatus) => void): void;
   downloadFile?(p: { url: string; file_name: string }, cb?: (ok: boolean) => void): void;
   requestWriteAccess?(cb?: (ok: boolean) => void): void;
-  requestContact?(cb?: (ok: boolean, r?: { response?: string }) => void): void;
   readTextFromClipboard?(cb: (text: string | null) => void): void;
   addToHomeScreen?(): void;
   checkHomeScreenStatus?(cb: (s: string) => void): void;
   showAlert?(text: string): void;
+  LocationManager?: { isInited: boolean; isLocationAvailable: boolean; isAccessRequested: boolean; isAccessGranted: boolean; init(cb: () => void): void;
+    getLocation(cb: (d: { latitude: number; longitude: number; horizontal_accuracy?: number | null } | null) => void): void; openSettings(): void };
   DeviceOrientation?: { start(p: { refresh_rate?: number }): void; stop(): void; beta: number | null; gamma: number | null };
 }
 
@@ -103,7 +105,7 @@ export const tg = {
   user: inTelegram ? W?.initDataUnsafe?.user ?? null : null,
   // a link Telegram opened as a plain URL (the guard bot's join request app: web_app_url) carries it in the query; so
   // does the iPhone app's launch from a notification (ios/: the push's "start")
-  startParam: inTelegram || inApp ? W?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('startapp') || '' : '',
+  startParam: inTelegram || inApp ? W?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('startapp') || '' : typeof location !== 'undefined' && new URLSearchParams(location.search).get('startapp') === 'mc' ? 'mc' : '',
   platform: W?.platform ?? 'unknown',
   /** the coarse device kind the server keeps (a Telegram computer client is desktop; its web clients and a plain browser, web) */
   kind: onAndroid ? 'android' : onIos ? 'ios' : inTelegram && !/^web/.test(W!.platform) ? 'desktop' : 'web',
@@ -196,9 +198,46 @@ export const homeScreen = {
 };
 
 let webBack: (() => void) | undefined;
+// Outside Telegram the phone's own Back (Android's button and edge swipe, the Play app's TWA, a browser) walks history:
+// while our Back shows, one history entry stands on top and popping it presses our Back. Closed by our own Back pill,
+// the entry is taken off again; with more left to close it is stepped forward to, never pushed without a tap (Chrome
+// skips entries a page added with no user activation). Back on the root screen leaves the app as before.
+const webHistory = !inTelegram && typeof history !== 'undefined';
+let want = false, guard = webHistory && !!history.state?.kbBack, skip = false; // guard: a reload kept ours on top
+/** An iPhone's browser or home-screen app slides the whole page on a swipe from the edge: no page drags itself too. */
+export const phoneSwipes = webHistory && onIos && !inApp;
+if (webHistory) addEventListener('popstate', (e) => {
+  if (skip) { skip = false; return; } // our own step
+  if (!guard) return;
+  guard = false;
+  if (phoneSwipes || e.hasUAVisualTransition) landed();
+  webBack?.();
+  setTimeout(() => { if (want && !guard) { guard = skip = true; history.forward(); } }); // after the app's update
+});
+/** The phone's swipe has already shown the page under: what our Back starts in its next moments ends at once, or the same
+ *  page slid in twice (owner, Dec 11). Started before it, endless or scroll-driven animations play on. */
+function landed(): void {
+  const since = Number(document.timeline.currentTime), until = performance.now() + 150;
+  const step = () => {
+    for (const a of document.getAnimations()) if (startedIn(a, since)) a.finish();
+    if (performance.now() < until) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+export const startedIn = (a: Pick<Animation, 'timeline' | 'playState' | 'startTime' | 'effect'>, since: number): boolean =>
+  a.timeline === document.timeline && a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity
+  && (a.startTime == null || Number(a.startTime) >= since);
 export const backButton = {
-  show: () => can('6.1') && tgTry((w) => w.BackButton.show()),
-  hide: () => can('6.1') && tgTry((w) => w.BackButton.hide()),
+  show() {
+    want = true;
+    if (can('6.1')) tgTry((w) => w.BackButton.show());
+    else if (webHistory && !guard) { guard = true; history.pushState({ kbBack: 1 }, ''); }
+  },
+  hide() {
+    want = false;
+    if (can('6.1')) tgTry((w) => w.BackButton.hide());
+    else if (guard) { guard = false; skip = true; history.back(); }
+  },
   onClick(cb: () => void) {
     webBack = cb; // also inside Telegram: on a computer the bar's own Back pill (ui/StandaloneBar) presses it too
     const off = () => { if (webBack === cb) webBack = undefined; };
@@ -223,6 +262,12 @@ export function openLink(url: string, web = false): void {
 
 export function openInstallGuide(): void {
   openLink(publicBaseUrl + '/install', true);
+}
+
+/** The app's Google Play page (lib/play.ts), outside Telegram: Android hands it to the Play Store app. The referrer
+ *  tells Play Console's acquisition report where the install came from (`from`: the invite, Profile's row). */
+export function openPlayStore(from: 'invite' | 'row'): void {
+  openLink(`${PLAY_URL}&referrer=${encodeURIComponent(`utm_source=telegram&utm_medium=${from}`)}`, true);
 }
 
 /** QR scanner (phones only): the iPhone app's own, else Telegram's popup. `onText` returns true to close it.
@@ -330,15 +375,6 @@ export function requestWriteAccess(): Promise<boolean> {
   return new Promise((done) => {
     if (!can('6.9') || !W?.requestWriteAccess) return done(false);
     tgTry((w) => w.requestWriteAccess!((ok) => done(!!ok)));
-  });
-}
-
-/** My phone through Telegram's own dialog (6.9+): its signed answer for the server to check, or null (declined, unsupported) */
-export function requestContact(): Promise<string | null> {
-  return new Promise((done) => {
-    if (!can('6.9') || !W?.requestContact) return done(null);
-    const t = setTimeout(() => done(null), 60e3); // a client that never answers: the chat still opens
-    try { W.requestContact((ok, r) => { clearTimeout(t); done((ok && r?.response) || null); }); } catch { clearTimeout(t); done(null); }
   });
 }
 

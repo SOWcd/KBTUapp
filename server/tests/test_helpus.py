@@ -35,13 +35,13 @@ def test_anonymous_line_keeps_no_author(env, monkeypatch):
     assert [r[1] for r in con.execute("PRAGMA table_info(anon_feedback)")] == ["id", "body", "day"]
     assert ("anon_feedback" not in {t for t, _, _ in logic.account._user_fks(con)})
     row = con.execute("SELECT * FROM anon_feedback").fetchone()
-    assert (row["body"], row["day"]) == ("the map is slow", (t0 + 5 * 3600) // 86400)
+    assert (row["body"], row["day"]) == ("the map is slow", logic.core.day_of(t0))
     # the creator's push: the template alone, tomorrow 09:00 Almaty, one for the day, nothing of the author in it
     assert anon(B, "second").status_code == 204
     told = [dict(r) for r in con.execute("SELECT b.*, 'en' AS lang FROM bot_outbox b WHERE kind = 'anon_feedback'")]
     assert len(told) == 1 and told[0]["user_id"] == ids[BOSS] and told[0]["payload"] == "{}"
     assert told[0]["ref"] == f"afb:{row['day']}" and str(ids[A]) not in told[0]["ref"].split(":")
-    assert told[0]["send_after"] == (row["day"] + 1) * 86400 + 4 * 3600 > t0
+    assert told[0]["send_after"] == logic.core.day_start(t0) + 86400 + 9 * 3600 > t0
     text, button, start = outbox._render(con, told[0])
     assert text.startswith("\U0001f4dd") and "map" not in text and button and start == "voices"
     # nobody's audit line either
@@ -68,7 +68,7 @@ def test_anon_released_daily(env, monkeypatch):
     assert get().json()["anon"] == [] and c.get("/api/admin/inbox", headers=tma(BOSS)).json()["voices"] == 0  # today: not yet
     assert "no-store" in get().headers["cache-control"]
     set_clock(monkeypatch, lambda: t0 + 86400)
-    day = (t0 + 5 * 3600) // 86400
+    day = logic.core.day_of(t0)
     got = get().json()["anon"]
     assert sorted(a["body"] for a in got) == ["one", "two"] and all(set(a) == {"body", "day", "new"} and a["new"] and a["day"] == day for a in got)
     assert c.post("/api/helpus/anon", headers=tma(B), json={"body": "today's"}).status_code == 204
@@ -83,6 +83,8 @@ def test_anon_released_daily(env, monkeypatch):
 
 def test_offer_list_and_unread(env, monkeypatch):
     c, cfg, con, ids = _setup(env)
+    t0 = logic.now()
+    set_clock(monkeypatch, lambda: t0)
     ok = {"kinds": ["design", "code"], "note": " I have a subscription ", "consent": helpus.CONSENT}
     offer = lambda u, **kw: c.post("/api/helpus/offer", headers=tma(u), json={**ok, **kw})  # noqa: E731
     assert offer(9).status_code == 401
@@ -90,7 +92,7 @@ def test_offer_list_and_unread(env, monkeypatch):
         assert offer(A, **bad).status_code == 400, bad
     assert offer(A).status_code == 204
     assert c.post("/api/helpus/anon", headers=tma(B), json={"body": "too many taps"}).status_code == 204
-    set_clock(monkeypatch, lambda: int(time.time()) + 86400)  # the anonymous line is released the next day
+    set_clock(monkeypatch, lambda: t0 + 86400)  # the anonymous line is released the next day
     # staff only: a student and a moderator get nothing
     con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (ids[B],))
     for u in (A, B):
@@ -118,7 +120,7 @@ def test_offer_list_and_unread(env, monkeypatch):
     assert c.get("/api/admin/inbox", headers=tma(BOSS)).json()["voices"] == 1
     # the bot: one push a day, a template with a button into Admin, never the words; none once he is not the creator
     told = [dict(r) for r in con.execute("SELECT b.*, 'ru' AS lang FROM bot_outbox b WHERE kind = 'helper_offer' ORDER BY id")]
-    day = (int(time.time()) + 5 * 3600) // 86400  # the two offers came on two days (the clock moved one)
+    day = logic.core.day_of(t0)  # the two offers came on two days (the clock moved one)
     assert [r["ref"] for r in told] == [f"ho:{day}", f"ho:{day + 1}"] and {r["user_id"] for r in told} == {ids[BOSS]} and told[0]["payload"] == "{}"
     text, button, start = outbox._render(con, told[0])
     assert text.startswith("\U0001f91d") and "subscription" not in text and button and start == "voices"

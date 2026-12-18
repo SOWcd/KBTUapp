@@ -31,12 +31,12 @@ img, svg { display: block; }
 /* no picture is ever dragged out (a browser's image drag, iOS's long-press lift): our own swipes and long presses stay */
 img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-callout: none; }
 
-/* The app box is fixed to the window: on iPhone position:fixed is measured from a layout viewport
-   that can be shorter than the screen. Children position inside it. */
-#app { position: fixed; inset: 0; overflow: hidden; }
-/* ...at the height it has without a keyboard (lib/state/keyboard.svelte.ts): the webview shrinking for the keyboard
-   relays out nothing; what sits at the bottom rides up over it instead */
-#app { bottom: auto; height: var(--app-h, 100%); overflow: clip; } /* clip: the browser's own reveal of a field can't scroll it */
+/* The web shell fills the layout viewport, including during splash handoff. Never size it from viewport units,
+   screen or JS heights, or animate its transform: iOS settles its window after launch. Safe areas pad the children.
+   clip prevents a field's scrollIntoView from scrolling the entire app. */
+#app { position: fixed; inset: 0; overflow: clip; }
+/* Telegram's webview shrinks for the keyboard: preserve its unoccluded height (lib/state/keyboard.svelte.ts). */
+:root:not([data-web]) #app { bottom: auto; height: var(--app-h, 100%); }
 /* a computer's wide window (or a tablet): the phone layout stays a phone-wide column in the middle instead of stretching
    (Oct 11); the transform makes the column the frame of everything fixed inside the app (bars, sheets, toasts) */
 @media (min-width: 600px) { #app { left: 50%; right: auto; width: 480px; transform: translateX(-50%); } }
@@ -145,6 +145,9 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 .media-rim { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 0.5px var(--media-line); }
 /* .theme-light / .theme-dark: a part of the page in a theme of its own (the map's switch); the tokens come with it */
 .theme-light, .theme-dark { color: var(--text); }
+/* the assistant's spark in flight (screens/assistant/orb.ts): the button's glyph alone, over everything */
+.kri-spark { position: fixed; z-index: var(--z-ask); display: grid; place-items: center; pointer-events: none; color: var(--text); will-change: transform; }
+.kri-spark > i { display: grid; will-change: transform, opacity; }
 /* the touch bloom (glass.ts): sits over the sheen, under the content, clipped to the glass it lights */
 .glass-fx { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none; }
 .glass-bloom {
@@ -199,6 +202,11 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 /* the two background layers of the nav and the capsule, cross-faded over the Feed (chrome.ts) */
 .tone-base, .tone-feed { position: absolute; inset: 0; z-index: -2; border-radius: inherit; pointer-events: none; will-change: opacity; }
 .tone-feed { opacity: 0; }
+/* the top bar's body: its pills and the shelf its menu opens into (ui/StandaloneBar), and every menu of tiles (ui/Menu):
+   one menu, wherever it opens. Over a light sheet solid; bar-solid (Telegram on Android): no live blur, solid */
+.bar-body > .tone-base { background: var(--glass-bar); }
+html[data-theme='light'][data-sheet] .bar-body > .tone-base, .bar-body.bar-solid > .tone-base { background: var(--glass-solid); }
+.bar-body.bar-solid { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* emoji burst layer (burst.ts): above everything, never catches touches */
 .burst { position: fixed; inset: 0; z-index: 80; overflow: hidden; pointer-events: none; }
@@ -295,8 +303,3 @@ button.set-row:active { background: var(--surface-2); }
   transition: transform 400ms ease-out; will-change: transform; }
 html.lowfx .z, .rest .z { transform: scale(var(--zs, 1)); transition: none; }
 @media (prefers-reduced-motion: reduce) { .z { transform: scale(var(--zs, 1)); transition: none; } }
-/* the home-screen app (no Telegram): iOS 26 without a translucent status bar reported a short innerHeight at launch, so
-   --app-h left a black band at the bottom and the nav rode up (owner, Nov 22); here the box simply fills the window */
-:root[data-web] #app { bottom: 0; height: auto; } /* ui/Pane.svelte does the same for its pane */
-/* Measured on an iPhone 16 home-screen app (Nov 22, a since-deleted probe page): with the default status bar the window starts under
-   it and the window height (793 of 852) is true; 100lvh and screen.height overshoot by the status bar (the nav was cut off) */

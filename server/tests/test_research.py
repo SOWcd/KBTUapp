@@ -1,4 +1,4 @@
-"""Native research access, signed/anonymous answers, proposals, deletion and manual approval.
+"""Native research access, signed/anonymous answers, proposals, approval that publishes, the author's results.
 Written for CI; the owner's local gate forbids running tests, type checks and builds.
 """
 from __future__ import annotations
@@ -18,8 +18,12 @@ from test_core import delete_now, env, login, set_clock, tma  # noqa: F401
 from test_forms import SPEC
 
 A, B, OWNER, ADMIN, MOD = 31, 32, 33, 34, 35
-PROPOSAL = {"title": "Library spaces", "goal": "Find useful improvements", "questions": "What helps?\nWhat is missing?",
-            "organizer": "Student research group", "consent": research.CONSENT}
+QUESTIONS = [{"type": "choice", "label": "Where do you study?", "options": ["Library", "Home"], "other": True, "required": True},
+             {"type": "scale", "label": "How quiet is it?", "low": "Loud", "high": "Silent"},
+             {"type": "multi", "label": "What is missing?", "options": ["Sockets", "Light", "Space"]},
+             {"type": "long", "label": "Anything else?"}]
+PROPOSAL = {"title": "Library spaces", "goal": "Find useful improvements", "questions": QUESTIONS,
+            "organizer": "Student research group", "consent": research.CONSENT, "lang": "en"}
 
 
 def setup(env):
@@ -215,18 +219,33 @@ def test_verified_proposals_and_owner_approval_are_separate_from_forms(env):
         r = c.get("/api/admin/research", headers=tma(who))
         assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
         assert r.json()[0]["person"]["id"] == ids[A] and not r.json()[0]["approved"]
-        assert r.json()[0]["questions"] == PROPOSAL["questions"]
+        assert r.json()[0]["questions"].startswith("1. Where do you study? (Library / Home)\n2. How quiet is it? [scale low: Loud high: Silent]")
     url = f"/api/admin/research/{row['id']}"
     for who in (A, ADMIN, MOD):
         assert c.post(url, headers=tma(who), json={"approved": True}).status_code == 403
     for bad in ({}, {"approved": 1}, {"approved": "false"}, []):
         assert c.post(url, headers=tma(OWNER), json=bad).status_code == 400
+    assert con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'research_request'").fetchone()[0] == ids[OWNER]
+    assert not c.get("/api/research", headers=tma(B)).json()  # nothing is published before the owner's yes
     assert c.post(url, headers=tma(OWNER), json={"approved": True}).status_code == 204
     assert c.get("/api/admin/research", headers=tma(OWNER)).json()[0]["approved"] is True
-    assert not con.execute("SELECT 1 FROM forms").fetchone()  # the owner still creates the spec manually
-    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind IN ('app_broadcast', 'research_launch')").fetchone()
-    assert c.post(url, headers=tma(OWNER), json={"approved": False}).status_code == 204
+    slug = f"r{row['id']}"
+    shown = c.get("/api/research", headers=tma(B)).json()
+    assert [s["slug"] for s in shown] == [slug] and "mine" not in shown[0] and shown[0]["about"] == PROPOSAL["goal"]
+    assert [q["id"] for q in shown[0]["spec"]["sections"][0]["questions"]] == ["q1", "q2", "q3", "q4"]
+    assert c.get("/api/research", headers=tma(A)).json()[0] | {"spec": None} == {
+        "slug": slug, "title": PROPOSAL["title"], "about": PROPOSAL["goal"], "answers": 0, "answered": False,
+        "mine": True, "closed": False, "spec": None}
+    assert con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'research_live'").fetchone()[0] == ids[A]
+    assert c.post(url, headers=tma(OWNER), json={"approved": True}).status_code == 204  # again: still one form
+    assert con.execute("SELECT COUNT(*) FROM forms").fetchone()[0] == 1
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'app_broadcast'").fetchone()
+    assert c.post(url, headers=tma(OWNER), json={"approved": False}).status_code == 204  # Undo: closed
     assert c.get("/api/admin/research", headers=tma(OWNER)).json()[0]["approved"] is False
+    assert not c.get("/api/research", headers=tma(B)).json()
+    assert c.get("/api/research", headers=tma(A)).json()[0]["closed"] is True
+    assert c.post(url, headers=tma(OWNER), json={"approved": True}).status_code == 204  # and open again
+    assert c.get("/api/research", headers=tma(B)).json()[0]["slug"] == slug
     con.execute("UPDATE users SET is_founder = 0 WHERE id = ?", (ids[OWNER],))
     assert c.post(url, headers=tma(OWNER), json={"approved": True}).status_code == 403
 
@@ -236,8 +255,10 @@ def test_request_validation_and_rolling_daily_cap(env, monkeypatch):
     clock = [logic.now()]
     set_clock(monkeypatch, lambda: clock[0])
     post = lambda body: c.post("/api/research/requests", headers=tma(A), json=body)  # noqa: E731
-    bad = [[], {}, PROPOSAL | {"consent": "old"}, PROPOSAL | {"questions": "\n".join(["Q"] * 11)},
-           PROPOSAL | {"questions": "\u2028".join(["Q"] * 11)}]
+    bad = [[], {}, PROPOSAL | {"consent": "old"}, PROPOSAL | {"questions": "What helps?"}, PROPOSAL | {"questions": []},
+           PROPOSAL | {"questions": QUESTIONS[:1] * (research.QUESTIONS + 1)}, PROPOSAL | {"questions": ["Q"]},
+           PROPOSAL | {"questions": [{"type": "date", "label": "When?"}]}, PROPOSAL | {"questions": [{"type": "text", "label": " "}]},
+           PROPOSAL | {"questions": [{"type": "choice", "label": "One?", "options": ["Only"]}]}]
     for key, cap in research.LIMITS.items():
         bad += [PROPOSAL | {key: value} for value in (" ", "x" * (cap + 1), None, 5, "\x00", "before\x00after")]
     for body in bad:
@@ -246,8 +267,9 @@ def test_request_validation_and_rolling_daily_cap(env, monkeypatch):
     assert c.post("/api/research/requests", headers=tma(A), content=body).status_code == 400
     assert c.post("/api/research/requests", headers=tma(A), content=b"x" * (research.BODY_MOST + 1)).status_code == 400
     for i in range(research.A_DAY):
-        assert post(PROPOSAL | {"questions": "First?\r\n\r\nSecond?"}).status_code == 204
-    assert con.execute("SELECT questions FROM research_requests LIMIT 1").fetchone()[0] == "First?\nSecond?"
+        assert post(PROPOSAL | {"questions": [{"type": "text", "label": "First?", "id": "x", "evil": 1}]}).status_code == 204
+    spec = json.loads(con.execute("SELECT spec FROM research_requests LIMIT 1").fetchone()[0])
+    assert spec["sections"][0]["questions"] == [{"id": "q1", "type": "text", "label": "First?"}] and spec["lang"] == "en"
     assert post(PROPOSAL).json() == {"error": "rate_limited", "message": "research_day"}
     rid = con.execute("SELECT id FROM research_requests LIMIT 1").fetchone()[0]
     assert c.post(f"/api/admin/research/{rid}", headers=tma(OWNER), json={"approved": True}).status_code == 204
@@ -305,3 +327,73 @@ def test_preview_template_only(env, con):
         text, button = texts.broadcast_message(lang, "research_launch")
         assert text.startswith("\U0001f4ca") and button
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'app_broadcast'").fetchone()
+
+
+def test_author_sees_answers_without_names_exports_and_closes(env):
+    c, cfg, con, ids = setup(env)
+    assert c.post("/api/research/requests", headers=tma(A), json=PROPOSAL).status_code == 204
+    rid = con.execute("SELECT id FROM research_requests").fetchone()[0]
+    assert c.post(f"/api/admin/research/{rid}", headers=tma(OWNER), json={"approved": True}).status_code == 204
+    slug = f"r{rid}"
+    # an answer under the old wording (said only the creator sees it) never reaches the author
+    con.execute("INSERT INTO research_answers (id, form_id, user_id, answers, consent, day, released) SELECT 'old', form_id, NULL, '{\"q4\": \"x\"}', '2026-11-24', NULL, 1 FROM research_forms")
+    signed = {"answers": {"q1": "__other__", "q1~": "=Dorm", "q2": "4", "q3": ["Light", "Space"]}, "consent": research.ANSWER_CONSENT}
+    anon = {"answers": {"q1": "Home", "q4": "More chairs"}, "anonymous": True, "consent": research.ANSWER_CONSENT}
+    assert c.post(f"/api/research/{slug}/answers", headers=tma(B), json=signed).status_code == 204
+    for who in (B, OWNER, MOD):  # only the author: not the owner, not someone who answered
+        assert c.get(f"/api/research/{slug}/results", headers=tma(who)).status_code == 404
+        assert c.post(f"/api/research/{slug}/close", headers=tma(who)).status_code == 404
+    r = c.get(f"/api/research/{slug}/results", headers=tma(A))
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert r.json() == {"answers": [], "closed": False, "waiting": 1}  # one answer alone would name its sender
+    assert c.post(f"/api/research/{slug}/answers", headers=tma(A), json=signed).status_code == 403  # never into their own batch
+    more = [login(c, 40 + i, f"s{i}")["id"] and 40 + i for i in range(5)]
+    for who in more[:3]:
+        assert c.post(f"/api/research/{slug}/answers", headers=tma(who), json=anon).status_code == 204
+    assert c.get(f"/api/research/{slug}/results", headers=tma(A)).json()["waiting"] == 4
+    assert c.post(f"/api/research/{slug}/answers", headers=tma(more[3]), json=anon).status_code == 204  # the fifth seals a batch
+    got = c.get(f"/api/research/{slug}/results", headers=tma(A)).json()
+    assert got["waiting"] == 0 and len(got["answers"]) == research.BATCH
+    assert {"q1": "=Dorm", "q2": "4", "q3": ["Light", "Space"]} in got["answers"] and got["closed"] is False
+    assert all("x" != a.get("q4") for a in got["answers"])
+    assert set(got) == {"answers", "closed", "waiting"} and all(set(a) <= {"q1", "q2", "q3", "q4"} for a in got["answers"])
+    assert c.post(f"/api/research/{slug}/answers", headers=tma(more[4]), json=anon).status_code == 204
+    assert c.get(f"/api/research/{slug}/results", headers=tma(A)).json()["waiting"] == 1
+    name, data, caption = research.export(con, Viewer(ids[A], "user", True), slug)
+    rows_ = list(csv.reader(io.StringIO(data.decode().lstrip("\ufeff")), delimiter=";"))
+    assert name == f"{slug}.csv" and caption == texts.RESEARCH_CAPTION["ru"].format(title=PROPOSAL["title"])
+    assert rows_[0] == [q["label"] for q in QUESTIONS] and ["'=Dorm", "4", "Light; Space", ""] in rows_
+    assert len(rows_) == 1 + research.BATCH
+    with pytest.raises(ApiError, match="rate_limited"):  # one export a minute
+        research.export(con, Viewer(ids[A], "user", True), slug)
+    with pytest.raises(ApiError, match="not_found"):
+        research.export(con, Viewer(ids[B], "user", True), slug)
+    assert c.post(f"/api/research/{slug}/close", headers=tma(A)).status_code == 204
+    assert c.post(f"/api/research/{slug}/close", headers=tma(A)).status_code == 204  # twice: no error
+    assert not c.get("/api/research", headers=tma(B)).json()
+    mine = c.get("/api/research", headers=tma(A)).json()
+    assert mine[0]["closed"] is True and mine[0]["answers"] == research.BATCH + 2
+    assert c.get(f"/api/research/{slug}/results", headers=tma(A)).json() | {"answers": None} == {"answers": None, "closed": True, "waiting": 1}  # the last one stays sealed
+    assert c.post(f"/api/admin/research/{rid}", headers=tma(OWNER), json={"approved": True}).status_code == 204
+    assert c.get("/api/research", headers=tma(A)).json()[0]["closed"] is True  # a repeat yes never reopens the author's Close
+    for yes in (False, True):  # nor an Undo and a yes after it
+        assert c.post(f"/api/admin/research/{rid}", headers=tma(OWNER), json={"approved": yes}).status_code == 204
+    assert c.get("/api/research", headers=tma(A)).json()[0]["closed"] is True
+    assert c.post(f"/api/research/{slug}/answers", headers=tma(OWNER), json=signed).json()["error"] in ("closed", "need_student")
+    # the author leaves: the survey stays, with no one able to read it from the app
+    delete_now(c, cfg, tma(A))
+    assert con.execute("SELECT owner_id FROM research_forms").fetchone()[0] is None
+
+
+def test_outbox_pings_say_only_templates(env):
+    c, cfg, con, ids = setup(env)
+    for lang in ("ru", "kk", "en"):
+        for kind in ("research_request", "research_live", "research_launch"):
+            text, button = texts.bot_message(lang, kind)
+            assert text.startswith("\U0001f4ca") and button and "{" not in text
+
+
+def test_web_sends_the_server_consent_versions():
+    web = __import__("pathlib").Path(__file__).resolve().parents[2] / "web/src/screens/forum"
+    assert f"CONSENT = '{research.ANSWER_CONSENT}'" in (web / "ResearchForm.svelte").read_text()
+    assert f"CONSENT = '{research.CONSENT}'" in (web / "ResearchPropose.svelte").read_text()

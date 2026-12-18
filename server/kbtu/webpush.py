@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from .apns import b64, es256, p256, plain
+from .apns import b64, es256, p256, words
 from .config import Config
 from .logic.core import ApiError
 
@@ -101,9 +101,10 @@ def _vapid(pem: str, origin: str, subject: str, window: int) -> str:
 
 
 def payload(text: str, start: str) -> bytes:
-    """What the service worker gets: {"body", "start"} (start: the app's deep link, as the bot's button would open)."""
-    body = plain(text)
-    while len(data := json.dumps({"body": body, "start": start}, ensure_ascii=False).encode()) > MAX_BODY and body:
+    """What the service worker gets: {"title", "body", "start"} (start: the app's deep link, as the bot's button would
+    open; no title: the worker shows the app's name)."""
+    title, body = words(text)
+    while len(data := json.dumps({"title": title, "body": body, "start": start}, ensure_ascii=False).encode()) > MAX_BODY and body:
         body = body[:len(body) * 3 // 4]
     return data
 

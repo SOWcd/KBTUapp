@@ -28,20 +28,39 @@ def test_config_defaults_and_env_overrides(monkeypatch):
         monkeypatch.delenv(name.upper(), raising=False)
     cfg = config.load()
     assert all(getattr(cfg, name) for name in SWITCHES)
-    assert (cfg.forum_founder, cfg.forum_channel, cfg.tgc_chat) == (True, -1001, -1002)
+    assert (cfg.forum_founder, cfg.forum_channel, cfg.tgc_chat, cfg.forum_group) == (True, -1001, -1002, -1002)
     for name in SWITCHES:
         with monkeypatch.context() as m:
             m.setenv(name.upper(), "0")
             off = config.load()
             assert [key for key in SWITCHES if not getattr(off, key)] == [name]
             if name == "enable_forum":
-                assert not (off.forum or off.forum_founder or off.forum_channel or off.tgc_chat or off.subjects_file)
+                assert not (off.forum or off.forum_founder or off.forum_channel or off.tgc_chat or off.forum_group or off.subjects_file)
+
+
+def test_forum_group_default_and_legacy_env(monkeypatch):
+    monkeypatch.setattr(config, "_dotenv", lambda: {})
+    monkeypatch.setenv("BOT_TOKEN", BOT)
+    monkeypatch.setenv("TOKEN_KEY", base64.b64encode(b"0" * 32).decode())
+    monkeypatch.delenv("ENABLE_FORUM", raising=False)
+    monkeypatch.delenv("FORUM_GROUP", raising=False)
+    monkeypatch.delenv("TG_COMMENTS_CHAT", raising=False)
+    cfg = config.load()
+    assert cfg.forum_group == cfg.tgc_chat == 0
+    assert replace(cfg, forum_group=-1002).forum_group == -1002
+    assert replace(cfg, forum_group=-1002, enable_forum=False).forum_group == 0
+    monkeypatch.setenv("TG_COMMENTS_CHAT", "-1003")
+    cfg = config.load()
+    assert cfg.forum_group == cfg.tgc_chat == -1003
+    monkeypatch.setenv("FORUM_GROUP", "-1002")
+    cfg = config.load()
+    assert cfg.forum_group == cfg.tgc_chat == -1002
 
 
 def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatch):
     c, cfg = env
     login(c, 1, "ann")
-    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True)
+    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True, enable_chess_tournaments=True, enable_mc_smp=True)
     on = TestClient(app.create(cfg))
     headers = tma(1)
     assert on.get("/api/me/schedule", headers=headers).status_code == 200
@@ -50,25 +69,27 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
     assert on.get("/api/forum-posts", headers=headers).status_code == 200
     assert on.post("/api/ms/start", headers=headers).status_code == 200
     assert on.get("/ms.html").status_code == 200
+    assert on.get("/api/chess/tournaments", headers=headers).status_code != 404  # on: the route answers (students only)
     assert "off" not in on.get("/api/me", headers=headers).json()  # nothing switched off: the answer as it always was
 
     index = Mock(side_effect=AssertionError("disabled KRI opened the document index"))
     monkeypatch.setattr(app.docs, "Index", index)
-    off = TestClient(app.create(replace(cfg, docs="fts", **dict.fromkeys(SWITCHES, False))))
+    off = TestClient(app.create(replace(cfg, docs="fts", enable_chess_tournaments=False, enable_mc_smp=False, **dict.fromkeys(SWITCHES, False))))
     # the app hides these areas' tabs and rows by this list
-    assert off.get("/api/me", headers=headers).json()["off"] == ["timetable", "map", "assistant", "forum", "portal"]
+    assert off.get("/api/me", headers=headers).json()["off"] == ["timetable", "map", "assistant", "forum", "portal", "chessTournaments", "mc"]
     for method, path in (
         ("GET", "/api/me/schedule"), ("DELETE", "/api/me/schedule"),
         ("GET", "/api/map/graph"), ("GET", "/api/map/rooms"), ("GET", "/api/map/flaws/mine"),
         ("POST", "/api/map/flaws/1/done"),
         ("POST", "/api/assistant"), ("POST", "/api/assistant/google"), ("DELETE", "/api/assistant/google"),
-        ("POST", "/api/assistant/vote"), ("POST", "/api/assistant/send"),
+        ("POST", "/api/assistant/vote"),
         ("GET", "/api/forum/me"), ("POST", "/api/forum-posts"), ("GET", "/api/forum-posts/feed/page"),
         ("POST", "/api/forum-edits/1/mod"), ("DELETE", "/api/forum-replies/1"), ("GET", "/api/subjects"),
         ("POST", "/api/me/tg-comment"),
         ("POST", "/api/ms/start"), ("GET", "/api/ms/verifier"), ("POST", "/api/ms/finish"),
         ("POST", "/api/ms/release"), ("POST", "/api/ms/claim"), ("POST", "/api/kbtu/manual"),
         ("GET", "/ms/go"), ("GET", "/ms.html"),
+        ("GET", "/api/chess/tournaments"), ("POST", "/api/chess/tournaments/start"), ("GET", "/api/mc"), ("PUT", "/api/mc"),
     ):
         r = off.request(method, path, headers={"Content-Type": "application/json"}, content="{")
         assert r.status_code == 404, (method, path, r.text)

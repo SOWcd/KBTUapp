@@ -413,3 +413,42 @@ def test_shutdown_stops_the_bot_instead_of_cancelling_it(env, monkeypatch):
     with TestClient(server.create(dataclasses.replace(cfg, background=True))) as c:
         assert c.get("/healthz").status_code == 200
     assert seen == ["stopped"]
+
+
+def test_login_retry_persists_no_return_nonce_and_unlocks_polling(env):
+    from test_web_auth import bot_reply
+    from kbtu.logic import web_auth
+
+    _, cfg = env
+    with db.connect(cfg.db_path) as con:
+        nonce, cookie = web_auth.bot_start(con, "", "iPhone Safari/605.1", "192.0.2.1", cfg.token_key, int(time.time()))
+    reply = bot_reply(cfg, nonce)
+    with db.connect(cfg.db_path) as con:
+        bot._save(cfg, con, 100, False, reply)
+        stored = con.execute("SELECT value FROM meta WHERE key = 'bot_offset'").fetchone()[0]
+        assert nonce not in stored and cookie not in stored and "sealed_login" not in stored
+        assert "reply_markup" not in stored and "callback_data" not in stored
+        assert bot._resume(cfg, con) == (100, reply)
+        assert bot._resume(cfg, con) == (100, None)
+        with db.tx(con):
+            assert web_auth.bot_consume(con, nonce, cookie, "", cfg.token_key, int(time.time())) is None
+        bot._save(cfg, con, 100, False, reply)
+    tg = Telegram([])
+    asyncio.run(_ears(cfg, tg))
+    assert tg.said() == [715]
+    sent = next(body for method, body in tg.calls if method == "sendMessage")
+    assert sent == {k: v for k, v in reply.items() if k != "_login_digest"}
+    assert "_login_digest" in reply  # Sending must not mutate the persisted reply.
+    with db.connect(cfg.db_path) as con:
+        with db.tx(con):
+            token = web_auth.bot_consume(con, nonce, cookie, "", cfg.token_key, int(time.time()))
+        assert token and token not in stored
+        assert con.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0] == 1
+
+
+def test_legacy_encrypted_login_reply_is_discarded(env):
+    _, cfg = env
+    with db.connect(cfg.db_path) as con:
+        bot._save(cfg, con, 100, False, {"sealed_login": "obsolete"})
+        assert bot._resume(cfg, con) == (100, None)
+        assert bot._resume(cfg, con) == (100, None)

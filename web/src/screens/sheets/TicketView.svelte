@@ -32,7 +32,9 @@
   import OrgMedal from '../../ui/OrgMedal.svelte';
   import LanyardBand from '../../ui/LanyardBand.svelte';
   import LookMark from '../../ui/LookMark.svelte';
-  import { skinOf, clubLook, lookVars, QR_LOOK } from '../../lib/awards';
+  import { skinOf, clubLook, lookVars } from '../../lib/awards';
+  import { qrInk } from '../../lib/color';
+  import { ticketColor } from '../../lib/ticketColor';
   import guilloche from '../../assets/lanyards/kbtu-guilloche.svg?url';
   import { nameOf } from '../../lib/short';
 
@@ -49,6 +51,8 @@
   const st = $derived(session.me?.student);
   const holder = $derived(st ? `${st.lastName} ${st.firstName}` : session.me?.name ?? '');
   const skin = $derived(skinOf(e?.org)); // the club's (or school's) lanyard, if it has one
+  const base = $derived(ticketColor(e?.tint ?? '', skin));
+  const ink = $derived(qrInk(base));
 
   let wrap: HTMLDivElement;
   let scrim: HTMLDivElement;
@@ -69,7 +73,7 @@
   <div class="page">
   {#if e}
     <div class="stage">
-      <div class="pass {skin ?? 'plain'}" class:club={!!skin && !!clubLook(skin)} style="--tint:{e.tint}; {skin ? lookVars(skin) : ''}" use:glass role="group" aria-label={t('event.ticket')}
+      <div class="pass {skin ?? 'plain'}" class:club={!!skin && !!clubLook(skin)} style="--base:{base}; {skin ? lookVars(skin) : ''}" use:glass role="group" aria-label={t('event.ticket')}
            onpointerdown={press} onpointerup={release} onpointercancel={release} onpointerleave={release}>
         <div class="main">
           {#if skin}<LanyardBand look={skin} wide qr />{:else}<img class="gl" src={guilloche} alt="" />{/if}
@@ -91,7 +95,7 @@
             <p class="void" role="status">{t('tk.confirmPending')}</p>
           {:else if valid && my?.ticketCode}
             <div class="qrbox" class:used={!!my.checkedInAt}>
-              <Qr text={'KBTU' + my.ticketCode} minVersion={4} tone={QR_LOOK[skin ?? 'kbtu']}><LookMark look={skin ?? 'kbtu'} /></Qr>
+              <Qr text={'KBTU' + my.ticketCode} minVersion={4} tone={[ink, ink]}><LookMark look={skin ?? 'kbtu'} {ink} /></Qr>
               {#if my.checkedInAt}<span class="stamp">✓ {t('tk.checkedIn', { time: time(my.checkedInAt) })}</span>{/if}
             </div>
             <div class="facts foot">
@@ -111,7 +115,7 @@
     <!-- the receipt looks wrong: why, and another file in its place, in the pay sheet -->
     {#if valid && my?.receiptFlags?.length}<button class="pill glass glass-pill doubt" use:glass onclick={() => { close(overlay.id); sheets.pay(id); }}><TriangleAlert size={17} />{t('tk.receiptDoubt')}</button>{/if}
     <!-- the bot may not write yet: no reminders, no ticket in the chat -->
-    {#if valid && !started && session.me && !session.me.canDm}<button class="pill glass glass-pill" use:glass onclick={() => askDm(id, true)}><Bell size={17} />{t('tk.dmOn')}</button>{/if}
+    {#if valid && !started && session.me && !session.me.canDm && !session.me.demo}<button class="pill glass glass-pill" use:glass onclick={() => askDm(id, true)}><Bell size={17} />{t('tk.dmOn')}</button>{/if}
     <div class="acts">
       {#if valid && !started}
         <button class="pill glass glass-pill round" use:glass aria-label={t('tk.calendar')} onclick={() => { count('do.calendar'); openLink(calendarUrl(e)); }}><CalendarPlus size={20} /></button>
@@ -151,26 +155,24 @@
   /* the ticket: the main part over the stub, one material; each part cut by its own mask (half a notch each side of the
      perforation), the shadow on the pass round both. Its colour is --base: the club's lanyard, else the event's tint */
   .pass {
-    --base: var(--tint); --r: 26px; --notch: 12px;
+    --r: 26px; --notch: 12px;
     /* the text's colours: white on the colour; a lanyard's own (lookVars: dark on Shade's paper) below */
     --t1: white; --t2: rgba(255, 255, 255, 0.72); --t3: rgba(255, 255, 255, 0.86); --tsh: 0 1px 2px rgba(0, 0, 0, 0.3);
     position: relative; width: min(340px, calc(100vw - 40px)); border-radius: var(--r); color: var(--t1);
-    box-shadow: 0 34px 60px -22px rgba(0, 0, 0, 0.75), 0 10px 24px -12px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--pass-shadow);
     transform: rotateX(calc(var(--gy, 0) * -7deg + var(--py, 0) * 5deg)) rotateY(calc(var(--gx, 0) * 9deg - var(--px, 0) * 5deg)) scale(var(--ps, 1));
     transition: transform 160ms ease-out;
     touch-action: manipulation;
   }
   .main, .stub { position: relative; overflow: hidden; isolation: isolate; }
   .main { min-height: 178px; padding: 26px 18px 18px; border-radius: var(--r) var(--r) 0 0;
-    background: radial-gradient(110% 80% at 0% 0%, rgba(255, 255, 255, 0.24), transparent 55%), radial-gradient(80% 90% at 100% 100%, rgba(0, 0, 0, 0.3), transparent 65%),
-      linear-gradient(155deg, rgba(255, 255, 255, 0.16), transparent 45%, rgba(0, 0, 0, 0.36)), var(--base);
+    background: var(--ticket-main-light), var(--base);
     -webkit-mask: radial-gradient(circle at 0 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
       radial-gradient(circle at 100% 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
     mask: radial-gradient(circle at 0 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
       radial-gradient(circle at 100% 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat; }
   .stub { padding: 20px 18px 16px; border-radius: 0 0 var(--r) var(--r);
-    background: radial-gradient(90% 60% at 50% 0%, rgba(255, 255, 255, 0.08), transparent 70%),
-      linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.45)), var(--base);
+    background: var(--ticket-stub-light), var(--base);
     -webkit-mask: radial-gradient(circle at 0 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
       radial-gradient(circle at 100% 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
     mask: radial-gradient(circle at 0 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
@@ -180,18 +182,17 @@
     background: radial-gradient(circle, rgba(0, 0, 0, 0.55) 1.3px, transparent 1.6px) 0 50% / 9px 3px repeat-x; }
   /* a sheen across both parts that slides with the tilt (the badge's) */
   .main::after, .stub::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 260%; z-index: 4; pointer-events: none;
-    background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.12) 46%, transparent 60%);
+    background: var(--pass-sheen);
     transform: translateX(calc(-30.769% - var(--gx, 0) * 27.692%)); }
 
   /* a club's lanyard: its art under the text (LanyardBand), its card's colours (lookVars) */
-  .club { --base: var(--c2); --t1: var(--ink); --t2: var(--ink2); --t3: var(--role); }
+  .club { --t1: var(--ink); --t2: var(--ink2); --t3: var(--role); }
   .club .main { background: linear-gradient(155deg, var(--c1), var(--c2) 55%, var(--c3)); }
   .club .stub { background: radial-gradient(90% 60% at 50% 0%, rgba(255, 255, 255, 0.1), transparent 70%), linear-gradient(180deg, var(--c2), var(--c3)); }
-  .cheer { --base: rgb(24, 26, 52); --t3: rgb(255, 200, 61); }
-  .knights { --base: rgb(20, 50, 112); --t3: rgb(232, 196, 120); }
-  .moments { --base: rgb(58, 33, 22); --t3: rgb(244, 217, 190); }
-  .faces { --base: rgb(22, 12, 34); --t3: rgb(255, 155, 214); }
-  .studex { --base: rgb(16, 39, 90); }
+  .cheer { --t3: rgb(255, 200, 61); }
+  .knights { --t3: rgb(232, 196, 120); }
+  .moments { --t3: rgb(244, 217, 190); }
+  .faces { --t3: rgb(255, 155, 214); }
   .gl { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; opacity: 0.16; mix-blend-mode: screen; pointer-events: none; }
 
   .medal { position: absolute; z-index: 3; top: 16px; right: 16px; width: 52px; height: 52px; }
@@ -232,18 +233,18 @@
   .qrbox.used :global(.qr) { opacity: 0.25; }
   .stamp {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-8deg); white-space: nowrap;
-    padding: 8px 14px; border-radius: 12px; border: 2px solid var(--success); color: #13884A; background: rgba(255, 255, 255, 0.92);
-    font: 750 15px/1 var(--font-text);
+    padding: 8px 14px; border-radius: var(--r-s); border: 2px solid var(--success); color: #13884A; background: rgba(255, 255, 255, 0.92);
+    font: 750 var(--fs-body)/1 var(--font-text);
   }
   .void { padding: 22px 0 8px; text-align: center; font: 620 var(--fs-body)/1.35 var(--font-text); color: var(--t2); }
   @media (max-width: 359px) { .main, .stub { padding-left: 16px; padding-right: 16px; } .ttl { font-size: var(--fs-t3); } .qrbox { width: 210px; } }
 
-  .hint { font: 550 13px/1.3 var(--font-text); color: rgba(255, 255, 255, 0.62); }
+  .hint { font: 550 var(--fs-sub)/1.3 var(--font-text); color: rgba(255, 255, 255, 0.62); }
   /* the code is the kept copy (no network): said quietly, before the hint, on the scrim's own dark in both themes */
   .off { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; padding: 3px 9px; border-radius: var(--r-full);
     background: rgba(255, 255, 255, 0.12); color: white; vertical-align: 1px; }
   .acts { display: flex; justify-content: center; gap: 10px; }
-  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 650 15px/1 var(--font-text); background-color: rgba(255, 255, 255, 0.1); }
+  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 650 var(--fs-body)/1 var(--font-text); background-color: var(--pass-control-fill); }
   .pill:active { transform: scale(0.96); }
   /* one row at any width: the calendar is a round icon beside the cancel (the two as words wrapped, and the cancel's
      row hid under the x, Nov 27) */

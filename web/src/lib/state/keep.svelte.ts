@@ -4,7 +4,7 @@ import { onMount } from 'svelte';
 import { may } from '../perms';
 import { on } from '../tg';
 import { savedGallery, writeCache } from './cache';
-import { data, loadAfisha, loadAppeals, loadAsks, loadCredits, loadFriends, loadHelpq, loadInbox, loadLibrary, loadMeetups, loadMeetupSetup, loadMyCard, loadNews, loadRegistry, loadResearch, loadResearchRequests, loadSg, loadStudio, loadTeam, loadVol, retryRegistrationReads } from './data.svelte';
+import { data, loadMc, loadAfisha, loadAppeals, loadAsks, loadCredits, loadFriends, loadHelpq, loadInbox, loadLibrary, loadMeetups, loadMeetupSetup, loadMyCard, loadNews, loadRegistry, loadResearch, loadResearchRequests, loadSg, loadStudio, loadTeam, loadVol, retryRegistrationReads } from './data.svelte';
 import { loadMe, session } from './session.svelte';
 import { ui } from './ui.svelte';
 
@@ -21,6 +21,7 @@ export function loadMine() {
   if (session.me?.vol?.ledger) void loadVol();
   if (session.me?.appeals) void loadAppeals();
   if (session.me?.library) void loadLibrary();
+  if (session.mcOrg) void loadMc(session.me.memberships.some((m) => m.org.id === session.mcOrg && may(m, 'casting')));
   if (session.me?.appeals?.sg) void loadSg();
   if (session.me?.ask) void loadAsks();
   if (session.me?.ask?.staff) void loadHelpq();
@@ -32,8 +33,8 @@ export function keepLaunchCopy(booted: () => boolean) {
   // The effect reads only the lists' references and data.kept (a tap's change inside a list): no deep read before the
   // paint; the JSON is made when the app is idle, and again as it goes to the background.
   // ponytail: a change deep inside a list that bumps no data.kept waits for the next reload or the background; bump it there if one matters
-  const snap = () => ({ me: session.me, events: data.events, orgs: data.orgs, schedule: data.schedule, posts: data.posts, castings: data.castings, gallery: savedGallery(data.gallery), galleryAlbums: data.galleryAlbums.slice(0, 4), galleryPost: data.galleryPost, friends: data.friends, myCard: data.myCard, news: data.news, studio: data.studio, team: data.team });
-  const keepable = () => booted() && session.verified && !data.error && !session.failed && !session.banned;
+  const snap = () => ({ me: session.me, events: data.events, orgs: data.orgs, schedule: data.schedule, posts: data.posts, castings: data.castings, gallery: savedGallery(data.gallery), galleryAlbums: data.galleryAlbums.slice(0, 4), friends: data.friends, myCard: data.myCard, news: data.news, studio: data.studio, team: data.team });
+  const keepable = () => booted() && !session.me?.demo && session.verified && !data.error && !session.failed && !session.banned;
   let keepTimer: ReturnType<typeof setTimeout> | undefined;
   // no $state.snapshot: a clone through the proxies cost more. A part whose list is the same object as last time (and no
   // data.kept since) reuses its JSON: a tab's own refresh (friends, my card) re-wrote all 400 events, 60 ms through the

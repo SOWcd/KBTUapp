@@ -47,6 +47,7 @@ export interface TreeChat { id: Id | null; title: string | null; members: number
 export interface ChatTree { org: OrgRef; groups: number; kept: number; last: Ts | null; main: TreeChat | null;
   depts: { id: Id; name: string; color: string; chats: TreeChat[] }[]; other: TreeChat[]; loose: TreeChat[] }
 export interface SwearRow { person: PersonRef | null; warns: number; mutes: number; stems: string[] }
+export interface Claim { id: Id; org: string; phone?: string; school?: string; course?: number }
 export interface Chats { forYou: Chat[]; all: Chat[]; pending?: (Chat & { at: Ts })[] /* admins and moderators: suggested, waiting */ }
 
 /** DMP's view of a club member: contacts only of Presidents and Vices. */
@@ -91,12 +92,12 @@ interface ChannelPoll { options: string[]; days: 1 | 3 | 7; closes: Ts | null; c
 interface ChannelHelp { until: Ts; coming: number; me: boolean; who?: PersonRef[] }
 /** how long an ask for help stays up, in hours (the server's HELP_HOURS); 3 first */
 export const HELP_HOURS = [1, 3, 6, 12, 24] as const;
-export type ChannelOrder = 'for_you' | 'new' | 'advice';
+export type ChannelOrder = 'new';
 export interface ChannelFeedPage { posts: ChannelFeedPost[]; cursor: string | null }
 export interface ChannelVisit { seen: number; latest: number }
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
-export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my held post: the AI passed it to a moderator */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; topic?: string | null /* 'advice': a tip (the Advice order) */
+export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my held post: the AI passed it to a moderator */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */
   person: PersonRef | null /* a signed post's author; never on an anonymous one */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
   /** the newest commenters (app students who agreed to it), newest first, for students only (a guest: []): a face, no
    *  id, no name (name: one letter, the photo's fallback) */
@@ -125,10 +126,11 @@ export interface ChannelMod { held: ChannelModPost[]; live: ChannelModPost[]; re
   replies: { held: ChannelModReply[]; live: ChannelModReply[]; removed: ChannelModReply[] } }
 /** My reply, as the anonymous author, in my post's comments (server fchannel.reply_*): comment, the comment answered
  *  (its message id; null: the thread); state where it stands. Only I see these as mine. */
-export interface ChannelReply { id: Id; body: string; comment: number | null; state: 'checking' | 'held' | 'maybe' | 'soon' | 'sent' | 'removed' | 'missing'; at: Ts; ai?: boolean }
-/** A comment written in the app under a channel post (server fchannel.thread): signed with a name, or an anonymous
- *  author's mark (anon, nick); mine: only for my own signed ones, with state (where it stands; others' are all 'sent'). */
-export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null }
+export interface ChannelReply { id: Id; body: string; comment: number | null; state: 'checking' | 'held' | 'maybe' | 'soon' | 'sent' | 'removed' | 'missing'; at: Ts; ai?: boolean; nick?: Nick }
+/** A comment under a channel post (server fchannel.thread): written in the app, signed with a name or a mask (anon,
+ *  nick); or in Telegram (tg: its id is the group message's). person: the signed author as the app shows them (null: a mask). mine: my own, with state
+ *  (where it stands; others' are all 'sent'). */
+export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean }
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
 export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
@@ -173,7 +175,7 @@ export interface AdminAi { on: boolean; today: number; error: string | null; cha
 export type AssistAction = { type: 'map'; room?: string } | { type: 'event' | 'club' | 'studio' | 'new_event' | 'route'; id: number }
   | { type: 'timetable' | 'gallery' | 'news' | 'ask' | 'afisha' | 'clubs' | 'profile' | 'forum' | 'tickets' | 'friends' | 'awards' | 'subjects' | 'post' }
   | { type: 'settings'; kind: 'school' | 'course' | 'notify' };
-export interface AssistReply { text: string; actions: AssistAction[]; mark?: string; pair?: string; care?: true; help?: string }
+export interface AssistReply { text: string; actions: AssistAction[]; mark?: string; pair?: string; care?: true; support?: true; help?: string }
 /** One of the owner's manual grants ("You gave" on the Awards page). */
 export interface GrantItem { id: Id; code: 'bugs' | 'dmp' | 'creator_laugh' | 'creator_found' | 'init26' | 'init26f' | 'init26p' | 'supporter' | 'club_founder' | 'honor'; at: Ts; person: PersonRef }
 export interface ReportItem { target: 'comment' | 'post' | 'event' | 'user' | 'photo' | 'ask' | 'tgc' | 'fpost'; id: Id; text: string; where: { kind: 'post' | 'event' | 'person' | 'ask' | 'tgc' | 'fpost' | 'gallery'; id: Id; link?: string | null; msg?: number /* fpost: its message in the forum channel */ }; count: number; reasons: Partial<Record<ReportReason, number>>;
@@ -309,6 +311,7 @@ export interface Settings {
   nNewEvents: boolean;
   nForumComments: boolean;
   nForumDigest: boolean;        // the Forum's Friday message (counts only)
+  nForumHot: boolean;           // a hot post, reactions to mine (at most one a day)
   nBroadcasts: boolean;
   nDigests: boolean;
   nFriends: boolean;
@@ -355,8 +358,9 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
 /** an area a deployment can switch off: `portal` is the university's own sign-in */
-export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal';
+export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc';
 export interface Me {
+  demo?: boolean; // authenticated store review; writes are simulated only in this tab
   birthDate?: string | null; // full ISO date, only in my own account
   birthdayToday?: boolean;
   birthdayNotify?: boolean;
@@ -369,18 +373,21 @@ export interface Me {
   student: StudentProfile | null; // null = guest
   msOnly?: boolean;             // the creator's staff (kbtu.admin staff-ok): Microsoft and the policy, no student ID
   msPending?: { first: string; last: string; email: string; prefill?: { studentId: string } | null } | null; // signed in with Microsoft, the student ID still to type (prefill: an organizers' check-in list has it)
-  /** what an organizer's guest list has that my profile lacks (the phone's middle digits hidden): asked once, saved only on my yes */
-  suggested?: { id: Id; event: string; phone?: string; school?: string; course?: number } | null;
+  /** what organisations' lists have about me (the phone's middle digits hidden): "is this you?" on Profile, saved only on my yes */
+  claims?: Claim[];
   consentNow?: string; // GET /api/me only: the policy version in force
   consentAccepted?: boolean; // this account accepted the policy in force
   logins?: { telegram: boolean; apple: boolean }; // GET /api/me outside Telegram: which sign-ins reach this account (logic/apple.py)
   board?: boolean;     // GET /api/me only: the policy's section 12 is in force for me (the assistant, the event questions; the server's BOARD switch)
+  forumPlus?: boolean; // FORUM_PLUS: private answers and the answer guarantee
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
+  mcOrg?: Id | null; // configured SMP organizer, no application data in the persisted profile
   off?: Area[];        // GET /api/me only: the areas this deployment switched off (the server's ENABLE_*=0); absent: none
   subjects?: boolean;  // GET /api/me only: the subjects' cards are on (SUBJECTS_FILE): the Forum tab's row, the timetable's way in
   teams?: { consent: boolean };   // GET /api/me only: my own consent to team events (server evteams.CONSENT)
-  nameShare?: { on: boolean; phone: boolean } | null; // students: my name (and phone) for the creator's contacts; null: not answered yet (server logic/nameshare.py)
+  kriVoice?: boolean;  // GET /api/me only: the assistant's mic is here (the server has speech-to-text); my own yes to it (server assistant.VOICE_YES); absent: no mic
+  kriDislike?: boolean | null; // GET /api/me only: my choice for the assistant's 👎 (server assistant.DISLIKE_YES): send its words, only rate, null: not asked
   kriGoogle?: boolean; // GET /api/me only: Google may answer my assistant first (key, switch, my policy); my own yes to it (server assistant.GOOGLE_YES); absent: never
   reports?: { consent: boolean; legacy?: boolean }; // GET /api/me only: my report consent, including an older consent I can still withdraw
   support?: (PersonRef & { username: string })[]; // GET /api/me: "Support & ideas": the creator, then the main admin
@@ -403,6 +410,7 @@ export interface Me {
   appeals?: { consent: boolean; sg: boolean }; // appeals to SG are on for me (APPEALS); agreed to its section; SG's queue mine
   ask?: { consent: boolean; staff: boolean };  // the help desk (KRI's "Ask a person", ASK) is on for me; its own consent; its queue mine
   library?: { consent: boolean; legacy?: boolean };              // library seats are on for me (LIBRARY); agreed to its own consent (server library.CONSENT)
+  psych?: boolean;              // booking KBTU's psychologist in the app is on for me (server bookings.py, PSYCH)
   vol?: VolMe;                  // GET /api/me only: the volunteers ledger's club (server logic/vol.py, VOLUNTEERS); absent: nothing of it for me
   inChannel?: boolean;          // in the app's Telegram channel / topics group (server logic/appchats.py): Profile hides their rows
   inGroup?: boolean;
@@ -771,7 +779,7 @@ export interface ClubRole { id: Id; name: string; nameKk?: string | null; nameEn
 export interface ClubTag { id: Id; name: string; color: string; count: number; department?: boolean } // department: one per person
 export interface RemovalRequest { id: Id; person: PersonRef; fullName: string; by: PersonRef | null; ban: boolean; note: string; at: Ts; canDecide: boolean }
 interface ClubBan { person: PersonRef; fullName: string; at: Ts }
-export interface TeamSetup { roles: ClubRole[]; tags: ClubTag[]; myDepts?: Id[]; inDept?: boolean; removals?: RemovalRequest[]; bans?: ClubBan[]; teamLink?: { expiresAt: Ts } | null }
+export interface TeamSetup { roles: ClubRole[]; tags: ClubTag[]; myDepts?: Id[]; inDept?: boolean; removals?: RemovalRequest[]; inGroup?: { person: PersonRef; fullName: string }[] /* out of the club, still in its Telegram group */; bans?: ClubBan[]; teamLink?: { expiresAt: Ts } | null }
 /** One person in Team, only what is sent: a level or a club role (Vice+), tags (Head+), probation (on: Head+, off: Vice+). */
 export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; addDept?: Id; dropDept?: Id; probation?: boolean;
   undo?: true; // my last role change within ten minutes; optional role + roleId must match its recorded previous role
@@ -872,8 +880,9 @@ export interface RosterRequest { id: Id; org: OrgRef; person: PersonRef; name: s
 type InboxOf<K extends string, D> = { kind: K; key: string; at: Ts; hidden: boolean; data: D };
 export type InboxItem = InboxOf<'report', ReportItem> | InboxOf<'capp', ClubApplication> | InboxOf<'opath', OfficialRequest & { org: OrgRef; members: number }> | InboxOf<'fpost', ChannelModPost>
   | InboxOf<'freply', ChannelModReply> | InboxOf<'chat', Chat & { at: Ts }> | InboxOf<'claim', RosterRequest> | InboxOf<'autoev', AutoEvent>;
-/** An event found in a club's channel (server autoev.py): its draft, the post it came from. */
-export interface AutoEvent { id: Id; org: OrgRef; title: string; startsAt: Ts; place: string; at: Ts; url: string;
+/** An event found in a club's channel or a group (server autoev.py, groupfind.py): its draft, the post it came from.
+ *  org null: found in a group, nobody's yet; its id is the find's own until the admin names the org. */
+export interface AutoEvent { id: Id; org: OrgRef | null; title: string; startsAt: Ts; place: string; at: Ts; url: string | null;
   cover: EventCard['cover']; emoji: string; color: string; tint?: string } // cover: the post's picture (server autoev.cover)
 /** A decision of the last 30 days: who (by), on what (kind: the audit target's, text), whether Undo still takes it back. */
 export interface DoneRow { id: Id; action: string; target: string /* the audit's, 'comment:5' */; kind: string; text: string; by: string | null; mine: boolean; at: Ts; undone: boolean; undo: boolean }
@@ -929,18 +938,6 @@ export interface MedalRank { person: PersonRef; levels: number }
  *  it; each card's `friends` says who). A quietly declined request of mine stays in `outgoing` for 30 days. */
 /** People you may know: both opted in; shared club and mutual friend counts, never their names (server logic/pymk.py). */
 export interface Suggestion { person: PersonRef; course: number | null; school: string | null; clubs: number; mutualFriends: number }
-export interface CareerPeople {
-  selected: string[];
-  active: boolean;
-  /** Agreed to the current consent text; false on the older programme-only one, whose next save asks again. */
-  current: boolean;
-  hasPreference: boolean;
-  eligible: boolean;
-  tracks: string[];
-  consent: string;
-  /** An empty matches list marks a suggestion from the viewer's school. */
-  people: { person: Pick<PersonRef, 'id' | 'name' | 'avatar' | 'birthdayToday'>; course: number | null; school: string | null; matches: string[] }[];
-}
 /** `suggest`: null while I haven't turned "Suggest me" on (the page offers it), else up to 5 to show. */
 export interface Friends { friends: FriendRow[]; incoming: FriendRow[]; outgoing: FriendRow[]; going: EventCard[]; suggest: Suggestion[] | null }
 export type Friendship = PersonCard['friendship'];
@@ -1017,11 +1014,11 @@ export interface VolLedger { edit: boolean; people: VolRow[]; meets: VolMeet[]; 
 
 // the subjects' cards (server logic/subjects.py): one per subject name (its codes), "looking for people to study it with"
 export interface Subject { id: string; names: Record<'ru' | 'kk' | 'en', string>; alt: string[] /* other spellings, searched */; codes: string[]; credits: number | null; school: string | null }
-export interface Subjects { subjects: Subject[]; counts: Record<string, number> /* others looking, by card */; mine: string[] }
+export interface Subjects { subjects: Subject[]; counts: Record<string, number> /* others looking, by card */; mine: string[]; reviews?: Record<string, number> /* live reviews, by card */ }
 export interface SubjectPerson { ask: Id; person: PersonRef; name: string; course: number | null; school: string | null; note: string | null;
   offered: 'pending' | 'accepted' | 'declined' | null /* my offer to them */; offerId: Id | null; telegram?: string /* accepted: where to write */ }
 export interface SubjectCard extends Subject { people: SubjectPerson[]; mine: { note: string; status: 'live' | 'held' | 'hidden' | 'closed'; why: string | null; until: Ts } | null;
-  restricted: Ts | null /* a moderator's take-down stands until then: listing again is refused */ }
+  restricted: Ts | null /* a moderator's take-down stands until then: listing again is refused */; reviews?: ChannelFeedPost[] /* forum posts on it (topic sj:<id>), the most useful first */ }
 
 /** Secret Santa's chat (server santa.chat): a message says only whether it is mine, never who wrote it */
 export interface SantaMsg { id: Id; mine: boolean; text: string; at: Ts }
@@ -1034,7 +1031,7 @@ export interface SantaChats { to: SantaThread | null; from: SantaThread | null }
 /** The New Year pen pal as I see it (server logic/penpal.py view). why: I may not take part (need_student, staff,
  *  banned, young); waiting: when the day's batch runs; pair: two masks (indexes the app names, pp.mask0..15), never
  *  a person; ended: 'left' (the other side left, was banned or reported it) or 'reported' (I did), its words gone */
-export interface Penpal { consent: boolean; joinsLeft: number; open: boolean; why?: 'need_student' | 'staff' | 'banned' | 'young'; waiting?: Ts;
+export interface Penpal { consent: boolean; joinsLeft: number; open: boolean; why?: 'need_student' | 'staff' | 'banned' | 'young'; waiting?: Ts; v?: string;
   pair?: { me: number; other: number; at: Ts; ended: null | 'left' | 'reported'; msgs: SantaMsg[] } }
 type PenpalSide = { person: PersonRef | null; mask: number; banned: boolean }
 /** a reported pen pal thread, for the app's staff alone: both people and masks, by: the side that reported it */
@@ -1067,11 +1064,18 @@ interface ResearchSpec {
   sections: { title: string; questions: ResearchQuestion[] }[];
 }
 export type ResearchAnswers = Record<string, string | string[]>;
-export interface ResearchSurvey { slug: string; title: string; about: string; answers: number; answered: boolean; spec: ResearchSpec }
-export interface ResearchInput { title: string; goal: string; questions: string; organizer: string; consent: string }
-export interface ResearchRequest extends Omit<ResearchInput, 'consent'> {
-  id: Id; person: PersonRef; username: string | null; at: Ts; approved: boolean;
+/** mine/closed: only on my own surveys (I proposed them); my closed ones stay listed for their results */
+export interface ResearchSurvey { slug: string; title: string; about: string; answers: number; answered: boolean; spec: ResearchSpec; mine?: boolean; closed?: boolean }
+export type ResearchQuestionInput = Omit<ResearchQuestion, 'id' | 'hint'>;
+/** a public Google or Microsoft form read by the server; skipped: questions the builder can't hold, by label */
+export interface ResearchImport { title: string; goal: string; questions: ResearchQuestionInput[]; skipped: { label: string; why: 'type' | 'scale' | 'limit' }[] }
+export interface ResearchInput { title: string; goal: string; questions: ResearchQuestionInput[]; organizer: string; consent: string; lang: string }
+/** questions: the server's summary lines (label, then a choice's options) */
+export interface ResearchRequest {
+  id: Id; title: string; goal: string; questions: string; organizer: string; person: PersonRef; username: string | null; at: Ts; approved: boolean;
 }
+/** the author's view: each answer sheet as given, nothing about who gave it */
+export interface ResearchResults { answers: ResearchAnswers[]; closed: boolean; waiting: number } // waiting: sealed until a batch of 5
 
 /** Private support data; never embedded in another person's card. */
 export interface Support {
@@ -1144,3 +1148,13 @@ export interface AkoSlot { id: Id; at: Ts; minutes: number; cap: number; who: st
 export interface AkoDesk { manage: boolean; programs: AkoProgram[]; apps: AkoRow[]; slots: AkoSlot[]; days: Record<string, string>; cutoff: number }
 
 export interface MemberCounts { waiting: number; confirmed: number; added?: number; updated?: number; known?: number; bad?: number } // Admin's member list: still on the list, confirmed from it
+
+/** KBTU's psychologist (server bookings.py): my appointment, or their free hours and what their form asks; slots null: their site is down */
+export interface Slots { booked: Ts | null; slots?: Ts[] | null; questions?: { id: string; text: string; options: string[] }[]; needEmail?: boolean; name?: string; phone?: string; email?: string }
+
+/** Seasonal SMP applications: memory only; the server enforces dates and ownership. */
+export interface McApplication { nickname: string; discord: string; code: string }
+export interface McState { open: boolean; eligible: boolean; closesAt: Ts; mine: McApplication | null }
+export interface McApplicant { nickname: string; discord: string; name: string; year: number }
+/** The game server's whitelist token: `token` only in the answer that made it, shown once */
+export interface McSync { since: Ts | null; fetchedAt: Ts | null; token?: string }

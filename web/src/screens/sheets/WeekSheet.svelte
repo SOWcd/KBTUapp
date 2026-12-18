@@ -8,7 +8,7 @@
   import { close, open, type Overlay } from '../../lib/state/ui.svelte';
   import { data, dropSchedule } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { t, subjectOf, LANGS, LANG_FULL } from '../../lib/i18n/index.svelte';
+  import { t, tn, subjectOf, LANGS, LANG_FULL } from '../../lib/i18n/index.svelte';
   import { lessonKind } from '../../lib/i18n/subjects';
   import { weekday } from '../../lib/time';
   import Sheet from '../../ui/Sheet.svelte';
@@ -16,7 +16,7 @@
   import Row from '../../ui/Row.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import ScheduleHowTo from './ScheduleHowTo.svelte';
-  import { loadSubjects, subjIndex, subjReady } from '../../lib/state/subjects.svelte';
+  import { loadSubjects, subj, subjIndex, subjReady } from '../../lib/state/subjects.svelte';
   import { subjectOf as cardOf } from '../../lib/subjects';
 
   let { overlay }: { overlay: Overlay } = $props();
@@ -45,9 +45,10 @@
         {#each d.list as c, i (i)}
           {@const lk = lessonKind(c.kind)}
           {@const card = subjReady() ? cardOf(c, subjIndex()) : undefined}
-          <!-- a class with its subject's card: a tap opens it (who's looking for study partners) -->
+          {@const reviews = card ? subj.all?.reviews?.[card.id] : 0}
+          <!-- a class with its subject's card: a tap opens it (its reviews, who's looking for study partners) -->
           <Row dense title={subjectOf(c)} subtitle={[lk ? t(`list.kind.${lk}Long`) : c.kind, c.room, c.teacher].filter(Boolean).join(' · ')}
-            accessory={card ? 'chevron' : 'none'} onclick={card ? () => sheets.subject(card.id) : undefined}>
+            value={reviews ? tn('rv.n', reviews) : undefined} accessory={card ? 'chevron' : 'none'} onclick={card ? () => sheets.subject(card.id) : undefined}>
             {#snippet lead()}<span class="tm num"><b>{c.begins}</b><small>{c.ends}</small></span>{/snippet}
           </Row>
         {/each}

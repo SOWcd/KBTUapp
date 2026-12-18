@@ -3,19 +3,30 @@ helpus (logic/appeals.py, logic/assistant.py, logic/moderation.py)."""
 from __future__ import annotations
 
 import asyncio
+import time
 
+import httpx
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
-from .. import ai, db, llm, logic
-from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body
-from ..logic import ApiError
+from .. import ai, bookings, db, formimport, llm, logic
+from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body, read_upload
+from ..logic import ApiError, eventfill
+from ..logic.stats import kri_unavailable
 from .shared import Setup
+
+IMPORTS_A_MINUTE = 3  # each one fetches from Google or Microsoft
+form_imports: dict[int, list[float]] = {}
+VOICE_AT_ONCE = 3  # recordings at the speech-to-text service or waiting for it
+KRI_TRY = 6.0      # wall-clock seconds per link, with staggered parallel attempts
+voice_asks: dict[int, list[float]] = {}
+voice_now: list[int] = []
 
 
 def add(api: APIRouter, s: Setup) -> None:
     app, cfg, assist_only, ai_http, kri_google, screen = s.app, s.cfg, s.assist_only, s.ai_http, s.kri_google, s.screen
+    send_file = s.send_file
 
     @api.post("/api/reports/consent")
     def report_agree(con: Con, v: Reports, _: NoStore, body: dict = Body(...)):
@@ -59,18 +70,15 @@ def add(api: APIRouter, s: Setup) -> None:
         if a and await screen(con, a["user_id"], f"{a['title']}\n{a['body']}") is False:  # the very row the AI read, or nothing
             await run_in_threadpool(lambda: logic.hide_ask(con, body["id"], "reports", made=(a["user_id"], a["created_at"])))
 
-    async def eu_ai(con, msgs: list[dict], whole: float = 30, lead: str | None = None, **kw) -> str:
-        """The assistant's model call: the providers the policy's section 5 names for it (ai.ASSIST_PROVIDERS); none answered: 503.
-        lead (llm.chat's): asked first, only where the policy in force applies (never on the EU host alone)."""
+    async def eu_ai(con, msgs: list[dict], whole: float, **kw) -> str:
+        """The model call for editing tasks, within the time allowed for the whole form."""
         only = _ai_only(assist_only)
-        lead = lead if only == ai.ASSIST_PROVIDERS and cfg.assist_lead in ("", "google") else None
         # a bad answer is asked once more (with one provider down, another's one malformed reply would be "busy")
         try:
             async with asyncio.timeout(whole):  # the whole chain: a link's own timeout is 25 s, and two may be slow
                 for last in (False, True):
                     try:
-                        # the lead on the first round alone: the chain's bad answer never sends the question to it again
-                        return (await llm.chat(cfg, ai_http(), msgs, con=con, only=only, chain=ai.chain(cfg), lead=None if last else lead, **kw))[0]
+                        return (await llm.chat(cfg, ai_http(), msgs, con=con, only=only, chain=ai.chain(cfg), log_response=False, **kw))[0]
                     except llm.BadAnswers:
                         if last:
                             raise
@@ -157,34 +165,44 @@ def add(api: APIRouter, s: Setup) -> None:
     def help_act(con: Con, v: Asker, aid: int, body: dict = Body(...)):
         return logic.appeals.act(con, v, aid, body, "help")
 
-    # the students' assistant (logic/assistant.py): with the forum's switch and policy section; the EU host only
+    # the students' assistant (logic/assistant.py): the current policy gates the choice of providers
     @api.post("/api/assistant")
     async def assistant(con: Con, v: BoardWrite, request: Request, body: dict = Body(...)):
         lang = logic.one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0] or "ru"
+        cause = "empty_reply"
         try:
             now_cfg = request.app.state.cfg  # the forum's and the subjects' switches: their buttons only where they're on
             msgs, ok = await run_in_threadpool(logic.assistant.prompt, con, v, body, lang, cfg.ask, bool(now_cfg.forum_channel),
                                                logic.subjects.on(now_cfg.subjects_file), timetable=now_cfg.enable_timetable,
-                                               campus_map=now_cfg.enable_campus_map)
+                                               campus_map=now_cfg.enable_campus_map, rooms_file=now_cfg.rooms_file,
+                                               psych=bookings.on(con, now_cfg.psych, v))
             if logic.assistant.DOCS:
                 year = logic.assistant.intake(logic.one(con, "SELECT course FROM students WHERE user_id = ?", v.id))
                 msgs = await run_in_threadpool(logic.assistant.with_docs, msgs, logic.assistant.docs_query(body),
                                                year, ok=ok)
-            # Disable reasoning so the token budget goes to the cited answer.
-            # Hedge slow responses with a second key after llm.HEDGE seconds.
-            # Google first, for this answer alone (policy section 5), only with this student's own yes
-            # (assistant.GOOGLE_YES) where kri_google allows it; no yes, or its failure: the usual chain
-            yes = await run_in_threadpool(lambda: kri_google(con, v) and logic.assistant.google_yes(con, v.id))
-            text = await eu_ai(con, logic.assistant.with_lang(msgs), max_tokens=700, temperature=0.3, check=logic.assistant.usable, timeout=25,
-                               race=True, effort="none", lead=llm.GOOGLE if yes else None,
-                               lead_ok=lambda: logic.assistant.google_yes_now(cfg.db_path, v.id))  # withdrawn meanwhile: not sent
+            only = _ai_only(assist_only)
+            yes = only == ai.ASSIST_PROVIDERS and await run_in_threadpool(
+                lambda: kri_google(con, v) and logic.assistant.google_yes(con, v.id))
+            try:
+                text, _ = await llm.chat(cfg, ai_http(), logic.assistant.with_lang(msgs), con=con, only=only,
+                                         chain=ai.chain(cfg, assistant=True), max_tokens=700, temperature=0.3,
+                                         check=lambda text: logic.assistant.usable(text, ok.get("facts", "")),
+                                         timeout=KRI_TRY, race=True, effort="none", exhaustive=True, log_response=False,
+                                         lead=llm.GOOGLE if yes else None,
+                                         lead_ok=lambda: logic.assistant.google_yes_now(cfg.db_path, v.id))
+            except llm.ChatFailure as e:
+                cause = e.reason
+                raise ApiError("unavailable", "assistant") from None
+            return await run_in_threadpool(logic.assistant.reply, con, text, ok, lang, msgs[-1]["content"])
         except ApiError as e:  # no model answer (down, or the day's 30 used): the helplines still come to one in distress
             if e.code in ("unavailable", "rate_limited") and logic.assistant.distress(body.get("q")):
-                return {"text": "", "actions": [], **await run_in_threadpool(logic.assistant.care, con, lang)}
+                return {"text": "", "actions": [], **await run_in_threadpool(logic.assistant.care, con,
+                    logic.assistant.reply_language(body.get("q"), lang))}
+            if e.code == "unavailable":
+                await run_in_threadpool(kri_unavailable, con, cause)
             raise
-        return await run_in_threadpool(logic.assistant.reply, con, text, ok, lang, msgs[-1]["content"])
 
-    # its feedback (logic/assistant.py): a 👍/👎 on an answer's signed topic; on 👎, the one question and answer if sent
+    # its feedback (logic/assistant.py): a 👍/👎 on an answer's signed topic; a 👎 sends that one question and answer
     # Google's own yes (assistant.GOOGLE_YES): given only where kri_google allows it; withdrawn always
     @api.post("/api/assistant/google")
     def assistant_google_yes(con: Con, v: Me, body: dict = Body(...)):
@@ -197,24 +215,63 @@ def add(api: APIRouter, s: Setup) -> None:
     def assistant_google_no(con: Con, v: Me):
         return logic.assistant.google_withdraw(con, v)
 
-    @api.post("/api/assistant/vote", status_code=204)
+    # voice input: the recording goes to our own speech-to-text (STT_URL) and comes back as text for the field; held in
+    # memory for that one call, never written anywhere by us. Its own yes first (assistant.VOICE_YES), then the cap
+    # and the body, so a stranger's or an unconsented recording is never read
+    @api.post("/api/assistant/voice")
+    async def assistant_voice(con: Con, v: BoardWrite, request: Request, _: NoStore, consent: str = ""):
+        if not cfg.stt_url:
+            raise ApiError("not_found")
+        logic.core.need_student(v)
+        await run_in_threadpool(logic.assistant.voice_agree, con, v, consent)
+        # ponytail: both caps per worker process (one worker a core: times the cores at worst), as form_imports; the
+        # service's own queue if that is ever too many
+        logic.core.per_minute(voice_asks, v.id, logic.assistant.VOICE_A_MINUTE, time.monotonic())
+        audio = await read_upload(request, logic.assistant.VOICE_BYTES)
+        if not audio:
+            raise ApiError("bad_input")
+        if len(voice_now) >= VOICE_AT_ONCE:  # the service takes one at a time: a short line, never a pile-up (no await till the append)
+            await run_in_threadpool(kri_unavailable, con, "voice_busy")
+            raise ApiError("unavailable")
+        voice_now.append(v.id)
+        try:
+            # shortcut: the size caps the length only for honest codecs (a crafted low-bitrate file runs minutes);
+            # give the speech-to-text service its own max duration if that is ever abused
+            r = await ai_http().post(cfg.stt_url, content=audio, headers={"Content-Type": "application/octet-stream"}, timeout=25)
+            if r.status_code not in (200, 400):  # 400: not audio it could read; anything else is the service's own trouble
+                raise ApiError("unavailable")
+            text = r.json().get("text") if r.status_code == 200 else None
+        except (ApiError, httpx.HTTPError, ValueError, AttributeError):
+            await run_in_threadpool(kri_unavailable, con, "voice_failed")
+            raise ApiError("unavailable") from None
+        finally:
+            voice_now.remove(v.id)
+        if not isinstance(text, str):
+            raise ApiError("bad_input")  # not audio it could read
+        return {"text": text[:300]}
+
+    @api.delete("/api/me/voice")  # under /api/me: taken back whatever is switched off
+    def assistant_voice_no(con: Con, v: Me):
+        return logic.assistant.voice_withdraw(con, v)
+
+    @api.delete("/api/me/dislike")  # under /api/me, as the voice's
+    def assistant_dislike_no(con: Con, v: Me):
+        return logic.assistant.dislike_withdraw(con, v)
+
+    @api.post("/api/assistant/vote")
     def assistant_vote(con: Con, v: BoardWrite, body: dict = Body(...)):
-        logic.assistant.vote(con, v, body)
+        return logic.assistant.vote(con, v, body)
 
-    @api.post("/api/assistant/send", status_code=204)
-    def assistant_send(con: Con, v: BoardWrite, body: dict = Body(...)):
-        logic.assistant.send(con, v, body)
-
-    # a new event filled from its announcement (logic/assistant.py, below the assistant): the same switch, host and allowance
+    # a new event filled from its announcement (logic/eventfill.py): the same switch, host and allowance
     @api.post("/api/orgs/{oid}/events/fill")
     async def event_fill(oid: int, con: Con, v: BoardWrite, body: dict = Body(...)):
-        msgs, source, local = logic.assistant.fill_prompt(con, v, oid, body.get("text"), body.get("have"), body.get("question"))
+        msgs, source, local = eventfill.fill_prompt(con, v, oid, body.get("text"), body.get("have"), body.get("question"))
         if not msgs:
             return local
         chat = body.get("question") is not None
         # a long announcement's form is long (1500 tokens cut it, then no time is left to ask again): room for both
-        text = await eu_ai(con, msgs, whole=70, max_tokens=3500, temperature=0.1, check=lambda answer: logic.assistant.fill_answered(answer, chat, source), timeout=30, race=True, effort="none")  # a person waits: a slow first host races another
-        patch = logic.assistant.filled(text, source, chat=chat)
+        text = await eu_ai(con, msgs, whole=70, max_tokens=3500, temperature=0.1, check=lambda answer: eventfill.fill_answered(answer, chat, source), timeout=30, race=True, effort="none")  # a person waits: a slow first host races another
+        patch = eventfill.filled(text, source, chat=chat)
         return {**local, **patch}
 
     # Native research: verified students answer once; proposals are reviewed only in Admin.
@@ -229,9 +286,32 @@ def add(api: APIRouter, s: Setup) -> None:
     def research_propose(con: Con, v: Me, body: object = research_body):
         logic.research.propose(con, v, body)
 
+    # a public Google or Microsoft form's questions as a draft for the builder (formimport.py); nothing is stored
+    @api.post("/api/research/import")
+    async def research_import(v: Me, body: object = Depends(json_body(4096))):  # a link: read capped, after Me
+        logic.core.need_student(v)
+        # ponytail: per worker process; a table count if several workers ever let one person past the cap
+        logic.core.per_minute(form_imports, v.id, IMPORTS_A_MINUTE, time.monotonic())
+        return await formimport.fetch(ai_http(), body.get("url") if isinstance(body, dict) else None)
+
     @api.post("/api/research/{slug}/answers", status_code=204)
     def research_answer(slug: str, con: Con, v: Me, body: object = Depends(json_body(logic.forms.MOST))):
         logic.research.answer(con, v, slug, body)
+
+    # the author's own survey: answers without names, the CSV into their chat with the bot, closing it
+    @api.get("/api/research/{slug}/results")
+    def research_results(slug: str, con: Con, v: Me, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return logic.research.results(con, v, slug)
+
+    @api.post("/api/research/{slug}/export", status_code=204)
+    async def research_export(slug: str, con: Con, v: Me):
+        u = logic.one(con, "SELECT tg_id, lang FROM users WHERE id = ?", v.id)
+        await send_file(u["tg_id"], *await run_in_threadpool(logic.research.export, con, v, slug, u["lang"]))
+
+    @api.post("/api/research/{slug}/close", status_code=204)
+    def research_close(slug: str, con: Con, v: Me):
+        logic.research.close(con, v, slug)
 
     @api.get("/api/admin/research")
     def research_requests(con: Con, v: Me, response: Response):

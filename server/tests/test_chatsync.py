@@ -123,8 +123,8 @@ def test_president_kept(club):
     c, cfg, con, org = club
     feed(con, upd(MAIN, P, "creator", "left"))
     assert role(con, org, P) == "president"
-    sweep(con, chatsync_start(con, MAIN, True, tg_api({V: "member"})))
-    assert role(con, org, P) == "president" and role(con, org, V) == "vice"
+    sweep(con, chatsync_start(con, MAIN, True, tg_api({})))
+    assert role(con, org, P) == "president" and role(con, org, V) == "vice"  # no leader is taken out
 
 
 def chatsync_start(con, chat, apply, call):
@@ -180,6 +180,9 @@ def test_departments_a_set(club):
     # a Head whose department came by sync manages nothing by it
     con.execute("UPDATE org_members SET role = 'head' WHERE user_id = ?", (uid_of(con, 1),))
     assert logic.teams.depts_of(con, org, uid_of(con, 1), own=True) == []
+    feed(con, upd(MAIN, 1, "member", "left"))  # a leader stays whatever the chat says
+    assert role(con, org, 1) == "head"
+    con.execute("UPDATE org_members SET role = 'member' WHERE user_id = ?", (uid_of(con, 1),))
     feed(con, upd(MAIN, 1, "member", "left"))  # out of the club: its departments go too
     assert role(con, org, 1) is None and logic.teams.depts_of(con, org, uid_of(con, 1)) == []
 
@@ -243,6 +246,70 @@ def test_night_looks_at_members_only(club):
     sweep(con, call)
     assert role(con, org, 1) is None and role(con, org, 4) is None  # a non-member isn't added; a member gone is removed
     assert set(call.calls) - {BOT_ID} <= {P, V, 4}
+
+
+def test_night_adds_whom_telegram_lists(club):
+    c, cfg, con, org = club
+    chatsync.night(con)
+    con.execute("UPDATE chat_sync SET sweep = NULL WHERE kind = 'dept'")
+    assert chatsync.to_list(con) == MAIN
+    chatsync.listed(con, MAIN, [1, 777])
+    assert [r[0] for r in con.execute("SELECT tg_id FROM chat_seen WHERE chat_id = ?", (MAIN,))] == [1]  # nobody without an account
+    sweep(con, tg_api({P: "creator", V: "member", 1: "member", 2: "member"}))
+    assert role(con, org, 1) == "member" and role(con, org, 2) is None
+    assert con.execute("SELECT n FROM usage_days WHERE key = 'sync.add'").fetchone()[0] == 1  # anonymous
+
+
+def test_left_the_club_still_in_the_group(club):
+    c, cfg, con, org = club
+    feed(con, upd(MAIN, 1, "left", "member"))
+    uid = uid_of(con, 1)
+    assert c.delete(f"/api/orgs/{org}/members/{uid}", headers=tma(1)).status_code == 204
+    call = tg_api({1: "member"})
+    while asyncio.run(chatsync.ask_step(con, call)):
+        pass
+    assert role(con, org, 1) is None  # not put back by itself
+    listed = lambda tg: [x["person"]["id"] for x in c.get(f"/api/orgs/{org}/team", headers=tma(tg)).json()["inGroup"]]  # noqa: E731
+    assert listed(V) == [uid]
+    feed(con, upd(MAIN, 2, "left", "member"))
+    back = lambda tg, who: c.post(f"/api/orgs/{org}/members/{who}/back", headers=tma(tg)).status_code  # noqa: E731
+    assert "inGroup" not in c.get(f"/api/orgs/{org}/team", headers=tma(2)).json()  # a member isn't told
+    assert back(2, uid) == 403 and back(V, uid_of(con, 3)) == 404  # only someone in the group
+    assert back(V, uid) == 204 and role(con, org, 1) == "member" and listed(V) == [] and back(V, uid) == 404
+    feed(con, upd(MAIN, 1, "member", "left"))  # and out with the group as anyone
+    assert role(con, org, 1) is None
+
+
+def test_a_leader_links_the_group(club, monkeypatch):
+    c, cfg, con, org = club
+    admins = {V}
+
+    async def tg(cfg, http, method, params, *a):
+        return {"ok": True, "result": {"status": "administrator" if params["user_id"] in admins or params["user_id"] not in (P, V) else "member"}}
+    monkeypatch.setattr(bot, "_call", tg)
+    chatsync.unlink(con, MAIN)
+    cid = con.execute("""INSERT INTO chats (title, kind, forum, url, created_at, status, org_id)
+        VALUES ('Senate', 'group', 1, 'https://t.me/+x', 0, 'org', ?)""", (org,)).lastrowid
+    put = lambda tg, on: c.put(f"/api/orgs/{org}/chats/{cid}/follow", headers=tma(tg), json={"on": on})  # noqa: E731
+    assert put(V, True).status_code == 404  # our bot isn't there
+    con.execute("UPDATE chats SET tg_chat_id = ? WHERE id = ?", (MAIN, cid))
+    assert put(1, True).status_code == 403 and put(V, "yes").status_code == 400
+    assert put(P, True).status_code == 409  # runs the club, not that group
+    main = put(V, True).json()["main"]
+    assert (main["id"], main["sync"], main["by"]) == (cid, "on", "sync")
+    sweep(con, tg_api({1: "member"}))
+    assert role(con, org, 1) == "member"
+    other = con.execute("INSERT INTO orgs (slug, kind, name, short, emoji, created_at) VALUES ('go', 'club', 'Go', 'G', 'x', 0)").lastrowid
+    assert put(V, False).json()["main"] is None and role(con, org, 1) == "member"  # whoever is in stays
+    chatsync.link(con, "senate", -1009, "main")
+    chatsync.pause(con, -1009, "the bot is not an admin")  # the club moved to another group
+    assert put(V, True).json()["main"]["sync"] == "on"
+    logic.drop_org_chat(con, logic.core.Viewer(uid_of(con, V), "user", True), org, cid)  # off the club's page: not followed
+    assert not con.execute("SELECT 1 FROM chat_sync WHERE kind = 'main'").fetchone()
+    con.execute("""INSERT INTO chats (id, title, kind, forum, url, created_at, status, org_id, tg_chat_id)
+        VALUES (?, 'Senate', 'group', 1, 'https://t.me/+x', 0, 'org', ?, ?)""", (cid, org, MAIN))
+    con.execute("INSERT INTO chat_sync (chat_id, org_id, kind, created_at) VALUES (?, ?, 'main', 0)", (MAIN, other))
+    assert put(V, True).status_code == 409  # another club's
 
 
 def test_off_without_the_switch(club, monkeypatch):
@@ -366,6 +433,7 @@ def test_replayed_batch_skipped(club):
     feed(con, upd(MAIN, 1, "member", "left", date=t - 4), 5002)  # the replay
     feed(con, upd(MAIN, 1, "left", "member", date=t), 5003)
     assert role(con, org, 1) == "head"
+    con.execute("UPDATE org_members SET role = 'member' WHERE user_id = ?", (uid_of(con, 1),))  # the sync never takes a leader out
     feed(con, upd(MAIN, 1, "member", "left", date=t + 100), 17)  # newer, a reset id
     assert role(con, org, 1) is None
 
@@ -411,10 +479,10 @@ def test_sync_taking_the_last_department_keeps_the_scope_narrow(club):
 
 
 def test_fresh_look_supersedes_a_staged_finding(club):
-    """A sweep staged "drop" for a Head; a fresh look (the catch-up) finds them in the chat and changes nothing: the old
+    """A sweep staged "drop" for a Member; a fresh look (the catch-up) finds them in the chat and changes nothing: the old
     finding goes with it, so the sweep's end keeps them. The same for a staged "add" a fresh look doesn't confirm."""
     c, cfg, con, org = club
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'head', 0)", (org, uid_of(con, 1)))
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', 0)", (org, uid_of(con, 1)))
     chatsync.start(con, MAIN, True)
     asyncio.run(chatsync.step(con, tg_api({P: "creator", V: "member", 2: "member"}), BOT_ID, 4))  # P, V, 1 (drop), 2 (add)
     assert {r[0] for r in con.execute("SELECT op FROM chat_sync_todo")} == {"drop", "add"}
@@ -425,7 +493,7 @@ def test_fresh_look_supersedes_a_staged_finding(club):
         pass
     assert not con.execute("SELECT 1 FROM chat_sync_todo").fetchone()
     sweep(con, tg_api({P: "creator", V: "member", 1: "member"}))
-    assert role(con, org, 1) == "head" and role(con, org, 2) is None
+    assert role(con, org, 1) == "member" and role(con, org, 2) is None
 
 
 def test_a_user_telegram_cannot_tell_about_stays(club):
@@ -457,3 +525,48 @@ def test_group_migration_rolls_back_on_a_write_failure(env, monkeypatch):
             asyncio.run(bot_groups._group(cfg, None, con, {"chat": {"id": -100}, "migrate_to_chat_id": -1009}))
         assert [tuple(r) for r in con.execute("SELECT chat_id, tg_id FROM chat_seen")] == [(-100, 800)]
         assert not bot_groups._moved
+
+
+def test_the_biggest_group_links_itself(club):
+    c, cfg, con, org = club
+    con.execute("DELETE FROM chat_sync")
+    clubs = {s: con.execute("INSERT INTO orgs (slug, kind, name, short, emoji, created_at) VALUES (?, 'club', ?, 'X', 'x', 0)", (s, n)).lastrowid
+             for s, n in (("site", "SITE"), ("chess", "Chess Club"), ("film", "Film Club"), ("dance", "Dance Club"))}
+    # chat -> (title, members, its owner, the club whose page it is on)
+    tg = {-11: ("SITE Senate", 98, P, None), -12: ("SITE Senate leaders", 20, P, None),  # titled, its President's own
+          -21: ("Old chess", 50, 3, "chess"), -22: ("Chess Club fans", 900, 3, None),    # the biggest is only titled
+          -31: ("Film Club | recruitment", 300, 3, "film"), -32: ("Films", 10, 3, "film"),
+          -41: ("Dancers", 40, 3, "dance"), -42: ("Dancers 2", 30, 3, "dance"), -51: ("Somebody's friends", 5000, P, None)}
+    for chat, (title, _, _, slug) in tg.items():
+        if slug:
+            con.execute("""INSERT INTO chats (title, kind, forum, url, created_at, status, org_id, tg_chat_id)
+                VALUES (?, 'group', 0, ?, 0, 'org', ?, ?)""", (title, f"https://t.me/+{-chat}", clubs[slug], chat))
+        else:
+            con.execute("INSERT INTO group_reads (chat_id, title, bot) VALUES (?, ?, 1)", (chat, title))
+
+    async def call(method, params):
+        title, n, owner, _ = tg[params["chat_id"]]
+        return {"ok": True, "result": {"getChat": {"type": "supergroup", "title": title}, "getChatMemberCount": n, "getChatMember": {"status": "administrator"},
+                                       "getChatAdministrators": [{"status": "administrator", "user": {"id": V}}, {"status": "creator", "user": {"id": owner}}]}[method]}
+
+    async def down(method, params):
+        return None
+    auto = logic.chatauto
+    look = lambda f=call: asyncio.run(auto.daily(con, f, BOT_ID))  # noqa: E731
+    assert not look(down) and not look()  # Telegram down: again in an hour
+    con.execute("DELETE FROM meta WHERE key = 'chat_auto'")
+    assert look() and not look()  # once a day
+    links = lambda: {r["chat_id"]: (r["slug"], r["sweep"], bool(r["paused"])) for r in chatsync.links(con)}  # noqa: E731
+    assert links() == {-11: ("senate", "dry", False), -41: ("dance", "dry", False)}
+    assert {g["chat"]: g["why"] for g in auto.state(con)["ask"]} == {
+        -22: "titled like it, but not its President's or Vice's own", -31: "maybe applicants or alumni"}
+    assert logic.groupev.org_of(con, -11) is None and logic.groupev.org_of(con, -41) == clubs["dance"]  # no club said -11 may be read
+    for i in range(1, 7):  # six members, none of them in the group: nobody is taken out
+        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', 0)", (clubs["dance"], uid_of(con, i)))
+    sweep(con, tg_api({1: "member", P: "creator", V: "member"}))
+    assert not look() and links()[-11] == ("senate", "apply", False) and links()[-41][2]
+    sweep(con, tg_api({1: "member", P: "creator", V: "member"}))
+    assert role(con, org, 1) == "member" and role(con, clubs["dance"], 2) == "member"
+    chatsync.unlink(con, -11)  # stopped by hand: no other group of the club links itself either
+    con.execute("DELETE FROM meta WHERE key = 'chat_auto'")
+    assert look() and not {-11, -12} & links().keys()

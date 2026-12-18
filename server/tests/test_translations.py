@@ -103,7 +103,7 @@ def test_translations(env):
     con = db.connect(cfg.db_path)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at, description, official) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0, '', 1)")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (pres["id"],))
-    start = (int(time.time()) // 86400 + 1) * 86400 + 7 * 3600  # noon in Almaty: the range stays within one day
+    start = logic.core.day_start(logic.now()) + 86400 + 12 * 3600  # noon tomorrow in Almaty: the range stays within one day
     body = {"seats": None, "title": "\u041d\u043e\u0447\u044c \u0445\u0430\u043a\u0430\u0442\u043e\u043d\u0430", "description": "\u041a\u043e\u0434\u0438\u043c \u0434\u043e \u0443\u0442\u0440\u0430", "place": "305", "startsAt": start, "endsAt": start + 7200,
             "emoji": "laptop_3d", "color": "#3B6BFF"}
     ev = c.post("/api/orgs/1/events", headers=tma(20), json=body).json()
@@ -120,8 +120,8 @@ def test_translations(env):
         {"kk": {"title": "\u0425\u0430\u043a\u0430\u0442\u043e\u043d \u0442\u04af\u043d\u0456"}, "en": {"title": "Hack night"}}
     post = logic.channel_due(con, "bot")[0][1]
     assert "Hack night" not in post and "\u0425\u0430\u043a\u0430\u0442\u043e\u043d" not in post  # no translations: the title as written
-    d = time.gmtime(start + 5 * 3600)
-    assert "\U0001f5d3 %02d.%02d \u00b7 %02d:%02d\u2013" % (d.tm_mday, d.tm_mon, d.tm_hour, d.tm_min) in post and "\n\U0001f4cd 305\n\U0001f39f Free\n\n<a href=" in post and "KBTU App \u2192</a>" in post and "<b>\u041d" in post
+    d = time.gmtime(logic.core.day_of(start) * 86400)
+    assert "\U0001f5d3 %02d.%02d \u00b7 12:00\u2013" % (d.tm_mday, d.tm_mon) in post and "\n\U0001f4cd 305\n\U0001f39f Free\n\n<a href=" in post and "KBTU App \u2192</a>" in post and "<b>\u041d" in post
 
     c.patch(f"/api/events/{rid}", headers=tma(20), json={**body, "place": "306"})   # not the text: the translation stays
     assert logic.ai_next(con) is None

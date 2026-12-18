@@ -6,7 +6,7 @@ const { setChannelHeart, setChannelComing, channelVisit, saveVisit } = vi.hoiste
 }));
 let answer: (v: unknown) => void = () => {};
 vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { setChannelHeart, setChannelComing, channelVisit, markChannelSeen: saveVisit, channelFeed: () => new Promise((done) => { answer = done; }) } }));
-import { channel, channelUnread, loadChannel, markChannelSeen, pages, refreshChannel, selectChannelOrder, touched, watchChannelVisit } from './channel.svelte';
+import { channel, channelUnread, loadChannel, markChannelSeen, pages, refreshChannel, touched, watchChannelVisit } from './channel.svelte';
 import { loadOlder, pendingHearts, toggleComing, toggleHeart } from './channelActions.svelte';
 import type { ChannelFeedPost, ChannelHeart, ChannelVisit } from '../api';
 import { hit } from '../search';
@@ -16,10 +16,7 @@ const page = (posts: ChannelFeedPost[], cursor: string | null = null) => ({ post
 const post = (id: number): ChannelFeedPost => ({ id, body: 'x', status: 'live', at: 0, msg: id, anon: false, nick: null, sign: 'A', mine: true, person: null, comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos: [] });
 
 beforeEach(async () => {
-  for (const order of ['for_you', 'new'] as const) {
-    const reset = refreshChannel(order); answer(page([])); await reset;
-  }
-  channel.order = 'for_you';
+  const reset = refreshChannel(); answer(page([])); await reset;
 });
 
 it('drops a refresh that was asked before my delete', async () => {
@@ -46,8 +43,7 @@ it('keeps the ranked snapshot while paging and refreshes when the tab reopens', 
   expect(channel.more).toBe(true);
 });
 
-it.each(['for_you', 'new'] as const)('searches further pages with the same query in %s order', async (order) => {
-  channel.order = order;
+it('searches further pages with the same query', async () => {
   const query = 'chess';
   const matches = () => (channel.feed ?? []).filter((p) => hit(query, [p.body]));
   const first = refreshChannel(); answer(page([{ ...post(6), body: 'Book club' }], 'search.next')); await first;
@@ -60,22 +56,6 @@ it.each(['for_you', 'new'] as const)('searches further pages with the same query
   const last = loadOlder(); answer(page([{ ...post(2), body: 'Chess practice' }])); await last;
   expect(matches().map((p) => p.id)).toEqual([4, 2]);
   expect(channel.more).toBe(false);
-  channel.order = 'for_you';
-});
-
-it('keeps each order and its cursor together when a request finishes after switching', async () => {
-  const ranked = refreshChannel(); const rankAnswer = answer;
-  selectChannelOrder('new');
-  expect(channel.order).toBe('new');
-  answer(page([post(6), post(5)], 'new.next'));
-  rankAnswer(page([post(1), post(2)]));
-  await ranked;
-  expect(channel.feed!.map((p) => p.id)).toEqual([6, 5]);
-  expect(channel.more).toBe(true);
-  selectChannelOrder('for_you');
-  answer(page([post(1), post(2)]));
-  await Promise.resolve();
-  expect(channel.feed!.map((p) => p.id)).toEqual([1, 2]);
 });
 
 it('leaves the feed as it is when a refresh brings the same posts (no rebuild, no flip measuring)', async () => {

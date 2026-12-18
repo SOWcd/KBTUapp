@@ -72,7 +72,7 @@ def set_clock(monkeypatch, fake) -> None:
     monkeypatch.setattr(logic, "now", fake)
 
 
-INTAKE = time.gmtime(time.time() + 5 * 3600).tm_year - (time.gmtime(time.time() + 5 * 3600).tm_mon < 9)  # this academic year's first-years entered then (Almaty)
+INTAKE = logic.core.academic_year()  # this academic year's first-years entered then
 
 
 def login(c, uid: int, name: str):

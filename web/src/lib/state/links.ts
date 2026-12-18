@@ -8,7 +8,7 @@ import { api, ApiErr } from '../api';
 import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
 import { haptic, inTelegram, tg } from '../tg';
-import { data, eventById, loadCredits, loadSchedule, studioChanged, toggleGoing } from './data.svelte';
+import { data, eventById, loadCredits, loadSchedule, mcTeamAllowed, studioChanged, toggleGoing } from './data.svelte';
 import { teamHi } from './moments';
 import { chunks, lazy, openDeepLink } from './openers';
 import { areaOn, asStudent, loadMe, session, takeAgain } from './session.svelte';
@@ -21,14 +21,14 @@ export const chessChallenges = () => import('../../screens/games/ChessChallenges
 function toClub(org: number) { ui.tab = 'club'; sheets.studio(org); }
 
 export function deepLink(p = tg.startParam, afterSignIn = false) {
-  if (p === 'chess_invites') {
-    asStudent(() => void chessChallenges().then((m) => m.openChessLobby(true)).catch(() => {}), p);
-    return;
-  }
+  if (p.startsWith('chess_')) return asStudent(() => chessChallenges().then((m) => m.openChessLink(p), () => {}), p);
   if (p === 'donate') { ui.tab = 'profile'; sheets.settings(p); return; }
   if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
+  if (p === 'mc') { if (areaOn('mc') && session.mcOrg) asStudent(() => { void sheets.mc(); }, p); return; }
+  if (p === 'mc_apps') { asStudent(() => { if (mcTeamAllowed()) void sheets.mc(true); }, p); return; }
   if (p === 'verify') { sheets.login(); return; }
   if (p === 'afisha') { ui.tab = 'afisha'; return; }
+  if (/^ux\w+$/.test(p)) return; // the first screen's look (lib/ux.ts reads it)
   if ((p === 'map' || p === 'exit') && !areaOn('map') || p === 'sched' && !areaOn('timetable')) return; // a link into an area switched off
   if (p === 'map') { sheets.map(); return; }
   if (p === 'awards') { ui.tab = 'profile'; asStudent(() => sheets.awards()); return; }
@@ -41,7 +41,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'cm') return; // the bot's "register" under a deleted Telegram comment: the comment's card is a launch moment (tgComment)
   if (p === 'lib') { ui.tab = 'profile'; if (session.me?.library) sheets.library(); return; } // the bot: my seat (a report, time running out) or the one I reported
   if (p === 'anthem') { sheets.anthem(); return; } // the volunteers' chat link: the anthem over the tab as it is, guests too
-  if (p === 'android') { void lazy(() => import('../../screens/sheets/AndroidTestSheet.svelte'), {}); return; } // the bot's android_test broadcast: become a tester of the app on Google Play
+  if (p === 'android') { void lazy(() => import('../../screens/sheets/PlaySheet.svelte'), {}); return; } // a link to the app on Google Play (the bot's android_test broadcast)
   if (p === 'pp') { ui.tab = 'profile'; if (areaOn('penpal')) asStudent(() => sheets.penpal()); return; } // the bot: paired, or a new message
   if (p === 'capps') { sheets.admin(); return; }                              // the bot: a club to check
   if (p === 'achats') { sheets.adminChats(); return; }                        // the bot: suggested chats to check

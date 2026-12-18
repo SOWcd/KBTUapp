@@ -1,13 +1,14 @@
 import type { ChatFill } from '../eventFill';
 // The real server. Calls use signed initData or the browser session; errors come back as
 // { error, message } and become ApiErr.
-import type { ResearchAnswers, ResearchSurvey, ResearchInput, ResearchRequest, Support, Sponsor, DonationReview, ApiError, Credits, ClubApplication, Id, OfficialPath, PersonCard, Video, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, Media, GalleryPage, AlbumPhoto, Attendee, DoorPerson, EventUpdate, PostInput, CheckinResult, ClassItem, JoinRequest, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Me, Org, Post, Settings, Ts, FriendInvite, CommentThread, ReportReason, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, OrgRef, TakenDown, Staff, StaffRow, LentStudio, AuditRow, PlatformRole, Right, MemoDraft, MemoSign, GrantItem, AdminStats, DeckStats, AdminDay, AdminAi, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamPick, TeamInvite, TeamsBoard, ShortLink, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, AssistReply, Fixable, TgComment, TgcRule, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, Subjects, SubjectCard, RejectWhy } from './types';
+import type { ResearchAnswers, ResearchSurvey, ResearchImport, ResearchInput, ResearchRequest, ResearchResults, Support, Sponsor, DonationReview, ApiError, Credits, ClubApplication, Id, OfficialPath, PersonCard, Video, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, Media, GalleryPage, AlbumPhoto, Attendee, DoorPerson, EventUpdate, PostInput, CheckinResult, ClassItem, JoinRequest, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Me, Org, Post, Settings, Ts, FriendInvite, CommentThread, ReportReason, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, OrgRef, TakenDown, Staff, StaffRow, LentStudio, AuditRow, PlatformRole, Right, MemoDraft, MemoSign, GrantItem, AdminStats, DeckStats, AdminDay, AdminAi, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamPick, TeamInvite, TeamsBoard, ShortLink, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, AssistReply, Fixable, TgComment, TgcRule, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, Subjects, SubjectCard, RejectWhy } from './types';
 import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, MatchScore } from './types';
 import type { Archived, Penpal, PenpalReport, ReportLogEntry, ReportMarkPatch, ReviewReason, SantaChats, SantaMsg, SantaReport } from './types';
 import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { MedalRank, StreakBoard } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
+import type { Fix } from '../locate';
 import { ApiErr } from './errors';
 import type { ApiKind } from '../stats';
 import { sheets } from '../state/sheets';
@@ -22,8 +23,9 @@ const authHeaders = (webWrite = false): Record<string, string> => ({
 export const WEB_SESSION_CHANGE = 'kb-web-session-change';
 type ApplePass = { token: string; nonce: string; consent: string; lang?: string };
 
-async function changeWebSession(path: '/web/login' | '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
+async function changeWebSession(path: '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
+  delete (window as { __kbFirst?: First }).__kbFirst; // asked as the session before this one (index.html): never this one's answers
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
     await import('../webpush.svelte').then((m) => m.endWebPush()).catch(() => {});
     dispatchEvent(new Event('kb:signedOut'));
@@ -89,21 +91,40 @@ async function visible(account: AbortSignal): Promise<void> {
   });
 }
 
+// Enabled only by a fresh authenticated /me answer, never a cache or a query parameter.
+let demo: import('./demo').Demo | undefined;
+const demoRead = (path: string) => {
+  const p = path.split('?')[0];
+  return ['/me', '/events', '/events/past', '/orgs', '/posts', '/castings', '/map/graph', '/map/rooms'].includes(p)
+    || /^\/(events|orgs)\/\d+$/.test(p);
+};
+const clearDemo = () => { demo?.dispose(); demo = undefined; };
+if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) addEventListener(event, clearDemo);
+
 // exported for lib/api/akoTeam.ts, the admissions desk's calls: kept out of the start bundle
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
   if (accountClosed()) throw new ApiErr('forbidden', 'init_data');
   const account = accountRequest();
+  if (demo && !(method === 'GET' && demoRead(path)) && path !== '/web/logout') {
+    const active = demo;
+    const data = await active.call(method, path, body, <R>(path: string) => call<R>('GET', path));
+    if (account.aborted || accountClosed() || demo !== active) throw new ApiErr('forbidden', 'init_data');
+    return data as T;
+  }
   let r: Response, data: unknown;
   const raw = body instanceof Blob; // a file goes as the body itself (POST /api/photos)
   for (let resumed = false; ; resumed = true) {
     if (resumed) await visible(account);
     if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
     let hidden = document.hidden;
-    const changed = () => { hidden ||= document.hidden; };
+    // A login poll must not hold up the next foreground check, including on older iOS without AbortSignal.timeout.
+    const poll = path === '/web/bot/finish' ? new AbortController() : null;
+    const pollTimer = poll ? setTimeout(() => poll.abort(), 8000) : undefined;
+    const changed = () => { hidden ||= document.hidden; if (document.hidden) poll?.abort(); };
     document.addEventListener('visibilitychange', changed);
     // A resumed read gets a fresh timeout; the old one may have expired while the app was away.
     // Use a separate timeout on older webviews that cannot combine abort signals.
-    const timeout = !raw && AbortSignal.timeout?.(100_000);
+    const timeout = !raw && (poll?.signal ?? AbortSignal.timeout?.(100_000));
     const fallback = timeout && !AbortSignal.any ? new AbortController() : null;
     const cancel = () => fallback?.abort();
     if (fallback && timeout) {
@@ -132,6 +153,8 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
         p = send();
       }
       r = await p;
+      // asked with a session that no longer works (expired, then a sign-in of any kind): none of its answers is this one's
+      if (early && !r.ok) delete (window as { __kbFirst?: First }).__kbFirst;
       if (r.status !== 204) data = await r.json().catch(() => null);
       break;
     } catch {
@@ -141,6 +164,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
       if (account.aborted || !hidden || method !== 'GET' || resumed) throw new ApiErr('unavailable', 'network');
     } finally {
       document.removeEventListener('visibilitychange', changed);
+      clearTimeout(pollTimer);
       if (fallback && timeout) {
         account.removeEventListener('abort', cancel);
         timeout.removeEventListener('abort', cancel);
@@ -159,10 +183,19 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   // the launch's "did a browser sign-in wait for me?" (no secret): the usual "no" is a 403, not a failure
   const noClaim = why === 'ms' && path === '/ms/claim' && !(body as { claim: string }).claim;
   if (!r.ok && !noClaim) onFail.fn?.(r.status >= 500 ? 'server' : why === 'consent' ? 'consent' : why === 'init_data' ? 'expired' : (data as ApiError | null)?.error ?? 'unavailable', routeOf(method, path));
-  if (!r.ok) throw new ApiErr((data as ApiError | null)?.error ?? 'unavailable', (data as ApiError | null)?.message || undefined, (data as Record<string, unknown> | null) ?? {});
+  if (!r.ok) throw new ApiErr((data as ApiError | null)?.error ?? 'unavailable', (data as ApiError | null)?.message || undefined, (data as Record<string, unknown> | null) ?? {}, r.status);
   // an event the creator made in the Studio: its routes go as the club's from here on
   if (staffOrg.full && method === 'POST' && path === `/orgs/${staffOrg.id}/events`) staffOrg.events.add((data as { id: Id }).id);
-  return localize(data) as T;
+  if (method === 'GET' && /^\/me(?:\?|$)/.test(path)) {
+    const me = data as Me;
+    if (!me.demo || tg.initData) clearDemo();
+    else if (!demo || demo.owner !== me.id) {
+      const { Demo } = await import('./demo');
+      if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
+      clearDemo(); demo = new Demo(me);
+    }
+  }
+  return localize(demo ? demo.decorate(path, data) : data) as T;
 }
 
 // what the server has in the viewer's language: a school's name, description and short name (kbtu.edu.kz), a
@@ -237,6 +270,14 @@ async function receiptImage(path: string): Promise<string> {
 let graphRead: Promise<Graph> | undefined;
 
 export const server = {
+  mc: (): Promise<import('./types').McState> => call('GET', '/mc'),
+  mcSave: (nickname: string, discord: string): Promise<import('./types').McState> => call('PUT', '/mc', { nickname, discord, rules: true, consent: 'mc1' }),
+  mcWithdraw: (): Promise<import('./types').McState> => call('DELETE', '/mc'),
+  mcApps: (): Promise<import('./types').McApplicant[]> => call('GET', '/mc/apps'),
+  mcCsv: (): Promise<{ url: string; name: string }> => call('POST', '/mc/csv'),
+  mcSync: (): Promise<import('./types').McSync> => call('GET', '/mc/sync-token'),
+  mcSyncRotate: (): Promise<import('./types').McSync> => call('POST', '/mc/sync-token'),
+  mcSyncRevoke: (): Promise<import('./types').McSync> => call('DELETE', '/mc/sync-token'),
   support: (): Promise<Support> => call('GET', '/donate'),
   sponsors: (): Promise<Sponsor[]> => call('GET', '/sponsors'),
   sponsorConsent: (show: boolean, consent: string, rev: number | null): Promise<Support> => call('PUT', '/donate/consent', { show, consent, rev }),
@@ -247,11 +288,11 @@ export const server = {
   donationImage: (id: Id): Promise<string> => receiptImage(`/api/donate/receipts/${id}/image`),
   // the device kind rides along (the server keeps it at most once a day, for a broadcast to one platform)
   me: (withReportLog = false): Promise<Me & { reportLog?: ReportLogEntry[] }> => call('GET', `/me?platform=${tg.kind}${tg.playApp ? '&app=play' : ''}${withReportLog ? '' : '&reportLog=false'}`),
-  webLogin: (widget: unknown): Promise<void> => changeWebSession('/web/login', widget),
   webBotStart: (): Promise<{ nonce: string; url: string }> => call('POST', '/web/bot/start'),
-  webBotStatus: async (nonce: string): Promise<boolean> => {
-    const pending = await call<{ pending: true } | undefined>('POST', '/web/bot/status', { nonce });
+  webBotFinish: async (nonce: string): Promise<boolean> => {
+    const pending = await call<{ pending: true } | undefined>('POST', '/web/bot/finish', { nonce });
     if (pending) return false;
+    delete (window as { __kbFirst?: First }).__kbFirst;
     webSessionChanged();
     return true;
   },
@@ -263,7 +304,6 @@ export const server = {
   linkApple: (p: ApplePass): Promise<void> => call('POST', '/me/logins/apple', p),
   unlinkApple: (): Promise<void> => call('DELETE', '/me/logins/apple'),
   // Telegram's sign-in page, back with #tgAuthResult (app: to the iPhone app's sign-in sheet through /tg-back)
-  telegramSignInStart: (state: string): Promise<{ url: string }> => call('GET', '/web/telegram' + query({ state })), // the iPhone app's entrance
   telegramLinkStart: (state: string, app?: boolean): Promise<{ url: string }> => call('GET', '/me/logins/telegram' + query({ state, ios: app ? 1 : undefined })),
   linkTelegram: (widget: unknown): Promise<void> => changeWebSession('/me/logins/telegram', widget), // a new session: the old one ends
   pushDevice: (token: string, consent: string): Promise<void> => call('POST', '/me/devices', { token, consent }),
@@ -283,12 +323,11 @@ export const server = {
    *  a President: conflict/'president'. */
   deleteMe: (photos: boolean = false): Promise<Me> => call('POST', '/me/delete', { photos }), // in 7 days (Me.deleteAt); photos: my album photos go too
   deleteInfo: (): Promise<{ photos: number; paid: boolean }> => call('GET', '/me/delete'), // what the delete sheet says first
-  /** my name (and Telegram's signed contact) for the creator's contacts: yes with the words' version, no, or off */
-  nameShare: (body: { on: boolean; consent?: string; contact?: string }): Promise<Me> => call('PUT', '/me/name-share', body),
   consent: (version: string): Promise<Me> => call('POST', '/me/consent', { version }), // agree to a new policy version
   keepMe: (): Promise<Me> => call('POST', '/me/keep'),
-  /** an organizer's list suggested my phone, school or year: yes saves what my profile lacks (the server's phonesuggest.CONSENT), no saves nothing */
-  answerSuggested: (id: Id, yes: boolean): Promise<Me> => call('POST', '/me/suggested', yes ? { id, yes, consent: 'sug1' } : { id, yes }),
+  /** an organisation's list, "is this you?": yes saves exactly the fields shown (consent: the server's claims.CONSENT), not_me deletes the row */
+  answerClaim: (id: Id, answer: 'yes' | 'no' | 'not_me', fields: string[]): Promise<Me> =>
+    call('POST', '/me/claims', answer === 'yes' ? { id, answer, fields, consent: 'claims1' } : { id, answer }),
   starsInvoice: (amount: number): Promise<{ url: string }> => call('POST', '/donate/stars', { amount }), // Support the app in Telegram Stars: a link for openInvoice
   dmOn: (event?: Id): Promise<Me> => call('POST', '/me/dm', { event }),
 
@@ -328,7 +367,7 @@ export const server = {
   santaReport: (id: Id, side: 'to' | 'from'): Promise<void> => call('POST', `/events/${id}/santa/chat/report`, { side }), // the thread is closed for both and goes to the app's staff
   santaReports: (): Promise<SantaReport[]> => call('GET', '/admin/santa-reports'), // the staff: reported threads, whole
   santaReportDone: (id: Id): Promise<void> => call('POST', `/admin/santa-reports/${id}/done`),
-  penpal: (): Promise<Penpal> => call('GET', '/penpal'), // the New Year pen pal (404 while ENABLE_PENPAL is off)
+  penpal: (version?: string): Promise<Penpal | undefined> => call('GET', version ? `/penpal?v=${version}` : '/penpal'),
   penpalJoin: (consent: string): Promise<Penpal> => call('POST', '/penpal/join', { consent, adult: true }), // errors forbidden <why>, conflict paired, rate_limited penpal_joins, closed
   penpalLeave: (): Promise<Penpal> => call('POST', '/penpal/leave'), // out of the queue or the pair, or done with an ended one
   penpalWrite: (text: string): Promise<SantaMsg> => call('POST', '/penpal/msgs', { text }), // the server cuts links, handles and phone numbers; errors rate_limited, closed
@@ -352,6 +391,7 @@ export const server = {
   removeMember: (org: Id, user: Id): Promise<void> => call('DELETE', `/orgs/${org}/members/${user}`), // my own id = leave; a President: conflict/'president'
   transfer: (org: Id, user: Id): Promise<TeamMember[]> => call('POST', `/orgs/${org}/transfer`, { userId: user }),
   // Team 2.0: the club's own roles (Vice+) and tags (Head+), probation, removal by request, bans
+  addBack: (org: Id, person: Id): Promise<void> => call('POST', `/orgs/${org}/members/${person}/back`), // still in the club's group: a member again
   teamSetup: (org: Id): Promise<TeamSetup> => call('GET', `/orgs/${org}/team`),
   saveRole: (org: Id, input: { name: string; tr?: Partial<Record<'ru' | 'kk' | 'en', string>>; color: string; rights: Right[] }, id?: Id): Promise<TeamSetup> => (id == null ? call('POST', `/orgs/${org}/roles`, input) : call('PATCH', `/orgs/${org}/roles/${id}`, input)), // conflict/'taken'
   deleteRole: (org: Id, id: Id): Promise<TeamSetup> => call('DELETE', `/orgs/${org}/roles/${id}`),
@@ -416,7 +456,7 @@ export const server = {
   memoSent: (org: Id, ids: Id[]): Promise<void> => call('POST', `/orgs/${org}/memo/sent`, { ids }),
   memoAgain: (org: Id, event: Id): Promise<void> => call('POST', `/orgs/${org}/memo/again/${event}`),
   // The route graph is static. The map, keypad and route panel share it, and a failed read can be retried.
-  mapGraph: (): Promise<Graph> => (graphRead ??= call<Graph>('GET', '/map/graph').catch((error) => {
+  mapGraph: (): Promise<Graph> => (graphRead ??= call<Graph>('GET', '/map/graph?map=kbtu').catch((error) => {
     graphRead = undefined;
     throw error;
   })),
@@ -609,6 +649,7 @@ export const server = {
   // the subjects' cards: 404 without the server's file
   subjects: (): Promise<Subjects> => call('GET', '/subjects'),
   subject: (id: string): Promise<SubjectCard> => call('GET', `/subjects/${encodeURIComponent(id)}`),
+  subjectReviews: (q: string): Promise<import('./types').ChannelFeedPost[]> => call('GET', '/subjects/reviews' + query({ q })),  // reviews whose words have q
   joinSubject: (id: string, note: string): Promise<SubjectCard> => call('PUT', `/subjects/${encodeURIComponent(id)}/me`, { note }),
   leaveSubject: (id: string): Promise<void> => call('DELETE', `/subjects/${encodeURIComponent(id)}/me`),
   subjectOffer: (ask: Id): Promise<{ id: Id; status: 'pending' | 'accepted' | 'declined' }> => call('POST', '/subjects/offer', { ask }),
@@ -642,13 +683,22 @@ export const server = {
   channelModRepublish: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/republish`), // a live post sent anew (its message lost in Telegram)
   channelReplies: (post: Id): Promise<import('./types').ChannelReply[]> => call('GET', `/forum-posts/${post}/replies`), // my replies under my anonymous post
   newChannelReply: (post: Id, body: string, link: string): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/replies`, { body, link }), // the AI first; the bot sends it seconds later
-  channelThread: (post: Id): Promise<import('./types').ChannelComment[]> => call('GET', `/forum-posts/${post}/thread`), // the comments written in the app
-  newChannelComment: (post: Id, body: string): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/thread`, { body }), // signed with my name; the AI first, the bot sends it seconds later
+  channelThread: (post: Id): Promise<import('./types').ChannelComment[]> => call('GET', `/forum-posts/${post}/thread`), // the post's comments, the app's and Telegram's
+  setChannelSensitive: (post: Id, sensitive: boolean): Promise<void> => call('PUT', `/forum-posts/${post}/sensitive`, { sensitive }),
+  newChannelComment: (post: Id, body: string, anon = false): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/thread`, { body, anon }),
+  newPrivateChannelAnswer: (post: Id, body: string, anon: boolean): Promise<import('./types').ChannelReply> =>
+    call('POST', `/forum-posts/${post}/private`, { body, anon, consent: 'fpa1' }),
+  reportChannelComment: (post: Id, c: { id: Id; tg: boolean }): Promise<void> => call('POST', c.tg ? `/forum-posts/${post}/tg/${c.id}/report` : `/forum-replies/${c.id}/report`), // as a /report in the group
   deleteChannelReply: (id: Id): Promise<void> => call('DELETE', `/forum-replies/${id}`), // mine: out of the group
+  deleteChannelComment: (post: Id, c: { id: Id; tg: boolean; private?: boolean }): Promise<void> => call('DELETE', c.private ? `/forum-posts/private/${c.id}` : c.tg ? `/forum-posts/${post}/tg/${c.id}` : `/forum-replies/${c.id}`), // mine, from the thread: out of the group
   channelReplyMod: (id: Id, ok: boolean, again: boolean = false): Promise<void> => call('POST', `/forum-replies/${id}/mod`, { ok, again }), // held: out or removed; live: kept or taken down; again: a lost send, re-sent
   channelReplyRestore: (id: Id): Promise<void> => call('POST', `/forum-replies/${id}/restore`), // a take-down undone
   mapFlaw: (f: { ver: string; floor: number; u: number; v: number; px: number; py: number; body: string }): Promise<void> => call('POST', '/map/flaws', f), // a long press on the map
   mapFlaws: (): Promise<{ id: Id; ver: string; floor: number; u: number; v: number; px: number | null; py: number | null; body: string; at: Ts; done: Ts | null }[]> => call('GET', '/map/flaws'), // the admin
+  // KBTU's psychologist (server bookings.py): never counted, never kept on the phone
+  slots: (): Promise<import('./types').Slots> => call('GET', '/slots'),
+  bookHour: (body: Record<string, unknown>): Promise<{ booked: Ts }> => call('POST', '/slots', body),
+  forgetSlot: (): Promise<void> => call('DELETE', '/slots'),
   // library seats (server logic/library.py): a scanned sticker's code goes with every seat action (I'm at the table)
   library: (): Promise<LibState> => call('GET', '/library'),
   libTable: (code: string): Promise<LibTable> => call('POST', '/library/table', { code }),
@@ -673,6 +723,10 @@ export const server = {
   research: (): Promise<ResearchSurvey[]> => call('GET', '/research'),
   answerResearch: (slug: string, answers: ResearchAnswers, anonymous: boolean, consent: string): Promise<void> => call('POST', `/research/${encodeURIComponent(slug)}/answers`, { answers, anonymous, consent }),
   proposeResearch: (body: ResearchInput): Promise<void> => call('POST', '/research/requests', body),
+  importResearch: (url: string): Promise<ResearchImport> => call('POST', '/research/import', { url }),
+  researchResults: (slug: string): Promise<ResearchResults> => call('GET', `/research/${encodeURIComponent(slug)}/results`),
+  exportResearch: (slug: string): Promise<void> => call('POST', `/research/${encodeURIComponent(slug)}/export`), // a CSV into my chat with the bot
+  closeResearch: (slug: string): Promise<void> => call('POST', `/research/${encodeURIComponent(slug)}/close`),
   researchRequests: (): Promise<ResearchRequest[]> => call('GET', '/admin/research'),
   approveResearch: (id: Id, approved: boolean): Promise<void> => call('POST', `/admin/research/${id}`, { approved }),
 
@@ -681,10 +735,12 @@ export const server = {
   helpOffer: (kinds: string[], note: string, consent: string): Promise<void> => call('POST', '/helpus/offer', { kinds, note, consent }),
   helpList: (): Promise<{ anon: { body: string; day: number; new: boolean }[]; offers: { id: Id; person: PersonRef; username: string | null; kinds: ('code' | 'design' | 'ideas' | 'partner' | 'lang' | 'test')[]; note: string | null; at: Ts; new: boolean }[] }> => call('GET', '/helpus'),
   helpSeen: (day: number, offer: Id): Promise<void> => call('POST', '/helpus/seen', { day, offer }), // read up to what the list showed
-  assistant: (q: string, history: { role: 'user' | 'assistant'; text: string }[], context?: { kind: 'event' | 'club'; id: Id }): Promise<AssistReply> => call('POST', '/assistant', { q, history, context }), // the students' assistant; context: the card it was asked from (the server reads its facts)
+  assistant: (q: string, history: { role: 'user' | 'assistant'; text: string }[], context?: { kind: 'event' | 'club'; id: Id }, supportOffered = false): Promise<AssistReply> => call('POST', '/assistant', { q, history, context, supportOffered }), // the students' assistant; context: the card it was asked from (the server reads its facts)
   kriGoogle: (on: boolean): Promise<{ yes: boolean }> => (on ? call('POST', '/assistant/google', { consent: 'kri-g1' }) : call('DELETE', '/assistant/google')), // the assistant's own yes to Google (server assistant.GOOGLE_YES: the card's version), given or taken back
-  assistantVote: (mark: string, vote: 'up' | 'down'): Promise<void> => call('POST', '/assistant/vote', { mark, vote }), // 👍/👎 on an answer's signed topic
-  assistantSend: (mark: string, pair: string, q: string, a: string): Promise<void> => call('POST', '/assistant/send', { mark, pair, q, a }), // on 👎, the student's own tap: this one signed question and answer, no name
+  kriVoice: (audio: Blob, yes: boolean): Promise<{ text: string }> => call('POST', '/assistant/voice' + (yes ? '?consent=kri-v1' : ''), audio), // a recording into text for the field (server assistant.VOICE_YES: my yes goes with the first one); nothing of it is kept
+  kriVoiceOff: (): Promise<{ yes: boolean }> => call('DELETE', '/me/voice'), // that yes taken back
+  kriDislikeOff: (): Promise<{ yes: boolean }> => call('DELETE', '/me/dislike'), // the 👎 choice forgotten: the next one asks again
+  assistantVote: (mark: string, vote: 'up' | 'down', qa: { pair?: string; q?: string; a?: string; consent?: 'kri-d1'; send?: boolean }): Promise<{ sent: boolean }> => call('POST', '/assistant/vote', { mark, vote, ...qa }), // 👍/👎 on an answer's signed topic; a 👎 sends its signed question and answer, no name, on my own yes
   eventFill: (org: Id, text: string, have?: ChatFill, question?: string): Promise<ChatFill> => call('POST', `/orgs/${org}/events/fill`, { text, have, question }),
   qrCheckin: (p: string): Promise<{ title: string; done: boolean; left: boolean; again: boolean }> => call('POST', '/checkin', { p }), // a scan of a check-in QR (ci_…): done = counted, else waits for my sign-up
   screens: (): Promise<import('./types').ScreenSession[]> => call('GET', '/screens'), // the check-in sessions I run
@@ -753,10 +809,15 @@ export const server = {
   suggestChat: (link: string): Promise<{ status: 'sent' | 'waiting' | 'exists' | 'org' | 'limit' | 'later' | 'slow' | 'notchat' | 'bad'; title: string }> => call('POST', '/chats/suggest', { link }),
   chatOpened: (id: Id): Promise<void> => call('POST', `/chats/${id}/opened`), // the tick
   addChat: (input: { title: string; url: string; kind: Chat['kind']; school: string | null; course: number | null }): Promise<Chat> => call('POST', '/admin/chats', input), // moderators, admin
+  readGroups: (): Promise<{ id: number; title: string; name: string; on: boolean }[]> => call('GET', '/admin/groups'), // the admin: the group chats read for announcements
+  readGroup: (id: number, on: boolean): Promise<void> => call('PUT', `/admin/groups/${id}`, { on }),
+  foundOrg: (id: Id, org: Id): Promise<{ event: Id; org: OrgRef }> => call('POST', `/admin/found/${id}/org`, { orgId: org }), // an event found in a group: whose it is, its draft
+  foundDrop: (id: Id, dropped: boolean): Promise<void> => call('PUT', `/admin/found/${id}`, { dropped }), // dismissed, or the Undo
   setChatOrg: (id: Id, org: Id | null): Promise<Chat> => call('PUT', `/admin/chats/${id}/org`, { orgId: org }), // the admin: whose a catalog chat is
   setChatSection: (id: Id, section: ChatSection): Promise<Chat> => call('PUT', `/admin/chats/${id}/section`, { section }), // staff: what a chat is for (the AI's mark goes)
   chatTree: (org: Id): Promise<ChatTree> => call('GET', `/orgs/${org}/chats/tree`), // the club's groups as a tree (Vice+)
   placeChat: (org: Id, chat: Id, place: 'main' | 'dept' | 'other' | null, tag?: Id): Promise<ChatTree> => call('PUT', `/orgs/${org}/chats/${chat}/place`, { place, tag }), // a label only
+  followChat: (org: Id, chat: Id, on: boolean): Promise<ChatTree> => call('PUT', `/orgs/${org}/chats/${chat}/follow`, { on }), // the club's members follow this group
   orgChats: (org: Id): Promise<StudioChat[]> => call('GET', `/orgs/${org}/chats`), // Vice+ (and the admin): the org's chats in Studio
   addOrgChat: (org: Id, link: string): Promise<StudioChat[]> => call('POST', `/orgs/${org}/chats`, { link }), // @name, t.me link or invite link; bad_input notchat, conflict taken / limit, unavailable
   mainOrgChat: (org: Id, chat: Id): Promise<StudioChat[]> => call('PUT', `/orgs/${org}/chats/${chat}/main`), // a public channel only
@@ -784,6 +845,7 @@ export const server = {
   registryExport: (): Promise<void> => call('POST', '/registry/export'), // every roster as a CSV into my chat with the bot
   markUnlocked: (code: string, level: number): Promise<{ unlocked: Me['unlocked'] }> => call('POST', '/me/unlocked', { code, level }), // the unlock moment was shown
   anthemHeard: (): Promise<{ unlocked: Me['unlocked'] }> => call('POST', '/me/anthem'), // the anthem heard start to finish without skipping: its award (once)
+  sundayHere: (fix: Fix): Promise<{ unlocked: Me['unlocked'] }> => call('POST', '/me/sunday', { ...fix, consent: 'geo1' }), // "I'm at KBTU": checked, never kept (server sunday.CONSENT)
   calendarFeed: (): Promise<{ page: string; feed: string }> => call('POST', '/me/calendar'), // my events in the phone's calendar (a kept secret address)
   resetCalendar: (): Promise<void> => call('DELETE', '/me/calendar'), // the old address stops; the next calendarFeed() makes a new one
   eventInvites: (id: Id): Promise<FriendInvite[]> => call('GET', `/events/${id}/invites`), // "Bring a friend": my friends and where they stand

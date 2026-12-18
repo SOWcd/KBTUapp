@@ -6,6 +6,11 @@
   import { cw } from '../../lib/i18n/chess';
   import Button from '../../ui/Button.svelte';
   import KbtuMark from '../../ui/KbtuMark.svelte';
+  import checkmate from '../../assets/chess-result/checkmate.png';
+  import winner from '../../assets/chess-result/winner.png';
+  import resignation from '../../assets/chess-result/resign.png';
+  import timeout from '../../assets/chess-result/timeout.png';
+  import draw from '../../assets/chess-result/draw.png';
 
   let { game, title, viewBoard }: { game: ChessGame; title: string; viewBoard: () => void } = $props();
   // one more with the same person on the same clock: an ordinary challenge, theirs to accept
@@ -15,13 +20,18 @@
     try { await chess.invite((game.side === 'w' ? game.black : game.white).id, game.control, game.ranked); haptic.ok(); say(cw('sent')); }
     catch (err) { asked = false; haptic.error(); say(chessError(err), 'warning_3d'); }
   }
-  const win = $derived(game.result === game.side);
-  const loss = $derived(game.result === (game.side === 'w' ? 'b' : 'w'));
+  const win = $derived(!game.spectator && game.result === game.side);
+  const medal = $derived(game.reason === 'mate' ? checkmate : game.result === 'draw' ? draw :
+    game.reason === 'resign' ? resignation : game.reason === 'flag' ? timeout : win ? winner : undefined);
+  const loss = $derived(!game.spectator && game.result === (game.side === 'w' ? 'b' : 'w'));
   const delta = $derived(game.delta === null ? '' : game.delta > 0 ? `+${game.delta}` : game.delta < 0 ? `−${-game.delta}` : '0');
 </script>
 
-<section class={['outcome', { win, loss }]} aria-live="polite">
-  <div class="medal"><KbtuMark size={41} /></div>
+<section class={['outcome', { win, loss, compact: game.moves.length > 0 }]} aria-live="polite">
+  <div class="medal">
+    {#if medal}<img src={medal} alt="" width="62" height="62" draggable="false" />
+    {:else}<KbtuMark size={41} />{/if}
+  </div>
   <div class="verdict">
     <span>{cw('gameOver')}</span>
     <h2>{title}</h2>
@@ -33,7 +43,9 @@
     <p>{cw(game.result === 'aborted' ? 'ratingUnchanged' : 'unrated')}</p>
   {/if}
   <div class="acts theme-dark">
-    <Button kind="primary" onmedia size="m" disabled={asked} onclick={rematch}>{cw(asked ? 'sent' : 'rematch')}</Button>
+    {#if !game.spectator}
+      <Button kind="primary" onmedia size="m" disabled={asked} onclick={rematch}>{cw(asked ? 'sent' : 'rematch')}</Button>
+    {/if}
     <Button kind="glass" onmedia size="m" onclick={viewBoard}>{cw('viewBoard')}</Button>
   </div>
 </section>
@@ -49,6 +61,7 @@
     box-shadow: var(--media-lift);
     animation: result-in var(--t-spring) var(--ease-bounce) both;
   }
+  .compact { min-height: auto; padding: var(--s-3); gap: var(--s-2); }
   .win { --panel: var(--chess-result-win); --halo: var(--chess-result-win-glow); }
   .loss { --panel: var(--chess-result-loss); --halo: var(--chess-result-loss-glow); }
   .medal {

@@ -61,9 +61,8 @@ shows a browser bar at the top: that's the sign it is missing or wrong.
 
 ## The reviewer's demo login (App access; the App Store's too)
 
-The stores' reviewers have no Telegram. One switch serves both stores: `PLAY_DEMO`, a code. The sign-in page shows a
-small, visible **Sign in with a code** under the Telegram button (never a hidden door: App Review 2.5.19); the code
-typed there, or the link below, opens the demo account. While a review is due:
+The stores' reviewers have no Telegram. One switch serves both stores: `PLAY_DEMO`, a secret in the review link.
+The link below opens the demo account; the sign-in screen has no code field. While a review is due:
 
 1. Coolify: `PLAY_DEMO=<32+ random characters>` (`python3 -c 'import secrets;print(secrets.token_urlsafe(32))'`), redeploy.
 2. `admin play-demo` (through the prod gate) prints the link `https://kbtu.sow.kz/play-demo?k=<code>`; the part after
@@ -74,8 +73,8 @@ typed there, or the link below, opens the demo account. While a review is due:
 4. Play Console → App content → App access → "All or some functionality is restricted" → add instructions
    (App Store Connect → App Review Information: the same text, and a screenshot of the ticket's QR as the sample QR):
 
-   > Name: Demo access. The app signs in with Telegram, which reviewers may not have. On the sign-in screen, tap
-   > "Sign in with a code" and enter: <code>. (Or open https://kbtu.sow.kz/play-demo?k=<code> on the test device.) It
+   > Name: Demo access. The app signs in with Telegram, which reviewers may not have.
+   > Open https://kbtu.sow.kz/play-demo?k=<code> on the test device. It
    > opens KBTU App as a demo account (made-up name "Demo Reviewer") with tickets to two events: open one in Afisha to
    > see its QR code, which the organizers scan at the door. The demo can browse events, clubs, news, the timetable
    > page and the campus map; it is read-only. Verifying as a KBTU student needs a university Microsoft account and

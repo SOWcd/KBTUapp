@@ -1,1 +1,2 @@
 "NSCameraUsageDescription" = "The door scanner reads tickets' and badges' QR codes.";
+"NSLocationWhenInUseUsageDescription" = "Checks once, when you ask, that you are at KBTU for the Sunday award. The location is not stored.";
