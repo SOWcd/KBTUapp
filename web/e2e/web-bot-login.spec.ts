@@ -53,7 +53,8 @@ for (const event of ['visibilitychange', 'pageshow']) {
     await page.clock.install();
     await page.goto(qa.url);
     await expect(page.getByRole('button', { name: 'Sign in with Telegram' })).toBeVisible();
-    await page.clock.pauseAt(new Date()); // Foreground events must trigger the next check.
+    // Foreground events must trigger the next check; pause on the page's own clock, which can run ahead of the runner's.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await page.getByRole('button', { name: 'Sign in with Telegram' }).dispatchEvent('click');
     await expect(page.getByRole('link', { name: 'Open the bot' })).toBeVisible();
     await page.evaluate(() => {
