@@ -243,6 +243,7 @@ const en: Dict = {
   'map.flawPh': "E.g. there's no door here",
   'map.flawSend': "Send",
   'map.flawThanks': "Thanks! We'll take a look and fix it",
+  'map.flawLimit': "Daily limit reached\nTry again: {when}",
   'mf.title': "Map flaws",
   'mf.sub': "Marked with a long press on the map. A tick means fixed.",
   'mf.none': "Nothing marked yet",

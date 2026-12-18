@@ -2,8 +2,9 @@
 // flaws marked in the app, not by screenshots), with a line of text, to the admin's list with its floor and the plan's
 // units. Only my own open ones show, as small pins; never anyone else's (the admin's list has all of them). A pin at
 // the pressed point while the note is written, a check on it once saved; a tap on one shows its words.
-import { api } from '../../lib/api';
+import { api, ApiErr } from '../../lib/api';
 import { t } from '../../lib/i18n/index.svelte';
+import { whenLine } from '../../lib/time';
 import { haptic } from '../../lib/tg';
 import { say } from '../../lib/state/ui.svelte';
 import { session } from '../../lib/state/session.svelte';
@@ -30,7 +31,13 @@ export function sendFlaw(spot: { ver: Ver; floor: number; u: number; v: number; 
       haptic.ok(); say(t('map.flawThanks'), 'sparkles_3d');
       return { id: -Date.now(), ...spot, body };
     }) : null)
-    .catch(() => { say(t('common.error'), 'warning_3d'); return null; });
+    .catch((e: unknown) => {
+      const retry = e instanceof ApiErr && e.code === 'rate_limited' && e.message === 'map_flaws_daily' ? e.data.retry : undefined;
+      // The toast shows minutes: round up so the displayed time never precedes an available slot.
+      say(typeof retry === 'number' && Number.isFinite(retry)
+        ? t('map.flawLimit', { when: whenLine(Math.ceil(retry / 60) * 60) }) : t('common.error'), 'warning_3d');
+      return null;
+    });
 }
 
 type Pt = { x: number; y: number };

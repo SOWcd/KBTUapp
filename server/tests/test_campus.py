@@ -54,6 +54,38 @@ def test_map_flaws(env, con):
     con.close()
 
 
+@pytest.mark.parametrize("role, extra", [("user", 0), ("moderator", 0), ("admin", 0), ("user", 2)])
+def test_map_flaw_daily_limit_reset(env, con, monkeypatch, role, extra):
+    """The daily-cap reason tells both audiences when a slot opens in the rolling 24 hours."""
+    from kbtu.logic import mapflaws
+
+    c, cfg = env
+    user = login(c, 1, "ann")
+    other = login(c, 2, "bob")
+    con.execute("UPDATE users SET role = ? WHERE id = ?", (role, user["id"]))
+    _board_on(c, cfg)
+    at = int(time.time())
+    monkeypatch.setattr(mapflaws, "now", lambda: at)
+    limit = mapflaws.A_DAY_STUDENT if role == "user" else mapflaws.A_DAY
+    insert = """INSERT INTO map_flaws (user_id, ver, floor, u, v, body, created_at, done_at)
+        VALUES (?, 'kbtu', 1, 0.4, 0.3, 'wrong door', ?, ?)"""
+    # An expired report and another person's recent one do not count; a fixed recent report still does.
+    con.execute(insert, (user["id"], at - 86400, None))
+    con.execute(insert, (other["id"], at, None))
+    con.executemany(insert, [(user["id"], at - 3600 + i, at) for i in range(limit + extra)])
+    flaw = {"ver": "kbtu", "floor": 1, "u": 0.4, "v": 0.3, "body": "wrong door"}
+    retry = at - 3600 + extra + 86400
+    response = c.post("/api/map/flaws", headers=tma(1), json=flaw)
+    assert response.status_code == 429
+    assert response.json() == {"error": "rate_limited", "message": "map_flaws_daily", "retry": retry}
+    assert con.execute("SELECT COUNT(*) FROM map_flaws WHERE user_id = ?", (user["id"],)).fetchone()[0] == limit + extra + 1
+    monkeypatch.setattr(mapflaws, "now", lambda: retry - 1)
+    assert c.post("/api/map/flaws", headers=tma(1), json=flaw).status_code == 429
+    monkeypatch.setattr(mapflaws, "now", lambda: retry)
+    assert c.post("/api/map/flaws", headers=tma(1), json=flaw).status_code == 204
+    assert c.post("/api/map/flaws", headers=tma(1), json=flaw).status_code == 429
+
+
 def test_campus_places(env, monkeypatch, capsys):
     """Oct 30: the assistant's campus facts are a table, seeded from the list that was in the code: the brief reads it in
     the student's language (else English), a button opens only a room from it; an edit (by hand since the editor routes
