@@ -11,6 +11,7 @@
   import Heart from '@lucide/svelte/icons/heart';
   import House from '@lucide/svelte/icons/house';
   import Image from '@lucide/svelte/icons/image';
+  import Languages from '@lucide/svelte/icons/languages';
   import Layers from '@lucide/svelte/icons/layers';
   import Map from '@lucide/svelte/icons/map';
   import MapPin from '@lucide/svelte/icons/map-pin';
@@ -29,7 +30,7 @@
 
   // a name is added here when a screen needs it
   export const ICONS = { 'arrow-left': ArrowLeft, bell: Bell, bookmark: Bookmark, calendar: Calendar, check: Check, 'chevron-down': ChevronDown,
-    'chevron-right': ChevronRight, more: Ellipsis, heart: Heart, house: House, image: Image, layers: Layers, map: Map, 'map-pin': MapPin,
+    'chevron-right': ChevronRight, more: Ellipsis, heart: Heart, house: House, image: Image, languages: Languages, layers: Layers, map: Map, 'map-pin': MapPin,
     reply: MessageCircle, forum: MessagesSquare, moon: Moon, plus: Plus, search: Search, send: Send, settings: Settings, share: Share,
     sun: Sun, ticket: Ticket, users: Users, x: X };
   export type IconName = keyof typeof ICONS;

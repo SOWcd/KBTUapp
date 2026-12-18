@@ -43,7 +43,7 @@
   import Pane from '../../ui/Pane.svelte';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
-  import Toolbar from '../../ui/Toolbar.svelte';
+  import DsIconButton from '../../ds/IconButton.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Section from '../../ui/Section.svelte';
@@ -140,8 +140,11 @@
 <div class="lab scroll" data-page>
   <header class="head">
     <h1 class="fs-title">Lab</h1>
-    <Toolbar items={[{ icon: SunMoon, label: 'Theme', onclick: (e) => chooseTheme(theme.current === 'dark' ? 'light' : 'dark', e.currentTarget as Element) },
-      { icon: Languages, label: 'Language', onclick: (e) => menu(e.currentTarget as Element, langItems()) }]} />
+    <div class="ds head-actions" role="group" aria-label="Lab settings">
+      <DsIconButton icon={theme.current === 'dark' ? 'sun' : 'moon'} label="Theme" variant="filled"
+        onclick={(e) => chooseTheme(theme.current === 'dark' ? 'light' : 'dark', e.currentTarget as Element)} />
+      <DsIconButton icon="languages" label="Language" variant="filled" onclick={(e) => menu(e.currentTarget as Element, langItems())} />
+    </div>
   </header>
 
   <!-- ---- type ---- -->
@@ -204,15 +207,6 @@
   </div>
   <i class="k">beside a 50 footer button</i>
   <div class="foot-demo"><IconButton size="l" icon={Bookmark} label={t('event.save')} /><IconButton size="l" icon={Share} label={t('event.share')} /><Button size="l" full>{t('event.goPrice', { price: money(2000) })}</Button></div>
-
-  <h2 class="lh">Toolbar</h2>
-  <i class="k">1 · 2 · 3 tools (gray); glass when pinned over content; ⋯ opens a Menu</i>
-  <div class="wrap">
-    <Toolbar items={[{ icon: Ellipsis, label: 'More', menu: postItems }]} />
-    <Toolbar items={[{ icon: Share, label: 'Share', onclick: () => {} }, { icon: Ellipsis, label: 'More', menu: postItems }]} />
-    <Toolbar items={[{ icon: Search, label: 'Search', onclick: () => {} }, { icon: Bell, label: 'Bell', onclick: () => {}, badge: 2 }, { icon: Ellipsis, label: 'More', menu: postItems }]} />
-  </div>
-  <div class="poster short"><Toolbar glass items={[{ icon: Share, label: 'Share', onclick: () => {} }, { icon: Ellipsis, label: 'More', menu: postItems }]} /></div>
 
   <h2 class="lh">Menu</h2>
   <i class="k">picks with a check (instant: view transitions) · actions with icons, destructive last</i>
@@ -371,6 +365,7 @@
   .lab { position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; display: flex; flex-direction: column; gap: var(--s-3); background: var(--bg); }
   .lab > :global(*) { flex-shrink: 0; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin: 6px 4px 0; }
+  .head-actions { display: flex; flex: none; gap: var(--space-2); }
   .lh { margin: var(--s-7) 4px 0; font: 700 var(--fs-sec)/1.18 var(--font-display); letter-spacing: -0.018em; }
   .k { display: block; margin: var(--s-2) 4px 0; font: 450 var(--fs-sub)/1.3 var(--font-text); font-style: normal; color: var(--text-3); }
   .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
@@ -378,9 +373,7 @@
   .card-ish { padding: var(--s-4); border-radius: var(--r-l); background: var(--surface); }
   .type { display: flex; flex-direction: column; gap: 2px; }
   .type .k { margin: 0 0 var(--s-2); }
-  .poster { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--s-5) var(--s-3); border-radius: var(--r-l);
-    background: linear-gradient(160deg, var(--accent), var(--accent-2)); }
-  .poster.short { align-items: flex-end; padding: var(--s-3); }
+  .poster { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--s-5) var(--s-3); border-radius: var(--r-l); }
   .foot-demo { display: flex; align-items: center; gap: var(--s-2); }
   .pair { display: flex; gap: var(--s-2); }
   /* a made-up photo: colour, light and detail, so the glass button's blur shows */
