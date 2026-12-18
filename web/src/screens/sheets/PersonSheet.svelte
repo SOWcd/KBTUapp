@@ -179,7 +179,7 @@
     if (!invite) return;
     const { code, alreadyRegistered } = invite;
     asStudent(() => act(() => api.addByLink(code), (r) => {
-      if (r.created && alreadyRegistered) { haptic.ok(); say(t('ref.alreadyRegistered'), 'partying_face_3d'); }
+      if (r.created && alreadyRegistered) { count('do.friend'); haptic.ok(); say(t('ref.alreadyRegistered'), 'partying_face_3d'); }
       else if (r.created || r.friendship !== 'friends') asked(r);
     }, 'friends'), 'r_' + code);
   }
