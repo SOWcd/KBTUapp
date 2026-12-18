@@ -49,7 +49,7 @@ test('the campus map opens in a ring out of its button and closes back into it',
   });
 
   await (await mapItem(page, ru['map.open'] as string)).click();
-  await expect(rims(page)).toHaveCount(3); // the line and its glow's two steps
+  await expect(rims(page)).toHaveCount(5); // the line, the glare's two crescents, the glow's two steps
   for (const [i, ms] of [0, 60, 140, 240, 360, 520].entries()) { await seek(page, ms); await shot(`open-${i + 1}-${ms}ms`); }
   // the same ring on a light page
   await seek(page, 240);
@@ -67,7 +67,7 @@ test('the campus map opens in a ring out of its button and closes back into it',
   const reopen = async () => {
     await expect(page.locator('.map-shell')).toHaveCount(0);
     await (await mapItem(page, ru['map.open'] as string)).click();
-    await expect(rims(page)).toHaveCount(3);
+    await expect(rims(page)).toHaveCount(5);
     await release(page);
     await expect(rims(page)).toHaveCount(0);
   };
@@ -83,9 +83,9 @@ test('the campus map opens in a ring out of its button and closes back into it',
   for (const [i, ms] of [0, 120, 240, 340, 400, 430].entries()) {
     await stopClock();
     await phone.back.press();
-    await expect(rims(page)).toHaveCount(3);
+    await expect(rims(page)).toHaveCount(5);
     await seek(page, ms, false); await shot(`close-${i + 1}-${ms}ms`);
-    await expect(rims(page), 'the closing was still on the page when its frame was taken').toHaveCount(3);
+    await expect(rims(page), 'the closing was still on the page when its frame was taken').toHaveCount(5);
     await resumeClock();
     await release(page);
     await reopen();

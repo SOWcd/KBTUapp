@@ -429,14 +429,14 @@
   /* on the picture itself: iOS stopped drawing a filter on its parent once the panel was animated over it (a white
      plan in the dark look). The tiles are inverted the same in MapLibre (mapLayers.ts) */
   .theme-dark.paper .first img { filter: invert(0.95) hue-rotate(180deg); }
-  /* the opening's circle (mapDoor.ts): the panel and the ring's three flat layers under it, clipped on one curve */
+  /* the opening's circle (mapDoor.ts): the panel and the rim's flat layers under it, clipped on one curve */
   :global(.map-iris-moving) .panel, :global(.map-rim) { will-change: clip-path; }
   :global(.map-rim) { position: absolute; inset: 0; pointer-events: none; }
   /* The iris itself covers the capsule, along with the page. */
   :global(.app:has(> .map-iris-moving) > .cap-theme .cap) { z-index: var(--z-capsule); }
   /* the ring landing on its button as the map closes: a ripple off the rim, a glow inside */
   :global(.map-ripple), :global(.map-glow) { position: absolute; z-index: calc(var(--z-sheet) + 8); pointer-events: none; border-radius: 50%; }
-  :global(.map-ripple) { box-sizing: border-box; border: 1.5px solid var(--map-ring); outline: 3px solid var(--map-ring-far); }
+  :global(.map-ripple) { box-sizing: border-box; border: 1px solid var(--map-ring); outline: 4px solid var(--map-ring-far); }
   :global(.map-glow) { background: var(--map-ring-near); }
   /* a route's or a search's point, wherever it is named (the cards, the keypad, the ways): A green, B blue */
   .panel :global(.pt) { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent);
