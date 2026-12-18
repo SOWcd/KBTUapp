@@ -119,6 +119,20 @@ def applications(con, v: Viewer, cfg) -> list[dict]:
         return out
 
 
+def event_applications_count(con, v: Viewer, cfg, oid: int) -> int | None:
+    """An event export links the separate intake only for its actual recruitment team."""
+    if not cfg.enable_mc_smp or oid != org_id(con, cfg):
+        return None
+    with tx(con):
+        try:
+            _team(con, v, cfg)
+        except ApiError as e:
+            if e.code == "forbidden":
+                return None
+            raise
+        return len(_list(con, cfg))
+
+
 def _sig(cfg, uid: int, oid: int, expiry: int) -> str:
     return hmac.new(cfg.token_key, f"mc.csv.{uid}.{oid}.{expiry}".encode(), hashlib.sha256).hexdigest()
 

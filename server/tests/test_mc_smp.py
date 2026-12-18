@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import admin, app as server, config, db, logic
 from kbtu.logic import mc_smp
-from helpers import env, login, new_club, set_clock, tma  # noqa: F401
+from helpers import env, ev_row, login, new_club, set_clock, tma  # noqa: F401
 
 PRES, ALI, BOTA, ADMIN = 71, 72, 73, 74
 BODY = {"nickname": "Test_Player", "discord": "test.player", "rules": True, "consent": mc_smp.CONSENT}
@@ -71,6 +71,54 @@ def test_student_verification_and_org_rights(env, monkeypatch):
     # A borrowed founder role must not grant access to applications.
     with pytest.raises(logic.ApiError):
         mc_smp.applications(con, logic.Viewer(ids[ADMIN], 'admin', True, staff_org=oid, lent_full=True), cfg)
+
+
+def test_event_export_links_only_the_hosts_authorized_smp_intake(env, monkeypatch):
+    from kbtu.routes.shared import Setup
+    from kbtu.texts.exports import SMP_APPLICATIONS
+
+    sent = []
+
+    async def capture(self, tg_id, name, data, caption):
+        sent.append((tg_id, list(csv.reader(io.StringIO(data.decode('utf-8-sig')), delimiter=';'))))
+
+    monkeypatch.setattr(Setup, 'send_file', capture)
+    c, cfg, con, ids, clock, oid = setup(env, monkeypatch)
+    ev_row(con, org=oid, by=ids[PRES], start=clock[0] + 3600)
+    other = new_club(con, 'Other club', True, ids[PRES])
+    ev_row(con, id=2, org=other, by=ids[PRES], start=clock[0] + 3600)
+    assert c.put('/api/mc', headers=tma(ALI), json=BODY).status_code == 200
+    # Two event attendees, one SMP applicant: the count must come from the separate intake.
+    for tg in (ALI, BOTA):
+        assert c.post('/api/events/1/registration', headers=tma(tg)).status_code == 200
+
+    def export(eid=1, client=c):
+        assert client.post(f'/api/events/{eid}/attendees/export', headers=tma(PRES)).status_code == 204
+        assert sent[-1][0] == PRES
+        return sent[-1][1]
+
+    for lang in ('ru', 'kk', 'en'):
+        con.execute('UPDATE users SET lang = ? WHERE id = ?', (lang, ids[PRES]))
+        table = export()
+        assert len(table) == 4  # header, two attendees, one link
+        assert table[-1] == [SMP_APPLICATIONS[lang].format(n=1), f'https://t.me/{cfg.bot_username}?startapp=mc_apps']
+        assert BODY['nickname'] not in str(table) and BODY['discord'] not in str(table)
+
+    assert len(export(2)) == 1  # another club, even with the same organizer
+    assert len(export(client=TestClient(server.create(dataclasses.replace(cfg, enable_mc_smp=False))))) == 3
+    assert mc_smp.event_applications_count(con, logic.Viewer(ids[ADMIN], 'admin', True, staff_org=oid, lent_full=True), cfg, oid) is None
+    # A custom events-only role can export attendees but must not see the SMP count or link.
+    role = con.execute("INSERT INTO org_roles (org_id, name, color, level, rights, created_at) VALUES (?, 'Events only', '#777777', 'head', 'events', 0)", (oid,)).lastrowid
+    con.execute("UPDATE org_members SET role = 'head', role_id = ? WHERE org_id = ? AND user_id = ?", (role, oid, ids[PRES]))
+    assert len(export()) == 3
+    assert c.get('/api/mc/apps', headers=tma(PRES)).status_code == 403
+    con.execute("UPDATE org_roles SET rights = 'events,casting' WHERE id = ?", (role,))
+    # The intake's eligibility/retention filters also apply to its count, including a genuine zero.
+    con.execute('UPDATE users SET banned_at = ? WHERE id = ?', (clock[0], ids[ALI]))
+    assert export()[-1][0] == SMP_APPLICATIONS['en'].format(n=0)
+    con.execute('UPDATE users SET banned_at = NULL WHERE id = ?', (ids[ALI],))
+    clock[0] = mc_smp.ERASE
+    assert export()[-1][0] == SMP_APPLICATIONS['en'].format(n=0)
 
 
 def test_case_insensitive_claim_is_atomic(env, monkeypatch):
