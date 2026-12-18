@@ -15,6 +15,8 @@ This module is the map; each part lives in its own file beside it, and every nam
 """
 from __future__ import annotations
 
+from ..db import tx
+
 import re
 import sqlite3
 
@@ -128,20 +130,21 @@ def _invited_leaders(con, e: sqlite3.Row, exclude: int | None = None) -> list[sq
 def decline(con, v: Viewer, eid: int, note: object = None) -> dict:
     """"Can't make it" (at a leaders meeting or a club meeting, says why, which its Head+ read): the answer is
     kept, a seat or a ticket given back."""
-    need_student(v)
-    e = _event(con, v, eid)
-    if e["status"] != "published" or e["starts_at"] <= core.now():
-        raise ApiError("closed")
-    why = " ".join(str(note or "").split())
-    if len(why) > 140 or (e["meeting"] and len(why) < 2):
-        raise ApiError("bad_input", "note")
-    r = one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ?", eid, v.id)
-    if r and r["status"] in ("going", "hold", "waitlist"):
-        unregister(con, v, eid)
-    elif not r:
-        con.execute("""INSERT INTO registrations (event_id, user_id, status, cancel_reason, ticket_code, created_at, updated_at)
-            VALUES (?, ?, 'cancelled', 'self', ?, ?, ?)""", (eid, v.id, _ticket_code(con, eid), core.now(), core.now()))
-    con.execute("UPDATE registrations SET note = ? WHERE event_id = ? AND user_id = ?", (why or None, eid, v.id))
+    with tx(con):
+        need_student(v)
+        e = _event(con, v, eid)
+        if e["status"] != "published" or e["starts_at"] <= core.now():
+            raise ApiError("closed")
+        why = " ".join(str(note or "").split())
+        if len(why) > 140 or (e["meeting"] and len(why) < 2):
+            raise ApiError("bad_input", "note")
+        r = one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ?", eid, v.id)
+        if r and r["status"] in ("going", "hold", "waitlist"):
+            unregister(con, v, eid)
+        elif not r:
+            con.execute("""INSERT INTO registrations (event_id, user_id, status, cancel_reason, ticket_code, created_at, updated_at)
+                VALUES (?, ?, 'cancelled', 'self', ?, ?, ?)""", (eid, v.id, _ticket_code(con, eid), core.now(), core.now()))
+        con.execute("UPDATE registrations SET note = ? WHERE event_id = ? AND user_id = ?", (why or None, eid, v.id))
     return card(con, v, one(con, "SELECT * FROM events WHERE id = ?", eid))
 
 

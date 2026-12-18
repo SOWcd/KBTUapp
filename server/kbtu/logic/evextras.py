@@ -194,16 +194,17 @@ def add_album_photo(con, v: Viewer, eid: int, saved: dict) -> dict:
 def remove_album_photo(con, v: Viewer, eid: int, fid: int) -> tuple[dict, list[str]]:
     """Out of the album, by whoever added it or the club's team; its file goes from the disk when nothing else shows it
     (returned)."""
-    e = _event(con, v, eid)
-    p = one(con, "SELECT added_by FROM event_photos WHERE event_id = ? AND file_id = ?", eid, fid)
-    if not p:
-        raise ApiError("not_found")
-    # the app's staff take a photo down through its reports (resolve_report: kept 30 days, with an Undo), not here
-    if p["added_by"] != v.id and not can(con, v, e["org_id"], "events"):
-        raise ApiError("forbidden")
-    con.execute("DELETE FROM event_photos WHERE event_id = ? AND file_id = ?", (eid, fid))
-    # a student's Gallery post of this event stays theirs, a plain KBTU photo now; of a closed event: gone with it
-    gallery.album_gone(con, eid, fid)
+    with tx(con):
+        e = _event(con, v, eid)
+        p = one(con, "SELECT added_by FROM event_photos WHERE event_id = ? AND file_id = ?", eid, fid)
+        if not p:
+            raise ApiError("not_found")
+        # the app's staff take a photo down through its reports (resolve_report: kept 30 days, with an Undo), not here
+        if p["added_by"] != v.id and not can(con, v, e["org_id"], "events"):
+            raise ApiError("forbidden")
+        con.execute("DELETE FROM event_photos WHERE event_id = ? AND file_id = ?", (eid, fid))
+        # a student's Gallery post of this event stays theirs, a plain KBTU photo now; of a closed event: gone with it
+        gallery.album_gone(con, eid, fid)
     return full(con, v, e), _drop_unused(con, fid)
 
 
@@ -229,9 +230,10 @@ def post_update(con, v: Viewer, eid: int, body: str) -> list[dict]:
 
 
 def delete_update(con, v: Viewer, eid: int, uid: int) -> None:
-    _staff_event(con, v, eid, "events")
-    if not con.execute("DELETE FROM event_updates WHERE id = ? AND event_id = ?", (uid, eid)).rowcount:
-        raise ApiError("not_found")
+    with tx(con):
+        _staff_event(con, v, eid, "events")
+        if not con.execute("DELETE FROM event_updates WHERE id = ? AND event_id = ?", (uid, eid)).rowcount:
+            raise ApiError("not_found")
 
 
 # the other domains' and organizing's, imported last (as organizing.py does): each needs their names only

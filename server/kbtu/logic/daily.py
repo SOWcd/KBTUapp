@@ -113,33 +113,37 @@ def memo_item(con, v: Viewer, oid: int, body: dict) -> str:
 
 def memo_opened(con, v: Viewer, oid: int) -> None:
     """"Open in Outlook" or "Copy": the sheet shows it to the others, so nobody sends the week twice."""
-    _may(con, v, oid, "memo")
-    con.execute("UPDATE orgs SET memo_opened_at = ?, memo_opened_by = ? WHERE id = ?", (core.now(), v.id, oid))
+    with tx(con):
+        _may(con, v, oid, "memo")
+        con.execute("UPDATE orgs SET memo_opened_at = ?, memo_opened_by = ? WHERE id = ?", (core.now(), v.id, oid))
 
 
 def memo_sent(con, v: Viewer, oid: int, ids: object) -> None:
     """"Sent it to DMP?" -> Yes: these events leave the next memos (an edit of their requests brings them back)."""
-    _may(con, v, oid, "memo")
-    if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids) or len(ids) > 100:
-        raise ApiError("bad_input")
-    for i in ids:
-        con.execute("UPDATE events SET memo_sent_at = ?, memo_sent_by = ? WHERE id = ? AND org_id = ? AND memo IS NOT NULL", (core.now(), v.id, i, oid))
+    with tx(con):
+        _may(con, v, oid, "memo")
+        if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids) or len(ids) > 100:
+            raise ApiError("bad_input")
+        for i in ids:
+            con.execute("UPDATE events SET memo_sent_at = ?, memo_sent_by = ? WHERE id = ? AND org_id = ? AND memo IS NOT NULL", (core.now(), v.id, i, oid))
 
 
 def memo_again(con, v: Viewer, oid: int, eid: int) -> None:
     """"Include again": a sent event goes back into the memo."""
-    _may(con, v, oid, "memo")
-    con.execute("UPDATE events SET memo_sent_at = NULL, memo_sent_by = NULL WHERE id = ? AND org_id = ?", (eid, oid))
+    with tx(con):
+        _may(con, v, oid, "memo")
+        con.execute("UPDATE events SET memo_sent_at = NULL, memo_sent_by = NULL WHERE id = ? AND org_id = ?", (eid, oid))
 
 
 def memo_sign(con, v: Viewer, oid: int, body: dict) -> dict:
     """The sender fixes the Latin name and the three positions once; an empty field goes back to the computed one."""
-    _may(con, v, oid, "memo")
-    keep = {k: " ".join(str(body.get(k) or "").split()) for k in ("nameEn", "kk", "ru", "en")}
-    if any(len(x) > 120 for x in keep.values()):
-        raise ApiError("bad_input")
-    keep = {k: x for k, x in keep.items() if x}
-    con.execute("UPDATE org_members SET memo_sign = ? WHERE org_id = ? AND user_id = ?", (json.dumps(keep, ensure_ascii=False) if keep else None, oid, v.id))
+    with tx(con):
+        _may(con, v, oid, "memo")
+        keep = {k: " ".join(str(body.get(k) or "").split()) for k in ("nameEn", "kk", "ru", "en")}
+        if any(len(x) > 120 for x in keep.values()):
+            raise ApiError("bad_input")
+        keep = {k: x for k, x in keep.items() if x}
+        con.execute("UPDATE org_members SET memo_sign = ? WHERE org_id = ? AND user_id = ?", (json.dumps(keep, ensure_ascii=False) if keep else None, oid, v.id))
     return memo(con, v, oid)
 
 

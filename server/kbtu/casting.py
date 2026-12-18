@@ -254,11 +254,12 @@ def apply(con, v: Viewer, rid: int, body: dict) -> dict:
 
 
 def withdraw(con, v: Viewer, rid: int) -> dict | None:
-    need_student(v)
-    r = _get(con, rid)
-    if r["status"] == "done":
-        raise ApiError("closed")
-    con.execute("UPDATE round_apps SET stage = 'withdrawn', updated_at = ? WHERE round_id = ? AND user_id = ? AND sent_at IS NULL", (now(), rid, v.id))
+    with tx(con):
+        need_student(v)
+        r = _get(con, rid)
+        if r["status"] == "done":
+            raise ApiError("closed")
+        con.execute("UPDATE round_apps SET stage = 'withdrawn', updated_at = ? WHERE round_id = ? AND user_id = ? AND sent_at IS NULL", (now(), rid, v.id))
     return view(con, v, r["org_id"])
 
 
@@ -644,11 +645,12 @@ def book(con, v: Viewer, rid: int, body: dict) -> list[dict]:
 
 def showed(con, v: Viewer, app_id: int, body: dict) -> dict:
     """The team marks whether they came to the interview (null: not yet known)."""
-    a = _app(con, v, app_id)
-    came = body.get("came")
-    if came not in (True, False, None):
-        raise ApiError("bad_input")
-    con.execute("UPDATE round_apps SET came = ? WHERE id = ?", (None if came is None else int(came), a["id"]))
+    with tx(con):
+        a = _app(con, v, app_id)
+        came = body.get("came")
+        if came not in (True, False, None):
+            raise ApiError("bad_input")
+        con.execute("UPDATE round_apps SET came = ? WHERE id = ?", (None if came is None else int(came), a["id"]))
     return {"showed": came}
 
 

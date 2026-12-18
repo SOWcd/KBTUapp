@@ -38,24 +38,29 @@ def _mac(key: bytes, msg: str) -> bytes:
     return hmac.new(key, msg.encode(), hashlib.sha256).digest()
 
 
-def state_for(key: bytes, uid: int) -> str:
+def state_for(key: bytes, uid: int, tg_id: int) -> str:
     body = f"{uid}.{int(time.time()) + TTL}.{secrets.token_urlsafe(6)}"  # the nonce: two links in one second differ
-    return f"{body}.{_b64(_mac(key, 'ms-state ' + body))}"
+    return f"{body}.{_b64(_mac(key, f'ms-state {body}.{tg_id}'))}"  # bind the Telegram without putting its ID in the URL
 
 
-def state_uid(key: bytes, state: str) -> int | None:
-    """The user a state was made for, if it is ours and still fresh"""
+def state_user(con, key: bytes, state: str):
+    """The Telegram profile and issue time of a valid state, while the account still belongs to that Telegram."""
     try:
         uid, exp, nonce, sig = state.split(".")
-        ok = hmac.compare_digest(sig, _b64(_mac(key, f"ms-state {uid}.{exp}.{nonce}"))) and int(exp) > time.time()
-        return int(uid) if ok else None
+        u, expires = int(uid), int(exp)
+        if not 0 < u < 2**63 or expires <= time.time():
+            return None
+        row = con.execute("SELECT id, tg_id, tg_first_name, tg_last_name, tg_username FROM users WHERE id = ?", (u,)).fetchone()
+        if row and hmac.compare_digest(sig, _b64(_mac(key, f"ms-state {uid}.{exp}.{nonce}.{row['tg_id']}"))):
+            return row, expires - TTL
     except (ValueError, TypeError):  # TypeError: compare_digest on a non-ASCII string
         return None
+    return None
 
 
-def start(key: bytes, uid: int, domain: str) -> str:
+def start(key: bytes, uid: int, tg_id: int, domain: str) -> str:
     """The app's link: our /ms/go first, which keeps a random verifier in that browser (COOKIE) and goes on to link()"""
-    return f"https://{domain}/ms/go?" + urlencode({"state": state_for(key, uid)})
+    return f"https://{domain}/ms/go?" + urlencode({"state": state_for(key, uid, tg_id)})
 
 
 def link(state: str, verifier: str, domain: str) -> str:

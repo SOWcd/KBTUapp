@@ -203,7 +203,8 @@ def join(con, v: Viewer, path: str, s: dict, note: str, verdict: bool | None) ->
 
 def leave(con, v: Viewer, sid: str) -> None:
     """Off the list at once and for real: the row goes, its offers with it (a take-down stands apart: subject_holds)."""
-    con.execute("DELETE FROM asks WHERE subject = ? AND user_id = ?", (sid, v.id))
+    with tx(con):
+        con.execute("DELETE FROM asks WHERE subject = ? AND user_id = ?", (sid, v.id))
 
 
 # ---- a moderator's take-down: its own record, one per author and subject (forum.hide_ask writes it), until the
@@ -267,12 +268,13 @@ def offer(con, v: Viewer, aid: object) -> dict:
 
 def withdraw(con, v: Viewer, cid: int) -> None:
     """Keep the offer's identity for the daily cap and old bot buttons."""
-    at = core.now()
-    if not con.execute("""UPDATE contacts SET status = 'declined', withdrawn_at = ?, decided_at = ?
-            WHERE id = ? AND from_id = ? AND status = 'pending'
-            AND EXISTS (SELECT 1 FROM asks WHERE id = contacts.ask_id AND subject IS NOT NULL)""",
-                       (at, at, cid, v.id)).rowcount:
-        raise ApiError("not_found")
+    with tx(con):
+        at = core.now()
+        if not con.execute("""UPDATE contacts SET status = 'declined', withdrawn_at = ?, decided_at = ?
+                WHERE id = ? AND from_id = ? AND status = 'pending'
+                AND EXISTS (SELECT 1 FROM asks WHERE id = contacts.ask_id AND subject IS NOT NULL)""",
+                           (at, at, cid, v.id)).rowcount:
+            raise ApiError("not_found")
 
 
 def offer_delivered(con, cid: int, uid: int, chat: int, mid: int) -> None:

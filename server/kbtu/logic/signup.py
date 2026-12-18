@@ -181,12 +181,13 @@ def remove_seats(con, v: Viewer, eid: int, uid: int | None = None, team: int | N
 
 
 def set_saved(con, v: Viewer, eid: int, on: bool) -> None:
-    need_student(v)
-    _event(con, v, eid)
-    if on:
-        con.execute("INSERT OR IGNORE INTO saved_events (user_id, event_id, created_at) VALUES (?, ?, ?)", (v.id, eid, core.now()))
-    else:
-        con.execute("DELETE FROM saved_events WHERE user_id = ? AND event_id = ?", (v.id, eid))
+    with tx(con):
+        need_student(v)
+        _event(con, v, eid)
+        if on:
+            con.execute("INSERT OR IGNORE INTO saved_events (user_id, event_id, created_at) VALUES (?, ?, ?)", (v.id, eid, core.now()))
+        else:
+            con.execute("DELETE FROM saved_events WHERE user_id = ? AND event_id = ?", (v.id, eid))
 
 
 # the other domains' and organizing's, imported last (as seats.py does): each needs their names only

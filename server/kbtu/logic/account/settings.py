@@ -313,9 +313,10 @@ def drop_my_photo(con, v: Viewer) -> list[str]:
     """My own photo deleted (the upload shouldn't stay on the server): Telegram's is back; returns
     its files to remove from disk."""
     need_student(v)
-    old = one(con, "SELECT avatar_file_id FROM users WHERE id = ?", v.id)[0]
-    con.execute("UPDATE users SET avatar_file_id = NULL, avatar_tg = 1 WHERE id = ?", (v.id,))
-    return _drop_unused(con, old) if old else []  # a take-down's undo may still hold it
+    with tx(con):
+        old = one(con, "SELECT avatar_file_id FROM users WHERE id = ?", v.id)[0]
+        con.execute("UPDATE users SET avatar_file_id = NULL, avatar_tg = 1 WHERE id = ?", (v.id,))
+        return _drop_unused(con, old) if old else []  # a take-down's undo may still hold it
 
 
 # Last: the package's other areas first, so all its names exist before any other domain loads (as when it

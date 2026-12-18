@@ -84,20 +84,21 @@ def take_saved(con, v: Viewer) -> dict | None:
     without that way (it would walk him into the second-comment ban) until the hour runs out. Else a comment of mine
     the reports removed, once per news (the bot couldn't tell me in DM): "pending" under review, "confirmed" with the
     rule it broke, "restored" (post it again)."""
-    tg = one(con, "SELECT tg_id FROM users WHERE id = ?", v.id)[0]
-    r = one(con, "SELECT body, link FROM tgc_saved WHERE tg_id = ? AND at > ?", tg, core.now() - SAVE_FOR)
-    if r:
-        student = commenter(con, tg) == "student"
-        if student:
-            con.execute("DELETE FROM tgc_saved WHERE tg_id = ?", (tg,))
-        return {"body": r["body"], "link": r["link"] if student else None, "student": student}
-    c = one(con, _REMOVED, v.id)
-    if not c:
-        return None
-    con.execute("UPDATE tgc_comments SET shown = 1 WHERE id = ?", (c["id"],))
-    verdict = "restored" if c["status"] == "restored" else "pending" if c["review"] else "confirmed"
-    return {"body": c["body"], "link": None, "student": True, "removed": True, "verdict": verdict,
-            "rule": c["clause"] or "other" if verdict == "confirmed" else None}
+    with tx(con):
+        tg = one(con, "SELECT tg_id FROM users WHERE id = ?", v.id)[0]
+        r = one(con, "SELECT body, link FROM tgc_saved WHERE tg_id = ? AND at > ?", tg, core.now() - SAVE_FOR)
+        if r:
+            student = commenter(con, tg) == "student"
+            if student:
+                con.execute("DELETE FROM tgc_saved WHERE tg_id = ?", (tg,))
+            return {"body": r["body"], "link": r["link"] if student else None, "student": student}
+        c = one(con, _REMOVED, v.id)
+        if not c:
+            return None
+        con.execute("UPDATE tgc_comments SET shown = 1 WHERE id = ?", (c["id"],))
+        verdict = "restored" if c["status"] == "restored" else "pending" if c["review"] else "confirmed"
+        return {"body": c["body"], "link": None, "student": True, "removed": True, "verdict": verdict,
+                "rule": c["clause"] or "other" if verdict == "confirmed" else None}
 
 
 # ---- reports

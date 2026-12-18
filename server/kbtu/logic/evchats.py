@@ -39,9 +39,10 @@ def _organizers(con, v: Viewer, eid: int) -> None:
 
 def chat_start(con, v: Viewer, eid: int) -> str:
     """The token for "Create chat" (the organizers'): a new one each time, the old link stops working."""
-    _organizers(con, v, eid)
-    token = secrets.token_urlsafe(12)
-    con.execute("UPDATE events SET chat_token = ? WHERE id = ?", (token, eid))
+    with tx(con):
+        _organizers(con, v, eid)
+        token = secrets.token_urlsafe(12)
+        con.execute("UPDATE events SET chat_token = ? WHERE id = ?", (token, eid))
     return token
 
 
@@ -49,11 +50,12 @@ def chat_set(con, v: Viewer, eid: int, link: str | None) -> str | None:
     """"Paste the group's link": the organizers' own group by any t.me or invite link (chat_link), shown at once to
     those _chat_ok lets in; None removes it. Our bot isn't in that group, so whoever has the link gets in: a group the
     bot linked stops being the event's (its join requests no longer ours to decide). Rights as chat_start's."""
-    _organizers(con, v, eid)
-    url = chat_link(link[:200]) if link else None
-    if link and not url:
-        raise ApiError("bad_input", "link")
-    con.execute("UPDATE events SET chat_link = ?, chat_id = NULL, chat_token = NULL WHERE id = ?", (url, eid))
+    with tx(con):
+        _organizers(con, v, eid)
+        url = chat_link(link[:200]) if link else None
+        if link and not url:
+            raise ApiError("bad_input", "link")
+        con.execute("UPDATE events SET chat_link = ?, chat_id = NULL, chat_token = NULL WHERE id = ?", (url, eid))
     return url
 
 

@@ -224,13 +224,14 @@ def people(con, v: Viewer, oid: int) -> list[dict]:
 
 
 def subscribe(con, v: Viewer, oid: int, on: bool) -> dict:
-    need_student(v)
-    if on and not one(con, "SELECT 1 FROM orgs WHERE id = ? AND status = 'active'", oid):
-        raise ApiError("not_found")  # before the row: none kept for a hidden club, no 500 for a gone one
-    if on:
-        con.execute("INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) VALUES (?, ?, ?)", (v.id, oid, core.now()))
-    else:
-        con.execute("DELETE FROM subscriptions WHERE user_id = ? AND org_id = ?", (v.id, oid))
+    with tx(con):
+        need_student(v)
+        if on and not one(con, "SELECT 1 FROM orgs WHERE id = ? AND status = 'active'", oid):
+            raise ApiError("not_found")  # before the row: none kept for a hidden club, no 500 for a gone one
+        if on:
+            con.execute("INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) VALUES (?, ?, ?)", (v.id, oid, core.now()))
+        else:
+            con.execute("DELETE FROM subscriptions WHERE user_id = ? AND org_id = ?", (v.id, oid))
     return org(con, v, oid)
 
 
@@ -281,8 +282,9 @@ def apply(con, v: Viewer, oid: int, body: dict | None = None) -> dict:
 
 
 def withdraw(con, v: Viewer, oid: int) -> dict:
-    need_student(v)
-    con.execute("UPDATE join_requests SET status = 'withdrawn', decided_at = ? WHERE org_id = ? AND user_id = ? AND status = 'pending'", (core.now(), oid, v.id))
+    with tx(con):
+        need_student(v)
+        con.execute("UPDATE join_requests SET status = 'withdrawn', decided_at = ? WHERE org_id = ? AND user_id = ? AND status = 'pending'", (core.now(), oid, v.id))
     return org(con, v, oid)
 
 

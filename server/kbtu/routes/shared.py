@@ -71,6 +71,10 @@ class Setup:
     async def send_file(self, tg_id: int, name: str, data: bytes, caption: str, mime: str = "text/csv") -> None:
         """A file (a CSV, the library's stickers) into the person's own chat with the bot (asked for by them): it opens
         on any phone and can be forwarded."""
+        if account := (logic.core.CALLER.get() or {}).get("account"):
+            with self.pool.conn() as con:
+                if tg_id != account[1] or not logic.one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", *account):
+                    raise ApiError("forbidden", "web_login")  # the account moved while the file was being prepared
         try:
             async with httpx.AsyncClient(timeout=60) as http:
                 r = await bot._tg(self.cfg, http, "sendDocument", {"chat_id": str(tg_id), "caption": caption}, files={"document": (name, data, mime)})

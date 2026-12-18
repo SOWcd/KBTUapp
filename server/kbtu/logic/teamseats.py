@@ -46,9 +46,10 @@ def team_ask(con, v: Viewer, eid: int) -> dict:
 
 def team_unask(con, v: Viewer, eid: int) -> dict:
     """Withdraw my ask while it waits."""
-    need_student(v)
-    e = _event(con, v, eid)
-    con.execute("DELETE FROM team_asks WHERE event_id = ? AND user_id = ? AND status = 'pending'", (eid, v.id))
+    with tx(con):
+        need_student(v)
+        e = _event(con, v, eid)
+        con.execute("DELETE FROM team_asks WHERE event_id = ? AND user_id = ? AND status = 'pending'", (eid, v.id))
     return card(con, v, e)
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import secrets
 
 import httpx
 
@@ -18,7 +19,6 @@ def test_staff_ok_sign_in(env, con, monkeypatch, capsys):
     org = logic.create_org(con, None, "Youth office", "YO", "crown_3d", True)
     con.execute("UPDATE orgs SET kind = 'office', can_oversee = 1 WHERE id = ?", (org,))
     con.commit()
-    part = base64.urlsafe_b64encode(json.dumps({"tid": msauth.KBTU, "appid": msauth.CLIENT}).encode()).decode().rstrip("=")
     graph = {}
 
     async def get(self, url, **kw):
@@ -29,9 +29,11 @@ def test_staff_ok_sign_in(env, con, monkeypatch, capsys):
     granted = lambda u: con.execute("SELECT 1 FROM staff_ok WHERE user_id = ?", (u,)).fetchone() is not None  # noqa: E731
 
     def sign_in(tg, oid, company=None):
+        part = base64.urlsafe_b64encode(json.dumps({"tid": msauth.KBTU, "appid": msauth.CLIENT, "iat": logic.now(),
+                                                   "exp": logic.now() + 3600, "uti": secrets.token_hex(12)}).encode()).decode().rstrip("=")
         graph.clear()
         graph.update({"id": oid, "givenName": "Aru", "surname": "Staffova", "userPrincipalName": f"{oid}@kbtu.kz", **({"companyName": company} if company else {})})
-        held = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, uid(tg)), "token": f"h.{part}.s"}).json()
+        held = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, uid(tg), tg), "token": f"h.{part}.s"}).json()
         assert c.post("/api/ms/claim", headers=tma(tg), json=held).json() == {"ok": True}
         return c.get("/api/me", headers=tma(tg)).json()
 
@@ -116,14 +118,15 @@ def test_staff_stays_staff(env, con, monkeypatch):
     from kbtu.logic import chatsync, daily, profiles, tgcomments
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
-    part = base64.urlsafe_b64encode(json.dumps({"tid": msauth.KBTU, "appid": msauth.CLIENT}).encode()).decode().rstrip("=")
+    part = base64.urlsafe_b64encode(json.dumps({"tid": msauth.KBTU, "appid": msauth.CLIENT, "iat": logic.now(),
+                                               "exp": logic.now() + 3600}).encode()).decode().rstrip("=")
 
     async def get(self, url, **kw):
         return httpx.Response(200, json={"id": "oid-s", "givenName": "Aru", "surname": "Staffova", "userPrincipalName": "a_staff@kbtu.kz"})
     monkeypatch.setattr(httpx.AsyncClient, "get", get)
     uid = c.get("/api/me", headers=tma(90)).json()["id"]
     admin.main(["staff-ok", "90"])
-    held = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, uid), "token": f"h.{part}.s"}).json()
+    held = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, uid, 90), "token": f"h.{part}.s"}).json()
     assert c.post("/api/ms/claim", headers=tma(90), json=held).json() == {"ok": True}
     me = c.post("/api/kbtu/manual", headers=tma(90), json={"consentVersion": logic.CONSENT, "firstName": "", "lastName": "", "studentId": "", "course": 0}).json()
     assert "studentId" not in me["student"]["fixable"]

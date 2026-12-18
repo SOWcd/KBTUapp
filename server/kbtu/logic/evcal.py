@@ -8,6 +8,7 @@ import time
 
 from .. import texts
 from ..config import BRAND_NAME
+from ..db import tx
 
 from .core import ApiError, NO_END, Viewer, _roles, need_student, one, rows
 
@@ -65,15 +66,17 @@ def cal_token(con, v: Viewer) -> str:
     need_student(v)
     t = one(con, "SELECT cal_token FROM users WHERE id = ?", v.id)[0]
     if not t:  # two first taps at once: only an empty one is set, both answer with the one kept
-        con.execute("UPDATE users SET cal_token = ? WHERE id = ? AND cal_token IS NULL", (secrets.token_urlsafe(18), v.id))
-        t = one(con, "SELECT cal_token FROM users WHERE id = ?", v.id)[0]
+        with tx(con):
+            con.execute("UPDATE users SET cal_token = ? WHERE id = ? AND cal_token IS NULL", (secrets.token_urlsafe(18), v.id))
+            t = one(con, "SELECT cal_token FROM users WHERE id = ?", v.id)[0]
     return t
 
 
 def reset_cal_token(con, v: Viewer) -> None:
     """A leaked feed address told where I'd be: the old one stops at once, the next tap on Calendar makes a new one."""
     need_student(v)
-    con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (v.id,))
+    with tx(con):
+        con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (v.id,))
 
 
 def calendar_owner(con, token: str) -> sqlite3.Row:
@@ -96,7 +99,9 @@ def cal_feed(con, token: str, link) -> str:
         WHERE r.user_id = ? AND r.status IN ('going', 'hold') AND e.status IN ('published', 'cancelled') AND e.hidden_at IS NULL
         AND COALESCE(e.ends_at, e.starts_at + ?) > ? ORDER BY e.starts_at LIMIT 300""", u["id"], NO_END, core.now() - 30 * 86400)
         if _visible(con, v, e, roles, hidden)]
-    return _calendar([x for e in evs for x in _vevent(e, link(e["id"]), u["lang"])], "X-WR-CALNAME:" + _ics_text(BRAND_NAME), "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H")
+    body = _calendar([x for e in evs for x in _vevent(e, link(e["id"]), u["lang"])], "X-WR-CALNAME:" + _ics_text(BRAND_NAME), "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H")
+    calendar_owner(con, token)  # a reset or recovery can revoke the feed while it is being assembled
+    return body
 
 
 # the other domains' and organizing's, imported last (as seats.py does): each needs their names only

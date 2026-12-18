@@ -111,7 +111,7 @@ async def _tg_chat(cfg: Config, http: httpx.AsyncClient | None, url: str) -> dic
 
 
 async def suggest(cfg: Config, http: httpx.AsyncClient | None, con, uid: int, url: str, tg_chat: int | None = None,
-                  channel: bool | None = None, gate: bool = True) -> tuple[str, str, str]:
+                  channel: bool | None = None, gate: bool = True, *, tg_id: int | None = None) -> tuple[str, str, str]:
     """A chat suggested by a student (the bot's picker, a message to the bot, or the app's sheet): checked, looked up
     (Telegram's getChat for a public one, its t.me page for the avatar and members; a person or a bot is neither), then
     waiting for the admins. (outcome, title, kind): outcome sent, waiting, exists, org (a club's: on its page), limit,
@@ -134,7 +134,7 @@ async def suggest(cfg: Config, http: httpx.AsyncClient | None, con, uid: int, ur
             kind = "channel" if tg["type"] == "channel" else "forum" if tg.get("is_forum") else "group"
         else:
             kind = "channel" if (channel if channel is not None else peek.get("channel")) else "group"
-        title = await asyncio.to_thread(logic.suggest_chat, con, uid, url, kind, tg_chat, peek)  # writes: lock waits off the loop
+        title = await asyncio.to_thread(logic.suggest_chat, con, uid, url, kind, tg_chat, peek, tg_id=tg_id)  # writes: lock waits off the loop
         _drop_free(con, root, peek.get("photo"))  # a club's row took the suggestion: it keeps its own avatar
         return "sent", title, "invite" if "/+" in url else kind
     except logic.ApiError as exc:  # caught again inside the write (two at once): the saved avatar goes if nothing shows it
@@ -142,7 +142,7 @@ async def suggest(cfg: Config, http: httpx.AsyncClient | None, con, uid: int, ur
         if exc.code != "conflict":
             return "limit", "", ""
         if exc.message == "pending":
-            await asyncio.to_thread(logic.chat_asked_too, con, uid, url, tg_chat)  # told too when it's approved
+            await asyncio.to_thread(logic.chat_asked_too, con, uid, url, tg_chat, tg_id=tg_id)  # told too when it's approved
         c = logic.known_chat(con, url, tg_chat)
         return ({"pending": "waiting", "org": "org"}.get(exc.message, "exists"), c["title"] if c else "",
                 ("invite" if "/+" in c["url"] else "forum" if c["forum"] else c["kind"]) if c else "")
@@ -169,7 +169,7 @@ async def _suggest(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dict
     if not logic._once(con, f"suggest_at:{u['id']}", str(now() // 10)):  # one message's look at t.me per 10 s per student
         return done(texts.bot_message(lang, "chat_later")[0])
     got = [await suggest(cfg, http, con, u["id"], url, shared.get("chat_id") if shared else None,
-                         shared.get("request_id") == 1 if shared else None, gate=False) for url in urls]
+                         shared.get("request_id") == 1 if shared else None, gate=False, tg_id=chat["id"]) for url in urls]
     return done(texts.chat_reply(lang, got))
 
 
@@ -286,11 +286,11 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     # the Cyrillic names or the Latin ones (the portal may write either, transliterated its own way)
     if not any(portal.same_person(week.name, f or "", l or "") for f, l in ((u["first_name"], u["last_name"]), (u["first_lat"], u["last_lat"]))):
         return say("sched_other")
-    got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang)
-    if got is None:  # the account deleted while the page was read: its week doesn't come back
+    got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang, tg_id=chat["id"])
+    if got is None:  # the account deleted or moved while the page was read
         return say("sched_signin")
     if cfg.enable_kbtu_signin:
-        await asyncio.to_thread(_page_sid, con, u["id"], week.sid)
+        await asyncio.to_thread(_page_sid, con, u["id"], week.sid, tg_id=chat["id"])
     page, words = got["lang"], texts.pick(texts.SCHED_LANG, lang)
     same, changes = page in got["had"], got["added"] + got["removed"] + got["moved"]
     if not got["was"] or not page or not same and len(got["has"]) < 2:
@@ -302,7 +302,7 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     return _reply(chat["id"], said, texts.bot_message(lang, "sched_ok", n=len(week.lessons))[1], "sched", cfg)
 
 
-def _page_sid(con, uid: int, sid: str | None) -> None:
+def _page_sid(con, uid: int, sid: str | None, *, tg_id: int | None = None) -> None:
     """The student ID on a page whose name matched, written over the account's when it differs, silently, with the
     audit line `kbtu.admin fix sid` leaves (old and new). A saved page is plain HTML anyone can edit, so it is trusted
     no further than a typo: the same year and degree letter only (those decide the perks: a 1st-year bachelor's free
@@ -313,6 +313,8 @@ def _page_sid(con, uid: int, sid: str | None) -> None:
     if not sid:
         return
     with db.tx(con):
+        if tg_id is not None and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, tg_id):
+            return
         s = one(con, "SELECT student_id, consent_version, manual, fixed FROM students WHERE user_id = ?", uid)
         if not s or s["manual"] or logic.core.is_staff(s) or s["student_id"] == sid:
             return  # unconfirmed: its name is self-typed, so a page "matching" it proves nothing; staff: a placeholder ID
@@ -384,7 +386,10 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
     if int(f.get("file_size") or 0) > media.MAX_BYTES:
         return say("receipt_bad")
     try:
-        logic.receipt_open(con, viewer, eid)
+        with db.tx(con):
+            if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", viewer.id, chat["id"]):
+                raise ApiError("forbidden")
+            logic.receipt_open(con, viewer, eid)
     except logic.ApiError as exc:
         return say("receipt_wait" if exc.code == "rate_limited" else "receipt_none")
     try:
@@ -399,7 +404,10 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
         return say("receipt_bad")
     root = Path(cfg.db_path).resolve().parent / "receipts"
     try:
-        c, gone = logic.add_receipt(con, viewer, eid, saved, read, via="bot")
+        with db.tx(con):
+            if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", viewer.id, chat["id"]):
+                raise ApiError("forbidden")
+            c, gone = logic.add_receipt(con, viewer, eid, saved, read, via="bot")
     except logic.ApiError:  # the hold ran out while the file was read: the picture goes, unless a row has the same one
         media.drop(root, [] if one(con, "SELECT 1 FROM files WHERE path = ?", saved["path"]) else [saved["path"]])
         return say("receipt_none")

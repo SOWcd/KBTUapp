@@ -74,7 +74,8 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/web/logout-all", status_code=204)
     def web_logout_all(request: Request, con: Con, v: Me):
         _web_csrf(request, cfg.domain)
-        web_auth.revoke_all(con, v.id)
+        with db.tx(con):
+            web_auth.revoke_all(con, v.id)
         if getattr(request.state, "web_token", ""):
             request.state.renew_web_cookie = False
             return _signed_in("")
@@ -320,12 +321,12 @@ def add(api: APIRouter, s: Setup) -> None:
     def ms_start(request: Request, v: Me):
         """The Microsoft sign-in link for me (msauth.py); the Mini App opens it outside Telegram"""
         _mini_app_only(request)
-        return {"url": msauth.start(cfg.token_key, v.id, cfg.domain)}
+        return {"url": msauth.start(cfg.token_key, v.id, request.state.tg["id"], cfg.domain)}
 
     @api.get("/ms/go")
-    def ms_go(state: str = ""):
+    def ms_go(con: Con, state: str = ""):
         """The app's sign-in link opens here: a random PKCE verifier into this browser's cookie, then on to Microsoft"""
-        if not msauth.state_uid(cfg.token_key, state):
+        if not msauth.state_user(con, cfg.token_key, state):
             return RedirectResponse("/ms.html", status_code=302)  # not ours or stale: ms.html says it didn't work
         verifier = secrets.token_urlsafe(48)
         r = RedirectResponse(msauth.link(state, verifier, cfg.domain), status_code=302, headers={"Cache-Control": "no-store"})
@@ -336,11 +337,11 @@ def add(api: APIRouter, s: Setup) -> None:
     def ms_verifier(request: Request, state: str, con: Con):
         """The PKCE verifier (this browser's, from /ms/go) and whose Telegram the link is for: ms.html asks "link to
         <name>?" first, so a sign-in link forwarded to someone else can't tie their KBTU account to the sender's Telegram unseen"""
-        uid = msauth.state_uid(cfg.token_key, state)
-        u = logic.one(con, "SELECT tg_first_name, tg_last_name, tg_username FROM users WHERE id = ?", uid) if uid else None
         verifier = request.cookies.get(msauth.COOKIE, "")
-        if not u or not verifier:
+        signed = msauth.state_user(con, cfg.token_key, state) if verifier else None
+        if not signed:
             raise ApiError("not_found")  # a stale link, or a code brought to another browser: ms.html says "expired"
+        u, _ = signed
         name = f"{u['tg_first_name']} {u['tg_last_name']}".strip()
         if u["tg_username"]:
             name = f"{name} (@{u['tg_username']})".strip()
@@ -351,20 +352,41 @@ def add(api: APIRouter, s: Setup) -> None:
         """/ms.html's last step: the state says who asked, the token who signed in. A student already in the app is
         confirmed; someone new is remembered until they type their student ID and year (kbtu_manual)."""
         state = str(body.get("state") or "")
-        uid = msauth.state_uid(cfg.token_key, state)
-        who = await msauth.identity(str(body.get("token") or "")) if uid else None
+        token = str(body.get("token") or "")
+        signed = await run_in_threadpool(_ms_request, state)
+        if not signed:
+            raise ApiError("forbidden", "ms")
+        _, started = signed
+        who = await msauth.identity(token)
         if not who or who.get("refused") == "app":
             raise ApiError("forbidden", "ms")
         if who.get("refused"):
             raise ApiError("forbidden", "not_kbtu")  # a guest in KBTU's directory, or no @kbtu.kz login
-        return await run_in_threadpool(_ms_finish, uid, who, state)
+        # Graph has verified these claims. A new state alone cannot make an old bearer token a fresh sign-in.
+        claims = msauth.claims(token)
+        iat, exp = claims.get("iat"), claims.get("exp")
+        if type(iat) is not int or type(exp) is not int or not started - 60 <= iat <= logic.now() + 60:
+            raise ApiError("forbidden", "ms")
+        # The signed header/payload identify the proof even if its signature has another Base64 spelling.
+        digest = hashlib.sha256(token.rsplit(".", 1)[0].encode()).hexdigest()
+        return await run_in_threadpool(_ms_finish, who, state, digest, min(exp, iat + msauth.TTL))
 
-    def _ms_finish(uid: int, who: dict, state: str) -> dict:
+    def _ms_request(state: str):
+        with pool.conn() as con:
+            signed = msauth.state_user(con, cfg.token_key, state)
+            if signed and not logic.one(con, "SELECT 1 FROM meta WHERE key = ?", f"ms_used:{state[-16:]}"):
+                return signed
+
+    def _ms_finish(who: dict, state: str, digest: str, until: int) -> dict:
         with pool.conn() as con, db.tx(con):
-            if not con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (f"ms_used:{state[-16:]}", str(logic.now()))).rowcount:
-                raise ApiError("forbidden", "ms")  # each link once
+            signed = msauth.state_user(con, cfg.token_key, state)
+            if not signed or until <= logic.now():
+                raise ApiError("forbidden", "ms")  # includes time spent waiting for Graph and the write lock
+            for proof in (state[-16:], digest):
+                if not con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (f"ms_used:{proof}", str(logic.now()))).rowcount:
+                    raise ApiError("forbidden", "ms")  # each link and each token once, even with another fresh state
             # not applied here: the Mini App of the Telegram that started it takes it (/api/ms/claim)
-            return {"claim": logic.ms_hold(con, uid, who)}
+            return {"claim": logic.ms_hold(con, signed[0]["id"], who)}
 
     @api.post("/api/ms/release", status_code=204)
     def ms_release(con: Con, body: dict = Body(...)):

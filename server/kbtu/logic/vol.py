@@ -622,11 +622,12 @@ def link(con, v: Viewer, vid: int, body: dict) -> dict:
 
 def set_team(con, v: Viewer, sid: int, body: dict) -> dict:
     """A session of the club is a teambuilding (its frozen list may get misses) or not."""
-    org = _need_pres(con, v)
-    on = body.get("team")
-    if not isinstance(on, bool) or not con.execute("UPDATE vol_meets SET team = ? WHERE session_id = ? AND org_id = ?", (int(on), sid, org)).rowcount:
-        raise ApiError("bad_input" if not isinstance(on, bool) else "not_found")
-    log_action(con, v.id, "vol_team", f"qr:{sid}", json.dumps({"on": on}))
+    with tx(con):
+        org = _need_pres(con, v)
+        on = body.get("team")
+        if not isinstance(on, bool) or not con.execute("UPDATE vol_meets SET team = ? WHERE session_id = ? AND org_id = ?", (int(on), sid, org)).rowcount:
+            raise ApiError("bad_input" if not isinstance(on, bool) else "not_found")
+        log_action(con, v.id, "vol_team", f"qr:{sid}", json.dumps({"on": on}))
     return ledger(con, v)
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import secrets
 
 from fastapi.testclient import TestClient
 
@@ -100,15 +101,18 @@ def test_ms_sign_in(env, monkeypatch):
     assert c.get("/api/ms/verifier", params={"state": state[:-2] + "xx"}).status_code == 404
 
     def token(tid=msauth.KBTU, app=msauth.CLIENT):
-        part = base64.urlsafe_b64encode(json.dumps({"tid": tid, "appid": app}).encode()).decode().rstrip("=")
+        part = base64.urlsafe_b64encode(json.dumps({"tid": tid, "appid": app, "iat": logic.now(), "exp": logic.now() + 3600,
+                                                  "uti": secrets.token_hex(12)}).encode()).decode().rstrip("=")
         return f"h.{part}.s"
     graph = {"id": "oid-1", "givenName": "Bek", "surname": "Real", "mail": "bek@gmail.com", "userPrincipalName": "B_REAL@kbtu.kz"}
     async def get(self, url, **kw):
         return httpx.Response(200, json=graph)
     monkeypatch.setattr(httpx.AsyncClient, "get", get)
-    uid = lambda tg: c.get("/api/me", headers=tma(tg)).json()["id"]  # noqa: E731 (states carry our user id, not Telegram's)
+    def state_for(tg):
+        uid = c.get("/api/me", headers=tma(tg)).json()["id"]
+        return msauth.state_for(cfg.token_key, uid, tg)
     def finish(tg, tok, st=None):  # the browser's step, then the Mini App's claim from the Telegram that started it
-        r = c.post("/api/ms/finish", json={"state": st or msauth.state_for(cfg.token_key, uid(tg)), "token": tok})
+        r = c.post("/api/ms/finish", json={"state": st or state_for(tg), "token": tok})
         return c.post("/api/ms/claim", headers=tma(tg), json=r.json()) if r.status_code == 200 else r
     assert finish(21, token(tid="other-tenant")).status_code == 403           # someone else's directory
     assert finish(21, token(app="other-app")).status_code == 403              # a token made for another app
@@ -116,12 +120,12 @@ def test_ms_sign_in(env, monkeypatch):
     graph["userPrincipalName"] = "bek@gmail.com"
     assert finish(21, token()).status_code == 403                             # not a kbtu.kz sign-in name
     graph["userPrincipalName"] = "B_REAL@kbtu.kz"                             # "mail" may be a gmail: the sign-in name counts
-    st = msauth.state_for(cfg.token_key, uid(21))
+    st = state_for(21)
     assert finish(21, token(), st=st).json() == {"ok": True}                  # linked at once (no return code)
     assert finish(21, token(), st=st).status_code == 403                      # each link once
     # someone else's sign-in link (a look-alike name on it): the browser's claim opens only its starter's Mini App
     graph["id"] = "oid-7"
-    held = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, uid(23)), "token": token()}).json()
+    held = c.post("/api/ms/finish", json={"state": state_for(23), "token": token()}).json()
     assert set(held) == {"claim"}
     assert c.post("/api/ms/claim", headers=tma(24), json=held).status_code == 403   # not the Telegram that asked
     assert c.post("/api/ms/claim", headers=tma(24), json={"claim": "x"}).status_code == 403
@@ -129,13 +133,13 @@ def test_ms_sign_in(env, monkeypatch):
     # ... and that proved the link was forwarded: the hold is gone, nothing left to release to its sender
     assert c.post("/api/ms/release", json=held).status_code == 403
     assert c.post("/api/ms/claim", headers=tma(23), json=held).status_code == 403
-    held = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, uid(23)), "token": token()}).json()
+    held = c.post("/api/ms/finish", json={"state": state_for(23), "token": token()}).json()
     assert c.post("/api/ms/claim", headers=tma(23), json=held).json() == {"ok": True}  # its starter's own app
     assert c.post("/api/ms/claim", headers=tma(23), json=held).status_code == 403      # once
     # the start link opened nothing (Telegram's own browser on Android): nothing is taken without the secret until the
     # browser releases it ("Link to <name>?"), then only its starter's app takes it, once
     graph["id"] = "oid-8"
-    held = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, uid(25)), "token": token()}).json()
+    held = c.post("/api/ms/finish", json={"state": state_for(25), "token": token()}).json()
     assert c.post("/api/ms/claim", headers=tma(25), json={"claim": ""}).status_code == 403
     assert c.post("/api/ms/release", json={"claim": "x" * 24}).status_code == 403
     assert c.post("/api/ms/release", json=held).status_code == 204
@@ -146,12 +150,12 @@ def test_ms_sign_in(env, monkeypatch):
     assert c.post("/api/ms/release", json=held).status_code == 403                           # taken: nothing to release
     # released, then the start link opens after all: the secret still takes it, once; a released one past its 15 minutes: no
     graph["id"] = "oid-9"
-    held = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, uid(26)), "token": token()}).json()
+    held = c.post("/api/ms/finish", json={"state": state_for(26), "token": token()}).json()
     assert c.post("/api/ms/release", json=held).status_code == 204
     assert c.post("/api/ms/claim", headers=tma(26), json=held).json() == {"ok": True}
     assert c.post("/api/ms/claim", headers=tma(26), json={"claim": ""}).status_code == 403
     graph["id"] = "oid-10"
-    held = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, uid(27)), "token": token()}).json()
+    held = c.post("/api/ms/finish", json={"state": state_for(27), "token": token()}).json()
     assert c.post("/api/ms/release", json=held).status_code == 204
     con.execute("UPDATE meta SET value = json_set(value, '$.at', json_extract(value, '$.at') - 901) WHERE key = ?", (f"ms_claim:{held['claim']}",))
     assert c.post("/api/ms/claim", headers=tma(27), json={"claim": ""}).status_code == 403

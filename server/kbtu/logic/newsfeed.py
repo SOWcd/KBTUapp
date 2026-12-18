@@ -137,14 +137,15 @@ def castings(con, v: Viewer) -> list[dict]:
 
 def cancel_casting(con, v: Viewer, pid: int) -> dict:
     """The club's writers call a casting off: the post stays, marked. Ended ones can't be; a second tap changes nothing."""
-    need_student(v)
-    p = one(con, "SELECT * FROM posts WHERE id = ? AND hidden_at IS NULL AND casting_to IS NOT NULL", pid)
-    if not p:
-        raise ApiError("not_found")
-    _may(con, v, p["org_id"], "posts")
-    if casting_state(p, core.now()) == "ended":
-        raise ApiError("bad_input")
-    con.execute("UPDATE posts SET casting_cancelled_at = ? WHERE id = ? AND casting_cancelled_at IS NULL AND hidden_at IS NULL", (core.now(), pid))
+    with tx(con):
+        need_student(v)
+        p = one(con, "SELECT * FROM posts WHERE id = ? AND hidden_at IS NULL AND casting_to IS NOT NULL", pid)
+        if not p:
+            raise ApiError("not_found")
+        _may(con, v, p["org_id"], "posts")
+        if casting_state(p, core.now()) == "ended":
+            raise ApiError("bad_input")
+        con.execute("UPDATE posts SET casting_cancelled_at = ? WHERE id = ? AND casting_cancelled_at IS NULL AND hidden_at IS NULL", (core.now(), pid))
     return post_shape(con, v, one(con, "SELECT * FROM posts WHERE id = ?", pid))
 
 
@@ -287,9 +288,10 @@ def wipe_post(con, pid: int) -> list[str]:
 
 def read_posts(con, v: Viewer, ids: list) -> None:
     """Posts seen in News: their unread marks go, and the club tab's dot with them."""
-    need_student(v)
-    for pid in [i for i in ids if isinstance(i, int) and not isinstance(i, bool)][:100]:
-        con.execute("INSERT OR IGNORE INTO post_reads (post_id, user_id, read_at) SELECT id, ?, ? FROM posts WHERE id = ?", (v.id, core.now(), pid))
+    with tx(con):
+        need_student(v)
+        for pid in [i for i in ids if isinstance(i, int) and not isinstance(i, bool)][:100]:
+            con.execute("INSERT OR IGNORE INTO post_reads (post_id, user_id, read_at) SELECT id, ?, ? FROM posts WHERE id = ?", (v.id, core.now(), pid))
 
 
 def unread_broadcasts(con, v: Viewer) -> int:
@@ -302,16 +304,17 @@ def unread_broadcasts(con, v: Viewer) -> int:
 
 
 def react(con, v: Viewer, pid: int, kind: str, on: bool) -> dict:
-    need_student(v)
-    if kind not in ("fire", "heart"):
-        raise ApiError("not_found")
-    p = _thread(con, v, "post", pid)  # it answers with the post: only one the viewer may read
-    if p["tg_url"]:
-        raise ApiError("bad_input")  # a channel's post shows Telegram's reactions; a tap opens it there
-    if on:
-        con.execute("INSERT OR IGNORE INTO post_reactions (post_id, user_id, kind) VALUES (?, ?, ?)", (pid, v.id, kind))
-    else:
-        con.execute("DELETE FROM post_reactions WHERE post_id = ? AND user_id = ? AND kind = ?", (pid, v.id, kind))
+    with tx(con):
+        need_student(v)
+        if kind not in ("fire", "heart"):
+            raise ApiError("not_found")
+        p = _thread(con, v, "post", pid)  # it answers with the post: only one the viewer may read
+        if p["tg_url"]:
+            raise ApiError("bad_input")  # a channel's post shows Telegram's reactions; a tap opens it there
+        if on:
+            con.execute("INSERT OR IGNORE INTO post_reactions (post_id, user_id, kind) VALUES (?, ?, ?)", (pid, v.id, kind))
+        else:
+            con.execute("DELETE FROM post_reactions WHERE post_id = ? AND user_id = ? AND kind = ?", (pid, v.id, kind))
     return post_shape(con, v, p)
 
 

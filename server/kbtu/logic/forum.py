@@ -404,11 +404,12 @@ def mod_hide_ask(con, v: Viewer, aid: int, subjects_only: bool = False) -> None:
 
 def close_ask(con, v: Viewer, aid: int, found: object) -> dict:
     """The author: found someone (through the app or not), or no longer needed."""
-    if not (found is None or isinstance(found, bool)):
-        raise ApiError("bad_input")
-    if not con.execute("UPDATE asks SET status = 'closed', found = ? WHERE id = ? AND user_id = ? AND status != 'hidden'",
-                       (None if found is None else int(found), aid, v.id)).rowcount:
-        raise ApiError("not_found")
+    with tx(con):
+        if not (found is None or isinstance(found, bool)):
+            raise ApiError("bad_input")
+        if not con.execute("UPDATE asks SET status = 'closed', found = ? WHERE id = ? AND user_id = ? AND status != 'hidden'",
+                           (None if found is None else int(found), aid, v.id)).rowcount:
+            raise ApiError("not_found")
     return _ask_shape(con, v, one(con, "SELECT * FROM asks WHERE id = ?", aid))
 
 
