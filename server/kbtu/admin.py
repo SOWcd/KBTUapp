@@ -566,11 +566,11 @@ def _almaty_time(value: str) -> int:
         sys.exit("date must be YYYY-MM-DD HH:MM (Almaty)")
 
 
-def _staged_event(con, cfg: config.Config, v: Viewer, org_id: int, body: dict, src: dict, field: str, then=None, **kw) -> int:
+def _staged_event(con, cfg: config.Config, v: Viewer, org_id: int, body: dict, src: dict, field: str, *, publish: bool = False, **kw) -> int:
     """A club's event made by the server, its picture (base64 in src[field]) staged beside the public media directory:
-    `then(eid)` runs in the same transaction, and only a kept event moves its picture into the public one."""
+    optional silent publishing in the same transaction; only a kept event moves its picture into the public one."""
     from tempfile import TemporaryDirectory
-    from .logic import add_photo, staff_create_event
+    from .logic import add_photo, publish_event, staff_create_event
     photos = Path(cfg.db_path).resolve().parent / "media"
     with TemporaryDirectory(dir=photos.parent) as staged:
         saved = _event_picture(src, field, Path(staged))
@@ -578,8 +578,9 @@ def _staged_event(con, cfg: config.Config, v: Viewer, org_id: int, body: dict, s
             if saved:
                 body["coverId"] = add_photo(con, v, saved)["id"]
             eid = staff_create_event(con, v, org_id, body, "server", **kw)["id"]
-            if then:
-                then(eid)
+            if publish:
+                publish_event(con, v, eid, announce=False)
+                log_action(con, v.id, "staff_event", f"event:{eid}", json.dumps({"do": "publish", "via": "server"}))
             if saved:
                 src_, dst = Path(staged) / saved["path"], photos / saved["path"]
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -611,66 +612,45 @@ def _demo_seed(con, eids: list[int]) -> None:
     print(len(eids), "demo tickets")
 
 
-def _event_new(con, cfg: config.Config, org_ref: str, gz: bytes | None = None) -> None:
-    from .logic import publish_event
-    boss = one(con, "SELECT id FROM users WHERE is_founder = 1")
-    if not boss:
-        sys.exit("needs the creator (`founder`)")
+def _event_new(con, cfg: config.Config, org_ref: str, raw: bytes | None = None, *, guest_list: bool = False) -> None:
+    """`event new` and `event-new`: the editor's draft, optionally published silently in the same transaction.
+    The guest-list command accepts its older field names and an organization ID as well as a slug."""
+    import base64
+    boss = one(con, "SELECT id FROM users WHERE is_founder = 1") or sys.exit("needs the creator (`founder`)")
     org = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", org_ref)
-    if not org and re.fullmatch(r"[0-9]{1,19}", org_ref) and int(org_ref) < 2**63:
+    if guest_list and not org and re.fullmatch(r"[0-9]{1,19}", org_ref) and int(org_ref) < 2**63:
         org = one(con, "SELECT id FROM orgs WHERE id = ? AND status = 'active'", int(org_ref))
     if not org:
-        sys.exit("no active organization (see `orgs`)")
-    raw = _event_input(gz)
-    if raw.get("guest_list") is not True or raw.get("age_check") is not True:
-        sys.exit("guest_list and age_check must be true")
-    fields = ("title", "description", "place")
-    if any(not isinstance(raw.get(k), str) for k in fields):
-        sys.exit("title, description and place must be strings")
-    body = {k: raw[k] for k in fields}
-    body.update(startsAt=_event_time(raw.get("starts_at"), "starts_at"), emoji="sparkles_3d", color="#3B6BFF", seats=None)  # a guest list: no cap
-    if raw.get("ends_at") is not None:
-        body["endsAt"] = _event_time(raw["ends_at"], "ends_at")
+        sys.exit("no active organization (see `orgs`)" if guest_list else f"no active club {org_ref!r} (see `orgs`)")
+    src = _event_input(raw)
+    if guest_list:
+        if src.get("guest_list") is not True or src.get("age_check") is not True:
+            sys.exit("guest_list and age_check must be true")
+        fields = ("title", "description", "place")
+        if any(not isinstance(src.get(k), str) for k in fields):
+            sys.exit("title, description and place must be strings")
+        body = {k: src[k] for k in fields}
+        body["startsAt"] = _event_time(src.get("starts_at"), "starts_at")
+        if src.get("ends_at") is not None:
+            body["endsAt"] = _event_time(src["ends_at"], "ends_at")
+        status, field = "published", "poster_b64"
+    else:
+        body = src
+        status, field = body.pop("status", "published"), "cover"
+        if status not in ("draft", "published"):
+            sys.exit("status: draft or published")
+        for k in ("startsAt", "endsAt"):
+            if isinstance(body.get(k), str):
+                body[k] = _event_time(body[k], k)
+        if (cover := body.pop("coverPath", None)) is not None:
+            try:
+                body["cover"] = base64.b64encode(Path(cover).read_bytes()).decode()
+            except (OSError, TypeError):
+                sys.exit("coverPath: no such file")
+    body = {"emoji": "sparkles_3d", "color": "#3B6BFF", "seats": None} | body  # a guest list: no cap
     v = Viewer(boss[0], "admin", True, staff_org=org[0])
-
-    def publish(eid: int) -> None:
-        publish_event(con, v, eid, announce=False)
-        log_action(con, v.id, "staff_event", f"event:{eid}", json.dumps({"do": "publish", "via": "server"}))
     try:
-        eid = _staged_event(con, cfg, v, org[0], body, raw, "poster_b64", publish, guest_list=True)
-    except ApiError as exc:
-        sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
-    print(f"published {eid}")
-    print(f"https://t.me/{cfg.bot_username}?startapp=ev_{eid}")
-
-
-def _event_new_quiet(con, cfg: config.Config, slug: str, raw: bytes) -> None:
-    """`event new`: event create's draft, by the editor's own rules, then published in the same transaction with no
-    word to anyone (silent_publish: no follower message, no channel post); a refused one leaves nothing behind."""
-    import base64
-    from .logic import publish_event
-    boss = one(con, "SELECT id FROM users WHERE is_founder = 1") or sys.exit("needs the creator (`founder`)")
-    org = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", slug) or sys.exit(f"no active club {slug!r} (see `orgs`)")
-    body = _event_input(raw)
-    status = body.pop("status", "published")
-    if status not in ("draft", "published"):
-        sys.exit("status: draft or published")
-    for k in ("startsAt", "endsAt"):
-        if isinstance(body.get(k), str):
-            body[k] = _event_time(body[k], k)
-    if (cover := body.pop("coverPath", None)) is not None:
-        try:
-            body["cover"] = base64.b64encode(Path(cover).read_bytes()).decode()
-        except (OSError, TypeError):
-            sys.exit("coverPath: no such file")
-    body = {"emoji": "sparkles_3d", "color": "#3B6BFF", "seats": None} | body
-    v = Viewer(boss[0], "admin", True, staff_org=org[0])
-
-    def publish(eid: int) -> None:
-        publish_event(con, v, eid, announce=False)
-        log_action(con, v.id, "staff_event", f"event:{eid}", json.dumps({"do": "publish", "via": "server"}))
-    try:
-        eid = _staged_event(con, cfg, v, org[0], body, body, "cover", publish if status == "published" else None)
+        eid = _staged_event(con, cfg, v, org[0], body, src if guest_list else body, field, publish=status == "published", guest_list=guest_list)
     except ApiError as exc:  # the code alone: its message may be a field's name, never the event's words
         sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
     print(f"{status} {eid}")
@@ -860,7 +840,7 @@ def main(args: list[str]) -> None:
             log_action(con, None, "demo_unseed", "demo", json.dumps({"tickets": n}))
         print(n, "demo tickets removed")
     elif cmd == "event-new" and len(args) == 2:
-        _event_new(con, cfg, args[1], gz)
+        _event_new(con, cfg, args[1], gz, guest_list=True)
     elif cmd == "roster" and args[1:2] == ["load"] and (len(args) == 4 or (len(args) == 2 and gz is not None)):
         from . import roster
         try:
@@ -898,7 +878,7 @@ def main(args: list[str]) -> None:
             for p in people:
                 con.execute("INSERT OR IGNORE INTO qr_expected (session_id, email, full_name, student_id) VALUES (?, ?, ?, ?)",
                             (sid, f"id:{p['studentId']}".lower(), p["name"], p["studentId"]))
-        print(f"session {sid}, {con.execute('SELECT COUNT(*) FROM qr_expected WHERE session_id = ?', (sid,)).fetchone()[0]} expected")
+        print(f"session {sid}, {one(con, 'SELECT COUNT(*) FROM qr_expected WHERE session_id = ?', sid)[0]} expected")
     elif cmd == "checkin" and len(args) in (4, 5) and args[1] == "new":
         from . import checkin
         org = (one(con, "SELECT id FROM orgs WHERE slug = ?", args[4]) or sys.exit(f"no club {args[4]!r} (see `orgs`)"))[0] if len(args) == 5 else None
@@ -914,14 +894,12 @@ def main(args: list[str]) -> None:
             sys.exit("could not create check-in session: check the people file and club")
         except ApiError as exc:
             sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())
-        n = con.execute("SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", (sid,)).fetchone()[0]
+        n = one(con, "SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", sid)[0]
         who = f"{args[4]}'s organizers and the admin" if org else "the admin only"
         print(f"session {sid}, {n} expected; run by {who} (pair /show from the app)")
     elif cmd == "grant" and len(args) == 4 and args[1] == "session" and CLI_ID.fullmatch(args[2]):  # a badge to everyone counted in a check-in session
         from . import checkin
-        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin'")
-        if not owner:
-            sys.exit("no owner (the founder admin) yet")
+        owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin'") or sys.exit("no owner (the founder admin) yet")
         try:
             n = checkin.grant_all(con, Viewer(owner[0], 'admin', True), int(args[2]), args[3])["granted"]
         except ApiError as exc:
@@ -975,16 +953,10 @@ def main(args: list[str]) -> None:
     elif cmd == "credit" and args[1:2] in (["add"], ["gh"], ["ship"], ["list"], ["del"], ["ask"]):  # the people of the app (logic/credits.py)
         try:
             if args[1] == "add" and len(args) >= 7:
-                opts, rest = {}, args[7:]
-                while rest:
-                    opt = rest.pop(0)
-                    if opt in opts:
-                        sys.exit(__doc__)
-                    if opt == "--gh" and rest and not rest[0].startswith("--"):
-                        opts[opt] = rest.pop(0)
-                    else:
-                        sys.exit(__doc__)
-                print(f"credit {credits.add(con, *args[2:7], gh=opts.get('--gh'))} (suggested; `credit ship` lists it)")
+                rest = args[7:]
+                if rest and (len(rest) != 2 or rest[0] != "--gh" or rest[1].startswith("--")):
+                    sys.exit(__doc__)
+                print(f"credit {credits.add(con, *args[2:7], gh=rest[1] if rest else None)} (suggested; `credit ship` lists it)")
                 print(f"check before shipping: {credits.REMIND}")
             elif args[1] == "gh" and len(args) == 4:
                 credits.set_gh(con, int(args[2]), args[3])
@@ -1556,16 +1528,14 @@ def main(args: list[str]) -> None:
             raw = gz if gz is not None else getattr(sys.stdin, "buffer", sys.stdin).read(EVENT_STDIN + 1) if args[4] == "-" else Path(args[4]).read_bytes()
         except OSError:
             sys.exit(f"{args[4]}: can't read it")
-        _event_new_quiet(con, cfg, args[2], raw)
+        _event_new(con, cfg, args[2], raw)
     elif cmd == "event" and len(args) == 3 and args[1] == "list":
         org = one(con, "SELECT id FROM orgs WHERE slug = ?", args[2]) or sys.exit(f"no club {args[2]!r} (see `orgs`)")
         for e in rows(con, "SELECT id, status, starts_at, title FROM events WHERE org_id = ? ORDER BY starts_at DESC", org[0]):
             print(e["id"], e["status"], time.strftime("%Y-%m-%d %H:%M", time.gmtime(e["starts_at"] + TZ)), e["title"], sep="\t")
     elif cmd == "event" and len(args) == 3 and args[1] in ("create", "publish"):
         from .logic import publish_event
-        boss = one(con, "SELECT id FROM users WHERE is_founder = 1")
-        if not boss:
-            sys.exit("needs the creator (`founder`)")
+        boss = one(con, "SELECT id FROM users WHERE is_founder = 1") or sys.exit("needs the creator (`founder`)")
         try:
             if args[1] == "publish":
                 e = one(con, "SELECT org_id FROM events WHERE id = ?", int(args[2])) if CLI_ID.fullmatch(args[2]) else None
@@ -1576,9 +1546,7 @@ def main(args: list[str]) -> None:
                     log_action(con, boss[0], "staff_event", f"event:{int(args[2])}", json.dumps({"do": "publish", "via": "server"}))
                 print(f"published {int(args[2])}")
                 return
-            org = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", args[2])
-            if not org:
-                sys.exit(f"no active club {args[2]!r} (see `orgs`)")
+            org = one(con, "SELECT id FROM orgs WHERE slug = ? AND status = 'active'", args[2]) or sys.exit(f"no active club {args[2]!r} (see `orgs`)")
             body = _event_input(gz)  # a refused event keeps no cover row or public file
             print(f"draft {_staged_event(con, cfg, Viewer(boss[0], 'admin', True, staff_org=org[0]), org[0], body, body, 'cover')}")
         except ApiError as exc:  # the code alone: its message may be a field's name, never the event's words
