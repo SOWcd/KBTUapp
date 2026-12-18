@@ -45,6 +45,8 @@ def inbox(con, v: Viewer, *, forum: bool = True, campus_map: bool = True) -> dic
             items.append(_item("claim", r["id"], 0, False, r))
         for e in autoev.queue(con):  # an event found in a club's channel: open its draft, or dismiss it (the event delete, its Undo)
             items.append(_item("autoev", e["id"], e["at"], False, e))
+        for e in groupfind.queue(con):  # one found in a group, no org recognised: the admin names it, or dismisses it
+            items.append(_item("autoev", f"g{e['id']}", e["at"], False, e))
     items.sort(key=lambda x: (not x["hidden"], not x.pop("harm"), x["at"]))
     # the map's open flaws: a count for a quiet row at Admin's bottom, not a card to decide
     flaws = one(con, "SELECT COUNT(*) FROM map_flaws WHERE done_at IS NULL")[0] if admin and campus_map else 0
@@ -206,7 +208,7 @@ def undo(con, v: Viewer, aid: int, *, forum: bool = True) -> list[str]:
 
 
 # the other domains', imported last: they import this one too
-from . import autoev, fchannel, helpus, penpal, santa, subjects, tgcomments  # noqa: E402
+from . import autoev, fchannel, groupfind, helpus, penpal, santa, subjects, tgcomments  # noqa: E402
 from .account.me_page import roster_requests  # noqa: E402
 from .chatlist import pending_chats, undo_chat  # noqa: E402
 from .clubs import club_applications, official_requests, undo_club_refusal, undo_official  # noqa: E402

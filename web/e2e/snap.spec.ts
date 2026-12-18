@@ -4,10 +4,11 @@
 // Pixels differ between machines (fonts, the GPU), so the pictures are taken only by Chromium from Playwright's Linux
 // image (`npm run e2e:snap`: e2e/linux.sh sets PW_WS); without it a test still checks the layout (fixtures.ts `look`: nothing
 // wider than the screen, no text out of its button). Accepting a change: e2e/README.md.
-import type { Locator, Page } from '@playwright/test';
-import { test, expect, settled, type Phone } from './fixtures';
+import type { Locator, Page, TestInfo } from '@playwright/test';
+import { test, expect, settled, mapItem, type Phone } from './fixtures';
 import main from '../src/lib/i18n/ru';
 import clubWords from '../src/lib/i18n/club.ru';
+import { RU_SPOTS } from '../src/lib/i18n/spots';
 
 const ru = { ...main, ...clubWords };
 
@@ -89,8 +90,15 @@ test('Afisha, the top', async ({ open }) => {
   await shot(await ali(open), 'afisha');
 });
 
+// the day's cards page sideways: the forum's warmest post of the day, swiped to
+test('Afisha, the forum card', async ({ open }) => {
+  const p = await ali(open);
+  const card = p.page.locator('.heroes .slot', { hasText: tr('tab.forum') }).first();
+  await shot(p, 'afisha-forum-card', undefined, false, () => card.evaluate((el) => el.scrollIntoView({ inline: 'start', block: 'nearest', behavior: 'instant' })));
+});
+
 // The Afisha's first screen in its three new looks (lib/ux.ts), for the owner to pick from: at 390x844, over qa.py's
-// coverless events and over a drawn poster, saved beside the baselines (e2e/snapshots/ux: looked at, never compared,
+// coverless events and over a drawn poster, saved as review artifacts (e2e/results/ux: looked at, never compared,
 // never committed). Goes with the looks once he picks.
 test.describe('the first screen, its three looks', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
@@ -103,7 +111,111 @@ test.describe('the first screen, its three looks', () => {
       await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
       await p.look(`ux-${v}-${name}`);
       expect.soft(await sticksOut(p.page), `ux-${v}-${name}: past the screen's sides`).toEqual([]);
-      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/snapshots/ux/afisha-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/afisha-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
+    }
+  });
+});
+
+// Telegram's floating button (ui/Assist) in its three looks, for the owner to pick from: at rest, open, and the install
+// steps it leads to, saved as review artifacts (e2e/results/ux: looked at, never compared, never committed).
+test.describe('the floating button, its three looks', () => {
+  const puck = (p: Phone) => p.page.getByRole('button', { name: tr('web.menu'), exact: true });
+  for (const v of ['a', 'b', 'c'] as const) test(`assist ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?assist=${v}` }));
+    const save = async (name: string) => {
+      await p.look(name);
+      expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/${name}-${info.project.name}.png`, animations: 'disabled' });
+    };
+    await puck(p).click();
+    await expect(p.page.getByRole('menuitem', { name: tr('page.news') })).toBeVisible();
+    await save(`assist-${v}`);
+    await p.page.getByRole('menuitem', { name: new RegExp(`${tr('assist.app')}|${tr('assist.get')}`) }).click();
+    await expect(p.page.getByRole('button', { name: new RegExp(`${tr('inst.safari')}|${tr('inst.browser')}`) })).toBeVisible();
+    if (v === 'c') await save('assist-install');
+  });
+
+  test('dragged to the other side, it stays there and still opens', async ({ open }) => {
+    const p = await settled(await open('Ali'));
+    const b = (await puck(p).boundingBox())!;
+    await p.page.mouse.move(b.x + 23, b.y + 23);
+    await p.page.mouse.down();
+    await p.page.mouse.move(60, 320, { steps: 6 });
+    await p.page.mouse.up();
+    await expect.poll(async () => (await puck(p).boundingBox())!.x).toBeLessThan(20);
+    expect(await p.page.evaluate(() => localStorage.getItem('kb-assist'))).toMatch(/^l:0\.\d+$/);
+    await expect(p.page.getByRole('menuitem')).toHaveCount(0); // the drop is not a tap
+    await puck(p).click();
+    await expect(p.page.getByRole('menuitem', { name: tr('page.news') })).toBeVisible();
+  });
+});
+
+// KBTU's psychologist: the service's page with booking as its one filled button, then the booking sheet in its two looks
+// (screens/sheets/Psych.svelte: the strip of days, ?psy=b the days down the page) and the booked hour, for the owner to
+// pick from (e2e/results/ux: looked at, never compared, never committed). The free hours are made up here: qa.py's
+// server would ask the service's real page.
+test.describe('booking the psychologist, its two looks', () => {
+  const day = (n: number, ...hours: number[]) => hours.map((h) => Date.UTC(2026, 10, 25 + n, h - 5) / 1000); // Almaty's hours
+  const slots = [...day(1, 10, 11, 14, 15, 16), ...day(2, 9, 10, 14), ...day(5, 10, 11, 12, 14, 15, 16, 17), ...day(6, 11, 14, 15), ...day(7, 10, 14, 16), ...day(8, 12, 14)];
+  for (const v of ['a', 'b'] as const) test(`psy ${v}`, async ({ open, page, qa }, info) => {
+    qa.sql("UPDATE orgs SET slug = 'psy', kind = 'office', name = 'Psychological service' WHERE id = 1");
+    await page.route((u) => u.pathname === '/api/me', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const r = await route.fetch();
+      await route.fulfill({ response: r, json: { ...(await r.json()), psych: true } });
+    });
+    let booked: number | null = null;
+    await page.route((u) => u.pathname === '/api/slots', (route) => {
+      if (route.request().method() === 'POST') booked = route.request().postDataJSON().at;
+      return route.fulfill({ json: booked ? { booked } : { booked: null, slots, questions: [{ id: 'q', text: 'Format', options: ['Online', 'Offline'] }], needEmail: true,
+        name: 'Ali Nurlanov', phone: '+77010000000', email: 'ali@kbtu.kz' } });
+    });
+    const p = await settled(await open('Ali', { path: `/?psy=${v}` }));
+    const save = async (name: string) => {
+      await p.look(name);
+      expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/${name}-${info.project.name}.png`, animations: 'disabled' });
+    };
+    await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+    await p.page.getByRole('dialog').getByRole('button', { name: /^Psychological service/ }).click();
+    const go = p.page.getByRole('dialog').last().getByRole('button', { name: tr('as.psych'), exact: true });
+    await expect(go).toBeVisible();
+    await expect(p.page.getByRole('dialog').last().locator('.more')).toBeAttached(); // its page is in
+    if (v === 'a') await save('psy-entry');
+    await go.click();
+    const sheet = p.page.getByRole('dialog', { name: tr('psy.head'), exact: true });
+    await sheet.getByRole('button', { name: '14:00', exact: true }).first().click();
+    await sheet.getByRole('radio', { name: tr('psy.offline'), exact: true }).click();
+    await save(`psy-${v}`);
+    await sheet.getByRole('note').scrollIntoViewIfNeeded();
+    await save(`psy-${v}-end`);
+    await sheet.getByRole('button', { name: new RegExp(`^${tr('psy.go')}`) }).click();
+    await expect(sheet.getByRole('button', { name: tr('psy.forget'), exact: true })).toBeVisible();
+    expect(booked).toBe(slots[2]);
+    if (v === 'a') await save('psy-booked');
+  });
+});
+
+// Today on the design system (screens/afisha/Today26.svelte) with its big card in each of its three looks (lib/ux.ts:
+// ?ux=26 fit, 26b bleed, 26c stage), looked at like the three above: on a tall iPhone and on a budget Android's short
+// screen (the card must end above the island), without covers, over a dark poster, and over a near-white one under a
+// title of several lines (the words must hold on it).
+for (const [size, viewport] of [['tall', { width: 390, height: 844 }], ['short', { width: 360, height: 640 }]] as const) test.describe(`Today, ${size}`, () => {
+  test.use({ viewport, deviceScaleFactor: 2 });
+  for (const v of ['26', '26b', '26c'] as const) test(`look ${v}`, async ({ open }, info) => {
+    let p = await settled(await open('Ali', { path: `/?ux=${v}` }));
+    for (const name of ['plain', 'cover', 'cover-bright'] as const) {
+      if (name !== 'plain') p = await covered(p, name, 
+        (e) => (name === 'cover-bright' && e.title !== 'Board games night' ? { title: `${e.title}: a long evening of games, quizzes and a title that never ends` } : {}));
+      await expect(p.page.locator('.heroes')).toBeVisible(); // the look is a lazy chunk
+      await p.page.clock.fastForward(5000);
+      await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
+      await p.look(`ux-${v}-${size}-${name}`);
+      expect.soft(await sticksOut(p.page), `ux-${v}-${size}-${name}: past the screen's sides`).toEqual([]);
+      // the card, the screen's one big thing, ends above the tab bar: its action is never under it
+      const bar = await nav(p.page).boundingBox(), cards = await p.page.locator('.heroes').boundingBox();
+      if (bar && cards) expect.soft(cards.y + cards.height, `ux-${v}-${size}-${name}: the card ends above the bar`).toBeLessThanOrEqual(bar.y);
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/today${v}-${size}-${name}-${info.project.name}.png`, animations: 'disabled' });
     }
   });
 });
@@ -120,7 +232,7 @@ const POSTER = {
     <text x="60" y="900" font-family="sans-serif" font-weight="800" font-size="210" fill="#111">GAMES</text><text x="64" y="1060" font-family="sans-serif" font-weight="800" font-size="150" fill="#111">NIGHT</text>
     <text x="68" y="1130" font-family="sans-serif" font-weight="600" font-size="40" letter-spacing="8" fill="#555">BOARD GAMES · ROOM 305</text></svg>`,
 };
-type Ev = { startsAt: number };
+type Ev = { startsAt: number; title: string };
 /** every event as `change` makes it (what qa.py's seed has none of) */
 async function changed(p: Phone, change: (e: Ev) => object) {
   await p.page.route((u) => u.pathname === '/api/events', async (route) => {
@@ -131,10 +243,10 @@ async function changed(p: Phone, change: (e: Ev) => object) {
   return settled(p);
 }
 /** every event wears the drawn poster `name` */
-async function covered(p: Phone, name: keyof typeof POSTER, more: object = {}) {
+async function covered(p: Phone, name: keyof typeof POSTER, more: object | ((e: Ev) => object) = {}) {
   const cover = { url: `fx/${name}.svg`, thumb: `fx/${name}.svg`, w: 900, h: 1200, blur: '', color: name === 'cover' ? '#c2185b' : '#f4f1e6' };
   await p.page.route((u) => u.pathname.endsWith(`/fx/${name}.svg`), (route) => route.fulfill({ contentType: 'image/svg+xml', body: POSTER[name] }));
-  return changed(p, () => ({ cover, ...more }));
+  return changed(p, (e) => ({ cover, ...(typeof more === 'function' ? more(e) : more) }));
 }
 for (const name of ['cover', 'cover-bright'] as const) test(`Afisha, the hero over a poster (${name})`, async ({ open }) => {
   await shot(await covered(await open('Ali'), name), `afisha-${name}`); // the whole first screen: the card among the circles and the list
@@ -155,6 +267,22 @@ for (const name of ['cover', 'cover-bright'] as const) test(`an event over a pos
 test('a cancelled event', async ({ open }) => eventSheet(await covered(await open('Ali', { path: '/?startapp=ev_1' }), 'cover', { status: 'cancelled' }), 'event-cancelled', false, true));
 // the island with a note in it (a sign-up deadline), the sheet scrolled to its end: the last row stays clear of the island
 test('an event, its end over the island', async ({ open }) => eventSheet(await changed(await open('Ali'), (e) => ({ regUntil: e.startsAt - 3600 })), 'event-end', true));
+// The event's sheet in its three looks (lib/ux eventLook), for the owner to pick from: with no cover, over a dark poster
+// and over a near-white one, saved as review artifacts (e2e/results/ux: looked at, never compared, never committed).
+// Goes with the looks once he picks.
+for (const v of ['poster', 'ticket', 'card'] as const) test(`an event, look ${v}`, async ({ open }, info) => {
+  let p = await settled(await open('Ali', { path: `/?look=${v}` }));
+  for (const name of ['plain', 'cover', 'cover-bright'] as const) {
+    if (name !== 'plain') p = await covered(p, name);
+    await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+    await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' }).getByRole('button', { name: tr('cm.report') })).toBeAttached(); // its last row is in
+    await p.page.clock.fastForward(5000);
+    await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
+    await p.look(`event-${v}-${name}`);
+    expect.soft(await sticksOut(p.page), `event-${v}-${name}: past the screen's sides`).toEqual([]);
+    if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/event-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
+  }
+});
 
 // a club's sheet, opened from its event's: the list's card and the footer at once, then its page in one piece under
 // them. The page is held back first: the footer's button must already stand where it stays (it went from one wide
@@ -211,7 +339,7 @@ test('applying to a club', async ({ open }) => {
 test('Clubs', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
-  await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('clubs.schoolsOffices')}`) })).toBeVisible();
+  await expect(p.page.getByRole('heading', { name: new RegExp(`^${tr('clubs.allClubs')}`) })).toBeVisible();
   await shot(p, 'clubs');
 });
 
@@ -279,6 +407,33 @@ test('Forum, narrow, and writing', async ({ open, page }) => {
   await shot(p, 'forum-write');
 });
 
+// a forum post's comments, in the app: as they open (mine among them), the field with words in it, and sending as a mask
+test("Forum, a post's comments", async ({ open }) => {
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
+  await p.page.locator('article', { hasText: 'Is the library open on Sunday' }).locator('.tx').click();
+  const thread = p.page.getByRole('dialog', { name: tr('fct.title') });
+  await expect(thread.getByText('Same question here')).toBeVisible();
+  await shot(p, 'forum-thread');
+  await thread.getByRole('textbox').fill('The reading room on the third floor is open till eight');
+  await shot(p, 'forum-thread-write');
+  await thread.locator('.as').click();
+  await p.page.getByRole('menuitemradio', { name: tr('bd.asAnon') }).click();
+  await shot(p, 'forum-thread-anon');
+});
+
+// The creator's lanyard in its three looks (ui/SowerArt), for the owner to pick from: saved as review artifacts
+// (e2e/results/ux: looked at, never compared, never committed). Goes with the two looks he doesn't pick.
+for (const v of ['seed', 'orbit', 'horizon'] as const) test(`SOWER, look ${v}`, async ({ open, qa }, info) => {
+  qa.sql('UPDATE users SET is_founder = 1');
+  const p = await settled(await open('Ali', { path: `/?sower=${v}` }));
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await expect(p.page.locator(`.hang.sower .badge .sa.${v}`)).toBeVisible();
+  await p.page.clock.fastForward(5000);
+  await p.look(`sower-${v}`);
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/sower-${v}-${info.project.name}.png`, animations: 'disabled' });
+});
+
 test('Profile with the badge', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
@@ -286,13 +441,13 @@ test('Profile with the badge', async ({ open }) => {
   await shot(p, 'profile');
 });
 
-// the cards under the badge: the weeks in a row, the two squares, the term; then the page's end (KBTU's rows, the app's card)
+// the cards under the badge: the two squares, the weeks in a row, games, the term; then the page's end (Feedback, Made together)
 for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end']] as const) {
   test(`Profile, ${name}`, async ({ open }) => {
     const p = await ali(open);
     await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
     const friends = p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first();
-    await expect(p.page.getByRole('button', { name: tr('anthem.title'), exact: true })).toBeVisible();
+    await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('fb.title')}`) })).toBeVisible();
     await shot(p, name, undefined, false, () => friends.evaluate((el: HTMLElement, at) => el.closest('.scroll')!.scrollTo(0, at === 'end' ? 1e6 : el.offsetTop - 180), at));
   });
 }
@@ -307,6 +462,12 @@ test('the streak board', async ({ open, page }) => {
   await p.page.route((u) => u.pathname === '/api/streaks/board', (route) => route.fulfill({ json: {
     top: names.map((name, i) => ({ person: { id: 9000 + i, name, avatar: null }, now: runs[i][0], best: runs[i][1], place: runs[i][2] })),
     me: { place: 37 }, total: 112 } }));
+  // Profile draws the card only for a lit flame of tier 1+: Ali's run lit at the first tier
+  await p.page.route(/\/api\/users\/\d+$/, async (route) => {
+    const r = await route.fetch(), card = await r.json();
+    for (const a of card?.awards?.achievements ?? []) if (a.code === 'streak') Object.assign(a, { now: Math.max(a.now ?? 0, 3), level: Math.max(a.level ?? 0, 1) });
+    await route.fulfill({ response: r, json: card });
+  });
   await p.page.reload();
   await settled(p);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
@@ -345,14 +506,22 @@ async function person(p: Phone) {
   await expect(sheet.getByRole('heading', { name: tr('person.awards') })).toBeVisible(); // the cards under the badge are in
   return sheet;
 }
-// An organizer's guest list has what Ali's profile lacks: the one-time question over the Afisha (made-up number)
-test('a guest list suggests my phone, school and year', async ({ open, qa }) => {
-  qa.sql(`UPDATE students SET phone = NULL, school = NULL, course = NULL WHERE first_name = 'Ali';
-    INSERT INTO profile_suggestions (student_id, first_name, last_name, phone, school, course, event_id, created_at)
-      SELECT student_id, first_name, last_name, '+77000000012', 'SITE', 3, 1, verified_at FROM students WHERE first_name = 'Ali';`);
+// A club's list has Ali's phone, school and year: "is this you?" on Profile (made-up number), then "not me"; at 320 px too
+test('a list asks if this is me', async ({ open, page, qa }) => {
+  qa.sql(`UPDATE students SET phone = NULL, school = NULL WHERE first_name = 'Ali';
+    INSERT INTO import_batches (id, org_id, sheet, sha256, n_rows, created_at) SELECT 1, MIN(id), 'csv', x'00', 1, 0 FROM orgs WHERE kind = 'club';
+    INSERT INTO pending_claims (batch_id, user_id, student_id, fields, created_at)
+      SELECT 1, user_id, student_id, '{"phone":"+77000000012","school":"SITE"}', 0 FROM students WHERE first_name = 'Ali';`);
   const p = await ali(open);
-  await expect(p.page.getByRole('alertdialog')).toBeVisible();
-  await shot(p, 'suggested');
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  const card = p.page.locator('[data-claim]');
+  await expect(card).toBeVisible();
+  await shot(p, 'claim', card);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await shot(p, 'claim-320', card, false, () => card.evaluate((e) => e.scrollIntoView({ block: 'center' })));
+  await card.getByRole('button').last().click();
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => p.api<{ claims: unknown[] }>('/api/me').then((m) => m.claims.length)).toBe(0);
 });
 
 test('a person, a stranger', async ({ open }) => {
@@ -403,10 +572,36 @@ test('About me, the bio', async ({ open }) => {
   await shot(p, 'bio-row');
 });
 
+// About me, the birth date: typed in its sheet (the capsule still names About me), then its row
+test('About me, the birth date', async ({ open }) => {
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+  await p.page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.aboutMe')}`) }).click();
+  const about = p.page.getByRole('region', { name: tr('set.aboutMe'), exact: true });
+  await shot(p, 'about-me');
+  await about.getByRole('button', { name: new RegExp(`^${tr('birthday.date')}`) }).click();
+  const sheet = p.page.getByRole('dialog', { name: tr('birthday.date'), exact: true });
+  await expect(sheet.getByRole('textbox')).toBeFocused();
+  await shot(p, 'birthday-open');
+  await sheet.getByRole('textbox').fill('14122008');
+  await shot(p, 'birthday-filled');
+  await sheet.getByRole('button', { name: tr('birthday.save'), exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await about.getByRole('button', { name: new RegExp(`^${tr('birthday.date')}`) }).click();
+  await shot(p, 'birthday-saved'); // a saved date: read first, "clear" under the save
+});
+
 test('the anthem', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await p.page.getByRole('button', { name: tr('anthem.title') }).click();
+  // Settings > About: the app's card, the anthem, the papers (they left Profile, Dec 10)
+  await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+  await p.page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.about')}`) }).click();
+  const about = p.page.getByRole('region', { name: tr('set.about'), exact: true });
+  await expect(about.getByRole('button', { name: tr('anthem.title') })).toBeVisible();
+  await shot(p, 'settings-about');
+  await about.getByRole('button', { name: tr('anthem.title') }).click();
   const sheet = p.page.getByRole('dialog', { name: tr('anthem.title') });
   await expect(sheet).toBeVisible();
   // the words are on top where they stand, not under the light (it covered them whole once)
@@ -414,21 +609,194 @@ test('the anthem', async ({ open }) => {
   await shot(p, 'anthem', sheet); // the sheet alone: the Profile dimmed above it settles at its own pace (a friend's face)
 });
 
+// The looks still being chosen between (src/lib/variant.ts), for the owner to pick from: saved as review artifacts
+// (e2e/results/ux: looked at, never compared, never committed). Go with the losing looks once he picks.
+const looked = async (p: Phone, name: string, info: TestInfo) => {
+  await p.look(name);
+  expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/${name}-${info.project.name}.png` });
+};
+for (const v of ['faces', 'rows'] as const) {
+  test(`Friends, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Dana', { path: `/?v=friends:${v}` }));
+    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+    await p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first().click();
+    await expect(p.page.getByRole('dialog', { name: tr('page.friends') }).getByRole('button', { name: /Ali Nurlanov/ })).toBeVisible();
+    await p.page.clock.fastForward(5000);
+    await looked(p, `friends-${v}`, info);
+  });
+}
+// the one filter (ui/Filter) in its three looks, on the Afisha's events and in the Clubs' directory: opened, one choice made
+for (const v of ['sheet', 'menu', 'words'] as const) {
+  test(`the filter, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=filter:${v}` }));
+    const head = p.page.getByRole('heading', { name: tr('list.title'), exact: true });
+    await head.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await p.page.clock.fastForward(5000);
+    await looked(p, `filter-${v}-afisha`, info);
+    if (v !== 'words') await p.page.getByRole('button', { name: tr('list.f.label'), exact: true }).first().click();
+    const free = p.page.getByRole(v === 'menu' ? 'menuitemradio' : 'button', { name: new RegExp(`^${tr('list.f.free')}`) }).last();
+    if (v !== 'words') { await expect(free).toBeVisible(); await p.page.clock.fastForward(1000); await looked(p, `filter-${v}-open`, info); }
+    await free.click();
+    if (v === 'sheet') await p.back.press();
+    await expect(p.page.locator('[aria-pressed="true"], .fb.on').first()).toBeVisible();
+    await p.page.clock.fastForward(1000);
+    await looked(p, `filter-${v}-picked`, info);
+  });
+}
+// the Clubs' directory in its three looks (screens/afisha/Clubs.svelte), and the "Soon" rail's two (Today26)
+for (const v of ['groups', 'shelves', 'list'] as const) {
+  test(`Clubs, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=orgs:${v}` }));
+    await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
+    const head = p.page.getByRole('heading', { name: new RegExp(`^${tr('clubs.allClubs')}`) });
+    await expect(head).toBeVisible();
+    await p.page.clock.fastForward(5000);
+    await looked(p, `orgs-${v}-top`, info);
+    await head.evaluate((el) => el.closest('section')!.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await p.page.clock.fastForward(1000);
+    await looked(p, `orgs-${v}`, info);
+  });
+}
+for (const v of ['poster', 'clean'] as const) {
+  test(`Soon, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=soon:${v}` }));
+    const head = p.page.getByRole('heading', { name: tr('studio.upcoming'), exact: true });
+    await head.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await p.page.clock.fastForward(5000);
+    await looked(p, `soon-${v}`, info);
+  });
+}
+// Settings' two looks (screens/profile/SettingsList.svelte): the list from its top and to its end, then the pages a row deeper
+for (const v of ['tidy', 'hub'] as const) {
+  test(`Settings, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=set:${v}` }));
+    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+    await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+    const list = p.page.getByRole('region', { name: tr('me.settings'), exact: true });
+    const row = (k: Parameters<typeof tr>[0]) => list.getByRole('button', { name: new RegExp(`^${tr(k)}`) });
+    await expect(row('set.account')).toBeVisible();
+    await p.page.clock.fastForward(5000);
+    await list.getByRole('button').first().scrollIntoViewIfNeeded();
+    await looked(p, `settings-${v}`, info);
+    await list.getByRole('button').last().scrollIntoViewIfNeeded();
+    await looked(p, `settings-${v}-end`, info);
+    for (const k of v === 'hub' ? ['set.app', 'set.account'] as const : ['set.account'] as const) {
+      await row(k).click();
+      const page = p.page.getByRole('region', { name: tr(k), exact: true });
+      await expect(page.getByRole('button').first()).toBeVisible();
+      await p.page.clock.fastForward(5000);
+      await looked(p, `settings-${v}-${k.slice(4)}`, info);
+      await p.back.press();
+      await expect(page).toBeHidden();
+    }
+  });
+}
+// the event's one Check-in in its two looks (screens/club/CheckIn.svelte), a free event's from Studio: Guests by the QR
+// (the roll call's code), by the scanner, then the team's two ways
+for (const v of ['dock', 'top'] as const) {
+  test(`Check-in, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Dana', { path: `/?v=checkin:${v}` }));
+    await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
+    await p.page.getByRole('button', { name: /^Open Mic Club\b/ }).first().click();
+    await expect(p.page.getByRole('region', { name: 'Open Mic Club' })).toBeVisible();
+    await p.page.clock.fastForward(1000);
+    await p.page.getByRole('region', { name: 'Open Mic Club' }).getByText('Board games night', { exact: true }).first().click();
+    await expect(p.page.getByRole('dialog', { name: tr('mg.title') })).toBeVisible();
+    await p.page.clock.fastForward(2000); // the sheet's spring runs on the page's clock: in place before its button is tapped
+    await p.page.getByRole('button', { name: tr('mk.title'), exact: true }).filter({ visible: true }).last().click();
+    const page = p.page.getByRole('region', { name: tr('mk.title'), exact: true });
+    await expect(page.locator('button.plate:not(.wait)')).toBeVisible(); // the code is drawn
+    await p.page.clock.fastForward(1000);
+    await looked(p, `checkin-${v}-guests-qr`, info);
+    for (const [radio, name] of [[tr('studio.scanner'), 'guests-scanner'], [tr('evr.team'), 'team-scanner'], ['QR', 'team-qr']] as const) {
+      await page.getByRole('radio', { name: radio, exact: true }).click();
+      if (name === 'team-qr') await expect(page.locator('button.plate:not(.wait)')).toBeVisible();
+      else await expect(name === 'team-scanner' ? page.getByRole('button', { name: tr('scan.open') }) : page.locator('form.manual')).toBeVisible(); // no camera here
+      await p.page.clock.fastForward(1000);
+      await looked(p, `checkin-${v}-${name}`, info);
+    }
+  });
+}
+// the assistant out of its button and back into it (screens/assistant/orb.ts): each look stopped at three moments of
+// the opening and three of Back, motion on for this one
+for (const v of ['spark', 'lift', 'veil'] as const) {
+  test(`the assistant opens and closes, look ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?v=kri:${v}` }));
+    await p.page.emulateMedia({ reducedMotion: 'no-preference' });
+    const sheet = p.page.getByRole('dialog', { name: tr('as.title') });
+    // the look's own animations alone (the sheet, the sphere, the glyph in flight): the rest play on
+    const stills = async (name: string, at: number[]) => {
+      for (const ms of at) {
+        await p.page.evaluate((t) => { for (const a of document.getAnimations()) {
+          const el = (a.effect as KeyframeEffect).target;
+          if (a instanceof CSSAnimation || !el?.closest('.kri-spark, [role=dialog]')) continue;
+          a.pause(); a.currentTime = t;
+        } }, ms);
+        if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/kri-${v}-${name}-${ms}-${info.project.name}.png` });
+      }
+      await p.page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { /* an endless one */ } });
+    };
+    await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
+    await sheet.waitFor({ state: 'attached' });
+    await stills('open', [120, 240, 380]);
+    await expect(sheet).toBeVisible();
+    await p.page.keyboard.press('Escape');
+    await stills('back', [80, 200, 320]);
+    await expect(sheet).toHaveCount(0);
+    await expect(p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).locator('svg')).toBeVisible(); // its glyph is home
+  });
+}
+
 test('the assistant\'s welcome', async ({ open }) => {
   const p = await ali(open);
   await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
   await expect(p.page.getByRole('dialog', { name: tr('as.title') })).toBeVisible();
   await shot(p, 'assistant');
+  await p.page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'assistant-320');
 });
 
+// the map as it opens (the floors, the small search in the middle), its search open (a room typed, "Find the exit"
+// beside "Find"), then its menu: two tiles, the other look and "free now" (a timetable with no rooms: this server has none)
 test('the campus map', async ({ open }) => {
   const p = await ali(open);
-  // the map's "free now" rooms are off on this server: it answers 404 by design (client.ts mapRooms)
-  p.allow(/\/api\/map\/rooms 404$/);
-  p.allow(/status of 404 \(Not Found\)$/);
-  await p.page.locator('[data-map] button').click(); // the map opens from the Afisha's top row
+  await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
+  await (await mapItem(p.page, tr('map.open'))).click(); // the map opens from the Afisha's "More"
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await shot(p, 'map');
+  await p.page.getByRole('button', { name: tr('map.find') }).click();
+  for (const k of '305') await p.page.locator('.pad').getByRole('button', { name: k, exact: true }).click();
+  const pad = p.page.getByRole('dialog', { name: tr('pad.findTitle') });
+  await expect(pad.getByRole('button', { name: tr('route.out'), exact: true })).toBeVisible();
+  await shot(p, 'map-search');
+  await pad.getByRole('button', { name: tr('common.close'), exact: true }).click();
+  await p.page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
+  await expect(p.page.getByRole('menuitemradio', { name: tr('map.freeNow'), exact: true })).toBeVisible();
+  await shot(p, 'map-menu');
+});
+
+// the map's menu in the web app's bar (the Home Screen app's, and Telegram's on a computer): the right pill opens the
+// same shelf as the app menu over the Afisha, with the map's tiles (the other look, "free now", Uni-Q's plan, the 2023
+// plan); then Uni-Q's plan picked: its tile lit, the plan inverted in the dark look, Uni-Q's credit under it
+test('the campus map: its menu in the web app\'s shelf', async ({ open }) => {
+  const p = await settled(await open('Ali', { platform: 'tdesktop' }));
+  await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
+  const bar = p.page.locator('header').filter({ has: p.page.locator('.glass-pill') });
+  await bar.getByRole('button', { name: tr('web.menu'), exact: true }).click();
+  await shot(p, 'web-menu');
+  await bar.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
+  await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
+  await bar.getByRole('button', { name: tr('common.more'), exact: true }).click();
+  const look = new RegExp(`^(${tr('theme.light')}|${tr('theme.dark')})$`);
+  await expect(p.page.getByRole('menuitem', { name: look })).toBeVisible();
+  await shot(p, 'map-web-menu');
+  await bar.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true }).click();
+  await expect(p.page.getByText(tr('map.noteMain'), { exact: true })).toBeVisible();
+  await shot(p, 'map-web-uniq');
+  await bar.getByRole('button', { name: tr('common.more'), exact: true }).click();
+  await expect(bar.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
+  await shot(p, 'map-web-uniq-menu');
 });
 
 /** a double tap on the plan's north-east wing: 2.5 times closer, the numbers that had no room yet come in */
@@ -444,7 +812,7 @@ test('the campus map at 430 px', async ({ open, page }) => {
   const p = await ali(open);
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
-  await p.page.locator('[data-map] button').click();
+  await (await mapItem(p.page, tr('map.open'))).click();
   const floors = p.page.getByRole('group', { name: tr('map.floors') });
   await expect(floors).toBeVisible();
   await shot(p, 'map-430');
@@ -452,6 +820,35 @@ test('the campus map at 430 px', async ({ open, page }) => {
   await shot(p, 'map-430-f2');
   await closer(p);
   await shot(p, 'map-430-f2-zoom');
+});
+
+// a way over several floors, the basement the last: every step stays on our map (it handed over to another one there)
+test('the campus map: a way down to the basement', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  const others: string[] = [], floors = new Set<string>();
+  page.on('request', (r) => {
+    const m = /\/map\/([^/]+)\/f(\d)\//.exec(r.url());
+    if (m) (/^k6d?$/.test(m[1]) ? floors.add(m[2]) : others.push(r.url()));
+  });
+  const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
+  await (await mapItem(page, tr('map.open'))).click();
+  await page.getByRole('button', { name: tr('map.find') }).click();
+  await type('47');
+  await page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await expect(page.getByRole('img', { name: tr('map.basement'), exact: true })).toBeVisible();
+  await page.getByRole('button', { name: tr('map.routeHere') }).click();
+  await type('305');
+  await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
+  await page.locator('button.row.best').click();
+  await expect(page.getByRole('img', { name: tr('map.title').replace('{n}', '3'), exact: true })).toBeVisible();
+  const next = page.getByRole('button', { name: tr('route.next'), exact: true });
+  while (await next.isVisible()) await next.click();
+  await expect(page.getByRole('img', { name: tr('map.basement'), exact: true })).toBeVisible();
+  await shot(p, 'map-way-f0');
+  expect(others).toEqual([]);
+  expect(floors).toContain('0');
 });
 
 // Telegram fullscreen on an iPhone: the floors in Telegram's own row, then a place found (its card, one name on the plan)
@@ -463,7 +860,7 @@ test('the campus map, Telegram fullscreen', async ({ open, page }) => {
     document.documentElement.style.setProperty('--tg-safe-area-inset-top', '59px');
     document.documentElement.style.setProperty('--tg-content-safe-area-inset-top', '46px');
   });
-  await p.page.locator('[data-map] button').click();
+  await (await mapItem(p.page, tr('map.open'))).click();
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await shot(p, 'map-fullscreen');
   await p.page.getByRole('button', { name: tr('map.find') }).click();
@@ -476,12 +873,42 @@ test('the campus map, Telegram fullscreen', async ({ open, page }) => {
   await shot(p, 'map-found-320');
 });
 
+// a room found on our map: its whole floor lit and its number bright in it, no ring; the library is three halls, all
+// lit. The three looks the owner picks from (?found=): glow is the default
+for (const look of ['glow', 'spot', 'ink']) test(`the campus map, a found room's floor lit: ${look}`, async ({ open }) => {
+  const p = await ali(open);
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  if (look !== 'glow') await p.page.evaluate((v) => history.replaceState(history.state, '', `${location.pathname}?found=${v}${location.hash}`), look);
+  await (await mapItem(p.page, tr('map.open'))).click();
+  await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
+  await p.page.getByRole('button', { name: tr('map.find') }).click();
+  for (const k of '251') await p.page.locator('.pad').getByRole('button', { name: k, exact: true }).click();
+  await p.page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await expect(p.page.getByRole('button', { name: tr('map.other') })).toBeVisible();
+  await shot(p, `map-room-${look}`);
+  await p.page.getByRole('button', { name: tr('map.other') }).click();
+  await p.page.getByRole('radio', { name: tr('pad.entranceOrPlace') }).click();
+  await p.page.locator('.tiles .tile', { hasText: RU_SPOTS['route.spot.library'] }).first().click();
+  await p.page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await expect(p.page.getByRole('button', { name: tr('map.other') })).toBeVisible();
+  await shot(p, `map-library-${look}`);
+});
+
 test('a club\'s Studio', async ({ open }) => {
   const p = await settled(await open('Dana')); // Dana runs the Open Mic Club
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
   await p.page.getByRole('button', { name: /^Open Mic Club\b/ }).first().click();
   await expect(p.page.getByRole('region', { name: 'Open Mic Club' })).toBeVisible();
   await shot(p, 'studio');
+});
+
+// the organisations' circles lead Today (qa.py's seed has no club news, so no circles): seven clubs each with a post
+for (const w of [375, 320]) test(`Afisha, the clubs' circles at the top (${w})`, async ({ open, page, qa }, info) => {
+  qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
+    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', ${info.project.metadata.now as number} - id * 3600 FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 7;`);
+  if (w === 320) await page.setViewportSize({ width: 320, height: 568 });
+  await shot(await ali(open), `afisha-circles-${w}`);
 });
 
 test('Afisha on the smallest phone', async ({ open, page }) => {
@@ -522,33 +949,9 @@ test('Games, the picker', async ({ open }) => {
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('[data-game] img')].every((i) => i.complete && i.naturalWidth > 0))).toBe(true); // the covers' pictures
   // the sheet alone: the profile behind it settles at a scroll a few px apart from run to run
   await shot(p, 'games', page.getByRole('dialog').filter({ has: page.locator('[data-game=chess]') }));
-});
-
-// The picker's three layouts (?games=a|b|c, Games.svelte), for the owner to pick from: each at 390x844, saved beside the
-// baselines (e2e/snapshots/games: looked at, never compared, never committed). Dark shows the chess card with two
-// challenges waiting (a made-up count; their notice's own request never answers), light the card's "new" word.
-// Goes with the variants once he picks.
-for (const v of ['a', 'b', 'c'] as const) test(`Games, the picker's variants: ${v}`, async ({ open, page }, info) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  if (info.project.name.endsWith('dark')) {
-    await page.route((u) => u.pathname === '/api/me', async (route) => {
-      if (route.request().method() !== 'GET') return route.continue();
-      const r = await route.fetch();
-      await route.fulfill({ response: r, json: { ...(await r.json()), chessInvites: 2 } });
-    });
-    await page.route((u) => u.pathname === '/api/chess/challenges', () => { /* held */ });
-  }
-  const p = await settled(await open('Ali', { path: `/?games=${v}` }));
-  p.allow(/chess\/challenges/);
-  await nav(page).getByRole('button', { name: tr('tab.profile') }).click();
-  await page.getByRole('button', { name: new RegExp(`^${tr('games.title')}`) }).click();
-  await expect(page.locator('[data-game=chess]')).toBeVisible();
-  await page.clock.fastForward(5000);
-  await p.look(`games-${v}`);
-  expect.soft(await sticksOut(page), `games-${v}: past the screen's sides`).toEqual([]);
-  if (process.env.PW_WS) await page.screenshot({ path: `e2e/snapshots/games/games-${v}-${info.project.name}.png`, animations: 'disabled' });
 });
 
 // Alias: its setup and a team's turn about to start (the words are drawn at random: no picture of one)

@@ -2,7 +2,8 @@
   // A page pushed in from the right (ui/Pane) from the settings under my lanyard (Me), the phone's own way: the
   // notification switches with a footnote under each; About me (my data, each its own row: the name a page deeper,
   // the student ID, school, course, city, phone pages); Privacy (whether friends see where I'm going, my city; who
-  // sees what; the policy; deleting the account) and About.
+  // sees what; the policy; deleting the account), Account (the sign-ins, signing out: SettingsList's rows) and About
+  // (the app's card, its anthem, the web app's own rows, the papers).
   // A row that leaves the app (the browser, Telegram) ends in ↗, one that stays in it in ›.
   import { copyText } from '../../ui/copy';
   import Lock from '@lucide/svelte/icons/lock';
@@ -22,7 +23,7 @@
   import { CITIES, cityName } from '../../lib/i18n/cities';
   import { say, close, open, type Overlay } from '../../lib/state/ui.svelte';
   import { dateInput, nowTs } from '../../lib/time';
-  import CvDatePicker from './CvDatePicker.svelte';
+  import BirthdaySheet from './BirthdaySheet.svelte';
   import { session, loadMe, saveSwitch, areaOn } from '../../lib/state/session.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { data, phrase, loadMyCard, loadCredits, loadSupport, loadFriends, loadBoard } from '../../lib/state/data.svelte';
@@ -32,14 +33,22 @@
   import { inner } from '../../lib/perms';
   import { t, i18n, type Key } from '../../lib/i18n/index.svelte';
   import Star from '@lucide/svelte/icons/star';
-  import { canStars, haptic, on, openInvoice, openLink } from '../../lib/tg';
+  import { canStars, haptic, inTelegram, on, openInvoice, openLink, openTelegramLink, telegramAppLink } from '../../lib/tg';
   import Emoji from '../../ui/Emoji.svelte';
   import { fmtPhone, kzPhone } from '../../lib/phone';
   import Pane from '../../ui/Pane.svelte';
   import Group from '../../ui/Group.svelte';
   import SettingsList from './SettingsList.svelte';
   import SupportMedal from './SupportMedal.svelte';
-  import { setNameShare, writeCreator } from '../../lib/nameShare';
+  import AppCard from './AppCard.svelte';
+  import Music from '@lucide/svelte/icons/music';
+  import Send from '@lucide/svelte/icons/send';
+  import Share from '@lucide/svelte/icons/share';
+  import RotateCw from '@lucide/svelte/icons/rotate-cw';
+  import CircleUserRound from '@lucide/svelte/icons/circle-user-round';
+  import { inApp } from '../../lib/native';
+  import { variant } from '../../lib/variant';
+  import { count } from '../../lib/stats';
   import Row from '../../ui/Row.svelte';
   import Notice from '../../ui/Notice.svelte';
   import { photoItems, editNick, setNick, editBio, setBio } from './mine';
@@ -50,12 +59,14 @@
   import { setKriGoogle } from '../../lib/kriGoogle';
   type Part = 'last' | 'first' | 'middle';
   type Typed = Exclude<Fixable, 'course' | 'school'>; // the ones typed in (fix); course and school are picked
-  type Kind = 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | Part | 'sees' | 'about' | 'donate';
+  type Kind = 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | Part | 'sees' | 'about' | 'donate' | 'account' | 'device';
   let { overlay, kind }: { overlay: Overlay; kind: Kind } = $props();
   const TITLE: Record<Kind, [Key, typeof Lock]> = { app: ['me.settings', Settings], me: ['set.aboutMe', User], notify: ['me.notifications', Bell], name: ['set.name', User], privacy: ['set.privacy', Lock], phone: ['pd.phone', Phone], city: ['pd.city', MapPin],
     school: ['look.school', GraduationCap], course: ['pd.course', GraduationCap], last: ['login.lastName', User], first: ['login.firstName', User], middle: ['pd.middle', User],
-    sees: ['set.whoSees', Lock], about: ['set.about', Info], donate: ['set.donate', HandHeart] };
+    sees: ['set.whoSees', Lock], about: ['set.about', Info], donate: ['set.donate', HandHeart],
+    account: ['set.account', CircleUserRound], device: ['set.app', Settings] };
   const me = $derived(session.me);
+  const reportLog = $derived(session.reportLog?.owner === me?.id ? session.reportLog?.entries : undefined);
   const phone = $derived(me?.student?.phone ? (kzPhone(me.student.phone) ? fmtPhone(me.student.phone) : me.student.phone) : '');
 
   onMount(() => {
@@ -111,7 +122,7 @@
   function pickBirthday() {
     if (!me?.student || birthdayBusy) return;
     haptic.tap();
-    open(CvDatePicker, { owner: me.id, birthday: true, initial: me.birthDate ?? undefined,
+    open(BirthdaySheet, { initial: me.birthDate ?? undefined,
       onpick: (date?: string) => void saveBirthday({ birthDate: date ?? null }) });
   }
 
@@ -217,6 +228,16 @@
   // what we keep about a student first
   const SEES = [['set.portal', 'set.portalText'], ['set.allSee', 'set.allSeeText'], ['set.orgSee', 'set.orgSeeText'],
     ['set.teamSee', 'set.teamSeeText'], ['set.youSee', 'set.youSeeText'], ['set.never', 'set.neverText']] as const;
+  // the web app's own rows on About (they were the bar's ⋯ menu, then Settings' own group)
+  async function share() {
+    const url = telegramAppLink();
+    try {
+      if (navigator.share) await navigator.share({ url });
+      else if (!(await copyText(url, t('sl.copied')))) say(t('common.error'), 'warning_3d');
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) say(t('common.error'), 'warning_3d');
+    }
+  }
   const page = (path: string) => openLink(`${location.origin}/${path}?lang=${i18n.lang}`);
   // Support stays voluntary. Confirmed payments contribute to the private total and sponsor medal.
   const donate = $derived(session.donate ? fmtPhone(session.donate) : '');
@@ -291,6 +312,8 @@
 <Pane {overlay} title={t(TITLE[kind][0])} icon={TITLE[kind][1]} bare={kind === 'donate'}>
   {#if kind === 'app'}
     <SettingsList />
+  {:else if kind === 'account' || kind === 'device'}
+    <SettingsList only={kind} />
   {:else if kind === 'notify' && me}
     {@const deviceSwitch = !!webPush.key || webPush.on}
     {@const both = me.notify?.app && me.canDm}
@@ -323,7 +346,7 @@
       {#if me.bio}<Row title={t('look.bio')} value={me.bio} menu={[{ label: t('look.nickEdit'), onselect: () => void editBio() }, { label: t('look.dropBio'), destructive: true, onselect: () => void setBio('') }]} />
       {:else}{@render link(t('look.bio'), () => void editBio(), t('look.noNick'))}{/if}
     </Group>
-    <div class="gap"><Group footnote={t('birthday.consent')}>
+    <div class="gap"><Group>
       <Row title={t('birthday.date')} value={me.birthDate ? me.birthDate.split('-').reverse().join('.') : t('look.noNick')}
         accessory="chevron" disabled={birthdayBusy} onclick={pickBirthday} />
     </Group></div>
@@ -391,12 +414,25 @@
              assistant card's words first, off takes it back at once -->
         {#if me.kriGoogle != null}{#key undo}<Row title={t('kri.gRow')} accessory="switch" checked={me.kriGoogle}
           onchange={async (on) => { if (!(on ? await sheets.ask({ title: t('kri.gT'), text: t('kri.gText'), ok: t('kri.gOn'), cancel: t('common.cancel') }) && await setKriGoogle(true) : await setKriGoogle(false))) undo++; }} />{/key}{/if}
+        <!-- the assistant's 👎 sends its words, my own yes (given at the first 👎): here only to take it back -->
+        {#if me.kriDislike}<Row title={t('kri.dRow')} accessory="switch" checked onchange={() => { me.kriDislike = null; api.kriDislikeOff().catch(() => { me.kriDislike = true; }); }} />{/if}
+        <!-- the assistant's voice input, my own yes (given at the mic's first tap): here only to take it back -->
+        {#if me.kriVoice}<Row title={t('kri.vRow')} accessory="switch" checked onchange={() => { me.kriVoice = false; api.kriVoiceOff().catch(() => { me.kriVoice = true; }); }} />{/if}
       </Group></div>
-      <!-- the creator's contacts (lib/nameShare.ts), its own consent: on asks Telegram for the phone, off clears it -->
-      {#if me.nameShare !== undefined}<div class="gap"><Group footnote={t('ns.rowNote')}>{#key undo}<Row title={t('ns.row')} accessory="switch" checked={me.nameShare?.on === true}
-        onchange={async (on) => { haptic.tap(); try { await setNameShare(on); } catch { undo++; haptic.error(); say(t('common.error'), 'warning_3d'); } }} />{/key}</Group></div>{/if}
     {/if}
-    <div class={{ gap: me?.student }}><Group>
+    <!-- my marks in clubs' event reports (lib/reports.ts), while my consent stands: read here, never on Profile -->
+    {#if me?.reports?.consent && reportLog}<div class="gap"><Group caption={t('evr.log')}>
+      {#each reportLog as entry (`${entry.event}:${entry.org}`)}
+        <article class="log-entry">
+          <p class="t-body"><b>{dateInput(entry.date)} · {entry.title}</b></p>
+          <p class="t-foot">{entry.club} · {t(`evr.${entry.status}`)}</p>
+          {#if entry.comment}<p class="log-comment">{entry.comment}</p>{/if}
+        </article>
+      {:else}
+        <Row dense title={t('evr.logEmpty')} />
+      {/each}
+    </Group></div>{/if}
+    <div class={{ gap: !!me?.student || !!reportLog }}><Group>
       {@render link(t('set.whoSees'), () => sheets.settings('sees'))}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}
     </Group></div>
@@ -463,12 +499,24 @@
     <!-- who sees what: read rather than tapped -->
     <Group>{#each SEES.filter(([h]) => h !== 'set.portal' || areaOn('portal')) as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
   {:else if kind === 'about'}
-    <Group>
+    <!-- the app's card (channel, group, helping; Google Play on Android) and KBTU's anthem; outside Telegram, the web
+         app's own rows (open in Telegram, share, reload); then the papers -->
+    <AppCard />
+    <div class="gap"><Group><Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => { count('do.anthem'); sheets.anthem(); }} />
+      <!-- the "hub" look (lib/variant.ts `set`) keeps Support here, not on the list; never in the iPhone app (App Store rule 3.1.1) -->
+      {#if variant('set') === 'hub' && me && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => { haptic.tap(); sheets.settings('donate'); }} />{/if}
+    </Group></div>
+    {#if !inTelegram}<div class="gap"><Group>
+      <Row icon={Send} title={t('tgo.open')} accessory="external" onclick={() => openTelegramLink(telegramAppLink())} />
+      <Row icon={Share} title={t('web.share')} tone="action" onclick={() => void share()} />
+      <Row icon={RotateCw} title={t('web.reload')} tone="action" onclick={() => location.reload()} />
+    </Group></div>{/if}
+    <div class="gap"><Group>
       {@render link(t('set.terms'), () => page('terms'), '', true)}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}
-      {@render link(t('set.write'), () => void writeCreator(), '@Sowers', true)}
+      {@render link(t('set.write'), () => openLink('https://t.me/Sowers'), '@Sowers', true)}
       {@render link(t('set.code'), () => openLink('https://github.com/SOWcd/KBTUapp'), 'GitHub', true)}
-    </Group>
+    </Group></div>
   {:else if kind === 'donate'}
     <!-- one centred column, the title once; the number in one card with its copy as a plain line under
          it; the banks on the page itself; "not a purchase" and "never in DMs" as quiet lines -->
@@ -513,6 +561,9 @@
 <style>
   .sw { margin-top: 22px; }
   .gap, .always { margin-top: 26px; }
+  .log-entry { display: grid; gap: var(--s-1); padding: var(--s-3) var(--s-4); overflow-wrap: anywhere; }
+  .log-entry + .log-entry { border-top: 0.5px solid var(--separator); }
+  .log-comment { font-size: var(--fs-sub); white-space: pre-wrap; }
   .once { margin-bottom: var(--s-4); }
   .foot { margin-inline: var(--s-4); font: 450 var(--fs-sub)/1.4 var(--font-text); color: var(--text-3); } /* Group's footnote, alone */
   /* a name part's end: its Cyrillic over its Latin, each cut with … rather than wrapped */

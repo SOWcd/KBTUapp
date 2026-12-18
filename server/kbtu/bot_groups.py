@@ -1,6 +1,6 @@
 """Group chats with the bot (bot.py's ears hand each message here): an event's or a club's group (its card, the bare
 /start@bot), the swear filter, /all, the replies to TikTok, YouTube Shorts and Instagram links with the video, a club's
-plans as Studio drafts (logic/groupev.py), and the channel's discussion group (the rules under each new post)."""
+plans and any group's announcements as drafts (logic/groupev.py, groupfind.py), and the channel's discussion group (the rules under each new post)."""
 from __future__ import annotations
 
 import asyncio
@@ -13,7 +13,7 @@ import time
 
 import httpx
 
-from . import bot, db, logic, mtbot, swear, texts, tgc, tiktok
+from . import bot, db, logic, mirror, mtbot, swear, texts, tgc, tiktok
 from .bot import FRESH, _call, _nap, _send, _tg, _video_seen, premium
 from .chores import chat_card
 from .config import Config
@@ -69,7 +69,7 @@ async def _member(cfg: Config, http: httpx.AsyncClient, con, upd: dict) -> None:
 
 
 HELLO_EVERY = 60            # a group's bare /start@bot gets one answer a minute
-ALL_NO_TTL = 15             # "/all: wait" or "nobody to call" and the command it answers live this long; one such answer a chat in that time
+ALL_NO_TTL = 15             # "nobody to call" or "only people in the app" lives this long; one such answer a chat in that time
 _denied: dict[int, float] = {}  # ponytail: as _hello below
 _hello: dict[int, float] = {}  # ponytail: per worker and never pruned (a few bytes a group); a table if it's ever abused
 
@@ -96,6 +96,7 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
             con.execute("UPDATE chat_sync SET chat_id = ? WHERE chat_id = ?", (new, chat["id"]))
             con.execute("UPDATE chats SET tg_chat_id = ? WHERE tg_chat_id = ?", (new, chat["id"]))
             con.execute("UPDATE events SET chat_id = ? WHERE chat_id = ?", (new, chat["id"]))
+            logic.groupfind.moved(con, chat["id"], new)
         logic.chatmod.stale()  # its swear filter goes on under the new id at once
         if chat["id"] in _tagged:  # /all's wait goes on under the new id too
             _tagged[new] = _tagged[chat["id"]]
@@ -121,11 +122,10 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
         # _tag_all also verifies the caller's Telegram membership and authority before reading the roster.
         if logic.chatlist.banned(con, who):
             return
+        if chat["id"] in _tagging or time.time() - _tagged.get(chat["id"], 0) < ALL_AGAIN:  # one run, then ALL_AGAIN: silence
+            return
         if not logic.chatlist.student(con, who):  # no account in the app: told so, nobody is called
             _refuse(cfg, http, chat["id"], msg["message_id"], sender.get("language_code"), "all_app")
-            return
-        if chat["id"] in _tagging or time.time() - _tagged.get(chat["id"], 0) < ALL_AGAIN:  # one run, then ALL_AGAIN: say so, then both go
-            _refuse(cfg, http, chat["id"], msg["message_id"], sender.get("language_code"), "all_soon")
             return
         r = msg.get("reply_to_message")  # under the message they answered (a topic's own start isn't one), else their command
         to = r["message_id"] if r and not r.get("forum_topic_created") else msg["message_id"]
@@ -153,7 +153,7 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
                 {"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp"}]]}})
         return
     if len(words) != 2 or not re.fullmatch(r"/start(@\w+)?", words[0]) or not words[1].startswith("ec_"):
-        _plan(cfg, http, con, msg)  # any other message: a club's plan, maybe
+        _plan(cfg, http, con, msg)  # any other message: a club's plan or an announcement, maybe
         return
     sender = int((msg.get("from") or {}).get("id") or 0)
     # only the group's own admin links it (whoever added the bot as an admin is one): a member can't hand it to an event
@@ -173,16 +173,39 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
 
 
 def _plan(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
-    """A new message in a club's own group that looks like a plan (logic/groupev.py): its one model look beside the ears,
-    one org's after another (a second message about the same plan finds the first one's draft). Never a bot's, a
-    command, an old one; never a channel's voice or its post copied into its discussion group (the channel's posts are
-    autoev's: a second draft of the same post otherwise); never a chat no org holds (nothing leaves for the AI from there)."""
-    text = str(msg.get("text") or msg.get("caption") or "")
-    if (msg.get("from") or {}).get("is_bot") or msg.get("sender_chat") or msg.get("is_automatic_forward") \
-            or text.startswith("/") or time.time() - int(msg.get("date") or 0) > FRESH \
-            or not logic.groupev.worth(text) or not (oid := logic.groupev.org_of(con, msg["chat"]["id"])):
+    """A new message in a club's own group that looks like a plan (logic/groupev.py), or in any group an announcement
+    (logic/groupfind.py): its one model look beside the ears, one org's after another (a second message about the same
+    plan finds the first one's draft). Never a bot's, a command, an old one, a group the admin turned off; in a club's
+    own group never a channel's voice or its post copied into its discussion group (the channel's posts are autoev's: a
+    second draft of the same post otherwise), and another org's post forwarded there is that org's announcement."""
+    text, chat = str(msg.get("text") or msg.get("caption") or ""), msg["chat"]
+    if (msg.get("from") or {}).get("is_bot") and not msg.get("sender_chat") or not text or text.startswith("/") \
+            or time.time() - int(msg.get("date") or 0) > FRESH or chat["id"] == cfg.tgc_chat or logic.groupfind.off(con, chat["id"]):
         return
-    tgc.spawn(_plan_bg(cfg, http, oid, msg["chat"]["id"], msg["message_id"], text, int(msg["date"])), f"plan:{oid}")
+    oid = logic.groupev.org_of(con, chat["id"])
+    if oid and (logic.fwdev._source(con, msg) or oid) == oid:
+        if not msg.get("sender_chat") and not msg.get("is_automatic_forward") and logic.groupev.worth(text):
+            tgc.spawn(_plan_bg(cfg, http, oid, chat["id"], msg["message_id"], text, int(msg["date"])), f"plan:{oid}")
+    elif not _mirrored(con, msg) and logic.groupfind.wants(con, chat, text, True):
+        posted = int((msg.get("forward_origin") or {}).get("date") or msg["date"])
+        tgc.spawn(_found_bg(cfg, http, logic.groupfind.org_in(con, msg, text), logic.groupfind.link(chat, msg["message_id"]), text, posted), "found")
+
+
+def _mirrored(con, msg: dict) -> bool:
+    """A post of a channel the mirror takes, copied or forwarded here: its own look (autoev.py) already has it."""
+    o = (msg.get("forward_origin") or {}).get("chat") or msg.get("sender_chat") or {}
+    tid = mirror.tid(o.get("id"))
+    return tid is not None and mirror.source(con, tid) is not None
+
+
+async def _found_bg(cfg: Config, http: httpx.AsyncClient, org: int | None, url: str | None, text: str, posted: int) -> None:
+    con = db.connect(cfg.db_path)
+    try:
+        await logic.groupfind.propose(con, cfg, http, org, url, text, posted)
+    except Exception:  # noqa: BLE001
+        log.exception("group announcement")
+    finally:
+        con.close()
 
 
 async def _plan_bg(cfg: Config, http: httpx.AsyncClient, oid: int, chat: int, mid: int, text: str, posted: int) -> None:
@@ -196,7 +219,7 @@ async def _plan_bg(cfg: Config, http: httpx.AsyncClient, oid: int, chat: int, mi
 
 
 def _refuse(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, lang: str | None, key: str) -> None:
-    """/all answered without calling (all_soon, all_none, all_app): one such answer a chat each ALL_NO_TTL, one pending."""
+    """/all answered without calling (all_none, all_app): one such answer a chat each ALL_NO_TTL, one pending."""
     pending = tgc._last.get(f"allno:{chat}")
     if time.time() - _denied.get(chat, 0) > ALL_NO_TTL and not (pending and not pending.done()):  # one waiting a chat at most
         _denied[chat] = time.time()
@@ -204,13 +227,12 @@ def _refuse(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, lang: str
 
 
 async def _all_no(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, lang: str | None, key: str) -> None:
-    """/all not run: a template under the command, then both are deleted (theirs: if the bot may)."""
+    """/all not run: a template under the command, deleted later; the person's own message always stays."""
     text, _ = texts.bot_message(lang if lang in ("kk", "en") else "ru", key)
     sent = await _call(cfg, http, "sendMessage", {"chat_id": chat, "text": text, "parse_mode": "HTML", "reply_parameters": {"message_id": mid, "allow_sending_without_reply": True}}, 0)
-    await _nap(ALL_NO_TTL)  # a stop deletes them early: no process would be left to do it later
-    for m in (mid, ((sent or {}).get("result") or {}).get("message_id")):
-        if m:
-            await _call(cfg, http, "deleteMessage", {"chat_id": chat, "message_id": m}, 0)
+    await _nap(ALL_NO_TTL)  # a stop deletes it early: no process would be left to do it later
+    if m := ((sent or {}).get("result") or {}).get("message_id"):
+        await _call(cfg, http, "deleteMessage", {"chat_id": chat, "message_id": m}, 0)
 
 
 def _swear_hit(con, msg: dict) -> tuple[int, str] | None:

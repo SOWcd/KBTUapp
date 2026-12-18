@@ -26,10 +26,11 @@ from .account import (ARCHIVE, CONSENT, ai_on, _qr_code, ask_delete, consent, de
     delete_info, replay_deletions, drain_deleted_files, dm_on, drop_my_photo, drop_my_schedule, id_clash, keep_me,
     lent_studio, me, ms_claim, ms_hold, ms_link, ms_pending, ms_release, ms_sweep, fix_identity, sid_tries, refer,
     roster_requests, save_schedule, schedule, set_photo, update_me)  # noqa: F401
-from .clubs import (OFFICIAL_ROLES, SHORT, _slug_free, add_link, apply, apply_club, create_org,
+from .clubs import (OFFICIAL_ROLES, add_link, apply, apply_club, create_org,
     decide_club_application, delete_org, ask_official, decide_official, official_path, decide_join, drop_link,
-    fill_abbrs, join_requests, my_club_application, org, org_links, org_name, orgs, people, seed_schools,
+    fill_abbrs, join_requests, my_club_application, org, org_links, orgs, people, seed_schools,
     start_by_slug, subscribe, update_org, withdraw)  # noqa: F401
+from .orgnames import SHORT, _slug_free, org_name  # noqa: F401
 from .newsfeed import (cancel_casting, castings, create_post, hide_post, posts, react, read_posts,
     update_post, wipe_post)  # noqa: F401
 from .chatlist import (add_chat, add_org_chat, approve_chat, bot_added, bot_admin, bot_unwait, my_waits, wait_target,
@@ -48,6 +49,7 @@ from .profiles import (ACHIEVEMENTS, GRANTABLE, ONE_BY_ONE, PRIVATE, _grant, ach
     grant, grant_link, grant_scan, open_qr, qr_code, BADGE_OF, award_counts, award_people, awards_of,
     badge_sessions, my_links, revoke_link, undo_batch, person, seen_unlock, sync_levels, take_back,
     take_back_request, unfriend, ungrant, unlocked, use_grant_link)  # noqa: F401
+from . import sunday  # noqa: F401
 from .organizing import (ALBUM_FOR, _asking, add_album_photo, attendee_ask, attendee_contact, attendees,
     attendees_export, can_add_album_photo, cancel_event, change_place, checkin, checkin_by_name, admin_delete_event,
     create_event, decline, delete_event, events_gone, delete_update, door, event_invites, invite_friend, kz_phone,
@@ -65,5 +67,5 @@ from .forum import (add_skill, ask_people, asks, block, close_ask, contact, cont
     skills, telegram_of)  # noqa: F401
 from .cohosts import co_runs  # noqa: F401
 from . import career_people, friend_cv  # noqa: F401
-from . import ako, apple, appchats, appeals, assistant, autoev, certs, chatmod, chatroles, chatsync, chattree, cohosts, crew, credits, evend, evreports, evteams, fchannel, forms, fwdev, gallery, groupev, helpus, inbox, library, mapflaws, memberlist, nameshare, penpal, phonesuggest, pymk, research, rooms, santa, search, spy, stars, subjects, tgcomments, tournament, vol  # noqa: F401  (logic.fchannel.*: its names overlap the find-people forum's)
+from . import ako, apple, appchats, appeals, assistant, autoev, certs, chatauto, chatmod, chatroles, chatsync, chattree, claims, cohosts, crew, credits, evend, evreports, evteams, fchannel, forms, fwdev, gallery, groupev, groupfind, helpus, inbox, library, mapflaws, memberlist, penpal, pymk, research, rooms, santa, search, spy, stars, subjects, tgcomments, tournament, vol  # noqa: F401  (logic.fchannel.*: its names overlap the find-people forum's)
 from ..db import tx  # noqa: F401  (callers take these from kbtu.logic)

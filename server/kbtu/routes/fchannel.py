@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from .. import ai, logic, media
 from ..app import Con, FChan, FChanWrite, NoStore, _ai_eu, _picture, read_upload
-from ..logic import ApiError
+from ..logic import ApiError, fchannel_plus
 from .shared import Setup
 
 
@@ -29,11 +29,11 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/forum-posts/feed/page")
     def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new", "advice"] = "for_you", cursor: str | None = None):
-        return F.feed_page(con, v, order, cursor)
+        return F.feed_page(con, v, "new", cursor, plus=cfg.forum_plus)  # one order, the newest first; `order`: what older app copies still send
 
     @api.get("/api/forum-posts/feed/post/{pid}")
     def fchan_post(pid: int, con: Con, v: FChan, _: NoStore):
-        return F.feed_post(con, v, pid)
+        return F.feed_post(con, v, pid, plus=cfg.forum_plus)
 
     @api.get("/api/forum-posts/visit")
     def fchan_visit(con: Con, v: FChan):
@@ -61,7 +61,8 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts")
     async def fchan_new(con: Con, v: FChanWrite, body: dict = Body(...)):
-        pid, text = await run_in_threadpool(F.reserve, con, v, body)  # held, inside the day's one, before the AI is asked
+        head = logic.subjects.review_topic(cfg.subjects_file, body.get("topic"))  # a review: a real subject's card
+        pid, text = await run_in_threadpool(F.reserve, con, v, body, head, plus=cfg.forum_plus)
         verdict = await ai.screen_post(cfg, ai_http(), text, **_ai_eu())
         p = await run_in_threadpool(F.settle, con, v, pid, verdict)  # live: the bot's round publishes it within seconds
         if p["status"] == "gone":  # the AI saw no message in it, or an ad: said, never silently (the app gives the words back)
@@ -99,13 +100,13 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts/{pid}/appeal")
     def fchan_appeal(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
-        return F.appeal(con, v, pid, body)  # to a moderator, the words given back (the refusal wiped them)
+        return F.appeal(con, v, pid, body, cfg.subjects_file)  # to a moderator, the words given back (the refusal wiped them)
 
     # why the AI refused or held my post or reply, in its own words (ai.explain, phase 2): asked by the app once the
     # outcome is on screen, so nobody waits on it; once each; null: the app keeps its template words
     @api.post("/api/forum-posts/{pid}/why")
     async def fchan_why(pid: int, con: Con, v: FChanWrite, body: dict = Body(default={})):
-        text, verdict = await run_in_threadpool(F.why_post, con, v, pid, body)
+        text, verdict = await run_in_threadpool(F.why_post, con, v, pid, body, cfg.subjects_file)
         got = await ai.explain(cfg, ai_http(), text, verdict, **_ai_eu())
         await run_in_threadpool(F.said, con, "fchan_posts", pid, got)  # the moderator's queue reads it too
         return {"explain": got}
@@ -152,14 +153,49 @@ def add(api: APIRouter, s: Setup) -> None:
     # a signed comment written in the app (fchannel.comment_*): the same AI look and moderators as a reply, sent by the bot
     # under the person's short name; the thread shows what was written in the app
     @api.get("/api/forum-posts/{pid}/thread")
-    def fchan_thread(pid: int, con: Con, v: FChan):
-        return F.thread(con, v, pid)
+    def fchan_thread(pid: int, con: Con, v: FChan, _: NoStore, before: int | None = None):
+        return F.thread(con, v, pid, before, plus=cfg.forum_plus)
 
     @api.post("/api/forum-posts/{pid}/thread")  # not /comments: /api/{kind}s/{tid}/comments takes that path
     async def fchan_comment(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
         rid, text = await run_in_threadpool(F.comment_reserve, con, v, pid, body)
         verdict = await ai.screen_reply(cfg, ai_http(), text, **_ai_eu())
         return await run_in_threadpool(F.reply_settle, con, v, pid, rid, verdict) | {"ai": verdict in ("person", "flag")}
+
+    @api.post("/api/forum-posts/{pid}/private")
+    def fchan_private(pid: int, con: Con, v: FChanWrite, _: NoStore, body: dict = Body(...)):
+        if not cfg.forum_plus:
+            raise ApiError("not_found")
+        return fchannel_plus.private_send(con, v, pid, body)
+
+    @api.delete("/api/forum-posts/private/{rid}", status_code=204)
+    def fchan_private_drop(rid: int, con: Con, v: FChan):
+        if not cfg.forum_plus:
+            raise ApiError("not_found")
+        fchannel_plus.private_delete(con, v, rid)
+
+    @api.put("/api/forum-posts/{pid}/sensitive", status_code=204)
+    def fchan_sensitive(pid: int, con: Con, v: FChan, body: dict = Body(...)):
+        if not cfg.forum_plus:
+            raise ApiError("not_found")
+        fchannel_plus.sensitive(con, v, pid, body.get("sensitive"))
+
+    # Report from the thread: an app comment as a /report on the bot's message; a Telegram one through tgcomments.report
+    # and its AI look (tgc._judge), as a /report in the group
+    @api.post("/api/forum-replies/{rid}/report", status_code=204)
+    def fchan_reply_report(rid: int, con: Con, v: FChanWrite):
+        F.reply_report(con, v, rid)
+
+    @api.post("/api/forum-posts/{pid}/tg/{mid}/report", status_code=204)
+    async def fchan_tg_report(pid: int, mid: int, con: Con, v: FChanWrite):
+        from .. import tgc
+        cid, fresh = await run_in_threadpool(F.tg_comment_report, con, v, pid, mid, cfg.tgc_chat)
+        if cid:
+            tgc.spawn(tgc._judge(cfg, ai_http(), cid, fresh))
+
+    @api.delete("/api/forum-posts/{pid}/tg/{mid}", status_code=204)  # my own Telegram comment: out of the app and the group
+    def fchan_tg_drop(pid: int, mid: int, con: Con, v: FChanWrite):
+        F.tg_comment_delete(con, v, pid, mid)
 
     @api.delete("/api/forum-replies/{rid}", status_code=204)
     def fchan_reply_drop(rid: int, con: Con, v: FChan):

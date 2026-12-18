@@ -32,7 +32,7 @@ def test_next_class_uses_only_my_two_days_and_no_identity(env, con, monkeypatch)
     assert "Next class (not yet started): today, 10:00-10:50 Physics (lecture), room 251A" in facts
     assert "Their classes today: 09:00-09:50 Calculus (lecture), room 305; 10:00-10:50 Physics" in facts
     assert "Their classes tomorrow: 09:00-09:50 Networks (lecture), room unknown" in facts
-    assert "SITE (School of IT and Engineering): room 180" in facts  # dean's office still comes from campus facts
+    assert "room 264, first-year support desk" in facts  # dean's office still comes from campus facts
     assert all(secret not in facts for secret in ("Ann", "Testov", "24Bann", "private@example.invalid", "+77001234567",
                                                   "Private Teacher", "Other student subject", "398", "Outside two days", "399"))
     out = assistant.answer(json.dumps({"text": "Physics at 10:00 in 251A.", "actions": [
@@ -219,3 +219,69 @@ def test_preparation_at_the_end_of_a_long_announcement(instruction):
     assert card.startswith("We teach robotics.") and card.endswith(flat) and len(card) <= 1200
     assert assistant._event_about("We teach robotics. Bring a laptop.") == "We teach robotics. Bring a laptop."
     assert assistant._event_about("") == ""
+
+
+def test_current_week_and_exam_dates_from_the_apps_calendar(env, con, monkeypatch):
+    c, cfg = env
+    ann = login(c, 1, "ann")  # year 2, SITE, a bachelor's ID
+    t = calendar.timegm((2026, 12, 10, 6, 0, 0))  # Thursday, 11:00 in Almaty
+    monkeypatch.setattr(assistant, "now", lambda: t)
+    viewer = Viewer(ann["id"], "user", True)
+    text = assistant.prompt(con, viewer, {"q": "what week is it and when are the exams?"}, "en")[0][1]["content"]
+    assert "Academic calendar (bachelor's, as the app shows it): today is 2026-12-10, teaching week 15 of 15." in text
+    assert "Classes 2026-09-01 to 2026-12-12; Exams, finals 2026-12-14 to 2026-12-30; Public holiday 2026-12-16" in text
+    assert "ISE students" not in text and "first-year students" not in text  # another school's and year's rows
+    con.execute("UPDATE students SET school = 'ISE', course = NULL WHERE user_id = ?", (ann["id"],))
+    text = assistant.brief(con, viewer)[0]
+    assert "Exams, finals (ISE students) 2026-12-14 to 2026-12-26" in text
+    con.execute("UPDATE students SET school = 'SITE', student_id = '26MD0001' WHERE user_id = ?", (ann["id"],))
+    text = assistant.brief(con, viewer)[0]
+    assert "(master's, as the app shows it)" in text and "Exams, finals 2026-12-21 to 2027-01-08" in text
+    monkeypatch.setattr(assistant, "now", lambda: calendar.timegm((2027, 8, 10, 6, 0, 0)))  # the summer break
+    assert "not in a teaching term" in assistant.brief(con, viewer)[0]
+    con.close()
+
+
+def test_a_named_club_without_an_about_brings_its_page(env, con, monkeypatch):
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    t = calendar.timegm((2026, 12, 8, 6, 0, 0))
+    monkeypatch.setattr(assistant, "now", lambda: t)
+    con.execute("""INSERT INTO orgs (id, slug, kind, name, short, emoji, description, official, recruiting, links, category,
+        join_questions, created_at) VALUES (1, 'arthousekbtu', 'club', 'ArtHouse', 'A', 'x', '', 1, 1, ?, 'art', ?, 0)""",
+                (json.dumps(["https://instagram.com/arthouse"]), json.dumps([["k1", "Show your portfolio", [], 1, None]])))
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, description, created_at) VALUES (2, 'other', 'club', 'Other', 'O', 'x', '', 0)")
+    viewer = Viewer(ann["id"], "user", True)
+    msgs, ok = assistant.prompt(con, viewer, {"q": "arthouse entry requirements?"}, "en")
+    facts = msgs[1]["content"]
+    assert ("[club 1] ArtHouse; a student club; registered with the university; 0 members; taking join requests (the Apply button"
+            in facts and "links: https://instagram.com/arthouse; category: art; its application asks: Show your portfolio" in facts)
+    assert "[club 2] Other;" not in facts and 1 in ok["club"]  # only the club the question names gets its page
+    con.close()
+
+
+def test_no_timetable_is_a_known_how_to(env, con):
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    con.execute("DELETE FROM schedule_classes")
+    text = assistant.brief(con, Viewer(ann["id"], "user", True))[0]
+    assert "Next class: their timetable isn't in the app yet, so the answer is how to add it (known true)." in text
+    con.close()
+
+
+@pytest.mark.parametrize("school", ["LW", "School of Law", "law"])
+def test_a_school_without_a_known_dean_office_is_never_guessed(env, con, school):
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    con.execute("UPDATE students SET school = ? WHERE user_id = ?", (school, ann["id"]))
+    text = assistant.brief(con, Viewer(ann["id"], "user", True))[0]
+    assert f"school {school}, year 2" in text and "Other schools' dean's offices: unknown." in text
+    con.close()
+
+
+def test_no_class_in_week_16():
+    s = {"student_id": "24B000000", "school": "SITE"}
+    assert assistant.has_classes(s, "2026-12-12")
+    assert not any(assistant.has_classes(s, f"2026-12-{d}") for d in (14, 15, 25))
+    assert assistant.has_classes(s, "2027-01-19") and not assistant.has_classes(s, "2026-10-26")
+    assert assistant.has_classes({"student_id": "26MD0000", "school": None}, "2026-12-14")  # master's end a week later

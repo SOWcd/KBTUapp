@@ -55,13 +55,13 @@ export function camera(h: CameraHost) {
   }
   // the stage runs under Telegram's header (full-bleed); the floors sit in that header's row (.side), the plan rests below it
   const head = () => { const s = h.side(); return s.offsetTop + s.offsetHeight + 8; };
-  /** the view a floor opens in: the building fills the width, not far away with bands round it (owner, Dec 5). On the
-   *  main map it spans u .12-.85 of Uni-Q's sheet; ours .08-.92 of its square; the 2023 redraw has no margins */
-  const homeK = () => (h.ver() === 'main' ? 1.3 : h.ver() === 'kbtu' ? 1.15 : 1);
+  /** the view a floor opens in: the building fills the width, not far away with bands round it (owner, Dec 5). Ours
+   *  spans .08-.92 of its square, Uni-Q's .12-.85 of its sheet; the 2023 redraw has no margins */
+  const homeK = () => ({ kbtu: 1.15, main: 1.3, old: 1 })[h.ver()];
   /** the building in the middle of what's under the header, at scale k: where the plan rests zoomed out */
   const middle = (k = homeK()) => cam(k, h.ver() === 'main' ? 0.485 : 0.5, 0.5, W() / 2, head() + (H() - head()) / 2);
   const out = () => scale() < homeK() * NEAR;
-  /** a running glide stops where it is on screen (a finger, a floor, the other version came) */
+  /** a running glide stops where it is on screen (a finger, a floor, another version came) */
   const halt = () => h.map().stop();
   function reset() { halt(); h.map().jumpTo(middle()); }
   /** a glide to the whole floor: a finger in the middle of it lands it at once (it was halfway, neither out nor in) */

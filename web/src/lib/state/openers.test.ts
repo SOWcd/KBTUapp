@@ -223,10 +223,10 @@ const MAIN = [
   /^join_(\d+)_([0-9a-f]{24})$/, /^pres_(\d+)_([0-9a-f]{24})$/, /^gl_([0-9a-f]{24})$/, /^bq_[0-9a-f]{24}_\d{1,12}_[0-9a-f]{16}$/,
   /^gq_([A-Za-z0-9_-]+\.[0-9a-f]{24})$/, /^ms_([\w-]{24})$/, /^apl_(\d+)$/, /^ask_(\d+)$/, /^ph_(\d+)$/, /^cp_(\d+)$/, /^cm_(\d+)$/,
   /^aw_([a-z0-9_]{1,40})(?:_[A-Z2-7]{10})?$/, /^ci_\d+_\d+_[0-9a-f]{16}$/, /^et_([0-9a-f]{24})$/, /^vh_([0-9a-f]{32})$/,
-  /^fp(?:_(\d+)(?:_[A-Z2-7]{10})?)?$/, /^sj_([0-9a-f]{10})$/, /^fa_(\d+)$/, /^r_([A-Z2-7]{10})$/, /^ce_(\d+)$/,
+  /^fp(?:_(\d+)(?:_[A-Z2-7]{10})?)?$/, /^sj_([0-9a-f]{10})$/, /^rv$/, /^fa_(\d+)$/, /^r_([A-Z2-7]{10})$/, /^ce_(\d+)$/,
   /^rc_(\d+)$/, /^iv_(\d+)$/, /^tc_(\d+)$/, /^memo_(\d+)$/, /^(ev|tk|cl|jr|u|tm|st|sn|mg)_(\d+)(?:_[A-Z2-7]{10})?$/,
 ];
-const PREFIXES = ['join', 'pres', 'gl', 'bq', 'gq', 'ms', 'apl', 'ask', 'ph', 'cp', 'cm', 'aw', 'ci', 'hq', 'et', 'vh', 'meet', 'sh', 'fp', 'sj', 'fa', 'r',
+const PREFIXES = ['join', 'pres', 'gl', 'bq', 'gq', 'ms', 'apl', 'ask', 'ph', 'cp', 'cm', 'aw', 'ci', 'hq', 'et', 'vh', 'meet', 'sh', 'fp', 'sj', 'rv', 'fa', 'r',
   'ce', 'rc', 'iv', 'tc', 'memo', 'ev', 'tk', 'cl', 'jr', 'u', 'tm', 'st', 'sn', 'mg'];
 // each prefix with good and bad arguments: not a number, signs and dots, spaces, a cut or a long code, the wrong case
 const ARGS = ['', 'abc', '1x', 'x1', '-1', '+1', '1.5', '1e3', ' 1', '1 ', '0x1f', 'NaN', 'Infinity', '١', '5\n', '05', '5', '5_',

@@ -244,7 +244,7 @@ def test_channel_mirror(env, tmp_path):
     mirror.left(con, 500)
     # another main channel: that one is joined next
     c.put("/api/orgs/1/chats/1/mirror", headers=tma(80), json={"on": True})
-    con.execute("INSERT INTO chats (id, title, kind, url, created_at, status, org_id, tg_chat_id) VALUES (3, 'Mic Live', 'channel', 'https://t.me/mic_live', 0, 'org', 1, -100501)")
+    con.execute("INSERT INTO chats (id, title, kind, url, created_at, status, org_id, tg_chat_id) VALUES (3, 'Mic Live', 'channel', 'https://t.me/mic_live', 0, 'org', 1, -100701)")
     c.put("/api/orgs/1/chats/3/main", headers=tma(80))
     assert mirror.to_join(con) == ["mic_live"]
 
@@ -863,3 +863,42 @@ def test_channel_post_names_a_school_by_its_short_name(env, con):
         VALUES (1, ?, 'Lego', ?, 'published', 0, 0)""", (oid, logic.core.now() + 3600))
     (_, text, *_), = logic.channel_due(con)
     assert "SITE" in text and "School of IT" not in text
+
+
+def test_mirror_wordless_pictures_of_one_announcement(env, con):
+    """A channel posting each announcement in kk, ru and en with its own copy of the picture: a wordless video, then a
+    picture and a text per language is one post. A picture long after, or an album, stays its own post. The migration
+    folds such posts already mirrored (wordless posts of one channel within a minute) into the one with the channel's translations."""
+    from kbtu import mirror
+    c, cfg = env
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'psy', 'school', 'Psy', 'P', 'heart_3d', 0)")
+    con.execute("INSERT INTO chats (title, kind, url, created_at, status, org_id, main, tg_chat_id) VALUES ('Psy of KBTU', 'channel', 'https://t.me/psyhelp', 0, 'org', 1, 1, -100701)")
+    mirror.joined(con, 701, "psyhelp")
+    t0 = logic.now() - 5 * 3600
+    kk = "\u0414\u04d9\u0440\u0456\u0441 \u0443\u0430\u049b\u044b\u0442\u044b \u04e9\u0437\u0433\u0435\u0440\u0434\u0456\n\u0421\u04d9\u0440\u0441\u0435\u043d\u0431\u0456 \u043a\u04af\u043d\u0456"
+    ru = "\u0420\u0430\u0441\u043f\u0438\u0441\u0430\u043d\u0438\u0435 \u0438\u0437\u043c\u0435\u043d\u0438\u043b\u043e\u0441\u044c\n\u0412 \u0441\u0440\u0435\u0434\u0443"
+    pic = lambda i: {"sha256": f"{i:064d}", "bytes": 10, "width": 9, "height": 12, "path": f"/p{i}.webp"}  # noqa: E731
+    first = mirror.take(con, 701, mirror.Msg(id=1, date=t0, media="video"))
+    assert first
+    for i, text in enumerate((kk, ru, "Timetable changed\nOn Wednesday")):
+        assert mirror.take(con, 701, mirror.Msg(id=2 + 2 * i, date=t0, photo=pic(i))) == first       # the picture before its text
+        assert mirror.take(con, 701, mirror.Msg(id=3 + 2 * i, date=t0, text=text)) == first
+    assert con.execute("SELECT COUNT(*) FROM posts WHERE org_id = 1").fetchone()[0] == 1
+    p = con.execute("SELECT * FROM posts WHERE id = ?", (first,)).fetchone()
+    assert p["photo_file_id"] and set(json.loads(p["i18n"])) == {"kk", "ru", "en"}
+    assert mirror.take(con, 701, mirror.Msg(id=20, date=t0 + 600, photo=pic(9))) != first            # ten minutes later: its own post
+    assert mirror.take(con, 701, mirror.Msg(id=21, date=t0, photo=pic(8), grouped=3)) != first         # an album piece
+
+    # what was mirrored before: a wordless post with translations of the channel (kept), the copies beside it (folded)
+    con.execute("DELETE FROM posts WHERE org_id = 1")
+    con.execute("UPDATE tg_channels SET last_msg = 0")
+    old = [mirror.take(con, 701, mirror.Msg(id=100 + i, date=t0 + 100, photo=pic(30 + i))) for i in range(3)]
+    assert len(set(old)) == 1                                                                        # (now folded at once)
+    con.execute("DELETE FROM tg_post_msgs"); con.execute("DELETE FROM posts WHERE org_id = 1")
+    keep, extra, far = (con.execute("""INSERT INTO posts (org_id, audience, title, body, comments_on, created_at, tg_channel, tr_by, i18n)
+        VALUES (1, 'public', 'Psy of KBTU', '', 0, ?, 701, ?, '{}')""", (t0 + dt, by)).lastrowid for dt, by in ((0, "tg"), (5, "ai"), (900, "ai")))
+    for i, pid in enumerate((keep, extra, far)):
+        con.execute("INSERT INTO tg_post_msgs (channel, msg_id, post_id) VALUES (701, ?, ?)", (200 + i, pid))
+    con.executescript(dict(db.MIGRATIONS)[310])
+    assert [r[0] for r in con.execute("SELECT id FROM posts WHERE org_id = 1 ORDER BY id")] == [keep, far]
+    assert con.execute("SELECT post_id FROM tg_post_msgs WHERE msg_id = 201").fetchone()[0] == keep

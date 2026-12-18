@@ -1,6 +1,6 @@
 // Afisha's filters: a school and a type over the held list, one of each at a time, chips only for what is there.
-import { expect, it } from 'vitest';
-import { afishaFilter, choices, clearFilter, filterEvents, isType, pick, schoolsOf } from './afisha.svelte';
+import { afterEach, expect, it, vi } from 'vitest';
+import { afishaFilter, choices, clearFilter, filterEvents, isType, pick, schoolsOf, classesVisible, saveClassesVisible } from './afisha.svelte';
 import type { EventCard, OrgRef } from '../api';
 
 const org = (slug: string, kind: OrgRef['kind']) => ({ id: slug.length, slug, name: slug, short: slug, emoji: '', cover: 0, kind, official: kind !== 'club' }) as OrgRef;
@@ -14,6 +14,30 @@ const list = [
   ev(5, { teamMin: 2, teamMax: 4, price: 500 }),                      // a team event
 ];
 const ids = (f: Parameters<typeof filterEvents>[1]) => filterEvents(list, f).map((e) => e.id);
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('keeps classes visible by default and remembers each account separately across launches', () => {
+  const store = new Map<string, string>([['kbtu.afisha.classes', 'hidden']]);
+  vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+  expect(classesVisible(1)).toBe(true); // the old device-wide choice has no known owner
+  saveClassesVisible(1, false);
+  expect(classesVisible(1)).toBe(false);
+  expect(classesVisible(2)).toBe(true);
+  expect(classesVisible(undefined)).toBe(true);
+  saveClassesVisible(2, false);
+  saveClassesVisible(1, true);
+  expect(classesVisible(1)).toBe(true);
+  expect(classesVisible(2)).toBe(false);
+  saveClassesVisible(undefined, false);
+  expect(store.has('kbtu.afisha.classes.undefined')).toBe(false);
+});
+
+it('tolerates unavailable storage', () => {
+  vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
+  expect(classesVisible(1)).toBe(true);
+  expect(() => saveClassesVisible(1, false)).not.toThrow();
+});
 
 it('reads a type from what the card carries', () => {
   expect(list.filter((e) => isType(e, 'free')).map((e) => e.id)).toEqual([1, 3, 4]);

@@ -20,7 +20,7 @@
   import { compose, land, signOf, stand, unstand, type Pic } from './ChannelCompose.svelte';
 
   type Refused = { post: Id; kind: 'noise' | 'ad'; appeal: boolean };
-  let { overlay, body, anon, photos = [], refused }: { overlay: Overlay; body: string; anon: boolean; photos?: Pic[]; refused: Refused } = $props();
+  let { overlay, body, anon, photos = [], refused, topic = null }: { overlay: Overlay; body: string; anon: boolean; photos?: Pic[]; refused: Refused; topic?: string | null } = $props();  // topic: a review's, kept for Edit
   let ex = $state<ForumWhy | null>(null), asking = $state(true);
 
   // the verdict's reason in the AI's words, asked once the verdict is on screen; none: the template stays
@@ -37,12 +37,12 @@
       unstand(temp); haptic.error();
       const out = e instanceof ApiErr && e.code === 'rate_limited';
       say(t(out ? 'fc.appealsOut' : 'common.error'), 'pleading_face_3d');
-      open(Self, { body: text, anon: was, photos, refused: { ...r, appeal: !out && !(e instanceof ApiErr && e.code === 'not_found') } });
+      open(Self, { body: text, anon: was, photos, topic, refused: { ...r, appeal: !out && !(e instanceof ApiErr && e.code === 'not_found') } });
     }
   }
 
   // back to the window with the words, the photos and the AI's reason and advice (until I change the words)
-  function edit() { haptic.tap(); close(overlay.id); compose({ body, anon, photos, tip: ex }); }
+  function edit() { haptic.tap(); close(overlay.id); compose({ body, anon, photos, topic, tip: ex }); }
 </script>
 
 <Sheet {overlay} icon={ShieldAlert} title={t('fc.refused')}>

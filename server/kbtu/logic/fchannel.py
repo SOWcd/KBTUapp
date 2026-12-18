@@ -10,6 +10,7 @@ This module is the map; each part lives in its own file beside it, and every nam
 - fchannel.py          what the files share: the limits, what a post may say (_clean: links, phones, invisible
                        letters; _meaningful, _repeat), a post's shape, my posts (mine), the knobs tests tune here
 - fchannel_digest.py   the Forum's week: Friday's card, counts only (digest_week, its preview)
+- fchannel_hot.py      a hot post to students who missed it, reactions to the author (hot_round, hot_render)
 - fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason asked after (why_post, why_reply, said)
 - fchannel_photos.py   photos on a post: the hour's uploads, add_photo, how cards read them, a reported post with
                        photos
@@ -170,6 +171,7 @@ from . import core  # noqa: E402
 # the parts split out of this module (the map above), re-exported: `from .fchannel import X` keeps working
 from .fchannel_digest import DIGEST, DIGEST_DAY, DIGEST_HOUR, digest_counts, digest_week, digest_render  # noqa: E402,F401
 from .fchannel_digest import digest_preview  # noqa: E402,F401
+from .fchannel_hot import hot_round, hot_render  # noqa: E402,F401
 from .fchannel_appeals import APPEALS_A_DAY, APPEAL_WINDOW, appeals_left, appeal, WHY_OF, why_post  # noqa: E402,F401
 from .fchannel_appeals import why_reply, said  # noqa: E402,F401
 from .fchannel_photos import PHOTOS_MAX, CAPTION_MAX, PHOTO_FRESH, PHOTO_HIDE_AT, photo_room  # noqa: E402,F401
@@ -182,6 +184,7 @@ from .fchannel_edits import _edit_pics, edit_mod_queue, edit_mod_decide, edits_d
 from .fchannel_replies import REPLY_GAP, REPLIES_MORE, COMMENT_LINK, _my_anon_post, _reply_shape  # noqa: E402,F401
 from .fchannel_replies import replies, reply_reserve, reply_cap, COMMENTS_DAY, comment_reserve, thread  # noqa: E402,F401
 from .fchannel_replies import reply_settle, _drop, reply_delete, _post_off, REPLY_HIDE_AT  # noqa: E402,F401
+from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick, TG_KEEP, tg_comment_delete, tg_words_forget  # noqa: E402,F401
 from .fchannel_replies import reply_reported, replies_to_send, reply_sending, reply_sent, reply_unsend  # noqa: E402,F401
 from .fchannel_replies import reply_missing, replies_lost, reply_drops, reply_dropped, reply_drop_later  # noqa: E402,F401
 from .fchannel_mod import revealed, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
@@ -189,13 +192,13 @@ from .fchannel_mod import reveal, _reply_mod_shape, reply_mod_queue, _mod_reply,
 from .fchannel_mod import reply_mod_restore  # noqa: E402,F401
 from .fchannel_bot import to_send, anon_sign, _marks, anon_mark, _anon_sign, _sign, sending, sent  # noqa: E402,F401
 from .fchannel_bot import edit_refused, refused_send, unsend, lost, found, RULES_LATE, rules_due, copied  # noqa: E402,F401
-from .fchannel_bot import RULES_TRIES, rules_retry, rules_claim, rules_unclaim, rules_sent, commented  # noqa: E402,F401
+from .fchannel_bot import RULES_TRIES, rules_retry, rules_claim, rules_unclaim, rules_sent, commented, comment_edited  # noqa: E402,F401
 from .fchannel_bot import _comment_note, reacted, sweep, unposts, unpost_later, copy_gone, copies  # noqa: E402,F401
 from .fchannel_bot import copy_done, unposted  # noqa: E402,F401
 from .fchannel_post import _next_id, reserve, _pics, _attach, next_post, NICK_FRESH, pick_nick  # noqa: E402,F401
 from .fchannel_post import signature, settle, _refused, _unpost, delete, _wipe, _notes_off, resigns  # noqa: E402,F401
 from .fchannel_post import resigned  # noqa: E402,F401
-from .fchannel_feed import FEED_RANK_MAX, FEED_AGE, FEED_SNAPSHOTS, _FEED_VISIBLE, REACTIONS  # noqa: E402,F401
+from .fchannel_feed import FEED_AGE, FEED_SNAPSHOTS, _FEED_VISIBLE, REACTIONS  # noqa: E402,F401
 from .fchannel_feed import _feed_hearts, _feed_comments, _feed_order, _feed_rows, _feed_account  # noqa: E402,F401
 from .fchannel_feed import _save_feed, feed_page, feed_post, _feed_cards, _reactions, set_reaction  # noqa: E402,F401
 from .fchannel_feed import set_heart, visit, mark_seen, _review, HOT, TALK_AGE, TALK_MIN, _faces, _top  # noqa: E402,F401

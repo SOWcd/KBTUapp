@@ -56,6 +56,13 @@
     put({ ...c, section: s, sectionAi: false }); haptic.ok();
     try { put(await api.setChatSection(c.id, s)); } catch { put(c); haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
+  // the group chats read for announcements (server groupfind.py), each with its switch
+  let groups = $state<{ id: number; title: string; name: string; on: boolean }[]>([]);
+  $effect(() => { if (admin) api.readGroups().then((l) => (groups = l)).catch(() => {}); });
+  async function readGroup(g: (typeof groups)[number], on: boolean) {
+    g.on = on; haptic.select();
+    try { await api.readGroup(g.id, on); } catch { g.on = !on; haptic.error(); say(t('common.error'), 'warning_3d'); }
+  }
   let chatForm = $state(false);
   let nch = $state({ title: '', url: '', kind: 'group' as Chat['kind'], school: '', course: 0 });
   async function addChat(ev: Event) {
@@ -138,6 +145,16 @@
           <Button kind="primary" size="m" full type="submit" loading={busy} disabled={!nch.url.trim()}>{sw('adm.chatAdd')}</Button>
         </div>
       </form>
+    {/if}
+
+    {#if groups.length}
+      <Section title={sw('adm.groupReads')} count={groups.filter((g) => g.on).length}>
+        <Group footnote={sw('adm.groupReadsLead')}>
+          {#each groups as g (g.id)}
+            <Row title={g.title} subtitle={g.name ? '@' + g.name : undefined} accessory="switch" checked={g.on} onchange={(on) => readGroup(g, on)} />
+          {/each}
+        </Group>
+      </Section>
     {/if}
   </div>
 </Sheet>

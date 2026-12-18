@@ -43,6 +43,11 @@ it('displays the server payload and opens its screen on a tap from a cold start'
   expect(postMessage).toHaveBeenCalledWith({ pushStart: 'ev_42' });
 });
 
+it("shows the template's own title over its words", async () => {
+  await fire('push', { data: { json: () => ({ title: 'New friend', body: 'A B: now you see who goes where', start: 'friends' }) } });
+  expect(showNotification).toHaveBeenCalledWith('New friend', expect.objectContaining({ body: 'A B: now you see who goes where' }));
+});
+
 it('focuses the open app and sends its deep link without a reload', async () => {
   const postMessage = vi.fn(), focus = vi.fn().mockResolvedValue({ postMessage });
   matchAll.mockResolvedValue([{ url: scope + '?lang=en', frameType: 'top-level', focus }]);

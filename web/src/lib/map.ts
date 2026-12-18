@@ -23,7 +23,8 @@ export const SPOTS: Spot[] = [
   // Uni-Q's named rooms (all of them in Places, to route to and from; short names), known by name in any language
   { k: 'library', room: '158' },
   { k: 'career', room: '152' },
-  { k: 'students', room: '155' },
+  { k: 'students', room: '729' },
+  { k: 'psychologist', room: '155' },
   { k: 'site', room: '180' },
   { k: 'energy', room: '356' },
   { k: 'marine', room: '255' },
@@ -110,8 +111,11 @@ export function namedSpot(place: string): Spot | null {
  *  KBTU"), so a place the list calls by its name never opens the map with nothing marked */
 export const placeSpot = (place: string): Spot | null => spotOf(place) ?? namedSpot(place);
 
-/** Where an event's place leads: a room on our map, the second building or the dorm in 2GIS, a place on campus the
- *  map can't point at (plain text), else 2GIS (its link, or a search for the typed name). */
+const OFF_CAMPUS = /^(?:platforma|halyk arena|dostyk plaza)$/i;
+// Street and house number, including forms such as "Abaya 157/3 #2".
+const STREET_ADDRESS = /\p{L}[.,]?\s+\d+[\p{L}]?(?:[/-]\d+[\p{L}]?)?(?:\s*#\d+)?(?:$|,)/u;
+
+/** An event's route uses the campus map, a known off-campus venue, a street address or the organizer's 2GIS link. */
 export function eventPlace(place: string, url?: string | null) {
   const text = place.trim();
   if (atBldg2(text)) return { kind: 'bldg2', url: BLDG2_2GIS } as const;
@@ -119,10 +123,12 @@ export function eventPlace(place: string, url?: string | null) {
   const floor = floorOf(text);
   if (floor != null) return { kind: 'room', floor } as const;
   if (url && isGisLink(url)) return { kind: 'elsewhere', url } as const; // the organizer's own link beats a name
+  const away = awayOf(text);
+  if (away) return { kind: 'elsewhere', url: away.url } as const;
+  if (OFF_CAMPUS.test(text) || STREET_ADDRESS.test(text)) return { kind: 'elsewhere', url: `https://2gis.kz/almaty/search/${encodeURIComponent(text)}` } as const;
   const spot = namedSpot(text);
   if (spot) return { kind: 'room', floor: spot.f ?? floorOf(spot.room) } as const; // a named place: on our map too
   if (spotOf(text) || CAMPUS_WORDS.test(text)) return { kind: 'campus' } as const;
-  if (text) return { kind: 'elsewhere', url: `https://2gis.kz/almaty/search/${encodeURIComponent(text)}` } as const;
   return null;
 }
 

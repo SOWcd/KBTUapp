@@ -9,10 +9,12 @@
   import { compact } from '../../lib/chats';
   import { t } from '../../lib/i18n/index.svelte';
 
-  let { tree, base = 0, onplace }: { tree: ChatTree; base?: number; onplace?: (c: TreeChat, at: Element) => void } = $props();
+  import { menuAction, type MenuItem } from '../../ui/menu';
+
+  let { tree, base = 0, onplace }: { tree: ChatTree; base?: number; onplace?: (c: TreeChat) => MenuItem[] } = $props();
   const rows = $derived(treeRows(tree, base));
   const state = (c: TreeChat) => (c.sync === 'on' ? 'on' : c.sync === 'paused' ? 'paused' : c.bot ? null : 'noBot');
-  const movable = (c: TreeChat | null): c is TreeChat => !!onplace && !!c && c.id != null && c.by !== 'sync';
+  const movable = (c: TreeChat | null): c is TreeChat => !!onplace && !!c && c.id != null && (c.by !== 'sync' || c.place === 'main');
 </script>
 
 {#snippet end(c: TreeChat)}
@@ -46,8 +48,11 @@
 
 {#each rows as r (r.key)}
   {@const chat = r.kind === 'main' || r.kind === 'chat' ? r.chat : null}
-  {#if movable(chat)}
-    <button class="tr" class:top={r.depth === base} style:--d={r.depth} onclick={(e) => onplace?.(chat, e.currentTarget)}>{@render row(r)}</button>
+  {@const action = movable(chat) ? menuAction(onplace?.(chat) ?? []) : null}
+  {#if action}
+    <button class="tr" class:top={r.depth === base} style:--d={r.depth} aria-haspopup={action.haspopup} onclick={action.run}>
+      {@render row(r)}{#if !action.haspopup}<span>{action.label}</span>{/if}
+    </button>
   {:else}
     <div class="tr" class:top={r.depth === base} style:--d={r.depth}>{@render row(r)}</div>
   {/if}

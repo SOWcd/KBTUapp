@@ -9,7 +9,7 @@ from kbtu.logic import stats
 from test_core import DB, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 MONDAY = 20003  # an Almaty day number that is a Monday
-at = lambda day, hour=10: day * 86400 - 5 * 3600 + hour * 3600  # noqa: E731
+at = lambda day, hour=10: logic.core.day_start(day * 86400) + hour * 3600  # noqa: E731
 
 
 def totals(con) -> dict:
@@ -61,6 +61,8 @@ def test_android_page_throttled_per_address(env, monkeypatch):
     c, _ = env
     con = db.connect(DB[0])
     monkeypatch.setattr(stats, "PAGE_PER_IP", 2)
+    start = logic.core.now()
+    set_clock(monkeypatch, lambda: start)  # a minute rollover mid-test would reset the per-address count
     for _ in range(5):
         c.post("/api/stats/andr?k=page", headers={"cf-connecting-ip": "10.0.0.7"})
     assert totals(con)["andr.page"] == 2                                   # this address, this minute
@@ -128,6 +130,7 @@ def test_no_person_is_stored(env, con):
 def test_web_names_match_the_allowlist():
     src = (Path(__file__).parents[2] / "web/src/lib/stats.ts").read_text(encoding="utf-8")
     assert set(re.findall(r"'((?:tab|sheet|do|from)\.[a-z]+)'", src)) == {*stats.SCREENS, *stats.ACTIONS, *stats.SOURCES}
+    assert set(re.findall(r"'(lock\.[a-z]+)'", src)) == set(stats.LOCKS)
     edges = lambda name: len(re.search(rf"{name} = \[(.*?)\]", src).group(1).split(","))  # noqa: E731  (one bucket more than edges)
     assert edges("SESS_EDGES") + 1 == len(stats.SESSIONS) and edges("DAY_EDGES") + 1 == len(stats.DAY_TIMES)
     assert {"uniq.do.qr", "uniq.tab.club", "sess.6", "time.6"} <= stats.KEYS and "uniq.from.qr" not in stats.KEYS and "sess.7" not in stats.KEYS
@@ -371,6 +374,18 @@ def test_layout_buckets_by_platform(env):
         "web_ios_safari tg x: fullscreen 0/0", "  innerHeight - visualViewport.height: 9-16 1",
         "web_ios_standalone tg x: fullscreen 0/0", "  status bar black-translucent 1/1", "  screen.height - innerHeight: 65+ 1",
         "  innerHeight - #app bottom, resized: 0 1"]
+
+
+def test_launch_shift_is_a_bounded_boolean_and_visible_in_layout_report(env):
+    c, _ = env
+    stats._spent.clear()
+    con = db.connect(DB[0])
+    con.execute("DELETE FROM usage_days")
+    post(c, 13, {"lay.web_ios_standalone.x.shift.1": 99, "lay.web_ios_standalone.x.shift.0": 1,
+                 "lay.web_ios_standalone.x.shift.-8": 1, "lay.web_ios_standalone.x.shift.59": 1,
+                 "lay.web_ios_standalone.x.shift.user13": 1, "lay.ios.x.shift.1": 1})
+    assert totals(con) == {"lay.web_ios_standalone.x.shift.1": 1, "lay.web_ios_standalone.x.shift.0": 1}
+    assert "  launch root shifted 1/2" in stats.layout(con, 1).split("\n")
 
 
 def test_hero_kinds_counted_without_an_item(env):

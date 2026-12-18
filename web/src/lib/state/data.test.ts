@@ -90,6 +90,21 @@ it('keeps published gallery pages and local changes when a later page fails', as
   expect(gallery.mock.calls).toEqual([[], [4], [3], [3]]);
 });
 
+it('discards a Gallery response for a role the current student has lost', async () => {
+  const me = session.me!;
+  const page = deferred<GalleryPage>();
+  gallery.mockReturnValueOnce(page.promise);
+  session.me = { ...me, role: 'moderator' };
+  data.galleryPost = null;
+  try {
+    const loading = loadGallery();
+    session.me = { ...me, role: 'user' };
+    page.resolve({ photos: [], more: false, post: { placeConsent: false } });
+    await loading;
+    expect(data.galleryPost).toBeNull();
+  } finally { session.me = me; }
+});
+
 it("a guest's touch on someone's face sends no request: the server refuses guests their card", async () => {
   const me = session.me!;
   session.me = { ...me, student: null } as typeof me;

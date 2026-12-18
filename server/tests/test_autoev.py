@@ -18,6 +18,12 @@ from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 RU = "\u041f\u0440\u0438\u0445\u043e\u0434\u0438\u0442\u0435 \u043d\u0430 \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u043c\u0438\u043a\u0440\u043e\u0444\u043e\u043d"  # "come to the open mic"
 
 
+@pytest.fixture(autouse=True)
+def _clock(monkeypatch):
+    now = logic.core.at("2026-12-06", "00:21")
+    monkeypatch.setattr(time, "time", lambda: now)  # model dates, daily caps and assertions share one day
+
+
 @pytest.mark.parametrize("text, ok", [
     (RU + " 21 \u043d\u043e\u044f\u0431\u0440\u044f, \u0430\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f 305, \u0431\u0443\u0434\u0435\u0442 \u043c\u043d\u043e\u0433\u043e \u043c\u0443\u0437\u044b\u043a\u0438", True),  # 21 November
     (RU + " \u0437\u0430\u0432\u0442\u0440\u0430, \u0430\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f 305, \u0431\u0443\u0434\u0435\u0442 \u043c\u043d\u043e\u0433\u043e \u043c\u0443\u0437\u044b\u043a\u0438", True),  # tomorrow
@@ -48,7 +54,7 @@ def _setup(env):
 
 
 def _day(days: int) -> str:
-    return time.strftime("%Y-%m-%d", time.gmtime(time.time() + autoev.TZ + days * 86400))
+    return time.strftime("%Y-%m-%d", time.gmtime((logic.core.day_of(logic.now()) + days) * 86400))
 
 
 def _model(monkeypatch, answers: list):
@@ -93,7 +99,7 @@ def test_one_call_to_a_draft(env, monkeypatch):
     assert "Today is " in calls[0][0]["content"] and '{"event": false}' in calls[0][0]["content"] and calls[0][1]["content"] == TEXT
     e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
     assert (e["status"], e["org_id"], e["title"], e["place"], e["emoji"], e["color"], e["created_by"]) == ("draft", 1, "Open mic night", "305", "microphone_3d", "#7C4DFF", None)
-    assert time.strftime("%Y-%m-%d %H:%M", time.gmtime(e["starts_at"] + autoev.TZ)) == f"{_day(1)} 19:00"
+    assert e["starts_at"] == logic.core.at(_day(1), "19:00")
     # looked at once: an edit or a second look calls no model
     assert _look(con, cfg, pid, TEXT) is None and len(calls) == 1
     # the President hears it once, a button into the club's Studio; quiet once published
@@ -127,7 +133,7 @@ def test_not_an_event_past_or_failed(env, monkeypatch):
 
 def test_duplicates(env, monkeypatch):
     c, cfg, con, _ = _setup(env)
-    calls = _model(monkeypatch, [_form(), _form(title="OPEN MIC NIGHT!"), _form(title="Chess club meeting"), _form(day=2)])
+    calls = _model(monkeypatch, [_form(), _form(title="OPEN MIC NIGHT!"), _form(title="Chess club meeting", start="21:00"), _form(day=2)])
     assert _look(con, cfg, _post(con, 1, TEXT), TEXT)
     assert _look(con, cfg, _post(con, 2, "2 " + TEXT), "2 " + TEXT) is None          # the same day, a like title
     assert _look(con, cfg, _post(con, 3, "3 " + TEXT), "3 " + TEXT)                  # the same day, another event
@@ -218,7 +224,7 @@ def _on_disk(root, path):
 
 def test_cover_from_the_posts_picture(env, monkeypatch):
     c, cfg, con, ids = _setup(env)
-    _model(monkeypatch, [_form(), _form(title="Chess night"), _form(title="Quiz")])
+    _model(monkeypatch, [_form(), _form(title="Chess night", start="21:00"), _form(title="Quiz", start="22:00")])
     pic, root = _pic(cfg)
     pid = mirror.take(con, 500, mirror.Msg(id=1, date=logic.now(), text=TEXT, photo=pic))
     eid = _look(con, cfg, pid, TEXT)
@@ -241,7 +247,7 @@ def test_cover_from_the_posts_picture(env, monkeypatch):
 
 def test_cover_when_the_photo_comes_later(env, monkeypatch):
     c, cfg, con, ids = _setup(env)
-    _model(monkeypatch, [_form(), _form(title="Chess night")])
+    _model(monkeypatch, [_form(), _form(title="Chess night", start="21:00")])
     pic, _ = _pic(cfg, 800, 400)
     eid = _look(con, cfg, mirror.take(con, 500, mirror.Msg(id=1, date=logic.now(), text=TEXT, grouped=9)), TEXT)
     assert _cov(con, eid)["cover_file_id"] is None
@@ -289,7 +295,7 @@ def test_dismiss_keeps_the_posts_picture(env, monkeypatch):
 
 def test_post_taken_down_after(env, monkeypatch):
     c, cfg, con, ids = _setup(env)
-    _model(monkeypatch, [_form(), _form(title="Chess night")])
+    _model(monkeypatch, [_form(), _form(title="Chess night", start="21:00")])
     pic, root = _pic(cfg)
     pic2, _ = _pic(cfg, rgb=(10, 200, 10))
     pid = mirror.take(con, 500, mirror.Msg(id=1, date=logic.now(), text=TEXT, photo=pic))
@@ -323,17 +329,18 @@ def test_a_meeting_link_makes_it_online(env, monkeypatch):
 
 
 def _dm(days: int) -> str:
-    return time.strftime("%d.%m", time.gmtime(time.time() + autoev.TZ + days * 86400))
+    return time.strftime("%d.%m", time.gmtime((logic.core.day_of(logic.now()) + days) * 86400))
 
 
 @pytest.mark.parametrize("text, start, ok", [
     (TEXT, "19:00", True),                                                                   # tomorrow at 19:00
-    (f"The talk is on {_dm(1)} at 19.00 in hall 305, everyone is welcome to come", "19:00", True),
+    ("The talk is on {tomorrow} at 19.00 in hall 305, everyone is welcome to come", "19:00", True),
     (TEXT, "20:00", False),                                                                  # the model's time isn't in the post
-    (f"The talk is on {_dm(2)} at 19:00 in hall 305, everyone is welcome to come", "19:00", False),  # another day
+    ("The talk is on {later} at 19:00 in hall 305, everyone is welcome to come", "19:00", False),  # another day
     ("Open mic night at 19:00 in hall 305, bring your guitar and your best songs", "19:00", False),  # no day said
 ])
 def test_clear(text, start, ok):
+    text = text.format(tomorrow=_dm(1), later=_dm(2))  # dates are resolved under the test's clock, not during collection
     assert autoev.clear(text, autoev.at(_day(1), start), logic.now()) is ok
     assert autoev.clear(text, autoev.at(_day(1), start), logic.now() - 86400 * 9) is (ok and "tomorrow" not in text)  # a word counts from the post's day
 
@@ -357,7 +364,7 @@ def test_trusted_org_publishes(env, monkeypatch):
     assert [tuple(r) for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'new_event'")] == [(ids["out"],)]
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'auto_event'").fetchone()
     assert [tuple(r) for r in con.execute("SELECT target FROM audit_log WHERE action = 'event_autopublish'")] == [(f"event:{eid}",)]
-    assert not [x for x in c.get("/api/admin/inbox", headers=tma(60)).json()["items"] if x["kind"] == "autoev"]
+    assert [x for x in c.get("/api/admin/inbox", headers=tma(60)).json()["items"] if x["kind"] == "autoev"]  # Admin can still hide it
     t2 = "Quiz " + TEXT  # the model's 20:00 is not what the post says
     e2 = _look(con, cfg, _post(con, 2, t2), t2)
     t3 = f"Chess night on {_dm(2)} at 19:00 in hall 305, everyone is welcome to come"
@@ -418,3 +425,37 @@ def test_private_guests_never_shown(env, monkeypatch):
     assert inv[ids["mem"]] == "none"
     inv = {x["person"]["id"]: x["state"] for x in c.get(f"/api/events/{evs[1]}/invites", headers=tma(40)).json()}
     assert inv[ids["mem"]] == "going"
+
+
+def test_leaderless_org_publishes_and_dedupes(env, monkeypatch):
+    """An org nobody in the app can publish for: its found event goes out at once; the same announcement in another
+    language (another title, 15 minutes off) is no second event; a past or titleless one is no event."""
+    c, cfg, con, ids = _setup(env)
+    con.execute("DELETE FROM org_members WHERE org_id = 1")
+    _model(monkeypatch, [_form(), _form(title="\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u043c\u0438\u043a\u0440\u043e\u0444\u043e\u043d", start="19:15")])
+    eid = _look(con, cfg, _post(con, 1, TEXT), TEXT)
+    assert _status(con, eid) == "published"
+    assert c.get(f"/api/events/{eid}", headers=tma(40)).status_code == 200
+    assert _look(con, cfg, _post(con, 2, TEXT + " ru"), TEXT + " ru") is None
+    assert [x["key"] for x in c.get("/api/admin/inbox", headers=tma(60)).json()["items"] if x["kind"] == "autoev"] == [f"autoev:{eid}"]  # Admin can still dismiss it
+    assert c.delete(f"/api/admin/events/{eid}", headers=tma(60)).status_code == 204
+
+
+def test_publish_due(env, monkeypatch):
+    """Hourly: a led org's untouched draft goes out after 12 h (not before, not once saved); a leaderless org's old
+    draft at once; one whose start passed stays."""
+    c, cfg, con, ids = _setup(env)
+    _model(monkeypatch, [_form(), _form(title="Quiz", day=2), _form(title="Talk", day=3)])
+    a, b, d = (_look(con, cfg, _post(con, i, f"{TEXT} {i}"), f"{TEXT} {i}") for i in (1, 2, 3))
+    assert autoev.publish_due(con) == 0
+    old = logic.now() - 13 * 3600
+    con.execute("UPDATE events SET created_at = ?, updated_at = ? WHERE id IN (?, ?)", (old, old, a, b))
+    con.execute("UPDATE events SET updated_at = ? WHERE id = ?", (old + 60, b))  # a person saved it
+    con.execute("DELETE FROM meta WHERE key = 'autoev_due'")
+    assert autoev.publish_due(con) == 1
+    assert [_status(con, x) for x in (a, b, d)] == ["published", "draft", "draft"]
+    assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'event_autopublish_due'").fetchone()[0] == 1
+    con.execute("DELETE FROM org_members WHERE org_id = 1")  # nobody can publish any more: every draft goes, any age
+    con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (logic.now() - 60, d))
+    con.execute("DELETE FROM meta WHERE key = 'autoev_due'")
+    assert autoev.publish_due(con) == 1 and [_status(con, x) for x in (b, d)] == ["published", "draft"]

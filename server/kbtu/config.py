@@ -36,8 +36,10 @@ class Config:
     # logic/tgcomments.py); 0: all of it off. Never the events channel's group: the bot would take its post copies as
     # this group's and never comment under them
     tgc_chat: int = 0
+    forum_group: int = 0        # FORUM_GROUP: the same discussion group; tgc_chat is the existing bot setting
     # the forum channel itself (@KBTUappForum's chat id, -100...): students post from the app, the bot publishes after
     # the AI's or a moderator's yes (logic/fchannel.py); 0: off
+    forum_plus: bool = False    # FORUM_PLUS=1: private answers and the answer guarantee; off until text approval
     forum_channel: int = 0
     # MS_AGE_CUTOFF=MM-DD (e.g. 06-01): free 1st-year seats only for a Microsoft account made on or after that day of
     # the academic year's first calendar year (logic/core.py first_year_free); empty: the date is only recorded
@@ -59,6 +61,7 @@ class Config:
     # the bundle or the logs (repr=False). DONATE_RECIPIENT: the name + initial Kaspi prints for that phone's owner;
     # empty: every donation needs the creator's review
     donate_phone: str = field(default="", repr=False)
+    stt_url: str = ""           # STT_URL: our own speech-to-text service (the assistant's mic); unset: no voice input
     donate_recipient: str = field(default="", repr=False)
     # VOLUNTEERS=<club slug>: that club's volunteers ledger (logic/vol.py); empty: off
     volunteers: str = ""
@@ -85,6 +88,8 @@ class Config:
     reports: bool = False
     # LIBRARY=1: library seats for everyone (logic/library.py, privacy policy section 16); staff: admins and moderators only
     library: str = ""
+    # PSYCH=1: booking KBTU's psychologist in the app (bookings.py) for every student; unset: the creator alone; 0: off
+    psych: str = ""
     # ROOMS_FILE: the map's "free now", the timetable's busy rooms (tools/rooms.py), next to the database by default; no file: off
     rooms_file: str = ""
     # SUBJECTS_FILE: the subjects' cards (tools/subjects.py: names, codes, credits, school only), next to the database by default; no file: off
@@ -132,14 +137,18 @@ class Config:
     enable_kbtu_signin: bool = True
     # ENABLE_PENPAL=1: the anonymous New Year pen pal (logic/penpal.py), its routes and its row; off by default
     enable_penpal: bool = False
+    # ENABLE_CHESS_TOURNAMENTS=1: Chess Larpers tournaments (logic/chess_tournament.py), their routes, links and lobby row; off by default
+    enable_chess_tournaments: bool = False
+    enable_mc_smp: bool = False  # ENABLE_MC_SMP=1: the seasonal Minecraft applications
+    mc_smp_org: str = ""  # MC_SMP_ORG: the existing organizer org slug; empty refuses applications
     # MEMBERS_MAIL_FROM + SMTP_HOST, only with ENABLE_KBTU_SIGNIN=0: people confirm themselves against the organiser's
     # member list by a one-time code sent to their listed e-mail (logic/memberlist.py); either empty: off
     members_mail_from: str = ""
 
     def __post_init__(self) -> None:
         if not self.enable_forum:
-            for name, off in (("forum", False), ("forum_founder", False), ("forum_channel", 0),
-                              ("tgc_chat", 0), ("subjects_file", "")):
+            for name, off in (("forum", False), ("forum_founder", False), ("forum_plus", False), ("forum_channel", 0),
+                              ("tgc_chat", 0), ("forum_group", 0), ("subjects_file", "")):
                 object.__setattr__(self, name, off)
 
 
@@ -209,6 +218,7 @@ def load() -> Config:
     # open leaves an empty folder; a fresh database there would look like a working app with nobody in it
     if env.get("DB_MUST_EXIST") == "1" and not Path(db_path).is_file():
         raise SystemExit(f"{db_path} is missing (vault locked?). A brand-new install sets DB_MUST_EXIST=0 once")
+    forum_group = int((env.get("FORUM_GROUP") or env.get("TG_COMMENTS_CHAT") or "").strip() or 0)
     return Config(
         bot_token=token,
         token_key=key,
@@ -225,20 +235,23 @@ def load() -> Config:
         # these fields read the variable of their own name in capitals: CF_ACCOUNT_ID, TIKTOK=1, APPEALS=staff, ...
         **{f: s(f.upper()) for f in ("cf_account_id", "cf_ai_token", "cf_zone_id", "cf_purge_token", "tg_api_id", "tg_api_hash",
                                       "tg_session", "ai_chain", "ig_token", "apns_key_id", "apns_team_id", "apple_team_id",
-                                      "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user")},
-        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_penpal")},
+                                      "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user", "psych", "mc_smp_org")},
+        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp")},
         **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "appeals", "ask", "gallery", "library")},
         **{f: s(f.upper()).replace("\\n", "\n") for f in ("apns_key", "vapid_key")},  # a PEM's newlines written as \n
         **{f"{p}_key": s(f"{p.upper()}_API_KEY") for p in ("openrouter", "groq", "apinex", "gemini")},
         **{f"wallet_{k}": s(f"WALLET_PASS_{k.upper()}") for k in ("cert", "key", "type_id")},
         forum=env.get("FORUM", "0") == "1",
         forum_founder=env.get("FORUM", "0") == "founder",
-        tgc_chat=int((env.get("FORUM_GROUP") or env.get("TG_COMMENTS_CHAT") or "").strip() or 0),  # Accept TG_COMMENTS_CHAT so existing deployments can keep their configuration.
+        tgc_chat=forum_group,  # Accept TG_COMMENTS_CHAT so existing deployments can keep their configuration.
+        forum_group=forum_group,
         forum_channel=int(s("FORUM_CHANNEL") or 0),
+        forum_plus=s("FORUM_PLUS") == "1",
         ms_age_cutoff=_month_day(s("MS_AGE_CUTOFF")),
         munito_keys=tuple(k for k in (s(f"MUNITO_API_KEY{n}") for n in ("", *map(str, range(2, 10)))) if k),  # KEY, KEY2..KEY9
         assist_lead=s("ASSIST_LEAD").lower(),
         donate_phone=_kz_phone(s("DONATE_PHONE")),
+        stt_url=s("STT_URL"),
         donate_recipient=s("DONATE_RECIPIENT")[:120],
         volunteers=s("VOLUNTEERS").lower(),
         docs="fts" if s("DOCS") == "1" else "",

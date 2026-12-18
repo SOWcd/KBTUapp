@@ -7,13 +7,13 @@
   import { onMount } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import { achHow, activistBars, artOf, awardTier, isCoin, isMedal, isMedallion, isRound, metalLetter, metalOf, variantHow, variantName, type ShelfItem } from '../../lib/awards';
-  import { removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { t, tn } from '../../lib/i18n/index.svelte';
+  import { close, removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { t, tn, type Key } from '../../lib/i18n/index.svelte';
   import { dayMonth } from '../../lib/time';
   import Share from '@lucide/svelte/icons/share';
   import { haptic, onAndroid, shareCard } from '../../lib/tg';
   import { shareInvite } from '../../lib/friends';
-  import { phrase } from '../../lib/state/data.svelte';
+  import { loadMyCard, phrase } from '../../lib/state/data.svelte';
   import { glass, recenter } from '../../ui/glass';
   import Award from '../../ui/Award.svelte';
   import { paintCoinBack } from '../../ui/coinback';
@@ -21,6 +21,10 @@
   import { nameOf } from '../../lib/short';
   import { session } from '../../lib/state/session.svelte';
   import Megaphone from '@lucide/svelte/icons/megaphone';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import { api, ApiErr } from '../../lib/api';
+  import { locate } from '../../lib/locate';
+  import { sheets } from '../../lib/state/sheets';
   import Medal from '@lucide/svelte/icons/medal';
   import BadgeCheck from '@lucide/svelte/icons/badge-check';
   import ShieldIcon from '@lucide/svelte/icons/shield'; // plain: a check reads as "verified"
@@ -37,6 +41,30 @@
   // "Recruiter" is earned by my invite link: the link right here (no hunting for it on Me)
   const ref = $derived(mine && a?.code === 'referral' ? session.me?.referrals : null);
   const invite = () => act((on) => (inviting = on), () => shareInvite(() => (inviting = false)));
+  // "Sunday at KBTU": the phone's location once, on a Sunday in Almaty, after its own yes; the server checks and forgets it
+  const sunday = $derived(a?.code === 'sunday' && !a.level && !!session.me?.student);
+  let finding = $state(false), agreed = false;
+  async function here() {
+    if (new Date(Date.now() + 5 * 3600_000).getUTCDay() !== 0) { haptic.warn(); say(t('sun.when'), 'spiral_calendar_3d'); return; }
+    if (!agreed && !(agreed = await sheets.ask({ title: t('sun.consent'), text: t('sun.consentText'), ok: t('sun.allow'), cancel: t('common.cancel') }))) return;
+    await act((on) => (finding = on), async () => {
+      const at = await locate();
+      const sorry = (k: Key) => { haptic.warn(); say(t(k), 'pleading_face_3d'); };
+      if (typeof at === 'string') return sorry(at === 'denied' ? 'sun.denied' : 'sun.noFix');
+      try {
+        const r = await api.sundayHere(at);
+        if (session.me) session.me = { ...session.me, unlocked: r.unlocked };
+        haptic.ok(); close(overlay.id); sheets.celebrate(); void loadMyCard();
+      } catch (e) {
+        const k = e instanceof ApiErr ? `${e.code} ${e.message}` : '';
+        if (k === 'conflict accuracy') sorry('sun.weak');
+        else if (k === 'conflict outside') sorry('sun.outside');
+        else if (k === 'rate_limited sunday') sorry('sun.limit');
+        else if (k === 'closed sunday') sorry('sun.when'); // the phone's clock is wrong
+        else throw e;
+      }
+    });
+  }
   // Donation awards stay private; Chief activist's tier can out an anonymous writer
   const canShare = $derived(mine && !!a && a.level > 0 && !['supporter', 'activist', 'sponsor'].includes(a.code));
   // every level side by side under the progress: a tap shows that level's medal in the hero spot, a
@@ -278,9 +306,10 @@
   {/if}
 
   <!-- small glass pills in the medal's metal, right under it, not a wide button at the bottom -->
-  {#if ref || canShare}
+  {#if ref || canShare || sunday}
     <div class="acts up" style:--glow={glow || GLOW[0]}>
       {#if ref}<button class="pill glass glass-pill main" use:glass disabled={inviting} onclick={invite}><Megaphone size={17} />{t('ref.invite')}</button>{/if}
+      {#if sunday}<button class="pill glass glass-pill main" use:glass disabled={finding} aria-busy={finding} onclick={here}><MapPin size={17} />{t(finding ? 'sun.finding' : 'sun.here')}</button>{/if}
       {#if canShare}<button class="pill glass glass-pill" class:main={!ref} use:glass disabled={sharing} onclick={shareIt}><Share size={17} />{t('aw.share')}</button>{/if}
     </div>
   {/if}

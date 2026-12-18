@@ -59,14 +59,25 @@ for (const [w, h] of SIZES) {
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await shot(p, '7-focus');
-    // the campus map, from the quick launch; its "free now" rooms are off on this server: 404 by design (client.ts mapRooms)
+    // the campus map, from the right pill; its "free now" rooms are off on this server: 404 by design (client.ts mapRooms)
     p.allow(/\/api\/map\/rooms 404$/);
     p.allow(/status of 404 \(Not Found\)$/);
     const menu = page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true });
-    if (await menu.isVisible()) {
-      await menu.click();
-      const map = page.getByRole('menuitem', { name: tr('map.open'), exact: true });
-      if (await map.isVisible()) { await map.click(); await page.waitForTimeout(2500); await shot(p, '8-map'); }
-    }
+    if (await menu.isVisible()) { await menu.click(); await page.getByRole('menuitem', { name: tr('map.open'), exact: true }).click(); await page.waitForTimeout(2500); await shot(p, '8-map'); }
+  });
+}
+
+// the photo viewer's bottom panel in its three looks (screens/sheets/PhotoViewer.svelte), at a phone's size: pictures only
+for (const film of ['still', 'glide', 'line']) {
+  test(`viewer ${film}`, async ({ page, open }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const p = await settled(await open('Ali'));
+    await page.evaluate((v) => localStorage.setItem('kb-film', v), film);
+    await page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true }).click();
+    await page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
+    await page.getByRole('region', { name: tr('gallery.title'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).nth(2).click();
+    await expect(page.locator(`.film.${film}`)).toBeVisible();
+    await page.waitForTimeout(800);
+    await shot(p, `viewer-${film}`);
   });
 }

@@ -11,6 +11,7 @@
   import { removeOverlay, close, hideChrome, type Overlay } from '../lib/state/ui.svelte';
   import { fitTitle, largeTitle } from './title';
   import { unsent } from './guard';
+  import { phoneSwipes } from '../lib/tg';
 
   //   bare: no large title of ours, the page brings its own (Studio's club header) and says when it scrolls away
   //   keeps: its fields write straight into the form under it (a form's sub-page): Back leaves with them, nothing to ask
@@ -64,8 +65,9 @@
   });
 
   // a swipe from the left edge follows the finger; past a third of the width (or a flick) it goes, else it springs back
+  // (phoneSwipes: the phone's own swipe does it, and ours under it was a second page moving)
   let t0 = 0;
-  function down(e: PointerEvent) { if (e.clientX < 24 && !(e.target as Element).closest('button, input, a')) { x0 = e.clientX; t0 = e.timeStamp; el.setPointerCapture(e.pointerId); } }
+  function down(e: PointerEvent) { if (!phoneSwipes && e.clientX < 24 && !(e.target as Element).closest('button, input, a')) { x0 = e.clientX; t0 = e.timeStamp; el.setPointerCapture(e.pointerId); } }
   function move(e: PointerEvent) { if (x0 == null) return; dx = Math.max(0, e.clientX - x0); el.style.transform = `translate3d(${dx}px,0,0)`; }
   function up(e: PointerEvent) {
     if (x0 == null) return;

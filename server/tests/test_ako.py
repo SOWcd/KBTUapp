@@ -11,7 +11,7 @@ from pathlib import Path
 from PIL import Image
 
 from kbtu import db
-from kbtu.logic import ako
+from kbtu.logic import ako, core
 from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
 
 HEAD, MEMBER, STRANGER = 11, 12, 13
@@ -31,7 +31,7 @@ def _pdf() -> bytes:
 
 
 def _day(t: int, days: int) -> str:
-    return time.strftime("%Y-%m-%d", time.gmtime(t + days * 86400 + 5 * 3600))
+    return time.strftime("%Y-%m-%d", time.gmtime((core.day_of(t) + days) * 86400))
 
 
 def _setup(env, monkeypatch):

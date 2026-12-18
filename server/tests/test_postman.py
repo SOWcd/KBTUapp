@@ -209,7 +209,7 @@ def test_relinked_recipient_waits_for_a_fresh_snapshot(notice, monkeypatch, when
     if when == "snapshot":
         move()
     else:
-        def moved(con, message):
+        def moved(con, message, *rest):
             result = render(con, message)
             move()
             return result
@@ -362,10 +362,10 @@ def test_render_error_retires_only_its_row(queue, monkeypatch, caplog):
     bad = con.execute("SELECT id FROM bot_outbox WHERE user_id = (SELECT id FROM users WHERE tg_id = 2)").fetchone()[0]
     render = outbox._render
 
-    def broken(con, m):
+    def broken(con, m, *rest):
         if m["id"] == bad:
             raise ValueError("private payload must not enter logs")
-        return render(con, m)
+        return render(con, m, *rest)
 
     monkeypatch.setattr(outbox, "_render", broken)
     tg = Telegram()
@@ -385,10 +385,10 @@ def test_render_busy_database_keeps_the_row_for_its_lease(queue, monkeypatch):
     bad = con.execute("SELECT id FROM bot_outbox WHERE user_id = (SELECT id FROM users WHERE tg_id = 2)").fetchone()[0]
     render, busy = outbox._render, [True]
 
-    def locked(con, m):
+    def locked(con, m, *rest):
         if m["id"] == bad and busy[0]:
             raise sqlite3.OperationalError("database is locked")
-        return render(con, m)
+        return render(con, m, *rest)
 
     monkeypatch.setattr(outbox, "_render", locked)
     tg = Telegram()

@@ -20,6 +20,7 @@
   import { haptic, scanQr, shareCard } from '../../lib/tg';
   import { dayMonth, nowTs } from '../../lib/time';
   import { menu } from '../../ui/menu';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
   import { fold } from '../../ui/fold';
   import Pane from '../../ui/Pane.svelte';
   import Group from '../../ui/Group.svelte';
@@ -56,8 +57,9 @@
   let hitTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => () => clearTimeout(hitTimer));
   const seen = new Map<string, number>(); // a card left in view isn't "already has it" over and over: QR text -> grant id
+  let undoing = $state(false);
   // the camera rests while a grant runs and while anything (a menu, a confirm) covers this page
-  const paused = $derived(mode !== 'scan' || granting || overlays[overlays.length - 1]?.id !== overlay.id);
+  const paused = $derived(mode !== 'scan' || granting || undoing || overlays[overlays.length - 1]?.id !== overlay.id);
   function scanned(text: string) {
     if (seen.has(text)) return;
     granting = true;
@@ -81,10 +83,20 @@
   }
   $effect(() => { if (live === 'failed' && mode === 'scan') { mode = null; popup(); } });
   function stop() { haptic.tap(); mode = null; if (ran.length) changed(); }
-  function unscan(g: GrantItem) {
-    ran = ran.filter((x) => x.id !== g.id);
-    for (const [k, id] of seen) if (id === g.id) seen.delete(k);
-    api.ungrant(g.id).then(() => haptic.soft()).catch(fail);
+  async function unscan(g: GrantItem) {
+    if (undoing) return;
+    undoing = true;
+    try {
+      if (!(await sheets.ask({ title: t('aw.undoAllAsk', { n: 1 }), ok: t('aw.undo'), cancel: t('common.cancel'), danger: true }))) return;
+      const at = ran.findIndex((x) => x.id === g.id);
+      if (at < 0) return;
+      ran = ran.filter((x) => x.id !== g.id);
+      try {
+        await api.ungrant(g.id);
+        for (const [k, id] of seen) if (id === g.id) seen.delete(k);
+        haptic.soft();
+      } catch { ran.splice(Math.min(at, ran.length), 0, g); fail(); }
+    } finally { undoing = false; }
   }
   async function unscanAll() {
     if (!(await sheets.ask({ title: t('aw.undoAllAsk', { n: ran.length }), ok: t('aw.undoAll'), cancel: t('common.cancel'), danger: true }))) return;
@@ -172,14 +184,14 @@
       {#if ran.length}
         <div class="strip">
           {#each ran as g (g.id)}
-            <button class="ran" onclick={(e) => menu(e.currentTarget, [{ label: t('aw.undo'), destructive: true, onselect: () => unscan(g) }])}>
-              <Avatar person={g.person} size={48} tappable={false} /><span class="ellipsis">{g.person.name.split(' ')[0]}</span>
+            <button class="ran" disabled={undoing} aria-label={`${t('aw.undo')} · ${g.person.name}`} onclick={() => unscan(g)}>
+              <Avatar person={g.person} size={48} tappable={false} /><span class="ellipsis">{g.person.name.split(' ')[0]}</span><Undo2 size={16} />
             </button>
           {/each}
         </div>
       {/if}
       <div class="foot btns">
-        {#if ran.length > 1}<Button kind="gray" size="l" full onclick={unscanAll}>{t('aw.undoAll')}</Button>{/if}
+        {#if ran.length > 1}<Button kind="gray" size="l" full disabled={undoing} onclick={unscanAll}>{t('aw.undoAll')}</Button>{/if}
         <Button kind="primary" size="l" full onclick={stop}>{t('aw.done')}</Button>
       </div>
     </div>

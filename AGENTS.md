@@ -16,7 +16,7 @@ For any coding agent and for people. What the app is: [README.md](README.md). Be
 
 ```bash
 cd web && npm ci && npm run build          # fails if a bundle uses regex lookbehind (old iOS)
-cd server && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest pytest-xdist
+cd server && python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements-dev.txt
 .venv/bin/python tools/qa.py --port 8790   # a seeded server; prints a signed link per made-up person
 # the full suites run in CI on every PR; locally run only the file you touched:
 cd server && .venv/bin/python -m pytest -q -n auto tests   # ~5 min on 4 cores; one file ~1 min (schema built per process)

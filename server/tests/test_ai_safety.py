@@ -7,13 +7,14 @@ import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import datetime
 from types import SimpleNamespace as N
 
 import httpx
 import pytest
 
 from kbtu import ai, db, llm
-from kbtu.logic import ApiError, Viewer, assistant
+from kbtu.logic import ApiError, Viewer, assistant, core
 from helpers import _board_on, _club_runs, env, login, tma  # noqa: F401
 
 
@@ -108,6 +109,8 @@ def budget_db(tmp_path):
 @pytest.mark.parametrize("fault", ["connect", "locked", "corrupt"])
 @pytest.mark.parametrize("first", ["OK", "unusable", "timeout", 429, 413])
 def test_usage_telemetry_cannot_break_answers_or_fallback(chain, budget_db, monkeypatch, fault, first):
+    now = core.at("2026-12-06", "00:21")
+    monkeypatch.setattr(time, "time", lambda: now)  # corruption must be read even if wall-clock midnight passes
     with closing(db.connect(budget_db)) as con:
         if fault == "connect":
             def locked(path):
@@ -116,8 +119,7 @@ def test_usage_telemetry_cannot_break_answers_or_fallback(chain, budget_db, monk
         elif fault == "locked":
             con.execute("BEGIN IMMEDIATE")
         else:
-            key = "ai_use:" + time.strftime("%Y-%m-%d", time.gmtime(time.time() + 5 * 3600))
-            con.execute("INSERT INTO meta VALUES (?, 'invalid json')", (key,))
+            con.execute("INSERT INTO meta VALUES ('ai_use:2026-12-06', 'invalid json')")
 
         def respond(req):
             if req.url.host != "munitoeu.example":
@@ -133,19 +135,31 @@ def test_usage_telemetry_cannot_break_answers_or_fallback(chain, budget_db, monk
         assert asyncio.run(go()) == ("OK", chain[0 if first == "OK" else 1].name)
 
 
-def test_usage_still_counts_answers_failures_and_latency(budget_db):
+def test_usage_still_counts_answers_failures_and_latency(budget_db, monkeypatch):
+    now = core.at("2026-12-06", "00:21")
+    monkeypatch.setattr(time, "time", lambda: now)
     llm._count(budget_db, "groq:model", True, 42)
     llm._count(budget_db, "groq:model", False)
     with closing(db.connect(budget_db)) as con:
-        assert next(iter(llm.usage(con).values())) == {"groq:model": [1, 1, 42, 1]}
+        assert llm.usage(con) == {"2026-12-06": {"groq:model": [1, 1, 42, 1]}}
 
 
-def test_usage_day_is_almaty_day(budget_db, monkeypatch):
-    # 20:00 UTC on 4 December is 01:00 on the 5th in Almaty: the app's "today" (dateInput) is the 5th
-    monkeypatch.setattr(llm.time, "time", lambda: 1796414400.0)
-    llm._count(budget_db, "groq:model", True, 7)
+@pytest.mark.parametrize("previous, day", [("2026-12-05", "2026-12-06"), ("2026-12-31", "2027-01-01")])
+def test_usage_day_is_almaty_day(budget_db, monkeypatch, previous, day):
+    midnight = datetime.fromisoformat(f"{previous}T19:00:00Z").timestamp()
+    utc_midnight = datetime.fromisoformat(f"{day}T00:00:00Z").timestamp()
+    clock = [midnight - 1]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    # Before, at and after Almaty's midnight, then UTC midnight: only the first pair belongs to yesterday.
+    for stamp in (midnight - 1, midnight, midnight + 21 * 60, utc_midnight):
+        clock[0] = stamp
+        llm._count(budget_db, "groq:model", True, 7)
+        llm._count(budget_db, "groq:model", False, why="ReadTimeout")
     with closing(db.connect(budget_db)) as con:
-        assert list(llm.usage(con)) == ["2026-12-05"]
+        assert llm.usage(con) == {previous: {"groq:model": [1, 1, 7, 1]}, day: {"groq:model": [3, 3, 21, 3]}}
+        whys = {key: json.loads(value) for key, value in con.execute("SELECT key, value FROM meta WHERE key LIKE 'ai_why:%'")}
+        assert whys == {f"ai_why:{previous}": {"groq:model": {"ReadTimeout": 1}},
+                        f"ai_why:{day}": {"groq:model": {"ReadTimeout": 3}}}
 
 
 @pytest.mark.parametrize("contact", ["https://invented.example/help", "www.invented.example", "invented.example",
@@ -227,31 +241,38 @@ def test_concurrent_requests_cannot_overspend_global_quota(budget_db, monkeypatc
 
 @pytest.mark.parametrize("value", ["invalid", "null", "[]", '{"day": 0}', '{"day": 0, "n": -1}',
                                   '{"day": 0, "n": true}', '{"day": 0, "n": "0"}', '{"day": 99999999, "n": 0}'])
-def test_corrupt_quota_fails_closed(budget_db, value):
+def test_corrupt_quota_recovers_from_existing_uses(budget_db, value):
     with closing(db.connect(budget_db)) as con:
+        con.execute("INSERT INTO assist_uses VALUES (1, ?)", (assistant.now(),))
         con.execute("INSERT INTO meta VALUES ('assist_calls', ?)", (value,))
-        with pytest.raises(ApiError, match="unavailable"):
-            assistant._spend(con, Viewer(1, "user", True))
-        assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 0
+        assistant._spend(con, Viewer(1, "user", True))
+        assert json.loads(con.execute("SELECT value FROM meta WHERE key = 'assist_calls'").fetchone()[0])["n"] == 2
+        assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 2
         assert not con.in_transaction
 
 
-def test_failed_quota_writes_roll_back_both_allowances(budget_db):
+def test_failed_quota_writes_roll_back_both_allowances(budget_db, monkeypatch):
+    monkeypatch.setattr(assistant, "_HITS", {})
     with closing(db.connect(budget_db)) as con:
         con.execute("CREATE TRIGGER fail_use BEFORE INSERT ON assist_uses BEGIN SELECT RAISE(ABORT, 'failed'); END")
-        with pytest.raises(ApiError, match="unavailable"):
-            assistant._spend(con, Viewer(1, "user", True))
+        assistant._spend(con, Viewer(1, "user", True))
         assert con.execute("SELECT COUNT(*) FROM meta").fetchone()[0] == 0
         assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 0
 
 
-def test_locked_quota_fails_closed(budget_db):
+def test_locked_quota_allows_an_answer_but_honors_readable_caps(budget_db, monkeypatch):
+    monkeypatch.setattr(assistant, "_HITS", {})
+    monkeypatch.setattr(assistant, "GLOBAL_A_DAY", 1)
     with closing(db.connect(budget_db)) as writer, closing(db.connect(budget_db)) as caller:
         writer.execute("BEGIN IMMEDIATE")
-        caller.execute("PRAGMA busy_timeout = 1")
-        with pytest.raises(ApiError, match="unavailable"):
-            assistant._spend(caller, Viewer(1, "user", True))
+        assistant._spend(caller, Viewer(1, "user", True))
         assert caller.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 0
+        writer.rollback()
+        assistant._spend(writer, Viewer(1, "user", True))
+        writer.execute("BEGIN IMMEDIATE")
+        with pytest.raises(ApiError, match="rate_limited"):
+            assistant._spend(caller, Viewer(2, "user", True))
+        writer.rollback()
 
 
 def test_assistant_api_uses_only_server_facts_for_contacts(env, monkeypatch):
@@ -261,7 +282,7 @@ def test_assistant_api_uses_only_server_facts_for_contacts(env, monkeypatch):
     hits = []
     monkeypatch.setattr(assistant, "DOCS", N(search=lambda *a, **kw: hits))
     with closing(db.connect(cfg.db_path)) as con:
-        con.execute("UPDATE campus_places SET location = 'Contact @campus' WHERE room = '180'")
+        con.execute("UPDATE campus_places SET location = 'Contact @campus' WHERE room = '264'")
     said = ["Ask @campus.\nSee https://docs.example/help.\nAsk @planted.\nRoom 180."]
 
     async def fake(*args, **kw):
@@ -304,7 +325,7 @@ def test_global_quota_stops_model_calls_including_after_failure(env, monkeypatch
     with closing(db.connect(cfg.db_path)) as con:
         assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 2
         con.execute("UPDATE meta SET value = 'broken' WHERE key = 'assist_calls'")
-    assert c.post("/api/assistant", headers=tma(3), json={"q": "one more?"}).status_code == 503
+    assert c.post("/api/assistant", headers=tma(3), json={"q": "one more?"}).status_code == 429
     assert len(called) == 2
 
 

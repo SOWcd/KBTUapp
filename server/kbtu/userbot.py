@@ -5,8 +5,8 @@ beside the postman (bot.run), never in a request: one account is one point of fa
 changes. It reads the channels it mirrors (or the one topic of a club's forum group picked instead: mirror.py), and (/all calls everyone) the member list of a group it
 shares with our bot, once, when the two meet in either order (Mirror.met, on Telegram's join message; Mirror.catch_up
 at sign-in): only the members' Telegram ids are kept, as our bot's own memory of who is in the chat (chatlist.members),
-never names or usernames. Updates from anywhere else are dropped unread, it never writes to anyone, and it keeps
-nothing else. Patterns from KRI's reader: catch_up off and a catch-up of our own, FloodWait slept off, a dead session
+never names or usernames. A public or listed group's announcement becomes a draft
+(Mirror.heard). Updates from anywhere else are dropped unread, it never writes to anyone, and it keeps nothing else. Patterns from KRI's reader: catch_up off and a catch-up of our own, FloodWait slept off, a dead session
 reported once and the userbot left off (a glitch reconnects)."""
 from __future__ import annotations
 
@@ -129,10 +129,15 @@ class Mirror:
             if channel and mirror.source(self.con, channel) is not None:
                 mirror.gone(self.con, channel, list(ev.deleted_ids), self.root)
 
+        async def group(ev) -> None:
+            if ev.is_group:
+                await self.guard(self.heard(ev.message))
+
         self.client.add_event_handler(fresh, events.NewMessage())
         self.client.add_event_handler(fresh, events.MessageEdited())
         self.client.add_event_handler(deleted, events.MessageDeleted())
         self.client.add_event_handler(self.met, events.ChatAction())
+        self.client.add_event_handler(group, events.NewMessage())
 
     async def guard(self, job) -> bool:
         """One post's work; FloodWait slept off, a bad post logged, never the listener down."""
@@ -189,6 +194,37 @@ class Mirror:
             t = asyncio.create_task(self.guard(logic.autoev.propose(self.con, self.cfg, self.http, pid, msg.text, msg.date)))
             self.looks.add(t)  # held till done (the loop keeps only weak references); never holds up the listener
             t.add_done_callback(self.looks.discard)
+
+    async def heard(self, m) -> None:
+        """A new group message that reads like an announcement: the model's one look (logic/groupfind.py), never in a
+        closed group the app doesn't list, a club's own (the bot's, bot_groups._plan) or one mirrored as a source.
+        Nothing of it is kept here."""
+        from telethon.tl.types import PeerChannel, PeerUser
+        text, ent = m.message or "", await m.get_chat()
+        chat = self.group_id(ent)
+        if not text or text.startswith("/") or m.action is not None or chat is None or chat == self.cfg.tgc_chat \
+                or getattr(m.sender, "bot", False) or logic.groupev.org_of(self.con, chat) or mirror.source(self.con, ent.id) is not None:
+            return
+        where = {"id": chat, "title": ent.title, "username": getattr(ent, "username", None)}
+        came = getattr(getattr(m.fwd_from, "from_id", None), "channel_id", None)
+        if came and mirror.source(self.con, came) is not None:
+            return  # a mirrored channel's post: its own look (autoev.py) already has it
+        if not logic.groupfind.wants(self.con, where, text, False):
+            return
+        msg: dict = {"chat": where}  # as the Bot API says it (groupfind.org_in), in memory only
+        if isinstance(m.from_id, PeerUser):
+            msg["from"] = {"id": m.from_id.user_id}
+        elif isinstance(m.from_id, PeerChannel):
+            msg["sender_chat"] = {"id": int(f"-100{m.from_id.channel_id}")}
+        posted = int(m.date.timestamp())
+        if f := m.fwd_from:
+            posted = int(f.date.timestamp())
+            msg["forward_origin"] = {"chat": {"id": int(f"-100{f.from_id.channel_id}")}} if isinstance(f.from_id, PeerChannel) else {"type": "user"}
+        self.http = self.http or httpx.AsyncClient()
+        t = asyncio.create_task(self.guard(logic.groupfind.propose(
+            self.con, self.cfg, self.http, logic.groupfind.org_in(self.con, msg, text), logic.groupfind.link(where, m.id), text, posted)))
+        self.looks.add(t)
+        t.add_done_callback(self.looks.discard)
 
     async def read(self, channel: int, m, oid: int) -> mirror.Msg:
         """A Telethon message as mirror.Msg: its photo copied (only when the post needs one), a video or a file only named."""

@@ -7,7 +7,7 @@
   import { haptic } from '../lib/tg';
 
   type P = { birthdayToday?: boolean; id?: number; name: string; avatar?: string | null; founder?: boolean; mark?: 'idea' | null };
-  let { person, size = 40, tappable = true, ring = false }: { person: P; size?: number; tappable?: boolean; ring?: boolean } = $props();
+  let { person, size = 40, tappable = true, ring = false, eager = false }: { person: P; size?: number; tappable?: boolean; ring?: boolean; eager?: boolean } = $props();
 
   const initials = $derived(person.name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase());
   // one tonal ramp (tokens.css --av-1..5): people stay apart by a step of slate, never by a loud hue
@@ -26,7 +26,7 @@
 {#snippet face()}
   {#if person.avatar && !broken}
     <!-- the person's tone under the photo while it loads (his own profile showed a white square first) -->
-    <img draggable="false" src={person.avatar} alt="" width={size} height={size} decoding="async" loading={size >= 64 ? 'eager' : 'lazy'} style="background:{tone}"
+    <img draggable="false" src={person.avatar} alt="" width={size} height={size} decoding={eager ? 'sync' : 'async'} loading={eager || size >= 64 ? 'eager' : 'lazy'} style="background:{tone}"
       onerror={() => (broken = true)} />
   {:else}
     <!-- the initials stand in for the photo, a picture of the person (its img is alt=""), not a label: drawn by CSS so

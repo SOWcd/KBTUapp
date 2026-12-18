@@ -3,26 +3,47 @@ import { onMount } from 'svelte';
 import { removeOverlay, hideChrome, type Overlay } from '../lib/state/ui.svelte';
 import { haptic } from '../lib/tg';
 import { recenter } from './glass';
+import { calm } from './fold';
+import { motion } from './motion';
 
-/** The card rises in over the scrim, and sinks out when its overlay closes. Called as the component sets up. */
-export function passMotion(overlay: () => Overlay, parts: () => { wrap: HTMLElement; scrim: HTMLElement }): void {
-  let gone = false;
-  onMount(() => {
+/** Own the overlay until its last animation lands. My QR supplies the trip to its badge. */
+export function passMotion(overlay: () => Overlay, parts: () => { wrap: HTMLElement; scrim: HTMLElement }, flight?: (closing: boolean) => Animation[]): void {
+  let opening: Animation[] = [], closing: Animation[] = [];
+  function play(leaving: boolean): Animation[] {
     const { wrap, scrim } = parts();
-    recenter(); // the card opens face on, however the phone is held
+    const fade = leaving ? [1, 0] : [0, 1];
+    const options: KeyframeAnimationOptions = { duration: 240, easing: leaving ? 'ease-in' : 'ease-out', fill: leaving ? 'forwards' : 'none' };
+    if (calm()) {
+      options.duration = motion().fast;
+      return [wrap, scrim].map(el => el.animate({ opacity: fade }, options));
+    }
+    if (flight) return flight(leaving);
+    return [
+      wrap.animate({ opacity: fade, transform: leaving ? ['none', 'translate3d(0,60px,0) scale(0.94)'] : ['translate3d(0,70px,0) scale(0.92)', 'none'] },
+        { ...options, duration: leaving ? 240 : 480, easing: leaving ? 'cubic-bezier(.4,0,1,1)' : 'cubic-bezier(.2,.9,.25,1.1)' }),
+      scrim.animate({ opacity: fade }, options),
+    ];
+  }
+  onMount(() => {
+    recenter();
     haptic.soft();
-    wrap.animate([{ opacity: 0, transform: 'translate3d(0,70px,0) scale(0.92)' }, { opacity: 1, transform: 'none' }],
-      { duration: 480, easing: 'cubic-bezier(.2,.9,.25,1.1)' });
-    scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
-    return hideChrome();
+    const restore = hideChrome();
+    opening = play(false);
+    return () => { [...opening, ...closing].forEach(a => a.cancel()); restore(); };
   });
   $effect(() => {
-    if (!overlay().closing || gone) return;
-    gone = true;
-    const { wrap, scrim } = parts(), { id } = overlay();
-    wrap.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate3d(0,60px,0) scale(0.94)' }],
-      { duration: 240, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
-    scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-in', fill: 'forwards' }).onfinish = () => removeOverlay(id);
+    if (!overlay().closing || closing.length) return;
+    const { id } = overlay();
+    if (flight && !calm() && opening.some(a => a.playState === 'running')) {
+      if (!opening[0].currentTime) { removeOverlay(id); return; }
+      // Back during lift: retrace the visible pose without measuring a moving plate.
+      closing = opening;
+      for (const a of closing) a.updatePlaybackRate(-1.8);
+    } else {
+      opening.forEach(a => a.cancel());
+      closing = play(true);
+    }
+    void Promise.all(closing.map(a => a.finished)).then(() => removeOverlay(id), () => {});
   });
 }
 

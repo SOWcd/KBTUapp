@@ -38,3 +38,4 @@ export function subjectCard(id: string): Promise<SubjectCard> {
   return p;
 }
 export const keepCard = (c: SubjectCard): void => { cards.set(c.id, { at: Date.now(), p: Promise.resolve(c) }); };
+export const forgetCard = (id: string): void => { cards.delete(id); };

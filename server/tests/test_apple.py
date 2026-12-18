@@ -18,7 +18,8 @@ from fastapi.testclient import TestClient
 from kbtu import apns, app as server, db, logic, outbox, push
 from kbtu.logic import apple, web_auth
 from test_core import delete_now, env, tma  # noqa: F401
-from test_web_auth import ORIGIN, WEB, WRITE, widget
+from test_web_auth import ORIGIN, WEB, WRITE, bot_notice, bot_finish, bot_start, widget
+from test_core import set_clock
 
 
 BUNDLE = "kz.sow.kbtu"
@@ -477,3 +478,48 @@ def test_apns_only_token_errors_retire_devices(both, monkeypatch, status, reason
     asyncio.run(go())
     assert telegram == [715] and _sent(cfg, "apns-error") == (1, None)
     assert _dead(cfg) == ([] if gone else [False])
+
+
+@pytest.mark.parametrize("age", [0, 599, 600])
+def test_bot_session_cannot_link_apple_for_ten_minutes(phone, monkeypatch, age):
+    c, cfg = phone
+    start = logic.now()
+    set_clock(monkeypatch, lambda: start)
+    nonce = bot_start(c)
+    bot_notice(cfg, nonce)
+    assert bot_finish(c, nonce).status_code == 204
+    set_clock(monkeypatch, lambda: start + age)
+    with db.connect(cfg.db_path) as con:
+        web_auth.forget(con, logic.now())
+    bot_start(c)  # Replacing the attempt cannot erase the current session's bot origin.
+    body = proof("sub.bot")
+    response = c.post("/api/me/logins/apple", headers=WRITE, json=body)
+    assert response.status_code == (204 if age == 600 else 403)
+    with db.connect(cfg.db_path) as con:
+        assert bool(con.execute("SELECT 1 FROM identities WHERE provider = 'apple'").fetchone()) == (age == 600)
+    if age < 600:
+        # A fresh Telegram proof is still allowed; the rejected web attempt did not spend Apple's proof.
+        assert c.post("/api/me/logins/apple", headers=tma(715), json=body).status_code == 204
+
+
+def test_bot_revocation_between_authentication_and_apple_link_is_final(phone, monkeypatch):
+    c, cfg = phone
+    start = logic.now()
+    set_clock(monkeypatch, lambda: start)
+    nonce = bot_start(c)
+    bot_notice(cfg, nonce)
+    assert bot_finish(c, nonce).status_code == 204
+    set_clock(monkeypatch, lambda: start + 600)
+    subject = apple.subject
+
+    def revoke_then_verify(*args):
+        # The route's viewer dependency has accepted the session, but the write has not started.
+        with db.connect(cfg.db_path) as con:
+            user = con.execute("SELECT id FROM users WHERE tg_id = 715").fetchone()
+            web_auth.revoke_all(con, user["id"])
+        return subject(*args)
+
+    monkeypatch.setattr(apple, "subject", revoke_then_verify)
+    assert c.post("/api/me/logins/apple", headers=WRITE, json=proof("sub.race")).status_code == 401
+    with db.connect(cfg.db_path) as con:
+        assert not con.execute("SELECT 1 FROM identities WHERE provider = 'apple'").fetchone()

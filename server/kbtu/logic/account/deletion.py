@@ -112,15 +112,16 @@ def drain_deleted_files(con) -> None:
 # (tests/test_core.py checks the lists cover the schema). The nullable rest just lose the link.
 _DEL_KEEP = {("org_bans", "user_id")}  # a club's ban stays on the Telegram account
 _DEL_GONE = {
+    ("fchan_private", "user_id"),
     ("donations", "user_id"), ("sponsor_consents", "user_id"),
     ("fchan_feed_pages", "user_id"), ("broadcast_votes", "user_id"), ("user_platforms", "user_id"), ("android_app", "user_id"),
     ("web_sessions", "user_id"), ("member_codes", "user_id"), ("look_grants", "user_id"),
     ("identities", "user_id"), ("push_devices", "user_id"),  # my Apple sign-in and my iPhones' push tokens (logic/apple.py)
     ("chess_invite_mutes", "user_id"), ("chess_invite_mutes", "from_id"),
-    ("chess_search_attempts", "viewer_id"),
+    ("chess_search_attempts", "viewer_id"), ("chess_tournament_entries", "user_id"),
     ("chess_players", "user_id"), ("chess_invites", "from_id"), ("chess_invites", "to_id"), ("chess_invite_limits", "user_id"), ("chess_invite_limits", "to_id"),
     ("game_rooms", "host_id"), ("game_players", "user_id"),  # rooms.gone takes them first
-    ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("penpal_people", "user_id"), ("penpal_sends", "user_id"), ("penpal_never", "a"), ("penpal_never", "b"), ("penpal_bans", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
+    ("mc_applications", "user_id"), ("mc_sync_tokens", "created_by"), ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("penpal_people", "user_id"), ("penpal_sends", "user_id"), ("penpal_never", "a"), ("penpal_never", "b"), ("penpal_bans", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
     ("club_applications", "user_id"), ("subscriptions", "user_id"), ("registrations", "user_id"), ("saved_events", "user_id"),
     ("post_reactions", "user_id"), ("post_reads", "user_id"), ("achievement_grants", "user_id"),
     ("achievement_levels", "user_id"), ("chat_opens", "user_id"), ("chat_waits", "user_id"), ("bot_outbox", "user_id"), ("event_ratings", "user_id"), ("end_asks", "user_id"),
@@ -132,7 +133,7 @@ _DEL_GONE = {
     ("takedowns", "user_id"), ("user_skills", "user_id"), ("asks", "user_id"), ("contacts", "from_id"), ("contacts", "to_id"),
     ("blocks", "user_id"), ("blocks", "blocked_id"), ("ask_pings", "user_id"),
     ("assist_uses", "user_id"),
-    ("appeal_authors", "user_id"), ("appeal_sends", "user_id"), ("appeal_consents", "user_id"), ("suggestion_consents", "user_id"), ("appeal_staff", "user_id"), ("help_staff", "user_id"), ("help_consents", "user_id"),  # my appeals go first (delete_me)
+    ("appeal_authors", "user_id"), ("appeal_sends", "user_id"), ("appeal_consents", "user_id"), ("suggestion_consents", "user_id"), ("pending_claims", "user_id"), ("appeal_staff", "user_id"), ("help_staff", "user_id"), ("help_consents", "user_id"),  # my appeals go first (delete_me)
     ("tgc_comments", "author_id"), ("tgc_reports", "reporter_id"), ("tgc_closed", "user_id"),  # the channel's comments: copies of mine, my reports
     ("chat_asks", "user_id"),  # the chats I suggested, waiting to tell me
     ("fwd_events", "user_id"),  # the announcements I forwarded to the bot (the drafts stay the club's, nobody's)
@@ -160,14 +161,16 @@ _DEL_GONE = {
     ("vol_people", "user_id"), ("vol_access", "user_id"), ("vol_ties", "user_id"), ("vol_hands", "user_id"),  # my record in a club's volunteers ledger (its shifts, misses, edits go with it), my right to read it, a session's door handed to me
     ("gallery_photos", "user_id"),  # my Gallery posts (delete_me took them out of the albums, their files from disk)
     ("gallery_consents", "user_id"),
+    ("sunday_tries", "user_id"),  # my consent to the Sunday award's location check, its day's tries
     ("lib_reports", "reporter_id"), ("lib_sits", "user_id"), ("lib_consents", "user_id"),  # library seats: my seats (with others' reports on them), my reports, my yes
     ("chat_sync_todo", "user_id"), ("chat_sync_ask", "user_id"),  # a chat sync's finding about me, waiting for its sweep's end
     ("club_report_marks", "user_id"), ("report_consents", "user_id"),  # my marks, their comments and my consent; nullable author and editor links are cleared below
     ("event_team_members", "user_id"), ("team_consents", "user_id"),  # my place in an event's team (evteams.py; captaincy passes to who came next), my consent to teams
     ("subject_holds", "user_id"),  # a moderator's take-down of my listing on a subject (logic/subjects.py)
+    ("kri_dislike", "user_id"),  # my choice for the assistant's thumbs down (assistant.DISLIKE_YES)
+    ("kri_voice", "user_id"),  # my yes to the assistant's voice input (assistant.VOICE_YES)
     ("kri_consents", "user_id"),  # my yes to Google answering the assistant first (assistant.GOOGLE_YES)
     ("appeal_ai_consents", "user_id"),  # my last opt-in to send an appeal draft abroad
-    ("name_share", "user_id"),  # my answer to "show the creator my name and phone?" and the phone itself
     ("pymk_consents", "user_id"), ("pymk", "user_id"), ("pymk", "other_id"), ("pymk_dismissed", "user_id"), ("pymk_dismissed", "other_id"),  # People you may know: my switch, suggestions to me and of me, dismissals both ways
     ("career_people", "user_id"),  # my career recommendation consent and its directions (career_tracks cascades)
     ("link_opens", "sharer_id"), ("link_opens", "opener_id"),  # today's opens of shared links, mine and of mine
@@ -239,6 +242,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute(f"UPDATE round_apps SET user_id = :p, answers = '{{}}', source = NULL WHERE user_id = :u AND round_id IN ({done})", me_)
         con.execute(f"""UPDATE round_votes SET user_id = :p, note = '' WHERE user_id = :u
             AND app_id IN (SELECT id FROM round_apps WHERE round_id IN ({done}))""", me_)
+        # Private answers leave before live posts are transferred to a nameless account.
+        con.execute("DELETE FROM fchan_private WHERE user_id = ? OR post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id, v.id))
         # what I wrote stays, the person goes (as Telegram and Reddit): comments and the forum channel's live
         # posts move to the nameless placeholder, shown as a deleted account; a named post's signature in the channel
         # is rewritten (fch_resign), an anonymous one stays as it was, so nothing tells which posts were one person's
@@ -299,9 +304,10 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
                       AND expected_name(full_name, s.ms_oid, s.ms_profile, s.manual, s.first_name, s.last_name)))
                 RETURNING key""", v.id, v.id, v.id, v.id, v.id):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (f"roster_done:{key}", str(core.now())))
-        # what an organizer's list suggested for my profile, never answered (keyed by my ID or username: no foreign key): read before the username is cleared
-        con.execute("""DELETE FROM profile_suggestions WHERE student_id = (SELECT student_id FROM students WHERE user_id = ?)
-            OR username = (SELECT lower(tg_username) FROM users WHERE id = ?)""", (v.id, v.id))
+        # organisations' list rows about me that no account has yet (claims.py; mine go by _DEL_GONE): read before the username is cleared
+        con.execute("""DELETE FROM pending_claims WHERE +user_id IS NULL AND (tg_id = (SELECT tg_id FROM users WHERE id = ?)
+            OR username = (SELECT lower(tg_username) FROM users WHERE id = ?) OR phone = (SELECT phone FROM students WHERE user_id = ?)
+            OR student_id = (SELECT student_id FROM students WHERE user_id = ?))""", (v.id,) * 4)
         con.execute("""UPDATE users SET bio = '', showcase = '', qr_code = NULL, link_code = NULL, cal_token = NULL, nick = NULL, avatar_tg = 1,
             avatar_file_id = NULL, tg_username = NULL, tg_first_name = '', tg_last_name = '', tg_photo_url = NULL, tg_photo_path = NULL, tg_photo_src = NULL, tg_photo_at = NULL, mark = NULL,
             skin_org = NULL, skin_pick = NULL, skin_look = NULL, frame = NULL, card_no = NULL, delete_at = NULL, city = NULL, city_hidden = 0, referred_by = NULL, link_opens = 0, announce_ok = NULL,
@@ -354,7 +360,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         fks = _user_fks(con)
         # my appeals to SG, their words and answers with them (their author links go in the loop below)
         con.execute("DELETE FROM appeals WHERE id IN (SELECT appeal_id FROM appeal_authors WHERE user_id = ?)", (v.id,))
-        chess.gone(con, v.id)
+        chess.gone(con, v.id)  # hosted tournaments, participation, game records, Elo and queued chess links
         for t, c in sorted(_DEL_GONE, key=lambda x: x[0] == "org_history"):
             con.execute(f"DELETE FROM {t} WHERE {c} = ?", (v.id,))
         for t, c, notnull in fks:

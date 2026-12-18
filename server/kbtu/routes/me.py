@@ -11,9 +11,9 @@ from fastapi import APIRouter, BackgroundTasks, Body, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 
-from .. import bot, calpage, db, logic, media, receipt, texts, wallet
+from .. import bookings, bot, calpage, db, logic, media, receipt, texts, wallet
 from ..app import Con, Me, NoStore, _mini_app_only, _picture, board_on, forum_viewer, is_demo, log, read_upload
-from ..logic import ApiError, donations
+from ..logic import ApiError, chess_tournament, donations, mc_smp
 from .shared import Setup
 
 
@@ -22,7 +22,8 @@ def add(api: APIRouter, s: Setup) -> None:
     ai_http, kri_google = s.ai_http, s.kri_google
     # the areas this deployment switched off (ENABLE_*=0), as the app names them: it hides their tabs and rows
     off = [name for name, on in (("timetable", cfg.enable_timetable), ("map", cfg.enable_campus_map), ("assistant", cfg.enable_kri),
-                                 ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal)) if not on]
+                                 ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal),
+                                 ("chessTournaments", cfg.enable_chess_tournaments), ("mc", cfg.enable_mc_smp)) if not on]
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
@@ -38,11 +39,13 @@ def add(api: APIRouter, s: Setup) -> None:
                 if report_log:
                     reports["reportLog"] = logic.evreports.own_log(con, v) if summary["consent"] else []
         return logic.me(con, v) | {"consentNow": policy, "board": board_on(app.state.cfg, v), "support": [] if demo else logic.account.support(con),
-                                   **({"consentAccepted": True} if demo else {}),
+                                   **({"consentAccepted": True, "demo": True} if demo else {}),
                                    # outside Telegram: which sign-ins reach this account (Settings links the other one)
                                    **({"logins": lg} if web or lg["apple"] else {}),  # the Mini App too once Apple is linked: a link from a borrowed session is seen and undone there
                                    **({"forumChannel": True} if app.state.cfg.forum_channel else {}),
+                                   **({"forumPlus": True} if cfg.forum_plus and cfg.forum_channel else {}),
                                    **({"off": off} if off else {}),
+                                   **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
                                    **({"memberList": True} if logic.memberlist.on(cfg) else {}),
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)
@@ -50,17 +53,20 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"subjects": True} if v.student and logic.subjects.on(cfg.subjects_file) else {}),  # the subjects' cards
                                    **reports,
                                    "teams": logic.evteams.summary(con, v),  # team events' own consent (evteams.CONSENT)
-                                   # my name (and phone) for the creator's contacts: null, not answered yet (logic/nameshare.py)
-                                   **({"nameShare": ns} if (ns := logic.nameshare.summary(con, v.id)) or v.student else {}),
                                    # Google may answer my assistant first: absent, it can't; else my own yes (assistant.GOOGLE_YES)
                                    **({"kriGoogle": logic.assistant.google_yes(con, v.id)} if kri_google(con, v) else {}),
+                                   # the assistant's mic: absent, no speech-to-text here; else my own yes (assistant.VOICE_YES)
+                                   **({"kriVoice": logic.assistant.voice_yes(con, v.id)} if cfg.stt_url and cfg.enable_kri and v.student and board_on(app.state.cfg, v) else {}),
+                                   # my choice for the assistant's 👎: null, not asked yet (assistant.DISLIKE_YES)
+                                   **({"kriDislike": logic.assistant.dislike_choice(con, v.id)} if cfg.enable_kri and v.student and board_on(app.state.cfg, v) else {}),
                                    # the voluntary support page's number: shown, never recorded (no env: no key, no row)
                                    **({"donate": app.state.cfg.donate_phone} if app.state.cfg.donate_phone and not demo else {}),
                                    **({"tgComment": True} if cfg.tgc_chat and logic.tgcomments.saved(con, v) else {}),
                                    **({"vol": x} if (x := logic.vol.summary(con, v)) else {}),
                                    **({"appeals": logic.appeals.summary(con, v)} if logic.appeals.on(con, cfg.appeals, v) else {}),
                                    **({"ask": logic.appeals.ask_summary(con, v)} if logic.appeals.ask_on(con, cfg.ask, v) else {}),
-                                   **({"library": logic.library.summary(con, v)} if logic.library.on(app.state.cfg.library, v) else {})}
+                                   **({"library": logic.library.summary(con, v)} if logic.library.on(app.state.cfg.library, v) else {}),
+                                   **({"psych": True} if bookings.on(con, app.state.cfg.psych, v) else {})}  # booking KBTU's psychologist here
 
     async def app_chats(uid: int, tg: int) -> None:
         """After /api/me's answer: am I in the app's channel and group (logic/appchats.py, once a day at most)."""
@@ -72,8 +78,9 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.get("/api/me")
     def get_me(request: Request, con: Con, v: Me, response: Response, later: BackgroundTasks,
                report_log: Annotated[bool, Query(alias="reportLog")] = True, platform: str | None = None, app: str | None = None):
-        logic.account.seen_platform(con, v.id, platform, app)  # no extra request: the app's own /api/me says it
-        if cfg.background and cfg.bot_token and (tg := db.maybe(con, logic.appchats.due, con, v.id)):
+        if not is_demo(request):
+            logic.account.seen_platform(con, v.id, platform, app)  # demo visits never enter platform counts
+        if not is_demo(request) and cfg.background and cfg.bot_token and (tg := db.maybe(con, logic.appchats.due, con, v.id)):
             later.add_task(app_chats, v.id, tg)
         if cfg.reports:
             response.headers["Cache-Control"] = "private, no-store"
@@ -99,17 +106,10 @@ def add(api: APIRouter, s: Setup) -> None:
         logic.consent(con, v, body.get("version"), policy)
         return me_payload(request, con, v)  # the app replaces its Me, while the personal report log lives separately
 
-    @api.post("/api/me/suggested")
-    def suggested(request: Request, con: Con, v: Me, body: dict = Body(...)):
-        """An organizer's list suggested my phone, school or year: yes (with the consent's version) saves what my
-        profile lacks, no saves nothing."""
-        logic.phonesuggest.answer(con, v, body.get("id"), body.get("yes") is True, body.get("consent"))
-        return me_payload(request, con, v)
-
-    @api.put("/api/me/name-share")
-    def name_share(request: Request, con: Con, v: Me, body: dict = Body(...)):
-        """My name (and Telegram's signed contact) for the creator's contacts: yes, no, or off (logic/nameshare.py)."""
-        logic.nameshare.answer(con, v, cfg.bot_token, body)
+    @api.post("/api/me/claims")
+    def claim(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        """My answer to an organisation's list ("is this you?"): yes, no or not_me (logic/claims.py)."""
+        logic.claims.answer(con, v, body)
         return me_payload(request, con, v)
 
     @api.post("/api/me/dm")
@@ -174,6 +174,10 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/me/anthem")  # heard start to finish without skipping (the anthem sheet): the award, once
     def anthem_heard(con: Con, v: Me):
         return {"unlocked": logic.anthem_heard(con, v)}
+
+    @api.post("/api/me/sunday")  # the tap "I'm at KBTU": the phone's location, checked and forgotten (logic/sunday.py)
+    def sunday_here(con: Con, v: Me, body: dict = Body(...)):
+        return {"unlocked": logic.sunday.here(con, v, body)}
 
     @api.post("/api/referral", status_code=204)
     def refer(con: Con, v: Me, body: dict = Body(...)):
@@ -274,17 +278,19 @@ def add(api: APIRouter, s: Setup) -> None:
             if e["status"] != "published":
                 raise ApiError("closed")
             caption, button = texts.share_event(lang, e["title"], e["startsAt"], texts.where(e["place"], e["online"], lang),
-                                                  " × ".join([e["org"]["name"], *([e["coHost"]["name"]] if e["coHost"] else [])]), e["price"], e["taken"])
+                                                  texts.event_org(e, lang), e["price"], e["taken"])
             # the photo, else the video's poster (a photo of the same name)
-            cover = logic.one(con, """SELECT COALESCE(f.path, x.path) AS path FROM events e LEFT JOIN files f ON f.id = e.cover_file_id
+            cover = logic.one(con, """SELECT COALESCE(f.path, x.path) AS path, COALESCE(f.width, x.width) AS w, COALESCE(f.height, x.height) AS h FROM events e LEFT JOIN files f ON f.id = e.cover_file_id
                 LEFT JOIN videos x ON x.id = e.video_id AND x.status = 'ready' WHERE e.id = ? AND COALESCE(f.path, x.path) IS NOT NULL""", ref)
             # no photo: the event's own poster (its colour and emoji, as in the app)
             photo = f"https://{cfg.domain}/media/{cover['path']}.jpg" if cover else \
                 f"https://{cfg.domain}/og/poster.jpg?c={(e['color'] or e['tint'] or '#3B6BFF').lstrip('#')}&e={e['emoji'] or 'sparkles_3d'}"
             start = f"ev_{ref}{by}"
-            result = {"type": "photo", "id": f"ev-{ref}-{stamp}", "photo_url": photo, "thumbnail_url": photo, "caption": caption, "parse_mode": "HTML",
+            # declared size: without it Telegram lays out a guess and shows a grey block under the picture (poster is 512x320)
+            size = {"photo_width": cover["w"], "photo_height": cover["h"]} if cover and cover["w"] and cover["h"] else {} if cover else {"photo_width": 512, "photo_height": 320}
+            result = {"type": "photo", "id": f"ev-{ref}-{stamp}", "photo_url": photo, "thumbnail_url": photo, **size, "caption": caption, "parse_mode": "HTML",
                       "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp={start}"}]]}}
-        elif kind in ("rf", "join", "pres", "rc", "gl"):
+        elif kind in ("rf", "join", "pres", "rc", "gl", "cht"):
             if kind == "gl":  # the admin's award link (logic.grant_link): up to `uses` people (null: no cap) for `days`
                 code = body.get("code")
                 uses, days = body.get("uses", 1), body.get("days", 7)
@@ -300,6 +306,10 @@ def add(api: APIRouter, s: Setup) -> None:
                 if not r:
                     raise ApiError("closed")
                 start, fields = f"rc_{ref}", {"club": r["name"], "until": texts.when(r["closes_at"], lang)}
+            elif kind == "cht":
+                if not cfg.enable_chess_tournaments:
+                    raise ApiError("not_found")
+                start, fields = f"chess_t_{chess_tournament.share_code(con, v, ref)}", {}
             elif kind == "rf":  # my one invite link (referral and friends): my link code, never my ID nor my badge's secret
                 logic.need_student(v)
                 start = f"r_{logic._qr_code(con, v.id, 'link_code')}"

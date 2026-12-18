@@ -17,7 +17,7 @@ import httpx
 from . import casting, db, download, logic, media, offsite
 from .bot import _tg
 from .config import Config
-from .logic import birthdays, chess, now, one, rows
+from .logic import birthdays, chess, fchannel_answers, now, one, rows
 
 log = logging.getLogger("kbtu.bot")
 
@@ -219,7 +219,7 @@ def backup_day(cfg: Config, con) -> None:
     tmp = out.with_suffix(".tmp")  # a copy cut short (a full disk) never counts among the 14
     tmp.unlink(missing_ok=True)  # VACUUM INTO won't overwrite
     try:
-        con.execute("VACUUM INTO ?", (str(tmp),))
+        db.copy(con, str(tmp))
     except sqlite3.Error as exc:
         log.warning("backup failed: %s", exc)
         tmp.unlink(missing_ok=True)
@@ -327,8 +327,9 @@ def _chores(cfg: Config, con) -> None:
     chess.round_due(con)
     logic.rooms.purge_round(con)  # game rooms 3 hours after their last change
     if cfg.enable_penpal:
-        logic.penpal.pair_day(con)  # 20:00: the pen pal's daily batch (with 10 or more waiting)
+        logic.penpal.pair_hour(con)  # hourly, 10:00-22:00 Almaty, with four or more waiting
     logic.santa.tick(con)  # Secret Santa's clock: the draw at the deadline, the reminders (one read of the games due)
+    logic.autoev.publish_due(con)  # hourly: found events nobody could or did publish go to Afisha
     logic.stats_day(con)  # after midnight: yesterday's row for the admin's stats
     logic.course_day(con)  # September 1: every student's year of study a year on
     logic.pymk.night(con)  # People you may know: everyone's suggestions afresh, once a day
@@ -345,3 +346,6 @@ def _chores(cfg: Config, con) -> None:
     logic.fchannel.sweep(con)
     if cfg.forum_channel:
         logic.fchannel.digest_week(con)  # Friday evening: the Forum's week, counts only (off until the owner's yes)
+        logic.fchannel.hot_round(con)  # every 5 minutes: a hot post to who missed it, reactions to its author
+        if cfg.enable_forum:
+            fchannel_answers.round_due(con, plus=cfg.forum_plus)

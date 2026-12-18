@@ -5,6 +5,8 @@
   // comment swiped left, as in Telegram (no "Reply" button), makes mine a reply: their words quoted above it, and the bot tells them. No nested threads: a reply sits in time order.
   import { untrack } from 'svelte';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Flag from '@lucide/svelte/icons/flag';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import X from '@lucide/svelte/icons/x';
   import Reply from '@lucide/svelte/icons/reply';
   import { api, ApiErr, type Comment, type CommentThread, type Id } from '../../lib/api';
@@ -29,7 +31,7 @@
   import Skeleton from '../../ui/Skeleton.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Composer from '../../ui/Composer.svelte';
-  import { menu as openMenu, type MenuItem } from '../../ui/menu';
+  import type { MenuItem } from '../../ui/menu';
 
   let { overlay, kind, id, title, onchange }: { overlay: Overlay; kind: 'post' | 'event'; id: Id; title: string; onchange?: (n: number) => void } = $props();
 
@@ -138,11 +140,11 @@
   // a tap on a quote brings up the comment it answers
   const jump = (to: Id) => list?.querySelector(`[data-c="${to}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   // ⋯ on a comment: the shared menu at it (take it down, report)
-  function open(ev: MouseEvent, c: Comment) {
+  function more(c: Comment): MenuItem[] {
     const items: MenuItem[] = [];
-    if (!c.mine) items.push({ label: t('cm.report'), onselect: () => report(c) });
-    if (c.canDelete) items.push({ label: t('cm.delete'), destructive: true, onselect: () => remove(c) });
-    if (items.length) openMenu(ev.currentTarget as Element, items, 'end');
+    if (!c.mine) items.push({ label: t('cm.report'), icon: Flag, onselect: () => report(c) });
+    if (c.canDelete) items.push({ label: t('cm.delete'), icon: Trash2, destructive: true, onselect: () => remove(c) });
+    return items;
   }
 </script>
 
@@ -168,7 +170,7 @@
           <div class="cb">
             <span class="ch">
               <b class="ellipsis">{c.org ? nameOf(c.org) : c.person?.name}</b>{#if c.org}<Tag tone="accent">{t('cm.club')}</Tag>{/if}<i>{ago(c.at)}</i>
-              {#if c.canDelete || !c.mine}<span class="more"><IconButton icon={Ellipsis} kind="plain" size="s" label={t('common.more')} onclick={(ev) => open(ev, c)} /></span>{/if}
+              {#if c.canDelete || !c.mine}<span class="more"><IconButton icon={Ellipsis} kind="plain" size="s" label={t('common.more')} menu={more(c)} /></span>{/if}
             </span>
             {#if c.replyTo}<button class="quote" onclick={() => jump(c.replyTo!.id)}><b>{c.replyTo.name}</b><span class="ellipsis">{c.replyTo.body}</span></button>{/if}
             <p class="selectable">{c.body}</p>

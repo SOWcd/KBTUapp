@@ -6,7 +6,8 @@
   // List, take down, report. A club's new event is a story of its own: its cover, when and where, and a tap to open it.
   import { onMount } from 'svelte';
   import X from '@lucide/svelte/icons/x';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Flag from '@lucide/svelte/icons/flag';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
   import Pin from '@lucide/svelte/icons/pin';
   import Eye from '@lucide/svelte/icons/eye';
   import Newspaper from '@lucide/svelte/icons/newspaper';
@@ -29,7 +30,7 @@
   import Linked from '../../ui/Linked.svelte';
   import RichText from '../../ui/RichText.svelte';
   import { linkButtons } from '../../lib/social';
-  import { menu } from '../../ui/menu';
+  import { menuAction } from '../../ui/menu';
 
   // at: open on that post of the first club (a club page's news list), else its first unread
   let { overlay, groups, start = 0, at }: { overlay: Overlay; groups: StoryGroup[]; start?: number; at?: number } = $props();
@@ -116,20 +117,18 @@
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
   // ⋯: the shared menu at the button (a tap outside, Escape or Back closes it, never the stories)
-  function more(e: MouseEvent) {
-    if (!p) return;
+  const more = $derived.by(() => {
     const q = p;
-    menu(e.currentTarget as Element, [
+    return q ? menuAction([
       ...(q.canEdit ? [{ label: t('news.edit'), onselect: () => sheets.composer(q.org.id, q) },
         { label: q.pinned ? t('news.unpin') : t('news.pin'), onselect: () => void pin() }] : []),
       ...(q.canEdit && q.casting && castingOn(q.casting) ? [{ label: t('casting.cancel'), destructive: true, onselect: () => void cancelCasting(q) }] : []),
-      ...(!q.canEdit && session.me?.student ? [{ label: t('cm.report'), onselect: report }] : []),
-      ...(q.canDelete ? [{ label: t('news.hide'), destructive: true, onselect: () => void takeDown() }] : []),
-    ], 'end');
-  }
+      ...(!q.canEdit && session.me?.student ? [{ label: t('cm.report'), icon: Flag, onselect: report }] : []),
+      ...(q.canDelete ? [{ label: t('news.hide'), icon: EyeOff, destructive: true, onselect: () => void takeDown() }] : []),
+    ], { align: 'end' }) : null;
+  });
   // with the side pills (ui.pills): ⋯ is the top pill (Overlay.action); on a phone inside Telegram it stays in the story's header
-  const mored = $derived(!!p && (p.canEdit || p.canDelete || !!session.me?.student));
-  $effect(() => { overlay.action = !ui.pills ? undefined : mored ? { icon: Ellipsis, label: t('common.more'), run: more } : null; });
+  $effect(() => { overlay.action = ui.pills ? more : undefined; });
   function report() { if (!p) return; const q = p; sheets.report('post', q.id, q.title, () => drop(q)); }
 </script>
 
@@ -166,7 +165,7 @@
         <button class="org" onclick={() => sheets.club(g.org.id)}><OrgLogo org={g.org} size={36} />
           <span><small>{ago(p.createdAt)}{#if p.tag}{' · ' + tagName(p.tag)}{/if}{#if p.editedAt}{' · ' + t('news.edited')}{/if}</small></span></button>
         {#if p.pinned}<span class="pinned" aria-label={t('news.pinned')}><Pin size={15} /></span>{/if}
-        {#if mored && !ui.pills}<button class="ib" onclick={more} aria-label={t('common.more')} aria-haspopup="menu"><Ellipsis size={20} /></button>{/if}
+        {#if more && !ui.pills}<button class="ib" onclick={more.run} aria-label={more.label} aria-haspopup={more.haspopup}>{#if more.icon}<more.icon size={20} />{/if}</button>{/if}
         <button class="ib" onclick={() => close(overlay.id)} aria-label={t('common.close')}><X size={20} /></button>
       </div>
     </div>

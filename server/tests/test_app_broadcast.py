@@ -151,6 +151,21 @@ def test_broadcast_android(audience, capsys, monkeypatch, domain):
         admin.main(["broadcast-android", "no_such_template"])
 
 
+def test_broadcast_android_play_live(audience, capsys):
+    """play_live: the same Android audience, the button to the app's Google Play page as it is (no ?lang)."""
+    con, _ = audience
+    con.execute("INSERT INTO user_platforms (user_id, kind, seen_at) SELECT id, 'android', 0 FROM users WHERE tg_id IN (11, 12)")
+    con.execute("INSERT INTO android_app (user_id, seen_at) SELECT id, 0 FROM users WHERE tg_id = 12")  # already has the app
+    cmd = ["broadcast-android", "play_live"]
+    admin.main([*cmd, "--dry"])
+    assert capsys.readouterr().out.strip() == "would queue 1"
+    admin.main(cmd)
+    assert capsys.readouterr().out.strip() == "queued 1"
+    urls = {r[0]: json.loads(r[1])["url"] for r in con.execute("SELECT u.tg_id, b.payload FROM bot_outbox b JOIN users u ON u.id = b.user_id")}
+    assert urls == {11: admin.PLAY_URL}
+    assert admin.PLAY_URL.startswith("https://play.google.com/store/apps/details?id=kz.sow.kbtu&")
+
+
 def test_a_failed_preview_can_go_again(audience, capsys):
     con, _ = audience
     admin.main(["broadcast", NAME, URL, "@reader"])
@@ -180,3 +195,52 @@ def test_broadcast_votes(audience, capsys):
     admin.main(["broadcast", NAME, URL, "--dry"])
     assert capsys.readouterr().out.strip() == "would queue 2"        # the admin and 12; 11 turned them off
     assert ("editMessageReplyMarkup", {"chat_id": 11, "message_id": 5, "reply_markup": {"inline_keyboard": [[{**kb[0][0], "style": "primary"}]]}}) in calls
+
+
+def test_broadcast_with_a_picture(audience, capsys, monkeypatch, tmp_path):
+    """A template with texts/images/<name>.png goes as a photo, the text its caption, the same buttons; uploaded once,
+    then its file_id; no picture: the text message as before."""
+    con, cfg = audience
+    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    monkeypatch.setattr(outbox, "GAP", 0)
+    monkeypatch.setattr(outbox, "PICTURES", tmp_path)
+    monkeypatch.setattr(outbox, "_photo_ids", {})
+    (tmp_path / f"{NAME}.png").write_bytes(b"\x89PNG fake")
+    calls = []
+
+    def telegram(request):
+        method = request.url.path.rsplit("/", 1)[1]
+        if request.headers["content-type"].startswith("multipart/"):
+            calls.append((method, "upload", request.content))
+            return httpx.Response(200, json={"ok": True, "result": {"photo": [{"file_id": "small"}, {"file_id": "FID"}]}})
+        calls.append((method, "json", json.loads(request.content)))
+        return httpx.Response(200, json={"ok": True, "result": {}})
+
+    async def send():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            await outbox.send_due(cfg, http)
+
+    admin.main(["broadcast", NAME, URL])
+    assert capsys.readouterr().out.strip() == "queued 3"
+    asyncio.run(send())
+    assert [c[0] for c in calls] == ["sendPhoto"] * 3
+    uploads = [c for c in calls if c[1] == "upload"]
+    assert len(uploads) == 1                                        # one upload for the whole mailing
+    assert b"attach://picture" in uploads[0][2] and b"\x89PNG fake" in uploads[0][2] and b"inline_keyboard" in uploads[0][2]
+    for _, _, body in calls[1:]:
+        assert body["photo"] == "FID" and "text" not in body
+        lang = {10: "en", 11: "kk", 12: "ru"}[body["chat_id"]]
+        assert body["caption"] == texts.bot_message(lang, NAME)[0]
+        assert body["reply_markup"]["inline_keyboard"][0][0]["url"] == URL
+        assert [b["callback_data"] for b in body["reply_markup"]["inline_keyboard"][1]] == [f"bv:1:{NAME}", f"bv:0:{NAME}"]
+
+    (tmp_path / f"{NAME}.png").unlink()                              # no picture: a text message, as before
+    calls.clear()
+    admin.main(["broadcast", NAME, URL, "@reader"])
+    asyncio.run(send())
+    assert [(c[0], c[1]) for c in calls] == [("sendMessage", "json")] and calls[0][2]["text"] == texts.bot_message("en", NAME)[0]
+
+    (tmp_path / f"{NAME}.png").write_bytes(b"x")
+    monkeypatch.setattr(outbox, "CAPTION", 5)                        # too long for a caption: refused
+    with pytest.raises(SystemExit, match="caption"):
+        admin.main(["broadcast", NAME, URL, "@reader"])

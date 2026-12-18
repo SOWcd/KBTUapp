@@ -118,8 +118,7 @@ def test_digest_counts_only_once_on_friday_after_the_owners_yes(env, monkeypatch
     c, cfg, _, _ = setup(env, monkeypatch)
     a, b, mute = (login(c, i, n)["id"] for i, n in [(1, "ann"), (2, "bob"), (3, "cat")])
     con = db.connect(cfg.db_path)
-    friday = 2_000_000_000 - (2_000_000_000 + logic.core.TZ) % (7 * 86400) + 1 * 86400 + 18 * 3600  # a Friday 18:00 Almaty
-    assert (friday + logic.core.TZ) // 86400 % 7 == 1 and (friday + logic.core.TZ) % 86400 == 18 * 3600
+    friday = logic.core.at("2033-05-13", "18:00")  # a Friday in Almaty
     set_clock(monkeypatch, lambda: friday)
     con.execute("INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (1, ?, 'A post', 'live', 40, ?, ?)", (a, friday, friday))
     con.execute("UPDATE users SET forum_seen_msg = 40 WHERE id = ?", (b,))                # bob read everything: nothing for him
@@ -131,7 +130,7 @@ def test_digest_counts_only_once_on_friday_after_the_owners_yes(env, monkeypatch
     F.digest_week(con)
     F.digest_week(con)                                                                    # once a week
     got = [tuple(r) for r in con.execute("SELECT user_id, ref, payload FROM bot_outbox WHERE kind = 'forum_week'")]
-    day = (friday + logic.core.TZ) // 86400
+    day = logic.core.day_of(friday)
     assert got == [(a, f"fw:{day}", json.dumps({"posts": 1, "polls": 0}))]
     row = {"kind": "forum_week", "ref": f"fw:{day}", "lang": "en", "payload": got[0][2], "user_id": a}
     text, button, start = outbox._render(con, row)

@@ -64,3 +64,14 @@ export function clearFilter(): void {
   afishaFilter.school = afishaFilter.type = null;
   try { sessionStorage.removeItem(KEY); } catch { /* fine */ }
 }
+
+/** This device's choice belongs to the signed-in account, never to the next person using it. */
+export function classesVisible(userId: number | undefined): boolean {
+  if (userId == null) return true;
+  try { return localStorage.getItem(`kbtu.afisha.classes.${userId}`) !== 'hidden'; } catch { return true; }
+}
+
+export function saveClassesVisible(userId: number | undefined, shown: boolean): void {
+  if (userId == null) return;
+  try { localStorage.setItem(`kbtu.afisha.classes.${userId}`, shown ? 'shown' : 'hidden'); } catch { /* kept in the open screen */ }
+}

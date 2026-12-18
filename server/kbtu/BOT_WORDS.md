@@ -14,9 +14,17 @@ unchanged) or delete it, a moderator can
 take it down, and only the creator can reveal an anonymous author (audit log). The author of an anonymous post may
 reply in its comments the same way (`fchan_replies`): plain text, its own AI check, signed
 with the mask mark (`texts.FCH_REPLY_SIGN`), no user id on the row (only through the post), deleted by the author,
-taken down from Admin. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
-table, same AI check, same moderators and take-downs): plain text, signed with their short name as a named post is, the
-row keeps their user id (an anonymous author's reply never does), the author deletes it, a deleted account's go out of the group. In a group, `/all` (a verified student who Telegram says is in the chat may call if they administer the group or hold a leadership or assigned role in the club that owns the chat, never in a channel's discussion group; it mentions the app's list, whom the bot saw and the chat's members it lists over MTProto as itself, `kbtu/mtbot.py`, kept nowhere, a hidden roster only for an admin's call; their words never become a mention or a link) repeats the caller's own words over each five mentions, in the very chat they wrote them (escaped, short). And a user's own text going back to them alone: a channel comment a moderator restored
+taken down from Admin. A subject review (topic `sj:<id>`) opens with the server's line `📚 <the subject's name>` from the catalogue, never typed by anyone; the author's words under it pass the same checks (the limits count the line), and an edit changes the words only. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
+table, same AI check, same moderators, reports and take-downs): plain text, signed with their short name as a named post is,
+or anonymous under a nick of its own for that thread (`🎭 <nick> · comment` in Russian, `texts.FCH_COMMENT_NICK`, `fchannel._comment_nick`:
+never the post's nick, never the post author's bare mark, a Telegram name or line posing as it is deleted, never
+the account); the row keeps their user id on `fchan_signed` (an anonymous author's reply never does; an anonymous comment's
+id never leaves the server, as an anonymous post's), the author deletes it, a deleted account's go out of the group. The
+owner, Dec 15: "Comments can be left both in the Telegram channel and inside the app; a comment left inside the app is
+simply posted by the bot under the same post in the Telegram channel." (The other way is no bot send: a comment written in
+the group is kept with its author's Telegram display name for the app's thread, `fchannel.commented`, shown to verified
+students alone, its words gone after 30 days (`fchannel.tg_words_forget`); its author may delete it from the app, and the bot
+deletes it in the group, `fchannel.tg_comment_delete`.) In a group, `/all` (a verified student who Telegram says is in the chat may call if they administer the group or hold a leadership or assigned role in the club that owns the chat, never in a channel's discussion group; it mentions the app's list, whom the bot saw and the chat's members it lists over MTProto as itself, `kbtu/mtbot.py`, kept nowhere, a hidden roster only for an admin's call; their words never become a mention or a link) repeats the caller's own words over each five mentions, in the very chat they wrote them (escaped, short). And a user's own text going back to them alone: a channel comment a moderator restored
 (`tgc_back`, to post it again), the title of my own find-people request (`contact_ask`, `ask_hidden`).
 A share card of a forum post live in the channel (`/api/share` kind `fp`, inline mode) quotes its first 160 characters,
 escaped, never a signature; inline offers only my own signed posts. A card already sent stays in its chat after a
@@ -32,10 +40,18 @@ own `/start ako_…` link) names the program from the org's catalogue (`i18n/ako
 one URL button: the interview's Microsoft Teams link the org's managers set, accepted only on Microsoft's hosts
 (`ako._meet`). No applicant's or manager's words.
 
+Private forum answers (`FORUM_PLUS`, `logic/fchannel_plus.py`) are app-only, visible only to the post author and
+writer. They never enter the bot's public replies, staff queues or AI. Their notification reuses `fch_comments` without
+any answer text. The guarantee's helper invitation uses `fch_plus_answer` (post id only); its assistant answer also stays
+in the app, clearly labelled, and is never a new exception allowing the bot to send generated or private words.
+
 The iPhone app's notifications (`kbtu/apns.py`) are the same rendered bot message to the same person, sent there
 instead of Telegram (never both): they add no words and no exception.
 
-The CSV exports use template captions and go to the requester's private chat with the bot. Attendee exports may contain sign-up answers. Team log exports include attendance comments for people with current report consent and require the club's `reports` right.
+The CSV exports use template captions and go to the requester's private chat with the bot. Attendee exports may contain sign-up answers. A survey's export (`research.export`) goes only to its author and holds the answers given under the consent that names the author, without names, accounts or times. Team log exports include attendance comments for people with current report consent and require the club's `reports` right.
 
 A notice to a list (`admin notice`, creator only, audited) is a fixed template of `texts.NOTICES` whose fields (a place, a
 contact handle) are the creator's own CLI words; no user's words.
+
+The private sign-in reply (`/start login_`, `web_login`) is a template with the fixed device label and no buttons.
+It tells the person to return to the app where they started signing in; that screen collects the session by polling.

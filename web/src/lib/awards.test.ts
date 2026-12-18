@@ -37,7 +37,7 @@ it('every medal is one drawing, the one-time ones are pins or coins', () => {
   expect(['regular', 'activist', 'bugs', 'coder', 'critic', 'dmp', 'first_in', 'honor', 'ideas', 'referral', 'season', 'soul', 'sponsor', 'streak', 'team'].every((code) => isMedallion({ code }) && isMedal({ code, levels: [] }))).toBe(true);
   expect(artOf({ code: 'critic', emoji: 'x', level: 7, levels: lv.slice(0, 7) as never })).toBe('x');
   // the app's one-time awards are drawn the same way, round, but stay pins by kind; an event's or an unknown one is a shield
-  for (const code of ['anthem', 'supporter', 'club_founder', 'creator_laugh', 'creator_found'])
+  for (const code of ['anthem', 'sunday', 'supporter', 'club_founder', 'creator_laugh', 'creator_found'])
     expect([isMedallion({ code }), isMedal({ code, levels: lv.slice(0, 1) as never }), isRound({ code, emoji: 'x', levels: lv.slice(0, 1) as never })]).toEqual([true, false, true]);
   expect(isRound({ code: 'later', emoji: 'x', levels: lv.slice(0, 1) as never })).toBe(false);
   expect(isMedal({ code: 'bugs', levels: lv.slice(0, 1) as never })).toBe(true); // Admin's row of a manual one

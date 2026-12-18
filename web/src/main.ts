@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter/opsz.css';
 import './ui/tokens.css';
+import './ds/tokens.css'; // the new design system's tokens (DESIGN.md), live only under a .ds root
 import './ui/base.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
@@ -28,7 +29,8 @@ if (web && 'serviceWorker' in navigator) {
 // The side pills beside the capsule (ui/StandaloneBar): the web app's, and Telegram's on a computer, where Telegram's own
 // buttons are in the window's header (owner, Nov 28: those corners stood empty). Not in its full screen: there Telegram
 // draws its buttons over the page's corners, as on a phone.
-const pills = () => { ui.pills = web || (tgDesktop && !admissions && !tg.isFullscreen()); document.documentElement.toggleAttribute('data-pills', ui.pills); };
+let hasDesktopBar = false;
+const pills = () => { ui.pills = web || (hasDesktopBar && !tg.isFullscreen()); document.documentElement.toggleAttribute('data-pills', ui.pills); };
 pills();
 if (tgDesktop) on('fullscreenChanged', pills);
 // the iPhone app draws the tab bar itself (UITabBar): Nav keeps only its corner button (lib/native.ts 'tabs')
@@ -74,6 +76,9 @@ void loadLang(i18n.lang).catch(() => loadLang('ru')).catch(() => {}).then(async 
   if (deck?.stats) mount(deck.Deck, { target: document.body, props: { stats: deck.stats } }), bootOut();
   else if (admissions) bootOut(), mount((await import('./screens/ako/Ako.svelte')).default, { target: document.body });
   else if (/^\/(show|screen)\/?$/.test(location.pathname) && new URLSearchParams(location.search).has('lib')) mount((await import('./screens/library/LibraryScreen.svelte')).default, { target: document.body });
+  // /kit: the new design system (ds/, DESIGN.md), every component in every state; its own chunk, linked from nowhere,
+  // in production too so the e2e (e2e/kit.spec.ts) shoots the built app
+  else if (/^\/kit\/?$/.test(location.pathname)) bootOut(), mount((await import('./ds/kit/Kit.svelte')).default, { target: app });
   // the design system's lab (every ui/ component in every state): the dev server only, its own chunk, `?lab` in the URL;
   // a production build drops this branch and the chunk with it
   else if (import.meta.env.DEV && new URLSearchParams(location.search).has('lab')) bootOut(), mount((await import('./screens/lab/Lab.svelte')).default, { target: app });
@@ -81,6 +86,8 @@ void loadLang(i18n.lang).catch(() => loadLang('ru')).catch(() => {}).then(async 
   // a phone never loads it; without it (the network) the app opens as before
   else if (inTelegram) {
     const bar = await standaloneBar;
+    hasDesktopBar = !!bar;
+    pills();
     bootOut(), mount(App, { target: app, props: { standaloneBar: bar } });
   }
   else mount((await import('./screens/WebEntrance.svelte')).default, { target: app });

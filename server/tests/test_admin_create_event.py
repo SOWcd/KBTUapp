@@ -325,3 +325,75 @@ def test_admin_event_new_publishes_quietly_with_its_questions(env, monkeypatch, 
     with pytest.raises(SystemExit, match="no active club"):
         admin.main(["event", "new", "nope", "--json", str(path)])
     assert con.execute("SELECT COUNT(*) FROM events").fetchone()[0] == n
+
+
+def test_admin_event_edit_changes_only_the_given_fields(env, monkeypatch, capsys, tmp_path):
+    """Dec 9: `event edit` changes a draft's or a published event's given fields by the editor's rules, keeps the rest."""
+    c, con, ids = _setup(env)
+    monkeypatch.setattr(config, "load", lambda: env[1])
+    con.execute("UPDATE users SET is_founder = 1 WHERE tg_id = 60")
+    con.execute("UPDATE orgs SET official = 1 WHERE id = 1")
+    eid = c.post("/api/orgs/1/events", headers=_org(60), json=_body(seats=100, endsAt=None)).json()["id"]
+    con.execute("UPDATE events SET price = 700, pay_to_name = 'Club Pay', pay_phone = '+77011234567' WHERE id = ?", (eid,))
+    start = datetime(2030, 12, 11, 18, 0, tzinfo=timezone(timedelta(hours=5)))
+    form = [{"label": "Team name", "kind": "text", "required": True}]
+    path = tmp_path / "edit.json"
+    path.write_text(json.dumps({"startsAt": start.isoformat(), "place": "726", "description": "Quiz 🧠\nCome", "form": form}))
+    admin.main(["event", "edit", str(eid), "--json", str(path)])
+    assert capsys.readouterr().out.strip() == f"edited {eid}"
+    e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
+    assert (e["status"], e["title"], e["place"], e["description"], e["starts_at"], e["seats"], e["price"], e["pay_phone"]) == (
+        "draft", "Guest night", "726", "Quiz 🧠\nCome", int(start.timestamp()), 100, 700, "+77011234567")
+    assert json.loads(e["questions"]) == form
+    assert _lines(con, "staff_event")[-1] == (ids["boss"], f"event:{eid}", {"do": "edit", "via": "server", "fields": ["description", "form", "place", "startsAt"]})
+    # published, from --gz: the price changes too (the creator's rights), the form stays
+    admin.main(["event", "publish", str(eid)])
+    gz = base64.b64encode(gzip.compress(json.dumps({"title": "History quiz", "price": 800, "payToName": "Club Pay", "payPhone": "87011234567"}).encode())).decode()
+    admin.main(["event", "edit", str(eid), "--gz", gz])
+    e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
+    assert (e["status"], e["title"], e["price"], e["place"], e["starts_at"]) == ("published", "History quiz", 800, "726", int(start.timestamp()))
+    assert json.loads(e["questions"]) == form
+    # refused by the editor's own rules: nothing changed, nothing logged
+    n = len(_lines(con, "staff_event"))
+    for bad, error in (({"seats": 0}, "refused: bad_input"), ({"form": [{"label": "x", "kind": "text"}]}, "refused: bad_input"),
+                       ({"startsAt": "tomorrow"}, "startsAt"), ({"title": ""}, "refused: bad_input")):
+        path.write_text(json.dumps(bad))
+        with pytest.raises(SystemExit, match=error):
+            admin.main(["event", "edit", str(eid), "--json", str(path)])
+    with pytest.raises(SystemExit, match="no such event"):
+        admin.main(["event", "edit", "999", "--json", str(path)])
+    assert con.execute("SELECT title, seats FROM events WHERE id = ?", (eid,)).fetchone()[:] == ("History quiz", 100)
+    assert len(_lines(con, "staff_event")) == n
+
+
+@pytest.mark.parametrize("command", ["event-new", "new", "edit"])
+def test_event_command_audit_failure_rolls_back_cover_and_event(env, monkeypatch, command):
+    from kbtu import admin_events
+
+    _, con, _ = _setup(env)
+    monkeypatch.setattr(config, "load", lambda: env[1])
+    con.execute("UPDATE users SET is_founder = 1 WHERE tg_id = 60")
+    cover = base64.b64encode(_shot(color=(10, 200, 10))).decode()
+    if command == "event-new":
+        body = {"title": "Guest night", "description": "", "place": "Hall 1",
+                "starts_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+                "guest_list": True, "age_check": True, "poster_b64": cover}
+        args = ["event-new", "it"]
+    elif command == "new":
+        body, args = _body(cover=cover), ["event", "new", "it"]
+    else:
+        body, args = {"title": "Changed", "cover": cover}, ["event", "edit", "1"]
+    tables = ("events", "files", "audit_log", "bot_outbox", "meta")
+    before = {table: con.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall() for table in tables}
+    root = Path(env[1].db_path).parent
+    paths = set(root.rglob("*"))
+
+    def fail(*_):
+        raise RuntimeError("audit failed")
+
+    monkeypatch.setattr(admin_events, "log_action", fail)
+    packed = base64.b64encode(gzip.compress(json.dumps(body).encode())).decode()
+    with pytest.raises(RuntimeError, match="audit failed"):
+        admin.main([*args, "--gz", packed])
+    assert {table: con.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall() for table in tables} == before
+    assert set(root.rglob("*")) == paths  # no public cover or temporary staging directory remains

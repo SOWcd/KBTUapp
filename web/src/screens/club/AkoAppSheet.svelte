@@ -11,7 +11,7 @@
   import { aw } from '../../lib/i18n/ako';
   import { dateInput, dayMonth, nowTs, time, weekday, whenLine } from '../../lib/time';
   import { downloadFile, haptic, openLink } from '../../lib/tg';
-  import { menu, type MenuItem } from '../../ui/menu';
+  import type { MenuItem } from '../../ui/menu';
   import Sheet from '../../ui/Sheet.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
@@ -20,7 +20,6 @@
   import Notice from '../../ui/Notice.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import CalendarX from '@lucide/svelte/icons/calendar-x';
@@ -151,11 +150,11 @@
     try { await akoTeam.akoDrop(org, id); haptic.ok(); onchange?.(); close(overlay.id); }
     catch { fail(); }
   }
-  const more = (e: MouseEvent) => menu(e.currentTarget as Element, [
+  const more = $derived<MenuItem[]>([
     ...(pkg?.status === 'accepted' || pkg?.status === 'declined' ? [{ label: aw('akd.undo'), icon: Undo2, onselect: () => void setStatus('sent') }] : []),
     { label: aw('akd.newLink'), icon: Link, onselect: () => void newLink() },
     { label: aw('akd.delete'), icon: Trash2, destructive: true, onselect: () => void remove() },
-  ], 'end');
+  ]);
 
   const sendWa = () => pkg && openLink(`https://wa.me/${digits(pkg.phone)}?text=${encodeURIComponent(aw('akd.waText', { name, program: info?.title ?? '', link }))}`);
   async function copyText(text: string) {
@@ -165,10 +164,10 @@
   const copy = () => copyText(link);
 </script>
 
-<Sheet {overlay} tall heading={link ? aw('akd.linkReady') : name}>
+<Sheet {overlay} title={aw('akd.title')} tall heading={link ? aw('akd.linkReady') : name}>
   {#snippet actions()}
     {#if manage && pkg && !link}
-      <Button kind="secondary" size="s" round label={aw('akd.more')} onclick={more}>{#snippet icon()}<Ellipsis size={18} />{/snippet}</Button>
+      <Button kind="secondary" size="s" round label={aw('akd.more')} menu={more} />
     {/if}
   {/snippet}
 

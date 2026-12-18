@@ -420,7 +420,7 @@ def test_forgetting(env, con, monkeypatch):
     con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after, sent_at) VALUES (?, 'x', 'old', '{\"t\": 1}', ?, ?), (?, 'x', 'new', '{\"t\": 1}', ?, ?)",
                 (ali["id"], t - 31 * 86400, t - 31 * 86400, ali["id"], t, t))
     con.execute("INSERT INTO audit_log (actor_id, action, target, data, at) VALUES (?, 'registry_search', 'registry', '{\"q\": \"Ali\"}', ?)", (ali["id"], t - 31 * 86400))
-    midnight = (t + 5 * 3600) // 86400 * 86400 - 5 * 3600
+    midnight = logic.core.day_start(t)
     set_clock(monkeypatch, lambda: midnight + 600)
     logic.stats_day(con)
     assert [tuple(r) for r in con.execute("SELECT ref, payload FROM bot_outbox WHERE kind = 'x' ORDER BY ref")] == [("new", '{"t": 1}'), ("old", "{}")]
@@ -510,6 +510,8 @@ def test_profile_privacy(env, con, monkeypatch):
     badge that came by itself, and at most PROFILES_A_DAY profiles a day (the same one again is free); friends,
     clubmates see the full profile except achievement dates and are never counted."""
     c, cfg = env
+    t = logic.now()
+    set_clock(monkeypatch, lambda: t)
     ann, bob, cat, dan, eve = (login(c, uid, n)["id"] for uid, n in ((10, "ann"), (11, "bob"), (12, "cat"), (13, "dan"), (14, "eve")))
     con.execute("""INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0),
         (2, 'studex', 'club', 'StudEx', 'SE', 'star_3d', 1, 0), (3, 'chess', 'club', 'Chess', 'CH', 'crown_3d', 1, 0)""")
@@ -557,11 +559,11 @@ def test_profile_privacy(env, con, monkeypatch):
     assert c.get(f"/api/users/{bob}", headers=tma(13)).status_code == 200
     assert c.get(f"/api/users/{cat}", headers=tma(13)).json()["error"] == "rate_limited"
     assert c.get(f"/api/users/{ann}", headers=tma(12)).status_code == 200                              # a clubmate is never counted
-    later = ((int(time.time()) + 5 * 3600) // 86400 + 2) * 86400 - 4 * 3600
+    later = logic.core.day_start(t) + 2 * 86400 + 3600
     set_clock(monkeypatch, lambda: later)                                                   # two days on, 01:00 Almaty
     assert c.get(f"/api/users/{cat}", headers=tma(13)).status_code == 200
     logic.stats_day(con)                                                                    # the night's job clears old days
-    assert con.execute("SELECT COUNT(*) FROM profile_views WHERE day < ?", ((later + 5 * 3600) // 86400 - 1,)).fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM profile_views WHERE day < ?", (logic.core.day_of(later) - 1,)).fetchone()[0] == 0
     c.get(f"/api/users/{dan}", headers=tma(10))                                                        # dan is someone's stranger too
     logic.account.delete_me(con, logic.Viewer(dan, "user", True))
     assert con.execute("SELECT COUNT(*) FROM profile_views WHERE ? IN (viewer_id, user_id)", (dan,)).fetchone()[0] == 0

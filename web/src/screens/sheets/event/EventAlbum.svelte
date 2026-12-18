@@ -46,7 +46,7 @@
   // a tile opens its photo, grown out of the tile; the header, "+N" and the bar open all of them, a grid
   let mosaic = $state<HTMLDivElement>();
   const viewAlbum = (i = 0) => sheets.photos(photos, i, removePhoto, hidePhoto, (p) => mosaic?.querySelector(`[data-id="${p.id}"]`));
-  export const all = () => sheets.album(() => photos, removePhoto, hidePhoto, detail.canAddPhotos ? () => picker?.click() : undefined, () => adding);
+  export const all = () => sheets.album(() => photos, removePhoto, hidePhoto, detail.canAddPhotos ? () => picker?.click() : undefined, () => adding, detail.title);
   export const pick = () => picker?.click();
   let opened = false;
   $effect(() => { if (open && !opened) { opened = true; if (detail.photos.length) all(); } });

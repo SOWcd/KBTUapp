@@ -14,9 +14,10 @@ CATEGORIES = {
     "nNewEvents": ("n_new_events", ("new_event", "casting_open", "round_open")),
     "nForumComments": ("n_forum_comments", ("fch_comments",)),
     "nForumDigest": ("n_forum_digest", ("forum_week",)),
+    "nForumHot": ("n_forum_hot", ("fch_hot", "fch_reactions", "fch_answer")),
     "nBroadcasts": ("n_broadcasts", ("broadcast", "santa_news", "santa_open")),
     "nDigests": ("n_digests", ("memo_ready", "place_tba")),
-    "nFriends": ("n_friends", ("friend_request", "friend_new", "chess_invite", "birthday")),
+    "nFriends": ("n_friends", ("friend_request", "friend_new", "chess_invite", "chess_started", "chess_finished", "birthday")),
     "nProjectPings": ("ask_pings", ("ask_match",)),
 }
 CATEGORY_OF = {kind: key for key, (_, kinds) in CATEGORIES.items() for kind in kinds}

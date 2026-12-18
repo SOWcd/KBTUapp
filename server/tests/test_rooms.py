@@ -2,6 +2,7 @@
 numbered rooms the map has, nothing else), and /api/map/rooms serves the file, or 404 without it (the feature is off)."""
 from __future__ import annotations
 
+import calendar
 import dataclasses
 import json
 import os
@@ -54,3 +55,18 @@ def test_endpoint_with_and_without_the_file(env, tmp_path):  # noqa: F811
     path.write_text(json.dumps({"updated": "2026-11-14T10:00:00", "rooms": {}}))
     os.utime(path, (1, 1))  # a new file: read again
     assert c.get("/api/map/rooms", headers=tma(1)).json()["rooms"] == {}
+
+
+def test_kri_free_rooms(tmp_path, monkeypatch):
+    from kbtu.logic import assistant
+    path = tmp_path / "rooms.json"
+    # Monday: 305 busy now, 307 in the next hour, 303 later; 310 is an office, 999 isn't on the map
+    path.write_text(json.dumps({"rooms": {"305": {"1": [9]}, "307": {"1": [10]}, "303": {"1": [11]}, "310": {}, "999": {}}}))
+    at = lambda *t: monkeypatch.setattr(assistant, "now", lambda: calendar.timegm(t) - assistant.TZ)  # noqa: E731
+    at(2026, 11, 16, 9, 30, 0)
+    line, free = assistant.free_rooms(str(path))
+    assert free == {"303"} and "floor 3: 303." in line
+    assert assistant.free_rooms(str(tmp_path / "none.json")) is None
+    for t in ((2026, 11, 22, 10, 0, 0), (2026, 11, 16, 23, 0, 0), (2026, 8, 3, 10, 0, 0)):  # Sunday, the night, no term
+        at(*t)
+        assert assistant.free_rooms(str(path)) is None

@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import math
 import re
+import sqlite3
 import time
+from contextlib import suppress
 
 from ..db import maybe
 from . import core
@@ -29,8 +31,11 @@ NEW_ACTIONS = ("do.coming", "do.heart", "do.comment", "do.research", "do.pymk", 
                "do.calendar", "do.photo", "do.helpus", "do.anon", "do.chatlink", "do.kri")
 # features that had no key until Dec 2, each counted where it's opened or used (Santa: a sign-up with a wish; rooms: "free now" on;
 # friend: a request sent from a person's card or an invite link, Dec 8; Suggested's own is do.pymk)
-FEATURES = ("do.spy", "do.library", "do.subjects", "do.santa", "do.stories", "do.tournament", "do.crew", "do.cv", "do.rooms", "do.friend")
-ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES)
+FEATURES = ("do.spy", "do.library", "do.subjects", "do.reviews", "do.santa", "do.stories", "do.tournament", "do.crew", "do.cv", "do.rooms", "do.friend")
+# Profile's judgement calls (Dec 10), so the next cut is by numbers: Suggested people by career (opened), the invite
+# square (tapped), the term strip (tapped), the anthem (opened from Settings > About)
+PROFILE = ("do.cvpeople", "do.invite", "do.term", "do.anthem")
+ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES, *PROFILE)
 SOURCES = ("from.none", "from.share", "from.event", "from.club", "from.friend", "from.qr", "from.other")  # the startapp's class, never its value (from.share: a student's shared card)
 # the appeals' funnel (logic/appeals.py): opened the composer, started typing, asked the AI, sent, closed without
 # sending, deleted one; counts only, never a word (the draft stays on the phone)
@@ -40,9 +45,10 @@ HERO_KINDS = ("ticket", "friends", "club", "news", "forum", "class", "next", "to
 HERO = tuple(f"hero.{a}.{k}" for a in ("show", "tap") for k in HERO_KINDS)
 # the Android tester's funnel: the sheet in the app (shown, tapped), then kbtu.sow.kz/android.html in the phone's
 # browser (opened, each Google step's button, the "Item not found" retry); the page has no sign-in, so `page_hit`.
-# Beside the chain: andr.again, the sheet's one second showing (3 days on, dismissed); andr.row / andr.rowgo, Profile's
-# lasting row drawn (once a launch) and tapped
-ANDROID_MORE = ("andr.again", "andr.row", "andr.rowgo")
+# Beside the chain: andr.later, the sheet closed without its button (the Google Play invite, since Dec 17);
+# andr.again, the closed test's one second showing (until Dec 17); andr.row / andr.rowgo, Profile's lasting row drawn
+# (once a launch) and tapped
+ANDROID_MORE = ("andr.later", "andr.again", "andr.row", "andr.rowgo")
 ANDROID_APP = ("andr.sheet", "andr.go", *ANDROID_MORE)
 ANDROID_PAGE = ("page", "join", "optin", "play", "retry")
 ANDROID = ("andr.sheet", "andr.go", *(f"andr.{k}" for k in ANDROID_PAGE))
@@ -64,6 +70,9 @@ FUNNELS = {
 # home-screen app's push, asked and accepted, by moment
 REACH = tuple(f"reach.{c}.{a}.{m}" for c in ("tg", "web") for a in ("ask", "ok") for m in ("signup", "friend", "join"))
 STREAK = (*(f"streak.t{i}" for i in range(5)), "streak.tap")  # my flame drawn, by its tier (0..4), and tapped
+# a frozen scroll found and let go (web lib/unstick.ts): a dead swipe, one within a minute of coming back to the app, a
+# window left panned, a closed layer still over the page
+LOCKS = ("lock.swipe", "lock.back", "lock.page", "lock.overlay")
 # an uncaught error's class, never its message ("fetch": a request with no answer, a TypeError that is no bug)
 JS_KINDS = ("type", "ref", "range", "syntax", "chunk", "fetch", "other")
 JS_SHAPES = ("ext", "notfn", "iter", "undef", "other")  # a TypeError's shape (web stats.ts shapeOf), never its message
@@ -97,10 +106,12 @@ LAY_VALUES = {"safe_b": "tg safeAreaInset.bottom", "safe_t": "tg safeAreaInset.t
 TG_MAJORS = ("6", "7", "8", "9", "10", "11", "12", "x")
 # full: Telegram's fullscreen; bt: outside Telegram, the status bar meta black-translucent at launch (index.html)
 LAY_KEYS = (*(f"lay.{p}.{v}.{m}.{b}" for p in PLATFORMS for v in TG_MAJORS for m in LAY_VALUES for b in range(len(LAY))),
-            *(f"lay.{p}.{v}.{f}.{b}" for p in PLATFORMS for v in TG_MAJORS for f in ("full", "bt") for b in (0, 1)))
+            *(f"lay.{p}.{v}.{f}.{b}" for p in PLATFORMS for v in TG_MAJORS for f in ("full", "bt") for b in (0, 1)),
+            # One result per observed iPhone home-screen launch; no coordinates, screen, theme or identity.
+            "lay.web_ios_standalone.x.shift.0", "lay.web_ios_standalone.x.shift.1")
 USES = (*SCREENS, *ACTIONS)  # uniq.<key>: at most once a day per device (a flag kept on the device), for "N% of those active used it"
 FLOW_KEYS = tuple(k for steps, ends in FUNNELS.values() for k in (*steps, *ends))
-KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH,
+KEYS = frozenset((*SCREENS, *ACTIONS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH, *LOCKS,
                   *(k for k in FLOW_KEYS if not k.startswith("andr.")),  # the page's own come by page_hit only
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
                   *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"jst.{s}.{k}" for s in SCREENS for k in JS_SHAPES),
@@ -196,6 +207,18 @@ def page_hit(con, key: str, ip: str = "") -> None:
         ON CONFLICT (day, key) DO UPDATE SET n = n + 1 WHERE n < ?""", (day, f"andr.{key}", PAGE_CAP))
 
 
+def bump(con, key: str, cap: int | None = None) -> bool:
+    """One of the server's own counts (grp.look, grp.draft: groupfind.py), +1 today; False: the day is at its cap."""
+    return con.execute("""INSERT INTO usage_days (day, key, n) VALUES (?, ?, 1)
+        ON CONFLICT (day, key) DO UPDATE SET n = n + 1 WHERE ? IS NULL OR n < ?""", (_today(), key, cap, cap)).rowcount > 0
+
+
+def kri_unavailable(con, reason: str) -> None:
+    """Count a KRI 503 by its server-assigned cause, with no request or student data."""
+    with suppress(sqlite3.Error):
+        maybe(con, bump, con, f"kri.unavailable.{reason}")
+
+
 def forget(con) -> None:
     con.execute("DELETE FROM usage_days WHERE day < ?", (_today() - KEEP_DAYS,))
 
@@ -257,11 +280,13 @@ def fields(con, days: int, upto: int | None = None) -> dict:
         WHERE day >= ? AND day < ? AND key GLOB 'uniq.*' GROUP BY key""", seen, upto))
     used = {k: totals.get(f"uniq.{k}", 0) for k in USES}
     uses = "\n".join(f"{k} {_pct(used[k], active_days)}" for k in sorted(USES, key=lambda k: -used[k])) if active_days else "—"
+    errors = sorted((f"err.{s}" for s in SCREENS if got.get(f"err.{s}")), key=lambda k: -got[k])
+    kri = [k for k in got if k.startswith("kri.unavailable.") and got[k]]
     return {**_retention(con, upto), "sessions": spread("sess", SESSIONS), "day_times": spread("time", DAY_TIMES), "uses": uses,
             "days": days, "active": _active(con, upto - days, upto),
             "top": lines(most[:10]), "bottom": lines(most[:-11:-1]), "actions": lines(ACTIONS, 3),
             "sources": lines(sorted(SOURCES, key=lambda k: -got.get(k, 0)), 5),
-            "errors": lines(sorted((f"err.{s}" for s in SCREENS if got.get(f"err.{s}")), key=lambda k: -got[k]), 4),
+            "errors": "\n".join(f"{k.removeprefix('err.')} {got[k]}" for k in errors + sorted(kri)) or "—",
             "hero": "\n".join(f"{k} {got.get(f'hero.tap.{k}', 0)}/{got.get(f'hero.show.{k}', 0)}" for k in HERO_KINDS),
             "android": " → ".join(f"{k[5:]} {got.get(k, 0)}" for k in ANDROID) + "".join(f" · {k[5:]} {got.get(k, 0)}" for k in ANDROID_MORE),
             "opens": "\n".join(opens) or "—"}
@@ -279,6 +304,9 @@ def layout(con, days: int) -> str:
             full, rest = got.get(f"lay.{p}.{v}.full.1", 0), got.get(f"lay.{p}.{v}.full.0", 0)
             bt, nbt = got.get(f"lay.{p}.{v}.bt.1", 0), got.get(f"lay.{p}.{v}.bt.0", 0)
             lines = [f"  status bar black-translucent {bt}/{bt + nbt}"] if bt or nbt else []
+            shifted, steady = got.get(f"lay.{p}.{v}.shift.1", 0), got.get(f"lay.{p}.{v}.shift.0", 0)
+            if shifted or steady:
+                lines.append(f"  launch root shifted {shifted}/{shifted + steady}")
             for m, name in LAY_VALUES.items():
                 bars = [(label, got.get(f"lay.{p}.{v}.{m}.{b}", 0)) for b, label in enumerate(LAY)]
                 if any(n for _, n in bars):
@@ -316,6 +344,12 @@ def week(con, upto: int | None = None) -> str:
     active, before = _active(con, upto - 7, upto), _active(con, upto - 14, upto - 7)
     out = [f"📊 {date(upto - 7)} – {date(upto - 1)}: {active} active ({_vs(active, before)})"]
 
+    if now.get("grp.look"):
+        out.append(f"📣 Announcements in groups: {now['grp.look']} looked at, {now.get('grp.draft', 0)} found")
+
+    if now.get("sync.add") or now.get("sync.drop"):
+        out.append(f"🔗 Clubs' groups: {now.get('sync.add', 0)} members joined, {now.get('sync.drop', 0)} left")
+
     moved = [k for k in TAPS if max(now.get(k, 0), was.get(k, 0)) >= MOVED_FLOOR]
     moved.sort(key=lambda k: -abs(math.log((now.get(k, 0) + 5) / (was.get(k, 0) + 5))))
     out.append("📈 Moved most")
@@ -338,6 +372,8 @@ def week(con, upto: int | None = None) -> str:
             tail += f" · 🔻{short(steps[i])}→{short(steps[i + 1])} {round(100 * r)}%{pts}"
         out.append(f"  {FLOW_MARK[name]} {name}: {chain}{tail}")
     out.append("  🔥 streak: " + " · ".join(f"{short(k)} {now.get(k, 0)}" for k in STREAK))
+    if any(k in now for k in LOCKS):
+        out.append("  🔒 frozen scroll: " + " · ".join(f"{short(k)} {now.get(k, 0)}" for k in LOCKS))
 
     slow = []
     for s in SCREENS:

@@ -1,20 +1,16 @@
 <script lang="ts">
   // The Clubs tab, one page and nothing pushed from it, in the Profile's language: no page title, a stack of cards on
-  // one 16 px rhythm. First who is recruiting now, each on the club's own badge: the very lanyard the Profile and the
-  // ticket draw (ui/LanyardBand's art, its colours, its medallion top right, its strip at the foot, here with the
-  // deadline and the one button); a club with no lanyard yet stands on its logo's colours in the same frame. Then my
-  // clubs, a shelf of marks in a card (a tap: Studio), one with an event ahead wearing its time as a small tab; then
-  // every club on one grouped card, rows with hairlines, that the chips filter in place (all by the server's rank,
-  // recruiting with Apply on each row, followed, an interest, schools), the quiet clubs dimmed at its end; last two
-  // tiles, the chats and a new club. One ink under the badges: no coloured icons, rings or dots.
+  // one 16 px rhythm. First who is recruiting now, under its own heading and what applying gives (the club's badge),
+  // each on the club's own badge: the very lanyard the Profile and the ticket draw (ui/LanyardBand's art, its colours,
+  // its medallion top right, its strip at the foot, here with the deadline and the one button); a club with no lanyard
+  // yet stands on its logo's colours in the same frame. Then my clubs, a shelf of marks in a card (a tap: Studio), one
+  // with an event ahead wearing its time as a small tab. Then the directory under one heading with the app's one filter
+  // (ui/Filter): never one solid list. By interest, a card per interest (lib/variant.ts `orgs`: rows, or shelves of
+  // marks; `list` is the one flat card), schools and offices in their own, the quiet clubs last and dimmed; a filter
+  // (recruiting with Apply on each row, followed, an interest, schools) gives its one card of results. Last two tiles,
+  // the chats and a new club. One ink under the badges: no coloured icons, rings or dots but the green of an open door.
   // Search (pulled down) swaps the page for what it found.
-  import Briefcase from '@lucide/svelte/icons/briefcase';
-  import Code from '@lucide/svelte/icons/code';
-  import FlaskConical from '@lucide/svelte/icons/flask-conical';
-  import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
-  import Palette from '@lucide/svelte/icons/palette';
   import Plus from '@lucide/svelte/icons/plus';
-  import Trophy from '@lucide/svelte/icons/trophy';
   import type { Membership, Org, OrgCategory, OrgRef, Post } from '../../lib/api';
   import { clubLook, lookVars, skinOf } from '../../lib/awards';
   import { byWeight, clubSub, hit, nextLines, roundDue, service, soonByOrg, soonWhen, waitsDmp } from '../../lib/clubs';
@@ -27,10 +23,11 @@
   import { asStudent, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { haptic } from '../../lib/tg';
+  import { variant } from '../../lib/variant';
   import Avatar from '../../ui/Avatar.svelte';
   import Button from '../../ui/Button.svelte';
   import ChatAvatar from '../../ui/ChatAvatar.svelte';
-  import Chip from '../../ui/Chip.svelte';
+  import Filter, { type FilterGroup } from '../../ui/Filter.svelte';
   import GovMark from '../../ui/GovMark.svelte';
   import LanyardBand from '../../ui/LanyardBand.svelte';
   import OfficeMark from '../../ui/OfficeMark.svelte';
@@ -87,39 +84,43 @@
   };
   const ctaOf = $derived(new Map(calls.filter((c) => c.cta).map((c) => [c.org.id, c.cta!])));
 
-  // the list and its chips: only the chips that have something behind them
+  // the directory and its filter: only the choices that have something behind them, one at a time
+  const look = variant('orgs');
   const live = $derived(clubs.filter((o) => !o.quiet));
   const alive = $derived(clubs.filter((o) => next.has(o.id)).length);
   const pulse = $derived([alive && t('clubs.aliveN', { n: alive }), calls.length && t('clubs.doorsN', { n: calls.length })].filter(Boolean).join(' · '));
-  const INTERESTS = [{ key: 'it', icon: Code }, { key: 'art', icon: Palette }, { key: 'sport', icon: Trophy },
-    { key: 'business', icon: Briefcase }, { key: 'science', icon: FlaskConical }, { key: 'volunteer', icon: HeartHandshake }] as const;
-  type Filter = 'all' | 'recruit' | 'follow' | 'schools' | OrgCategory;
-  type Opt = { key: Filter; label: string; n?: number; icon?: typeof Code };
+  const INTERESTS = ['it', 'art', 'sport', 'business', 'science', 'volunteer'] as const satisfies readonly OrgCategory[];
+  type Pick = 'all' | 'recruit' | 'follow' | 'schools' | OrgCategory;
   const recruiting = $derived([...new Map([...castings.flatMap((p) => data.orgs.filter((o) => o.id === p.org.id)), ...[...rounds].sort((a, b) => a.round!.closesAt - b.round!.closesAt), ...always].map((o) => [o.id, o])).values()]);
   const followed = $derived(clubs.filter((o) => o.subscribed && !memberOf.has(o.id)).sort(byWeight));
-  const chips = $derived<Opt[]>([
-    { key: 'all', label: t('common.all') },
-    ...(recruiting.length ? [{ key: 'recruit' as const, label: t('clubs.recruitingNow'), n: recruiting.length }] : []),
-    ...(followed.length ? [{ key: 'follow' as const, label: t('clubs.following') }] : []),
-    ...INTERESTS.filter((i) => live.some((o) => o.category === i.key)).map((i) => ({ ...i, label: t(`clubs.cat.${i.key}`) })),
-    ...(schools.length ? [{ key: 'schools' as const, label: t('clubs.schoolsOffices') }] : []),
-  ]);
-  let picked = $state<Filter>('all');
-  const filter = $derived(chips.some((c) => c.key === picked) ? picked : 'all'); // a chip that went (the last followed club) falls back
-  const pick = (f: Filter) => { haptic.tap(); picked = f; };
-  // the chips run under the card's edges: a fade on each side that has more, none on a side at its end
-  let fade = $state({ l: false, r: false });
-  const edges = (el: HTMLElement) => { fade = { l: el.scrollLeft > 2, r: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 }; };
-  function chipsRow(el: HTMLElement, _count: number) { // the count: chips that come or go attach it again, so each is observed
-    edges(el);
-    const ro = new ResizeObserver(() => edges(el)); // the card's width, and each chip's once the font is in
-    ro.observe(el);
-    for (const c of el.children) ro.observe(c);
-    return () => ro.disconnect();
-  }
-  const rows = $derived(filter === 'all' ? [...live].sort((a, b) => b.rank - a.rank) : filter === 'recruit' ? recruiting : filter === 'follow' ? followed
-    : filter === 'schools' ? schools : live.filter((o) => o.category === filter).sort((a, b) => b.rank - a.rank));
-  const quiet = $derived(filter === 'all' ? clubs.filter((o) => o.quiet).sort(byWeight) : []);
+  let picked = $state<Pick>('all');
+  const pick = (key: string) => { picked = picked === key ? 'all' : key as Pick; };
+  const opt = (key: Pick, label: string, n: number) => ({ key, label, n });
+  const states = $derived([...(recruiting.length ? [opt('recruit', t('clubs.recruitingNow'), recruiting.length)] : []), ...(followed.length ? [opt('follow', t('clubs.following'), followed.length)] : [])]);
+  const kinds = $derived([...INTERESTS.filter((k) => live.some((o) => o.category === k)).map((k) => opt(k, t(`clubs.cat.${k}`), live.filter((o) => o.category === k).length)),
+    ...(schools.length ? [opt('schools', t('clubs.schoolsOffices'), schools.length)] : [])]);
+  const names = $derived(new Map([...states, ...kinds].map((o) => [o.key, o.label])));
+  const filter = $derived(names.has(picked) ? picked : 'all'); // a choice that went (the last followed club) falls back
+  const fGroups = $derived.by(() => {
+    const on = (o: ReturnType<typeof opt>) => ({ ...o, on: filter === o.key }), g: FilterGroup[] = [];
+    if (states.length) g.push({ options: states.map(on), pick });
+    if (kinds.length) g.push({ label: t('clubs.interests'), options: kinds.map(on), pick });
+    return g;
+  });
+  const ranked = $derived([...live].sort((a, b) => b.rank - a.rank));
+  const rows = $derived(filter === 'all' ? ranked : filter === 'recruit' ? recruiting : filter === 'follow' ? followed
+    : filter === 'schools' ? schools : ranked.filter((o) => o.category === filter));
+  const quiet = $derived(clubs.filter((o) => o.quiet).sort(byWeight));
+  // unfiltered, the directory is never one solid list: a card per interest (by the server's rank inside), then the
+  // clubs with none, the schools and offices, the quiet ones
+  const shelves = $derived([
+    ...INTERESTS.map((k) => ({ key: k as string, label: t(`clubs.cat.${k}`), orgs: ranked.filter((o) => o.category === k) })),
+    { key: 'other', label: t('clubs.cat.other'), orgs: ranked.filter((o) => !o.category) },
+    { key: 'schools', label: t('clubs.schoolsOffices'), orgs: schools },
+    { key: 'quiet', label: t('clubs.quiet'), orgs: quiet },
+  ].filter((g) => g.orgs.length));
+  // an open door reads on the club's own row too (the badges above show ten at most)
+  const doorOpen = (o: Org) => outside(o) && !waitsDmp(o) && !!(o.round || o.recruiting);
 
   // a row's one line: a school's full name; else the club's life (what's next or latest there, its people), in the
   // full ink when something is coming up. Recruiting is the badges' to say: a row says it only where the badges
@@ -134,7 +135,7 @@
   let dir = $state<HTMLElement>(), shelf = $state<HTMLElement>();
   // castings come in after the rounds, at the shelf's start: back to it, or scroll snap keeps the card it had and hides them
   $effect(() => { void castings.length; if (shelf) shelf.scrollLeft = 0; });
-  const allCalls = () => { pick('recruit'); dir?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const allCalls = () => { haptic.tap(); picked = 'recruit'; dir?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   const chatFaces = $derived(data.chats ? (data.chats.forYou.length ? data.chats.forYou : data.chats.all).slice(0, 3) : []);
 </script>
@@ -151,7 +152,8 @@
         {#if l.text || o.friends.length}<small class={{ hot: l.hot, soon: l.soon }}>{#if o.friends.length}<span class="faces">{#each o.friends as p (p.id)}<Avatar person={p} size={18} tappable={false} />{/each}</span>{/if}<span class="ellipsis">{l.text || tn('club.members', o.members)}</span></small>{/if}
       </span>
     </button>
-    {#if cta}<Button kind={cta.done ? 'neutral' : 'primary'} size="s" disabled={cta.off} onclick={cta.run}>{cta.label}</Button>{/if}
+    {#if cta}<Button kind={cta.done ? 'neutral' : 'primary'} size="s" disabled={cta.off} onclick={cta.run}>{cta.label}</Button>
+    {:else if doorOpen(o) && !l.hot}<span class="door">{t('tag.recruiting')}</span>{/if}
   </div>
 {/snippet}
 
@@ -164,7 +166,10 @@
     </section>
   {:else}
     {#if calls.length}
-      <section class={['calls', 'hscroll', { one: calls.length === 1 }]} aria-label={t('clubs.recruitingNow')} bind:this={shelf}>
+      <section class="recruit">
+      <div class="hd"><h2>{t('clubs.recruitingNow')}</h2><span class="n">{calls.length}</span></div>
+      <p class="pitch">{t('clubs.badgePitch')}</p>
+      <div class={['calls', 'hscroll', { one: calls.length === 1 }]} role="group" aria-label={t('clubs.recruitingNow')} bind:this={shelf}>
         {#each calls.slice(0, SHOWN) as c (c.key)}
           {@const look = skinOf(c.org)}
           {@const tpl = look ? clubLook(look) : undefined}
@@ -185,6 +190,7 @@
           </div>
         {/each}
         {#if calls.length > SHOWN}<button class="call rest press" onclick={allCalls}>{t('clubs.allN', { n: recruiting.length })}</button>{/if}
+      </div>
       </section>
     {/if}
 
@@ -206,20 +212,40 @@
       </section>
     {/if}
 
-    <section class="card list dir" bind:this={dir}>
-      <div class="hd"><h2>{t('clubs.allClubs')}</h2><span class="n">{clubs.length}</span></div>
-      {#if pulse}<p class="pulse">{pulse}</p>{/if}
-      <div class="chips hscroll" class:fl={fade.l} class:fr={fade.r} {@attach (el) => chipsRow(el, chips.length)} onscroll={(e) => edges(e.currentTarget)}>
-        {#each chips as c (c.key)}
-          <Chip selected={filter === c.key} icon={c.icon} onclick={() => pick(c.key)}>{c.label}{#if c.n}<i>{c.n}</i>{/if}</Chip>
-        {/each}
-      </div>
-      {#each rows as o (o.id)}{@render row(o)}{/each}
-      {#if quiet.length}
-        <p class="cap">{t('clubs.quiet')}</p>
-        <div class="still">{#each quiet as o (o.id)}{@render row(o)}{/each}</div>
-      {/if}
+    <section class="dir" bind:this={dir}>
+      <Filter groups={fGroups} picked={filter === 'all' ? [] : [names.get(filter) ?? '']} clear={() => (picked = 'all')}>
+        <h2 class="big">{t('clubs.allClubs')}<span class="n">{clubs.length}</span></h2>
+      </Filter>
+      {#if pulse && filter === 'all' && variant('filter') !== 'words'}<p class="pulse">{pulse}</p>{/if}
     </section>
+    {#if filter !== 'all' || look === 'list'}
+      <section class="card list found">
+        {#each rows as o (o.id)}{@render row(o)}{/each}
+        {#if filter === 'all' && quiet.length}
+          <p class="cap">{t('clubs.quiet')}</p>
+          <div class="still">{#each quiet as o (o.id)}{@render row(o)}{/each}</div>
+        {/if}
+      </section>
+    {:else}
+      {#each shelves as g (g.key)}
+        <section class={['card', 'list', { still: g.key === 'quiet' }]}>
+          <div class="hd"><h2>{g.label}</h2><span class="n">{g.orgs.length}</span></div>
+          {#if look === 'shelves' && g.key !== 'quiet'}
+            <div class="dock hscroll">
+              {#each g.orgs as o (o.id)}
+                <button class="me press" onclick={() => sheets.club(o.id)}>
+                  <span class="lg"><OrgLogo org={o} size={60} /></span>
+                  <b class="clamp-2">{shortOf(o)}</b>
+                  <small class="ellipsis">{doorOpen(o) ? t('tag.recruiting') : o.members ? tn('club.members', o.members) : o.abbr ?? ''}</small>
+                </button>
+              {/each}
+            </div>
+          {:else}
+            <div class="rows">{#each g.orgs as o (o.id)}{@render row(o)}{/each}</div>
+          {/if}
+        </section>
+      {/each}
+    {/if}
 
     <section class="duo">
       {#if data.chats?.all.length}
@@ -242,6 +268,11 @@
   .page { position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; }
   section { margin-top: var(--s-4); }
   .page > section:first-of-type { margin-top: 0; } /* right under the capsule, where the Profile's badge hangs */
+  /* a part's heading on the ground (who is recruiting, the directory): the hero title's voice, its count beside it */
+  .recruit .hd, .big { padding: 0 var(--s-1); }
+  .recruit h2, .big { font: 700 var(--fs-sec)/1.15 var(--font-display); letter-spacing: -0.03em; }
+  .big { display: flex; align-items: baseline; gap: var(--s-2); }
+  .pitch { padding: var(--s-1) var(--s-1) var(--s-3); font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
   .tail { height: calc(var(--bottom) + var(--s-3)); }
 
   /* a card: the Profile's surface, its title in the card's own head with the count beside it (Awards' "2 of 16") */
@@ -256,7 +287,7 @@
   /* recruiting: the club's badge, the Profile's own (Hero's .badge): its lanyard's art and colours, the medallion top
      right, the name with its caps line and a grey line under it, and at the foot the lanyard's strip in its own metal,
      here saying until when, the one button on it */
-  .calls { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); gap: var(--s-3); }
+  .calls { margin-inline: calc(-1 * var(--gutter)); padding-bottom: 2px; padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); gap: var(--s-3); }
   .call { position: relative; flex: none; width: 90%; height: 172px; overflow: hidden; border-radius: var(--r-l); color: var(--on-accent); scroll-snap-align: start;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28); transition: transform 450ms var(--ease-bounce); }
   .one .call { width: 100%; }
@@ -306,17 +337,12 @@
 
   /* every club: one grouped card, Settings' rows with a hairline from the name; the chips filter it in place */
   .list { overflow: hidden; }
-  .dir { scroll-margin-top: var(--page-top); }
-  .pulse { padding: 3px var(--s-4) 0; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); }
-  /* the row runs on under the card's edges: it fades out on a side with more instead of being cut mid-word, on both
-     sides alike; a side at its end stays sharp (the first chip at rest, the last one scrolled to) */
-  .chips { --fl: black; --fr: black; gap: var(--s-2); padding-block: var(--s-3) var(--s-2);
-    -webkit-mask-image: linear-gradient(90deg, var(--fl), black var(--s-8), black calc(100% - var(--s-8)), var(--fr));
-    mask-image: linear-gradient(90deg, var(--fl), black var(--s-8), black calc(100% - var(--s-8)), var(--fr)); }
-  .chips.fl { --fl: transparent; }
-  .chips.fr { --fr: transparent; }
-  /* the app's own filter chip (ui/Chip): one ink, the picked one tinted; the count steps back */
-  .chips i { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.6; }
+  .dir { margin-top: var(--s-7); scroll-margin-top: var(--page-top); }
+  .pulse { padding: 3px var(--s-1) 0; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); }
+  .rows { padding-top: var(--s-1); }
+  /* an open door on the club's own row: a 6 px green dot and one quiet word */
+  .door { flex: none; display: flex; align-items: center; gap: 6px; font: 600 var(--fs-cap)/1 var(--font-text); color: var(--text-2); }
+  .door::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--success); }
 
   .row { position: relative; display: flex; align-items: center; gap: var(--s-2); padding-inline: var(--s-4); }
   .rt { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); padding: 10px 0; text-align: left; color: var(--text); }

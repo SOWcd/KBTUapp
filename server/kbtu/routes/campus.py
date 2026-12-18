@@ -2,21 +2,45 @@
 portal.py, logic/vol.py, logic/library.py, logic/chess.py)."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Body, Depends, Query, Request
+from fastapi import APIRouter, Body, Depends, Path, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
-from .. import checkin as qr
+from .. import bookings, checkin as qr
 from .. import logic, roster, texts
 from ..app import ChessId, Con, Library, LibraryAdmin, Me, NoStore, VolMe, board_viewer, board_writer, json_body
-from ..logic import ApiError, chess
+from ..logic import ApiError, chess, chess_tournament
 from .shared import Setup
+
+
+TournamentCode = Annotated[str, Path(pattern=r"^[a-zA-Z0-9_-]{20}$")]
+
 
 
 def add(api: APIRouter, s: Setup) -> None:
     cfg, send_file = s.cfg, s.send_file
+
+    # ------------------------------------------------------------ KBTU's psychologist (bookings.py); the path doesn't say so
+
+    def slots_viewer(request: Request, con: Con, v: Me) -> logic.Viewer:
+        if not bookings.on(con, request.app.state.cfg.psych, v):
+            raise ApiError("not_found")
+        return v
+
+    @api.get("/api/slots")
+    async def slots(con: Con, _: NoStore, v: logic.Viewer = Depends(slots_viewer)):
+        return await bookings.state(con, v)
+
+    @api.post("/api/slots")
+    async def slots_book(con: Con, _: NoStore, v: logic.Viewer = Depends(slots_viewer), body: dict = Body(...)):
+        with s.one_upload(v.id):  # a double tap books once
+            return await bookings.book(con, v, body)
+
+    @api.delete("/api/slots", status_code=204)
+    def slots_forget(con: Con, v: logic.Viewer = Depends(slots_viewer)):
+        bookings.forget(con, v.id)
 
     # ------------------------------------------------------------ the clubs' rosters (roster.py)
 
@@ -48,8 +72,8 @@ def add(api: APIRouter, s: Setup) -> None:
         logic.drop_my_schedule(con, v)
 
     @api.get("/api/map/graph")
-    def map_graph(v: Me):
-        return logic.map_graph()
+    def map_graph(v: Me, map: str = "main"):
+        return logic.map_graph(map == "kbtu")
 
     @api.get("/api/map/rooms")
     def map_rooms(request: Request, v: Me):
@@ -243,6 +267,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def chess_theme(con: Con, v: Me, theme: Literal["sage", "slate", "larpers"] = Body(embed=True)):
         return chess.set_theme(con, v, theme)
 
+    @api.put("/api/chess/player/game-alerts", status_code=204)
+    def chess_game_alerts(con: Con, v: Me, enabled: bool = Body(embed=True)):
+        chess.set_game_alerts(con, v, enabled)
+
     @api.delete("/api/chess/player", status_code=204)
     def chess_withdraw(con: Con, v: Me):
         chess.withdraw(con, v)
@@ -265,6 +293,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def chess_answer(iid: ChessId, action: Literal["accept", "decline", "cancel"], con: Con, v: Me):
         return chess.answer(con, v, iid, action)
 
+    @api.get("/api/chess/history")
+    def chess_history(con: Con, v: Me, _: NoStore, before: int = Query(2**63 - 1, ge=1, le=2**63 - 1)):
+        return chess.history(con, v, before)
+
     @api.get("/api/chess/games/{gid}")
     def chess_game(gid: ChessId, con: Con, v: Me, _: NoStore, version: int | None = Query(None, alias="v")):
         game = chess.game(con, v, gid, version)
@@ -275,3 +307,46 @@ def add(api: APIRouter, s: Setup) -> None:
                    version: int = Body(embed=True, ge=1), ply: int = Body(embed=True, ge=0),
                    move: str | None = Body(None, max_length=5)):
         return chess.play(con, v, gid, action, version, ply, move)
+
+    @api.get("/api/chess/tournaments")
+    def chess_tournaments(con: Con, v: Me, _: NoStore):
+        return chess_tournament.listing(con, v)
+
+    @api.post("/api/chess/tournaments")
+    def chess_create_tournament(con: Con, v: Me, name: str = Body(max_length=80),
+                                format: Literal["round_robin", "knockout"] = Body(),
+                                capacity: int = Body(ge=2, le=32), control: str = Body(max_length=6),
+                                legs: int = Body(ge=1, le=chess_tournament.MAX_KNOCKOUT_LEGS)):
+        return chess_tournament.create(con, v, name, format, capacity, control, legs)
+
+    @api.get("/api/chess/tournaments/{code}")
+    def chess_tournament_page(code: TournamentCode, con: Con, v: Me, _: NoStore):
+        return chess_tournament.detail(con, v, code)
+
+    @api.put("/api/chess/tournaments/{code}/application")
+    def chess_tournament_application(code: TournamentCode, con: Con, v: Me, consent: str = Body(embed=True, max_length=32)):
+        return chess_tournament.apply(con, v, code, consent)
+
+    @api.delete("/api/chess/tournaments/{code}/application")
+    def chess_tournament_leave(code: TournamentCode, con: Con, v: Me):
+        return chess_tournament.leave(con, v, code)
+
+    @api.put("/api/chess/tournaments/{code}/applications/{uid}")
+    def chess_tournament_decide(code: TournamentCode, uid: ChessId, con: Con, v: Me, accept: bool = Body(embed=True)):
+        return chess_tournament.decide(con, v, code, uid, accept)
+
+    @api.post("/api/chess/tournaments/{code}/start")
+    def chess_tournament_start(code: TournamentCode, con: Con, v: Me):
+        return chess_tournament.start(con, v, code)
+
+    @api.delete("/api/chess/tournaments/{code}/archive")
+    def chess_tournament_clear_archive(code: TournamentCode, con: Con, v: Me):
+        return chess_tournament.clear_archive(con, v, code)
+
+    @api.post("/api/chess/tournaments/{code}/tie-break")
+    def chess_tournament_tie(code: TournamentCode, con: Con, v: Me, target: int = Body(ge=0, le=2**63 - 1), after: int = Body(ge=0, le=2**63 - 1)):
+        return chess_tournament.tie_break(con, v, code, target, after)
+
+    @api.put("/api/chess/tournaments/{code}/games/{gid}/ready")
+    def chess_tournament_ready(code: TournamentCode, gid: ChessId, con: Con, v: Me, watch: bool = Body(False, embed=True)):
+        return chess_tournament.ready(con, v, code, gid, watch)

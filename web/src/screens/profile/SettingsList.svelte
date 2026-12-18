@@ -12,10 +12,13 @@
   // Settings under my lanyard (Me's gear or my photo; Me runs the way in and out, this is the list). The phone's own
   // way (like Apple's): a short label, its value in grey, an end mark: › a page or a sheet, ⇅ a menu at
   // the row, ↗ out of the app, an accent label with no mark does it now. No subtitles; few words.
-  // Sections (each a unit Me animates, [data-unit]), what students look for first on top (the student ID
-  // hid in "Name", Privacy at the very bottom): the lanyard first (its editor opens here in place, under the badge:
-  // `editing`, Me runs it); me (About me: my data a page deeper, Privacy, Notifications); the app; about. A guest: the
-  // app and about.
+  // A short list: what is set often stays on it, what is done once a year sits a page deeper (SettingsSheet). Sections
+  // (each a unit Me animates, [data-unit]): the lanyard (its editor opens here in place, under the badge: `editing`, Me
+  // runs it); me (About me, Privacy, Notifications, Account: the sign-ins and signing out, its own page); the app's
+  // look; my timetable and calendar; about (the web app's share / reload / open in Telegram are on About's page).
+  // `only`: one of those pages' rows alone (SettingsSheet draws them in its Pane), no list around them.
+  // Two looks until the owner picks (lib/variant.ts `set`): "tidy" as above; "hub" keeps the app's rows a page deeper
+  // too ("App"), and Support on About's page.
   import User from '@lucide/svelte/icons/user';
   import Languages from '@lucide/svelte/icons/languages';
   import Bell from '@lucide/svelte/icons/bell';
@@ -29,10 +32,10 @@
   import HandHeart from '@lucide/svelte/icons/hand-heart';
   import LogOut from '@lucide/svelte/icons/log-out';
   import Monitor from '@lucide/svelte/icons/monitor';
-  import Share from '@lucide/svelte/icons/share';
   import Send from '@lucide/svelte/icons/send';
-  import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import KeyRound from '@lucide/svelte/icons/key-round';
+  import CircleUserRound from '@lucide/svelte/icons/circle-user-round';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, telegramProof } from '../../lib/native';
   import { ApiErr } from '../../lib/api';
@@ -45,8 +48,8 @@
   import { t, i18n, setLang, loadLang, LANGS, LANG_FULL, type Lang } from '../../lib/i18n/index.svelte';
   import { theme, chooseTheme, reveal, type Theme } from '../../lib/state/theme.svelte';
   import { power, setPowerMode, POWER_MODES } from '../../lib/state/power.svelte';
-  import { haptic, openLink, openTelegramLink, telegramAppLink, on } from '../../lib/tg';
-  import { copyText } from '../../ui/copy';
+  import { haptic, openLink, on } from '../../lib/tg';
+  import { variant } from '../../lib/variant';
   import { menu } from '../../ui/menu';
   import { onMount } from 'svelte';
   import { photoItems } from './mine';
@@ -57,8 +60,12 @@
   import { lookData } from '../../lib/state/looks.svelte';
   import LookPage from './LookPage.svelte';
 
-  let { editing = false, onlanyard }: { editing?: boolean; onlanyard?: () => void } = $props();
+  let { editing = false, onlanyard, only }: { editing?: boolean; onlanyard?: () => void; only?: 'account' | 'device' } = $props();
   const me = $derived(session.me);
+  const hub = $derived(variant('set') === 'hub' && !!me); // a guest has four rows: nothing to fold
+  // how I sign in, at the Account row's end
+  const signIns = $derived(!me ? '' : me.logins ? [me.logins.telegram && 'Telegram', me.logins.apple && 'Apple'].filter(Boolean).join(' · ') : me.tg.username ? `@${me.tg.username}` : 'Telegram');
+  const go = (kind: 'me' | 'privacy' | 'notify' | 'account' | 'device' | 'about' | 'donate') => { haptic.tap(); sheets.settings(kind); };
   const s = $derived(me?.settings);
   const bells = $derived(notificationSettings.filter(([key]) => s?.[key]).length);
   const wornName = $derived(lookData().wornName);
@@ -109,17 +116,6 @@
   // my week off the server, here too and not only in the Week sheet
   async function dropWeek() {
     if (await sheets.ask({ title: t('sched.delAsk'), text: t('sched.delText'), ok: t('cm.delete'), cancel: t('common.cancel'), danger: true })) void dropSchedule();
-  }
-
-  // the web app's own rows (they were the bar's ⋯ menu until quick launch took its place)
-  async function share() {
-    const url = telegramAppLink();
-    try {
-      if (navigator.share) await navigator.share({ url });
-      else if (!(await copyText(url, t('sl.copied')))) say(t('common.error'), 'warning_3d');
-    } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) say(t('common.error'), 'warning_3d');
-    }
   }
 
   let signingOut = $state(false);
@@ -200,102 +196,111 @@
 
 </script>
 
-<div class="set-list" role="region" aria-label={t('me.settings')} tabindex="-1">
-  {#if me?.student && editing}
-    <div data-unit class="first"><LookPage /></div>
-  {:else}
-  {#if me?.student}
-    {@const st = me.student}
-    {#if onlanyard}
-      <div data-unit class="first">
-        <Group><Row icon={IdCard} title={t('look.lanyard')} value={wornName} accessory="chevron" onclick={() => { haptic.tap(); onlanyard?.(); }} /></Group>
-      </div>
-    {/if}
-    <div data-unit class={onlanyard ? 'sec' : 'first'}>
-      <Group>
-        <Row icon={User} title={t('set.aboutMe')} value={[st.firstName, st.lastName].filter(Boolean).join(' ')} accessory="chevron" onclick={() => { haptic.tap(); sheets.settings('me'); }} />
-        <Row icon={Lock} title={t('set.privacy')} accessory="chevron" onclick={() => { haptic.tap(); sheets.settings('privacy'); }} />
-        <Row icon={Bell} title={t('me.notifications')} value={bells === notificationSettings.length ? t('set.on') : bells ? `${bells}/${notificationSettings.length}` : t('set.off')} accessory="chevron" onclick={() => { haptic.tap(); sheets.settings('notify'); }} />
-      </Group>
-    </div>
-  {:else}
-    <div class="spacer"></div>
-    {#if me && (data.support?.total || data.support?.receipts.length || data.support?.rev != null)}
-      <div data-unit class="first">
-        <Group><Row icon={Lock} title={t('set.privacy')} accessory="chevron" onclick={() => { haptic.tap(); sheets.settings('privacy'); }} /></Group>
-      </div>
-    {/if}
-  {/if}
-
-  <div data-unit class={['sec', { first: !me?.student }]}>
-    <Group caption={t('set.app')}>
+<!-- the app on this phone: its language, look and power; then my timetable and my events in the phone's calendar -->
+{#snippet device()}
+  <div data-unit class="sec">
+    <Group>
       <Row icon={Languages} title={t('me.guestLang')} value={LANG_FULL[i18n.lang]} menu={LANGS.map((l) => ({ label: LANG_FULL[l], checked: i18n.lang === l, instant: true, onselect: () => lang(l) }))} />
       <Row icon={ThemeGlyph} title={t('me.guestTheme')} value={t(`theme.${theme.current}`)} menu={(['dark', 'light'] as const).map((x) => ({ label: t(`theme.${x}`), checked: theme.current === x, onselect: () => look(x, glyph.el) }))} />
-      {#if me?.student}
-        <!-- updating and deleting the timetable, subscribing and resetting the calendar: each at its own row -->
-        {#if areaOn('timetable')}{#if data.schedule.length && !me.deleteAt}<Row icon={CalendarPlus} title={t('set.schedule')} menu={[{ label: t('sched.weekTitle'), onselect: () => sheets.week() }, { label: t('sched.update'), onselect: () => sheets.schedHowTo() }, { label: t('sched.del'), destructive: true, onselect: () => void dropWeek() }]} />
-        {:else}<Row icon={CalendarPlus} title={t('set.schedule')} accessory="chevron" onclick={() => { haptic.tap(); sheets.schedHowTo(); }} />{/if}{/if}
-        {#if me.deleteAt}<Row icon={CalendarDays} title={t('set.calShort')} accessory="external" onclick={() => { haptic.tap(); void subscribe(); }} />
-        {:else}<Row icon={CalendarDays} title={t('set.calShort')} menu={[{ label: t('set.calSub'), onselect: () => void subscribe() }, { label: t('set.calReset'), destructive: true, onselect: () => void resetCal() }]} />{/if}
-      {/if}
       <Row icon={BatteryMedium} title={t('power.title')} value={t(`power.${power.mode}`)} menu={POWER_MODES.map((m) => ({ label: t(`power.${m}`), checked: power.mode === m,
         onselect: () => { if (power.mode !== m) { setPowerMode(m); say(phrase(`say.power.${m}`), POWER_EMOJI[m]); } } }))} />
       {#if iosInstall || home.v === 'unknown' || home.v === 'missed'}<Row icon={Smartphone} title={t('set.homeShort')} tone="action" onclick={addHome} />{/if}
     </Group>
   </div>
-
-  <div data-unit class="sec">
-    <Group>
-      <Row icon={Info} title={t('set.about')} accessory="chevron" onclick={() => { haptic.tap(); sheets.settings('about'); }} />
-      <!-- never in the iPhone app: a gift to the app outside Apple's in-app purchase breaks App Store rule 3.1.1 -->
-      {#if me && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => { haptic.tap(); sheets.settings('donate'); }} />{/if}
-    </Group>
-  </div>
-  {#if !inTelegram}
+  {#if me?.student}
     <div data-unit class="sec">
       <Group>
-        <Row icon={Send} title={t('tgo.open')} accessory="external" onclick={() => openTelegramLink(telegramAppLink())} />
-        <Row icon={Share} title={t('web.share')} tone="action" onclick={() => void share()} />
-        <Row icon={RotateCw} title={t('web.reload')} tone="action" onclick={() => location.reload()} />
+        <!-- updating and deleting the timetable, subscribing and resetting the calendar: each at its own row -->
+        {#if areaOn('timetable')}{#if data.schedule.length && !me.deleteAt}<Row icon={CalendarPlus} title={t('set.schedule')} menu={[{ label: t('sched.weekTitle'), onselect: () => sheets.week() }, { label: t('sched.update'), onselect: () => sheets.schedHowTo() }, { label: t('sched.del'), destructive: true, onselect: () => void dropWeek() }]} />
+        {:else}<Row icon={CalendarPlus} title={t('set.schedule')} accessory="chevron" onclick={() => { haptic.tap(); sheets.schedHowTo(); }} />{/if}{/if}
+        {#if me.deleteAt}<Row icon={CalendarDays} title={t('set.calShort')} accessory="external" onclick={() => { haptic.tap(); void subscribe(); }} />
+        {:else}<Row icon={CalendarDays} title={t('set.calShort')} menu={[{ label: t('set.calSub'), onselect: () => void subscribe() }, { label: t('set.calReset'), destructive: true, onselect: () => void resetCal() }]} />{/if}
       </Group>
     </div>
   {/if}
-  {#if me?.logins}
+{/snippet}
+
+<!-- my account: how I sign in (outside Telegram: me.logins, linked and unlinked here), then signing out -->
+{#snippet account()}
+  {#if me}
     {@const lg = me.logins}
     <div data-unit class="sec">
       <!-- bot messages come through Telegram alone: said under the group while it isn't linked -->
-      <Group caption={t('logins.title')} footnote={lg.telegram ? undefined : t('logins.tgWhy')}>
-        {#if lg.telegram}<Row icon={Send} title={t('logins.tg')} value={t('logins.linked')} />
+      <Group caption={lg ? t('logins.title') : undefined} footnote={lg && !lg.telegram ? t('logins.tgWhy') : undefined}>
+        {#if !lg || lg.telegram}<Row icon={Send} title={t('logins.tg')} value={lg || !me.tg.username ? t('logins.linked') : `@${me.tg.username}`} />
         {:else}<Row icon={Send} title={t('logins.linkTg')} tone="action" disabled={linking} onclick={() => void linkTelegram()} />{/if}
-        {#if lg.apple}<Row icon={KeyRound} title={t('logins.appleName')} value={t('logins.linked')}
+        {#if lg?.apple}<Row icon={KeyRound} title={t('logins.appleName')} value={t('logins.linked')}
           menu={lg.telegram ? [{ label: t('logins.unlink'), destructive: true, onselect: () => void unlinkApple() }] : undefined} />
-        {:else if native.has('apple')}<Row icon={KeyRound} title={t('logins.linkApple')} tone="action" disabled={linking} onclick={() => void linkApple()} />{/if}
+        {:else if lg && native.has('apple')}<Row icon={KeyRound} title={t('logins.linkApple')} tone="action" disabled={linking} onclick={() => void linkApple()} />{/if}
       </Group>
     </div>
-    {#if lg.apple && !me.student && !me.deleteAt}
-      <div data-unit class="sec">
-        <Group><Row icon={Trash2} title={t('logins.delete')} tone="destructive" onclick={deleteApple} /></Group>
-      </div>
-    {/if}
-  {/if}
-  {#if me}
     <div data-unit class="sec">
       <Group>
         {#if !inTelegram}<Row icon={LogOut} title={t('web.signOut')} tone="destructive" disabled={signingOut} onclick={() => void signOut(false)} />{/if}
         <Row icon={Monitor} title={t('web.signOutAll')} tone="destructive" disabled={signingOut} onclick={() => void signOut(true)} />
       </Group>
     </div>
+    {#if lg?.apple && !me.student && !me.deleteAt}
+      <div data-unit class="sec">
+        <Group><Row icon={Trash2} title={t('logins.delete')} tone="destructive" onclick={deleteApple} /></Group>
+      </div>
+    {/if}
   {/if}
+{/snippet}
+
+{#if only}
+  <div class="in">{#if only === 'account'}{@render account()}{:else}{@render device()}{/if}</div>
+{:else}
+<div class="set-list" role="region" aria-label={t('me.settings')} tabindex="-1">
+  {#if me?.student && editing}
+    <div data-unit class="sec"><LookPage /></div>
+  {:else}
+    {#if !me?.student}<div class="spacer"></div>{/if}
+    {#if me?.student && onlanyard}
+      <div data-unit class="sec">
+        <Group><Row icon={IdCard} title={t('look.lanyard')} value={wornName} accessory="chevron" onclick={() => { haptic.tap(); onlanyard?.(); }} /></Group>
+      </div>
+    {/if}
+    {#if me}
+      {@const st = me.student}
+      <div data-unit class="sec">
+        <Group>
+          {#if st}<Row icon={User} title={t('set.aboutMe')} value={[st.firstName, st.lastName].filter(Boolean).join(' ')} accessory="chevron" onclick={() => go('me')} />{/if}
+          <!-- a guest's Privacy holds only what a supporter left with us -->
+          {#if st || data.support?.total || data.support?.receipts.length || data.support?.rev != null}<Row icon={Lock} title={t('set.privacy')} accessory="chevron" onclick={() => go('privacy')} />{/if}
+          {#if st}<Row icon={Bell} title={t('me.notifications')} value={bells === notificationSettings.length ? t('set.on') : bells ? `${bells}/${notificationSettings.length}` : t('set.off')} accessory="chevron" onclick={() => go('notify')} />{/if}
+          {#if !hub}<Row icon={CircleUserRound} title={t('set.account')} value={signIns} accessory="chevron" onclick={() => go('account')} />{/if}
+        </Group>
+      </div>
+    {/if}
+    {#if hub}
+      <div data-unit class="sec">
+        <Group>
+          <Row icon={SlidersHorizontal} title={t('set.app')} value={LANG_FULL[i18n.lang]} accessory="chevron" onclick={() => go('device')} />
+          <Row icon={CircleUserRound} title={t('set.account')} value={signIns} accessory="chevron" onclick={() => go('account')} />
+          <Row icon={Info} title={t('set.about')} accessory="chevron" onclick={() => go('about')} />
+        </Group>
+      </div>
+    {:else}
+      {@render device()}
+      <div data-unit class="sec">
+        <Group>
+          <Row icon={Info} title={t('set.about')} accessory="chevron" onclick={() => go('about')} />
+          <!-- never in the iPhone app: a gift to the app outside Apple's in-app purchase breaks App Store rule 3.1.1 -->
+          {#if me && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => go('donate')} />{/if}
+        </Group>
+      </div>
+    {/if}
   {/if}
 </div>
+{/if}
 
 <style>
   /* Me's stagger child, but it rises by its units (Me): no second animation on top */
   .set-list { animation: none; display: flex; flex-direction: column; outline: none; }
-  /* the sections' captions where Settings' headings stood: one rhythm between groups (iOS's) */
-  .first { margin-top: 20px; }
+  /* one rhythm between groups (iOS's); the first sits closer under the badge, and on a page of its own under the title */
   .sec { margin-top: 28px; }
-  .sec.first { margin-top: 20px; }
-  .spacer { height: 44px; } /* a guest: the check sits where the student's gear does, never on the first title */
-
+  .set-list > .sec:first-child { margin-top: 20px; }
+  .in > .sec:first-child { margin-top: 0; }
+  .spacer { height: 36px; } /* a guest: the check sits where the student's gear does, never on the first title */
 </style>

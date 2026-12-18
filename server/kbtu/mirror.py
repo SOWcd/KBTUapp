@@ -37,6 +37,8 @@ FIRST_DAYS = 30           # ... of the last 30 days
 COUNT_DAYS = 7            # views and reactions refreshed for the posts of the last week
 TITLE, BODY = 120, 2000   # what an app post holds (logic.create_post)
 FOLD_GAP = 1800           # the same announcement in another language: posted within half an hour (SITE posts kk/ru/en)
+PIC_GAP = 60              # a picture or video without words: part of a wordless post posted this close to it (the channel's
+                          # kk/ru/en each come with their own copy of the picture)
 COMMENT_DAYS = 2          # how long the channel's own comments are looked at for a post's translations
 
 Entity = tuple[str, int, int, str | None]
@@ -377,6 +379,17 @@ def take(con, channel: int, m: Msg, *, album_empty: bool = False, advance: bool 
             _set_tr(con, into, lang, post)
             _counted(con, into, m)
             return into
+        if pid is None and not m.text.strip() and not m.grouped and (into := _fold_target(con, channel, m.date, None, gap=PIC_GAP)):
+            # one more wordless picture of a post already there: the same post, nothing new
+            con.execute("INSERT INTO tg_post_msgs (channel, msg_id, post_id, grouped, lang) VALUES (?, ?, ?, ?, NULL)", (channel, m.id, into, m.grouped))
+            sets = {k: v for k, v in (("photo_file_id", _photo(con, m.photo) if m.photo else None), ("tg_media", m.media)) if v}
+            sets = {k: v for k, v in sets.items() if not one(con, f"SELECT {k} FROM posts WHERE id = ?", into)[0]}  # keys from above
+            if sets:
+                con.execute(f"UPDATE posts SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?", (*sets.values(), into))
+                if "photo_file_id" in sets:
+                    autoev.cover(con, into)
+            _counted(con, into, m)
+            return into
         t, b = post["title"], post["body"]
         fmt = {k: post[k] for k in ("titleFmt", "fmt") if k in post}
         # An album's caption source survives formatting changes and caption removal.
@@ -425,22 +438,27 @@ def _untitled(con, pid: int, fallback: str) -> bool:
     return one(con, "SELECT title FROM posts WHERE id = ?", pid)["title"] == fallback[:TITLE]
 
 
+def _bare(con, p) -> bool:
+    """A post with no words of its own (a picture or video; its texts may be folded in as translations)."""
+    s = _source(con, p["tg_channel"]) if p["tg_channel"] else None
+    return not p["body"].strip() and _untitled(con, p["id"], s["title"] if s else "")
+
+
 def _langs(con, p) -> tuple[str | None, set[str]]:
     """A post's own language and the ones the channel itself gave it (folded posts, its comments); our AI's don't count.
     A picture with no words of its own (SITE posts the photo, then the kk, ru and en texts) has none: all three fold in."""
-    s = _source(con, p["tg_channel"]) if p["tg_channel"] else None
-    bare = not p["body"].strip() and _untitled(con, p["id"], s["title"] if s else "")
-    own = None if bare else ai.lang_of(f"{p['title']} {p['body']}")
+    own = None if _bare(con, p) else ai.lang_of(f"{p['title']} {p['body']}")
     tr = set(json.loads(p["i18n"])) if p["i18n"] and p["tr_by"] == "tg" else set()
     return own, tr | ({own} if own else set())
 
 
-def _fold_target(con, channel: int, date: int, lang: str, but: int | None = None) -> int | None:
-    """The channel's post this one translates: posted within FOLD_GAP of it, up, and without this language yet
-    (two posts in one language are two announcements); the nearest in time."""
+def _fold_target(con, channel: int, date: int, lang: str | None, but: int | None = None, gap: int = FOLD_GAP) -> int | None:
+    """The channel's post this one translates: posted within the gap of it, up, and without this language yet
+    (two posts in one language are two announcements); the nearest in time. No language (a wordless picture): a
+    wordless post."""
     for p in rows(con, """SELECT * FROM posts WHERE tg_channel = ? AND hidden_at IS NULL AND id IS NOT ? AND abs(created_at - ?) <= ?
-            ORDER BY abs(created_at - ?)""", channel, but, date, FOLD_GAP, date):
-        if lang not in _langs(con, p)[1]:
+            ORDER BY abs(created_at - ?)""", channel, but, date, gap, date):
+        if _bare(con, p) if lang is None else lang not in _langs(con, p)[1]:
             return p["id"]
     return None
 

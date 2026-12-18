@@ -96,9 +96,11 @@ def check_spec(spec: object) -> dict:
     return out
 
 
-def create(con, slug: str, spec: object) -> int:
+def create(con, slug: str, spec: object, request: bool = False) -> int:
     if not _SLUG.fullmatch(slug):
         raise ApiError("bad_input", "slug: a-z 0-9 -, 2 to 40")
+    if bool(re.fullmatch(r"r\d+", slug)) != request:  # r<id>: a student's approved request (research.approve) only
+        raise ApiError("bad_input", "slug: r<number> is kept for students' surveys")
     checked = check_spec(spec)
     if type(spec.get("research", False)) is not bool:
         raise ApiError("bad_input", "research: true or false")

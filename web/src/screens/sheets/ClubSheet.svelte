@@ -12,6 +12,7 @@
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import Users from '@lucide/svelte/icons/users';
   import Lock from '@lucide/svelte/icons/lock';
+  import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import Award from '@lucide/svelte/icons/award';
   import Star from '@lucide/svelte/icons/star';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
@@ -99,10 +100,13 @@
   const rowWrite = $derived(!!o && writable && !o.myRole && (!join || !!(o.round || o.myRequest || o.recruiting)));
   const shut = $derived(!!o && joinable && !o.myRole && !o.round && !o.recruiting && !o.myRequest); // takes no applications
   const all = $derived(fetched?.members ?? o?.members ?? 0);
+  // KBTU's psychological service with booking on for me (session.me.psych): its sheet instead of the service's site
+  const book = $derived(!!session.me?.psych && !!o && (o.slug === 'psy' || o.links.some((l) => /bookings7@kbtu\.kz/i.test(l))));
 </script>
 
 {#snippet bell()}{#if o?.subscribed}<BellCheck size={19} />{:else}<Bell size={19} />{/if}{/snippet}
 {#snippet send()}<TelegramMark size={18} />{/snippet}
+{#snippet care()}<HeartHandshake size={19} />{/snippet}
 {#snippet head(title: string, n = 0)}<div class="hd"><h3>{title}</h3>{#if n}<span>{n}</span>{/if}</div>{/snippet}
 
 <Sheet {overlay} icon={TAB_ICON.club} title={t('cap.club')} tall>
@@ -203,7 +207,13 @@
   {:else if failed}<EmptyState onretry={load} />
   {:else}<Skeleton kind="cards" n={2} />{/if}
   {#snippet footer()}
-    {#if o && !o.myRole}
+    {#if o && book}
+      <!-- the psychological service: booking is what its page is for, so it is the one filled button, the bell beside it -->
+      <div class="btns">
+        {#if !o.myRole}<Button round kind={o.subscribed ? 'neutral' : 'secondary'} size="l" label={t(o.subscribed ? 'club.following' : 'club.follow')} icon={bell} onclick={() => toggleSub(id)} />{/if}
+        <Button kind="primary" size="l" full icon={care} onclick={() => sheets.psych()}>{t('as.psych')}</Button>
+      </div>
+    {:else if o && !o.myRole}
       {@const sub = t(o.subscribed ? 'club.following' : 'club.follow')}
       <div class="btns">
         {#if join}

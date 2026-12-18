@@ -93,8 +93,9 @@ export type Phone = {
   api: <T = unknown>(path: string, body?: unknown, method?: string) => Promise<T>;
 };
 
-/** path: open another page; moments: keep the launch's award and home-screen offer (see openPhone) */
-export type OpenOpts = { path?: string; moments?: boolean };
+/** path: open another page; moments: keep the launch's award and home-screen offer (see openPhone); 'offers': the
+ *  awards marked seen, the full app's offers kept */
+export type OpenOpts = { path?: string; moments?: boolean | 'offers'; platform?: 'ios' | 'android' | 'tdesktop' };
 
 const theme = (info: TestInfo) => (info.project.metadata?.theme as 'dark' | 'light') ?? 'dark';
 /** a project's fixed clock (Unix seconds; the snapshot projects): the server's and the browser's, so every screen says
@@ -106,7 +107,7 @@ const cpu = (info: TestInfo) => info.project.metadata?.cpu as number | undefined
 
 async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: Faults, opts: OpenOpts = {}): Promise<Phone> {
   const dark = theme(info) === 'dark';
-  if (!opts.moments) {
+  if (opts.moments !== true) {
     // The launch's moments (lib/moments.ts) open over whatever is on screen a few seconds in, one at a time: a new
     // award (qa.py checked Ali and Bota in yesterday) and the home-screen offer. A flow isn't about them, and their
     // timing made flows flaky, so this phone has seen them: the awards marked celebrated on the server (as the app does
@@ -116,8 +117,8 @@ async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: F
       method: body ? 'POST' : 'GET', headers: { Authorization: `tma ${init}`, 'Content-Type': 'application/json' }, data: body ? JSON.stringify(body) : undefined });
     const me = await (await call('/me')).json() as { unlocked?: { code: string; level: number }[] };
     for (const u of me.unlocked ?? []) expect((await call('/me/unlocked', u)).ok(), `award ${u.code} marked seen`).toBe(true);
-    // (and on Android, the Google Play tester sheet: lib/androidTest.ts, already opened its page)
-    await page.addInitScript(() => { try { localStorage.setItem('kb-install', '1'); localStorage.setItem('andr.asked', '1'); localStorage.setItem('andr.went', '1'); } catch { /* storage blocked */ } });
+    // (and on Android, the Google Play invite: lib/play.ts, shown just now)
+    if (!opts.moments) await page.addInitScript(() => { try { localStorage.setItem('kb-install', '1'); localStorage.setItem('play.shown', String(Date.now())); } catch { /* storage blocked */ } });
   }
   // a phone that has opened the app before: on its first launch no moment shows at all (lib/moments.ts: the budget)
   await page.addInitScript(() => { try { localStorage.setItem('kb-open', '1'); } catch { /* storage blocked */ } });
@@ -147,7 +148,8 @@ async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: F
   page.on('response', (r) => { if (r.status() >= 400) faults.failed.push(`${r.request().method()} ${r.url()} ${r.status()}`); });
 
   const themeParams = JSON.stringify(dark ? { bg_color: '#000000', text_color: '#ffffff' } : { bg_color: '#ffffff', text_color: '#000000' });
-  await page.goto(qa.link(who, { tgWebAppThemeParams: themeParams, ...(platform(info) ? { tgWebAppPlatform: platform(info)! } : {}), ...(opts.path ? { path: opts.path } : {}) }));
+  const tgPlatform = opts.platform ?? platform(info);
+  await page.goto(qa.link(who, { tgWebAppThemeParams: themeParams, ...(tgPlatform ? { tgWebAppPlatform: tgPlatform } : {}), ...(opts.path ? { path: opts.path } : {}) }));
   await expect(page.locator('html'), 'the theme Telegram passed').toHaveAttribute('data-theme', theme(info));
   const initData = await page.evaluate(() => (window as unknown as { Telegram: { WebApp: { initData: string } } }).Telegram.WebApp.initData);
 
@@ -257,6 +259,13 @@ export const test = base.extend<{ qaArgs: string[]; qa: Qa; open: (who: Who, opt
 
 export { expect };
 
+/** The map's item in KRI's places menu (Telegram on a phone, where the tab bar's corner is the assistant; held, or a
+ *  right click): opens that menu; `label` is the dictionary's map.open. */
+export async function mapItem(page: Page, label: string) {
+  await page.locator('.mapb').click({ button: 'right' });
+  return page.getByRole('menuitem', { name: label, exact: true });
+}
+
 /** On a fixed clock (the snap-* projects): the Afisha in, then the launch's greeting (a toast: "Physics in 40 min",
  *  once the day's data is in) come and gone. Its moment depends on the server's speed, so it would land on some
  *  screens' pictures or checks and not others. */
@@ -266,6 +275,8 @@ export async function settled(p: Phone): Promise<Phone> {
   await hi.waitFor({ timeout: 5000 }).catch(() => { /* no greeting this time */ });
   await p.page.clock.fastForward(10_000);
   await expect(hi).toHaveCount(0);
+  // the floating button (ui/Assist: a chunk fetched in an idle moment) in, where there are no side pills: on every picture or none
+  if (await p.page.evaluate(() => !document.documentElement.hasAttribute('data-pills'))) await expect(p.page.locator('.puck')).toBeAttached(); // hidden under a sheet the link opened
   return p;
 }
 

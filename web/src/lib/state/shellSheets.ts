@@ -28,7 +28,7 @@ export const registryWasOpened = () => registryOpened;
 // consent: the policy gate asks again (App's own state)
 export function setShellSheets(consent: () => void) {
   sheets.login = (after, lock) => {
-    if (session.me?.student?.ms) { after?.(); return; }
+    if (session.me?.student?.ms || session.me?.demo) { after?.(); return; }
     const list = !!session.me?.memberList;
     if (!areaOn('portal') && !list) { say(t('login.closed'), 'locked_3d'); return; } // no sign-in of any kind here: nothing to open
     // (asked twice while the chunk comes: the second finds the first open)

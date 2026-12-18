@@ -618,15 +618,15 @@ def test_saved_tomorrow(env, con, monkeypatch):
     for uid, name in ((20, "pres"), (10, "ann"), (11, "bob")):
         login(c, uid, name)
     it_club(con, uid_of(con, 20), official=1)
-    day = (int(time.time()) + 5 * 3600) // 86400
-    start = (day + 1) * 86400 - 5 * 3600 + 18 * 3600                       # tomorrow 18:00 in Almaty
+    midnight = logic.core.day_start(logic.now())
+    start = midnight + 86400 + 18 * 3600                                  # tomorrow 18:00 in Almaty
     e = c.post("/api/orgs/1/events", headers=tma(20), json={"seats": None, "title": "Quiz", "place": "305", "startsAt": start, "emoji": "laptop_3d", "color": "#3B6BFF"}).json()
     c.post(f"/api/events/{e['id']}/publish", headers=tma(20))
     for tg in (10, 11):
         c.put(f"/api/events/{e['id']}/saved", headers=tma(tg))
     con.execute("UPDATE users SET n_remind = 0 WHERE tg_id = 11")                # Bob turned reminders off
     assert {x["id"]: x["savedBy"] for x in c.get("/api/orgs/1/events", headers=tma(20)).json()}[e["id"]] == 2
-    set_clock(monkeypatch, lambda: day * 86400 - 5 * 3600 + 12 * 3600 + 60)  # today 12:01
+    set_clock(monkeypatch, lambda: midnight + 12 * 3600 + 60)               # today 12:01
     logic.saved_day(con)
     logic.saved_day(con)
     rows_ = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'saved_tomorrow'").fetchall()
@@ -699,7 +699,7 @@ def test_event_questions(env, con, monkeypatch):
     assert "Your team?" in rows_.splitlines()[0] and "Bugs Bunny" in rows_
     con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (int(time.time()) - 31 * 86400, eid))
     t = int(time.time())
-    set_clock(monkeypatch, lambda: (t + 5 * 3600) // 86400 * 86400 - 5 * 3600 + 600)          # 00:10, when it runs
+    set_clock(monkeypatch, lambda: logic.core.day_start(t) + 600)                             # 00:10, when it runs
     logic.stats_day(con)                                                                    # the nightly round
     assert con.execute("SELECT answers FROM registrations WHERE event_id = ?", (eid,)).fetchone()[0] is None
     con.close()
@@ -726,12 +726,12 @@ def test_event_fill(env, con, monkeypatch):
     assert r == {"title": "Open mic", "date": "2026-11-10", "start": "18:00", "place": "256", "description": "Bring friends!", "price": 1000,
                  "emoji": "microphone_3d", "color": "#7C4DFF"}
     assert c.post(f"/api/orgs/{org}/events/fill", headers=tma(9), json={"text": "short"}).status_code == 400
-    from kbtu.logic import assistant
-    assert assistant.filled('{"date": "2026-11-21", "end_date": "2026-11-22"}') == {"date": "2026-11-21", "endDate": "2026-11-22"}
-    assert assistant.filled('{"date": "2026-11-21", "end_date": "2026-11-21"}') == {"date": "2026-11-21"}
-    assert assistant.filled('{"date": "2026-02-31", "price": true, "title": 5, "emoji": "bomb", "color": "#000000"}') == {} and assistant.filled("nope") == {}
+    from kbtu.logic import eventfill
+    assert eventfill.filled('{"date": "2026-11-21", "end_date": "2026-11-22"}') == {"date": "2026-11-21", "endDate": "2026-11-22"}
+    assert eventfill.filled('{"date": "2026-11-21", "end_date": "2026-11-21"}') == {"date": "2026-11-21"}
+    assert eventfill.filled('{"date": "2026-02-31", "price": true, "title": 5, "emoji": "bomb", "color": "#000000"}') == {} and eventfill.filled("nope") == {}
     # what counts as the model's answer (else the next model is asked): its form, even all empty; not junk
-    assert [assistant.fill_answered(x) for x in ('{"title": null, "date": null}', "{}", "```json\n{\"place\": \"256\"}\n```",
+    assert [eventfill.fill_answered(x) for x in ('{"title": null, "date": null}', "{}", "```json\n{\"place\": \"256\"}\n```",
                                                  '{"error": "busy"}', "[]", "sorry", '{"title": ')] == [True, True, True, False, False, False, False]
     con.close()
 

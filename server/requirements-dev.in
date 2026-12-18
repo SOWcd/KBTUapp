@@ -1,0 +1,4 @@
+-r requirements.in
+# dev/CI: the app plus the test runner; locked with hashes into requirements-dev.txt the same way
+pytest==9.2.0
+pytest-xdist==3.8.0

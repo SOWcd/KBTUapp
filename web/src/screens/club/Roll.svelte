@@ -5,6 +5,8 @@
   // Under the QR, one board: came N of M / absent / off the list. The list is pasted (or a CSV / Excel file read here);
   // a tap marks an absent row by hand, a tap on someone off the list then on a row puts them on it.
   // `org`: the club's own; `event`: named and first listed by that event; `session`: one already running (the capsule).
+  // `embed`: inside the event's Check-in (CheckIn.svelte), no page of its own; `way` 'scan': this phone's camera in the
+  // code's place, reading a student's badge (their profile's QR) onto the same board (server checkin.badge).
   import { onMount, untrack } from 'svelte';
   import { ApiErr, type Id, type RollBoard, type RollOther, type RollRow } from '../../lib/api';
   import { call } from '../../lib/api/client';
@@ -13,12 +15,17 @@
   import { loadMe, session as me } from '../../lib/state/session.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
-  import { haptic } from '../../lib/tg';
+  import { haptic, scanQr, closeScanner } from '../../lib/tg';
+  import QrCam from '../../ui/QrCam.svelte';
+  import { native } from '../../lib/native';
+  import ScanLine from '@lucide/svelte/icons/scan-line';
   import { dayMonth, nowTs, time } from '../../lib/time';
   import { keepAwake } from '../../lib/wake';
   import { QR_TONE } from '../../lib/awards';
   import { readSheet, SheetError } from '../../lib/sheet';
-  import { menu } from '../../ui/menu';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
+  import Unlink from '@lucide/svelte/icons/unlink';
+  import IconButton from '../../ui/IconButton.svelte';
   import '../../lib/qrnow'; // the code in the first frame (lib/qr.svelte.ts)
   import Pane from '../../ui/Pane.svelte';
   import Qr from '../../ui/Qr.svelte';
@@ -46,7 +53,7 @@
   const roll = (id: Id, op = '', body?: object, method = op ? 'POST' : 'GET') => call<RollBoard>(method, `/roll/${id}${op && '/' + op}`, body);
   const rollStart = (o: { org?: Id | null; event?: Id | null; title?: string }) => call<RollBoard>('POST', '/roll', o);
 
-  let { overlay, org, event, session }: { overlay: Overlay; org?: Id; event?: Id; session?: Id } = $props();
+  let { overlay, org, event, session, embed = false, way = 'qr' }: { overlay: Overlay; org?: Id; event?: Id; session?: Id; embed?: boolean; way?: 'qr' | 'scan' } = $props();
 
   type Tab = 'came' | 'absent' | 'other';
   let b = $state<RollBoard | null>(null);
@@ -116,19 +123,23 @@
   });
 
   /** an action: what it will look like at once, then the server's board; refused: back as it was, and said why */
+  let writing = $state(0);
   async function act(next: RollBoard, send: () => Promise<RollBoard>, why?: (e: unknown) => string | undefined) {
     const was = b!;
+    writing++;
     epoch++; clearTimeout(timer); b = next;
     try { const r = await send(); epoch++; got(r); }
     catch (e) { b = was; haptic.error(); say(why?.(e) ?? t('common.error'), 'warning_3d'); plan(); }
+    finally { writing--; }
   }
   const patch = (key: string, to: Partial<RollRow>): RollRow[] => b!.rows.map((x) => (x.key === key ? { ...x, ...to } : x));
 
-  function hand(r: RollRow, on: boolean) {
+  async function hand(r: RollRow, on: boolean) {
     haptic.tap();
     const id = b!.session;
-    void act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => roll(id, 'hand', { row: r.key, on }));
-    if (on) say(sw('roll.handed', { name: r.name }), 'sparkles_3d', () => hand(r, false));
+    const save = act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => roll(id, 'hand', { row: r.key, on }));
+    if (on) say(sw('roll.handed', { name: r.name }), 'sparkles_3d', () => void save.then(() => undoRow(r, 'hand')));
+    await save;
   }
   function link(o: RollOther, r: RollRow) {
     haptic.ok(); linking = null; tab = 'came';
@@ -139,15 +150,20 @@
   function unlink(r: RollRow) {
     haptic.tap();
     const id = b!.session, user = r.user!;
-    void act({ ...b!, rows: patch(r.key, { how: null, at: null, user: null }), other: [{ user, name: r.name, note: null, at: r.at ?? nowTs(), student: true }, ...b!.other] },
+    return act({ ...b!, rows: patch(r.key, { how: null, at: null, user: null }), other: [{ user, name: r.name, note: null, at: r.at ?? nowTs(), student: true }, ...b!.other] },
       () => roll(id, 'link', { user, row: null }));
   }
-  function tapped(ev: MouseEvent, r: RollRow | RollOther) {
-    if ('key' in r) {
-      if (!r.how) { if (linking) link(linking, r); else hand(r, true); return; }
-      haptic.tap();
-      menu(ev.currentTarget as Element, [r.how === 'hand' ? { label: sw('roll.unhand'), onselect: () => hand(r, false) } : { label: sw('roll.unlink'), onselect: () => unlink(r) }], 'end');
-    } else if (absent.length) { haptic.tap(); linking = r; tab = 'absent'; find = ''; }
+  let undoing = $state<string | null>(null);
+  async function undoRow(r: RollRow, how: RollRow['how']) {
+    if (!how || writing || busy || !b?.rows.some((x) => x.key === r.key && x.how === how && x.user === r.user)) return;
+    undoing = r.key;
+    try { if (how === 'hand') await hand(r, false); else await unlink(r); }
+    finally { undoing = null; }
+  }
+  function tapped(r: RollRow | RollOther) {
+    if (undoing !== null) return;
+    if ('key' in r) { if (linking) link(linking, r); else void hand(r, true); }
+    else if (absent.length) { haptic.tap(); linking = r; tab = 'absent'; find = ''; }
   }
 
   // ---- the list: pasted, or a file read here into the same lines
@@ -159,7 +175,7 @@
     catch (e) { haptic.error(); say(t(e instanceof SheetError && e.message === 'big' ? 'gl.err.big' : e instanceof SheetError && e.message === 'xls' ? 'gl.err.xls' : 'gl.err.read'), 'warning_3d'); }
   }
   async function addList() {
-    if (busy || !b) return;
+    if (busy || undoing !== null || !b) return;
     busy = 'list'; epoch++; clearTimeout(timer);
     try { const r = await roll(b.session, 'list', { text }); epoch++; got(r); text = ''; editing = false; tab = 'absent'; haptic.ok(); }
     catch (e) {
@@ -169,7 +185,7 @@
     } finally { busy = ''; }
   }
   async function clearList() {
-    if (!b || !(await sheets.ask({ title: sw('roll.clear') + '?', text: sw('roll.clearText'), ok: sw('roll.clear'), cancel: t('common.cancel'), danger: true }))) return;
+    if (!b || !(await sheets.ask({ title: sw('roll.clear') + '?', text: sw('roll.clearText'), ok: sw('roll.clear'), cancel: t('common.cancel'), danger: true })) || undoing !== null) return;
     const id = b.session;
     linking = null;
     void act({ ...b, rows: [], other: [...b.rows.filter((r) => r.how === 'scan' && r.user).map((r) => ({ user: r.user!, name: r.name, note: null, at: r.at!, student: true })), ...b.other] }, () => roll(id, 'list', undefined, 'DELETE'));
@@ -192,12 +208,29 @@
     finally { busy = ''; }
   }
   const full = () => { haptic.tap(); sheets.sessionQr(b!.session); };
+
+  // ---- a badge read by this phone (way 'scan'): our camera, Telegram's popup when it is refused; the server checks it all
+  const BADGE = /\bu_\d+_[A-Z2-7]{10}\b/;
+  // (the iPhone app's own scanner from the start: a web view's camera asks again and again)
+  let cam = $state<'off' | 'on' | 'failed'>('mediaDevices' in navigator && !native.has('scan') ? 'off' : 'failed'), reading = $state(false);
+  function badge(text: string): boolean {
+    if (reading || !b || !BADGE.test(text)) return false;
+    reading = true;
+    call<{ person: string; done: boolean }>('POST', `/screens/${b.session}/badge`, { qr: text }).then((r) => {
+      if (!r.done) { haptic.error(); say(t('ci.hNo'), 'warning_3d'); return; }
+      haptic.ok(); say(sw('scr.marked', { name: r.person }), 'sparkles_3d'); read();
+    }, (e) => { haptic.error(); say(sw(e instanceof ApiErr ? (e.message === 'already' ? 'scr.already' : e.message === 'flagged' ? 'scr.flagged' : e.code === 'closed' ? 'scr.closed' : e.code === 'not_found' ? 'scan.notFound' : 'common.error') : 'common.error'), 'warning_3d'); })
+      .finally(() => (reading = false));
+    return true;
+  }
+  const popup = () => { haptic.tap(); if (!scanQr(sw('scr.byHandAim'), badge)) say(t('give.phone'), 'pleading_face_3d'); };
+  $effect(() => { if (way === 'scan') return closeScanner; });
   const tabs = $derived([{ value: 'came' as Tab, label: `${sw('roll.came')} ${came.length}` }, { value: 'absent' as Tab, label: `${sw('roll.absent')} ${absent.length}` },
     { value: 'other' as Tab, label: `${sw('roll.other')} ${b?.other.length ?? 0}` }]);
 </script>
 
-<Pane {overlay} title={sw('roll.title')} icon={ScanQrCode}>
-  <div class="pg">
+{#snippet page()}
+  <div class="pg" class:embed>
     {#if note}
       <div class="hero"><p class="lead">{note}</p>
         {#if note !== sw('roll.notYours')}<Button kind="secondary" size="m" loading={busy === 'start'} onclick={() => begin()}>{t('common.retry')}</Button>{/if}</div>
@@ -207,7 +240,16 @@
           <h2 class="ttl clamp-2">{b?.title ?? ' '}</h2>
           {#if b}<Tag tone={live ? 'success' : 'neutral'}>{live ? sw('roll.live') : `${sw('roll.ended')} · ${dayMonth(b.ended ?? b.started ?? nowTs())}`}</Tag>{/if}
         </header>
-        {#if !b || live}
+        {#if way === 'scan' && live}
+          {#if cam !== 'failed'}
+            <div class="cam">
+              <QrCam bind:live={cam} paused={reading || covered} onscan={(v) => void badge(v)} />
+              {#if cam === 'off'}<span class="wait"><ScanLine size={36} /></span>{/if}
+              <span class="aim"></span>
+            </div>
+          {:else}<Button kind="primary" size="l" full onclick={popup}>{#snippet icon()}<ScanLine size={20} />{/snippet}{t('scan.open')}</Button>{/if}
+          <p class="hint">{sw('scr.byHandAim')}</p>
+        {:else if !b || live}
           <button class="plate" class:wait={!b?.param} onclick={full} disabled={!b?.param} aria-label={sw('roll.big')}>
             {#if b?.param}<Qr text={telegramAppLink(b.param)} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>{/if}
           </button>
@@ -233,9 +275,14 @@
               {@const row = 'key' in r ? r : null}
               <Row dense title={r.name} subtitle={(row ? r.note : r.note ?? (!(r as RollOther).student ? sw('roll.guest') : null)) ?? undefined}
                 value={row && !row.how ? undefined : row?.how === 'hand' ? sw('roll.byHand') : r.at ? time(r.at) : undefined}
-                onclick={row || absent.length ? (ev) => tapped(ev, r) : undefined}>
+                trailing={row?.how ? undo : undefined} disabled={undoing !== null} onclick={row && !row.how || !row && absent.length ? () => tapped(r) : undefined}>
                 {#snippet lead()}<span class="st" class:ok={!!row?.how}>{#if row?.how}<CircleCheck size={22} />{:else if row}<Circle size={22} />{:else}<CircleDashed size={22} />{/if}</span>{/snippet}
               </Row>
+              {#snippet undo()}
+                {#if row}<IconButton kind="plain" size="s" disabled={writing > 0}
+                  icon={row.how === 'hand' ? Undo2 : Unlink} label={sw(row.how === 'hand' ? 'roll.unhand' : 'roll.unlink')}
+                  onclick={() => undoRow(row, row.how)} />{/if}
+              {/snippet}
             {/each}
           </Group></div>
         {:else}
@@ -263,7 +310,8 @@
       {/if}
     {/if}
   </div>
-</Pane>
+{/snippet}
+{#if embed}{@render page()}{:else}<Pane {overlay} title={sw('roll.title')} icon={ScanQrCode}>{@render page()}</Pane>{/if}
 
 <style>
   .pg { display: flex; flex-direction: column; gap: var(--gap-group); padding-bottom: calc(var(--s-6) + env(safe-area-inset-bottom)); }
@@ -277,6 +325,11 @@
     box-shadow: 0 0 0 0.5px var(--line); transition: transform 0.2s cubic-bezier(.2, .9, .25, 1.1); }
   .plate:active { transform: scale(0.98); }
   .plate.wait { background: var(--fill); box-shadow: none; animation: breathe 1.4s ease-in-out infinite alternate; }
+  .embed { padding-bottom: 0; }
+  /* the badge camera: the code's own square, so the board under it stays where it was */
+  .cam { position: relative; width: min(100%, 264px); aspect-ratio: 1; border-radius: var(--r-m); overflow: hidden; background: black; }
+  .cam .wait { position: absolute; inset: 0; display: grid; place-items: center; color: white; opacity: 0.5; }
+  .aim { position: absolute; inset: 16%; border: 2px solid white; border-radius: var(--r-l); opacity: 0.75; pointer-events: none; }
   .hint { margin: 0; max-width: 32ch; text-align: center; color: var(--text-3); font: var(--type-sub); }
   .score { display: flex; align-items: baseline; gap: var(--s-2); margin-top: var(--s-1); }
   .n { display: inline-block; font: 800 var(--fs-title)/1 var(--font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; animation: pop 0.36s cubic-bezier(.2, .9, .25, 1.2); }

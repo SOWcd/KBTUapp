@@ -28,7 +28,7 @@ jobs:
       BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'kz.sow.kbtu' }}
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # ponytail: unpinned brew formulae; pin them (or vendor xcodegen) if a release ever breaks the build
       - run: brew install xcodegen librsvg
       - name: "App icon from the web's (opaque: the App Store refuses an alpha channel)"

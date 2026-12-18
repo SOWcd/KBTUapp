@@ -29,14 +29,14 @@ def test_admin_stats(env, monkeypatch):
     con.execute("UPDATE users SET seen_at = ?, created_at = ? WHERE id = ?", (t - 3 * 86400, t - 40 * 86400, ali["id"]))
     st = c.get("/api/admin/stats", headers=tma(60, "Boss")).json()
     assert (st["online"], st["day"], st["week"], st["month"], st["users"], st["students"], st["newToday"]) == (1, 1, 2, 2, 2, 2, 1)
-    midnight = (t + 5 * 3600) // 86400 * 86400 - 5 * 3600
+    midnight = logic.core.day_start(t)
     set_clock(monkeypatch, lambda: midnight + 3600 * 5)                          # 05:00: too late, today's visits would count
     logic.stats_day(con)
     assert not con.execute("SELECT 1 FROM stats_days").fetchone()
     set_clock(monkeypatch, lambda: midnight + 600)                               # 00:10
     logic.stats_day(con)
     logic.stats_day(con)
-    assert [tuple(r) for r in con.execute("SELECT day, active, students FROM stats_days")] == [((t + 5 * 3600) // 86400 - 1, 1, 0)]  # both signed in today
+    assert [tuple(r) for r in con.execute("SELECT day, active, students FROM stats_days")] == [(logic.core.day_of(t) - 1, 1, 0)]  # both signed in today
 
 
 def test_deck_stats_are_the_creators_alone(env):
@@ -58,7 +58,7 @@ def test_deck_stats_are_the_creators_alone(env):
 def test_nightly_pending_lists_and_unresolved_map_notes_expire(env, con, monkeypatch):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
-    t = (logic.now() + 5 * 3600) // 86400 * 86400 - 5 * 3600 + 600
+    t = logic.core.day_start(logic.now()) + 600
     set_clock(monkeypatch, lambda: t)
     monkeypatch.setattr(logic.mapflaws, "now", lambda: t)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'club', 'club', 'Club', 'C', 'laptop_3d', 0)")
@@ -199,7 +199,7 @@ def test_memo_v2(env, con, monkeypatch):
     cyr = ("\u0410\u0439\u0433\u0435\u0440\u0438\u043c", "\u0421\u0430\u043f\u0430\u0440\u043e\u0432\u0430")  # her portal name in Cyrillic
     con.execute("UPDATE students SET first_name = ?, last_name = ?, phone = '87001112233' WHERE user_id = ?", (*cyr, uid[21]))
     monday = logic._next_week()
-    every = {"room": {"any": False, "projector": True, "board": True, "capacity": 40, "slots": [{"date": time.strftime("%Y-%m-%d", time.gmtime(monday + 4 * 86400 + 5 * 3600)), "from": "15:00", "to": "17:00"}]},
+    every = {"room": {"any": False, "projector": True, "board": True, "capacity": 40, "slots": [{"date": time.strftime("%Y-%m-%d", time.gmtime((logic.core.day_of(monday) + 4) * 86400)), "from": "15:00", "to": "17:00"}]},
              "guests": {"side": "turgut", "list": "Ivanov Ivan, Satbayev University"},
              "provide": {"jbl": True, "tables": 2, "chairs": 10, "mixer": True, "cooler": 30, "other": "extension cord"},
              "promo": {"place": "Floor 1", "dates": ["2026-10-13", "2026-10-14", "2026-11-03"], "from": "12:00", "to": "18:00"},
@@ -286,7 +286,7 @@ def test_nightly_backup(env, monkeypatch):
     """A copy of the database each night after 04:00 Almaty, once, the last 14 kept (there were none)."""
     _, cfg = env
     con = db.connect(cfg.db_path)
-    day0 = 20000 * 86400 - 5 * 3600                                    # 00:00 Almaty
+    day0 = logic.core.day_start(20000 * 86400)
     for d in range(16):
         for hour in (3, 5, 6):                                         # before 04:00 nothing; after, once
             monkeypatch.setattr(chores.time, "time", lambda: day0 + d * 86400 + hour * 3600)
@@ -428,7 +428,7 @@ def test_one_failing_sweep_skips_no_other(env, con, monkeypatch, caplog):
     among them) till tomorrow. Now each runs on its own, an open transaction is rolled back, the failure is logged."""
     _, cfg = env
     t = int(time.time())
-    set_clock(monkeypatch, lambda: (t + 5 * 3600) // 86400 * 86400 - 5 * 3600 + 600)  # 00:10 in Almaty
+    set_clock(monkeypatch, lambda: logic.core.day_start(t) + 600)  # 00:10 in Almaty
 
     def boom(c):
         c.execute("BEGIN IMMEDIATE")  # dies mid-transaction: the next sweeps must not run inside it

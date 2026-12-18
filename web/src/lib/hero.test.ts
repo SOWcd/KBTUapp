@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fresh, lead, rank, score, shown, stale, tapped, SOON, type Pick } from './hero';
+import { fresh, lead, rank, score, shown, stale, tapped, type Pick } from './hero';
 import { OFFSET } from './time';
 
 const D = 20000;
@@ -66,12 +66,12 @@ describe('hero lead', () => {
     ({ id, startsAt: at, endsAt: null, taken, friends: [], cover: null, status: 'published', my: null, ...x });
   const ids = (xs: E[], now: number, no = '') => { const r = lead(xs, now, no); return r && [r.kind, r.e.id]; };
   const week = ev(1, noon + 3 * 86400, 90), tonight = ev(2, noon + 7 * H, 20), small = ev(3, noon + 2 * H, 5);
-  const mine = ev(4, noon + 5 * H, 1, { my: { status: 'going' } });
+  const mine = ev(4, noon + 2 * 86400 + 5 * H, 1, { my: { status: 'going' } });
 
-  it("my ticket within SOON leads, then today's biggest, then the week's most popular", () => {
+  it("my ticket for today or tomorrow leads, then today's biggest, then the week's most popular", () => {
     const all = [week, tonight, small, mine];
-    expect(ids(all, noon)).toEqual(['today', 2]); // my ticket is 5 h away: not yet
-    expect(ids(all, mine.startsAt - SOON)).toEqual(['ticket', 4]); // the clock moves it in
+    expect(ids(all, noon)).toEqual(['today', 2]); // my ticket is two days away: not yet
+    expect(ids(all, noon + 86400)).toEqual(['ticket', 4]); // tomorrow's: the clock moves it in
     expect(ids(all, mine.startsAt + H)).toEqual(['ticket', 4]); // on now
     expect(ids([week, small], small.startsAt + 6 * H)).toEqual(['week', 1]); // today's are over
     expect(ids([], noon)).toBeNull();

@@ -91,13 +91,13 @@ SHARE_SEND = {  # under a card the app made outside Telegram (bot_dm._share_star
 ACH_NAMES = {
     "ru": {"activist": "Главный активист", "regular": "Абонемент", "streak": "Серия", "first_in": "Ранняя пташка", "soul": "Душа тусовки", "season": "Сезон", "first50": "Первые 500",
            "creator_laugh": "Стендапер", "creator_found": "Встреча века", "bugs": "Охотник за багами", "ideas": "Генератор идей", "coder": "Вайб-кодер", "dmp": "Явка обязательна", "team": "Гроза тимбилдинга", "referral": "Зазывала",
-           "init26": "Волонтёр посвящения", "init26f": "Посвящение 2026", "init26p": "Выступающий на посвящении", "anthem": "Абсолютный слух", "critic": "Диванный критик", "supporter": "Топливо", "honor": "Почётная медаль", "club_founder": "Основатель клуба"},
+           "init26": "Волонтёр посвящения", "init26f": "Посвящение 2026", "init26p": "Выступающий на посвящении", "anthem": "Абсолютный слух", "sunday": "Воскресенье в КБТУ", "critic": "Диванный критик", "supporter": "Топливо", "honor": "Почётная медаль", "club_founder": "Основатель клуба"},
     "kk": {"activist": "Бас белсенді", "regular": "Абонемент", "streak": "Серия", "first_in": "Ерте тұрған", "soul": "Ортаның сәні", "season": "Маусым", "first50": "Алғашқы 500",
            "creator_laugh": "Стендапшы", "creator_found": "Ғасыр кездесуі", "bugs": "Баг аңшысы", "ideas": "Идея генераторы", "coder": "Вайб-кодер", "dmp": "Келу міндетті", "team": "Тимбилдинг шебері", "referral": "Шақырушы",
-           "init26": "Бағыштау волонтері", "init26f": "Бағыштау 2026", "init26p": "Бағыштауда өнер көрсетуші", "anthem": "Абсолюттік есту", "critic": "Диван сыншысы", "supporter": "Отын", "honor": "Құрмет медалі", "club_founder": "Клуб негізін қалаушы"},
+           "init26": "Бағыштау волонтері", "init26f": "Бағыштау 2026", "init26p": "Бағыштауда өнер көрсетуші", "anthem": "Абсолюттік есту", "sunday": "ҚБТУ-дағы жексенбі", "critic": "Диван сыншысы", "supporter": "Отын", "honor": "Құрмет медалі", "club_founder": "Клуб негізін қалаушы"},
     "en": {"activist": "Chief activist", "regular": "Season ticket", "streak": "Streak", "first_in": "Early bird", "soul": "Life of the party", "season": "Season", "first50": "First 500",
            "creator_laugh": "Stand-up comic", "creator_found": "Meeting of the century", "bugs": "Bug hunter", "ideas": "Idea generator", "coder": "Vibe coder", "dmp": "Attendance required", "team": "Team-building terror", "referral": "Recruiter",
-           "init26": "Initiation volunteer", "init26f": "Initiation 2026", "init26p": "Initiation performer", "anthem": "Perfect pitch", "critic": "Couch critic", "supporter": "Fuel", "honor": "Honor medal", "club_founder": "Club founder"},
+           "init26": "Initiation volunteer", "init26f": "Initiation 2026", "init26p": "Initiation performer", "anthem": "Perfect pitch", "sunday": "Sunday at KBTU", "critic": "Couch critic", "supporter": "Fuel", "honor": "Honor medal", "club_founder": "Club founder"},
 }
 SCHED_LANG = {  # a schedule's languages in the bot's words ({language} and {languages} in sched_same, sched_added)
     "ru": {"ru": "русский", "kk": "казахский", "en": "английский"},
@@ -125,19 +125,31 @@ CAL_PAGE = {  # (title, text, subscribe: Apple's button, Google's, copy the addr
            "Add to Google Calendar", "Copy link", "Copied"),
 }
 
-# The assistant's help card (logic/assistant.py): shown under the answer when the model (or, with no model, the keyword
-# backstop) sees a student in distress. A fixed template, never model-written, so a model's mistake can't drop the
-# numbers. Put the 24-hour service first and avoid diagnoses or promises of contact.
+# The assistant's offers and crisis card are fixed: a model cannot invent contacts or repeat the offer.
+# Verified Dec 12, 2026: 150 (free, children/youth), 112 (emergencies):
+# Rooms and roles: owner's campus correction, Dec 12; not emergency walk-in hours.
+SUPPORT_ACK = {
+    "ru": "Похоже, тебе сейчас тяжело. Я могу выслушать.",
+    "kk": "Қазір саған қиын сияқты. Мен сені тыңдай аламын.",
+    "en": "It sounds hard right now. I can listen.",
+}
+PSYCH_OFFER = {
+    "ru": "Если захочешь, в КБТУ есть бесплатная конфиденциальная помощь: кабинет 149 — главный психолог Мелита, 155 — остальные психологи.",
+    "kk": "Қаласаң, ҚБТУ-да тегін әрі құпия көмек бар: 149-кабинетте бас психолог Мелита, 155-те басқа психологтар.",
+    "en": "If you'd like, KBTU offers free, confidential support: room 149 — chief psychologist Melita; room 155 — the other psychologists.",
+}
+PSYCH_BOOK = {
+    "ru": "В профиле психологической службы — «Записаться к психологу».",
+    "kk": "Психологиялық қызметтің парақшасында «Психологқа жазылу» түймесі бар.",
+    "en": 'Open the psychological service profile and tap "Book a psychologist".',
+}
 HELP_CARD = {
-    "ru": "Похоже, тебе сейчас очень тяжело. Мне жаль, что так.\nЯ всего лишь бот, но есть люди, которые выслушают прямо сейчас — бесплатно и анонимно:\n"
-          "1303 — психологическая помощь в Алматы, круглосуточно\n150 — телефон доверия для молодёжи, можно и написать в чат\n"
-          "Если ты в опасности прямо сейчас — звони 112.\nИ если можешь, напиши тому, кому доверяешь.",
-    "kk": "Қазір саған өте ауыр сияқты. Осылай болғанына өкінемін.\nМен жай ғана ботпын, бірақ сені дәл қазір тыңдайтын адамдар бар — тегін және анонимді:\n"
-          "1303 — Алматыдағы психологиялық көмек, тәулік бойы\n150 — жастарға арналған сенім телефоны, чатқа да жазуға болады\n"
-          "Дәл қазір қауіп төніп тұрса — 112-ге қоңырау шал.\nМүмкін болса, өзің сенетін адамға жаз.",
-    "en": "It sounds like things are really hard right now. I'm sorry it's like this.\nI'm only a bot, but there are people who will listen right now — free and anonymous:\n"
-          "1303 — psychological help in Almaty, around the clock\n150 — the helpline for young people; you can write to their chat too\n"
-          "If you're in danger right now, call 112.\nAnd if you can, message someone you trust.",
+    "ru": "Мне жаль, что тебе так тяжело. Если сейчас есть опасность для жизни — звони 112; по возможности побудь рядом с тем, кому доверяешь.\n"
+          "150 — бесплатный телефон доверия для детей и молодёжи в Казахстане.\n" + PSYCH_OFFER["ru"],
+    "kk": "Саған осыншалық қиын болғанына өкінемін. Қазір өміріңе қауіп төнсе, 112-ге қоңырау шал; мүмкін болса, сенетін адамыңның жанында бол.\n"
+          "150 — Қазақстандағы балалар мен жастарға арналған тегін сенім телефоны.\n" + PSYCH_OFFER["kk"],
+    "en": "I'm sorry things feel so hard. If your life is in danger now, call 112; if you can, stay with someone you trust.\n"
+          "150 — Kazakhstan's free helpline for children and young people.\n" + PSYCH_OFFER["en"],
 }
 
 
@@ -151,9 +163,16 @@ def share_award(lang: str, code: str, level: int, tiers: int, rarity: float) -> 
     return title, text.format(name=html.escape(ACH_NAMES[lang][code]), tier=tier, p=html.escape(p)), button
 
 
+SHARE_CHESS_TOURNAMENT = {
+    "ru": ("Шахматный турнир", "♟️ Chess Larpers приглашает на шахматный турнир.", "Открыть турнир"),
+    "kk": ("Шахмат турнирі", "♟️ Chess Larpers шахмат турниріне шақырады.", "Турнирді ашу"),
+    "en": ("Chess tournament", "♟️ Chess Larpers invites you to a chess tournament.", "Open tournament"),
+}
+
+
 def share_invite(kind: str, lang: str, **fields: str) -> tuple[str, str, str]:
     """(title, HTML text, button) for my invite ('rf'), a club ('join') or a President ('pres') invite card."""
-    title, text, button = {"rf": SHARE_REFER, "join": SHARE_JOIN, "jm": SHARE_JOIN_MANY, "pres": SHARE_PRES, "rc": SHARE_ROUND, "gl": SHARE_GRANT, "gb": SHARE_BADGE, "gm": SHARE_BADGE_MANY}[kind][lang if lang in SHARE_REFER else "ru"]
+    title, text, button = {"cht": SHARE_CHESS_TOURNAMENT, "rf": SHARE_REFER, "join": SHARE_JOIN, "jm": SHARE_JOIN_MANY, "pres": SHARE_PRES, "rc": SHARE_ROUND, "gl": SHARE_GRANT, "gb": SHARE_BADGE, "gm": SHARE_BADGE_MANY}[kind][lang if lang in SHARE_REFER else "ru"]
     return title, text.format(**{k: html.escape(v) for k, v in fields.items()}), button
 
 
@@ -201,11 +220,25 @@ def santa_terms(lang: str, budget: int | None, until: int | None) -> str:
     return "\n📌 " + " · ".join(parts) if parts else ""
 
 
+ROOM = re.compile(r"(?i)^(?:аудитория|ауд\.?|auditorium|room|aud\.?)\s+(\S{1,6})$")
+
+
+def event_org(e: dict, lang: str) -> str:
+    """The hosts as a card prints them: each one's short name in the language (a school's МШЭ/ХЭМ/ISE) when it has one, else its name."""
+    def one(o: dict) -> str:
+        tr = (o.get("i18n") or {}).get(lang) or {}
+        return tr.get("abbr") or o.get("abbr") or tr.get("name") or o["name"]
+    return " × ".join(one(o) for o in (e["org"], e["coHost"]) if o)
+
+
 def share_event(lang: str, title: str, starts_at: int, place: str, org: str = "", price: int | None = None, going: int = 0) -> tuple[str, str]:
-    """(HTML caption, button text) for an event card: only the event's own public fields, each line only when its data exists."""
+    """(HTML caption, button text) for an event card, one fact a line: only the event's own public fields, each line only
+    when its data exists; a room prints as its number alone."""
     ask, button, free, n_going, tba = SHARE_EVENT[lang]
     e = html.escape
-    when_where = " · ".join([f"📅 {when(starts_at, lang)}", *([f"📍 {e(place)}"] if place and tba not in place.lower() else [])])
-    cost = " · ".join([f"🎟 {price:,}".replace(",", "\u00a0") + "\u00a0₸" if price else f"🎟 {free}", *([n_going.format(n=going)] if going >= 10 else [])])
-    caption = "\n".join([f"<b>{e(title)}</b>", *([e(org)] if org else []), when_where, cost, ask])
+    room = ROOM.match(place.strip())
+    where = [f"📍 {e(room.group(1) if room else place)}"] if place and tba not in place.lower() else []
+    cost = f"🎟 {price:,}".replace(",", "\u00a0") + "\u00a0₸" if price else f"🎟 {free}"
+    caption = "\n".join([f"<b>{e(title)}</b>", *([e(org)] if org else []), f"📅 {when(starts_at, lang)}", *where, cost,
+                         *([f"👥 {n_going.format(n=going)}"] if going >= 10 else []), ask])
     return caption, button

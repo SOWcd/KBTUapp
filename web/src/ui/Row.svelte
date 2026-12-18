@@ -32,7 +32,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
   import Badge from './Badge.svelte';
-  import { menu as openMenu, type MenuItem } from './menu';
+  import { menu as openMenu, menuAction, type MenuItem } from './menu';
   import { t } from '../lib/i18n/index.svelte';
 
   type Props = {
@@ -48,10 +48,13 @@
 
   const id = `row${++seq}`;
   const shown = $derived(invalid && !value ? t('ed.need') : value);
-  const still = $derived(accessory === 'switch' || !!trailing || (!onclick && !menu)); // a plain row: no button around it
+  const action = $derived(menu && menuAction(menu));
+  const single = $derived(action && !action.haspopup ? action : null);
+  const still = $derived(accessory === 'switch' || !!trailing || (!onclick && !action)); // a plain row: no button around it
   let end = $state<HTMLElement>();
   function tap(e: MouseEvent) {
-    if (menu) openMenu(end ?? (e.currentTarget as Element), menu, 'end');
+    if (single) single.run(e);
+    else if (menu?.length) openMenu(end ?? (e.currentTarget as Element), menu, 'end');
     else onclick?.(e);
   }
 </script>
@@ -60,10 +63,12 @@
   {#if tone === 'add'}<span class="plus"><Plus size={22} strokeWidth={2.2} /></span>
   {:else if Icon}<span class="li"><Icon size={20} strokeWidth={2} /></span>
   {:else if lead}<span class="lead">{@render lead()}</span>{/if}
-  <span class="body" class:hv={(!!shown || !!menu) && !whole} class:whole>
+  <span class="body" class:hv={(!!shown || !!action) && !whole} class:whole>
     <span class="txt"><span class="tt" class:ph={!title} {id}>{title || placeholder}</span>{#if subtitle}<span class="st">{subtitle}</span>{/if}</span>
     {#if detail}<span class="end">{@render detail()}</span>{/if}
-    {#if menu}
+    {#if single}
+      <span class="end menu"><span class="val">{single.label}</span>{#if single.icon}<single.icon size={16} />{/if}</span>
+    {:else if action}
       <span class="end menu" bind:this={end}>{#if shown}<span class="val">{shown}</span>{/if}<ChevronsUpDown size={16} /></span>
     {:else}
       {#if shown}<span class="val">{shown}</span>{/if}
@@ -82,9 +87,9 @@
 {#if still}
   <div class="row kb-row {tone ?? ''}" class:lined={!!Icon} class:invalid class:dense class:two={!!subtitle} class:lone={!Icon && !lead && tone !== 'add'} class:off={disabled}>{@render inner()}</div>
 {:else}
-  <button class="row kb-row tap {tone ?? ''}" class:lined={!!Icon} class:invalid class:dense class:two={!!subtitle} class:lone={!Icon && !lead && tone !== 'add'} {disabled}
+  <button class="row kb-row tap {tone ?? ''}" class:lined={!!Icon} class:invalid class:dense class:two={!!subtitle} class:lone={!Icon && !lead && tone !== 'add'} disabled={disabled || single?.disabled}
     aria-pressed={accessory === 'check' ? checked : undefined} aria-expanded={accessory === 'disclosure' ? open : undefined}
-    aria-haspopup={menu ? 'menu' : undefined} onclick={tap}>{@render inner()}</button>
+    aria-haspopup={action?.haspopup} onclick={tap}>{@render inner()}</button>
 {/if}
 
 <style>

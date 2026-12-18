@@ -208,6 +208,63 @@ def test_receipt_reading(env, monkeypatch):
     assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=pdf(504)).status_code >= 400  # and no longer replaceable
 
 
+def test_original_phone_receipt_body_limit(env, monkeypatch):
+    import io
+    from PIL import Image
+    from kbtu import media
+
+    c, cfg = env
+    _, eid = _paid(c, cfg)
+    monkeypatch.setattr(receipt, "read", lambda _: {"amount": 2000})
+    assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).json()["my"]["status"] == "hold"
+    url = f"/api/events/{eid}/receipt"
+
+    # The file body can arrive with or without Content-Length. Either oversize failure leaves the hold usable.
+    for body in (b"\0" * (receipt.MAX_UPLOAD_BYTES + 1), iter((b"\0" * receipt.MAX_UPLOAD_BYTES, b"\0"))):
+        rejected = c.post(url, headers=tma(10), content=body)
+        assert rejected.status_code == 400 and rejected.json()["message"] == "too_big"
+    assert _status(c, eid, 10) == "hold"
+
+    jpg = io.BytesIO()
+    Image.effect_noise((6000, 4000), 80).save(jpg, "JPEG", quality=92)
+    assert media.MAX_BYTES < jpg.tell() <= receipt.MAX_UPLOAD_BYTES
+    r = c.post(url, headers={**tma(10), "Content-Type": "application/octet-stream"}, content=jpg.getvalue())
+    assert r.status_code == 200 and r.json()["my"]["status"] == "going"
+
+
+def test_original_heic_receipt_keeps_ocr_and_file_private(env, monkeypatch):
+    import hashlib
+    import io
+
+    from PIL import Image
+    from pillow_heif import from_pillow
+
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).json()["my"]["status"] == "hold"
+    url = f"/api/events/{eid}/receipt"
+    headers = {**tma(10), "Content-Type": "application/octet-stream"}
+    broken = c.post(url, headers=headers, content=b"\0\0\0\x18ftypheic\0\0\0\0heicmif1")
+    assert broken.status_code == 400 and broken.json()["message"] == "not_an_image"
+
+    def read(im):
+        assert im.size == (2000, 3000) and im.mode == "RGB"
+        return {"amount": 2000}
+
+    monkeypatch.setattr(receipt, "read", read)
+    out = io.BytesIO()
+    from_pillow(Image.new("RGB", (4000, 6000), "white")).save(out, tile_size=512)
+    data = out.getvalue()
+    r = c.post(url, headers=headers, content=data)
+    assert r.status_code == 200 and r.json()["my"]["status"] == "going"
+    stored = con.execute("SELECT c.id, f.sha256 FROM receipts c JOIN files f ON f.id = c.file_id").fetchone()
+    assert stored["sha256"] == hashlib.sha256(data).hexdigest()
+    private = f"/api/receipts/{stored['id']}/image"
+    assert c.get(private, headers=tma(11)).status_code == 404
+    img = c.get(private, headers=tma(10))
+    assert img.headers["content-type"] == "image/webp" and img.headers["cache-control"] == "private, no-store"
+
+
 def test_deadline_and_free_first(env):
     """A registration deadline closes "Going" (NULL: open until the start); a paid event's first N 1st-year students
     come free: going at once, no hold, no receipt; the waitlist hands a freed free seat to the next 1st-year; the

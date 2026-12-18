@@ -1,5 +1,5 @@
 """The anonymous New Year pen pal (logic/penpal.py): off by default (every route a 404, /api/me says so); 18+ verified
-students only, never staff; the day's batch needs ten waiting and never pairs friends, blocks or past pairs; a pair
+students only, never staff; the hourly batch needs four waiting and never pairs friends, blocks or past pairs; a pair
 sees masks, never ids; links, handles and phone numbers are cut; leave, report and a ban all show the other side
 "left"; leaving and deleting the account take my words; the season's sweep keeps only open reports."""
 from __future__ import annotations
@@ -42,8 +42,8 @@ def _crowd(c, con, tgs=PEOPLE):
     for tg in tgs:
         login(c, tg, f"s{tg}")
         assert _join(c, tg).status_code == 200
-    con.execute("DELETE FROM meta WHERE key = 'penpal_day'")
-    return penpal.pair_day(con)
+    con.execute("DELETE FROM meta WHERE key = 'penpal_hour'")
+    return penpal.pair_hour(con)
 
 
 def _mate(con, tg):
@@ -80,8 +80,7 @@ def test_who_may_join(env, monkeypatch):
     assert _state(c, 10)["why"] == "young"
     con.execute("UPDATE users SET birth_date = '2008-12-10' WHERE tg_id = 10")  # 18 today
     assert _join(c, 10).json()["waiting"] > T
-    for tg, setup in ((11, "UPDATE users SET role = 'moderator' WHERE tg_id = 11"),
-                      (12, "UPDATE students SET manual = 1 WHERE user_id = (SELECT id FROM users WHERE tg_id = 12)"),
+    for tg, setup in ((12, "UPDATE students SET manual = 1 WHERE user_id = (SELECT id FROM users WHERE tg_id = 12)"),
                       (13, "UPDATE students SET student_id = 'staff13' WHERE user_id = (SELECT id FROM users WHERE tg_id = 13)")):
         login(c, tg, f"s{tg}")
         con.execute(setup)
@@ -94,39 +93,40 @@ def test_who_may_join(env, monkeypatch):
 def test_pairing_rules(env, monkeypatch):
     c, cfg = env
     c, con = _on(c, cfg, monkeypatch)
-    for tg in PEOPLE[:9]:
+    for tg in PEOPLE[:3]:
         login(c, tg, f"s{tg}")
         _join(c, tg)
-    assert penpal.pair_day(con) == 0  # nine waiting: no batch
+    assert penpal.pair_hour(con) == 0  # three waiting: no batch
     assert _state(c, 10)["waiting"]
+    for tg in PEOPLE[3:9]:
+        login(c, tg, f"s{tg}")
+        _join(c, tg)
     login(c, 30, "late")
     _join(c, 30)
-    con.execute("DELETE FROM meta WHERE key = 'penpal_day'")
-    clock(monkeypatch, T - 3600)  # 19:30: not yet
-    assert penpal.pair_day(con) == 0
+    con.execute("DELETE FROM meta WHERE key = 'penpal_hour'")
+    clock(monkeypatch, T - 11 * 3600)  # 09:30: not yet
+    assert penpal.pair_hour(con) == 0
     clock(monkeypatch, T)
     # friends and a block (one way) are never paired: 10-11 friends, 12 blocked 13
     a, b = sorted((uid_of(con, 10), uid_of(con, 11)))
     con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 0)", (a, b))
     con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (uid_of(con, 13), uid_of(con, 12)))
-    made = penpal.pair_day(con)
+    made = penpal.pair_hour(con)
     assert made >= 4  # greedy over a random order: the last two may be the friends
-    assert penpal.pair_day(con) == 0  # once a day
+    assert penpal.pair_hour(con) == 0  # once an hour
     pairs = {frozenset(r) for r in con.execute("SELECT a, b FROM penpal_pairs")}
     assert len(pairs) == made and frozenset((a, b)) not in pairs and frozenset((uid_of(con, 12), uid_of(con, 13))) not in pairs
     con.execute("UPDATE penpal_people SET waiting_since = NULL")  # whoever is left over: out of the way
-    if "pair" not in _state(c, 10):
-        login(c, 31, "x31")
-        con.execute("INSERT INTO penpal_pairs (a, b, a_mask, b_mask, created_at) VALUES (?, ?, 0, 1, ?)", (uid_of(con, 10), uid_of(con, 31), T))
-    st = _state(c, 10)["pair"]
+    me = next(tg for tg in PEOPLE[:9] if "pair" in _state(c, tg))  # a random order: anyone may be left over
+    st = _state(c, me)["pair"]
     assert st["me"] != st["other"] and set(st) == {"me", "other", "at", "ended", "msgs"}  # masks, never an id
     assert con.execute("SELECT COUNT(*) FROM penpal_never").fetchone()[0] == made
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'penpal_paired'").fetchone()[0] == 2 * made
     # nobody is paired again with a past pair: the two leave, rejoin, and next day's batch keeps them apart
-    m = _mate(con, 10)
-    c.post("/api/penpal/leave", headers=tma(10))
+    m = _mate(con, me)
+    c.post("/api/penpal/leave", headers=tma(me))
     assert _state(c, m)["pair"]["ended"] == "left"
-    assert penpal._never(con, uid_of(con, 10), uid_of(con, m))
+    assert penpal._never(con, uid_of(con, me), uid_of(con, m))
 
 
 def test_messages_scrub_caps_and_masks(env, monkeypatch):
@@ -304,3 +304,47 @@ def test_scrub():
                      ("8 - 707 - 123 - 45 - 67", "•••"), ("8/707/123/45/67", "•••"), ("8_707_123_45_67", "•••"), ("@ durov", "•••"), ("t me/durov", "•••")):
         assert penpal.scrub(raw) == out, raw
     assert logic.penpal is penpal
+
+
+def test_hourly_schedule_and_four_waiters(env, monkeypatch):
+    c, cfg = env
+    start = T - (10 * 3600 + 30 * 60)  # 10:00 Almaty
+    c, con = _on(c, cfg, monkeypatch, start - 1)
+    for tg in PEOPLE[:3]:
+        login(c, tg, f"s{tg}")
+        _join(c, tg)
+    assert _state(c, 10)["waiting"] == start
+    assert penpal.pair_hour(con) == 0
+    clock(monkeypatch, start)
+    assert penpal.pair_hour(con) == 0  # fewer than four, this hour is consumed
+    login(c, 13, "s13")
+    _join(c, 13)
+    assert penpal.pair_hour(con) == 0
+    assert _state(c, 10)["waiting"] == start + 3600
+    clock(monkeypatch, start + 3600)
+    assert penpal.pair_hour(con) == 2
+    for tg in PEOPLE[4:8]:
+        login(c, tg, f"s{tg}")
+        _join(c, tg)
+    assert penpal.pair_hour(con) == 0  # another worker/restart cannot repeat the hour
+    clock(monkeypatch, start + 2 * 3600)
+    assert penpal.pair_hour(con) == 2
+    for tg in PEOPLE[8:]:
+        login(c, tg, f"s{tg}")
+        _join(c, tg)
+    clock(monkeypatch, start + 12 * 3600)  # inclusive 22:00 batch
+    assert penpal.pair_hour(con) == 2
+    clock(monkeypatch, start + 13 * 3600)  # 23:00, no late batch
+    assert penpal.pair_hour(con) == 0
+    assert penpal._next_batch() == start + penpal.DAY
+    clock(monkeypatch, penpal.PAIR_UNTIL + 10 * 3600)
+    assert penpal.pair_hour(con) == 0
+    assert _join(c, 10).status_code == 409
+
+
+def test_next_batch_boundaries(monkeypatch):
+    day = (T + penpal.TZ) // penpal.DAY * penpal.DAY - penpal.TZ
+    for hour, minute, expected in ((0, 0, 10), (9, 59, 10), (10, 0, 11), (10, 59, 11),
+                                   (21, 59, 22), (22, 0, 34), (23, 59, 34)):
+        clock(monkeypatch, day + hour * 3600 + minute * 60)
+        assert penpal._next_batch() == day + expected * 3600
