@@ -97,7 +97,7 @@ export interface ChannelFeedPage { posts: ChannelFeedPost[]; cursor: string | nu
 export interface ChannelVisit { seen: number; latest: number }
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
-export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my held post: the AI passed it to a moderator */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; topic?: string | null /* 'sj:<id>': a subject's review */
+export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my held post: the AI passed it to a moderator */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */
   person: PersonRef | null /* a signed post's author; never on an anonymous one */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
   /** the newest commenters (app students who agreed to it), newest first, for students only (a guest: []): a face, no
    *  id, no name (name: one letter, the photo's fallback) */
@@ -126,11 +126,11 @@ export interface ChannelMod { held: ChannelModPost[]; live: ChannelModPost[]; re
   replies: { held: ChannelModReply[]; live: ChannelModReply[]; removed: ChannelModReply[] } }
 /** My reply, as the anonymous author, in my post's comments (server fchannel.reply_*): comment, the comment answered
  *  (its message id; null: the thread); state where it stands. Only I see these as mine. */
-export interface ChannelReply { id: Id; body: string; comment: number | null; state: 'checking' | 'held' | 'maybe' | 'soon' | 'sent' | 'removed' | 'missing'; at: Ts; ai?: boolean }
+export interface ChannelReply { id: Id; body: string; comment: number | null; state: 'checking' | 'held' | 'maybe' | 'soon' | 'sent' | 'removed' | 'missing'; at: Ts; ai?: boolean; nick?: Nick }
 /** A comment under a channel post (server fchannel.thread): written in the app, signed with a name or a mask (anon,
  *  nick); or in Telegram (tg: its id is the group message's). person: the signed author as the app shows them (null: a mask). mine: my own, with state
  *  (where it stands; others' are all 'sent'). */
-export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean }
+export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean }
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
 export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
@@ -379,6 +379,7 @@ export interface Me {
   consentAccepted?: boolean; // this account accepted the policy in force
   logins?: { telegram: boolean; apple: boolean }; // GET /api/me outside Telegram: which sign-ins reach this account (logic/apple.py)
   board?: boolean;     // GET /api/me only: the policy's section 12 is in force for me (the assistant, the event questions; the server's BOARD switch)
+  forumPlus?: boolean; // FORUM_PLUS: private answers and the answer guarantee
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
   mcOrg?: Id | null; // configured SMP organizer, no application data in the persisted profile

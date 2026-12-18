@@ -95,7 +95,7 @@ def _save_feed(con, uid: int, order: str, ids: list[int], account: int | None) -
     return token
 
 
-def feed_page(con, v: Viewer, order: str, cursor: str | None = None) -> dict:
+def feed_page(con, v: Viewer, order: str, cursor: str | None = None, *, plus: bool = False) -> dict:
     """Freeze ordering across pages, even while hearts, comments and friendships change."""
     with tx(con, write=False):
         if cursor is None:
@@ -120,7 +120,7 @@ def feed_page(con, v: Viewer, order: str, cursor: str | None = None) -> dict:
             extra = _feed_rows(con, v, ids[end:], need)
             end = end + extra[-1]["feed_index"] + 1 if len(extra) == need else len(ids)
             ps.extend(extra)
-        posts = _feed_cards(con, v, ps)
+        posts = _feed_cards(con, v, ps, plus=plus)
         more = end < len(ids)
         if more and cursor is None:
             account = _feed_account(con, v.id)
@@ -129,17 +129,17 @@ def feed_page(con, v: Viewer, order: str, cursor: str | None = None) -> dict:
     return {"posts": posts, "cursor": f"{token}.{end}" if more else None}
 
 
-def feed_post(con, v: Viewer, pid: int) -> dict:
+def feed_post(con, v: Viewer, pid: int, *, plus: bool = False) -> dict:
     if not 0 < pid < 1 << 63:
         raise ApiError("not_found")
     with tx(con, write=False):
         ps = _feed_rows(con, v, [pid])
         if not ps:
             raise ApiError("not_found")
-        return _feed_cards(con, v, ps)[0]
+        return _feed_cards(con, v, ps, plus=plus)[0]
 
 
-def _feed_cards(con, v: Viewer, ps) -> list[dict]:
+def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
     ids = {p["user_id"] for p in ps if not p["anon"]}
     who = {p["id"]: p for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     # people for students alone (a guest: none); never under an anonymous post: its author's face among them, or left
@@ -161,7 +161,7 @@ def _feed_cards(con, v: Viewer, ps) -> list[dict]:
         # author's moment in the app; mine not out yet: when I wrote it
         out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p), "topic": p["topic"],
              "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None,
-             "mine": p["user_id"] == v.id, "photos": pics.get(p["id"], []),
+             "mine": p["user_id"] == v.id, **({"sensitive": bool(p["sensitive"])} if plus and p["user_id"] == v.id else {}), "photos": pics.get(p["id"], []),
              # changed by its author since it went out (a mark only: never when, a moment of an anonymous author's);
              # my own edit still waiting for a moderator, or one a moderator declined lately: to me alone
              "edited": bool(p["edited_at"]), **({"edit": edits[p["id"]]} if p["id"] in edits else {}),

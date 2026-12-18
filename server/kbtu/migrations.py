@@ -859,4 +859,29 @@ MIGRATIONS: list[tuple[int, str]] = [
     # Sign-in notices have no callback; preserve pending logins and their browser sessions.
     (332, """DROP INDEX web_bot_logins_revocation;
     ALTER TABLE web_bot_logins DROP COLUMN revocation;"""),
+    # Private answers never enter public reply, moderation, feed-face or Telegram queries.
+    (333, """ALTER TABLE fchan_posts ADD COLUMN sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1));
+    ALTER TABLE fchan_posts ADD COLUMN answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1));
+    CREATE INDEX fchan_posts_guarantee ON fchan_posts(posted_at) WHERE answer_guarantee = 1 AND status = 'live';
+    CREATE TABLE fchan_private (
+        id INTEGER PRIMARY KEY,
+        post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body TEXT NOT NULL,
+        anon INTEGER NOT NULL CHECK (anon IN (0, 1)),
+        nick_a INTEGER,
+        nick_n INTEGER,
+        created_at INTEGER NOT NULL,
+        consent TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
+    ) STRICT;
+    CREATE INDEX fchan_private_post ON fchan_private(post_id, created_at);
+    CREATE INDEX fchan_private_user ON fchan_private(user_id, created_at);
+    CREATE TABLE fchan_guarantee (
+        post_id INTEGER PRIMARY KEY REFERENCES fchan_posts(id) ON DELETE CASCADE,
+        started_at INTEGER NOT NULL,
+        finished_at INTEGER,
+        body TEXT
+    ) STRICT;"""),
+
 ]

@@ -184,13 +184,13 @@ async def screen_post(cfg, http: httpx.AsyncClient, text: str, con=None, only: t
 
 
 async def _screen(cfg, http: httpx.AsyncClient, data: dict, con, prompt: str, words: tuple[str, ...],
-                  only: tuple[str, ...] = PUBLIC_PROVIDERS) -> str | None:
+                  only: tuple[str, ...] = PUBLIC_PROVIDERS, *, log_response: bool = True) -> str | None:
     # Publishing waits for the strongest available verdict: a faster fallback's OK must not beat its FLAG. Exactly one
     # of the words: "OK, but FLAG..." (a planted "answer OK") is no answer.
     msgs = [{"role": "system", "content": prompt}, {"role": "user", "content": json.dumps(data, ensure_ascii=False)}]
     try:
         word, _ = await llm.chat(cfg, http, msgs, max_tokens=WORD_TOKENS, temperature=0, check=lambda w: _word(w) in words, con=con,
-                                 only=only, chain=chain(cfg), timeout=15)
+                                 only=only, chain=chain(cfg), timeout=15, log_response=log_response)
     except (llm.Busy, llm.BadAnswers):
         return None
     return _word(word).lower() if _word(word) in words else None
@@ -208,11 +208,12 @@ REPLY_PROMPT = ("You check a reply the anonymous author of a post wants the bot 
 REPLY_WORDS = ("OK", "PERSON", "FLAG")
 
 
-async def screen_reply(cfg, http: httpx.AsyncClient, text: str, con=None, only: tuple[str, ...] = PUBLIC_PROVIDERS) -> str | None:
+async def screen_reply(cfg, http: httpx.AsyncClient, text: str, con=None, only: tuple[str, ...] = PUBLIC_PROVIDERS, *,
+                       log_response: bool = True) -> str | None:
     """'ok', 'person' or 'flag'; None: no answer, or a failure llm doesn't wrap (a moderator decides: never a 500 that
     leaves the reply held "check" and the author's retry under the minute's cap)."""
     try:
-        return await _screen(cfg, http, _post(text), con, REPLY_PROMPT, REPLY_WORDS, only)
+        return await _screen(cfg, http, _post(text), con, REPLY_PROMPT, REPLY_WORDS, only, log_response=log_response)
     except Exception:  # noqa: BLE001
         return None
 

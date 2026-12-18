@@ -348,4 +348,4 @@ def _chores(cfg: Config, con) -> None:
         logic.fchannel.digest_week(con)  # Friday evening: the Forum's week, counts only (off until the owner's yes)
         logic.fchannel.hot_round(con)  # every 5 minutes: a hot post to who missed it, reactions to its author
         if cfg.enable_forum:
-            fchannel_answers.round_due(con)  # off until approved; a few helpers for an unanswered question
+            fchannel_answers.round_due(con, plus=cfg.forum_plus)

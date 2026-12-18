@@ -199,8 +199,8 @@ def test_withdrawal_after_render_prevents_telegram_send(env, con, clock, monkeyp
     save(c, birthdayNotify=True)
     birthdays.round_due(con)
     render = outbox._render
-    def withdraw(con, m):
-        message = render(con, m)
+    def withdraw(con, m, *rest):
+        message = render(con, m, *rest)
         assert message is not None
         con.execute("UPDATE users SET birthday_notify = 0 WHERE id = ?", (uid,))
         return message
