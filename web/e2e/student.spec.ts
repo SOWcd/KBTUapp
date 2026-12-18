@@ -305,11 +305,17 @@ test('the event sheet keeps its footer action on screen, open after open', async
   const ali = await open('Ali');
   await asideLaunchMoments(ali.page);
   const { page } = ali;
+  await page.bringToFront();
   const ev = sheet(page, 'cap.event');
   for (let i = 0; i < 6; i++) {
     await card(page, i % 2 ? PAID : FREE).click();
-    await expect(ev.locator('.foot button').first()).toBeInViewport({ ratio: 1 });
+    const action = ev.locator('.foot button').first();
+    await expect(action).toBeVisible(); // EventSheet mounts its footer after the first painted frame.
+    await expect.poll(() => ev.evaluate((el) => el.getAnimations({ subtree: true })
+      .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity).length)).toBe(0);
+    // Measure at rest; IntersectionObserver can round a fully visible button's fractional bounds below exactly 1.
+    await expect(action).toBeInViewport({ ratio: 0.999 });
     await ali.back.press();
-    await expect(ev).toBeHidden();
+    await expect(ev).toHaveCount(0); // The previous sheet must be removed before the next open.
   }
 });
