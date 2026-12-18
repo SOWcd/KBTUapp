@@ -594,7 +594,7 @@ def test_bot_receipt_waiting_during_recovery_is_discarded(env, con, monkeypatch)
     def read(*args):
         upload.write_bytes(b"synthetic receipt")
         signin.ms_move(con, logic.Viewer(new, "user", False))
-        return {"path": upload.name}, {}
+        return {"path": upload.stem}, {}  # a saved picture's path is its stem (media.drop adds the extensions)
 
     def unexpected(*args, **kwargs):
         pytest.fail("the old Telegram's receipt reached the recovered account")
