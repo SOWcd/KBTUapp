@@ -1,18 +1,27 @@
 // How the campus map (CampusMap.svelte) comes and goes: a circle grows out of the button it was opened from and
-// shrinks back into it, its edge a thin lit ring (the opening the app had before Dec 10, mapIris.ts). The ring is
-// three flat layers under the panel, each clipped a little wider than the map: every clip moves on one curve, so the
-// line keeps its width at any size (a scaled ring thickened), and nothing is laid out or blurred per frame.
+// shrinks back into it, its edge a thin lit rim of glass (the opening the app had before Dec 10, mapIris.ts). The rim
+// is flat layers under the panel, each clipped a little wider than the map: every clip moves on one curve, so the
+// line keeps its width at any size (a scaled ring thickened), and nothing is laid out, blurred or shaded per frame.
+// Two of the layers are clipped a few px off centre: what shows past the line is a crescent that tapers to nothing,
+// the glare on the rim, and it slides along the rim as the circle moves. The glow is widest at the button.
 // No button to grow from, reduced motion or power saving: a plain fade.
 import type { MapOrigin } from '../../lib/state/sheets';
 import { haptic } from '../../lib/tg';
 import { hideChrome, removeOverlay, type Overlay } from '../../lib/state/ui.svelte';
 import { calm } from '../../ui/fold';
 
-const OPEN = { duration: 540, easing: 'cubic-bezier(.32, .8, .3, 1)', fill: 'both' } as const;
+// an even sweep across the screen: a sharper start had the circle most of the way out in a third of its time
+const OPEN = { duration: 540, easing: 'cubic-bezier(.4, .3, .2, 1)', fill: 'both' } as const;
 // eases out into the button: an ease-in close is fastest at its last frame and hits like a hammer
 const CLOSE = { duration: 440, easing: 'cubic-bezier(.45, 0, .2, 1)', fill: 'both' } as const;
-// the ring, outermost first: how far past the map's edge each layer reaches, and its paint (ui/tokens.css)
-const RING = [[11, 'var(--map-ring-far)'], [5, 'var(--map-ring-near)'], [1.5, 'var(--map-ring)']] as const;
+// the rim, bottom layer first: how far past the map's edge it reaches, how far off centre it sits (the glare's
+// crescents), and its paint (ui/tokens.css)
+const RING = [
+  [12, 0, 'var(--map-ring-far)'], [5, 0, 'var(--map-ring-near)'],
+  [2, 7, 'var(--map-ring-bloom)'], [1.5, 2.5, 'var(--map-ring)'], [1.5, 0, 'var(--map-ring)'],
+] as const;
+const SWELL = 2.2; // the glow this much wider at the button: the ring leaves it lit and gathers into it
+const TURN = .7;   // the glare slides this far (rad) either side of the screen's middle
 const BREATH = 1.05; // the plan a touch larger while the circle is small: it settles as it opens
 type Point = Pick<MapOrigin, 'x' | 'y' | 'r'>;
 
@@ -35,10 +44,17 @@ function sweep(panel: HTMLElement, origin: Point, closing: boolean) {
   const far = Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y)) + 12; // the ring too leaves the screen
   const near = Math.min(origin.r, far);
   const timing = closing ? CLOSE : OPEN;
-  const clip = (el: HTMLElement, more: number) =>
-    el.animate({ clipPath: (closing ? [far, near] : [near, far]).map((r) => `circle(${r + more}px at ${x}px ${y}px)`) }, timing);
+  // the circle's way out: how open, the glow's width, where the glare sits (it starts on one side of the screen's
+  // middle and ends on the other); a closing is the same way back
+  const mid = Math.atan2(box.height / 2 - y, box.width / 2 - x);
+  const way = [[0, SWELL, mid - TURN], [.4, 1, mid - TURN / 4], [1, 1, mid + TURN]];
+  if (closing) way.reverse();
+  const clip = (el: HTMLElement, reach = 0, shift = 0) => el.animate(way.map(([open, swell, a]) => ({
+    offset: closing ? 1 - open : open,
+    clipPath: `circle(${near + (far - near) * open + reach * swell}px at ${x + shift * Math.cos(a)}px ${y + shift * Math.sin(a)}px)`,
+  })), timing);
 
-  const rims = RING.map(([, paint]) => {
+  const rims = RING.map(([, , paint]) => {
     const el = document.createElement('i');
     el.className = 'map-rim'; el.setAttribute('aria-hidden', 'true'); el.style.background = paint;
     return el;
@@ -46,17 +62,17 @@ function sweep(panel: HTMLElement, origin: Point, closing: boolean) {
   shell.prepend(...rims);
   const stage = panel.querySelector<HTMLElement>('.stage');
   const runs = [
-    clip(panel, 0), ...rims.map((el, i) => clip(el, RING[i][0])),
+    clip(panel), ...rims.map((el, i) => clip(el, RING[i][0], RING[i][1])),
     ...(stage ? [stage.animate({ transform: closing ? ['none', `scale(${BREATH})`] : [`scale(${BREATH})`, 'none'], transformOrigin: [`${x}px ${y}px`, `${x}px ${y}px`] }, timing)] : []),
   ];
   shell.classList.add('map-iris-moving');
   return { runs, rims, shell, point: { x, y, r: near } };
 }
 
-/** the button catches the ring: one ripple goes on out from its rim, a glow fades inside it, the button gives and springs back */
+/** the button catches the ring: one ripple goes on out from its rim, a glow fades inside it, the button gives a little and comes back */
 function land(parent: HTMLElement, point: Point, button: HTMLElement | null) {
   haptic.tap();
-  for (const [name, to, duration] of [['map-ripple', 1.7, 560], ['map-glow', 1.2, 420]] as const) {
+  for (const [name, to, duration] of [['map-ripple', 1.6, 620], ['map-glow', 1.15, 460]] as const) {
     const el = document.createElement('i');
     el.className = name; el.setAttribute('aria-hidden', 'true');
     el.style.cssText = `left:${point.x}px;top:${point.y}px;width:${point.r * 2}px;height:${point.r * 2}px`;
@@ -65,7 +81,7 @@ function land(parent: HTMLElement, point: Point, button: HTMLElement | null) {
       { duration, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'both' });
     void run.finished.then(() => el.remove(), () => el.remove());
   }
-  button?.animate({ transform: ['scale(1)', 'scale(.92)', 'scale(1.04)', 'scale(1)'], offset: [0, .25, .6, 1] },
+  button?.animate({ transform: ['scale(1)', 'scale(.95)', 'scale(1.02)', 'scale(1)'], offset: [0, .25, .6, 1] },
     { duration: 480, easing: 'cubic-bezier(.3, .7, .4, 1)' });
 }
 
