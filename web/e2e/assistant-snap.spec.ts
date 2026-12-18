@@ -10,7 +10,7 @@ const tr = (k: keyof typeof ru) => ru[k] as string;
 const reply = 'The library is on the second floor.';
 
 const DOOR = '.sheet, .kri-spark, .panel:has(> .stage)'; // the assistant's sheet and its glyph in flight, the map
-const MOMENTS = [0, 50, 100, 160, 240]; // five at most: a close held longer than 2 s is swept (ui.svelte.ts sweep)
+const MOMENTS = [0, 50, 100, 160, 240];
 
 async function holdMotion(page: Page) {
   await page.evaluate((sel) => {
@@ -103,10 +103,15 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
       }), 'no tap reaches the Forum').toBe(false);
       await page.screenshot({ path: `e2e/results/assistant-forum/${host}-${width}-${theme}-${phase}.png` });
     };
-    // The held exit never fires its onfinish, so the overlay's 2-s safety sweep (ui.svelte.ts) would take the layer away
-    // mid-check on a slow runner: the page's timers stand still while the close frames are looked at (the clock runs
-    // on during the round trip, so the pause lands 250 ms ahead, well inside the sweep's first second)
-    const holdTimers = async () => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 250);
+    // Stop before Back schedules the safety sweep: a held exit never fires onfinish during the pictures.
+    // After pause/resume, the page's Date.now() can lag the clock's ticks. Count the next stop from the previous
+    // one and the real time since resume (as in map-ring.spec.ts), with room for the clock command's round trip.
+    let stopAt = 0, resumedAt = 0;
+    const holdTimers = async () => {
+      stopAt = stopAt ? stopAt + (Date.now() - resumedAt) + 1000 : (await page.evaluate(() => Date.now())) + 1000;
+      await page.clock.pauseAt(stopAt);
+    };
+    const resumeTimers = async () => { await page.clock.resume(); resumedAt = Date.now(); };
     const frames = async (phase: string) => {
       for (const at of MOMENTS) {
         await moveMotion(page, at);
@@ -124,20 +129,20 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     answer();
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
     await covered('answer');
-    await back();
     await holdTimers();
+    await back();
     await frames('close');
-    await page.clock.resume();
+    await resumeTimers();
     await expect(sheet).toHaveCount(0);
     await expect(ground).toHaveCount(0);
     // A saved conversation has no large sphere: its opening takes the separate lift animation.
     await openKri();
     await frames('reopen');
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
-    await back();
     await holdTimers();
+    await back();
     await frames('close-saved');
-    await page.clock.resume();
+    await resumeTimers();
     await expect(sheet).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openKri();
