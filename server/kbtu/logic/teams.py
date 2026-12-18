@@ -306,17 +306,18 @@ def save_role(con, v: Viewer, oid: int, body: dict, rid: int | None = None) -> d
 
 def delete_role(con, v: Viewer, oid: int, rid: int) -> dict:
     """A role goes; whoever held it keeps the level and its rights, without the name."""
-    mine = role_in(con, v, oid)
-    r = one(con, "SELECT * FROM org_roles WHERE id = ? AND org_id = ?", rid, oid)
-    _may(con, v, oid, "team")
-    if not r:
-        raise ApiError("not_found")
-    if RANK[r["level"]] >= RANK[mine] or r["fixed"]:
-        raise ApiError("forbidden")
-    # its holders fall back to the level's rights: never ones the editor hasn't (save_role's rule)
-    if not _has(con, v, oid, LEVEL_RIGHTS[r["level"]]) and one(con, "SELECT 1 FROM org_members WHERE role_id = ?", rid):
-        raise ApiError("forbidden")
-    con.execute("DELETE FROM org_roles WHERE id = ?", (rid,))
+    with tx(con):
+        mine = role_in(con, v, oid)
+        r = one(con, "SELECT * FROM org_roles WHERE id = ? AND org_id = ?", rid, oid)
+        _may(con, v, oid, "team")
+        if not r:
+            raise ApiError("not_found")
+        if RANK[r["level"]] >= RANK[mine] or r["fixed"]:
+            raise ApiError("forbidden")
+        # its holders fall back to the level's rights: never ones the editor hasn't (save_role's rule)
+        if not _has(con, v, oid, LEVEL_RIGHTS[r["level"]]) and one(con, "SELECT 1 FROM org_members WHERE role_id = ?", rid):
+            raise ApiError("forbidden")
+        con.execute("DELETE FROM org_roles WHERE id = ?", (rid,))
     return team_setup(con, v, oid)
 
 
@@ -348,12 +349,13 @@ def save_tag(con, v: Viewer, oid: int, body: dict, tid: int | None = None) -> di
 
 
 def delete_tag(con, v: Viewer, oid: int, tid: int) -> dict:
-    _may(con, v, oid, "people")
-    dept = one(con, "SELECT department FROM org_tags WHERE id = ? AND org_id = ?", tid, oid)
-    if dept and dept[0] and RANK[role_in(con, v, oid) or "member"] < RANK["vice"]:
-        raise ApiError("forbidden")  # a department goes as it's unmarked: Vice+ only (save_tag)
-    if not con.execute("DELETE FROM org_tags WHERE id = ? AND org_id = ?", (tid, oid)).rowcount:
-        raise ApiError("not_found")
+    with tx(con):
+        _may(con, v, oid, "people")
+        dept = one(con, "SELECT department FROM org_tags WHERE id = ? AND org_id = ?", tid, oid)
+        if dept and dept[0] and RANK[role_in(con, v, oid) or "member"] < RANK["vice"]:
+            raise ApiError("forbidden")  # a department goes as it's unmarked: Vice+ only (save_tag)
+        if not con.execute("DELETE FROM org_tags WHERE id = ? AND org_id = ?", (tid, oid)).rowcount:
+            raise ApiError("not_found")
     return team_setup(con, v, oid)
 
 
@@ -592,9 +594,10 @@ def decide_removal(con, v: Viewer, rid: int, approve: object) -> None:
 
 
 def unban(con, v: Viewer, oid: int, uid: int) -> None:
-    _may(con, v, oid, "team")
-    if not con.execute("DELETE FROM org_bans WHERE org_id = ? AND user_id = ?", (oid, uid)).rowcount:
-        raise ApiError("not_found")
+    with tx(con):
+        _may(con, v, oid, "team")
+        if not con.execute("DELETE FROM org_bans WHERE org_id = ? AND user_id = ?", (oid, uid)).rowcount:
+            raise ApiError("not_found")
 
 
 def banned(con, oid: int, uid: int) -> bool:
@@ -614,15 +617,16 @@ def invite(con, v: Viewer, oid: int, dept: object = None) -> dict:
     """A fresh member link for one person (sent in a DM, so it needn't live long; one that went
     somewhere it shouldn't lets in one person at most). 96 random bits. `dept`: the department the newcomer lands in;
     below Vice, only one's own."""
-    _may(con, v, oid, "team")
-    if dept is not None:
-        if not isinstance(dept, int) or isinstance(dept, bool) or not one(con, "SELECT 1 FROM org_tags WHERE id = ? AND org_id = ? AND department = 1", dept, oid):
-            raise ApiError("bad_input")
-        if not _can_invite_to(con, v, oid, dept):
-            raise ApiError("forbidden", "dept")
-    token = secrets.token_hex(12)
-    con.execute("INSERT INTO org_invites (token, org_id, role, created_by, created_at, expires_at, dept_id) VALUES (?, ?, 'member', ?, ?, ?, ?)",
-                (token, oid, v.id, core.now(), core.now() + INVITE_TTL, dept))
+    with tx(con):
+        _may(con, v, oid, "team")
+        if dept is not None:
+            if not isinstance(dept, int) or isinstance(dept, bool) or not one(con, "SELECT 1 FROM org_tags WHERE id = ? AND org_id = ? AND department = 1", dept, oid):
+                raise ApiError("bad_input")
+            if not _can_invite_to(con, v, oid, dept):
+                raise ApiError("forbidden", "dept")
+        token = secrets.token_hex(12)
+        con.execute("INSERT INTO org_invites (token, org_id, role, created_by, created_at, expires_at, dept_id) VALUES (?, ?, 'member', ?, ?, ?, ?)",
+                    (token, oid, v.id, core.now(), core.now() + INVITE_TTL, dept))
     return {"token": token}
 
 

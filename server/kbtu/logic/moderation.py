@@ -103,20 +103,22 @@ def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: objec
 
 def delete_comment(con, v: Viewer, cid: int) -> None:
     """Taken down, not erased (the reports keep pointing at something)."""
-    c = one(con, "SELECT * FROM comments WHERE id = ? AND deleted_at IS NULL", cid)
-    if not c:
-        raise ApiError("not_found")
-    org = one(con, "SELECT org_id FROM posts WHERE id = ?", c["post_id"]) if c["post_id"] else one(con, "SELECT org_id FROM events WHERE id = ?", c["event_id"])
-    if c["user_id"] != v.id and not _moderates(con, v, org["org_id"]):
-        raise ApiError("forbidden")
-    con.execute("UPDATE comments SET deleted_at = ?, deleted_by = ? WHERE id = ?", (core.now(), v.id, cid))
+    with tx(con):
+        c = one(con, "SELECT * FROM comments WHERE id = ? AND deleted_at IS NULL", cid)
+        if not c:
+            raise ApiError("not_found")
+        org = one(con, "SELECT org_id FROM posts WHERE id = ?", c["post_id"]) if c["post_id"] else one(con, "SELECT org_id FROM events WHERE id = ?", c["event_id"])
+        if c["user_id"] != v.id and not _moderates(con, v, org["org_id"]):
+            raise ApiError("forbidden")
+        con.execute("UPDATE comments SET deleted_at = ?, deleted_by = ? WHERE id = ?", (core.now(), v.id, cid))
 
 
 def set_comments_on(con, v: Viewer, kind: str, tid: int, on: object) -> dict:
-    t = _thread(con, v, kind, tid)
-    if not _moderates(con, v, t["org_id"]):
-        raise ApiError("forbidden")
-    con.execute(f"UPDATE {'posts' if kind == 'post' else 'events'} SET comments_on = ? WHERE id = ?", (int(bool(on)), tid))
+    with tx(con):
+        t = _thread(con, v, kind, tid)
+        if not _moderates(con, v, t["org_id"]):
+            raise ApiError("forbidden")
+        con.execute(f"UPDATE {'posts' if kind == 'post' else 'events'} SET comments_on = ? WHERE id = ?", (int(bool(on)), tid))
     return comments(con, v, kind, tid)
 
 

@@ -78,8 +78,8 @@ def add(api: APIRouter, s: Setup) -> None:
         return qr.control(con, cfg.token_key, v, sid, act)
 
     @api.get("/api/screen/{sid}/csv")
-    def screen_csv(sid: int, e: int, k: str, con: Con):
-        return Response(qr.export(con, cfg.token_key, sid, e, k), media_type="text/csv; charset=utf-8",
+    def screen_csv(sid: int, e: int, k: str, con: Con, u: int = 0):
+        return Response(qr.export(con, cfg.token_key, sid, e, k, u), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="checkin-{sid}.csv"', "Cache-Control": "no-store"})
 
     @api.post("/api/checkin")

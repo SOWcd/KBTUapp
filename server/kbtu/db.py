@@ -103,6 +103,12 @@ def tx(con: sqlite3.Connection, *, write: bool = True) -> Iterator[sqlite3.Conne
         return
     con.execute("BEGIN IMMEDIATE" if write else "BEGIN")
     try:
+        # Authentication can precede a recovery while this request waits for the write lock or an external service.
+        # Nested transactions keep the outer check: a move itself swaps the Telegrams before it finishes writing.
+        from .logic.core import ApiError, CALLER
+        account = (CALLER.get() or {}).get("account")
+        if account and not con.execute("SELECT 1 FROM users WHERE id = ? AND tg_id = ?", account).fetchone():
+            raise ApiError("forbidden", "web_login")
         yield con
     except BaseException:
         con.execute("ROLLBACK")

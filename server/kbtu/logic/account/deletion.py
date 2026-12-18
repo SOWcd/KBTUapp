@@ -34,13 +34,14 @@ def ask_delete(con, v: Viewer, photos: bool = False) -> dict:
     holding my phone, shouldn't cost the awards; asking the KBTU password would shut out whoever no longer has it).
     The bot says so at once, with the way back; nothing is hidden meanwhile. `photos`: the album photos I added go
     too (by default they stay, without my name). A President's club passes on at the deletion (delete_due)."""
-    _may_delete(con, v)
-    at = core.now() + DELETE_WAIT
-    if con.execute("UPDATE users SET delete_at = ? WHERE id = ? AND delete_at IS NULL", (at, v.id)).rowcount:
-        notify(con, v.id, "delete_soon", f"del:{at}")
-    con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{v.id}",))
-    if photos:
-        con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"delphotos:{v.id}",))
+    with tx(con):
+        _may_delete(con, v)
+        at = core.now() + DELETE_WAIT
+        if con.execute("UPDATE users SET delete_at = ? WHERE id = ? AND delete_at IS NULL", (at, v.id)).rowcount:
+            notify(con, v.id, "delete_soon", f"del:{at}")
+        con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{v.id}",))
+        if photos:
+            con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"delphotos:{v.id}",))
     return me(con, v)
 
 
@@ -363,7 +364,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             elif (t, c) not in _DEL_KEEP and one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", v.id):
                 raise RuntimeError(f"deleting account {v.id}: {t}.{c} is in no list")  # the transaction rolls back
         con.execute("DELETE FROM profile_views WHERE viewer_id = ? OR user_id = ?", (v.id, v.id))  # no foreign keys either
-        con.execute("DELETE FROM meta WHERE key = ?", (f"ms:{v.id}",))  # an unfinished Microsoft sign-in: its profile too
+        con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"ms:{v.id}", f"ms_move:{v.id}"))  # unfinished Microsoft sign-ins and moves
         con.execute("""DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;'
             AND json_extract(value, '$.uid') = ?""", (v.id,))
         con.execute("""DELETE FROM meta WHERE key >= 'share:' AND key < 'share;'

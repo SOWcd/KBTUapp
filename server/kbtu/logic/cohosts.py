@@ -164,9 +164,10 @@ def answer(con, v: Viewer, eid: int, yes: object, mute: object = False) -> list[
 
 def unmute(con, v: Viewer, oid: int, muted: int) -> None:
     """The toast's Undo of "Don't suggest again" (our Vice+)."""
-    if not at_least(role_in(con, v, oid), "vice"):
-        raise ApiError("forbidden")
-    con.execute("DELETE FROM org_mutes WHERE org_id = ? AND muted_org_id = ?", (oid, muted))
+    with tx(con):
+        if not at_least(role_in(con, v, oid), "vice"):
+            raise ApiError("forbidden")
+        con.execute("DELETE FROM org_mutes WHERE org_id = ? AND muted_org_id = ?", (oid, muted))
 
 
 def end(con, v: Viewer, eid: int) -> None:

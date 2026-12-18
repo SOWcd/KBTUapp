@@ -226,9 +226,11 @@ def ms_apply(con, uid: int, who: dict, move_ok: bool = False) -> bool:
     except ApiError as e:
         if not move_ok or not _movable(con, uid, e):
             raise
+        con.execute("DELETE FROM meta WHERE key = ?", (f"ms:{uid}",))
         con.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                    (f"ms_move:{uid}", json.dumps({**who, "at": core.now()})))
+                    (f"ms_move:{uid}", json.dumps({"oid": who["oid"], "at": core.now()})))
         return False
+    con.execute("DELETE FROM meta WHERE key = ?", (f"ms_move:{uid}",))  # only the latest accepted sign-in may move an account
     if mine:
         ms_link(con, uid, who)
         return True
@@ -283,6 +285,12 @@ def ms_move(con, v: Viewer) -> None:
             move.move(con, a, b)
         except ValueError:
             raise ApiError("conflict", "move_refused") from None  # staff, a ban, this Telegram's own data: the support's
+        # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.
+        con.execute("DELETE FROM identities WHERE user_id = ?", (a["id"],))
+        con.execute("UPDATE users SET cal_token = NULL, qr_code = NULL WHERE id = ?", (a["id"],))
+        for r in rows(con, "SELECT id, event_id, ticket_code FROM registrations WHERE user_id = ? AND status != 'cancelled'", a["id"]):
+            con.execute("INSERT INTO retired_tickets (ticket_code, event_id) VALUES (?, ?)", (r["ticket_code"], r["event_id"]))
+            con.execute("UPDATE registrations SET ticket_code = ? WHERE id = ?", (_ticket_code(con, r["event_id"]), r["id"]))
         notify(con, b["id"], "account_moved", f"am:{core.now()}")  # b holds the old Telegram now
         core.log_action(con, a["id"], "account_self_move", f"user:{a['id']}", json.dumps({"other": b["id"]}))
 
@@ -309,5 +317,5 @@ def id_clash(con, sid: str, new: int, old: int) -> None:
 from . import badges, consents, deletion, journal, me_page, move, prefill, schedules, settings  # noqa: E402,F401
 from .. import chatsync, core, guests  # noqa: E402
 from ..profiles import _celebrate, _levels  # noqa: E402
-from ..seats import ev_ref, notify  # noqa: E402
+from ..seats import _ticket_code, ev_ref, notify  # noqa: E402
 from .prefill import _fill_lat, _from_list, prefill_mine  # noqa: E402

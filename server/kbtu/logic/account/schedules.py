@@ -94,7 +94,7 @@ def _pair(old: list[dict], new: list[dict]) -> list[tuple[dict, dict]]:
     return [(a, b) if few is old else (b, a) for a, b in zip(few, keep)]
 
 
-def save_schedule(con, uid: int, lessons: list, lang: str | None = None) -> dict | None:
+def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_id: int | None = None) -> dict | None:
     """A week from the portal's page (portal.Lesson): the truth about times, rooms and which classes there are, so it
     replaces the student's rows, while each class keeps the names earlier pages in other languages gave it and gets this
     page's (`lang`, by its day names; None: matched as its words' letters tell, with nothing written under a guess).
@@ -106,6 +106,8 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None) -> dict
     lessons = [x for x in lessons if x.weekday < 7]  # no Sunday classes (the online duplicates)
     got, new, names = _merge(saved, lessons, lang)
     with tx(con):
+        if tg_id is not None and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, tg_id):
+            return None  # the bot's download or matching overlapped an account recovery
         if not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", uid):
             return None  # the account (or its KBTU sign-in) deleted while the page was matched: its week doesn't come back
         if (now := rows(con, q, uid)) != saved:  # another page landed meanwhile: matched again (the caps keep it short)
@@ -150,7 +152,8 @@ def drop_my_schedule(con, v: Viewer) -> None:
     """My week deleted (the Week sheet). These rows are all of it: the names ride in them, the page sent to the bot is
     never kept, the assistant reads the rows live. A guest has none, as with the GET."""
     if v.student:
-        con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (v.id,))
+        with tx(con):
+            con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (v.id,))
 
 
 # Last: the package's other areas first, so all its names exist before any other domain loads (as when it

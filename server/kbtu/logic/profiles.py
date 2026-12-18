@@ -143,11 +143,12 @@ def unlocked(con, v: Viewer) -> list[dict]:
 
 
 def seen_unlock(con, v: Viewer, code: object, level: object) -> None:
-    need_student(v)
-    if not isinstance(code, str) or not isinstance(level, int) or isinstance(level, bool) or not 0 <= level <= 10:
-        raise ApiError("bad_input")
-    for c in BADGES.get(code, (code,)):  # a badge's moment shows once for all its variants
-        con.execute("UPDATE achievement_levels SET seen = MAX(seen, ?) WHERE user_id = ? AND code = ?", (level, v.id, c))
+    with tx(con):
+        need_student(v)
+        if not isinstance(code, str) or not isinstance(level, int) or isinstance(level, bool) or not 0 <= level <= 10:
+            raise ApiError("bad_input")
+        for c in BADGES.get(code, (code,)):  # a badge's moment shows once for all its variants
+            con.execute("UPDATE achievement_levels SET seen = MAX(seen, ?) WHERE user_id = ? AND code = ?", (level, v.id, c))
 
 
 

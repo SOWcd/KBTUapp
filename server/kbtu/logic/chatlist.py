@@ -58,10 +58,11 @@ def _org_refs(con, ids: set[int]) -> dict[int, dict]:
 
 
 def chat_opened(con, v: Viewer, cid: int) -> None:
-    need_student(v)
-    if not one(con, "SELECT 1 FROM chats WHERE id = ? AND status = 'live'", cid):
-        raise ApiError("not_found")
-    con.execute("INSERT OR IGNORE INTO chat_opens (user_id, chat_id, opened_at) VALUES (?, ?, ?)", (v.id, cid, core.now()))
+    with tx(con):
+        need_student(v)
+        if not one(con, "SELECT 1 FROM chats WHERE id = ? AND status = 'live'", cid):
+            raise ApiError("not_found")
+        con.execute("INSERT OR IGNORE INTO chat_opens (user_id, chat_id, opened_at) VALUES (?, ?, ?)", (v.id, cid, core.now()))
 
 
 def chat_input(v: Viewer, body: dict) -> str:
@@ -188,11 +189,13 @@ def suggest_check(con, uid: int, url: str, tg_chat: int | None) -> None:
         raise ApiError("rate_limited")
 
 
-def suggest_chat(con, uid: int, url: str, kind: str, tg_chat: int | None, peek: dict) -> str:
+def suggest_chat(con, uid: int, url: str, kind: str, tg_chat: int | None, peek: dict, *, tg_id: int | None = None) -> str:
     """The suggestion, waiting (kind: channel, group or forum); the admins and moderators hear of it once a day at most.
     The AI sorts it into a section soon after (sort_next). Its title."""
     title = _line(peek.get("title")) or url.replace("https://t.me/", "@")
     with tx(con):
+        if tg_id is not None and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, tg_id):
+            raise ApiError("forbidden")  # the bot's lookup overlapped an account recovery
         suggest_check(con, uid, url, tg_chat)  # again inside the write: two taps at once
         if c := one(con, f"SELECT id FROM chats WHERE status = 'org' AND ({SAME_CHAT})", url, url, tg_chat):  # a club's own: it stays theirs
             con.execute("UPDATE chats SET status = 'pending', added_by = ?, created_at = ? WHERE id = ?", (uid, core.now(), c["id"]))
@@ -207,10 +210,13 @@ def suggest_chat(con, uid: int, url: str, kind: str, tg_chat: int | None, peek: 
     return title
 
 
-def chat_asked_too(con, uid: int, url: str, tg_chat: int | None) -> None:
+def chat_asked_too(con, uid: int, url: str, tg_chat: int | None, *, tg_id: int | None = None) -> None:
     """Another student suggested a chat already waiting: they hear too when it's approved (chat_asks)."""
-    if c := one(con, f"SELECT id FROM chats WHERE status = 'pending' AND ({SAME_CHAT})", url, url, tg_chat):
-        con.execute("INSERT OR IGNORE INTO chat_asks (chat_id, user_id) VALUES (?, ?)", (c["id"], uid))
+    with tx(con):
+        if tg_id is not None and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, tg_id):
+            return
+        if c := one(con, f"SELECT id FROM chats WHERE status = 'pending' AND ({SAME_CHAT})", url, url, tg_chat):
+            con.execute("INSERT OR IGNORE INTO chat_asks (chat_id, user_id) VALUES (?, ?)", (c["id"], uid))
 
 
 def approve_chat(con, v: Viewer, cid: int) -> dict:

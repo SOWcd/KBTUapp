@@ -147,6 +147,12 @@ class _Route(APIRoute):
                 if self.body_field is not None:  # FastAPI reads a Body(...) whole before Me runs: capped first
                     request._body = await read_upload(request, BODY_BYTES)
                 response = await handle(request)
+                if (uid := getattr(request.state, "account_uid", None)) is not None and response.status_code not in (204, 304):
+                    # A recovery can swap Telegrams after authentication. Never return the recovered account's
+                    # data or newly issued credentials to an in-flight request from its previous Telegram.
+                    with request.app.state.pool.conn() as con:
+                        if not logic.one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, request.state.tg["id"]):
+                            raise ApiError("forbidden", "web_login")
                 _web_response(request, response)
                 return response
             finally:
@@ -260,7 +266,9 @@ def viewer(request: Request, con: Con) -> Iterator[Viewer]:
         if u["tg_id"] in cfg.admins and u["role"] != "admin":
             u = web_auth.lookup(con, token, cfg.admins)
         v = Viewer(u["id"], "user", False) if demo else _viewer_user(con, u)  # whatever its row says: nobody in particular
+    request.state.account_uid = v.id
     if (caller := logic.core.CALLER.get()) is not None:
+        caller["account"] = (v.id, request.state.tg["id"])  # db.tx rechecks under its lock, before any account write
         caller["student"] = v.student  # person_ref: the real name beside a nick only for students
         caller["uid"] = v.id  # forum.may_touch_ask reads whether I may see a subject's listings (subjects.may_read)
         if not cfg.enable_forum:
@@ -345,12 +353,13 @@ def _upsert(con, tg: dict, admins: frozenset[int]) -> Viewer:
                 # Only while seen_at is still the one read above: the app's start sends six requests at once, all of
                 # them read the old row before any commits, and each would write the same row and visit (6 writes per open);
                 # so the first writes, the others find seen_at moved on and write nothing (1 write per open)
+                # A recovery can also swap this row's Telegram while we wait: that Telegram's profile stays its own.
                 if con.execute("""UPDATE users SET tg_username = ?, tg_first_name = ?, tg_last_name = ?, tg_photo_url = ?,
                     role = CASE WHEN ? AND banned_at IS NULL THEN 'admin' ELSE role END, can_dm = MAX(can_dm, ?), seen_at = ?
-                    WHERE id = ? AND seen_at = ?""", (*fresh, int(env), int(bool(tg.get("allows_write_to_pm"))), t, u["id"], u["seen_at"])).rowcount:
+                    WHERE id = ? AND seen_at = ? AND tg_id = ?""", (*fresh, int(env), int(bool(tg.get("allows_write_to_pm"))), t, u["id"], u["seen_at"], tg["id"])).rowcount:
                     logic.visit(con, u["id"], t)
             db.maybe(con, fresh_seen)
-            u = logic.one(con, "SELECT * FROM users WHERE id = ?", u["id"])
+            u = logic.one(con, "SELECT * FROM users WHERE tg_id = ?", tg["id"])
     return _viewer_user(con, u)
 
 

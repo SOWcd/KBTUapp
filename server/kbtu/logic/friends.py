@@ -171,10 +171,11 @@ def take_back_request(con, v: Viewer, uid: int) -> None:
     """Cancel my waiting request. A quietly declined one looks the same to me, so it goes from my list the same way
     (else it comes back on the next load, which also tells me I was declined); its row stays,
     hidden, and still holds the 30 days."""
-    need_student(v)
-    con.execute("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", (v.id, uid))
-    con.execute("UPDATE friend_requests SET hidden = 1 WHERE from_id = ? AND to_id = ? AND status = 'declined'", (v.id, uid))
-    pymk.forget(con, v.id, uid)  # a request taken back isn't offered again as a suggestion
+    with tx(con):
+        need_student(v)
+        con.execute("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", (v.id, uid))
+        con.execute("UPDATE friend_requests SET hidden = 1 WHERE from_id = ? AND to_id = ? AND status = 'declined'", (v.id, uid))
+        pymk.forget(con, v.id, uid)  # a request taken back isn't offered again as a suggestion
 
 
 def unfriend(con, v: Viewer, uid: int) -> None:

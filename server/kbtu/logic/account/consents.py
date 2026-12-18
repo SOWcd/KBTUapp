@@ -49,15 +49,17 @@ def dm_on(con, v: Viewer, eid: object) -> dict:
     """Telegram's "allow messages" said yes inside the app: the bot may write from now on, not from the next launch
     (the launch data said no). The event just signed up for gets its confirmation with the ticket. A
     false yes costs nothing: the bot's first 403 turns it off again."""
-    con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (v.id,))
-    if type(eid) is int and one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", eid, v.id):
-        notify(con, v.id, "going_ok", f"event:{eid}")
+    with tx(con):
+        con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (v.id,))
+        if type(eid) is int and one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", eid, v.id):
+            notify(con, v.id, "going_ok", f"event:{eid}")
     return me(con, v)
 
 
 def keep_me(con, v: Viewer) -> dict:
-    con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (v.id,))
-    con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{v.id}",))
+    with tx(con):
+        con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (v.id,))
+        con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{v.id}",))
     return me(con, v)
 
 

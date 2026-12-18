@@ -269,27 +269,28 @@ _CURRENT = "s.event_id IS NULL AND s.crew_event_id IS NULL"  # _legacy's opposit
 
 
 def control(con, key: bytes, v: Viewer, sid: int, act: str) -> dict:
-    work = act in ("start", "show", "out", "in", "finish")  # the door's work: the volunteers ledger's link hands these over (vol.holds)
-    s = _mine(con, v, sid, cohost=act in ("start", "show"), door=work)  # a co-host starts and shows it; finishing stays the host's
-    if act == "start":  # once: a finished session stays finished (reopened, its CSV and tiers would mix two meetings)
-        with tx(con):
-            s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
-            if not s or s["ended_at"] is not None or _archived(con, s) or _legacy(s):
-                raise ApiError("closed", "qr")
-            if con.execute("UPDATE qr_sessions SET started_at = ?, lease_until = ? WHERE id = ? AND started_at IS NULL AND ended_at IS NULL", (now(), now() + LEASE, sid)).rowcount:
-                logic.vol.started(con, s, v)  # the ledger's club: who started it runs this door
-    elif act == "show":  # an organizer's phone showing the QR itself (EventQr.svelte polls this): each poll renews the lease
-        _lease(con, sid)
-    elif act == "finish":
-        _finish(con, s, v.id)
-    elif act in ("out", "in"):  # the same QR marks leaving now (a running session), or arriving again
-        con.execute("UPDATE qr_sessions SET phase = ? WHERE id = ? AND started_at IS NOT NULL AND ended_at IS NULL", (act, sid))
-    else:
-        raise ApiError("not_found")
-    out = _row(con, key, one(con, "SELECT * FROM qr_sessions WHERE id = ?", s["id"]))
-    if act == "show":  # who the last counted scan was: the phone showing the QR sees their own name, not a screenshot of a toast
-        m = one(con, "SELECT user_id, done_at FROM qr_marks WHERE session_id = ? AND done_at IS NOT NULL ORDER BY done_at DESC LIMIT 1", sid)
-        out["last"] = m and {"name": logic.short_name(one(con, logic.PERSON + " WHERE u.id = ?", m[0])), "at": m[1]}
+    with tx(con):
+        work = act in ("start", "show", "out", "in", "finish")  # the door's work: the volunteers ledger's link hands these over (vol.holds)
+        s = _mine(con, v, sid, cohost=act in ("start", "show"), door=work)  # a co-host starts and shows it; finishing stays the host's
+        if act == "start":  # once: a finished session stays finished (reopened, its CSV and tiers would mix two meetings)
+            with tx(con):
+                s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
+                if not s or s["ended_at"] is not None or _archived(con, s) or _legacy(s):
+                    raise ApiError("closed", "qr")
+                if con.execute("UPDATE qr_sessions SET started_at = ?, lease_until = ? WHERE id = ? AND started_at IS NULL AND ended_at IS NULL", (now(), now() + LEASE, sid)).rowcount:
+                    logic.vol.started(con, s, v)  # the ledger's club: who started it runs this door
+        elif act == "show":  # an organizer's phone showing the QR itself (EventQr.svelte polls this): each poll renews the lease
+            _lease(con, sid)
+        elif act == "finish":
+            _finish(con, s, v.id)
+        elif act in ("out", "in"):  # the same QR marks leaving now (a running session), or arriving again
+            con.execute("UPDATE qr_sessions SET phase = ? WHERE id = ? AND started_at IS NOT NULL AND ended_at IS NULL", (act, sid))
+        else:
+            raise ApiError("not_found")
+        out = _row(con, key, one(con, "SELECT * FROM qr_sessions WHERE id = ?", s["id"]))
+        if act == "show":  # who the last counted scan was: the phone showing the QR sees their own name, not a screenshot of a toast
+            m = one(con, "SELECT user_id, done_at FROM qr_marks WHERE session_id = ? AND done_at IS NOT NULL ORDER BY done_at DESC LIMIT 1", sid)
+            out["last"] = m and {"name": logic.short_name(one(con, logic.PERSON + " WHERE u.id = ?", m[0])), "at": m[1]}
     return out
 
 
@@ -345,10 +346,13 @@ def grant_all(con, v: Viewer, sid: int, code: object) -> dict:
 
 def csv_link(con, key: bytes, v: Viewer, sid: int) -> dict:
     """A link Telegram's downloadFile can open without our headers: signed, for CSV_TTL."""
-    _mine(con, v, sid, cohost=False)  # names, mails, phones: the host's
-    log_action(con, v.id, "checkin_csv", f"qr:{sid}")  # names, mails, phones: who took the list is on record
-    e = now() + CSV_TTL
-    return {"url": f"/api/screen/{sid}/csv?e={e}&k={_sig(key, f'csv.{sid}.{e}')}", "name": f"checkin-{sid}.csv"}
+    with tx(con):
+        _mine(con, v, sid, cohost=False)  # names, mails, phones: the host's
+        log_action(con, v.id, "checkin_csv", f"qr:{sid}")  # names, mails, phones: who took the list is on record
+        e = now() + CSV_TTL
+        tg = one(con, "SELECT tg_id FROM users WHERE id = ?", v.id)[0]
+        sig = _sig(key, f"csv.{sid}.{e}.{v.id}.{tg}")  # recovery invalidates the old Telegram's download links
+    return {"url": f"/api/screen/{sid}/csv?e={e}&u={v.id}&k={sig}", "name": f"checkin-{sid}.csv"}
 
 
 def _id_matches(x, student) -> bool:
@@ -357,11 +361,12 @@ def _id_matches(x, student) -> bool:
                                      student["first_name"], student["last_name"]))
 
 
-def export(con, key: bytes, sid: int, e: int, k: str) -> str:
+def export(con, key: bytes, sid: int, e: int, k: str, uid: int = 0) -> str:
     """Who came (tier, time), who scanned but never signed in, then who of the expected list didn't; a BOM so Excel
     reads the Cyrillic. The list is matched by mail, else by student ID (a personal mail on the sheet)."""
     s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
-    if not s or e < now() or not _same(_sig(key, f"csv.{sid}.{e}"), k):
+    u = one(con, "SELECT tg_id FROM users WHERE id = ?", uid) if 0 < uid < 2**63 else None
+    if not s or not u or e < now() or not _same(_sig(key, f"csv.{sid}.{e}.{uid}.{u[0]}"), k):
         raise ApiError("forbidden", "screen")
     out = io.StringIO()
     w = csv.writer(out)
@@ -414,6 +419,8 @@ def export(con, key: bytes, sid: int, e: int, k: str) -> str:
         if x["email"] not in seen:
             club = json.loads(x["extra"] or "{}").get("club")  # a club's own roster: the team never sees its mails
             w.writerow(map(_cell, ["absent", x["full_name"], "", "", "", "", "" if club else x["email"], x["student_id"], x["school"], x["course"], x["phone"], x["tg"], "", "", "", "", ""]))
+    if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, u[0]):
+        raise ApiError("forbidden", "screen")  # recovery while the list was being assembled
     return "\ufeff" + out.getvalue()
 
 
