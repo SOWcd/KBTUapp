@@ -6,7 +6,7 @@
   //   destructive  secondary with red ink
   //   glass        floating glass, for what floats over content (photos, the map, the camera, a sheet's actions): the
   //                tab bar's recipe (base.css .glass-pill), the only kind that blurs what's under it
-  //   plain        text only (a Toolbar's tools)
+  //   plain        text only
   export type Kind = 'primary' | 'secondary' | 'destructive' | 'glass' | 'plain';
   // the names from before (filled, tinted, gray, neutral, danger), all routed through this one table: callers keep theirs
   export type OldKind = 'filled' | 'tinted' | 'gray' | 'neutral' | 'danger';
@@ -150,7 +150,7 @@
   .k-glass.red { color: var(--danger-text); }
   .btn.k-glass:not(.full, .l:not(.round)):active:not(:disabled) { transform: scale(var(--swell)); opacity: 1; }
 
-  .k-plain { background: transparent; color: var(--plain-ink, var(--accent-text)); } /* a Toolbar inks its tools with --plain-ink */
+  .k-plain { background: transparent; color: var(--plain-ink, var(--accent-text)); } /* --plain-ink lets the containing surface choose the ink */
   .k-plain.red { color: var(--danger-text); }
   .k-plain:not(.round) { padding: 0 var(--s-2); }
   .k-plain:active:not(:disabled) { opacity: 0.5; }

@@ -1,9 +1,9 @@
 <script lang="ts">
-  // A round button with an icon alone: 44 (gray, or glass over photos, the map and full-screen layers; plain inside a
-  // Toolbar; filled for a composer's send).
+  // A round button with an icon alone: 44 (gray, or glass over photos, the map and full-screen layers; plain inside an
+  // action group; filled for a composer's send).
   //   icon     a lucide component, drawn at 20 (24 for size l)
   //   label    what it does, for screen readers (required: there is no text)
-  //   kind     any Button kind (gray: the secondary glass; glass over media; plain in a Toolbar; filled for a send);  size m 44 | s 36 (a 44 px hit area) | l 50
+  //   kind     any Button kind (gray: the secondary glass; glass over media; plain in a group; filled for a send);  size m 44 | s 36 (a 44 px hit area) | l 50
   //   badge    a red count on its corner;  on / disabled / loading / destructive: as Button
   import type { Component } from 'svelte';
   import Button, { type Kind, type OldKind } from './Button.svelte';

@@ -16,7 +16,7 @@
   import { unsent } from './guard';
 
   // heading: the sheet's title in its own header row, at the top, wrapping, never cut (the design system: 50 of 56 Russian
-  // titles didn't fit the capsule at 320 px). actions: that row's buttons on the right (a Toolbar, a ⋯).
+  // titles didn't fit the capsule at 320 px). actions: that row's buttons on the right (a ⋯, for example).
   // title: what the capsule says while this sheet is on top, beside the icon: the short name of the place ("Games",
   // "My CV"), as a tab's capsule names its tab. Every sheet gives one; a heading with no title leaves the icon alone there
   // hold: while it says true, a close (Back, scrim, pull) is turned back — the sheet springs home and onhold runs (ask first).
