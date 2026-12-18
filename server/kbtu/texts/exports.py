@@ -22,6 +22,7 @@ CSV_STATUS = {
 }
 RESEARCH_CAPTION = {"ru": "📊 Ответы на опрос: {title}", "kk": "📊 Сауалнама жауаптары: {title}", "en": "📊 Survey answers: {title}"}
 CSV_CAPTION = {"ru": "Участники: {title}", "kk": "Қатысушылар: {title}", "en": "Attendees: {title}"}
+SMP_APPLICATIONS = {"ru": "Заявки на сервер ({n}) →", "kk": "Серверге өтінімдер ({n}) →", "en": "Server applications ({n}) →"}
 
 
 def _cell(v) -> str:
@@ -103,7 +104,7 @@ def members_csv(lang: str, org: str, people) -> tuple[str, bytes, str]:
     return "members.csv", ("\ufeff" + out.getvalue()).encode(), (MEMBERS_CAPTION[lang].format(org=org)[:800] + ("\n" + MEMBERS_GUESS[lang] if guessed else ""))
 
 
-def attendees_csv(lang: str, title: str, people) -> tuple[str, bytes, str]:
+def attendees_csv(lang: str, title: str, people, *, smp: tuple[int, str] | None = None) -> tuple[str, bytes, str]:
     """(file name, the file, caption): UTF-8 with a BOM and ';' so Excel opens it right in Russian and Kazakh."""
     st, out = CSV_STATUS[lang], io.StringIO()
     w = csv.writer(out, delimiter=";")
@@ -116,6 +117,8 @@ def attendees_csv(lang: str, title: str, people) -> tuple[str, bytes, str]:
         w.writerow([_cell(x) for x in (p["last_name"], p["first_name"], p["middle_name"], p["last_lat"], p["first_lat"], p["middle_lat"], p["tg_username"], p["student_id"], p["course"], p["school"], p["email"],
                                        p["phone"], st[p["status"]], stamp(p["created_at"]), stamp(p["checked_in_at"]), st["yes"] if p["walk_in"] else "",
                                        st["yes"] if p["checkin_manual"] else "", *(a.get(q, "") for q in asked))])
+    if smp is not None:
+        w.writerow([SMP_APPLICATIONS[lang].format(n=smp[0]), smp[1]])
     return "attendees.csv", ("\ufeff" + out.getvalue()).encode(), CSV_CAPTION[lang].format(title=title)[:1000]
 
 

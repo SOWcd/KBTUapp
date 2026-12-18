@@ -8,7 +8,7 @@ import { api, ApiErr } from '../api';
 import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
 import { haptic, inTelegram, tg } from '../tg';
-import { data, eventById, loadCredits, loadSchedule, studioChanged, toggleGoing } from './data.svelte';
+import { data, eventById, loadCredits, loadSchedule, mcTeamAllowed, studioChanged, toggleGoing } from './data.svelte';
 import { teamHi } from './moments';
 import { chunks, lazy, openDeepLink } from './openers';
 import { areaOn, asStudent, loadMe, session, takeAgain } from './session.svelte';
@@ -25,6 +25,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'donate') { ui.tab = 'profile'; sheets.settings(p); return; }
   if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
   if (p === 'mc') { if (areaOn('mc') && session.mcOrg) asStudent(() => { void sheets.mc(); }, p); return; }
+  if (p === 'mc_apps') { asStudent(() => { if (mcTeamAllowed()) void sheets.mc(true); }, p); return; }
   if (p === 'verify') { sheets.login(); return; }
   if (p === 'afisha') { ui.tab = 'afisha'; return; }
   if (/^ux\w+$/.test(p)) return; // the first screen's look (lib/ux.ts reads it)
