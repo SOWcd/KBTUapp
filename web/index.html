@@ -45,7 +45,13 @@
   // In every theme the emblem stands where the picture has it: 55% of the screen above the window's bottom edge, which is
   // the screen's, whether the window is the whole screen (then this is 45% of it) or not. The CSS works it out from the
   // window's height at layout, never this script: this early innerHeight can still be the whole screen's.
-  try { if (navigator.standalone && screen.width < 500) document.documentElement.style.setProperty('--kb-em', 'calc(100% - ' + screen.height * .55 + 'px)'); } catch (e) {}
+  try { if (navigator.standalone && screen.width < 500) {
+    document.documentElement.style.setProperty('--kb-em', 'calc(100% - ' + screen.height * .55 + 'px)');
+    // the shell's ceiling, the screen itself (#boot below, ui/base.css #app): an icon added while the page asked for
+    // black-translucent keeps that style for good, and iOS 26 then lays the window out a status bar short of the screen
+    document.documentElement.dataset.iosApp = '';
+    document.documentElement.style.setProperty('--kb-scr', screen.height + 'px');
+  } } catch (e) {}
 })();
 </script>
 <!-- The boot screen: the emblem on the ground, its centre at 45% of the height (the optical centre; --kb-em, set above,
@@ -68,6 +74,13 @@ html[data-boot=light]{background:#F2F2F7}
 #boot{display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:100;overflow:hidden;pointer-events:none;color:#F4F6FF;background:#000000;transition:opacity .3s cubic-bezier(.33,.33,.4,1)}
 [data-boot] #boot{display:block}
 [data-boot=light] #boot{color:#0B1433;background:#F2F2F7}
+/* The home-screen app on an iPhone (the script above): an icon added while the page asked for black-translucent keeps it,
+   and iOS 26 then starts the window at the screen's top but lays it out one status bar short:
+   every fixed box stopped env(safe-area-inset-top) above the bottom edge and bare black showed under it. The
+   boot ground and #app (ui/base.css) take that much more, never past the screen. The default bar has no top inset:
+   no change; a window as tall as the screen: capped, no change. */
+html[data-ios-app]{--win-short:env(safe-area-inset-top,0px)}
+html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),var(--kb-scr,100%))}
 #boot.u{z-index:auto}
 #boot.o{opacity:0}
 #boot b{--u:min(1vmin,6px);position:absolute;left:calc(50% + (var(--x) - 70)*var(--u));top:calc(50% + (var(--y) - 70)*var(--u));width:calc(140*var(--u));height:calc(140*var(--u));background:radial-gradient(closest-side,var(--c),transparent);opacity:calc(var(--o)*.5);transition:opacity 1.4s cubic-bezier(.4,0,.2,1);animation:kb-drift 24s ease-in-out infinite alternate paused,kb-on .7s cubic-bezier(.2,.8,.2,1) backwards}
