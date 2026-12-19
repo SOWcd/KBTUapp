@@ -63,9 +63,10 @@ test('home-screen app laid out a status bar short: the shell still reaches the s
   expect(await page.evaluate(() => innerHeight)).toBe(SCREEN - BAR);
   const b = await bottoms(page);
   for (const k of ['app', 'entrance', 'ground'] as const) expect(Math.abs(b[k] - SCREEN), k).toBeLessThanOrEqual(1);
-  // the action sits over the home indicator's inset once, not a status bar higher
-  expect(b.action).toBeGreaterThan(SCREEN - BOTTOM - 60);
-  expect(b.action).toBeLessThanOrEqual(SCREEN - BOTTOM);
+  // the action stands where it does in a window as tall as the screen, not a status bar higher
+  const full = await page.context().newPage();
+  await open(full, qa.url, info.project.metadata.theme as string, { short: false });
+  expect(Math.abs(b.action - (await bottoms(full)).action), 'action bottom vs a full-height window').toBeLessThanOrEqual(1);
 });
 
 test('home-screen app as tall as the screen: the shell is capped there, not taller', async ({ page, qa }, info) => {
