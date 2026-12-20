@@ -18,7 +18,7 @@ taken down from Admin. A subject review (topic `sj:<id>`) opens with the server'
 table, same AI check, same moderators, reports and take-downs): plain text, signed with their short name as a named post is,
 or anonymous under a nick of its own for that thread (`🎭 <nick> · comment` in Russian, `texts.FCH_COMMENT_NICK`, `fchannel._comment_nick`:
 never the post's nick, never the post author's bare mark, a Telegram name or line posing as it is deleted, never
-the account); the row keeps their user id on `fchan_signed` (an anonymous author's reply never does; an anonymous comment's
+the account; a Reply in the app sends it as a Telegram reply to that comment, whose author, if the comment came from the app, gets the template `fch_comment_reply` with no word of who answered, `fchannel.answered`); the row keeps their user id on `fchan_signed` (an anonymous author's reply never does; an anonymous comment's
 id never leaves the server, as an anonymous post's), the author deletes it, a deleted account's go out of the group. The
 owner, Dec 15: "Comments can be left both in the Telegram channel and inside the app; a comment left inside the app is
 simply posted by the bot under the same post in the Telegram channel." (The other way is no bot send: a comment written in

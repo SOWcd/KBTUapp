@@ -193,3 +193,118 @@ def test_anonymous_comment_mark_is_not_the_authors(env, monkeypatch):
     sent = group_sends(w.tg)[-1]["text"]
     assert mark in sent and texts.FCH_REPLY_NICK.format(nick=texts.nick(a, n)) + "<" not in sent
     assert tgc.posing({"first_name": "Bob"}, "hi\n" + mark) and tgc.posing({"first_name": mark})
+
+
+def _fa(w, uid: int) -> list:
+    return [tuple(r) for r in w.con.execute("SELECT ref FROM bot_outbox WHERE user_id = ? AND kind = 'fch_comments' AND ref LIKE 'fa:%'", (uid,))]
+
+
+def test_reply_to_a_comment(env, monkeypatch):
+    """Reply in the sheet: the bot answers that comment's message in the group, the thread quotes it, its author hears
+    from the bot (a template, never who); a reply to my own comment tells nobody."""
+    from kbtu import outbox, texts
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    cat = login(w.c, 3, "cat")
+    w.con.execute("UPDATE users SET can_dm = 1")
+    post = lambda h, body, **kw: w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=h, json={"body": body, **kw})  # noqa: E731
+    first = post(tma(2), "The soup was fine today").json()
+    tick(w.cfg, w.tg, w.con)
+    m1 = w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (first["id"],)).fetchone()[0]
+    assert post(tma(3), "Which soup?", to={"id": 999999}).status_code == 404               # not a comment of this thread
+    assert post(tma(3), "Which soup?", to={"id": "1"}).status_code == 400
+    r = post(tma(3), "Which soup was it?", to={"id": first["id"], "tg": False})
+    assert r.status_code == 200 and r.json()["state"] == "soon", r.text
+    w.tg.calls.clear()
+    tick(w.cfg, w.tg, w.con)
+    s = group_sends(w.tg)
+    assert len(s) == 1 and s[0]["reply_parameters"] == {"message_id": m1}                    # a real reply in the discussion
+    reply, = [c for c in app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) if c["id"] == r.json()["id"]]
+    assert reply["to"] == {"id": first["id"], "tg": False, "body": "The soup was fine today", "mine": False, "anon": False, "nick": None, "name": "Bob T"}
+    assert _fa(w, w.bob["id"]) == [(f"fa:{w.pid}",)] and not _fa(w, cat["id"])
+    m, = [m for m in outbox._due(w.con) if m["user_id"] == w.bob["id"] and m["ref"].startswith("fa:")]
+    assert outbox._take(w.con, m, True) == (*texts.bot_message("ru", "fch_comment_reply"), f"fp_{w.pid}")
+    # my own comment answered by me: nobody told
+    t[0] += 61
+    mine = post(tma(3), "Me again, on my own words", to={"id": r.json()["id"]}).json()
+    tick(w.cfg, w.tg, w.con)
+    assert w.con.execute("SELECT tg_msg > 0 FROM fchan_replies WHERE id = ?", (mine["id"],)).fetchone()[0] and not _fa(w, cat["id"])
+    # a Telegram comment answered: Telegram tells its author itself, the thread still quotes it (to students)
+    t[0] += 61
+    tgr = post(tma(3), "Same question here", to={"id": 60, "tg": True}).json()
+    assert w.con.execute("SELECT comment_msg FROM fchan_replies WHERE id = ?", (tgr["id"],)).fetchone()[0] == 60
+    tick(w.cfg, w.tg, w.con)
+    q, = [c["to"] for c in app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) if c["id"] == tgr["id"]]
+    assert (q["id"], q["tg"], q["name"]) == (60, True, "Bob T")
+
+
+def test_reply_to_an_anonymous_comment_never_says_whose(env, monkeypatch):
+    """An anonymous comment answered: the quote is its mask, its author is told (to them alone), the answer says nothing
+    of them; an anonymous reply tells its target nothing of who wrote it either."""
+    import json
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    cat = login(w.c, 3, "cat")
+    w.con.execute("UPDATE users SET can_dm = 1")
+    anon = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "The soup was cold again", "anon": True}).json()
+    tick(w.cfg, w.tg, w.con)
+    t[0] += 61
+    r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(3), json={"body": "Cold for me too", "anon": True, "to": {"id": anon["id"]}})
+    assert r.status_code == 200, r.text
+    assert "2" not in {str(v) for k, v in r.json().items() if k not in ("id", "at")}
+    tick(w.cfg, w.tg, w.con)
+    seen = app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(3)))
+    q = [c["to"] for c in seen if c["id"] == r.json()["id"]][0]
+    assert (q["anon"], q["name"], q["mine"]) == (True, None, False) and q["nick"] and "person" not in q
+    assert "bob" not in json.dumps(seen).lower()
+    assert _fa(w, w.bob["id"]) and not _fa(w, cat["id"])
+    note_row = w.con.execute("SELECT payload FROM bot_outbox WHERE user_id = ? AND ref LIKE 'fa:%'", (w.bob["id"],)).fetchone()[0]
+    assert note_row == "{}"                                                                  # nothing of who answered
+
+
+def test_telegram_reply_to_an_app_comment(env, monkeypatch):
+    """Answered in Telegram, a comment the bot sent from the app: its signer hears it (Telegram tells nobody, the bot
+    wrote it), the post's author gets no "your anonymous reply" note for it, and the app quotes what it answers."""
+    w = world(env, monkeypatch)
+    clock(monkeypatch)
+    login(w.c, 3, "cat")
+    w.con.execute("UPDATE users SET can_dm = 1")
+    first = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "The soup was fine today"}).json()
+    tick(w.cfg, w.tg, w.con)
+    m1 = w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (first["id"],)).fetchone()[0]
+    w.con.execute("DELETE FROM bot_outbox")
+    gate(w.cfg, w.tg, w.con, note(81, 3, to=m1, bot=True, text="Which one?"))
+    assert w.con.execute("SELECT reply_to FROM fchan_comments WHERE msg_id = 81").fetchone()[0] == m1
+    assert _fa(w, w.bob["id"])
+    assert not w.con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND payload LIKE '%answer%'", (w.ann["id"],)).fetchone()
+    q, = [c["to"] for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json() if c["tg"] and c["id"] == 81]
+    assert (q["id"], q["tg"], q["body"]) == (first["id"], False, "The soup was fine today")
+    gate(w.cfg, w.tg, w.con, note(82, 3, text="Under the post itself"))
+    assert w.con.execute("SELECT reply_to FROM fchan_comments WHERE msg_id = 82").fetchone()[0] is None
+
+
+def test_reply_whose_comment_left(env, monkeypatch):
+    """The answered comment gone before the bot sends: a signed reply goes under the post instead; the thread marks a
+    reply whose comment left; the anonymous author answers in the sheet by the same pointer."""
+    from kbtu.logic import fchannel as F
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    login(w.c, 3, "cat")
+    r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(3), json={"body": "Same question here", "to": {"id": 60, "tg": True}}).json()
+    assert F.reply_sending(w.con, r["id"])
+    F.reply_missing(w.con, r["id"])
+    row = w.con.execute("SELECT status, comment_msg, tg_msg FROM fchan_replies WHERE id = ?", (r["id"],)).fetchone()
+    assert tuple(row) == ("live", None, None)                                               # queued again, under the post
+    w.con.execute("UPDATE fchan_comments SET gone = 1 WHERE msg_id = 60")
+    t[0] += 61
+    a = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Glad you asked", "to": {"id": 60, "tg": True}})
+    assert a.status_code == 404                                                              # gone: nothing to answer
+    gate(w.cfg, w.tg, w.con, note(61, 2, text="Still open?"))
+    a = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Yes, till ten", "to": {"id": 61, "tg": True}})
+    assert a.status_code == 200 and a.json()["comment"] == 61, a.text
+    own, = [c for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json() if c["id"] == a.json()["id"] and not c["tg"]]
+    assert (own["mine"], own["anon"], own["to"]["id"]) == (True, True, 61)                  # the post's author: theirs, as the mask
+    assert not [c for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)).json() if c["id"] == a.json()["id"] and not c["tg"]]  # not sent yet
+    w.con.execute("INSERT INTO fchan_replies (id, post_id, comment_msg, body, status, tg_msg, created_at) VALUES (424242, ?, 60, 'An old reply', 'live', 9090, ?)", (w.pid, t[0]))
+    old, = [c for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)).json() if c["id"] == 424242 and not c["tg"]]
+    assert old["to"] == {"gone": True}

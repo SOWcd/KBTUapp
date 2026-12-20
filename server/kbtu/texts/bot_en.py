@@ -258,6 +258,7 @@ EN = {
     "fch_removed": ("🚫 A moderator removed this post.", None),
     "fch_moved": ("🔁 This post was published in the channel again.", None),
     "fch_reply_answer": ("💬 Someone answered your anonymous reply in the comments.", "Open the post"),
+    "fch_comment_reply": ("💬 Someone replied to your comment.", "Open the post"),
     "fch_comments": ("💬 There are new comments on your post.", "Open the forum"),
     "fch_plus_answer": ("💬 A forum post is waiting for an answer. Could you help?", "View the post"),
     "fch_answer": ("💬 A forum question is waiting for its first answer. Could you help?", "View the question"),

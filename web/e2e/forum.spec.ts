@@ -129,6 +129,44 @@ test("a post's comments open in the app: read the talk, write a comment, see it 
   await expect.poll(() => asked(p, 'web_app_open_tg_link')).toEqual([{ path_full: expect.stringMatching(/^\/KBTUappForum\/101(\?comment=\d+)?$/) }]);
 });
 
+test("Reply on someone's comment: quoted above the field, sent as a reply, quoted in its bubble, kept by the server", async ({ page, qa, open }) => {
+  const ali = await openAli(page, qa, open);
+  const p = await forum(ali);
+  await p.locator('article', { hasText: 'Who wants to team up for the hackathon' }).getByRole('button', { name: `${s('fc.discuss')} 4 · ${s('fc.comments')}` }).click();
+  const thread = p.getByRole('dialog', { name: s('fct.title') });
+  const asked = 'Is there a team chat already?';
+  // the comment's menu: Reply first, then Copy and Report
+  await thread.locator('.c', { hasText: asked }).locator('.b').click();
+  const items = p.getByRole('menu').getByRole('menuitem');
+  await expect(items.first()).toHaveText(s('fct.reply'));
+  await expect(items).toHaveText([s('fct.reply'), s('tgc.copy'), s('cm.report')]);
+  await items.first().click();
+  // the reply's chip over the field: whom it answers, with a way to drop it
+  const chip = thread.locator('.to');
+  await expect(chip).toContainText(asked);
+  await expect(chip).toContainText('Bota');
+  await expect(thread.getByRole('textbox')).toBeFocused();
+  await ali.look('thread replying');
+  const text = 'Not yet, I will make one tonight';
+  await thread.getByRole('textbox').fill(text);
+  await thread.getByRole('button', { name: s('cm.send') }).click();
+  const mine = thread.locator('.c.mine', { hasText: text });
+  await expect(mine.locator('.q')).toContainText(asked);   // the bubble quotes what it answers
+  await expect(chip).toHaveCount(0);                       // the chip goes with the send
+  await expect(p.getByText(s('common.error'))).toHaveCount(0);
+  await ali.look('thread reply sent');
+  // the server kept what it answers: closed and opened again, the quote is still there
+  await ali.back.press();
+  await expect(thread).toBeHidden();
+  await p.locator('article', { hasText: 'Who wants to team up for the hackathon' }).locator('.tx').click();
+  await expect(p.getByRole('dialog', { name: s('fct.title') }).locator('.c.mine', { hasText: text }).locator('.q')).toContainText(asked);
+  // cancelling a reply leaves a plain comment
+  await p.getByRole('dialog', { name: s('fct.title') }).locator('.c', { hasText: 'I can do the design' }).locator('.b').click();
+  await p.getByRole('menu').getByRole('menuitem', { name: s('fct.reply') }).click();
+  await p.getByRole('dialog', { name: s('fct.title') }).locator('.to').getByRole('button', { name: s('common.cancel') }).click();
+  await expect(p.getByRole('dialog', { name: s('fct.title') }).locator('.to')).toHaveCount(0);
+});
+
 test('a heart on a post answers at once and the server keeps it', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open);
   const p = await forum(ali);

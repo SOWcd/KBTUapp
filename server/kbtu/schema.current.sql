@@ -795,7 +795,7 @@ CREATE TABLE fchan_comments (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at      INTEGER NOT NULL,
       gone    INTEGER NOT NULL DEFAULT 0
-    , body TEXT, name TEXT) STRICT;
+    , body TEXT, name TEXT, reply_to INTEGER) STRICT;
 CREATE TABLE fchan_edits (
       id         INTEGER PRIMARY KEY,
       post_id    INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,

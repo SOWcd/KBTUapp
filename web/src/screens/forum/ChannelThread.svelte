@@ -7,7 +7,10 @@
   // It reads as the talk it mirrors: the others' on the left, mine on the right, each by its face or mask; a tap on one opens
   // its menu (copy, delete or report), so no row carries a button nobody needs most days. The post's words lead it,
   // quoted, with the round button that opens the talk in Telegram for whoever wants it there.
-  // My own anonymous post has no composer: I answer it as the mask (ChannelReply), a signed comment would pair us.
+  // My own anonymous post has no composer: I answer it as the mask (ChannelReply), a signed comment would pair us; a Reply
+  // on a comment there opens one that answers it as the mask.
+  // Reply (the menu's first item, or a swipe left as in Telegram) quotes the comment above the field; mine goes out as a
+  // reply to it in the group, quoted in its bubble here, and its author hears from the bot (never who: server answered()).
   import { tick, untrack } from 'svelte';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
@@ -17,6 +20,8 @@
   import Row from '../../ui/Row.svelte';
   import Group from '../../ui/Group.svelte';
   import Copy from '@lucide/svelte/icons/copy';
+  import Reply from '@lucide/svelte/icons/reply';
+  import X from '@lucide/svelte/icons/x';
   import { api, ApiErr, type ChannelComment, type Id } from '../../lib/api';
   import { touched, updateChannelPosts } from '../../lib/state/channel.svelte';
   import { session } from '../../lib/state/session.svelte';
@@ -44,10 +49,15 @@
   let draft = $state(''), sending = $state(false), why = $state<string | null>(null), anon = $state(false);
   let savingSensitive = $state(false);
   let privately = $state(false), sensitive = $state(untrack(() => post.sensitive ?? false));
-  let list = $state<HTMLDivElement>();
+  let list = $state<HTMLDivElement>(), compose = $state<HTMLDivElement>();
+  let replying = $state<ChannelComment | null>(null); // the comment mine answers
   const student = $derived(session.me?.demo || (!!session.me?.student && !session.me.student.manual));
   const postMask = $derived(post.mine && post.anon);
-  const mayWrite = $derived(student && (!postMask || !!session.me?.forumPlus || privately));
+  const mayWrite = $derived(student && (!postMask || !!session.me?.forumPlus || privately || !!replying));
+  // only one out in the group can be answered there: not a private answer, the assistant's, or one still on its way
+  const canReply = (c: ChannelComment) => student && !session.me?.demo && c.id > 0 && c.state === 'sent' && !c.private && !c.assistant;
+  const whoOf = (c: { anon: boolean; nick: [number, number] | null; name: string | null }) => c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name ?? '';
+  const keyOf = (c: { id: Id; tg: boolean }) => `${c.tg ? 't' : 'a'}${c.id}`;
   const shown = $derived(sensitive ? items?.filter((c) => !c.assistant) ?? null : items);
   const rule = $derived(broken(draft));
   const HINT: Record<Rule, Key> = { link: 'fc.noLink', mention: 'fc.noMention', phone: 'fc.noPhone', signature: 'fc.signature' };
@@ -67,20 +77,24 @@
 
   function reason(e: unknown): string {
     const k: Key = !(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fct.slow'
-      : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : 'common.error';
+      : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : e.message === 'to' ? 'fct.gone' : 'common.error';
     return t(k);
   }
 
   async function send() {
     const text = draft.trim();
-    if (text.length < 2 || rule || sending || (privately ? !session.me?.forumPlus : postMask)) return;
-    const masked = anon || postMask;
-    const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon: masked, nick: null, name: masked ? null : session.me?.name ?? null, person: masked ? null : session.me ?? null, tg: false, private: privately || undefined };
+    if (text.length < 2 || rule || sending || (privately ? !session.me?.forumPlus : postMask && !replying)) return;
+    const masked = anon || postMask, re = privately ? null : replying;
+    const to = re ? { id: re.id, tg: re.tg } : undefined;
+    const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon: masked, nick: null, name: masked ? null : session.me?.name ?? null, person: masked ? null : session.me ?? null, tg: false, private: privately || undefined,
+      to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), mine: re.mine, anon: re.anon, nick: re.nick, name: re.name } : null };
     sending = true;
     items = [...(items ?? []), temp]; draft = ''; why = null; haptic.select();
     void tick().then(() => list?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' })); // mine, in sight above the field
     try {
-      const r = temp.private ? await api.newPrivateChannelAnswer(pid, text, temp.anon) : await api.newChannelComment(pid, text, temp.anon);
+      const r = temp.private ? await api.newPrivateChannelAnswer(pid, text, temp.anon)
+        : postMask ? await api.newChannelReply(pid, text, '', to) : await api.newChannelComment(pid, text, temp.anon, to);
+      if (replying === re) replying = null;
       const placed = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, nick: r.nick ?? null };
       items = (items ?? []).filter((c) => c.id !== r.id || c.private !== placed.private || c.tg || c.assistant)
         .map((c) => c.id === temp.id ? placed : c);
@@ -125,9 +139,59 @@
     finally { savingSensitive = false; }
   }
 
-  // a tap on a comment: what can be done with it
+  function reply(c: ChannelComment) {
+    replying = c; privately = false; why = null; haptic.select();
+    requestAnimationFrame(() => compose?.querySelector('textarea')?.focus());
+  }
+  // a tap on a reply's quote brings up the comment it answers
+  const jump = (to: { id: Id; tg: boolean }) => list?.querySelector(`[data-c="${keyOf(to)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  /** Telegram's swipe (as CommentsSheet's): the comment follows the finger left, the arrow at the right grows; past 56 px
+   *  it ticks and gives, and let go there it replies. A drag that starts more down than sideways is the list's scroll;
+   *  a swipe is never also the bubble's tap. */
+  let swipedAt = 0;
+  function swipe(node: HTMLElement, c: ChannelComment) {
+    const body = node.lastElementChild as HTMLElement, arrow = node.firstElementChild as HTMLElement, FAR = 56;
+    let x0 = 0, y0 = 0, id = -1, mode = '', hit = false;
+    const set = (dx: number, ease = '') => {
+      body.style.transition = arrow.style.transition = ease;
+      body.style.transform = dx ? `translateX(${dx}px)` : '';
+      const k = Math.min(1, -dx / FAR);
+      arrow.style.opacity = String(k); arrow.style.transform = `scale(${hit ? 1.1 : 0.5 + 0.5 * k})`;
+    };
+    const down = (e: PointerEvent) => {
+      if (!canReply(c) || e.button > 0) return;
+      x0 = e.clientX; y0 = e.clientY; id = e.pointerId; mode = ''; hit = false;
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      const mx = e.clientX - x0, my = e.clientY - y0;
+      if (!mode) {
+        if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+        mode = mx < 0 && Math.abs(mx) > Math.abs(my) ? 'x' : 'y';
+        if (mode === 'y') { id = -1; return; }
+        node.setPointerCapture(id); getSelection()?.removeAllRanges();
+      }
+      const dx = Math.min(0, mx < -FAR ? -FAR + (mx + FAR) * 0.3 : mx); // rubber past the tick
+      if (dx <= -FAR !== hit) { hit = dx <= -FAR; if (hit) haptic.select(); }
+      set(dx);
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      if (mode !== 'x') return;
+      swipedAt = performance.now();
+      const go = hit && e.type === 'pointerup';
+      hit = false; set(0, 'transform 0.34s var(--ease-spring), opacity 0.2s ease');
+      if (go) reply(c);
+    };
+    node.addEventListener('pointerdown', down); node.addEventListener('pointermove', move);
+    node.addEventListener('pointerup', up); node.addEventListener('pointercancel', up);
+    return { update: (n: ChannelComment) => (c = n) };
+  }
+  // a tap on a comment: what can be done with it (Reply first, as in Telegram)
   function more(c: ChannelComment) {
     const items: MenuItem[] = [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) }];
+    if (canReply(c)) items.unshift({ label: t('fct.reply'), icon: Reply, onselect: () => reply(c) });
     if (c.mine && c.id > 0) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void drop(c) });
     else if (!c.mine && !c.private && !c.assistant && student && !session.me?.demo) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
     return menuAction(items, { align: c.mine ? 'end' : 'start' })!;
@@ -150,15 +214,20 @@
     <div class="list" bind:this={list}>
       {#each shown as c (`${c.private ? 'p' : c.assistant ? 's' : c.tg ? 't' : 'a'}${c.id}`)}
         {@const action = more(c)}
-        {@const who = c.assistant ? t('fplus.assistant') : c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name}
-        <div class="c" class:mine={c.mine}>
+        {@const who = c.assistant ? t('fplus.assistant') : whoOf(c)}
+        {@const to = c.to && !('gone' in c.to) ? c.to : null}
+        <div class="cw" use:swipe={c}>
+        <!-- the swipe's arrow: the round button's look, never a stop of its own (the swipe is the tap) -->
+        <span class="sw" aria-hidden="true" inert><IconButton icon={Reply} size="s" label={t('fct.reply')} /></span>
+        <div class="c" class:mine={c.mine} data-c={c.private || c.assistant ? undefined : keyOf(c)}>
           {#if c.assistant}<span class="mask" aria-hidden="true"><Sparkles size={16} strokeWidth={2} /></span>
           {:else if c.anon}<span class="mask" aria-hidden="true"><VenetianMask size={16} strokeWidth={2} /></span>
           {:else}<Avatar person={c.person ?? { id: (c.name ?? '?').charCodeAt(0), name: c.name ?? '?' }} size={32} tappable={false} />{/if}
           <div class="col">
             <button class="b" class:new={c.id < 0} class:wait={c.mine && (c.state === 'checking' || c.state === 'soon')} aria-haspopup={action.haspopup} aria-label={action.haspopup ? undefined : [action.label, who, c.body].filter(Boolean).join(' · ')}
-              onclick={(e) => { haptic.tap(); action.run(e); }}>
+              onclick={(e) => { if (performance.now() - swipedAt < 400) return; haptic.tap(); if (to && (e.target as Element).closest('.q')) jump(to); else action.run(e); }}>
               {#if !c.mine}<span class="who"><b class="ellipsis">{who}</b><i>{ago(c.at)}</i></span>{/if}
+              {#if c.to}<span class="q" class:gone={!to}><b class="ellipsis">{to ? whoOf(to) : t('fct.gone')}</b>{#if to}<span class="ellipsis">{to.body}</span>{/if}</span>{/if}
               <span class="tx">{c.body}{#if !action.haspopup}<Copy size={14} aria-hidden="true" />{/if}</span>
             </button>
             {#if c.private}<span class="st">{t('fplus.privateLabel')}</span>{/if}
@@ -166,13 +235,14 @@
             {#if c.mine}<span class="st">{#if c.anon}{who} · {/if}{ago(c.at)}{#if c.state !== 'sent'} · <span class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}</span>{/if}
           </div>
         </div>
+        </div>
       {/each}
     </div>
   {/if}
 
   {#snippet footer()}
     {#if mayWrite}
-      <div class="compose">
+      <div class="compose" bind:this={compose}>
         {#if session.me?.forumPlus || privately}
           <Group footnote={privately ? t('fplus.privateHint') : undefined}>
             <Row title={t('fplus.replyPrivate')} accessory="switch" checked={privately} disabled={sending} onchange={(value) => { privately = value; haptic.select(); }} />
@@ -180,7 +250,11 @@
         {/if}
         {#if why}<span class="hint" role="status">{why}</span>
         {:else if rule}<span class="hint" role="status">{t(HINT[rule])}</span>{/if}
-        {#if !postMask || privately}
+        {#if replying && !privately}
+          <div class="to"><span class="q"><b class="ellipsis">{t('cm.replyTo', { name: whoOf(replying) })}</b><span class="ellipsis">{replying.body}</span></span>
+            <IconButton icon={X} kind="plain" size="s" label={t('common.cancel')} onclick={() => { replying = null; haptic.select(); }} /></div>
+        {/if}
+        {#if !postMask || privately || replying}
           <div class="bar"><Composer pill bind:value={draft} placeholder={t(anon || postMask ? 'fct.phAnon' : 'fct.ph')} maxlength={1000} {sending} label={t(privately ? 'fplus.replyPrivate' : 'cm.send')} onsend={send}
             as={session.me && !postMask ? { me: session.me, anon, onchange: (v) => (anon = v) } : undefined} /></div>
         {:else}
@@ -222,6 +296,16 @@
   .st { margin-right: var(--s-1); font: 450 var(--fs-micro)/1.3 var(--font-text); color: var(--text-3); }
   .warn { color: var(--warning-text); }
   .compose { display: flex; flex-direction: column; gap: var(--s-2); width: 100%; }
+  /* a reply's quote: the comment it answers, a bar and its name over one line of its words (CommentsSheet's) */
+  .q { display: flex; flex-direction: column; gap: 1px; min-width: 0; margin: 2px 0 4px; padding: 4px 10px; border-left: 2.5px solid var(--text-3);
+    border-radius: var(--r-xs); background: var(--fill); font: 450 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
+  .q b { font: 600 var(--fs-cap)/1.2 var(--font-text); color: var(--text); }
+  .q.gone b { font-weight: 450; font-style: italic; color: var(--text-3); }
+  .mine .q { background: var(--fill-2); }
+  .to { display: flex; align-items: center; gap: 6px; padding-left: var(--s-1); }
+  .to .q { flex: 1; margin: 0; }
+  .cw { position: relative; touch-action: pan-y; }
+  .sw { position: absolute; right: 2px; top: 50%; margin-top: calc(var(--ctl-s) / -2); display: flex; opacity: 0; transform: scale(0.5); pointer-events: none; }
   /* the field's translucent ground on the sheet's own colour: what scrolls under the footer never shows through it */
   .bar { border-radius: var(--r-xl); background: var(--sheet); }
   .hint { padding: 0 var(--s-3); font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--danger-text); }

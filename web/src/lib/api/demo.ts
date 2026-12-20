@@ -125,7 +125,9 @@ export class Demo {
       if (action === 'thread' || action === 'replies') {
         const comments = this.comments.get(id) ?? [];
         if (method === 'GET') return copy(comments);
-        const comment: ChannelComment = { id: this.sequence++, body: String(body.body ?? ''), at: now(), state: 'sent', mine: true, anon: !!body.anon, nick: null, name: body.anon ? null : 'Demo Reviewer', person: null, tg: false };
+        const to = comments.find(c => c.id === (body.to as { id?: number } | undefined)?.id);
+        const comment: ChannelComment = { id: this.sequence++, body: String(body.body ?? ''), at: now(), state: 'sent', mine: true, anon: !!body.anon, nick: null, name: body.anon ? null : 'Demo Reviewer', person: null, tg: false,
+          to: to ? { id: to.id, tg: to.tg, body: to.body.slice(0, 140), mine: to.mine, anon: to.anon, nick: to.nick, name: to.name } : null };
         comments.push(comment); this.comments.set(id, comments); post.comments = comments.length;
         return { ...comment, comment: null };
       }
