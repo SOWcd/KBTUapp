@@ -256,10 +256,10 @@ test.describe('bar outlines at 390 by 844', () => {
         if (cdp) { await touch(cdp, 'touchEnd'); await cdp.detach(); }
       }
       writeFileSync(`${BARS_OUT}/${browserName}-${theme}-edges.json`, JSON.stringify(log, null, 1));
-      console.log(theme, JSON.stringify(log));
-      // the outline stands out from the glass's own body at rest and while the finger moves the page under it
+      // the outline stands out from the glass's own body all round, at rest and while the finger moves the page under
+      // it (the light theme's white lit arc once left the top edge at 1-3 of 255 here: no outline at all)
       for (const [state, list] of Object.entries(log)) for (const e of list) {
-        expect.soft(e.ring, `${theme} ${state}: the ${e.bar} bar's outline at its ${e.at} edge (${JSON.stringify(e)})`).toBeGreaterThanOrEqual(0);
+        expect.soft(e.ring, `${theme} ${state}: the ${e.bar} bar's outline at its ${e.at} edge (${JSON.stringify(e)})`).toBeGreaterThanOrEqual(12);
       }
     });
   }
