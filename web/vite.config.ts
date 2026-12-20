@@ -104,6 +104,8 @@ function serviceWorker(): Plugin {
       const chunks = Object.values(bundle).flatMap((c) => c.type !== 'chunk' || c === sw ? [] : [{ fileName: c.fileName, name: c.name,
         imports: c.imports, css: [...(c.viteMetadata?.importedCss ?? [])] }]);
       const shell = shellOf(String(page.source), chunks, Object.keys(bundle));
+      // Public build identity for the local entrance readout. Add it after hashing to avoid hashing the ID itself.
+      page.source = String(page.source).replace('</head>', `<meta name="kb-shell" content="${shell.cache}">\n</head>`);
       const at = /(["'`])__KB_SHELL__\1/; // (the minifier writes strings in backticks)
       if (!at.test(sw.code)) throw new Error('kb-sw: the shell placeholder is missing from sw.js');
       sw.code = sw.code.replace(at, () => JSON.stringify(shell));

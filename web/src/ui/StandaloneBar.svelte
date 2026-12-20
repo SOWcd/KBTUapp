@@ -20,7 +20,7 @@
 
   // Solid pills share the capsule's tint; Back uses the same handler as Telegram's BackButton. `theme`: the screen under
   // them has a look of its own (the map's switch), and the pills are that look's.
-  let { back, tint = null, theme }: { back: boolean; tint?: string | null; theme?: 'light' | 'dark' } = $props();
+  let { back, tint = null, theme, backOnly = false }: { back: boolean; tint?: string | null; theme?: 'light' | 'dark'; backOnly?: boolean } = $props();
 
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
   let launching = $state(false), handingOff = $state(false), grid = $state<HTMLDivElement>();
@@ -120,6 +120,7 @@
       <button class="x" type="button" aria-label={t('common.close')} onclick={shut}><X size={15} strokeWidth={2.4} /></button>
     </label>
   </div>
+  {#if !backOnly}
   {#if launching}<div class="catch" role="presentation" onclick={() => (launching = false)}></div>{/if}
   <div class="glass glass-pill bar-body shelf" class:open={launching} class:tinted={!!tint} class:bar-solid={onAndroid} style:--rows={Math.ceil(tiles.length / 2)} aria-hidden="true"><span class="tone-base"></span></div>
   <button class="glass glass-pill bar-body side more" bind:this={trigger} class:open={launching} class:away={shown} class:tinted={!!tint} class:bar-solid={onAndroid} type="button" inert={shown}
@@ -139,6 +140,7 @@
       </button>
     {/each}
   </div>
+  {/if}
 </header>
 
 <style>

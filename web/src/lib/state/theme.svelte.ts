@@ -22,7 +22,12 @@ export function initialTheme(telegram: Theme): Theme {
 
 export function applyTheme(t: Theme, telegramToo = true): void {
   theme.current = t;
-  document.documentElement.dataset.theme = t;
+  const root = document.documentElement;
+  root.dataset.theme = t;
+  // The iPhone entrance keeps #boot as its ground. A system-theme change must repaint it with the shell,
+  // not leave the launch theme behind the new theme's controls and html/body background.
+  if (root.hasAttribute('data-ios-app') && root.hasAttribute('data-boot') && matchMedia('(max-width: 599.98px)').matches)
+    root.dataset.boot = t;
   if (telegramToo) paintFor(t);
 }
 

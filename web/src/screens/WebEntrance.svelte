@@ -14,7 +14,8 @@
   import { unreachable } from '../lib/api/errors';
   import { i18n, t } from '../lib/i18n/index.svelte';
   import { loadMe, session } from '../lib/state/session.svelte';
-  import { onIos, tg } from '../lib/tg';
+  import { backButton, inTelegram, onIos, tg } from '../lib/tg';
+  import { entranceReadout, readShellCaches } from '../lib/entranceReadout';
   import { bootOut, bootOver, bootUnder } from '../lib/boot';
   import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, tgAuthResult } from '../lib/native';
   import { loadWebPush, offerWebPush, pushOfferable } from '../lib/webpush.svelte';
@@ -22,6 +23,41 @@
   import { dropTickets, keptTickets, type OfflineTicket } from '../lib/offlineTickets';
 
   const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone;
+  // Do not depend on data-ios-app: a missing launch marker is one of the things this readout diagnoses.
+  const canReadLayout = () => onIos && installed && !inTelegram && !inApp && screen.width < 500
+    && matchMedia('(max-width: 599.98px)').matches;
+  let readout = $state<{ text: string } | null>(null), copied = $state(false);
+  let readoutField: HTMLTextAreaElement;
+  let emblem: HTMLButtonElement;
+  let taps = 0, lastTap = 0;
+  function measure() {
+    if (!canReadLayout() || view !== 'signin' || readout) return;
+    const now = performance.now();
+    taps = now - lastTap < 1500 ? taps + 1 : 1;
+    lastTap = now;
+    if (taps < 5) return;
+    taps = 0;
+    const snapshot = entranceReadout(); // before focus, Back, or any overlay can change the measured layout
+    readout = { text: JSON.stringify(snapshot, null, 2) };
+    const shown = readout;
+    copied = false;
+    void readShellCaches(snapshot).then(() => { if (readout === shown) readout.text = JSON.stringify(snapshot, null, 2); });
+  }
+  async function copyReadout() {
+    if (!readout) return;
+    const shown = readout;
+    try { await navigator.clipboard.writeText(shown.text); if (readout === shown) copied = true; }
+    catch {
+      if (readout !== shown) return;
+      readoutField.focus({ preventScroll: true }); readoutField.select(); readoutField.setSelectionRange(0, readoutField.value.length);
+    }
+  }
+  $effect(() => {
+    if (!readout || entered || view !== 'signin') return;
+    const off = backButton.onClick(() => { readout = null; emblem?.focus({ preventScroll: true }); });
+    backButton.show();
+    return () => { off(); backButton.hide(); };
+  });
   let view = $state<'checking' | 'signin' | 'offline' | 'error'>('checking');
   let entered = $state(false);
   let busy = $state(false), loginFailed = $state(false), stuck = $state(false);
@@ -247,7 +283,14 @@
     {#if view !== 'checking'}
       <div class="col" class:alone={view !== 'signin'}>
         <!-- the tile's glass fades in on its own layer: the mark above it is already gliding in from the boot screen -->
-        <span class="tile"><span class="pane glass in" style:--i={0}></span><span class="mark" {@attach land}><KbtuMark size={MARK} /></span></span>
+        {#snippet mark()}
+          <span class="pane glass in" style:--i={0}></span><span class="mark" {@attach land}><KbtuMark size={MARK} /></span>
+        {/snippet}
+        {#if view === 'signin' && canReadLayout()}
+          <button class="tile" type="button" aria-label={t('web.layoutReadout')} onclick={measure} bind:this={emblem}>{@render mark()}</button>
+        {:else}
+          <span class="tile">{@render mark()}</span>
+        {/if}
         {#if view !== 'signin'}
           <p class="fs-body dim in" style:--i={1}>{t(view === 'offline' ? 'common.offline' : 'common.error')}</p>
           <div class="retry in" style:--i={2}><Button kind="primary" onclick={check}>{t('common.retry')}</Button></div>
@@ -295,6 +338,14 @@
       </div>
     {/if}
   </main>
+  {#if readout && view === 'signin'}
+    <StandaloneBar back backOnly />
+    <aside class="layout-readout" aria-label={t('web.layoutReadout')}>
+      <label class="fs-cap" for="entrance-layout">{t('web.layoutReadout')}</label>
+      <textarea id="entrance-layout" readonly value={readout.text} bind:this={readoutField} spellcheck="false"></textarea>
+      <Button kind="secondary" onclick={copyReadout}>{t(copied ? 'web.layoutCopied' : 'web.layoutCopy')}</Button>
+    </aside>
+  {/if}
 {/if}
 
 <style>
@@ -311,6 +362,11 @@
   .tile { position: relative; display: grid; place-items: center; flex: none; width: 84px; height: 84px; margin-bottom: var(--s-6); color: var(--text); }
   .pane { position: absolute; inset: 0; border-radius: var(--r-l); }
   .mark { position: relative; display: flex; transform-origin: 0 0; }
+  .layout-readout { position: absolute; z-index: var(--z-sheet); top: var(--page-top); left: var(--s-4); right: var(--s-4);
+    display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-l);
+    background: var(--surface-solid); color: var(--text); border: 1px solid var(--line-2); }
+  .layout-readout textarea { width: 100%; height: min(32vh, 240px); resize: none; font: var(--type-cap);
+    overflow: auto; -webkit-touch-callout: default; }
   /* the words rise one after another behind the mark, all inside ~1.4 s */
   .in { animation: up 640ms var(--ease-spring) both; animation-delay: calc(200ms + var(--i) * 60ms); }
   @keyframes up { from { opacity: 0; transform: translateY(16px); } }
