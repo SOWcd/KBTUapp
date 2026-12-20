@@ -213,7 +213,6 @@ test.describe('bar outlines at 390 by 844', () => {
   test.use({ viewport: { width: 390, height: 844 } });
   for (const theme of ['dark', 'light'] as const) {
     test(`both bars keep their outline while scrolling in ${theme}`, async ({ page, qa, open, browserName }) => {
-      test.skip(browserName !== 'chromium', 'Touch scrolling through CDP');
       qa.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 12)
         INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at, posted_at, sign)
         SELECT 3, 'Campus scroll check, with a few lines of text to move behind the floating bars. #' || i, 0, 'live', 100 - i,
@@ -231,32 +230,32 @@ test.describe('bar outlines at 390 by 844', () => {
       await page.getByRole('navigation', { name: tr('nav.label') }).getByRole('button', { name: tr('tab.forum') }).click();
       const feed = page.locator('.tab.on .page.scroll');
       await expect(page.locator('.tab.on article').first()).toBeVisible();
-      const cdp = await page.context().newCDPSession(page);
+      const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined;
       const bars = page.locator('.cap.glass:not(.none), nav.nav.glass');
       const log: Record<string, Edge[]> = {};
       const look = async (name: string) => {
         await expect(bars).toHaveCount(2);
-        await page.screenshot({ path: `${BARS_OUT}/${theme}-${name}.png`, animations: 'allow' });
+        await page.screenshot({ path: `${BARS_OUT}/${browserName}-${theme}-${name}.png`, animations: 'allow' });
         log[name] = await edges(page, bars);
       };
       try {
         // the capsule shows once the large title has gone under it: a first scroll, let go, is the rest state
-        await drag(page, cdp, 195, 600, -220);
+        if (cdp) await drag(page, cdp, 195, 600, -220);
+        else { await page.mouse.move(195, 600); await page.mouse.wheel(0, 220); }
         await expect.poll(() => bars.evaluateAll((nodes) => nodes.length === 2 && nodes.every((el) =>
           el.getAnimations({ subtree: true }).every((a) => a.playState !== 'running') && getComputedStyle(el).opacity === '1'))).toBe(true);
         await page.waitForTimeout(400);
         await look('rest');
         const start = await feed.evaluate((el) => el.scrollTop);
-        await drag(page, cdp, 195, 650, -120, false);
+        if (cdp) await drag(page, cdp, 195, 650, -120, false); else await page.mouse.wheel(0, 120);
         await look('scroll-1');
-        for (let step = 1; step <= 6; step++) await touch(cdp, 'touchMove', 195, 530 - step * 40);
+        if (cdp) { for (let step = 1; step <= 6; step++) await touch(cdp, 'touchMove', 195, 530 - step * 40); } else await page.mouse.wheel(0, 240);
         await look('scroll-2');
         expect(await feed.evaluate((el) => el.scrollTop), 'content moved beneath both bars').toBeGreaterThan(start + 150);
       } finally {
-        await touch(cdp, 'touchEnd');
-        await cdp.detach();
+        if (cdp) { await touch(cdp, 'touchEnd'); await cdp.detach(); }
       }
-      writeFileSync(`${BARS_OUT}/${theme}-edges.json`, JSON.stringify(log, null, 1));
+      writeFileSync(`${BARS_OUT}/${browserName}-${theme}-edges.json`, JSON.stringify(log, null, 1));
       console.log(theme, JSON.stringify(log));
       // the outline stands out from the glass's own body at rest and while the finger moves the page under it
       for (const [state, list] of Object.entries(log)) for (const e of list) {
