@@ -112,6 +112,11 @@ def _render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | 
         return (*texts.bot_message(lang, kind, when=texts.when(int(ref[1]), lang)), "") if int(ref[1]) > logic.now() else None
     if kind.startswith("lib_"):  # library seats (logic/library.py): a seat's number and its table's label, never a name
         return logic.library.render(con, m, lang)
+    if kind == "fch_comments" and ref[0] == "fa":  # fa:<post>: someone answered my comment there (fchannel.answered), never who
+        post = one(con, """SELECT p.id FROM fchan_posts p JOIN users u ON u.id = ? WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0
+              AND u.tg_id = ? AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.n_forum_comments = 1""",
+            m["user_id"], int(ref[1]), m["tg_id"])
+        return (*texts.bot_message(lang, "fch_comment_reply"), f"fp_{post['id']}") if post else None
     if kind == "fch_comments":
         post = one(con, """SELECT p.id FROM fchan_posts p JOIN users u ON u.id = p.user_id
             WHERE p.id = ? AND p.user_id = ? AND p.status = 'live' AND p.tg_msg > 0

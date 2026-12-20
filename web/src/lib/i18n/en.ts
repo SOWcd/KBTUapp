@@ -210,6 +210,8 @@ const en: Dict = {
   'fct.deleteText': "The bot will take it out of the discussion.",
   'fct.phAnon': "Anonymous comment",
   'fct.reported': "Report sent to the moderators",
+  'fct.reply': "Reply",
+  'fct.gone': "Comment deleted",
   'fplus.deletePrivate': "This private answer will be removed for you and the post author.",
   'fplus.sensitiveHint': "Skip student invitations and the assistant answer for this post.",
   'fplus.sensitive': "Sensitive or mental-health topic",

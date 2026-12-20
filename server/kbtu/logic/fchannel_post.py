@@ -196,8 +196,8 @@ def _wipe(con, p) -> None:
 def _notes_off(con, pid: int) -> None:
     """The bot's notes to the author about this post: out of the outbox with it, so no row ties
     them to a removed post (a sent one's time would match the channel's)."""
-    con.execute("DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments') AND ref IN (?, ?, ?)",
-                (f"fp:{pid}", f"fd:{pid}", f"fc:{pid}"))
+    con.execute("DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments') AND ref IN (?, ?, ?, ?)",
+                (f"fp:{pid}", f"fd:{pid}", f"fc:{pid}", f"fa:{pid}"))
 
 
 def resigns(con) -> list:

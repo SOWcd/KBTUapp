@@ -883,5 +883,7 @@ MIGRATIONS: list[tuple[int, str]] = [
         finished_at INTEGER,
         body TEXT
     ) STRICT;"""),
+    # The comment a Telegram comment answers (its message in the group): the app's thread quotes it.
+    (334, "ALTER TABLE fchan_comments ADD COLUMN reply_to INTEGER;"),
 
 ]

@@ -13,7 +13,7 @@ NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp
     contact_buttons contact_ok contact_yes contact_no contact_gone contact_withdrawn announce_yes announce_no sched_signin
     sched_ok sched_not sched_bad sched_other sched_big sched_same sched_added sched_nochange sched_changed fwd_draft
     fwd_published fwd_suggested fwd_pick fwd_other fwd_find fwd_notfound fwd_nobody fwd_noclub fwd_not fwd_limit fwd_full fwd_later fwd_signin fch_gone fch_removed
-    fch_moved fch_reply_removed fch_reply_deleted fch_comments tgc_warn tgc_warn_plain tgc_report_ok tgc_closed tgc_removed
+    fch_moved fch_reply_removed fch_reply_deleted fch_comments fch_comment_reply tgc_warn tgc_warn_plain tgc_report_ok tgc_closed tgc_removed
     tgc_confirmed tgc_back tgc_queue tgc_delete_failed tgc_raid tgc_good""".split())
 
 RU = {

@@ -152,7 +152,7 @@ def _one(cfg: Config, http: httpx.AsyncClient, con, upd: dict, doomed: list, ban
         elif root and cfg.forum_channel:  # the Forum tab's count and thread, under a forum post's copy only (the bot's own never comes here)
             f = msg.get("from") or {}  # the display name as the group shows it; never the account's id or @username
             logic.fchannel.commented(con, root, msg["message_id"], tg, to.get("message_id") if to.get("from", {}).get("is_bot") else None,
-                                     _text(msg), f"{f.get('first_name') or ''} {f.get('last_name') or ''}")
+                                     _text(msg), f"{f.get('first_name') or ''} {f.get('last_name') or ''}", to.get("message_id"))
         return
     doomed.append(msg["message_id"])
     if edit:  # a stranger's edit isn't a second comment (it came with the first, after a restart): it just goes

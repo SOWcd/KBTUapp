@@ -194,7 +194,8 @@ def rules_sent(con, pid: int, msg_id: int) -> None:
     con.execute("DELETE FROM meta WHERE key = ?", (f"fchrules:{pid}",))
 
 
-def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None, body: str = "", name: str = "") -> None:
+def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None, body: str = "", name: str = "",
+              reply_to: int | None = None) -> None:
     """A student's comment (msg_id in the group) in the thread under this group copy (tgc.gate): counted on the forum
     post it copies, if it is one, once per message (a batch replayed after a restart counts nothing twice), his face
     kept for the card, his words and Telegram display name kept for the app's thread (thread()), as the group shows them. ponytail: a comment its author deletes in Telegram stays counted (the Bot API never says); a
@@ -202,16 +203,23 @@ def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None
     with tx(con):
         p = one(con, """SELECT id FROM fchan_posts WHERE tg_msg > 0 AND tg_msg =
             (SELECT CAST(substr(key, 9) AS INTEGER) FROM meta WHERE key >= 'fchcopy:' AND key < 'fchcopy;' AND value = ?)""", str(root))
-        answer = one(con, "SELECT post_id AS id FROM fchan_replies WHERE tg_msg = ? AND tg_msg > 0 AND status = 'live'", bot_reply) if bot_reply else None
+        answer = one(con, "SELECT post_id AS id, id IN (SELECT reply_id FROM fchan_signed) AS signed FROM fchan_replies WHERE tg_msg = ? AND tg_msg > 0 AND status = 'live'",
+                     bot_reply) if bot_reply else None
         if not p and root == bot_reply:  # Telegram supplied just the parent message, which we sent under this post.
             p = answer
         u = one(con, "SELECT id FROM users WHERE tg_id = ?", tg)
         # Couch critic: a first comment under a post may raise its level (profiles.CRITIC), told like any level
         before = profiles._levels(con, u["id"]) if p and u and profiles.CRITIC_ON else None
-        if p and u and con.execute("INSERT OR IGNORE INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (?, ?, ?, ?, ?, ?)",
-                                   (msg_id, p["id"], u["id"], core.now(), body[:4096], " ".join(name.split())[:64])).rowcount:
+        # reply_to: the comment it answers in the thread (never the post's copy), for the app's quote
+        if p and u and con.execute("INSERT OR IGNORE INTO fchan_comments (msg_id, post_id, user_id, at, body, name, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                   (msg_id, p["id"], u["id"], core.now(), body[:4096], " ".join(name.split())[:64],
+                                    reply_to if reply_to and reply_to != root else None)).rowcount:
             con.execute("UPDATE fchan_posts SET comments = comments + 1 WHERE id = ?", (p["id"],))
-            _comment_note(con, p["id"], u["id"], bool(answer and answer["id"] == p["id"]))
+            under = answer and answer["id"] == p["id"]
+            # a comment the bot sent from the app, answered in Telegram (which tells nobody: the bot wrote it): its author
+            told = answered(con, p["id"], bot_reply, u["id"]) if under and answer["signed"] else None
+            if told != one(con, "SELECT user_id FROM fchan_posts WHERE id = ?", p["id"])[0]:
+                _comment_note(con, p["id"], u["id"], bool(under and not answer["signed"]))
             if before is not None:
                 profiles._celebrate(con, u["id"], before)
 
@@ -231,6 +239,19 @@ def _comment_note(con, pid: int, commenter: int, answer: bool) -> None:
         ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after,
           sent_at = NULL, error = NULL WHERE sent_at <= ? OR (error IS NOT NULL AND send_after <= ?)""",
         ('{"answer":true}' if answer else "{}", t, pid, commenter, t - COMMENT_GAP, t))
+
+
+def _reply_note(con, pid: int, uid: int) -> None:
+    """Someone answered my comment under this post (fchannel.answered): one private outbox row per post, as _comment_note
+    (the same kind, switch and gap; ref fa:<post>, rendered as fch_comment_reply). No word of who answered."""
+    t = core.now()
+    con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after)
+        SELECT u.id, 'fch_comments', 'fa:' || p.id, '{}', ? FROM fchan_posts p JOIN users u ON u.id = ?
+        WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND u.n_forum_comments = 1
+          AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL
+        ON CONFLICT (user_id, kind, ref) DO UPDATE SET send_after = excluded.send_after,
+          sent_at = NULL, error = NULL WHERE sent_at <= ? OR (error IS NOT NULL AND send_after <= ?)""",
+        (t, uid, pid, t - COMMENT_GAP, t))
 
 
 def reacted(con, upd: dict) -> None:
@@ -316,5 +337,5 @@ from . import core  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from .fchannel_polls import _poll_closes, expire_help, words  # noqa: E402
-from .fchannel_replies import _post_off  # noqa: E402
+from .fchannel_replies import _post_off, answered  # noqa: E402
 from .fchannel_post import _unpost  # noqa: E402
