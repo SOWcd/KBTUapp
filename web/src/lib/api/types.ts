@@ -824,6 +824,8 @@ export interface Post {
   /** a post of the club's Telegram channel: Telegram's views and reactions instead of ours, comments
    *  there; `media`: a video plays in Telegram's post widget (News), a file is only linked to; a tap opens the post in Telegram */
   tg?: { url: string; views: number | null; reactions: [string, number][]; media: 'video' | 'file' | null } | null;
+  /** where a club's post came from when the server read it off the club's links (feeds.py, mirror.py); null: written in the app */
+  sourceKind?: 'telegram' | 'youtube' | 'instagram' | 'tiktok' | null;
   /** a channel's post in the other languages: the channel's own (folded posts, its comments) or our AI's; applied by api/client.ts */
   i18n?: Partial<Record<'ru' | 'kk' | 'en', Partial<Pick<Post, 'title' | 'body' | 'titleFmt' | 'fmt'>>>>;
   orig?: Record<string, string | TextEntity[] | null>;

@@ -27,7 +27,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
   import { ago } from '../../lib/time';
-  import { castingOn, tagName } from '../../lib/posts';
+  import { castingOn, sourceName, tagName } from '../../lib/posts';
   import { focusPos } from '../../lib/photo';
   import { screenful } from '../../lib/screenful.svelte';
   import { haptic, openLink } from '../../lib/tg';
@@ -152,7 +152,7 @@
   <article class="post" class:cast class:unread={cast && !p.read}>
     <header class="ph">
       <OrgLogo org={p.org} size={36} />
-      <span class="who"><b class="ellipsis">{nameOf(p.org)}</b><i><span class="when">{#if !cast}{why(p)}{/if}{ago(p.createdAt)}{#if p.editedAt}{' · ' + t('news.edited')}{/if}</span>{#if p.pinned}<span class="pinned"><Pin size={12} />{t('news.pinned')}</span>{/if}</i></span>
+      <span class="who"><b class="ellipsis">{nameOf(p.org)}</b><i><span class="when">{#if !cast}{why(p)}{/if}{ago(p.createdAt)}{#if sourceName(p)}{' · ' + sourceName(p)}{/if}{#if p.editedAt}{' · ' + t('news.edited')}{/if}</span>{#if p.pinned}<span class="pinned"><Pin size={12} />{t('news.pinned')}</span>{/if}</i></span>
       {#if cast && !p.read}<Tag tone="accent">{t('news.new')}</Tag>{/if}
       {#if p.tag}<Tag tone={p.tag === 'important' ? 'warning' : 'accent'}>{tagName(p.tag)}</Tag>{/if}
       {#if p.canEdit || p.canDelete || session.me?.student}<span class="more"><IconButton icon={Ellipsis} kind="plain" size="s" label={t('common.more')} menu={more(p)} /></span>{/if}

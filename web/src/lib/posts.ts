@@ -9,6 +9,10 @@ export const POST_TAGS: PostTag[] = ['important', 'recruiting', 'results', 'news
 export const tagName = (tag: string | null): string | null =>
   tag && (POST_TAGS as string[]).includes(tag) ? t(`tag.${tag}` as 'tag.news') : tag;
 
+/** The network a post was read from, by its own name (never translated); none for a post written in the app. */
+const SOURCES = { telegram: 'Telegram', youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok' } as const;
+export const sourceName = (p: Pick<Post, 'sourceKind'>): string | null => (p.sourceKind && SOURCES[p.sourceKind]) || null;
+
 /** A casting's state, on the phone's clock (the copy it holds ages; server newsfeed.casting_state is the same rule). */
 type CastingState = 'scheduled' | 'open' | 'ended' | 'cancelled';
 export const castingState = (c: Casting, now = nowTs()): CastingState =>
