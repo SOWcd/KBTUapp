@@ -19,7 +19,7 @@
     "@types/pdfmake": "^0.3.6",
     "@types/three": "0.187.0",
     "svelte": "^5.60.2",
-    "svelte-check": "^4.7.9",
+    "svelte-check": "^4.8.0",
     "typescript": "~6.0.3",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
