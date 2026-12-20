@@ -30,7 +30,10 @@ async function open(page: Page, url: string, theme: string, app: { short: boolea
   await page.goto(url);
   await expect(page.getByText('Come on in')).toBeVisible();
   await expect(page.locator('#boot')).toHaveClass(/\bu\b/);
-  await page.waitForTimeout(1200); // the entrance's intro has landed
+  // the entrance's intro has landed: its last word (the action) rises until ~1.3 s after mount, and a fixed sleep
+  // caught that spring's last sub-pixel between two measurements; endless ones (a spinner) never finish
+  await page.waitForFunction(() => document.getAnimations().every((a) =>
+    a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity));
 }
 
 const bottoms = (page: Page) => page.evaluate(() => {
