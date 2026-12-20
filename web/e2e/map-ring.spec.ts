@@ -3,7 +3,7 @@
 // CI's artifact `mapring-<n>`): nothing compared.
 import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { test, expect, mapItem, reload } from './fixtures';
+import { test, expect, mapItem, reload, stopClock } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
 const OUT = 'e2e/results/mapring';
@@ -71,22 +71,14 @@ test('the campus map opens in a ring out of its button and closes back into it',
     await release(page);
     await expect(rims(page)).toHaveCount(0);
   };
-  // The page's clock stops before Back, so the sweep's timer is set on a clock that stands still. A stop must lie ahead
-  // of that clock, and after a stop and a resume the page's Date.now() lags it: the next stop is counted here, from
-  // the last one plus the real time since the resume, a second ahead.
-  let stopAt = 0, resumedAt = 0;
-  const stopClock = async () => {
-    stopAt = stopAt ? stopAt + (Date.now() - resumedAt) + 1000 : (await page.evaluate(() => Date.now())) + 1000;
-    await page.clock.pauseAt(stopAt);
-  };
-  const resumeClock = async () => { await page.clock.resume(); resumedAt = Date.now(); };
+  // the page's clock stops before Back, so the sweep's timer is set on a clock that stands still
   for (const [i, ms] of [0, 120, 240, 340, 400, 430].entries()) {
-    await stopClock();
+    await stopClock(page);
     await phone.back.press();
     await expect(rims(page)).toHaveCount(5);
     await seek(page, ms, false); await shot(`close-${i + 1}-${ms}ms`);
     await expect(rims(page), 'the closing was still on the page when its frame was taken').toHaveCount(5);
-    await resumeClock();
+    await page.clock.resume();
     await release(page);
     await reopen();
   }

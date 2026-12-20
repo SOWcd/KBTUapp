@@ -2,7 +2,7 @@
 // for review (the motion stopped at moments of its way, an answer on its way, the chat); the conversation is a fixture,
 // never a student's question or an AI provider call.
 import type { Page } from '@playwright/test';
-import { test, expect, settled, mapItem } from './fixtures';
+import { test, expect, settled, mapItem, stopClock } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
 test.use({ qaArgs: ['--demo'] });
@@ -103,15 +103,6 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
       }), 'no tap reaches the Forum').toBe(false);
       await page.screenshot({ path: `e2e/results/assistant-forum/${host}-${width}-${theme}-${phase}.png` });
     };
-    // Stop before Back schedules the safety sweep: a held exit never fires onfinish during the pictures.
-    // After pause/resume, the page's Date.now() can lag the clock's ticks. Count the next stop from the previous
-    // one and the real time since resume (as in map-ring.spec.ts), with room for the clock command's round trip.
-    let stopAt = 0, resumedAt = 0;
-    const holdTimers = async () => {
-      stopAt = stopAt ? stopAt + (Date.now() - resumedAt) + 1000 : (await page.evaluate(() => Date.now())) + 1000;
-      await page.clock.pauseAt(stopAt);
-    };
-    const resumeTimers = async () => { await page.clock.resume(); resumedAt = Date.now(); };
     const frames = async (phase: string) => {
       for (const at of MOMENTS) {
         await moveMotion(page, at);
@@ -129,20 +120,20 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     answer();
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
     await covered('answer');
-    await holdTimers();
+    await stopClock(page); // before Back: a held exit never fires onfinish, so the sweep must not either
     await back();
     await frames('close');
-    await resumeTimers();
+    await page.clock.resume();
     await expect(sheet).toHaveCount(0);
     await expect(ground).toHaveCount(0);
     // A saved conversation has no large sphere: its opening takes the separate lift animation.
     await openKri();
     await frames('reopen');
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
-    await holdTimers();
+    await stopClock(page);
     await back();
     await frames('close-saved');
-    await resumeTimers();
+    await page.clock.resume();
     await expect(sheet).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openKri();
