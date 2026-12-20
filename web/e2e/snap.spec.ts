@@ -875,16 +875,16 @@ test.describe('the campus map: a way on the map the person picks', () => {
     expect(old).toEqual([]); // ours by default
     const more = page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true });
     await more.click();
-    await expect(page.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true })).toBeVisible();
-    await expect(page.getByRole('menuitemcheckbox', { name: tr('map.ver.old'), exact: true })).toHaveCount(0);
-    await page.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true }).click();
+    await expect(page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true })).toBeVisible();
+    await expect(page.getByRole('menuitemradio', { name: tr('map.ver.old'), exact: true })).toHaveCount(0);
+    await page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true }).click();
     await expect(page.locator('.panel.paper')).toBeVisible();
     await expect(page.locator('svg.way polyline.now')).toBeVisible();
     await expect.poll(() => old.length).toBeGreaterThan(0);
     await page.waitForTimeout(1200); // the plan's tiles in
     if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/map-way-uniq-${info.project.name}.png`, animations: 'disabled' });
     await more.click();
-    await expect(page.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
     expect(await page.evaluate(() => [localStorage.getItem('kb-route-map'), localStorage.getItem('kb-map')])).toEqual(['main', null]); // the map's own pick untouched
   });
 });
