@@ -554,52 +554,58 @@ def page(con, code: str, lang: str) -> tuple[int, str]:
              code, core.now() - REVOKED_KEEP) if _CODE.fullmatch(code) else None)
     t, e = texts.CERT_PAGE[lang], html.escape
 
-    def facts(*kv):
-        return "<dl>" + "".join(f"<div><dt>{e(t[k])}</dt><dd>{e(v)}</dd></div>" for k, v in kv) + "</dl>"
+    def status(kind, words, sub=""):  # one row in a group: the tinted seal, the verdict, a hint under it
+        line = f'<span class="sub">{e(sub)}</span>' if sub else ""
+        return f'<div class="grp st {kind}"><span class="li">{_icon(_SEAL[kind])}</span><span class="txt"><span>{e(words)}</span>{line}</span></div>'
     if not c:
-        body = f'<div class="none">{_SEAL % _MARK["none"]}<h1>{e(t["none"])}</h1><p>{e(t["noneLine"])}</p></div>'
+        body = f'<h1 class="ttl">{e(t["title"])}</h1>' + status("none", t["none"], t["noneLine"])
     elif c["revoked_at"] is not None:
-        body = f'<div class="obj">{_COLONNADE}<h1 class="st bad">{_SEAL % _MARK["bad"]}{e(t["revoked"])}</h1></div>'
+        body = f'<h1 class="ttl">{e(t["title"])}</h1>' + status("bad", t["revoked"])
     else:
         org = ako._org(con, c["org_id"])["name"]
-        body = (f'<div class="obj">{_COLONNADE}<p class="cap">{e(t["name"])}</p><h1 class="nm">{e(c["name"])}</h1>'
-                f'<p class="st ok">{_SEAL % _MARK["ok"]}{e(t["valid"])}</p></div>'
-                + facts(*((k, c[k]) for k in ("program", "date", "number")), ("by", org.get(lang) or org["ru"])))
+        kv = [*((k, c[k]) for k in ("program", "date", "number")), ("by", org.get(lang) or org["ru"])]
+        body = (f'<header><p class="cap">{e(t["name"])}</p><h1 class="nm">{e(c["name"])}</h1></header>' + status("ok", t["valid"])
+                + '<dl class="grp">' + "".join(f'<div><span class="li">{_icon(_ICON[k])}</span><dt>{e(t[k])}</dt><dd>{e(v)}</dd></div>'
+                                              for k, v in kv) + "</dl>")
     return (200 if c else 404), _HTML.replace("__LANG__", lang).replace("__TITLE__", e(t["title"])).replace("__BODY__", body)
 
 
-# The app's look without its bundle (this page loads nothing; tokens.css's colours by hand), as Profile opens: one
-# physical object first (the certificate, an ink card with the colonnade, its sheen kept inside it, the same in both
-# themes as the lanyard badge is), its status a glass capsule on it with a tinted mark, then the facts as grouped rows on
-# a solid 24 px card. No style attributes: the CSP allows this one sheet by hash.
-_COLONNADE = ('<svg class="mark" viewBox="0 0 28 24" aria-hidden="true"><g fill="currentColor"><rect x="1" y="1.5" width="26" height="4" rx="1.5"/>'
-              + "".join(f'<rect x="{x}" y="7" width="3" height="11" rx="1.5"/>' for x in (2, 7.25, 12.5, 17.75, 23))
-              + '<rect y="19.5" width="28" height="3" rx="1.5"/></g></svg>')
-_SEAL = ('<svg class="seal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
-         'aria-hidden="true"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 '
-         '4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="%s"/></svg>')
-_MARK = {"ok": "m9 12 2 2 4-4", "bad": "m15 9-6 6m0-6 6 6", "none": "M9.1 9a3 3 0 0 1 5.8 1c0 2-2.9 2.6-2.9 3.6M12 17h.01"}
-_CSS = """:root{color-scheme:light dark;--bg:#F2F2F7;--card:#FFF;--rim:inset 0 0 0 .5px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.03),0 10px 24px -14px rgba(0,0,0,.12);--sep:rgba(60,60,67,.16);--text:#0A0A0C;--t2:rgba(60,60,67,.86);--t3:rgba(60,60,67,.72);--lift:0 24px 44px -20px rgba(11,20,51,.55)}
-@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#131314;--rim:inset 0 0 0 1px rgba(255,255,255,.075);--sep:rgba(255,255,255,.1);--text:#FFF;--t2:rgba(235,235,245,.74);--t3:rgba(235,235,245,.54);--lift:none}}
+# The app's own look without its bundle (this page loads nothing): ui/tokens.css's values by hand, dark as the app
+# opens, light by the phone's setting. Laid out as the Event sheet and About me are: a large title, then Rows in
+# Groups (24 round, a hair rim, 50 px rows, a plain 24 icon in text-2, the value in text-3, the line inset to the
+# title), the group's footnote under them. Colour only in the verdict's seal. No style attributes: the CSP allows
+# this one sheet by hash.
+def _icon(d: str) -> str:
+    return ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" '
+            f'stroke-linejoin="round" aria-hidden="true"><path d="{d}"/></svg>')
+
+
+_BADGE = ("M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 "
+          "4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z")
+_SEAL = {"ok": _BADGE + "M9 12l2 2 4-4", "bad": _BADGE + "M15 9l-6 6M9 9l6 6",
+         "none": _BADGE + "M9.1 9a3 3 0 0 1 5.8 1c0 2-2.9 2.6-2.9 3.6M12 17h.01"}
+_ICON = {  # lucide, as the app's rows draw them: book-open, calendar, hash, landmark
+    "program": "M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+    "date": "M8 2v4M16 2v4M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 10h18",
+    "number": "M4 9h16M4 15h16M10 3 8 21M16 3l-2 18",
+    "by": "M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M12 2l8 5H4z",
+}
+_CSS = """:root{color-scheme:dark;--bg:#000;--surface:#131314;--rim:inset 0 0 0 1px rgba(255,255,255,.075);--sep:rgba(255,255,255,.1);--text:#FFF;--t2:rgba(235,235,245,.74);--t3:rgba(235,235,245,.54);--ok:#5FD99A;--bad:#FF8A80}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#F2F2F7;--surface:#FFF;--rim:inset 0 0 0 .5px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.03),0 10px 24px -14px rgba(0,0,0,.12);--sep:rgba(60,60,67,.16);--text:#0A0A0C;--t2:rgba(60,60,67,.86);--t3:rgba(60,60,67,.72);--ok:#117640;--bad:#BA342E}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:450 15px/1.4 'Inter Variable',Inter,-apple-system,system-ui,'Segoe UI',Roboto,sans-serif;letter-spacing:-.011em}
-main{max-width:440px;margin:0 auto;padding:max(20px,7vh) 16px 32px}h1,p{margin:0}
-.obj{position:relative;overflow:hidden;min-height:212px;display:flex;flex-direction:column;align-items:flex-start;padding:22px 22px 20px;border-radius:28px;color:#FFF;
-background:radial-gradient(120% 90% at 0% 0%,rgba(255,120,200,.16),transparent 46%),radial-gradient(110% 90% at 100% 100%,rgba(90,190,255,.2),transparent 50%),linear-gradient(150deg,#1C2748,#0B1433 58%,#111A3C);
-box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.1),var(--lift)}
-.mark{display:block;width:34px;height:29px;margin-bottom:auto}
-.obj::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.07) 47%,transparent 58%)}
-.cap{margin-top:28px;color:rgba(235,235,245,.7);font-size:13px;font-weight:600}
-h1{font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere}
-.nm{margin-top:2px;font-size:clamp(24px,7.4vw,30px);line-height:1.12;letter-spacing:-.025em;text-wrap:balance}
-.st{display:inline-flex;align-items:center;gap:6px;min-height:34px;margin-top:16px;padding:0 13px 0 9px;border-radius:999px;font-size:13px;line-height:1.2;font-weight:600;letter-spacing:0;
-background:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 0 0 1px rgba(255,255,255,.1)}
-.seal{flex:none;width:20px;height:20px}.ok .seal{color:#5FD99A}.bad .seal{color:#FF8A80}
-dl{margin:12px 0 0;padding:4px 20px;border-radius:24px;background:var(--card);box-shadow:var(--rim)}
-dl div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:14px 0}dl div+div{border-top:.5px solid var(--sep)}
-dt{flex:none;color:var(--t2)}dd{margin:0;text-align:right;font-weight:600;letter-spacing:-.012em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.none{padding:36px 24px;border-radius:24px;background:var(--card);box-shadow:var(--rim);text-align:center}.none .seal{width:40px;height:40px;margin:0 auto 14px;color:var(--t3);stroke-width:1.5}
-.none p{margin-top:8px;color:var(--t2)}.foot{margin-top:20px;text-align:center;color:var(--t3);font-size:13px}"""
+body{margin:0;background:var(--bg);color:var(--text);font:450 17px/1.25 'Inter Variable',Inter,-apple-system,BlinkMacSystemFont,system-ui,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{display:flex;flex-direction:column;gap:22px;max-width:560px;margin:0 auto;padding:max(28px,6vh) 16px 40px}h1,p,dl,dd{margin:0}
+header{padding:0 4px}.cap{margin-bottom:6px;color:var(--t3);font-size:15px;font-weight:600}
+h1{font-weight:780;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:balance}.nm{font-size:28px;line-height:1.12}.ttl{padding:0 4px;font-size:34px;line-height:1.1}
+.grp{display:flex;flex-direction:column;overflow:hidden;border-radius:24px;background:var(--surface);box-shadow:var(--rim)}
+.grp>div,.st{position:relative;display:flex;flex-direction:row;align-items:center;gap:12px;min-height:50px;padding-left:16px}
+.li{flex:none;display:grid;place-items:center;width:24px;color:var(--t2)}svg{display:block;width:22px;height:22px}
+dt,dd,.txt{padding:13px 0}dt{flex:none}dd{flex:1;min-width:0;padding-right:16px;color:var(--t3);text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.grp>div+div::before{content:'';position:absolute;top:0;left:52px;right:0;border-top:.5px solid var(--sep)}
+.st .txt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;padding-right:16px;font-weight:600}
+.st .sub{color:var(--t3);font-size:15px;font-weight:450;line-height:1.3}
+.ok .li{color:var(--ok)}.bad .li{color:var(--bad)}.none .li{color:var(--t3)}
+.foot{margin-top:-14px;padding:0 16px;color:var(--t3);font-size:13px;line-height:1.4}"""
 CSP = (f"default-src 'none'; style-src 'sha256-{base64.b64encode(hashlib.sha256(_CSS.encode()).digest()).decode()}'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 _HTML = ('<!doctype html><html lang="__LANG__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
