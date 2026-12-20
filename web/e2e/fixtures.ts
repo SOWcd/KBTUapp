@@ -266,6 +266,23 @@ export async function mapItem(page: Page, label: string) {
   return page.getByRole('menuitem', { name: label, exact: true });
 }
 
+/** The page's timers stopped where its clock is now (Playwright's clock.pauseAt jumps to the time it is given, firing what
+ *  falls due on the way), so a held exit's Back sets the overlay's sweep (ui.svelte.ts close) on a clock that stands
+ *  still. A time counted outside the page lags it (the clock keeps the real time it has not synced yet), and a time
+ *  read from the page can fall behind on the way to pauseAt: that throws "to the past" after pausing, and the clock,
+ *  now still, is read again. Undo: page.clock.resume(). */
+export async function stopClock(page: Page): Promise<void> {
+  for (let tries = 1; ; tries++) {
+    const now = await page.evaluate(() => Date.now());
+    try {
+      await page.clock.pauseAt(now + 1000);
+      return;
+    } catch (e) {
+      if (tries === 3 || !String(e).includes('to the past')) throw e;
+    }
+  }
+}
+
 /** On a fixed clock (the snap-* projects): the Afisha in, then the launch's greeting (a toast: "Physics in 40 min",
  *  once the day's data is in) come and gone. Its moment depends on the server's speed, so it would land on some
  *  screens' pictures or checks and not others. */
