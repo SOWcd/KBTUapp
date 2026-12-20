@@ -166,6 +166,14 @@ jobs:
           path: web/e2e/results/mc
           retention-days: 14
           if-no-files-found: ignore
+      # the top and bottom bars at rest and mid-scroll in both themes, with their edge's numbers (e2e/forum-scroll.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=chromium-375-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: bars-${{ strategy.job-index }}
+          path: web/e2e/results/bars
+          retention-days: 14
+          if-no-files-found: ignore
       # the campus map's opening and closing ring, frame by frame (e2e/map-ring.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=chromium-375-dark')
         uses: actions/upload-artifact@v7

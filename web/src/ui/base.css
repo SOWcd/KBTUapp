@@ -110,13 +110,16 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 :where(.glass) { position: relative; }
 .glass::before, .glass::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .glass::before { z-index: -1; box-shadow: inset 0 1px 0.5px var(--glass-edge-hi); }
+/* the edge's hairline (--glass-rim-base) lies over the lit arc, never under it: under it the light theme's white arc
+   erased the top half of every bar's outline, and the bars lost their shape over the page scrolling under them (a
+   student, Dec 17). In the dark the arc is white too, so over or under looks the same */
 .glass::after {
   padding: var(--glass-rim-w); opacity: 0.55;
   background:
+    linear-gradient(var(--glass-rim-base) 0 0),
     radial-gradient(ellipse var(--hw) 140% at var(--hx) 0%, var(--glass-rim-hi), var(--glass-rim-mid) 40%, transparent 72%),
     radial-gradient(ellipse var(--ow) 120% at var(--ox) 100%, var(--glass-rim-lo), transparent 70%),
-    linear-gradient(90deg, var(--glass-fringe-a), transparent 18%, transparent 82%, var(--glass-fringe-b)),
-    var(--glass-rim-base);
+    linear-gradient(90deg, var(--glass-fringe-a), transparent 18%, transparent 82%, var(--glass-fringe-b));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
