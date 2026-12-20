@@ -30,10 +30,11 @@ export function fromPlanOf(ver: Ver, X: number, Y: number): [number, number] {
 }
 /** a point of the routes' sheet (Uni-Q's) on map `ver` */
 export const fromMainOn = (ver: Ver, u: number, v: number): [number, number] => (ver === 'main' ? [u, v] : fromPlanOf(ver, ...toPlanOf('main', u, v)));
+/** a point of map `ver` on the routes' sheet */
+export const toMainOn = (ver: Ver, u: number, v: number): [number, number] => (ver === 'main' ? [u, v] : fromPlanOf('main', ...toPlanOf(ver, u, v)));
 
-/** a point of the routes' sheet on our map, and back */
+/** a point of the routes' sheet on our map */
 export const fromMain = (u: number, v: number): [number, number] => fromPlan(...toPlanOf('main', u, v));
-export const toMain = (u: number, v: number): [number, number] => fromPlanOf('main', ...toPlan(u, v));
 
 /** where a room is ringed on a floor: its own number there, else where `rooms` (by floor, on the routes' sheet) has it */
 export function ringsOf(rooms: Record<string, number[][]>[], floor: number, room: string): number[][] {

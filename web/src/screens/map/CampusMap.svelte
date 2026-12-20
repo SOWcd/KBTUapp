@@ -26,9 +26,10 @@
   // The campus map (CONTEXT): a floor of the main building full screen, pinch to zoom, drag, a double tap zooms in or
   // out. The screen: the floors at the top, one "more" button at the top right (the map's look, "free
   // now", the map's versions), a small search under the thumb (the way out is in it), and nothing else; Back is the app's one.
-  // Three versions: ours (KBTU App's, the default and the only one a route is drawn on: a route turns back to it), Uni-Q's
-  // plans (credited under the map) and our redraw of the 2023 plans (floors 1-5, which nobody updates, so it says so);
-  // the one picked is kept on this device for the next visit (owner, Dec 17). Opens on a room's floor ("Aud. 305" → 3),
+  // Three versions: ours (KBTU App's, the default), Uni-Q's plans (credited under the map) and our redraw of the 2023
+  // plans (floors 1-5, which nobody updates, so it says so); the one picked is kept on this device for the next visit
+  // (owner, Dec 17). A route opens on ours unless the person picked another for routes in the menu while on one: that
+  // choice is kept apart (owner, Dec 1: the person chooses which map draws the way). Opens on a room's floor ("Aud. 305" → 3),
   // rings its number and glides in; a room the plan doesn't number frames its nearest numbers ("somewhere here"), or
   // it says it couldn't find it. MapLibre GL moves and draws it: each floor a pyramid of tiles (lib/mapgl.ts), the room
   // numbers its labels, as many as fit, halls and bigger rooms first. Uni-Q's and the 2023 plans are black on white: the
@@ -56,7 +57,7 @@
   import { pinData as pinDataOf, foundData, foundInk, styleSync, makeMap, wireMap } from './mapLayers';
   import 'maplibre-gl/dist/maplibre-gl.css';
   import uniqRooms from '../../assets/map/uniq-rooms.json';
-  import { SHEET_AR, SHEET_UNITS, UNITS, fromMainOn, toMain, toPlanOf, fromPlanOf, ringsOf } from './planUnits';
+  import { SHEET_AR, SHEET_UNITS, UNITS, fromMainOn, toMainOn, toPlanOf, fromPlanOf, ringsOf } from './planUnits';
   import { jelly } from '../../ui/glass';
   import { floorSwipe, railGestures, liftFloor, decodeAhead } from './floorSwipe';
   import { camera, MAX, spring } from './mapCamera';
@@ -87,9 +88,10 @@
   const title = $derived(cur === 0 ? t('map.basement') : t('map.title', { n: cur }));
   let own = $state<Theme | null>(null); // the map's theme while it is open; null: the app's
   const look = $derived(own ?? theme.current);
-  // which map (the menu): the one picked last time on this device, unless the map opens on the way out (a route is on
-  // ours) or on a floor that one hasn't (the 2023 plan's basement)
-  const kept = (): Ver => { try { const v = localStorage.getItem('kb-map'); return v === 'main' || v === 'old' ? v : 'kbtu'; } catch { return 'kbtu'; } };
+  // which map (the menu): the one picked last time on this device, unless the map opens on the way out (a route opens
+  // on its own pick) or on a floor that one hasn't (the 2023 plan's basement). A route's pick: KEEP_WAY, ours by default
+  const KEEP = 'kb-map', KEEP_WAY = 'kb-route-map';
+  const kept = (key = KEEP): Ver => { try { const v = localStorage.getItem(key); return v === 'main' || v === 'old' ? v : 'kbtu'; } catch { return 'kbtu'; } };
   let ver = $state<Ver>(untrack(() => { const v = kept(); return exit || !HAS[v].includes(cur) ? 'kbtu' : v; }));
   // the other versions' words (versions.ts): their own chunk, fetched the first time one of them is shown
   let vers = $state.raw<typeof import('./versions') | null>(null), versAsk: Promise<unknown> | null = null;
@@ -111,7 +113,7 @@
   async function openRoute() {
     if (openingRoute || routing) return;
     haptic.tap();
-    setVer('kbtu'); // a route is drawn on ours
+    setVer(kept(KEEP_WAY), null); // the map picked for routes (ours unless the person chose another)
     if (!rt.graph) { openingRoute = true; await loadGraph(); openingRoute = false; }
     if (overlay.closing) return;
     if (!rt.graph) { say(t('route.noGraph'), 'pleading_face_3d'); return; }
@@ -120,6 +122,7 @@
   async function loadGraph() { rt.graph ??= await api.mapGraph().catch(() => null); }
   /** show a step: its floor, framed */
   async function go(f: number, pts: { u: number; v: number }[]) {
+    if (!HAS[ver].includes(f)) setVer('kbtu', null); // the 2023 plan has no basement: that step on ours
     toFloor(f);
     framed = pts.map((p) => [p.u, p.v]);
     await tick(); // the step's card, not the tall one it replaces (the first step was framed far off)
@@ -191,7 +194,7 @@
     const el = e.originalEvent.target as Element, p = e.point, now = performance.now();
     if (rt.pick) { // a route's end being picked on the map: what is under the finger (a finger's reach, 24 px at this zoom); a second tap still zooms
       const [u, v] = uvAt(p.x, p.y);
-      if (onPlan(u, v)) routeUI?.mapTap(cur, ...toMain(u, v), (24 / widthAt(fr, map.getZoom())) * 1000 / SHEET_UNITS);
+      if (onPlan(u, v)) routeUI?.mapTap(cur, ...toMainOn(ver, u, v), (24 / widthAt(fr, map.getZoom())) * 1000 / SHEET_UNITS);
     } else {
       const pin = Number(el.closest<HTMLElement>('[data-flaw]')?.dataset.flaw ?? 0), tinted = el.closest<HTMLElement>('[data-room]')?.dataset.room ?? '';
       if (pin || flaws.seen) { if (pin) haptic.tap(); flaws.seen = pin && pin !== flaws.seen ? pin : 0; }
@@ -212,12 +215,13 @@
   }
 
   // the one button at the top right: the map's other look (named, with its sun or moon), "free now" (not on the 2023
-  // plan), then the other versions, lit while shown (tapped again: back to ours); on the way only the look. Tiles: the
-  // app's own menu at that corner (ui/StandaloneBar's shelf; inside Telegram ui/Menu in its glass)
+  // plan), then the other versions, lit while shown (tapped again: back to ours); on the way the look and the versions
+  // that have every floor of it (the way is drawn on the one picked, kept for the next route). Tiles: the app's own
+  // menu at that corner (ui/StandaloneBar's shelf; inside Telegram ui/Menu in its glass)
   const more = $derived(menuAction([
     { label: t(look === 'dark' ? 'theme.light' : 'theme.dark'), icon: look === 'dark' ? Sun : Moon, instant: true, onselect: flip },
     ...(week && !rt.route && ver !== 'old' ? [{ label: t('map.freeNow'), icon: Armchair, checked: freeOn, onselect: toggleFree }] : []),
-    ...(rt.route ? [] : (['main', 'old'] as const).map((v) => ({ label: t(`map.ver.${v}`), icon: v === 'main' ? Layers : History, checked: ver === v, onselect: () => setVer(ver === v ? 'kbtu' : v) }))),
+    ...(['main', 'old'] as const).filter((v) => [...routeFloors].every((f) => HAS[v].includes(f))).map((v) => ({ label: t(`map.ver.${v}`), icon: v === 'main' ? Layers : History, checked: ver === v, onselect: () => setVer(ver === v ? 'kbtu' : v, routing ? KEEP_WAY : KEEP) })),
   ], { align: 'end', look: 'tiles' }));
   // the web app's top-right pill is that button (ui/StandaloneBar); inside Telegram on a phone the map draws its own (MapTopRow)
   $effect(() => { overlay.action = ui.pills ? more : undefined; });
@@ -258,10 +262,11 @@
   });
   const { swipeable, swiped: railSwiped } = railGestures(swipe, () => !!rt.route);
   /** another map: the same part of the building stays on screen at the same size (zoomed out: the whole floor), and it
-   *  is kept for the next visit. Its words come with it (their chunk, the first time: the plan shows meanwhile) */
-  function setVer(v: Ver) {
+   *  is kept for the next visit under `keep` (KEEP, a route's KEEP_WAY; null: not kept). Its words come with it (their
+   *  chunk, the first time: the plan shows meanwhile) */
+  function setVer(v: Ver, keep: string | null = KEEP) {
+    if (keep) try { localStorage.setItem(keep, v); } catch { /* blocked: this visit only */ }
     if (v === ver) return;
-    try { localStorage.setItem('kb-map', v); } catch { /* blocked: this visit only */ }
     if (v !== 'kbtu') void loadVers();
     haptic.select();
     if (!map) { ver = v; if (!HAS[v].includes(cur)) cur = 1; return; } // before MapLibre has started: it starts on this one
