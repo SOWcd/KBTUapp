@@ -13,7 +13,7 @@
   import { haptic, onAndroid } from '../lib/tg';
   import type { MenuItem } from './menu';
 
-  let { overlay, anchor, items, align, look }: { overlay: Overlay; anchor: Element; items: MenuItem[]; align?: 'start' | 'end'; look?: 'tiles' } = $props();
+  let { overlay, anchor, items, align, look, avoid = [] }: { overlay: Overlay; anchor: Element; items: MenuItem[]; align?: 'start' | 'end'; look?: 'tiles'; avoid?: Element[] } = $props();
   const tiles = $derived(look === 'tiles');
   // a menu takes its anchor's own theme (the map's, a dark picture's), not the page's
   const scope = untrack(() => anchor.closest('.theme-light, .theme-dark')?.classList.contains('theme-light') ? 'theme-light' : anchor.closest('.theme-dark') ? 'theme-dark' : '');
@@ -26,7 +26,11 @@
   let gone = false;
 
   onMount(() => {
-    const L = layer.getBoundingClientRect(), a = anchor.getBoundingClientRect(), R = room.getBoundingClientRect();
+    const L = layer.getBoundingClientRect(), R = room.getBoundingClientRect();
+    // the anchor, or the whole of what holds it among `avoid` (a comment's row around its ⋯): it opens beside all of it
+    const a = untrack(() => avoid).filter((el) => el.contains(anchor)).map((el) => el.getBoundingClientRect())
+      .reduce((u, r) => DOMRect.fromRect({ x: Math.min(u.left, r.left), y: Math.min(u.top, r.top),
+        width: Math.max(u.right, r.right) - Math.min(u.left, r.left), height: Math.max(u.bottom, r.bottom) - Math.min(u.top, r.top) }), anchor.getBoundingClientRect());
     // the room it may take: under Telegram's header row, above the home indicator, and within what the keyboard leaves
     const vv = window.visualViewport;
     const top = Math.max(R.top, vv ? vv.offsetTop : -Infinity), bottom = Math.min(R.bottom, vv ? vv.offsetTop + vv.height : Infinity);
@@ -34,7 +38,14 @@
     const end = align ? align === 'end' : a.left + a.width / 2 > L.left + L.width / 2;
     const x = Math.max(edge, Math.min(L.width - w - edge, (end ? a.right - w : a.left) - L.left));
     const below = bottom - a.bottom - gap - edge, above = a.top - top - gap - edge;
-    const down = h <= below || below >= above;
+    // what it would cover of `avoid` on each side (the area, in px²): a side that covers nothing wins, else the lesser
+    const sees = untrack(() => avoid).map((el) => el.getBoundingClientRect());
+    const cover = (t: number, b: number) => sees.reduce((sum, r) => sum + Math.max(0, Math.min(b, r.bottom) - Math.max(t, r.top))
+      * Math.max(0, Math.min(L.left + x + w, r.right) - Math.max(L.left + x, r.left)), 0);
+    const atDown = cover(a.bottom + gap, a.bottom + gap + Math.max(88, Math.min(h, below)));
+    const atUp = cover(a.top - gap - Math.max(88, Math.min(h, above)), a.top - gap);
+    const down = atDown === atUp ? h <= below || below >= above // nothing to keep in sight: under it, unless above has more room
+      : above < 88 ? true : below < 88 ? false : atDown < atUp;
     const fit = Math.max(88, Math.min(h, down ? below : above));
     panel.style.left = `${x}px`;
     panel.style.top = `${down ? a.bottom - L.top + gap : a.top - L.top - gap - fit}px`;

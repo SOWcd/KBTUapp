@@ -32,3 +32,11 @@ export const hero = card === 'b' ? 'bleed' : card === 'c' ? 'stage' : 'fit';
 const EVENT_LOOKS = ['poster', 'ticket', 'card'] as const;
 const l = read('look');
 export const eventLook = EVENT_LOOKS.find((k) => k === l) ?? 'poster';
+
+// The Forum post's comments sheet in three looks, for the owner to pick from (screens/forum/ChannelThread.svelte):
+// ?fcom=1 the chat (bubbles under the post's card), ?fcom=2 the feed (the Forum feed's flat rows, Reply and ⋯ on each),
+// ?fcom=3 the list (one grouped card, a tap opens the comment's actions under it). All three size to their talk and keep
+// the pressed comment and my comments on their way in sight. In Telegram: ?startapp=fcom2 (off: fcom0).
+// shortcut: a link switch, not a setting; once he picks, the other looks and this switch go
+const f = read('fcom');
+export const fcomLook: 0 | 1 | 2 | 3 = f === '1' ? 1 : f === '2' ? 2 : f === '3' ? 3 : 0;

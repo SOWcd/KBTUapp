@@ -25,10 +25,11 @@ export type MenuItem = {
   onselect: (anchor: Element) => void;
 };
 
-type TriggerOptions = { label?: string; align?: 'start' | 'end'; look?: 'tiles' };
+/** avoid: what the open menu must leave in sight (the pressed comment, mine on their way), read as it opens */
+type TriggerOptions = { label?: string; align?: 'start' | 'end'; look?: 'tiles'; avoid?: () => Element[] };
 
 /** The trigger uses the current list: hide it for zero, show the action for one, use a popover for two or more. */
-export function menuAction(items: MenuItem[], { label, align, look }: TriggerOptions = {}) {
+export function menuAction(items: MenuItem[], { label, align, look, avoid }: TriggerOptions = {}) {
   if (!items.length) return null;
   const single = items.length === 1 ? items[0] : undefined;
   return {
@@ -40,7 +41,7 @@ export function menuAction(items: MenuItem[], { label, align, look }: TriggerOpt
     run: (e: MouseEvent) => {
       if (single) {
         if (!single.disabled) single.onselect(e.currentTarget as Element);
-      } else menu(e.currentTarget as Element, items, align, look);
+      } else menu(e.currentTarget as Element, items, align, look, avoid?.());
     },
   };
 }
@@ -49,12 +50,13 @@ export function menuAction(items: MenuItem[], { label, align, look }: TriggerOpt
  *  stack, so a tap outside, Escape and Telegram's Back close it, never the page under it. `align`: which edge of the
  *  menu lines up with the anchor's (by default the side of the screen the anchor is on). `look: 'tiles'`: a few short
  *  named icons, two in a row, as the app's own menu (ui/StandaloneBar's shelf); each item has an icon then, a checked one
- *  is lit. */
-export function menu(anchor: Element, items: MenuItem[], align?: 'start' | 'end', look?: 'tiles'): void {
+ *  is lit. `avoid`: what it must not cover; it takes the side of the anchor that covers none of them (the least, if
+ *  both would). */
+export function menu(anchor: Element, items: MenuItem[], align?: 'start' | 'end', look?: 'tiles', avoid?: Element[]): void {
   if (items.length < 2) return;
-  if (Menu) { open(Menu, { anchor, items, align, look }); return; }
+  if (Menu) { open(Menu, { anchor, items, align, look, avoid }); return; }
   // tapped before the warm-up landed: a moment later, unless its row has gone meanwhile; one menu for taps in that moment
   if (coming) return;
   coming = true;
-  void load().then((M) => { if (anchor.isConnected) open(M, { anchor, items, align, look }); }).catch(() => {}).finally(() => { coming = false; });
+  void load().then((M) => { if (anchor.isConnected) open(M, { anchor, items, align, look, avoid }); }).catch(() => {}).finally(() => { coming = false; });
 }
