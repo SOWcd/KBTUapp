@@ -851,16 +851,17 @@ test('the campus map: a way down to the basement', async ({ open }) => {
   expect(floors).toContain('0');
 });
 
-// a way drawn on the 2023 plan, the person's pick in the map's menu while on the way (ours stays the default): the
-// tile lit, the plan's tiles asked for, the way on it, and the next route opens on it. At 390x844, saved as a review
+// a way drawn on Uni-Q's plan, the person's pick in the map's menu while on the way (ours stays the default): the
+// tile lit, the plan's tiles asked for, the way on it, and the next route opens on it. This way goes through the
+// basement, so the 2023 plan (no basement) isn't offered. At 390x844, saved as a review
 // artifact (e2e/results/ux: looked at, never compared, never committed)
 test.describe('the campus map: a way on the map the person picks', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-  test('the 2023 plan', async ({ open }, info) => {
+  test('Uni-Q\'s plan', async ({ open }, info) => {
     const p = await ali(open), { page } = p;
     await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
     const old: string[] = [];
-    page.on('request', (r) => { if (/\/map\/o\d\/f\d\//.test(r.url())) old.push(r.url()); });
+    page.on('request', (r) => { if (/\/map\/u\d\/f\d\//.test(r.url())) old.push(r.url()); });
     const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
     await (await mapItem(page, tr('map.open'))).click();
     await page.getByRole('button', { name: tr('map.find') }).click();
@@ -874,15 +875,17 @@ test.describe('the campus map: a way on the map the person picks', () => {
     expect(old).toEqual([]); // ours by default
     const more = page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true });
     await more.click();
-    await page.getByRole('menuitemcheckbox', { name: tr('map.ver.old'), exact: true }).click();
+    await expect(page.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true })).toBeVisible();
+    await expect(page.getByRole('menuitemcheckbox', { name: tr('map.ver.old'), exact: true })).toHaveCount(0);
+    await page.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true }).click();
     await expect(page.locator('.panel.paper')).toBeVisible();
     await expect(page.locator('svg.way polyline.now')).toBeVisible();
     await expect.poll(() => old.length).toBeGreaterThan(0);
     await page.waitForTimeout(1200); // the plan's tiles in
-    if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/map-way-old-${info.project.name}.png`, animations: 'disabled' });
+    if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/map-way-uniq-${info.project.name}.png`, animations: 'disabled' });
     await more.click();
-    await expect(page.getByRole('menuitemcheckbox', { name: tr('map.ver.old'), exact: true })).toHaveAttribute('aria-checked', 'true');
-    expect(await page.evaluate(() => [localStorage.getItem('kb-route-map'), localStorage.getItem('kb-map')])).toEqual(['old', null]); // the map's own pick untouched
+    await expect(page.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
+    expect(await page.evaluate(() => [localStorage.getItem('kb-route-map'), localStorage.getItem('kb-map')])).toEqual(['main', null]); // the map's own pick untouched
   });
 });
 
