@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EventCard, Post } from './api';
-import { storyGroups, storyStart } from './posts';
+import { sourceName, storyGroups, storyStart } from './posts';
 
 const p = (id: number, org: number, at: number, read = false) => ({ id, org: { id: org }, createdAt: at, read }) as unknown as Post;
 
@@ -23,5 +23,14 @@ describe('storyGroups', () => {
     expect(g[0].unread).toBe(true);
     expect(storyStart(g[0])).toBe(1);
     expect(storyGroups([], [p(2, 5, now - 10, true)], now, [e(7, 5, now - 5, now + 3600)], new Set([7]))[0].unread).toBe(false);
+  });
+});
+
+describe('sourceName', () => {
+  it('names the network a post was read from, nothing for one written in the app', () => {
+    expect(sourceName({ sourceKind: 'instagram' })).toBe('Instagram');
+    expect(sourceName({ sourceKind: 'tiktok' })).toBe('TikTok');
+    expect(sourceName({ sourceKind: null })).toBeNull();
+    expect(sourceName({})).toBeNull();
   });
 });
