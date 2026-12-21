@@ -227,8 +227,12 @@ def ms_apply(con, uid: int, who: dict, move_ok: bool = False) -> bool:
         if not move_ok or not _movable(con, uid, e):
             raise
         con.execute("DELETE FROM meta WHERE key = ?", (f"ms:{uid}",))
+        # the offer is bound to both Telegrams as they are now and to a one-time token the screen sends back (ms_move)
+        old = one(con, "SELECT u.tg_id FROM users u JOIN students s ON s.user_id = u.id WHERE s.ms_oid = ?", who["oid"])
+        new = one(con, "SELECT tg_id FROM users WHERE id = ?", uid)
         con.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                    (f"ms_move:{uid}", json.dumps({"oid": who["oid"], "at": core.now()})))
+                    (f"ms_move:{uid}", json.dumps({"oid": who["oid"], "at": core.now(), "old_tg": old[0], "new_tg": new[0],
+                                                   "token": secrets.token_urlsafe(18)})))
         return False
     con.execute("DELETE FROM meta WHERE key = ?", (f"ms_move:{uid}",))  # only the latest accepted sign-in may move an account
     if mine:
@@ -267,16 +271,36 @@ def ms_move_pending(con, uid: int) -> dict | None:
     return who if who and who["at"] >= core.now() - MS_CLAIM_TTL else None
 
 
-def ms_move(con, v: Viewer) -> None:
-    """The offer taken (the Mini App's button, after a Microsoft sign-in on this Telegram, ms_apply): the KBTU account
-    that Microsoft account confirms moves onto this Telegram (move.py), the old Telegram hears it from the bot, the
-    audit log keeps it. Nothing of the account is shown before: the offer says only that it exists."""
+def ms_move_offer(con, uid: int) -> dict | None:
+    """What the rebind screen shows: whose KBTU account it is (the name and a masked mail of the Microsoft account just
+    signed in with, so nothing the signer can't see already) and the offer's one-time token."""
+    who = ms_move_pending(con, uid)
+    s = who and one(con, "SELECT first_name, last_name, email FROM students WHERE ms_oid = ?", who["oid"])
+    if not s:
+        return None
+    name, _, domain = str(s["email"] or "").partition("@")
+    mail = f"{name[:1]}{'*' * max(len(name) - 2, 1)}{name[-1:] if len(name) > 1 else ''}@{domain}" if domain else ""
+    return {"name": " ".join(x for x in (s["first_name"], s["last_name"]) if x), "mail": mail, "token": who.get("token", "")}
+
+
+def ms_move_cancel(con, uid: int) -> None:
+    con.execute("DELETE FROM meta WHERE key = ?", (f"ms_move:{uid}",))
+
+
+def ms_move(con, v: Viewer, token: object = "") -> None:
+    """The offer taken (the rebind screen's red button, right after a Microsoft sign-in on this Telegram, ms_apply): the
+    KBTU account that Microsoft account confirms moves onto this Telegram (move.py), with the token of that very offer
+    (single use: move.move drops it) while both Telegrams are still the ones it was made for; the old Telegram hears it
+    from the bot, the audit log keeps who, when, both Telegram ids and the Microsoft account."""
     with tx(con):
         who = ms_move_pending(con, v.id)
         a = who and one(con, "SELECT u.* FROM users u JOIN students s ON s.user_id = u.id WHERE s.ms_oid = ?", who["oid"])
         b = one(con, "SELECT * FROM users WHERE id = ?", v.id)
         if not a or one(con, "SELECT 1 FROM students WHERE user_id = ?", v.id):
             raise ApiError("forbidden", "ms")  # stale, or the account moved, or this Telegram got its own meanwhile
+        if not (isinstance(token, str) and who.get("token") and hmac.compare_digest(token, who["token"])
+                and a["tg_id"] == who.get("old_tg") and b["tg_id"] == who.get("new_tg")):
+            raise ApiError("forbidden", "ms")  # another offer's screen, or either Telegram changed since the sign-in
         if a["delete_at"] is not None or dmp_listed(con, v.id):
             raise ApiError("conflict", "move_refused")  # a deletion pending; a DMP grant would go to the lost Telegram
         if one(con, "SELECT 1 FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ?", f"user:{a['id']}", core.now() - MOVE_GAP):
@@ -292,7 +316,8 @@ def ms_move(con, v: Viewer) -> None:
             con.execute("INSERT INTO retired_tickets (ticket_code, event_id) VALUES (?, ?)", (r["ticket_code"], r["event_id"]))
             con.execute("UPDATE registrations SET ticket_code = ? WHERE id = ?", (_ticket_code(con, r["event_id"]), r["id"]))
         notify(con, b["id"], "account_moved", f"am:{core.now()}")  # b holds the old Telegram now
-        core.log_action(con, a["id"], "account_self_move", f"user:{a['id']}", json.dumps({"other": b["id"]}))
+        core.log_action(con, a["id"], "account_self_move", f"user:{a['id']}",
+                        json.dumps({"other": b["id"], "old_tg": a["tg_id"], "new_tg": b["tg_id"], "ms_oid": who["oid"]}))
 
 
 SID_WAIT = 30 * 86400  # how long the one turned away waits to hear the ID is free (then the parked message lapses)

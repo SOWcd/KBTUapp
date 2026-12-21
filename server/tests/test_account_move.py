@@ -35,6 +35,16 @@ def claim(c, con, uid, who, tg=31):
     assert c.post("/api/ms/claim", headers=tma(tg), json={"claim": secret}).status_code == 200
 
 
+def tok(con, uid):
+    """The pending offer's one-time token, as the rebind screen has it from /api/me"""
+    return (signin.ms_move_pending(con, uid) or {}).get("token", "")
+
+
+def move(c, con, tg=31, **body):
+    uid = con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]
+    return c.post("/api/ms/move", headers=tma(tg), json={"token": tok(con, uid), **body})
+
+
 def test_latest_sign_in_replaces_move_and_registration(env, con):
     c, _ = env
     old, new, who = accounts(c, con)
@@ -43,12 +53,12 @@ def test_latest_sign_in_replaces_move_and_registration(env, con):
     claim(c, con, new, other)
     me = c.get("/api/me", headers=tma(31)).json()
     assert not me["msMove"] and me["msPending"]["email"] == other["email"]
-    assert c.post("/api/ms/move", headers=tma(31)).status_code == 403
+    assert move(c, con).status_code == 403
     assert c.get("/api/me", headers=tma(30)).json()["id"] == old
     claim(c, con, new, who)
     me = c.get("/api/me", headers=tma(31)).json()
     assert me["msMove"] and me["msPending"] is None
-    assert c.post("/api/ms/move", headers=tma(31)).status_code == 204
+    assert move(c, con).status_code == 204
 
 
 def test_recovery_revokes_apple_login(phone, con):
@@ -59,7 +69,7 @@ def test_recovery_revokes_apple_login(phone, con):
     assert apple_in(holder, proof("old-holder")).status_code == 204
     assert holder.get("/api/me", headers=WEB).json()["id"] == old
     claim(c, con, new, who)
-    assert c.post("/api/ms/move", headers=tma(31)).status_code == 204
+    assert move(c, con).status_code == 204
     assert holder.get("/api/me", headers=WEB).status_code == 401
     assert apple_in(holder, proof("old-holder")).status_code == 204
     assert holder.get("/api/me", headers=WEB).json()["id"] != old
@@ -74,7 +84,7 @@ def test_apple_link_waiting_during_recovery_is_refused(phone, con, monkeypatch):
 
     def after_recovery(*args):
         sub = subject(*args)
-        signin.ms_move(con, logic.Viewer(new, "user", False))
+        signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
         return sub
 
     monkeypatch.setattr(logic.apple, "subject", after_recovery)
@@ -92,7 +102,7 @@ def test_recovery_revokes_calendar_and_badge(env, con):
     badge = "u_" + c.get("/api/me", headers=tma(30)).json()["qr"]
     assert c.get(feed).status_code == 200
     claim(c, con, new, who)
-    assert c.post("/api/ms/move", headers=tma(31)).status_code == 204
+    assert move(c, con).status_code == 204
     assert c.get(feed).status_code == 404
     assert c.get(urlsplit(calendar["page"]).path).status_code == 404
     fresh = c.post("/api/me/calendar", headers=tma(31)).json()
@@ -117,7 +127,7 @@ def test_calendar_feed_revoked_during_rendering(env, con, monkeypatch):
     calendar = evcal._calendar
 
     def after_recovery(*args):
-        signin.ms_move(con, logic.Viewer(new, "user", False))
+        signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
         return calendar(*args)
 
     assert c.get(feed).status_code == 200
@@ -144,12 +154,12 @@ def test_recovery_revokes_csv_download_links(env, con, monkeypatch, during):
             hand_rows = checkin._hand_rows
 
             def after_recovery(*args):
-                signin.ms_move(con, logic.Viewer(new, "user", False))
+                signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
                 return hand_rows(*args)
 
             patch.setattr(checkin, "_hand_rows", after_recovery)
         else:
-            assert c.post("/api/ms/move", headers=tma(31)).status_code == 204
+            assert move(c, con).status_code == 204
         assert c.get(url).status_code == 403
     fresh = c.post(f"/api/screens/{sid}/csv", headers=tma(31)).json()["url"]
     assert c.get(fresh).status_code == 200
@@ -169,7 +179,7 @@ def test_credentials_read_during_recovery_are_refused(env, con, monkeypatch, met
     original = getattr(logic, function)
 
     def after_recovery(*args, **kwargs):
-        signin.ms_move(con, logic.Viewer(new, "user", False))
+        signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
         return original(*args, **kwargs)
 
     with monkeypatch.context() as patch:
@@ -191,7 +201,7 @@ def test_writes_waiting_during_recovery_are_refused(env, con, monkeypatch, metho
     original = getattr(logic, function)
 
     def after_recovery(*args, **kwargs):
-        signin.ms_move(con, logic.Viewer(new, "user", False))
+        signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
         return original(*args, **kwargs)
 
     with monkeypatch.context() as patch:
@@ -211,7 +221,7 @@ def test_telegram_refresh_waiting_during_recovery_keeps_profiles_separate(env, c
 
     def after_recovery(connection, fn, *args, **kwargs):
         if fn.__name__ == "fresh_seen":
-            signin.ms_move(con, logic.Viewer(new, "user", False))
+            signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
         return maybe(connection, fn, *args, **kwargs)
 
     with monkeypatch.context() as patch:
@@ -228,7 +238,7 @@ def test_calendar_reset_waiting_during_recovery_is_refused(env, con, monkeypatch
     reset = logic.reset_cal_token
 
     def after_recovery(*args):
-        signin.ms_move(con, logic.Viewer(new, "user", False))
+        signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
         con.execute("UPDATE users SET cal_token = 'new-calendar' WHERE id = ?", (old,))
         return reset(*args)
 
@@ -249,7 +259,7 @@ def test_recovery_rotates_tickets_without_changing_the_seat(env, con, status):
                 (eid, old, status, logic.now() + 600))
     before = dict(con.execute("SELECT * FROM registrations WHERE user_id = ?", (old,)).fetchone())
     claim(c, con, new, who)
-    assert c.post("/api/ms/move", headers=tma(31)).status_code == 204
+    assert move(c, con).status_code == 204
     after = dict(con.execute("SELECT * FROM registrations WHERE id = ?", (before["id"],)).fetchone())
     fresh = after.pop("ticket_code")
     assert fresh != before.pop("ticket_code")
@@ -291,11 +301,11 @@ def test_move_requires_fresh_single_use_microsoft_token(env, con, monkeypatch, k
     r = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, new, 31), "token": token})
     assert r.status_code == 403
     assert not c.get("/api/me", headers=tma(31)).json()["msMove"]
-    assert c.post("/api/ms/move", headers=tma(31)).status_code == 403
+    assert move(c, con).status_code == 403
     held = c.post("/api/ms/finish", json={"state": msauth.state_for(cfg.token_key, new, 31), "token": ms_token()})
     assert held.status_code == 200
     assert c.post("/api/ms/claim", headers=tma(31), json=held.json()).status_code == 200
-    assert c.post("/api/ms/move", headers=tma(31)).status_code == 204
+    assert move(c, con).status_code == 204
 
 
 def test_competing_moves_commit_once(env, con):
@@ -310,13 +320,13 @@ def test_competing_moves_commit_once(env, con):
         with db.connect(cfg.db_path) as other:
             ready.wait(timeout=10)
             try:
-                signin.ms_move(other, logic.Viewer(uid, "user", False))
+                signin.ms_move(other, logic.Viewer(uid, "user", False), tok(other, uid))
                 return "ok"
             except logic.ApiError as e:
                 return e.message
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        assert sorted(pool.map(move, (new, third))) == ["move_wait", "ok"]
+        assert sorted(pool.map(move, (new, third))) == ["ms", "ok"]  # the loser's offer named the Telegram the account left
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'account_self_move'").fetchone()[0] == 1
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'account_moved'").fetchone()[0] == 1
     assert c.get("/api/me", headers=tma(30)).json()["student"] is None
@@ -376,12 +386,12 @@ def test_microsoft_link_stops_working_when_telegram_changes(env, con, monkeypatc
     async def graph(*args, **kwargs):
         nonlocal requested
         requested = True
-        signin.ms_move(con, logic.Viewer(new, "user", False))
+        signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
         return httpx.Response(200, json={"id": who["oid"], "userPrincipalName": who["email"]})
 
     monkeypatch.setattr(httpx.AsyncClient, "get", graph)
     if not during_graph:
-        assert c.post("/api/ms/move", headers=tma(31)).status_code == 204
+        assert move(c, con).status_code == 204
     assert browser.post("/api/ms/finish", json={"state": state, "token": ms_token()}).status_code == 403
     assert requested == during_graph
     assert browser.get("/api/ms/verifier", params={"state": state}).status_code == 404
@@ -404,7 +414,7 @@ def test_recovery_rechecks_source_and_target_before_moving(env, con, kind):
         con.execute("INSERT INTO identities (provider, subject, user_id, consent, created_at) VALUES ('apple', 'other', ?, '1', 0)", (new,))
     else:
         con.execute("INSERT INTO dmp_list (tg_id, added_at) VALUES (31, 0)")
-    assert c.post("/api/ms/move", headers=tma(31)).status_code in (403, 409)
+    assert move(c, con).status_code in (403, 409)
     assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] == 30
     assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'account_self_move'").fetchone()
 
@@ -421,7 +431,7 @@ def test_expired_sign_in_cannot_move_account(env, con, pending):
     if pending == "claim":
         assert c.post("/api/ms/claim", headers=tma(31), json={"claim": secret}).status_code == 403
     assert not c.get("/api/me", headers=tma(31)).json()["msMove"]
-    assert c.post("/api/ms/move", headers=tma(31)).status_code == 403
+    assert move(c, con).status_code == 403
     assert c.get("/api/me", headers=tma(30)).json()["id"] == old
 
 
@@ -429,10 +439,10 @@ def test_deleting_account_clears_pending_move(env, con):
     c, _ = env
     old, new, who = accounts(c, con)
     claim(c, con, new, who)
-    assert set(signin.ms_move_pending(con, new)) == {"oid", "at"}
+    assert set(signin.ms_move_pending(con, new)) == {"oid", "at", "old_tg", "new_tg", "token"}
     logic.account.delete_me(con, logic.Viewer(new, "user", False))
     assert not con.execute("SELECT 1 FROM meta WHERE key = ?", (f"ms_move:{new}",)).fetchone()
-    assert c.post("/api/ms/move", headers=tma(31)).status_code == 403
+    assert move(c, con).status_code == 403
     assert c.get("/api/me", headers=tma(30)).json()["id"] == old
 
 
@@ -447,7 +457,7 @@ def test_move_audit_failure_rolls_back_recovery(env, con, monkeypatch):
 
     monkeypatch.setattr(logic.core, "log_action", fail)
     with pytest.raises(RuntimeError, match="audit unavailable"):
-        c.post("/api/ms/move", headers=tma(31))
+        move(c, con)
     assert c.get("/api/me", headers=tma(30)).json()["id"] == old
     assert c.get("/api/me", headers=tma(31)).json()["msMove"]
     assert c.get(urlsplit(calendar["feed"]).path).status_code == 200
@@ -465,7 +475,7 @@ def test_roll_export_waiting_during_recovery_sends_nothing(env, con, monkeypatch
     export, sent = roll.export, []
 
     def after_recovery(*args):
-        signin.ms_move(con, logic.Viewer(new, "user", False))
+        signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
         return export(*args)
 
     async def send(*args):
@@ -489,7 +499,7 @@ def test_roll_csv_revoked_after_export(env, con, monkeypatch):
     render, sent = texts.roll_csv, []
 
     def after_recovery(*args):
-        signin.ms_move(con, logic.Viewer(new, "user", False))
+        signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
         return render(*args)
 
     async def send(_cfg, _http, method, body, **kwargs):
@@ -513,7 +523,7 @@ def test_comment_claim_waiting_during_recovery_preserves_new_holders_text(env, c
     con.execute("INSERT INTO tgc_saved (tg_id, body, at) VALUES (31, 'Synthetic draft', ?)", (logic.now(),))
 
     def after_recovery(*args):
-        signin.ms_move(con, logic.Viewer(new, "user", False))
+        signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
         return take(*args)
 
     with monkeypatch.context() as patch:
@@ -536,7 +546,7 @@ def test_bot_schedule_waiting_during_recovery_cannot_change_account(env, con, mo
     monkeypatch.setattr(portal, "parse", lambda page: week)
 
     def recover():
-        signin.ms_move(con, logic.Viewer(new, "user", False))
+        signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
 
     class Http:
         async def get(self, url, **kwargs):
@@ -593,7 +603,7 @@ def test_bot_receipt_waiting_during_recovery_is_discarded(env, con, monkeypatch)
 
     def read(*args):
         upload.write_bytes(b"synthetic receipt")
-        signin.ms_move(con, logic.Viewer(new, "user", False))
+        signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
         return {"path": upload.stem}, {}  # a saved picture's path is its stem (media.drop adds the extensions)
 
     def unexpected(*args, **kwargs):
@@ -620,13 +630,13 @@ def test_bot_chat_suggestion_waiting_during_recovery_is_discarded(env, con, monk
         asked = logic.chat_asked_too
 
         def after_recovery(*args, **kwargs):
-            signin.ms_move(con, logic.Viewer(new, "user", False))
+            signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
             return asked(*args, **kwargs)
 
         monkeypatch.setattr(logic, "chat_asked_too", after_recovery)
     else:
         async def peek(*args):
-            signin.ms_move(con, logic.Viewer(new, "user", False))
+            signin.ms_move(con, logic.Viewer(new, "user", False), tok(con, new))
             return {"ok": True, "title": "Test chat", "image": None, "members": 10}
 
         monkeypatch.setattr(media, "chat_peek", peek)
@@ -635,3 +645,86 @@ def test_bot_chat_suggestion_waiting_during_recovery_is_discarded(env, con, monk
     assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] == 31
     assert not con.execute("SELECT 1 FROM chats WHERE added_by = ?", (old,)).fetchone()
     assert not con.execute("SELECT 1 FROM chat_asks WHERE user_id = ?", (old,)).fetchone()
+
+
+def test_rebind_screen_shows_whose_account_and_cancel_drops_it(env, con):
+    """The rebind screen: the account's name and a masked mail, the offer's token; "Not now" ends the offer."""
+    c, _ = env
+    old, new, who = accounts(c, con)
+    con.execute("UPDATE students SET email = 'lost_one@kbtu.kz' WHERE user_id = ?", (old,))
+    claim(c, con, new, who)
+    offer = c.get("/api/me", headers=tma(31)).json()["msMove"]
+    s = con.execute("SELECT first_name, last_name FROM students WHERE user_id = ?", (old,)).fetchone()
+    assert offer == {"name": f"{s[0]} {s[1]}", "mail": "l******e@kbtu.kz", "token": tok(con, new)}
+    assert c.delete("/api/ms/move", headers=tma(31)).status_code == 204
+    assert c.get("/api/me", headers=tma(31)).json()["msMove"] is None
+    assert move(c, con).status_code == 403
+    assert c.get("/api/me", headers=tma(30)).json()["id"] == old
+
+
+@pytest.mark.parametrize("bad", ["none", "wrong", "old_telegram_changed", "new_telegram_changed"])
+def test_rebind_needs_this_offers_token_and_both_telegrams_unchanged(env, con, bad):
+    c, _ = env
+    old, new, who = accounts(c, con)
+    claim(c, con, new, who)
+    if bad == "old_telegram_changed":  # the account went to another Telegram meanwhile (the creator's admin move)
+        con.execute("UPDATE users SET tg_id = 40 WHERE id = ?", (old,))
+    if bad == "new_telegram_changed":
+        con.execute("UPDATE users SET tg_id = 41 WHERE id = ?", (new,))
+    tg = 41 if bad == "new_telegram_changed" else 31
+    token = {"none": None, "wrong": "x" * 24}.get(bad, tok(con, new))
+    r = c.post("/api/ms/move", headers=tma(tg), json={} if token is None else {"token": token})
+    assert r.status_code == 403 and r.json()["message"] == "ms"
+    assert con.execute("SELECT 1 FROM students WHERE user_id = ?", (old,)).fetchone()
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] in (30, 40)
+    assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'account_self_move'").fetchone()
+
+
+def test_rebind_token_is_single_use_and_audited(env, con):
+    c, _ = env
+    old, new, who = accounts(c, con)
+    claim(c, con, new, who)
+    token = tok(con, new)
+    assert c.post("/api/ms/move", headers=tma(31), json={"token": token}).status_code == 204
+    assert c.post("/api/ms/move", headers=tma(31), json={"token": token}).status_code == 403
+    row = con.execute("SELECT actor_id, target, data, at FROM audit_log WHERE action = 'account_self_move'").fetchone()
+    assert row[:2] == (old, f"user:{old}") and row[3] >= logic.now() - 60
+    assert json.loads(row[2]) == {"other": new, "old_tg": 30, "new_tg": 31, "ms_oid": "oid-lost"}
+
+
+def test_rebind_folds_the_new_telegrams_own_row(env, con):
+    """The new Telegram's own fresh row: its follows, saved events, reactions and blocks come into the account (what the
+    account had already stays once); the old Telegram keeps the emptied row and nothing of either."""
+    c, _ = env
+    old, new, who = accounts(c, con)
+    it_club(con, old)
+    eid = ev_row(con)
+    third = c.get("/api/me", headers=tma(32)).json()["id"]
+    for uid in (old, new):  # both follow the club: one row stays
+        con.execute("INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (uid,))
+    con.execute("INSERT INTO saved_events (user_id, event_id, created_at) VALUES (?, ?, 0)", (new, eid))
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (new, third))
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (new, old))  # one blocked the other
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    assert c.get("/api/me", headers=tma(31)).json()["id"] == old
+    assert con.execute("SELECT COUNT(*) FROM subscriptions WHERE user_id = ? AND org_id = 1", (old,)).fetchone()[0] == 1
+    assert con.execute("SELECT 1 FROM saved_events WHERE user_id = ? AND event_id = ?", (old, eid)).fetchone()
+    assert [tuple(r) for r in con.execute("SELECT user_id, blocked_id FROM blocks")] == [(old, third)]
+    for t in ("subscriptions", "saved_events", "blocks"):
+        assert not con.execute(f"SELECT 1 FROM {t} WHERE user_id = ?", (new,)).fetchone()
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (new,)).fetchone()[0] == 30
+
+
+def test_rebind_refuses_when_the_new_row_holds_more(env, con):
+    """Anything else the new Telegram's row holds of its own (a ticket here) is never dropped: the move is refused."""
+    c, _ = env
+    old, new, who = accounts(c, con)
+    it_club(con, old)
+    eid = ev_row(con)
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 'T-1', 0, 0)", (eid, new))
+    claim(c, con, new, who)
+    r = move(c, con)
+    assert r.status_code == 409 and r.json()["message"] == "move_refused"
+    assert con.execute("SELECT user_id FROM registrations WHERE ticket_code = 'T-1'").fetchone()[0] == new
+    assert c.get("/api/me", headers=tma(30)).json()["id"] == old
