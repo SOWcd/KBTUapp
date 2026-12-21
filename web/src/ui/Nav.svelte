@@ -166,6 +166,9 @@
     translate: calc(var(--i) * 100%) 0;
     transition: translate var(--t-slow) var(--ease-spring), scale var(--t-spring) var(--ease-bounce), background-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
   }
+  @media (prefers-reduced-motion: reduce) {
+    .lens { transition: none; animation: none; }
+  }
   /* its own rim, lit from the same side as the bar's (the bar's --hx/--ox follow the tilt) */
   .lens::after {
     content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none;

@@ -6,6 +6,20 @@ import ru from '../src/lib/i18n/ru';
 type Key = 'tab.afisha' | 'tab.forum' | 'page.clubs' | 'tab.profile';
 const button = (page: Page, k: Key) => page.getByRole('navigation', { name: ru['nav.label'] as string }).getByRole('button', { name: ru[k] as string });
 
+test('the tab lens has no motion when reduced motion is requested', async ({ open }) => {
+  const { page } = await open('Ali');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const lens = page.locator('.nav .lens');
+  await expect(lens).toBeVisible();
+  for (const tab of ['page.clubs', 'tab.afisha'] as const) {
+    await button(page, tab).click();
+    await expect(button(page, tab)).toHaveAttribute('aria-current', 'page');
+    await expect(lens).toHaveCSS('transition-property', 'none');
+    await expect(lens).toHaveCSS('animation-name', 'none');
+    expect(await lens.evaluate((el) => el.getAnimations().length)).toBe(0);
+  }
+});
+
 /** The pages' fades held at `ms` after the tap: how much of each page shows there */
 const at = (page: Page, ms: number) => page.evaluate((ms) => [...document.querySelectorAll<HTMLElement>('main > section.tab')].map((el) => {
   for (const a of el.getAnimations()) { a.pause(); a.currentTime = ms; }
