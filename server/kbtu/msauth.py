@@ -23,6 +23,7 @@ CLIENT = "7487a9a6-fe85-4d01-882b-ac48b42f45e4"   # "KBTU App" in the owner's di
 KBTU = "57081b5e-e66a-4993-8eaf-15b0b309293f"     # kbtu.kz's directory: the only one let in
 SCOPE = "openid profile email User.Read"
 TTL = 15 * 60  # a link is good for 15 minutes
+SKEW = 5 * 60  # Entra backdates a token's iat (and nbf) 5 minutes for clock skew: a fresh token's iat is now - 300
 COOKIE = "__Host-kb-ms"  # PKCE's verifier, set by /ms/go in the browser that will trade the code
 # exactly what the privacy policy lists and KBTU fills in (all 35 profiles checked): companyName is the account type
 # ("student"), for roles later. Asking for more (phone, department...) would collect what the policy doesn't name the

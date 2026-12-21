@@ -365,7 +365,7 @@ def add(api: APIRouter, s: Setup) -> None:
         # Graph has verified these claims. A new state alone cannot make an old bearer token a fresh sign-in.
         claims = msauth.claims(token)
         iat, exp = claims.get("iat"), claims.get("exp")
-        if type(iat) is not int or type(exp) is not int or not started - 60 <= iat <= logic.now() + 60:
+        if type(iat) is not int or type(exp) is not int or not started - msauth.SKEW - 60 <= iat <= logic.now() + 60:
             raise ApiError("forbidden", "ms")
         # The signed header/payload identify the proof even if its signature has another Base64 spelling.
         digest = hashlib.sha256(token.rsplit(".", 1)[0].encode()).hexdigest()
