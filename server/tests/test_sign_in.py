@@ -169,7 +169,7 @@ def test_ms_sign_in(env, monkeypatch):
     graph["id"] = "oid-1"
     assert finish(22, token()).json() == {"ok": True}                         # the same account, another Telegram: offered
     me = c.get("/api/me", headers=tma(22)).json()
-    assert me["msMove"] and me["student"] is None and me["msPending"] is None         # to move (ms_move), nothing of it shown
+    assert me["msMove"]["mail"] == "b****l@kbtu.kz" and me["student"] is None and me["msPending"] is None  # to move (ms_move)
     graph = {"id": "oid-2", "givenName": "Dana", "surname": "New", "userPrincipalName": "d_new@kbtu.kz"}
     assert finish(22, token()).json() == {"ok": True}                         # new: remembered for the form
     assert c.get("/api/me", headers=tma(22)).json()["msPending"] == {"first": "Dana", "last": "New", "email": "d_new@kbtu.kz", "prefill": None}
@@ -193,7 +193,8 @@ def test_ms_move(env, con, monkeypatch):
     who = {"oid": oid, "email": "lost@kbtu.kz", "first": "Lost", "last": "One", "profile": {}}
     new = c.get("/api/me", headers=tma(31)).json()["id"]
     con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (?, ?, 0, 0)", (b"a" * 32, old["id"]))
-    move = lambda tg: c.post("/api/ms/move", headers=tma(tg))  # noqa: E731
+    offer = lambda tg: c.get("/api/me", headers=tma(tg)).json()["msMove"] or {}  # noqa: E731  the rebind screen's data
+    move = lambda tg: c.post("/api/ms/move", headers=tma(tg), json={"token": offer(tg).get("token", "")})  # noqa: E731
     assert move(31).json()["message"] == "ms"                                               # no Microsoft sign-in here: nothing
     # a phished link: the victim's "Link to <name>?" on the page releases the hold, never enough for a move
     held = logic.account.ms_hold(con, new, who)

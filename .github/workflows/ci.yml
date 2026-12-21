@@ -182,6 +182,14 @@ jobs:
           path: web/e2e/results/mapring
           retention-days: 14
           if-no-files-found: ignore
+      # the lost-Telegram rebind screen at 390x844 (e2e/rebind.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=chromium-375-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: rebind-${{ strategy.job-index }}
+          path: web/e2e/results/rebind
+          retention-days: 14
+          if-no-files-found: ignore
       # the app's one question and the Google Play invite on Telegram for Android (e2e/android.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=android')
         uses: actions/upload-artifact@v7

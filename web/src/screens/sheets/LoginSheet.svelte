@@ -7,6 +7,7 @@
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Sheet from '../../ui/Sheet.svelte';
   import LogIn from '@lucide/svelte/icons/log-in';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Emoji from '../../ui/Emoji.svelte';
   import Button from '../../ui/Button.svelte';
   import Field from '../../ui/Field.svelte';
@@ -28,7 +29,7 @@
 
   // Microsoft: away in the browser; back in sight, ask who I am now (confirmed, or the account's names to fill in)
   let away = $state(false);
-  const pending = $derived(session.me?.msPending ?? null), moveOffer = $derived(!!session.me?.msMove), done = $derived(!!session.me?.student?.ms);
+  const pending = $derived(session.me?.msPending ?? null), moveOffer = $derived(session.me?.msMove ?? null), done = $derived(!!session.me?.student?.ms);
   // the creator's staff (server account.staff_ok): no student ID to type, only the names Microsoft lacks and the policy
   const only = $derived(!!session.me?.msOnly);
   async function microsoft() {
@@ -64,13 +65,18 @@
   // a lost Telegram: the KBTU account Microsoft just confirmed sits on another one; moved here, loadMe confirms (done above)
   async function moveHere() {
     haptic.tap(); busy = true; error = '';
-    try { await api.msMove(); away = true; await loadMe(); }
+    try { await api.msMove(moveOffer?.token ?? ''); away = true; await loadMe(); }
     catch (e) {
       haptic.error();
       const why = e instanceof ApiErr ? e.message : '';
       error = why === 'move_wait' ? t('login.moveWait') : why === 'move_refused' ? t('login.moveNo') : t('common.error');
       void loadMe(); // the offer is used up or stale: the sheet shows the Microsoft button again
     } finally { busy = false; }
+  }
+  async function notNow() {
+    haptic.tap(); busy = true; error = '';
+    try { await api.msMoveCancel(); } catch { /* the offer lapses by itself in 15 minutes */ }
+    await loadMe(); busy = false; close(overlay.id);
   }
 
   // engine: ui/Field could take autocapitalize and spellcheck (names in Words, the student ID in capitals)
@@ -130,8 +136,15 @@
       {@render msButton(t('login.msConfirm'))}
       {@render consent()}
     {:else if moveOffer}
-      <Notice text={t('login.moveText')} />
-      <Button kind="primary" size="l" full onclick={moveHere} loading={busy}>{t('login.moveBtn')}</Button>
+      <!-- a lost Telegram: whose account it is, what the old Telegram loses, one red button (owner, Dec 21: serious) -->
+      <div class="rebind">
+        <span class="alert" aria-hidden="true"><TriangleAlert size={28} /></span>
+        <b class="title">{t('login.rebindTitle')}</b>
+        <div class="who"><b>{moveOffer.name}</b>{#if moveOffer.mail}<i>{moveOffer.mail}</i>{/if}</div>
+        <p class="t-body dim">{t('login.rebindText')}</p>
+      </div>
+      <Button kind="primary" destructive size="l" full onclick={moveHere} loading={busy}>{t('login.rebindBtn')}</Button>
+      <Button kind="plain" size="l" full onclick={notNow} disabled={busy}>{t('login.rebindCancel')}</Button>
     {:else if pending}
       <!-- engine: ui/Notice could have a success tone (Microsoft said yes) -->
       <div class="ok"><CircleCheck size={18} /><span><b>{t('login.msOk')}</b><i>{pending.email} · {t(only ? 'login.msOkStaff' : 'login.msOkText')}</i></span></div>
@@ -199,6 +212,12 @@
   .ok span { display: flex; flex-direction: column; gap: 2px; }
   .ok b { font: 600 var(--fs-body)/1.3 var(--font-text); }
   .ok i { font: 450 var(--fs-body)/1.35 var(--font-text); font-style: normal; color: var(--text-2); }
+  .rebind { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: center; padding: var(--s-2) 0; }
+  .alert { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: var(--danger-text); background: var(--danger-soft); }
+  .rebind .title { font: 700 var(--fs-t3)/1.2 var(--font-display, var(--font-text)); letter-spacing: -0.01em; text-wrap: balance; }
+  .who { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: var(--s-3) var(--s-4); border-radius: var(--r-group); background: var(--fill-2); }
+  .who b { font: 600 var(--fs-row)/1.3 var(--font-text); }
+  .who i { font: 450 var(--fs-body)/1.35 var(--font-text); font-style: normal; color: var(--text-2); }
   .what { margin: 2px 0 0; text-align: center; color: var(--text-3); line-height: 1.45; }
   .what button { color: var(--accent-text); font-weight: 600; }
 </style>
