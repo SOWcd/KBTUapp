@@ -1,6 +1,6 @@
-// The Forum tab's own actions on channel.svelte.ts's feeds: delete with undo, the heart, "I'm coming", "Show earlier". Only
+// The Forum tab's own actions on channel.svelte.ts's feeds: delete with undo, reactions, polls, "I'm coming", "Show earlier". Only
 // the lazy Channel screen runs them, so they stay out of the start's JS.
-import { api, ApiErr, type ChannelFeedPost, type ChannelHeart, type ChannelOrder } from '../api';
+import { api, ApiErr, type ChannelFeedPost, type ChannelReactions, type ChannelPoll, type ChannelOrder } from '../api';
 import { channel, orders, pages, stamp, touched, loadChannel, updateChannelPosts } from './channel.svelte';
 
 export function removeChannelPost(id: number) {
@@ -22,28 +22,64 @@ export function removeChannelPost(id: number) {
   };
 }
 
-// A poll can replace a card while a tap is in flight. Keep the optimistic count over the feed
-// until the server confirms the last tap, sending at most one request per post at a time.
-export const pendingHearts = $state<Record<number, ChannelHeart>>({});
+// A refresh can replace a card while a tap is in flight. Pending choices cover every copy until confirmed.
+export const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥'] as const;
+export const pendingReactions = $state<Record<number, ChannelReactions>>({});
+export const pendingVotes = $state<Record<number, ChannelPoll>>({});
 
-export async function toggleHeart(post: ChannelFeedPost): Promise<void> {
-  const id = post.id, pending = pendingHearts[id], current = pending ?? post;
-  pendingHearts[id] = { hearted: !current.hearted, hearts: current.hearts + (current.hearted ? -1 : 1) };
+function put(post: ChannelFeedPost, change: Partial<ChannelFeedPost>) {
+  touched();
+  Object.assign(post, change);
+  for (const order of orders) {
+    const row = pages[order].posts?.find((p) => p.id === post.id);
+    if (row) Object.assign(row, change);
+  }
+}
+
+function reactionAt(current: ChannelReactions, pick: string | null): ChannelReactions {
+  const counts = new Map(current.picks.map((r) => [r.emoji, r.n]));
+  if (current.pick) counts.set(current.pick, Math.max(0, (counts.get(current.pick) ?? 0) - 1));
+  if (pick) counts.set(pick, (counts.get(pick) ?? 0) + 1);
+  const picks = [...counts].filter(([, n]) => n > 0).map(([emoji, n]) => ({ emoji, n }));
+  picks.sort((a, b) => REACTIONS.findIndex((e) => e === a.emoji) - REACTIONS.findIndex((e) => e === b.emoji));
+  return { picks, pick, hearts: Math.max(0, current.hearts + Number(!!pick) - Number(!!current.pick)), hearted: !!pick };
+}
+
+/** One request per post at a time; tapping the current emoji removes it, another replaces it. */
+export async function toggleReaction(post: ChannelFeedPost, emoji: string): Promise<void> {
+  const id = post.id, pending = pendingReactions[id];
+  const current = pending ?? { ...post, picks: post.picks ?? [], pick: post.pick ?? null };
+  pendingReactions[id] = reactionAt(current, current.pick === emoji ? null : emoji);
   if (pending) return;
   try {
     for (;;) {
-      const result = await api.setChannelHeart(id, pendingHearts[id].hearted);
-      touched();
-      for (const order of orders) {
-        const row = pages[order].posts?.find((p) => p.id === id);
-        if (row) Object.assign(row, result);
-      }
-      Object.assign(post, result);
-      if (result.hearted === pendingHearts[id].hearted) break;
-      pendingHearts[id].hearts = result.hearts + (result.hearted ? -1 : 1);
+      const result = await api.setChannelReaction(id, pendingReactions[id].pick);
+      put(post, result);
+      const wanted = pendingReactions[id].pick;
+      if (result.pick === wanted) break;
+      pendingReactions[id] = reactionAt(result, wanted);
     }
   } finally {
-    delete pendingHearts[id];
+    delete pendingReactions[id];
+  }
+}
+
+/** Final votes acknowledge the tap immediately, but only the server may reveal option counts. No choice is stored. */
+export async function votePoll(post: ChannelFeedPost, choice: number): Promise<void> {
+  const poll = post.poll, id = post.id;
+  if (!poll || pendingVotes[id] || poll.voted || poll.closed || poll.closes == null || poll.closes <= Date.now() / 1000
+    || post.status !== 'live' || !post.msg || choice < 0 || choice >= poll.options.length) return;
+  pendingVotes[id] = { ...poll, voted: true, counts: null };
+  try {
+    put(post, { poll: await api.voteChannelPoll(id, choice) });
+  } catch (e) {
+    // Another device may have voted, or the poll closed while it was on screen.
+    if (e instanceof ApiErr && e.code === 'conflict') {
+      try { put(post, { poll: (await api.channelPost(id)).poll }); } catch { /* next refresh retries */ }
+    }
+    throw e;
+  } finally {
+    delete pendingVotes[id];
   }
 }
 
