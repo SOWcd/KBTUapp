@@ -306,7 +306,7 @@ def ms_move(con, v: Viewer, token: object = "") -> None:
         if one(con, "SELECT 1 FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ?", f"user:{a['id']}", core.now() - MOVE_GAP):
             raise ApiError("rate_limited", "move_wait")
         try:
-            move.move(con, a, b)
+            move.move(con, a, b, fold=True)
         except ValueError:
             raise ApiError("conflict", "move_refused") from None  # staff, a ban, this Telegram's own data: the support's
         # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.

@@ -7,14 +7,14 @@ from ..core import one
 
 # what a first open writes on its own: no reason to refuse a target
 _CACHES = ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions", "app_chats", "fchan_feed_pages", "user_platforms")
-# what the new Telegram's own fresh row may hold that folds into the account (a duplicate of the account's own goes):
+# what self-service recovery may fold from the new Telegram's own fresh row (a duplicate of the account's own goes):
 # follows, saved events, reactions, poll votes, blocks. Anything else of its own refuses the move (the support's)
 _FOLD = (("subscriptions", "user_id"), ("saved_events", "user_id"), ("post_reactions", "user_id"), ("broadcast_votes", "user_id"),
          ("blocks", "user_id"), ("blocks", "blocked_id"))
 _TG = ("tg_id", "tg_username", "tg_first_name", "tg_last_name", "tg_photo_url", "tg_photo_path", "tg_photo_src", "tg_photo_at", "can_dm")
 
 
-def move(con, a, b, merge: bool = False) -> None:
+def move(con, a, b, merge: bool = False, fold: bool = False) -> None:
     """Account `a` (a users row) onto `b`'s Telegram, inside the caller's transaction; ValueError(why) refuses it."""
     from . import deletion
     from .. import credits, web_auth
@@ -23,13 +23,14 @@ def move(con, a, b, merge: bool = False) -> None:
            else "the target is banned" if b["banned_at"] is not None
            else "both Telegrams are on DMP's list (dmp del one first)" if one(con, "SELECT COUNT(*) FROM dmp_list WHERE tg_id IN (?, ?)", a["tg_id"], b["tg_id"])[0] == 2
            else next((f"the target has its own {t}" for t, c in sorted(deletion._DEL_GONE)
-                      if t not in _CACHES and (t, c) not in _FOLD and one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", b["id"])), None))
+                      if t not in _CACHES and not (fold and (t, c) in _FOLD) and one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", b["id"])), None))
     if why:
         raise ValueError(why)
-    for t, c in _FOLD:
-        con.execute(f"UPDATE OR IGNORE {t} SET {c} = ? WHERE {c} = ?", (a["id"], b["id"]))
-        con.execute(f"DELETE FROM {t} WHERE {c} = ?", (b["id"],))  # what the account had already
-    con.execute("DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?", (a["id"], a["id"]))  # one had blocked the other
+    if fold:
+        for t, c in _FOLD:
+            con.execute(f"UPDATE OR IGNORE {t} SET {c} = ? WHERE {c} = ?", (a["id"], b["id"]))
+            con.execute(f"DELETE FROM {t} WHERE {c} = ?", (b["id"],))  # what the account had already
+        con.execute("DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?", (a["id"], a["id"]))  # one had blocked the other
     ra, rb = (tuple(a[c] for c in _TG), tuple(b[c] for c in _TG))
     sets = ", ".join(f"{c} = ?" for c in _TG)
     con.execute("UPDATE users SET tg_id = (SELECT min(tg_id) FROM users) - 1 WHERE id = ?", (a["id"],))  # tg_id is UNIQUE: one steps aside first
