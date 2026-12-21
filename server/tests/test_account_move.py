@@ -264,7 +264,8 @@ def test_recovery_rotates_tickets_without_changing_the_seat(env, con, status):
 
 
 def ms_token(**over):
-    claims = {"tid": msauth.KBTU, "appid": msauth.CLIENT, "iat": logic.now(), "exp": logic.now() + 3600,
+    # as Entra issues them: iat backdated by msauth.SKEW, so a sign-in finished seconds after its link still counts
+    claims = {"tid": msauth.KBTU, "appid": msauth.CLIENT, "iat": logic.now() - msauth.SKEW, "exp": logic.now() + 3600,
               "uti": secrets.token_hex(12), **over}
     body = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
     return f"h.{body}.s"
@@ -279,7 +280,7 @@ def test_move_requires_fresh_single_use_microsoft_token(env, con, monkeypatch, k
         return httpx.Response(200, json={"id": who["oid"], "userPrincipalName": who["email"]})
 
     monkeypatch.setattr(httpx.AsyncClient, "get", graph)
-    changes = {"stale": {"iat": logic.now() - msauth.TTL - 1}, "before_start": {"iat": logic.now() - 120}, "missing_iat": {"iat": None},
+    changes = {"stale": {"iat": logic.now() - msauth.TTL - 1}, "before_start": {"iat": logic.now() - msauth.SKEW - 120}, "missing_iat": {"iat": None},
                "future": {"iat": logic.now() + 120}, "expired": {"exp": logic.now() - 1}}
     token = ms_token(**changes.get(kind, {}))
     if kind in ("replayed", "signature_encoding"):
